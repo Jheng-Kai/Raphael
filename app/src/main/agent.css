@@ -477,7 +477,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .cmp-field.has-mentions > .cmp-input::selection { color: transparent; }
 .cmp-composing { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .cmp-mirror .url-chip { color: var(--link); }
-.mention-at { position: relative; -webkit-text-fill-color: transparent; }
+.mention-at { position: relative; display: inline-block; inline-size: 20px; -webkit-text-fill-color: transparent; }
 .mention-at::selection { color: transparent; -webkit-text-fill-color: transparent; }
 :is(.mention-chip, .mention-name)[style] { color: var(--mention-accent); }
 .mb-chat[data-member-bubble] .owner-message .bubble .mention-chip { color: inherit; }

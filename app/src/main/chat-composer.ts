@@ -12,7 +12,8 @@ import { describeError } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
 import type { WireAttachment } from "./types";
 import { closeMenu, esc, ico, iconButton, openPopover, patchHTML, pointMenu, sendGlyph, toaster } from "./ui";
-import { openActions } from "./member-column";
+import { SEP, openActions, type ActionItem } from "./member-column";
+import { copyPicture, copyStoredPicture } from "./picture-message";
 import { openMediaLightbox } from "./media-lightbox";
 import { chipSteps } from "./chip-scroll";
 import { confirmDelete } from "./member-dialogs";
@@ -92,6 +93,22 @@ export function drawTaskSlot(el: HTMLElement, state: ComposerTaskState, stopping
     button.disabled = stopping && !sends;
   }
   cancelGesture(el.ownerDocument).sync();
+}
+
+export function openWaitingFileMenu(chip: HTMLElement, at: { x: number; y: number }, file: WireAttachment & { pending?: boolean }, remove: () => void): void {
+  const anchor = chip.querySelector<HTMLElement>(".cmp-pic") ?? chip, ready = !file.pending && !!(file.data || file.stored_id);
+  const items: (ActionItem | typeof SEP)[] = [];
+  if (ready && fileKind(file.mime) === "image") items.push({ id: "copy", label: t("chat.copyImage"), icon: "copy" });
+  if (ready) items.push({ id: "save", label: t("chat.saveFileAs"), icon: "download" }, SEP);
+  items.push({ id: "remove", label: t("agent.unattach"), icon: "x" });
+  pointMenu(anchor, at);
+  openActions(anchor, items, pick => {
+    if (pick === "remove") { remove(); return; }
+    const done = pick === "copy"
+      ? file.data ? copyPicture(async () => ({ mime: file.mime, data: file.data })) : copyStoredPicture(file.stored_id!, file.name)
+      : file.data ? api.savePicture(file.name, Uint8Array.from(atob(file.data), c => c.charCodeAt(0))) : api.saveAttachment(file.stored_id!, file.name);
+    void done.catch(error => toaster.info(describeError(error)));
+  });
 }
 
 export function composerHTML(folder = false): string {
@@ -261,7 +278,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
   input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();el.requestSubmit();}});
   el.querySelector<HTMLElement>(".cmp-attach")!.addEventListener("click",()=>{picker.value="";picker.click();});bindActionMode(el.querySelector<HTMLElement>(".cmp-mode")!);bindComposerRow(el);
   el.querySelector(".cmp-file")!.addEventListener("click",e=>{const picture=(e.target as Element).closest<HTMLElement>(".cmp-pic"),src=picture?.querySelector("img")?.getAttribute("src");if(picture){if(src)openMediaLightbox(picture,src);return;}const button=(e.target as Element).closest<HTMLElement>("[data-file]");if(button){files=files.filter((_,i)=>i!==Number(button.dataset.file));draw();}});
-  el.querySelector<HTMLElement>(".cmp-file")!.addEventListener("contextmenu",e=>{const chip=(e.target as Element).closest<HTMLElement>(".cmp-chip"),file=files[Number(chip?.querySelector<HTMLElement>("[data-file]")?.dataset.file)];if(!chip||!file)return;e.preventDefault();const anchor=chip.querySelector<HTMLElement>(".cmp-pic")??chip;pointMenu(anchor,{x:e.clientX,y:e.clientY});openActions(anchor,[{id:"remove",label:t("agent.unattach"),icon:"x"}],()=>{files=files.filter(f=>f!==file);draw();});});
+  el.querySelector<HTMLElement>(".cmp-file")!.addEventListener("contextmenu",e=>{const chip=(e.target as Element).closest<HTMLElement>(".cmp-chip"),file=files[Number(chip?.querySelector<HTMLElement>("[data-file]")?.dataset.file)];if(!chip||!file)return;e.preventDefault();openWaitingFileMenu(chip,{x:e.clientX,y:e.clientY},file,()=>{files=files.filter(f=>f!==file);draw();});});
   picker.addEventListener("change",()=>addFiles([...picker.files??[]]));bindFilePaste(input,addFiles,fit,()=>files.map(file=>file.name));
   const release=():void=>{stream?.getTracks().forEach(track=>track.stop());stream=undefined;recording=false;draw();};
   const stop=():void=>{if(recorder?.state==="recording")recorder.stop();};

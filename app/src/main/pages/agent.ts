@@ -106,7 +106,7 @@ import { closeAndPress } from "../dismissals";
 import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
 import { askInChat } from "../chat-ask";
 import { createRoomPane, currentRoomId, openGroupChat, roomExists } from "../group-chats";
-import { bindActionMode, bindComposerPrediction, bindComposerRow, bindPageComposer, composerHTML, drawTaskSlot } from "../chat-composer";
+import { bindActionMode, bindComposerPrediction, bindComposerRow, bindPageComposer, composerHTML, drawTaskSlot, openWaitingFileMenu } from "../chat-composer";
 import { mountRichField, richFieldOf } from "../composer-rich-field";
 import { mountComposerBrain } from "../composer-brain";
 import { mountComposerFolder } from "../composer-folder";
@@ -578,6 +578,12 @@ export function createAgent(app: AppContext, places?: {
   const sendButton = composer.querySelector<HTMLButtonElement>(".cmp-send")!;
   const fileChip = composer.querySelector<HTMLElement>(".cmp-file")!;
   const picker = composer.querySelector<HTMLInputElement>(".cmp-picker")!;
+  fileChip.addEventListener("contextmenu", event => {
+    const chip = (event.target as Element).closest<HTMLElement>(".cmp-chip[data-file]"), file = files.find(item => String(item.id) === chip?.dataset.file);
+    if (!chip || !file) return;
+    event.preventDefault();
+    openWaitingFileMenu(chip, { x: event.clientX, y: event.clientY }, file, () => { files = files.filter(item => item !== file); drawFile(); });
+  });
   mountComposerPlus(attachButton, {
     input, member: () => members.member(), update: (id, patch) => members.update(id, patch),
     pickFiles: () => { picker.value = ""; picker.click(); },
@@ -2466,9 +2472,10 @@ export function createAgent(app: AppContext, places?: {
     try {
       await api.agentRetract(session, member, turn?.id);
       const draft = await draftFor(pending ? { session_id: session, question: pending.text, attachments: pending.files, quote: pending.quote } : turn!);
-      retracted.add(session);
+      const shared = turn?.id !== undefined && turns.some(item => item.session_id === session && item.id !== turn.id);
+      if (!shared) retracted.add(session);
       outgoing = outgoing.filter(item => item.requestId !== session);
-      turns = turns.filter(item => item.session_id !== session && item.id !== turn?.id);
+      turns = turns.filter(item => item.id !== turn?.id && (shared || item.session_id !== session));
       if (questionOwner === member && (turn?.status === "confirm" || pending)) setQuestion(null);
       if (askingMember === member) askingMember = null;
       if (memberId() === member && conversationId() === sentConversation) { render(); giveBack(draft); }

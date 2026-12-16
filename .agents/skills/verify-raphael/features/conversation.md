@@ -684,7 +684,7 @@ pictures stand as small squares, not a two-column grid of tiles about 230 px wid
 The composer's files (`composerHTML` in `chat-composer.ts`, shared by a member's conversation and a group room) are the shared
 chip row: `.cmp-files[data-chip-row]` around `.cmp-file[data-chip-scroll]`, so the wheel moves the row sideways, an arrow and a fade
 stand only at an end with more behind it, and a picture reached by Tab comes into view (`chip-scroll.ts`, which also marks the ends
-again when chips are added or removed without the row changing size). The row is gone with its last file (`.cmp-files:has(> .cmp-file[hidden])`). A picture pressed there opens large and turns to the other waiting pictures (R-MEDIA-07); a file's right click offers only `agent.unattach` (R-ATTACH-08).
+again when chips are added or removed without the row changing size). The row is gone with its last file (`.cmp-files:has(> .cmp-file[hidden])`). A picture pressed there opens large and turns to the other waiting pictures (R-MEDIA-07); a file's right click, in a member's composer and a room's alike (`openWaitingFileMenu`), offers `chat.copyImage` for a picture, `chat.saveFileAs` once its bytes are read and `agent.unattach` (R-ATTACH-08).
 
 Sent: `filesHTML` in `timeline.ts` puts two or more pictures in `.attachment-thumbs`, squares of `--pa-pic` (96 px) side by side,
 wrapping, every row ending at the bubble's right edge; one picture keeps the R-UI-149 size, a video keeps `.attachment-grid`, and
@@ -4250,6 +4250,7 @@ Markdown-to-plain paths (`plainLine`, `messagePlainText`, `captionText`) for pre
 mark stays plain words (`mentionsHTML` matches the @ and a roster name, never a bare word), and an @mention inside
 quotes or code stays plain.
 `.mention-at::selection` keeps the typed @ hidden under the face when a mention is selected.
+`.mention-at` is an inline block 20 px wide, the face's own place: the composer's `.mention-slot` face moves 2 px into it and the bubble's ends 2 px before the @'s end, so however narrow the font draws the @ the face never covers the character before it or the caret beside it (R-UI-57).
 
 Only fields and what is inside a conversation (`.thread`: messages, cards, event lines) can be selected: the body is `user-select: none`, and the selectable
 surfaces are the list in ui-rules.test.ts. A member's page covers the conversation and the details panel
