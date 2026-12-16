@@ -401,6 +401,14 @@
       "scenario_ids": ["S21.members-groups.set-my-job"],
       "expected_assertions": ["production_state"]
     },
+    "raphael/core/show_items": {
+      "scenario_ids": [
+        "S21.web-open.show-items"
+      ],
+      "expected_assertions": [
+        "production_state"
+      ]
+    },
     "raphael/core/show_page": {
       "scenario_ids": ["S21.web-open.show-page"],
       "expected_assertions": ["production_state"]

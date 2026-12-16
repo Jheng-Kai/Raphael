@@ -5,6 +5,8 @@ export default [
   ...["forecast", "board", "chart-bar", "chart-line", "invalid"].map(kind =>
     scene(`form-${kind}`, `Answer form ${kind} in the real conversation`, [wait(kind === "invalid" ? '.message-code' : `.message-${kind.startsWith("chart") ? "chart" : kind}`), check(`form-${kind}`)], { richReply: `form-${kind}` })),
   scene("form-forecast-full", "A full forecast: now, the hours ahead, rain chances, each day's range and the source", [wait('.message-forecast .wx-now'), check("form-forecast"), check("form-forecast-full")], { richReply: "form-forecast-full" }),
+  ...["products", "products-wide", "products-compare", "shipment", "places", "places-row"].map(kind =>
+    scene(`form-${kind}`, `Shopping and place cards, ${kind}`, [wait(`.message-${kind.split("-")[0]} .shop-photo > img`), check(`form-${kind}`)], { richReply: `form-${kind}` })),
   scene("form-map", "A map card: every place marked in one view, the rows under it, and no tile before the load button", [wait('.message-map .map-marks'), check("form-map")], { richReply: "form-map" }),
   scene("form-map-loaded", "A map card after the load button: the view's own tiles under the marks, the credit, and no tile asked for twice", [wait('.message-map .map-marks'), click('[data-rich-act="load-map"]'), wait('.map-tiles > img:nth-child(12)'), wait('.map-credit:not([hidden])'), check("form-map-loaded")], { richReply: "form-map" }),
   scene("form-map-point", "Pointing at a place puts 關於『X』 above the composer and keeps the words already typed", [wait('.message-map .map-row'), type('.cmp-input', "哪一間有游泳池"), click('.message-map .map-row:nth-child(4) .map-from'), wait('.cmp-quote:not([hidden]) .quote-author'), check("form-map-point")], { richReply: "form-map" }),

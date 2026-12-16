@@ -2556,6 +2556,7 @@ export function checkRendered(name, context = {}) {
         require(!card.closest('.ans,.bubble'), 'forms are sibling timeline blocks');
         require(!card.querySelector('[data-rich-act="copy-source"]') && parseFloat(getComputedStyle(card).borderTopWidth) === 1 && getComputedStyle(card).backgroundColor !== 'rgba(0, 0, 0, 0)', 'a form is a card in the shared frame with no copy button of its own');
         if (!card.matches('.message-forecast')) require(card.querySelector('[data-point]'), 'a form has places, bars or cards to point at');
+        const shop = card.matches('.message-products,.message-shipment,.message-places');
         if (card.matches('.message-stock,.message-holdings,.message-spending,.message-balances,.message-transactions,.message-scores')) {
           for (const control of card.querySelectorAll('button,[data-point]'))
             require(getComputedStyle(control).userSelect === "none", `pressing a card control starts no text selection: ${control.className}`);
@@ -2564,8 +2565,19 @@ export function checkRendered(name, context = {}) {
         }
         require([...card.querySelectorAll('script,img,iframe,[onerror],[src]')].every(node =>
           !node.hasAttribute('onerror') && (name === "form-map-loaded" && node.matches('.map-tiles > img[src^="https://tile.openstreetmap.org/"]') ||
+          shop && node.matches('.shop-photo > img[loading="lazy"][referrerpolicy="no-referrer"][src^="https://"]') ||
           name === "form-scores" && card.matches('.message-scores') && node.matches('img.score-logo[loading="lazy"][referrerpolicy="no-referrer"]') &&
           /^https:\/\/a\.espncdn\.com\/i\/teamlogos\/(?:[\w-]+\/){1,6}[\w-]+\.png$/.test(node.getAttribute("src")))), 'form data cannot load or execute content');
+        if (shop) {
+          require(card.querySelector('.shop-photo > img') && card.querySelector('a[data-act="open-url"]'), "the card has its pictures and links");
+          require(card.scrollWidth <= card.clientWidth + 1, "the card stays within the reply");
+          for (const row of card.querySelectorAll(".shop-rail")) {
+            require(getComputedStyle(row).overflowX === "auto" && new Set([...row.children].map(item => item.getBoundingClientRect().top)).size === 1, "items scroll inside their own row");
+          }
+          if (name === "form-products-wide") require(card.querySelectorAll(".shop-wide [data-rich-act=show-options]").length === 2 && card.querySelectorAll(".shop-rail").length === 2, "size and colour each expand and each related group has its own row");
+          if (name === "form-products-compare") require(card.querySelector(".shop-compare + .shop-verdict"), "the verdict follows the comparison");
+          if (name === "form-shipment") require(card.querySelector("[aria-current=step]") && card.querySelector("[data-rich-act=copy-order]"), "the current step and order copy are present");
+        }
         for (const node of card.querySelectorAll('.board-card,.wx-day,.wx-now,.wx-foot,.chart-legend')) require(node.scrollWidth <= node.clientWidth + 1, `content fits within its card: ${node.className}`);
         if (card.matches('.message-chart')) require(card.querySelectorAll('circle title,rect title').length >= 6, 'every plotted value has readable hover text');
         if (card.matches('.message-chart')) {

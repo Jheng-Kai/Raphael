@@ -1867,6 +1867,9 @@ fn is_external_url(url: &str) -> bool {
     let Ok(parsed) = tauri::Url::parse(url) else {
         return false;
     };
+    if parsed.scheme() == "tel" {
+        return crate::phone::is_call_link(url);
+    }
     if parsed.scheme() == "mailto" {
         let lower = url.to_ascii_lowercase();
         return !parsed.path().is_empty()

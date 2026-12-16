@@ -243,3 +243,23 @@ test("HTML and Markdown mail links use the shared shell opener without requestin
   expect(opened.mock.calls).toEqual([[url], [url]]);
   root.remove();
 });
+
+test("only a place call pill can hand a plain phone number to the shell", () => {
+  installLinkOpener();
+  opened.mockClear().mockResolvedValue(undefined);
+  const item = { name: "Fern", address: "Pine Street", category: "Cafe", phone: "+12025550123" };
+  const root = document.createElement("div");
+  root.innerHTML = replyContentHTML("```places\n" + JSON.stringify({ items: [item] }) + "\n```\n\n[Call](tel:+12025550123)");
+  document.body.append(root);
+  try {
+    const call = root.querySelector<HTMLAnchorElement>('.message-places a[href^="tel:"]')!;
+    expect(call).not.toBeNull();
+    call.click();
+    for (const value of ["tel:12", "tel:123#4", "tel:+123;ext=1", "tel:1234567890123456", "tel://123456"]) {
+      call.dataset.url = value;
+      call.click();
+    }
+    expect(root.querySelector(".ans a")).toBeNull();
+    expect(opened.mock.calls).toEqual([["tel:+12025550123"]]);
+  } finally { root.remove(); }
+});

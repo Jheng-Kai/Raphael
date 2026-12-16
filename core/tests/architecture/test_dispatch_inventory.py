@@ -306,7 +306,7 @@ RISK = {
         "mcp:computer/computer_status", "mcp:local/local_job", "mcp:owner_files/glob",
         "mcp:owner_files/grep", "mcp:owner_files/read_file", "next_step", "raphael_help", "read_attachment", "request_secret",
         "routine_list", "self_check", "session_read", "session_search", "set_my_job", "share_template", "show",
-        "show_page", "slack_draft", "team_overview", "team_work", "update_page", "weather", "web_read", "web_search",
+        "show_items", "show_page", "slack_draft", "team_overview", "team_work", "update_page", "weather", "web_read", "web_search",
     },
     Tier.T1: {
         "add_mcp_server", "answer_work", "ask_member",

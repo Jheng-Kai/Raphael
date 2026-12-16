@@ -2878,6 +2878,30 @@ Not covered by the browser fixture: a real operating-system paste from Word or N
 
 ## Answer forms
 
+Shopping and places (R-FORM-09, R-FORM-10, R-FORM-11) use the same full-width reply frame,
+point-to-quote and source menu in private and group conversations. A member finds `show_items`
+and supplies a kind, items, optional title and source. It formats the facts from a search,
+a store or a map without a lookup, payment or booking. The three closed fences use the same
+24,000-character budget. The app and core turn them into words for captions and external messages.
+The store, website, tracking and directions pills use the shared link opener. Check the Call
+pill with a configured phone handler on a test machine, without placing a call.
+
+- `form-products` shows four bags in a scrolling row, a deal and a sold-out item.
+  `form-products-wide` shows one with a whole photo on the left, independent size and colour
+  choices, a description and two related rows. `form-products-compare` has three and a verdict.
+- `form-shipment` shows a parcel in transit, the expected date, photos and tracking.
+  Copy beside the order number leaves the message menu's copy action unchanged.
+- `form-places` shows one place with its rating source, hours, distance and links.
+  `form-places-row` shows four with open, closed and next opening states. Supply a pin
+  for a place from a separate map. A map in the same reply supplies its own numbers
+  for unique matches, in either order. An unmatched place in that list has no number.
+  Home and work do not count.
+
+Check these six scenes in both themes at 1120, 720 and 1920x1080 alongside `form-map`.
+Their HTTPS image addresses resolve to the scene's own SVG fixtures. A failed image
+keeps its space. Only the item rows scroll sideways. Inspect the rating, price and
+button wrapping at the narrow width, and the two independent Show all buttons.
+
 Closed forecast, board and chart fences carry strict JSON. The shared rich reply
 path draws them for Raphael, members and rooms as cards of the one shared kind that
 conversation cards use (R-FORM-05): a 1 px edge, a 16 px corner and the panel fill; a head row
@@ -2980,6 +3004,7 @@ The DOCTRINE asks for a block over prose when an answer holds numbers, times, pl
 choices (R-FORM-08), 62 characters more, within the default prompt budget.
 
 ```powershell
+npm run look -- form-products form-products-wide form-products-compare form-shipment form-places form-places-row --theme both --width 1120,720,1920x1080
 npm run look -- form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table-sorted form-table-chart form-tasks form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
 ```
 

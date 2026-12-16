@@ -524,6 +524,22 @@ async def test_the_weather_without_a_city_is_the_users_own(rig):
     assert any("Taipei" in str(r.url) for r in rig.meteo.requests)
 
 
+async def test_background_work_finds_show_items_without_changing_the_offer(rig):
+    before = json.dumps(rig.run.snapshot.definitions)
+    assert "show_items" not in rig.run.snapshot.listed()
+    found = await rig.tool("find_tools", {"query": "show_items"})
+    assert found["ok"] and '"name": "show_items"' in found["content"]
+    item = {"title": "Bag", "store": "Loom", "url": "https://example.org/bag", "price": 35, "currency": "USD"}
+    use = {"name": "show_items", "arguments": {"kind": "products", "items": [item]}}
+    reply = await rig.tool("use_tool", use)
+    assert reply["ok"] and json.loads(reply["content"])["card"].startswith("```products\n")
+    assert json.dumps(rig.run.snapshot.definitions) == before
+    assert rig.audit() == [("Raphael", "show_items", "T0", "auto", "ok", rig.task_id)]
+    use["arguments"]["buy"] = True
+    refused = await rig.tool("use_tool", use)
+    assert not refused["ok"] and refused["kind"] == "bad_arguments"
+
+
 async def test_background_work_finds_map_and_calls_it_as_a_read_only_lookup(rig, nominatim, monkeypatch):
     monkeypatch.setattr(rig.run, "_tools", nominatim.tools(rig.client))
     before = json.dumps(rig.run.snapshot.definitions)

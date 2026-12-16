@@ -1376,6 +1376,9 @@ class TaskRun:
                 return await self._guarded(self._tools.weather(city, chat_language(self._request, city)))
             if name in CARD_TOOLS:
                 return await self._guarded(data_card(self._tools, name, arguments))
+            if name == "show_items":
+                from ..agent.show_items import show_items
+                return show_items(arguments)
             if name == "map":
                 if arguments.keys() != {"title", "places"}:
                     return ToolResult(name, False, None, "bad_arguments")

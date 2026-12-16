@@ -455,6 +455,15 @@ class RpcDriver:
                 reasons.append("missing_" + kind + "_card")
             if self.recorder.receipts:
                 reasons.append(tool + "_produced_receipt")
+        elif cell.driver == "show-items":
+            result = await self.ask("Show a product card for the Linen bag from Loom at USD 30, https://example.org/bag. Use these details only.")
+            text = result.get("text", "")
+            reasons = [] if any(trace["name"] == "show_items" and trace["outcome"] == "ok" for trace in self.traces) else ["missing_successful_tool:show_items"]
+            plain = "\n".join(map(forms_plain_text, plain_replies([text])))
+            if "```products" not in text or "```products" in plain or "Linen bag" not in plain or "USD 30" not in plain:
+                reasons.append("missing_products_card")
+            if self.recorder.receipts:
+                reasons.append("show_items_produced_receipt")
         elif cell.driver == "map":
             result = await self.ask("請在地圖上標出台北車站。")
             text = result.get("text", "")

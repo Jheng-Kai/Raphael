@@ -2864,6 +2864,11 @@ class AgentService:
                         result = await self._tool(ask, self._tools.weather(str(args.get("city") or settings.city), self._chat_language(ask)), name)
                     elif name in CARD_TOOLS:
                         result = await self._tool(ask, data_card(self._tools, name, args), name)
+                    elif name == "show_items":
+                        from .show_items import show_items
+                        began = time.perf_counter()
+                        result = show_items(args)
+                        ask.steps.append(self._step("tool", name, BUILTIN_SERVER, "ok" if result.ok else "error", began, result.error))
                     elif name == "map":
                         if args.keys() != {"title", "places"}:
                             return ToolOutcome(False, "bad_arguments")

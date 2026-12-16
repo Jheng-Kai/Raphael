@@ -1,5 +1,6 @@
 import { object, keys, word, number, list, maybe } from "./form-fields";
 import { dataText, parseDataCard, type DataCard } from "./cards-data";
+import { parseShopForm, shopText, type ShopForm } from "./cards-shop";
 
 type Day = { day: string; condition: string; high: number; low: number; rain?: number };
 type Hour = { time: string; condition: string; temp: number; rain?: number };
@@ -9,6 +10,7 @@ type Series = { name: string; values: number[] };
 export type MapPoint = { label: string; kind: "home" | "work" | "pin"; lat: number; lng: number; line?: string; url?: string; from?: { label: string; km: number }[] };
 export type AnswerForm =
   | DataCard
+  | ShopForm
   | { kind: "forecast"; place: string; units: string; days: Day[]; now?: Now; hours?: Hour[]; source?: string; updated?: string }
   | { kind: "board"; columns: { title: string; cards: Card[] }[] }
   | { kind: "chart"; type: "bar" | "line"; title: string; units: string; labels: string[]; series: Series[] }
@@ -29,7 +31,7 @@ const mapPoint = (p: unknown): boolean => object(p) && keys(p, ["label", "kind",
   (p.kind === "home" || p.kind === "work" || p.kind === "pin") && between(p.lat, -90, 90) && between(p.lng, -180, 180) && maybe(p, "line", word) && maybe(p, "url", httpsUrl) &&
   maybe(p, "from", f => list(f, 4) && f.every(d => object(d) && keys(d, ["label", "km"]) && word(d.label) && between(d.km, 0, 50000)));
 
-export const isAnswerFormKind = (info: string): boolean => /^(forecast|board|chart|map|stock|holdings|spending|balances|transactions|scores):?$/i.test(info);
+export const isAnswerFormKind = (info: string): boolean => /^(forecast|board|chart|map|stock|holdings|spending|balances|transactions|scores|products|shipment|places):?$/i.test(info);
 
 export function parseAnswerForm(info: string, source: string): AnswerForm | null {
   if (!isAnswerFormKind(info) || source.length > 24000) return null;
@@ -37,6 +39,7 @@ export function parseAnswerForm(info: string, source: string): AnswerForm | null
   try {
     const v: unknown = JSON.parse(source);
     if (!object(v)) return null;
+    if (kind === "products" || kind === "shipment" || kind === "places") return parseShopForm(kind, v);
     if (kind === "forecast" && keys(v, ["place", "units", "days"], ["now", "hours", "source", "updated"]) && word(v.place) && word(v.units) &&
       list(v.days, 7) && v.days.every(forecastDay) && maybe(v, "now", forecastNow) && maybe(v, "hours", h => list(h, 24) && h.every(forecastHour)) &&
       maybe(v, "source", word) && maybe(v, "updated", word)) return { kind, ...v } as AnswerForm;
@@ -57,6 +60,7 @@ export const mapLine = (p: MapPoint, pin?: number): string => {
 };
 
 export function answerFormText(form: AnswerForm): string {
+  if (form.kind === "products" || form.kind === "shipment" || form.kind === "places") return shopText(form);
   if (form.kind === "forecast") {
     const now = form.now, rain = (r?: number): string => r === undefined ? "" : ` (${r}%)`;
     return [form.place,
@@ -78,15 +82,39 @@ export function answerFormText(form: AnswerForm): string {
   return [form.title, ...form.labels.map((_, i) => chartLine(form, i))].join("\n");
 }
 
+export function alignPlacePins(forms: (AnswerForm | string)[]): void {
+  const pins = new Map<string, number>();
+  for (const form of forms) {
+    if (typeof form === "string" || form.kind !== "map") continue;
+    let i = 0;
+    for (const p of form.points) if (p.kind === "pin") {
+      i++;
+      pins.set(p.label, pins.has(p.label) ? 0 : i);
+    }
+  }
+  if (!pins.size) return;
+  for (const form of forms) {
+    if (typeof form === "string" || form.kind !== "places") continue;
+    const numbers = form.items.map(p => pins.get(p.name));
+    if (numbers.some(Boolean)) {
+      form.items.forEach((p, i) => {
+        const n = numbers[i];
+        p.pin = n && numbers.indexOf(n) === numbers.lastIndexOf(n) ? n : null;
+      });
+    }
+  }
+}
+
 export function formsPlainText(text: string): string {
-  const lines = text.replace(/\r\n?/g, "\n").split("\n"), out: string[] = [];
+  const lines = text.replace(/\r\n?/g, "\n").split("\n"), out: (string | AnswerForm)[] = [];
   for (let i = 0; i < lines.length; i++) {
     const fence = /^[ \t]*(`{3,}|~{3,})[ \t]*([^`]*)$/.exec(lines[i]);
     if (!fence) { out.push(lines[i]); continue; }
     const start = i, source: string[] = [], end = new RegExp(`^[ \t]*${fence[1][0]}{${fence[1].length},}[ \t]*$`);
     while (++i < lines.length && !end.test(lines[i])) source.push(lines[i]);
     const form = i < lines.length ? parseAnswerForm(fence[2].trimEnd(), source.join("\n")) : null;
-    out.push(form ? answerFormText(form) : lines.slice(start, Math.min(i + 1, lines.length)).join("\n"));
+    out.push(form ?? lines.slice(start, Math.min(i + 1, lines.length)).join("\n"));
   }
-  return out.join("\n");
+  alignPlacePins(out);
+  return out.map(item => typeof item === "string" ? item : answerFormText(item)).join("\n");
 }

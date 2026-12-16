@@ -247,3 +247,21 @@ it("form checks count the active conversation without hidden private replies", (
   try { expect(() => checkRendered("form-room")).not.toThrow(); }
   finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
+
+it("shop form checks allow only lazy private pictures in their own boxes", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="page-agent"><section class="mb-chat"><section class="rich-form message-places" style="border-top-width:1px;border-top-style:solid;background-color:rgb(22, 22, 22)"><article class="shop-item" data-point="Park"><span class="shop-photo"><img loading="lazy" referrerpolicy="no-referrer" src="https://images.example.test/park.svg"></span><a data-act="open-url" href="https://example.org/park">Website</a></article></section></section></div>';
+  vi.stubGlobal("document", doc); vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
+  try {
+    expect(() => checkRendered("form-places")).not.toThrow();
+    const img = doc.querySelector("img");
+    img.removeAttribute("referrerpolicy");
+    expect(() => checkRendered("form-places")).toThrow(/form data/);
+    img.setAttribute("referrerpolicy", "no-referrer");
+    img.setAttribute("onerror", "fail()");
+    expect(() => checkRendered("form-places")).toThrow(/form data/);
+    img.removeAttribute("onerror");
+    img.removeAttribute("loading");
+    expect(() => checkRendered("form-places")).toThrow(/form data/);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});

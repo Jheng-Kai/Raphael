@@ -24,6 +24,7 @@ mod notices;
 mod overlay;
 mod paste;
 mod permission_guide;
+mod phone;
 mod rpc;
 mod schedule_awake;
 mod template_file;

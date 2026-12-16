@@ -97,6 +97,21 @@ async def test_next_step_scenario_checks_the_saved_card(tmp_path):
         await driver.aclose()
 
 
+@pytest.mark.parametrize("shown,expected", [(True, []), (False, ["missing_products_card"])])
+async def test_shopping_scenario_requires_the_product_card_without_a_purchase(tmp_path, shown, expected):
+    item = {"title": "Linen bag", "store": "Loom", "price": 30, "currency": "USD", "url": "https://example.org/bag"}
+    use = {"name": "show_items", "arguments": {"kind": "products", "items": [item]}}
+    reply = "Linen bag.\n\n```products\n" + json.dumps({"items": [item]}) + "\n```" if shown else "Linen bag."
+    client = FakeClient([("", [("find_tools", {"query": "show_items"})]), ("", [("use_tool", use)]), (reply, [])])
+    driver = RpcDriver(tmp_path, "fake/model", client, Budget(5))
+    try:
+        reasons, _ = await driver.execute(selected("S21.web-open.show-items"))
+        assert reasons == expected
+        assert driver.recorder.receipts == []
+    finally:
+        await driver.aclose()
+
+
 @pytest.mark.parametrize("shown,expected", [(True, []), (False, ["missing_map_card"])])
 async def test_the_map_scenario_finds_the_tool_and_reads_the_card_back_from_the_reply(tmp_path, monkeypatch, shown, expected):
     from raphael_core.agent import tools as tools_module

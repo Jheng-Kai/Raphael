@@ -56,6 +56,7 @@ const BUILTIN_TITLES: Record<string, MessageKey> = {
   stock_quote: "forms.stock",
   finance_card: "forms.finance",
   sports_scores: "forms.scores",
+  show_items: "forms.showItems",
   web_search: "agent.tool.webSearch",
   local_time: "agent.tool.time",
   find_tools: "agent.tool.findTools",

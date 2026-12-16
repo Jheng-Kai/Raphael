@@ -3,6 +3,7 @@ import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
 import { messageUrl, tableClipboardHTML, tablePlainText, toggleStates } from "./message-content";
 import { cardAction } from "./cards-data";
+import { mountShopCards, toggleOptions } from "./cards-shop";
 import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
 import { nextSort, rememberChart, rememberSort, sortedOrder, tableChart, tableChartHTML, tableCharts, tableSorts, type TableSort } from "./message-table";
@@ -278,6 +279,7 @@ export function mountRichContent(root: HTMLElement): void {
     if (toggleStates.size >= 200) toggleStates.delete(toggleStates.keys().next().value!);
     toggleStates.set(toggle.dataset.source, toggle.open);
   }, true);
+  mountShopCards(root);
   const checkPaths = mountMessagePaths(root);
   const redrawn = (change: () => void, now = false): void => {
     preserveRichScroll(root, change, now);
@@ -521,6 +523,8 @@ export function mountRichContent(root: HTMLElement): void {
       case "card-detail":
       case "card-filter":
       case "card-more": redrawn(() => cardAction(block, target), true); break;
+      case "copy-order": void copyButton(target, target.dataset.order!); break;
+      case "show-options": redrawn(() => toggleOptions(target), true); break;
       case "load-map": {
         if (maps.size >= 32) maps.delete(maps.values().next().value!);
         maps.add(source); attachMap(block); break;
