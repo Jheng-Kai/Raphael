@@ -4250,6 +4250,7 @@ Markdown-to-plain paths (`plainLine`, `messagePlainText`, `captionText`) for pre
 mark stays plain words (`mentionsHTML` matches the @ and a roster name, never a bare word), and an @mention inside
 quotes or code stays plain.
 `.mention-at::selection` keeps the typed @ hidden under the face when a mention is selected.
+`.mention-at` is an inline block 20 px wide, the face's own place: the composer's `.mention-slot` face moves 2 px into it and the bubble's ends 2 px before the @'s end, so however narrow the font draws the @ the face never covers the character before it or the caret beside it (R-UI-57).
 
 Only fields and what is inside a conversation (`.thread`: messages, cards, event lines) can be selected: the body is `user-select: none`, and the selectable
 surfaces are the list in ui-rules.test.ts. A member's page covers the conversation and the details panel

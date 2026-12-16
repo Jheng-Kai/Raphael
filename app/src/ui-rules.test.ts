@@ -591,6 +591,14 @@ describe("selection and arrival", () => {
     expect(rules.find(({ selectors }) => selectors === ".mention-at::selection")?.body).toMatch(/-webkit-text-fill-color:\s*transparent/);
   });
 
+  test("an @mention's face has a place of its own, 2 px clear of the word before it and of the name, in the composer and the bubble", () => {
+    const body = (selectors: string): string => rules.find((rule) => rule.selectors === selectors)?.body ?? "";
+    expect(body(".mention-ico .i, .mention-ico .mono")).toMatch(/width:\s*16px/);
+    expect(body(".mention-at")).toMatch(/display:\s*inline-block;.*inline-size:\s*20px/);
+    expect(body(".mention-at > .mention-ico")).toMatch(/inset-inline-end:\s*2px;.*translate:\s*none/);
+    expect(body(".cmp-input .mention-slot > .mention-ico")).toMatch(/translate:\s*2px 0/);
+  });
+
   test("a page, a member's page and a Settings pane appear at once, with no motion that could push a scrollbar into view", () => {
     const page = /(?:\.main\s*>\s*\[data-page\]|\.page-agent\s*>\s*\S+|\.ms-pane|\.modal-body)(?:[.:[][^\s>+~]*)?$/;
     const frames = new Map(sheets.flatMap((file) =>

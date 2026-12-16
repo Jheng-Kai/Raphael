@@ -8234,7 +8234,7 @@ export function checkRendered(name, context = {}) {
       const markBox = mark.getBoundingClientRect(), nameRange = document.createRange();
       nameRange.selectNodeContents(chip.nameNode);
       const nameLeft = nameRange.getBoundingClientRect().left;
-      require(markBox.left >= box.left - 6.5 && markBox.right <= nameLeft - 1.5, `${chipText(chip)}: the mark stands before its name inside the chip, clear of it (mark ${markBox.left}..${markBox.right}, chip from ${box.left}, name from ${nameLeft})`);
+      require(markBox.left >= box.left + 1.5 && markBox.right <= nameLeft - 1.5, `${chipText(chip)}: the mark stands in the place of its @, clear of the word before it and of its name (mark ${markBox.left}..${markBox.right}, chip from ${box.left}, name from ${nameLeft})`);
       require(markBox.width >= 10 && markBox.width <= 18 && Math.abs(markBox.height - markBox.width) <= 2, `${chipText(chip)}: the mark is a small square (${markBox.width} x ${markBox.height})`);
       require(style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.boxShadow === 'none' && parseFloat(style.borderTopWidth) === 0, `${chipText(chip)}: the logo and the name alone, with no frame or fill`);
       require(!chip.control && getComputedStyle(at).webkitTextFillColor === 'rgba(0, 0, 0, 0)', `${chipText(chip)} is not a control and does not show its @`);
