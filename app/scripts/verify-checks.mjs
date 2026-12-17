@@ -4,6 +4,7 @@ import { coreCheck } from "./guardian.mjs";
 
 const app = resolve(import.meta.dirname, ".."), root = resolve(app, "..");
 const CI_WORKERS = 3;
+const TOOL_SCHEMAS = "tests/brain/test_tool_schemas.py";
 export const CORE_CONTRACT = ["tests/evaluate", "tests/members/test_management_discovery.py", "tests/architecture/test_dispatch_inventory.py"];
 
 export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map", "src/design-tokens", "src/focus-rings", "src/motion-rules", "src/layout.test", "src/main/nav-layer-rule.test", "src/ui-rules", "src/main/ui.test", "i18n/i18n.test", "scripts/repo-clean", "scripts/strip-comments", "scripts/publish-check", "scripts/publish-gate", "src/main/settings-paths"];
@@ -47,6 +48,7 @@ export const readersOf = file =>Object.entries(READ_BY_CORE_TESTS).filter(([key]
 
 export function coreTargets(changed, exists = path => existsSync(join(root, "core", path))) {
   const targets = new Set();
+  if (changed.some(file => /^core\/src\/raphael_core\/.+\.py$/.test(file)) && exists(TOOL_SCHEMAS)) targets.add(TOOL_SCHEMAS);
   for (const file of changed) {
     for (const reader of readersOf(file)) if (exists(reader)) targets.add(reader);
     const inPackage = /^core\/src\/raphael_core\/([^/]+)\//.exec(file), module = /^core\/src\/raphael_core\/([^/]+)\.py$/.exec(file);
