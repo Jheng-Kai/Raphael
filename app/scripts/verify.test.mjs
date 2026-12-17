@@ -72,15 +72,22 @@ describe("a verify run of only what changed (--changed)", () => {
     expect(of([], "rules").args).toEqual(expect.arrayContaining(["run", "src/architecture", "guardian-contract", "feature-map", "scripts/repo-clean", "scripts/strip-comments"]));
   });
   it("runs the test folder of each changed core package, a changed module's test file and changed test files, once", () => {
-    const exists = path => ["tests/members", "tests/computer", "tests/test_app.py", "tests/members/test_service.py", "tests/computer/conftest.py", "tests/agent"].includes(path);
+    const exists = path => ["tests/members", "tests/computer", "tests/test_app.py", "tests/members/test_service.py", "tests/computer/conftest.py", "tests/agent", "tests/brain/test_tool_schemas.py"].includes(path);
     const { coreTargets } = verifyModule;
     expect(coreTargets(["core/src/raphael_core/members/service.py", "core/tests/members/test_service.py", "core/src/raphael_core/app.py", "core/src/raphael_core/computer/vm.py", "core/src/raphael_core/agent/history.py"], exists))
-      .toEqual(["tests/agent", "tests/computer", "tests/members", "tests/test_app.py"]);
-    expect(coreTargets(["core/tests/computer/conftest.py", "core/src/raphael_core/nowhere/x.py", "core/pyproject.toml"], exists)).toEqual(["tests/computer"]);
+      .toEqual(["tests/agent", "tests/brain/test_tool_schemas.py", "tests/computer", "tests/members", "tests/test_app.py"]);
+    expect(coreTargets(["core/tests/computer/conftest.py", "core/src/raphael_core/nowhere/x.py", "core/pyproject.toml"], exists)).toEqual(["tests/brain/test_tool_schemas.py", "tests/computer"]);
     const core = of(["core/src/raphael_core/members/service.py"], "core");
     expect(core.args).toEqual(expect.arrayContaining(["-W", "error"]));
-    expect(targets(core)).toEqual(["tests/members"]);
+    expect(targets(core)).toEqual(["tests/brain/test_tool_schemas.py", "tests/members"]);
     expect(core.cwd).toBe(resolve(app, "../core"));
+  });
+  it("checks tool schemas once for any Python change under raphael_core", () => {
+    const { coreTargets } = verifyModule;
+    expect(coreTargets(["core/src/raphael_core/cards_shop.py"])).toEqual(["tests/brain/test_tool_schemas.py"]);
+    expect(coreTargets(["core/src/raphael_core/brain/catalog.py"])).toEqual(["tests/brain"]);
+    expect(coreTargets(["core/src/raphael_core/computer/driver_schemas.json"])).toEqual(["tests/computer"]);
+    expect(coreTargets(["app/scripts/verify-checks.mjs"])).toEqual([]);
   });
   it("runs the core tests that read a changed app file as text, such as the boundary test the shell's method list feeds", () => {
     const { coreTargets } = verifyModule;
