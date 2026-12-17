@@ -306,7 +306,7 @@ test("a member without a picture is a slime, its chosen one or a colour from its
   };
   expect(face({ id: 3, name: "Ada" }).querySelector(".mb-av-slime svg.slime")).not.toBeNull();
   expect(slimeFaceHTML({ id: 3 }, 40)).toContain('style="--av:40px"');
-  expect(face({ id: 3, name: "Ada", avatar: "slime:streaks-charcoal" }).innerHTML).toContain("#EE5A64");
+  expect(face({ id: 3, name: "Ada", avatar: "slime:streaks-charcoal" }).innerHTML).toContain("#FF4158");
   expect(face({ id: 3, name: "Ada", avatar: "slime:unknown" }).querySelector(".mb-av-slime")).not.toBeNull();
   expect(face({ id: 3, name: "Ada", avatar: "preset:old", avatar_url: "data:image/png;base64,AAAA" }).querySelector(".mb-av-slime svg.slime")).not.toBeNull();
   expect(face({ id: 0, name: "Raphael" }).querySelector(".mb-av-slime svg.slime")?.outerHTML).toContain("#3DB5FF");
@@ -462,7 +462,7 @@ test("an idle slime retains its costume in one resting vector with no animation 
   expect(host.querySelector('.slime-marks path[fill="#FFF6E9"]')).not.toBeNull();
   expect(host.querySelector(".slime-idle, .slime-loop")).toBeNull();
   host.innerHTML = slimeSVG({ character: "bowtie-green" });
-  expect(host.querySelector('.slime-marks circle[fill="#D6A14A"]')).not.toBeNull();
+  expect(host.querySelector('.slime-marks circle[fill="#E19C00"]')).not.toBeNull();
   expect(css).not.toMatch(/slime-idle-(?:body|eyes|large)/);
 });
 
@@ -985,20 +985,70 @@ test("a picker's choice looks only while the pointer is on it, and a face anywhe
 });
 
 test("a dark slime carries the mark of the light rim the dark theme draws round it; a bright one does not", () => {
-  expect(isDark("#2A3046")).toBe(true);
+  expect(isDark("#272F4E")).toBe(true);
   expect(isDark("#3DB5FF")).toBe(false);
-  expect(slimeSVG({ character: "penguin" }, { now: plain.now })).toContain("data-slime-dark");
-  expect(slimeSVG({ character: "blue-plain" }, { now: plain.now })).not.toContain("data-slime-dark");
-  expect(css).toMatch(/:root\[data-theme="dark"\] \.slime-rim \{ display: inline; \}/);
-  expect(slimeSVG({ character: "penguin" }, { now: plain.now })).toMatch(/<g class="slime-rim">[\s\S]*M 37 31 Q 30 17[\s\S]*<\/g>/);
+  const host = document.createElement("div");
+  host.innerHTML = slimeSVG({ character: "penguin" }, { now: plain.now });
+  const rim = host.querySelector('.slime-back .slime-rim[data-rim="dark"]')!;
+  expect(rim.querySelector('path[d^="M 37 31 Q 30 17"]')).not.toBeNull();
+  expect(rim.querySelector('path[d^="M 8 70"]')?.getAttribute("d")).toBe(host.querySelector(".slime-body")!.getAttribute("d"));
+  expect(rim.querySelector('circle[fill="#E9EDF4"]')).not.toBeNull();
   expect(slimeSVG({ character: "blue-plain" }, { now: plain.now })).not.toContain("slime-rim");
 });
 
 test("a bright slime that wears something dark gets the rim round what it wears, not round its body", () => {
-  const red = slimeSVG({ character: "horns-red" }, { now: plain.now });
-  const rim = red.match(/<g class="slime-rim">([\s\S]*?)<\/g><\/g><\/g><path|<g class="slime-rim">[\s\S]*?(?=<path d="M 8 70)/)?.[0] ?? "";
-  expect(red).toContain('<g class="slime-rim">');
-  expect(red.slice(red.indexOf('<g class="slime-rim">'), red.indexOf('class="slime-body"'))).toContain("#2B2430");
-  expect(rim).not.toContain("M 8 70 C 8 51");
-  expect(slimeSVG({ character: "small-horns-pink" }, { now: plain.now })).not.toContain("slime-rim");
+  const host = document.createElement("div");
+  host.innerHTML = slimeSVG({ character: "horns-red" }, { now: plain.now });
+  const rim = host.querySelector('.slime-back .slime-rim[data-rim="dark"]')!;
+  expect(rim.querySelectorAll("path")).toHaveLength(1);
+  expect(rim.querySelector('path[fill="#2B2430"]')?.getAttribute("d")).toBe(host.querySelector(".slime-marks path")!.getAttribute("d"));
+  expect(slimeSVG({ character: "small-horns-pink" }, { now: plain.now })).not.toContain('data-rim="dark"');
+});
+
+test("a dark slime and the dark horns of a brighter slime keep their light rim in every motion cel", () => {
+  const host = document.createElement("div");
+  for (const character of ["penguin", "horns-red"] as const) {
+    for (const state of catalogStates.filter(loopState)) {
+      host.innerHTML = slimeSVG({ character }, { ...plain, state });
+      const bodies = host.querySelectorAll(".slime-loop-body .slime-cel-body");
+      const rows = character === "horns-red" && (state === "thinking" || state === "searching") ? PROP_ROWS : 1;
+      expect(bodies, state).toHaveLength(celCount(state) * rows);
+      for (const body of bodies) {
+        const cel = body.parentElement!;
+        const rim = cel.querySelector('.slime-rim[data-rim="dark"]')!;
+        if (character === "penguin") {
+          expect(rim.querySelector('path[d^="M 8 70"]')?.getAttribute("d"), state).toBe(body.getAttribute("d"));
+        } else {
+          const horns = body.nextElementSibling!;
+          expect(rim.querySelectorAll("path"), state).toHaveLength(1);
+          expect(rim.querySelector('path[fill="#2B2430"]')?.getAttribute("d"), state).toBe(horns.getAttribute("d"));
+          const turn = horns.getAttribute("transform");
+          if (rows > 1) expect(turn, state).toMatch(/^rotate\(/);
+          expect(rim.querySelector(".slime-mark")?.getAttribute("transform"), state).toBe(turn);
+        }
+      }
+    }
+  }
+});
+
+test("only near-white parts of a slime get a dark rim in the light theme", () => {
+  const host = document.createElement("div");
+  const fills = (character: SlimeCharacter): (string | null)[] => {
+    host.innerHTML = slimeSVG({ character }, { now: plain.now });
+    const rim = host.querySelector('.slime-back .slime-rim[data-rim="light"]')!;
+    return [...rim.querySelectorAll("path, circle, rect, ellipse")].map(shape => shape.getAttribute("fill"));
+  };
+  expect(fills("dragon-ice")).toEqual(["#EFFBFF", "#FFFFFF"]);
+  expect(fills("penguin")).toEqual(["#FFFFFF", "#E9EDF4", "#E9EDF4"]);
+  expect(fills("small-horns-pink")).toEqual(["#FBEFE3"]);
+  expect(slimeSVG({ character: "horns-red" }, { now: plain.now })).not.toContain('data-rim="light"');
+});
+
+test("each theme shows only its own slime rim", () => {
+  expect(css.split(/\r?\n/).filter(line => line.includes(".slime-rim") && line.includes("display:"))).toEqual([
+    ".slime-rim { display: none; }",
+    ':root[data-theme="dark"] .slime-rim[data-rim="dark"], :root:not([data-theme="dark"]) .slime-rim[data-rim="light"] { display: inline; }',
+  ]);
+  expect(css).toMatch(/\.slime-rim :is\(path, circle, rect, ellipse\) \{[^}]*stroke: var\(--text-2\); stroke-width: 1\.6px; vector-effect: non-scaling-stroke;/);
+  expect(css).not.toMatch(/\.slime-cel-body\b[^{}]*\{[^}]*\bstroke:/);
 });

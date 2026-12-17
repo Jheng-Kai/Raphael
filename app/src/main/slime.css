@@ -29,9 +29,8 @@
 .slime-surface[data-slime-still], .slime-surface[data-slime-still] * { animation: none !important; transition: none !important; }
 .slime-surface[data-slime-still] .slime[data-state="idle"] .slime-follow { translate: var(--slime-aside, -3px) -0.5px; }
 .slime-rim { display: none; }
-:root[data-theme="dark"] .slime-rim { display: inline; }
+:root[data-theme="dark"] .slime-rim[data-rim="dark"], :root:not([data-theme="dark"]) .slime-rim[data-rim="light"] { display: inline; }
 .slime-rim :is(path, circle, rect, ellipse) { fill: var(--text-2); stroke: var(--text-2); stroke-width: 1.6px; vector-effect: non-scaling-stroke; }
-:root[data-theme="dark"] .slime-surface[data-slime-dark] .slime-cel-body { stroke: var(--text-2); stroke-width: 1.6px; paint-order: stroke fill; vector-effect: non-scaling-stroke; }
 .slime-surface[data-slime-gazing] .slime[data-state="idle"] .slime-follow { translate: var(--slime-gaze-x, 0px) var(--slime-gaze-y, 0px); }
 .slime-surface[data-slime-still][data-slime-gazing] .slime-follow { transition: translate 220ms cubic-bezier(0.25, 0.8, 0.3, 1) !important; }
 .slime-in-between { translate: var(--slime-dx) var(--slime-dy); rotate: var(--slime-angle); scale: var(--slime-wide) var(--slime-high); }

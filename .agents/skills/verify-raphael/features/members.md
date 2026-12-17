@@ -333,7 +333,10 @@ A member's face is a slime (R-UI-116, R-SLIME-PICK-01): its picker in
 the details panel, on the settings page and in the maker shows the slimes alone, with no generate tab and no picture drawn by an image
 model. It is laid out as a colour picker (`slime-tabs.ts`): the open colour's slimes, four across and large, and under them
 eleven colour swatches in two centred rows of six and five, one chosen with a ring, each named by its colour only in its
-tooltip and accessible name. The 88 faces share a dome. Horns, hair, tools and markings identify the character. Five opaque masks cover the eyes in both static and animated poses. The labels describe those cues, and each saved avatar key keeps its colour and position. A member wearing a plain
+tooltip and accessible name. The 88 faces share a dome. Horns, hair, hats and markings identify the character. Opaque masks cover the eyes in both static and animated poses.
+The resting drawing and every body cel carry the same rims. In the dark theme a thin light rim follows a dark slime or the dark
+things a brighter one wears. In the light theme only near-white parts get a thin dark rim.
+Each label gives the slime's colour and place, and each saved avatar key keeps both. A member wearing a plain
 colour opens the picker on the nearest colour. The colours stand on one another in one cell, so the picker is one size and a press on a swatch moves nothing; Left
 and Right move between swatches, Up goes into the colour and Down to its first slime. Scenes: `slime-picker` (slimes above the
 swatches, one chosen, inside the window, no heading), `slime-picker-tab` (presses another swatch and compares the picker's, the

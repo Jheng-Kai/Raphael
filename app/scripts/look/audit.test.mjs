@@ -286,7 +286,7 @@ describe("rendered look checks", () => {
   });
   it("requires the chief's crown once on every face, with no transform of its own and none in the rim (issue 327)", () => {
     const browser = new Window();
-    const face = member => `<span class="mb-av-slime"><span class="slime-surface" data-slime-still="${member}" data-state="idle"><svg class="slime"><g class="slime-back"><g class="slime-rim"></g></g><path class="slime-body"/><g class="slime-marks"><g class="slime-mark"><g class="slime-crown"><path d="M 0 0 L 1 1"/></g></g></g></svg></span></span>`;
+    const face = member => `<span class="mb-av-slime"><span class="slime-surface" data-slime-still="${member}" data-state="idle"><svg class="slime"><g class="slime-back"><g class="slime-rim" data-rim="dark"></g></g><path class="slime-body"/><g class="slime-marks"><g class="slime-mark"><g class="slime-crown"><path d="M 0 0 L 1 1"/></g></g></g></svg></span></span>`;
     browser.document.body.innerHTML = `<div class="look-slime-board" data-samples="50">${face(0).repeat(50)}</div>`;
     const place = (element, box) => { element.getBoundingClientRect = () => box; };
     const inside = { left: 10, top: 10, right: 50, bottom: 50, width: 40, height: 40 };
