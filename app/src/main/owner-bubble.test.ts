@@ -68,7 +68,7 @@ test("a switch that is on wears the member's colour and its knob stands off it i
     expect(ratio(KNOB[knobDark!]!, trackDark!), `${colour} knob on ${trackDark} in the dark theme`).toBeGreaterThanOrEqual(3);
     expect(ratio(trackDark!, "#161616"), `${colour} track on the black panel`).toBeGreaterThanOrEqual(3);
   }
-  expect(memberSwitch("#FFC83D").knob).toBe("light-dark(var(--on-tint-dark), var(--on-tint-dark))");
+  expect(memberSwitch("#FFC83C").knob).toBe("light-dark(var(--on-tint-dark), var(--on-tint-dark))");
   expect(memberSwitch("#D5D9D6").knob).toBe("light-dark(var(--on-tint-dark), var(--on-tint-dark))");
   expect(memberSwitch("#905AFB").knob).toBe("light-dark(var(--on-tint-light), var(--on-tint-light))");
   expect(memberSwitch(memberColor({ id: 0 }))).toEqual(memberSwitch(RAPHAEL_COLOR));

@@ -162,7 +162,7 @@ describe("the faces", () => {
   test("it is that slime whatever the roster says of its look, its colour and its name too", () => {
     const dressed = { ...LIST, members: LIST.members.map((m) => (m.id === 0 ? { ...m, name: "小藍", avatar: "slime:horns-red" } : m)) };
     expect(faceHTML(raphaelOf(dressed), 64)).toContain("#3DB5FF");
-    expect(faceHTML(raphaelOf(dressed), 64)).not.toContain("#F23B3B");
+    expect(faceHTML(raphaelOf(dressed), 64)).not.toContain("#FF4342");
     expect(memberColor(raphaelOf(dressed))).toBe(memberColor({ id: 0, avatar: "" }));
     expect(faceHTML({ id: 0, name: "" }, 22)).toContain("#3DB5FF");
     expect(raphaelName()).toBe("拉斐爾");
