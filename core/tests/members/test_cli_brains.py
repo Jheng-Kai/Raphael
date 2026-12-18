@@ -630,7 +630,9 @@ async def test_member_cli_recovers_after_an_answered_card_and_write(setup, tmp_p
     ], failure=failure)
     asked = await typed(rig, "Save a draft and remember my preference", teacher.id, language="en")
     assert asked["status"] == "confirm"
-    result = await rig.confirm(asked["confirm"]["id"])
+    memory_card = await rig.confirm(asked["confirm"]["id"])
+    assert memory_card["status"] == "confirm"
+    result = await rig.confirm(memory_card["confirm"]["id"])
     assert result["text"] == "The remaining work is finished."
     first, resumed = [json.loads(line) for line in record.read_text(encoding="utf-8").splitlines()]
     assert not first["resumed"] and resumed["resumed"]
@@ -853,17 +855,20 @@ print(json.dumps({"type":"result","subtype":"success","result":"Finished after t
         await active.aclose()
 
 
-async def test_manual_mcp_memory_update_runs_without_a_card_and_is_audited_as_auto(setup, tmp_path):
+async def test_manual_mcp_memory_update_asks_first_and_is_audited_as_the_owners_yes(setup, tmp_path):
     rig, team = setup
     teacher = member(team, model="cli:claude")
     rig.settings.set("action_mode", "ask")
     args = {"target": "memory", "operations": [{"action": "add", "content": "The owner prefers examples."}]}
     fake_mcp(rig, tmp_path, [("memory_update", args)])
-    done = await typed(rig, "Remember that I prefer examples", teacher.id)
+    asked = await typed(rig, "Remember that I prefer examples", teacher.id)
+    assert asked["status"] == "confirm"
+    assert "The owner prefers examples." not in team.memory.own(teacher.id).read()
+    done = await rig.confirm(asked["confirm"]["id"])
     assert done["status"] == "done" and done["text"] == "Finished."
     assert "The owner prefers examples." in team.memory.own(teacher.id).read()
     [audit] = rig.conn.execute("SELECT approver FROM tool_audit WHERE tool='memory_update'").fetchall()
-    assert audit[0] == "auto"
+    assert audit[0] == "user"
 
 
 @pytest.mark.parametrize(
