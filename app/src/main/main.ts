@@ -432,8 +432,8 @@ watchChipRows(document.body);
     if (event.type === "SetupMissing") showCoreDown(event.missing);
     followDeviceLogin(event);
     if (event.type === "Dictation") followDictation(event.phase, event.agent);
-    if (event.type === "DictationPasted" && dictationEnabled && document.activeElement instanceof HTMLTextAreaElement) {
-      document.activeElement.dispatchEvent(new CustomEvent("dictation-pasted", { detail: event.text }));
+    if (event.type === "DictationPasted" && dictationEnabled) {
+      document.activeElement?.dispatchEvent(new CustomEvent("dictation-pasted", { detail: event.text, bubbles: true }));
     }
     listeners.forEach((handler) => handler(event));
   }).catch((err) => {

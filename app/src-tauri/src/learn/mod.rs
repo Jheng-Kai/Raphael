@@ -12,7 +12,7 @@ mod terminal;
 mod uia;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -40,11 +40,50 @@ use crate::rpc::CoreApi;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Snapshot {
     Text(String),
+    Paused,
+    Cleared,
     Left,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Focus {
+    Field,
+    SameWindow,
+    Away,
+}
+
+fn held_read(mut focus: impl FnMut() -> Focus, read: impl FnOnce() -> Option<String>) -> Snapshot {
+    let before = focus();
+    if before == Focus::Away {
+        return Snapshot::Paused;
+    }
+    let Some(text) = read() else {
+        return Snapshot::Left;
+    };
+    let after = focus();
+    if after == Focus::Field && before == Focus::Field {
+        Snapshot::Text(text)
+    } else if after == Focus::SameWindow && text.trim().is_empty() {
+        Snapshot::Cleared
+    } else {
+        Snapshot::Paused
+    }
+}
+
+#[derive(PartialEq)]
+pub enum FieldId {
+    #[cfg(any(windows, test))]
+    Runtime(Vec<i32>),
+    #[cfg(target_os = "macos")]
+    Element(crate::macos::ax::Element),
 }
 
 pub trait WatchedField {
     fn read(&mut self) -> Snapshot;
+
+    fn identity(&self) -> Option<FieldId> {
+        None
+    }
 
     fn revision(&self) -> Option<Option<Revision>> {
         None
@@ -167,7 +206,7 @@ pub trait AfterPaste: Send + Sync + 'static {
         self.pasted(text, target);
     }
     fn dictation_started(&self);
-    fn paste_started(&self) {}
+    fn stop_watching(&self) {}
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -193,42 +232,107 @@ enum End {
     Stopped,
 }
 
-pub fn watch(
+struct Stretch {
+    current: Tracker,
+    settled: Tracker,
+    deadline: Instant,
+}
+
+#[derive(Default)]
+struct FieldWatch {
+    identity: Option<FieldId>,
+    stretches: Vec<Stretch>,
+}
+
+impl FieldWatch {
+    fn begin(
+        &mut self,
+        identity: Option<FieldId>,
+        text: &str,
+        tracker: Tracker,
+        deadline: Instant,
+    ) {
+        if identity.is_none() || self.identity != identity {
+            self.stretches.clear();
+        }
+        self.identity = identity;
+        if !self.stretches.is_empty() {
+            let before = tracker.without_paste();
+            self.stretches.retain_mut(|stretch| {
+                if stretch.deadline <= Instant::now() {
+                    return false;
+                }
+                stretch.current = stretch.current.advanced(&before).advanced(text);
+                stretch.current.kept() >= MIN_KEPT_SHARE
+            });
+        }
+        self.stretches.push(Stretch {
+            current: tracker.clone(),
+            settled: tracker,
+            deadline,
+        });
+    }
+}
+
+#[cfg(test)]
+fn watch(
+    field: &mut dyn WatchedField,
+    pasted: &str,
+    timing: Timing,
+    wait: impl FnMut(Duration) -> bool,
+) -> Option<Revision> {
+    watch_revisions(
+        field,
+        pasted,
+        timing,
+        wait,
+        &Mutex::default(),
+        Instant::now() + WATCH_LIMIT,
+    )
+    .pop()
+}
+
+fn watch_revisions(
     field: &mut dyn WatchedField,
     pasted: &str,
     timing: Timing,
     mut wait: impl FnMut(Duration) -> bool,
-) -> Option<Revision> {
-    let mut tracker = None;
-    let mut last = String::new();
+    watch: &Mutex<FieldWatch>,
+    deadline: Instant,
+) -> Vec<Revision> {
+    let mut initial = None;
     for attempt in 0..=timing.find_polls {
         match field.read() {
             Snapshot::Text(text) => {
-                tracker = Tracker::new(&text, pasted);
-                if tracker.is_some() {
-                    last = text;
+                if let Some(tracker) = Tracker::new(&text, pasted) {
+                    initial = Some((text, tracker));
                     break;
                 }
             }
-            Snapshot::Left => {
+            Snapshot::Paused => {}
+            Snapshot::Left | Snapshot::Cleared => {
                 log::info!("learn: the field was left before the dictation showed in it");
-                return None;
+                return Vec::new();
             }
         }
         if attempt == timing.find_polls || !wait(timing.poll) {
             break;
         }
     }
-    let Some(mut tracker) = tracker else {
+    let Some((text, tracker)) = initial else {
         log::info!(
             "learn: the pasted text ({} characters) is not in the field; not watching",
             pasted.chars().count()
         );
-        return None;
+        return Vec::new();
     };
 
-    let mut settled = tracker.clone();
-    let mut is_settled = true;
+    let mut is_settled = {
+        let mut state = watch.lock().unwrap_or_else(PoisonError::into_inner);
+        state.begin(field.identity(), &text, tracker, deadline);
+        state.stretches.len() == 1
+    };
+    let mut last = Some(text);
     let mut end = End::Timeout;
     for _ in 0..timing.watch_polls {
         let interval = if is_settled {
@@ -240,23 +344,56 @@ pub fn watch(
             end = End::Stopped;
             break;
         }
-        match field.read() {
+        let snapshot = field.read();
+        let mut state = watch.lock().unwrap_or_else(PoisonError::into_inner);
+        let stretches = &mut state.stretches;
+        stretches.retain(|stretch| stretch.deadline > Instant::now());
+        if stretches.is_empty() {
+            return Vec::new();
+        }
+        match snapshot {
             Snapshot::Text(text) => {
-                if text == last {
+                if last.as_ref() == Some(&text) {
                     if !is_settled {
-                        settled = tracker.clone();
+                        for stretch in stretches {
+                            stretch.settled = stretch.current.clone();
+                        }
                         is_settled = true;
                     }
                     continue;
                 }
-                let next = tracker.advanced(&text);
-                if next.kept() < MIN_KEPT_SHARE && field.revision().is_none() {
+                let multiple = stretches.len() > 1;
+                for stretch in stretches.iter_mut() {
+                    stretch.current = if multiple {
+                        stretch.current.advanced_among_pastes(&text)
+                    } else {
+                        stretch.current.advanced(&text)
+                    };
+                }
+                if field.revision().is_none()
+                    && stretches.iter().all(|s| s.current.kept() < MIN_KEPT_SHARE)
+                {
                     end = End::Sent;
                     break;
                 }
-                tracker = next;
-                last = text;
+                if multiple {
+                    stretches.retain(|s| s.current.kept() >= MIN_KEPT_SHARE);
+                }
+                last = Some(text);
                 is_settled = false;
+            }
+            Snapshot::Paused => {
+                if !is_settled {
+                    for stretch in stretches {
+                        stretch.current = stretch.settled.clone();
+                    }
+                }
+                last = None;
+                is_settled = true;
+            }
+            Snapshot::Cleared => {
+                end = End::Sent;
+                break;
             }
             Snapshot::Left => {
                 end = End::Left;
@@ -266,18 +403,25 @@ pub fn watch(
     }
     if !field.submitted().unwrap_or(end == End::Sent) {
         log::info!("learn: the watch ended ({end:?}) without a send; nothing is learned");
-        return None;
+        return Vec::new();
     }
-    let revision = field.revision().unwrap_or_else(|| settled.revision());
-    log::info!(
-        "learn: the watch ended ({end:?}) {}",
-        if revision.is_some() {
-            "with an edit"
-        } else {
-            "unedited"
-        }
-    );
-    revision
+    if let Some(revision) = field.revision() {
+        return revision.into_iter().collect();
+    }
+    watch
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .stretches
+        .drain(..)
+        .filter_map(|stretch| stretch.settled.revision())
+        .collect()
+}
+
+#[derive(Default)]
+struct Delivery {
+    sequence: u64,
+    window: Option<(u32, isize)>,
+    watch: Weak<Mutex<FieldWatch>>,
 }
 
 pub struct Learner<C: CoreApi, O: OverlayApi, P: FieldProbe> {
@@ -285,7 +429,7 @@ pub struct Learner<C: CoreApi, O: OverlayApi, P: FieldProbe> {
     overlay: Arc<O>,
     probe: Arc<P>,
     generation: Arc<AtomicU64>,
-    latest_delivery: Mutex<u64>,
+    latest_delivery: Mutex<Delivery>,
     timing: Timing,
     language: LanguageCell,
     switch: LearnSwitch,
@@ -298,7 +442,7 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
             overlay,
             probe,
             generation: Arc::new(AtomicU64::new(0)),
-            latest_delivery: Mutex::new(0),
+            latest_delivery: Mutex::default(),
             timing: TIMING,
             language: LanguageCell::default(),
             switch: LearnSwitch::default(),
@@ -333,10 +477,10 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
             .latest_delivery
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if receipt.sequence <= *latest_delivery {
+        if receipt.sequence <= latest_delivery.sequence {
             return None;
         }
-        *latest_delivery = receipt.sequence;
+        latest_delivery.sequence = receipt.sequence;
         #[cfg(windows)]
         handy_keys::cancel_edit_observations();
         let deadline = receipt.started + WATCH_LIMIT;
@@ -351,6 +495,15 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
             #[cfg(windows)]
             input: receipt.input,
         };
+        let window = Some((target.pid, target.hwnd));
+        let previous = latest_delivery.watch.upgrade().and_then(|watch| {
+            let previous =
+                std::mem::take(&mut *watch.lock().unwrap_or_else(PoisonError::into_inner));
+            (latest_delivery.window == window).then_some(previous)
+        });
+        let watch = Arc::new(Mutex::new(previous.unwrap_or_default()));
+        latest_delivery.window = window;
+        latest_delivery.watch = Arc::downgrade(&watch);
         drop(latest_delivery);
         #[cfg(any(windows, target_os = "macos"))]
         if target.pid == std::process::id() {
@@ -363,21 +516,23 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
             return None;
         }
         let timing = self.timing;
+        let switch = self.switch.clone();
         let language = self.language.clone();
         let (text, target) = (text.to_owned(), target.clone());
         Some(tokio::spawn(async move {
             let (found, revision) = oneshot::channel();
+            let enabled = switch.clone();
             let thread = std::thread::Builder::new()
                 .name("raphael-learn".to_owned())
                 .spawn(move || {
-                    let active = || scope.active();
+                    let active = || scope.active() && enabled.get();
                     if !active() {
-                        drop(found.send(None));
+                        drop(found.send(Vec::new()));
                         return;
                     }
                     let Some(mut field) = probe.after_paste(&target, &text, scope.clone()) else {
                         log::info!("learn: the focused field cannot be read; not watching");
-                        drop(found.send(None));
+                        drop(found.send(Vec::new()));
                         return;
                     };
                     let wait = |interval: Duration| {
@@ -387,33 +542,37 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
                         active()
                     };
                     let result = if active() {
-                        watch(field.as_mut(), &text, timing, wait)
+                        watch_revisions(field.as_mut(), &text, timing, wait, &watch, deadline)
                     } else {
-                        None
+                        Vec::new()
                     };
                     drop(field);
-                    drop(found.send(result));
+                    drop(found.send(if active() { result } else { Vec::new() }));
                 });
             if let Err(err) = thread {
                 log::error!("learn: could not start the watch: {err}");
                 return;
             }
-            let Ok(revision) = revision.await else {
+            let Ok(revisions) = revision.await else {
                 log::error!("learn: the watch ended without an answer");
                 return;
             };
-            let Some(revision) = revision else { return };
-            let (words, undo) = learn(core.as_ref(), &revision).await;
-            if words.is_empty() {
-                return;
+            for revision in revisions {
+                if !switch.get() {
+                    break;
+                }
+                let (words, undo) = learn(core.as_ref(), &revision).await;
+                if words.is_empty() {
+                    continue;
+                }
+                let language = language.get();
+                overlay.learned_batch(
+                    &notices::learned(&words, &language),
+                    &words,
+                    undo.as_deref(),
+                    &language,
+                );
             }
-            let language = language.get();
-            overlay.learned_batch(
-                &notices::learned(&words, &language),
-                &words,
-                undo.as_deref(),
-                &language,
-            );
         }))
     }
 }
@@ -428,16 +587,17 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> AfterPaste for Learner<C, O, P> {
     }
 
     fn dictation_started(&self) {
-        let _delivery = self
-            .latest_delivery
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        self.generation.fetch_add(1, Ordering::SeqCst);
         #[cfg(windows)]
         handy_keys::cancel_edit_observations();
     }
 
-    fn paste_started(&self) {
+    fn stop_watching(&self) {
+        let mut delivery = self
+            .latest_delivery
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        delivery.watch = Weak::new();
+        self.generation.fetch_add(1, Ordering::SeqCst);
         self.dictation_started();
     }
 }
@@ -826,12 +986,71 @@ mod tests {
     #[test]
     fn leaving_the_field_learns_nothing() {
         let fixed = fixed();
+        let mut field = Script(vec![t(PASTED), t(&fixed), t(&fixed), Snapshot::Paused], 0);
+        assert!(watch(&mut field, PASTED, QUICK, |_| true).is_none());
+        assert_eq!(field.1, 5, "the field closed without regaining focus");
+    }
+
+    #[test]
+    fn returning_to_the_field_resumes_from_the_last_agreed_read() {
+        let fixed = fixed();
+        let half = fixed.replacen("手提電話", "手提", 1);
         let mut field = Script(
-            vec![t(PASTED), t(&fixed), t(&fixed), Snapshot::Left, t(PASTED)],
+            vec![
+                t(PASTED),
+                t(&fixed),
+                t(&fixed),
+                t(&half),
+                Snapshot::Paused,
+                t(&half),
+                t(""),
+            ],
             0,
         );
+        let revision = watch(&mut field, PASTED, QUICK, |_| true);
+        assert_eq!(pasted_and_sent(&revision), Some((PASTED, fixed.as_str())));
+        let mut field = Script(
+            vec![t(PASTED), Snapshot::Paused, t(&fixed), t(&fixed), t("")],
+            0,
+        );
+        let revision = watch(&mut field, PASTED, QUICK, |_| true);
+        assert_eq!(pasted_and_sent(&revision), Some((PASTED, fixed.as_str())));
+    }
+
+    #[test]
+    fn a_send_button_clearing_the_held_field_uses_only_the_last_agreed_text() {
+        let fixed = fixed();
+        let mut field = Script(
+            vec![
+                t(PASTED),
+                t(&fixed),
+                t(&fixed),
+                t(&fixed.replacen("手提電話", "手", 1)),
+                held_read(|| Focus::SameWindow, || Some(fixed.clone())),
+                held_read(|| Focus::SameWindow, || Some(String::new())),
+            ],
+            0,
+        );
+        let revision = watch(&mut field, PASTED, QUICK, |_| true);
+        assert_eq!(pasted_and_sent(&revision), Some((PASTED, fixed.as_str())));
+    }
+
+    #[test]
+    fn focus_staying_in_another_window_until_the_deadline_learns_nothing() {
+        let mut reads = vec![t(PASTED), t(&fixed()), t(&fixed())];
+        reads.extend((0..10).map(|_| held_read(|| Focus::Away, || panic!("background read"))));
+        let mut field = Script(reads, 0);
         assert!(watch(&mut field, PASTED, QUICK, |_| true).is_none());
-        assert_eq!(field.1, 4, "no read after the focus moved");
+        assert_eq!(field.1, 1 + QUICK.watch_polls as usize);
+    }
+
+    #[test]
+    fn a_window_change_during_the_read_cannot_make_an_empty_field_a_send() {
+        let mut focus = [Focus::Field, Focus::Away].into_iter();
+        assert_eq!(
+            held_read(|| focus.next().unwrap(), || Some(String::new())),
+            Snapshot::Paused
+        );
     }
 
     #[test]
@@ -1065,6 +1284,131 @@ mod tests {
         newest.await.unwrap();
         assert_eq!(probe.asked.lock().unwrap().len(), 1);
         assert_eq!(core.calls("dictionary.learn").len(), 1);
+    }
+
+    const SECOND: &str = "Please ask Allice to check the plan tomorrow.";
+
+    #[test]
+    fn a_second_paste_does_not_extend_the_deadline_of_the_first() {
+        let mut state = FieldWatch::default();
+        let identity = || Some(FieldId::Runtime(vec![1]));
+        state.begin(
+            identity(),
+            PASTED,
+            Tracker::new(PASTED, PASTED).unwrap(),
+            Instant::now(),
+        );
+        let combined = format!("{PASTED} {SECOND}");
+        state.begin(
+            identity(),
+            &combined,
+            Tracker::new(&combined, SECOND).unwrap(),
+            Instant::now() + WATCH_LIMIT,
+        );
+        assert_eq!(state.stretches.len(), 1);
+        let sent = combined.replace("Allice", "Alice");
+        let second = state.stretches[0]
+            .current
+            .advanced(&sent)
+            .revision()
+            .unwrap();
+        assert_eq!(second.pasted, SECOND);
+    }
+
+    async fn two_dictations(second_id: i32, first_edited: bool) -> Vec<Value> {
+        struct Editor {
+            id: i32,
+            reads: Script,
+            pause: Option<(oneshot::Sender<()>, std::sync::mpsc::Receiver<()>)>,
+        }
+        impl WatchedField for Editor {
+            fn identity(&self) -> Option<FieldId> {
+                Some(FieldId::Runtime(vec![self.id]))
+            }
+
+            fn read(&mut self) -> Snapshot {
+                if self.reads.0.is_empty()
+                    && let Some((ready, resume)) = self.pause.take()
+                {
+                    ready.send(()).unwrap();
+                    resume.recv_timeout(Duration::from_secs(10)).unwrap();
+                    return t("");
+                }
+                self.reads.read()
+            }
+        }
+        struct Editors(Mutex<Vec<Editor>>);
+        impl FieldProbe for Editors {
+            fn focused(&self, _: &Target) -> Option<Box<dyn WatchedField>> {
+                Some(Box::new(self.0.lock().unwrap().remove(0)))
+            }
+        }
+        let (ready, waiting) = oneshot::channel();
+        let (resume, paused) = std::sync::mpsc::channel();
+        let first_read = if first_edited {
+            fixed()
+        } else {
+            PASTED.to_owned()
+        };
+        let combined = format!("{first_read} {SECOND}");
+        let sent = format!("{} {SECOND}", fixed()).replace("Allice", "Alice");
+        let probe = Editors(Mutex::new(vec![
+            Editor {
+                id: 1,
+                reads: Script(vec![t(PASTED), t(&first_read), t(&first_read)], 0),
+                pause: Some((ready, paused)),
+            },
+            Editor {
+                id: second_id,
+                reads: Script(vec![t(&combined), t(&sent), t(&sent), t("")], 0),
+                pause: None,
+            },
+        ]));
+        let core = Arc::new(Core::default());
+        let learner = Learner::quick(core.clone(), Arc::new(Overlay::default()), Arc::new(probe));
+        let target = target("notepad.exe");
+        let first = learner.start(PASTED, &target).unwrap();
+        waiting.await.unwrap();
+        learner.dictation_started();
+        assert!(core.calls("dictionary.learn").is_empty());
+        let second = learner.start(SECOND, &target).unwrap();
+        resume.send(()).unwrap();
+        first.await.unwrap();
+        second.await.unwrap();
+        core.calls("dictionary.learn")
+            .into_iter()
+            .map(|params| params["revision"].clone())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_second_dictation_in_the_same_field_learns_both_stretches_at_send() {
+        assert_eq!(
+            two_dictations(1, true).await,
+            [
+                json!({"pasted": PASTED, "sent": fixed()}),
+                json!({"pasted": SECOND, "sent": SECOND.replace("Allice", "Alice")}),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn both_stretches_can_be_corrected_between_the_same_two_reads() {
+        assert_eq!(
+            two_dictations(1, false).await,
+            [
+                json!({"pasted": PASTED, "sent": fixed()}),
+                json!({"pasted": SECOND, "sent": SECOND.replace("Allice", "Alice")}),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_second_dictation_in_another_field_of_the_same_window_ends_the_first_watch() {
+        assert_eq!(
+            two_dictations(2, true).await,
+            [json!({"pasted": SECOND, "sent": SECOND.replace("Allice", "Alice")})]
+        );
     }
 
     #[tokio::test]

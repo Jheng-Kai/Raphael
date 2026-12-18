@@ -71,10 +71,10 @@ _DANGEROUS, _SECRET, _OPAQUE = safety_patterns(sys.platform)
 EXEC_DESCRIPTION = (
     ("Run hidden zsh on the owner's Mac" if sys.platform == "darwin" else "Run hidden PowerShell on the owner's PC")
     + " first for system checks, files, apps and logs. For Raphael use self_check first. "
-    "Needs approval unless granted. Allow all covers other projects. If off, ask to enable. "
+    "Approval is required unless granted. Allow all covers other projects. If off, ask to enable. "
     "No windows outside quick questions. 600 s default, 3600 max, local_job at 120 s. "
     "claude -p/codex exec bill the owner's plan. "
-    "keys: request_secret names become env vars; output hides values."
+    "keys: request_secret names become env vars, hidden in output."
 )
 EXEC_SCHEMA = {"type": "object", "properties": {
     "command": {"type": "string", "minLength": 1, "maxLength": 16000},

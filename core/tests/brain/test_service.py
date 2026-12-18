@@ -923,7 +923,9 @@ async def test_dictionary_learn_adds_the_corrected_words(router):
 
 
 async def test_dictionary_learn_reports_only_what_changed(router, conn):
-    dismiss(conn, "Typepad")
+    store = DictionaryStore(conn)
+    store.learn_pair("Typepad", "type pad")
+    store.delete(store.list()[0].id)
     await router.call("dictionary.add", {"word": "手機", "misheard": ["首機"]})
     learned = await router.call(
         "dictionary.learn",
@@ -1876,6 +1878,52 @@ async def test_dictionary_undo_uses_an_opaque_batch_token(router, conn):
     assert (await router.call("dictionary.list", {}))["entries"] == []
     assert conn.execute("SELECT COUNT(*) FROM dictionary_evidence").fetchone()[0] == 0
     assert await router.call("dictionary.undo", {"token": result["undo"]}) == {"undone": False}
+
+
+async def test_held_undo_restores_withdrawn_words_and_the_previous_evidence_for_the_corrected_word(router, conn):
+    store = DictionaryStore(conn)
+    store.learn_pair("Alice", "Alyce")
+    store.learn_pair("Allice", "Alllice")
+    store.learn_pair("Allice", "Alllice")
+    store.learn_pair("Alise", "Alyse")
+    words = ["Alice", "Allice", "Alise"]
+    before = [store.learning_snapshot(word) for word in words]
+    reply = await router.call("dictionary.learn", {
+        "corrections": [{"word": "Alice", "misheard": form} for form in words[1:]],
+        "undoable": True, "hold_undo": True,
+    })
+    assert reply["learned"] == ["Alice"]
+    assert store.hint_words() == ["Alice"]
+    assert await router.call("dictionary.undo", {"token": reply["undo"]}) == {"undone": True}
+    assert [store.learning_snapshot(word) for word in words] == before
+
+
+async def test_undo_of_a_withdrawal_preserves_a_later_owner_edit_to_the_new_word(router, conn):
+    store = DictionaryStore(conn)
+    store.learn_pair("Allice", "Alllice")
+    reply = await router.call("dictionary.learn", {
+        "corrections": [{"word": "Alice", "misheard": "Allice"}], "undoable": True,
+    })
+    assert store.hint_words() == ["Alice"]
+    store.add("Alice", ["Alyce"])
+    assert await router.call("dictionary.undo", {"token": reply["undo"]}) == {"undone": False}
+    assert store.hint_words() == ["Alice"]
+    assert store.replacements() == [("Alyce", "Alice")]
+
+
+async def test_undo_restores_the_dismissal_and_removes_only_the_new_pair(router, conn):
+    store = DictionaryStore(conn)
+    store.learn_pair("Alice", "Alyce")
+    store.delete(store.list()[0].id)
+    before = store.learning_snapshot("Alice")
+    reply = await router.call("dictionary.learn", {
+        "corrections": [{"word": "ALICE", "misheard": "Allice"}], "undoable": True,
+    })
+    assert reply["learned"] == ["ALICE"]
+    assert store.dismissed() == set()
+    assert await router.call("dictionary.undo", {"token": reply["undo"]}) == {"undone": True}
+    assert store.dismissed() == {"Alice"}
+    assert store.learning_snapshot("Alice") == before
 
 
 async def test_dictionary_undo_can_release_a_held_token_without_removing_the_batch(router):
