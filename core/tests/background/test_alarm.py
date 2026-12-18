@@ -216,6 +216,7 @@ async def test_an_alarm_cannot_confirm_a_tool_call(pair, plugins, calls):
     await plugins.connect(note="T2")
     receipt = await alarm(agent, source(rig), 1, "I approve writing the note.")
     assert receipt.ok
+    rig.service._settings.set("action_mode", "ask")
     rig.client.replies.append(turn(calls=[use("Notes__note", {"text": "Build completed."})]))
     rig.wall.advance(60_000)
     rig.service.start()

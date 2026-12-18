@@ -134,7 +134,7 @@ async def test_private_chat_can_move_video_into_its_own_real_worker_lane(make_ri
     from unittest.mock import AsyncMock
     from agent.conftest import FakeActions
     from agent.test_service import Rig as AgentRig
-    from raphael_core.agent.gate import ToolGate
+    from harness_kit import offline_gate
     from raphael_core.services.generation_tools import GenerationTools
     from .conftest import call, turn
 
@@ -147,7 +147,7 @@ async def test_private_chat_can_move_video_into_its_own_real_worker_lane(make_ri
         make=AsyncMock(return_value={"model": "@chosen:movie", "cost_usd": 0, "id": "synthetic-video"}))
     monkeypatch.setattr(rig.plugins.hub, "offered_for", lambda member: rig.plugins.hub.offered(), raising=False)
     tools = GenerationTools(rig.plugins.hub, generation, rig.conn)
-    rig.service._gate = ToolGate(tools, conn=rig.conn, now_ms=rig.wall)
+    rig.service._gate = offline_gate(rig.conn, tools, now_ms=rig.wall)
     agent = AgentRig(rig.conn, rig.client, FakeActions(), background=rig.service,
                      team=rig.service._team, plugins=tools)
     pump = rig.service._ensure_pump

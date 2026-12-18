@@ -106,6 +106,10 @@ async def test_agent_search_execute_answer_and_permission_card(make_rig, client,
     if slug == READ:
         await router.call("connectors.set_tools", {"id": "composio:gmail", "disabled_tools": [WRITE, "GMAIL_DELETE_MESSAGE"]})
     rig = make_rig(plugins=hub)
+    if slug == WRITE:
+        rig.settings.set("action_mode", "ask")
+        assert rig.service._gate.always_allow(tool_key(COMPOSIO_SERVER, "COMPOSIO_SEARCH_TOOLS"),
+                                               "Composio", "COMPOSIO_SEARCH_TOOLS", "en")
     aliases = {tool.name: alias for alias, tool in make_offer(hub.offered()).by_alias.items()}
     args = envelope(slug, current_step="Fetch latest email", sync_response_to_workbench=False)
 

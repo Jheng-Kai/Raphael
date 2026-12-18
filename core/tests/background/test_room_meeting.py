@@ -217,7 +217,9 @@ async def test_all_speech_slots_run_while_the_same_member_has_private_work(meeti
 
 async def test_private_lane_approval_never_projects_a_card_into_the_meeting(meeting):
     rig,members,rooms,room,alice=meeting
-    await rig.plugins.connect(look='T2')
+    server = await rig.plugins.connect(look='T2')
+    rule = rig.gate.safety.rules.always(f"tool:mcp:{server}/look", "Look up notes", "en")
+    rig.gate.safety.rules.update(rule.id, verdict="ask")
     request={'member_id':0,'stage_id':'private-approval','request':'Check the connected source privately.',
              'done_when':'A tool receipt and written check.'}
     rig.client.replies.extend([turn(calls=[call('handoff',request)]),turn(calls=[call('use_tool',{'name':'Notes__look','arguments':{'topic':'review'}})])])

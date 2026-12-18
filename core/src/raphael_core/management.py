@@ -166,7 +166,7 @@ ACTIONS = (
     row("memory_document_update", "memory.update", "Edit the member's own or the shared memory document using the revision from memory.get.", {"text": TEXT, "revision": TEXT, "space": {"type": "string", "enum": ["own", "shared"]}, "member_id": MEMBER_ID}, ("text", "revision")),
     row("memory_clear", "memory.clear", "Clear the first Bot's memory documents.", destructive=True),
     row("memory_summary_clear", "memory.summary_clear", "Clear the first Bot's conversation summaries.", destructive=True),
-    row("manage_connection", "integrations.set_enabled", "Manage a connection; disconnect always asks. Sign-in still uses the owner's card.",
+    row("manage_connection", "integrations.set_enabled", "Manage a connection. Sign-in still uses the owner's card.",
         {"connection": TEXT, "operation": {"type": "string", "enum": ["enable", "disable", "tool_enable", "tool_disable", "disconnect", "refresh", "reconnect"]}, "tool": TEXT}, ("connection", "operation"), service="connection"),
     row("add_mcp_server", "integrations.proposal", "Propose a custom MCP through the existing editable owner card. Never submit secrets.",
         {"name": TEXT, "transport": {"type": "string", "enum": ["stdio", "http"]}, "command": TEXT, "args": STRINGS, "url": TEXT, "env": STRINGS, "headers": STRINGS}, ("name", "transport"), service="connection"),
@@ -174,7 +174,7 @@ ACTIONS = (
       for key, schema, description in (
           ("agent_city", TEXT, "Set the owner's weather city."),
           ("languages", STRINGS, "Set speech languages in priority order."),
-          ("history_retention_days", {"type": "integer", "minimum": -1}, "Set history retention days (-1 keeps forever; 0 deletes immediately). Shortening always asks."),
+          ("history_retention_days", {"type": "integer", "minimum": -1}, "Set history retention days (-1 keeps forever; 0 deletes immediately)."),
           ("owner_name", TEXT, "Set the owner's name."), ("owner_about", TEXT, "Set the owner's about text."),
           ("agent_model", TEXT, "Set the first Bot's model only when explicitly requested by the owner; never to recover a failure."),
           ("quick_model", TEXT, "Set the quick model only when explicitly requested by the owner."),
@@ -195,7 +195,7 @@ ACTIONS = (
 REGISTRY = {item.name: item for item in ACTIONS}
 SETTINGS = {item.setting: item for item in ACTIONS if item.setting}
 SETTINGS_TOOL = row("settings_update", "settings.set",
-                    "Change one listed owner preference with its UI service. Model/effort/favourite changes require an explicit owner request, never failure recovery. Shortening retention always asks. The value must match the selected key's schema.",
+                    "Change one listed owner preference with its UI service. Model/effort/favourite changes require an explicit owner request, never failure recovery. The value must match the selected key's schema.",
                     {"key": {"type": "string", "enum": list(SETTINGS),
                              "description": "\n".join(f"{key}: {item.description} Value type: {item.schema['properties']['value']['type']}." for key, item in SETTINGS.items())},
                      "value": {}}, ("key", "value"))
@@ -208,7 +208,7 @@ GROUPS = {
 }
 GROUPED_NAMES = {item.name: name for name, items in GROUPS.items() for item in items}
 GROUPED_TOOLS = {
-    name: row(name, "", "Manage this area through the owner's UI services. Select an action and supply its exact arguments. Destructive actions always require the owner's yes.\n"
+    name: row(name, "", "Manage this area through the owner's UI services. Select an action and supply its exact arguments.\n"
               + "\n".join(item.name + ": " + item.description + " Schema: " + json.dumps(item.schema) for item in items),
               {"action": {"type": "string", "enum": [item.name for item in items]}, "arguments": {"type": "object"}},
               ("action", "arguments"))
@@ -219,7 +219,7 @@ DEFINITIONS = {item.name: item.definition for item in ACTIONS if not item.settin
 DEFINITIONS[SETTINGS_TOOL.name] = SETTINGS_TOOL.definition
 DEFINITIONS.update({name: item.definition for name, item in GROUPED_TOOLS.items()})
 MANAGEMENT_TOOLS = frozenset(REGISTRY) | {"create_member"}
-READS = frozenset({"member_library_list", "conversation_list", "dictionary_list", "settings_read", "member_skills_list", "member_skill_read",
+READS = frozenset({"member_read", "member_library_list", "conversation_list", "dictionary_list", "settings_read", "member_skills_list", "member_skill_read",
                    "member_commands_list", "member_routines_list", "memory_document_read"})
 BACKGROUND_MEMBER_TOOLS = frozenset(name for name in DEFINITIONS if name.startswith("member_")) | {"create_member"}
 BACKGROUND_READS = READS - BACKGROUND_MEMBER_TOOLS

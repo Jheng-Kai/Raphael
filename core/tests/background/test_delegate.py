@@ -9,7 +9,7 @@ from mcp.server.mcpserver import MCPServer
 
 from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.agent.delegate import DELEGATE_TASK, MAX_BATCH
-from raphael_core.agent.gate import ToolGate
+from harness_kit import offline_gate
 from raphael_core.agent.harness_tools import ROUTINE_TOOLS
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.owner_questions import OWNER, OWNER_CARDS
@@ -130,7 +130,7 @@ async def test_delegated_child_can_edit_its_image_and_return_it_but_a_sibling_ca
     providers, http = registry(rows, respond)
     generation = Generation(providers, store)
     monkeypatch.setattr(rig.plugins.hub, "offered_for", lambda member_id: rig.plugins.hub.offered(), raising=False)
-    rig.gate = rig.service._gate = ToolGate(GenerationTools(rig.plugins.hub, generation, rig.conn), conn=rig.conn)
+    rig.gate = rig.service._gate = offline_gate(rig.conn, GenerationTools(rig.plugins.hub, generation, rig.conn))
     created = []
 
     def image(call_id, **arguments):
@@ -377,6 +377,7 @@ async def test_a_model_the_owner_has_no_provider_for_is_refused(make_rig):
 async def test_a_child_asks_the_owner_through_the_members_own_card_and_goes_on_after_the_yes(make_rig, plugins, calls):
     rig = make_rig()
     member, source = member_turn(rig)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     rig.client.replies.extend([turn("Noting.", [use("Notes__note", {"text": ARGUMENT}, "c1")]), report("Noted, as the owner allowed.")])
     running = asyncio.ensure_future(delegate(rig, member, source, goal="Write the note"))
@@ -394,6 +395,7 @@ async def test_a_child_asks_the_owner_through_the_members_own_card_and_goes_on_a
 async def test_a_no_to_one_child_leaves_the_others_to_finish(make_rig, plugins, calls):
     rig = make_rig()
     member, source = member_turn(rig)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
 
     def planned(**kwargs):
@@ -480,6 +482,7 @@ async def test_a_background_task_delegates_and_its_model_reads_the_results_in_th
 async def test_child_result_cannot_authorize_parent_effect(make_rig, plugins, calls):
     rig = make_rig()
     member, _ = member_turn(rig)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     history = AgentHistory(rig.conn, rig.wall)
     turn_id = history.add(session_id="work", question="Split the job", route="worker", source="worker", scope="private",

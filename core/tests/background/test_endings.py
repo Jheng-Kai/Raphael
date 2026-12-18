@@ -272,7 +272,7 @@ async def test_failed_task_retains_specific_failure_kind(make_rig, kind):
     rig = make_rig()
     task_id = rig.service._store.create(session_id="synthetic", language="en", text="Review")
     rig.service._store.start(task_id)
-    run = SimpleNamespace(tool_calls=2, model_calls=1, cancelled=False, timed_out=False, generation=0,
+    run = SimpleNamespace(tool_calls=2, model_calls=1, cancelled=False, timed_out=False, generation=0, denials=[],
                           ledger=SimpleNamespace(total=0, calls=[], model=None), model_failure=None)
     rig.service._conclude_run(rig.task(task_id), run, {"status": "stopped", "kind": "failed", "detail": kind})
     assert rig.task(task_id).reason == kind

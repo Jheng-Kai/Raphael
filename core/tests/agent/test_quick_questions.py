@@ -293,6 +293,7 @@ def copying_asks_first(monkeypatch):
 @pytest.mark.usefixtures("copying_asks_first")
 async def test_a_message_typed_in_the_conversation_replaces_the_question_a_quick_ask_left_waiting(make_rig, client, actions):
     rig = make_rig()
+    rig.settings.set("action_mode", "ask")
     main = rig.service.conversations.main()
     rig.seed("Weather", "24 degrees.", conversation_id=main)
     client.decisions.append(decision("command", "copy_text"))
@@ -308,6 +309,7 @@ async def test_a_message_typed_in_the_conversation_replaces_the_question_a_quick
 @pytest.mark.usefixtures("copying_asks_first")
 async def test_a_quick_confirmation_continues_in_the_one_conversation(make_rig, client, actions):
     rig = make_rig()
+    rig.settings.set("action_mode", "ask")
     main = rig.service.conversations.main()
     rig.seed("Weather", "24 degrees.", conversation_id=main)
     client.decisions.append(decision("command", "copy_text"))

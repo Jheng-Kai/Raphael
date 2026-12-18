@@ -85,12 +85,13 @@ async def test_actual_brain_offers_filter_connections_without_removing_harness(s
 
 async def test_native_cli_read_still_opens_a_card_in_allow_all(setup, client, monkeypatch):
     from raphael_core.worker.loop import Stop
+    from raphael_core.agent.ledger import Ledger
     rig, team = setup
+    ledger = Ledger(rig.spend)
     rig.settings.set("action_mode", "bypass")
-    turn = dict(nested=False, declined=False, language="en", memory_untrusted=False, attachments=(), steps=[], speaker=SimpleNamespace(id=0),
-                conversation_id=None, scope=None, session_id=None, turn_id=None)
-    ordinary = SimpleNamespace(source="app", quick=False, **turn)
-    ask = SimpleNamespace(source="overlay", quick=True, **turn)
+    from raphael_core.agent.service import _Ask
+    ordinary = _Ask("chat", "Read a file", "en", source="app")
+    ask = _Ask("quick", "Read a file", "en", source="overlay", quick=True)
     loop = SimpleNamespace(response=None)
     cards = []
     followup = SimpleNamespace(loop=None)
@@ -99,35 +100,36 @@ async def test_native_cli_read_still_opens_a_card_in_allow_all(setup, client, mo
         rig.service._followups["synthetic"] = followup
         return {"confirm": {"id": "synthetic"}}
     monkeypatch.setattr(rig.service, "_ask_plugin", card)
-    denied = await rig.service._cli_permission(ask, {"command": "del C:/data/raphael.db"}, None, loop)
+    denied = await rig.service._cli_permission(ask, {"command": "del C:/data/raphael.db"}, ledger, loop)
     assert not denied.ok and denied.kind == "protected_data" and not cards
-    shown = await rig.service._cli_permission(ordinary, {"command": "Start-Process https://www.youtube.com"}, None, loop)
+    shown = await rig.service._cli_permission(ordinary, {"command": "Start-Process https://www.youtube.com"}, ledger, loop)
     assert not shown.ok and shown.kind == "shows_on_screen" and "your own computer" in shown.instruction and not cards
     for request in (ordinary, ask):
         with pytest.raises(Stop):
-            await rig.service._cli_permission(request, {"command": "Get-Content C:/data/raphael.db"}, None, loop)
+            await rig.service._cli_permission(request, {"command": "Get-Content C:/data/raphael.db"}, ledger, loop)
     assert len(cards) == 2 and followup.loop is loop
     rig.settings.set("action_mode", "direct")
     monkeypatch.setattr(rig.service._gate, "waived", lambda action: True)
-    assert (await rig.service._cli_permission(ask, {"command": "Get-Process"}, None, loop)).ok
+    assert (await rig.service._cli_permission(ask, {"command": "Get-Process"}, ledger, loop)).ok
     with pytest.raises(Stop):
-        await rig.service._cli_permission(ask, {"command": "Get-Content C:/data/raphael.db"}, None, loop)
+        await rig.service._cli_permission(ask, {"command": "Get-Content C:/data/raphael.db"}, ledger, loop)
     assert len(cards) == 3
 
 
-async def test_allow_all_changes_a_member_connection_list_with_no_card(setup, client):
+@pytest.mark.parametrize("mode", ["bypass", "direct"])
+async def test_an_allowed_member_connection_change_needs_no_card(setup, client, mode):
     from agent.test_narration import chat, use
     rig, team = setup
     team.members.register(rig.rpc)
     member = team.members.store.create_member(name="Writer", role="Write", tools=["gmail"])
-    rig.settings.set("action_mode", "bypass")
+    rig.settings.set("action_mode", mode)
     client.chats = [chat("", use("member_update", {"id": member.id, "tools": ["gmail", "notion"]})), live_said("Updated.")]
     result = await typed(rig, "Change the Writer member tools", 0, language="en")
     assert result["status"] == "done" and team.members.store.member(member.id).tools == ("gmail", "notion")
 
 
-@pytest.mark.parametrize("mode", ["ask", "plan", "direct"])
-async def test_owner_approval_is_required_to_change_a_member_connection_list_in_every_mode_but_allow_all(setup, client, mode):
+@pytest.mark.parametrize("mode", ["ask", "plan"])
+async def test_manual_and_plan_require_approval_to_change_a_member_connection_list(setup, client, mode):
     from agent.test_narration import chat, use
     rig, team = setup
     team.members.register(rig.rpc)

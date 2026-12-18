@@ -101,12 +101,11 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
                 return ToolOutcome(False, "forbidden", instruction=words)
             if refusal := on_screen_refusal(command_of(arguments)):
                 return ToolOutcome(False, "shows_on_screen", instruction=refusal)
-            if access == "read":
-                from .snapshot import BUILTIN, ToolRef
-                from ..agent.policy import Tier
-                run.snapshot.refs[name] = ToolRef(BUILTIN, name, "Raphael", name, Tier.T3)
-            else:
-                return ToolOutcome(True, None) if getattr(run._gate, "full_permission", False) else ToolOutcome(False, "use_mcp_tools")
+            if access != "read" and not getattr(run._gate, "full_permission", False):
+                return ToolOutcome(False, "use_mcp_tools")
+            from .snapshot import BUILTIN, ToolRef
+            from ..agent.policy import Tier
+            run.snapshot.refs[name] = ToolRef(BUILTIN, name, "Raphael", name, Tier.T3 if access == "read" else Tier.T2)
         try:
             result = await run.tool({"call_id":call_id, "name":name, "arguments":arguments})
         except RpcError as error:

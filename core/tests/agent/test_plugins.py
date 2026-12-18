@@ -327,6 +327,7 @@ async def test_a_tool_the_user_took_back_between_the_pick_and_the_call_is_blocke
 
 
 async def ask_for_note(rig, plugins, client, tier="T2", *, language="zh-TW", text="記下牛奶"):
+    rig.settings.set("action_mode", "ask")
     await plugins.connect(note=tier)
     route(client)
     client.plans.append(tool_plan(("Notes__note", {"text": ARGUMENT})))
@@ -518,6 +519,7 @@ def _changed_server():
 async def test_a_call_that_takes_too_long_after_a_yes_is_not_known_to_have_happened(
     rig, plugins, client, calls
 ):
+    rig.settings.set("action_mode", "ask")
     await plugins.connect(slow="T2")
     route(client)
     client.plans.append(tool_plan(("Notes__slow", {})))
@@ -534,6 +536,7 @@ async def test_a_call_that_takes_too_long_after_a_yes_is_not_known_to_have_happe
 
 async def test_stop_ends_a_yes_that_is_still_being_carried_out(rig, plugins, client, calls):
     import asyncio
+    rig.settings.set("action_mode", "ask")
     await plugins.connect(slow="T2")
     route(client)
     client.plans.append(tool_plan(("Notes__slow", {})))
@@ -552,6 +555,7 @@ async def test_stop_ends_a_yes_that_is_still_being_carried_out(rig, plugins, cli
 async def test_a_tool_that_says_it_failed_after_a_yes_is_worded_by_the_model(
     rig, plugins, client
 ):
+    rig.settings.set("action_mode", "ask")
     await plugins.connect(broken="T2")
     route(client)
     client.plans.append(tool_plan(("Notes__broken", {})))
@@ -582,7 +586,9 @@ async def test_the_call_is_made_even_if_nothing_can_word_the_answer(rig, plugins
 async def test_a_turn_asks_about_one_call_and_says_the_others_were_not_made(
     rig, plugins, client, calls
 ):
-    await plugins.connect(look="T0", note="T2", wipe="T3")
+    rig.settings.set("action_mode", "ask")
+    server = await plugins.connect(look="T0", note="T2", wipe="T3")
+    assert rig.service._gate.always_allow(f"mcp:{server}/look", "Notes", "look", "en")
     route(client)
     client.plans.append(
         tool_plan(
@@ -601,7 +607,7 @@ async def test_a_turn_asks_about_one_call_and_says_the_others_were_not_made(
     assert "found tea" in user and "noted milk" in user
     assert "Notes/wipe: unavailable (not_made)" in user
     assert plugins.audit() == [
-        ("Notes", "look", None, "auto", "ok"),
+        ("Notes", "look", None, "user", "ok"),
         ("Notes", "note", None, "user", "ok"),
     ]
 
@@ -620,6 +626,7 @@ async def test_the_audit_holds_no_argument_no_result_and_no_question(
 async def test_nothing_the_user_said_or_a_tool_returned_is_logged(
     rig, plugins, client, calls, caplog
 ):
+    rig.settings.set("action_mode", "ask")
     await plugins.connect(look="T0", note="T2")
     with caplog.at_level(logging.DEBUG):
         route(client)

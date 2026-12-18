@@ -19,6 +19,7 @@ async def test_worker_reports_activity_on_every_task_in_a_reused_peer(make_rig):
 
 async def test_background_approval_is_blocked_then_tracks_approved_tool(make_rig):
     rig = make_rig()
+    rig.service._settings.set("action_mode", "ask")
     await rig.plugins.connect(look="T2")
     rig.client.replies = [turn("Checking", [use("Notes__look", {"topic": "test"}, "look")]), report("Finished.")]
     task = rig.submit()

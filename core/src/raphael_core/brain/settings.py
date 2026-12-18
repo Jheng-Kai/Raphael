@@ -99,7 +99,7 @@ URL_MAX_CHARS = 300
 _CHOICES: dict[str, tuple[Any, ...]] = {
     "computer_vm_mode": ("shared", "per-bot"),
     "raphael_computer_mode": ("host", "docker"),
-    "local_commands_mode": ("ask", "always", "never"),
+    "local_commands_mode": ("ask", "never"),
     "action_mode": ("ask", "direct", "plan", "bypass"),
     "stt_engine": STT_ENGINES,
     "stt_service": ("", *STT_IDS),
@@ -363,6 +363,8 @@ class SettingsStore:
         if key == "languages":
             return self._languages()
         saved = self._saved(key)
+        if key == "local_commands_mode" and saved not in _CHOICES[key]:
+            return default
         if key == "model_favorites":
             return _read_favorites(saved)
         if key == "disconnected_clis":
@@ -428,6 +430,7 @@ class SettingsStore:
         for row in self._conn.execute("SELECT key, value FROM settings"):
             if row["key"] in values:
                 values[row["key"]] = json.loads(row["value"])
+        values["local_commands_mode"] = self.get("local_commands_mode")
         values["model_favorites"] = _read_favorites(values["model_favorites"])
         values["disconnected_clis"] = _read_disconnected_clis(values["disconnected_clis"])
         values["fast_members"] = _read_fast_members(values["fast_members"])

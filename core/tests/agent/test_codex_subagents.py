@@ -190,3 +190,26 @@ async def test_a_subagents_approval_and_elicitation_are_answered_without_erasing
     assert approve.await_args.args[0]["threadId"] == "child"
     assert {p["id"]: p["result"] for p in sent(driver) if "result" in p} == {
         10: {"decision": "accept"}, 11: {"action": "accept", "content": {}}}
+
+
+async def test_codex_file_changes_are_declined_without_an_owner_prompt():
+    approve = AsyncMock(return_value="once")
+    driver = Driver("codex", [])
+    driver.child = connection({**packet("item/fileChange/requestApproval"), "id": 10},
+                              {**packet("applyPatchApproval"), "id": 11}, *message("main", "Done"), completed())
+    events = [event async for event in driver._rpc("Edit", "", "", "", None, approve)]
+    assert events[-1].text == "Done"
+    approve.assert_not_called()
+    replies = {p["id"]: p["result"]["decision"] for p in sent(driver) if "result" in p}
+    assert replies[10] == "decline"
+    assert replies[11]["denied"]["rejection"]
+
+
+def test_antigravity_denies_native_files_and_commands_but_keeps_raphael_tools(tmp_path):
+    from raphael_core.agent.cli.drivers import antigravity_home
+
+    home = antigravity_home(tmp_path, "endpoint", "token", "system", computer_endpoint="computer")
+    path = home / ".gemini" / "antigravity-cli" / "settings.json"
+    permissions = json.loads(path.read_text())["permissions"]
+    assert permissions["allow"] == ["mcp(raphael/*)", "mcp(computer/*)"]
+    assert {"read_file(*)", "write_file(*)", "command(*)"} <= set(permissions["deny"])

@@ -26,7 +26,7 @@ from ..agent.plugins import PluginResult, PluginTool, tool_key
 from ..agent.policy import Tier
 from ..integrations.audit import AuditLog
 from ..services.attachments import Attachment, MAX_FILE_BYTES, sniff_ok
-from ..agent.data_floor import DataFloor
+from ..agent.data_floor import DataFloor, WRITE_REFUSAL
 from .. import work_area
 from ..folders import choice, path_key
 from .vm import GUEST, SHARED, VmError, engine_start_allowed
@@ -38,7 +38,8 @@ from .takeover import TAKEOVER, TAKEOVER_REASON_REQUIRED, owner_waiting_result, 
 from .browser_tabs import BLANK, BROWSER_TABS, NEW_TAB, new_tab_of, rows as tab_rows, shown_tab
 from . import seat_launch
 from . import seat_view
-from . import file_tools
+from . import file_tools, shell_writes
+from .write_floor import WriteFloor
 from . import safety as step_safety
 from . import checkpoints as checkpoint_store
 from .file_tools import FILE_READS, FILE_TOOLS, FileReads
@@ -725,6 +726,12 @@ class VmTools:
         if self.host_computer and key in self.host_computer.routes:
             return self.host_computer.tier_for_call(key, arguments) if self.tier_of(key) is not None else None
         if self.is_computer_tool(key):
+            if self.tools[key].name == "vm_exec" and self.vm.settings and self.vm.settings.get("action_mode") in ("ask", "direct"):
+                member = self.call_member()
+                changes = []
+                self.guest_refusal("vm_exec", arguments, member, self.vm.mounted_target(self.vm.target(member)), changes)
+                if changes and self.tier_of(key) is not None:
+                    return Tier.T3 if work_area.OUTSIDE in changes else Tier.T2
             reach = self.call_reach(key, arguments)
             if reach == work_area.OUTSIDE:
                 return Tier.T3
@@ -741,7 +748,11 @@ class VmTools:
         if self.host_computer and key in self.host_computer.routes:
             return self.host_computer.refused_for_call(key, arguments)
         if self.is_computer_tool(key):
-            return work_area.UNCHOSEN_WORDS if self.call_reach(key, arguments) == work_area.PROJECT else None
+            if not isinstance(arguments, dict):
+                return None
+            member = self.call_member()
+            target = self.vm.mounted_target(self.vm.target(member))
+            return self.guest_refusal(self.tools[key].name, arguments, member, target)
         refuse = getattr(self.delegate, "refused_for_call", None)
         return refuse(key, arguments) if callable(refuse) else None
 
@@ -749,16 +760,19 @@ class VmTools:
         tool = self.tools.get(key)
         if tool is None or not isinstance(arguments, dict):
             return None
-        scope = _SCOPE.get()
-        if scope and scope[0] == "turn":
-            member = scope[1]
-        else:
-            from .local_tools import _CONTEXT
-            member = _CONTEXT.get()[5]
+        member = self.call_member()
         try:
             return self.guest_reach(tool.name, arguments, member, self.vm.mounted_target(self.vm.target(member)))
         except (VmError, OSError, ValueError):
             return None
+
+    @staticmethod
+    def call_member():
+        scope = _SCOPE.get()
+        if scope and scope[0] == "turn":
+            return scope[1]
+        from .local_tools import _CONTEXT
+        return _CONTEXT.get()[5]
 
     def guest_area(self, target, member, where=None):
         reaching = [GUEST, SHARED, *(guest for guest, _ in target.projects)]
@@ -776,9 +790,9 @@ class VmTools:
                 return guest, source, where[len(guest) + 1:]
         return None
 
-    @staticmethod
-    def pc_mount(target, where):
-        if (found := VmTools.project_mount(target, where)) is not None:
+    @classmethod
+    def pc_mount(cls, target, where):
+        if (found := cls.project_mount(target, where)) is not None:
             return found[1], found[2]
         if target.remote:
             return None
@@ -811,6 +825,8 @@ class VmTools:
         return paths
 
     def guest_unchosen(self, target, member):
+        if self.vm.full_permission():
+            return [], []
         refused = []
         for folder in work_area.unchosen(self.vm.settings, member):
             try:
@@ -870,6 +886,64 @@ class VmTools:
     def guest_reach(self, name, arguments, member, target):
         where = self.guest_where(name, arguments, member, target)
         return None if where is None else self.guest_reach_of(target, member, where)
+
+    def pc_edit(self, key, arguments):
+        if self.host_computer and key in self.host_computer.routes:
+            member, tool = self.host_computer.routes[key]
+            if tool.name in WRITES:
+                return str(self.host_computer.path(member, arguments.get("path", "")))
+            return None
+        tool = self.tools.get(key)
+        if tool is None or tool.name not in (*GUEST_WRITES, "browser_download"):
+            return None
+        member = self.call_member()
+        target = self.vm.mounted_target(self.vm.target(member))
+        where = self.guest_where(tool.name, arguments, member, target)
+        if where and (mount := self.pc_mount(target, where)):
+            return os.path.join(str(mount[0]), *mount[1].split("/"))
+        return None
+
+    def guest_command_folders(self, target, member):
+        member_workspace = self.host_computer is not None and target.container == "shared"
+        work = self.vm.guest_work_folder(target, member) if target.projects else None
+        return member_workspace, work if work and work != self.vm.guest_workspace(target) else None
+
+    def guest_refusal(self, name, arguments, member, target, changes=None):
+        if name not in (*GUEST_WRITES, "browser_download", "vm_exec"):
+            return None
+        host = WriteFloor(Path.home())
+
+        def mounted(path, delete, recursive):
+            if found := self.pc_mount(target, path):
+                folder, relative = found
+                destination = os.path.join(folder, relative)
+                if self.project_mount(target, path) and DataFloor(self.conn).protected(destination):
+                    return WRITE_REFUSAL
+                if name == "vm_exec" and self.vm.settings:
+                    reach = self.guest_reach_of(target, member, path)
+                    if changes is not None:
+                        changes.append(reach)
+                    if reach == work_area.PROJECT and not self.vm.full_permission():
+                        return work_area.UNCHOSEN_WORDS
+                return host.refusal(destination, delete=delete, recursive=recursive)
+            return None
+
+        floor = WriteFloor("/home/cua", mount=mounted)
+        if name == "vm_exec":
+            command = arguments.get("command")
+            if isinstance(command, str):
+                member_workspace, work = self.guest_command_folders(target, member)
+                start = work or (self.vm.guest_workspace(target) if member_workspace else GUEST)
+                return shell_writes.refusal(command, start, floor, windows=False)
+            return None
+        where = self.guest_where(name, arguments, member, target)
+        if where is None:
+            return None
+        if words := floor.refusal(where):
+            return words
+        if not self.vm.full_permission() and self.guest_reach_of(target, member, where) == work_area.PROJECT:
+            return work_area.UNCHOSEN_WORDS
+        return None
 
     def guest_outside(self, name, arguments, member, target):
         return self.guest_reach(name, arguments, member, target) == "outside"
@@ -1184,8 +1258,8 @@ class VmTools:
                 result = PluginResult(False, "bad_arguments")
                 return result
             reach = self.guest_reach(tool.name, arguments, member, target)
-            if reach == work_area.PROJECT:
-                return PluginResult(False, "forbidden", work_area.UNCHOSEN_WORDS)
+            if words := self.guest_refusal(tool.name, arguments, member, target):
+                return PluginResult(False, "forbidden", words)
             outside_write = reach == work_area.OUTSIDE
             if outside_write and approver != "user":
                 return PluginResult(False, "approval_required", OUTSIDE_GUEST)
@@ -1293,11 +1367,10 @@ class VmTools:
                             result = PluginResult(False, "key_not_saved", missing_key_text.format(", ".join(missing)))
                             return result
                         carried["keys"] = keys
-                    member_workspace = self.host_computer is not None and target.container == "shared"
+                    member_workspace, work_folder = self.guest_command_folders(target, member)
                     if member_workspace:
                         carried["member_workspace"] = True
-                    work_folder = self.vm.guest_work_folder(target, member) if target.projects else None
-                    if work_folder and work_folder != self.vm.guest_workspace(target):
+                    if work_folder:
                         carried["work_folder"] = work_folder
                     if background:
                         data = await self.vm.execute(target, arguments["command"], wait, background=True, **carried)
@@ -1331,8 +1404,8 @@ class VmTools:
                         arguments = {**arguments, "path": self.member_file_path(target, arguments.get("path", "."), member)}
                     def guard():
                         now = self.guest_reach(tool.name, arguments, member, target)
-                        if now == work_area.PROJECT:
-                            return ("forbidden", work_area.UNCHOSEN_WORDS), None, None, None
+                        if words := self.guest_refusal(tool.name, arguments, member, target):
+                            return ("forbidden", words), None, None, None
                         if now == work_area.OUTSIDE and approver != "user":
                             return ("approval_required", OUTSIDE_GUEST), None, None, None
                         held = (self.guest_area(target, member, self.guest_where(tool.name, arguments, member, target))[1]

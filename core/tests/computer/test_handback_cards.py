@@ -226,6 +226,8 @@ async def test_a_later_hand_over_of_the_same_run_has_a_card_of_its_own(rig):
 
 
 async def test_a_question_nobody_can_be_asked_while_the_task_carries_on_is_not_taken(rig):
+    from raphael_core.brain.settings import SettingsStore
+    SettingsStore(rig.conn).set("action_mode", "ask")
     run, card = await rig.hand_over(
         reply(call("computer_act", window=7, element=7, action="click", final=True)),
         reply(content="不應該到這裡。"))

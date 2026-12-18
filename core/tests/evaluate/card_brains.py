@@ -59,7 +59,7 @@ class Brain(FakeClient):
                                for n, (name, arguments) in enumerate(calls)], kwargs["model"], .001, 10, 10, 1)
 
     async def decide(self, **kwargs):
-        yes = {key: 0.93 if any(words in question["instructions"] for words in self.judge_yes) else 0.0
+        yes = {key: 0.93 if key == "allow" or any(words in question["instructions"] for words in self.judge_yes) else 0.0
                for key, question in kwargs["questions"].items()}
         return Decision(answers={key: {"type": "noul", "noul": value} for key, value in yes.items()}, cost_usd=0, latency_ms=0)
 

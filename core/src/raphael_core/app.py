@@ -21,7 +21,7 @@ import keyring
 from . import __version__, keychain, paths
 from .agent.device import DeviceActions, NullActions, system_actions
 from .agent.gate import ToolGate
-from .agent.safety import BrainDecisions, SafetyGuard, SafetyJudge, SafetyRules
+from .agent.safety import AUTO_QUESTIONS, BrainDecisions, SafetyGuard, SafetyJudge, SafetyRules
 from .agent.service import AgentService
 from .agent.tools import Tools
 from .background.service import BackgroundService
@@ -187,8 +187,8 @@ class EchoClient:
 
     async def decide(self, **kwargs: Any) -> Decision:
         questions = kwargs.get("questions")
-        if isinstance(questions, dict) and questions and all(k.startswith("rule_") for k in questions):
-            rules = {name: {"type": "noul", "noul": 0.0} for name in questions}
+        if isinstance(questions, dict) and questions and (questions == AUTO_QUESTIONS or all(k.startswith("rule_") for k in questions)):
+            rules = {name: {"type": "noul", "noul": float(name == "allow")} for name in questions}
             return Decision(answers=rules, cost_usd=0.0, latency_ms=0)
         state = kwargs.get("state")
         spoken = state.get("utterance", "") if isinstance(state, dict) else ""

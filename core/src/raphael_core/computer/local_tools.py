@@ -14,12 +14,13 @@ from jsonschema import Draft202012Validator
 from ..agent.plugins import PluginResult, PluginTool, tool_key
 from ..agent.permissions import owner_screen as reaches_owner_screen, qualifies
 from ..agent.policy import UNATTENDED_WAIT_S, Tier
-from ..agent.data_floor import DataFloor, WRITE_REFUSAL
+from ..agent.data_floor import DataFloor, WRITE_REFUSAL, native_call
 from ..brain.settings import SettingsStore
 from ..folders import work_folder
 from ..integrations.audit import AuditLog
 from .. import work_area
 from . import shell_writes
+from .write_floor import WriteFloor
 from .local_host import LocalHost, Output
 from .local_patterns import DANGEROUS_PATTERNS, MAC_DANGEROUS_PATTERNS
 from .file_tools import VmError
@@ -68,19 +69,24 @@ _DANGEROUS, _SECRET, _OPAQUE = safety_patterns(sys.platform)
 
 EXEC_DESCRIPTION = (
     ("Run hidden zsh on the owner's Mac" if sys.platform == "darwin" else "Run a hidden command on the owner's Windows PC")
-    + " first for CPU, memory, disks, processes, network, files, apps and logs. For Raphael use self_check first. "
-    "Approval is required. If off, the owner can ask to enable commands. No interactive apps or visible launches outside quick questions. "
-    "600 s default, 3600 max; at 120 s it moves to background (local_job). claude -p/codex exec bill the owner's plan."
+    + " for system checks, files, apps and logs. For Raphael use self_check first. "
+    "Approval is required unless granted. Allow all covers other projects. If off, ask the owner to enable commands. "
+    "No windows or interactive apps outside quick questions. 600 s default, 3600 max. Use local_job after 120 s. "
+    "claude -p/codex exec bill the owner's plan."
 )
 EXEC_SCHEMA = {"type": "object", "properties": {
     "command": {"type": "string", "minLength": 1, "maxLength": 16000},
     "description": {"type": "string", "maxLength": 500,
                     "description": "One plain sentence in the owner's language: what this does and why. The approval card shows it."},
-    "cwd": {"type": "string", "minLength": 1, "description": "Working folder; defaults to the owner's home."},
+    "cwd": {"type": "string", "minLength": 1, "description": "Working folder. Defaults to the chosen project or your workspace."},
     "timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": MAX_TIMEOUT_S},
     "background": {"type": "boolean", "description": "Return a job ID for a long command; local_job reads output or stops it."},
 }, "required": ["command"], "additionalProperties": False}
 JOB_SCHEMA = {"type": "object", "properties": {"job_id": {"type": "string"}, "stop": {"type": "boolean"}}, "required": ["job_id"], "additionalProperties": False}
+
+
+def secret_command(arguments):
+    return _SECRET.search(arguments["command"]) or _SECRET.search(arguments.get("cwd", ""))
 
 
 def is_local(key):
@@ -136,8 +142,39 @@ def command_folder(settings, member_id, folders=None):
 def requires_command_approval(settings, command, *, external):
     if settings.get("action_mode") == "bypass":
         return False
-    return (settings.get("local_commands_mode") != "always" or external
-            or any(p.search(command) for p in _DANGEROUS) or bool(_OPAQUE.search(command)))
+    return (settings.get("action_mode") == "plan" or unsafe_command(command, external)
+            or not DataFloor._read_command(command))
+
+
+def unsafe_command(command, external):
+    return external or any(p.search(command) for p in _DANGEROUS) or bool(_OPAQUE.search(command))
+
+
+def command_prefixes(arguments, *, restrictions=False):
+    command = arguments.get("command", "")
+    if not isinstance(command, str):
+        return []
+    if not restrictions and (unsafe_command(command, _CONTEXT.get()[1])
+            or re.search(r"[`$(){}<>#^]|(?:^|[^&])&(?!&)", command)):
+        return []
+    pieces = shell_writes.split(command, windows=os.name == "nt")
+    if not restrictions and not 1 <= len(pieces) <= 5:
+        return []
+    prefixes = []
+    for tokens in pieces:
+        program = tokens[0].text
+        if (not re.fullmatch(r"[a-zA-Z0-9_-]+", program)
+                or program.lower() in shell_writes.SHELLS | shell_writes.PREFIXES | shell_writes.CHANGE_DIRECTORY
+                or any(token.redirect or token.dynamic for token in tokens)):
+            return []
+        prefix = program
+        if len(tokens) > 1 and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_-]*", tokens[1].text):
+            prefix += " " + tokens[1].text
+        elif program.lower() in ("git", "npm", "pnpm", "yarn", "cargo", "docker", "gh") and len(tokens) > 1:
+            return []
+        if prefix not in prefixes:
+            prefixes.append(prefix)
+    return prefixes
 
 
 def ask_context(ask, results=()):
@@ -255,10 +292,10 @@ class LocalTools:
         firm = getattr(self.delegate, "firm_for_call", None)
         return callable(firm) and firm(key, arguments) is True
 
-    def shell_reach(self, arguments):
-        if not isinstance(arguments.get("command"), str):
-            return [], []
-        member, home = _CONTEXT.get()[5], owner_module._home()
+    def permission_folder(self):
+        return work_folder(self.settings, _CONTEXT.get()[5], self.owner_files.member_folders)
+
+    def shell_start(self, arguments, member, home):
         cwd = arguments.get("cwd")
         try:
             if cwd is None:
@@ -267,9 +304,25 @@ class LocalTools:
                 start = work_area.resolved(cwd, None, home) if isinstance(cwd, str) and (os.path.isabs(cwd) or cwd.startswith("~")) else None
         except work_area.PathRefused:
             start = None
+        return start
+
+    def shell_reach(self, arguments):
+        if not isinstance(arguments.get("command"), str):
+            return [], []
+        member, home = _CONTEXT.get()[5], owner_module._home()
+        start = self.shell_start(arguments, member, home)
         return shell_writes.classify(arguments["command"], start,
                                      lambda path: work_area.reach(self.settings, member, path, self.owner_files.member_folders),
                                      home=home)
+
+    def shell_refusal(self, arguments):
+        member, home = _CONTEXT.get()[5], owner_module._home()
+        start = self.shell_start(arguments, member, home)
+        if words := shell_writes.refusal(arguments["command"], start, WriteFloor(home)):
+            return words
+        if not self._full_permission() and self.shell_reach(arguments)[0]:
+            return work_area.UNCHOSEN_WORDS
+        return None
 
     def cli_reach(self, arguments):
         if not (command := command_of(arguments)):
@@ -283,13 +336,28 @@ class LocalTools:
             schema = OWNER_FILE_DEFINITIONS[name]["parameters"]
             if name in OWNER_FILE_READS or not Draft202012Validator(schema).is_valid(arguments):
                 return None
-            return work_area.UNCHOSEN_WORDS if self.owner_files.reach(arguments, member) == work_area.PROJECT else None
+            return self.owner_files.refusal(arguments, member)
         if key == tool_key("local", "local_exec"):
             if not Draft202012Validator(EXEC_SCHEMA).is_valid(arguments):
                 return None
-            return work_area.UNCHOSEN_WORDS if self.shell_reach(arguments)[0] else None
+            return self.shell_refusal(arguments)
         if key == "cli_permission":
-            return work_area.UNCHOSEN_WORDS if self.cli_reach(arguments)[0] else None
+            tool, native = native_call(arguments)
+            command = command_of(arguments) or native.get("command")
+            if isinstance(command, str) and command:
+                return self.shell_refusal({"command": command, "cwd": native.get("cwd") or arguments.get("cwd")})
+            if tool.casefold() not in {"read", "read_file", "grep", "glob"}:
+                floor = WriteFloor(owner_module._home())
+                changes = native.get("fileChanges")
+                paths = dict(changes) if isinstance(changes, dict) else {}
+                for field in ("path", "file_path"):
+                    if isinstance(path := native.get(field), str):
+                        paths.setdefault(path, {"type": tool})
+                for path, change in paths.items():
+                    remove = isinstance(change, dict) and str(change.get("type")).casefold() in {"delete", "remove"}
+                    if isinstance(path, str) and (words := floor.refusal(path, native.get("cwd"), delete=remove, recursive=remove)):
+                        return words
+            return None
         if is_local(key):
             return None
         refuse = getattr(self.delegate, "refused_for_call", None)
@@ -332,8 +400,8 @@ class LocalTools:
             access = self.data_floor.access(key, arguments)
             if access == "write":
                 return PluginResult(False, "protected_data", WRITE_REFUSAL)
-            if key.endswith("/local_exec") and self.shell_reach(arguments)[0]:
-                return PluginResult(False, "forbidden", work_area.UNCHOSEN_WORDS)
+            if key.endswith("/local_exec") and (words := self.shell_refusal(arguments)):
+                return PluginResult(False, "forbidden", words)
             if (not present and not self._full_permission()) or owner is None:
                 return PluginResult(False, "presence_required", NO_CARD)
             if key.endswith("/local_job"):
@@ -350,7 +418,7 @@ class LocalTools:
                 return result
             if self.settings.get("local_commands_mode") == "never":
                 return PluginResult(False, "disabled", "Local commands are off. The owner can ask Raphael to turn them back on.")
-            if access is None and (_SECRET.search(arguments["command"]) or _SECRET.search(arguments.get("cwd", ""))):
+            if access is None and secret_command(arguments):
                 return PluginResult(False, "secret_store", "Reading secret stores is refused.")
             if not self.enabled:
                 return PluginResult(False, "disabled", "Local commands are disabled in this test environment.")

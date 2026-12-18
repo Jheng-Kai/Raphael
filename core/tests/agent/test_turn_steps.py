@@ -99,7 +99,9 @@ async def test_the_call_made_after_a_yes_is_added_to_the_turn_that_asked(rig, pl
 async def test_the_calls_a_turn_could_not_ask_about_are_steps_that_were_not_made(
     rig, plugins, client, calls
 ):
-    await plugins.connect(look="T0", note="T2", wipe="T3")
+    rig.settings.set("action_mode", "ask")
+    server = await plugins.connect(look="T0", note="T2", wipe="T3")
+    assert rig.service._gate.always_allow(f"mcp:{server}/look", "Notes", "look", "en")
     route(client)
     client.plans.append(
         tool_plan(("Notes__look", {"topic": "tea"}), ("Notes__note", {"text": "x"}), ("Notes__wipe", {}))

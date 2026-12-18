@@ -102,12 +102,12 @@ async def test_allow_all_deletes_its_own_command_with_no_card(setup, client):
     assert result["status"] == "done" and team.members.capabilities.commands(own.id) == []
 
 
-async def test_nonprimary_self_delete_still_shows_yes_card_in_direct_mode(setup, client):
+async def test_nonprimary_self_delete_shows_yes_card_in_manual_mode(setup, client):
     rig, team = setup
     team.members.register(rig.rpc)
     own = member(team)
     command = await team.members.admin_tool(own.id, "member_command_save", {"member_id": own.id, "name": "draft", "template": "Draft {input}"}, interactive=True)
-    rig.settings.set("action_mode", "direct")
+    rig.settings.set("action_mode", "ask")
     args = {"member_id": own.id, "id": command["command"]["id"]}
     client.chats = [chat("Find my tools", ("find_tools", {"query": "member_manage"})),
                     chat("Delete the command", use(*publish("member_command_delete", args))), live_said("Deleted.")]

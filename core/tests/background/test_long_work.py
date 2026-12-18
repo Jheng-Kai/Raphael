@@ -128,7 +128,7 @@ async def test_a_safety_look_that_spends_past_the_cap_stops_the_task_before_the_
     from raphael_core.agent.team import CREATE_MEMBER
     from raphael_core.background.snapshot import BUILTIN, ToolRef
 
-    async def screen(proposed, *, language, ledger, descriptor=None):
+    async def screen(proposed, *, language, ledger, descriptor=None, **options):
         ledger.add(model="judge", cost_usd=0.06, ms=1, job="safety")
         return PASS
 

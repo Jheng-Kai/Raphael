@@ -267,10 +267,16 @@ async def test_a_member_answering_a_card_that_is_not_a_plain_question_is_refused
 
 async def test_the_member_that_handed_a_task_over_cannot_press_its_permission_card_through_its_tool(make_rig, plugins, calls):
     rig = make_rig()
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     target, source = setup(rig, room=False)
     rig.client.replies.extend([turn("Noting.", [use("Notes__note", {"text": ARGUMENT}, "c1")]), report("Noted.")])
-    receipt = rig.service.handoff(RAPHAEL, args(target, request="Write the note.", stage_id="note"), source_turn_id=source.id, language="en")
+    from agent.test_gate import approval_for
+    from raphael_core.agent.policy import Action
+    handoff = args(target, request="Write the note.", stage_id="note")
+    approval = approval_for(Action("handoff", handoff))
+    receipt = rig.service.handoff(RAPHAEL, handoff, source_turn_id=source.id, language="en", approval=approval)
+    assert approval.spent and receipt.ok
     task_id = receipt.data["task_id"]
     await until(lambda: questions(rig))
     asked = questions(rig)[-1]

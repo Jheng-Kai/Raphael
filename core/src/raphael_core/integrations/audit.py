@@ -1,12 +1,14 @@
 import logging
 import sqlite3
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from ..clock import wall_clock_ms
 
 logger = logging.getLogger(__name__)
 
+MODEL_APPROVAL = ContextVar("model_approval", default=False)
 APPROVERS = ("auto", "user", "none")
 OUTCOMES = ("ok", "error", "timeout", "denied", "expired", "blocked", "descriptor_accepted")
 KEEP_ROWS = 2000
@@ -47,6 +49,8 @@ class AuditLog:
         outcome: str,
         task_id: int | None = None,
     ) -> int | None:
+        if approver == "user" and MODEL_APPROVAL.get():
+            approver = "auto"
         if approver not in APPROVERS or outcome not in OUTCOMES:
             raise ValueError("Not an approver or an outcome the audit knows")
         try:

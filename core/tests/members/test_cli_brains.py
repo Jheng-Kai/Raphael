@@ -310,6 +310,7 @@ async def test_missing_cli_is_one_clear_reply_without_api_key(setup, tmp_path):
 @pytest.mark.parametrize("decision", ["yes", "no", "always"])
 async def test_cli_native_permission_reuses_inline_cards(setup, tmp_path, decision):
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:codex")
     path = tmp_path / "fake_codex.py"
     path.write_text('''import json, sys
@@ -353,6 +354,7 @@ for line in sys.stdin:
 async def test_a_cli_members_command_is_judged_for_that_member_beneath_the_app_data_floor(setup, tmp_path, monkeypatch, folder):
     from raphael_core.computer.local_tools import _CONTEXT
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:codex")
     members = tmp_path / "data" / "members"
     monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path / "data"))
@@ -619,6 +621,7 @@ else:
 @pytest.mark.parametrize("failure", ["overloaded", "exit"])
 async def test_member_cli_recovers_after_an_answered_card_and_write(setup, tmp_path, client, monkeypatch, failure):
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:claude")
     monkeypatch.setattr("raphael_core.agent.cli.loop.RATE_LIMIT_WAITS_S", (0.0,))
     record = recovering_mcp(rig, tmp_path, [
@@ -699,6 +702,7 @@ async def test_a_cli_web_search_on_openrouter_reads_the_results_page_and_calls_n
 @pytest.mark.parametrize("approved", [True, False, "always"])
 async def test_claude_permission_prompt_tool_round_trip(setup, tmp_path, approved):
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:claude")
     fake_mcp(rig, tmp_path, [("approve", {"tool_name": "Write", "input": {"path": "lesson.txt"}})], allowed=approved)
     pending = await typed(rig, "Make a lesson", teacher.id)
@@ -764,8 +768,8 @@ for line in sys.stdin:
     assert "You have a lasting memory" in start["system"] and "The owner studies" not in start["system"]
 
 
-@pytest.mark.parametrize("stop", ["cancel", "expired", "deadline"])
-async def test_paused_cli_cancels_on_stop_but_finishes_after_expiry_and_closes_mcp(setup, tmp_path, monkeypatch, stop):
+@pytest.mark.parametrize("stop", ["cancel", "late_yes", "deadline"])
+async def test_paused_cli_waits_until_answered_or_stopped_and_closes_mcp(setup, tmp_path, monkeypatch, stop):
     from pathlib import Path
     import httpx
     from agent.test_cli_brains import alive
@@ -773,8 +777,9 @@ async def test_paused_cli_cancels_on_stop_but_finishes_after_expiry_and_closes_m
     if stop == "deadline":
         monkeypatch.setattr(cli_loop, "CONFIRM_TIMEOUT_S", .05)
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:claude")
-    fake_mcp(rig, tmp_path, [("approve", {"tool_name": "Write", "input": {"path": "lesson.txt"}})], allowed=False)
+    fake_mcp(rig, tmp_path, [("approve", {"tool_name": "Write", "input": {"path": "lesson.txt"}})])
     pending = await typed(rig, "Make a lesson", teacher.id)
     assert pending["status"] == "confirm"
     [active] = rig.service._cli_loops
@@ -785,8 +790,10 @@ async def test_paused_cli_cancels_on_stop_but_finishes_after_expiry_and_closes_m
         await rig.call("agent.cancel", {"session_id": "s1"})
     else:
         rig.clock.now += 601
-        if stop == "expired":
-            await rig.confirm(pending["confirm"]["id"])
+        if stop == "deadline":
+            await asyncio.sleep(.25)
+        assert active.approval_wait_s == float("inf") and pending["confirm"]["timeout_ms"] == 0
+        await rig.confirm(pending["confirm"]["id"])
         async with asyncio.timeout(5):
             while rig.service._cli_loops or rig.service._inflight:
                 await asyncio.sleep(.01)
@@ -803,11 +810,11 @@ async def test_paused_cli_cancels_on_stop_but_finishes_after_expiry_and_closes_m
 
 
 @pytest.mark.parametrize("stop", [False, True])
-async def test_expiry_cannot_answer_the_next_card_and_an_immediate_stop_still_stops(setup, tmp_path, stop):
+async def test_a_late_yes_cannot_answer_the_next_card_and_an_immediate_stop_still_stops(setup, tmp_path, stop):
     from agent.test_cli_brains import alive
-    from raphael_core.agent.policy import EXPIRED_NOTE
 
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:claude")
     fake_brain(rig, tmp_path, '''import json, sys, time, urllib.request
 from pathlib import Path
@@ -818,12 +825,9 @@ for number in (1, 2):
     request=urllib.request.Request(config["url"],data=json.dumps(packet).encode(),headers={**config["headers"],"Content-Type":"application/json"})
     result=json.load(urllib.request.urlopen(request,timeout=15))["result"]
     content=json.loads(result["content"][0]["text"])
-    assert content["behavior"] == ("deny" if number==1 else "allow"), content
-    if number==1:
-        assert content["message"] == EXPIRED_NOTE, content
-        if STOP: time.sleep(60)
+    assert content["behavior"] == "allow", content
 print(json.dumps({"type":"result","subtype":"success","result":"Finished after two cards."}),flush=True)
-'''.replace("STOP", repr(stop)).replace("EXPIRED_NOTE", repr(EXPIRED_NOTE)))
+''')
     pending = await typed(rig, "Make two lessons", teacher.id)
     [active] = rig.service._cli_loops
     pid = active.driver.child.process.pid
@@ -837,11 +841,11 @@ print(json.dumps({"type":"result","subtype":"success","result":"Finished after t
                     await asyncio.sleep(.01)
             assert not rig.service._cli_loops and not rig.service._inflight
         else:
-            async with asyncio.timeout(5):
-                while not rig.service._followups:
-                    await asyncio.sleep(.01)
-            [card] = rig.service._followups
-            assert card != pending["confirm"]["id"] and alive(pid)
+            first = pending["confirm"]["id"]
+            other = await rig.confirm(first)
+            card = other["confirm"]["id"]
+            await rig.confirm(first)
+            assert card != first and card in rig.service._followups and alive(pid)
             result = await rig.confirm(card)
             assert result["text"] == "Finished after two cards."
             assert rig.service._history.get(pending["turn_id"]).status == "done"
@@ -849,19 +853,17 @@ print(json.dumps({"type":"result","subtype":"success","result":"Finished after t
         await active.aclose()
 
 
-async def test_mcp_memory_update_in_ask_first_is_audited_as_user(setup, tmp_path):
+async def test_manual_mcp_memory_update_runs_without_a_card_and_is_audited_as_auto(setup, tmp_path):
     rig, team = setup
     teacher = member(team, model="cli:claude")
     rig.settings.set("action_mode", "ask")
     args = {"target": "memory", "operations": [{"action": "add", "content": "The owner prefers examples."}]}
     fake_mcp(rig, tmp_path, [("memory_update", args)])
-    pending = await typed(rig, "Remember that I prefer examples", teacher.id)
-    assert pending["status"] == "confirm"
-    assert team.memory.own(teacher.id).read() == ""
-    assert (await rig.confirm(pending["confirm"]["id"]))["text"] == "Finished."
+    done = await typed(rig, "Remember that I prefer examples", teacher.id)
+    assert done["status"] == "done" and done["text"] == "Finished."
     assert "The owner prefers examples." in team.memory.own(teacher.id).read()
     [audit] = rig.conn.execute("SELECT approver FROM tool_audit WHERE tool='memory_update'").fetchall()
-    assert audit[0] == "user"
+    assert audit[0] == "auto"
 
 
 @pytest.mark.parametrize(

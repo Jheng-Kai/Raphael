@@ -41,7 +41,7 @@ from ..agent.persona import (
     worker_system_prompt,
 )
 from ..agent.plugins import preview
-from ..computer.local_tools import is_local, card_arguments, BACKGROUND_WAIT_S
+from ..computer.local_tools import is_local, card_arguments, BACKGROUND_WAIT_S, command_scope, run_context
 from ..agent.effects import Effect, EffectReceipts, call_event_id, replay_arguments
 from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, Outcome, Pending, Tier
 from ..worker.loop import ToolOutcome, result_text
@@ -183,6 +183,31 @@ def _earlier_outcome(step: Step) -> str:
     if step.outcome == "blocked" or step.reason in REFUSED_REASONS:
         return "failed"
     return "failed, unknown whether it ran"
+
+
+SKIPPED = {
+    "en": ("Skipped", "approval required", "blocked by safety rules", "blocked by Auto mode"),
+    "zh-TW": ("未執行", "需要你的核准", "安全規則禁止", "自動模式已阻擋"),
+    "zh-CN": ("未执行", "需要你的批准", "安全规则禁止", "自动模式已阻止"),
+    "ja": ("未実行", "承認が必要です", "安全ルールで禁止", "自動モードでブロック"),
+    "ko": ("건너뜀", "승인 필요", "안전 규칙으로 차단됨", "자동 모드에서 차단됨"),
+    "es": ("Omitido", "requiere aprobación", "bloqueado por seguridad", "bloqueado en modo automático"),
+    "de": ("Übersprungen", "Genehmigung erforderlich", "durch Sicherheitsregeln blockiert", "im Automatikmodus blockiert"),
+    "fr": ("Ignoré", "autorisation requise", "bloqué par les règles de sécurité", "bloqué en mode automatique"),
+    "it": ("Saltato", "serve approvazione", "bloccato dalle regole di sicurezza", "bloccato in modalità automatica"),
+    "id": ("Dilewati", "perlu persetujuan", "diblokir aturan keamanan", "diblokir mode otomatis"),
+    "pt-BR": ("Ignorado", "requer aprovação", "bloqueado pelas regras de segurança", "bloqueado no modo automático"),
+    "ru": ("Пропущено", "требуется разрешение", "запрещено правилами безопасности", "заблокировано в авторежиме"),
+    "th": ("ข้าม", "ต้องได้รับอนุญาต", "กฎความปลอดภัยบล็อกไว้", "โหมดอัตโนมัติบล็อกไว้"),
+    "tr": ("Atlandı", "onay gerekli", "güvenlik kuralları engelledi", "otomatik mod engelledi"),
+    "vi": ("Đã bỏ qua", "cần phê duyệt", "bị quy tắc an toàn chặn", "bị chế độ tự động chặn"),
+}
+
+
+def skipped_actions(language, denials):
+    skipped, approval, safety, auto = SKIPPED.get(language, SKIPPED["en"])
+    words = {"approval_required": approval, "auto_blocked": auto}
+    return skipped + " · " + ", ".join(f"{tool} ({words.get(reason, safety)})" for tool, reason in dict.fromkeys(denials))
 
 
 def report_from(final: str, language: str, *, plain: bool = False, long: bool = False, literal: bool = False) -> Reply | None:
@@ -486,7 +511,7 @@ class BackgroundService:
             if (task.finished_at_ms or 0) < recent or self._rerun_of_exists(task):
                 continue
             try:
-                await self._rerun({"task_id": task.id})
+                await self._rerun({"task_id": task.id}, origin_routine_id=json.loads(task.schedule_provenance).get("origin_routine_id"))
             except RpcError as error:
                 logger.info("A run that a sign-in refused was not run again: %s", error.message)
                 if error.code == BUSY:
@@ -658,6 +683,8 @@ class BackgroundService:
         task = self._store.get(task_id)
         if self.owner_read is not None and task is not None and task.turn_id is not None:
             self.owner_read(ticket, task.member_id, task.turn_id)
+            if (turn := self._history.get(ticket)) and turn.question:
+                entry[0].auto_context.owner_messages.append(turn.question)
         del self._handed[ticket]
 
     def _steer_refused(self, task_id, ticket):
@@ -740,7 +767,7 @@ class BackgroundService:
                     pass
         return found
 
-    async def _owner_tool(self, task, name, arguments, *, approval=None, action=None):
+    async def _owner_tool(self, task, name, arguments, *, from_routine, approval=None, action=None):
         from ..agent.owner_questions import ASK_OWNER, question_input
         if not task.turn_id:
             return ToolResult(name, False, None, "conversation_required")
@@ -755,6 +782,8 @@ class BackgroundService:
             return ToolResult(name, False, None, "unavailable")
         result = await self._owner_tools(task, name, arguments, **({"approval": approval, "action": action} if approval is not None or action is not None else {}))
         if result.ok and isinstance(result.data, dict) and (card := result.data.get("owner_card")):
+            if from_routine:
+                return ToolResult(name, False, None, "approval_required")
             question = self.owner_questions.open(task, card["kind"],
                 {"question": card.get("question", ""), "options": [], "free_text": True,
                  "card_ids": card.get("ids", [card["id"]])}, card["id"])
@@ -1076,6 +1105,7 @@ class BackgroundService:
         attachments: Sequence[Attachment] = (),
         member_id: int = 0,
         routine_id: int | None = None,
+        origin_routine_id: int | None = None,
         asked_by: Speaker | None = None,
         room_context: dict | None = None,
         prepare_routine_turn: Callable[[], int] | None = None,
@@ -1096,6 +1126,9 @@ class BackgroundService:
                 turn_id=turn_id,
                 in_transaction=True,
             )
+            if origin_routine_id is not None:
+                self._metrics_conn.execute("UPDATE worker_tasks SET schedule_provenance=? WHERE id=?",
+                                           (json.dumps({"kind": "ask_member", "origin_routine_id": origin_routine_id}), task_id))
             self._metrics_conn.execute("UPDATE worker_tasks SET model_ref=?,ready_at_ms=? WHERE id=?", (model,self._now_ms(),task_id))
         self._models[task_id] = model
         if asked_by is not None and asked_by.depth:
@@ -1186,7 +1219,7 @@ class BackgroundService:
         self._notify("agent.turn", {"turn_id": turn_id, "member_id": task.member_id})
         return self._store.get(task.id)
 
-    def handoff(self, speaker, arguments, *, source_turn_id, language):
+    def handoff(self, speaker, arguments, *, source_turn_id, language, approval=None, action=None):
         if configured := getattr(self, "owner_language", None):
             language = configured() or language
         from ..agent.policy import NotApproved, UnknownTool
@@ -1197,7 +1230,10 @@ class BackgroundService:
             return handoff_refused(kind)
 
         try:
-            self._gate.check(Action(name, arguments), None, worker=True)
+            if approval is None:
+                self._gate.check(Action(name, arguments), None, worker=True)
+            else:
+                self._gate.check_for(action or approval.action, name, arguments, approval)
         except (NotApproved, UnknownTool):
             return refused('blocked')
         source = self._history.get(source_turn_id) if source_turn_id else None
@@ -2191,14 +2227,23 @@ class BackgroundService:
             request=task.text,
             attachments=files,
             team=self._team_call(speaker, task, ledger) if team else None,
-            can_wait=task.scope != 'room',
+            can_wait=task.scope != 'room' and task.routine_id is None,
             diagnostics=(lambda: self.diagnostics(speaker, task.turn_id or task.source_turn_id)) if self.diagnostics else None,
             cost_cap=self._cost_cap,
-            owner_tool=lambda name, arguments, **kwargs: self._owner_tool(task, name, arguments, **kwargs),
+            owner_tool=lambda name, arguments, **kwargs: self._owner_tool(
+                task, name, arguments, from_routine=run.from_routine, **kwargs),
             attachment_store=self._attachment_store,
             artifact=lambda payload: self._artifact(task, payload),
         )
         run.generation = task.generation
+        run.auto_context.instructions = speaker.instructions
+        if task.scope == "private" and not run.from_routine and task.turn_id:
+            origin = self._history.get(task.turn_id)
+            if origin and origin.conversation_id is not None:
+                from ..agent.safety import AUTO_MESSAGES
+                history = self._history.list(limit=AUTO_MESSAGES, member_id=speaker.id, conversation_id=origin.conversation_id)
+                run.auto_context.owner_messages = [row.question for row in reversed(history)
+                    if row.source in ("app", "voice", "overlay", "telegram", "slack", "discord") and row.question]
         from ..agent.actions import observed_action
         run.tool_allowed = lambda key, arguments=None: self._member_allows(task.member_id, key, arguments)
         snapshot.tool_allowed = run.tool_allowed
@@ -2658,7 +2703,7 @@ class BackgroundService:
                     rooms = getattr(self._team,'rooms',None)
                     return ToolResult(name,True,rooms.speech_context(task.room_id,task.thread_id) if rooms else {})
             if name == 'handoff':
-                return self.handoff(speaker,arguments,source_turn_id=source_turn_id,language=task.language)
+                return self.handoff(speaker,arguments,source_turn_id=source_turn_id,language=task.language, **consent)
             return await make(
                 speaker,
                 name,
@@ -2738,6 +2783,11 @@ class BackgroundService:
                         descriptor_approval=descriptor is not None,
                         descriptor_shape=descriptor.shape if descriptor else "")
         local = is_local(ref.key)
+        with command_scope(run_context(run)):
+            if local:
+                waiting.directory = str(waiting.arguments.get("cwd") or self._gate.plugins.permission_folder())
+            if waiting.screening.switch and waiting.tier < Tier.T3:
+                waiting.scopes = self._gate.scopes(ref.key, waiting.arguments)
         pending = self._questions.open(task.session_id, task.turn_id or 0, action, waiting.tier, language,
                                        wait_s=BACKGROUND_WAIT_S if local else None)
         member_id = task.member_id
@@ -2859,14 +2909,18 @@ class BackgroundService:
             if (room_id is not None and view["room_id"] != room_id) or (member_id is not None and view["room_id"] is not None):
                 continue
             if is_local(paused.waiting.ref.key):
-                from pathlib import Path
                 first = not self._settings.get("local_commands_seen")
                 view["permission"] = {"id": q.id, "source": "background", "kind": "local_access" if first else "local_command",
                     "service": (self._member_name(q.member_id) if self._member_name else None) or "Raphael", "tool": "local_exec",
-                    "summary": paused.waiting.arguments.get("command", ""), "reason": str(paused.waiting.arguments.get("cwd") or Path.home()),
+                    "summary": paused.waiting.arguments.get("command", ""), "reason": paused.waiting.directory,
                     "explain": plain_words(paused.waiting.arguments.get("description")),
-                    "digest": paused.pending.digest, "always": first and not paused.run._memory_untrusted,
+                    "digest": paused.pending.digest, "always": bool(paused.waiting.scopes),
                     "state": "pending", "expires_at_ms": q.expires_at_ms}
+            elif paused.waiting.scopes:
+                ref = paused.waiting.ref
+                view["permission"] = {"id": q.id, "source": "background", "kind": "tool",
+                    "service": ref.server, "tool": ref.name, "summary": q.text, "digest": paused.pending.digest,
+                    "always": True, "state": "pending", "expires_at_ms": q.expires_at_ms}
             elif paused.waiting.screening.descriptor is not None:
                 ref = paused.waiting.ref
                 view["permission"] = {"id": q.id, "source": "background", "kind": "tool_descriptor",
@@ -2960,10 +3014,12 @@ class BackgroundService:
         if resolution.outcome is Outcome.UNKNOWN:
             return "unknown"
         state = "approved" if resolution.outcome is Outcome.APPROVED else "denied"
+        save_failed = False
+        if state == "approved" and always and paused.waiting.scopes:
+            with command_scope(run_context(paused.run)):
+                save_failed = not self._gate.remember(paused.waiting.ref.key, paused.waiting.arguments, paused.run.language,
+                                    paused.run.auto_context.conversation, paused.waiting.scopes)
         if is_local(paused.waiting.ref.key):
-            first = not self._settings.get("local_commands_seen")
-            if state == "approved" and always and first and not paused.run._memory_untrusted:
-                self._settings.set("local_commands_mode", "always")
             if state == "denied" and never:
                 self._settings.set("local_commands_mode", "never")
             self._settings.set("local_commands_seen", True)
@@ -2996,7 +3052,7 @@ class BackgroundService:
         self._ensure_pump()
         self._changed(task_id, QUEUED)
         self._arm_expiry()
-        return state
+        return "approved_not_saved" if save_failed else state
 
     def sweep_questions(self) -> None:
         self._questions.sweep()
@@ -3030,6 +3086,7 @@ class BackgroundService:
 
     def _drop_paused(self, paused: _Paused, state: str = "cancelled") -> None:
         self._paused.pop(paused.task_id, None)
+        self._gate.clear_conversation(("task", paused.task_id))
         if loop := self._cli_loops.pop(paused.task_id, None):
             loop.cancel()
         self._give_back(paused.run)
@@ -3077,6 +3134,7 @@ class BackgroundService:
         return True
 
     def _interrupt_closing(self, task: Task, run: TaskRun) -> None:
+        self._gate.clear_conversation(("task", task.id))
         if task.id in self._discarded:
             self._discarded.discard(task.id)
             try:
@@ -3459,6 +3517,7 @@ class BackgroundService:
         try:
             self._conclude_task(task, run, *args, **kwargs)
         finally:
+            self._gate.clear_conversation(("task", task.id))
             self._delegate_ended(task, run)
 
     def _conclude_task(
@@ -3475,6 +3534,11 @@ class BackgroundService:
         failure: dict | None = None,
     ) -> None:
         self._give_back(run)
+        if run and run.denials:
+            line = skipped_actions(task.language, run.denials)
+            text = text + "\n\n" + line
+            if replies:
+                replies = [*replies, line]
         self._withdrawn = {ticket: owner for ticket, owner in self._withdrawn.items() if owner != task.id}
         silent = state == "cancelled" and reason == "cancelled"
         if silent:
@@ -3689,8 +3753,9 @@ class BackgroundService:
             return False
         new_id = self._store.create(session_id=old.session_id, text=old.text, language=old.language,
                                     member_id=old.member_id, routine_id=old.routine_id, rerun_of=old.id, in_transaction=True)
-        self._metrics_conn.execute("UPDATE worker_tasks SET model_ref=?, ready_at_ms=?, parent_task_id=?, root_task_id=? WHERE id=?",
-                                   (old.model_ref, self._now_ms(), old.parent_task_id, old.root_task_id, new_id))
+        self._metrics_conn.execute("UPDATE worker_tasks SET model_ref=?, ready_at_ms=?, parent_task_id=?, root_task_id=?, "
+                                   "schedule_provenance=? WHERE id=?",
+                                   (old.model_ref, self._now_ms(), old.parent_task_id, old.root_task_id, old.schedule_provenance, new_id))
         turn_id, _ = self._write_rerun_turn(old, earlier, new_id, restart=True)
         if earlier is not None and earlier.attachments:
             self._metrics_conn.execute("INSERT INTO attachment_shares(id, scope, metadata) "
@@ -3704,7 +3769,7 @@ class BackgroundService:
             self._history._delete(earlier.id)
         return True
 
-    async def _rerun(self, params: dict) -> dict:
+    async def _rerun(self, params: dict, *, origin_routine_id: int | None = None) -> dict:
         task_id = params.get("task_id")
         if type(task_id) is not int:
             raise invalid_params("task_id must be a whole number")
@@ -3745,6 +3810,7 @@ class BackgroundService:
                 attachments=files,
                 member_id=old.member_id,
                 routine_id=old.routine_id,
+                origin_routine_id=origin_routine_id,
             )
         except Refused as refused:
             raise RpcError(BUSY, "The background worker cannot take a task now", {"kind": refused.kind}) from None
@@ -3878,6 +3944,8 @@ class BackgroundService:
         await asyncio.gather(*running, return_exceptions=True)
         for task_id in list(self._queue):
             self._queue.remove(task_id)
+        for task_id in self._paused.keys() | self._handoff_runs.keys() | self._runs.keys():
+            self._gate.clear_conversation(("task", task_id))
         self._paused.clear()
         await asyncio.gather(*(loop.aclose() for loop in self._cli_loops.values()), return_exceptions=True)
         self._cli_loops.clear()

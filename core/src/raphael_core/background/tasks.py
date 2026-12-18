@@ -227,8 +227,9 @@ class TaskStore:
                 self._conn.execute("UPDATE worker_tasks SET dispatch_policy='alarm',from_member_id=member_id "
                                    "WHERE id=? AND EXISTS (SELECT 1 FROM worker_tasks WHERE id=? AND dispatch_policy='alarm')",
                                    (cursor.lastrowid, rerun_of))
-                self._conn.execute("UPDATE worker_tasks SET (mode,done_when,requires_artifact)="
-                    "(SELECT mode,done_when,requires_artifact FROM worker_tasks WHERE id=?) "
+                self._conn.execute("UPDATE worker_tasks SET (mode,done_when,requires_artifact,schedule_provenance)="
+                    "(SELECT mode,done_when,requires_artifact,json_remove(schedule_provenance,'$.origin_routine_id') "
+                    "FROM worker_tasks WHERE id=?) "
                     "WHERE id=? AND EXISTS (SELECT 1 FROM worker_tasks WHERE id=?)",
                     (rerun_of, cursor.lastrowid, rerun_of))
                 self._conn.execute("UPDATE worker_tasks SET (report_room_id,report_thread_id,source_turn_id,stage_id,from_member_id,model_ref)="

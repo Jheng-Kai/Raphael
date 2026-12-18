@@ -51,6 +51,7 @@ async def test_background_approved_call_survives_restart(make_rig, conn, plugins
     await plugins.connect(note="T2")
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
     first = make_rig()
+    first.service._settings.set("action_mode", "ask")
     first.client.replies = [turn("", [use("Notes__note", {"text": "sample"}, "save")])]
     history = AgentHistory(conn)
     turn_id = history.add(session_id="sample", question="Save a note.", route="answer", prefix="", text="", status="running")
@@ -110,6 +111,7 @@ async def test_background_completed_result_and_evidence_survive_approval_restart
 
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
     rig = make_rig()
+    rig.service._settings.set("action_mode", "ask")
     rig.client.replies = [turn("", [use("Notes__note", {"text": "sample"}, "save")])]
     turn_id = AgentHistory(conn).add(session_id="sample", question="Save a note.", route="answer",
                                     prefix="", text="", status="running")

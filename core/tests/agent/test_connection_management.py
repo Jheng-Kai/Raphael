@@ -175,15 +175,16 @@ async def routine_delete_task(agent, background, mode):
     return identifier, routine
 
 
-async def test_allow_all_deletes_a_background_members_own_routine_with_no_question(wired_connections):
+@pytest.mark.parametrize("mode", ["direct", "bypass"])
+async def test_an_allowed_background_routine_deletion_needs_no_card(wired_connections, mode):
     agent, background = wired_connections
-    identifier, routine = await routine_delete_task(agent, background, "bypass")
+    identifier, routine = await routine_delete_task(agent, background, mode)
     await until(lambda: background.task(identifier).state in ("done", "failed"))
     assert background.task(identifier).state == "done" and not background.service.waiting_questions()
     assert not agent.service._team.store.routine(routine["id"])
 
 
-@pytest.mark.parametrize("mode", ["ask", "plan", "direct"])
+@pytest.mark.parametrize("mode", ["ask", "plan"])
 @pytest.mark.parametrize("approved", [False, True])
 async def test_background_own_routine_delete_waits_and_names_the_routine(wired_connections, mode, approved):
     agent, background = wired_connections
@@ -200,7 +201,7 @@ async def test_background_own_routine_delete_waits_and_names_the_routine(wired_c
 
 
 @pytest.mark.parametrize("operation,mode", [(operation, "bypass") for operation in ("disable", "enable", "tool_disable", "tool_enable", "disconnect")]
-                         + [("disconnect", "direct")])
+                         + [("disconnect", "ask"), ("disconnect", "direct")])
 async def test_managed_app_changes_use_the_existing_connector_policy(make_rig, client, tmp_path, conn, operation, mode):
     from test_connectors import connected
     from raphael_core.connectors.service import COMPOSIO_SERVER, META_EXECUTE
@@ -217,10 +218,10 @@ async def test_managed_app_changes_use_the_existing_connector_policy(make_rig, c
     team.register(rig.rpc)
     rig.settings.set("action_mode", mode)
     client.chats = [chat("Change.", use("manage_connection", {"connection": entry.id, "operation": operation, "tool": "GMAIL_FETCH_EMAILS"})), chat("Changed.")]
-    if operation == "disconnect" and mode != "bypass":
+    if operation == "disconnect" and mode == "ask":
         client.chats.insert(1, chat("Asked."))
     asked = await typed(rig, "Change sample app access")
-    if operation == "disconnect" and mode != "bypass":
+    if operation == "disconnect" and mode == "ask":
         assert asked["status"] == "confirm" and entry.id in asked["confirm"]["text"]
         asked = await rig.confirm(asked["confirm"]["id"])
     assert asked["text"] == "Changed."

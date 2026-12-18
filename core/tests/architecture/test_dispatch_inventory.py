@@ -41,8 +41,7 @@ GATED = {
     "drafts": {("agent/drafts.py", "EmailDrafts._send")},
     "connected app events": {("members/events.py", "EventPoller.read.checked_read")},
     "native journeys": {
-        ("native_journeys.py", "vm_smoke"), ("native_journeys.py", "vm_smoke.FakeBrain.tool"),
-        ("native_journeys.py", "_page_tools.use"), ("native_journeys.py", "computer_speed.use"),
+        ("native_journeys.py", "vm_smoke.perform"), ("native_journeys.py", "computer_speed.use"),
         ("native_journeys.py", "vm_timezone_smoke")},
 }
 HUBS = {
@@ -64,7 +63,16 @@ CLI_PERMISSION = {
     ("agent/gate.py", "ToolGate.outside_work_folder"): {"firm_for_call"},
 }
 CONTROLS = {
-    ("agent/service.py", "AgentService._cli_permission"): {"refused_for_call", "screen", "waived"},
+    ("native_journeys.py", "vm_smoke"): {"perform", "_page_tools"},
+    ("native_journeys.py", "vm_smoke.FakeBrain.tool"): {"perform"},
+    ("native_journeys.py", "_page_tools.use"): {"perform"},
+    ("native_journeys.py", "vm_smoke.perform"): {"screen_action", "authorization", "call_plugin"},
+    ("agent/service.py", "AgentService._cli_permission"): {"refused_for_call", "screen_action"},
+    ("agent/service.py", "AgentService._screen_call"): {"refused_for_call", "screen_action"},
+    ("background/run.py", "TaskRun._screen"): {"screen_action"},
+    ("agent/gate.py", "ToolGate.screen_action"): {"screen", "review"},
+    ("agent/gate.py", "ToolGate.review"): {"permission", "classify"},
+    ("agent/gate.py", "ToolGate.permission"): {"refused_for_call", "waived", "mode_asks"},
     ("agent/pages.py", "Pages.call"): {"mcp", "tool_call"},
     ("agent/service.py", "AgentService._page_tool_call"): {"_carry_out"},
     ("agent/mcp_server.py", "RaphaelMcp._connection"): {"compare_digest", "_dispatch"},

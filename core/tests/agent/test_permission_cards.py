@@ -35,6 +35,11 @@ async def typed(rig, text="Save an example", member_id=0, session="live"):
 
 class Judge(FakeOpenRouter):
     async def decide(self, **kwargs):
+        if "allow" in kwargs["questions"]:
+            self.decide_calls.append(kwargs)
+            if getattr(self, "classifications", None):
+                return self.classifications.pop(0)
+            return Decision(answers={"allow": noul(1.0)}, cost_usd=0, latency_ms=1)
         if self.decisions:
             return await super().decide(**kwargs)
         self.decide_calls.append(kwargs)
@@ -68,6 +73,7 @@ class Owner:
 
 @pytest.fixture
 def owner(conn, plugins, make_rig):
+    SettingsStore(conn).set("action_mode", "ask")
     return Owner(conn, plugins, make_rig)
 
 
@@ -485,14 +491,14 @@ async def test_inputs_changed_after_the_question_never_use_the_yes(owner, plugin
     assert plugins.audit()[-1][3:] == ("none", "blocked")
 
 
-async def test_no_answer_in_ten_minutes_expires_the_card_and_a_late_yes_runs_nothing(owner, plugins, calls, client):
+async def test_a_private_card_still_accepts_a_yes_after_ten_minutes(owner, plugins, calls, client):
     await plugins.connect(note="T2")
     script(client)
     asked = await typed(owner.rig)
     owner.rig.clock.now += 601
     late = await owner.confirm(asked, True)
-    assert late["text"] != "好了。" and calls == []
-    assert owner.cards_of(asked["turn_id"])[0].state == "expired"
+    assert late["text"] == "好了。" and calls == ["note"]
+    assert owner.cards_of(asked["turn_id"])[0].state == "allowed"
 
 
 async def test_a_no_runs_nothing_and_the_card_is_denied(owner, plugins, calls, client):
@@ -686,6 +692,7 @@ async def test_definite_write_failures_can_retry_and_reach_loop_guardrails(owner
     from harness_kit import ScriptedModel
     from raphael_core.integrations.client import CallOutcome, McpFailure
 
+    owner.rig.settings.set("action_mode", "direct")
     seen = []
 
     async def backend(server, name, arguments, **kwargs):

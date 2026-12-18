@@ -48,7 +48,8 @@ describe("conversation MCP proposals", () => {
 
   it("uses the shared local command decisions and escapes external tool names", () => {
     const html = mcpProposalHTML(proposal({ state: "approval", fields: { ...proposal().fields, transport: "stdio", command: "sample.exe" } }));
-    for (const choice of ["always", "once", "never", "deny"]) expect(html).toContain(`data-mcp-choice="${choice}"`);
+    expect(html).not.toContain('data-mcp-choice="always"');
+    for (const choice of ["once", "never", "deny"]) expect(html).toContain(`data-mcp-choice="${choice}"`);
     expect(mcpProposalHTML(proposal({ state: "tested", groups: [{ kind: "write", tools: ['<img onerror="x">'] }] }))).not.toContain('<img onerror="x">');
   });
 });

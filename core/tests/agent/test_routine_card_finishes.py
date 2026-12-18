@@ -22,6 +22,8 @@ class Rules:
 
 class Judge:
     def __init__(self, screening):
+        from harness_kit import AllowActions
+        self.judge = AllowActions()
         self.screening = screening
         self.rules = Rules()
 
@@ -43,7 +45,7 @@ async def test_a_confirmed_routine_delete_finishes_the_turn(wired_connections, c
     routine = await own_routine(agent)
     client.chats = [chat("Delete.", use("routine_delete", {"id": routine["id"]})), chat("Deleted.")]
     asked = await asyncio.wait_for(typed(agent, "Delete Morning report"), 10)
-    assert asked["status"] == ("done" if mode == "bypass" and screening == "no rule" else "confirm")
+    assert asked["status"] == ("done" if mode in ("bypass", "direct") and screening == "no rule" else "confirm")
     if asked["status"] == "confirm":
         asked = await asyncio.wait_for(agent.confirm(asked["confirm"]["id"]), 10)
     assert asked["status"] == "done"

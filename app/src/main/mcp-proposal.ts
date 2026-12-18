@@ -22,7 +22,6 @@ export function mcpProposalHTML(card: ConnectionProposal, configure?: string, st
   let actions = "";
   if (active) actions = (card.state === "tested" ? action("enable", t("mcp.enable"), true) : action("test", t("mcp.test"), true)) + action("edit", t("mem.save")) + action("cancel", t("conn.cancel"));
   if (card.state === "approval") actions = action("test", t(card.first_local ? "perm.once" : "local.allow"), true, "once") +
-    (card.first_local ? action("test", t("perm.always"), false, "always") : "") +
     action("test", t(card.first_local ? "local.deny" : "local.skip"), false, "deny") +
     (card.first_local ? action("test", t("local.never"), false, "never") : "");
   if (configure) actions = btn(esc(t("mcp.add")), "sm pri", configure);

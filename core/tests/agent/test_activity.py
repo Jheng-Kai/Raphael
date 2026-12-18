@@ -72,6 +72,7 @@ async def test_approval_card_is_idle_and_resumes_tracking(make_rig, plugins, cli
     await plugins.connect(note="T2")
     notes = []
     rig = make_rig(plugins=plugins.hub, notify=lambda method, data: notes.append((method, data)))
+    rig.settings.set("action_mode", "ask")
     client.chats = [chat("Saving.", use("Notes__note", {"text": "example"})), chat("Saved.")]
     result = await typed(rig)
     assert result["status"] == "confirm"

@@ -2,7 +2,9 @@ import logging
 import os
 import re
 
+from ..agent.data_floor import expand_variables
 from ..work_area import PROJECT, PathRefused, inside, resolved
+from .write_floor import FORMAT_WORDS, STREAM_WORDS
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +86,11 @@ def split(text, windows):
         if char == ("`" if windows else "\\") and index + 1 < size:
             word.append(text[index + 1])
             index += 2
+            continue
+        if char == "$" and (variable := re.match(r"\$\{(?:env:)?\w+\}", text[index:], re.I)):
+            state["dynamic"] = True
+            word.append(variable[0])
+            index += len(variable[0])
             continue
         if char == "#" and not word:
             while index < size and text[index] != "\n":
@@ -244,6 +251,33 @@ def powershell_paths(arguments, writes):
     return given, maybe
 
 
+CLONE_VALUES = {"-b", "--branch", "-o", "--origin", "-c", "--config", "--depth", "--reference", "--reference-if-able",
+                "--separate-git-dir", "--template", "-u", "--upload-pack", "-j", "--jobs", "--filter", "--shallow-since",
+                "--shallow-exclude", "--server-option", "--bundle-uri"}
+
+
+def clone_targets(arguments):
+    paths, targets, options = [], [], True
+    words = iter(arguments)
+    for token in words:
+        key, equals, value = token.text.partition("=")
+        if not options or not key.startswith("-"):
+            paths.append(token)
+        elif key == "--":
+            options = False
+        elif key in CLONE_VALUES:
+            argument = Token(value, token.dynamic) if equals else next(words, None)
+            if key == "--separate-git-dir" and argument:
+                targets.append(argument)
+    if len(paths) > 1:
+        return [paths[1], *targets]
+    if not paths:
+        return [Token("."), *targets]
+    repository = paths[0].text.rstrip("/\\").replace("\\", "/").removesuffix("/.git")
+    name = re.split(r"[/:]", repository)[-1].removesuffix(".git")
+    return [Token(name or ".", paths[0].dynamic), *targets]
+
+
 def _options(arguments):
     positional, named, index = [], {}, 0
     while index < len(arguments):
@@ -272,118 +306,45 @@ def writes(command, cwd, roots, *, windows=None, home=None, depth=0):
                     windows=windows, home=home, depth=depth)[1]
 
 
-def _classic_classify(command, cwd, reach, *, windows=None, home=None, depth=0):
-    windows = os.name == "nt" if windows is None else windows
-    home = home or os.path.expanduser("~")
-    outside, projects = [], []
-    here = cwd
-
-    def judge(token, folder):
-        text = token.text
-        if text.lower() in NOTHING:
-            return
-        if token.dynamic:
-            outside.append(text or "<variable>")
-            return
-        if text in ("", "."):
-            text = "."
-        if text.startswith("~") and text not in ("~",) and not text.startswith(("~/", "~\\")):
-            outside.append(text)
-            return
-        prefix = 4 if text[:4] in ("\\\\?\\", "\\\\.\\") else 0
-        wild = re.search(r"[*?\[]", text[prefix:])
-        if wild:
-            text = os.path.dirname(text[:prefix + wild.start()] + "x") or "."
-        try:
-            relative = not (os.path.isabs(text) or text.startswith(("~", "\\", "/")) or os.path.splitdrive(text)[0])
-            if relative and folder is None:
-                outside.append(text)
-                return
-            where = reach(resolved(text, folder, home))
-            if where == PROJECT:
-                projects.append(text)
-            elif where != "inside":
-                outside.append(text)
-        except PathRefused:
-            outside.append(text)
-
-    for segment in split(command, windows):
-        redirect = [index for index, token in enumerate(segment) if token.redirect]
-        for index in redirect:
-            if index + 1 < len(segment):
-                judge(segment[index + 1], here)
-            else:
-                outside.append(">")
-        words = [token for index, token in enumerate(segment)
-                 if not token.redirect and index - 1 not in redirect]
-        while words and (words[0].text.lower() in PREFIXES or re.fullmatch(r"[A-Za-z_]\w*=.*", words[0].text)
-                         or words[0].text in ("&", ".")):
-            words = words[1:]
-        if not words:
-            continue
-        name = name_of(words[0].text)
-        rest = words[1:]
-        if name in CHANGE_DIRECTORY:
-            positional, named = _options(rest)
-            positional = [token for token in positional if token.text.lower() != "/d"]
-            target = (named.get("path") or named.get("literalpath") or positional or [None])[0]
-            if target is None or target.dynamic or target.text.startswith("-"):
-                here = None
-            else:
-                try:
-                    here = resolved(target.text, here, home) if here is not None or os.path.isabs(target.text) else None
-                except PathRefused:
-                    here = None
-            continue
-        if name in SHELLS and depth < DEPTH:
-            for position, token in enumerate(rest[:-1]):
-                if token.text.lower() in SHELL_FLAGS:
-                    nested = _classic_classify(" ".join(item.text for item in rest[position + 1:]), here, reach,
-                                      windows=windows, home=home, depth=depth + 1)
-                    projects += nested[0]
-                    outside += nested[1]
-                    break
-            continue
-        positional, named = _options(rest)
-        kind = WRITERS.get(name)
-        found = []
-        if kind == DEST:
-            found = [item for key in SOURCE_PARAMS for item in named.get(key, [])]
-            if name == "start-transcript":
-                found += named.get("outputdirectory") or []
-            found = found or positional[:1]
-            if name in ("new-item", "ni") and named.get("name"):
-                folder = [token for token in found] or [Token(".")]
-                found = [Token(os.path.join(folder[0].text, item.text), folder[0].dynamic or item.dynamic) for item in named["name"]]
-        elif kind == ALL:
-            found = [*positional, *(item for key in PATH_PARAMS for item in named.get(key, []))]
-            if name in ("mkdir", "md") and named.get("name"):
-                found += named["name"]
-        elif kind == RENAME:
-            found = renamed(positional, named)
-        elif kind == COPY:
-            found = [*(named.get("destination") or [])] or (positional[-1:] if len(positional) > 1 else [Token(".")])
-        elif name in ("invoke-webrequest", "iwr", "invoke-restmethod", "irm"):
-            found = named.get("outfile") or []
-        elif name in ("curl", "wget"):
-            found = [*(named.get("o") or []), *(named.get("output") or [])]
-            if name == "curl" and "O" in {token.text.lstrip("-") for token in rest}:
-                found.append(Token("."))
-        elif name == "expand-archive":
-            found = named.get("destinationpath") or positional[1:2]
-        elif name == "tar":
-            found = [rest[at + 1] for at, token in enumerate(rest[:-1]) if token.text in ("-C", "--directory")]
-        elif name == "git" and positional and positional[0].text == "clone":
-            found = positional[2:3] or [Token(".")]
-        elif name == "git" and positional and positional[0].text == "init":
-            found = positional[1:2] or [Token(".")]
-        elif name == "dd":
-            found = [Token(token.text[3:], token.dynamic) for token in rest if token.text.startswith("of=")]
-        elif name == "sed" and "i" in named:
-            found = positional[1:]
-        for token in found:
-            judge(token, here)
-    return projects, outside
+def _targets(name, rest):
+    positional, named = _options(rest)
+    kind = WRITERS.get(name)
+    found = []
+    if kind == DEST:
+        found = [item for key in SOURCE_PARAMS for item in named.get(key, [])]
+        if name == "start-transcript":
+            found += named.get("outputdirectory") or []
+        found = found or positional[:1]
+        if name in ("new-item", "ni") and named.get("name"):
+            folder = [token for token in found] or [Token(".")]
+            found = [Token(os.path.join(folder[0].text, item.text), folder[0].dynamic or item.dynamic) for item in named["name"]]
+    elif kind == ALL:
+        found = [*positional, *(item for key in PATH_PARAMS for item in named.get(key, []))]
+        if name in ("mkdir", "md") and named.get("name"):
+            found += named["name"]
+    elif kind == RENAME:
+        found = renamed(positional, named)
+    elif kind == COPY:
+        found = [*(named.get("destination") or [])] or (positional[-1:] if len(positional) > 1 else [Token(".")])
+    elif name in ("invoke-webrequest", "iwr", "invoke-restmethod", "irm"):
+        found = named.get("outfile") or []
+    elif name in ("curl", "wget"):
+        found = [*(named.get("o") or []), *(named.get("output") or [])]
+        if name == "curl" and "O" in {token.text.lstrip("-") for token in rest}:
+            found.append(Token("."))
+    elif name == "expand-archive":
+        found = named.get("destinationpath") or positional[1:2]
+    elif name == "tar":
+        found = [rest[at + 1] for at, token in enumerate(rest[:-1]) if token.text in ("-C", "--directory")]
+    elif name == "git" and positional and positional[0].text == "clone":
+        found = clone_targets(rest[rest.index(positional[0]) + 1:])
+    elif name == "git" and positional and positional[0].text == "init":
+        found = positional[1:2] or [Token(".")]
+    elif name == "dd":
+        found = [Token(token.text[3:], token.dynamic) for token in rest if token.text.startswith("of=")]
+    elif name == "sed" and "i" in named:
+        found = positional[1:]
+    return found
 
 
 def _comma_pieces(arguments):
@@ -448,11 +409,54 @@ def extra_targets(name, rest):
     return found
 
 
-def _extra_classify(command, cwd, reach, *, windows=None, home=None, depth=0):
+def _commands(command, here, windows, home, depth, floor=None):
+    for segment in split(command, windows):
+        redirect = [index for index, token in enumerate(segment) if token.redirect]
+        for index in redirect:
+            if index + 1 < len(segment):
+                yield "", [segment[index + 1]], here
+            else:
+                yield "", [Token(">", True)], here
+        words = [token for index, token in enumerate(segment)
+                 if not token.redirect and index - 1 not in redirect]
+        while words and (words[0].text.lower() in PREFIXES or re.fullmatch(r"[A-Za-z_]\w*=.*", words[0].text)
+                         or words[0].text in ("&", ".")):
+            words = words[1:]
+        if not words:
+            continue
+        name = name_of(words[0].text)
+        rest = words[1:]
+        if name in CHANGE_DIRECTORY:
+            positional, named = _options(rest)
+            positional = [token for token in positional if token.text.lower() != "/d"]
+            target = (named.get("path") or named.get("literalpath") or positional or [None])[0]
+            if target is None or target.text.startswith("-") or (target.dynamic and floor is None):
+                here = None
+            else:
+                try:
+                    if floor is not None:
+                        here = floor.path(target.text, here)
+                    else:
+                        here = resolved(target.text, here, home) if here is not None or os.path.isabs(target.text) else None
+                except PathRefused:
+                    here = None
+            continue
+        if name in SHELLS and depth < DEPTH:
+            for position, token in enumerate(rest[:-1]):
+                if token.text.lower() in SHELL_FLAGS:
+                    args = rest[position + 1:]
+                    nested = " ".join(item.text if len(args) == 1 or not re.search(r"\s", item.text)
+                                      else '"' + item.text + '"' for item in args)
+                    yield from _commands(nested, here, windows, home, depth + 1, floor)
+                    break
+            continue
+        yield name, rest, here
+
+
+def _classify(command, cwd, reach, *, windows, home, depth, extra):
     windows = os.name == "nt" if windows is None else windows
     home = home or os.path.expanduser("~")
     outside, projects = [], []
-    here = cwd
 
     def judge(token, folder):
         text = token.text
@@ -483,40 +487,22 @@ def _extra_classify(command, cwd, reach, *, windows=None, home=None, depth=0):
         except PathRefused:
             outside.append(text)
 
-    for segment in split(command, windows):
-        redirect = [index for index, token in enumerate(segment) if token.redirect]
-        words = [token for index, token in enumerate(segment) if not token.redirect and index - 1 not in redirect]
-        while words and (words[0].text.lower() in PREFIXES or re.fullmatch(r"[A-Za-z_]\w*=.*", words[0].text)
-                         or words[0].text in ("&", ".")):
-            words = words[1:]
-        if not words:
+    for name, rest, here in _commands(command, cwd, windows, home, depth):
+        if not name:
+            if not extra:
+                judge(rest[0], here)
             continue
-        name = name_of(words[0].text)
-        rest = words[1:]
-        if name in CHANGE_DIRECTORY:
-            positional, named = _options(rest)
-            positional = [token for token in positional if token.text.lower() != "/d"]
-            target = (named.get("path") or named.get("literalpath") or positional or [None])[0]
-            if target is None or target.dynamic or target.text.startswith("-"):
-                here = None
-            else:
-                try:
-                    here = resolved(target.text, here, home) if here is not None or os.path.isabs(target.text) else None
-                except PathRefused:
-                    here = None
-            continue
-        if name in SHELLS and depth < DEPTH:
-            for position, token in enumerate(rest[:-1]):
-                if token.text.lower() in SHELL_FLAGS:
-                    nested = _extra_classify(" ".join(item.text for item in rest[position + 1:]), here, reach,
-                                             windows=windows, home=home, depth=depth + 1)
-                    projects += nested[0]
-                    outside += nested[1]
-                    break
-            continue
-        for token in extra_targets(name, rest):
+        for token in (extra_targets if extra else _targets)(name, rest):
             judge(token, here)
     return projects, outside
+
+
+def _classic_classify(command, cwd, reach, *, windows=None, home=None, depth=0):
+    return _classify(command, cwd, reach, windows=windows, home=home, depth=depth, extra=False)
+
+
+def _extra_classify(command, cwd, reach, *, windows=None, home=None, depth=0):
+    return _classify(command, cwd, reach, windows=windows, home=home, depth=depth, extra=True)
 
 
 def classify(command, cwd, reach, *, windows=None, home=None, depth=0):
@@ -529,3 +515,33 @@ def classify(command, cwd, reach, *, windows=None, home=None, depth=0):
         more_projects, more_outside = [], []
     return ([*projects, *(text for text in dict.fromkeys(more_projects) if text not in projects)],
             [*outside, *(text for text in dict.fromkeys(more_outside) if text not in outside)])
+
+
+_DELETES = {"remove-item", "ri", "rm", "del", "erase", "rd", "rmdir"}
+_RECURSE = re.compile(r"/s|--recursive|-recurse(?::\$true)?|-[firv]*r[firv]*", re.I)
+
+
+def names_writes(command, *, windows):
+    return any(not name or _targets(name, rest) or extra_targets(name, rest)
+               for name, rest, _ in _commands(command, None, windows, None, 0))
+
+
+def refusal(command, cwd, floor, *, windows=None):
+    if windows is None:
+        windows = os.name == "nt" or bool(re.search(r"[a-z]:\\|%userprofile%|\$env:|[~}]\\|\\\*", command, re.I))
+    if windows and "=" in command and "env:" in command.casefold():
+        command = expand_variables(command, {"home": "~", "userprofile": "~"})
+    for name, rest, here in _commands(command, cwd, windows, floor.home, 0, floor):
+        if name in ("format-volume", "mkfs") or name.startswith("mkfs.") or (
+                name in ("format", "format.com") and any(re.fullmatch(r"[a-z]:[\\/]?", item.text, re.I) for item in rest)):
+            return FORMAT_WORDS
+        if os.name == "nt" and name in ("set-content", "add-content", "clear-content", "remove-item", "sc", "ac", "clc", "ri") and any(
+                re.fullmatch(r"-str(?:e(?:a(?:m)?)?)?(?::.*)?", item.text, re.I) for item in rest):
+            return STREAM_WORDS
+        delete = name in _DELETES
+        recursive = delete and (name == "rmdir" or any(_RECURSE.fullmatch(item.text) for item in rest))
+        targets = [*_targets(name, rest), *extra_targets(name, rest)] if name else rest
+        for token in targets:
+            if words := floor.refusal(token.text, here, delete=delete, recursive=recursive):
+                return words
+    return None

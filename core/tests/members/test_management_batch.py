@@ -21,6 +21,7 @@ def make_room(rig, name):
 
 
 async def three_changes(rig, team, client, *, language="zh-TW"):
+    rig.settings.set("action_mode", "ask")
     team.members.register(rig.rpc)
     engineer, architect = member(team, name="工程師"), member(team, name="架構師")
     kept = member(team, name="保留的人")
@@ -102,6 +103,7 @@ async def test_a_card_that_a_newer_message_replaces_is_cancelled_and_its_yes_fin
 
 async def test_one_change_keeps_its_own_card_of_one_line(setup, client):
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     team.members.register(rig.rpc)
     only = member(team, name="工程師")
     client.chats = [chat("Deleting.", use("member_delete", {"id": only.id})), live_said("Waiting."), live_said("Done.")]
@@ -154,7 +156,7 @@ async def test_a_missing_key_reports_failure_without_promising_an_owner_card(set
 @pytest.mark.parametrize("decision", ["deny", "approve", "replaced_before_approval"])
 async def test_a_non_primary_members_key_removal_requires_owner_yes_for_that_revision(setup, client, decision):
     rig, team = setup
-    speaker, vault, name = key_vault(rig, team, "direct")
+    speaker, vault, name = key_vault(rig, team, "ask")
     credential = vault.key_entry(name)["credential"]
     client.chats = [chat("", use("remove_key", {"key": name})), live_said("Waiting."), live_said("Done.")]
     asked = await typed(rig, "Delete my expired program key.", speaker.id)
@@ -241,10 +243,10 @@ async def test_a_member_of_another_name_asks_and_raphael_does_not_put_its_name_o
     rig, team = setup
     rig.settings.set("action_mode", "ask")
     ada, bo, cy = member(team, name="Ada"), member(team, name="Bo"), member(team, name="Cy")
-    reads = [use(*publish("member_skills_list", {"member_id": one.id})) for one in (bo, cy)]
-    client.chats = [chat("Reading.", *reads), live_said("Waiting."), live_said("Done.")]
-    asked = await typed(rig, "Check the others", ada.id, language="en")
+    changes = [use(*publish("member_delete", {"id": one.id})) for one in (bo, cy)]
+    client.chats = [chat("Deleting.", *changes), live_said("Waiting."), live_said("Done.")]
+    asked = await typed(rig, "Delete the others", ada.id, language="en")
     assert asked["confirm"]["text"].split("\n")[0] == "“Ada”: 2 changes need your approval"
-    client.chats = [chat("Reading.", *reads), live_said("Waiting."), live_said("Done.")]
-    again = await typed(rig, "Check the others", 0, language="en")
+    client.chats = [chat("Deleting.", *changes), live_said("Waiting."), live_said("Done.")]
+    again = await typed(rig, "Delete the others", 0, language="en")
     assert again["confirm"]["text"].split("\n")[0] == "2 changes need your approval"

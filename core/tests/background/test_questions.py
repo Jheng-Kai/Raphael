@@ -119,6 +119,7 @@ async def test_a_run_cancelled_right_after_the_yes_does_not_leave_the_task_queue
     import asyncio
 
     rig = make_rig()
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     task_id = rig.submit()
@@ -140,6 +141,7 @@ async def test_a_run_cancelled_right_after_the_yes_does_not_leave_the_task_queue
 
 async def test_a_call_that_needs_a_yes_pauses_the_task_with_its_question(make_rig, plugins, calls, clock):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     task_id = rig.submit()
@@ -161,6 +163,7 @@ async def test_a_call_that_needs_a_yes_pauses_the_task_with_its_question(make_ri
 async def test_owner_notification_flag_follows_raphael_on_questions_and_reports(make_rig, plugins, conn, enabled):
     SettingsStore(conn).set("raphael_notify", enabled)
     rig = make_rig()
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     asked = await paused(rig, rig.submit())
@@ -174,6 +177,7 @@ async def test_owner_notification_flag_follows_raphael_on_questions_and_reports(
 
 async def test_a_paused_task_does_not_hold_the_worker(make_rig, plugins, calls, clock):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2", look="T0")
     note_then_report(rig)
     first = rig.submit()
@@ -188,6 +192,7 @@ async def test_the_member_of_a_task_is_carried_by_its_question(make_rig, plugins
     rig = make_rig(clock=clock)
     rig.service.use_member_names(lambda member_id: {3: "進度官"}.get(member_id))
     rig.service.use_team(OneMember(), no_team_tool)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     task_id = rig.service.submit(
@@ -199,20 +204,23 @@ async def test_the_member_of_a_task_is_carried_by_its_question(make_rig, plugins
     assert rig.service.waiting_members() == {3}
 
 
-async def test_a_routines_run_pauses_too_and_is_never_asked_at_the_overlay(make_rig, plugins, calls, clock):
+async def test_a_routine_skips_the_call_and_never_asks_at_the_overlay(make_rig, plugins, calls, clock):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     task_id = rig.service.submit(
         session_id="routine:1", text=TASK_TEXT, language="en", model="fake/model", routine_id=1
     )
-    asked = await paused(rig, task_id)
-    assert asked["state"] == "waiting" and calls == []
-    assert set(asked["notice"]) == {"prefix", "text"} and rig.reports() == []
+    from .test_members import ended
+    task = await ended(rig, task_id)
+    assert task.state == "failed" and calls == []
+    assert "approval" in task.full_report and not questions(rig)
 
 
 async def test_a_yes_makes_the_call_and_the_task_goes_on_from_where_it_was(make_rig, plugins, calls, clock):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig, "Noted it.")
     task_id = rig.submit()
@@ -236,6 +244,7 @@ async def test_a_yes_makes_the_call_and_the_task_goes_on_from_where_it_was(make_
 
 async def test_changed_call_identity_requires_new_approval(make_rig, plugins, calls, clock):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     rig.client.replies = [
         turn("Noting.", [use("Notes__note", {"text": ARGUMENT}, "c1")]),
@@ -261,6 +270,7 @@ async def test_changed_call_identity_requires_new_approval(make_rig, plugins, ca
 
 async def test_a_no_leaves_the_call_unmade_and_the_task_reports(make_rig, plugins, calls, clock):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig, "Did not note it.")
     history = AgentHistory(rig.conn)
@@ -285,7 +295,9 @@ async def test_a_no_leaves_the_call_unmade_and_the_task_reports(make_rig, plugin
 
 async def test_after_a_no_the_task_gets_round_it_with_no_other_tool_and_asks_nothing_more(make_rig, plugins, calls, clock):
     rig = make_rig(clock=clock)
-    await plugins.connect(look="T0", note="T2", wipe="T2")
+    rig.service._settings.set("action_mode", "ask")
+    server = await plugins.connect(look="T0", note="T2", wipe="T2")
+    assert rig.gate.always_allow(f"mcp:{server}/look", "Notes", "look", "en")
     rig.client.replies = [
         turn("Noting.", [use("Notes__note", {"text": ARGUMENT}, "c1")], cost=0.002),
         turn("Another way.", [use("Notes__note", {"text": ARGUMENT}, "c2"), use("Notes__wipe", {}, "c3"),
@@ -308,7 +320,9 @@ async def test_after_a_no_the_task_gets_round_it_with_no_other_tool_and_asks_not
 
 async def test_a_question_waits_thirty_minutes_and_its_end_leaves_the_rest_of_the_task_alone(make_rig, plugins, calls, clock):
     rig = make_rig(clock=clock)
-    await plugins.connect(look="T0", note="T2")
+    rig.service._settings.set("action_mode", "ask")
+    server = await plugins.connect(look="T0", note="T2")
+    assert rig.gate.always_allow(f"mcp:{server}/look", "Notes", "look", "en")
     rig.client.replies = [
         turn("Noting.", [use("Notes__note", {"text": ARGUMENT}, "c1")], cost=0.002),
         turn("Another way.", [use("Notes__look", {"topic": "milk"}, "c2"), use("Notes__note", {"text": "again"}, "c3")], cost=0.002),
@@ -342,6 +356,7 @@ async def test_a_question_that_ran_out_while_another_was_answered_still_goes_on_
     make_rig, plugins, clock
 ):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     first = rig.submit()
@@ -358,6 +373,7 @@ async def test_a_question_that_ran_out_while_another_was_answered_still_goes_on_
 
 async def test_a_yes_from_a_chat_app_is_never_taken(make_rig, plugins, calls, clock):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     task_id = rig.submit(session="telegram:42")
@@ -375,6 +391,7 @@ async def test_a_yes_from_a_chat_app_is_never_taken(make_rig, plugins, calls, cl
 
 async def test_a_wrong_or_missing_answer_is_refused_or_unknown(make_rig, plugins, clock):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     task_id = rig.submit()
@@ -395,6 +412,7 @@ async def test_a_wrong_or_missing_answer_is_refused_or_unknown(make_rig, plugins
 
 async def test_a_waiting_task_can_be_stopped(make_rig, plugins, calls, clock):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     task_id = rig.submit()
@@ -408,6 +426,7 @@ async def test_a_waiting_task_can_be_stopped(make_rig, plugins, calls, clock):
 
 async def test_a_task_that_waited_when_the_core_ended_is_interrupted(make_rig, plugins, clock, conn):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     task_id = rig.submit()
@@ -419,6 +438,7 @@ async def test_a_task_that_waited_when_the_core_ended_is_interrupted(make_rig, p
 
 async def test_clearing_the_history_takes_a_waiting_task_and_its_question(make_rig, plugins, clock, conn):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     task_id = rig.submit()
@@ -465,6 +485,7 @@ async def test_allow_never_waives_the_question_of_a_tool_at_t2(make_rig, plugins
     rules = SafetyRules(conn)
     rules.create("寫筆記", ALLOW)
     rig = make_rig(clock=clock, safety=SafetyGuard(rules, ScriptedJudge({1})))
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     task_id = rig.submit()
@@ -486,6 +507,7 @@ async def test_a_tool_that_only_reads_is_not_judged_in_the_background(make_rig, 
 
 async def test_neither_the_logs_nor_the_tasks_hold_the_arguments(make_rig, plugins, clock, caplog, conn):
     rig = make_rig(clock=clock)
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     with caplog.at_level(logging.DEBUG):

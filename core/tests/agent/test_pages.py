@@ -337,6 +337,7 @@ async def test_mcp_resource_yields_page_and_calls_use_permission_card_gate_and_a
     assert "unsafe.example" not in response and "https://*.example" not in response
     assert any("owner can see" in message.get("content", "") for message in client.chat_calls[-1]["messages"] if message["role"] == "tool")
     assert not any(t.name == "buy" for t in plugins.hub.offered())
+    rig.settings.set("action_mode", "ask")
     before = len(client.chat_calls)
     asked = await rig.call("pages.tool_call", {"id": page["id"], "tool": "buy", "arguments": {"quantity": 2}})
     assert asked["status"] == "confirm" and bought == []
@@ -467,6 +468,7 @@ def test_mcp_visibility_changes_the_cached_fingerprint_and_survives_reload(tmp_p
 async def test_app_visibility_is_rechecked_on_server_at_execution(make_rig, plugins, conn):
     server_id, bought, server = await app_server(plugins)
     rig = make_rig(plugins=plugins.hub, permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "ask")
     page = stored(conn, source="mcp", server=server_id, tool="product")
     server.remove_tool("buy")
 

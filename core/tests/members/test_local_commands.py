@@ -16,6 +16,7 @@ async def test_named_member_cpu_question_uses_local_card_and_not_desktop(make_ri
     hub, host = local_hub(conn)
     rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn),
                    team=team.members, memory=team.memory)
+    rig.settings.set("action_mode", "ask")
     who = member(team, name="CPU helper", model="cli:claude" if brain == "cli" else "openai/gpt-6-sol")
     if brain == "cli":
         fake_mcp(rig, tmp_path, [("local__local_exec", {"command": "Get-Process"})])

@@ -31,6 +31,7 @@ async def test_a_yes_to_a_call_the_plugin_tiers_by_its_arguments_makes_the_call(
     await plugins.connect(note="T2")
     monkeypatch.setattr(plugins.hub, "tier_for_call", lambda key, arguments: Tier.T3 if arguments.get("text") == "wire" else Tier.T2)
     rig = make_rig(plugins=plugins.hub)
+    rig.settings.set("action_mode", "ask")
     client.decisions.append(decision("answer"))
     client.chats = [chat("On it.", use("Notes__note", {"text": "wire"})),
                     chat(json.dumps({"prefix": "Answer", "text": "Done.", "detail": ""}))]
@@ -46,6 +47,7 @@ async def test_a_yes_still_does_not_cover_a_call_whose_tier_rose_after_the_quest
     tiers = {"now": Tier.T2}
     monkeypatch.setattr(plugins.hub, "tier_for_call", lambda key, arguments: tiers["now"])
     rig = make_rig(plugins=plugins.hub)
+    rig.settings.set("action_mode", "ask")
     client.decisions.append(decision("answer"))
     client.chats = [chat("On it.", use("Notes__note", {"text": "wire"}))]
     asked = await typed(rig, "Send it")

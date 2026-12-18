@@ -65,6 +65,8 @@ class Rig:
 
 @pytest.fixture
 def rig(conn, shell, make_run):
+    from raphael_core.brain.settings import SettingsStore
+    SettingsStore(conn).set("action_mode", "ask")
     return Rig(conn, shell, make_run)
 
 

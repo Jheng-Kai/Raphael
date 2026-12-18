@@ -4,6 +4,7 @@ import json
 import pytest
 
 from raphael_core.agent.gate import ToolGate
+from raphael_core.brain.settings import SettingsStore
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.computer import run as run_module
 from raphael_core.computer.run import RunLimits
@@ -62,12 +63,14 @@ async def test_a_large_window_result_can_be_read_by_file_id_in_the_computer_loop
     assert marker in model.calls[-1]["messages"][-1]["content"]
 
 
-async def test_a_run_looks_asks_for_the_app_once_acts_and_reports(make_run, shell):
+async def test_a_run_looks_asks_for_the_app_once_acts_and_reports(make_run, shell, conn):
+    SettingsStore(conn).set("action_mode", "ask")
     answering(shell)
     model = FakeModel(*LOOK_AND_PRESS_SEVEN)
     run = make_run(model)
-    asked, final = await drive(run, [(True, False)])
-    (question,) = asked
+    asked, final = await drive(run, [(True, False), (True, False)])
+    question, step = asked
+    assert not step.always
     assert question.always and question.text == "是否允許操作「Calculator」？"
     assert (final.which, final.text, final.status, final.kind) == ("notice", "已按下「七」。", "done", "done")
     assert shell.ops() == ["apps", "look", "act", "look"]
@@ -102,9 +105,10 @@ async def test_what_the_screen_shows_is_untrusted_data_and_a_password_is_never_s
     assert model.calls[0]["messages"][1]["content"] == "<task>\n在小算盤按七\n</task>"
 
 
-async def test_always_allow_keeps_the_app_in_the_shells_list(make_run, shell):
+async def test_always_allow_keeps_the_app_in_the_shells_list(make_run, shell, conn):
+    SettingsStore(conn).set("action_mode", "ask")
     answering(shell)
-    await drive(make_run(FakeModel(*LOOK_AND_PRESS_SEVEN)), [(True, True)])
+    await drive(make_run(FakeModel(*LOOK_AND_PRESS_SEVEN)), [(True, True), (True, False)])
     assert ("allow", {"exe": "calculatorapp.exe", "name": "Calculator"}) in shell.requests
 
 
@@ -114,7 +118,8 @@ async def test_an_app_that_is_always_allowed_is_not_asked_about(make_run, shell)
     assert asked == [] and final.status == "done"
 
 
-async def test_no_to_the_app_ends_the_run_before_it_reads_the_window(make_run, shell):
+async def test_no_to_the_app_ends_the_run_before_it_reads_the_window(make_run, shell, conn):
+    SettingsStore(conn).set("action_mode", "ask")
     answering(shell)
     run = make_run(FakeModel(*LOOK_AND_PRESS_SEVEN))
     asked, final = await drive(run, [(False, False)])
@@ -123,7 +128,8 @@ async def test_no_to_the_app_ends_the_run_before_it_reads_the_window(make_run, s
     assert shell.ops() == ["apps"]
 
 
-async def test_a_button_that_sends_asks_every_time_and_the_history_keeps_no_name(make_run, shell):
+async def test_a_button_that_sends_asks_every_time_and_the_history_keeps_no_name(make_run, shell, conn):
+    SettingsStore(conn).set("action_mode", "ask")
     answering(shell, always=True)
     model = FakeModel(
         reply(call("computer_apps")),
@@ -141,7 +147,8 @@ async def test_a_button_that_sends_asks_every_time_and_the_history_keeps_no_name
     assert final.status == "done"
 
 
-async def test_no_to_a_step_that_sends_ends_the_run_and_nothing_is_sent(make_run, shell):
+async def test_no_to_a_step_that_sends_ends_the_run_and_nothing_is_sent(make_run, shell, conn):
+    SettingsStore(conn).set("action_mode", "ask")
     answering(shell, always=True)
     model = FakeModel(
         reply(call("computer_apps")),
@@ -282,7 +289,8 @@ async def test_the_months_limit_does_not_stop_the_run(make_run, shell):
     assert final.status == "done"
 
 
-async def test_the_time_a_question_waits_is_not_the_runs(make_run, shell):
+async def test_the_time_a_question_waits_is_not_the_runs(make_run, shell, conn):
+    SettingsStore(conn).set("action_mode", "ask")
     answering(shell)
     clock = Clock()
     run = make_run(FakeModel(*LOOK_AND_PRESS_SEVEN), clock=clock, limits=RunLimits(seconds=20))
@@ -290,6 +298,8 @@ async def test_the_time_a_question_waits_is_not_the_runs(make_run, shell):
     question = await asyncio.wait_for(run.next_event(), 5)
     clock.now += 25
     run.answer(question.id, True, False)
+    step = await asyncio.wait_for(run.next_event(), 5)
+    run.answer(step.id, True, False)
     final = await asyncio.wait_for(run.next_event(), 5)
     assert final.status == "done"
 
@@ -328,7 +338,8 @@ async def test_the_owners_input_or_esc_stops_the_run_at_once(make_run, shell, re
     assert run.ledger.total > 0
 
 
-async def test_a_stop_while_a_question_waits_ends_the_run(make_run, shell):
+async def test_a_stop_while_a_question_waits_ends_the_run(make_run, shell, conn):
+    SettingsStore(conn).set("action_mode", "ask")
     answering(shell)
     run = make_run(FakeModel(*LOOK_AND_PRESS_SEVEN))
     run.start()
@@ -420,14 +431,15 @@ async def test_opening_an_app_asks_nothing_in_direct(make_run, shell, conn):
     assert asked == [] and opened == [("Calculator", None)] and final.status == "done"
 
 
-async def test_the_lines_of_the_run_are_in_the_owners_language(make_run, shell):
+async def test_the_lines_of_the_run_are_in_the_owners_language(make_run, shell, conn):
+    SettingsStore(conn).set("action_mode", "ask")
     answering(shell)
     run = make_run(FakeModel(*LOOK_AND_PRESS_SEVEN), language="en")
-    asked, _ = await drive(run, [(True, False)])
+    asked, _ = await drive(run, [(True, False), (True, False)])
     assert asked[0].text == "Allow me to operate Calculator?"
     assert ("step", "《Notice. Operating: clicking 七》") in shell.states
     run = make_run(FakeModel(*LOOK_AND_PRESS_SEVEN), language="ja")
-    asked, _ = await drive(run, [(True, False)])
+    asked, _ = await drive(run, [(True, False), (True, False)])
     assert asked[0].text == "「Calculator」の操作を許可しますか？"
     assert "《告。操作中：「七」をクリック》" in [line for _, line in shell.states]
 
@@ -470,7 +482,8 @@ async def test_the_shell_saying_the_run_is_over_stops_it(make_run, shell):
 
 
 @pytest.mark.parametrize("approved", [True, False])
-async def test_text_with_a_line_break_asks_first_and_goes_confirmed(make_run, shell, approved):
+async def test_text_with_a_line_break_asks_first_and_goes_confirmed(make_run, shell, approved, conn):
+    SettingsStore(conn).set("action_mode", "ask")
     answering(shell, always=True)
     model = FakeModel(
         reply(call("computer_apps")),
@@ -659,7 +672,8 @@ async def test_delete_in_allow_all_is_sent_confirmed_without_a_question(make_run
 
 
 @pytest.mark.parametrize("approved", [True, False])
-async def test_delete_on_a_selected_file_asks_first(make_run, shell, approved):
+async def test_delete_on_a_selected_file_asks_first(make_run, shell, approved, conn):
+    SettingsStore(conn).set("action_mode", "ask")
     answering(shell, always=True, look=calculator(elements=EXPLORER))
     model = FakeModel(
         reply(call("computer_apps")),
@@ -724,7 +738,8 @@ async def test_typing_into_an_element_without_a_name_goes_to_it(make_run, shell)
     assert dict(shell.requests)["act"] == {"window": 7, "element": 2, "action": "type", "text": "cats"}
 
 
-async def test_enter_with_no_element_on_a_look_without_a_focus_asks_first(make_run, shell):
+async def test_enter_with_no_element_on_a_look_without_a_focus_asks_first(make_run, shell, conn):
+    SettingsStore(conn).set("action_mode", "ask")
     rows = [element(1, "Window", "Chat", depth=0, actions=[]), element(2, "Button", "Send")]
     answering(shell, always=True, look=calculator(elements=rows))
     model = FakeModel(
@@ -856,3 +871,11 @@ async def test_the_shell_refusing_a_close_button_tells_the_model_the_same(make_r
     _, final = await drive(make_run(model))
     assert "never closes a window, a tab or an app" in everything_the_model_saw(model)
     assert final.status == "done"
+
+
+async def test_allow_all_uses_the_app_without_a_per_app_question(make_run, shell, conn):
+    SettingsStore(conn).set("action_mode", "bypass")
+    answering(shell)
+    asked, final = await drive(make_run(FakeModel(*LOOK_AND_PRESS_SEVEN)))
+    assert asked == [] and final.status == "done"
+    assert "act" in shell.ops() and "allow" not in shell.ops()

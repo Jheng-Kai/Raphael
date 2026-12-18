@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from harness_kit import stored_command_mode
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.permissions import PermissionCards
 from raphael_core.brain.settings import SettingsStore
@@ -32,7 +33,8 @@ async def test_imported_skill_script_uses_ordinary_local_command_approval(make_r
     skill = cap.import_local(0, "local:" + str(source.resolve()))
     command = 'python "' + str(cap._path(0, skill["id"]).parent / "scripts/check.py") + '"'
     hub, host = local_hub(conn)
-    rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn))
+    rig = make_rig(plugins=hub, permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "ask")
     client.chats = [chat("Checking data.", ("local__local_exec", {"command": command})), chat("Checked.")]
     asked = await typed(rig, "Run the imported check skill")
     assert asked["status"] == "confirm"
@@ -43,17 +45,18 @@ async def test_imported_skill_script_uses_ordinary_local_command_approval(make_r
 
 @pytest.mark.parametrize("mode,command,external,waiting", [
     ("ask", "Get-Process", False, True),
-    ("always", "Get-Process", False, False),
+    ("always", "Get-Process", False, True),
     ("never", "Get-Process", False, False),
-    ("always", "Remove-Item C:\\work -Recurse", False, True),
+    ("always", "Remove-Item C:\\work\\old -Recurse", False, True),
     ("always", "Get-Process", True, True),
 ])
 async def test_cpu_question_calls_local_command_without_a_desktop(make_rig, client, conn, mode, command, external, waiting):
     hub, host = local_hub(conn)
     settings = SettingsStore(conn)
-    settings.set("local_commands_mode", mode)
+    stored_command_mode(settings, mode)
     settings.set("local_commands_seen", True)
-    rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn))
+    rig = make_rig(plugins=hub, permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "ask")
     if external:
         rig.seed("Read a page", "Outside text", conversation_id=rig.service.conversations.main())
         client.chats = [chat("Checking the page.", ("web_search", {"query": "cpu"}))]
@@ -63,6 +66,9 @@ async def test_cpu_question_calls_local_command_without_a_desktop(make_rig, clie
         client.chats = []
     client.chats += [chat("Checking CPU usage.", ("local__local_exec", {"command": command})), chat('{"text":"Checked."}')]
     result = await typed(rig, "幫我看一下為甚麼我電腦 CPU 使用率這麼高")
+    if external:
+        result = await rig.confirm(result["confirm"]["id"])
+        assert "always" not in result["confirm"]
     assert (result["status"] == "confirm") == waiting
     offered = client.chat_calls[0]["tools"]
     assert any(t["function"]["name"] == "local__local_exec" for t in offered)
@@ -83,7 +89,8 @@ async def test_cpu_question_calls_local_command_without_a_desktop(make_rig, clie
 async def test_a_question_said_into_a_conversation_gets_the_card_a_typed_one_gets(make_rig, client, conn):
     hub, host = local_hub(conn)
     SettingsStore(conn).set("local_commands_seen", True)
-    rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn))
+    rig = make_rig(plugins=hub, permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "ask")
     client.chats = [chat("Checking CPU usage.", ("local__local_exec", {"command": "Get-Process"})), chat('{"text":"Checked."}')]
     result = await rig.call("agent.ask", {"session_id": "live", "text": "CPU?", "ui_language": "en", "source": "voice", "member_id": 0,
                                           "conversation_id": rig.service.conversations.main()})
@@ -98,11 +105,12 @@ async def test_a_question_said_into_a_conversation_gets_the_card_a_typed_one_get
 async def test_a_conversation_that_asks_to_open_something_by_command_is_sent_to_its_own_computer(make_rig, client, conn, mode):
     hub, host = local_hub(conn)
     SettingsStore(conn).set("local_commands_seen", True)
-    rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn))
+    rig = make_rig(plugins=hub, permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "ask")
     if mode == "bypass":
         rig.settings.set("action_mode", "bypass")
     else:
-        rig.settings.set("local_commands_mode", mode)
+        stored_command_mode(rig.settings, mode)
     client.chats = [chat("Opening YouTube.", ("local__local_exec", {"command": "Start-Process https://www.youtube.com"})),
                     chat('{"text":"I have no computer of my own to open it on."}')]
     result = await typed(rig, "Open YouTube for me")
@@ -115,7 +123,8 @@ async def test_a_conversation_that_asks_to_open_something_by_command_is_sent_to_
 async def test_cli_mcp_calls_the_same_command_gate(make_rig, conn, tmp_path, monkeypatch):
     from members.test_cli_brains import fake_mcp
     hub, host = local_hub(conn)
-    rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn))
+    rig = make_rig(plugins=hub, permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "ask")
     rig.settings.set("agent_model", "cli:claude")
     monkeypatch.setattr("raphael_core.agent.cli.loop.CONFIRM_TIMEOUT_S", .01)
     fake_mcp(rig, tmp_path, [("local__local_exec", {"command": "Get-Process"})])
@@ -129,10 +138,11 @@ async def test_cli_mcp_calls_the_same_command_gate(make_rig, conn, tmp_path, mon
 
 
 @pytest.mark.parametrize("choice", ["once", "always", "never", "deny"])
-async def test_first_chat_consent_is_shared_has_no_timer_and_refuses_remote_answers(make_rig, client, conn, choice):
+async def test_first_command_consent_is_scoped_has_no_timer_and_refuses_remote_answers(make_rig, client, conn, choice):
     from raphael_core.protocol import RpcError
     hub, host = local_hub(conn)
-    rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn))
+    rig = make_rig(plugins=hub, permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "ask")
     client.chats = [chat("Checking CPU.", ("local__local_exec", {"command": "Get-Process"})), chat('{"text":"Checked."}')]
     asked = await typed(rig, "幫我看一下為甚麼我電腦 CPU 使用率這麼高")
     qid = asked["confirm"]["id"]
@@ -143,18 +153,19 @@ async def test_first_chat_consent_is_shared_has_no_timer_and_refuses_remote_answ
         await rig.call("agent.confirm", {"id": qid, "approved": True, "source": "telegram"})
     await rig.call("agent.confirm", {"id": qid, "approved": choice in ("once", "always"), "always": choice == "always", "never": choice == "never"})
     assert hub.settings.get("local_commands_seen")
-    assert hub.settings.get("local_commands_mode") == {"once": "ask", "always": "always", "never": "never", "deny": "ask"}[choice]
+    assert hub.settings.get("local_commands_mode") == {"once": "ask", "always": "ask", "never": "never", "deny": "ask"}[choice]
     assert host.execute.await_count == (1 if choice in ("once", "always") else 0)
 
 
-@pytest.mark.parametrize("mode,waiting", [("ask", True), ("always", False), ("never", False)])
+@pytest.mark.parametrize("mode,waiting", [("ask", True), ("always", True), ("never", False)])
 async def test_background_model_calls_local_tool(conn, plugins, mode, waiting):
     from background.test_run import Rig, MESSAGES
     from background.conftest import turn, call
     from raphael_core.background.snapshot import take_snapshot
     from raphael_core.protocol import RpcError
     hub, host = local_hub(conn)
-    SettingsStore(conn).set("local_commands_mode", mode)
+    stored_command_mode(SettingsStore(conn), mode)
+    SettingsStore(conn).set("action_mode", "ask")
     rig = Rig(conn, plugins, gate=ToolGate(hub, conn=conn), snapshot=take_snapshot(hub), can_wait=True)
     rig.client.replies = [turn("Checking CPU.", [call("local__local_exec", {"command": "Get-Process"}, "cpu")])]
     try:
@@ -167,7 +178,7 @@ async def test_background_model_calls_local_tool(conn, plugins, mode, waiting):
             host.execute.assert_not_awaited()
         else:
             await rig.tool(proposed["name"], proposed["arguments"])
-            assert host.execute.await_count == (1 if mode == "always" else 0)
+            host.execute.assert_not_awaited()
     finally:
         await rig.meteo.http.aclose()
 

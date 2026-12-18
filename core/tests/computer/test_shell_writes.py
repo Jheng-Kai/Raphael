@@ -99,3 +99,31 @@ def test_a_long_path_is_shown_with_its_start_and_its_file():
     shown = work_area.shown(path)
     assert len(shown) <= 150 and shown.startswith("C:\\folder") and shown.endswith("the-file.txt") and "…" in shown
     assert work_area.shown("C:\\short.txt") == "C:\\short.txt"
+
+
+def test_git_clone_with_a_branch_writes_the_destination_and_not_the_source():
+    from raphael_core.computer.shell_writes import classify
+
+    source, target = r"C:\Users\owner\projects\app", r"C:\Users\owner\Downloads\app-copy"
+    command = rf"git clone --no-hardlinks --branch main {source} {target}"
+    def reach(path):
+        return work_area.PROJECT if path == work_area.resolved(source) else work_area.OUTSIDE
+    assert classify(command, r"C:\Users\owner\Downloads", reach, windows=True) == ([], [target])
+
+
+@pytest.mark.parametrize("option", [
+    "-b", "--branch", "-o", "--origin", "-c", "--config", "--depth", "--reference", "--reference-if-able",
+    "--separate-git-dir", "--template", "-u", "--upload-pack", "-j", "--jobs", "--filter", "--shallow-since",
+    "--shallow-exclude", "--server-option", "--bundle-uri",
+])
+def test_git_clone_consumes_option_values_and_derives_a_missing_destination(folders, option):
+    from raphael_core.computer.shell_writes import classify
+
+    project, other = folders
+    for separator in (" ", "="):
+        command = f"git clone {option}{separator}value {other.as_posix()}/app.git"
+        for suffix, destination in (("", "app"), (" copy", "copy")):
+            paths = []
+            classify(command + suffix, str(project), lambda path: paths.append(path))
+            assert work_area.resolved(destination, project) in paths
+            assert work_area.resolved("app.git", other) not in paths

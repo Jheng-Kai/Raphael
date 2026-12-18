@@ -5,7 +5,7 @@ import pytest
 
 from raphael_core import work_area
 from raphael_core.agent.gate import ToolGate
-from raphael_core.agent.policy import Tier
+from raphael_core.agent.policy import Action, Tier
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.computer.host_computer import HostComputerTools
 from raphael_core.computer.vm import LocalVm
@@ -43,7 +43,7 @@ async def refused_with(host, path, approver):
 
 
 @pytest.mark.parametrize("mode", MODES)
-async def test_a_write_into_an_unchosen_project_is_refused_in_every_mode_and_asks_nothing(host, mode):
+async def test_a_write_into_an_unchosen_project_is_refused_outside_allow_all_and_asks_nothing(host, mode):
     host.settings.set("action_mode", mode)
     gate = ToolGate(host.hub, conn=host.conn)
     target = args(host.other / "a.txt")
@@ -52,9 +52,19 @@ async def test_a_write_into_an_unchosen_project_is_refused_in_every_mode_and_ask
     assert not gate.needs_confirmation(host.key, target) and not gate.firm_confirmation(host.key, target)
     with vm_scope(("turn", 1, 2), turn_id=1):
         refused = await gate.call_plugin(host.key, target)
-        near = await gate.call_plugin(host.key, args(host.project / "near.txt"))
-    assert refused.kind == "forbidden" and work_area.UNCHOSEN_WORDS in refused.text and not (host.other / "a.txt").exists()
+        action = Action(host.key, args(host.project / "near.txt"))
+        near = await gate.call_plugin(host.key, action.args)
+        if mode == "ask":
+            from agent.test_gate import approval_for
+            assert not near.ok and not (host.project / "near.txt").exists()
+            near = await gate.call_plugin(host.key, action.args, action=action, approval=approval_for(action))
     assert near.ok and (host.project / "near.txt").read_text() == "x"
+    if mode == "bypass":
+        assert refused.ok and (host.other / "a.txt").read_text() == "x"
+        for approver in ("auto", "user"):
+            assert (await refused_with(host, host.other / f"{approver}.txt", approver)).ok
+        return
+    assert refused.kind == "forbidden" and work_area.UNCHOSEN_WORDS in refused.text and not (host.other / "a.txt").exists()
     for approver in ("auto", "user"):
         again = await refused_with(host, host.other / "a.txt", approver)
         assert again.kind == "forbidden" and not (host.other / "a.txt").exists()
@@ -182,8 +192,9 @@ def test_the_gate_says_which_host_writes_are_refused_before_any_question(host):
     read = next(tool.key for tool in host.tools.offered(1) if tool.name == "read_file")
     for mode in ("direct", "ask", "plan", "bypass"):
         host.settings.set("action_mode", mode)
-        assert gate.refused_for_call(host.key, args(host.other / "a.txt")) == work_area.UNCHOSEN_WORDS, mode
-        assert gate.refused_for_call(host.edit, {"path": str(host.other / "a.txt"), "old_string": "a", "new_string": "b"}) == work_area.UNCHOSEN_WORDS
+        expected = None if mode == "bypass" else work_area.UNCHOSEN_WORDS
+        assert gate.refused_for_call(host.key, args(host.other / "a.txt")) == expected, mode
+        assert gate.refused_for_call(host.edit, {"path": str(host.other / "a.txt"), "old_string": "a", "new_string": "b"}) == expected
     for allowed in (host.project / "a.txt", host.elsewhere / "a.txt", host.tools.folders(1)[0] / "a.txt"):
         assert gate.refused_for_call(host.key, args(allowed)) is None, allowed
     assert gate.refused_for_call(read, {"path": str(host.other / "a.txt")}) is None

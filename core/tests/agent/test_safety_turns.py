@@ -96,6 +96,7 @@ async def test_allow_never_waives_the_question_of_a_tool_that_needs_a_yes(
     guarded, rules, plugins, client, calls
 ):
     await plugins.connect(note="T2")
+    guarded.settings.set("action_mode", "ask")
     rules.create("寫筆記", ALLOW)
     client.decisions += [decision("answer"), judged(1)]
     client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
@@ -134,11 +135,12 @@ async def test_a_screened_call_carries_its_whole_arguments_and_only_this_turns_r
     rig = make_rig(plugins=plugins.hub, gate=ToolGate(plugins.hub, conn=conn, safety=Seeing(rules, SafetyJudge(client))))
     await plugins.connect(note="T1")
     rules.create("付款結帳", ASK)
-    client.decisions += [decision("answer"), judged()]
+    from .test_action_mode import classified
+    client.decisions += [decision("answer"), judged(), classified(True)]
     client.plans.append(tool_plan(("Notes__note", {"text": "first"})))
     client.replies.append(spoken("答", "好。"))
     await rig.ask("先把整套畫面換成新配色")
-    client.decisions += [decision("answer"), judged()]
+    client.decisions += [decision("answer"), judged(), classified(True)]
     client.plans.append(tool_plan(("Notes__note", {"text": "x" * 900})))
     client.replies.append(spoken("答", "記好了。"))
     await rig.ask("好 繼續")
@@ -172,6 +174,7 @@ async def test_a_turns_computer_step_is_looked_at_by_its_gate_with_the_turns_led
             return False
 
     rig = make_rig(plugins=plugins.hub, gate=Looking(plugins.hub, conn=conn))
+    rig.settings.set("action_mode", "bypass")
     await plugins.connect(note="T1")
     call = plugins.hub.call
 

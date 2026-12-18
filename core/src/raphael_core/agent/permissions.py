@@ -113,6 +113,7 @@ class PermissionCard:
     context_only: bool = False
     descriptor_change: bool = False
     explain: str = ""
+    save_failed: bool = False
 
     def view(self) -> dict:
         kind = ("local_access" if self.kind == "app" else "local_command") if self.tool == "local_exec" and self.kind in ("app", "step") else self.kind
@@ -121,14 +122,17 @@ class PermissionCard:
         return {"id": self.id, "source": self.source, "kind": kind, "service": self.service, "tool": self.tool,
                 "summary": self.summary, "reason": self.reason or None, "digest": self.digest, "always": self.always,
                 "state": self.state, "expires_at_ms": self.expires_at_ms,
+                **({"save_failed": True} if self.save_failed else {}),
                 **({"message": dict(self.message)} if self.message else {}), **({"explain": self.explain} if self.explain else {})}
 
 
 def _card(row: sqlite3.Row) -> PermissionCard:
+    message = json.loads(row["message"])
     return PermissionCard(row["id"], row["turn_id"], row["member_id"], row["conversation_id"], row["source"],
                           row["kind"], row["service"], row["tool"], row["summary"], row["reason"], row["digest"],
                           bool(row["always"]), row["language"], row["state"], row["created_at_ms"], row["expires_at_ms"],
-                          _message_fields(json.loads(row["message"])), bool(row["context_only"]), bool(row["descriptor_change"]), row["explain"])
+                          _message_fields(message), bool(row["context_only"]), bool(row["descriptor_change"]), row["explain"],
+                          isinstance(message, dict) and message.get("save_failed") is True)
 
 
 class PermissionCardStore:
@@ -178,13 +182,15 @@ class PermissionCardStore:
                 found.setdefault(card.turn_id, []).append(card)
         return found
 
-    def move(self, card_id: str, to: str, *, persist=None) -> PermissionCard | None:
+    def move(self, card_id: str, to: str, *, persist=None, save_failed=False) -> PermissionCard | None:
         if to not in STATES or to == "pending":
             raise ValueError("not a state a card moves to")
         with self._conn:
             moved = self._conn.execute(
                 "UPDATE permission_cards SET state=?, updated_at_ms=? WHERE id=? AND state='pending'",
                 (to, self._now_ms(), card_id)).rowcount
+            if moved and save_failed:
+                self._conn.execute("UPDATE permission_cards SET message=json_set(message,'$.save_failed',json('true')) WHERE id=?", (card_id,))
             if moved and persist is not None:
                 persist()
         return self.get(card_id) if moved else None
@@ -235,8 +241,8 @@ class PermissionCards:
         self._changed(card)
         return card
 
-    def answered(self, card_id: str, state: str, *, persist=None) -> PermissionCard | None:
-        moved = self.store.move(card_id, state, persist=persist)
+    def answered(self, card_id: str, state: str, *, persist=None, save_failed=False) -> PermissionCard | None:
+        moved = self.store.move(card_id, state, persist=persist, save_failed=save_failed)
         if moved is not None:
             self._changed(moved)
         return moved

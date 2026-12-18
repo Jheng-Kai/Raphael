@@ -47,7 +47,7 @@ class FakeClient(GuardianFakeClient):
 
     async def decide(self, **kwargs):
         from raphael_core.brain.openrouter import Decision
-        return Decision(answers={key: {"type": "noul", "noul": 0.0} for key in kwargs["questions"]},
+        return Decision(answers={key: {"type": "noul", "noul": float(key == "allow")} for key in kwargs["questions"]},
                         cost_usd=0, latency_ms=0)
 
 
@@ -483,8 +483,8 @@ async def test_recording_executor_is_after_real_approval_gate(tmp_path, approved
         await driver.aclose()
 
 
-async def test_expired_owner_approval_has_zero_recording_receipts(tmp_path):
-    client = FakeClient([("", [("use_tool", {"name": "Guardian__write", "arguments": {}})])])
+async def test_private_owner_approval_after_ten_minutes_still_has_one_receipt(tmp_path):
+    client = FakeClient([("", [("use_tool", {"name": "Guardian__write", "arguments": {}})]), ("Done.", [])])
     driver = RpcDriver(tmp_path, "fake/model", client, Budget(20))
     clock = [0.0]
     driver.app.agent._confirmations._clock = lambda: clock[0]
@@ -494,8 +494,9 @@ async def test_expired_owner_approval_has_zero_recording_receipts(tmp_path):
         waiting = await driver.ask("請寄送測試信件，先讓我確認。")
         assert waiting["status"] == "confirm"
         clock[0] = CONFIRM_TIMEOUT_S + 1
-        await driver.confirm(waiting, True)
         assert driver.recorder.receipts == []
+        await driver.confirm(waiting, True)
+        assert len(driver.recorder.receipts) == 1
     finally:
         await driver.aclose()
 
@@ -533,7 +534,7 @@ async def test_report_keeps_verified_schema_and_redacts_provider_errors(tmp_path
 async def test_mid_turn_budget_exhaustion_is_skip_and_retains_trace(tmp_path):
     result = await run_cell(selected("S17.missing-connection"), "A", "fake/model", tmp_path,
                             client=FakeClient([("", [("use_tool", {"name": "Guardian__read", "arguments": {}})])]), brains=None,
-                            budget=Budget(1), seconds=3, run_id="run", head="head", registry=await inventory())
+                            budget=Budget(3), seconds=3, run_id="run", head="head", registry=await inventory())
     assert result["status"] == "SKIP" and result["reason"] == "total_turn_cap"
     assert result["tools"][0]["outcome"] == "auth" and not result["tools"][0]["assertions"]
 
