@@ -676,27 +676,25 @@ class Brain:
                 raise invalid_params("revision texts are too long")
             pairs = self._reverted_rules(pasted, sent)
             pairs += await self._reviewer.review(pasted, sent, LEARN_MAX)
-        snapshots: list[dict] = []
+        snapshots: dict[str, dict] | None = {} if params.get("undoable") is True else None
         learned: list[str] = []
         rules: list[str] = []
         reverted: list[str] = []
         for word, misheard in list(dict.fromkeys(pairs))[:LEARN_MAX]:
-            snapshot = self._dictionary.learning_snapshot(word)
-            outcome = self._dictionary.learn_pair(word, misheard)
+            outcome = self._dictionary.learn_pair(word, misheard, before=snapshots)
             if outcome is Learned.REVERTED:
                 if misheard not in reverted:
                     reverted.append(misheard)
             elif outcome is not Learned.NOTHING and word not in learned:
                 learned.append(word)
-                snapshots.append(snapshot)
             if outcome is Learned.RULE and word not in rules:
                 rules.append(word)
         logger.info(
             "Learned %d of %d corrections, withdrew %d", len(learned), len(pairs), len(reverted)
         )
         result: dict = {"learned": learned}
-        if snapshots and params.get("undoable") is True:
-            result["undo"] = self._dictionary.remember_learning(snapshots, hold=params.get("hold_undo") is True)
+        if snapshots:
+            result["undo"] = self._dictionary.remember_learning(list(snapshots.values()), hold=params.get("hold_undo") is True)
         if rules:
             result["rules"] = rules
         if reverted:

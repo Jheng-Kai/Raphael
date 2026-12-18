@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 const api = vi.hoisted(() => ({ core: vi.fn() }));
 vi.mock("./api", () => api);
-import { ComposerLearning, PASTE_WAIT_MS, bindComposerLearning, composerCorrections, learnComposerCorrections } from "./composer-learning";
+import { ComposerLearning, PASTE_WAIT_MS, WATCH_LIMIT_MS, bindComposerLearning, composerCorrections, learnComposerCorrections } from "./composer-learning";
 const before = "Please use Sample Tool Ex", after = "Please use SampleToolX";
 const correction = [{ before, after }];
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); document.body.innerHTML = ""; });
@@ -25,7 +25,7 @@ test("only a known dictation seeds a draft; it is consumed once, cleared on navi
   expect(learning.take(after)).toEqual(correction);
   expect(learning.take(after)).toEqual([]);
   learning.seed(before); learning.clear(); expect(learning.take(after)).toEqual([]);
-  learning.seed(before); vi.advanceTimersByTime(60_000); expect(learning.take(after)).toEqual([]);
+  learning.seed(before); vi.advanceTimersByTime(WATCH_LIMIT_MS); expect(learning.take(after)).toEqual([]);
   learning.seed(before + " ".repeat(20_000)); expect(learning.snapshot()).toBeUndefined();
 });
 test("a dictation the shell names before the paste reaches the field still seeds the draft", () => {
@@ -50,12 +50,58 @@ test("changes to text typed outside the dictated span never become corrections",
   learning.seed("Typed Allice. " + before, before);
   expect(learning.take("Typed Allice. " + after)).toEqual(correction);
 });
+test("a correction sent after 120 seconds is learned and one sent at 180 seconds is not", () => {
+  vi.useFakeTimers();
+  const learning = new ComposerLearning();
+  learning.seed(before);
+  vi.advanceTimersByTime(120_000);
+  expect(learning.take(after)).toEqual(correction);
+  learning.seed(before);
+  vi.advanceTimersByTime(180_000);
+  expect(learning.take(after)).toEqual([]);
+});
+test("two dictations in one composer send separate revisions when both stretches are corrected", async () => {
+  const learning = new ComposerLearning();
+  const second = "Please ask Allice about the release.", fixed = second.replace("Allice", "Alice");
+  learning.seed(before);
+  learning.seed(before + " " + second, second);
+  learning.observe(after + " " + second);
+  learning.observe(after + " " + fixed);
+  expect(api.core).not.toHaveBeenCalled();
+  await learnComposerCorrections(learning.take(after + " " + fixed));
+  expect(api.core.mock.calls).toEqual([
+    ["dictionary.correct", { edits: correction }],
+    ["dictionary.correct", { edits: [{ before: second, after: fixed }] }],
+  ]);
+});
+test("a second composer dictation keeps the first deadline and switching fields ends the watch", () => {
+  vi.useFakeTimers();
+  const learning = new ComposerLearning(), other = new ComposerLearning();
+  const second = "Ask Allice tomorrow.", fixed = second.replace("Allice", "Alice");
+  learning.seed(before);
+  vi.advanceTimersByTime(120_000);
+  learning.seed(before + " " + second, second);
+  vi.advanceTimersByTime(60_000);
+  expect(learning.take(before + " " + fixed)).toEqual([{ before: second, after: fixed }]);
+  learning.seed(before);
+  other.seed(second);
+  expect(learning.take(after)).toEqual([]);
+  expect(other.take(fixed)).toEqual([{ before: second, after: fixed }]);
+});
+test("changes outside two dictated stretches still invalidate the composer evidence", () => {
+  const learning = new ComposerLearning();
+  const second = "Ask Allice tomorrow.";
+  learning.seed("Typed. " + before, before);
+  learning.seed("Typed. " + before + " " + second, second);
+  learning.observe("Typed. " + after + " " + second);
+  expect(learning.take("Changed. " + after + " " + second)).toEqual([]);
+});
 test("pending-send retry evidence is erased at the original deadline", () => {
   vi.useFakeTimers();
   const learning = new ComposerLearning(); learning.seed(before);
   const retry = learning.snapshot();
   expect(learning.take(after)).toEqual(correction);
-  vi.advanceTimersByTime(30_000); learning.restore(retry);
+  vi.advanceTimersByTime(WATCH_LIMIT_MS - 30_000); learning.restore(retry);
   expect(learning.take(after)).toEqual(correction);
   vi.advanceTimersByTime(30_000);
   expect(retry?.text).toBe("");
@@ -115,7 +161,7 @@ test("text that is not sent learns nothing, and a message sent without the dicta
   const input = document.createElement("textarea"), learning = bindComposerLearning(input);
   input.value = before; learning.seed(before);
   input.value = after; input.dispatchEvent(new Event("input"));
-  vi.advanceTimersByTime(60_000);
+  vi.advanceTimersByTime(WATCH_LIMIT_MS);
   expect(learning.take(after)).toEqual([]);
   learning.seed(before); input.value = "";
   input.dispatchEvent(new Event("input"));
@@ -149,7 +195,7 @@ test("evidence is erased at the dictation deadline and an oversized text is neve
   const baseline = learning.snapshot()!;
   learning.observe(after);
   expect(baseline.text).toBe(before);
-  vi.advanceTimersByTime(60_000);
+  vi.advanceTimersByTime(WATCH_LIMIT_MS);
   expect(baseline.text).toBe("");
   learning.seed(before);
   learning.observe(after + "x".repeat(20_001));

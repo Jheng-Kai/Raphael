@@ -2,6 +2,8 @@
 import * as api from "./api";
 export interface Correction { before: string; after: string }
 
+export const WATCH_LIMIT_MS = 180_000;
+
 export function composerCorrections(before: string, after: string): Correction[] {
   return before && before !== after && before.length <= 20_000 && after.length <= 20_000
     ? [{ before, after }] : [];
@@ -13,42 +15,87 @@ function surrounds(baseline: DictationBaseline, text: string): boolean {
 }
 
 export class ComposerLearning {
+  private static active?: ComposerLearning;
   private baseline?: DictationBaseline;
   private timer?: ReturnType<typeof setTimeout>;
+  private size = 0;
+  private stretches(): DictationBaseline[] {
+    const parts: DictationBaseline[] = [];
+    const now = Date.now();
+    for (let part = this.baseline; part; part = part.previous) {
+      if (part.text && now - part.at < WATCH_LIMIT_MS) parts.push(part);
+    }
+    return parts.reverse();
+  }
   seed(text: string, dictated = text): void {
     const start = text.lastIndexOf(dictated);
-    this.clear();
-    if (!dictated || start < 0 || text.length > 20_000) return;
-    this.restore({ text: dictated, prefix: text.slice(0, start), suffix: text.slice(start + dictated.length), at: Date.now() });
+    if (!dictated || start < 0 || text.length > 20_000) { this.clear(); return; }
+    const active = ComposerLearning.active;
+    if (active && active !== this && active.snapshot() !== this.baseline) active.clear();
+    const prefix = text.slice(0, start), suffix = text.slice(start + dictated.length);
+    this.observe(prefix + suffix);
+    for (const part of this.stretches()) {
+      const end = prefix.length + suffix.length - part.suffix.length;
+      if (start <= part.prefix.length) part.prefix = text.slice(0, part.prefix.length + dictated.length);
+      else if (start >= end) {
+        const boundary = start === end && !/\s$/.test(part.text) ? prefix.trimEnd().length : end;
+        part.suffix = text.slice(boundary);
+      } else {
+        this.clear();
+        break;
+      }
+    }
+    const previous = this.baseline;
+    this.detach();
+    this.restore({ text: dictated, prefix, suffix, at: Date.now(), previous });
+    ComposerLearning.active = this;
   }
   snapshot(): DictationBaseline | undefined { return this.baseline; }
   restore(baseline?: DictationBaseline): void {
     if (baseline && this.baseline === baseline) return;
     this.clear();
     if (!baseline?.text || baseline.text.length + baseline.prefix.length + baseline.suffix.length > 20_000
-      || baseline.at > Date.now() || Date.now() - baseline.at >= 60_000) return;
+      || baseline.at > Date.now() || Date.now() - baseline.at >= WATCH_LIMIT_MS) return;
     this.baseline = baseline;
+    this.size = baseline.text.length + baseline.prefix.length + baseline.suffix.length;
     this.timer = setTimeout(() => {
       baseline.text = baseline.prefix = baseline.suffix = "";
-      if (this.baseline === baseline) { this.baseline = undefined; this.timer = undefined; }
-    }, 60_000 - (Date.now() - baseline.at));
+      if (this.baseline === baseline) this.detach();
+    }, WATCH_LIMIT_MS - (Date.now() - baseline.at));
+  }
+  private detach(): void {
+    if (ComposerLearning.active === this) ComposerLearning.active = undefined;
+    this.baseline = undefined; this.timer = undefined;
   }
   clear(): void {
     clearTimeout(this.timer);
-    if (this.baseline) this.baseline.text = this.baseline.prefix = this.baseline.suffix = "";
-    this.baseline = undefined; this.timer = undefined;
+    for (let part = this.baseline; part; part = part.previous) part.text = part.prefix = part.suffix = "";
+    this.detach();
   }
   observe(text: string): void {
-    const baseline = this.baseline;
-    if (!baseline) return;
-    if (!surrounds(baseline, text)) this.clear();
+    if (!this.baseline) return;
+    const parts = this.stretches();
+    const matches = parts.filter(part => surrounds(part, text));
+    if (!matches.length) { this.clear(); return; }
+    if (matches.length !== parts.length) {
+      if (matches.length !== 1) { this.clear(); return; }
+      const [changed] = matches;
+      for (const part of parts) {
+        if (part === changed) continue;
+        if (part.prefix.length < changed.prefix.length) part.suffix = text.slice(this.size - part.suffix.length);
+        else part.prefix = text.slice(0, text.length - this.size + part.prefix.length);
+      }
+    }
+    this.size = text.length;
   }
   take(text: string): Correction[] {
-    const baseline = this.baseline;
-    this.baseline = undefined; this.timer = undefined;
-    if (!baseline || Date.now() - baseline.at >= 60_000 || !surrounds(baseline, text)) return [];
-    const after = text.slice(baseline.prefix.length, text.length - baseline.suffix.length);
-    return after.trim() ? composerCorrections(baseline.text, after) : [];
+    this.observe(text);
+    const parts = this.stretches();
+    this.detach();
+    return parts.flatMap(part => {
+      const after = text.slice(part.prefix.length, text.length - part.suffix.length);
+      return after.trim() ? composerCorrections(part.text, after) : [];
+    });
   }
 }
 
@@ -76,11 +123,12 @@ export function bindComposerLearning(input: HTMLTextAreaElement): ComposerLearni
   return learning;
 }
 
-export interface DictationBaseline { text: string; prefix: string; suffix: string; at: number }
+export interface DictationBaseline { text: string; prefix: string; suffix: string; at: number; previous?: DictationBaseline }
 
 export async function learnComposerCorrections(corrections: Correction[]): Promise<void> {
-  if (!corrections.length) return;
-  try {
-    await api.core("dictionary.correct", { edits: corrections });
-  } catch { }
+  for (const edit of corrections) {
+    try {
+      await api.core("dictionary.correct", { edits: [edit] });
+    } catch { }
+  }
 }
