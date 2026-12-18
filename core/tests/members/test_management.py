@@ -282,11 +282,11 @@ async def test_registry_routes_rooms_conversations_skills_dictionary_and_setting
 
 
 @pytest.mark.parametrize("mode", ["ask", "plan"])
-@pytest.mark.parametrize("language,name,request_text,model", [
-    ("en", "Mimi", "Switch Mimi to GPT-5", "fake/GPT-5"),
-    ("zh-TW", "小美", "把小美換成 Sonnet", "fake/Sonnet"),
+@pytest.mark.parametrize("language,name,request_text,model,label", [
+    ("en", "Mimi", "Switch Mimi to GPT-5", "@openrouter:openai/gpt-5", "GPT-5"),
+    ("zh-TW", "小美", "把小美換成 Sonnet", "fake/Sonnet", "Sonnet"),
 ])
-async def test_model_card_applies_only_the_shown_change_once(setup, client, mode, language, name, request_text, model):
+async def test_model_card_applies_only_the_shown_change_once(setup, client, mode, language, name, request_text, model, label):
     from dataclasses import replace
 
     rig, team = setup
@@ -300,9 +300,11 @@ async def test_model_card_applies_only_the_shown_change_once(setup, client, mode
     asked = await typed(rig, request_text, 0, language=language)
     assert asked["status"] == "confirm" and rig.service._confirmations.waiting == 1
     card = asked["confirm"]
-    assert name in card["text"] and f"fake/Original → {model}" in card["text"]
+    assert name in card["text"] and f"Original → {label}" in card["text"]
     [draft] = card["drafts"]
-    assert draft["member_id"] == target.id and f"fake/Original → {model}" in draft["model_changes"][0]
+    assert draft["member_id"] == target.id and f"Original → {label}" in draft["model_changes"][0]
+    for line in (card["text"], *draft["model_changes"]):
+        assert model not in line and target.model not in line
     assert store.member(target.id) == target and store.member(other.id) == other
     done = await rig.call("agent.confirm", {"id": card["id"], "approved": True, "drafts": [draft]})
     assert done["status"] == "done"
@@ -324,7 +326,7 @@ async def test_a_model_proposal_keeps_the_other_members_editable_and_the_model_o
     card = (await typed(rig, "Create Alex on Sonnet with high effort and create Mimi", 0, language="en"))["confirm"]
     alex, mimi = card["drafts"]
     model, effort = alex["model_changes"]
-    assert "fake/First → fake/Sonnet" in model and "low → high" in effort
+    assert "First → Sonnet" in model and "low → high" in effort
     assert "model_changes" not in mimi
     edited = [{**mimi, "role": "Payroll"}]
     if keep_alex:
@@ -366,13 +368,41 @@ async def test_model_and_effort_transitions_are_visible_in_every_card_language(s
     for language in LANGUAGES:
         for text in (team.members.admin_confirmation("member_update", args, language),
                      team.members.admin_line("member_update", args, language)):
-            assert "Mimi" in text and "fake/Original → fake/Sonnet" in text and "low → high" in text, language
+            assert "Mimi" in text and "Original → Sonnet" in text and "low → high" in text, language
         effort = team.members.admin_confirmation("member_update", {"id": target.id, "effort": "medium"}, language)
         assert "low → medium" in effort and "Mimi" in effort
         settings = team.members.admin_confirmation("settings_update", {"key": "quick_effort", "value": "high"}, language)
         assert "low → high" in settings
         first = team.members.admin_confirmation("member_update", {"id": 0, "model": "fake/GPT-5?effort=high"}, language)
-        assert RAPHAEL_NAMES[language] in first and "fake/First → fake/GPT-5" in first and "medium → high" in first
+        assert RAPHAEL_NAMES[language] in first and "First → GPT-5" in first and "medium → high" in first
+
+
+async def test_cards_use_catalog_and_cli_display_names_in_every_language(setup):
+    from types import SimpleNamespace
+    from raphael_core.ui_languages import LANGUAGES
+
+    rig, team = setup
+    original = "@openrouter:openai/gpt-6-luna"
+    chosen = "openrouter:openai/gpt-5"
+    cli = "cli:claude:opus"
+    team.members.cli_brains = SimpleNamespace(model_row={cli: {"name": "Claude Opus 5.5"}}.get)
+    rig.settings.set("agent_model", original + "?effort=medium")
+    target = team.members.store.create_member(name="Mimi", role="Books", model=original)
+    for language in LANGUAGES:
+        for name, args, label in (
+            ("member_update", {"id": target.id, "model": chosen}, "GPT-5"),
+            ("member_create", {"name": "Alex", "role": "Mail", "model": cli}, "Claude Opus 5.5"),
+            ("settings_update", {"key": "agent_model", "value": chosen + "?effort=high"}, "GPT-5"),
+        ):
+            texts = [team.members.admin_confirmation(name, args, language), team.members.admin_line(name, args, language)]
+            if name != "settings_update":
+                [draft], _ = await team.members.admin_drafts([{"name": name, "arguments": args}], language)
+                texts.append(draft["model_changes"][0])
+            for text in texts:
+                assert f"GPT-6 Luna → {label}" in text, language
+                assert all(raw not in text for raw in (original, chosen, cli, "?effort=")), language
+                if name == "settings_update":
+                    assert "medium → high" in text, language
 
 
 @pytest.mark.parametrize("text,model,allowed", [
@@ -420,41 +450,43 @@ async def test_allow_all_runs_member_changes_unless_an_owner_rule_asks(setup, cl
     result = await typed(rig, "把小美換成 Sonnet", 0)
     assert judge.shown and judge.shown[0].tool == "member_update"
     if ask_first:
-        assert result["status"] == "confirm" and "fake/Original → fake/Sonnet" in result["confirm"]["text"]
+        assert result["status"] == "confirm" and "Original → Sonnet" in result["confirm"]["text"]
         assert team.members.store.member(target.id) == target
         result = await rig.confirm(result["confirm"]["id"])
     assert result["status"] == "done"
     assert team.members.store.member(target.id).model == "fake/Sonnet"
 
 
-@pytest.mark.parametrize("mode", ["ask", "bypass"])
-@pytest.mark.parametrize("tool,fields", [
-    ("member_update", {"model": "fake/Sonnet"}), ("member_update", {"effort": "high"}),
-    ("member_create", {"name": "Alex", "role": "Mail", "model": "fake/Sonnet"}),
-    ("settings_update", {"key": "quick_effort", "value": "high"}),
-    ("settings_update", {"key": "agent_model", "value": "fake/Sonnet"}),
-    ("settings_update", {"key": "model_favorites", "value": {"answer": ["fake/Sonnet"]}}),
-])
-async def test_failed_resumption_cannot_stage_or_apply_model_changes(setup, client, mode, tool, fields):
+@pytest.mark.parametrize("mode", ["direct", "ask", "plan", "bypass"])
+async def test_a_model_change_after_a_failure_follows_the_owners_mode(setup, client, mode):
+    from agent.test_action_mode import classified, guarded_gate
     from raphael_core.agent.service import Resumption, RESUMED
     from raphael_core.failures import Failure
 
     rig, team = setup
+    rig.service._gate = guarded_gate(rig.conn, None, client)
     rig.settings.set("action_mode", mode)
     target = team.members.store.create_member(name="Mimi", role="Books", model="fake/Original")
-    args = {"id": target.id, **fields} if tool == "member_update" else fields
-    before = rig.settings.all()
-    text = "Change Mimi's model and reasoning effort"
+    args = {"id": target.id, "model": "fake/Sonnet"}
+    text = "Mimi's model failed. Finish the report."
     origin = rig.history.add(session_id="original", question=text, route="answer", prefix="", text="", status="done", source="app")
     resume = Resumption(origin, (), frozenset(), failure=Failure("auth_expired", "not_configured"))
-    client.chats = [chat("", use(tool, args)), live_said("No changes."), live_said("Owner action required.")]
+    client.decisions = [classified(False)]
+    client.chats = [chat("", use("member_update", args)), live_said("Reviewed."), live_said("Done.")]
     result = await rig.service.ask("resumed", text, "en", RESUMED, resumption=resume)
+    if mode == "direct":
+        [review] = client.decide_calls
+        assert review["state"]["owner_messages"] == [text]
+        assert review["state"]["pending"] == {"tool": "member_update", "arguments": args}
+    else:
+        assert not client.decide_calls
+    if mode in ("ask", "plan"):
+        assert result["status"] == "confirm"
+        assert result["confirm"]["drafts"][0]["member_id"] == target.id
+        assert team.members.store.member(target.id) == target
+        result = await rig.confirm(result["confirm"]["id"])
     assert result["status"] == "done" and not rig.service._confirmations.waiting
-    refused = next(m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool")
-    assert "owner_action_required" in refused
-    assert "Never change a model or effort to recover from a failure" in refused and "Tell the owner what failed" in refused
-    assert team.members.store.members() == [target]
-    assert rig.settings.all() == before
+    assert team.members.store.member(target.id).model == (target.model if mode == "direct" else args["model"])
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])

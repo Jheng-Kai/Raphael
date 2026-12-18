@@ -614,10 +614,34 @@ async def test_a_delegated_rename_is_refused_at_execution_and_guides_the_asker(s
                     live_said("The name is still Marketing."), live_said("Only the requesting member can do this in the owner's chat.")]
     result = await rig.service.team_tool(a, 'ask_member', {'member': b.name, 'request': management_request},
                                          language='en', ledger=Ledger(rig.service._spend), session_id='s')
-    assert result.ok and DELEGATED_MANAGEMENT_GUIDANCE in result.data["answer"]
+    assert result.ok and result.untrusted and DELEGATED_MANAGEMENT_GUIDANCE not in result.data["answer"]
+    assert result.note == DELEGATED_MANAGEMENT_GUIDANCE
     refused = next(m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool")
     assert DELEGATED_MANAGEMENT_GUIDANCE in refused
     assert team.members.store.member(b.id).name == "Marketing"
+
+
+@pytest.mark.parametrize("tool", ["member_update", "member_read", "member_manage", "settings_read"])
+async def test_only_a_refused_change_guides_the_asker_outside_the_colleague_answer(setup, client, tool):
+    from agent.test_narration import use
+    from raphael_core.agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE
+
+    rig, team = setup
+    rig.settings.set("action_mode", "bypass")
+    target = member(team, name="Marketing")
+    args = {"member_update": {"id": target.id, "name": "Ada"}, "member_read": {"id": target.id},
+            "member_manage": {"action": "member_read", "arguments": {"id": target.id}}, "settings_read": {}}[tool]
+    client.chats = [chat("", ("ask_member", {"member": target.name, "request": "Check the profile."})),
+                    chat("", use(tool, args)), live_said("No change."), live_said("No change."), live_said("Checked.")]
+    assert (await typed(rig, "Ask Marketing to check the profile.", 0, language="en"))["status"] == "done"
+    [answer] = [m["content"] for m in client.chat_calls[-1]["messages"] if m["role"] == "tool"]
+    data, end, trusted = answer.partition("</tool_result>")
+    assert end and '<tool_result untrusted="true" tool="ask_member"' in data
+    assert "No change." in data and DELEGATED_MANAGEMENT_GUIDANCE not in data
+    assert (DELEGATED_MANAGEMENT_GUIDANCE in trusted) == (tool == "member_update")
+    refused = next(m["content"] for m in client.chat_calls[2]["messages"] if m["role"] == "tool")
+    assert (DELEGATED_MANAGEMENT_GUIDANCE in refused) == (tool == "member_update")
+    assert team.members.store.member(target.id).name == "Marketing"
 
 
 async def test_a_chain_is_at_most_two_deep_and_never_comes_back(setup):

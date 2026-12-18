@@ -243,6 +243,7 @@ class MembersService:
         self._history = AgentHistory(conn, now_ms)
         self._settings = SettingsStore(conn)
         self._default_answer_model = default_answer_model
+        self.cli_brains = None
         from .activity import Activity
         self.activity = getattr(background, "activity", None) or Activity(notify)
         self.activity.owner_waiting = self.waiting_members
@@ -1881,6 +1882,33 @@ class MembersService:
             return "manage_connection"
         return action.name
 
+    def _model_label(self, reference: str) -> str:
+        from ..brain.model_ref import short_name
+        from ..brain.windows import catalog
+
+        if not reference:
+            return "—"
+        if reference.startswith("cli:"):
+            row = self.cli_brains.model_row(reference) if self.cli_brains else None
+            name = row.get("name") if row else None
+        else:
+            model = reference.removeprefix("@openrouter:").removeprefix("openrouter:")
+            name = next((entry.name for entry in catalog() if entry.id == model), None)
+        short = short_name(reference)
+        if name and name not in (reference, short) and not name.endswith("/" + short):
+            return name
+        words = []
+        for part in short.replace("_", "-").split("-"):
+            if not part or part.isdigit() and len(part) == 8:
+                continue
+            if words and part.isdigit() and words[-1].isdigit() and max(len(part), len(words[-1])) <= 2:
+                words[-1] += "." + part
+            else:
+                words.append(part.upper() if part.lower() in ("gpt", "llm", "ai", "pdf", "tts", "stt") else part[:1].upper() + part[1:])
+        if len(words) > 1 and words[0] == "GPT" and words[1][0].isdigit():
+            words[:2] = ["-".join(words[:2])]
+        return " ".join(words) or "—"
+
     def readable_values(self, values: dict, language: str, *, member_id: int | None = None) -> list[str]:
         from ..agent.team_admin import confirmation
         from ..management_words import joined, say
@@ -1900,7 +1928,7 @@ class MembersService:
                 selected, _, level = (chosen or self._starting_model()).partition("?effort=")
                 level = values.get("effort", level)
                 if "model" in values:
-                    lines.append(joined(say(language, "Model", "模型", "モデル"), f"{model or '—'} → {selected or '—'}", language))
+                    lines.append(joined(say(language, "Model", "模型", "モデル"), f"{self._model_label(model)} → {self._model_label(selected)}", language))
                 if "effort" in values or effort != level:
                     lines.append(joined(say(language, "Effort", "思考強度", "思考の強さ"), f"{effort or '—'} → {level or '—'}", language))
         if isinstance(values.get("tools"), list) and values["tools"]:
@@ -2057,6 +2085,12 @@ class MembersService:
         value = arguments.get("value")
         if item.setting in MODEL_SETTINGS and isinstance(value, str):
             previous = self._settings.get(item.setting)
+            if item.setting != "quick_effort":
+                previous, _, effort = previous.partition("?effort=")
+                value, _, level = value.partition("?effort=")
+                previous, value = self._model_label(previous), self._model_label(value)
+                if effort != level:
+                    notes.append(joined(say(language, "Effort", "思考強度", "思考の強さ"), f"{effort or '—'} → {level or '—'}", language))
             transition = f"{previous or '—'} → {value or '—'}"
             if item.setting == "agent_model":
                 transition = joined(RAPHAEL_NAMES[language], transition, language)

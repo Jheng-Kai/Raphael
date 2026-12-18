@@ -77,9 +77,9 @@ DELEGATED_MANAGEMENT_GUIDANCE = (
 
 LEADERSHIP = (
     "\nEvery member has the same management tools in the owner's private chat. Discover tools to create and change members, "
-    "groups, routines, skills and commands. Change a model or effort only when the owner explicitly asks, never to recover from a failure. "
-    "For proposals awaiting approval, collect every requested change before your final reply. Pending proposals have no new IDs. "
-    "Use returned IDs to hand off work in this turn. Report actual results briefly, including new names and roles."
+    "groups, routines, skills and commands. Change a model or effort only when the owner explicitly asks, never to recover from a failure. Tell the owner what failed. "
+    "For pending approval, collect every requested change before your final reply. Pending creates lack IDs. "
+    "Use returned IDs to hand off work in this turn. Report results briefly with new names and roles."
 )
 
 

@@ -297,8 +297,8 @@ class Snapshot:
         if not isinstance(given, dict):
             return "bad_arguments"
         if self.reveal(arguments["name"]) is None:
-            from ..management import MANAGEMENT_TOOLS
-            if not self.management and arguments["name"] in MANAGEMENT_TOOLS:
+            from ..management import MANAGEMENT_TOOLS, only_reads
+            if not self.management and arguments["name"] in MANAGEMENT_TOOLS and not only_reads(arguments["name"], given):
                 return "owner_private_chat_only"
             return "unavailable" if arguments["name"] in self._aliases else "unknown_tool"
         return arguments["name"], given

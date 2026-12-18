@@ -1110,7 +1110,6 @@ class BackgroundService:
         member_id: int = 0,
         routine_id: int | None = None,
         origin_routine_id: int | None = None,
-        failure_recovery: bool = False,
         asked_by: Speaker | None = None,
         room_context: dict | None = None,
         prepare_routine_turn: Callable[[], int] | None = None,
@@ -1131,8 +1130,6 @@ class BackgroundService:
                 turn_id=turn_id,
                 in_transaction=True,
             )
-            if failure_recovery:
-                self._metrics_conn.execute("UPDATE worker_tasks SET failure_recovery=1 WHERE id=?", (task_id,))
             if origin_routine_id is not None:
                 self._metrics_conn.execute("UPDATE worker_tasks SET schedule_provenance=? WHERE id=?",
                                            (json.dumps({"kind": "ask_member", "origin_routine_id": origin_routine_id}), task_id))
@@ -1188,11 +1185,10 @@ class BackgroundService:
             request = f"Your alarm from {datetime.fromtimestamp(now / 1000, zone):%H:%M} rang: {note.strip()}"
             row = self._metrics_conn.execute(
                 "INSERT INTO worker_tasks(created_at_ms,state,session_id,language,text,member_id,scope,room_id,thread_id,"
-                "from_member_id,idempotency_key,ready_at_ms,dispatch_policy,schedule_provenance,failure_recovery) "
-                "VALUES (?,'queued',?,?,?,?,?,?,?,?,?,?,'alarm',?,?)",
+                "from_member_id,idempotency_key,ready_at_ms,dispatch_policy,schedule_provenance) "
+                "VALUES (?,'queued',?,?,?,?,?,?,?,?,?,?,'alarm',?)",
                 (now, source.session_id, language, request, speaker.id, source.scope, source.room_id, source.thread_id,
-                 speaker.id, key, due, json.dumps({"conversation_id": source.conversation_id, "peer_id": source.peer_id}),
-                 self._store.recovering(source.id)))
+                 speaker.id, key, due, json.dumps({"conversation_id": source.conversation_id, "peer_id": source.peer_id})))
         self._queue.append(row.lastrowid)
         self._ensure_pump()
         return ToolResult("set_alarm", True, {"time": datetime.fromtimestamp(due / 1000, zone).strftime("%H:%M")})

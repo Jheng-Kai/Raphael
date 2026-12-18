@@ -146,14 +146,17 @@ async def test_a_handoff_can_discuss_management_without_granting_management_tool
 
 
 @pytest.mark.parametrize("mode", ["consult", "work"])
-async def test_a_refused_management_call_guides_the_member_that_handed_off(make_rig, mode):
+@pytest.mark.parametrize("tool", ["member_update", "settings_read", "member_manage"])
+async def test_a_refused_management_call_guides_the_member_that_handed_off(make_rig, mode, tool):
     from raphael_core.agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE
     from .conftest import use
 
     rig = make_rig()
     target, source = setup(rig, room=False)
     rig.service._settings.set("action_mode", "bypass")
-    rig.client.replies = [turn(calls=[use("member_update", {"id": target.id, "name": "Ada"})]),
+    arguments = {"member_update": {"id": target.id, "name": "Ada"}, "settings_read": {},
+                 "member_manage": {"action": "member_read", "arguments": {"id": target.id}}}[tool]
+    rig.client.replies = [turn(calls=[use(tool, arguments)]),
                           report("沒有更動。"), report("沒有更動。"), report("我會在這裡處理。")]
     receipt = rig.service.handoff(RAPHAEL, args(target, mode=mode), source_turn_id=source.id, language="zh-TW")
     assert receipt.ok
@@ -163,7 +166,8 @@ async def test_a_refused_management_call_guides_the_member_that_handed_off(make_
     await until(lambda: rig.task(child.parent_task_id).state in ("done", "failed"))
     assert rig.task(child.parent_task_id).state == "done"
     assert "handoff_results" in json.dumps(rig.client.chat_calls[-1]["messages"])
-    assert DELEGATED_MANAGEMENT_GUIDANCE in json.dumps(rig.client.chat_calls[-1]["messages"])
+    assert (DELEGATED_MANAGEMENT_GUIDANCE in json.dumps(rig.client.chat_calls[-1]["messages"])) == (tool == "member_update")
+    assert (DELEGATED_MANAGEMENT_GUIDANCE in json.dumps(rig.client.chat_calls[1]["messages"])) == (tool == "member_update")
     assert MemberStore(rig.conn).member(target.id).name == "Writer"
 
 

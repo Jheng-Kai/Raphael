@@ -22,14 +22,6 @@ def background_management(member_id):
         _BACKGROUND_MEMBER.reset(token)
 
 
-def recovering_turn(conn, turn_id):
-    return turn_id is not None and conn.execute(
-        "SELECT 1 FROM agent_turns WHERE id=? AND failure_recovery=1"
-        " UNION ALL SELECT 1 FROM worker_tasks WHERE turn_id=? AND failure_recovery=1",
-        (turn_id, turn_id),
-    ).fetchone() is not None
-
-
 def background_actor():
     return _BACKGROUND_MEMBER.get()
 
@@ -99,7 +91,7 @@ def row(name, rpc, description, properties=None, required=(), *, destructive=Fal
 
 ACTIONS = (
     row("member_create", "members.create", "Create a member with the same defaults as the UI. Use its returned ID. Templates' CreateAgent maps to this tool (legacy alias: create_member).", PROFILE, ("name", "role"), service="member"),
-    row("member_update", "members.update", "Edit supplied profile fields, preferences, model/effort, pin/hide, folder or position. ID 0 is the first Bot. Change models only when the owner explicitly requests it. For a lasting reply-language change update only your own language rule. When the owner corrects a fact in your instructions, propose the fix on your own id.", {"id": MEMBER_ID, **PROFILE, "cover": {"type": ["string", "null"], "pattern": "^pattern:[a-z0-9-]{1,24}$"}}, ("id",), service="member"),
+    row("member_update", "members.update", "Edit supplied profile fields, preferences, model/effort, pin/hide, folder or position. ID 0 is the first Bot. Change a model or effort only when the owner explicitly asks, never to recover from a failure. Tell the owner what failed. For a lasting reply-language change update only your own language rule. When the owner corrects a fact in your instructions, propose the fix on your own id.", {"id": MEMBER_ID, **PROFILE, "cover": {"type": ["string", "null"], "pattern": "^pattern:[a-z0-9-]{1,24}$"}}, ("id",), service="member"),
     row("member_delete", "members.delete", "Permanently delete a member, conversations, memories, routines and resources.", {"id": ID}, ("id",), destructive=True),
     row("member_primary", "members.set_primary", "Make this member the default primary contact; all members retain the same owner-private management abilities.", {"id": MEMBER_ID}, ("id",), destructive=True),
     row("member_duplicate", "members.duplicate", "Duplicate a member using the UI service.", {"id": ID}, ("id",)),
@@ -204,7 +196,7 @@ REGISTRY = {item.name: item for item in ACTIONS}
 SETTINGS = {item.setting: item for item in ACTIONS if item.setting}
 MODEL_SETTINGS = frozenset(key for key in SETTINGS if key.endswith("_model") or key in ("quick_effort", "model_favorites"))
 SETTINGS_TOOL = row("settings_update", "settings.set",
-                    "Change one listed owner preference with its UI service. Model/effort/favourite changes require an explicit owner request, never failure recovery. The value must match the selected key's schema.",
+                    "Change one listed owner preference with its UI service. Change a model, effort or favourite only when the owner explicitly asks, never to recover from a failure. Tell the owner what failed. The value must match the selected key's schema.",
                     {"key": {"type": "string", "enum": list(SETTINGS),
                              "description": "\n".join(f"{key}: {item.description} Value type: {item.schema['properties']['value']['type']}." for key, item in SETTINGS.items())},
                      "value": {}}, ("key", "value"))

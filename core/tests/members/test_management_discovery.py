@@ -263,6 +263,10 @@ async def test_default_production_prompt_stays_below_the_measured_pre_unit_budge
     system, tools, user = captured[0]
     from raphael_core.agent.team_admin import LEADERSHIP
     assert LEADERSHIP in system and LEADERSHIP not in user
+    catalog = snapshot().catalog()
+    for guidance in (system, catalog["member_update"]["function"]["description"], catalog["settings_update"]["function"]["description"]):
+        assert "never to recover from a failure" in guidance
+        assert "Tell the owner what failed" in guidance
     assert len(tools) == 39
     assert any(item["function"]["name"] == "next_step" for item in tools)
     for name in ("find_tools", "use_tool", "member_create", "create_member"):

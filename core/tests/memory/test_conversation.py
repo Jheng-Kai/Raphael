@@ -103,36 +103,47 @@ def test_a_question_waiting_for_a_yes_is_protected(conversation, history):
 
 @pytest.mark.parametrize("text", ["actually it is Tuesday, not Monday", "其實是星期二", "不對，我住高雄不是台北"])
 @pytest.mark.parametrize("failure", [None, TimeoutError(), RuntimeError()])
-async def test_a_correction_is_protected_until_the_reflection_pass_has_read_it(conn, tmp_path, history, text, failure):
+@pytest.mark.parametrize("opening_read", [True, False])
+async def test_a_fold_summarizes_even_if_review_fails_and_reviews_unread_turns_once(conn, tmp_path, history, text, failure, opening_read):
     keys = MemoryKeyStore()
     keys.set("synthetic")
     model = FakeModel()
     memory = MemoryService(conn, tmp_path / "memory", model, keys)
     conversation = memory.conversation
-    seed(history, 2)
+    opening = seed(history, 2)
     previous = add_turn(history, "Monday")
-    model.replies.append({"actions": []})
-    await memory.reflect()
-    assert memory.reflected_through() == previous
+    if opening_read:
+        model.replies.append({"actions": []})
+        await memory.reflect()
+        assert memory.reflected_through() == previous
     correction = add_turn(history, text)
     ordinary = add_turn(history, "Also book the room")
-    seed(history, KEEP_TURNS)
-    observed = []
+    tail = seed(history, KEEP_TURNS)
 
-    def review(**call):
-        observed.append((conversation.summary().through_turn_id, call["user"]))
+    def answer(**call):
+        if call["schema_name"] == "raphael_summary":
+            return {"summary": "Meeting moved"}
         return failure or {"actions": []}
 
-    model.replies.extend([{"summary": "Meeting moved"}, review])
+    model.replies.extend([answer, answer])
     try:
         assert await conversation.fold_all("synthetic", memory.ledger)
         assert conversation.summary().through_turn_id == ordinary
         assert conversation.summary().text == "Meeting moved"
-        assert [call["schema_name"] for call in model.calls] == ["raphael_memory", "raphael_summary", "raphael_memory"]
-        [(through, shown)] = observed
-        assert through == 0 and text in shown and "Also book the room" in shown
-        assert [int(n) for n in re.findall(r"\[turn (\d+),", shown)] == [correction, ordinary]
-        assert memory.reflected_through() == (previous if failure else ordinary)
+        [summary] = [call for call in model.calls if call["schema_name"] == "raphael_summary"]
+        assert text in summary["user"] and "Also book the room" in summary["user"]
+        reviews = [call["user"] for call in model.calls if call["schema_name"] == "raphael_memory"]
+        assert len(reviews) == 1 + opening_read
+        assert text in reviews[-1] and "Also book the room" in reviews[-1]
+        assert [int(n) for shown in reviews for n in re.findall(r"\[turn (\d+),", shown)] == [*opening, previous, correction, ordinary]
+        if failure:
+            assert memory.reflected_through() == (previous if opening_read else 0)
+        else:
+            assert memory.reflected_through() == ordinary
+            model.replies.append({"actions": []})
+            await memory.reflect()
+            assert len(model.calls) == len(reviews) + 2
+            assert [int(n) for n in re.findall(r"\[turn (\d+),", model.calls[-1]["user"])] == tail
     finally:
         await memory.aclose()
 

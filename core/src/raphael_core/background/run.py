@@ -694,7 +694,7 @@ class TaskRun:
     def reminded(self, reply: dict) -> dict:
         if self._reply is None or self.updates is None or not (reminder := self.updates.reminder()):
             return reply
-        return {**reply, "note": reminder}
+        return {**reply, "note": "\n\n".join(filter(None, (reply.get("note"), reminder)))}
 
     @tool_step(lambda self, params: params.get("name", ""), scope=lambda self, params: self.activity)
     @command_context(lambda self, *args, **kwargs: run_context(self))
@@ -913,7 +913,7 @@ class TaskRun:
                                result_class=terminal, effect_tool=f"{ref.server}/{ref.name}",
                                context_limit=result.context_limit, file_preview=result.file_preview)
         text = json.dumps(result.shown, ensure_ascii=False) if result.ok else ""
-        return ToolOutcome(result.ok, result.error, text, instruction=result.instruction or "",
+        return ToolOutcome(result.ok, result.error, text, instruction=result.instruction or "", note=result.note,
                            result_class=terminal, effect_tool=ref.name, file_preview=result.file_preview)
 
     def _publish_effect(self, effect, ref, alias, arguments, outcome):
@@ -1385,6 +1385,8 @@ class TaskRun:
                  "content": shown.content, "truncated": shown.truncated}
         if shown.file_preview is not None:
             reply["file_preview"] = shown.file_preview
+        if shown.note:
+            reply["note"] = shown.note
         if shown.instruction and not shown.ok:
             reply["instruction"] = shown.instruction
         if terminal:

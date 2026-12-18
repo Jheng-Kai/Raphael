@@ -213,6 +213,7 @@ def build_user_message(
     if standing:
         parts.append(standing)
     if tools:
+        parts.extend(result.note for result in tools if result.note)
         parts.append("Tool results:\n" + "\n".join(_tool_line(result) for result in tools))
     if background:
         parts.append(background)
