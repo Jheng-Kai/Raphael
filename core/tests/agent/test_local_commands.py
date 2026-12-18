@@ -21,6 +21,32 @@ def local_hub(conn):
     return LocalTools(EmptyHub(), conn, host=host), host
 
 
+async def test_local_command_checks_the_key_only_after_the_owner_approves(make_rig, client, conn, monkeypatch):
+    from unittest.mock import Mock
+    from computer.test_computer_keys import Vault, everything, make_key
+    from raphael_core.computer.vault_entries import VaultEntries
+    hub, host = local_hub(conn)
+    entries = hub.delegate.logins = VaultEntries(Vault(), conn=conn)
+    value = make_key()
+    identifier = entries.put_key(0, "PROGRAM_KEY", "check", value)
+    monkeypatch.setattr(entries.vault, "get", Mock(wraps=entries.vault.get))
+    hub.settings.set("local_commands_seen", True)
+    rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "ask")
+    args = {"command": "run-check", "keys": ["PROGRAM_KEY"]}
+    client.chats = [chat("Checking.", ("local__local_exec", args)), chat("The key is missing.")]
+    result = await typed(rig, "Run the check")
+    assert result["status"] == "confirm"
+    card = rig.service._permissions.get(result["confirm"]["id"])
+    assert args["command"] in card.summary and value not in str(card.view())
+    entries.vault.get.assert_not_called()
+    entries.remove(identifier)
+    await rig.confirm(card.id)
+    host.execute.assert_not_awaited()
+    assert "request_secret" in str(client.chat_calls[-1]["messages"])
+    assert value not in everything(conn, client.chat_calls, card.view())
+
+
 async def test_imported_skill_script_uses_ordinary_local_command_approval(make_rig, client, conn, tmp_path):
     from raphael_core.members.capabilities import MemberCapabilities
     from raphael_core.members.store import MemberStore

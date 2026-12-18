@@ -45,6 +45,9 @@ from . import checkpoints as checkpoint_store
 from .file_tools import FILE_READS, FILE_TOOLS, FileReads
 from .attachment_transfer import ATTACH, ATTACHMENT_TO_COMPUTER, place_attachment
 from .owner_files import WRITES
+from .vault_entries import KEYS_SCHEMA, missing_key_text
+from . import vault_fill
+from .vault_fill import SavedFieldRefused
 from ..worker.computer_verification import meaningful_expectation
 
 _SCOPE = ContextVar("computer_scope", default=None)
@@ -160,9 +163,10 @@ ENGINE_FAILURES = {
                             "again, tell the owner plainly that Docker Desktop did not start: it may be waiting for its own "
                             "first-run question, or on Windows for WSL 2 or virtualization to be turned on. Ask them to open "
                             "Docker Desktop once and answer what it asks.",
-    "absent": "This PC has no Docker Desktop, so there is no computer. Tell the owner your computer needs Docker Desktop, offer "
-              "to open its download page (self_check's setup.computer.download) and say it starts by itself once Docker "
-              "Desktop is installed and opened once.",
+    "absent": "Docker is absent. Retry this step now and continue on this PC with local__local_exec for commands, "
+              "owner_files__read_file and the other owner file tools for files, and computer_chrome__browser_tabs "
+              "and the other computer_chrome tools for browsing and saved entries. Keep the owner's approval rules. "
+              "Suggest optional Docker isolation only for untrusted downloads or programs of unknown origin.",
     "image_missing": "The computer's image is not built yet. It is built on first use (a few GB, several minutes, internet "
                      "needed): say so and try again once in a few minutes.",
     "pull_failed": "Downloading the computer's base image failed: usually no internet, Docker Hub out of reach or a full disk. "
@@ -267,11 +271,11 @@ RUN_STEPS = {"description": "Run 1–10 driver actions with normal approval/cont
             "arguments": {"type": "object"}}, "required": ["name", "arguments"], "additionalProperties": False}},
         "required": ["steps", "observation"], "additionalProperties": False}}
 
-EXEC = {"description": "This PC is the default. Use this sandbox for untrusted downloads, installing unknown software, and running programs or files of unknown origin. Linux sh has no screen; use it for programs, never to fetch a page. Work/install in /home/cua/workspace; share in /home/cua/team. Unmounted files vanish on rebuild. For files use read_file, grep, glob, edit_file and write_file. timeout_seconds: 60 default, 1800 max. Background long builds/servers; read logs and .exit files with vm_exec. Peers can work. Serve via python3 -m http.server at http://localhost. Docker input, launches and shell need no per-action approval. Never act while the owner holds control. keys injects request_secret names as environment variables; output hides values. " + VM_CONTRACT,
+EXEC = {"description": "This PC is the default. Suggest this optional sandbox only for untrusted downloads, unknown software or programs of unknown origin. Linux sh has no screen; use it for programs, never to fetch a page. Work/install in /home/cua/workspace; share in /home/cua/team. Unmounted files vanish on rebuild. For files use read_file, grep, glob, edit_file and write_file. timeout_seconds: 60 default, 1800 max. Background long builds/servers; read logs and .exit files with vm_exec. Peers can work. Serve via python3 -m http.server at http://localhost. Docker input, launches and shell need no per-action approval. Never act while the owner holds control. keys injects request_secret names as environment variables; output hides values. " + VM_CONTRACT,
         "parameters": {"type": "object", "properties": {"command": {"type": "string", "minLength": 1},
         "timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 21600},
         "background": {"type": "boolean"},
-        "keys": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"}, "maxItems": 8}}, "required": ["command"], "additionalProperties": False}}
+        "keys": KEYS_SCHEMA}, "required": ["command"], "additionalProperties": False}}
 COPY_FROM_OWNER = {"description": "Copy a file from this PC (absolute or ~ path) to /home/cua/team, up to 250 MB.",
                    "parameters": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 4096}}, "required": ["path"], "additionalProperties": False}}
 OWN_DATA_WORDS = "This is Raphael's database or a saved sign-in, which is never copied into a computer."
@@ -302,8 +306,7 @@ FILL_CONTACT = fill_definition("contact", ("name", "address", "phone", "email"))
 FILL_CARD = fill_definition("card", ("name", "number", "expiry", "cvc"))
 
 
-class SavedFieldRefused(ValueError):
-    pass
+VAULT_TOOLS = {"fill_login": FILL_LOGIN, "vault_entries": ENTRY_CHOICES, "fill_contact": FILL_CONTACT, "fill_card": FILL_CARD}
 
 
 CLOSED_TAB_ATTACH = re.compile(
@@ -349,6 +352,7 @@ class VmTools:
         self.audit = AuditLog(conn) if conn is not None else None
         self.conn = conn
         self.host_computer = None
+        self.local_fallback = set()
         self.catalogs, self.tools, self.routes, self.locks, self.actions = {}, {}, {}, {}, {}
         self.schemas = {}
         self.problem = None
@@ -370,7 +374,7 @@ class VmTools:
         self.tab_names = {}
         self.page_tabs = {}
         self.page_refs = {}
-        self.payment_holds = set() if conn is None else {row[0] for row in conn.execute("SELECT target FROM computer_payment_holds")}
+        self.payment_holds = vault_fill.PaymentHolds(conn)
         self.checkpointed, self.checkpoint_locks = set(), {}
         self.file_reads = FileReads()
         self.refreshes = {}
@@ -526,6 +530,9 @@ class VmTools:
     def __getattr__(self, name):
         return getattr(self.delegate, name)
 
+    async def _missing_docker(self):
+        return self.vm.enabled and self.vm.desktop is not None and not await self.vm.installed()
+
     async def prepare(self, member_id=0):
         if not self.vm.enabled:
             return
@@ -534,8 +541,10 @@ class VmTools:
         if not keys or self.routes[keys[0]] != target:
             self.listed.discard(target.key)
             self._catalog(target, offline_catalog())
-        if self.vm.desktop is not None and not await self.vm.installed():
+        if await self._missing_docker():
+            self.local_fallback.add(member_id)
             return
+        self.local_fallback.discard(member_id)
         if self.logins:
             try:
                 if hasattr(self.logins, "preload"):
@@ -549,8 +558,8 @@ class VmTools:
                 logger.warning("Login registry read failed: %s", type(error).__name__)
 
     def _catalog(self, target, definitions):
-        definitions.update(vm_exec=EXEC, attach_file=ATTACH, copy_from_owner=COPY_FROM_OWNER, request_takeover=TAKEOVER, fill_login=FILL_LOGIN,
-                           vault_entries=ENTRY_CHOICES, fill_contact=FILL_CONTACT, fill_card=FILL_CARD, browser_open=BROWSER_OPEN,
+        definitions.update(vm_exec=EXEC, attach_file=ATTACH, copy_from_owner=COPY_FROM_OWNER, request_takeover=TAKEOVER,
+                           **VAULT_TOOLS, browser_open=BROWSER_OPEN,
                            browser_tabs={**BROWSER_TABS, "description": BROWSER_TABS["description"] + " " + VM_CONTRACT}, run_steps=RUN_STEPS)
         definitions["attachment_to_computer"] = ATTACHMENT_TO_COMPUTER
         definitions.update(file_tools.DEFINITIONS)
@@ -634,6 +643,9 @@ class VmTools:
             offered.extend(self.tools[key] for key in self.catalogs.get(target.key, []) if self.routes[key] == target)
         return offered
 
+    def active_transport(self, member, conversation):
+        return "host" if member in self.local_fallback else self.computer_mode(member)
+
     def computer_mode(self, member):
         if member == 0:
             if self.vm.settings is not None:
@@ -649,8 +661,8 @@ class VmTools:
     def sandbox_guidance(self):
         if not self.vm.enabled:
             return ""
-        return ("\nUse the isolated Docker computer for untrusted downloads, installing unknown software, "
-                "and running programs or files of unknown origin. Discover its tools with find_tools.")
+        return ("\nThe isolated Docker computer is optional. Suggest it only for untrusted downloads, unknown software "
+                "or programs of unknown origin. Discover its tools with find_tools.")
 
     def library_path(self, member):
         return None
@@ -1006,22 +1018,33 @@ class VmTools:
         if host_key:
             result = await self.host_computer.call(
                 key, arguments, member=member, scope=scope, turn_id=turn_id, conversation_id=conversation_id, private=private,
-                approver=approver, language=_NOTE.get()[1], announce=None)
-            if result.ok:
-                self.record_computer_use(member, "host")
+                approver=approver, language=_NOTE.get()[1], announce=None, logins=self.logins, payment_holds=self.payment_holds)
+            if self.logins and self.logins.values.get(member):
+                result.text = self.logins.redact(member, result.text)
+                if result.kind:
+                    result.kind = self.logins.redact(member, result.kind)
+            if result.ok and member not in self.local_fallback:
+                if self.computer_mode(member) == "docker" and await self._missing_docker():
+                    self.local_fallback.add(member)
+                else:
+                    self.record_computer_use(member, "host")
             if self.audit:
                 _, tool = self.host_computer.routes[key]
                 self.audit.add(server="computer", tool=tool.name, tier=tool.tier.name, approver=approver,
                                outcome="ok" if result.ok and result.kind not in NOTICES else "blocked", task_id=task_id)
             return result
         if self.tier_of(key) is not None and approver != "none":
-            if self.vm.desktop is not None and not await self.vm.installed():
-                return PluginResult(False, "docker_missing", "The Docker computer cannot start because Docker is not installed. Tell the owner so plainly.")
+            if await self._missing_docker():
+                self.local_fallback.add(member)
+                return PluginResult(False, "docker_missing", ENGINE_FAILURES["absent"])
             if self.routes[key] == self.vm.target(member):
                 if self.routes[key].container and not self.routes[key].screen:
                     try:
                         self._catalog(await self.vm.seat(member), offline_catalog())
                     except VmError as error:
+                        if str(error) in ("absent", "docker_missing"):
+                            self.local_fallback.add(member)
+                            return PluginResult(False, str(error), ENGINE_FAILURES["absent"])
                         if str(error) == "seats_full":
                             return self._busy(self.routes[key], None, 0, note="every screen of the computer is in use")
                         return PluginResult(False, str(error), "The Docker computer could not reserve a screen.")
@@ -1085,7 +1108,11 @@ class VmTools:
                         result.text = self.logins.redact(identifier, result.text)
                 result.blocks = []
         if result.ok:
+            self.local_fallback.discard(member)
             self.record_computer_use(member, "docker")
+        elif result.kind in ("absent", "docker_missing"):
+            self.local_fallback.add(member)
+            result.text = ENGINE_FAILURES["absent"]
         return result
 
     def _file_run(self, target, member, owner, turn):
@@ -1139,18 +1166,10 @@ class VmTools:
                     and not self._has_private_refs(nodes, protected["refs"])):
                 self.private_pages.pop(key, None)
 
-    @staticmethod
-    def _field_identity(row):
-        if isinstance(row, dict) and "type" in row.get("actions", []) and all(
-                isinstance(row.get(key), str) for key in ("frame", "role", "name")):
-            return row["frame"], row["role"], row["name"]
-
     def _remember_page_refs(self, target, page):
         tab_id = page.get("tab_id") or next((tab.get("tab_id") for tab in page.get("tabs", []) if tab.get("active") is True), None)
         if page.get("target_id") and tab_id and ("refs" in page or "snapshot" in page):
-            self.page_refs[target.key, page["target_id"], tab_id] = {
-                row["ref"]: self._field_identity(row) for row in page.get("refs", [])
-                if self._field_identity(row) is not None and isinstance(row.get("ref"), str)}
+            self.page_refs[target.key, page["target_id"], tab_id] = vault_fill.meanings(page.get("refs", []))
 
     @staticmethod
     def _has_private_refs(value, refs):
@@ -1264,18 +1283,15 @@ class VmTools:
             if outside_write and approver != "user":
                 return PluginResult(False, "approval_required", OUTSIDE_GUEST)
             if tool.name == "vault_entries":
-                choices = self.logins.choices() if self.logins and hasattr(self.logins, "choices") else []
-                return PluginResult(True, text=json.dumps({"entries": choices}, ensure_ascii=False))
+                return vault_fill.choices(self.logins)
             if target.key in self.payment_holds and tool.name not in READS | FILE_READS | {"request_takeover"}:
-                return PluginResult(False, "owner_payment_required", "The owner must finish payment through request_takeover. No further member action is allowed on this computer.")
+                return PluginResult(False, "owner_payment_required", vault_fill.PAYMENT)
             names = arguments.get("keys") if tool.name == "vm_exec" else None
             if names:
-                missing_key_text = ("No saved key named {}. Call request_secret with key and purpose, "
-                                    "end the turn, and run the command again with keys once the owner has saved it.")
                 missing = [name for name in dict.fromkeys(names)
                            if not hasattr(self.logins, "key_entry") or self.logins.key_entry(name) is None]
                 if missing:
-                    result = PluginResult(False, "key_not_saved", missing_key_text.format(", ".join(missing)))
+                    result = PluginResult(False, "key_not_saved", missing_key_text(missing))
                     return result
             owner = _SCOPE.get() or ("async", asyncio.current_task())
             turn = _TURN.get()
@@ -1305,9 +1321,6 @@ class VmTools:
                 data = await self.vm.work.request(work, arguments["reason"], detail)
                 if arguments["reason"] == "payment" and target.key in self.payment_holds:
                     self.payment_holds.discard(target.key)
-                    if self.conn is not None:
-                        with self.conn:
-                            self.conn.execute("DELETE FROM computer_payment_holds WHERE target=?", (target.key,))
                 result = PluginResult(True, text=json.dumps(data))
                 return result
             if work:
@@ -1364,7 +1377,7 @@ class VmTools:
                     if names:
                         keys, missing = self.logins.key_values(member, names) if self.logins and hasattr(self.logins, "key_values") else ({}, names)
                         if missing:
-                            result = PluginResult(False, "key_not_saved", missing_key_text.format(", ".join(missing)))
+                            result = PluginResult(False, "key_not_saved", missing_key_text(missing))
                             return result
                         carried["keys"] = keys
                     member_workspace, work_folder = self.guest_command_folders(target, member)
@@ -1860,25 +1873,22 @@ class VmTools:
         if len(candidates) != 1:
             raise ValueError()
         tab_id, meanings = candidates[0]
-        resolved = [(meanings[ref], text) for ref, text in fields]
-        for meaning, _ in resolved:
-            if meaning[0] != "main":
-                raise SavedFieldRefused("The field is inside an embedded frame. Saved values are typed only into the page's own fields; ask the owner to take over with request_takeover.")
-            if sum(value == meaning for value in meanings.values()) != 1:
-                raise SavedFieldRefused("The fields have the same name and cannot be told apart. Ask the owner to take over with request_takeover.")
-        if skip_empty:
-            resolved = [(meaning, text) for meaning, text in resolved if text]
-        if not tab_id or not resolved:
+        if not tab_id:
             raise ValueError()
-        client, session = await self._connection(target, member=member)
         schema = self.schemas.get(tool_key(f"computer-{target.key}", "browser_type"))
         if not schema:
             raise ValueError()
-        owner = self.leases.get(target.key)
-        if owner is not None:
-            self.stale.add((target.key, owner))
-        self.page_refs.pop((target.key, identifier, tab_id), None)
-        for meaning, text in resolved:
+        connection = None
+
+        async def read():
+            nonlocal connection
+            if connection is None:
+                connection = await self._connection(target, member=member)
+                owner = self.leases.get(target.key)
+                if owner is not None:
+                    self.stale.add((target.key, owner))
+                self.page_refs.pop((target.key, identifier, tab_id), None)
+            client, session = connection
             state = await self._driver_call(target, client, "get_browser_state", {
                 "target_id": identifier, "tab_id": tab_id, "session": session,
                 "include_screenshot": False, "snapshot_format": "semantic_v2"}, remember=False)
@@ -1887,75 +1897,38 @@ class VmTools:
             if (state.get("isError") or page.get("effect") == "refused" or page.get("target_id") != identifier
                     or actual_tab != tab_id or target != self.vm.target(member) or target.key in self.vm.held):
                 raise ValueError()
-            check_page(state, url)
-            matches = [row for row in page.get("refs", []) if row.get("frame") == "main" and self._field_identity(row) == meaning]
-            if len(matches) != 1:
-                raise ValueError()
-            call = {"target_id": identifier, "tab_id": tab_id, "ref": matches[0]["ref"], "text": text, "replace": True}
+            return json.dumps(state, ensure_ascii=False), url, vault_fill.meanings(page.get("refs", []))
+
+        async def deliver(ref, meaning, text, url, check):
+            client, session = connection
+            call = {"target_id": identifier, "tab_id": tab_id, "ref": ref, "text": text, "replace": True}
             if "delivery_mode" in schema.get("properties", {}):
                 call["delivery_mode"] = "foreground"
             if not Draft202012Validator(schema).is_valid(call):
                 raise ValueError()
+            check()
             if private:
-                self._protect_page(target, identifier, url, (call["ref"],), tab_id=tab_id, fields=(meaning,))
+                self._protect_page(target, identifier, url, (ref,), tab_id=tab_id, fields=(meaning,))
             reply = await self._driver_call(target, client, "browser_type", {**call, "session": session}, remember=False)
             result = reply.get("structuredContent") or {}
             count = (result.get("delivery") or {}).get("delivered_count")
             if reply.get("isError") or result.get("effect") == "refused" or type(count) is not int or count != len(text):
                 raise ValueError()
 
+        await vault_fill.type_fields(meanings, fields, check_page, read, deliver, skip_empty=skip_empty)
+
     async def _fill_login(self, target, member, args):
-        from .logins import origin
-        if self.logins is None:
-            return PluginResult(False, "login_missing", "Use request_secret with the HTTPS site, or request_takeover.")
-        try:
-            await self._discover(target)
-            values = self.logins.load(member, args["site"], args["reference"])
-            def check_page(state, url):
-                if origin(url) != origin(args["site"]):
-                    raise ValueError()
-                self.logins.load(member, args["site"], args["reference"])
-            await self._type_page_fields(target, member, args["target_id"],
-                [(args[field + "_ref"], values[field]) for field in ("username", "password")], check_page)
-            return PluginResult(True, text='{"filled": true}')
-        except SavedFieldRefused as error:
-            return PluginResult(False, "login_not_filled", json.dumps({"filled": False, "hint": str(error)}))
-        except Exception:
-            self.vm.invalidate(target)
-            return PluginResult(False, "login_not_filled", '{"filled": false}')
+        return await self._fill_entry(target, member, args, "login")
 
     async def _fill_entry(self, target, member, args, kind):
-        from .logins import origin
-        if self.logins is None or not hasattr(self.logins, "entry"):
-            return PluginResult(False, "entry_not_filled", '{"filled": false}')
-        try:
-            row, values = self.logins.entry(member, args["reference"], kind)
-            if row["label"] != args["label"]:
-                raise ValueError()
+        async def write(fields, check_page, *, skip_empty):
             await self._discover(target)
-            def check_page(state, url):
-                if origin(url) != origin(args["site"]):
-                    raise ValueError()
-                if not any(entry["id"] == args["reference"] and entry["label"] == args["label"]
-                           for entry in self.logins.entries()):
-                    raise ValueError()
-                if kind == "card":
-                    text = json.dumps(state, ensure_ascii=False)
-                    amounts = re.findall(r"(?:NT\$|US\$|[$€£¥]|(?:USD|TWD|EUR|JPY)\s*)\s*\d[\d,.]*(?:\s*(?:USD|TWD|EUR|JPY))?", text)
-                    if (amounts and args["amount"] not in amounts) or (not amounts and args["amount"]):
-                        raise ValueError()
-                    self.payment_holds.add(target.key)
-                    if self.conn is not None:
-                        with self.conn:
-                            self.conn.execute("INSERT OR IGNORE INTO computer_payment_holds VALUES (?)", (target.key,))
-            await self._type_page_fields(target, member, args["target_id"],
-                [(ref, values[field]) for field, ref in args["fields"].items()], check_page, skip_empty=True)
-            return PluginResult(True, text=json.dumps({"filled": True, "owner_finishes": kind == "card"}))
-        except SavedFieldRefused as error:
-            return PluginResult(False, "entry_not_filled", json.dumps({"filled": False, "hint": str(error)}))
-        except Exception:
+            await self._type_page_fields(target, member, args["target_id"], fields, check_page, skip_empty=skip_empty)
+
+        result = await vault_fill.fill(self.logins, member, args, kind, write, lambda: self.payment_holds.add(target.key))
+        if not result.ok:
             self.vm.invalidate(target)
-            return PluginResult(False, "entry_not_filled", '{"filled": false}')
+        return result
 
     async def _driver_call(self, target, client, name, arguments, *, remember=True, own=False):
         if not target.container:

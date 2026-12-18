@@ -99,7 +99,9 @@ The Chrome scene delays the old close reply and verifies that the live page retu
 within the same limit as the VM. Both scenes check the right-aligned computer control.
 An idle browser and an unavailable VM with no live target keep their wallpaper without panel errors.
 An unexpected failure reaches the active member as an internal note. Missing Docker
-keeps the action to ask Raphael for setup.
+keeps the action to ask Raphael for setup, and a member's Docker call answers that Docker is absent so it
+does the step on this PC (local commands, the owner's files, Raphael Chrome) without changing its saved choice
+(R-COMP-CHOICE-01). Saved logins, contacts and cards fill in Raphael Chrome as in Docker (R-VAULT-02, R-VAULT-03).
 The last watcher leaving stops the screencast. Tabs remain open through idle time
 and after member work ends. Closing the last member tab leaves Chrome running.
 A crash is recovered on the next use. App shutdown closes relay connections and
@@ -2452,14 +2454,15 @@ a safe observation authorizes the next read, never earlier captured pixels. Rech
 grant/target before and after the final observation; revoked reads return no tree.
 
 
-## A key for a program in a member's computer, and paste into the computer (R-KEY-01, R-KEY-02, R-KEY-03, R-PASTE-01)
+## A key for a program on the owner's computer or a member's computer, and paste into the computer (R-KEY-01, R-KEY-02, R-KEY-03, R-PASTE-01)
 
 A member that needs the owner's key for a script in its computer calls `request_secret` with `key` (an environment
 variable name) and `purpose`; the secure card (`secret-card.ts`, `keyCardHTML`) is titled `cards.keyTitle` ("Save key"), with the quiet waiting dot and its words beside the title, the variable in monospace and its purpose below. It takes the value in one masked field beside Save, with a vault hint; its way out is the × at its top right and nothing of it stands under the card (R-CARD-21): on the owner's own message the × takes the message back, on work the member handed itself it answers that work's waiting question
 (Credential Manager, a `vault_entries` row of kind `key`, never the conversation, a row or a log). The member then
-is told by `request_secret` to ask in the conversation for a value that is no secret (a user name, an e-mail, a site: no key card; any non-empty key is accepted, including one character, R-KEY-05), renews an expired key under the same name with `request_secret` `replace: true` (one entry per name and scope is kept, the newest, R-KEY-04) and may propose deleting its own private key with `remove_key`, which the owner approves on a card. It runs `vm_exec` with `keys: [NAME]`: the core hands the values to that one process's environment (`docker exec -e NAME`,
-the value in the docker process's own environment, never an argument) and replaces them in everything returned,
-including a background job's log read later. The Keys tab of the safety pane's saved-entries list (`vault.ts`) shows
+is told by `request_secret` to ask in the conversation for a value that is no secret (a user name, an e-mail, a site: no key card; any non-empty key is accepted, including one character, R-KEY-05), renews an expired key under the same name with `request_secret` `replace: true` (one entry per name and scope is kept, the newest, R-KEY-04) and may propose deleting its own private key with `remove_key`, which the owner approves on a card. It runs `local_exec` on the owner's own computer, or `vm_exec` on the Docker computer, with `keys: [NAME]`: the core
+hands the values to that one process's environment (the PowerShell or zsh process `local_exec` starts; `docker exec -e NAME`
+with the value in the docker process's own environment; never an argument) and replaces them in everything returned,
+including a background job's log and a file read later. No key needs Docker (R-KEY-02). The Keys tab of the safety pane's saved-entries list (`vault.ts`) shows
 and removes them; it offers no way to add one. In the live view (`BOOTSTRAP` in `computer/viewer.py` and
 `desktop-viewer.ts`) the owner's Ctrl+V, while they hold the screen, puts their clipboard into the computer first
 (`owner_clipboard_text`, `paste/clipboard.rs`) and then sends the keys; watching or a member's work never reads it.

@@ -360,6 +360,8 @@ async def test_a_card_for_a_key_in_the_members_computer_names_a_variable_and_nev
     driver.app.login_vault.put_key(0, "OPENROUTER_API_KEY", "the price script", "sk-test-" + "k" * 24)
     again = agent._show_secret(ask_of(driver), {"key": "OPENROUTER_API_KEY", "purpose": "the price script"})
     assert again["saved"] is True and "sk-test" not in str(again) and rows(driver, "secret_cards") == 1
+    for note in (shown["note"], again["note"]):
+        assert note.index("local_exec") < note.index("vm_exec") and "Docker" in note
     replacement = agent._show_secret(ask_of(driver), {"key": "OPENROUTER_API_KEY", "purpose": "the price script", "replace": True})
     assert replacement["card"] == "shown" and "replaces the current key" in replacement["note"]
     assert "sk-test" not in str(replacement) and rows(driver, "secret_cards") == 2

@@ -79,6 +79,62 @@ async def test_a_pc_without_docker_keeps_the_offline_catalog(computer_owner, cli
     assert vm.run.calls == []
 
 
+@pytest.mark.parametrize("failure", ["docker_missing", "absent", "docker_stopped"])
+async def test_a_missing_docker_routes_work_to_local_tools_without_changing_the_choice(
+        tmp_path, conn, make_rig, client, failure):
+    from raphael_core.brain.settings import SettingsStore
+    from raphael_core.computer.host_computer import HostComputerTools
+    from raphael_core.computer.local_tools import LocalTools
+    from raphael_core.computer.vm import VmError
+    from raphael_core.computer.vm_tools import BROWSER_OPEN, ENGINE_FAILURES
+
+    settings = SettingsStore(conn)
+    settings.set("computer_vm_mode", "per-bot")
+    settings.set("local_commands_seen", True)
+    vm = LocalVm(tmp_path, runner=Runtime(), settings=settings)
+    vm.desktop = SimpleNamespace(installed=lambda: failure != "docker_missing")
+    vm.start = AsyncMock(side_effect=VmError(failure))
+    hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Bridge)
+    hub.start_retry_s = 0
+    hub.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
+    with conn:
+        hub.set_computer_mode(0, "docker")
+    host = AsyncMock()
+    host.execute.return_value = {"exit_code": 0, "stdout": "local output", "stderr": "", "truncated": False}
+    local = LocalTools(hub, conn, host=host)
+    local.owner_files.member_folders = vm.local_folders
+    rig = make_rig(plugins=local, gate=ToolGate(local, conn=conn), permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "ask")
+    file = vm.local_folders(0)[0] / "report.txt"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("local report", encoding="utf-8")
+    client.chats = [chat("", ("computer__vm_exec", {"command": "pwd"}))]
+    if failure == "docker_stopped":
+        client.chats.extend([finished("Docker Desktop is not running.")] * 3)
+        assert (await typed(rig))["status"] == "done"
+        assert ENGINE_FAILURES[failure] in client.chat_calls[1]["messages"][-1]["content"]
+        host.execute.assert_not_awaited()
+        await hub.aclose()
+        return
+    client.chats += [chat("", ("local__local_exec", {"command": "pwd"})),
+                     chat("", ("owner_files__read_file", {"path": str(file)})),
+                     chat("", ("computer_chrome__browser_tabs", {})), finished("Ready.")]
+    result = await typed(rig, "Run pwd and read the report")
+    assert result["status"] == "confirm"
+    host.execute.assert_not_awaited()
+    first = {tool["function"]["name"] for tool in client.chat_calls[0]["tools"]}
+    note = str(client.chat_calls[1]["messages"][-1])
+    for name in ("local__local_exec", "owner_files__read_file", "computer_chrome__browser_tabs"):
+        assert name in first and name in note
+    assert "install Docker" not in note and "this PC" in note
+    await rig.confirm(result["confirm"]["id"])
+    host.execute.assert_awaited_once()
+    messages = str(client.chat_calls[-1]["messages"])
+    assert "local output" in messages and "local report" in messages
+    assert hub.computer_mode(0) == "docker"
+    await hub.aclose()
+
+
 async def test_first_api_turn_offers_controls_and_refreshes_after_screen(computer_owner, client):
     rig, vm, hub, cards = computer_owner
     client.chats = [chat("Look first.", use("computer__get_desktop_state", {})),

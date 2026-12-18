@@ -17,6 +17,8 @@ from raphael_core.agent.policy import Action, Confirmations, Tier
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.computer.local_host import LocalHost, Output
 from raphael_core.computer.local_tools import LocalTools, _CONTEXT, EXEC_DESCRIPTION
+from raphael_core.computer.vault_entries import VaultEntries
+from .test_computer_keys import Vault, everything, make_key
 from .test_vm import EmptyHub, desktop, Bridge  # noqa: F401
 
 
@@ -406,7 +408,154 @@ def test_output_retains_head_and_tail_with_bounded_memory():
     assert len(EXEC_DESCRIPTION) <= 400
 
 
+def test_redaction_waits_for_split_words_and_escaped_values_even_on_long_lines():
+    value = 'token"with-\u79d8\u5bc6'
+    escaped = json.dumps(value)[1:-1].encode()
+    output = Output(values={value, "p4ss"})
+    output.add(b"x" * 16000 + b" p4ss")
+    output.add(b"word " + b"y" * 16000 + escaped[:10])
+    assert "token" not in output.text()
+    output.add(escaped[10:] + b" p4ss")
+    assert output.text().endswith("y" * 40 + "[private] [private]")
+    another = Output(values={"p4ss"})
+    another.add(b"x" * 16000 + b" p4ss")
+    another.add(b"word")
+    assert another.text().endswith(" p4ssword")
+    embedded = Output(values={"p4ss"})
+    embedded.add(b"x" * 16000 + b"p4ss.z")
+    assert embedded.text().endswith("xp4ss.z")
+
+
+def test_long_output_waits_for_a_longer_saved_value_with_the_same_prefix():
+    output = Output(values={"abcdef", "abcdef-ghijkl"})
+    output.add(b"x" * 16000 + b"abcdef")
+    output.add(b"-ghijkl")
+    assert output.text().endswith("x[private]")
+    for padding in range(18):
+        adjacent = Output(values={"abcdef"})
+        adjacent.add(b"x" * 16000 + b"abcdefabcdef " + b"_" * padding)
+        assert adjacent.text().endswith("x[private][private] " + "_" * padding)
+
+
 REAL_SHELL_GUARD = 120
+
+
+@pytest.fixture
+def keyed(local, conn):
+    hub, host, gate = local
+    hub.delegate.logins = VaultEntries(Vault(), conn=conn)
+    return hub, host, gate
+
+
+async def test_local_exec_refuses_missing_keys_before_starting_any_command(keyed):
+    hub, host, _ = keyed
+    hub.logins.put_key(2, "SAVED_KEY", "program", make_key())
+    args = {"command": "run", "keys": ["SAVED_KEY", "MISSING_KEY"], "background": True}
+    result = await hub.call("mcp:local/local_exec", args, approver="user")
+    assert not result.ok and result.kind == "key_not_saved"
+    assert "MISSING_KEY" in result.text and "SAVED_KEY" not in result.text
+    assert "request_secret with key and purpose" in result.text
+    assert result.text.index("local_exec") < result.text.index("vm_exec") and "Docker" in result.text
+    assert not hub.jobs
+    host.execute.assert_not_awaited()
+
+
+@pytest.mark.skipif(sys.platform not in ("win32", "darwin"), reason="Windows and macOS local commands")
+async def test_local_exec_gives_a_saved_key_to_that_one_command_only(keyed, conn, tmp_path, monkeypatch, caplog):
+    hub, _, _ = keyed
+    hub.host = LocalHost()
+    name, value = "OPENAI_API_KEY", make_key()
+    monkeypatch.delenv(name, raising=False)
+    hub.logins.put_key(2, name, "program", value)
+    command = ('[Console]::WriteLine("got=$env:OPENAI_API_KEY"); [Console]::Error.WriteLine("err=$env:OPENAI_API_KEY")'
+               if sys.platform == "win32" else 'echo "got=$OPENAI_API_KEY"; echo "err=$OPENAI_API_KEY" >&2')
+    args = {"command": command, "cwd": str(tmp_path), "timeout_seconds": REAL_SHELL_GUARD}
+    spawn = asyncio.create_subprocess_exec
+    seen = []
+
+    async def start(*argv, **kwargs):
+        env = kwargs["env"]
+        assert name not in os.environ
+        assert value not in repr(argv) and env["RAPHAEL_LOCAL_COMMAND"] == command
+        seen.append(env.get(name))
+        return await spawn(*argv, **kwargs)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", start)
+    first = await hub.call("mcp:local/local_exec", {**args, "keys": [name]}, approver="user")
+    assert first.ok, first
+    later = await hub.call("mcp:local/local_exec", args, approver="user")
+    assert later.ok and seen == [value, None] and name not in os.environ
+    for result, expected in ((first, "[private]"), (later, "")):
+        data = json.loads(result.text)
+        assert data["exit_code"] == 0 and data["stdout"].strip() == "got=" + expected
+        assert data["stderr"].strip() == "err=" + expected
+    assert value not in everything(conn, first.text, later.text, caplog.text)
+
+
+@pytest.mark.parametrize("background", [False, True])
+async def test_local_job_withholds_split_values_while_running_and_after_completion(keyed, monkeypatch, background):
+    from raphael_core.computer import local_tools
+    hub, host, _ = keyed
+    value = make_key()
+    hub.logins.put_key(2, "PROGRAM_KEY", "program", value)
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    async def execute(command, *, output, errors, keys, **kwargs):
+        assert command == "run" and keys == {"PROGRAM_KEY": value}
+        output.add(b"x" * 4988 + value[:14].encode())
+        errors.add(value[:8].encode())
+        errors.add(value[8:].encode())
+        started.set()
+        await finish.wait()
+        output.add(value[14:].encode() + b"y" * 16000 + value.encode() + b"z" * 4988)
+        return {"stdout": output.text(), "stderr": errors.text(), "truncated": output.truncated}
+
+    host.execute.side_effect = execute
+    monkeypatch.setattr(local_tools, "FOREGROUND_S", .05)
+    token = _CONTEXT.set(TASK)
+    try:
+        args = {"command": "run", "keys": ["PROGRAM_KEY"], "background": background}
+        result = await hub.call("mcp:local/local_exec", args, approver="user")
+        assert result.ok, result
+        job = {"job_id": json.loads(result.text)["job_id"]}
+        await asyncio.wait_for(started.wait(), 2)
+        running = await hub.call("mcp:local/local_job", job, approver="auto")
+        for snapshot in [running] if background else [result, running]:
+            data = json.loads(snapshot.text)
+            assert data["state"] == "running" and data["stderr"] == "[private]"
+            assert value[:8] not in data["stdout"]
+        finish.set()
+        await hub.jobs[job["job_id"]]["task"]
+        done = await hub.call("mcp:local/local_job", job, approver="auto")
+        data = json.loads(done.text)
+        assert data["state"] == "done" and data["truncated"] and data["stderr"] == "[private]"
+        assert data["stdout"].startswith("x" * 4988 + "[private]yyy")
+        assert data["stdout"].endswith("yyy[private]" + "z" * 4988)
+        assert value[:8] not in done.text and value[-8:] not in done.text
+    finally:
+        _CONTEXT.reset(token)
+        await hub.aclose()
+
+
+async def test_later_local_commands_and_file_reads_withhold_saved_keys_before_line_limits(keyed, conn, tmp_path):
+    hub, host, _ = keyed
+    value = make_key()
+    hub.logins.put_key(2, "PROGRAM_KEY", "program", value)
+    hub.logins.put_key(2, "SHORT_KEY", "program", "p4ss")
+    hub.logins.put_key(2, "TINY_KEY", "program", "abc")
+    hub.delegate.logins = VaultEntries(hub.logins.vault, conn=conn)
+    path = tmp_path / "run.log"
+    line = f"trace {value} p4ss p4ssword abc"
+    path.write_text(line + "\n" + "x" * 1988 + value + "\n", encoding="utf-8")
+    host.execute.return_value = {"stdout": line, "stderr": value, "timed_out": True}
+    later = await hub.call("mcp:local/local_exec", {"command": "read-log"}, approver="user")
+    assert later.kind == "timeout" and json.loads(later.text)["stderr"] == "[private]"
+    assert "trace [private] [private] p4ssword abc" in later.text
+    for name, args in (("read_file", {}), ("grep", {"pattern": ".", "output_mode": "content"})):
+        hub.delegate.logins = VaultEntries(hub.logins.vault, conn=conn)
+        result = await hub.call("mcp:owner_files/" + name, {"path": str(path), **args}, approver="auto")
+        assert result.ok and "trace [private] [private] p4ssword abc" in result.text
+        assert value[:8] not in result.text and result.text.count("[private]") == 3
 
 
 @pytest.fixture
@@ -595,21 +744,24 @@ async def test_adapter_filters_environment_and_kills_on_timeout_and_cancel(monke
     monkeypatch.setattr(local_host, 'PLATFORM', platform)
     monkeypatch.setenv('LOCAL_TEST_API_KEY', 'synthetic')
     monkeypatch.setenv('LOCAL_TEST_PASSWORD', 'synthetic')
-    result = await LocalHost().execute('Get-Process', timeout_seconds=.01)
+    value = make_key()
+    result = await LocalHost().execute('Get-Process', timeout_seconds=.01, keys={'PROGRAM_KEY': value})
     assert result['exit_code'] is None and result['timed_out'] is True, result
     assert made[-1].killed and made[-1].closed
     assert 'LOCAL_TEST_API_KEY' not in made[-1].environ and 'LOCAL_TEST_PASSWORD' not in made[-1].environ
+    assert made[-1].environ['PROGRAM_KEY'] == value and value not in repr(made[-1].command)
+    assert made[-1].environ['RAPHAEL_LOCAL_COMMAND'] == 'Get-Process'
     if platform == 'win32':
         assert '-NoProfile' in made[-1].command and '-NonInteractive' in made[-1].command
     else:
         assert made[-1].command == ['/bin/zsh', '-f', '-c', local_host.ZSH_RUNNER]
-        assert made[-1].environ['RAPHAEL_LOCAL_COMMAND'] == 'Get-Process'
         assert made[-1].environ['LANG'] == 'en_US.UTF-8'
     task = asyncio.create_task(LocalHost().execute('Get-Process'))
     await asyncio.sleep(0)
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     assert made[-1].killed
+    assert 'PROGRAM_KEY' not in made[-1].environ
 
 
 async def test_the_session_is_raphaels_and_never_the_models(desktop, tmp_path):

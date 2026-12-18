@@ -10,7 +10,8 @@ from itertools import count, islice
 from types import SimpleNamespace
 from urllib.parse import urljoin, urlsplit
 
-from . import safety
+from . import safety, vault_fill
+from .logins import origin
 from .host_browser import VIEWPORT, BrowserError
 
 
@@ -23,7 +24,7 @@ PRIVATE_FORM = """() => {
     return "";
 }"""
 
-ELEMENT_ACTION = r"""function(action, text, replace, identity, matchLabel) {
+ELEMENT_ACTION = r"""function(action, text, replace, identity, matchLabel, site) {
     if (!this.isConnected || !this.getClientRects().length) return "browser_ref_changed";
     const labelledBy = this.getAttribute("aria-labelledby")?.split(/\s+/).map(
         id => this.ownerDocument.getElementById(id)?.textContent).filter(Boolean).join(" ");
@@ -50,18 +51,25 @@ ELEMENT_ACTION = r"""function(action, text, replace, identity, matchLabel) {
         this.dispatchEvent(new Event("input", {bubbles: true}));
         this.dispatchEvent(new Event("change", {bubbles: true}));
     } else {
-        if (!this.matches("input, textarea") || this.readOnly ||
-            this.matches('input[type="password"], input[type="file"], input[autocomplete="one-time-code"]'))
+        const saved = action === "saved";
+        const allowed = () => this.isConnected && this.ownerDocument === document &&
+            window === window.top && location.origin === site && !this.readOnly && !this.disabled &&
+            (this.matches("textarea") || ["text", "email", "tel", "url", "search", "number", "password"].includes(this.type)) &&
+            !this.autocomplete?.toLowerCase().split(/\s+/).includes("one-time-code");
+        if (!this.matches("input, textarea") || this.readOnly || (saved ? !allowed() :
+            this.matches('input[type="password"], input[type="file"], input[autocomplete="one-time-code"]')))
             return "browser_field_refused";
         const start = replace ? 0 : this.selectionStart ?? this.value.length;
         const end = replace ? this.value.length : this.selectionEnd ?? this.value.length;
         if (!this.dispatchEvent(new InputEvent("beforeinput", {data: text, inputType: "insertText", bubbles: true, cancelable: true})))
             return "browser_field_refused";
+        if (saved && !allowed()) return false;
         const setter = Object.getOwnPropertyDescriptor(this.matches("input") ?
             HTMLInputElement.prototype : HTMLTextAreaElement.prototype, "value").set;
         setter.call(this, this.value.slice(0, start) + text + this.value.slice(end));
         if (this.selectionStart !== null) this.setSelectionRange(start + text.length, start + text.length);
         this.dispatchEvent(new InputEvent("input", {data: text, inputType: "insertText", bubbles: true}));
+        if (saved) return allowed() && this.value === text;
     }
     return "";
 }"""
@@ -241,6 +249,8 @@ async def screenshot_image(browser, tab):
 
 
 async def screenshot(browser, tab):
+    if protected(browser, tab):
+        return {**tab_ids(tab), "status": "private_fields_hidden"}, []
     if reason := await private_form(browser, tab):
         return {**tab_ids(tab), "owner_needed": reason}, []
     image = await screenshot_image(browser, tab)
@@ -355,16 +365,24 @@ def bounded_text(sections):
     return "\n".join(heading + text[:share] for heading, text in sections)[:TEXT_LIMIT]
 
 
-async def snapshot(browser, tab, arguments, *, retry=None):
+def protected(browser, tab):
+    return any(item.vault_private for item in browser.lineage(tab))
+
+
+async def snapshot(browser, tab, arguments, *, retry=None, filling=False):
     tab.refs.clear()
-    if reason := await private_form(browser, tab):
+    reason = await private_form(browser, tab)
+    if reason and reason != "sign_in":
         return {**tab_ids(tab), "owner_needed": reason}, []
+    sign_in = reason == "sign_in"
     revision = tab.document
     tree = (await browser.command(tab, "Page.getFrameTree"))["frameTree"]
     root = tree["frame"]
     main = PageFrame(root["id"], root.get("url", ""), None)
+    if sign_in and not main.url.startswith("https://"):
+        return {**tab_ids(tab), "owner_needed": "sign_in"}, []
     page, _ = await evaluate_frame(browser, tab, main, PAGE_TEXT)
-    main_nodes = (await browser.command(tab, "Accessibility.getFullAXTree", {"depth": 16}))["nodes"]
+    main_nodes = (await browser.command(tab, "Accessibility.getFullAXTree", {} if filling else {"depth": 16}))["nodes"]
     sections = [("", page["text"])]
     readable_frames = []
     prefix = secrets.token_hex(4)
@@ -384,7 +402,10 @@ async def snapshot(browser, tab, arguments, *, retry=None):
             target = backend if is_main or not backend else FrameNode(backend, frame)
             if retry == (role, label) and backend:
                 matches[frame_name, backend] = target
-            if len(refs) >= REF_LIMIT or query and query not in f"{role} {label}".casefold():
+            if filling and is_main:
+                if role not in ("textbox", "searchbox", "spinbutton"):
+                    continue
+            elif len(refs) >= REF_LIMIT or query and query not in f"{role} {label}".casefold():
                 continue
             row = {"role": role, "name": str(label)[:400], "frame": frame_name, "actions": []}
             if backend:
@@ -471,9 +492,10 @@ async def snapshot(browser, tab, arguments, *, retry=None):
                     expanded = len(frames) < FRAME_LIMIT and next(probes) <= FRAME_LIMIT
 
     blocks = []
-    if arguments.get("include_screenshot"):
+    if arguments.get("include_screenshot") and not sign_in and not protected(browser, tab):
         blocks.append(await screenshot_image(browser, tab))
-    if reason := await private_form(browser, tab):
+    reason = await private_form(browser, tab)
+    if reason and not (sign_in and reason == "sign_in"):
         return {**tab_ids(tab), "owner_needed": reason}, []
     if blocks and readable_frames:
         try:
@@ -485,8 +507,13 @@ async def snapshot(browser, tab, arguments, *, retry=None):
             blocks.clear()
     if tab.document != revision:
         raise BrowserError("browser_page_changed")
+    if not filling and (sign_in or protected(browser, tab)):
+        refs = [row for row in refs if "type" in row["actions"]]
+        tab.refs.update({row["ref"]: actions[row["ref"]] for row in refs})
+        return {**tab_ids(tab), "refs": refs, "origin": frame_origin(page["url"]),
+                "note": "Private fields are hidden. Use vault_entries and the matching fill tool, or request_takeover."}, []
     tab.refs.update(actions)
-    if page.get("url") == tab.url and page.get("title"):
+    if not filling and page.get("url") == tab.url and page.get("title"):
         browser._update_page(tab, title=page["title"])
     data = {**tab_ids(tab), "page": {**page, "text": bounded_text(sections)}, "refs": refs,
             "snapshot": {"complete": False, "continuation": None}}
@@ -497,7 +524,46 @@ async def snapshot(browser, tab, arguments, *, retry=None):
     return data, blocks
 
 
-async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False):
+async def type_saved_fields(browser, tab, fields, check_page, *, skip_empty):
+    remembered = dict(tab.refs)
+    meanings = vault_fill.meanings(row for _, row in remembered.values())
+    revision = tab.document
+
+    def check_tab():
+        if (not browser.live(tab) or tab.document != revision or tab.member in browser.held or browser.member_blocked(tab)
+                or tab.dialog or tab.auth or tab.chooser):
+            raise ValueError()
+
+    async def read():
+        check_tab()
+        page, _ = await snapshot(browser, tab, {}, filling=True)
+        check_tab()
+        if page.get("tab_id") != tab.id or page.get("target_id") != tab.id:
+            raise ValueError()
+        return page["page"]["text"], page["page"]["url"], vault_fill.meanings(page["refs"])
+
+    async def deliver(ref, meaning, text, url, check):
+        backend, row = tab.refs[ref]
+        if isinstance(backend, FrameNode) or not any(
+                value == meaning and remembered[key][0] == backend for key, value in meanings.items()):
+            raise ValueError()
+        def authorize():
+            check_tab()
+            check()
+            tab.vault_private = True
+
+        delivered = await on_ref(browser, tab, backend, ELEMENT_ACTION,
+                                 ("saved", text, True, row["name"], False, origin(url)), before_call=authorize)
+        if delivered is not True:
+            raise ValueError()
+
+    try:
+        await vault_fill.type_fields(meanings, fields, check_page, read, deliver, skip_empty=skip_empty)
+    finally:
+        tab.refs.clear()
+
+
+async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False, before_call=None):
     command = partial(browser.command, tab)
     try:
         if isinstance(backend, FrameNode):
@@ -514,6 +580,8 @@ async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False
     if not (object_id := element["object"].get("objectId")):
         raise BrowserError("browser_ref_changed")
     try:
+        if before_call:
+            before_call()
         result = await command("Runtime.callFunctionOn", {
             "objectId": object_id, "functionDeclaration": function, "returnByValue": True, "userGesture": gesture,
             "arguments": [{"value": value} for value in arguments],

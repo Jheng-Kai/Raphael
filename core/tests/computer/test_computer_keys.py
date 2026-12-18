@@ -615,9 +615,12 @@ async def test_vm_exec_refuses_keys_without_a_vault_and_a_vm_refuses_bad_names(d
 
 
 def test_the_keys_parameter_is_short_and_bounded():
+    from raphael_core.computer.local_tools import EXEC_DESCRIPTION, EXEC_SCHEMA
     schema = EXEC["parameters"]["properties"]["keys"]
     assert schema["type"] == "array" and schema["maxItems"] <= 8 and "pattern" in schema["items"]
     assert "request_secret" in EXEC["description"] and len(EXEC["description"]) < 1200
+    assert EXEC_SCHEMA["properties"]["keys"] == schema
+    assert "request_secret" in EXEC_DESCRIPTION and len(EXEC_DESCRIPTION) <= 400
 
 
 class CardRig:

@@ -103,8 +103,41 @@ async def test_contact_values_never_reach_model_history_notifications_or_logs(de
         await hub.aclose()
 
 
+@pytest.mark.parametrize("failure", ["", "error", "origin"])
+async def test_chrome_saved_login_stays_out_of_model_history_and_notifications(
+        conn, tmp_path, make_rig, client, caplog, failure):
+    from computer.test_host_vault import LOGIN, SITE, form_tools, read_fields
+    from raphael_core.computer.vm_tools import vm_scope
+
+    hub, form, tab, keys = form_tools(tmp_path, conn, LOGIN, member=0)
+    events = []
+    SettingsStore(conn).set("action_mode", "bypass")
+    rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), notify=lambda *event: events.append(event))
+    reference = hub.logins.put({"kind": "login", "label": "Shop", "origin": SITE, "values": LOGIN})
+    try:
+        with vm_scope(("turn", 0, 7), turn_id=7, private=True):
+            fields = await read_fields(hub, keys)
+        if failure == "origin":
+            form.main["url"] = "https://other.test/login"
+        else:
+            form.fail = failure
+        client.chats = [chat("", ("computer_chrome__vault_entries", {})),
+                        chat("", ("computer_chrome__fill_login", {"site": SITE, "reference": reference, "target_id": tab.id,
+                             "username_ref": fields["username"], "password_ref": fields["password"]})),
+                        chat("", ("computer_chrome__get_browser_state", {"target_id": tab.id, "include_screenshot": True})),
+                        chat('{"text":"Checked."}')]
+        result = await typed(rig, "Fill my saved login")
+        assert len(form.typed) == {"": 2, "error": 1, "origin": 0}[failure]
+        seen = json.dumps([client.chat_calls, events, await rig.turns(), list(conn.iterdump()), result], default=str) + caplog.text
+        assert "Shop" in seen and ("request_takeover" in seen if failure else "Private fields are hidden" in seen)
+        assert "private-account" not in seen and "secret-pw" not in seen
+    finally:
+        await hub.aclose()
+
+
 @pytest.mark.parametrize("mode", ["direct", "ask", "plan", "bypass"])
-async def test_card_in_the_real_loop_asks_even_with_allow_all(desktop, conn, tmp_path, make_rig, client, mode):
+@pytest.mark.parametrize("computer", ["computer", "computer_chrome"])
+async def test_card_in_the_real_loop_asks_even_with_allow_all(desktop, conn, tmp_path, make_rig, client, mode, computer):
     from raphael_core.computer.vault_entries import VaultEntries
     vm, _, _ = desktop
     calls = []
@@ -115,6 +148,11 @@ async def test_card_in_the_real_loop_asks_even_with_allow_all(desktop, conn, tmp
             return await super().request(method, params)
     SettingsStore(conn).set("action_mode", mode)
     hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), conn=conn, bridge=Browser)
+    if computer == "computer_chrome":
+        from raphael_core.computer.host_computer import HostComputerTools
+        from raphael_core.computer.vm_tools import BROWSER_OPEN
+        vm.enabled = False
+        hub.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
     hub.logins = VaultEntries(Vault(), conn=conn)
     identifier = hub.logins.put({"kind": "card", "label": "Company travel", "hint": "Travel only", "values": {"name": "private-holder", "number": "4111111111111111", "expiry": "private-expiry", "cvc": "private-cvc"}})
     gate = ToolGate(hub, conn=conn)
@@ -122,7 +160,7 @@ async def test_card_in_the_real_loop_asks_even_with_allow_all(desktop, conn, tmp
     permissions = PermissionCards(conn)
     rig = make_rig(plugins=hub, gate=gate, permissions=permissions)
     client.chats = [chat("", ("find_tools", {"query": "fill_card"})),
-        chat("", use("computer__fill_card", {"reference": identifier, "label": "Company travel", "site": "https://shop.example",
+        chat("", use(computer + "__fill_card", {"reference": identifier, "label": "Company travel", "site": "https://shop.example",
         "amount": "NT$ 1,280", "target_id": "tab", "fields": {"number": "n"}}))]
     try:
         result = await typed(rig, "Fill the card for my hotel")

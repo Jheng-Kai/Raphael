@@ -119,7 +119,7 @@ def rig(tmp_path, **options):
 
 
 async def tool(browser, name, arguments):
-    tools = SimpleNamespace(browser=browser, page_call=HostComputerTools.page_call)
+    tools = SimpleNamespace(browser=browser, page_call=HostComputerTools.page_call, payment_tabs={})
     data, _, _, _ = await HostComputerTools.browser_call(tools, name, arguments, "auto", 1, (("turn", 1, 10), 42), 10, None)
     return data
 
