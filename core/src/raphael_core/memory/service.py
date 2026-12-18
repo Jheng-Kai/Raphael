@@ -133,7 +133,7 @@ class MemoryService(Growth):
         self._settings = SettingsStore(conn)
         self._spend = SpendTracker(conn, now_ms, tz)
         self.conversation = Conversation(
-            conn, client, now_ms=now_ms, clock=clock, reflected_through=self.reflected_through,
+            conn, client, now_ms=now_ms, clock=clock, before_fold=self.before_fold,
             on_change=lambda: self._changed(0),
         )
         self._conversations: dict[int, Conversation] = {}
@@ -146,6 +146,7 @@ class MemoryService(Growth):
         self._other_failures_at: dict[int | None, float] = {}
         self._sync_log_index()
         self._turn_clears = 0
+        self._reviewing: dict[int, Turn] = {}
 
     def _changed(self, member_id: int, space: str = "own") -> None:
         if self._notify is not None:
@@ -220,7 +221,7 @@ class MemoryService(Growth):
                 self._client,
                 now_ms=self._now_ms,
                 clock=self._clock,
-                reflected_through=lambda: self.reflected_through(member_id),
+                before_fold=self.before_fold,
                 member_id=member_id,
                 on_change=lambda: self._changed(member_id),
             )
@@ -551,7 +552,7 @@ class MemoryService(Growth):
         except sqlite3.Error:
             return 0
 
-    def _unread(self, limit: int = MAX_TURNS, member_id: int = 0) -> list[Turn]:
+    def _unread(self, limit: int | None = MAX_TURNS, member_id: int = 0) -> list[Turn]:
         turns = self._history.after(self.reflected_through(member_id), member_id=member_id)
         own = [t for t in turns if t.status == "done" and t.route not in ("exchange", "routine")]
         return own[:limit]
@@ -685,10 +686,29 @@ class MemoryService(Growth):
         else:
             self._other_failures_at.pop(member_id, None)
 
+    async def before_fold(self, member_id: int, folded: list[Turn]) -> None:
+        if not self.background_on() or not self.may_spend(member_id):
+            return
+        if self._running and not self._running.done():
+            await asyncio.sleep(0)
+        ids = {turn.id for turn in folded}
+        unread = self._unread(None, member_id)
+        turns = [turn for turn in unread if turn.id in ids and self._reviewing.get(turn.id) != turn]
+        while turns and self.background_on():
+            applied, count = await self._reflect_batch(member_id, turns[:MAX_TURNS], prefix=unread)
+            if applied.failed or not count:
+                break
+            turns = turns[count:]
+            unread = unread[count:]
+
     async def reflect(self, member_id: int = 0) -> Applied:
         turns = self._unread(member_id=member_id)
         if not turns:
             return Applied()
+        applied, _ = await self._reflect_batch(member_id, turns)
+        return applied
+
+    async def _reflect_batch(self, member_id, turns, *, prefix=None):
         clears = self._turn_clears
         own = self.own(member_id)
         file_clears = (own.clears, self.shared.clears)
@@ -700,7 +720,7 @@ class MemoryService(Growth):
         from ..brain.windows import effective_window
         from .reflection import reflection_limit
         turns = readable_turns(self._today(), own, self.shared, turns, outside, self._name_of(member_id),
-                               limit=reflection_limit(effective_window(self._model(member_id))))
+                               limit=reflection_limit(effective_window(self._model(member_id))), oldest_first=prefix is not None)
         source_ids = [turn.id for turn in turns]
         sources = self._history.get_many(source_ids)
         versions = self._history.version_counts(source_ids)
@@ -713,25 +733,32 @@ class MemoryService(Growth):
             return file_clears == (own.clears, self.shared.clears) and sources_current()
 
         private_request = any(keeps_private(turn.question) for turn in turns)
-        applied = await Reflector(self._brain(member_id)).reflect(
-            own, self.shared, turns,
-            outside=outside,
-            today=self._today(),
-            model=self._model(member_id),
-            ledger=self.ledger(),
-            current=current,
-            agent=self._name_of(member_id),
-            apply=lambda edits: self.apply_edits(edits, member_id, private_request=private_request, unattended=True),
-        )
+        self._reviewing.update((turn.id, turn) for turn in turns)
+        try:
+            applied = await Reflector(self._brain(member_id)).reflect(
+                own, self.shared, turns,
+                outside=outside,
+                today=self._today(),
+                model=self._model(member_id),
+                ledger=self.ledger(),
+                current=current,
+                agent=self._name_of(member_id),
+                apply=lambda edits: self.apply_edits(edits, member_id, private_request=private_request, unattended=True),
+            )
+        finally:
+            for turn in turns:
+                if self._reviewing.get(turn.id) is turn:
+                    del self._reviewing[turn.id]
         if not sources_current():
             self._arm_next()
-        elif applied.failed:
+            return applied, 0
+        if applied.failed:
             self._record_failure(member_id)
-        else:
+        elif prefix is None or turns == prefix[:len(turns)]:
             self._recovered(member_id)
             through = max(turns[-1].id or 0, self.reflected_through(member_id))
             self._set_state(_watermark(member_id), through)
-        return applied
+        return applied, len(turns)
 
     async def summarize_room(self, system: str, user: str, schema: dict) -> dict:
         if not self.may_spend(0):

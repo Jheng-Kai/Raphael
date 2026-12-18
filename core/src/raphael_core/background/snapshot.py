@@ -16,7 +16,7 @@ from ..agent.harness_tools import REMOVE_KEY, DEFINITIONS as HARNESS_DEFINITIONS
 from ..memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from ..agent.owner_questions import BACKGROUND_TOOLS
 from ..agent.harness_tools import NEXT_STEP, ROUTINE_TOOLS
-from ..agent.team_admin import TEAM_READS
+from ..agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE, TEAM_READS
 from ..answer_forms import MAP_KINDS, MAP_URL
 from ..computer.tools import PRESENCE_TOOLS, TOOLS as DESKTOP_TOOLS
 from ..services.attachment_store import TRANSFER_NOTE
@@ -181,6 +181,7 @@ FOUND = ("Found these tools. Call one with use_tool, its name and arguments that
          '{"name": "<name>", "arguments": {...}}.')
 NOTHING_FITS = "No tool fits those words."
 USE_REFUSALS = {
+    "owner_private_chat_only": DELEGATED_MANAGEMENT_GUIDANCE,
     "bad_arguments": 'Give use_tool the tool\'s exact name and its arguments as an object: {"name": "<name>", "arguments": {...}}.',
     "unknown_tool": ("That is not a tool of this task. Find the tool with find_tools and give its exact name; "
                      "a tool the owner turned off or disconnected cannot be called."),
@@ -296,6 +297,9 @@ class Snapshot:
         if not isinstance(given, dict):
             return "bad_arguments"
         if self.reveal(arguments["name"]) is None:
+            from ..management import MANAGEMENT_TOOLS
+            if not self.management and arguments["name"] in MANAGEMENT_TOOLS:
+                return "owner_private_chat_only"
             return "unavailable" if arguments["name"] in self._aliases else "unknown_tool"
         return arguments["name"], given
 

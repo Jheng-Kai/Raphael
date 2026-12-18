@@ -134,6 +134,7 @@ class Task:
     report_room_id: int | None = None
     report_thread_id: int | None = None
     handback: str | None = None
+    failure_recovery: bool = False
 
     @property
     def handed_on(self) -> bool:
@@ -193,7 +194,7 @@ _TASK_COLUMNS = (
     " announced, rerun_of, member_id, routine_id, scope, room_id, thread_id,"
     " parent_task_id, root_task_id, stage_id, from_member_id, source_turn_id, model_ref, mode,"
     " done_when, idempotency_key, ready_at_ms, dispatch_policy, schedule_provenance, continuation, generation, requires_artifact,"
-    " report_room_id, report_thread_id, handback"
+    " report_room_id, report_thread_id, handback, failure_recovery"
 )
 _STEP_COLUMNS = "n, at_ms, kind, tool, server, tier, outcome, cost_usd, ms, reason, detail"
 
@@ -204,6 +205,10 @@ class TaskStore:
     ) -> None:
         self._conn = conn
         self._now_ms = now_ms
+
+    def recovering(self, turn_id):
+        from ..management import recovering_turn
+        return recovering_turn(self._conn, turn_id)
 
     def create(
         self,
@@ -223,12 +228,15 @@ class TaskStore:
                 " rerun_of, member_id, routine_id, turn_id) VALUES (?, 'queued', ?, ?, ?, ?, ?, ?, ?)",
                 (self._now_ms(), session_id, language, text, rerun_of, member_id, routine_id, turn_id),
             )
+            if routine_id is not None:
+                self._conn.execute("UPDATE worker_tasks SET failure_recovery=1 WHERE id=? AND EXISTS"
+                                   " (SELECT 1 FROM routines WHERE id=? AND failure_recovery=1)", (cursor.lastrowid, routine_id))
             if rerun_of is not None:
                 self._conn.execute("UPDATE worker_tasks SET dispatch_policy='alarm',from_member_id=member_id "
                                    "WHERE id=? AND EXISTS (SELECT 1 FROM worker_tasks WHERE id=? AND dispatch_policy='alarm')",
                                    (cursor.lastrowid, rerun_of))
-                self._conn.execute("UPDATE worker_tasks SET (mode,done_when,requires_artifact,schedule_provenance)="
-                    "(SELECT mode,done_when,requires_artifact,json_remove(schedule_provenance,'$.origin_routine_id') "
+                self._conn.execute("UPDATE worker_tasks SET (mode,done_when,requires_artifact,failure_recovery,schedule_provenance)="
+                    "(SELECT mode,done_when,requires_artifact,failure_recovery,json_remove(schedule_provenance,'$.origin_routine_id') "
                     "FROM worker_tasks WHERE id=?) "
                     "WHERE id=? AND EXISTS (SELECT 1 FROM worker_tasks WHERE id=?)",
                     (rerun_of, cursor.lastrowid, rerun_of))
@@ -245,10 +253,10 @@ class TaskStore:
     def attach_turn(self, task_id: int, turn_id: int, *, in_transaction: bool = False) -> None:
         with nullcontext() if in_transaction else self._conn:
             self._conn.execute(
-                "UPDATE worker_tasks SET turn_id = ?, scope=COALESCE((SELECT scope FROM agent_turns WHERE id=?),scope),"
+                "UPDATE worker_tasks SET turn_id = ?, failure_recovery=failure_recovery OR ?, scope=COALESCE((SELECT scope FROM agent_turns WHERE id=?),scope),"
                 " room_id=COALESCE((SELECT room_id FROM agent_turns WHERE id=?),room_id),"
                 " thread_id=COALESCE((SELECT thread_id FROM agent_turns WHERE id=?),thread_id) WHERE id = ?",
-                (turn_id or None, turn_id, turn_id, turn_id, task_id)
+                (turn_id or None, self.recovering(turn_id), turn_id, turn_id, turn_id, task_id)
             )
 
     def start(self, task_id: int) -> None:
@@ -321,8 +329,8 @@ class TaskStore:
                  stage,source.member_id,source.id,model,mode,done_when,key,now,
                  json.dumps({'kind':'owner_or_discussion_work','source_turn_id':source.id,'authorization':'immediate_only'}),requires_artifact))
             task_id = cursor.lastrowid
-            self._conn.execute('UPDATE worker_tasks SET report_room_id=?,report_thread_id=? WHERE id=?',
-                               (report_room,report_thread,task_id))
+            self._conn.execute('UPDATE worker_tasks SET report_room_id=?,report_thread_id=?,failure_recovery=? WHERE id=?',
+                               (report_room,report_thread,self.recovering(source.id),task_id))
             if owner:
                 changed = self._conn.execute("UPDATE task_stage_owners SET owner_task_id=? WHERE scope_key=? AND stage_id=? AND owner_task_id=?",
                     (task_id, scope_key, stage, parent.id)).rowcount
@@ -364,7 +372,8 @@ class TaskStore:
                      (parent.root_task_id or parent.id) if parent else None, member_id, source.id, model, context, now,
                      json.dumps({"kind": "delegate_task", "source_turn_id": source.id, "authorization": "immediate_only"})))
                 identifier = cursor.lastrowid
-                self._conn.execute("UPDATE worker_tasks SET root_task_id=COALESCE(root_task_id,id) WHERE id=?", (identifier,))
+                self._conn.execute("UPDATE worker_tasks SET root_task_id=COALESCE(root_task_id,id),failure_recovery=? WHERE id=?",
+                                   (self.recovering(source.id), identifier))
                 ids.append(identifier)
         return ids
 

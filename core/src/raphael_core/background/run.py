@@ -792,6 +792,8 @@ class TaskRun:
             reply, outcome, tier = self._find(arguments)
         elif ref.kind == USE:
             reply, outcome, tier = self._refused_use(arguments)
+            if reply["kind"] == "owner_private_chat_only":
+                detail = reply["kind"]
         else:
             reply, outcome, tier, detail, sent = await self._builtin(ref, arguments, name, call_id, effect=effect)
         self.auto_context.call(ref.key, arguments)

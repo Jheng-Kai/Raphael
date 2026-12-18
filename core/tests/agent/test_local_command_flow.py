@@ -136,28 +136,33 @@ async def test_foreground_commands_can_request_up_to_one_hour(make_rig, conn):
 
 
 @pytest.mark.parametrize('brain', ['api', 'claude', 'codex', 'gemini'])
-async def test_raphael_diagnosis_reads_self_check_before_any_model_or_shell(make_rig, client, conn, tmp_path, monkeypatch, brain):
+async def test_the_member_calls_self_check_before_answering_without_a_shell(make_rig, client, conn, tmp_path, monkeypatch, brain):
     rig, hub, host = rig_with_command(make_rig, conn)
     rig.service._attachment_store = AttachmentStore(tmp_path / 'synthetic-data')
-    def assert_checked(system, user, tools):
+    def offered(user, tools):
         assert 'self_check' in {item['function']['name'] for item in tools}
-        assert 'self_check' in [step.tool for step in rig.history.steps([rig.history.list(1)[0].id])[rig.history.list(1)[0].id]]
-        diagnostics = json.loads(user.split('<self_check>\n', 1)[1].split('\n</self_check>', 1)[0])
-        assert diagnostics['logs']['path'] == str(tmp_path / 'synthetic-data' / 'logs' / 'raphael.log')
+        assert '<self_check>' not in user
         assert 'whole-profile' in next(item['function']['description'] for item in tools if item['function']['name'] == 'self_check')
+    path = json.dumps(str(tmp_path / 'synthetic-data' / 'logs' / 'raphael.log'))
     if brain == 'api':
+        def check(**kwargs):
+            offered(kwargs['messages'][-1]['content'], kwargs['tools'])
+            return chat('', ('self_check', {}))
         def answer(**kwargs):
-            assert_checked(kwargs['messages'][0]['content'], kwargs['messages'][-1]['content'], kwargs['tools'])
+            assert path in next(m['content'] for m in kwargs['messages'] if m['role'] == 'tool')
             return chat('Checked the recent diagnostics.')
-        client.chats = [answer]
+        client.chats = [check, answer]
     else:
         rig.settings.set('agent_model', 'cli:' + brain)
         async def work(loop):
-            assert_checked(loop.system, loop.user, loop.tools)
+            offered(loop.user, loop.tools)
+            diagnostics = await loop._tool('check', 'self_check', {})
+            assert diagnostics.ok and path in diagnostics.content
             loop._queue.put_nowait(Outcome('done', final='Checked the recent diagnostics.'))
         monkeypatch.setattr(CliLoop, '_work', work)
     result = await typed(rig, '\u53ef\u4ee5\u5e6b\u6211\u67e5\u4e00\u4e0b\u662f\u767c\u751f\u751a\u9ebc\u4e8b\u60c5\u4e86\u55ce?')
     assert result['status'] == 'done' and result['text'] == 'Checked the recent diagnostics.'
+    assert [step.tool for step in rig.history.steps([result['turn_id']])[result['turn_id']]].count('self_check') == 1
     host.execute.assert_not_awaited()
 
 
@@ -174,14 +179,18 @@ async def test_timeout_is_told_to_the_owner_even_if_the_model_says_nothing_about
     assert any(step.outcome == 'timeout' for step in rig.history.steps([turn.id])[turn.id])
 
 
-@pytest.mark.parametrize('text,wanted', [
-    ('What happened?', True), ('What went wrong with Raphael?', True),
-    ('Help me check Raphael', True), ('What happened to my CPU?', False),
-    ('What happened to the market?', False), ('Help me check this spreadsheet', False),
+@pytest.mark.parametrize('text', [
+    'What happened?', 'What went wrong with Raphael?', '幫我查一下發生什麼事',
+    'Help me check Raphael', 'What happened to my CPU?',
+    'What happened to the market?', 'Help me check this spreadsheet',
 ])
-def test_diagnosis_intent_is_limited_to_raphael(text, wanted):
-    from raphael_core.agent.self_check import requested
-    assert requested(text) is wanted
+async def test_owner_words_do_not_prefetch_diagnostics(make_rig, client, text):
+    rig = make_rig()
+    client.chats = [chat('Which details should I check?')]
+    result = await typed(rig, text)
+    assert result['status'] == 'done'
+    assert '<self_check>' not in client.chat_calls[0]['messages'][-1]['content']
+    assert all(step.tool != 'self_check' for step in rig.history.steps([result['turn_id']]).get(result['turn_id'], []))
 
 
 def test_diagnostics_read_only_the_configured_log_tail_and_redact_it(make_rig, tmp_path, monkeypatch):

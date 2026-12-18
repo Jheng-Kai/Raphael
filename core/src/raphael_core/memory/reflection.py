@@ -231,16 +231,16 @@ def reflection_limit(window: int | None) -> int:
 
 
 def readable_turns(today: date, own: MemoryFile, shared: MemoryFile, turns: Sequence[Turn], outside: Collection[int],
-                   agent: str = "Raphael", limit: int = REFLECTION_CHARS) -> list[Turn]:
+                   agent: str = "Raphael", limit: int = REFLECTION_CHARS, *, oldest_first: bool = False) -> list[Turn]:
     size = len(reflection_message(today, own, shared, [], outside, agent))
     picked: list[Turn] = []
-    for turn in reversed(turns):
+    for turn in turns if oldest_first else reversed(turns):
         line = len(_turn_line(turn, outside, agent)) + 2
         if picked and size + line > limit:
             break
         picked.append(turn)
         size += line
-    return picked[::-1]
+    return picked if oldest_first else picked[::-1]
 
 
 class Reflector:

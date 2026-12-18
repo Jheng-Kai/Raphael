@@ -234,3 +234,77 @@ async def test_minutes_outside_one_to_sixty_are_refused_with_a_result_the_model_
     assert not result.ok and result.error == "bad_arguments"
     assert "60" in result.instruction and "500" in result.instruction
     assert not rig.conn.execute("SELECT 1 FROM worker_tasks").fetchone()
+
+
+@pytest.mark.parametrize("work", ["set_alarm", "handoff", "routine_create", "member_routine_create"])
+async def test_work_started_after_a_failure_cannot_change_the_model_in_allow_all(pair, work):
+    from agent.test_narration import use as request
+    from members.test_answering import live_said
+    from raphael_core.agent.service import RESUMED, Resumption
+    from raphael_core.failures import Failure
+    from raphael_core.management import publish
+
+    rig, agent, members, _ = pair
+    members.register(agent.rpc)
+    rig.service.use_owner_tools(agent.service.background_owner_tool)
+    agent.settings.set("action_mode", "bypass")
+    target = members.store.create_member(name="Mimi", role="Books", model="fake/Original")
+    origin = source(rig)
+    resume = Resumption(origin.id, (), frozenset(), failure=Failure("auth_expired", "not_configured"))
+    args = {"title": "Build", "prompt": "Check the build", "schedule": {"kind": "daily", "time": "12:00"}}
+    if work == "set_alarm":
+        args = {"minutes": 1, "note": "Check the build"}
+    elif work == "handoff":
+        args = {"member_id": 0, "stage_id": "check", "request": "Check the build", "done_when": "Status known"}
+    elif work == "member_routine_create":
+        args["member_id"] = target.id
+        work, args = publish(work, args)
+    agent.client.chats = [chat("", request(work, args)), live_said("Scheduled."), live_said("Ready.")]
+    rig.client.replies = [turn(calls=[use("member_update", {"id": target.id, "model": "fake/Other"})]),
+                          report("Cannot switch."), report("Cannot switch."), report("Reported.")]
+    result = await agent.service.ask("resume", origin.question, "en", RESUMED, resumption=resume)
+    assert result["status"] == "done"
+    if work == "set_alarm":
+        rig.wall.advance(60_000)
+        rig.service.start()
+    elif work != "handoff":
+        [routine] = members.store.routines()
+        members._run(routine, test_run=True)
+    await until(lambda: len(rig.client.chat_calls) >= 2 and not rig.service.running)
+    assert members.store.member(target.id) == target
+    refusal = next(m["content"] for m in rig.client.chat_calls[1]["messages"] if m["role"] == "tool")
+    assert "owner_action_required" in refusal and "Never change a model or effort to recover from a failure" in refusal
+    assert "Tell the owner what failed" in refusal
+
+
+async def test_an_ordinary_alarm_keeps_the_owners_allow_all_permission(pair):
+    rig, agent, members, _ = pair
+    rig.service.use_owner_tools(agent.service.background_owner_tool)
+    agent.settings.set("action_mode", "bypass")
+    target = members.store.create_member(name="Mimi", role="Books", model="fake/Original")
+    assert (await alarm(agent, source(rig), 1, "Check the build")).ok
+    rig.client.replies = [turn(calls=[use("member_update", {"id": target.id, "model": "fake/Other"})]), report("Changed.")]
+    rig.wall.advance(60_000)
+    rig.service.start()
+    await until(lambda: len(rig.client.chat_calls) >= 2 and not rig.service.running)
+    assert members.store.member(target.id).model == "fake/Other"
+
+
+async def test_delegated_subtasks_keep_the_failure_origin_after_admission(pair):
+    from agent.test_narration import use as request
+    from members.test_answering import live_said
+    from raphael_core.agent.service import RESUMED, Resumption
+    from raphael_core.background.tasks import TaskStore
+    from raphael_core.failures import Failure
+
+    rig, agent, members, _ = pair
+    agent.settings.set("action_mode", "bypass")
+    origin = source(rig)
+    resume = Resumption(origin.id, (), frozenset(), failure=Failure("auth_expired", "not_configured"))
+    args = {"tasks": [{"goal": "Check the build", "context": "Read the status"}]}
+    agent.client.chats = [chat("", request("delegate_task", args)), live_said("Checked."), live_said("Done.")]
+    rig.client.replies = [report("The build is ready.")]
+    result = await agent.service.ask("resume", origin.question, "en", RESUMED, resumption=resume)
+    assert result["status"] == "done"
+    [child] = TaskStore(rig.conn, rig.wall).handoffs(result["turn_id"])
+    assert child.mode == "delegate" and child.state == "done" and child.failure_recovery

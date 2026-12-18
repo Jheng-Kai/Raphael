@@ -103,7 +103,7 @@ from .harness_tools import (
     CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, NEXT_STEP, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
     tool as harness_tool,
 )
-from .team_admin import DEFINITIONS as ADMIN_TOOLS, ADMIN_CARD_TOOLS, CONFIRM_TOOLS, LEADERSHIP, BATCH_TOOLS, STAGED_TOOLS, TEAM_READS
+from .team_admin import DEFINITIONS as ADMIN_TOOLS, ADMIN_CARD_TOOLS, CONFIRM_TOOLS, DELEGATED_MANAGEMENT_GUIDANCE, LEADERSHIP, BATCH_TOOLS, STAGED_TOOLS, TEAM_READS
 from .local import extract_target, match_command
 from . import delegate as delegation
 from .delegate import DELEGATE_TASK
@@ -381,6 +381,7 @@ class _Ask:
     exchange_speakers: tuple[str, str] | None = None
     exchange_owner_sources: tuple[str, ...] = ()
     exchange_answer: str = ""
+    management_refused: bool = False
     cost_base: float = 0.0
     turn_id: int = 0
     place: tuple[int, int] | None = None
@@ -423,6 +424,7 @@ class _Ask:
     computer_effect: tuple[Effect, dict] | None = None
     desk: ComputerRun | None = None
     resumption: "Resumption | None" = None
+    failure_recovery: bool = False
     declined: list[tuple[str, str | None]] = field(default_factory=list)
     floor_refusals: int = 0
     silent: bool = False
@@ -434,6 +436,17 @@ class _Ask:
     @property
     def nested(self) -> bool:
         return self.peer is not None
+
+    def refuses_model_recovery(self, name: str, arguments: Mapping[str, Any]) -> bool:
+        if not (self.failure_recovery or self.resumption and self.resumption.failure):
+            return False
+        from ..management import MODEL_SETTINGS, REGISTRY
+        if name in ("member_create", CREATE_MEMBER, "member_update"):
+            return "model" in arguments or "effort" in arguments
+        if name == "settings_update":
+            key = arguments.get("key")
+            return isinstance(key, str) and key in MODEL_SETTINGS
+        return name in REGISTRY and REGISTRY[name].setting in MODEL_SETTINGS
 
     @property
     def own_computer(self) -> bool:
@@ -568,9 +581,13 @@ def _library_instruction(kind: str, message: str) -> str:
     return message.removeprefix("Invalid params: ") + _LIBRARY_NEXT.get(kind, "")
 
 
+MODEL_RECOVERY_REFUSAL = (
+    "owner_action_required. Never change a model or effort to recover from a failure. Tell the owner what failed."
+)
+
+
 _HARNESS_NOTES = {
     "owner_private_chat_only": "Management tools require the owner's interactive private chat or an approved background member action.",
-    "owner_model_request_required": "Only change a model or effort when the owner explicitly asks for that change. A failure does not authorize switching models.",
     "private_chat_only": (
         "This is not for this conversation: a card or a draft belongs to the owner's private chat typed at this computer. "
         "Do not put the mail's text, or anything private, here; say in one short sentence that you will write it in your "
@@ -1219,6 +1236,7 @@ class AgentService:
             original_text, text = text, expanded
         from .intents import checked as check_intent
         intent = check_intent(intent, member_id)
+        from ..management import recovering_turn
         ask = _Ask(
             history_generation=generation,
             session_id=session_id,
@@ -1236,6 +1254,7 @@ class AgentService:
             conversation_id=conversation_id,
             quick=quick,
             resumption=resumption,
+            failure_recovery=bool(resumption and (resumption.failure or recovering_turn(self._conn, resumption.turn_id))),
             source_turn_id=resumption.turn_id if resumption is not None else None,
             place=place,
             replacing_session=replacing_session,
@@ -1393,7 +1412,7 @@ class AgentService:
                         raise invalid_params("the message being edited has changed")
                 payload = dict(session_id=ask.session_id, draft_text=ask.draft_text, text=ask.text, original_text=ask.original_text, language=ask.language,
                                source=ask.source, quick=ask.quick, quote=ask.quote, memory_untrusted=ask.memory_untrusted,
-                               skill_notices=ask.skill_notices,
+                               skill_notices=ask.skill_notices, failure_recovery=ask.failure_recovery,
                                **({"resume_turn_id": ask.resume_turn_id} if ask.resume_turn_id else {}),
                                attachments=[a.metadata() for a in ask.attachments])
                 row, _ = self._inbox.admit(ask, payload, lambda turn_id: self._claim_inputs(ask, turn_id))
@@ -1535,7 +1554,9 @@ class AgentService:
                 or card.turn_id != effect.turn_id or action.digest != card.digest or not self._planned_writes(call)):
             self._settle_unsent_effect(effect)
             return
+        from ..management import recovering_turn
         ask = _Ask(turn.session_id, turn.question, card.language, conversation_id=turn.conversation_id,
+                   failure_recovery=recovering_turn(self._conn, effect.turn_id),
                    turn_id=effect.turn_id, source=turn.source, speaker=speaker, scope=turn.scope,
                    room_id=turn.room_id, thread_id=turn.thread_id, quick=saved["quick"],
                    history_generation=self._history_generation)
@@ -1602,7 +1623,7 @@ class AgentService:
             data = await asyncio.to_thread(path.read_bytes)
             files.append(Attachment(item['name'], item['mime'], data, item['id']))
         return _Ask(history_generation=generation, session_id=payload.get('session_id', row['request_id']), turn_id=row['turn_id'], text=payload['text'],
-                    effect_replay_turn=row['turn_id'],
+                    effect_replay_turn=row['turn_id'], failure_recovery=payload.get('failure_recovery', False),
                     source_turn_id=payload.get("resume_turn_id"),
                     resumption=Resumption(payload["resume_turn_id"], (), frozenset(), interrupted=True) if payload.get("resume_turn_id") else None,
                     language=payload['language'], source=payload['source'], quick=payload.get('quick', False), speaker=speaker,
@@ -2637,11 +2658,10 @@ class AgentService:
             standing = [] if native else [
                 (await roster_prompt_async(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model))).strip(),
                 memory_files(memory) if memory is not None else "", permission.strip()]
-            from ..management import tools_for_request
-            management_tools = tools_for_request(ask.text, member_named=bool(
-                self._team and getattr(self._team, "named_in", lambda _: [])(ask.text)))
-            leadership = self._management_chat(ask) and bool(management_tools)
-            if self._management_chat(ask) and self._gate.ask_first:
+            leadership = self._management_chat(ask)
+            if leadership and not ask.setup and not self._carries_setup(ask):
+                system += LEADERSHIP
+            if leadership and self._gate.ask_first:
                 warning = "Destructive and permission changes always wait for the owner's approval."
                 if native:
                     system += "\n" + warning
@@ -2682,17 +2702,8 @@ class AgentService:
                 user += steps.replace("{question}", json.dumps(ask.setup, ensure_ascii=False))
             elif ask.speaker.has_no_job and ask.scope == "private" and ask.exchange_speakers is None:
                 user += NEW_MEMBER_STEP
-            if leadership:
-                user += LEADERSHIP
             from .intents import instruction as intent_instruction
             user += intent_instruction(ask.intent)
-            from .self_check import requested as diagnosis_requested
-            if ask.scope == "private" and not ask.nested and diagnosis_requested(ask.text):
-                self._record(ask, "answer", "", "", "running", None, ledger)
-                diagnosis = await self._make_call(ask, PlannedCall(harness_tool("self_check"), {}), None, ledger)
-                self._record(ask, "answer", "", "", "running", None, ledger)
-                user += "\n\n<self_check>\n" + json.dumps(diagnosis.data, ensure_ascii=False) + "\n</self_check>"
-                user += "\nThese read-only diagnostics were checked first. Answer from them; do not start a whole-profile log scan."
             if ask.resumption is not None:
                 user += ask.resumption.note()
                 if self._carries_setup(ask):
@@ -2726,7 +2737,7 @@ class AgentService:
             snapshot = take_snapshot(
                 self._plugins, memory=self._memory is not None, speaker=ask.speaker,
                 team=team_tools_for(self._team, ask.speaker, always=True), max_tier=Tier.T3,
-                interactive=True, owner_management=self._management_chat(ask), owner_screen=self._owner_screen(ask),
+                interactive=True, owner_management=leadership, owner_screen=self._owner_screen(ask),
                 turned_off=() if self._on_its_service(settings.model) else ("computer",),
                 desktop=bool(brain_ref(settings.model)),
                 next_step=(ask.scope == "private" and not ask.quick and not ask.nested and not ask.background_owner
@@ -2847,12 +2858,9 @@ class AgentService:
                 if (planned is not None and planned.tool.key == CONNECT_APP and isinstance(guide := planned.arguments.get("guide"), dict)
                         and not urls.seen(str(guide.get("source") or ""))):
                     return ToolOutcome(False, "source_not_seen", instruction=GUIDE_SOURCE_NOTE)
-                if (planned is not None and ask.setup and planned.tool.key == "member_update"
-                        and "name" in planned.arguments and str(planned.arguments["name"]).strip() not in ask.text):
-                    return ToolOutcome(False, "owner_name_required", instruction="Your name stays as it is: the owner did not give you a new one.")
+                if planned is not None and ask.refuses_model_recovery(planned.tool.key, planned.arguments):
+                    return ToolOutcome(False, "owner_action_required", instruction=MODEL_RECOVERY_REFUSAL)
                 screened = [screenings[call_id]] if call_id in screenings else None
-                if name in BATCH_TOOLS and ask.nested:
-                    return ToolOutcome(False, "owner_confirmation_required")
                 if (planned is not None and name in BATCH_TOOLS and self._management_chat(ask)
                         and not self._gate.firm_confirmation(name, args)):
                     screening = screened[0] if screened else await self._screen_call(ask, planned, ledger)
@@ -3073,6 +3081,12 @@ class AgentService:
                 return name == "computer" and ask.resumption is not None and ask.resumption.report is not None
 
             def unwrap(name: str, args: dict) -> tuple[str, dict] | ToolOutcome:
+                if ask.nested:
+                    from ..management import MANAGEMENT_TOOLS
+                    target = args.get("name") if name == USE_TOOL else name
+                    if isinstance(target, str) and target in MANAGEMENT_TOOLS and not self._can_manage(ask, target, args):
+                        ask.management_refused = True
+                        return ToolOutcome(False, "owner_private_chat_only", instruction=DELEGATED_MANAGEMENT_GUIDANCE)
                 if name != USE_TOOL:
                     return name, args
                 snapshot.refresh_plugins(self._plugins, ask.speaker.id)
@@ -3517,11 +3531,11 @@ class AgentService:
         if why is not None:
             text = asked_with(ask.language, why, text)
         text += with_ui_words({"en": "\n\nAllow all these changes?", "zh-TW": "\n\n允許以上所有變更嗎？", "ja": "\n\nすべての変更を許可しますか？"})[ask.language]
-        drafts, groups = await self._team.admin_drafts(operations)
-        action = Action("team_admin_batch", {"operations": operations, "drafts": drafts, "groups": groups})
+        drafts, groups = await self._team.admin_drafts(operations, ask.language)
+        edits = {"drafts": drafts, "groups": groups}
+        action = Action("team_admin_batch", {"operations": operations, **edits})
         result = self._open_question(ask, action, "answer", text, ledger)
-        result["confirm"]["drafts"] = drafts
-        result["confirm"]["groups"] = groups
+        result["confirm"].update(edits)
         self._followups[result["confirm"]["id"]] = _Followup(ask, ask.admin_pending[0], seen, admin_batch=True)
         return result
 
@@ -3854,11 +3868,8 @@ class AgentService:
                 ask.steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "auto_blocked"))
                 results.append(ToolResult(_label(call), False, None, "not_made", instruction=screening.blocked))
                 continue
-            if (call.tool.key in BATCH_TOOLS and self._changes_model(
-                    "member_create" if call.tool.key == CREATE_MEMBER else call.tool.key, call.arguments)
-                    and not self._owner_requested_model(ask.text)):
-                results.append(ToolResult(call.tool.key, False, None, "owner_model_request_required",
-                                          instruction=_HARNESS_NOTES["owner_model_request_required"]))
+            if ask.refuses_model_recovery(call.tool.key, call.arguments):
+                results.append(ToolResult(call.tool.key, False, None, "owner_action_required", instruction=MODEL_RECOVERY_REFUSAL))
                 continue
             tier = self._tier_now(call)
             if self._stageable(ask, call):
@@ -4173,8 +4184,8 @@ class AgentService:
                 current = self._speaker(ask.speaker.id)
                 if name not in TEAM_READS and (not self._can_manage(ask, name, args)):
                     raise HarnessToolError("owner_private_chat_only")
-                if self._changes_model(name, args) and not self._owner_requested_model(ask.text):
-                    raise HarnessToolError("owner_model_request_required")
+                if ask.refuses_model_recovery(name, args):
+                    raise HarnessToolError("owner_action_required")
                 if name in REGISTRY and REGISTRY[name].service == "connection":
                     self._team.authorize_management(ask.speaker.id, name, args,
                                                     interactive=self._management_chat(ask), approval=approval)
@@ -4198,7 +4209,12 @@ class AgentService:
             elif name in ROUTINE_TOOLS:
                 if self._team is None:
                     raise HarnessToolError("unavailable")
-                data = await self._team.routine_tool(ask.speaker.id, name, args)
+                from ..management import ORIGIN_TURN
+                token = ORIGIN_TURN.set(ask.turn_id)
+                try:
+                    data = await self._team.routine_tool(ask.speaker.id, name, args)
+                finally:
+                    ORIGIN_TURN.reset(token)
                 if name != "routine_list":
                     self._message(ask, "event", event_record(name, data, ask.language))
             elif name in CONNECTION_TOOLS:
@@ -4296,6 +4312,11 @@ class AgentService:
         except HarnessToolError as error:
             kind = str(error)
             instruction = _HARNESS_NOTES.get(kind)
+            if kind == "owner_action_required" and ask.refuses_model_recovery(name, args):
+                instruction = MODEL_RECOVERY_REFUSAL
+            if kind == "owner_private_chat_only" and ask.nested:
+                instruction = DELEGATED_MANAGEMENT_GUIDANCE
+                ask.management_refused = True
             if kind == "needs_composio_key":
                 from ..connectors.cards import COMPOSIO_KEY_STEP
                 instruction = COMPOSIO_KEY_STEP
@@ -4326,7 +4347,7 @@ class AgentService:
             return False
         if self._management_chat(ask):
             return True
-        return (ask.background_owner and ask.scope == "private" and (name in BACKGROUND_MEMBER_TOOLS or name in BACKGROUND_READS)
+        return (ask.background_owner and not ask.nested and ask.scope == "private" and (name in BACKGROUND_MEMBER_TOOLS or name in BACKGROUND_READS)
                 and background_actor() == current.id)
 
     @staticmethod
@@ -4334,23 +4355,6 @@ class AgentService:
         return (ask.scope == "private" and not ask.nested and ask.speaker.depth == 0
                 and ask.exchange_speakers is None and ask.source in _OWNER_CHAT_SOURCES
                 and not ask.background_owner)
-
-    @staticmethod
-    def _changes_model(name, arguments) -> bool:
-        from ..management import resolve
-        item, _ = resolve(name, arguments)
-        if item is None:
-            return False
-        setting = item.setting or ""
-        return (setting.endswith("_model") or setting in {"quick_effort", "model_favorites"}
-                or name in {"member_create", "member_update"} and bool({"model", "effort"} & arguments.keys()))
-
-    @staticmethod
-    def _owner_requested_model(text) -> bool:
-        return bool(re.search(r"(?:change|set|switch|use|choose|select|star|favour|favor).{0,80}(?:model|effort|reasoning)|"
-                              r"(?:model|effort|reasoning).{0,80}(?:change|set|switch|use|choose|select)|"
-                              r"(?:模型|推理|思考|お気に入り).{0,40}(?:改|換|用|設|選|調|收藏|お気に入り)|"
-                              r"(?:改|換|用|設|選|調|收藏).{0,40}(?:模型|推理|思考)|モデル|effort=", text or "", re.I))
 
     def _show_page(self, ask: _Ask, name: str, args: Mapping[str, Any]) -> dict:
         if not ask.turn_id or (not ask.background_owner and (ask.scope != "private" or ask.nested or ask.quick or ask.source not in _AT_THIS_COMPUTER)):
@@ -4774,9 +4778,11 @@ class AgentService:
             return ToolResult(name, False, None, "conversation_required")
         if name in ROUTINE_TOOLS and arguments.get("member_id", task.member_id) != task.member_id:
             return ToolResult(name, False, None, "own_routines_only")
+        sender = getattr(task, "from_member_id", origin.peer_id)
         ask = _Ask(task.session_id, "" if origin.source == "alarm" else task.text, task.language, history_generation=self._history_generation, conversation_id=origin.conversation_id,
+            peer=sender if name in BACKGROUND_MEMBER_TOOLS and sender != task.member_id else None,
             turn_id=task.turn_id, speaker=speaker, scope=task.scope, room_id=task.room_id,
-            source=RESUMED, background_owner=True)
+            source=RESUMED, background_owner=True, failure_recovery=getattr(task, "failure_recovery", False))
         with background_management(task.member_id):
             result = await self._harness_call(ask, PlannedCall(harness_tool(name), arguments), approval, action)
         if not result.ok:
@@ -5074,6 +5080,7 @@ class AgentService:
                 model=settings.model,
                 member_id=speaker.id,
                 asked_by=speaker,
+                **({"failure_recovery": True} if ask.failure_recovery else {}),
                 **({"origin_routine_id": ask.routine_id} if ask.routine_id is not None else {}),
             )
         except Refused as refused:
@@ -5140,7 +5147,8 @@ class AgentService:
             if conversation_id not in self._named_conversations:
                 self._named_conversations[conversation_id] = Conversation(
                     self._conn, self._client, now_ms=self._now_ms, clock=self._clock,
-                    reflected_through=lambda: 2**62, member_id=member_id, conversation_id=conversation_id,
+                    before_fold=self._memory.before_fold if self._memory else None,
+                    member_id=member_id, conversation_id=conversation_id,
                 )
             return self._named_conversations[conversation_id]
         if member_id == 0:
@@ -5154,7 +5162,6 @@ class AgentService:
                 self._client,
                 now_ms=self._now_ms,
                 clock=self._clock,
-                reflected_through=lambda: 2**62,
                 member_id=member_id,
             )
             self._conversations[member_id] = conversation
@@ -5321,9 +5328,6 @@ class AgentService:
         request = arguments.get("request")
         if not isinstance(wanted, str) or not isinstance(request, str) or not request.strip():
             return ToolResult(name, False, None, "bad_arguments")
-        from .team_admin import delegated_management, DELEGATED_MANAGEMENT_GUIDANCE
-        if delegated_management(request):
-            return ToolResult(name, False, None, 'delegated_management', instruction=DELEGATED_MANAGEMENT_GUIDANCE)
         try:
             target = team.find(wanted)
         except sqlite3.Error as exc:
@@ -5378,6 +5382,7 @@ class AgentService:
             respondent = target.name or "Raphael"
             origin = self._history.get(source_turn_id) if source_turn_id else next(
                 (t for t in reversed(self._history.for_session(session_id)) if t.member_id == asker.id and t.scope != "quarantine"), None)
+            from ..management import recovering_turn
             sources = owner_lines(self._conversation_of(target.id).context().turns)
             ask = _Ask(
                 history_generation=self._history_generation,
@@ -5388,6 +5393,7 @@ class AgentService:
                 speaker=target.asked_by(asker),
                 conversation_id=self.conversations.main(target.id),
                 source_turn_id=origin.id if origin else None,
+                failure_recovery=bool(origin and recovering_turn(self._conn, origin.id)),
                 scope="exchange",
                 peer=asker.id,
                 exchange_speakers=(requester, respondent),
@@ -5414,6 +5420,8 @@ class AgentService:
                 result = self._failed(ask, "exchange", failure or "error", ledger)
             assert result is not None
             said = ask.exchange_answer or relayed_answer(respondent, result.get("text", ""), sources)
+            if ask.management_refused:
+                said = DELEGATED_MANAGEMENT_GUIDANCE + "\n" + said
             logger.info("An exchange between members: ok=%s", ok)
             return ok, said
 
@@ -5475,6 +5483,19 @@ class AgentService:
             operations = pending.action.args["operations"]
             began = time.perf_counter()
             try:
+                if "drafts" not in pending.action.args and (drafts is not None or groups is not None):
+                    raise NotApproved("team_admin_batch")
+                if drafts:
+                    proposed = {item["id"]: item for item in pending.action.args["drafts"]}
+                    edited = []
+                    for item in drafts:
+                        key = item.get("id")
+                        shown = proposed.get(key, {}) if isinstance(key, str) else {}
+                        if item.get("model_changes") != shown.get("model_changes"):
+                            raise NotApproved("team_admin_batch")
+                        edited.append({k: v for k, v in item.items()
+                                       if k in ("id", "member_id") or k not in shown or v != shown[k]})
+                    drafts = edited
                 planned = self._team.plan_admin_batch(operations, drafts=drafts, groups=groups)
                 for operation in planned:
                     tool = team_tool(operation["name"]) if operation["name"] in TEAM_TOOLS else harness_tool(operation["name"])
@@ -7261,6 +7282,9 @@ class AgentService:
                     if claim_inputs:
                         self._claim_inputs(ask, turn_id)
                 ask.turn_id = turn_id
+            if ask.failure_recovery:
+                with self._conn:
+                    self._conn.execute("UPDATE agent_turns SET failure_recovery=1 WHERE id=?", (turn_id,))
             ledger.turn_id, ledger.conversation_id = turn_id, ask.conversation_id
             if ledger.member_id is None:
                 ledger.member_id = member_id

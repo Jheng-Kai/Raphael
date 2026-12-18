@@ -1860,11 +1860,14 @@ class MembersService:
         if name in ("member_create", "create_member", "member_update"):
             current = self.store.member(identifier) if name == "member_update" and type(identifier) is int else None
             group = self.store.group(current.group_id) if current and current.group_id else None
-            arguments = {"name": current.name if current else "", "role": current.role if current else "",
+            if name == "member_update" and identifier == 0:
+                target = RAPHAEL_NAMES[language]
+            arguments = {"name": current.name if current else target, "role": current.role if current else "",
                          "blurb": current.blurb if current else "", "group": group.name if group else "", **arguments}
         text = confirmation(name, arguments, language, target, question=False)
         original_fields = {"id", "name", "role", "blurb", "personality", "instructions", "group", "avatar_preset", "source", "member_id", "description", "template"}
-        text += "".join("\n" + line for line in self.readable_values({key: value for key, value in arguments.items() if key not in original_fields}, language))
+        extra = {key: value for key, value in arguments.items() if key not in original_fields}
+        text += "".join("\n" + line for line in self.readable_values(extra, language, member_id=identifier if name == "member_update" else None))
         return text + ("\n" + asked(language, several=False) if question else "")
 
     TRADITIONAL = frozenset({"member_create", "member_update", "member_delete", "group_create", "group_rename",
@@ -1878,7 +1881,7 @@ class MembersService:
             return "manage_connection"
         return action.name
 
-    def readable_values(self, values: dict, language: str) -> list[str]:
+    def readable_values(self, values: dict, language: str, *, member_id: int | None = None) -> list[str]:
         from ..agent.team_admin import confirmation
         from ..management_words import joined, say
 
@@ -1888,10 +1891,18 @@ class MembersService:
         if type(values.get("enabled")) is bool:
             switch = say(language, "On", "開啟", "オン") if values["enabled"] else say(language, "Off", "關閉", "オフ")
             lines.extend(confirmation("-", {"enabled": switch}, language, question=False).split("\n")[1:])
-        extra = {"model": ("Model", "模型", "モデル"), "effort": ("Effort", "思考強度", "思考の強さ")}
-        for key, words in extra.items():
-            if isinstance(values.get(key), str) and values[key]:
-                lines.append(joined(say(language, *words), values[key], language))
+        if "model" in values or "effort" in values:
+            member = self.speaker(member_id) if type(member_id) is int else None
+            current = (member.model if member else "") or self._starting_model()
+            model, _, effort = current.partition("?effort=")
+            chosen = values.get("model", current)
+            if isinstance(chosen, str):
+                selected, _, level = (chosen or self._starting_model()).partition("?effort=")
+                level = values.get("effort", level)
+                if "model" in values:
+                    lines.append(joined(say(language, "Model", "模型", "モデル"), f"{model or '—'} → {selected or '—'}", language))
+                if "effort" in values or effort != level:
+                    lines.append(joined(say(language, "Effort", "思考強度", "思考の強さ"), f"{effort or '—'} → {level or '—'}", language))
         if isinstance(values.get("tools"), list) and values["tools"]:
             lines.append(joined(say(language, "Tools", "工具", "ツール"), "、".join(str(tool) for tool in values["tools"]) if language in ("zh-TW", "zh-CN", "ja") else ", ".join(str(tool) for tool in values["tools"]), language))
         return lines
@@ -1919,7 +1930,15 @@ class MembersService:
             from ..management_words import quoted
             if name == "member_skill_import" and isinstance(arguments.get("source"), str):
                 target = " ".join(filter(None, [target, arguments["source"]]))
-            return joined(title_of(name, language), quoted(target, language) if target else "", language)
+            if name in ("member_create", "create_member"):
+                target = arguments.get("name", "")
+            elif name == "member_update" and identifier == 0:
+                target = RAPHAEL_NAMES[language]
+            line = joined(title_of(name, language), quoted(target, language) if target else "", language)
+            if name in ("member_create", "create_member", "member_update"):
+                changes = {key: arguments[key] for key in ("model", "effort") if key in arguments}
+                return " ".join([line, *self.readable_values(changes, language, member_id=identifier)])
+            return line
         detail, notes = self.management_target(name, arguments, language)
         return joined(effect(self.management_effect(action, values), language), " ".join([detail, *notes]).strip(), language)
 
@@ -1933,7 +1952,7 @@ class MembersService:
         return batch([self.admin_line(op["name"], op["arguments"], language) for op in operations], language, asker=asker)
 
     def management_target(self, name: str, arguments: dict, language: str) -> tuple[str, list[str]]:
-        from ..management import resolve
+        from ..management import MODEL_SETTINGS, resolve
         from ..management_words import joined, listed, say
 
         item, arguments = resolve(name, arguments)
@@ -2036,6 +2055,12 @@ class MembersService:
                 return say(language, "forever", "永久保留", "無期限") if days is None or days < 0 else say(language, "{days} days", "{days} 天", "{days} 日").format(days=days)
             return f"{span(self._settings.get(item.setting))} → {span(arguments.get('value'))}", notes
         value = arguments.get("value")
+        if item.setting in MODEL_SETTINGS and isinstance(value, str):
+            previous = self._settings.get(item.setting)
+            transition = f"{previous or '—'} → {value or '—'}"
+            if item.setting == "agent_model":
+                transition = joined(RAPHAEL_NAMES[language], transition, language)
+            return transition, notes
         if item.setting and isinstance(value, (str, int)) and not isinstance(value, bool) and str(value).strip():
             return listed([str(value).strip()[:120]], language), notes
         if item.rpc in ("integrations.disconnect", "integrations.set_icon", "connectors.disconnect") or name == "manage_connection":
@@ -2045,7 +2070,7 @@ class MembersService:
             names = [who]
         return listed(names, language) if names else "", notes
 
-    async def admin_drafts(self, operations: list[dict]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    async def admin_drafts(self, operations: list[dict], language: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         from ..agent.team_admin import GroupDraft, MemberDraft
 
         existing_groups = {group.name.casefold() for group in self.store.groups()}
@@ -2082,7 +2107,11 @@ class MembersService:
                     avatar_preset=avatar_preset,
                     member_id=target_id if is_update and type(target_id) is int else None,
                 )
-                drafts.append(draft.to_json())
+                item = draft.to_json()
+                changes = {key: arguments[key] for key in ("model", "effort") if key in arguments}
+                if changes:
+                    item["model_changes"] = self.readable_values(changes, language, member_id=target_id)
+                drafts.append(item)
                 if group_name and group_name.casefold() not in existing_groups and group_name.casefold() not in seen_groups:
                     seen_groups.add(group_name.casefold())
                     groups.append(GroupDraft(id=f"group-{len(groups) + 1}", name=group_name).to_json())
@@ -2157,25 +2186,30 @@ class MembersService:
             )
             if creates > 10:
                 raise invalid_params("member_create_limit")
+            members = [op for op in operations if op["name"] in ("member_create", "create_member", "member_update")]
+            originals = {f"draft-{i}": op for i, op in enumerate(members, 1)}
+            locked = any({"model", "effort"} & op["arguments"].keys() for op in members)
             for item in drafts:
                 if not isinstance(item, dict):
                     raise invalid_params("invalid member draft")
+                if "model" in item or "effort" in item:
+                    raise invalid_params("Model and effort are not editable draft fields")
                 raw = dict(item)
-                raw_id = raw.pop("id", None)
-                target_id = raw.pop("member_id", raw_id if type(raw_id) is int else None)
-                if target_id is not None:
-                    original = next((op["arguments"] for op in operations
-                                     if op["name"] == "member_update" and op["arguments"].get("id") == target_id), {})
-                    raw = {**original, **raw}
-                    raw["id"] = target_id
-                    planned.append({"name": "member_update", "arguments": raw})
-                else:
-                    index = sum(op["name"] == "member_create" for op in planned)
-                    originals = [op["arguments"] for op in operations if op["name"] in ("member_create", "create_member")]
-                    if index < len(originals):
-                        raw = {**originals[index], **raw}
-                    raw.setdefault("role", "")
-                    planned.append({"name": "member_create", "arguments": raw})
+                draft_id = raw.pop("id", None)
+                raw.pop("model_changes", None)
+                target_id = raw.pop("member_id", draft_id if type(draft_id) is int else None)
+                if not locked and (draft_id is None or type(draft_id) is int):
+                    draft_id = next((key for key, op in originals.items() if op["arguments"].get("id") == target_id), None)
+                original = originals.pop(draft_id, None) if isinstance(draft_id, str) else None
+                if original is None or (original["name"] == "member_update") != (target_id is not None):
+                    raise invalid_params("invalid member draft")
+                arguments = original["arguments"]
+                if target_id is not None and (type(target_id) is not int or target_id != arguments.get("id")):
+                    raise invalid_params("invalid member draft target")
+                if target_id is None:
+                    raw.setdefault("role", arguments.get("role", ""))
+                planned.append({"name": "member_update" if target_id is not None else "member_create",
+                                "arguments": {**arguments, **raw}})
         else:
             planned.extend(
                 op for op in operations if op["name"] in ("member_create", "create_member", "member_update")

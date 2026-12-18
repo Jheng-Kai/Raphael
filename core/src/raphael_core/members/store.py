@@ -646,6 +646,10 @@ class MemberStore:
         ).fetchone()
         return None if row is None else _routine(row)
 
+    def _recovering_routine(self):
+        from ..management import ORIGIN_TURN, recovering_turn
+        return recovering_turn(self._conn, ORIGIN_TURN.get())
+
     def create_routine(
         self,
         *,
@@ -688,6 +692,8 @@ class MemberStore:
                     json.dumps(check) if check else None,
                 ),
             )
+            if self._recovering_routine():
+                self._conn.execute("UPDATE routines SET failure_recovery=1 WHERE id=?", (cursor.lastrowid,))
         routine = self.routine(int(cursor.lastrowid or 0))
         assert routine is not None
         return routine
@@ -744,6 +750,8 @@ class MemberStore:
             changes["next_run_ms"] = None
         elif schedule is not None or when is not None or not routine.enabled or routine.next_run_ms is None:
             changes["next_run_ms"] = next_run(plan) if plan else self._now_ms()
+        if self._recovering_routine():
+            changes["failure_recovery"] = 1
         if trigger != routine.when:
             changes.update(poll_initialized=0, poll_failures=0, last_checked_ms=None, last_error="")
             changes["app_name"] = (app_name or trigger.get("app", "")) if trigger else ""

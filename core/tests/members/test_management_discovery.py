@@ -14,7 +14,7 @@ from raphael_core.agent.policy import Tier
 from raphael_core.agent.speaker import Speaker
 from raphael_core.agent.team import TEAM_TOOLS
 from raphael_core.background.snapshot import BUILTIN, FIND_MAX, take_snapshot
-from raphael_core.management import DEFINITIONS, MANAGEMENT_TOOLS, tools_for_request
+from raphael_core.management import DEFINITIONS, MANAGEMENT_TOOLS
 from raphael_core.worker.loop import Outcome
 from .test_answering import client, setup, typed, live_said  # noqa: F401
 
@@ -251,7 +251,7 @@ async def test_default_production_prompt_stays_below_the_measured_pre_unit_budge
     if brain == "cli":
         rig.settings.set("agent_model", "cli:codex:test")
         async def work(loop):
-            captured.append((loop.system, loop.tools))
+            captured.append((loop.system, loop.tools, loop.user))
             loop._queue.put_nowait(Outcome("done", final="Ready."))
         monkeypatch.setattr(CliLoop, "_work", work)
     else:
@@ -259,8 +259,10 @@ async def test_default_production_prompt_stays_below_the_measured_pre_unit_budge
     assert (await typed(rig, "Explain your abilities.", 0, language="en"))["status"] == "done"
     if brain == "api":
         call = client.chat_calls[0]
-        captured.append((call["messages"][0]["content"], call["tools"]))
-    system, tools = captured[0]
+        captured.append((call["messages"][0]["content"], call["tools"], call["messages"][-1]["content"]))
+    system, tools, user = captured[0]
+    from raphael_core.agent.team_admin import LEADERSHIP
+    assert LEADERSHIP in system and LEADERSHIP not in user
     assert len(tools) == 39
     assert any(item["function"]["name"] == "next_step" for item in tools)
     for name in ("find_tools", "use_tool", "member_create", "create_member"):
@@ -327,14 +329,32 @@ async def test_owner_request_is_carried_out_by_use_tool_with_the_list_unchanged(
     assert offered and all(names == offered[0] for names in offered)
 
 
+@pytest.mark.parametrize("text", ["I need a helper for bookkeeping", "我想找人幫忙記帳"])
+async def test_bookkeeping_help_can_be_proposed_without_area_words(setup, client, text):
+    rig, team = setup
+    rig.settings.set("action_mode", "ask")
+    client.chats = [chat("", ("find_tools", {"query": "member_create"})),
+                    chat("", ("use_tool", {"name": "member_create", "arguments": {"name": "Mimi", "role": "Bookkeeping"}})),
+                    live_said("Ready for review.")]
+    asked = await typed(rig, text, 0)
+    prompt = client.chat_calls[0]["messages"][0]["content"]
+    assert "create and change members" in prompt and "collect every requested change" in prompt
+    assert "member_create" in client.chat_calls[1]["messages"][-1]["content"]
+    [draft] = asked["confirm"]["drafts"]
+    assert (draft["name"], draft["role"]) == ("Mimi", "Bookkeeping")
+    assert not team.members.store.members()
+    await rig.confirm(asked["confirm"]["id"], False)
+
+
 @pytest.mark.parametrize("brain", ["api", "cli"])
 async def test_generic_turn_can_find_and_execute_management_in_the_same_turn(setup, client, monkeypatch, brain):
     rig, team = setup
     team.members.register(rig.rpc)
     rig.settings.set("action_mode", "bypass")
-    assert not tools_for_request("Do the change we discussed")
+    guidance = "collect every requested change before your final reply"
     if brain == "api":
         def discover(**kwargs):
+            assert guidance in kwargs["messages"][0]["content"] and guidance not in kwargs["messages"][-1]["content"]
             names = {item["function"]["name"] for item in kwargs["tools"]}
             assert "find_tools" in names and "group_create" not in names
             return chat("Find the action.", ("find_tools", {"query": "create a folder"}))
@@ -345,6 +365,7 @@ async def test_generic_turn_can_find_and_execute_management_in_the_same_turn(set
     else:
         rig.settings.set("agent_model", "cli:codex:test")
         async def work(loop):
+            assert guidance in loop.system and guidance not in loop.user
             assert "group_create" not in {item["function"]["name"] for item in loop.tools}
             found = await loop._tool("find", "find_tools", {"query": "create a folder"})
             assert found.ok and "group_create" not in {item["function"]["name"] for item in loop.tools}

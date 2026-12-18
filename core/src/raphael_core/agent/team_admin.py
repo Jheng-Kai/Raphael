@@ -1,6 +1,5 @@
 from raphael_core.ui_words import ui_word, with_ui_words
 from dataclasses import dataclass
-import re
 from typing import Any
 
 from .policy import Tier
@@ -76,46 +75,11 @@ DELEGATED_MANAGEMENT_GUIDANCE = (
     "to continue in your private chat. Do not try file, database or shell workarounds."
 )
 
-
-def delegated_management(request):
-    if not isinstance(request, str):
-        return False
-    operation = r'(?:\b(?:create|add|update|edit|change|rename|remove|delete|set|assign|move|enable|disable)\b|新增|建立|修改|更改|更新|刪除|删除|設定|设置|改名|調整|调整|移動|移动|追加|変更|削除)'
-    subject = r'(?:members?\b|teammates?\b|bots?\b|groups?\b|成員|成员|群組|群组|メンバー|グループ)'
-    from ..management import ACTIONS
-    tools = '|'.join(re.escape(item.name) for item in ACTIONS if item.name.startswith(('member_', 'group_')))
-    if re.search(r'\b(?:implementation|code|tests?|regression|documentation)\b|程式碼|實作|測試|測试|ソースコード', request, re.I):
-        return False
-    request = re.sub(r"(?:do not|don't|never|不要|不得|勿)[^.;。\n]*", '', request, flags=re.I)
-    if re.search(r'\b(?:call|use|invoke|run|execute)\b.{0,40}\b(?:' + tools + r'|create_member)\b', request, re.I):
-        return True
-    checks = r'驗收|验收|驗證|验证|\bverif(?:y|ies|ication)\b|\bQA\b|\bacceptance\b'
-    asking = r'是否|有沒有|有没有|\b(?:whether|if|has|have)\b'
-    for clause in re.split(r'[。；;\n]|\.\s', request):
-        if re.search(checks, clause, re.I):
-            continue
-        acts = re.search(operation + r'.{0,60}' + subject, clause, re.I)
-        describes = re.search(subject + r'.{0,40}' + operation, clause, re.I)
-        if describes and re.search(asking, describes.group(), re.I):
-            describes = None
-        if (acts or describes
-                or re.search(operation + r'.{0,40}(?:model|instructions|personality|模型|指令|性格).{0,20}(?:\bto\b|為|为|成)', clause, re.I)):
-            return True
-    return False
-
 LEADERSHIP = (
-    "\nEvery member has the same management tools in the owner's private chat. Use team_overview and your team administration tools "
-    "(find_tools finds them, use_tool calls them) to create and change members, groups, routines, skills and commands. Use returned IDs. "
-    "You decide how many members the work needs. When the owner's approval setting asks first, member creates, "
-    "updates and groups are proposals staged until the turn ends: collect every requested change before your final "
-    "reply; pending_approval is not success and has no new ID. Once the owner approves, you go on in the same "
-    "turn and are told the real IDs. Otherwise they happen at once and each result carries the real ID: hand "
-    "work to the new members with those IDs in the same turn. Destructive changes always need approval, including allow-all mode. "
-    "Change a model or effort only when the owner explicitly asks, never to recover from a failure. "
-    "After creating members, report their names and roles in one short message. "
-    "Template instructions that say CreateAgent mean member_create here (legacy alias: create_member). "
-    "Do not claim the creation interface is disconnected; attempt the provided tools and report "
-    "their actual results. Never claim an action succeeded without a successful result."
+    "\nEvery member has the same management tools in the owner's private chat. Discover tools to create and change members, "
+    "groups, routines, skills and commands. Change a model or effort only when the owner explicitly asks, never to recover from a failure. "
+    "For proposals awaiting approval, collect every requested change before your final reply. Pending proposals have no new IDs. "
+    "Use returned IDs to hand off work in this turn. Report actual results briefly, including new names and roles."
 )
 
 

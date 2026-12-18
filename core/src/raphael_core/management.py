@@ -22,6 +22,14 @@ def background_management(member_id):
         _BACKGROUND_MEMBER.reset(token)
 
 
+def recovering_turn(conn, turn_id):
+    return turn_id is not None and conn.execute(
+        "SELECT 1 FROM agent_turns WHERE id=? AND failure_recovery=1"
+        " UNION ALL SELECT 1 FROM worker_tasks WHERE turn_id=? AND failure_recovery=1",
+        (turn_id, turn_id),
+    ).fetchone() is not None
+
+
 def background_actor():
     return _BACKGROUND_MEMBER.get()
 
@@ -194,6 +202,7 @@ ACTIONS = (
 )
 REGISTRY = {item.name: item for item in ACTIONS}
 SETTINGS = {item.setting: item for item in ACTIONS if item.setting}
+MODEL_SETTINGS = frozenset(key for key in SETTINGS if key.endswith("_model") or key in ("quick_effort", "model_favorites"))
 SETTINGS_TOOL = row("settings_update", "settings.set",
                     "Change one listed owner preference with its UI service. Model/effort/favourite changes require an explicit owner request, never failure recovery. The value must match the selected key's schema.",
                     {"key": {"type": "string", "enum": list(SETTINGS),
@@ -254,10 +263,8 @@ def tool_areas(name):
     return areas
 
 
-def tools_for_request(text, *, member_named=False):
+def tools_for_request(text):
     areas = {area for area, pattern in _AREA_WORDS.items() if re.search(pattern, text or "", re.I)}
-    if member_named:
-        areas.add("members")
     return [name for name in DEFINITIONS if tool_areas(name) & areas]
 
 

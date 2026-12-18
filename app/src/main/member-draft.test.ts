@@ -79,6 +79,28 @@ describe("member draft helpers", () => {
 });
 
 describe("DraftPanelController", () => {
+  test("shows fixed model and effort changes beside the right editable draft", () => {
+    const onConfirm = vi.fn();
+    const panel = createDraftPanel({ groups: () => [], onConfirm, onCancel: vi.fn() });
+    const question = sampleQuestion();
+    const changes = ["Model: Original → <New>", "Effort: low → high"];
+    question.drafts![0]!.model_changes = changes;
+    panel.sync(question);
+    const [first, second] = panel.el.querySelectorAll<HTMLElement>(".draft-card");
+    for (const line of changes) {
+      expect(first!.textContent).toContain(line);
+      expect(second!.textContent).not.toContain(line);
+    }
+    expect(first!.querySelector("new, [data-draft-field=model], [data-draft-field=effort]")).toBeNull();
+    const role = second!.querySelector<HTMLInputElement>(".draft-role")!;
+    role.value = "Payroll";
+    role.dispatchEvent(new Event("input", { bubbles: true }));
+    first!.querySelector<HTMLButtonElement>('[data-draft-act="remove"]')!.click();
+    expect(panel.el.textContent).not.toContain(changes[0]);
+    panel.el.querySelector<HTMLButtonElement>('[data-draft-act="confirm"]')!.click();
+    expect(onConfirm.mock.calls[0]![0][0]).toEqual({ ...sampleDrafts()[1], role: "Payroll" });
+  });
+
   test("explains why member settings need review in every language", () => {
     for (const [locale, words] of [["zh-TW", "建立後就能一起工作"], ["en", "once created, they work together"], ["ja", "作成後、一緒に作業できます"]] as const) {
       setLocale(locale);

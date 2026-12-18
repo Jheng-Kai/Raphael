@@ -167,10 +167,13 @@ async def test_memory_work_keeps_the_selected_brain(memory, history, model, conn
         memory.conversation.context_window = 200
         for number in range(31):
             add_turn(history, f"Question {number}")
+        assert memory.conversation.fold_due() is not None
         model.replies.extend([{"summary": "Context:\n- Earlier questions"}, {"actions": []}])
         memory.after_turn()
         await memory.wait_idle()
         assert memory.conversation.summary().text
+        assert [call["schema_name"] for call in model.calls] == ["raphael_summary", "raphael_memory"]
+        assert memory.reflected_through() == history.last_id()
     elif work == "reflect":
         add_turn(history, "A preference")
         model.replies.append({"actions": []})
@@ -256,7 +259,7 @@ async def test_with_background_memory_off_no_pass_runs_and_the_conversation_is_s
     clock.advance(seconds=1)
     await memory.run_due()
     await memory.wait_idle()
-    assert memory.conversation.summary().text
+    assert memory.conversation.summary().text == "Context:\n- Earlier questions"
     assert [call["schema_name"] for call in model.calls] == ["raphael_summary"]
     assert armed_in(memory) is None and memory._next_due_s() is None
     assert memory.reflected_through() == 0 and Review.ran == 0
@@ -265,6 +268,81 @@ async def test_with_background_memory_off_no_pass_runs_and_the_conversation_is_s
     memory.after_turn()
     await memory.wait_idle()
     assert SECRET_WORDS in memory.own(0).read() and Review.ran == 1
+    through = history.last_id()
+    assert memory.reflected_through() == through
+    settings.set("memory_background", False)
+    add_turn(history, "actually it is Tuesday, not Monday")
+    for number in range(31):
+        add_turn(history, f"Later question {number}")
+    before = len(model.calls)
+    model.replies.append({"summary": "Context:\n- Earlier questions"})
+    memory.after_turn()
+    await memory.run_due()
+    await memory.wait_idle()
+    assert memory.conversation.summary().text
+    assert memory.conversation.summary().through_turn_id > through
+    assert [call["schema_name"] for call in model.calls[before:]] == ["raphael_summary"]
+    assert "Tuesday" in model.calls[-1]["user"]
+    assert memory.reflected_through() == through and Review.ran == 1
+
+
+async def test_a_fold_does_not_wait_for_or_repeat_an_in_flight_review(memory, history, model):
+    memory.conversation.context_window = 200
+    for number in range(31):
+        add_turn(history, f"Question {number}")
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def review(**kwargs):
+        started.set()
+        await release.wait()
+        return {"actions": []}
+
+    model.replies.extend([review, {"summary": "Earlier questions"}])
+    pending = asyncio.create_task(memory.reflect())
+    try:
+        await started.wait()
+        assert await memory.conversation.fold("synthetic", memory.ledger())
+        assert not pending.done()
+        assert memory.conversation.summary().text == "Earlier questions"
+        assert [call["schema_name"] for call in model.calls] == ["raphael_memory", "raphael_summary"]
+    finally:
+        release.set()
+        await pending
+    assert memory.reflected_through() == history.last_id()
+
+
+async def test_an_automatic_fold_reviews_only_its_unread_turns_during_backoff(memory, history, model):
+    memory.conversation.context_window = 200
+    add_turn(history, "Opening one")
+    add_turn(history, "Opening two")
+    model.replies.append(TimeoutError())
+    assert (await memory.reflect()).failed
+    for number in range(31):
+        add_turn(history, f"Question {number}")
+    assert not memory.reflection_due()
+    model.replies.extend([{"summary": "Earlier questions"}, {"actions": []}])
+    memory.after_turn()
+    await memory.wait_idle()
+    assert memory.conversation.summary().text == "Earlier questions"
+    assert [call["schema_name"] for call in model.calls] == ["raphael_memory", "raphael_summary", "raphael_memory"]
+    reviewed = model.calls[-1]["user"]
+    assert "Opening" not in reviewed and "Question 0" in reviewed
+    assert "Question 20" in reviewed and "Question 21" not in reviewed
+    assert memory.reflected_through() == 0
+
+
+async def test_clearing_the_summary_during_a_pre_fold_review_prevents_a_stale_commit(memory, history, model):
+    for number in range(31):
+        add_turn(history, f"Question {number}")
+
+    def clear(**kwargs):
+        memory.conversation.clear_summary()
+        return {"actions": []}
+
+    model.replies.extend([{"summary": "Cleared"}, clear])
+    assert not await memory.conversation.fold_all("synthetic", memory.ledger)
+    assert [call["schema_name"] for call in model.calls] == ["raphael_summary", "raphael_memory"]
+    assert not memory.conversation.summary().text
 
 
 async def test_a_pass_that_failed_leaves_the_turns_for_later(memory, history, model, clock):

@@ -173,7 +173,11 @@ ARTIFACT_MAX_BYTES = 64 * 1024 * 1024
 
 
 def _results_message(results: Sequence[dict]) -> str:
-    return HANDOFF_RESULTS_NOTE + "\n" + wrap_untrusted(
+    from ..agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE
+    note = HANDOFF_RESULTS_NOTE
+    if any(item.get("management_refused") for item in results):
+        note += "\n" + DELEGATED_MANAGEMENT_GUIDANCE
+    return note + "\n" + wrap_untrusted(
         "handoff_results", json.dumps(without_internal_ids(results), ensure_ascii=False), ok=True, limit=RESULTS_CHARS)
 
 
@@ -1106,6 +1110,7 @@ class BackgroundService:
         member_id: int = 0,
         routine_id: int | None = None,
         origin_routine_id: int | None = None,
+        failure_recovery: bool = False,
         asked_by: Speaker | None = None,
         room_context: dict | None = None,
         prepare_routine_turn: Callable[[], int] | None = None,
@@ -1126,6 +1131,8 @@ class BackgroundService:
                 turn_id=turn_id,
                 in_transaction=True,
             )
+            if failure_recovery:
+                self._metrics_conn.execute("UPDATE worker_tasks SET failure_recovery=1 WHERE id=?", (task_id,))
             if origin_routine_id is not None:
                 self._metrics_conn.execute("UPDATE worker_tasks SET schedule_provenance=? WHERE id=?",
                                            (json.dumps({"kind": "ask_member", "origin_routine_id": origin_routine_id}), task_id))
@@ -1181,10 +1188,11 @@ class BackgroundService:
             request = f"Your alarm from {datetime.fromtimestamp(now / 1000, zone):%H:%M} rang: {note.strip()}"
             row = self._metrics_conn.execute(
                 "INSERT INTO worker_tasks(created_at_ms,state,session_id,language,text,member_id,scope,room_id,thread_id,"
-                "from_member_id,idempotency_key,ready_at_ms,dispatch_policy,schedule_provenance) "
-                "VALUES (?,'queued',?,?,?,?,?,?,?,?,?,?,'alarm',?)",
+                "from_member_id,idempotency_key,ready_at_ms,dispatch_policy,schedule_provenance,failure_recovery) "
+                "VALUES (?,'queued',?,?,?,?,?,?,?,?,?,?,'alarm',?,?)",
                 (now, source.session_id, language, request, speaker.id, source.scope, source.room_id, source.thread_id,
-                 speaker.id, key, due, json.dumps({"conversation_id": source.conversation_id, "peer_id": source.peer_id})))
+                 speaker.id, key, due, json.dumps({"conversation_id": source.conversation_id, "peer_id": source.peer_id}),
+                 self._store.recovering(source.id)))
         self._queue.append(row.lastrowid)
         self._ensure_pump()
         return ToolResult("set_alarm", True, {"time": datetime.fromtimestamp(due / 1000, zone).strftime("%H:%M")})
@@ -1256,9 +1264,6 @@ class BackgroundService:
                 or type(requires_artifact) is not bool
                 or set(arguments)-{'member_id','request','stage_id','done_when','mode','requires_artifact','files'}):
             return refused('bad_arguments')
-        from ..agent.team_admin import delegated_management, DELEGATED_MANAGEMENT_GUIDANCE
-        if delegated_management(request):
-            return ToolResult(name, False, None, 'delegated_management', instruction=DELEGATED_MANAGEMENT_GUIDANCE)
         if member == speaker.id and source.scope != "room" and (source.scope != "private" or source_task is not None):
             return refused('self_handoff')
         target = self._speaker(member)
@@ -2105,7 +2110,7 @@ class BackgroundService:
             messages = [*messages,harness_message(_results_message(results))]
             if run.model.startswith('cli:'):
                 from .cli import member_loop
-                spec = {**spec,'user':spec['user']+'\n'+HANDOFF_RESULTS_NOTE+'\n'+json.dumps(results,ensure_ascii=False)}
+                spec = {**spec,'user':spec['user']+'\n'+_results_message(results)}
                 self._cli_loops[task.id] = member_loop(self._cli_brains,self._cli_quota,task,run,spec,
                     wait_s=CLI_QUESTION_WAIT_S,progress=lambda text:self._progress(task,text),sessions=self.room_sessions())
                 await self._carry_cli(task,run,spec)
@@ -2202,7 +2207,8 @@ class BackgroundService:
             snapshot = take_snapshot(self._gate.plugins,memory=memory is not None,history=private,
                 speaker=speaker,team=team,turned_off=self._tools.turned_off(),
                 max_tier=Tier.T3 if self._gate.full_permission else SNAPSHOT_MAX_TIER,
-                background_management=task.scope == "private" and not delegated, routine=task.routine_id is not None,
+                background_management=task.scope == "private" and not delegated and task.from_member_id in (None, task.member_id),
+                routine=task.routine_id is not None,
                 child=delegated)
         run = TaskRun(
             task_id=task.id,
@@ -2444,7 +2450,7 @@ class BackgroundService:
                 spec = {**recovered['spec'],'messages':[*self._restore_steers(task.turn_id, recovered['messages']),
                     harness_message(_results_message(results))]}
                 if room_cli:
-                    spec['user'] += '\n'+HANDOFF_RESULTS_NOTE+'\n'+json.dumps(results,ensure_ascii=False)
+                    spec['user'] += '\n'+_results_message(results)
                     spec["tool_conversation"] = [message for message in spec["messages"] if "owner_ticket" in message]
         if origin is not None and origin.source == "room":
             def room_budget():
@@ -2744,6 +2750,10 @@ class BackgroundService:
                 'result':said or ('Completed without a text response.' if state == 'completed' else ''),
                 **({'work_location':self._work_location(child),**self._work_order(child)} if child.mode == 'work' else {}),
                 'evidence':[] if withheld else self._store.evidence(child.id)})
+            if not withheld and self._metrics_conn.execute(
+                    "SELECT 1 FROM worker_steps WHERE task_id=? AND outcome='blocked' AND detail='owner_private_chat_only'",
+                    (child.id,)).fetchone():
+                result[-1]["management_refused"] = True
         return result
 
     @staticmethod

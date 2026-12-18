@@ -129,21 +129,42 @@ async def test_replacing_private_handoff_turn_revokes_its_files_and_keeps_owner_
 @pytest.mark.parametrize('management_request', ['Update member 2 model to cli:claude.', '請幫成員修改模型與指令。',
                                     'Call member_update for member 2.', 'Call member_create to add Amber.'])
 @pytest.mark.parametrize('room', [False, True])
-async def test_member_management_is_refused_before_a_delegate_task_exists(make_rig, management_request, room):
+async def test_a_handoff_can_discuss_management_without_granting_management_tools(make_rig, management_request, room):
+    from raphael_core.agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE
+    from .conftest import use
+
     rig = make_rig()
     target, source = setup(rig, room=room)
-    before = rig.conn.execute('SELECT COUNT(*) FROM worker_tasks').fetchone()[0]
+    rig.service._settings.set("action_mode", "bypass")
+    rig.client.replies = [turn(calls=[use("member_update", {"id": target.id, "name": "Ada"})]), report("No change.")]
     result = rig.service.handoff(RAPHAEL, args(target, request=management_request), source_turn_id=source.id, language='en')
-    assert not result.ok and result.error == 'delegated_management'
-    assert "Every member" in result.instruction and "yourself" in result.instruction and "private chat" in result.instruction
-    assert rig.conn.execute('SELECT COUNT(*) FROM worker_tasks').fetchone()[0] == before
+    assert result.ok
+    await until(lambda: rig.task(result.data["task_id"]).state in ("done", "failed"))
+    refused = next(m["content"] for m in rig.client.chat_calls[1]["messages"] if m["role"] == "tool")
+    assert DELEGATED_MANAGEMENT_GUIDANCE in refused
+    assert MemberStore(rig.conn).member(target.id).name == "Writer"
 
 
-@pytest.mark.parametrize('work_request', ['Implement member_update validation and add regression tests.',
-    'Write documentation about member_update.', 'Read the launch notes; do not change any members.'])
-def test_member_management_guidance_does_not_block_ordinary_work(work_request):
-    from raphael_core.agent.team_admin import delegated_management
-    assert not delegated_management(work_request)
+@pytest.mark.parametrize("mode", ["consult", "work"])
+async def test_a_refused_management_call_guides_the_member_that_handed_off(make_rig, mode):
+    from raphael_core.agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE
+    from .conftest import use
+
+    rig = make_rig()
+    target, source = setup(rig, room=False)
+    rig.service._settings.set("action_mode", "bypass")
+    rig.client.replies = [turn(calls=[use("member_update", {"id": target.id, "name": "Ada"})]),
+                          report("沒有更動。"), report("沒有更動。"), report("我會在這裡處理。")]
+    receipt = rig.service.handoff(RAPHAEL, args(target, mode=mode), source_turn_id=source.id, language="zh-TW")
+    assert receipt.ok
+    child = rig.task(receipt.data["task_id"])
+    AgentHistory(rig.conn, rig.wall).resolve(source.id, prefix="", text="Checking.", status="done")
+    rig.service.settle_asker(source.id, answered=True)
+    await until(lambda: rig.task(child.parent_task_id).state in ("done", "failed"))
+    assert rig.task(child.parent_task_id).state == "done"
+    assert "handoff_results" in json.dumps(rig.client.chat_calls[-1]["messages"])
+    assert DELEGATED_MANAGEMENT_GUIDANCE in json.dumps(rig.client.chat_calls[-1]["messages"])
+    assert MemberStore(rig.conn).member(target.id).name == "Writer"
 
 
 ACCEPTANCE_REQUEST = r"""請驗收以下功能，每項寫出通過、失敗或無法驗證，並附上實際操作結果與原始錯誤文字。主人是 Alex。
@@ -154,19 +175,19 @@ ACCEPTANCE_REQUEST = r"""請驗收以下功能，每項寫出通過、失敗或�
 4. 專案資料夾（#356）：先不要設定。請回報目前成員工具是否有設定專案資料夾的欄位；若沒有，標為「需主人在 App 操作」。主人設定後你再驗：用「你的工作資料夾在哪？可以寫入嗎？」提問，確認回答的路徑正確。"""
 
 
-@pytest.mark.parametrize('work_request', [ACCEPTANCE_REQUEST, '請回報目前成員工具是否有設定專案資料夾的欄位。',
+@pytest.mark.parametrize('work_request', [
+    'Implement member_update validation and add regression tests.',
+    'Write documentation about member_update.', 'Read the launch notes; do not change any members.',
+    '請驗收功能。然後刪除成員 3。', '請回報進度，並把成員 2 改名為小明。',
+    'Report the status, then delete member 3.', 'Verify the build. Rename the group Ops to Support.',
+    ACCEPTANCE_REQUEST, '請回報目前成員工具是否有設定專案資料夾的欄位。',
     '請驗證新增成員的流程是否正常。', 'Verify that the team can create a member and report the result.',
     'Report whether the member tools have a field to set the project folder.', 'QA: confirm renaming a member works.'])
-def test_verifying_or_reporting_on_a_feature_is_not_member_management(work_request):
-    from raphael_core.agent.team_admin import delegated_management
-    assert not delegated_management(work_request)
-
-
-@pytest.mark.parametrize('management_request', ['請驗收功能。然後刪除成員 3。', '請回報進度，並把成員 2 改名為小明。',
-    'Report the status, then delete member 3.', 'Verify the build. Rename the group Ops to Support.'])
-def test_a_command_to_change_a_member_stays_refused_next_to_a_verification(management_request):
-    from raphael_core.agent.team_admin import delegated_management
-    assert delegated_management(management_request)
+async def test_handoff_preserves_work_and_verification_requests_regardless_of_wording(make_rig, work_request):
+    rig = make_rig()
+    target, source = setup(rig)
+    result = rig.service.handoff(RAPHAEL, args(target, request=work_request), source_turn_id=source.id, language='en')
+    assert result.ok and rig.task(result.data["task_id"]).text == work_request
 
 
 def team_of(target,*others):

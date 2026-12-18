@@ -602,17 +602,22 @@ async def test_a_consultation_is_kept_on_the_respondents_page_and_in_its_search(
     assert [turn["turn"] for turn in recalled.data["turns"]] == [exchange["id"]]
 
 
-@pytest.mark.parametrize('management_request', ['Update member 2 instructions.', '請修改成員的模型。'])
-async def test_management_consultation_is_refused_before_answering_for_a_colleague(setup, management_request, monkeypatch):
+@pytest.mark.parametrize('management_request', ['Please rename the Marketing member to Ada', '請把行銷成員改名為 Ada。', 'Call her Ada.'])
+async def test_a_delegated_rename_is_refused_at_execution_and_guides_the_asker(setup, client, management_request):
+    from agent.test_narration import use
+    from raphael_core.agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE
+
     rig, team = setup
-    a, b = (member(team, name=n).speaker() for n in ('Manager', 'Writer'))
-    async def forbidden(*args, **kwargs):
-        pytest.fail('a management consultation must not start another member turn')
-    monkeypatch.setattr(rig.service, 'answer_for', forbidden)
-    result = await rig.service.team_tool(a, 'ask_member', {'member':b.name, 'request':management_request},
-                                         language='en', ledger=None, session_id='s')
-    assert not result.ok and result.error == 'delegated_management'
-    assert "yourself" in result.instruction and "private chat" in result.instruction
+    rig.settings.set("action_mode", "bypass")
+    a, b = (member(team, name=n).speaker() for n in ('Manager', 'Marketing'))
+    client.chats = [chat("", use("member_update", {"id": b.id, "name": "Ada"})),
+                    live_said("The name is still Marketing."), live_said("Only the requesting member can do this in the owner's chat.")]
+    result = await rig.service.team_tool(a, 'ask_member', {'member': b.name, 'request': management_request},
+                                         language='en', ledger=Ledger(rig.service._spend), session_id='s')
+    assert result.ok and DELEGATED_MANAGEMENT_GUIDANCE in result.data["answer"]
+    refused = next(m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool")
+    assert DELEGATED_MANAGEMENT_GUIDANCE in refused
+    assert team.members.store.member(b.id).name == "Marketing"
 
 
 async def test_a_chain_is_at_most_two_deep_and_never_comes_back(setup):
