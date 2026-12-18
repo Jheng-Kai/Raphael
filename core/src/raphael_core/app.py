@@ -870,7 +870,7 @@ class App(Router):
         if self.vm_tools.host_computer is not None:
             self.vm_tools.host_computer.cards = self.handbacks
             host = self.vm_tools.host_computer
-            self.desktop_viewer.active_transport = lambda member, _: self.vm_tools.computer_mode(member)
+            self.desktop_viewer.active_transport = self.vm_tools.active_transport
             self.desktop_viewer.host_browser = host.browser
             self.desktop_viewer.handbacks = self.handbacks
             self.handbacks.release_browser = self.desktop_viewer.finish_browser_card

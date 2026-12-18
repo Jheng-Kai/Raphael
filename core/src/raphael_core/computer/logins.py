@@ -23,26 +23,53 @@ def _standing_alone(representation):
     return re.compile("(?<![A-Za-z0-9])" + re.escape(representation) + "(?![A-Za-z0-9])")
 
 
-def redact_values(values, text):
+def _representations(value):
+    return {value, json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]}
+
+
+def redaction_boundary(values, text):
+    forms = {form: len(value) < ANYWHERE_MIN for value in values for form in _representations(value)}
+    width = max(map(len, forms)) + 1
+    end = len(text) - width
+    if end <= 0:
+        return 0
+    nearby = text[max(0, end - width):]
+    if not any(form in nearby for form in forms):
+        return end
+    pattern = "|".join(re.escape(form) for form in sorted(forms, key=len, reverse=True))
+    last_long_end = 0
+    for match in re.finditer(pattern, text):
+        if match.start() > end:
+            break
+        short = forms[match.group()]
+        if not short:
+            last_long_end = match.end()
+        if match.end() >= end:
+            return max(last_long_end, match.start() - 1)
+    return end
+
+
+def redact_values(values, text, *, edges=True):
     for value in sorted(values, key=len, reverse=True):
-        for representation in {value, json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]}:
+        for representation in _representations(value):
             if len(value) >= ANYWHERE_MIN:
                 text = text.replace(representation, PLACEHOLDER)
             else:
                 text = _standing_alone(representation).sub(PLACEHOLDER, text)
-        if len(value) >= EDGE_VALUE and len(text) >= EDGE_PART:
-            start = text.find(value[:EDGE_PART], max(0, len(text) - len(value) + 1))
+            if not edges or len(value) < EDGE_VALUE or len(text) < EDGE_PART:
+                continue
+            start = text.find(representation[:EDGE_PART], max(0, len(text) - len(representation) + 1))
             while start != -1:
-                if value.startswith(text[start:]):
+                if representation.startswith(text[start:]):
                     text = text[:start] + PLACEHOLDER
                     break
-                start = text.find(value[:EDGE_PART], start + 1)
-            start = value.find(text[:EDGE_PART], 1)
-            while 0 < start <= len(value) - EDGE_PART:
-                if text.startswith(value[start:]):
-                    text = PLACEHOLDER + text[len(value) - start:]
+                start = text.find(representation[:EDGE_PART], start + 1)
+            start = representation.find(text[:EDGE_PART], 1)
+            while 0 < start <= len(representation) - EDGE_PART:
+                if text.startswith(representation[start:]):
+                    text = PLACEHOLDER + text[len(representation) - start:]
                     break
-                start = value.find(text[:EDGE_PART], start + 1)
+                start = representation.find(text[:EDGE_PART], start + 1)
     return text
 
 

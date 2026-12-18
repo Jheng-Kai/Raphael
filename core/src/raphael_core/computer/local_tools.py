@@ -21,6 +21,7 @@ from ..integrations.audit import AuditLog
 from .. import work_area
 from . import shell_writes
 from .local_host import LocalHost, Output
+from .vault_entries import KEYS_SCHEMA, missing_key_text
 from .local_patterns import DANGEROUS_PATTERNS, MAC_DANGEROUS_PATTERNS
 from .file_tools import VmError
 from .on_screen import launches_on_screen, on_screen_fragment
@@ -67,10 +68,11 @@ def safety_patterns(platform):
 _DANGEROUS, _SECRET, _OPAQUE = safety_patterns(sys.platform)
 
 EXEC_DESCRIPTION = (
-    ("Run hidden zsh on the owner's Mac" if sys.platform == "darwin" else "Run a hidden command on the owner's Windows PC")
-    + " first for CPU, memory, disks, processes, network, files, apps and logs. For Raphael use self_check first. "
-    "Approval is required. If off, the owner can ask to enable commands. No interactive apps or visible launches outside quick questions. "
-    "600 s default, 3600 max; at 120 s it moves to background (local_job). claude -p/codex exec bill the owner's plan."
+    ("Run hidden zsh on the owner's Mac" if sys.platform == "darwin" else "Run hidden PowerShell on the owner's PC")
+    + " first for system checks, files, apps and logs. For Raphael use self_check first. "
+    "Approval is required. If off, ask to enable. No interactive apps or windows outside quick questions. "
+    "600 s default, 3600 max, local_job at 120 s. claude -p/codex exec bill the owner's plan. "
+    "keys injects request_secret names as environment variables. Output hides values."
 )
 EXEC_SCHEMA = {"type": "object", "properties": {
     "command": {"type": "string", "minLength": 1, "maxLength": 16000},
@@ -79,6 +81,7 @@ EXEC_SCHEMA = {"type": "object", "properties": {
     "cwd": {"type": "string", "minLength": 1, "description": "Working folder; defaults to the owner's home."},
     "timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": MAX_TIMEOUT_S},
     "background": {"type": "boolean", "description": "Return a job ID for a long command; local_job reads output or stops it."},
+    "keys": KEYS_SCHEMA,
 }, "required": ["command"], "additionalProperties": False}
 JOB_SCHEMA = {"type": "object", "properties": {"job_id": {"type": "string"}, "stop": {"type": "boolean"}}, "required": ["job_id"], "additionalProperties": False}
 
@@ -192,6 +195,12 @@ class LocalTools:
 
     def own_place(self, path):
         return self.owner_files.shared_path(path, _CONTEXT.get()[5])
+
+    def _prepared_logins(self):
+        logins = getattr(self, "logins", None)
+        if hasattr(logins, "prepare_credential_redaction"):
+            logins.prepare_credential_redaction()
+        return logins
 
     def __getattr__(self, name):
         return getattr(self.delegate, name)
@@ -366,7 +375,14 @@ class LocalTools:
                         del self.jobs[old]
             if arguments.get("background") and len(self.jobs) >= 64:
                 return PluginResult(False, "job_limit")
-            job_id, output, errors = uuid.uuid4().hex, Output(), Output()
+            logins = self._prepared_logins()
+            if names := arguments.get("keys"):
+                keys, missing = logins.key_values(member, names) if hasattr(logins, "key_values") else ({}, names)
+                if missing:
+                    return PluginResult(False, "key_not_saved", missing_key_text(missing))
+                params["keys"] = keys
+            values = getattr(logins, "credential_values", ())
+            job_id, output, errors = uuid.uuid4().hex, Output(values=values), Output(values=values)
             audit_id = self.audit.add(server="local", tool="local_exec", tier="T2", approver=approver, outcome="ok", task_id=task_id)
             background = True
             task = asyncio.create_task(self._execute(arguments["command"], output=output, errors=errors, audit=audit_id, **params))
@@ -402,8 +418,11 @@ class LocalTools:
         if not Draft202012Validator(OWNER_FILE_DEFINITIONS[name]["parameters"]).is_valid(arguments):
             return PluginResult(False, "bad_arguments")
         owner = _CONTEXT.get()[0]
+        redact = getattr(self._prepared_logins(), "redact_credentials", None)
         result = await self.owner_files.call(name, arguments, approver=approver, run=owner or ("task", task_id),
-                                             member_id=_CONTEXT.get()[5])
+                                             member_id=_CONTEXT.get()[5], redact=redact)
+        if redact:
+            result.text = redact(result.text)
         self.audit.add(server=OWNER_FILES, tool=name, tier=self.tier_of(key).name, approver=approver,
                        outcome="ok" if result.ok else "blocked" if result.kind in ("kept", "approval_required",
                                                                                      "protected_data", "forbidden") else "error", task_id=task_id)
@@ -413,6 +432,10 @@ class LocalTools:
         outcome = "denied"
         try:
             result = await self.host.execute(command, **params)
+            if logins := getattr(self, "logins", None):
+                for field in ("stdout", "stderr"):
+                    if field in result:
+                        result[field] = logins.redact_credentials(result[field])
             outcome = "timeout" if result.get("timed_out") else "error" if result.get("error") else "ok"
             return result
         except OSError as error:

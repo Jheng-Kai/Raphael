@@ -204,10 +204,10 @@ class OwnerFiles(Files):
     PICTURE_TOO_LARGE = "This picture is {size:,} bytes; read_file shows pictures of at most 5 MiB."
     PDF_TOO_LARGE = "This PDF is {size:,} bytes; read_file reads PDFs of at most 20 MiB."
 
-    def __init__(self, reads, run):
+    def __init__(self, reads, run, redact=None):
         async def nothing():
             return None
-        super().__init__(HostIO(), None, reads, run, nothing)
+        super().__init__(HostIO(), None, reads, run, nothing, redact=redact)
 
 
 def _glob_pattern(pattern):
@@ -382,7 +382,7 @@ def _hits(text, lines, expression, spans, walk, mode):
     return found
 
 
-def grep_files(arguments, protected):
+def grep_files(arguments, protected, redact=None):
     base, walk = _searched(arguments, protected)
     flags = re.MULTILINE | (re.IGNORECASE if arguments.get("ignore_case") else 0) | (re.DOTALL if arguments.get("multiline") else 0)
     try:
@@ -437,7 +437,8 @@ def grep_files(arguments, protected):
                     rows.append("--")
                 last = number
                 mark = ":" if number in marked else "-"
-                line = lines[number].rstrip("\r")[:2000]
+                line = lines[number].rstrip("\r")
+                line = (redact(line) if redact else line)[:2000]
                 rows.append(f"{_shown(path)}{mark}{number + 1}{mark}{line}" if numbers else f"{_shown(path)}{mark}{line}")
     offset, limit = arguments.get("offset", 0), arguments.get("head_limit", HEAD_LIMIT)
     note = walk.note()
@@ -563,7 +564,7 @@ class OwnerFileTools:
             raise VmError("outside_workspace")
         return resolved
 
-    async def call(self, name, arguments, *, approver, run, member_id=0):
+    async def call(self, name, arguments, *, approver, run, member_id=0, redact=None):
         try:
             if name in WRITES:
                 if self.reach(arguments, member_id) == work_area.PROJECT:
@@ -582,8 +583,8 @@ class OwnerFileTools:
             if name == "glob":
                 return await asyncio.to_thread(glob_files, arguments, self.secrets())
             if name == "grep":
-                return await asyncio.to_thread(grep_files, arguments, self.secrets())
-            files = OwnerFiles(self.reads, run)
+                return await asyncio.to_thread(grep_files, arguments, self.secrets(), redact)
+            files = OwnerFiles(self.reads, run, redact)
             result = await getattr(files, name)(arguments)
             return _denied_words(result)
         except Refused as error:

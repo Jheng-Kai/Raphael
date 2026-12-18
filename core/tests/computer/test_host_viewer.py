@@ -509,7 +509,7 @@ async def test_host_browser_toolbar_follows_popups_without_replacing_the_lease(t
             assert model["shown"] == popup.id and [tab["id"] for tab in model["tabs"]] == [opener.id, popup.id]
             assert model["tabs"][1]["title"] == "Sign-in"
             tool_view, _, _, _ = await HostComputerTools.browser_call(
-                SimpleNamespace(browser=browser), "browser_tabs", {}, "auto", 1, (("turn", 1, 10), 42), 10, None)
+                SimpleNamespace(browser=browser, payment_tabs={}), "browser_tabs", {}, "auto", 1, (("turn", 1, 10), 42), 10, None)
             assert [(tab["tab_id"], tab["shown"]) for tab in tool_view["tabs"]] == [(opener.id, False), (popup.id, True)]
             assert (await viewer.renew(first))["target"] == opener.view
 
@@ -554,17 +554,17 @@ async def test_host_browser_toolbar_follows_popups_without_replacing_the_lease(t
             assert ("Page.navigate", {"url": "https://www.google.com/"}, new.session) in cdp.calls
             assert (await viewer.control({**first, "held": False}))["control"] == "member"
             tool_view, _, _, _ = await HostComputerTools.browser_call(
-                SimpleNamespace(browser=browser), "browser_tabs", {}, "auto", 1, (("task", 7), 43), 10, None)
+                SimpleNamespace(browser=browser, payment_tabs={}), "browser_tabs", {}, "auto", 1, (("task", 7), 43), 10, None)
             assert [(row["tab_id"], row["shown"]) for row in tool_view["tabs"]] == [(opener.id, False), (new.id, True)]
             assert browser.tab(opener.member) is new and other.id in browser.tabs
             assert (await action("close", new)).status_code == 204
             await frame_for(lines, opener)
             assert (await viewer.renew(first))["control"] == "member"
             tool_view, _, _, _ = await HostComputerTools.browser_call(
-                SimpleNamespace(browser=browser), "browser_tabs", {}, "auto", 1, (("task", 7), 43), 10, None)
+                SimpleNamespace(browser=browser, payment_tabs={}), "browser_tabs", {}, "auto", 1, (("task", 7), 43), 10, None)
             assert [(row["tab_id"], row["shown"]) for row in tool_view["tabs"]] == [(opener.id, True)]
             recovery, _, tab, _ = await HostComputerTools.browser_call(
-                SimpleNamespace(browser=browser), "click", {"tab_id": new.id, "x": 10, "y": 10},
+                SimpleNamespace(browser=browser, payment_tabs={}), "click", {"tab_id": new.id, "x": 10, "y": 10},
                 "auto", 1, (("task", 7), 43), 10, None)
             assert recovery["status"] == "tab_closed" and tab is opener
             assert not any(method == "Input.dispatchMouseEvent" for method, _, _ in cdp.calls)
@@ -573,7 +573,7 @@ async def test_host_browser_toolbar_follows_popups_without_replacing_the_lease(t
             assert watched is not opener and not browser.held
             await frame_for(lines, watched)
             tool_view, _, _, _ = await HostComputerTools.browser_call(
-                SimpleNamespace(browser=browser), "browser_tabs", {"close": watched.id}, "auto", 1,
+                SimpleNamespace(browser=browser, payment_tabs={}), "browser_tabs", {"close": watched.id}, "auto", 1,
                 (("task", 7), 43), 10, None)
             assert tool_view["tabs"] == [{"tab_id": opener.id, "title": opener.title, "url": opener.url, "shown": True}]
             assert ("Page.close", None, watched.session) in cdp.calls

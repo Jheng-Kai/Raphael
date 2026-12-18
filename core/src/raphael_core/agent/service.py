@@ -501,9 +501,9 @@ class Resumption:
                          " connection uses it by itself: you never see it. Do it now with the connection's tools, and do not"
                          " ask for the key again.")
         if self.computer_keys:
-            parts.append(f"Key saved for your computer: {', '.join(self.computer_keys)}. The owner pasted it on the card you showed for the"
-                         " request in <question>, which resumes now, once. Give it to one command with vm_exec keys (use $NAME in the"
-                         " command); you never see it and its output is withheld. Do not ask for it again.")
+            parts.append(f"Key saved for your computer: {', '.join(self.computer_keys)}. The request in <question> resumes now, once."
+                         " Give one command the saved names with local_exec keys (vm_exec keys only on the Docker computer)."
+                         " The program reads them from its environment. Output hides the values. Do not ask for them again.")
         if self.messaging:
             parts.append("Messaging credential saved. Use the current messaging state for pairing and availability. Never ask for its token again.\n"
                          + wrap_untrusted("messaging_connected", ", ".join(self.messaging), ok=True))
@@ -4610,7 +4610,7 @@ class AgentService:
             if no_secret_name(key):
                 return {"key": key, "card": "not_shown", "note": (
                     f"{key} names a value that is no secret, such as a user name, an e-mail or a site: ask the owner for it in "
-                    "this conversation, then pass it to the program yourself (for example KEY=value before the command in vm_exec). "
+                    "this conversation, then pass it to the program yourself. "
                     "request_secret is for secret values only: a password, a token or an API key.")}
         try:
             if key is not None:
@@ -4618,7 +4618,7 @@ class AgentService:
                     name=key, purpose=args.get("purpose"), language=ask.language, replace=replace, done=ask.made)
                 if card is None:
                     return {"key": key, "saved": True, "note": (
-                        f"{key} is already saved. Pass keys: [\"{key}\"] to vm_exec; you never see the value. "
+                        f"{key} is already saved. Pass keys: [\"{key}\"] to local_exec (vm_exec only on the Docker computer). "
                         "If it is stale, call request_secret with replace: true to replace it.")}
                 cards = [card]
             elif site is not None:
@@ -4650,7 +4650,7 @@ class AgentService:
             return {"key": key, "card": "shown", "note": (
                 f"A card to paste {key} is shown to the owner in this chat. End this turn now with one short sentence. The key goes "
                 "straight to the secure vault and you never see it; this request resumes by itself, once, after the owner saves it. "
-                f"Then run the program with vm_exec keys: [\"{key}\"], and use ${key} in the command.{replacement}")}
+                f"Then run the program with local_exec keys: [\"{key}\"] (vm_exec keys only on the Docker computer).{replacement}")}
         names = ", ".join(sorted({card.secret for card in cards}))
         return {"connection": cards[0].name, "card": "shown", "secrets": names, **({"reference": reference} if site is not None else {}), "note": (
             f"A card to save {names} for {cards[0].name} is shown to the owner in this chat. End this turn now with one short "

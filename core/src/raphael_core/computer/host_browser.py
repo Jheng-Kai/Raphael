@@ -640,6 +640,7 @@ class Tab:
     member: int
     workspace: Path
     refs: dict = field(default_factory=dict)
+    vault_private: bool = False
     frames: set = field(default_factory=set)
     frame_sessions: dict[str, FrameSession] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
