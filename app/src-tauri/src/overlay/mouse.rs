@@ -225,11 +225,17 @@ impl Mouse {
         let window = self.window.clone();
         match self.window.run_on_main_thread(move || {
             if let Some(on) = change.current() {
-                match window.set_ignore_cursor_events(!on) {
-                    Ok(()) => super::apply_passive_style(&window),
-                    Err(error) => {
-                        log::warn!("could not change floating window mouse handling: {error}")
-                    }
+                #[cfg(windows)]
+                let result = window.hwnd().and_then(|hwnd| {
+                    set_window_clicks(windows::Win32::Foundation::HWND(hwnd.0), on)
+                        .map_err(tauri::Error::Io)
+                });
+                #[cfg(not(windows))]
+                let result = window
+                    .set_ignore_cursor_events(!on)
+                    .map(|()| super::apply_passive_style(&window));
+                if let Err(error) = result {
+                    log::warn!("could not change floating window mouse handling: {error}")
                 }
             }
         }) {
@@ -237,6 +243,46 @@ impl Mouse {
             Err(error) => log::warn!("could not dispatch floating window mouse handling: {error}"),
         }
     }
+}
+
+#[cfg(windows)]
+fn set_window_clicks(hwnd: windows::Win32::Foundation::HWND, on: bool) -> std::io::Result<()> {
+    use windows::Win32::{
+        Foundation::{ERROR_SUCCESS, GetLastError, SetLastError},
+        UI::WindowsAndMessaging::{
+            GWL_EXSTYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+            SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_EX_LAYERED,
+            WS_EX_TRANSPARENT,
+        },
+    };
+
+    let through = (WS_EX_TRANSPARENT | WS_EX_LAYERED).0 as isize;
+    unsafe {
+        SetLastError(ERROR_SUCCESS);
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        if style == 0 {
+            GetLastError().ok()?;
+        }
+        let wanted = if on {
+            style & !through
+        } else {
+            style | through
+        };
+        SetLastError(ERROR_SUCCESS);
+        if SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted) == 0 {
+            GetLastError().ok()?;
+        }
+        SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )?;
+    }
+    Ok(())
 }
 
 pub(crate) fn cursor_position(window: &WebviewWindow) -> Option<PhysicalPosition<f64>> {
@@ -258,6 +304,61 @@ pub(crate) fn cursor_position(window: &WebviewWindow) -> Option<PhysicalPosition
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_click_changes_never_ask_tao_to_show_or_hide_the_window() {
+        let (production, _) = include_str!("mouse.rs").split_once("#[cfg(test)]").unwrap();
+        assert!(!production.contains("ShowWindow"));
+        assert_eq!(production.matches("set_ignore_cursor_events").count(), 1);
+        let (_, other) = production.split_once("#[cfg(not(windows))]").unwrap();
+        let fallback = other.split(';').next().unwrap();
+        assert!(fallback.contains("set_ignore_cursor_events(!on)"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn taking_and_giving_back_the_pointer_never_hides_the_window() {
+        use windows::{
+            Win32::UI::WindowsAndMessaging::{
+                CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GetWindowLongPtrW, IsWindowVisible,
+                WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
+                WS_VISIBLE,
+            },
+            core::w,
+        };
+
+        let through = WS_EX_TRANSPARENT | WS_EX_LAYERED;
+        let hwnd = unsafe {
+            CreateWindowExW(
+                through | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!("Raphael pointer test"),
+                WS_POPUP | WS_VISIBLE,
+                0,
+                0,
+                120,
+                40,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("a visible popup");
+        let style = || unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 };
+        let initial = style();
+        assert!(unsafe { IsWindowVisible(hwnd) }.as_bool());
+        assert_eq!(initial & through.0, through.0);
+
+        set_window_clicks(hwnd, true).unwrap();
+        assert!(unsafe { IsWindowVisible(hwnd) }.as_bool());
+        assert_eq!(style(), initial & !through.0);
+
+        set_window_clicks(hwnd, false).unwrap();
+        assert!(unsafe { IsWindowVisible(hwnd) }.as_bool());
+        assert_eq!(style(), initial);
+        unsafe { DestroyWindow(hwnd) }.expect("the popup closes");
+    }
 
     #[test]
     fn queued_enable_cannot_overtake_a_hide_on_the_ui_thread() {

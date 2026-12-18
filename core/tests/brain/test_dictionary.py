@@ -376,11 +376,27 @@ def test_the_users_own_rules_are_not_judged(conn):
     assert d.replacements() == [("to", "兩")]
 
 
-def test_learn_skips_a_dismissed_word_in_any_letter_case(conn):
+def test_dismissal_blocks_old_forms_in_any_ascii_case_but_a_new_form_brings_the_word_back(conn):
     d = DictionaryStore(conn)
-    d.delete(d.add("tailscale", source="learned").id)
-    assert learn(d, "Tailscale", "tail scale") is False
+    d.learn_pair("tailscale", "tail scale")
+    d.learn_pair("tailscale", "tail scale")
+    d.learn_pair("tailscale", "tailskill")
+    d.delete(d.list()[0].id)
+    assert d.learn_pair("Tailscale", "TAIL SCALE") is Learned.NOTHING
+    assert d.learn_pair("Tailscale", "Tailskill") is Learned.NOTHING
     assert d.list() == []
+    assert d.dismissed() == {"tailscale"}
+    assert d.learn_pair("Tailscale", "tail sail") is Learned.TERM
+    assert d.dismissed() == set()
+    assert d.learn_pair("Tailscale", "tail scale") is Learned.NOTHING
+    assert d.hint_forms() == [("tail sail", "Tailscale")]
+
+
+def test_dismissal_also_blocks_forms_stored_only_on_the_learned_entry(conn):
+    d = DictionaryStore(conn)
+    d.delete(d.add("Alice", ["Allice"], source="learned").id)
+    assert d.learn_pair("Alice", "Allice") is Learned.NOTHING
+    assert d.learn_pair("Alice", "Alyce") is Learned.TERM
 
 
 @pytest.mark.parametrize(
@@ -393,9 +409,38 @@ def test_learn_skips_blank_or_same_pairs(conn, word, misheard):
     assert d.list() == []
 
 
-def test_learn_does_not_turn_a_dictionary_word_into_a_misheard_form(conn):
+def test_a_correction_withdraws_a_learned_word_and_its_evidence_before_promoting_the_new_pair(conn):
     d = DictionaryStore(conn)
-    d.add("拉斐爾")
+    d.learn_pair("Allice", "Alllice")
+    d.learn_pair("Allice", "Alllice")
+    d.learn_pair("Allice", "Allyce")
+    assert d.learn_pair("Alice", "ALLICE") is Learned.TERM
+    assert d.hint_words() == ["Alice"]
+    assert d.hint_forms() == [("ALLICE", "Alice")]
+    assert d.replacements() == []
+    assert d.learning_snapshot("Allice")["evidence"] == []
+    assert d.dismissed() == set()
+    assert d.learn_pair("Alice", "Allice") is Learned.RULE
+    assert d.replacements() == [("ALLICE", "Alice")]
+
+
+def test_rejected_pairs_leave_the_learned_word_and_its_evidence_alone(conn):
+    d = DictionaryStore(conn)
+    d.learn_pair("Allice", "Alllice")
+    d.add("Other", ["Taken"])
+    before = d.learning_snapshot("Allice")
+    for word in ("All", "Alice!", "Taken"):
+        assert d.learn_pair(word, "Allice") is Learned.NOTHING
+        assert d.learning_snapshot("Allice") == before
+
+
+@pytest.mark.parametrize("imported", [False, True])
+def test_learn_does_not_turn_a_dictionary_word_into_a_misheard_form(conn, imported):
+    d = DictionaryStore(conn)
+    if imported:
+        d.import_words(["拉斐爾"])
+    else:
+        d.add("拉斐爾")
     assert learn(d, "拉菲爾", "拉斐爾") is False
     assert [e.word for e in d.list()] == ["拉斐爾"]
 
@@ -414,7 +459,7 @@ def test_learn_does_not_swap_a_word_with_one_of_its_pending_forms_either(conn):
     assert d.hint_forms() == [("Allice", "Alice")]
 
 
-def test_deleting_a_learned_word_dismisses_it_so_it_is_not_learned_again(conn):
+def test_deleting_a_learned_word_dismisses_its_original_pair(conn):
     d = DictionaryStore(conn)
     learn(d, "手機", "首機")
     [entry] = d.list()
@@ -437,7 +482,7 @@ def test_deleting_a_word_drops_what_the_brain_had_learned_about_it(conn):
     rows = conn.execute(
         "SELECT form_key, status FROM dictionary_evidence WHERE word_key = 'claude'"
     )
-    assert [tuple(row) for row in rows] == [("clawed", "blocked")], "the rejection is kept"
+    assert set(map(tuple, rows)) == {("clawed", "blocked"), ("cloud", "blocked"), ("clod", "blocked")}
 
 
 def test_deleting_a_manual_word_does_not_dismiss_it(conn):

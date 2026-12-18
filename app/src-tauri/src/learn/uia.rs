@@ -32,7 +32,8 @@ use super::apps::{AppKind, classify, editor_id, needs_accessibility_hint};
 use super::keystrokes::{EnterKey, Keystrokes};
 use super::terminal::{TerminalDecision, TerminalTracker, collapsed_pastes};
 use super::{
-    FieldProbe, LimitReason, Revision, Snapshot, Tracker, WatchScope, WatchedField, report_limited,
+    FieldId, FieldProbe, Focus, LimitReason, Revision, Snapshot, Tracker, WatchScope, WatchedField,
+    held_read, report_limited,
 };
 use crate::paste::Target;
 
@@ -782,6 +783,14 @@ impl FocusFailure {
 }
 
 impl WatchedField for UiaField {
+    fn identity(&self) -> Option<FieldId> {
+        if matches!(self.mode, ReadMode::Field(_)) {
+            self.focus.runtime_id.clone().map(FieldId::Runtime)
+        } else {
+            None
+        }
+    }
+
     fn read(&mut self) -> Snapshot {
         if let Some(initial) = self.initial.take() {
             return if self.scope.active() {
@@ -794,9 +803,16 @@ impl WatchedField for UiaField {
             ReadMode::Pending => self.read_pending(),
             ReadMode::Field(index) => {
                 let index = *index;
-                self.read_source(index)
-                    .map(Snapshot::Text)
-                    .unwrap_or(Snapshot::Left)
+                let moved = self.focus.left.swap(false, Ordering::SeqCst);
+                let snapshot = held_read(
+                    || self.held_focus(),
+                    || self.readers.get(index)?.read(false, &self.scope),
+                );
+                if moved && matches!(&snapshot, Snapshot::Text(text) if !text.trim().is_empty()) {
+                    Snapshot::Paused
+                } else {
+                    snapshot
+                }
             }
             ReadMode::Terminal { reader, .. } => {
                 let reader = *reader;
@@ -1038,6 +1054,21 @@ impl UiaField {
 
     fn still_focused(&self) -> bool {
         self.check_focus().is_ok()
+    }
+
+    fn held_focus(&self) -> Focus {
+        match self.check_focus() {
+            Ok(()) => Focus::Field,
+            Err(failure)
+                if failure.reason == "identity_mismatch_or_error"
+                    && failure.hresult.is_none()
+                    && safe_password_status(declared_password(&self.focused))
+                    && self.focus_guard(true).is_ok() =>
+            {
+                Focus::SameWindow
+            }
+            Err(_) => Focus::Away,
+        }
     }
 
     fn log_failed_focus_snapshot(&self) {
@@ -1765,7 +1796,7 @@ mod tests {
                     "native learn probe: result=failed phase=initial reason=fixture_not_found"
                 );
             }
-            Snapshot::Left => {
+            Snapshot::Left | Snapshot::Paused | Snapshot::Cleared => {
                 panic!("native learn probe: result=failed phase=initial reason=field_left");
             }
         }

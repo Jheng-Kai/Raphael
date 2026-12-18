@@ -61,14 +61,20 @@ def _rule(number: str) -> str:
 
 
 def test_a_misheard_name_is_asked_for_however_well_known_it_is():
-    assert _rule("2") == (
-        "2. The word is a name or a term: of a person, product, app, tool, project, company, place or "
-        "account, jargon, an acronym or a coined term. A well-known name counts as much as a rare one: "
-        "speech-to-text got it wrong for this user, and that is what the dictionary is for. Never an "
-        "everyday word of any language."
-    )
+    rule = _rule("2")
+    assert "A well-known name counts as much as a rare one." in rule
+    assert "A term may be made of ordinary words or characters" in rule
+    assert "Never an everyday word used in its everyday sense." in rule
     template = learn_review._template()
     assert "famous" not in template and "common acronym" not in template
+
+
+def test_the_review_adds_a_known_word_when_its_misheard_form_is_new():
+    rule = _rule("3")
+    assert "The misheard part is new." in rule
+    assert "may already hold the word: add it anyway when <pasted> had it misheard" in rule
+    assert "each sighting of a misheard form" in rule
+    assert "Add nothing when <pasted> already had the word spelled as in <sent>." in rule
 
 
 def test_a_term_written_inside_a_path_or_a_link_still_counts():
@@ -87,7 +93,7 @@ def test_an_empty_list_is_not_the_answer_the_review_leans_to():
     assert "When an edit could be rewording as well as a mishearing, add nothing for it." in template
 
 
-_EXAMPLE = re.compile(r'^- pasted "([^"]*)", sent "([^"]*)"(?:, dictionary holds [^:]+)?: (\{.*\})(?: \(.*\))?$')
+_EXAMPLE = re.compile(r'^- pasted "([^"]*)", sent "([^"]*)"(?:, dictionary holds [^{]+)?: (\{.*\})(?: \(.*\))?$')
 
 
 def test_every_example_of_the_prompt_survives_the_checks_on_a_reply():
@@ -101,7 +107,8 @@ def test_every_example_of_the_prompt_survives_the_checks_on_a_reply():
         expected = [(item["word"], item["misheard"]) for item in reply["words"]]
         assert checked_pairs(reply, pasted, sent, 3) == expected, match.group(0)
         named += len(expected)
-    assert named >= 2
+    assert named >= 4
+    assert any("dictionary holds" in m.group(0) and json.loads(m.group(3))["words"] for m in examples)
     assert any("/" in m.group(2) and json.loads(m.group(3))["words"] for m in examples), "a term inside a path"
 
 
@@ -206,14 +213,20 @@ async def test_a_failed_review_learns_nothing(keyed_router, fake_client):  # noq
     assert reply == {"learned": []}
 
 
-async def test_a_word_the_model_names_that_the_dictionary_knows_is_not_learned_again(keyed_router, fake_client):  # noqa: F811
+async def test_a_reviewed_form_of_a_known_word_becomes_a_rule_on_its_second_sighting(keyed_router, fake_client):
     await keyed_router.call("dictionary.add", {"word": "Quorvia"})
-    fake_client.next_completion = completion({"words": [{"word": "Quorvia", "misheard": "kwor via"}]})
-    reply = await keyed_router.call("dictionary.learn", {"revision": {"pasted": PASTED, "sent": SENT}})
-    entries = (await keyed_router.call("dictionary.list", {}))["entries"]
-    assert [e["word"] for e in entries] == ["Quorvia"]
-    assert "- Quorvia" in fake_client.calls[0]["system"]
-    assert reply["learned"] in ([], ["Quorvia"])
+    for rules in ([], ["Quorvia"]):
+        fake_client.next_completion = completion({"words": [{"word": "Quorvia", "misheard": "kwor via"}]})
+        reply = await keyed_router.call("dictionary.learn", {"revision": {"pasted": PASTED, "sent": SENT}})
+        assert reply["learned"] == ["Quorvia"]
+        assert reply.get("rules", []) == rules
+        [entry] = (await keyed_router.call("dictionary.list", {}))["entries"]
+        assert (entry["word"], entry["source"]) == ("Quorvia", "manual")
+        assert entry["misheard"] == (["kwor via"] if rules else [])
+    first, second = fake_client.calls
+    assert "- Quorvia\n" in first["system"]
+    assert "- Quorvia (often misheard as: kwor via)" in second["system"]
+    assert "each sighting of a misheard form" in second["system"]
 
 
 async def test_a_rule_the_owner_changed_back_is_withdrawn_without_the_model(keyed_router, fake_client):  # noqa: F811
