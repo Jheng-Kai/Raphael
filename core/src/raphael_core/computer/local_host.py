@@ -1,10 +1,13 @@
 import asyncio
+import codecs
 import os
 import sys
 from contextlib import suppress
+from copy import copy
 from pathlib import Path
 
 from ..agent.cli.process import Child
+from .logins import redact_values, redactable_program_key, redaction_boundary
 
 OUTPUT_LIMIT = 20_000
 OUTPUT_DRAIN_SECONDS = 1
@@ -22,11 +25,24 @@ ZSH_RUNNER = 'raphael_text=$RAPHAEL_LOCAL_COMMAND; unset RAPHAEL_LOCAL_COMMAND; 
 
 
 class Output:
-    def __init__(self, limit=OUTPUT_LIMIT // 2):
+    def __init__(self, limit=OUTPUT_LIMIT // 2, *, values=()):
         self.limit, self.total = limit, 0
         self.head, self.tail = b"", b""
+        self.values, self.pending = values, b""
 
     def add(self, chunk):
+        if not self.values:
+            self._keep(chunk)
+            return
+        self.pending += chunk
+        if len(self.pending) > 8192:
+            text, used = codecs.utf_8_decode(self.pending, "replace", False)
+            end = redaction_boundary(self.values, text)
+            if end:
+                self._keep(redact_values(self.values, text[:end], edges=False).encode())
+                self.pending = text[end:].encode() + self.pending[used:]
+
+    def _keep(self, chunk):
         self.total += len(chunk)
         missing = self.limit // 2 - len(self.head)
         self.head += chunk[:max(0, missing)]
@@ -35,16 +51,32 @@ class Output:
 
     @property
     def truncated(self):
-        return self.total > self.limit
+        return self._snapshot().total > self.limit
+
+    def _snapshot(self):
+        if not self.pending:
+            return self
+        result = copy(self)
+        result._flush()
+        return result
+
+    def _flush(self):
+        if self.pending:
+            self._keep(redact_values(self.values, self.pending.decode("utf-8", errors="replace")).encode())
+            self.pending = b""
 
     def text(self):
-        omitted = self.total - len(self.head) - len(self.tail)
+        current = self._snapshot()
+        omitted = current.total - len(current.head) - len(current.tail)
         marker = f"\n[... {omitted:,} output bytes omitted ...]\n".encode() if omitted else b""
-        return (self.head + marker + self.tail).decode("utf-8", errors="replace")
+        return (current.head + marker + current.tail).decode("utf-8", errors="replace")
 
     async def read(self, stream):
-        while chunk := await stream.read(8192):
-            self.add(chunk)
+        try:
+            while chunk := await stream.read(8192):
+                self.add(chunk)
+        finally:
+            self._flush()
 
 
 class CommandChild(Child):
@@ -65,7 +97,7 @@ class CommandChild(Child):
 
 
 class LocalHost:
-    async def execute(self, command, *, cwd=None, timeout_seconds=600, output=None, errors=None):
+    async def execute(self, command, *, cwd=None, timeout_seconds=600, output=None, errors=None, keys=None):
         from ..background.host import worker_environment
         if PLATFORM == "darwin":
             argv = ["/bin/zsh", "-f", "-c", ZSH_RUNNER]
@@ -79,8 +111,11 @@ class LocalHost:
                       "$OutputEncoding = [Console]::OutputEncoding; $PSDefaultParameterValues['*:Encoding'] = 'utf8'; " + RUNNER)
             argv = [str(shell), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script]
             environ = {**worker_environment(), "RAPHAEL_LOCAL_COMMAND": command}
-        child = CommandChild(argv, environ=environ, cwd=cwd or str(Path.home()), errors=errors)
-        stdout = output if output is not None else Output()
+        values = tuple(value for value in (keys or {}).values() if redactable_program_key(value))
+        child = CommandChild(argv, environ=environ, cwd=cwd or str(Path.home()), errors=errors or Output(values=values))
+        if keys:
+            child.environ.update(keys)
+        stdout = output if output is not None else Output(values=values)
         reader = None
         released = False
         try:

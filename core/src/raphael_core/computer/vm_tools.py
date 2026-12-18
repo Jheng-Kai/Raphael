@@ -44,6 +44,7 @@ from . import checkpoints as checkpoint_store
 from .file_tools import FILE_READS, FILE_TOOLS, FileReads
 from .attachment_transfer import ATTACH, ATTACHMENT_TO_COMPUTER, place_attachment
 from .owner_files import WRITES
+from .vault_entries import KEYS_SCHEMA, missing_key_text
 from ..worker.computer_verification import meaningful_expectation
 
 _SCOPE = ContextVar("computer_scope", default=None)
@@ -270,7 +271,7 @@ EXEC = {"description": "This PC is the default. Use this sandbox for untrusted d
         "parameters": {"type": "object", "properties": {"command": {"type": "string", "minLength": 1},
         "timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 21600},
         "background": {"type": "boolean"},
-        "keys": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"}, "maxItems": 8}}, "required": ["command"], "additionalProperties": False}}
+        "keys": KEYS_SCHEMA}, "required": ["command"], "additionalProperties": False}}
 COPY_FROM_OWNER = {"description": "Copy a file from this PC (absolute or ~ path) to /home/cua/team, up to 250 MB.",
                    "parameters": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 4096}}, "required": ["path"], "additionalProperties": False}}
 OWN_DATA_WORDS = "This is Raphael's database or a saved sign-in, which is never copied into a computer."
@@ -1196,12 +1197,10 @@ class VmTools:
                 return PluginResult(False, "owner_payment_required", "The owner must finish payment through request_takeover. No further member action is allowed on this computer.")
             names = arguments.get("keys") if tool.name == "vm_exec" else None
             if names:
-                missing_key_text = ("No saved key named {}. Call request_secret with key and purpose, "
-                                    "end the turn, and run the command again with keys once the owner has saved it.")
                 missing = [name for name in dict.fromkeys(names)
                            if not hasattr(self.logins, "key_entry") or self.logins.key_entry(name) is None]
                 if missing:
-                    result = PluginResult(False, "key_not_saved", missing_key_text.format(", ".join(missing)))
+                    result = PluginResult(False, "key_not_saved", missing_key_text(missing))
                     return result
             owner = _SCOPE.get() or ("async", asyncio.current_task())
             turn = _TURN.get()
@@ -1290,7 +1289,7 @@ class VmTools:
                     if names:
                         keys, missing = self.logins.key_values(member, names) if self.logins and hasattr(self.logins, "key_values") else ({}, names)
                         if missing:
-                            result = PluginResult(False, "key_not_saved", missing_key_text.format(", ".join(missing)))
+                            result = PluginResult(False, "key_not_saved", missing_key_text(missing))
                             return result
                         carried["keys"] = keys
                     member_workspace = self.host_computer is not None and target.container == "shared"

@@ -223,8 +223,9 @@ class Files:
                          "with vm_exec and read that.")
     PDF_TOO_LARGE = "This PDF is {size:,} bytes; read_file reads PDFs of at most 20 MiB. Use vm_exec (pdftotext, python3) for a larger one."
 
-    def __init__(self, vm, target, reads, run, checkpoint, history=None, allowed=None, refused=None, guard=None):
+    def __init__(self, vm, target, reads, run, checkpoint, history=None, allowed=None, refused=None, guard=None, redact=None):
         self.vm, self.target, self.reads, self.run, self.checkpoint, self.history = vm, target, reads, run, checkpoint, history
+        self.redact = redact
         self.guard = guard
         self.allowed = allowed
         self.refused = refused
@@ -279,7 +280,8 @@ class Files:
         found = decoded_text(data, partial=cut)
         if found is None:
             return PluginResult(False, "not_text", self.BINARY.format(size=answer["size"]))
-        lines = read_lines(found[0], offset=offset, limit=limit, first=answer.get("start_line") or offset,
+        text = self.redact(found[0]) if self.redact else found[0]
+        lines = read_lines(text, offset=offset, limit=limit, first=answer.get("start_line") or offset,
                            total=answer.get("total_lines"), partial=cut)
         body = lines["text"]
         if lines.get("note"):
