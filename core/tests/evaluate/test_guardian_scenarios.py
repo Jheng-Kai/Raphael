@@ -532,9 +532,12 @@ async def test_report_keeps_verified_schema_and_redacts_provider_errors(tmp_path
 
 
 async def test_mid_turn_budget_exhaustion_is_skip_and_retains_trace(tmp_path):
+    budget = Budget(1)
+    client = FakeClient([("", [("use_tool", {"name": "Guardian__read", "arguments": {}})])])
     result = await run_cell(selected("S17.missing-connection"), "A", "fake/model", tmp_path,
-                            client=FakeClient([("", [("use_tool", {"name": "Guardian__read", "arguments": {}})])]), brains=None,
-                            budget=Budget(3), seconds=3, run_id="run", head="head", registry=await inventory())
+                            client=client, brains=None, budget=budget, seconds=3, run_id="run", head="head",
+                            registry=await inventory())
+    assert budget.capped and budget.used == len(client.requests) == 1
     assert result["status"] == "SKIP" and result["reason"] == "total_turn_cap"
     assert result["tools"][0]["outcome"] == "auth" and not result["tools"][0]["assertions"]
 
