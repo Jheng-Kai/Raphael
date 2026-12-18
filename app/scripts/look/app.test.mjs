@@ -7,13 +7,14 @@ import { scenes } from "./scenes/index.mjs";
 
 const fixture = JSON.parse(readFileSync(resolve(import.meta.dirname, "fixture.json"), "utf8"));
 describe("real app entry with the shared look fixture", () => {
+  const { dictationText } = scenes.find(scene => scene.name === "member-composer-learn").fixture;
   let state;
   afterAll(() => window.happyDOM.abort());
   beforeAll(async () => {
     document.documentElement.innerHTML = readFileSync(resolve(import.meta.dirname, "../../index.html"), "utf8").replace(/<script[\s\S]*?<\/script>/g, "");
     HTMLElement.prototype.scrollTo = () => {};
     HTMLElement.prototype.scrollIntoView = () => {};
-    state = installMock(fixture);
+    state = installMock(fixture, { fixture: { dictationText } });
     await import("../../src/main/main.ts");
     await vi.waitFor(() => expect(document.querySelector('.page-agent:not([hidden]) .conversation-trigger')).not.toBeNull());
   }, 30000);
@@ -70,6 +71,13 @@ describe("real app entry with the shared look fixture", () => {
     expect(state.calls.slice(beforeOff)).not.toContainEqual({ command: "core_call", method: "audio.monitor", params: { on: false } });
     closeSettings();
     await vi.waitFor(() => expect(document.querySelector('.page-agent:not([hidden])')).not.toBeNull());
+    const textarea = document.body.appendChild(document.createElement("textarea"));
+    const pasted = [];
+    textarea.addEventListener("dictation-pasted", event => pasted.push(event.detail));
+    textarea.focus();
+    expect(document.activeElement).toBe(textarea);
+    state.emit({ type: "DictationPasted", text: "While off" });
+    expect(pasted).toEqual([]);
     document.querySelector('#nav .sidebar-account').click();
     expect(document.querySelector('#app-popover.account-menu [data-account="dictation"]')).toBeNull();
     document.querySelector('#app-popover.account-menu [data-account="settings"]').click();
@@ -82,6 +90,10 @@ describe("real app entry with the shared look fixture", () => {
       expect(state.calls.slice(beforeOn)).toContainEqual({ command: "device_settings_set", patch: { dictation: true } });
     });
     closeSettings();
+    textarea.focus();
+    state.emit({ type: "DictationPasted", text: "While on" });
+    expect(pasted).toEqual(["While on"]);
+    textarea.remove();
     await viaAccountMenu("dictation");
     await vi.waitFor(() => expect(document.querySelector('.page-dictation:not([hidden])')).not.toBeNull());
     await viaAccountMenu("settings");
@@ -166,6 +178,31 @@ describe("real app entry with the shared look fixture", () => {
     expect(selected()).toBe("2");
     press(4);
     expect(document.querySelector(".page.page-dictation:not([hidden])")).not.toBeNull();
+    expect(state.errors).toEqual([]);
+  });
+  it("sending a corrected dictation from a member's rich composer teaches the dictionary", async () => {
+    document.querySelector('#nav [data-member="1"]').click();
+    const composer = document.querySelector(".page-agent:not([hidden]) .mb-chat:not([hidden]) .composer");
+    const input = composer.querySelector(".cmp-input");
+    const editable = composer.querySelector('[contenteditable="true"]');
+    const { before, after } = dictationText;
+    const pasted = [];
+    composer.addEventListener("dictation-pasted", event => pasted.push(event.detail));
+    editable.focus();
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", before);
+    editable.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    expect(input.value).toBe(before);
+    expect(document.activeElement).toBe(editable);
+    state.emit({ type: "DictationPasted", text: before });
+    expect(pasted).toEqual([before]);
+    input.value = after;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    const corrections = () => state.calls.filter(call => call.method === "dictionary.correct");
+    expect(corrections()).toEqual([]);
+    composer.querySelector(".cmp-send").click();
+    await vi.waitFor(() => expect(state.calls).toContainEqual(expect.objectContaining({ command: "agent_ask_text", text: after })));
+    expect(corrections()).toEqual([{ command: "core_call", method: "dictionary.correct", params: { edits: [{ before, after }] } }]);
     expect(state.errors).toEqual([]);
   });
 });

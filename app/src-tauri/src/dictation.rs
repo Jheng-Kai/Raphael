@@ -1006,7 +1006,10 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         };
         self.take_voice_overlay();
         if let Some(hook) = &self.after_paste {
-            hook.dictation_started();
+            match kind {
+                Kind::Dictation => hook.dictation_started(),
+                Kind::Agent => hook.stop_watching(),
+            }
         }
         let desktop = destination.is_none();
         match kind {
@@ -1246,7 +1249,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
 
     fn paste_last_at(&self, now_ms: u64) -> JoinHandle<()> {
         if let Some(hook) = &self.after_paste {
-            hook.paste_started();
+            hook.stop_watching();
         }
         let (cancelled, generation) = {
             let mut state = lock(&self.state);
@@ -1322,7 +1325,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         };
         log::info!("tidy: the selection is copied");
         if let Some(hook) = &self.after_paste {
-            hook.paste_started();
+            hook.stop_watching();
         }
         self.take_voice_overlay();
         let target = self.paster.foreground();
@@ -5435,8 +5438,8 @@ mod tests {
             fn dictation_started(&self) {
                 self.0.lock().unwrap().push("started".to_owned());
             }
-            fn paste_started(&self) {
-                self.0.lock().unwrap().push("paste_started".to_owned());
+            fn stop_watching(&self) {
+                self.0.lock().unwrap().push("stopped".to_owned());
             }
         }
         let hook = Arc::new(Hook::default());
@@ -5446,7 +5449,7 @@ mod tests {
         assert_eq!(c.paster().delivered(), vec!["整理後。"]);
         assert_eq!(
             *hook.0.lock().unwrap(),
-            ["paste_started"],
+            ["stopped"],
             "the watch of an earlier dictation ends; the tidied text is not watched"
         );
     }
@@ -6117,6 +6120,9 @@ mod tests {
         fn dictation_started(&self) {
             self.0.lock().unwrap().push("started".to_owned());
         }
+        fn stop_watching(&self) {
+            self.0.lock().unwrap().push("stopped".to_owned());
+        }
     }
 
     #[tokio::test]
@@ -6164,9 +6170,9 @@ mod tests {
             .with_after_paste(hook.clone());
             run(&c, HotkeyEvent::PasteLast, 0).await;
             let expected = if copied {
-                vec![]
+                vec!["stopped"]
             } else {
-                vec!["pasted:hello:notepad.exe"]
+                vec!["stopped", "pasted:hello:notepad.exe"]
             };
             assert_eq!(*hook.0.lock().unwrap(), expected);
         }
@@ -6213,7 +6219,7 @@ mod tests {
         release.send(()).unwrap();
         finishing.await.unwrap();
         assert_eq!(c.paster().delivered(), ["last dictation"]);
-        assert_eq!(*hook.0.lock().unwrap(), ["started"]);
+        assert_eq!(*hook.0.lock().unwrap(), ["stopped", "started"]);
         assert_eq!(c.phase(), Phase::Recording);
     }
 
@@ -8443,7 +8449,7 @@ mod tests {
         )
         .with_after_paste(hook.clone());
         ask_aloud(&c).await;
-        assert_eq!(*hook.0.lock().unwrap(), ["started"]);
+        assert_eq!(*hook.0.lock().unwrap(), ["stopped"]);
     }
 
     #[tokio::test]
@@ -10022,7 +10028,7 @@ mod tests {
         run(&c, HotkeyEvent::PasteLast, 5000).await;
         assert_eq!(
             *hook.0.lock().unwrap(),
-            ["started", "pasted:hello:notepad.exe"]
+            ["stopped", "stopped", "pasted:hello:notepad.exe"]
         );
     }
 

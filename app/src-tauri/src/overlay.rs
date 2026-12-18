@@ -1635,16 +1635,15 @@ mod tests {
             .unwrap();
         assert!(apply.contains("frame::keep_bare("));
         let mouse = include_str!("overlay/mouse.rs").replace("\r\n", "\n");
-        let on = mouse
-            .split("window.set_ignore_cursor_events(!on)")
-            .nth(1)
-            .unwrap();
-        assert!(
-            on.split("Err(error)")
-                .next()
-                .unwrap()
-                .contains("apply_passive_style(&window)")
-        );
+        let mouse = mouse.split_once("#[cfg(test)]").unwrap().0;
+        let (_, clicks) = mouse.split_once("fn set_clicks(").unwrap();
+        let (windows, other) = clicks.split_once("#[cfg(not(windows))]").unwrap();
+        assert!(windows.contains("set_window_clicks("));
+        assert!(mouse.contains("SetWindowLongPtrW(hwnd, GWL_EXSTYLE,"));
+        assert!(!mouse.contains("GWL_STYLE"));
+        let fallback = other.split_once(';').unwrap().0;
+        assert!(fallback.contains("set_ignore_cursor_events(!on)"));
+        assert!(fallback.contains("apply_passive_style(&window)"));
         let learned = include_str!("learned.rs").replace("\r\n", "\n");
         let start = learned.split("pub fn start(").nth(1).unwrap();
         let start = start.split("\npub fn ").next().unwrap();
