@@ -141,7 +141,7 @@ npm run look -- member-settings-skill-row-hover member-settings-switch-hover mem
 team skills and commands sections and the read-only list of assigned packages.
 
 R-UI-157: a skill's row, and every member settings row that opens something, is lit as one under the pointer with its
-switch on the fill; the details panel's routine rows too. The look audit fails a row whose button lights alone beside its switch.
+switch on the fill; the details panel's routine rows too, except a finished one-time routine, which has no switch. The look audit fails a row whose button lights alone beside its switch.
 
 ## No member voices
 

@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager, closing
 import pytest
 
 from harness_kit import CrashPoint, InjectedCrash
+from raphael_core.agent.conversations import Conversations
 from raphael_core.agent.history import AgentHistory
 from raphael_core.brain import db
 from raphael_core.members.service import CATCH_UP_MS
@@ -100,6 +101,49 @@ async def test_a_crash_during_a_precheck_recovers_the_same_slot(tmp_path, monkey
         await asyncio.gather(*rig.service._prechecks)
         assert len(hub.calls) == len(rig.background.submitted) == 1
         assert_one_task(rig, routine, rig.wall.now)
+
+
+@pytest.mark.parametrize("stage", ["due", "claimed", "queued"])
+async def test_a_missed_once_slot_leaves_one_private_notice_across_restarts(tmp_path, monkeypatch, stage):
+    from raphael_core.agent.gate import ToolGate
+    from raphael_core.agent.tools import Tools
+    from raphael_core.background.service import BackgroundService
+
+    async with open_scheduler(tmp_path) as rig:
+        routine = await make(rig, schedule={"kind": "once", "start_date": "2026-10-23", "time": "09:00"})
+        rig.wall.now = slot = routine["next_run"]
+        if stage == "claimed":
+            with monkeypatch.context() as crash:
+                crash.setattr(rig.background, "submit", cut_power)
+                with pytest.raises(PowerLoss):
+                    rig.service.tick()
+        if stage == "queued":
+            assert rig.service.tick() == [routine["id"]]
+
+    for delay in (1, 60_000):
+        async with open_scheduler(tmp_path, slot + CATCH_UP_MS + delay) as rig:
+            worker = BackgroundService(rig.conn, None, ToolGate(), Tools(None), now_ms=rig.wall, notify=lambda *_: None)
+            try:
+                worker.use_team(rig.service, None)
+                assert rig.service.tick() == []
+                assert rig.service.tick() == []
+                assert not rig.background.submitted
+                [listed] = (await rig.call("routines.list"))["routines"]
+                assert not listed["enabled"] and listed["finished"] and listed["next_run"] is None
+                assert not listed.get("last_failed") and listed["last_run"] is None
+                history = await rig.call("routines.runs", {"routine_id": routine["id"]})
+                [run] = history["runs"]
+                assert history["total"] == 0
+                assert (run["status"], run["reason"], run["scheduled"]) == ("skipped", "outside_window", slot)
+                member = routine["member_id"]
+                [notice] = [turn for turn in AgentHistory(rig.conn).list(member_id=member) if turn.text]
+                assert (notice.source, notice.route, notice.question) == ("routine", "routine", routine["title"])
+                assert notice.scope == "private" and notice.conversation_id == Conversations(rig.conn).main(member)
+                assert "12 小時" in notice.text and "略過" in notice.text
+                assert not AgentHistory(rig.conn).list(member_id=0)
+                assert member in rig.service.store.unread()
+            finally:
+                await worker.aclose()
 
 
 @pytest.mark.parametrize("reason", ["outside_window", "busy", "worker_busy"])

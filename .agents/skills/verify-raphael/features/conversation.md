@@ -2751,7 +2751,7 @@ consent and live model choice remain unverified; fixtures use fake transports.
 
 Routine event lines distinguish once, weekdays, daily, weekly and every in zh-TW,
 ja and en, including start_date, until and max_runs. Evidence:
-core/tests/agent/test_routine_event.py and core/tests/members/test_harness.py.
+core/tests/agent/test_event_receipts.py and core/tests/members/test_harness.py.
 
 ## Local paths in messages
 

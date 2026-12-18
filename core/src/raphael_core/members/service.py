@@ -40,7 +40,7 @@ from .skill_references import named_files
 from . import skill_git
 from .skill_paths import as_local
 from . import skill_sources
-from .schedule import Schedule, first_eligible_slot, next_run
+from .schedule import Schedule, first_eligible_slot, next_run, once_time
 from .covers import Covers, selection as cover_selection
 from .store import (
     notification_enabled,
@@ -59,6 +59,7 @@ logger = logging.getLogger(__name__)
 
 TICK_S = 30.0
 CATCH_UP_MS = ROUTINE_CATCH_UP_MS
+ONCE_GRACE_MS = 120_000
 ROUTINE_HOURLY_TOTAL = 300
 ROUTINE_HOURLY_MEMBER = 200
 OWNER_ABSENCE_MS = 30 * 24 * 3_600_000
@@ -1791,6 +1792,13 @@ class MembersService:
         return {**value, **({"timezone": zone} if zone else {})}
 
     def _next(self, schedule: Schedule) -> int | None:
+        if schedule.kind == "once":
+            due = once_time(schedule, tz=self._tz)
+            if due is None:
+                raise MemberError("schedule", "That time does not exist in this time zone. Pick a future date and time.")
+            if due < self._now_ms() - ONCE_GRACE_MS:
+                raise MemberError("schedule", "That time has passed. Pick a future date and time.")
+            return due
         return next_run(schedule, self._now_ms(), tz=self._tz)
 
     def _routine_member(self, params: dict) -> int:
@@ -2371,6 +2379,12 @@ class MembersService:
             result = {**result, "settings": {key: value for key, value in result.get("settings", {}).items() if key in managed}}
         return result
 
+    def _finished_once(self, routine: Routine) -> bool:
+        if routine.next_run_ms is not None or not routine.schedule or routine.schedule.kind != "once":
+            return False
+        slot = once_time(routine.schedule, tz=self._tz)
+        return slot is not None and self.store.slot_claimed(routine.id, slot)
+
     async def _routines_list(self, params: dict) -> dict:
         member_id = self._routine_member(params) if "member_id" in params else None
         from .event_catalog import available_events, connected_apps, pick_event
@@ -2379,7 +2393,9 @@ class MembersService:
         failed = {row[0] for row in self._conn.execute(
             "SELECT routine_id FROM routine_runs r WHERE finished IS NOT NULL AND status IN ('error','expired') AND id="
             "(SELECT MAX(id) FROM routine_runs x WHERE x.routine_id=r.routine_id AND x.finished IS NOT NULL)")}
-        result = {"routines": [{**routine_view(r), **({"last_failed": True} if r.id in failed else {})} for r in routines], "events": available_events(connections, self._language()),
+        result = {"routines": [{**routine_view(r), **({"last_failed": True} if r.id in failed else {}),
+                                **({"finished": True, "enabled": False} if self._finished_once(r) else {})}
+                               for r in routines], "events": available_events(connections, self._language()),
                   "event_apps": [c.get("name", c["id"]) for c in connected_apps(connections)]}
         if "event" in params:
             result.update(await pick_event(self, self._routine_member(params), params["event"], params.get("value", ""), params.get("contains", "")))
@@ -2526,6 +2542,8 @@ class MembersService:
         self._check_routine_tools(existing.member_id, params.get("prompt"))
         self._check_precheck(existing.member_id, params.get("precheck"))
         params = {**params, "schedule": self._saved_schedule(params.get("schedule"), existing)}
+        if "enabled" not in params and self._finished_once(existing):
+            params["enabled"] = params["schedule"] is not None
         was_webhook = existing.when == {"webhook": True}
         try:
             routine = self.store.update_routine(
@@ -2648,22 +2666,38 @@ class MembersService:
             elif self.routine_busy(routine.id):
                 reason = "busy"
             elif not self.admit_routine(routine):
-                following = now + 60_000
+                following = None if routine.schedule.kind == "once" else now + 60_000
                 reason = "refused"
             scheduled = slot if slot is not None and slot <= now else routine.next_run_ms
-            claim_id = self.store.claim_slot(
-                routine, scheduled, following, skipped_at=now if reason else None, reason=reason,
-            )
-            if claim_id is None:
-                continue
+            with self.store.transaction():
+                claim_id = self.store.claim_slot(
+                    routine, scheduled, following, skipped_at=now if reason else None, reason=reason,
+                )
+                if claim_id is None:
+                    continue
+                notice = self._missed_once(routine, reason)
+            if notice is not None:
+                self.routine_turn_arrived(routine.member_id, notice)
             self._changed("routines.changed", routine.member_id)
             if reason is None and self._handle_slot(routine, claim_id, scheduled, now):
                 ran.append(routine.id)
         return ran
 
+    def _missed_once(self, routine: Routine, reason: str | None) -> int | None:
+        if reason != "outside_window" or not routine.schedule or routine.schedule.kind != "once":
+            return None
+        from .events import MISSED_ONCE, add_routine_notice
+        return add_routine_notice(self._history, routine.id, routine.member_id, routine.title,
+                                  MISSED_ONCE[normalize_language(self._language())], in_transaction=True)
+
     def _skip_slot(self, routine: Routine, claim_id: int, reason: str) -> None:
-        if self.store.skip_slot(claim_id, self._now_ms(), reason):
-            self._changed("routines.changed", routine.member_id)
+        with self.store.transaction():
+            if not self.store.skip_slot(claim_id, self._now_ms(), reason):
+                return
+            notice = self._missed_once(routine, reason)
+        if notice is not None:
+            self.routine_turn_arrived(routine.member_id, notice)
+        self._changed("routines.changed", routine.member_id)
 
     def _run_limit_reached(self, routine: Routine) -> bool:
         limit = routine.schedule.max_runs
@@ -2674,7 +2708,7 @@ class MembersService:
             self._skip_slot(routine, claim_id, "outside_window")
         elif not routine.enabled:
             self._skip_slot(routine, claim_id, "paused")
-        elif routine.schedule is None:
+        elif routine.schedule is None or (routine.schedule.kind == "once" and once_time(routine.schedule, tz=self._tz) != scheduled):
             self._skip_slot(routine, claim_id, "routine_changed")
         elif self.routine_busy(routine.id):
             self._skip_slot(routine, claim_id, "busy")
@@ -2721,7 +2755,8 @@ class MembersService:
         current = self.store.routine(routine.id)
         if current is None:
             return
-        if not current.enabled or current.schedule is None or current.precheck != routine.precheck:
+        if (not current.enabled or current.schedule is None or current.precheck != routine.precheck
+                or (routine.schedule.kind == "once" and current.schedule != routine.schedule)):
             self._skip_slot(routine, claim_id, "routine_changed")
             return
         if self.routine_busy(routine.id):
@@ -2827,8 +2862,9 @@ class MembersService:
                     raise RuntimeError("The routine slot has already been settled")
                 self._conn.execute(
                     "UPDATE routines SET last_run_ms=?,precheck_hash=COALESCE(?,precheck_hash),"
+                    " enabled=CASE WHEN ? THEN 0 ELSE enabled END,"
                     " next_run_ms=CASE WHEN ? THEN NULL ELSE next_run_ms END WHERE id=?",
-                    (started, digest, self._run_limit_reached(routine), routine.id),
+                    (started, digest, routine.schedule.kind == "once", self._run_limit_reached(routine), routine.id),
                 )
             self._conn.execute("UPDATE routines SET last_error='' WHERE id=?", (routine.id,))
             return turn_id
@@ -2858,10 +2894,13 @@ class MembersService:
         else:
             logger.info("A routine runs: %d (task %d)", routine.id, task_id)
         assert turn_id is not None
+        self.routine_turn_arrived(routine.member_id, turn_id)
+        return task_id
+
+    def routine_turn_arrived(self, member_id: int, turn_id: int) -> None:
         self.turn_arrived(turn_id)
         if self._notify is not None:
-            self._notify("agent.turn", {"turn_id": turn_id, "member_id": routine.member_id})
-        return task_id
+            self._notify("agent.turn", {"turn_id": turn_id, "member_id": member_id})
 
     async def aclose(self) -> None:
         self._homes_stopping = True

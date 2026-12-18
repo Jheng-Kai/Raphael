@@ -17,6 +17,28 @@ BURST = 5
 MAX_ITEMS = 1000
 MAX_ITEM_CHARS = 32_000
 _PATH = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
+MISSED_ONCE = {
+    "zh-TW": "已超過預定時間 12 小時，這次單次任務已略過。",
+    "en": "This one-time routine was skipped because it was more than 12 hours overdue.",
+    "ja": "予定時刻から12時間を超えていたため、今回限りのタスクをスキップしました。",
+    "zh-CN": "已超过预定时间 12 小时，已跳过这次单次任务。",
+    "ko": "예정된 시간이 12시간 넘게 지나 일회성 작업을 건너뛰었습니다.",
+    "es": "Se omitió la tarea única porque habían pasado más de 12 horas desde la hora prevista.",
+    "fr": "Cette tâche ponctuelle a été ignorée car l’heure prévue était dépassée de plus de 12 heures.",
+    "de": "Diese einmalige Aufgabe wurde übersprungen, weil sie mehr als 12 Stunden überfällig war.",
+    "pt-BR": "Esta tarefa única foi ignorada porque estava mais de 12 horas atrasada.",
+    "it": "Questa attività una tantum è stata saltata perché erano passate più di 12 ore dall’orario previsto.",
+    "ru": "Разовая задача пропущена, так как с назначенного времени прошло более 12 часов.",
+    "vi": "Đã bỏ qua tác vụ một lần này vì đã quá giờ hẹn hơn 12 tiếng.",
+    "th": "ข้ามงานครั้งเดียวนี้เนื่องจากเลยเวลาที่กำหนดมานานกว่า 12 ชั่วโมงแล้ว",
+    "id": "Tugas satu kali ini dilewati karena sudah lebih dari 12 jam sejak waktu yang dijadwalkan.",
+    "tr": "Planlanan saatin üzerinden 12 saatten fazla geçtiği için bu tek seferlik görev atlandı.",
+}
+
+
+def add_routine_notice(history, routine_id, member_id, title, message, *, in_transaction=False):
+    return history.add(session_id=f"routine:{routine_id}", question=title, route="routine", prefix="", text=message,
+                       status="error", source="routine", member_id=member_id, in_transaction=in_transaction)
 
 
 def field(value, path):
@@ -153,11 +175,8 @@ class EventPoller:
 
     def _tell(self, routine, message):
         service = self.service
-        turn = service._history.add(session_id=f"routine:{routine.id}", question=routine.title, route="routine", prefix="", text=message,
-                                    status="error", source="routine", member_id=routine.member_id)
-        service.turn_arrived(turn)
-        if service._notify:
-            service._notify("agent.turn", {"turn_id": turn, "member_id": routine.member_id})
+        turn = add_routine_notice(service._history, routine.id, routine.member_id, routine.title, message)
+        service.routine_turn_arrived(routine.member_id, turn)
 
     def _held_words(self, routine, arguments=None):
         tool = self._tool(routine, arguments)

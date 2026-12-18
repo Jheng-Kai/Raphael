@@ -306,6 +306,26 @@ test("a routine being read stays open when the list refreshes, and a failed refr
   expect(panel.el.querySelector('[data-routine="9"]')).not.toBeNull();
 });
 
+test("a finished one-time routine shows its date and completion instead of a switch", async () => {
+  const once = { ...ROUTINE, schedule: { kind: "once", start_date: "2026-12-20", time: "09:00" }, enabled: false };
+  api.routinesList.mockResolvedValue({ routines: [
+    { ...once, finished: true, last_run: 1 },
+    { ...once, id: 10, finished: true },
+    { ...once, id: 11, last_run: 1 },
+  ] });
+  const panel = mount(); await flush();
+  const rows = panel.el.querySelectorAll(".mb-routine-row");
+  expect(rows).toHaveLength(3);
+  for (const row of [rows[0], rows[1]]) {
+    expect(row.querySelector(".routine-sentence")?.textContent).toBe("單次 2026-12-20 09:00");
+    expect(row.querySelector(".mb-rt-main > span:last-child")?.textContent).toBe("已完成");
+    expect(row.querySelector('[role="switch"], [data-det="routine-toggle"]')).toBeNull();
+    expect(row.querySelector('[data-det="routine-open"]')).not.toBeNull();
+  }
+  expect(rows[2].textContent).not.toContain("已完成");
+  expect(rows[2].querySelector('[data-det="routine-toggle"]')?.getAttribute("aria-checked")).toBe("false");
+});
+
 test("routines show their own switches, on for the active one only, and no ⋯ menu", async () => {
   api.routinesList.mockResolvedValue({ routines: [ROUTINE, { ...ROUTINE, id: 10, enabled: false }] });
   const panel = mount(); await flush();

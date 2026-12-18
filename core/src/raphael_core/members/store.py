@@ -740,7 +740,13 @@ class MemberStore:
             changes["enabled"] = int(on)
             if on:
                 changes["last_error"] = ""
-        if not on:
+        if plan and plan.kind == "once" and (schedule is not None or enabled is True):
+            due = next_run(plan)
+            assert due is not None
+            if self.slot_claimed(routine_id, due):
+                raise MemberError("schedule", "That one-time routine has finished. Pick a future date and time.")
+            changes["next_run_ms"] = due if on else None
+        elif not on:
             changes["next_run_ms"] = None
         elif schedule is not None or when is not None or not routine.enabled or routine.next_run_ms is None:
             changes["next_run_ms"] = next_run(plan) if plan else self._now_ms()
@@ -787,9 +793,14 @@ class MemberStore:
                 )
         return cursor.rowcount > 0
 
+    def slot_claimed(self, routine_id: int, scheduled: int) -> bool:
+        return self._conn.execute(
+            "SELECT 1 FROM routine_slots WHERE routine_id=? AND scheduled=?", (routine_id, scheduled),
+        ).fetchone() is not None
+
     def claim_slot(self, routine: Routine, scheduled: int, following: int | None, *,
                    skipped_at: int | None = None, reason: str | None = None) -> int | None:
-        with self._conn:
+        with self.transaction():
             moved = self._conn.execute(
                 "UPDATE routines SET next_run_ms=? WHERE id=? AND enabled=1 AND next_run_ms=?",
                 (following, routine.id, routine.next_run_ms),
@@ -802,7 +813,7 @@ class MemberStore:
                 (routine.id, scheduled, skipped_at, reason),
             )
             if claim.rowcount and skipped_at is not None:
-                self._conn.execute("UPDATE routines SET last_skipped_ms=? WHERE id=?", (skipped_at, routine.id))
+                self._record_skip(routine.id, skipped_at)
             return claim.lastrowid if claim.rowcount else None
 
     def pending_slots(self, now: int) -> list[sqlite3.Row]:
@@ -814,16 +825,22 @@ class MemberStore:
     def run_count(self, routine_id: int) -> int:
         return self._conn.execute("SELECT COUNT(*) FROM routine_runs WHERE routine_id=?", (routine_id,)).fetchone()[0]
 
+    def _record_skip(self, routine_id: int, at: int) -> None:
+        self._conn.execute(
+            "UPDATE routines SET last_skipped_ms=?,"
+            " enabled=CASE WHEN next_run_ms IS NULL AND json_extract(schedule,'$.kind')='once' THEN 0 ELSE enabled END"
+            " WHERE id=?", (at, routine_id),
+        )
+
     def skip_slot(self, slot_id: int, at: int, reason: str) -> bool:
-        with self._conn:
+        with self.transaction():
             result = self._conn.execute(
                 "UPDATE routine_slots SET skipped_at=?,reason=?"
-                " WHERE id=? AND run_id IS NULL AND skipped_at IS NULL", (at, reason, slot_id),
-            )
-            if result.rowcount:
-                self._conn.execute("UPDATE routines SET last_skipped_ms=? WHERE id=(SELECT routine_id FROM routine_slots WHERE id=?)",
-                                   (at, slot_id))
-            return bool(result.rowcount)
+                " WHERE id=? AND run_id IS NULL AND skipped_at IS NULL RETURNING routine_id", (at, reason, slot_id),
+            ).fetchone()
+            if result:
+                self._record_skip(result[0], at)
+            return result is not None
 
     def unread(self) -> set[int]:
         return {int(row[0]) for row in self._conn.execute("SELECT member_id FROM member_unread")}
@@ -838,8 +855,8 @@ class MemberStore:
             "SELECT member_id, conversation_id, unread_from FROM member_unread ORDER BY unread_from DESC, conversation_id"
         )]
 
-    def mark_unread(self, member_id: int, turn_id: int | None = None, conversation_id: int = 0) -> bool:
-        with self._conn:
+    def mark_unread(self, member_id: int, turn_id: int | None = None, conversation_id: int = 0, *, in_transaction: bool = False) -> bool:
+        with nullcontext() if in_transaction else self._conn:
             cursor = self._conn.execute(
                 "INSERT OR IGNORE INTO member_unread (member_id, conversation_id, unread_from) VALUES (?, ?, ?)",
                 (member_id, conversation_id, turn_id),

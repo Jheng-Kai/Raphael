@@ -6,6 +6,7 @@ import pytest
 from raphael_core.agent.owner_questions import OWNER
 from raphael_core.agent.history import AgentHistory
 from raphael_core.members.service import CATCH_UP_MS, TICK_S
+from raphael_core.protocol import RpcError
 
 HOUR = 3_600_000
 
@@ -54,6 +55,78 @@ async def make(rig, member_id=None, schedule=None, **fields):
         "schedule": schedule or {"kind": "daily", "time": "09:00"}, **fields,
     }  # fmt: skip
     return (await rig.call("routines.create", params))["routine"]
+
+
+@pytest.mark.parametrize(("schedule", "reason"), [
+    ({"kind": "once", "start_date": "2026-10-23", "time": "08:57"}, "has passed"),
+    ({"kind": "once", "start_date": "2027-03-14", "time": "02:30", "timezone": "America/New_York"}, "does not exist"),
+], ids=["past", "gap"])
+async def test_an_invalid_once_time_is_refused_before_saving(rig, schedule, reason):
+    rig.wall.now += 1
+    with pytest.raises(RpcError, match=f"{reason}.*future"):
+        await make(rig, member_id=0, schedule=schedule)
+    assert (await rig.call("routines.list"))["routines"] == []
+    routine = await make(rig, member_id=0)
+    with pytest.raises(RpcError, match=f"{reason}.*future"):
+        await rig.service.routine_tool(0, "routine_update", {"id": routine["id"], "schedule": schedule, "enabled": False})
+    assert (await rig.call("routines.list"))["routines"] == [routine]
+
+
+async def test_a_once_time_exactly_two_minutes_ago_runs_at_the_original_slot(rig):
+    routine = await make(rig, schedule={"kind": "once", "start_date": "2026-10-23", "time": "08:57"})
+    assert routine["next_run"] == rig.wall.now - 120_000
+    assert rig.service.tick() == [routine["id"]]
+    assert rig.service.tick() == []
+    [run] = (await rig.call("routines.runs", {"routine_id": routine["id"]}))["runs"]
+    assert run["scheduled"] == rig.wall.now - 120_000
+
+
+async def test_a_finished_once_routine_keeps_its_run_and_only_a_new_date_rearms_it(rig, conn):
+    schedule = {"kind": "once", "start_date": "2026-10-23", "time": "09:00"}
+    routine = await make(rig, schedule=schedule)
+    identifier = routine["id"]
+    rig.wall.now = routine["next_run"]
+    assert rig.service.tick() == [identifier]
+    [(task_id, turn_id)] = rig.background.attached
+    rig.background.store.finish(task_id, "done", prefix="", text="Sent.", detail=None, reason=None)
+    AgentHistory(conn).resolve(turn_id, prefix="", text="Sent.", status="done")
+    rig.service.turn_arrived(turn_id)
+    [finished] = (await rig.call("routines.list"))["routines"]
+    assert not finished["enabled"] and finished["next_run"] is None and finished["finished"]
+    [run] = (await rig.call("routines.runs", {"routine_id": identifier}))["runs"]
+    assert (run["scheduled"], run["status"], run["summary"]) == (rig.wall.now, "done", "Sent.")
+    for fields in ({"enabled": True}, {"schedule": schedule}):
+        with pytest.raises(RpcError, match="future"):
+            await rig.call("routines.update", {"id": identifier, **fields})
+    with pytest.raises(RpcError, match="future"):
+        await rig.service.routine_tool(routine["member_id"], "routine_update", {"id": identifier, "enabled": True})
+    assert rig.service.tick() == []
+    new = await rig.service.routine_tool(routine["member_id"], "routine_update", {
+        "id": identifier, "schedule": {**schedule, "start_date": "2026-10-24"},
+    })
+    assert new["routine"]["enabled"] and new["routine"]["next_run"] == rig.wall.now + 24 * HOUR
+    await rig.call("routines.update", {"id": identifier, "enabled": False})
+    [paused] = (await rig.call("routines.list"))["routines"]
+    assert not paused["enabled"] and not paused.get("finished")
+    await rig.call("routines.update", {"id": identifier, "enabled": True})
+    rig.wall.now += 24 * HOUR + CATCH_UP_MS
+    assert rig.service.tick() == [identifier]
+    assert rig.service.tick() == []
+    history = await rig.call("routines.runs", {"routine_id": identifier})
+    assert [entry["scheduled"] for entry in history["runs"]] == [new["routine"]["next_run"], routine["next_run"]]
+
+
+async def test_a_refused_once_run_finishes_without_losing_the_reason(rig, conn):
+    routine = await make(rig, schedule={"kind": "once", "start_date": "2026-10-23", "time": "09:00"})
+    rig.background.refuse = "worker_busy"
+    rig.wall.now = routine["next_run"]
+    rig.service.tick()
+    [listed] = (await rig.call("routines.list"))["routines"]
+    assert not listed["enabled"] and listed["finished"]
+    [entry] = (await rig.call("routines.runs", {"routine_id": routine["id"]}))["runs"]
+    assert (entry["status"], entry["reason"]) == ("skipped", "worker_busy")
+    [notice] = AgentHistory(conn).list(member_id=routine["member_id"])
+    assert notice.status == "error" and notice.text
 
 
 async def test_a_due_routine_runs_once_as_a_task_of_its_member_and_is_moved_on_first(rig, conn):
