@@ -95,6 +95,7 @@ async def test_a_delegate_child_cut_by_a_restart_is_not_resumed(make_rig):
 
 async def test_a_permission_card_from_before_the_restart_is_asked_again(make_rig, plugins, calls):
     first = make_rig()
+    first.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(first)
     old = first.submit()

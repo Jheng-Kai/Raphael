@@ -99,7 +99,21 @@ async def test_allow_all_runs_every_destructive_row_with_no_card(setup, client, 
     assert done["status"] == "done" and len(writes) == 1, (name, done)
 
 
-@pytest.mark.parametrize("mode", ["ask", "plan", "direct"])
+@pytest.mark.parametrize("name", DESTRUCTIVE)
+async def test_auto_reviews_every_destructive_row_before_applying_it(setup, client, name, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    rig, team = setup
+    review = AsyncMock(return_value=None)
+    monkeypatch.setattr(rig.service._gate.safety.judge, "classify", review)
+    args, writes = trap_destructive_row(rig, team, client, "direct", name)
+    result = await typed(rig, "Apply this requested change", 0, language="en")
+    assert result["status"] == "done" and len(writes) == 1
+    review.assert_awaited_once()
+    assert review.await_args.args[1:3] == publish(name, args)
+
+
+@pytest.mark.parametrize("mode", ["ask", "plan"])
 @pytest.mark.parametrize("name", DESTRUCTIVE)
 async def test_every_destructive_row_shows_a_card_and_waits_for_the_exact_yes(setup, client, mode, name):
     rig, team = setup
@@ -330,31 +344,42 @@ async def test_server_approval_cannot_be_reused_or_redirected(rig):
         await rig.service.admin_tool(0, action.tool, action.args, interactive=True, approval=approval)
 
 
+@pytest.mark.parametrize("mode", ["ask", "direct", "bypass"])
 @pytest.mark.parametrize("tool", ["member_history_clear", "conversation_clear"])
-async def test_deleting_the_requesting_chat_finishes_without_cancelling_itself(setup, client, tool):
+async def test_deleting_the_requesting_chat_finishes_without_cancelling_itself(setup, client, tool, mode):
     rig, team = setup
     team.members.register(rig.rpc)
+    rig.settings.set("action_mode", mode)
+    rig.service._background.forget_member = team.background.forget_member
+    rig.seed("Earlier question", "Earlier answer", conversation_id=rig.service.conversations.main(0))
     args = {"member_id": 0} if tool == "member_history_clear" else {"id": rig.service.conversations.main(0)}
     client.chats = [chat("Removing the records.", use(*publish(tool, args))), live_said("Waiting for your yes."), live_said("Records removed.")]
-    asked = await typed(rig, "Remove this conversation's records", 0, language="en")
-    assert asked["status"] == "confirm"
-    import asyncio
-    done = await asyncio.wait_for(rig.confirm(asked["confirm"]["id"]), 5)
+    if mode != "ask":
+        client.chats.pop(1)
+    done = await typed(rig, "Remove this conversation's records", 0, language="en")
+    if mode == "ask":
+        assert done["status"] == "confirm"
+        import asyncio
+        done = await asyncio.wait_for(rig.confirm(done["confirm"]["id"]), 5)
     assert done["status"] == "done" and done["text"] == "Records removed."
     turns = await rig.turns()
     assert len(turns) == 1 and turns[0]["status"] == "done"
 
 
-async def test_primary_can_approve_its_own_deletion_and_leave_a_receipt_with_the_surviving_primary(setup, client):
+@pytest.mark.parametrize("mode", ["ask", "direct", "bypass"])
+async def test_primary_can_approve_its_own_deletion_and_leave_a_receipt_with_the_surviving_primary(setup, client, mode):
     rig, team = setup
     team.members.register(rig.rpc)
     primary = member(team, name="Coordinator")
     team.members.store.set_primary(primary.id)
-    rig.settings.set("action_mode", "direct")
+    rig.settings.set("action_mode", mode)
     client.chats = [chat("Delete this member.", use("member_delete", {"id": primary.id})), live_said("Waiting for your yes."), live_said("Deleted.")]
-    asked = await typed(rig, "Delete Coordinator", primary.id, language="en")
-    assert asked["status"] == "confirm" and "Coordinator" in asked["confirm"]["text"]
-    done = await rig.confirm(asked["confirm"]["id"])
+    if mode != "ask":
+        client.chats.pop(1)
+    done = await typed(rig, "Delete Coordinator", primary.id, language="en")
+    if mode == "ask":
+        assert done["status"] == "confirm" and "Coordinator" in done["confirm"]["text"]
+        done = await rig.confirm(done["confirm"]["id"])
     assert done["status"] == "done" and done["text"] == "Deleted."
     assert not team.members.member_exists(primary.id)
     assert team.members.primary_id() == 0

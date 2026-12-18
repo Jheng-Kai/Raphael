@@ -93,13 +93,28 @@ test("local command consent names the member, preserves exact code and offers fo
   const local = card({ kind: "local_access" as PermissionCard["kind"], service: "Alex", tool: "local_exec", summary: 'Get-Process | Where-Object CPU -gt 1\nWrite-Output "<cpu>"' });
   const html = permissionCardHTML(local);
   expect(html).toContain("Alex");
-  expect(html).toContain("允許大家在你的電腦執行指令？");
+  expect(html).toContain("允許在你的電腦執行這個指令？");
   expect(html).toContain("&lt;cpu&gt;");
   expect(html).toContain("<pre");
   expect(actions(html)).toEqual(["perm-deny", "perm-once", "perm-always", "perm-never"]);
 });
 
-test("later local commands have Allow and Skip without a standing-approval button", () => {
+test("standing approvals show their scope in every language", () => {
+  for (const locale of LOCALES) {
+    setLocale(locale.id);
+    const general = permissionCardHTML(card({ always: true }));
+    const labels = ["local_exec", "web_search", "web_read", "write_file", "edit_file"].map((tool) => {
+      const html = permissionCardHTML(card({ kind: tool === "local_exec" ? "local_command" : "tool", service: tool.startsWith("web_") ? "Raphael" : "computer", tool, always: true }));
+      const label = html.match(/data-act="perm-always"[^>]*>([^<]+)/)?.[1];
+      expect(label).toBeTruthy();
+      expect(general).not.toContain(">" + label + "<");
+      return label;
+    });
+    expect(new Set(labels).size).toBe(4);
+  }
+});
+
+test("a command restricted to one use has Allow and Skip only", () => {
   const html = permissionCardHTML(card({ kind: "local_command" as PermissionCard["kind"], service: "Alex", always: false, tool: "local_exec", summary: "Get-Process" }));
   expect(actions(html)).toEqual(["perm-deny", "perm-once"]);
   expect(html).toContain("略過");
@@ -251,4 +266,12 @@ test("a long question to the owner wraps whole in its card title instead of endi
   const css = readFileSync("src/main/agent.css", "utf8");
   expect(css).toMatch(/\.cc-name \{[^}]*white-space: nowrap;/);
   expect(css).toContain(".owner-question .card-title.cc-name { white-space: normal; overflow: visible; }");
+});
+
+
+test("an approval that could not be saved says it was allowed only once", () => {
+  setLocale("en");
+  const failed = card({ state: "allowed", save_failed: true });
+  expect(permissionStateText(failed)).toBe("Allowed once. Could not save this approval.");
+  expect(permissionCardHTML(failed)).toContain("Could not save this approval.");
 });

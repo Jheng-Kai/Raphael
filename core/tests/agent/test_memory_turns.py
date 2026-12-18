@@ -116,6 +116,66 @@ async def test_ask_first_a_no_to_a_reply_that_only_remembers_says_cancelled(rig,
 
 
 
+async def test_plan_mode_confirms_each_memory_change_before_it_is_written(rig, client, memory):
+    rig.settings.set("action_mode", "plan")
+    client.decisions.append(decision("chat"))
+    client.replies.append(reply("Saved both notes.", memory=[note(), note("Other fact about the owner")]))
+    first = await rig.ask("Remember these facts", language="en")
+    assert first["status"] == "confirm" and first["confirm"]["tier"] == "T2"
+    assert memory.own(0).read() == ""
+    second = await rig.confirm(first["confirm"]["id"])
+    assert second["status"] == "confirm"
+    assert "主人住在台北市" in memory.own(0).read() and "Other fact" not in memory.own(0).read()
+    done = await rig.confirm(second["confirm"]["id"])
+    assert done["status"] == "done"
+    assert "Other fact" in memory.own(0).read()
+
+
+@pytest.mark.parametrize("answer", ["no", "late_yes", "ran_out"])
+async def test_plan_mode_keeps_the_answer_when_its_memory_card_gets_no_yes(rig, client, memory, answer):
+    rig.settings.set("action_mode", "plan")
+    client.decisions.append(decision("discuss"))
+    client.replies.append(reply("那就從高雄出發最省時。", prefix="答", memory=[note("主人住在高雄。")]))
+    first = await rig.ask("我住高雄，那週末去墾丁怎麼走")
+    assert first["status"] == "confirm"
+    if answer == "no":
+        await rig.confirm(first["confirm"]["id"], approved=False)
+    else:
+        rig.clock.now += 601
+        if answer == "late_yes":
+            await rig.confirm(first["confirm"]["id"])
+    (turn,) = await rig.turns()
+    assert (turn["status"], turn["prefix"], turn["text"]) == ("done", "答", "那就從高雄出發最省時。")
+    assert memory.own(0).read() == ""
+
+
+async def test_plan_mode_a_memory_yes_that_cannot_be_written_ends_the_turn(rig, client, memory, monkeypatch):
+    rig.settings.set("action_mode", "plan")
+    client.decisions.append(decision("discuss"))
+    client.replies.append(reply("那就從高雄出發最省時。", prefix="答", memory=[note("主人住在高雄。")]))
+    first = await rig.ask("我住高雄，那週末去墾丁怎麼走")
+
+    def full(*args, **kwargs):
+        raise OSError("no space left on the device")
+
+    monkeypatch.setattr(memory, "apply_edits", full)
+    done = await rig.confirm(first["confirm"]["id"])
+    assert (done["status"], done["turn_id"]) == ("done", first["turn_id"])
+    (turn,) = await rig.turns()
+    assert turn["status"] == "error"
+
+
+async def test_plan_mode_a_no_to_a_reply_that_only_remembers_says_cancelled(rig, client, memory):
+    rig.settings.set("action_mode", "plan")
+    client.decisions.append(decision("chat"))
+    client.replies.append(reply(memory=[note()]))
+    first = await rig.ask("記住我住台北")
+    done = await rig.confirm(first["confirm"]["id"], approved=False)
+    assert (done["prefix"], done["text"]) == ("了", "已取消。")
+    assert (await rig.turns())[0]["status"] == "denied" and memory.own(0).read() == ""
+
+
+
 @pytest.mark.parametrize(("language", "line"), [("zh-TW", ("了", "已記下。")), ("en", ("Understood", "Noted.")), ("ja", ("了", "記憶しました。"))])
 async def test_a_request_to_remember_is_written_at_once_and_said_so(rig, client, memory, language, line):
     client.decisions.append(decision("chat"))

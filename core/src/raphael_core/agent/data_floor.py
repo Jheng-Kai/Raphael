@@ -20,6 +20,7 @@ READ_CONSENT = ("Reading Raphael's database or saved sign-ins requires the owner
                 "Use management tools when possible."
                 + READ_INSTEAD)
 _ENV = re.compile(r"%([^%]+)%|\$\{(?:env:)?([\w]+)\}|\$(?:env:)?([\w]+)", re.I)
+_ENV_SET = re.compile(r"\s*\$(?:env:(\w+)|\{env:(\w+)\})\s*=(?!=)\s*", re.I)
 _DATABASE = re.compile(r"(?:^|[\\/\s'\"])raphael\.db(?:-(?:wal|shm))?(?=$|[\s'\";,)?])", re.I)
 _PATH = re.compile(r"(?:[a-z]:[\\/]|\\\\|/mnt/[a-z]/)[^\s'\";,|<>]*", re.I)
 _QUOTED = re.compile(r'"([^"\n]+)"|\x27([^\x27\n]+)\x27')
@@ -28,6 +29,7 @@ _READ_COMMANDS = frozenset({
     "get-content", "get-item", "get-childitem", "test-path", "resolve-path", "select-string",
     "cat", "type", "head", "tail", "ls", "dir", "pwd", "get-location", "select-object",
     "where-object", "sort-object", "format-list", "format-table", "out-string", "convertfrom-json",
+    "foreach-object", "group-object", "measure-object", "write-output",
 })
 _WRITES = re.compile(
     r"[>`]|::\s*(?:write|append|delete|move|copy|create|replace|open)|(?<![\w-])(?:-out(?:file)?|tee(?:-object)?|out-file|"
@@ -41,6 +43,76 @@ _WRITE = re.compile(r"write|append|delete|remove|rename|move|copy|create|save|up
 _READ_TOOL = re.compile(r"read|list|stat|search|find|inspect|view|^(?:get|cat|head|tail)(?:[_-]|[A-Z])", re.I)
 _SEARCH_TOOL = re.compile(r"grep|glob", re.I)
 _SEARCH_TERMS = frozenset({"pattern", "glob", "type", "output_mode"})
+
+
+def expand_variables(text, env):
+    def replace(match):
+        if match[0] == "$_":
+            return match[0]
+        key = next(group for group in match.groups() if group).casefold()
+        return env.get(key, match[0])
+
+    def expand(part):
+        for _ in range(4):
+            expanded = _ENV.sub(replace, part)
+            if expanded == part:
+                break
+            part = expanded
+        return part
+
+    if "=" not in text or "env:" not in text.casefold():
+        return expand(text)
+    pieces, start = [], 0
+    for end in re.finditer(r"""'[^'\n]*'|"[^"\n]*"|[;\n]|\Z""", text):
+        if end[0].startswith(("'", '"')):
+            continue
+        part = text[start:end.start()]
+        if assignment := _ENV_SET.match(part):
+            value = expand(part[assignment.end():])
+            pieces.append(assignment[0] + value)
+            key = (assignment[1] or assignment[2]).casefold()
+            literal = value.strip()
+            env[key] = literal[1:-1] if _QUOTED.fullmatch(literal) else literal
+        else:
+            pieces.append(expand(part))
+        pieces.append(end[0])
+        start = end.end()
+    return "".join(pieces)
+
+
+def _read_pipeline(text, block=False):
+    pieces = [part.strip() for part in re.split(r"[;|\r\n]", text) if part.strip()]
+    for piece in pieces:
+        if re.match(r"\$\w+\s*=\s*", piece):
+            piece = piece.split("=", 1)[1].strip()
+            if piece == "''":
+                continue
+        if block and re.fullmatch(r"(?:\$\w+(?:\.\w+)*|''|-[a-z]+|[,\s\d])+", piece, re.I):
+            continue
+        if not piece or piece.split(maxsplit=1)[0].casefold() not in _READ_COMMANDS:
+            return False
+        if piece.casefold().startswith("foreach-object") and not re.fullmatch(
+                r"foreach-object\s+(?:-process\s+)?\x00", piece, re.I):
+            return False
+    return bool(pieces)
+
+
+def native_call(arguments):
+    details = arguments.get("details")
+    arguments = details if isinstance(details, Mapping) else arguments
+    call = arguments.get("toolCall")
+    call = call if isinstance(call, Mapping) else {}
+    native = arguments.get("tool_input") or arguments.get("input") or call.get("rawInput") or arguments
+    if not isinstance(native, Mapping):
+        native = {"command": native}
+    native = dict(native)
+    command = native.get("command")
+    if isinstance(command, list):
+        start = next((i + 1 for i, arg in enumerate(command) if str(arg).lower() in {"-command", "-c", "/c"}), 0)
+        parts = list(map(str, command[start:]))
+        native["command"] = " ".join(f'"{part}"' if len(parts) > 1 and " " in part else part for part in parts)
+    name = arguments.get("tool_name") or call.get("kind") or arguments.get("method") or "native_file_action"
+    return name, native
 
 
 class DataFloor:
@@ -59,12 +131,9 @@ class DataFloor:
         text = unquote(str(value)).strip()
         if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
             text = text[1:-1]
-        for _ in range(4):
-            expanded = _ENV.sub(lambda match: env.get(next(group for group in match.groups() if group).casefold(), match[0]), text)
-            if expanded == text:
-                break
-            text = expanded
         home = env.get("userprofile") or env.get("home") or str(Path.home())
+        env.setdefault("home", home)
+        text = expand_variables(text, env)
         text = re.sub(r"(?<![\w])~(?=[\\/]|$)", lambda _: home, text)
         text = re.sub(r"/mnt/([a-z])/", lambda match: match[1] + ":/", text, flags=re.I)
         return text
@@ -178,13 +247,27 @@ class DataFloor:
 
     @staticmethod
     def _read_command(command):
-        if re.search(r"[>`&(){}]|\b(?:-out(?:file)?|tee(?:-object)?)\b", command, re.I):
+        if "$(" in command or "`" in command or "\x00" in command:
             return False
-        pieces = [part.strip() for part in re.split(r"[;|\r\n]|&&|\|\|", command) if part.strip()]
-        return bool(pieces) and all(
-            re.split(r"\s+", piece.lstrip("& "), maxsplit=1)[0].strip("\"'").casefold() in _READ_COMMANDS
-            for piece in pieces
-        )
+        text = _QUOTED.sub("''", command)
+        text = re.sub(r"\.ToString\(\s*(?:'')?\s*\)", "", text, flags=re.I)
+        if re.search(r"[>&()]|(?<!\w)-out(?:file)?\b|\btee(?:-object)?\b", text, re.I):
+            return False
+
+        def block(match):
+            body = match[2]
+            if match[1]:
+                items = (item for item in re.split(r"[;\r\n]", body) if item.strip())
+                safe = all(re.fullmatch(r"\s*\w+\s*=\s*(?:''|\$\w+|\d+|\x00)\s*", item) for item in items)
+            else:
+                safe = _read_pipeline(body, block=True)
+            return "\x00" if safe else match[0]
+
+        for _ in range(4):
+            if "{" not in text:
+                break
+            text = re.sub(r"(@?)\{([^{}]*)\}", block, text)
+        return not re.search(r"[{}]", text) and _read_pipeline(text)
 
     def access(self, tool, arguments):
         if not isinstance(arguments, Mapping):
@@ -192,19 +275,7 @@ class DataFloor:
         if self.work_file is not None and self.work_file(tool, arguments):
             return None
         if tool == "cli_permission":
-            details = arguments.get("details")
-            arguments = details if isinstance(details, Mapping) else arguments
-            call = arguments.get("toolCall")
-            call = call if isinstance(call, Mapping) else {}
-            native = arguments.get("tool_input") or arguments.get("input") or call.get("rawInput") or arguments
-            if not isinstance(native, Mapping):
-                native = {"command": native}
-            native = dict(native)
-            command = native.get("command")
-            if isinstance(command, list):
-                native["command"] = (command[-1] if any(str(arg).lower() in {"-command", "-c", "/c"} for arg in command)
-                                     else " ".join(map(str, command)))
-            name = arguments.get("tool_name") or call.get("kind") or arguments.get("method") or "native_file_action"
+            name, native = native_call(arguments)
             return self.access(name, native)
         command = next((arguments[key] for key in ("command", "script", "code", "cmd") if isinstance(arguments.get(key), str)), None)
         name = tool.rsplit("/", 1)[-1]

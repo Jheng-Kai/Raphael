@@ -269,8 +269,10 @@ async def test_secret_scans_for_prompt_and_tool_transcript_run_off_the_loop(make
 
 
 async def test_a_permission_pauses_the_sequence_and_yes_continues_the_same_turn(make_rig, plugins, calls, client):
-    await plugins.connect(note="T2", look="T1")
+    server = await plugins.connect(note="T2", look="T1")
     rig = make_rig(plugins=plugins.hub)
+    rig.settings.set("action_mode", "ask")
+    assert rig.service._gate.always_allow(f"mcp:{server}/look", "Notes", "look", "en")
     client.decisions.append(decision("answer"))
     client.chats = [chat("I will save your example.", use("Notes__look", {"topic": "example"}), use("Notes__note", {"text": "example"})),
                     chat("I will check the saved example.", ("local_time", {})),
@@ -291,6 +293,7 @@ async def test_a_permission_pauses_the_sequence_and_yes_continues_the_same_turn(
 async def test_a_no_finishes_the_sequence_without_making_the_tool_call(make_rig, plugins, calls, client):
     await plugins.connect(note="T2")
     rig = make_rig(plugins=plugins.hub)
+    rig.settings.set("action_mode", "ask")
     client.decisions.append(decision("answer"))
     client.chats = [chat("I will save your example.", use("Notes__note", {"text": "example"}))]
     asked = await typed(rig, "Save an example")
@@ -324,6 +327,7 @@ async def test_cancel_ends_a_running_turn_and_clearing_cannot_resurrect_it(make_
 async def test_a_resumed_turn_can_be_cancelled(make_rig, plugins, client):
     await plugins.connect(note="T2")
     rig = make_rig(plugins=plugins.hub)
+    rig.settings.set("action_mode", "ask")
     waiting = asyncio.Event()
 
     async def slow(**kwargs):
@@ -349,6 +353,7 @@ async def test_a_confirmed_result_can_supply_the_address_for_the_next_round(make
 
     await plugins.connect(look="T2")
     rig = make_rig(plugins=plugins.hub)
+    rig.settings.set("action_mode", "ask")
     opened = []
     address = "https://reference.example/guide"
 
@@ -362,7 +367,9 @@ async def test_a_confirmed_result_can_supply_the_address_for_the_next_round(make
                     chat("I will open that reference.", ("web_read", {"url": address})),
                     chat(json.dumps({"text": "Found.", "detail": ""}))]
     asked = await typed(rig, "Find and read the reference")
-    await rig.confirm(asked["confirm"]["id"])
+    web = await rig.confirm(asked["confirm"]["id"])
+    assert opened == [] and web["status"] == "confirm"
+    await rig.confirm(web["confirm"]["id"])
     assert opened == [address]
 
 

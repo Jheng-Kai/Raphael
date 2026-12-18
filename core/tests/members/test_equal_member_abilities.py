@@ -79,15 +79,16 @@ def delete_a_member(rig, team, client, monkeypatch, brain, mode):
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
-async def test_allow_all_deletes_a_member_with_no_card(setup, client, monkeypatch, brain):
+@pytest.mark.parametrize("mode", ["direct", "bypass"])
+async def test_an_allowed_member_deletion_needs_no_card(setup, client, monkeypatch, brain, mode):
     rig, team = setup
-    actor, target = delete_a_member(rig, team, client, monkeypatch, brain, "bypass")
+    actor, target = delete_a_member(rig, team, client, monkeypatch, brain, mode)
     result = await typed(rig, "Delete the member Remove me", actor.id, language="en")
     assert result["status"] == "done" and team.members.store.member(target.id) is None
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
-@pytest.mark.parametrize("mode", ["ask", "plan", "direct"])
+@pytest.mark.parametrize("mode", ["ask", "plan"])
 @pytest.mark.parametrize("approved", [False, True])
 async def test_nonprimary_delete_waits_for_exact_owner_yes(setup, client, monkeypatch, brain, mode, approved):
     rig, team = setup
@@ -122,7 +123,7 @@ async def test_allow_all_lets_the_legacy_creation_alias_set_tools_with_no_yes(se
     assert made.ok and team.members.store.by_name(args["name"]).tools == ("gmail",)
 
 
-@pytest.mark.parametrize("mode", ["ask", "plan", "direct"])
+@pytest.mark.parametrize("mode", ["ask", "plan"])
 async def test_legacy_creation_alias_keeps_permission_changes_behind_exact_yes(setup, mode):
     from raphael_core.agent.policy import Action, Confirmations, Tier
     rig, team = setup

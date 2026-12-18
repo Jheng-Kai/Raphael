@@ -17,8 +17,10 @@ from ..agent.history import Turn
 from ..agent.ledger import Ledger
 from ..agent.persona import REPLY_LANGUAGE, fit_text, phrase
 from ..agent import safety as rules
+from ..agent.permissions import AT_THIS_COMPUTER
 from ..agent.policy import (
     CONFIRM_TIMEOUT_S,
+    NO_TIMER_S,
     UNATTENDED_WAIT_S,
     Action,
     Approval,
@@ -121,6 +123,7 @@ class Question:
     always: bool = False
     digest: str = ""
     unattended: bool = False
+    timeout_ms: int = 0
 
 
 @dataclass(frozen=True)
@@ -326,6 +329,7 @@ class ComputerRun:
         self._client = client
         self._bridge = bridge
         self._gate = gate
+        self.auto_context = rules.AutoContext((member_id, conversation_id or session_id), [request])
         self._over_budget = over_budget
         self._open_app = open_app
         self._clock = clock
@@ -426,6 +430,8 @@ class ComputerRun:
             line = words.wrapped(self.language, phrase(self.language, "computer_stopped"), "understood")
         self._state("end", line)
         self.final = final
+        if self.narration is None and not self.auto_context.owner_chat:
+            self._gate.clear_conversation(self.auto_context.conversation)
         self._events.put_nowait(final)
         logger.info(
             "Computer run: kind=%s actions=%d looks=%d model_calls=%d cost=%.5f",
@@ -518,12 +524,12 @@ class ComputerRun:
         if self._remaining_s() <= 0:
             raise _Stopped("limit_time")
 
-    async def _until(self, awaitable: Awaitable[Any], timeout: float) -> Any:
+    async def _until(self, awaitable: Awaitable[Any], timeout: float | None) -> Any:
         work = asyncio.ensure_future(awaitable)
         watch = asyncio.ensure_future(self._stop.wait())
         try:
             done, _ = await asyncio.wait(
-                {work, watch}, timeout=max(timeout, 0.0), return_when=asyncio.FIRST_COMPLETED
+                {work, watch}, timeout=None if timeout is None else max(timeout, 0.0), return_when=asyncio.FIRST_COMPLETED
             )
             if work in done:
                 return work.result()
@@ -642,15 +648,19 @@ class ComputerRun:
 
     async def _ask(self, action: Action, text: str, stored: str, *, always: bool = False) -> tuple[_Answer, Action]:
         unattended = self.unattended
-        wait = UNATTENDED_WAIT_S if unattended else CONFIRM_TIMEOUT_S
+        private = (self.context is not None and self.context.source in AT_THIS_COMPUTER
+                   and self.context.scope == "private" and not self.context.quick
+                   and not self.context.nested and not self.context.background_owner)
+        wait = UNATTENDED_WAIT_S if unattended else NO_TIMER_S if private else CONFIRM_TIMEOUT_S
+        timeout_ms = 0 if wait == NO_TIMER_S else int(wait * 1000)
         pending = self._confirmations.open(self.session_id, 0, action, Tier.T2, self.language, wait_s=wait)
         future: asyncio.Future[_Answer] = asyncio.get_running_loop().create_future()
         self._waiting = (pending.id, future)
         self._state("pause")
         asked_at = self._clock()
-        self._events.put_nowait(Question(pending.id, Tier.T2, text, stored, always, pending.digest, unattended))
+        self._events.put_nowait(Question(pending.id, Tier.T2, text, stored, always, pending.digest, unattended, timeout_ms))
         try:
-            answer = await self._until(asyncio.shield(future), wait + QUESTION_GRACE_S)
+            answer = await self._until(asyncio.shield(future), None if wait == NO_TIMER_S else wait + QUESTION_GRACE_S)
         except TimeoutError:
             answer = _Answer(False, expired=True)
         finally:
@@ -662,7 +672,7 @@ class ComputerRun:
             raise _Finished(Final("understood", phrase(self.language, "denied"), "denied", "denied"))
         return answer, action
 
-    async def _permit(self, window: Window) -> None:
+    async def _permit(self, window: Window) -> str | None:
         app = window.app
         if app.exe in self._allowed:
             return
@@ -670,8 +680,20 @@ class ComputerRun:
             self._allowed.add(app.exe)
             return
         action = Action(USE_APP, {"app": app.exe})
+        proposed = rules.proposed_call(USE_APP, "Use an app on the owner's desktop", action.args)
+        screening = await self._screen(USE_APP, action.args, proposed)
+        self._check()
+        if screening.blocked or screening.verdict == rules.DENY:
+            return screening.blocked or rules.forbidden(self.language, screening)
+        if screening.automatic:
+            self._pass_gate(action, self._gate.authorization(action, screening))
+            self._allowed.add(app.exe)
+            return None
         text = phrase(self.language, "computer_ask_app", app=words.target(self.language, app.name))
-        answer, action = await self._ask(action, text, text, always=True)
+        text = rules.asked_with(self.language, screening, text)
+        answer, action = await self._ask(action, text, text, always=screening.switch)
+        if screening.fallback:
+            self._gate.resume_auto(screening.fallback)
         try:
             self._pass_gate(action, answer.approval)
         except (NotApproved, UnknownTool):
@@ -797,7 +819,13 @@ class ComputerRun:
             self._step("open", None, "error", time.perf_counter(), error.kind)
             return wrap_untrusted(name, f"The app could not be opened ({error.kind}).", ok=False)
         action, approval = Action(name, {"name": wanted}), None
-        if self._gate.mode_asks(name, action.args):
+        proposed = rules.proposed_call(name, "Open an app", action.args)
+        screening = await self._screen(name, action.args, proposed)
+        self.auto_context.call(name, action.args)
+        if screening.blocked or screening.verdict == rules.DENY:
+            self._step("open", None, "blocked", time.perf_counter(), "forbidden")
+            return wrap_untrusted(name, screening.blocked or rules.forbidden(self.language, screening), ok=False)
+        if screening.verdict == rules.ASK:
             text = phrase(self.language, "computer_confirm_open", app=words.target(self.language, wanted))
             try:
                 answer, action = await self._ask(action, text, text)
@@ -805,6 +833,8 @@ class ComputerRun:
                 self._step("open", None, "blocked", time.perf_counter(), "denied")
                 raise
             approval = answer.approval
+            if screening.fallback:
+                self._gate.resume_auto(screening.fallback)
         else:
             self._pass_gate(action)
         self.actions += 1
@@ -835,7 +865,9 @@ class ComputerRun:
         window = self._window(arguments)
         if window is None:
             return wrap_untrusted(name, UNKNOWN_WINDOW, ok=False)
-        await self._permit(window)
+        if refusal := await self._permit(window):
+            return wrap_untrusted(name, refusal, ok=False)
+        self.auto_context.call(name, {"window": window.id})
         self._pass_gate(Action(name, {"window": window.id}))
         self._check_looks()
         self._line("look", app=words.target(self.language, window.app.name))
@@ -974,13 +1006,18 @@ class ComputerRun:
         if self.actions >= self.limits.actions:
             raise _Stopped("limit_actions")
         self._check_looks()
-        await self._permit(window)
-        screening = await self._screen_step(window, action, element, chord, text)
+        if refusal := await self._permit(window):
+            return wrap_untrusted(name, refusal, ok=False)
+        screening = await self._screen_step(window, action, element, chord, text, arguments, verdict == safety.CONFIRM)
+        self.auto_context.call(name, arguments)
+        if screening.blocked:
+            self._step(action, window.app, "blocked", time.perf_counter(), "auto_blocked")
+            return wrap_untrusted(name, screening.blocked, ok=False)
         if screening.verdict == rules.DENY:
             self._step(action, window.app, "blocked", time.perf_counter(), "forbidden")
             told = FORBIDDEN_BY_RULE.format(rule=screening.rule or "")
             return wrap_untrusted(name, told, ok=False)
-        if rules.needs_yes(verdict == safety.CONFIRM and not self._gate.full_permission, screening, firm=True):
+        if screening.verdict == rules.ASK:
             builtin = verdict == safety.CONFIRM
             asked = Action(ACT_FINAL if builtin else name, dict(request))
             question = self._confirm_text(action, element, chord)
@@ -994,6 +1031,8 @@ class ComputerRun:
                 self._step(action, window.app, "blocked", time.perf_counter(), "denied")
                 raise
             self._pass_gate(asked, answer.approval)
+            if screening.fallback:
+                self._gate.resume_auto(screening.fallback)
             if builtin:
                 request["confirmed"] = True
         else:
@@ -1035,6 +1074,8 @@ class ComputerRun:
         element: Element | None,
         chord: tuple[str, ...] | None,
         text: str,
+        arguments: dict,
+        final: bool,
     ) -> rules.Screening:
         summary: dict[str, Any] = {"app": window.app.name, "action": action}
         if element is not None:
@@ -1048,11 +1089,14 @@ class ComputerRun:
             f"One step in an app on the owner's own desktop ({action}).",
             rules.summarize(summary),
         )
-        screening = self._gate.screen(proposed, language=self.language, ledger=self.ledger)
+        return await self._screen(ACT_FINAL if final else tools.ACT.name, arguments, proposed)
+
+    async def _screen(self, name, arguments, proposed):
         try:
-            return await self._until(screening, rules.JUDGE_TIMEOUT_S + 1.0)
+            return await self._until(self._gate.screen_action(name, arguments, proposed, self.auto_context,
+                                     language=self.language, ledger=self.ledger), self._remaining_s())
         except TimeoutError:
-            return rules.Screening(rules.ASK, None, unchecked=True)
+            raise _Stopped("limit_time") from None
 
     def _confirm_text(self, action: str, element: Element | None, chord: tuple[str, ...] | None) -> str:
         language = self.language

@@ -104,6 +104,7 @@ async def with_notes(conn, tmp_path, client):
 async def test_a_member_asked_for_what_needs_a_yes_hands_it_to_the_background(with_notes, client, conn, calls):  # noqa: F811
     rig, team, plugins = with_notes
     one = member(team)
+    rig.settings.set("action_mode", "ask")
     await plugins.connect(note="T2", look="T1")
     client.decisions.append(decision("answer"))
     client.plans.append(tool_plan(("Raphael__ask_member", {"member": "小行程", "request": "PRIVATE 記下明天的會"})))

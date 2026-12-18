@@ -19,6 +19,8 @@ from .test_service import make_rig
 
 
 async def ask_with_backend(owner, plugins, client, monkeypatch, backend, *, read_only=False, repeat=False):
+    if read_only:
+        owner.rig.settings.set("action_mode", "direct")
     name = "look" if read_only else "note"
     arguments = {"topic": "sample"} if read_only else {"text": "sample"}
     await plugins.connect(**{name: "T0" if read_only else "T2"})
@@ -100,6 +102,7 @@ async def test_effect_succeeded_readback_failed_is_distinct(make_rig, conn, tmp_
     entry.status, entry.granted_scopes = "ACTIVE", scopes_for("write", "write")
     await service.sync_google()
     rig = make_rig(plugins=hub, permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "ask")
     name = next(alias for alias, tool in make_offer(hub.offered()).by_alias.items()
                 if tool.name == "calendar_create_event")
     arguments = {"summary": "Sample", "start": {"date": "2026-10-25"}, "end": {"date": "2026-10-26"}}
@@ -195,6 +198,7 @@ async def test_reused_provider_id_dispatches_each_write(owner, plugins, client, 
         calls.append((arguments["text"], kwargs["idempotency_key"]))
         return CallOutcome("Saved.", False)
 
+    owner.rig.settings.set("action_mode", "direct")
     await plugins.connect(note="T0")
     proposals = [chat("", use("Notes__note", {"text": text})) for text in ("sample", second)]
     model = ScriptedModel(*proposals, finished("Checked."))
@@ -217,6 +221,7 @@ async def test_retry_reuses_the_idempotency_key_for_the_same_arguments(owner, pl
             raise McpFailure("timeout", dispatched=False)
         return CallOutcome("Saved.", False)
 
+    owner.rig.settings.set("action_mode", "direct")
     await plugins.connect(note="T0")
     proposals = [chat("", use("Notes__note", {"text": text})) for text in ("sample", "sample", "another sample")]
     proposals[1].calls[0].id = "toolu_retry"

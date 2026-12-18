@@ -2,6 +2,7 @@ from .test_questions import note_then_report, paused
 
 
 async def in_a_room(rig, plugins, conn):
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     task_id = rig.submit()
@@ -48,6 +49,7 @@ async def test_the_room_is_what_waits_not_the_member(make_rig, plugins, conn):
 
 async def test_a_private_question_still_waits_on_the_members_page(make_rig, plugins):
     rig = make_rig()
+    rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
     asked = await paused(rig, rig.submit())

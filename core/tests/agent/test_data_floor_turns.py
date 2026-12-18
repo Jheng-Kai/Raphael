@@ -82,3 +82,21 @@ async def test_a_command_that_does_not_touch_the_apps_files_is_not_held_back(flo
     result = await ask(floor_rig)
     assert result["status"] == "done"
     assert floor_rig.host.execute.await_count == 1
+
+
+async def test_a_nested_ask_reads_job_details_and_returns_the_answer(floor_rig, client, monkeypatch, tmp_path):
+    from raphael_core.agent.ledger import Ledger
+    from raphael_core.agent.speaker import Speaker
+    from .test_data_floor import JOBS
+
+    monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\owner\AppData\Local")
+    floor_rig.settings.set("action_mode", "bypass")
+    floor_rig.host.execute.return_value = {"exit_code": 0, "stdout": "report.log", "stderr": "", "truncated": False}
+    client.chats = [chat("Checking.", ("local__local_exec", {"command": JOBS})), chat('{"text":"Found report.log."}')]
+    ok, answer = await floor_rig.service.answer_for(Speaker(), "List the last job.", "en", asker=Speaker(id=3, name="Reader"),
+                                                   ledger=Ledger(floor_rig.spend), session_id="jobs")
+    assert ok and "Found report.log." in answer
+    floor_rig.host.execute.assert_awaited_once()
+    assert floor_rig.host.execute.await_args.args[0] == JOBS
+    assert "report.log" in str(client.chat_calls[-1]["messages"])

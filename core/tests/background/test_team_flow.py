@@ -119,7 +119,8 @@ async def test_an_existing_team_works_at_once_on_independent_screens(tmp_path, m
     app = driver.app
     try:
         app.background._host = WorkerHost(connect=Links(), grace_s=0.3)
-        app.gate._safety = None
+        from harness_kit import AllowActions
+        app.gate.safety.judge = AllowActions()
         for name in ("Builder", "Tester"):
             result = await app.members.admin_tool(0, "member_create",
                                                   {"name": name, "role": name, "instructions": f"You are the {name}."},

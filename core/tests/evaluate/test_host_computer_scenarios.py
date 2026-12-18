@@ -173,6 +173,7 @@ async def test_member_says_it_is_waiting_when_the_owner_holds_chrome(tmp_path, m
     host.browser.tabs[tab.id] = tab
     host.browser.select(tab)
     host.browser.held[member] = tab
+    app.agent._settings.set("action_mode", "ask")
     monkeypatch.setattr(host_page, "viewport_action", click)
     try:
         waiting = await driver.ask(question, member=member)

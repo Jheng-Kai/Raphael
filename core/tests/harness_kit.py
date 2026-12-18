@@ -120,3 +120,29 @@ class HttpRecorder:
         self.requests.append(request)
         assert self.responses, f"an unexpected {request.method} request to {request.url}"
         return self.responses.popleft()
+
+
+class AllowActions:
+    async def owner_step(self, step, ledger):
+        return True
+
+    async def matching(self, proposed, rules, ledger):
+        return frozenset()
+
+    async def classify(self, context, name, arguments, ledger):
+        return None
+
+
+def offline_gate(conn, plugins=None, **options):
+    from raphael_core.agent.gate import ToolGate
+    from raphael_core.agent.safety import SafetyGuard, SafetyRules
+
+    return ToolGate(plugins, conn=conn, safety=SafetyGuard(SafetyRules(conn), AllowActions()), **options)
+
+
+def stored_command_mode(settings, mode):
+    if mode == "always":
+        with settings._conn:
+            settings._conn.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('local_commands_mode', ?)", ('"always"',))
+    else:
+        settings.set("local_commands_mode", mode)

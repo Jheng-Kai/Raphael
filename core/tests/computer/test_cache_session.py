@@ -62,7 +62,8 @@ async def test_a_run_begun_in_a_typed_quick_conversation_is_named_after_it(opera
     asked = await operating.call("agent.ask", {"session_id": "s1", "text": "在小算盤按七", "ui_language": "zh-TW",
                                                "source": "app", "destination": "quick", "conversation_id": main})  # fmt: skip
     assert asked["status"] == "confirm"
-    done = await operating.confirm(asked["confirm"]["id"])
+    step = await operating.confirm(asked["confirm"]["id"])
+    done = await operating.confirm(step["confirm"]["id"])
     assert done["status"] == "done"
     calls = cached(client.chat_calls)
     assert calls[0] == (f"raphael-0-{main}", "1h")
@@ -73,7 +74,8 @@ async def test_a_spoken_quick_request_names_the_quick_conversation(operating, cl
     client.decisions.append(decision("operate"))
     client.chats.extend(PRESS_SEVEN)
     asked = await operating.ask("在小算盤按七")
-    done = await operating.confirm(asked["confirm"]["id"])
+    step = await operating.confirm(asked["confirm"]["id"])
+    done = await operating.confirm(step["confirm"]["id"])
     assert done["status"] == "done"
     quick = operating.service.conversations.main(0)
     assert cached(client.chat_calls) == [(f"raphael-computer-0-{quick}", "1h")] * len(PRESS_SEVEN)

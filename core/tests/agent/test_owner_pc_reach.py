@@ -49,7 +49,7 @@ def prompt_of(call):
 def rig_with_pc(make_rig, conn, **more):
     hub, host = local_hub(conn)
     SettingsStore(conn).set("local_commands_seen", True)
-    rig = make_rig(plugins=hub, gate=ToolGate(hub, conn=conn), permissions=PermissionCards(conn), **more)
+    rig = make_rig(plugins=hub, permissions=PermissionCards(conn), **more)
     rig.host = host
     return rig
 
@@ -241,7 +241,7 @@ async def test_open_chrome_on_my_computer_in_an_ordinary_thread_goes_to_the_memb
     await hub.prepare(0)
     client.chats = [chat("Opening it.", ("computer_chrome__browser_tabs", {})), chat('{"text":"Opened."}')]
     result = await typed(rig, "Open Chrome on my computer")
-    if mode in ("ask", "plan"):
+    if mode == "plan":
         assert result["status"] == "confirm"
         result = await rig.confirm(result["confirm"]["id"])
     assert result["status"] == "done"

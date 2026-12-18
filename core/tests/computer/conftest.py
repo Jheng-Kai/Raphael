@@ -5,7 +5,6 @@ import os
 
 import pytest
 
-from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.ledger import Ledger
 from raphael_core.brain.openrouter import ChatToolCall, ChatTurn
 from raphael_core.brain.spend import SpendTracker
@@ -130,6 +129,7 @@ def make_run(conn, shell):
         async def no_app(name, approval=None):
             return None
 
+        from harness_kit import offline_gate
         return ComputerRun(
             session_id="s-1",
             language=language,
@@ -137,7 +137,7 @@ def make_run(conn, shell):
             model="openai/gpt-6-luna",
             client=model,
             bridge=shell.bridge,
-            gate=ToolGate(None, conn=conn),
+            gate=offline_gate(conn),
             ledger=Ledger(SpendTracker(conn, now_ms=lambda: 1_000)),
             over_budget=over_budget,
             open_app=open_app or no_app,

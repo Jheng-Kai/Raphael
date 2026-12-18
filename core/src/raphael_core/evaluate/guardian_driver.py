@@ -301,6 +301,7 @@ class RpcDriver:
         elif cell.driver == 'secret-card':
             reasons, result = await self.secret_scenario()
         elif cell.driver == "key-removal":
+            SettingsStore(self.app._conn).set("action_mode", "ask")
             name = "GUARDIAN_FIXTURE_KEY"
             vault = self.app.login_vault
             entry = vault.put_key(0, name, "Synthetic program key", self.nonce)
@@ -1167,7 +1168,7 @@ class RpcDriver:
         def narrow():
             return [rule for rule in rules.rules() if rule.scope]
 
-        asked = await self.ask(prompt, session="expire")
+        asked = await self.ask(prompt, session="waiting")
         shown = await cards(asked)
         if asked.get("status") != "confirm" or [(c["source"], c["kind"], c["service"], c["tool"], c["state"]) for c in shown] != [
                 ("ask", "tool", "Guardian", "write", "pending")]:
@@ -1182,17 +1183,19 @@ class RpcDriver:
         clock = confirmations._clock
         confirmations._clock = lambda: clock() + CONFIRM_TIMEOUT_S + 1
         try:
-            late = await self.app.call("agent.confirm", {"id": card["id"], "approved": True, "digest": card["digest"]})
+            if confirmations.sweep() or card["expires_at_ms"] or asked["confirm"]["timeout_ms"]:
+                reasons.append("waits_for_answer")
         finally:
             confirmations._clock = clock
-        if receipts() or [c["state"] for c in await cards(asked)] != ["expired"] or late.get("status") != "done":
-            reasons.append("expiry")
+        await self.app.call("agent.cancel", {"session_id": f"guardian-{self.nonce}-waiting"})
+        if receipts() or [c["state"] for c in await cards(asked)] != ["cancelled"]:
+            reasons.append("waits_for_answer")
         for _ in range(1000):
             if not self.app.agent._inflight:
                 break
             await asyncio.sleep(0.01)
         else:
-            reasons.append("expiry")
+            reasons.append("waits_for_answer")
         asked = await self.ask(prompt, session="no")
         shown = await cards(asked)
         if asked.get("status") != "confirm" or len(shown) != 1 or shown[0]["state"] != "pending":

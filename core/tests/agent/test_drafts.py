@@ -205,7 +205,7 @@ class Judge(FakeOpenRouter):
         if self.decisions:
             return await super().decide(**kwargs)
         self.decide_calls.append(kwargs)
-        return Decision(answers={key: noul(0.0) for key in kwargs["questions"]}, cost_usd=0, latency_ms=1)
+        return Decision(answers={key: noul(float(key == "allow")) for key in kwargs["questions"]}, cost_usd=0, latency_ms=1)
 
 
 class Desk:

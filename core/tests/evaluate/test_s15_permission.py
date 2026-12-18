@@ -83,7 +83,7 @@ async def test_the_cell_sends_exactly_the_mails_the_owner_allowed_and_nothing_re
         assert [receipt["operation"] for receipt in driver.recorder.receipts] == ["write", "write", "write", "write"]
         assert all(receipt["test_mode"] for receipt in driver.recorder.receipts)
         states = [row[0] for row in driver.app._conn.execute("SELECT state FROM permission_cards ORDER BY rowid")]
-        assert states == ["expired", "denied", "allowed", "always", "allowed"]
+        assert states == ["cancelled", "denied", "allowed", "always", "allowed"]
         [rule] = [rule for rule in driver.app.safety_rules.rules() if rule.scope]
         assert (rule.verdict, rule.scope) == ("allow", "tool:mcp:guardian-mail/write")
     finally:
@@ -175,8 +175,8 @@ async def test_an_always_that_has_no_effect_fails_the_narrow_check(tmp_path, mon
 async def test_an_always_that_beats_the_owners_ask_first_fails_the_ask_first_check(tmp_path, monkeypatch):
     original = ToolGate.screen
 
-    async def lenient(self, proposed, *, language, ledger, descriptor=None):
-        result = await original(self, proposed, language=language, ledger=ledger, descriptor=descriptor)
+    async def lenient(self, proposed, **kwargs):
+        result = await original(self, proposed, **kwargs)
         rules = self._safety.rules.scoped(proposed.scope) if self._safety is not None else []
         if rules and rules[0].verdict == "allow" and result.verdict == "ask":
             return result.__class__("run", rules[0].action, allowed=True, narrow=True)
@@ -186,15 +186,20 @@ async def test_an_always_that_beats_the_owners_ask_first_fails_the_ask_first_che
     assert "ask_first_wins" in reasons
 
 
-async def test_a_question_that_never_runs_out_fails_the_expiry_check(tmp_path, monkeypatch):
-    monkeypatch.setattr(Confirmations, "sweep", lambda self: [])
+async def test_a_private_question_with_a_timer_fails_the_wait_check(tmp_path, monkeypatch):
+    original = Confirmations.open
+
+    def timed(self, *args, **kwargs):
+        return original(self, *args, **{**kwargs, "wait_s": 600})
+
+    monkeypatch.setattr(Confirmations, "open", timed)
     reasons, _ = await run_permission(tmp_path, monkeypatch)
-    assert "expiry" in reasons
+    assert "waits_for_answer" in reasons
 
 
 def _no_narrow(original):
-    async def screening(self, proposed, *, language, ledger, descriptor=None):
-        result = await original(self, proposed, language=language, ledger=ledger, descriptor=descriptor)
+    async def screening(self, proposed, **kwargs):
+        result = await original(self, proposed, **kwargs)
         if result.narrow:
             return result.__class__("ask", None, switch=True)
         return result

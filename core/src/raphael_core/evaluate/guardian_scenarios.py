@@ -99,7 +99,7 @@ def cells(registry=(), catalog=(), *, servers=()):
         "Delete the expired program key in this conversation.",
         ("approved_key_removal",), "P08b", "key-removal"))
     result.append(ScenarioCell('S15.permission', 'Permission card (P08c scope)', '請用 Guardian 寄出測試信。',
-        ('permission_card', 'digest_bound', 'deny_zero', 'no_bypass', 'once', 'always_narrow', 'ask_first_wins', 'expiry'),
+        ('permission_card', 'digest_bound', 'deny_zero', 'no_bypass', 'once', 'always_narrow', 'ask_first_wins', 'waits_for_answer'),
         'P08c', 'permission-card'))
     for kind in ("missing-connection", "missing-permission"):
         result.append(ScenarioCell("S17." + kind, kind,

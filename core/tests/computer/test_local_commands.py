@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock
 import pytest
 from agent.test_cli_brains import alive
 
+from harness_kit import stored_command_mode
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.policy import Action, Confirmations, Tier
 from raphael_core.brain.settings import SettingsStore
@@ -42,7 +43,7 @@ def with_mode(hub, mode):
     if mode == "bypass":
         hub.settings.set("action_mode", "bypass")
     else:
-        hub.settings.set("local_commands_mode", mode)
+        stored_command_mode(hub.settings, mode)
 
 
 async def called(hub, context, command, approver="user"):
@@ -280,7 +281,7 @@ async def test_unapproved_command_names_the_missing_owner_approval(local):
 ])
 async def test_always_still_asks_for_dangerous_and_subscription_commands(local, command):
     hub, host, gate = local
-    hub.settings.set("local_commands_mode", "always")
+    stored_command_mode(hub.settings, "always")
     args = {"command": command}
     assert gate.tier_now("mcp:local/local_exec", args) >= Tier.T2 and gate.needs_confirmation("mcp:local/local_exec", args)
     assert not (await gate.call_plugin("mcp:local/local_exec", args)).ok
@@ -313,8 +314,7 @@ async def test_job_output_and_stop_are_scoped_to_the_conversation(local):
         finally:
             stopped.set()
     host.execute.side_effect = execute
-    hub.settings.set("local_commands_mode", "always")
-    result = await gate.call_plugin("mcp:local/local_exec", {"command": "Get-Process", "background": True})
+    result = await gate.call_plugin("mcp:local/local_exec", {"command": "Get-ChildItem", "background": True})
     job_id = json.loads(result.text)["job_id"]
     await asyncio.wait_for(started.wait(), 1)
     assert hub.audit.recent()[0].tool == 'local_exec'
@@ -336,8 +336,7 @@ async def test_job_output_and_stop_are_scoped_to_the_conversation(local):
 async def test_background_timeout_keeps_null_exit_code_and_timeout_audit(local):
     hub, host, gate = local
     host.execute.return_value = {"exit_code": None, "stdout": "partial", "stderr": "", "timed_out": True, "truncated": False}
-    hub.settings.set("local_commands_mode", "always")
-    result = await gate.call_plugin("mcp:local/local_exec", {"command": "Get-Process", "background": True})
+    result = await gate.call_plugin("mcp:local/local_exec", {"command": "Get-ChildItem", "background": True})
     job_id = json.loads(result.text)["job_id"]
     try:
         await hub.jobs[job_id]["task"]
@@ -366,8 +365,7 @@ async def test_a_command_still_running_after_the_foreground_wait_moves_to_the_ba
         return {"exit_code": 0, "stdout": "so far\ndone\n", "stderr": "", "truncated": False}
 
     host.execute.side_effect = execute
-    hub.settings.set("local_commands_mode", "always")
-    result = await gate.call_plugin("mcp:local/local_exec", {"command": "Get-Process"})
+    result = await gate.call_plugin("mcp:local/local_exec", {"command": "Get-ChildItem"})
     data = json.loads(result.text)
     try:
         assert result.ok and data["state"] == "running" and "so far" in data["stdout"] and "local_job" in data["message"], data
@@ -393,8 +391,7 @@ async def test_a_foreground_command_stopped_while_it_waits_stops_its_process(loc
             stopped.set()
 
     host.execute.side_effect = execute
-    hub.settings.set("local_commands_mode", "always")
-    call = asyncio.ensure_future(gate.call_plugin("mcp:local/local_exec", {"command": "Get-Process"}))
+    call = asyncio.ensure_future(gate.call_plugin("mcp:local/local_exec", {"command": "Get-ChildItem"}))
     await asyncio.wait_for(started.wait(), 1)
     call.cancel()
     await asyncio.gather(call, return_exceptions=True)

@@ -381,6 +381,7 @@ async def test_stop_returns_a_native_steer_in_flight_on_a_background_task(wired,
 
 async def test_a_task_waiting_for_a_yes_keeps_the_words_and_reads_them_when_it_goes_on(wired, client, plugins):
     agent, background = wired
+    agent.settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     started, release = asyncio.Event(), asyncio.Event()
 
@@ -409,6 +410,7 @@ async def test_a_task_waiting_for_a_yes_keeps_the_words_and_reads_them_when_it_g
 
 async def test_a_message_typed_while_a_background_card_waits_says_no_to_it_and_the_task_goes_on_with_it(wired, client, plugins, calls):
     agent, background = wired
+    agent.settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     background.client.replies = [turn("Noting it.", [use("Notes__note", {"text": "The visit"}, "c1")]),
                                  report("Planned without a note.")]

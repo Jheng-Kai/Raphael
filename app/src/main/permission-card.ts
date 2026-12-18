@@ -25,8 +25,8 @@ export function permissionFor(turns: readonly AgentTurn[], id: string): Permissi
 export function permissionStateText(card: PermissionCard): string {
   switch (card.state) {
     case "pending": return card.kind === "tool_descriptor" ? card.summary : isComposioTool(card.service, card.tool) ? composioText(card.summary, card.tool, "tool") : composioText(card.summary);
-    case "allowed": return plain("perm.allowed");
-    case "always": return plain("perm.alwaysDone");
+    case "allowed": return card.save_failed ? t("perm.notSaved") : plain("perm.allowed");
+    case "always": return standingPermission(card) === t("perm.always") ? plain("perm.alwaysDone") : standingPermission(card);
     case "denied": return plain("perm.denied");
     case "expired": return plain("perm.expired");
     default: return plain("perm.cancelled");
@@ -50,11 +50,19 @@ const markOf = (card: PermissionCard): string => {
   return connectionMarkHTML(name);
 };
 
+function standingPermission(card: PermissionCard): string {
+  if (localCard(card)) return t("perm.commandHere");
+  if (card.service === "Raphael" && card.tool === "web_search") return t("perm.searchHere");
+  if (card.service === "Raphael" && card.tool === "web_read") return t("perm.domainHere");
+  if (["computer", "owner_files"].includes(card.service) && ["write_file", "edit_file", "browser_download"].includes(card.tool)) return t("perm.editsHere");
+  return t("perm.always");
+}
+
 function actionHTML(card: PermissionCard, answerable: boolean): string {
   if (!waitsForYes(card)) return "";
   const on = (act: string): string => ` data-act="${act}" data-card="${esc(card.id)}" data-source="${esc(card.source)}"${answerable ? "" : " disabled"}`;
   return btn(esc(t(card.kind === "local_command" ? "local.allow" : "perm.once")), "sm pri", on("perm-once")) +
-    (card.always ? btn(esc(t("perm.always")), "sm", on("perm-always")) : "") +
+    (card.always ? btn(esc(standingPermission(card)), "sm", on("perm-always")) : "") +
     (card.kind === "local_access" ? btn(esc(t("local.never")), "sm card-quiet", on("perm-never")) : "");
 }
 
@@ -87,7 +95,7 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
   return cardHTML({
     title, mark: markOf(card),
     status: waiting ? "waiting" : card.state === "allowed" || card.state === "always" ? "done" : "ready",
-    statusText: waiting ? cardPromptText("permission") : t(({ allowed: "cards.allowed", always: "cards.always", denied: "cards.denied", expired: "cards.expired", cancelled: "cards.cancelled", pending: "cards.waiting" } as const)[card.state]),
+    statusText: waiting ? cardPromptText("permission") : card.save_failed ? t("perm.notSaved") : t(({ allowed: "cards.allowed", always: "cards.always", denied: "cards.denied", expired: "cards.expired", cancelled: "cards.cancelled", pending: "cards.waiting" } as const)[card.state]),
     body,
     content: waiting && localCard(card) && !explained ? details : !waiting || card.message || !body?.includes(card.summary) ? cardDisclosureHTML(card.id, details) : "",
     actions: actionHTML(card, answerable), cls: "permission-card", ...(quiet ? { hideStatus: true } : {}),

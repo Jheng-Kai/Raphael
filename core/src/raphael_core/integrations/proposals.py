@@ -175,11 +175,11 @@ class ConnectionProposals:
                         return {"proposal": self.view(self._row(identifier))}
                     if requires_command_approval(self.settings, command, external=bool(row["external"])):
                         choice = params.get("local_choice")
-                        if row["state"] != "approval" or choice not in ("once", "always", "never", "deny"):
+                        if row["state"] != "approval" or choice not in ("once", "never", "deny"):
                             self._move(row, "approval")
                             return {"proposal": self.view(self._row(identifier))}
                         self.settings.set("local_commands_seen", True)
-                        if choice in ("always", "never"):
+                        if choice == "never":
                             self.settings.set("local_commands_mode", choice)
                         if choice in ("never", "deny"):
                             self._move(row, "draft", error="declined")

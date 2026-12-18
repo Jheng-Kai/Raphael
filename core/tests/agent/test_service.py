@@ -148,6 +148,9 @@ class Rig:
             "decider": Decider(client, jev_total_s=1.0, jev_first_s=0.6, luna_s=1.0),
             "background": FakeBackground(),
         }
+        if "gate" not in service_kwargs:
+            from harness_kit import offline_gate
+            kwargs["gate"] = offline_gate(conn, service_kwargs.get("plugins"), now_ms=self.wall)
         self.service = AgentService(conn, client, self.keys, **{**kwargs, **service_kwargs})
         self.rpc = RpcRouter()
         self.service.register(self.rpc)
@@ -1428,6 +1431,7 @@ def _copying_asks_first(request, monkeypatch):
 
 
 async def ask_to_copy(rig, client, text="把答案複製起來"):
+    rig.settings.set("action_mode", "ask")
     client.decisions.append(decision("command", "copy_text"))
     return await rig.ask(text)
 
@@ -1461,6 +1465,7 @@ async def test_copying_asks_first_and_touches_nothing(rig, client, actions):
 async def test_the_question_is_asked_in_the_ui_language(
     rig, client, language, prefix, text, yes, no
 ):
+    rig.settings.set("action_mode", "ask")
     rig.seed("q", "a")
     client.decisions.append(decision("command", "copy_text"))
     confirm = (await rig.ask("copy", language=language))["confirm"]
@@ -1672,6 +1677,7 @@ async def test_an_irreversible_command_is_asked_as_t3(make_rig, client, actions,
         commands.COMMANDS, "burn", Command("burn", Tier.T3, "Burn it all down.", "copy")
     )
     rig = make_rig()
+    rig.settings.set("action_mode", "ask")
     rig.seed("q", "a")
     client.decisions.append(decision("command", route_confidence=0.2))
     client.replies.append(completion(classification(route="command", command="burn")))

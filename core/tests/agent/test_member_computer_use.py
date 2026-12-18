@@ -104,6 +104,7 @@ async def test_a_missing_docker_routes_work_to_local_tools_without_changing_the_
     local = LocalTools(hub, conn, host=host)
     local.owner_files.member_folders = vm.local_folders
     rig = make_rig(plugins=local, gate=ToolGate(local, conn=conn), permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "ask")
     file = vm.local_folders(0)[0] / "report.txt"
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text("local report", encoding="utf-8")

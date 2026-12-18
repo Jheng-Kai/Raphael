@@ -372,3 +372,57 @@ def test_a_drive_path_is_never_a_folder_of_raphael_on_a_mac(tmp_path, monkeypatc
     monkeypatch.chdir(tmp_path)
     floor = DataFloor(environ={"HOME": "/Users/someone"}, core_root=tmp_path)
     assert floor.access("local_exec", {"command": "Get-Content C:\\app\\.env"}) is None
+
+
+@pytest.mark.parametrize("command", [
+    r'$env:PYTHONPATH = (Resolve-Path src).Path; & .\.venv\Scripts\python.exe -c "import raphael_core"',
+    r"$env:PYTHONPATH = 'C:\Users\owner\projects\app\core\src'; python -m pytest tests",
+    r"$env:PYTHONPATH = 'C:\Users\owner\projects\app\core\src'; Set-Content $env:pythonpath\output.txt ok",
+])
+def test_a_command_assigning_pythonpath_does_not_write_the_inherited_core_folder(floor, command):
+    floor.environ["PYTHONPATH"] = r"D:\Raphael\core\src"
+    assert floor.access("local_exec", {"command": command}) is None
+
+
+def test_environment_assignments_take_effect_in_order_without_hiding_data_writes(floor):
+    floor.environ["ROOT"] = r"C:\Users\owner\Downloads"
+    assert floor.expand(r"$env:ROOT; $env:ROOT='D:\reports'; $env:root\log") == (
+        r"C:\Users\owner\Downloads; $env:ROOT='D:\reports'; D:\reports\log")
+    for command in (r"Set-Content $env:APPDATA\Raphael\settings.json x",
+                    r"Set-Content $env:APPDATA\Raphael\settings.json x; $env:APPDATA='D:\reports'",
+                    r"$env:ROOT=$env:APPDATA; Set-Content $env:ROOT\Raphael\settings.json x",
+                    r"$env:ROOT='D:\Raphael'; Set-Content $env:ROOT\core\a.py x"):
+        assert floor.access("local_exec", {"command": command}) == "write", command
+
+
+JOBS = (r"$j='C:\Users\owner\AppData\Local\Raphael\members\x\.raphael-jobs'; "
+        "Get-ChildItem $j -Recurse -File | Sort-Object LastWriteTime -Descending | "
+        "Select-Object -First 20 @{n='File';e={$_.Name}},Length,LastWriteTime | Format-Table")
+
+
+@pytest.mark.parametrize("step", [
+    "Select-Object @{Name='File';Expression={$_.Name}}", "Where-Object { $_.Length -gt 10 }",
+    "Sort-Object @{expression={$_.LastWriteTime};descending=$true}",
+    "ForEach-Object { $_.LastWriteTime.ToString('yyyy-MM-dd') }",
+    "ForEach-Object { '{0} ({1})' -f $_.Name, $_.Length }", "Format-Table @{n='File';e={$_.Name}}",
+    "Format-List @{n='File';e={$_.Name}}", "Group-Object { $_.Extension }", "Measure-Object { $_.Length }",
+])
+def test_calculated_properties_and_formatting_blocks_are_reads(floor, step):
+    assert floor.access("local_exec", {"command": JOBS}) is None
+    assert floor.access("local_exec", {"command": JOBS.split(" | ")[0] + " | " + step}) is None
+    assert floor.access("local_exec", {"command": r"Get-Item $env:APPDATA\Raphael\raphael.db | " + step}) == "read"
+
+
+@pytest.mark.parametrize("write", [
+    "Set-Content $j x", "Out-File $j", "$_.Name > $j", "Remove-Item $j", "New-Item $j",
+    "Copy-Item a $j", "Move-Item a $j", "[IO.File]::WriteAllText($j,'x')", "$_.Delete()",
+    "unknown-command $j", "$_.Name; Set-Content $j x", '"$(Set-Content $j x)"',
+])
+def test_a_calculated_property_cannot_hide_a_write_to_raphael(floor, write):
+    assert floor.access("local_exec", {"command": JOBS.replace("$_.Name", write)}) == "write"
+
+
+def test_foreach_object_cannot_invoke_a_mutating_method_on_raphaels_files(floor):
+    for block in ("Delete", "-MemberName Delete", "{ $_.Delete() }", "{ $_.Name } -End { Remove-Item $j }"):
+        command = JOBS.split(" | ")[0] + " | ForEach-Object " + block
+        assert floor.access("local_exec", {"command": command}) == "write"

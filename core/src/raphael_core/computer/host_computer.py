@@ -18,7 +18,7 @@ from . import host_page, vault_fill
 from .browser_tabs import BROWSER_TABS
 from .file_tools import Refused, _refusal
 from .host_browser import BrowserError, HostBrowser
-from .owner_files import OwnerFiles, OwnerFileTools, READS, WRITES, DEFINITIONS, kept_place, place
+from .owner_files import OwnerFiles, OwnerFileTools, READS, WRITES, DEFINITIONS, kept_place, place, write_refusal
 from .takeover import REASONS, TAKEOVER, TAKEOVER_REASON_REQUIRED, owner_waiting_result, takeover_detail
 from .vm import VmError
 from .vm_catalog import offline_catalog
@@ -303,7 +303,9 @@ class HostComputerTools:
         member = route[0]
         try:
             path = self.path(member, arguments.get("path", ""))
-            if self.private_path(path, member) or kept_place(str(path)):
+            if words := write_refusal(str(path)):
+                return words
+            if self.vm.full_permission() or self.private_path(path, member) or kept_place(str(path)):
                 return None
             return work_area.UNCHOSEN_WORDS if self.write_reach(path, member) == work_area.PROJECT else None
         except (VmError, OSError, AttributeError, ValueError):
@@ -320,11 +322,13 @@ class HostComputerTools:
         inside = self.inside_work(path, member)
         if self.private_path(path, member) or not inside and (self.files.guard() if name in WRITES else self.files.secrets())(str(path)):
             return PluginResult(False, "protected_data", WRITE_REFUSAL)
+        if name in WRITES and (words := write_refusal(str(path))):
+            return PluginResult(False, "kept", words)
         if kept_place(str(path)):
             return PluginResult(False, "kept", "This private system folder is unavailable.")
         if name in WRITES:
             reach = self.write_reach(path, member)
-            if reach == work_area.PROJECT:
+            if reach == work_area.PROJECT and not self.vm.full_permission():
                 return PluginResult(False, "forbidden", work_area.UNCHOSEN_WORDS)
             if approver == "none" or reach == work_area.OUTSIDE and approver != "user":
                 return PluginResult(False, "approval_required", "This write requires the owner's approval.")
@@ -669,7 +673,7 @@ class HostComputerTools:
 
 DEFINITION_WORDS = {
     "read_file": "Read a file. Relative paths start in your work folder; team:/ selects the team folder. Read before overwriting.",
-    "write_file": "Write a file in your work folder. Other writes require approval." + work_area.TEAM_FILE_GUIDANCE,
+    "write_file": "Write a file in your work folder by default. Allow all also permits other projects." + work_area.TEAM_FILE_GUIDANCE,
     "edit_file": "Edit a file you read in this turn. Relative paths start in your work folder; team:/ selects the team folder." + work_area.TEAM_FILE_GUIDANCE,
     "glob": "List files under a folder by glob pattern. The default is your work folder; team:/ selects the team folder.",
     "grep": "Search files by regular expression. The default is your work folder; team:/ selects the team folder.",

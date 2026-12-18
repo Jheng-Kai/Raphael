@@ -10,7 +10,7 @@ from raphael_core.background.routine_outcome import REFUSED_KINDS, expected, fai
 from raphael_core.background.snapshot import _native_tool, take_snapshot
 from raphael_core.management import READS
 
-from .conftest import call, report, turn, until, use
+from .conftest import call, report, turn, use
 from .test_members import Team, ended
 
 
@@ -308,7 +308,7 @@ async def test_a_newer_run_refused_before_a_worker_took_it_still_keeps_its_error
     assert conn.execute("SELECT last_error FROM routines WHERE id=?", (routine_id,)).fetchone()[0] == said
 
 
-async def test_a_page_the_run_waited_at_still_counts_as_made_when_the_run_goes_on(make_rig, conn):
+async def test_a_routine_reports_a_page_that_needed_an_owner_response_without_waiting(make_rig, conn):
     rig = make_rig()
     history = AgentHistory(conn)
 
@@ -318,11 +318,10 @@ async def test_a_page_the_run_waited_at_still_counts_as_made_when_the_run_goes_o
     rig.service.use_owner_tools(owner_tools)
     shown = history.add(session_id="routine:1", question="News", route="routine", prefix="", text="", status="running", source="routine")
     rig.client.replies = [turn("", [call("show_page", {"title": "News", "html": "<button>Pick</button>"}, "c1")])]
+    rig.client.replies.append(report("The page needs approval."))
     task_id = routine_run(rig, "Make a web page of today's news.")
     rig.service.attach_turn(task_id, shown)
-    await until(lambda: rig.task(task_id).state == "waiting")
-    [question] = rig.service.owner_questions.for_turn(shown)
-    rig.client.replies = [report("The page is shown.")]
-    await rig.rpc.call("owner_questions.answer", {"id": question["id"], "answer": "ok"})
     task = await ended(rig, task_id)
-    assert (task.state, task.reason) == ("done", None)
+    assert (task.state, task.reason) == ("failed", "routine_refused")
+    assert not rig.service.owner_questions.for_turn(shown)
+    assert "show_page" in task.full_report and "approval" in task.full_report

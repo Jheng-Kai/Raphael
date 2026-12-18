@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from raphael_core import work_area
+from harness_kit import stored_command_mode
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.permissions import PermissionCards
 from raphael_core.agent.policy import Action, Confirmations, Tier
@@ -225,7 +226,7 @@ async def test_allow_all_writes_outside_the_work_folder_without_a_card(make_rig,
     assert done["status"] != "confirm" and target.read_text() == "hello\n"
 
 
-@pytest.mark.parametrize("mode", ["direct", "ask"])
+@pytest.mark.parametrize("mode", ["plan", "ask"])
 async def test_a_write_outside_the_work_folder_asks_before_it_is_made_and_not_a_no(make_rig, client, conn, place, mode):
     choose(place)
     rig = make_rig(plugins=place.hub, gate=ToolGate(place.hub, conn=conn), permissions=PermissionCards(conn))
@@ -270,7 +271,7 @@ def outside_command(place):
 def test_a_command_that_names_a_file_outside_the_work_folder_is_asked_in_every_mode_but_allow_all(place, mode, commands):
     choose(place)
     place.settings.set("action_mode", mode)
-    place.settings.set("local_commands_mode", commands)
+    stored_command_mode(place.settings, commands)
     gate = ToolGate(place.hub, conn=place.conn)
     outside = outside_command(place)
     assert place.hub.shell_outside(outside) and place.hub.tier_for_call(EXEC, outside) == Tier.T3
@@ -283,7 +284,7 @@ def test_a_command_that_names_a_file_outside_the_work_folder_is_asked_in_every_m
 async def test_a_command_that_names_a_file_outside_is_not_run_without_the_owners_yes(place, mode):
     choose(place)
     place.settings.set("action_mode", mode)
-    place.settings.set("local_commands_mode", "always")
+    stored_command_mode(place.settings, "always")
     gate = ToolGate(place.hub, conn=place.conn)
     outside = outside_command(place)
     refused = await gate.call_plugin(EXEC, outside)
@@ -343,9 +344,8 @@ async def test_a_cli_brains_own_command_that_writes_outside_the_work_folder_is_a
     choose(place)
     gate = ToolGate(place.hub, conn=conn)
     rig = make_rig(plugins=place.hub, gate=gate, permissions=PermissionCards(conn))
-    ask = SimpleNamespace(source="app", quick=False, nested=False, declined=False, language="en", memory_untrusted=False,
-                          attachments=(), steps=[], speaker=SimpleNamespace(id=0), conversation_id=None, scope=None,
-                          session_id=None, turn_id=None)
+    from raphael_core.agent.service import _Ask
+    ask = _Ask("cli", "Run a command", "en", source="app")
     loop = SimpleNamespace(response=None)
     cards = []
 
@@ -357,9 +357,9 @@ async def test_a_cli_brains_own_command_that_writes_outside_the_work_folder_is_a
     inside = {"command": f"Set-Content -Path '{(place.project / 'a.txt').as_posix()}' -Value hello"}
     rig.settings.set("action_mode", "bypass")
     assert (await rig.service._cli_permission(ask, outside_command(place), None, loop)).ok
-    away = SimpleNamespace(**{**vars(ask), "source": "telegram"})
+    away = _Ask("remote", "Run a command", "en", source="telegram")
     assert (await rig.service._cli_permission(away, outside_command(place), None, loop)).ok and not cards
-    rig.settings.set("action_mode", "direct")
+    rig.settings.set("action_mode", "ask")
     assert gate.firm_confirmation("cli_permission", outside_command(place)) and not gate.firm_confirmation("cli_permission", inside)
     with pytest.raises(Stop):
         await rig.service._cli_permission(ask, outside_command(place), None, loop)

@@ -386,6 +386,7 @@ export interface PermissionCard {
   message?: { workspace?: string; to?: string; cc?: string; subject?: string; thread?: string; body: string };
   digest: string;
   always: boolean;
+  save_failed?: boolean;
   state: "pending" | "allowed" | "always" | "denied" | "expired" | "cancelled";
   expires_at_ms: number;
 }
@@ -589,7 +590,7 @@ export interface BrainSettings {
   routine_detected_timezone?: string;
   owner_photo?: string;
   action_mode?: "ask" | "direct" | "plan" | "bypass";
-  local_commands_mode?: "ask" | "always" | "never";
+  local_commands_mode?: "ask" | "never";
   monthly_limit_usd: number | null;
   cleanup_model: string;
   languages: string[];

@@ -613,8 +613,11 @@ class Driver:
                     if self.turn:
                         yield Event("turn", self.turn)
             elif "id" in packet and method:
-                if method in ("item/commandExecution/requestApproval", "item/fileChange/requestApproval",
-                              "execCommandApproval", "applyPatchApproval"):
+                if method == "item/fileChange/requestApproval":
+                    await response(packet["id"], {"decision": "decline"})
+                elif method == "applyPatchApproval":
+                    await response(packet["id"], {"decision": {"denied": {"rejection": "Use Raphael's file tools."}}})
+                elif method in ("item/commandExecution/requestApproval", "execCommandApproval"):
                     if thread == self.session:
                         final_text = ""
                         yield Event("permission", data={"method": method})
@@ -750,7 +753,8 @@ def antigravity_home(workspace, endpoint, token, system, *, computer_endpoint=No
     (gemini / "config" / "mcp_config.json").write_text(
         json.dumps({"mcpServers": servers}), encoding="utf-8")
     (gemini / "antigravity-cli" / "settings.json").write_text(
-        json.dumps({"permissions": {"allow": ["mcp(raphael/*)", *(["mcp(computer/*)"] if computer_endpoint else [])]}}), encoding="utf-8")
+        json.dumps({"permissions": {"allow": ["mcp(raphael/*)", *(["mcp(computer/*)"] if computer_endpoint else [])],
+                                    "deny": ["read_file(*)", "write_file(*)", "command(*)"]}}), encoding="utf-8")
     (gemini / "GEMINI.md").write_text(system, encoding="utf-8")
     return gemini.parent
 

@@ -315,6 +315,7 @@ async def test_cli_room_turn_reports_a_rate_limit_it_cannot_wait_out(make_rig, m
 async def test_background_cli_recovers_from_receipt_without_reopening_card(make_rig, monkeypatch, tmp_path, calls, failure):
     from members.test_cli_brains import recovering_mcp
     rig = make_rig()
+    rig.service._settings.set("action_mode", "ask")
     await rig.plugins.connect(look="T2")
     monkeypatch.setattr("raphael_core.agent.cli.loop.ROOM_RATE_LIMIT_WAITS_S", (0.0,))
     record = recovering_mcp(rig, tmp_path, [("use_tool", {"name": "Notes__look", "arguments": {"topic": "draft"}})], failure=failure)
@@ -416,6 +417,7 @@ async def test_room_cli_board_and_permission_callback_share_the_actual_mcp_surfa
 @pytest.mark.parametrize('approved', [True, False])
 async def test_background_claude_mcp_permission_still_uses_the_tool_owner_card(make_rig, monkeypatch, tmp_path, calls, approved):
     rig = make_rig()
+    rig.service._settings.set("action_mode", "ask")
     await rig.plugins.connect(look='T2')
     rig.service.use_cli(Brains(tmp_path))
     decisions = []

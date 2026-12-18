@@ -281,7 +281,7 @@ async def test_a_link_inside_a_project_is_never_followed_by_a_write_on_the_pc(tw
 
 
 @pytest.mark.parametrize("mode", ["direct", "ask", "plan", "bypass"])
-async def test_the_door_never_asks_about_a_project_the_member_did_not_choose_and_the_tool_refuses_it_in_every_mode(two_projects, conn, mode):
+async def test_the_door_never_asks_about_a_project_the_member_did_not_choose_and_the_tool_refuses_it_outside_allow_all(two_projects, conn, mode):
     hub, runtime, settings, (first, second), (first_guest, second_guest) = two_projects
     settings.set("member_work_folder", {"0": str(first)})
     settings.set("action_mode", mode)
@@ -291,8 +291,16 @@ async def test_the_door_never_asks_about_a_project_the_member_did_not_choose_and
     assert not gate.needs_confirmation(key, other) and not gate.firm_confirmation(key, other)
     with vm_scope(("turn", 0, 1), turn_id=7):
         refused = await gate.call_plugin(key, other)
-        near = await gate.call_plugin(key, {"path": f"{first_guest}/a.txt", "content": "y"})
-    assert refused.kind == "forbidden" and not (second / "a.txt").exists()
+        action = Action(key, {"path": f"{first_guest}/a.txt", "content": "y"})
+        near = await gate.call_plugin(key, action.args)
+        if mode == "ask":
+            from agent.test_gate import approval_for
+            assert not near.ok and not (first / "a.txt").exists()
+            near = await gate.call_plugin(key, action.args, action=action, approval=approval_for(action))
+    if mode == "bypass":
+        assert refused.ok and (second / "a.txt").read_text() == "x"
+    else:
+        assert refused.kind == "forbidden" and not (second / "a.txt").exists()
     assert near.ok and (first / "a.txt").read_text() == "y"
 
 
@@ -478,7 +486,10 @@ async def test_the_helper_is_told_which_mounts_are_refused_on_every_write_and_is
     settings.set("action_mode", "bypass")
     assert (await call(hub, "write_file", "user", path=f"{GUEST}/b.txt", content="y")).ok
     held = guest_writes(runtime)
-    assert held and all(request.get("refused") == [second_guest] for request in held), held
+    assert held and all(not request.get("refused") for request in held), held
+    settings.set("action_mode", "direct")
+    assert (await call(hub, "write_file", "user", path=f"{GUEST}/d.txt", content="y")).ok
+    assert guest_writes(runtime)[-1]["refused"] == [second_guest]
     settings.set("member_work_folder", {})
     assert (await call(hub, "write_file", "user", path=f"{GUEST}/c.txt", content="y")).ok
     assert sorted(guest_writes(runtime)[-1]["refused"]) == sorted([first_guest, second_guest])
@@ -506,8 +517,8 @@ async def test_a_project_inside_the_team_folder_or_the_own_workspace_is_refused_
     gate = ToolGate(hub, conn=conn)
     with vm_scope(("turn", 0, 1), turn_id=7):
         for path in (f"{SHARED}/inner/b.txt", f"{GUEST}/inner/b.txt"):
-            assert (await gate.call_plugin(key, {"path": path, "content": "x"})).kind == "forbidden", path
-    assert not [request for request in guest_writes(runtime) if "inner" in request["path"]]
+            assert (await gate.call_plugin(key, {"path": path, "content": "x"})).ok, path
+    assert len([request for request in guest_writes(runtime) if "inner" in request["path"]]) == 2
 
 
 async def test_with_no_project_chosen_a_project_inside_the_team_folder_is_inside_the_work_folder(computer):
@@ -520,10 +531,11 @@ async def test_with_no_project_chosen_a_project_inside_the_team_folder_is_inside
     assert (await call(hub, "write_file", "auto", path=f"{SHARED}/inner/a.txt", content="x")).ok
 
 
-async def test_a_choice_changed_while_the_computer_starts_decides_the_write_and_not_the_choice_it_was_asked_under(two_projects, monkeypatch):
+@pytest.mark.parametrize("mode", ["direct", "bypass"])
+async def test_a_choice_changed_while_the_computer_starts_decides_the_write_and_not_the_choice_it_was_asked_under(two_projects, monkeypatch, mode):
     hub, runtime, settings, (first, second), (first_guest, second_guest) = two_projects
     settings.set("member_work_folder", {"0": str(first)})
-    settings.set("action_mode", "bypass")
+    settings.set("action_mode", mode)
     changed = []
 
     async def starting(*arguments):
@@ -532,13 +544,19 @@ async def test_a_choice_changed_while_the_computer_starts_decides_the_write_and_
 
     monkeypatch.setattr(hub, "_checkpoint", starting)
     refused = await call(hub, "write_file", "user", path=f"{first_guest}/a.txt", content="x")
-    assert changed and refused.kind == "forbidden" and work_area.UNCHOSEN_WORDS in refused.text
-    assert not (first / "a.txt").exists() and guest_writes(runtime) == []
+    if mode == "bypass":
+        assert changed and refused.ok and (first / "a.txt").read_text() == "x"
+    else:
+        assert changed and refused.kind == "forbidden" and work_area.UNCHOSEN_WORDS in refused.text
+        assert not (first / "a.txt").exists() and guest_writes(runtime) == []
     (first / "plan.txt").write_text("old", encoding="utf-8")
     settings.set("member_work_folder", {"0": str(first)})
     assert (await call(hub, "read_file", "auto", path=f"{first_guest}/plan.txt")).ok
     edited = await call(hub, "edit_file", "user", path=f"{first_guest}/plan.txt", old_string="old", new_string="new")
-    assert edited.kind == "forbidden" and (first / "plan.txt").read_text(encoding="utf-8") == "old"
+    if mode == "bypass":
+        assert edited.ok and (first / "plan.txt").read_text(encoding="utf-8") == "new"
+    else:
+        assert edited.kind == "forbidden" and (first / "plan.txt").read_text(encoding="utf-8") == "old"
 
 
 async def test_a_choice_changed_while_the_computer_starts_asks_again_when_the_place_is_now_outside(two_projects, monkeypatch):
@@ -576,17 +594,21 @@ async def test_the_helper_is_told_the_refused_projects_inside_the_workspace_and_
     assert f"{SHARED}/inner" in refused and f"{GUEST}/deep/inner" in refused
     settings.set("action_mode", "bypass")
     assert (await call(hub, "write_file", "user", path=f"{GUEST}/b.txt", content="y")).ok
+    assert not guest_writes(runtime)[-1].get("refused")
+    settings.set("action_mode", "direct")
+    assert (await call(hub, "write_file", "user", path=f"{GUEST}/c.txt", content="y")).ok
     assert {f"{SHARED}/inner", f"{GUEST}/deep/inner"} <= set(guest_writes(runtime)[-1]["refused"])
     settings.set("member_work_folder", {})
     refused, inside = hub.guest_unchosen(target, 0)
     assert f"{SHARED}/inner" not in refused and f"{GUEST}/deep/inner" not in refused and guest in refused
 
 
-async def test_a_choice_changed_while_the_place_is_prepared_on_the_pc_decides_the_write(two_projects, monkeypatch):
+@pytest.mark.parametrize("mode", ["direct", "bypass"])
+async def test_a_choice_changed_while_the_place_is_prepared_on_the_pc_decides_the_write(two_projects, monkeypatch, mode):
     import asyncio
     hub, runtime, settings, (first, second), (first_guest, second_guest) = two_projects
     settings.set("member_work_folder", {"0": str(first)})
-    settings.set("action_mode", "bypass")
+    settings.set("action_mode", mode)
     thread, changed = asyncio.to_thread, []
 
     async def to_thread(function, *arguments, **keywords):
@@ -598,14 +620,18 @@ async def test_a_choice_changed_while_the_place_is_prepared_on_the_pc_decides_th
 
     monkeypatch.setattr(asyncio, "to_thread", to_thread)
     refused = await call(hub, "write_file", "user", path=f"{first_guest}/a.txt", content="x")
+    if mode == "bypass":
+        assert changed and refused.ok and (first / "a.txt").read_text() == "x"
+        return
     assert changed and refused.kind == "forbidden" and work_area.UNCHOSEN_WORDS in refused.text
     assert not (first / "a.txt").exists()
 
 
-async def test_a_refused_write_makes_no_checkpoint(two_projects, monkeypatch):
+@pytest.mark.parametrize("mode", ["direct", "bypass"])
+async def test_a_refused_write_makes_no_checkpoint(two_projects, monkeypatch, mode):
     hub, runtime, settings, (first, second), (first_guest, second_guest) = two_projects
     settings.set("member_work_folder", {"0": str(first)})
-    settings.set("action_mode", "bypass")
+    settings.set("action_mode", mode)
     started, checkpoints = hub._started, []
 
     async def starting(*arguments, **keywords):
@@ -618,6 +644,9 @@ async def test_a_refused_write_makes_no_checkpoint(two_projects, monkeypatch):
     monkeypatch.setattr(hub, "_started", starting)
     monkeypatch.setattr(hub, "_checkpoint", checkpoint)
     refused = await call(hub, "write_file", "user", path=f"{first_guest}/a.txt", content="x")
+    if mode == "bypass":
+        assert refused.ok and checkpoints and (first / "a.txt").read_text() == "x"
+        return
     assert refused.kind == "forbidden" and checkpoints == [] and not (first / "a.txt").exists()
 
 
@@ -673,3 +702,43 @@ def test_the_helper_refuses_a_link_into_an_unchosen_project_but_never_a_place_in
     assert files_guest.refusing({**request, "path": str(team / "parent" / "x.txt")})
     assert not files_guest.refusing({**request, "path": str(team / "elsewhere.txt")})
     assert not files_guest.refusing({k: v for k, v in request.items() if k != "refused"} | {"path": str(sibling / "x.txt")})
+
+
+@pytest.mark.parametrize("mode", ["direct", "ask", "plan", "bypass"])
+async def test_the_computer_refuses_credential_writes_and_catastrophic_shell_deletes(computer, mode):
+    hub, runtime, settings, project, guest = computer
+    settings.set("action_mode", mode)
+    for name, arguments, phrase in (("write_file", {"path": "~/.ssh/config", "content": "x"}, "sign-in"),
+                                     ("vm_exec", {"command": "echo x > ~/.aws/credentials"}, "sign-in"),
+                                     ("vm_exec", {"command": "rm -rf /"}, "delete")):
+        words = hub.refused_for_call(key_of(hub, name), arguments)
+        assert words and phrase in words
+        result = await call(hub, name, "user", **arguments)
+        assert result.kind == "forbidden" and result.text == words
+    assert not guest_writes(runtime)
+
+
+async def test_allow_all_keeps_raphael_data_protected_on_an_unchosen_mount(two_projects, monkeypatch):
+    hub, runtime, settings, (first, second), (first_guest, second_guest) = two_projects
+    settings.set("member_work_folder", {"0": str(first)})
+    settings.set("action_mode", "bypass")
+    monkeypatch.setenv("RAPHAEL_DATA_DIR", str(second))
+    path = f"{second_guest}/settings.json"
+    for name, arguments in (("write_file", {"path": path, "content": "x"}), ("vm_exec", {"command": f"echo x > {path}"})):
+        words = hub.refused_for_call(key_of(hub, name), arguments)
+        assert words and "Raphael" in words
+        result = await call(hub, name, "user", **arguments)
+        assert not result.ok and result.text == words
+    assert not (second / "settings.json").exists()
+
+
+def test_only_edits_to_mounted_folders_count_as_pc_file_edits(two_projects, conn):
+    hub, runtime, settings, (first, second), (first_guest, second_guest) = two_projects
+    settings.set("member_work_folder", {"0": str(first)})
+    settings.set("action_mode", "bypass")
+    gate = ToolGate(hub, conn=conn)
+    key = key_of(hub, "write_file")
+    for path in ("note.txt", f"{first_guest}/note.txt", f"{second_guest}/note.txt"):
+        assert gate.edit_path(key, {"path": path, "content": "data"}) is not None
+    assert gate.edit_path(key, {"path": "/tmp/note.txt", "content": "data"}) is None
+    assert gate.edit_path(key_of(hub, "vm_exec"), {"command": "echo data > /tmp/note.txt"}) is None

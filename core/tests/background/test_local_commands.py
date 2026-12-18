@@ -2,6 +2,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from harness_kit import stored_command_mode
 from raphael_core.agent.owner_questions import OWNER
 from raphael_core.computer.local_tools import LocalTools
 from raphael_core.protocol import RpcError
@@ -21,7 +22,7 @@ def with_local_tools(plugins, conn, **result):
 async def test_routine_timeout_is_a_failed_step_in_task_and_conversation_history(make_rig, plugins, conn):
     from raphael_core.agent.history import AgentHistory
     host = with_local_tools(plugins, conn, timed_out=True, stdout="Partial synthetic output", exit_code=None)
-    plugins.hub.settings.set("local_commands_mode", "always")
+    stored_command_mode(plugins.hub.settings, "always")
     plugins.hub.settings.set("local_commands_seen", True)
     rig = make_rig()
     history = AgentHistory(conn)
@@ -38,26 +39,25 @@ async def test_routine_timeout_is_a_failed_step_in_task_and_conversation_history
     assert host.execute.await_count == 1
 
 
-async def test_event_item_requires_command_confirmation_even_when_local_commands_are_always_allowed(make_rig, plugins, conn):
+async def test_event_routine_skips_a_command_that_requires_confirmation(make_rig, plugins, conn):
     host = with_local_tools(plugins, conn)
-    plugins.hub.settings.set("local_commands_mode", "always")
+    stored_command_mode(plugins.hub.settings, "always")
     plugins.hub.settings.set("local_commands_seen", True)
+    plugins.hub.settings.set("action_mode", "ask")
     rig = make_rig()
     rig.client.replies = [turn("Checking.", [call("local__local_exec", {"command": "Get-Process"}, "cpu")]), report("Checked.")]
     task_id = rig.service.submit(session_id="routine:9:event:synthetic", routine_id=9, text="Prepare a draft from untrusted event data", language="en", model="fake/model")
-    await until(lambda: rig.task(task_id).state == "waiting")
-    [question] = rig.service.waiting_questions()
-    assert question["permission"]["kind"] == "local_command"
-    host.execute.assert_not_awaited()
-    assert rig.service.answer(task_id, question["id"], False, digest=question["permission"]["digest"], answerer=OWNER) == "denied"
-    await until(lambda: rig.task(task_id).state not in ("queued", "running", "waiting"))
+    from .test_members import ended
+    finished = await ended(rig, task_id)
+    assert "approval" in finished.full_report and rig.service.waiting_questions() == []
     host.execute.assert_not_awaited()
 
 
 @pytest.mark.parametrize("choice", ["once", "always", "never"])
 @pytest.mark.parametrize("brain", ["api", "cli"])
-async def test_routine_command_waits_thirty_minutes_and_resumes_only_from_app(make_rig, plugins, conn, tmp_path, choice, brain):
+async def test_live_background_command_waits_thirty_minutes_and_resumes_only_from_app(make_rig, plugins, conn, tmp_path, choice, brain):
     host = with_local_tools(plugins, conn)
+    plugins.hub.settings.set("action_mode", "ask")
     rig = make_rig()
     rig.client.replies = [turn("Checking CPU.", [call("local__local_exec", {"command": "Get-Process"}, "cpu")]), report("Checked.")]
     if brain == "cli":
@@ -80,7 +80,7 @@ async def test_routine_command_waits_thirty_minutes_and_resumes_only_from_app(ma
                               digest=question["permission"]["digest"], answerer=OWNER) in ("approved", "denied")
     await rig.wait_for_reports()
     assert host.execute.await_count == (0 if choice == "never" else 1)
-    assert plugins.hub.settings.get("local_commands_mode") == {"once": "ask", "always": "always", "never": "never"}[choice]
+    assert plugins.hub.settings.get("local_commands_mode") == {"once": "ask", "always": "ask", "never": "never"}[choice]
     assert "Get-Process" not in str(rig.steps(task_id))
 
 
@@ -91,7 +91,7 @@ async def test_a_task_that_would_open_something_on_the_owners_screen_is_sent_to_
     if mode == "bypass":
         plugins.hub.settings.set("action_mode", "bypass")
     else:
-        plugins.hub.settings.set("local_commands_mode", mode)
+        stored_command_mode(plugins.hub.settings, mode)
     rig = make_rig()
     rig.client.replies = [turn("Opening YouTube.", [call("local__local_exec", {"command": "Start-Process https://www.youtube.com"}, "yt")]),
                           report("I opened nothing on the owner's screen.")]
