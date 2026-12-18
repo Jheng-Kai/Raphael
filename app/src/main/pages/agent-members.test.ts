@@ -2547,7 +2547,8 @@ describe("Raphael apart from the slimes", () => {
     const agent = mount(); await flush();
     expect(listed()).toEqual(["3", "4"]);
     expect(pillName()).toBe("拉斐爾");
-    expect(document.querySelector('.mb-col [aria-current="true"]')).toBeNull();
+    expect(document.querySelector('.mb-col [data-member][aria-current="true"]')).toBeNull();
+    expect($(".mb-col .rz-entry").getAttribute("aria-current")).toBe("true");
     agent.hide();
   });
 
@@ -2557,7 +2558,8 @@ describe("Raphael apart from the slimes", () => {
     agent.show("raphael"); await flush();
     expect(pillName()).toBe("拉斐爾");
     expect(listed()).toEqual(["3", "4"]);
-    expect(document.querySelector('.mb-col [aria-current="true"]')).toBeNull();
+    expect(document.querySelector('.mb-col [data-member][aria-current="true"]')).toBeNull();
+    expect($(".mb-col .rz-entry").getAttribute("aria-current")).toBe("true");
     expect(api.agentHistoryList).toHaveBeenLastCalledWith(expect.not.objectContaining({ member_id: expect.anything() }));
     expect($('[data-act="share-member"]').hidden).toBe(true);
     expect(document.querySelector('[data-act="raphael-more"]')).toBeNull();

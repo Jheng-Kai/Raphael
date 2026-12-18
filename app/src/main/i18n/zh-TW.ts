@@ -1,3 +1,4 @@
+import { proactiveZh } from "./proactive-catalogs";
 import { tourZh } from "./tour-catalogs";
 import { analysisZh } from "./analysis-catalogs";
 import { navZh } from "./nav-catalogs";
@@ -2111,6 +2112,7 @@ export const zhTW = {
   "usage.weeklySonnet": "每週額度 · Sonnet",
   ...tourZh,
   ...analysisZh,
+  ...proactiveZh,
 } as const;
 export type MessageKey = keyof typeof zhTW;
 export type Messages = Record<MessageKey, string>;

@@ -74,14 +74,15 @@ async def test_a_message_is_asked_like_a_spoken_question_and_lands_in_the_histor
 @pytest.mark.parametrize("kind", ["telegram", "slack", "discord"])
 async def test_private_messaging_after_fold_appends_to_main(tmp_path, monkeypatch, kind):
     from raphael_core import paths
-    from raphael_core.agent.conversations import Conversations
     from raphael_core.agent.history import AgentHistory
     from raphael_core.brain import db
 
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 67)
         connection = db.connect(paths.db_path(tmp_path))
-    main = Conversations(connection).main()
+    from second_conversation import main_conversation
+
+    main = main_conversation(connection)
     extra = connection.execute("INSERT INTO conversations(member_id,title,created_at_ms,updated_at_ms) VALUES(0,'Old',1,2)").lastrowid
     with connection:
         previous = connection.execute(

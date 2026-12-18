@@ -428,6 +428,9 @@ OWNER_ONLY_SETTINGS = {
                    "The owner chooses the service and model that receive audio attachments."),
     **dict.fromkeys(("routine_owner_seen_ms", "routine_run_window"),
                    "Internal routine guard state (owner activity and the run-rate window), never model-editable."),
+    **dict.fromkeys(("proactive_open_proposals", "proactive_hourly_proposals", "proactive_step_attempts", "connector_suggestion_quiet_days"),
+                   "How much may be proposed, retried and suggested unasked is the owner's choice (R-PROACTIVE-06)."),
+    "proactive_routines": "Internal record of which built-in routines the owner switched on, never model-editable.",
 }
 
 READ_ONLY_RPCS = frozenset("""
@@ -439,12 +442,18 @@ history.list integrations.audit integrations.catalog integrations.discover
 integrations.inventory integrations.preview languages.list links.preview members.list members.library members.library_file
 members.picture members.tool_choices members.unread messages.search messaging.discord.status
 messaging.slack.status messaging.telegram.status messaging.member.status messaging.accounts models.catalog models.local models.status
+proactive.overview proactive.task
 providers.kinds providers.list providers.models quota.list rooms.list rooms.messages
 routines.runs routines.template safety.rules.list secrets.status services.status stats.summary
 status.check_openrouter status.get toolsets.list usage.allowances usage.analytics usage.by_tool usage.context
 usage.export usage.runs
 """.split())
 OWNER_ONLY["routines.webhook"] = "Webhook addresses and secrets are owner-only."
+OWNER_ONLY.update(dict.fromkeys(
+    ("proactive.proposal_open", "proactive.proposal_dismiss", "proactive.proposal_settle", "proactive.task_start",
+     "proactive.task_stop", "proactive.step_answer", "proactive.step_assign", "proactive.builtin_set"),
+    "Only the owner's press opens or dismisses a proposal, starts or stops a task, answers its cards and switches the "
+    "built-in brief and patrol."))
 OWNER_ONLY["agent.confirm"] = "The owner's yes or no to a pending question or permission card."
 OWNER_ONLY["computer.reply"] = "The app's own reply to a request of the computer bridge."
 MEMBER_ANSWER_TOOLS = {

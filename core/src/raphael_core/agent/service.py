@@ -100,7 +100,7 @@ from .pages import Pages, PageError, checked_text, is_report
 from .report_page import checked_report, report_fallback, report_html
 from .public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT, event_record
 from .harness_tools import (
-    CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, NEXT_STEP, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
+    CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, NEXT_STEP, PROACTIVE_TOOLS, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
     tool as harness_tool,
 )
 from .team_admin import DEFINITIONS as ADMIN_TOOLS, ADMIN_CARD_TOOLS, CONFIRM_TOOLS, LEADERSHIP, BATCH_TOOLS, STAGED_TOOLS, TEAM_READS
@@ -574,6 +574,9 @@ _HARNESS_NOTES = {
         "Do not put the mail's text, or anything private, here; say in one short sentence that you will write it in your "
         "private chat with the owner."
     ),
+    "one_suggestion": "One suggested app a reply. Finish the answer; leave the other suggestion for another time.",
+    "suggestion_dismissed": ("The owner closed this suggestion not long ago. Do not show or mention it again until they bring "
+                             "the app up themselves; finish the answer without it."),
     "bad_guide": ("guide takes steps, 1 to 8 short lines in the owner's language, and source, the https page you read them on "
                   "in this conversation. Leave guide out when you have not confirmed the steps on such a page."),
 }
@@ -738,6 +741,7 @@ class AgentService:
                            project_folder=lambda member: choice(self._settings, member))
         self.pages.tool_call = self._page_tool_call
         self.conversations = Conversations(conn, now_ms)
+        self.proactive = None
         self.quotas = Quotas(conn, now_ms, notify)
         self._allowance_read: asyncio.Task | None = None
         self._named_conversations: dict[int, Conversation] = {}
@@ -3884,7 +3888,7 @@ class AgentService:
         if self._gate.is_vm_tool(tool.key):
             return PASS
         if tool.key in HARNESS_TOOLS:
-            if tool.key in ("ask_owner", "self_check", "raphael_help", "routine_list", "team_overview", "team_work", "show", "computer", "show_page", "update_page", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SET_MY_JOB, "connections_list", "add_mcp_server"):
+            if tool.key in ("ask_owner", "self_check", "raphael_help", "routine_list", "team_overview", "team_work", "show", "computer", "show_page", "update_page", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SET_MY_JOB, "connections_list", "add_mcp_server", *PROACTIVE_TOOLS):
                 return PASS
             return await self._gate.screen(proposed_call(tool.key, tool.description, call.arguments, narrow_scope(tool.key), self._owner_request(ask)), language=ask.language, ledger=ledger)
         if tool.key in TEAM_TOOLS:
@@ -4145,6 +4149,13 @@ class AgentService:
                 data = await self._team.routine_tool(ask.speaker.id, name, args)
                 if name != "routine_list":
                     self._message(ask, "event", event_record(name, data, ask.language))
+            elif name in PROACTIVE_TOOLS:
+                if self.proactive is None or ask.nested or ask.quick or ask.scope != "private":
+                    raise HarnessToolError("unavailable")
+                data = self.proactive.model_tool(
+                    name, dict(args), conversation_id=ask.conversation_id, turn_id=ask.turn_id,
+                    source=self.proactive.source_of_turn(ask.turn_id) if ask.background_owner else "chat")
+                self._turn_changed(ask.turn_id, ask.speaker.id)
             elif name in CONNECTION_TOOLS:
                 data = await self._connection_tool(ask, name, args)
             elif name == CONNECT_APP:
@@ -4546,11 +4557,27 @@ class AgentService:
             raise ValueError("unknown app")
         if args.get("reconnect") is not True:
             await self._cards.verify(app)
+        suggest = args.get("suggest") is True and args.get("reconnect") is not True
+        if suggest:
+            if ask.background_owner:
+                raise HarnessToolError("private_chat_only")
+            if any(card.suggested for card in self._cards.cards_of(ask.turn_id)):
+                raise HarnessToolError("one_suggestion")
+            said = ask.text.casefold()
+            if self.proactive is not None and not self.proactive.may_suggest(
+                    app.id, app.name.casefold() in said or app.id.casefold() in said):
+                raise HarnessToolError("suggestion_dismissed")
         guide = await self._cards.setup_guide(app)
         card = self._cards.show(turn_id=ask.turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
-                                app=app, language=ask.language, done=ask.made, reconnect=args.get("reconnect") is True, guide=steps)
+                                app=app, language=ask.language, done=ask.made, reconnect=args.get("reconnect") is True, guide=steps,
+                                suggested=suggest)
         if card is None:
             return {"app": app.name, "connected": True, "note": f"{app.name} is connected already: use its tools."}
+        if suggest:
+            self._turn_changed(ask.turn_id, ask.speaker.id)
+            return {"app": app.name, "card": card.state, "suggested": True, "note": (
+                f"A card suggesting {app.name} shows under your reply. The work is not waiting for it: give the whole answer "
+                "first, then say in one sentence what connecting it would add. Do not ask again if the owner closes it.")}
         ask.waiting_apps.append(app.name)
         ask.owner_card_ids = [card.id]
         self._turn_changed(ask.turn_id, ask.speaker.id)
@@ -4706,7 +4733,9 @@ class AgentService:
     async def background_owner_tool(self, task, name, arguments, *, approval=None, action=None):
         from .owner_questions import BACKGROUND_TOOLS
         from ..management import BACKGROUND_MEMBER_TOOLS, BACKGROUND_READS, background_management
-        if name not in BACKGROUND_TOOLS | ROUTINE_TOOLS | CONNECTION_TOOLS | BACKGROUND_MEMBER_TOOLS | TEAM_READS | BACKGROUND_READS or not task.turn_id:
+        if name not in BACKGROUND_TOOLS | ROUTINE_TOOLS | CONNECTION_TOOLS | BACKGROUND_MEMBER_TOOLS | TEAM_READS | BACKGROUND_READS | {"proposal_create"} or not task.turn_id:
+            return ToolResult(name, False, None, "blocked")
+        if name == "proposal_create" and task.scope != "private":
             return ToolResult(name, False, None, "blocked")
         if name in TEAM_READS | BACKGROUND_READS and (task.scope != "private" or task.room_id is not None):
             return ToolResult(name, False, None, "blocked")
@@ -6420,7 +6449,7 @@ class AgentService:
         query = params.get("query", "")
         if not isinstance(query, str):
             raise invalid_params("query must be text")
-        return {"conversations": self.conversations.list(member, query.strip())}
+        return {"conversations": self.conversations.list(member, query.strip(), tasks=params.get("tasks") is True)}
 
     async def _delete_turn(self, turn: Turn) -> bool:
         from ..management import ORIGIN_TURN
@@ -6699,6 +6728,7 @@ class AgentService:
         handoffs_by_turn = self._background.handoff_views_for_turns(ids)
         delegates_by_turn = getattr(self._background, "delegate_views_for_turns", lambda turn_ids: {})(ids)
         edited = self._history.version_counts(ids)
+        plans = self.proactive.plans_for_turns(ids) if self.proactive is not None else {}
         work_ids = {int(turn.session_id.removeprefix("handoff:")) for turn in turns
                     if turn.scope == "exchange" and turn.session_id.startswith("handoff:")
                     and turn.session_id.removeprefix("handoff:").isdigit()}
@@ -6768,6 +6798,7 @@ class AgentService:
                     **({"templates": templates[turn.id]} if templates.get(turn.id) else {}),
                     **({"pairings": pairings[turn.id]} if pairings.get(turn.id) else {}),
                     **({"owner_questions": questions[turn.id]} if questions.get(turn.id) else {}),
+                    **({"plan": plans[turn.id]} if turn.id in plans else {}),
                     "messages": messages.get(turn.id or 0, []),
                 }
             )

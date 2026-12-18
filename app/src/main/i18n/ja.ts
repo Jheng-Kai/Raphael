@@ -1,3 +1,4 @@
+import { proactiveJa } from "./proactive-catalogs";
 import { tourJa } from "./tour-catalogs";
 import { analysisJa } from "./analysis-catalogs";
 import { navJa } from "./nav-catalogs";
@@ -2113,4 +2114,5 @@ export const ja = {
   "usage.weeklySonnet": "週間枠 · Sonnet",
   ...tourJa,
   ...analysisJa,
+  ...proactiveJa,
 } satisfies Messages;

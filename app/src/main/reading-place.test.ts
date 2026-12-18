@@ -389,3 +389,30 @@ test("the composer floats over the thread in every conversation: the thread runs
     }
   }
 });
+
+test("a list standing in the thread's place is not sent to its end when the width changes", () => {
+  let notify: () => void = () => {};
+  vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { notify = callback; } observe() {} disconnect() {} });
+  vi.stubGlobal("requestAnimationFrame", (run: () => void) => { run(); return 1; });
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  const view = { width: 800, client: 600, height: 600, top: 0 };
+  const page = document.createElement("div"), scroller = document.createElement("div");
+  page.append(scroller); document.body.append(page);
+  Object.defineProperties(scroller, {
+    clientWidth: { configurable: true, get: () => view.width },
+    clientHeight: { configurable: true, get: () => view.client },
+    scrollHeight: { configurable: true, get: () => view.height },
+    scrollTop: { configurable: true, get: () => view.top, set: (value: number) => { view.top = Math.max(0, Math.min(value, view.height - view.client)); } },
+  });
+  scroller.getBoundingClientRect = () => ({ top: 0 } as DOMRect);
+  keepReadingPlace(scroller, ".item");
+  page.dataset.rzView = "library";
+  Object.assign(view, { width: 784, height: 1400 });
+  notify();
+  expect(scroller.scrollTop).toBe(0);
+  delete page.dataset.rzView;
+  view.width = 800;
+  notify();
+  expect(scroller.scrollTop).toBe(800);
+  page.remove();
+});

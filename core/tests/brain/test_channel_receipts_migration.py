@@ -1,6 +1,7 @@
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.receipts import ChannelReceipts
 from raphael_core.brain import db
+from second_conversation import main_conversation
 
 
 def tables(conn):
@@ -12,7 +13,8 @@ def test_a_database_before_it_gains_the_table_and_keeps_its_turns(tmp_path, monk
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 107)
         before = db.connect(path)
-    turn = AgentHistory(before).add(session_id="telegram:1", question="hi", route="answer", prefix="", text="hello", status="done")
+    turn = AgentHistory(before).add(session_id="telegram:1", question="hi", route="answer", prefix="", text="hello", status="done",
+                                    conversation_id=main_conversation(before))
     assert "channel_receipts" not in tables(before)
     before.close()
     after = db.connect(path)

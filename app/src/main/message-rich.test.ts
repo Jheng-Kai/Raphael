@@ -635,3 +635,20 @@ test("colored code and a drawn diagram ask the conversation to measure its bubbl
   await vi.waitFor(() => expect(root.querySelector(".diagram-view svg")).not.toBeNull());
   expect(measured.mock.calls.length).toBeGreaterThanOrEqual(2);
 });
+
+test("a list standing in the thread's place stays where it is read while the thread behind it changes, and the thread follows again once it is back", () => {
+  const thread = stickThread();
+  const page = document.createElement("div");
+  thread.root.before(page); page.append(thread.root);
+  page.dataset.rzView = "library";
+  thread.root.scrollTop = 0;
+  thread.change({ height: 2400 });
+  thread.root.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: false }));
+  preserveRichScroll(thread.root, () => {}, true);
+  expect(thread.view.top).toBe(0);
+  expect(richScrollFollows(thread.root)).toBe(true);
+  delete page.dataset.rzView;
+  thread.change({ height: 2500 });
+  expect(thread.gap()).toBe(0);
+  page.remove();
+});

@@ -1,3 +1,4 @@
+import { proactiveRu } from "./proactive-catalogs";
 import { tourRu } from "./tour-catalogs";
 import { analysisRu } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2305,4 +2306,5 @@ export const ru = {
   "usage.weeklySonnet": "Недельный лимит · Sonnet",
   ...tourRu,
   ...analysisRu,
+  ...proactiveRu,
 } satisfies Messages;

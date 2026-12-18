@@ -1,0 +1,146 @@
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from ..protocol import INVALID_PARAMS, RpcError, invalid_params
+from .store import GOAL_MAX, NOTE_MAX, STEPS_MAX
+from .words import say
+
+PROACTIVE = "proactive"
+TOOLS = frozenset({"proposal_create", "task_plan"})
+MEMBER_FIELDS = ("name", "role", "instructions", "group", "tools", "routine", "limits")
+BUILTIN = {
+    "brief": {"title": "brief_title", "schedule": {"kind": "daily", "time": "08:30"}, "source": "brief"},
+    "patrol": {"title": "patrol_title", "schedule": {"kind": "every", "hours": 3, "from": "09:00", "to": "22:00"}, "source": "patrol"},
+}
+BRIEF_PROMPT = (
+    "Morning brief. Read what changed since yesterday with the read tools this run has (mail, calendar, tasks, the team's "
+    "recent work), then write one short brief: what happened, what waits for the owner today, what is at risk. "
+    "Read only: send, post, pay, delete and change nothing. When something would be worth doing, do not do it: "
+    "call proposal_create once per idea, at most three, each with a title, a one-sentence reason and the steps."
+)
+PATROL_PROMPT = (
+    "Patrol. Look over what changed since the last patrol with the read tools this run has (mail awaiting a reply, the "
+    "calendar's next day, unfinished work of the team). Read only: send, post, pay, delete and change nothing. "
+    "When nothing needs the owner, end with one short line and propose nothing. When something would be worth doing, "
+    "do not do it: call proposal_create once per idea, at most three, each with a title, a one-sentence reason and the steps."
+)
+_WORD = re.compile(r"[a-z0-9]{2,}")
+
+
+def refused(kind: str, message: str) -> RpcError:
+    return RpcError(INVALID_PARAMS, message, {"kind": kind})
+
+
+def line(value: Any, name: str, limit: int, *, required: bool = True) -> str:
+    if value is None and not required:
+        return ""
+    if not isinstance(value, str):
+        raise invalid_params(f"{name} must be text")
+    text = " ".join(value.split())
+    if required and not text:
+        raise invalid_params(f"{name} must not be blank")
+    if len(text) > limit:
+        raise invalid_params(f"{name} must be at most {limit} characters")
+    return text
+
+
+def terms(text: str) -> set[str]:
+    folded = text.casefold()
+    found = set(_WORD.findall(folded))
+    wide = [char for char in folded if ord(char) > 0x2E7F and not char.isspace()]
+    found.update(a + b for a, b in zip(wide, wide[1:]))
+    return found
+
+
+class Planning:
+    def clean_steps(self, value: Any) -> list[dict]:
+        if not isinstance(value, list) or not 1 <= len(value) <= STEPS_MAX:
+            raise invalid_params(f"steps must list 1 to {STEPS_MAX} steps")
+        steps: list[dict] = []
+        made: set[str] = set()
+        for item in value:
+            if not isinstance(item, dict) or set(item) - {"goal", "note", "member", "member_id", "new_member"}:
+                raise invalid_params("a step has a goal, an optional note and member or new_member")
+            goal = line(item.get("goal"), "goal", GOAL_MAX)
+            note = line(item.get("note"), "note", NOTE_MAX, required=False)
+            member_id, draft = None, None
+            if item.get("new_member") is not None:
+                draft = self.clean_member(item["new_member"])
+                existing = self._members.find(draft["name"])
+                if existing is not None:
+                    member_id, draft = existing.id, None
+            elif item.get("member_id") is not None:
+                member_id = item["member_id"]
+                if type(member_id) is not int or not self._members.member_exists(member_id):
+                    raise invalid_params("member_id must identify an existing member")
+            elif item.get("member") is not None:
+                found = self._members.find(item["member"]) if isinstance(item["member"], str) else None
+                if found is None:
+                    raise invalid_params("there is no member of that name; name an existing member or give new_member")
+                member_id = found.id
+            if draft is not None and draft["name"].casefold() not in made:
+                made.add(draft["name"].casefold())
+                steps.append({"goal": say(self._lang(), "create_goal", name=draft["name"]), "note": draft["role"][:NOTE_MAX],
+                              "kind": "create_member", "draft": draft})
+            steps.append({"goal": goal, "note": note, "kind": "work", "member_id": member_id,
+                          "draft": {"awaits": draft["name"]} if draft is not None else None})
+        return steps
+
+    def clean_member(self, value: Any) -> dict:
+        if not isinstance(value, dict) or set(value) - set(MEMBER_FIELDS):
+            raise invalid_params("new_member has name, role and optional instructions, group, tools, routine and limits")
+        from ..members.store import MemberError, clean_instructions, clean_name, clean_role
+        try:
+            draft = {"name": clean_name(value.get("name")), "role": clean_role(value.get("role", "")),
+                     "instructions": clean_instructions(value.get("instructions", ""))}
+        except MemberError as error:
+            raise invalid_params(str(error)) from None
+        if not draft["role"]:
+            raise invalid_params("new_member needs a role")
+        draft["group"] = line(value.get("group"), "group", 40, required=False)
+        draft["routine"] = line(value.get("routine"), "routine", NOTE_MAX, required=False)
+        draft["limits"] = line(value.get("limits"), "limits", NOTE_MAX, required=False)
+        tools = value.get("tools", [])
+        if (not isinstance(tools, list) or len(tools) > 12
+                or any(not isinstance(tool, str) or not tool.strip() or len(tool) > 60 for tool in tools)):
+            raise invalid_params("tools must list up to 12 names")
+        draft["tools"] = [" ".join(tool.split()) for tool in tools]
+        return draft
+
+    def clean_routine(self, value: Any) -> dict:
+        if not isinstance(value, dict) or set(value) - {"member", "member_id", "title", "prompt", "schedule", "note"}:
+            raise invalid_params("routine has member, title, prompt, schedule and an optional note")
+        from ..members.store import MemberError, clean_prompt, clean_schedule, clean_title
+        member_id = value.get("member_id")
+        if member_id is None:
+            found = self._members.find(value["member"]) if isinstance(value.get("member"), str) else None
+            if found is None:
+                raise invalid_params("routine.member must name an existing member")
+            member_id = found.id
+        elif type(member_id) is not int or not self._members.member_exists(member_id):
+            raise invalid_params("routine.member_id must identify an existing member")
+        try:
+            title, prompt = clean_title(value.get("title")), clean_prompt(value.get("prompt"))
+            clean_schedule(value.get("schedule"))
+        except MemberError as error:
+            raise invalid_params(str(error)) from None
+        return {"member_id": member_id, "title": title, "prompt": prompt, "schedule": value["schedule"],
+                "note": line(value.get("note"), "note", NOTE_MAX, required=False)}
+
+    def pick(self, step, exclude: set[int]) -> int | None:
+        everyone = self._members.roster()
+        roster = [speaker for speaker in everyone if speaker.id not in exclude]
+        if not roster:
+            return 0 if not everyone and 0 not in exclude else None
+        wanted = terms(f"{step.goal} {step.note}")
+        best, score = None, 0
+        for speaker in roster:
+            found = len(wanted & terms(f"{speaker.name} {speaker.role} {speaker.blurb}"))
+            if found > score:
+                best, score = speaker, found
+        if best is not None:
+            return best.id
+        chief = next((speaker for speaker in roster if speaker.is_chief), None)
+        return (chief or roster[0]).id

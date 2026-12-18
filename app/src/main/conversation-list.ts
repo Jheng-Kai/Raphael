@@ -8,6 +8,7 @@ export interface ConversationInfo {
   created_at_ms: number;
   updated_at_ms: number;
   is_default?: number;
+  task?: number;
 }
 
 export const newestConversation = (conversations: ConversationInfo[]): ConversationInfo | undefined =>

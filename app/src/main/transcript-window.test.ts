@@ -97,3 +97,22 @@ test("a window is put back as it was after another turn was revealed, and not in
   expect(window.restore(was)).toBe(false);
   expect(window.select([{ id: "x1" }, { id: "x2" }], key).map(key)).toEqual(["x1", "x2"]);
 });
+
+test("earlier turns are not mounted while a list stands in the thread's place", async () => {
+  vi.stubGlobal("IntersectionObserver", undefined);
+  const page = document.createElement("div"), scroll = document.createElement("div"), thread = document.createElement("div");
+  scroll.append(thread); page.append(scroll); document.body.append(page);
+  const window = new TranscriptWindow(); window.select(items, key, true);
+  const draw = vi.fn();
+  const controller = mountTranscriptWindow(scroll, thread, window, {draw, async older() {}, canOlder: () => false});
+  const frame = async (): Promise<void> => { await new Promise(resolve => requestAnimationFrame(resolve)); await Promise.resolve(); };
+  page.dataset.rzView = "library";
+  scroll.dispatchEvent(new WheelEvent("wheel", {deltaY:-1}));
+  await frame();
+  expect(draw).not.toHaveBeenCalled();
+  delete page.dataset.rzView;
+  scroll.dispatchEvent(new WheelEvent("wheel", {deltaY:-1}));
+  await frame();
+  expect(draw).toHaveBeenCalledTimes(1);
+  controller.stop(); page.remove();
+});

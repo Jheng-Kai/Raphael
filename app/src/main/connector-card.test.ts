@@ -29,6 +29,17 @@ describe("a connector card", () => {
       expect(html).not.toContain("準備就緒");
     }
   });
+  test("an app a member suggests unasked says so, is closed with 先不用, and says 先不用 once the owner closed it", () => {
+    const offered = connectorCardHTML(card({ suggested: true }));
+    expect(visible(offered)).toBe(`Gmail ${t("proactive.suggest")} ${t("cards.connectWhy")} ${t("card.connect")}`);
+    expect(offered).toContain(`aria-label="${t("proactive.notNow")}"`);
+    expect(offered).toContain('data-card-close="c1"');
+    expect(offered).toContain(" data-suggested");
+    expect(connectorCardHTML(card({ suggested: true, state: "cancelled" }))).toContain(`<span data-card-status-text>${t("proactive.notNow")}</span>`);
+    expect(connectorCardHTML(card())).not.toContain("data-suggested");
+    expect(connectorCardHTML(card())).not.toContain(t("proactive.notNow"));
+    expect(connectorCardHTML(card({ suggested: true, state: "connected" }))).toContain(t("cards.connected"));
+  });
   test("names the inline key connection in its title", () => {
     expect(connectorCardHTML(card({ needs: "key" }))).toContain('<b class="card-title cc-name">連結 Gmail</b>');
   });

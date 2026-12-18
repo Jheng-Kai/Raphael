@@ -1,3 +1,4 @@
+import { proactiveTh } from "./proactive-catalogs";
 import { tourTh } from "./tour-catalogs";
 import { analysisTh } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2305,4 +2306,5 @@ export const th = {
   "usage.weeklySonnet": "วงเงินรายสัปดาห์ · Sonnet",
   ...tourTh,
   ...analysisTh,
+  ...proactiveTh,
 } satisfies Messages;

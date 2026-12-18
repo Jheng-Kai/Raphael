@@ -49,7 +49,7 @@ def test_travel_discovery_fits_a_small_result_with_all_four_item_schemas():
 
 def test_default_primary_offer_fits_the_measured_pre_unit_budget():
     offered = snapshot()
-    assert len(offered.definitions) == 39
+    assert len(offered.definitions) == 40
     assert offered.definitions == snapshot(turned_off={"map"}).definitions
     assert not set(offered.refs) & MANAGEMENT_TOOLS
     assert set(offered.management) == set(DEFINITIONS) | {REMOVE_KEY}
@@ -261,7 +261,7 @@ async def test_default_production_prompt_stays_below_the_measured_pre_unit_budge
         call = client.chat_calls[0]
         captured.append((call["messages"][0]["content"], call["tools"]))
     system, tools = captured[0]
-    assert len(tools) == 39
+    assert len(tools) == 40
     assert any(item["function"]["name"] == "next_step" for item in tools)
     for name in ("find_tools", "use_tool", "member_create", "create_member"):
         assert name not in system, name

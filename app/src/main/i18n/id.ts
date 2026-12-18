@@ -1,3 +1,4 @@
+import { proactiveId } from "./proactive-catalogs";
 import { tourId } from "./tour-catalogs";
 import { analysisId } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2305,4 +2306,5 @@ export const id = {
   "usage.weeklySonnet": "Batas mingguan · Sonnet",
   ...tourId,
   ...analysisId,
+  ...proactiveId,
 } satisfies Messages;

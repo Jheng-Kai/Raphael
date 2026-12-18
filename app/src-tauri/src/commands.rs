@@ -133,6 +133,10 @@ pub enum MainEvent {
     ConversationsChanged {
         member_id: u64,
     },
+    ProactiveChanged {
+        task_id: u64,
+        conversation_id: u64,
+    },
     QuotaChanged,
     QuotaWarning {
         provider: String,
@@ -515,6 +519,16 @@ const ALLOWED_METHODS: &[&str] = &[
     "background.questions.list",
     "background.waiting.list",
     "background.answer",
+    "proactive.overview",
+    "proactive.task",
+    "proactive.proposal_open",
+    "proactive.proposal_dismiss",
+    "proactive.proposal_settle",
+    "proactive.task_start",
+    "proactive.task_stop",
+    "proactive.step_answer",
+    "proactive.step_assign",
+    "proactive.builtin_set",
 ];
 
 const MEMORY_DOCUMENT_MAX: usize = 64_000;
@@ -1231,6 +1245,13 @@ pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<
         "members.changed" => Some(MainEvent::MembersChanged),
         "conversations.changed" => Some(MainEvent::ConversationsChanged {
             member_id: params.get("member_id").and_then(Value::as_u64).unwrap_or(0),
+        }),
+        "proactive.changed" => Some(MainEvent::ProactiveChanged {
+            task_id: params.get("task_id").and_then(Value::as_u64).unwrap_or(0),
+            conversation_id: params
+                .get("conversation_id")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
         }),
         "quota.changed" => Some(MainEvent::QuotaChanged),
         "quota.warning" => {
@@ -2862,6 +2883,49 @@ mod tests {
         assert_eq!(
             serde_json::to_value(event).unwrap(),
             json!({"type": "BrainsChanged"})
+        );
+    }
+
+    #[test]
+    fn proactive_methods_are_main_window_methods_and_a_change_names_only_its_task() {
+        for method in [
+            "proactive.overview",
+            "proactive.task",
+            "proactive.proposal_open",
+            "proactive.proposal_dismiss",
+            "proactive.proposal_settle",
+            "proactive.task_start",
+            "proactive.task_stop",
+            "proactive.step_answer",
+            "proactive.step_assign",
+            "proactive.builtin_set",
+        ] {
+            assert!(is_allowed_method(method), "{method}");
+        }
+        for method in [
+            "proactive",
+            "proactive.",
+            "proactive.propose",
+            "proactive.plan",
+        ] {
+            assert!(!is_allowed_method(method), "{method}");
+        }
+        let event = main_event_from(
+            &notification(
+                "proactive.changed",
+                json!({"task_id": 4, "conversation_id": 9, "title": "private"}),
+            ),
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            json!({"type": "ProactiveChanged", "task_id": 4, "conversation_id": 9})
+        );
+        let bare = main_event_from(&notification("proactive.changed", json!({})), true).unwrap();
+        assert_eq!(
+            serde_json::to_value(bare).unwrap(),
+            json!({"type": "ProactiveChanged", "task_id": 0, "conversation_id": 0})
         );
     }
 

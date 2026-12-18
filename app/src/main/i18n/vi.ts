@@ -1,3 +1,4 @@
+import { proactiveVi } from "./proactive-catalogs";
 import { tourVi } from "./tour-catalogs";
 import { analysisVi } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2305,4 +2306,5 @@ export const vi = {
   "usage.weeklySonnet": "Hạn mức hằng tuần · Sonnet",
   ...tourVi,
   ...analysisVi,
+  ...proactiveVi,
 } satisfies Messages;

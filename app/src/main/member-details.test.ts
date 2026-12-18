@@ -516,3 +516,33 @@ describe("the panel's sections share one card pattern", () => {
     expect(css).not.toMatch(/\.lib-card \{/);
   });
 });
+
+describe("Raphael's panel", () => {
+  test("has no Library tab, and lists its built-in routines switched off with the limits the owner can change, which no slime's panel has", async () => {
+    let builtin: object[] = [
+      { key: "brief", title: "晨間簡報", schedule: { kind: "daily", time: "08:30" }, enabled: false, routine_id: null },
+      { key: "patrol", title: "巡查", schedule: { kind: "every", hours: 3, from: "09:00", to: "22:00" }, enabled: false, routine_id: null },
+    ];
+    api.core.mockImplementation(async (method: string) => {
+      if (method === "proactive.builtin_set") builtin = [builtin[0]!, { ...builtin[1], enabled: true, routine_id: ROUTINE.id }];
+      return method.startsWith("proactive.") ? { builtin, limits: { proactive_open_proposals: 12 } } : {};
+    });
+    current = 0;
+    const panel = mount(); await flush();
+    const tabs = (): (string | undefined)[] => [...panel.el.querySelectorAll<HTMLElement>(".mb-tabs [data-tab]")].map(tab => tab.dataset.tab);
+    expect(tabs()).toContain("details");
+    expect(tabs()).not.toContain("library");
+    const section = (): HTMLElement => panel.el.querySelector<HTMLElement>(".mb-panel-routines + .mb-panel-proactive")!;
+    expect([...section().querySelectorAll("[data-rz-builtin]")].map(toggle => toggle.getAttribute("aria-checked"))).toEqual(["false", "false"]);
+    expect(panel.el.querySelector<HTMLInputElement>(".mb-panel-proactive + .mb-panel-limits #rz-limit-proactive_open_proposals")?.value).toBe("12");
+    expect([...panel.el.querySelectorAll(".mb-panel-proactive, .mb-panel-limits")].map(part => [...part.children].map(child => child.classList[0]))).toEqual([["mb-dh", "mb-rts"], ["mb-dh", "mb-card"]]);
+    expect(panel.el.querySelector(".mb-panel-routines")?.textContent).toContain(ROUTINE.title);
+    section().querySelector<HTMLElement>('[data-rz-builtin="patrol"]')!.click(); await flush();
+    expect(api.core).toHaveBeenCalledWith("proactive.builtin_set", { key: "patrol", enabled: true });
+    expect(section().querySelector('[data-rz-builtin="patrol"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(panel.el.querySelector(".mb-panel-routines")?.textContent).not.toContain(ROUTINE.title);
+    current = 3; panel.showMember(); await flush();
+    expect(panel.el.querySelector(".mb-panel-proactive, .mb-panel-limits")).toBeNull();
+    expect(tabs()).toContain("library");
+  });
+});

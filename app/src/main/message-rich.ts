@@ -102,6 +102,7 @@ function toLatest(root: HTMLElement, state: ReadingAnchor): void {
   holdAt(root, state, node);
 }
 const NEAR_BOTTOM_PX = 80;
+const ASIDE = "[hidden], [data-rz-view]";
 const AT_BOTTOM_PX = 2;
 const SCROLL_UP_KEYS = new Set(["PageUp", "ArrowUp", "Home"]);
 function readingAnchor(root: HTMLElement): ReadingAnchor {
@@ -117,7 +118,7 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     requestAnimationFrame(() => { state.queued = false; selectAnchor(root, state); });
   };
   root.addEventListener("conversation-near-bottom", event => {
-    if (!observed || root.closest('[hidden]')) return;
+    if (!observed || root.closest(ASIDE)) return;
     const near = (event as CustomEvent<boolean>).detail;
     if (near && state.held) return;
     state.follows = near;
@@ -160,7 +161,7 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
       settle = window.setTimeout(() => { settle = 0; cancel(); cancel = repaintView(root); }, Math.max(0, Math.min(SETTLE_MS, since + REPAINT_MAX_MS - now)));
     };
     const stick = new ResizeObserver(() => {
-      if (state.follows && !Number(root.dataset.windowLater) && root.isConnected && !root.closest("[hidden]")) {
+      if (state.follows && !Number(root.dataset.windowLater) && root.isConnected && !root.closest(ASIDE)) {
         toLatest(root, state);
         if (IS_MAC) repaintSoon();
       }
@@ -234,7 +235,7 @@ function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: Sc
   });
 }
 function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace): void {
-  if (!root.isConnected) return;
+  if (!root.isConnected || root.closest("[data-rz-view]")) return;
   if (state.follows) { toLatest(root, state); return; }
   let anchor = state.node;
   if (anchor && !anchor.isConnected) {

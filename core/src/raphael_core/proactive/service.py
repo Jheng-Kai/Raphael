@@ -1,0 +1,360 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Callable
+from typing import Any
+
+from ..agent.conversations import Conversations
+from ..clock import wall_clock_ms
+from ..protocol import invalid_params
+from ..ui_languages import normalize_language
+from .planning import BRIEF_PROMPT, BUILTIN, PATROL_PROMPT, PROACTIVE, Planning, line, refused
+from .runner import Running
+from .store import ACTIVE_STATES, ENDED_STATES, PROPOSAL_KINDS, REASON_MAX, TITLE_MAX, Job, ProactiveStore, Proposal
+from .views import Views
+from .words import say
+
+_NEXT_STEP = ("DELETE FROM agent_messages WHERE turn_id = ? AND kind = 'event'"
+              " AND json_extract(CASE WHEN json_valid(text) THEN text END, '$.type') = 'next_step'")
+_LIMITS = ("proactive_open_proposals", "proactive_hourly_proposals", "proactive_step_attempts", "connector_suggestion_quiet_days")
+
+
+class ProactiveService(Planning, Views, Running):
+    def __init__(self, conn: sqlite3.Connection, *, history, background, members, settings, pages, notify,
+                 language: Callable[[], str], call=None, now_ms: Callable[[], int] = wall_clock_ms) -> None:
+        self._conn = conn
+        self._history = history
+        self._background = background
+        self._members = members
+        self._settings = settings
+        self._pages = pages
+        self._notify = notify
+        self._language = language
+        self._call = call
+        self._now_ms = now_ms
+        self.store = ProactiveStore(conn, now_ms)
+        self._conversations = Conversations(conn, now_ms)
+        self._recovered = False
+
+    def register(self, router) -> None:
+        methods = {
+            "proactive.overview": self._overview,
+            "proactive.task": self._task,
+            "proactive.proposal_open": self._proposal_open,
+            "proactive.proposal_dismiss": self._proposal_dismiss,
+            "proactive.proposal_settle": self._proposal_settle,
+            "proactive.task_start": self._task_start,
+            "proactive.task_stop": self._task_stop,
+            "proactive.step_answer": self._step_answer,
+            "proactive.step_assign": self._step_assign,
+            "proactive.builtin_set": self._builtin_set,
+        }
+        for name, handler in methods.items():
+            router.register(name, handler)
+
+    def _lang(self) -> str:
+        return normalize_language(self._language())
+
+    def changed(self, job: Job | None = None) -> None:
+        if self._notify is None:
+            return
+        self._notify("proactive.changed", {} if job is None else {"task_id": job.id, "conversation_id": job.conversation_id})
+        if job is not None:
+            for turn_id in (job.plan_turn_id, job.run_turn_id):
+                if turn_id:
+                    self._notify("agent.turn", {"turn_id": turn_id, "member_id": 0, "activity_only": True})
+
+    def say_turn(self, conversation_id: int, session: str, text: str, *, question: str = "", source: str = PROACTIVE,
+                 events: tuple[dict, ...] = ()) -> int:
+        turn_id = self._history.add(
+            session_id=session, question=question, route=PROACTIVE if source == PROACTIVE else "answer", prefix="", text=text,
+            status="done", source=source, member_id=0, conversation_id=conversation_id, in_transaction=self._conn.in_transaction)
+        if text:
+            self._history.add_message(turn_id, "reply", text)
+        for event in events:
+            self._history.add_message(turn_id, "event", json.dumps(event, ensure_ascii=False))
+        return turn_id
+
+    def announce(self, turn_id: int) -> None:
+        self._members.turn_arrived(turn_id)
+        if self._notify is not None:
+            self._notify("agent.turn", {"turn_id": turn_id, "member_id": 0, "activity_only": True})
+
+    def feed(self, job: Job, kind: str) -> None:
+        text = say(self._lang(), f"feed_{kind}", title=job.title)
+        turn_id = self.say_turn(
+            self._conversations.main(0), f"proactive:{job.id}:feed:{kind}:{self._now_ms()}", text,
+            events=({"type": "task_card", "task_id": job.id, "conversation_id": job.conversation_id, "title": job.title,
+                     "state": kind, "text": text},))
+        self.announce(turn_id)
+
+    def drop_next_step(self, job: Job) -> None:
+        if job.plan_turn_id:
+            self._conn.execute(_NEXT_STEP, (job.plan_turn_id,))
+
+    def propose(self, *, kind: Any, title: Any, reason: Any = "", steps: Any = None, routine: Any = None,
+                source: str = "chat") -> tuple[Proposal, bool]:
+        if kind not in PROPOSAL_KINDS:
+            raise invalid_params("kind must be task or routine")
+        title = line(title, "title", TITLE_MAX)
+        reason = line(reason, "reason", REASON_MAX, required=False)
+        plan = {"steps": self.clean_steps(steps)} if kind == "task" else {"routine": self.clean_routine(routine)}
+        waiting = self.store.proposals()
+        for existing in waiting:
+            if existing.title.casefold() == title.casefold():
+                return existing, False
+        if len(waiting) >= self._settings.get("proactive_open_proposals"):
+            raise refused("proposals_full", "There are enough open proposals: the owner answers some before more are added")
+        if source != "chat" and (self.store.proposals_since(source, self._now_ms() - 3_600_000)
+                                 >= self._settings.get("proactive_hourly_proposals")):
+            raise refused("proposals_rate", "This run has proposed enough for now")
+        with self._conn:
+            proposal = self.store.add_proposal(kind=kind, title=title, reason=reason, source=source, plan=plan)
+            turn_id = None if source == "chat" else self.say_turn(
+                self._conversations.main(0), f"proactive:proposal:{proposal.id}", say(self._lang(), "feed_proposal", title=title),
+                events=({"type": "proposal_card", "proposal_id": proposal.id, "title": title, "reason": reason,
+                         "text": say(self._lang(), "feed_proposal", title=title)},))
+        if turn_id is not None:
+            self.announce(turn_id)
+        self.changed()
+        return proposal, True
+
+    def plan(self, *, title: Any, goal: Any = "", steps: Any, proposal_id: int | None = None,
+             conversation_id: int | None = None, cleaned: bool = False) -> Job:
+        title = line(title, "title", TITLE_MAX)
+        goal = line(goal, "goal", REASON_MAX, required=False)
+        steps = steps if cleaned else self.clean_steps(steps)
+        existing = self.store.job_of_conversation(conversation_id) if conversation_id is not None else None
+        language = self._lang()
+        if existing is not None:
+            if existing.state != "planned":
+                raise refused("task_started", "This task has already started; its plan is fixed")
+            with self._conn:
+                self.store.replace_steps(existing.id, steps)
+                self.store.set_job(existing.id, title=title, goal=goal or existing.goal)
+            job = self.store.job(existing.id)
+            assert job is not None
+            self.changed(job)
+            return job
+        with self._conn:
+            conversation = self._conversations.create_task(title)
+            job = self.store.add_job(title=title, goal=goal, conversation_id=conversation, proposal_id=proposal_id, steps=steps)
+            turn_id = self.say_turn(conversation, f"proactive:{job.id}:plan", say(language, "plan_intro"), events=(
+                {"type": "next_step", "question": say(language, "ask_start"),
+                 "options": [say(language, "start"), say(language, "not_now")]},))
+            self.store.set_job(job.id, plan_turn_id=turn_id)
+        job = self.store.job(job.id)
+        assert job is not None
+        if self._notify is not None:
+            self._notify("conversations.changed", {"member_id": 0})
+        self.changed(job)
+        return job
+
+    def model_tool(self, name: str, arguments: dict, *, conversation_id: int | None = None, turn_id: int | None = None,
+                   source: str = "chat") -> dict:
+        if name == "proposal_create":
+            if set(arguments) - {"kind", "title", "reason", "steps", "routine"}:
+                raise invalid_params("proposal_create takes kind, title, reason and steps or routine")
+            proposal, created = self.propose(
+                kind=arguments.get("kind"), title=arguments.get("title"), reason=arguments.get("reason", ""),
+                steps=arguments.get("steps"), routine=arguments.get("routine"), source=source)
+            return {"proposal": {"id": proposal.id, "title": proposal.title}, "created": created,
+                    "note": "It waits in the owner's proposals. Nothing runs until they open it and start it; do not start it yourself."}
+        if name != "task_plan":
+            raise invalid_params("unknown proactive tool")
+        if set(arguments) - {"title", "goal", "steps", "start"}:
+            raise invalid_params("task_plan takes title, goal, steps and start")
+        inside = conversation_id if conversation_id is not None and self._conversations.is_task(conversation_id) else None
+        if arguments.get("start") is True:
+            job = self.store.job_of_conversation(inside) if inside is not None else None
+            if job is None or job.state != "planned":
+                raise refused("not_planned", "start works only inside a task's own conversation, before it has started")
+            job = self.start(job.id)
+            return {"task": {"id": job.id, "title": job.title, "state": job.state},
+                    "note": "The task runs in the background and ticks its steps in this conversation. Say so in one sentence."}
+        job = self.plan(title=arguments.get("title"), goal=arguments.get("goal", ""), steps=arguments.get("steps"),
+                        conversation_id=inside)
+        if inside is None and turn_id is not None:
+            self._history.add_message(turn_id, "event", json.dumps(
+                {"type": "task_card", "task_id": job.id, "conversation_id": job.conversation_id, "title": job.title,
+                 "state": "planned", "text": job.title}, ensure_ascii=False))
+        return {"task": {"id": job.id, "title": job.title, "conversation_id": job.conversation_id, "state": job.state},
+                "note": "The task has its own conversation with the plan and a card to start it. Say so in one sentence; "
+                        "it starts only when the owner presses Start there."}
+
+    async def _overview(self, params: dict) -> dict:
+        if not self._recovered:
+            self._recovered = True
+            self.recover()
+        active = self.store.jobs(ACTIVE_STATES)
+        ended = self.store.jobs(ENDED_STATES, limit=30)
+        steps = self.store.steps_of([job.id for job in (*active, *ended)])
+        proposals = self.store.proposals()
+        return {
+            "proposals": [self.proposal_view(proposal) for proposal in proposals],
+            "active": [self.job_view(job, steps[job.id], waiting=False) for job in active],
+            "ended": [self.job_view(job, steps[job.id], waiting=False) for job in ended],
+            "pages": [{"page_id": job.page_id, "task_id": job.id, "title": job.title, "conversation_id": job.conversation_id,
+                       "finished_at_ms": job.finished_at_ms} for job in ended if job.page_id],
+            "counts": {"proposals": len(proposals), "active": len(active),
+                       "waiting": sum(job.state == "needs" for job in active)},
+            "builtin": self.builtin_views(),
+            "limits": {key: self._settings.get(key) for key in _LIMITS},
+        }
+
+    def _job_param(self, params: dict) -> Job:
+        job_id, conversation = params.get("task_id"), params.get("conversation_id")
+        job = (self.store.job(job_id) if type(job_id) is int else
+               self.store.job_of_conversation(conversation) if type(conversation) is int else None)
+        if job is None:
+            raise invalid_params("there is no such task")
+        return job
+
+    def _step_param(self, params: dict, job: Job):
+        step = self.store.step(params.get("step_id")) if type(params.get("step_id")) is int else None
+        if step is None or step.task_id != job.id:
+            raise invalid_params("there is no such step in this task")
+        return step
+
+    def _proposal_param(self, params: dict) -> Proposal:
+        proposal = self.store.proposal(params.get("id")) if type(params.get("id")) is int else None
+        if proposal is None:
+            raise invalid_params("there is no such proposal")
+        return proposal
+
+    async def _task(self, params: dict) -> dict:
+        return {"task": self.job_view(self._job_param(params))}
+
+    async def _proposal_open(self, params: dict) -> dict:
+        proposal = self._proposal_param(params)
+        if proposal.state != "open":
+            job = self.store.job(proposal.task_id) if proposal.task_id else None
+            if job is None:
+                raise refused("settled", "This proposal has already been answered")
+            return {"task": self.job_view(job)}
+        if proposal.kind == "routine":
+            return {"routine": self.proposal_view(proposal)["routine"]}
+        job = self.plan(title=proposal.title, goal=proposal.reason, steps=proposal.plan["steps"], proposal_id=proposal.id,
+                        cleaned=True)
+        with self._conn:
+            self.store.settle_proposal(proposal.id, "accepted", job.id)
+        self.changed(job)
+        return {"task": self.job_view(job)}
+
+    async def _proposal_dismiss(self, params: dict) -> dict:
+        proposal = self._proposal_param(params)
+        with self._conn:
+            dismissed = self.store.settle_proposal(proposal.id, "dismissed")
+        self.changed()
+        return {"dismissed": dismissed}
+
+    async def _proposal_settle(self, params: dict) -> dict:
+        proposal = self._proposal_param(params)
+        if proposal.kind != "routine":
+            raise invalid_params("only a routine proposal is settled this way")
+        with self._conn:
+            settled = self.store.settle_proposal(proposal.id, "accepted")
+        self.changed()
+        return {"settled": settled}
+
+    def start(self, job_id: int) -> Job:
+        job = self.store.job(job_id)
+        if job is None:
+            raise invalid_params("there is no such task")
+        if job.state != "planned":
+            return job
+        language = self._lang()
+        with self._conn:
+            self.drop_next_step(job)
+            turn_id = self.say_turn(job.conversation_id, f"proactive:{job.id}:run", say(language, "started"),
+                                    question=say(language, "start"), source="app")
+            self.store.set_job(job.id, state="running", run_turn_id=turn_id, started_at_ms=self._now_ms())
+        if self._notify is not None:
+            self._notify("agent.turn", {"turn_id": turn_id, "member_id": 0, "activity_only": True})
+        self.advance(job.id)
+        found = self.store.job(job.id)
+        assert found is not None
+        return found
+
+    async def _task_start(self, params: dict) -> dict:
+        return {"task": self.job_view(self.start(self._job_param(params).id))}
+
+    async def _task_stop(self, params: dict) -> dict:
+        job = self._job_param(params)
+        return {"task": self.job_view(job if job.state in ENDED_STATES else await self.stop(job))}
+
+    async def _step_answer(self, params: dict) -> dict:
+        job = self._job_param(params)
+        step = self._step_param(params, job)
+        approved = params.get("approved")
+        if type(approved) is not bool:
+            raise invalid_params("approved must be true or false")
+        if step.kind != "create_member" or step.state != "wait" or job.state != "needs":
+            return {"task": self.job_view(job), "status": "gone"}
+        if approved:
+            self.create_member(job, step)
+            found = self.store.job(job.id)
+        else:
+            with self._conn:
+                self.store.set_step(step.id, state="fail", result=say(self._lang(), "declined"))
+            found = await self.stop(job)
+        assert found is not None
+        return {"task": self.job_view(found), "status": "approved" if approved else "denied"}
+
+    async def _step_assign(self, params: dict) -> dict:
+        job = self._job_param(params)
+        step = self._step_param(params, job)
+        member_id = params.get("member_id")
+        if type(member_id) is not int or not self._members.member_exists(member_id):
+            raise invalid_params("member_id must identify an existing member")
+        if step.state != "fail" or step.kind != "work" or job.state != "needs":
+            return {"task": self.job_view(job), "status": "gone"}
+        with self._conn:
+            self.store.set_step(step.id, state="todo", attempts=0, result="")
+            self.store.set_job(job.id, state="running")
+        current = self.store.step(step.id)
+        assert current is not None
+        self.dispatch(job, current, member_id)
+        found = self.store.job(job.id)
+        assert found is not None
+        return {"task": self.job_view(found), "status": "assigned"}
+
+    async def _builtin_set(self, params: dict) -> dict:
+        key, enabled = params.get("key"), params.get("enabled")
+        if key not in BUILTIN or type(enabled) is not bool:
+            raise invalid_params("key is brief or patrol; enabled is true or false")
+        saved = dict(self._settings.get("proactive_routines"))
+        routine = self._members.store.routine(saved[key]) if key in saved else None
+        if routine is None and enabled:
+            if self._call is None:
+                raise refused("unavailable", "Routines are unavailable")
+            made = await self._call("routines.create", {
+                "member_id": 0, "title": say(self._lang(), BUILTIN[key]["title"]),
+                "prompt": BRIEF_PROMPT if key == "brief" else PATROL_PROMPT, "schedule": dict(BUILTIN[key]["schedule"]),
+                "enabled": True})
+            saved[key] = made["routine"]["id"]
+            self._settings.set("proactive_routines", saved)
+        elif routine is not None and routine.enabled != enabled:
+            if self._call is None:
+                raise refused("unavailable", "Routines are unavailable")
+            await self._call("routines.update", {"id": routine.id, "enabled": enabled})
+        self.changed()
+        return {"builtin": self.builtin_views()}
+
+    def source_of_turn(self, turn_id: int | None) -> str:
+        row = self._conn.execute(
+            "SELECT routine_id FROM worker_tasks WHERE turn_id = ? ORDER BY id DESC LIMIT 1", (turn_id,)).fetchone()
+        saved = self._settings.get("proactive_routines")
+        routine_id = row[0] if row else None
+        return next((BUILTIN[key]["source"] for key, value in saved.items() if value == routine_id and key in BUILTIN), "chat")
+
+    def may_suggest(self, app: str, mentioned: bool) -> bool:
+        dismissed = self.store.suggestion_dismissed_at(app)
+        if dismissed is None or mentioned:
+            return True
+        return self._now_ms() - dismissed >= self._settings.get("connector_suggestion_quiet_days") * 86_400_000
+
+    def suggestion_dismissed(self, app: str) -> None:
+        with self._conn:
+            self.store.dismiss_suggestion(app)

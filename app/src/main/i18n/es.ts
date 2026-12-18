@@ -1,3 +1,4 @@
+import { proactiveEs } from "./proactive-catalogs";
 import { tourEs } from "./tour-catalogs";
 import { analysisEs } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2305,4 +2306,5 @@ export const es = {
   "usage.weeklySonnet": "Límite semanal · Sonnet",
   ...tourEs,
   ...analysisEs,
+  ...proactiveEs,
 } satisfies Messages;

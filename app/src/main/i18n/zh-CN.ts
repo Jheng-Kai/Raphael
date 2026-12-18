@@ -1,3 +1,4 @@
+import { proactiveZhCN } from "./proactive-catalogs";
 import { tourZhCN } from "./tour-catalogs";
 import { analysisZhCN } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2305,4 +2306,5 @@ export const zhCN = {
   "usage.weeklySonnet": "每周额度 · Sonnet",
   ...tourZhCN,
   ...analysisZhCN,
+  ...proactiveZhCN,
 } satisfies Messages;

@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+from ..agent.speaker import RAPHAEL_NAMES
+from .planning import BUILTIN, MEMBER_FIELDS
+from .store import Job, Proposal, Step
+from .words import say
+
+
+class Views:
+    def _name(self, member_id: int | None) -> str:
+        if not member_id:
+            return RAPHAEL_NAMES[self._lang()]
+        return self._members.name_of(member_id) or ""
+
+    def step_view(self, step: Step) -> dict:
+        if step.kind == "create_member":
+            who = step.draft.get("name", "")
+        elif step.member_id is None:
+            who = step.draft.get("awaits", "")
+        else:
+            who = self._name(step.member_id)
+        return {"id": step.id, "position": step.position, "goal": step.goal, "note": step.note, "kind": step.kind,
+                "state": step.state, "result": step.result, "member_id": step.member_id, "member_name": who,
+                "attempts": step.attempts}
+
+    def waiting_view(self, job: Job, steps: list[Step]) -> dict | None:
+        if job.state != "needs":
+            return None
+        language = self._lang()
+        for step in steps:
+            if step.state == "wait" and step.kind == "create_member":
+                draft = step.draft
+                return {"kind": "create_member", "step_id": step.id, "text": say(language, "create_ask", name=draft["name"]),
+                        "fields": {field: draft.get(field) or ([] if field == "tools" else "") for field in MEMBER_FIELDS}}
+            if step.state == "wait" and step.worker_task_id is not None:
+                for question in self._background.waiting_questions(step.member_id):
+                    if question.get("task_id") == step.worker_task_id:
+                        return {"kind": "question", "step_id": step.id, "member_id": step.member_id,
+                                "member_name": self._name(step.member_id), "question": question}
+                return {"kind": "elsewhere", "step_id": step.id, "member_id": step.member_id,
+                        "member_name": self._name(step.member_id)}
+            if step.state == "fail":
+                tried = set(step.tried)
+                return {"kind": "stuck", "step_id": step.id, "step_kind": step.kind,
+                        "text": say(language, "stuck", step=step.goal, reason=step.result or say(language, "reason_failed")),
+                        "candidates": [] if step.kind != "work" else [
+                            {"id": speaker.id, "name": speaker.name, "tried": speaker.id in tried}
+                            for speaker in self._members.roster()][:6]}
+        return None
+
+    def job_view(self, job: Job, steps: list[Step] | None = None, *, waiting: bool = True) -> dict:
+        steps = self.store.steps(job.id) if steps is None else steps
+        people = list(dict.fromkeys(step.member_id for step in steps if step.kind == "work" and step.member_id is not None))
+        view = {"id": job.id, "title": job.title, "goal": job.goal, "state": job.state, "conversation_id": job.conversation_id,
+                "plan_turn_id": job.plan_turn_id, "run_turn_id": job.run_turn_id, "page_id": job.page_id,
+                "created_at_ms": job.created_at_ms, "started_at_ms": job.started_at_ms, "finished_at_ms": job.finished_at_ms,
+                "done": sum(step.state == "done" for step in steps), "total": len(steps),
+                "members": [{"id": member_id, "name": self._name(member_id)} for member_id in people],
+                "steps": [self.step_view(step) for step in steps]}
+        if waiting and (found := self.waiting_view(job, steps)) is not None:
+            view["waiting"] = found
+        return view
+
+    def proposal_view(self, proposal: Proposal) -> dict:
+        view = {"id": proposal.id, "kind": proposal.kind, "title": proposal.title, "reason": proposal.reason,
+                "source": proposal.source, "created_at_ms": proposal.created_at_ms}
+        if proposal.kind == "task":
+            view["steps"] = [
+                {"goal": step["goal"], "note": step.get("note", ""), "kind": step.get("kind", "work"),
+                 "member_id": step.get("member_id"),
+                 "member_name": (step.get("draft") or {}).get("name") or (step.get("draft") or {}).get("awaits")
+                                or (self._name(step["member_id"]) if step.get("member_id") is not None else "")}
+                for step in proposal.plan.get("steps", [])]
+        else:
+            routine = proposal.plan["routine"]
+            view["routine"] = {**routine, "member_name": self._name(routine["member_id"])}
+        return view
+
+    def plans_for_turns(self, turn_ids: list[int]) -> dict[int, dict]:
+        jobs = self.store.jobs_of_turns([turn_id for turn_id in turn_ids if turn_id])
+        if not jobs:
+            return {}
+        steps = self.store.steps_of(list({job.id for job in jobs.values()}))
+        cached: dict[int, dict] = {}
+        views: dict[int, dict] = {}
+        for turn_id, job in jobs.items():
+            if job.id not in cached:
+                cached[job.id] = self.job_view(job, steps[job.id])
+            view = cached[job.id]
+            if turn_id == job.plan_turn_id:
+                views[turn_id] = {**{key: value for key, value in view.items() if key != "waiting"}, "role": "plan"}
+            else:
+                views[turn_id] = {**view, "role": "run"}
+        return views
+
+    def waiting_cards(self) -> list[tuple[int, str, int | None]]:
+        return [(0, f"proactive:{job.id}", job.conversation_id) for job in self.store.jobs(("needs",))]
+
+    def builtin_views(self) -> list[dict]:
+        saved = self._settings.get("proactive_routines")
+        language = self._lang()
+        views = []
+        for key, spec in BUILTIN.items():
+            routine = self._members.store.routine(saved[key]) if key in saved else None
+            views.append({"key": key, "title": routine.title if routine else say(language, spec["title"]),
+                          "schedule": routine.schedule.to_json() if routine and routine.schedule else spec["schedule"],
+                          "enabled": bool(routine and routine.enabled), "routine_id": routine.id if routine else None})
+        return views

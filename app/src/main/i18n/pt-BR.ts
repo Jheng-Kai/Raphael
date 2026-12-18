@@ -1,3 +1,4 @@
+import { proactivePtBR } from "./proactive-catalogs";
 import { tourPtBR } from "./tour-catalogs";
 import { analysisPtBR } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2305,4 +2306,5 @@ export const ptBR = {
   "usage.weeklySonnet": "Limite semanal · Sonnet",
   ...tourPtBR,
   ...analysisPtBR,
+  ...proactivePtBR,
 } satisfies Messages;

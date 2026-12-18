@@ -1,3 +1,4 @@
+import { proactiveKo } from "./proactive-catalogs";
 import { tourKo } from "./tour-catalogs";
 import { analysisKo } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2305,4 +2306,5 @@ export const ko = {
   "usage.weeklySonnet": "주간 한도 · Sonnet",
   ...tourKo,
   ...analysisKo,
+  ...proactiveKo,
 } satisfies Messages;

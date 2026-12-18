@@ -1,3 +1,4 @@
+import { proactiveTr } from "./proactive-catalogs";
 import { tourTr } from "./tour-catalogs";
 import { analysisTr } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2305,4 +2306,5 @@ export const tr = {
   "usage.weeklySonnet": "Haftalık limit · Sonnet",
   ...tourTr,
   ...analysisTr,
+  ...proactiveTr,
 } satisfies Messages;

@@ -1,3 +1,4 @@
+import { proactiveIt } from "./proactive-catalogs";
 import { tourIt } from "./tour-catalogs";
 import { analysisIt } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2305,4 +2306,5 @@ export const it = {
   "usage.weeklySonnet": "Limite settimanale · Sonnet",
   ...tourIt,
   ...analysisIt,
+  ...proactiveIt,
 } satisfies Messages;

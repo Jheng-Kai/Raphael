@@ -2647,6 +2647,76 @@ PRAGMA user_version = 126;
 COMMIT;
 """
 
+_MIGRATIONS[127] = """
+BEGIN;
+ALTER TABLE conversations ADD COLUMN task INTEGER NOT NULL DEFAULT 0 CHECK(task IN (0, 1));
+DROP INDEX one_standard_conversation;
+CREATE UNIQUE INDEX one_standard_conversation ON conversations(member_id) WHERE kind = 'standard' AND task = 0;
+CREATE TRIGGER task_owner_insert BEFORE INSERT ON conversations
+WHEN NEW.task = 1 AND (NEW.member_id != 0 OR NEW.is_default != 0 OR NEW.kind != 'standard')
+BEGIN SELECT RAISE(ABORT, 'task conversations belong to Raphael'); END;
+CREATE TRIGGER task_owner_update BEFORE UPDATE ON conversations
+WHEN NEW.task = 1 AND (NEW.member_id != 0 OR NEW.is_default != 0 OR NEW.kind != 'standard')
+BEGIN SELECT RAISE(ABORT, 'task conversations belong to Raphael'); END;
+CREATE TABLE proactive_proposals (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('task', 'routine', 'connect')),
+    title TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'chat' CHECK(source IN ('chat', 'patrol', 'brief')),
+    plan TEXT NOT NULL DEFAULT '{}',
+    state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open', 'accepted', 'dismissed')),
+    task_id INTEGER,
+    created_at_ms INTEGER NOT NULL,
+    settled_at_ms INTEGER
+);
+CREATE INDEX proactive_proposals_state ON proactive_proposals(state, created_at_ms DESC);
+CREATE TABLE proactive_tasks (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    goal TEXT NOT NULL DEFAULT '',
+    conversation_id INTEGER NOT NULL UNIQUE REFERENCES conversations(id) ON DELETE CASCADE,
+    proposal_id INTEGER,
+    state TEXT NOT NULL DEFAULT 'planned' CHECK(state IN ('planned', 'running', 'needs', 'done', 'stopped')),
+    plan_turn_id INTEGER,
+    run_turn_id INTEGER,
+    page_id TEXT,
+    created_at_ms INTEGER NOT NULL,
+    started_at_ms INTEGER,
+    finished_at_ms INTEGER
+);
+CREATE INDEX proactive_tasks_state ON proactive_tasks(state, created_at_ms DESC);
+CREATE INDEX proactive_tasks_plan_turn ON proactive_tasks(plan_turn_id) WHERE plan_turn_id IS NOT NULL;
+CREATE INDEX proactive_tasks_run_turn ON proactive_tasks(run_turn_id) WHERE run_turn_id IS NOT NULL;
+CREATE TABLE proactive_steps (
+    id INTEGER PRIMARY KEY,
+    task_id INTEGER NOT NULL REFERENCES proactive_tasks(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    goal TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'work' CHECK(kind IN ('work', 'create_member')),
+    member_id INTEGER,
+    draft TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT 'todo' CHECK(state IN ('todo', 'running', 'wait', 'done', 'fail')),
+    result TEXT NOT NULL DEFAULT '',
+    worker_task_id INTEGER,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    tried TEXT NOT NULL DEFAULT '[]',
+    UNIQUE(task_id, position)
+);
+CREATE INDEX proactive_steps_worker ON proactive_steps(worker_task_id) WHERE worker_task_id IS NOT NULL;
+CREATE TRIGGER clear_task_conversation AFTER DELETE ON proactive_tasks BEGIN
+  DELETE FROM conversations WHERE id = OLD.conversation_id AND task = 1;
+END;
+CREATE TABLE connector_suggestions (
+    app TEXT PRIMARY KEY,
+    dismissed_at_ms INTEGER NOT NULL
+);
+ALTER TABLE connect_cards ADD COLUMN suggested INTEGER NOT NULL DEFAULT 0;
+PRAGMA user_version = 127;
+COMMIT;
+"""
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

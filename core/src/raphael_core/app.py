@@ -948,6 +948,14 @@ class App(Router):
         self.background.use_cli(self.agent._cli_brains, self.agent.quotas.record)
         self.members.add_waiting_source(self.background.waiting_member_cards)
         self.members.add_waiting_source(self.handbacks.store.waiting)
+        from .proactive.service import ProactiveService
+        self.proactive = ProactiveService(
+            self._conn, history=self.agent._history, background=self.background, members=self.members,
+            settings=SettingsStore(self._conn), pages=self.agent.pages, notify=self.notify,
+            language=lambda: self.agent.language, call=self.call)
+        self.proactive.register(self)
+        self.agent.proactive = self.background.proactive = self.cards.proactive = self.proactive
+        self.members.add_waiting_source(self.proactive.waiting_cards)
         self.handbacks.needs_owner = self.members.needs_input
         self.background.use_member_names(self.members.name_of)
         self.desktop_viewer.task_artifact = self.background.artifact_path
@@ -1405,13 +1413,25 @@ class App(Router):
             self.rooms.turn_arrived(params["turn_id"])
         self.notify(method, params)
 
+    def _tell_proactive(self, name: str, *arguments: object) -> None:
+        proactive = getattr(self, "proactive", None)
+        if proactive is None:
+            return
+        try:
+            asyncio.get_running_loop().call_soon(getattr(proactive, name), *arguments)
+        except RuntimeError:
+            getattr(proactive, name)(*arguments)
+
     def _worker_notice(self, method: str, params: dict) -> None:
         self.notify(method, params)
         if method == "background.question" and params.get("state") == "waiting":
             if type(params.get("member_id")) is int:
                 self.members.needs_input(params["member_id"])
             self._tell_chat_to_answer_here(params.get("task_id"))
+            self._tell_proactive("worker_waiting", params.get("task_id"))
             return
+        if method == "worker.changed":
+            self._tell_proactive("worker_changed", params.get("task_id"), params.get("state"))
         if method == "worker.changed" and params.get("state") in FINAL_STATES:
             ended = self.background.task(params["task_id"]) if type(params.get("task_id")) is int else None
             if ended is not None and ended.turn_id:

@@ -1337,7 +1337,7 @@ class MembersService:
         unfinished: dict[int, list[dict]] = {}
         for turn in self._history.unfinished():
             unfinished.setdefault(turn.member_id or 0, []).append({"turn_id": turn.id, "conversation_id": turn.conversation_id or None})
-        main = dict(self._conn.execute("SELECT member_id, id FROM conversations WHERE kind='standard'"))
+        main = dict(self._conn.execute("SELECT member_id, id FROM conversations WHERE kind='standard' AND task=0"))
         for member in members:
             member["main_conversation_id"] = main.get(member["id"])
             member["unread_threads"] = threads.get(member["id"], [])

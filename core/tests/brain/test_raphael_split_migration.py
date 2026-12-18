@@ -3,8 +3,8 @@ from unittest.mock import patch
 
 import pytest
 
-from raphael_core.agent.conversations import Conversations
 from raphael_core.brain import db
+from second_conversation import main_conversation
 
 
 @pytest.fixture
@@ -56,7 +56,7 @@ def customize(conn):
 
 def seed(conn):
     customize(conn)
-    main = Conversations(conn).main(0)
+    main = main_conversation(conn)
     quick = quick_conversation(conn)
     ids = {"main": main, "quick": quick,
            "t_main": turn(conn, 0, main, "planning"), "t_quick": turn(conn, 0, quick, "quick question")}
@@ -121,14 +121,14 @@ def test_the_slime_gets_the_normal_conversations_and_raphael_keeps_the_quick_one
     assert old.execute("SELECT member_id FROM worker_tasks WHERE id=?", (ids["task_main"],)).fetchone()[0] == slime
     assert old.execute("SELECT member_id FROM worker_tasks WHERE id=?", (ids["task_quick"],)).fetchone()[0] == 0
     assert sorted(tuple(row) for row in old.execute("SELECT member_id,conversation_id FROM member_unread")) == sorted([(slime, ids["main"]), (0, ids["quick"])])
-    fresh = Conversations(old).main(0)
+    fresh = main_conversation(old)
     assert fresh != ids["main"]
-    assert sorted(row["kind"] for row in Conversations(old).list(0)) == ["quick", "standard"]
+    assert sorted(row[0] for row in old.execute("SELECT kind FROM conversations WHERE member_id = 0")) == ["quick", "standard"]
 
 
 def test_a_database_with_no_quick_conversation_still_moves_every_row_of_the_standard_one(old):
     customize(old)
-    main = Conversations(old).main(0)
+    main = main_conversation(old)
     assert old.execute("SELECT COUNT(*) FROM conversations WHERE kind = 'quick'").fetchone()[0] == 0
     first, second = turn(old, 0, main, "planning"), turn(old, 0, main, "more planning")
     old.execute("INSERT INTO member_unread(member_id, conversation_id, unread_from) VALUES (0, ?, ?)", (main, first))
@@ -174,7 +174,7 @@ def test_the_rooms_it_was_in_and_what_it_wrote_there_are_the_slimes(old):
 
 def test_a_chat_the_bot_held_belongs_to_the_slimes_own_account(old):
     seed(old)
-    main = Conversations(old).main(0)
+    main = main_conversation(old)
     old.execute("UPDATE agent_turns SET session_id='telegram:42' WHERE id=(SELECT MIN(id) FROM agent_turns WHERE conversation_id=?)", (main,))
     old.commit()
     migrate(old)
@@ -210,7 +210,7 @@ def test_a_chief_that_was_another_member_stays_the_chief(old):
 
 
 def test_a_member_0_the_owner_never_customized_leaves_raphael_alone_and_makes_no_empty_slime(old):
-    main = Conversations(old).main(0)
+    main = main_conversation(old)
     turn(old, 0, main, "just chatting")
     old.commit()
     migrate(old)

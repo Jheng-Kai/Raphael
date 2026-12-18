@@ -27,13 +27,13 @@ class Conversations:
 
     def main(self, member_id: int = 0) -> int:
         row = self.conn.execute(
-            "SELECT id FROM conversations WHERE member_id = ? AND kind = 'standard' AND is_default = 1"
+            "SELECT id FROM conversations WHERE member_id = ? AND kind = 'standard' AND task = 0 AND is_default = 1"
             " ORDER BY updated_at_ms DESC, id DESC LIMIT 1", (member_id,),
         ).fetchone()
         if row is not None:
             return row[0]
         row = self.conn.execute(
-            "SELECT id FROM conversations WHERE member_id = ? AND kind = 'standard'"
+            "SELECT id FROM conversations WHERE member_id = ? AND kind = 'standard' AND task = 0"
             " ORDER BY updated_at_ms DESC, id DESC LIMIT 1", (member_id,),
         ).fetchone()
         if row is not None:
@@ -48,6 +48,8 @@ class Conversations:
     def destination(self, member_id: int, conversation_id: int | None, *, quick: bool) -> int:
         if quick and member_id != 0:
             raise invalid_params("quick questions belong to Raphael")
+        if quick and conversation_id is not None and self.is_task(conversation_id):
+            raise invalid_params("quick questions go to Raphael's main conversation")
         return self.resolve(member_id, conversation_id)
 
     def _create_main(self, member_id: int) -> int:
@@ -57,12 +59,28 @@ class Conversations:
                 "INSERT OR IGNORE INTO conversations (member_id, title, created_at_ms, updated_at_ms, is_default)"
                 " VALUES (?, '', ?, ?, 1)", (member_id, now, now),
             )
-        return self.conn.execute("SELECT id FROM conversations WHERE member_id = ? AND kind = 'standard'", (member_id,)).fetchone()[0]
+        return self.conn.execute(
+            "SELECT id FROM conversations WHERE member_id = ? AND kind = 'standard' AND task = 0", (member_id,)).fetchone()[0]
 
-    def list(self, member_id: int, query: str = "") -> list[dict]:
+    def create_task(self, title: str) -> int:
+        now = self.now_ms()
+        cursor = self.conn.execute(
+            "INSERT INTO conversations (member_id, title, created_at_ms, updated_at_ms, is_default, task)"
+            " VALUES (0, ?, ?, ?, 0, 1)", (short_title(title), now, now),
+        )
+        return int(cursor.lastrowid)
+
+    def is_task(self, conversation_id: int | None) -> bool:
+        if conversation_id is None:
+            return False
+        row = self.conn.execute("SELECT task FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+        return bool(row and row[0])
+
+    def list(self, member_id: int, query: str = "", *, tasks: bool = False) -> list[dict]:
         self.main(member_id)
         rows = self.conn.execute(
-            "SELECT c.*, (SELECT COUNT(*) FROM agent_turns t WHERE t.conversation_id = c.id AND t.member_id = c.member_id) AS turn_count FROM conversations c WHERE member_id = ? ORDER BY updated_at_ms DESC, id DESC", (member_id,),
+            "SELECT c.*, (SELECT COUNT(*) FROM agent_turns t WHERE t.conversation_id = c.id AND t.member_id = c.member_id) AS turn_count"
+            " FROM conversations c WHERE member_id = ? AND (task = 0 OR ?) ORDER BY updated_at_ms DESC, id DESC", (member_id, int(tasks)),
         )
         return [dict(row) for row in rows if query.casefold() in row["title"].casefold()]
 

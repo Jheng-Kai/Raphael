@@ -13,6 +13,7 @@ import { mailCardsHTML, mailHandedLinesHTML } from "./mail-card";
 import { pageCardsHTML } from "./page-card";
 import { ownerQuestionsHTML, permissionCardsHTML, settledByMessage, settledQuestions } from "./permission-card";
 import { chatCardsHTML } from "./chat-cards";
+import { feedCardsHTML, planHTML } from "./proactive-cards";
 import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secret-card";
 import { mcpProposalsHTML } from "./mcp-proposal";
 import { liveAction, pastStep, workAction, workActions } from "./work-actions";
@@ -539,6 +540,8 @@ export interface TurnLook {
   memberFace?: (id: number, size?: number) => string;
   memberAccent?: (id: number) => string;
   answerable?: (cardId: string) => boolean;
+  cheering?: (taskId: number) => boolean;
+  planAnswering?: (key: string) => boolean;
   mentions?: readonly MentionTarget[];
   part?: TurnPart;
 }
@@ -974,7 +977,7 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
     if (message.kind !== "event") { groups.push({kind: "break", lines: [], names: new Map(), seq: message.seq}); continue; }
     let event: {type?: string; action?: string; id?: number; name?: string; member_id?: number; nothing?: boolean} = {};
     try { event = JSON.parse(message.text); } catch { }
-    if (event?.type === "action" || event?.type === "skill_unavailable" || event?.type === "next_step" || event?.type === "context_compacted" && turn.route !== "compact") continue;
+    if (event?.type === "action" || event?.type === "skill_unavailable" || event?.type === "next_step" || event?.type === "task_card" || event?.type === "proposal_card" || event?.type === "context_compacted" && turn.route !== "compact") continue;
     const plain = plainLine(message.text);
     if (plain && (plain === plainLine(turn.text) || turn.messages?.some(reply => reply.kind === "reply" && plainLine(reply.text) === plain))) continue;
     const known = ["routine", "calendar"].includes(event?.type ?? "") && ["created", "updated", "deleted"].includes(event?.action ?? "") && typeof event.name === "string" && Number.isSafeInteger(event.id) && event.id! > 0;
@@ -1093,11 +1096,12 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     (hasMsgs
       ? turnMessagesHTML(turn, state, query, regenerate, revealing, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part, look.mentions)
       : ownerQuestionsHTML(turn, true) + textAnswer + workSectionHTML(turn, state, query, revealing, waitingForOwner)) +
+    (turn.plan ? planHTML(turn, { face: (member, size) => look.memberFace?.(member, size) ?? "", cheering: look.cheering, answering: look.planAnswering }) : "") +
     (turn.id === look.nextStepTurnId && turn.status === "done" && !revealing ? nextStepHTML(turn) : "") +
     (settledDraft ? settledDraftHTML(turn, detailOpen, query) : "") +
     connectorCardsHTML(turn) + mcpProposalsHTML(turn) + secretCardsHTML(turn, secretCancel) + chatCardsHTML(turn) + computerCardsHTML(turn) +
     `<div data-desktop-slot="${id}"></div>` +
-    permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(turn, look) + pageCardsHTML(turn) +
+    permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(turn, look) + pageCardsHTML(turn) + feedCardsHTML(turn) +
     ownerQuestionsHTML(turn, false) + unfinished +
     (turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "") +
     (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words") : "") +

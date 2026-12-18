@@ -329,6 +329,14 @@
       "scenario_ids": ["S21.settings-quick.next-step"],
       "expected_assertions": ["production_state"]
     },
+    "raphael/core/proposal_create": {
+      "scenario_ids": ["S21.proactive.propose"],
+      "expected_assertions": ["production_state"]
+    },
+    "raphael/core/task_plan": {
+      "scenario_ids": ["S21.proactive.plan"],
+      "expected_assertions": ["production_state"]
+    },
     "raphael/core/memory_log": {
       "scenario_ids": ["S21.memory.log"],
       "expected_assertions": ["production_state"]

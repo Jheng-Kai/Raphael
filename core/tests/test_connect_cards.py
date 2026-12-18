@@ -453,3 +453,29 @@ async def test_a_card_says_why_when_the_browser_cannot_be_opened(tmp_path, conn)
     assert (card.state, card.error) == ("failed", "browser") and not rig.resumed
     view = rig.cards.view(card)
     assert (view["error"], view["retry"]) == ("browser", True)
+
+
+async def test_a_suggested_card_never_holds_its_turn_and_closing_it_is_remembered(tmp_path, conn, fixture):
+    rig = Rig(tmp_path, conn, fixture)
+    closed = []
+
+    class Proactive:
+        def suggestion_dismissed(self, app):
+            closed.append(app)
+
+    rig.cards.proactive = Proactive()
+    offered = rig.cards.show(turn_id=rig.turn, member_id=0, conversation_id=None, app=APPS["googlecalendar"], language="zh-TW",
+                             suggested=True)
+    assert offered.suggested and rig.cards.view(offered)["suggested"] is True
+    assert [card.suggested for card in rig.cards.cards_of(rig.turn)] == [True]
+    assert not rig.cards.store.claim_resume(rig.turn)
+    needed = rig.card()
+    assert not needed.suggested and "suggested" not in rig.cards.view(needed)
+    assert rig.cards.store.move(needed.id, "authorizing") and rig.cards.store.move(needed.id, "connected", tool_count=2)
+    assert rig.cards.store.get(offered.id).state == "pending"
+    assert rig.cards.store.claim_resume(rig.turn) and not rig.cards.store.claim_resume(rig.turn)
+    assert rig.cards.close(rig.cards.store.get(offered.id)).state == "cancelled" and closed == ["googlecalendar"]
+    turn = AgentHistory(conn).add(session_id="t", question="再找一次", route="answer", prefix="", text="",
+                                  status="running", source="app", member_id=0)
+    plain = rig.cards.show(turn_id=turn, member_id=0, conversation_id=None, app=APPS["googlecalendar"], language="zh-TW")
+    assert rig.cards.close(plain).state == "cancelled" and closed == ["googlecalendar"]

@@ -1,14 +1,14 @@
-from raphael_core.agent.conversations import Conversations
 from raphael_core.agent.history import AgentHistory
 from raphael_core.brain import db
 from raphael_core.services.attachment_store import AttachmentStore
+from second_conversation import main_conversation
 
 
 def test_existing_turn_assigns_ownership_to_its_conversation(monkeypatch, tmp_path):
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 115)
         conn = db.connect(":memory:")
-    conversation = Conversations(conn).main()
+    conversation = main_conversation(conn)
     key = "a" * 32 + ".png"
     room = conn.execute("INSERT INTO rooms(name,created) VALUES ('Files',1)").lastrowid
     thread = conn.execute("SELECT id FROM room_threads WHERE room_id=?", (room,)).fetchone()[0]
@@ -36,7 +36,7 @@ def test_legacy_file_keeps_first_owner_and_later_room_access_after_upgrade(monke
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 115)
         conn = db.connect(":memory:")
-    conversation = Conversations(conn).main()
+    conversation = main_conversation(conn)
     key = "a" * 32 + ".txt"
     metadata = {"id": key, "name": "notes.txt", "mime": "text/plain", "size": 5}
     history = AgentHistory(conn, lambda: 100)
@@ -61,7 +61,7 @@ def test_legacy_file_referenced_only_by_a_saved_version_is_readable_after_restor
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 115)
         conn = db.connect(":memory:")
-    conversation = Conversations(conn).main()
+    conversation = main_conversation(conn)
     history = AgentHistory(conn, lambda: 100)
     key = "b" * 32 + ".txt"
     metadata = {"id": key, "name": "version.txt", "mime": "text/plain", "size": 5}
