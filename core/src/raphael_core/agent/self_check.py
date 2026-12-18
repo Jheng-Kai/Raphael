@@ -78,9 +78,10 @@ setup, say in one sentence what is missing and why it matters, and offer the one
 (open a page with the open command once they say yes; run an install command with your local command tool, which asks
 them first); the owner only clicks what only they can (an installer, a system prompt, a sign-in). Never send them to a
 page they would have to find. Check setup again afterwards and continue the original request.
-- The optional sandbox runs in Docker. setup.computer.state docker_missing: Docker Desktop is not installed; offer to open
-  setup.computer.download, and say that once it is installed and opened once (on Windows it may ask to turn on WSL 2 and
-  restart), the sandbox starts on its next use. docker_stopped: a Docker tool starts
+- The optional sandbox runs in Docker. Suggest it only to isolate untrusted downloads or programs of unknown origin.
+  For setup.computer.state docker_missing, continue on this PC with local_exec, the owner's files and Raphael Chrome.
+  If the owner asks to install Docker Desktop, offer to open setup.computer.download and have them open it once
+  (on Windows it may ask to turn on WSL 2 and restart). docker_stopped: a Docker tool starts
   Docker Desktop and waits; if it does not start, ask the owner to open Docker Desktop once and answer its first-run
   question. The first start builds the computer (a few GB, several minutes, internet and free disk space needed).
   unreachable: the remote computer host does not answer; the owner checks that machine is on and reachable.

@@ -97,7 +97,9 @@ The Chrome scene delays the old close reply and verifies that the live page retu
 within the same limit as the VM. Both scenes check the right-aligned computer control.
 An idle browser and an unavailable VM with no live target keep their wallpaper without panel errors.
 An unexpected failure reaches the active member as an internal note. Missing Docker
-keeps the action to ask Raphael for setup.
+keeps the action to ask Raphael for setup, and a member's Docker call answers that Docker is absent so it
+does the step on this PC (local commands, the owner's files, Raphael Chrome) without changing its saved choice
+(R-COMP-CHOICE-01). Saved logins, contacts and cards fill in Raphael Chrome as in Docker (R-VAULT-02, R-VAULT-03).
 The last watcher leaving stops the screencast. Tabs remain open through idle time
 and after member work ends. Closing the last member tab leaves Chrome running.
 A crash is recovered on the next use. App shutdown closes relay connections and

@@ -361,12 +361,13 @@ MEMBER_COMPUTER = {
 RAPHAEL_CHROME = {
     Tier.T0: {
         "attach_file", "attachment_to_computer", "browser_navigate", "browser_open", "browser_tabs", "get_browser_state", "get_desktop_state", "glob", "grep",
-        "read_file", "request_takeover",
+        "fill_contact", "fill_login", "read_file", "request_takeover", "vault_entries",
     },
     Tier.T2: {
         "browser_click", "browser_dialog", "browser_select", "browser_type", "browser_upload", "click", "double_click",
         "drag", "edit_file", "press_key", "scroll", "type_text", "write_file",
     },
+    Tier.T3: {"fill_card"},
 }
 
 
