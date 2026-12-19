@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING
 
 from ..clock import wall_clock_ms
 from ..protocol import invalid_params
+from .persona import parenthesized, phrase
+from .plugins import PREVIEW_CHARS, preview
 from .policy import UNATTENDED_WAIT_MS
 
 if TYPE_CHECKING:
@@ -43,6 +45,11 @@ def single_composio_call(tool: "PluginTool", arguments: dict) -> tuple[str, dict
     return slug, values
 
 
+def refusal_key(tool, arguments: dict) -> str:
+    call = single_composio_call(tool, arguments)
+    return call[0] if call else tool.key
+
+
 def permission_identity(tool: "PluginTool", arguments: dict, connectors: Iterable = ()) -> tuple[str, str]:
     if tool.name != "COMPOSIO_MULTI_EXECUTE_TOOL":
         return tool.server, tool.name
@@ -56,6 +63,26 @@ def permission_identity(tool: "PluginTool", arguments: dict, connectors: Iterabl
         entry = max(entries, key=lambda item: len(item.id))
         return entry.name or entry.id.removeprefix("composio:").replace("_", " ").title(), slug
     return slug.split("_")[0].title(), slug
+
+
+def plugin_question(language, tool, arguments, managed, name=None, limit=PREVIEW_CHARS):
+    server, action = tool.server, name or tool.name
+    if tool.name == "COMPOSIO_MULTI_EXECUTE_TOOL":
+        calls = arguments.get("tools")
+        lookup = getattr(managed, "execution_names", None) if tool.key == f"mcp:connectors_composio/{tool.name}" else None
+        names = []
+        for call in calls if isinstance(calls, list) else ():
+            slug = call.get("tool_slug") if isinstance(call, dict) else None
+            if not isinstance(slug, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", slug):
+                return phrase(language, "confirm_plugin", server=server, tool=action, what="")
+            pair = lookup(slug) if lookup else None
+            names.append(pair or (server, slug.replace("_", " ").title()))
+        if len(names) == 1:
+            server, action = names[0]
+        elif names:
+            action = ", ".join(f"{app} · {title}" for app, title in names)
+        return phrase(language, "confirm_plugin", server=server, tool=action, what="")
+    return phrase(language, "confirm_plugin", server=server, tool=action, what=parenthesized(language, preview(arguments, limit)))
 
 
 def plain_words(value: object) -> str:

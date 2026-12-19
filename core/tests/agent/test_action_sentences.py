@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from raphael_core.agent.actions import sentence, action_scope, is_action
+from raphael_core.agent.actions import action_scope, end_waiting_step, is_action, said_before, sentence
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.steps import Step
 
@@ -156,3 +156,57 @@ def test_a_wait_for_permission_is_not_a_failed_completed_action(conn):
     messages = history.messages([turn])[turn]
     assert json.loads(messages[-1]["text"])["state"] == "paused"
     assert "sample-hidden" not in str(messages)
+
+
+def steps_of(history, turn):
+    return {step["id"]: step for step in (json.loads(m["text"]) for m in history.messages([turn]).get(turn, []) if is_action(m["text"]))}
+
+
+def waiting_turn(conn):
+    from raphael_core.worker.loop import WAITING, Stop
+    history = AgentHistory(conn)
+    turn = history.add(session_id="sample", question="Sample", route="answer", prefix="", text="", status="running")
+    with pytest.raises(Stop):
+        with action_scope(history, turn, "en", "local_exec", {"command": "npm test"}):
+            raise Stop(WAITING)
+    return history, turn
+
+
+def test_a_step_that_waits_for_the_owner_stays_one_step_once_they_allow_it(conn):
+    history, turn = waiting_turn(conn)
+    [(waiting, step)] = steps_of(history, turn).items()
+    assert step["state"] == "paused"
+    with action_scope(history, turn, "en", "local_exec", {"command": "npm test"}, resumed=True) as status:
+        status.update(outcome="ok")
+    [(ended, step)] = steps_of(history, turn).items()
+    assert ended == waiting and (step["state"], step["outcome"]) == ("done", "ok")
+
+
+def test_a_step_the_owner_refuses_ends_as_refused_and_is_never_an_error(conn):
+    history, turn = waiting_turn(conn)
+    end_waiting_step(history, turn, "blocked", "declined")
+    [step] = steps_of(history, turn).values()
+    assert (step["state"], step["outcome"], step["reason"]) == ("done", "blocked", "declined")
+    end_waiting_step(history, turn, "blocked", "declined")
+    assert len(steps_of(history, turn)) == 1
+
+
+@pytest.mark.parametrize("tool", ["next_step", "ask_owner", "email_draft", "slack_draft", "connect_app", "request_secret"])
+def test_a_step_that_is_a_card_is_not_told_twice(conn, tool):
+    history = AgentHistory(conn)
+    turn = history.add(session_id="sample", question="Sample", route="answer", prefix="", text="", status="running")
+    with action_scope(history, turn, "en", tool, {}):
+        pass
+    assert steps_of(history, turn) == {}
+
+
+def test_the_line_said_right_before_a_call_is_found_and_an_older_one_is_not(conn):
+    history = AgentHistory(conn)
+    turn = history.add(session_id="sample", question="Sample", route="answer", prefix="", text="", status="running")
+    assert said_before(history, turn) == ""
+    history.add_message(turn, "progress", "The inbox is empty.\n\nA test mail to yourself, press **Deny**")
+    with action_scope(history, turn, "en", "read_file", {"path": "a"}):
+        assert said_before(history, turn) == "A test mail to yourself, press **Deny**"
+    assert said_before(history, turn) == ""
+    history.add_message(turn, "progress", "x" * 201)
+    assert said_before(history, turn) == ""

@@ -1,5 +1,7 @@
 import logging
+import ntpath
 import os
+import posixpath
 import re
 
 from ..agent.data_floor import expand_variables
@@ -31,6 +33,7 @@ CHANGE_DIRECTORY = {"cd", "chdir", "set-location", "sl", "pushd", "push-location
 SLASH_SWITCHES = {"/mir", "/purge", "/move", "/mov", "/xo", "/np", "/ndl", "/njh", "/njs", "/nfl", "/is", "/it", "/copy",
                   "/dcopy", "/mt", "/e", "/s", "/z", "/b", "/r", "/w", "/l"}
 PREFIXES = {"sudo", "nohup", "time", "exec", "command", "call", "env", "start", "nice", "builtin"}
+KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "!"}
 NOTHING = {"nul", "$null", "/dev/null", "null"}
 DEPTH = 3
 
@@ -42,13 +45,25 @@ class Token:
         self.text, self.dynamic, self.redirect = text, dynamic, redirect
 
 
-def split(text, windows):
+def split(text, windows, *, facts=None, pipes=None, inputs=None):
     segments, tokens, word = [], [], []
+    groups, pending = [], []
+    cases = 0
     state = {"dynamic": False, "quoted": False}
 
     def finish_word():
+        nonlocal cases
         if word or state["quoted"]:
-            tokens.append(Token("".join(word), state["dynamic"]))
+            value = "".join(word)
+            if facts is not None and not tokens:
+                if windows and state["quoted"]:
+                    value = ""
+                elif not windows and not state["quoted"]:
+                    if value == "case":
+                        cases += 1
+                    elif value == "esac" and cases:
+                        cases -= 1
+            tokens.append(Token(value, state["dynamic"]))
         word.clear()
         state.update(dynamic=False, quoted=False)
 
@@ -61,6 +76,42 @@ def split(text, windows):
     index, size = 0, len(text)
     while index < size:
         char = text[index]
+        if facts is not None:
+            if windows and char == "$" and not tokens and not word:
+                assignment = re.match(r"\$(?:\w+:)?\w+(?:[ \t]*,[ \t]*\$\w+)*[ \t]*=", text[index:])
+                if assignment:
+                    index += assignment.end()
+                    continue
+            if windows and char == "@" and (start := re.match(r"@(['\"])[ \t]*\r?\n", text[index:])):
+                index += start.end()
+                end = re.search(r"(?m)^" + start[1] + "@", text[index:])
+                if not end:
+                    facts.add("unknown")
+                    break
+                if inputs is not None and text[index + end.end():].lstrip(" \t").startswith("|"):
+                    inputs[len(segments) + 1] = text[index:index + end.start()]
+                index += end.end()
+                state["quoted"] = True
+                continue
+            if not windows and text.startswith("<<", index):
+                start = re.match(r"<<(-?)[ \t]*(['\"]?)([\w.-]+)\2", text[index:])
+                if start:
+                    finish_word()
+                    pending.append((len(segments), start[3], start[1]))
+                    index += start.end()
+                    continue
+            if char == "\n" and pending:
+                for target, delimiter, strip_tabs in pending:
+                    index += 1
+                    end = re.search(r"(?m)^" + (r"\t*" if strip_tabs else "") + re.escape(delimiter) + r"\r?$", text[index:])
+                    if not end:
+                        facts.add("unknown")
+                        index = size
+                        break
+                    if inputs is not None:
+                        inputs[target] = text[index:index + end.start()]
+                    index += end.end()
+                pending.clear()
         if char in "'\"":
             end, body = index + 1, []
             while end < size:
@@ -77,6 +128,8 @@ def split(text, windows):
                     continue
                 body.append(piece)
                 end += 1
+            if end == size and facts is not None:
+                facts.add("unknown")
             inner = "".join(body)
             state["quoted"] = True
             state["dynamic"] = state["dynamic"] or (char == '"' and ("$" in inner or "`" in inner and not windows))
@@ -96,6 +149,13 @@ def split(text, windows):
             while index < size and text[index] != "\n":
                 index += 1
             continue
+        if facts is not None:
+            if char in "({":
+                groups.append(")" if char == "(" else "}")
+            elif char == ")" and cases and not groups:
+                finish_segment()
+            elif char in ")}" and (not groups or groups.pop() != char):
+                facts.add("unknown")
         if char == ">":
             fd = "".join(word)
             if re.fullmatch(r"\d*|\*|&", fd) and not state["quoted"]:
@@ -116,6 +176,10 @@ def split(text, windows):
             finish_word()
         elif char in "\n;|&{}":
             finish_segment()
+            if facts is not None and windows and char == "&" and not text.startswith("&&", index) and text[index - 1] != "&":
+                tokens.append(Token("&"))
+            if pipes is not None and char == "|" and not text.startswith("||", index) and text[index - 1] != "|":
+                pipes.add(len(segments))
         elif char in "()":
             if char == "(" and word and word[-1] in ("$", "@"):
                 word.append(char)
@@ -123,13 +187,15 @@ def split(text, windows):
             else:
                 finish_word()
         else:
-            if char == "$" and not text.startswith("$null", index):
+            if char == "$" and not text.startswith("$null", index) or char == "\x60" and facts is not None:
                 state["dynamic"] = True
             if char == "%" and windows and text.find("%", index + 1) > index + 1:
                 state["dynamic"] = True
             word.append(char)
         index += 1
     finish_segment()
+    if facts is not None and (groups or pending or text.rstrip().endswith(("|", "&&", "\x60" if windows else "\\"))):
+        facts.add("unknown")
     return segments
 
 
@@ -409,8 +475,20 @@ def extra_targets(name, rest):
     return found
 
 
-def _commands(command, here, windows, home, depth, floor=None):
-    for segment in split(command, windows):
+_VARIABLE = re.compile(r"\$(?:\{(?:\w+:)?\w+\}|(?:\w+:)?\w+)")
+
+
+def _file(value, windows):
+    return ntpath.normcase(ntpath.normpath(value)) if windows else posixpath.normpath(value)
+
+
+def _commands(command, here, windows, home, depth, floor=None, facts=None):
+    pipes = set() if facts is not None else None
+    inputs = {} if facts is not None else None
+    bindings = {}
+    downloaded, files = False, set()
+    for position, segment in enumerate(split(command, windows, facts=facts, pipes=pipes, inputs=inputs)):
+        piped = downloaded and position in pipes
         redirect = [index for index, token in enumerate(segment) if token.redirect]
         for index in redirect:
             if index + 1 < len(segment):
@@ -419,13 +497,45 @@ def _commands(command, here, windows, home, depth, floor=None):
                 yield "", [Token(">", True)], here
         words = [token for index, token in enumerate(segment)
                  if not token.redirect and index - 1 not in redirect]
-        while words and (words[0].text.lower() in PREFIXES or re.fullmatch(r"[A-Za-z_]\w*=.*", words[0].text)
+        if facts is not None and not windows and words:
+            key, equals, value = words[0].text.partition("=")
+            if equals and re.fullmatch(r"[A-Za-z_]\w*", key):
+                if words[0].dynamic and value.startswith("$("):
+                    bindings.pop(key, None)
+                    words[0] = Token(value[2:])
+                elif len(words) == 1:
+                    bindings[key] = "" if words[0].dynamic else value
+        if facts is not None and _deletes_inside(words):
+            facts.add("delete")
+        while words and (words[0].text.lower() in PREFIXES or facts is not None and words[0].text in KEYWORDS or re.fullmatch(r"[A-Za-z_]\w*=.*", words[0].text)
                          or words[0].text in ("&", ".")):
             words = words[1:]
         if not words:
             continue
-        name = name_of(words[0].text)
+        program = words[0].text
+        if (facts is not None and words[0].dynamic and _VARIABLE.fullmatch(program)
+                and (not windows or segment[0].text in ("&", "."))):
+            program = bindings.get(program[1:].strip("{}"))
+            if not program:
+                facts.add("unknown")
+                continue
+        name = name_of(program)
         rest = words[1:]
+        if facts is not None:
+            if not name:
+                downloaded = False
+                continue
+            if files and _file(program, windows) in files:
+                facts.add("execute")
+            downloaded = _action(name, rest, facts, piped, files, windows, depth)
+            if downloaded:
+                outputs = [segment[i + 1] for i in redirect if i + 1 < len(segment)] + _targets(name, rest)
+                for item in outputs:
+                    if item.text == "-":
+                        continue
+                    downloaded = False
+                    if item.text.lower() not in NOTHING and item.text != ".":
+                        files.add(_file(item.text, windows))
         if name in CHANGE_DIRECTORY:
             positional, named = _options(rest)
             positional = [token for token in positional if token.text.lower() != "/d"]
@@ -442,12 +552,16 @@ def _commands(command, here, windows, home, depth, floor=None):
                     here = None
             continue
         if name in SHELLS and depth < DEPTH:
+            inner = name in ("pwsh", "powershell", "cmd") if facts is not None else windows
+            if inputs is not None and position in inputs and _script(name, rest)[0] == "-":
+                yield from _commands(inputs[position], here, inner, home, depth + 1, floor, facts)
+                continue
             for position, token in enumerate(rest[:-1]):
                 if token.text.lower() in SHELL_FLAGS:
                     args = rest[position + 1:]
                     nested = " ".join(item.text if len(args) == 1 or not re.search(r"\s", item.text)
                                       else '"' + item.text + '"' for item in args)
-                    yield from _commands(nested, here, windows, home, depth + 1, floor)
+                    yield from _commands(nested, here, inner, home, depth + 1, floor, facts)
                     break
             continue
         yield name, rest, here
@@ -521,9 +635,141 @@ _DELETES = {"remove-item", "ri", "rm", "del", "erase", "rd", "rmdir"}
 _RECURSE = re.compile(r"/s|--recursive|-recurse(?::\$true)?|-[firv]*r[firv]*", re.I)
 
 
-def names_writes(command, *, windows):
-    return any(not name or _targets(name, rest) or extra_targets(name, rest)
-               for name, rest, _ in _commands(command, None, windows, None, 0))
+_ACTIONS = {
+    "delete": _DELETES | {"unlink", "shred", "clear-recyclebin"},
+    "send": {"mail", "mailx", "sendmail", "msmtp", "mutt", "send-mailmessage"},
+    "download": {*WEB, "curl", "wget", "fetch"},
+    "run": SHELLS | {"iex", "invoke-expression", "python", "python3", "python2", "py", "node", "ruby", "perl", "php", "eval"},
+    "transfer": {"scp", "rsync", "sftp"},
+    "infrastructure": {"terraform", "terragrunt", "pulumi", "cdk", "tofu"},
+    "git": {
+        "push": lambda args: any(a in ("--force", "--mirror") or a.startswith(("--force-with-lease", "+")) or re.fullmatch("-[a-z]*f[a-z]*", a) for a in args),
+        "reset": lambda args: "--hard" in args,
+        "checkout": lambda args: "--" in args and "." in args[args.index("--") + 1:],
+        "restore": lambda args: "." in args,
+        "clean": lambda args: any(a == "--force" or re.fullmatch("-[dfiqxX]*f[dfiqxX]*", a) for a in args),
+        "stash": lambda args: args[:1] in (["drop"], ["clear"]),
+    },
+}
+
+
+def _deletes_inside(words):
+    programs = [program for token in words if token.dynamic and re.search(r"\$\(|\x60", token.text)
+                for program in re.findall(r"(?:\$\(|\x60|[;|&])\s*([^\s;|&)\x60]+)", token.text)]
+    return (any(name_of(program) in _ACTIONS["delete"] for program in programs)
+            or any(re.search(r"(?i)(?:\]::|\.)delete(?:file|directory)?$", token.text) for token in words))
+
+
+def _script(name, rest):
+    words = iter(rest)
+    for item in words:
+        arg = item.text
+        if arg == "-" or name in SHELLS and arg == "-s":
+            break
+        inline = arg.lower() in SHELL_FLAGS if name in SHELLS else arg in ("-c", "-e", "-m", "-p", "--eval", "--print")
+        if inline:
+            code = next(words, None)
+            if arg.lower() == "-command" and code and code.text == "-":
+                break
+            return "", code
+        if not arg.startswith("-"):
+            return arg, item
+    return "-", None
+
+
+def _action(name, rest, facts, piped, files, windows, depth):
+    args = [item.text for item in rest]
+    if name in SHELLS:
+        encoded = name in ("powershell", "pwsh") and any(arg.lower() in ("-enc", "-encodedcommand", "-e") for arg in args)
+        if depth >= DEPTH or encoded or args and args[-1].lower() in SHELL_FLAGS:
+            facts.add("unknown")
+    if name in _ACTIONS["send"]:
+        facts.add("send")
+    handed = []
+    if name == "find":
+        handed = [program for flag, program in zip(args, args[1:]) if flag in ("-exec", "-execdir", "-ok", "-okdir")]
+    elif name == "xargs":
+        handed = [arg for arg in args if not re.match(r"-|\d+$|\{\}$", arg)][:1]
+    if name == "find" and "-delete" in args or any(name_of(program) in _ACTIONS["delete"] for program in handed):
+        facts.add("delete")
+    if name == "git":
+        index = 0
+        while index < len(args) and args[index].startswith("-"):
+            index += 2 if args[index] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
+        if index < len(args):
+            if args[index] == "send-email":
+                facts.add("send")
+            if (test := _ACTIONS["git"].get(args[index])) and test(args[index + 1:]):
+                facts.add("destructive")
+    if name in _ACTIONS["infrastructure"] and ("destroy" in args or "apply" in args and "-destroy" in args):
+        facts.add("destructive")
+    if name in _ACTIONS["transfer"] and args:
+        target = args[-1]
+        if name == "sftp" or (re.match(r"^(?:rsync://|[^/\\:]+:)", target) and not re.match(r"^[a-zA-Z]:[\\/]", target)):
+            facts.add("upload")
+    if name in _ACTIONS["download"]:
+        if any(arg.lower().startswith(("smtp://", "smtps://")) for arg in args):
+            facts.add("send")
+        if any(re.match(r"(?i)^(?:-body|-infile|-form|--(?:data(?:-\w+)?|json|form|upload-file|post-data|post-file|body-data|body-file))(?:[=:]|$)", a)
+               or name == "curl" and re.match(r"^-[a-zA-Z]*[dFT]", a) for a in args):
+            facts.add("upload")
+        return True
+    if name == "start-process" and files:
+        positional, named = _options(rest)
+        if any(_file(item.text, windows) in files for item in (named.get("filepath") or positional[:1])):
+            facts.add("execute")
+    if name in _ACTIONS["run"] or re.fullmatch(r"python\d+(?:\.\d+)?", name):
+        script, source = _script(name, rest)
+        if script == "-" and piped or files and script and _file(script, windows) in files:
+            facts.add("execute")
+        if name in ("iex", "invoke-expression", "eval"):
+            if _VARIABLE.fullmatch(script):
+                facts.add("unknown")
+            if name_of(script) in _ACTIONS["download"] or any(
+                    arg.lower() in (".downloadstring", ".downloaddata") for arg in args):
+                facts.add("execute")
+        if script == "<" and len(args) > 1 and name_of(args[1]) in _ACTIONS["download"]:
+            facts.add("execute")
+        if source and source.dynamic and any(name_of(program) in _ACTIONS["download"]
+                                            for program in re.findall(r"(?:\$\(|\x60)\s*([^\s)]+)", source.text)):
+            facts.add("execute")
+    return piped
+
+
+def _content_targets(name, rest):
+    given, _ = powershell_paths(rest, written(name))
+    paths = given or _targets(name, rest)
+    for index, item in enumerate(rest[:-1]):
+        option = item.text.partition(":")[0].lower()
+        if item.text.endswith(",") and (item in paths or option.startswith("-") and option[1:] in SOURCE_PARAMS):
+            paths.append(rest[index + 1])
+    return [Token(part.strip()) for path in paths for part in path.text.split(",") if part.strip()]
+
+
+def action_facts(command, *, windows, protected=None):
+    facts = set()
+    for name, rest, _ in _commands(command, None, windows, None, 0, facts=facts):
+        if name == "icacls":
+            targets = rest[:1]
+        elif name == "robocopy":
+            targets = rest[1:2]
+        elif name in ("set-content", "add-content", "out-file", "sc", "ac"):
+            targets = _content_targets(name, rest)
+        else:
+            targets = [*_targets(name, rest), *extra_targets(name, rest)] if name else rest
+        if targets and (windows or name in POWERSHELL):
+            targets = [item for item in targets if not re.match(r"(?i)^(?:env:|\[[\w.]+\]::)", item.text)]
+            if not targets:
+                continue
+        if name in _ACTIONS["delete"]:
+            facts.add("delete")
+        if protected:
+            for item in targets:
+                path = re.sub(r"(?i)\$\{?env:", "$", item.text)
+                if protected(re.sub(r"\{\d+(?:,-?\d+)?:[^{}]*\}", "0", path)):
+                    facts.add("protected")
+                    break
+    return facts
 
 
 def refusal(command, cwd, floor, *, windows=None):

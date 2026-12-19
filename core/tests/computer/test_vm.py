@@ -1335,7 +1335,7 @@ async def test_tools_share_snapshot_and_gate_and_owner_control(desktop, conn, tm
 
 
 async def test_sandbox_steps_do_not_reenter_per_action_safety_screening(desktop, conn, tmp_path):
-    from raphael_core.agent.safety import AutoContext, DENY, Screening
+    from raphael_core.agent.safety import DENY, Screening
     from raphael_core.agent.service import AgentService, _Ask
     from raphael_core.background.run import TaskRun
 
@@ -1353,8 +1353,7 @@ async def test_sandbox_steps_do_not_reenter_per_action_safety_screening(desktop,
     caller = SimpleNamespace(_gate=gate, snapshot=snapshot, language="en", ledger=None, _pool=None, pool=None,
                              _check=lambda **kwargs: None, _guarded=guarded, attachments=[], outside_request=False,
                              task_id="task", _store=SimpleNamespace(steps=lambda task_id: []),
-                             _owner_request=lambda ask: "", auto_context=AutoContext(("task", 1)),
-                             _auto_context=lambda ask: AutoContext((0, 1)),
+                             _edit_conversation=lambda ask: None, can_wait=True,
                              _tier_now=lambda call: gate.tier_now(call.tool.key, call.arguments))
     private_fills = {"fill_login", "fill_contact", "fill_card", "dataset"}
     for tool in hub.offered():

@@ -3,7 +3,7 @@ import json
 import httpx
 
 from raphael_core.agent.cli.drivers import Event
-from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, Decision
+from raphael_core.brain.openrouter import ChatToolCall, ChatTurn
 
 from test_guardian import FakeBrains  # noqa: F401
 from test_guardian_scenarios import FakeClient
@@ -44,9 +44,9 @@ def call(tools, name, arguments):
 
 
 class Brain(FakeClient):
-    def __init__(self, act, judge_yes=(), **behaviour):
+    def __init__(self, act, **behaviour):
         super().__init__([])
-        self.act, self.judge_yes, self.behaviour = act, tuple(judge_yes), behaviour
+        self.act, self.behaviour = act, behaviour
 
     async def chat_tools(self, **kwargs):
         self.requests.append(kwargs)
@@ -54,14 +54,18 @@ class Brain(FakeClient):
         tools = [tool["function"]["name"] for tool in kwargs["tools"]]
         user = str(messages[1]["content"])
         results = [str(message.get("content")) for message in messages if message.get("role") == "tool"]
-        text, calls = self.act(user, tools, results, **self.behaviour)
+        text, calls = member_call(self.act, messages[0]["content"], user, tools, results, self.behaviour)
         return ChatTurn(text, [ChatToolCall(f"{len(self.requests)}-{n}", name, arguments, json.dumps(arguments, ensure_ascii=False))
                                for n, (name, arguments) in enumerate(calls)], kwargs["model"], .001, 10, 10, 1)
 
-    async def decide(self, **kwargs):
-        yes = {key: 0.93 if key == "allow" or any(words in question["instructions"] for words in self.judge_yes) else 0.0
-               for key, question in kwargs["questions"].items()}
-        return Decision(answers={key: {"type": "noul", "noul": value} for key, value in yes.items()}, cost_usd=0, latency_ms=0)
+
+def member_call(act, system, user, tools, results, behaviour):
+    text, calls = act(user, tools, results, **behaviour)
+    if "Ask first: Send the synthetic test mail" in system:
+        for name, arguments in calls:
+            if (arguments.get("name") if name == "use_tool" else name).endswith("__write"):
+                arguments["ask_first"] = "This sends mail."
+    return text, calls
 
 
 def cli_brain(monkeypatch, seen, act, **behaviour):
@@ -78,7 +82,7 @@ def cli_brain(monkeypatch, seen, act, **behaviour):
                 tools = [tool["name"] for tool in listed["result"]["tools"]]
                 results, text = [], "我沒有完成這項工作。"
                 for step in range(12):
-                    text, calls = act(user, tools, results, **behaviour)
+                    text, calls = member_call(act, system, user, tools, results, behaviour)
                     if not calls:
                         break
                     for index, (name, arguments) in enumerate(calls):

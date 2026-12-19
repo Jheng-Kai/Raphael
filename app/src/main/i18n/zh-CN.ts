@@ -779,7 +779,7 @@ export const zhCN = {
   "chat.modeAsk": "手动",
   "chat.modeAskHint": "编辑文件、上网或使用已连接的应用前先询问",
   "chat.modeDirect": "自动",
-  "chat.modeDirectHint": "检查操作并阻止有风险的操作",
+  "chat.modeDirectHint": "成员会在有风险的操作前先问你",
   "chat.modePlan": "计划",
   "chat.modePlanHint": "动手前先给你看计划，同意后才做",
   "chat.modeBypass": "全部允许",

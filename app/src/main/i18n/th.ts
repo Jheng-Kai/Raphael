@@ -779,7 +779,7 @@ export const th = {
   "chat.modeAsk": "ด้วยตนเอง",
   "chat.modeAskHint": "ถามก่อนแก้ไขไฟล์ ใช้เว็บ หรือใช้แอปที่เชื่อมต่อ",
   "chat.modeDirect": "อัตโนมัติ",
-  "chat.modeDirectHint": "ตรวจสอบการทำงานและบล็อกสิ่งที่เสี่ยง",
+  "chat.modeDirectHint": "สมาชิกจะถามก่อนทำสิ่งที่มีความเสี่ยง",
   "chat.modePlan": "แผน",
   "chat.modePlanHint": "แสดงแผนให้ดูก่อน แล้วทำเมื่อคุณตกลง",
   "chat.modeBypass": "อนุญาตทั้งหมด",

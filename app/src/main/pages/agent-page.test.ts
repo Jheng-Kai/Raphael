@@ -768,6 +768,7 @@ describe("a continuous typed turn", () => {
     mount();
     await flush();
     send({ type: "AgentQuestion", id: "inline-q", prefix: "問", text: "儲存嗎？", tier: "T2", timeout_ms: 30000 });
+    await flush();
     const card = document.querySelector('.turn-question .ask-card');
     expect(card).not.toBeNull();
     send({ type: "AgentTurn", turn_id: 1 });

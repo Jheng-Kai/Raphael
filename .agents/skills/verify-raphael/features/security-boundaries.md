@@ -21,31 +21,37 @@ or search, what a connection's read-only tool returned, an attachment, the compu
 member handed over, the event that started a routine) asks before its next call of a connection's tool that its server does
 not mark read-only, whatever the tool's tier. What was read is told from the turn's or task's steps (`ToolGate.read_outside`,
 the persisted-turn detection of `tainted_turn` less the calls that change something), so writes in a row ask nothing new. The
-gate marks the screening of that call (`ToolGate.mark_outside`) in the conversation (`AgentService._screen_call`, which a
+gate marks the screening of that call (`ToolGate.screen_action`) in the conversation (`AgentService._screen_call`, which a
 CLI brain's Raphael tools also go through) and in a background task (`TaskRun._screen`); the existing card or question
 carries the reason line `outside_read` in the interface language, and the yes is bound to the call's digest as every card's
-is. No judge or rule takes part, so it holds with screening off. A task that cannot wait (a room's) refuses the call. Every
+is. No model and no rule takes part, so it holds with screening off. A task that cannot wait (a room's) refuses the call. Every
 member's session is taken to hold private data, so outside content alone sets the condition. Raphael's own servers (local
 commands, which already ask after outside content, the owner's files, the member's computer, media) are not counted as
 outward, and a CLI's own native actions keep their own card, which already asks in every mode but `chat.modeBypass`. Core only:
 `core/tests/agent/test_outward_after_untrusted.py`; the `chat.bypassConfirm*` dialog's words in every language:
 `app/src/main/i18n/i18n.test.ts`.
 
-A second look before a worded rule asks (R-AG-SAFETY-02). The first judge (`SafetyJudge.matching`: Jev, or the owner's own
-brain without OpenRouter) sees a short summary of the call and errs toward a match. When it names an ask or refuse rule and
-Raphael has a brain of its own, that brain looks again (`SafetyJudge._second_look`) at the tool's name and whole arguments
-(`proposed_call`, up to 20,000 characters; never the tool's description; a longer call, one with no arguments, a desktop step and
-a proposed custom server's first test or enable keep their first verdict), the owner's own words for this turn before any skill or attachment words
-were added (`AgentService._owner_request`; nothing for a page's call, another member or a background task) and the rule, and
-judges what running the call does. Only a plain false clears a rule. A background task past its money cap, time or room's monthly
-limit skips it (`Ledger.affordable`, which a member's answer filed apart also counts), a look that itself spends past the cap
-clears nothing, and a task the looks take past its cap stops before the tool runs (`TaskRun._screen`).
-Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_safety_turns.py`, `core/tests/background/test_long_work.py`.
+Who decides whether a call asks first (R-AG-SAFETY-01, R-AG-SAFETY-02). Code decides what the call shows, in one place
+(`ToolGate.screen_action`, then `ToolGate.permission`): the tool's tier, its paths, what its command does
+(`computer/shell_writes.py` `action_facts`), the tag a connection gives the tool or the tool's name (`agent/safety.py`
+`connection_kinds`) and whether outside content was read. The three first-run rules have a fixed kind while they keep the
+app's own words (`Rule.kind`), so code applies them in every mode. The member's own model decides the rest: in Auto, or while
+the owner has a rule in their own words, `ToolGate.instructions` adds the rules and the `ask_first` field
+(`Snapshot.prepare`, `Planner`, `ComputerRun`), and `take_question` / `questions_in` take the reason off the call before it is
+checked, approved, run, stored or sent back. No separate model request is made for a call. In the member's own computer a T0
+command counts only mail and uploads. A desktop step gives its own kinds (`computer/safety.py` `step_kinds`); a control in Raphael
+Chrome is read before the gate answers (`host_page.action_kinds`), one in the member's own computer is taken from the window state
+it sent (`VmTools.action_kinds`), both through `control_kinds` and only while a rule of that kind holds. A task that cannot wait refuses the call, goes on and names it in its report
+(`skipped_actions`).
+Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_action_mode.py`, `core/tests/agent/test_permission_cards.py`,
+`core/tests/agent/test_outward_after_untrusted.py`, `core/tests/background/test_unattended_matrix.py`,
+`core/tests/computer/test_shell_writes.py`, `core/tests/computer/test_rules.py`, `core/tests/computer/test_control_rules.py`. Not
+covered offline: how often a live model sets `ask_first`, and a real site's buttons.
 
 A second look before a step is handed over by its words (R-COMP-HANDOFF-02). On Raphael Chrome (`host_page`) and the owner's
 desktop (`ComputerRun._act`), a step whose only reason to be the owner's is a sign-in, code or payment word in a name
-(`computer.safety.settle`: `judge` with and without the words) goes to `SafetyJudge.owner_step`, which asks the same brain as the
-rules' second look and is paid and capped the same way. The turn and the background task hand it in through `vm_scope(look=)`;
+(`computer.safety.settle`: `judge` with and without the words) goes to `SafetyJudge.owner_step`, which asks
+Raphael's own brain and is paid from, and capped by, the ledger of the turn or task it serves. The turn and the background task hand it in through `vm_scope(look=)`;
 the desktop run asks its gate, checks its time again after the look and before it sends, and sends the name the look read as
 `cleared`; while that step runs the shell hands over every control whose live name is not that name, cannot be read or was
 cut short (`Step::hands_over`), so focus that moved meanwhile is still handed over. On a page, a key that sends a form is looked

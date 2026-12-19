@@ -1,5 +1,5 @@
 REFUSED_KINDS = frozenset({
-    "auto_blocked", "protected_data", "forbidden", "approval_required", "unknown_tool", "unavailable", "unanswered", "blocked",
+    "protected_data", "forbidden", "approval_required", "unknown_tool", "unavailable", "unanswered", "blocked",
     "tool_disabled", "presence_required", "computer_changed", "own_routines_only",
 })
 

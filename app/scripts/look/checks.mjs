@@ -3473,6 +3473,13 @@ export function checkRendered(name, context = {}) {
     for (const card of cards) {
       disclosureContent(card);
       const box = card.getBoundingClientRect(), style = getComputedStyle(card), pill = card.querySelector('.card-status');
+      const dock = card.closest('.bgq-list')?.closest('.ra-dock, .room-thread-dock');
+      if (dock) {
+        const composer = dock.querySelector(':scope > .composer');
+        require(visible(composer), "the background question has a visible composer");
+        const bounds = composer.getBoundingClientRect();
+        require(Math.abs(box.left - bounds.left) <= 1 && box.right <= bounds.right + 1, "the background question starts at its composer's left edge and ends inside it");
+      }
       require(box.width <= 480.5 || card.matches('.computer-card:is([data-work-state="waiting_control"], [data-card-state="control"])'), `card width is at most 480px: ${box.width}`);
       const draftHost = card.closest('.draft-panel');
       if (draftHost) require(parseFloat(getComputedStyle(draftHost).borderTopWidth) === 0 && parseFloat(getComputedStyle(draftHost).paddingLeft) === 0, 'the draft host adds no second card frame');
@@ -4187,7 +4194,7 @@ export function checkRendered(name, context = {}) {
     const bot=document.querySelector('[data-secret-card="card-slack"]'),pair=document.querySelector('[data-pairing-card="pair-1"]'),tpl=document.querySelector('[data-template-card-id="tpl-1"]');
     require(visible(bot)&&bot.querySelector('input[type=password][data-secret-input]')&&bot.querySelector('[data-act="bot-link"][data-platform="slack"]'),"the bot card has where to make the bot and one masked field");
     require(!bot.innerHTML.includes('xoxb')&&!bot.querySelector('input')?.value,"no token in the markup");
-    require(pair&&pair.querySelector('.code')?.textContent==='SL7Q2K'&&pair.querySelector('.card-actions [data-act="pairing-allow"]')&&pair.querySelector('.card-head .card-close[data-act="pairing-deny"]')&&!pair.querySelector('.card-actions [data-act="pairing-deny"]'),"the pairing card shows its code with Allow, and Deny is its ×");
+    require(pair&&pair.querySelector('.code')?.textContent==='SL7Q2K'&&pair.querySelector('.card-actions [data-act="pairing-allow"]')&&pair.querySelector('.card-actions [data-act="pairing-deny"]')&&!pair.querySelector('.card-close'),"the pairing card shows its code with Allow and Deny side by side");
     require(tpl&&tpl.querySelector('[data-act="template-view"]')&&tpl.querySelector('.pri[data-act="template-save"]')&&tpl.textContent.includes('Gmail'),"the template card says what it brings and offers Save file as primary and View contents");
     return {check:name};
   }
@@ -7108,6 +7115,15 @@ export function checkRendered(name, context = {}) {
       }
       edges.push({ where, left: round(box.left), right: round(box.right), composer: [round(dock.left), round(dock.right)], owner: owner.length, replies: replies.length, hung });
     };
+    for (const dock of document.querySelectorAll('.ra-dock, .room-thread-dock')) {
+      const composer = dock.querySelector(':scope > .composer');
+      if (!shown(composer)) continue;
+      for (const card of [...dock.querySelectorAll('.bgq-list .conversation-card')].filter(shown)) {
+        const box = card.getBoundingClientRect(), edge = composer.getBoundingClientRect();
+        require(Math.abs(box.left - edge.left) <= 1 && box.right <= edge.right + 1, `the background question starts at the composer's left edge and ends inside it: ${round(box.left)}-${round(box.right)} against ${round(edge.left)}-${round(edge.right)}`);
+        edges.push({ where: "the background question", left: round(box.left), right: round(box.right), composer: [round(edge.left), round(edge.right)] });
+      }
+    }
     for (const stage of document.querySelectorAll('.ra-stage')) {
       const composer = stage.querySelector(':scope > .ra-dock > .composer');
       if (!shown(stage) || !shown(composer) || stage.classList.contains('is-page')) continue;
@@ -12524,9 +12540,8 @@ export function checkRendered(name, context = {}) {
     require(visible(mark) && mark.querySelector('svg.logo path'), "R-UI-34: the service's own drawn mark");
     if (mark) require(markStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(markStyle.borderTopWidth) === 0, "R-UI-34: the mark is bare, on no tile");
     const buttons = [...card.querySelectorAll('.card-actions > button')].filter(visible);
-    require(buttons.map(button => button.textContent.trim()).join('|') === (waiting ? '允許一次|一律允許' : '允許一次'), 'permission actions keep once/always semantics with primary first');
-    const deny = card.querySelector('.card-head > .card-close[data-act="perm-deny"]');
-    require(visible(deny) && deny.getAttribute('aria-label') === '拒絕' && !deny.disabled, 'declining is the × at the top right');
+    require(buttons.map(button => button.textContent.trim()).join('|') === (waiting ? '允許一次|一律允許|拒絕' : '允許一次|拒絕'), 'permission actions keep once/always semantics with primary first and the no last');
+    require(buttons.at(-1).dataset.act === 'perm-deny' && !card.querySelector('.card-close'), 'declining is a button beside the yes, with no ×');
     require(buttons[0].classList.contains('pri') && buttons.every(button => !button.disabled), 'answers are available');
     require(card.querySelector('.card-title').textContent.includes('Gmail'), 'the title names who wants to act');
     require(card.querySelector('.card-detail').hidden && card.querySelector('.card-detail').textContent.includes('send_email'), 'the exact action remains in a folded disclosure');

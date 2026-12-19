@@ -3,18 +3,19 @@ from dataclasses import replace
 
 import pytest
 
+from raphael_core.agent.actions import is_action
 from raphael_core.agent.drafts import EmailDrafts
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.harness_tools import HarnessToolError
 from raphael_core.agent.permissions import PermissionCards
-from raphael_core.agent.safety import SafetyGuard, SafetyJudge, SafetyRules
-from raphael_core.agent.service import _Ask
+from raphael_core.agent.safety import SafetyGuard, SafetyRules
+from raphael_core.agent.service import ALLOWED_NOTE, _Ask
 from raphael_core.agent.speaker import RAPHAEL
-from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, Decision
+from raphael_core.brain.openrouter import ChatToolCall, ChatTurn
 
-from .conftest import decision, noul
+from .conftest import decision
 from .test_narration import use
-from .test_drafts import SENT, Judge, connect_mail, sent  # noqa: F401
+from .test_drafts import SENT, connect_mail, sent
 from .test_plugins import calls, plugins  # noqa: F401
 from .test_service import make_rig  # noqa: F401
 
@@ -39,8 +40,7 @@ class Office:
     def __init__(self, conn, plugins, make_rig):
         self.conn = conn
         self.rules = SafetyRules(conn)
-        self.judge = Judge()
-        self.gate = ToolGate(plugins.hub, conn=conn, safety=SafetyGuard(self.rules, SafetyJudge(self.judge)))
+        self.gate = ToolGate(plugins.hub, conn=conn, safety=SafetyGuard(self.rules))
         self.cards = PermissionCards(conn)
         self.drafts = EmailDrafts(conn, plugins.hub, self.gate)
         self.rig = make_rig(plugins=plugins.hub, gate=self.gate, permissions=self.cards, drafts=self.drafts)
@@ -93,6 +93,8 @@ async def test_a_mail_app_that_only_keeps_drafts_is_not_a_way_to_send(office, cl
 
 async def test_without_draft_first_a_direct_send_is_a_call_like_any_other_through_the_gate(office, client, monkeypatch):
     monkeypatch.setattr(office.rig.service, "_speaker", lambda member_id: replace(RAPHAEL, draft_first=False))
+    office.rules.ensure_seeded("en")
+    assert office.rules.delete(next(rule.id for rule in office.rules.rules() if rule.kind == "send"))
     client.decisions.append(decision("answer"))
     client.chats = [chat("Sending.", use("Mail__send_email", MAIL)), finished("Sent.")]
     result = await typed(office.rig)
@@ -102,31 +104,44 @@ async def test_without_draft_first_a_direct_send_is_a_call_like_any_other_throug
 async def test_without_draft_first_an_ask_first_of_the_owner_still_asks_and_the_answer_is_a_card(office, client, monkeypatch):
     monkeypatch.setattr(office.rig.service, "_speaker", lambda member_id: replace(RAPHAEL, draft_first=False))
     office.rules.ensure_seeded("en")
-    asking = next(rule for rule in office.rules.rules() if rule.action == "Send an email or a message to someone else")
-    office.judge.decisions.append(lambda **kwargs: Decision(
-        answers={key: noul(0.93 if key == f"rule_{asking.id}" else 0.0) for key in kwargs["questions"]}, cost_usd=0, latency_ms=1))
     client.decisions.append(decision("answer"))
     client.chats = [chat("Sending.", use("Mail__send_email", MAIL)), finished("Sent.")]
     asked = await typed(office.rig)
     assert asked["status"] == "confirm" and SENT == []
     [card] = (await office.turn())["permissions"]
     assert (card["kind"], card["service"], card["tool"], card["state"], card["always"]) == ("tool", "Mail", "send_email", "pending", False)
-    assert "Send an email or a message to someone else" in card["reason"]
+    assert "Send an email or a message to someone else" in card["reason"] and card["explain"] == "Sending."
     done = await office.rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True, "digest": card["digest"]})
     assert done["text"] == "Sent." and len(SENT) == 1
+    told = [m["content"] for m in client.chat_calls[-1]["messages"] if m["role"] == "tool"][-1]
+    assert ALLOWED_NOTE in told
+    events = [json.loads(m["text"]) for m in (await office.turn())["messages"] if is_action(m["text"])]
+    assert len({event["id"] for event in events}) == 1
+    assert [event["state"] for event in events] == ["running", "paused", "running", "done"] and events[-1]["outcome"] == "ok"
 
 
 async def test_without_draft_first_a_no_to_the_question_sends_nothing(office, client, monkeypatch):
     monkeypatch.setattr(office.rig.service, "_speaker", lambda member_id: replace(RAPHAEL, draft_first=False))
     office.rules.ensure_seeded("en")
-    asking = next(rule for rule in office.rules.rules() if rule.action == "Send an email or a message to someone else")
-    office.judge.decisions.append(lambda **kwargs: Decision(
-        answers={key: noul(0.93 if key == f"rule_{asking.id}" else 0.0) for key in kwargs["questions"]}, cost_usd=0, latency_ms=1))
     client.decisions.append(decision("answer"))
     client.chats = [chat("Sending.", use("Mail__send_email", MAIL))]
     asked = await typed(office.rig)
     await office.rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": False})
     assert SENT == [] and (await office.turn())["permissions"][0]["state"] == "denied"
+    events = [json.loads(m["text"]) for m in (await office.turn())["messages"] if is_action(m["text"])]
+    assert (events[-1]["state"], events[-1]["outcome"], events[-1]["reason"]) == ("done", "blocked", "declined")
+    assert len({event["id"] for event in events}) == 1
+
+
+async def test_a_draft_with_no_mailbox_tells_the_member_to_show_the_connect_card(conn, plugins, make_rig, client):
+    office = Office(conn, plugins, make_rig)
+    client.decisions.append(decision("answer"))
+    client.chats = [chat("Writing.", ("email_draft", MAIL)), finished()]
+    await typed(office.rig)
+    told = [m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool"][-1]
+    assert "connect_app" in told and "do not write it again" in told and "End this turn now" not in told
+    [card] = (await office.turn())["drafts"]
+    assert card["state"] == "draft" and card["senders"] == []
 
 
 async def test_a_draft_for_a_colleague_nobody_knows_is_an_error_the_model_sees(office, client):

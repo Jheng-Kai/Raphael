@@ -1,4 +1,4 @@
-import { cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML } from "./card";
+import { cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn } from "./card";
 import { noticeHTML } from "./missing";
 import { NAME, eventLineHTML } from "./event-line";
 import { appLogo } from "./app-logos";
@@ -58,30 +58,34 @@ function fieldRow(draft: MailDraftCard, field: Exclude<MailField, "body">, label
     ` autocomplete="off" spellcheck="false"${field === "subject" || draft.kind === "slack" ? "" : ' inputmode="email" autocapitalize="off"'}${editable ? "" : " disabled"}></label>`;
 }
 
+const fromOf = (draft: MailDraftCard): MailDraftCard["senders"][number] | undefined =>
+  draft.from.key ? draft.senders.find(sender => sender.key === draft.from.key) : draft.senders[0];
+
 function senderRow(draft: MailDraftCard, editable: boolean): string {
   const choices = draft.senders.map((sender) => ({ value: sender.key, label: sender.name }));
-  const known = draft.senders.some((sender) => sender.key === draft.from.key);
+  const from = fromOf(draft);
   const label = draft.kind === "slack" ? t("slack.from") : plain("mail.from");
   const unavailable = draft.kind === "slack" ? t("slack.noSender") : plain("mail.noSender");
   const control = draft.senders.length === 0
     ? `<span class="mail-none">${esc(unavailable)}</span>`
-    : sel(known ? choices : [{ value: "", label: unavailable }, ...choices], known ? draft.from.key : "", label, ` data-act="mail-from" data-via="${esc(draft.from.key)}"${editable ? "" : " disabled"}`);
+    : sel(from ? choices : [{ value: "", label: unavailable }, ...choices], from?.key ?? "", label, ` data-act="mail-from" data-via="${esc(from?.key ?? draft.from.key)}"${editable ? "" : " disabled"}`);
   return `<div class="mail-row"><span class="mail-k">${esc(label)}</span>${control}</div>`;
 }
 
-function editableHTML(draft: MailDraftCard): string {
+function editableHTML(draft: MailDraftCard, connecting: boolean): string {
   const editable = mailEditable(draft), sending = draft.state === "sending", failed = draft.state === "failed";
   const uncertain = failed && draft.error === "outcome_unknown";
-  const canSend = editable && draft.senders.some(sender => sender.key === draft.from.key);
+  const from = fromOf(draft);
+  const canSend = editable && !!from;
   const slack = draft.kind === "slack";
   const well = `<div class="card-well"><div class="mail-rows">${senderRow(draft, editable)}${fieldRow(draft, "to", slack ? t("slack.to") : plain("mail.to"), editable)}` +
     (draft.cc ? fieldRow(draft, "cc", plain("mail.cc"), editable) : "") + (slack ? "" : fieldRow(draft, "subject", plain("mail.subject"), editable)) + `</div>` +
     `<textarea class="mb-fin mb-ta mail-body" data-mail-field="body" aria-label="${esc(plain("mail.body"))}" rows="5" maxlength="50000" spellcheck="false"${editable ? "" : " disabled"}>${esc(draft.body)}</textarea></div>`;
-  return cardHTML({ title: slack ? t("slack.title") : plain("mail.title"), mark: senderMarkHTML(draft.from.name), status: failed ? "failed" : sending ? "waiting" : "ready",
+  return cardHTML({ title: slack ? t("slack.title") : plain("mail.title"), mark: senderMarkHTML(from?.name ?? draft.from.name), status: failed ? "failed" : sending ? "waiting" : "ready",
     hideStatus: uncertain,
     statusText: failed ? t("cards.sendFailed") : sending ? t("mail.sending") : slack ? t("slack.confirm") : cardPromptText("draft"),
     body: failed && !uncertain ? t("cards.retained") : draft.author_name ? t("mail.handedBy", { p0: draft.author_name }) : undefined,
-    content: well + (!draft.senders.some(sender => sender.key === draft.from.key) ? noticeHTML(slack ? "slack" : "mail", "store") : "") +
+    content: well + (!from && !connecting ? noticeHTML(slack ? "slack" : "mail", "store") : "") +
       (mailErrorText(draft) ? `<div class="mail-note" role="status" data-mail-error="${esc(draft.error ?? draft.state)}">${esc(mailErrorText(draft))}</div>` : ""),
     actions: sending ? "" : (uncertain ? "" : btn(esc(failed ? t("cards.retry") : plain("mail.send")), "sm pri", ` data-act="mail-send" data-mail="${esc(draft.id)}"${canSend ? "" : " disabled"}`)) +
       btn(esc(plain("mail.discard")), "sm", ` data-act="mail-discard" data-mail="${esc(draft.id)}"`),
@@ -104,15 +108,14 @@ function offerHTML(draft: MailDraftCard, _look: MailLook): string {
   if (!draft.offer || draft.state !== "draft") return "";
   const on = (act: string): string => ` data-act="${act}" data-mail="${esc(draft.id)}"`;
   return cardHTML({ title: t("mail.handover", { p0: draft.offer.name }), status: "waiting", statusText: cardPromptText("handover"), actions:
-    btn(esc(plain("mail.handoverYes")), "sm pri", on("mail-handover-yes")),
-    close: waitingCloseHTML(on("mail-handover-no"), plain("mail.handoverNo")), statusInHeading: true,
+    btn(esc(plain("mail.handoverYes")), "sm pri", on("mail-handover-yes")) + btn(esc(plain("mail.handoverNo")), "sm", on("mail-handover-no")),
     cls: "mail-offer", attrs: ` data-mail-offer="${esc(draft.id)}"`,
   });
 }
 
-export function mailCardHTML(draft: MailDraftCard, look: MailLook = {}, stopped = false): string {
+export function mailCardHTML(draft: MailDraftCard, look: MailLook = {}, stopped = false, connecting = false): string {
   const over = draft.state === "sent" || draft.state === "discarded";
-  return (over ? settledHTML(draft, stopped) : editableHTML(draft)) + offerHTML(draft, look);
+  return (over ? settledHTML(draft, stopped) : editableHTML(draft, connecting)) + offerHTML(draft, look);
 }
 
 export function mailHandedLineHTML(draft: MailDraftHanded, face: string): string {
@@ -121,7 +124,8 @@ export function mailHandedLineHTML(draft: MailDraftHanded, face: string): string
 }
 
 export function mailCardsHTML(turn: AgentTurn, look: MailLook = {}): string {
-  return (turn.drafts ?? []).filter(draft => turn.scope !== "room" || draft.mode !== "card" || draft.kind !== "slack").map((draft: MailDraft) => (draft.mode === "card" ? mailCardHTML(draft, look, stoppedTurn(turn)) : "")).join("");
+  const connecting = !!turn.connectors?.some(card => ["pending", "authorizing", "failed"].includes(card.state));
+  return (turn.drafts ?? []).filter(draft => turn.scope !== "room" || draft.mode !== "card" || draft.kind !== "slack").map((draft: MailDraft) => (draft.mode === "card" ? mailCardHTML(draft, look, stoppedTurn(turn), connecting) : "")).join("");
 }
 
 export function mailHandedLinesHTML(turn: AgentTurn, look: MailLook = {}): string {

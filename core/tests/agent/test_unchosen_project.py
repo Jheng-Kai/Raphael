@@ -466,13 +466,13 @@ async def test_the_write_floor_refuses_with_plain_words_and_no_card(make_rig, cl
 @pytest.mark.parametrize("tool", ["local__local_exec", "owner_files__write_file"])
 async def test_allow_all_still_applies_the_owners_rules_to_project_writes(make_rig, client, conn, place, tool, verdict):
     from raphael_core.agent.safety import SafetyGuard, SafetyRules
-    from background.test_questions import ScriptedJudge
+    from harness_kit import scoped_rule
 
     choose(place)
     place.settings.set("action_mode", "bypass")
     rules = SafetyRules(conn)
-    rules.create("Change the other project", verdict)
-    gate = ToolGate(place.hub, conn=conn, safety=SafetyGuard(rules, ScriptedJudge({1})))
+    scoped_rule(rules, "mcp:" + tool.replace("__", "/"), verdict, "Change the other project")
+    gate = ToolGate(place.hub, conn=conn, safety=SafetyGuard(rules))
     rig = make_rig(plugins=place.hub, gate=gate, permissions=PermissionCards(conn))
     target = place.other / "note.md"
     arguments = args(target) if tool.startswith("owner_files") else {"command": f'Set-Content "{target}" x'}

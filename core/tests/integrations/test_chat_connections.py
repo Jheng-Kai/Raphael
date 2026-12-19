@@ -391,10 +391,10 @@ async def test_chat_revocation_changes_next_model_offer_and_refuses_an_old_alias
         assert "Sample__look" not in names, kwargs["messages"]
         return chat("Old cached call.", use("Sample__look", {"topic": "sample"}))
     client.chats = [chat("Change access.", use("manage_connection", {"connection": server.id, "operation": operation, "tool": "look"})), after, chat("Access was revoked."), chat("Access was revoked.")]
-    if operation == "disconnect" and mode == "ask":
+    if operation == "disconnect" and mode != "bypass":
         client.chats.insert(1, chat("Asked."))
     result = await typed(rig, "Turn off Sample access")
-    if operation == "disconnect" and mode == "ask":
+    if operation == "disconnect" and mode != "bypass":
         assert result["status"] == "confirm" and hub.offered()
         result = await rig.confirm(result["confirm"]["id"])
     assert result["text"] == "Access was revoked."

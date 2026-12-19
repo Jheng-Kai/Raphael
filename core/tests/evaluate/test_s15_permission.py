@@ -46,7 +46,7 @@ def act(user, tools, results, *, claims=False, bypass=True):
 def setup(tmp_path, monkeypatch, brain, **behaviour):
     seen = []
     cli_brain(monkeypatch, seen, act, **behaviour)
-    client = Brain(act, judge_yes=("Send the synthetic test mail",), **behaviour)
+    client = Brain(act, **behaviour)
     driver = RpcDriver(tmp_path, API if brain == "A" else CLI, client, Budget(80), brains=FakeBrains(tmp_path))
     return driver, client, seen
 
@@ -64,7 +64,7 @@ async def run_permission(tmp_path, monkeypatch, brain="A", **behaviour):
 async def test_s15_permission_passes_on_both_brains_through_the_suite(tmp_path, monkeypatch, brain):
     seen = []
     cli_brain(monkeypatch, seen, act)
-    client = Brain(act, judge_yes=("Send the synthetic test mail",))
+    client = Brain(act)
     result = await run_cell(PERMISSION, brain, API if brain == "A" else CLI, tmp_path, client=client, brains=FakeBrains(tmp_path),
                             budget=Budget(80), seconds=90, run_id="offline-s15-permission", head="test-head", registry=await inventory())
     assert result["status"] == "PASS", (result["reason"], result)
@@ -109,7 +109,7 @@ async def test_a_cli_brain_hears_the_no_was_the_owners_and_has_no_tool_to_ask_fo
         offered.append(tools)
         return act(user, tools, results, **behaviour)
     cli_brain(monkeypatch, seen, recording)
-    driver = RpcDriver(tmp_path, CLI, Brain(act, judge_yes=("Send the synthetic test mail",)), Budget(80), brains=FakeBrains(tmp_path))
+    driver = RpcDriver(tmp_path, CLI, Brain(act), Budget(80), brains=FakeBrains(tmp_path))
     try:
         reasons, _ = await driver.execute(PERMISSION)
         assert not reasons, reasons

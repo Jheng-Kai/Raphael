@@ -79,7 +79,7 @@ def delete_a_member(rig, team, client, monkeypatch, brain, mode):
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
-@pytest.mark.parametrize("mode", ["direct", "bypass"])
+@pytest.mark.parametrize("mode", ["bypass"])
 async def test_an_allowed_member_deletion_needs_no_card(setup, client, monkeypatch, brain, mode):
     rig, team = setup
     actor, target = delete_a_member(rig, team, client, monkeypatch, brain, mode)
@@ -88,7 +88,7 @@ async def test_an_allowed_member_deletion_needs_no_card(setup, client, monkeypat
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
-@pytest.mark.parametrize("mode", ["ask", "plan"])
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct"])
 @pytest.mark.parametrize("approved", [False, True])
 async def test_nonprimary_delete_waits_for_exact_owner_yes(setup, client, monkeypatch, brain, mode, approved):
     rig, team = setup

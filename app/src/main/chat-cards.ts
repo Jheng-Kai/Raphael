@@ -1,5 +1,5 @@
 import * as api from "./api";
-import { cardFailure, cardHTML, waitingCloseHTML } from "./card";
+import { cardFailure, cardHTML } from "./card";
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
@@ -24,8 +24,7 @@ function pairingCardHTML(card: PairingCard): string {
     statusText: pending ? t("cards.needsYou") : card.state === "approved" ? t("cards.pairAllowed") : card.state === "rejected" ? t("cards.pairRejected") : t("card.expired"),
     body: t("cards.pairBody", { p0: card.who || t("msg.tg.someone"), p1: name }),
     content: `<p class="card-body pair-code"><span class="code">${esc(card.code)}</span></p>`,
-    actions: pending ? btn(esc(t("cards.pairAllow")), "sm pri", on("pairing-allow")) : "",
-    ...(pending ? { close: waitingCloseHTML(on("pairing-deny"), t("cards.pairDeny")), statusInHeading: true } : {}),
+    actions: pending ? btn(esc(t("cards.pairAllow")), "sm pri", on("pairing-allow")) + btn(esc(t("cards.pairDeny")), "sm", on("pairing-deny")) : "",
     cls: "pairing-card", attrs: ` data-pairing-card="${esc(card.id)}" data-card-state="${esc(card.state)}"`,
   });
 }

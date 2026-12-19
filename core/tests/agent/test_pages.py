@@ -465,6 +465,26 @@ def test_mcp_visibility_changes_the_cached_fingerprint_and_survives_reload(tmp_p
     assert ConfigStore(tmp_path).get("synthetic").tool("view").ui == {"visibility": ["model"]}
 
 
+async def test_a_page_call_keeps_the_payment_rule_and_drops_the_member_reason(make_rig, plugins, conn, client):
+    from raphael_core.agent.policy import action_digest
+
+    server, bought, _ = await app_server(plugins)
+    rig = make_rig(plugins=plugins.hub, permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "bypass")
+    page = stored(conn, source="mcp", server=server, tool="product")
+    args = {"quantity": 2}
+    reason = "Confirm the order."
+    asked = await rig.call("pages.tool_call", {"id": page["id"], "tool": "buy", "arguments": {**args, "ask_first": reason}})
+    assert asked["status"] == "confirm" and not bought
+    card = PermissionCards(conn).get(asked["confirm"]["id"])
+    assert card.explain == reason and reason not in card.summary
+    assert card.digest == action_digest(f"mcp:{server}/buy", args)
+    await rig.confirm(card.id)
+    assert bought == [2] and not client.calls and not client.chat_calls
+    again = await rig.call("pages.tool_call", {"id": page["id"], "tool": "buy", "arguments": args})
+    assert again["status"] == "confirm" and reason not in str(again)
+
+
 async def test_app_visibility_is_rechecked_on_server_at_execution(make_rig, plugins, conn):
     server_id, bought, server = await app_server(plugins)
     rig = make_rig(plugins=plugins.hub, permissions=PermissionCards(conn))

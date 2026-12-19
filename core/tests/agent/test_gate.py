@@ -267,7 +267,7 @@ def test_opening_is_refused_to_the_worker_whatever_the_tier():
 
 @pytest.fixture
 def owner_rules(conn):
-    from raphael_core.agent.safety import SafetyGuard, SafetyJudge, SafetyRules
+    from raphael_core.agent.safety import SafetyGuard, SafetyRules
     from raphael_core.brain.settings import SettingsStore
 
     from .conftest import FakeOpenRouter
@@ -278,7 +278,7 @@ def owner_rules(conn):
     def build(hub, *, ask_first=False):
         if ask_first:
             SettingsStore(conn).set("action_mode", "ask")
-        return ToolGate(hub, conn=conn, safety=SafetyGuard(rules, SafetyJudge(client))), rules, client
+        return ToolGate(hub, conn=conn, safety=SafetyGuard(rules)), rules, client
 
     return build
 
@@ -337,7 +337,7 @@ async def test_a_rule_that_asks_beats_always_even_under_the_global_switch(owner_
     from raphael_core.agent.safety import ASK, Proposed, narrow_scope
     from raphael_core.brain.spend import SpendTracker
 
-    from .test_safety import judged
+    from raphael_core.agent.safety import SEEDS
 
     hub = FakeHub(note="T1")
     gate, rules, client = owner_rules(hub, ask_first=True)
@@ -345,11 +345,10 @@ async def test_a_rule_that_asks_beats_always_even_under_the_global_switch(owner_
     rules.ensure_seeded("en")
     for rule in rules.rules():
         rules.delete(rule.id)
-    asking = rules.create("Mail something", ASK)
+    asking = rules.create(SEEDS["en"][2], ASK)
     gate.always_allow("mcp:s/note", "Notes", "note", "en")
-    client.decisions.append(judged(asking.id))
-    screening = await gate.screen(Proposed("Notes / note", scope=narrow_scope("mcp:s/note")), language="en", ledger=ledger)
-    assert screening.verdict == ASK and screening.rule == "Mail something" and not screening.switch and not screening.narrow
+    screening = await gate.screen(Proposed("Notes / note", scope=narrow_scope("mcp:s/note"), kinds={"send"}), language="en", ledger=ledger)
+    assert screening.verdict == ASK and screening.rule == asking.action and not screening.switch and not screening.narrow
 
 
 def test_always_makes_nothing_without_rules_and_a_rule_in_the_way_is_not_loosened(owner_rules):

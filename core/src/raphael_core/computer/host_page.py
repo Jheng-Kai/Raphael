@@ -110,6 +110,8 @@ INPUT_TARGET = r"""(point, checkSubmit) => {
     const submit = checkSubmit && el.form && editable ?
         [...el.form.elements].find(item => item.type === "submit" && !item.disabled) : null;
     return {name: label(el, !editable), role: editable ? "Edit" : (el.getAttribute("role") || el.localName),
+        button: el.type === "button" || el.type === "submit",
+        search: el.type === "search" || el.getAttribute("role") === "searchbox",
         editable, reason, file: el.type === "file", submitName: submit ? label(submit) : "",
         submits: Boolean(el.form && (el.type === "submit" || (checkSubmit && editable && el.localName === "input"))),
         href: typeof el.href === "string" ? el.href : "", page: doc.URL};
@@ -747,6 +749,46 @@ async def history_step(browser, tab, step):
     return {**tab_ids(tab), "status": "delivered"}
 
 
+async def input_target(browser, tab, point, check_submit):
+    target, _ = await evaluate(browser, tab, f"({INPUT_TARGET})({json.dumps(point)}, {json.dumps(check_submit)})")
+    return target
+
+
+async def action_kinds(browser, member, name, arguments):
+    chord = None
+    typing = name in ("browser_type", "type_text")
+    if typing:
+        if not safety.breaks_lines(arguments.get("text", "")[-1:]):
+            return set()
+    elif name == "press_key":
+        chord, _ = key_event(arguments)
+        if not safety.presses(chord) and not safety.confirm_by_keys(chord):
+            return set()
+    elif name == "browser_dialog" and arguments.get("action") != "accept":
+        return set()
+    if not (arguments.get("target_id") or arguments.get("tab_id")):
+        await browser.wait_popups(member)
+    tab = browser.tab(member, arguments.get("target_id"), arguments.get("tab_id"))
+    async with browser.action_lock(tab):
+        if member in browser.held or browser.member_blocked(tab) or tab.auth is not None:
+            return set()
+        if name == "browser_dialog":
+            if not tab.dialog or tab.dialog["dialog_id"] != arguments.get("dialog_id") or not tab.dialog_text:
+                return set()
+            return safety.control_kinds({"role": "button", "name": readable(tab.dialog_text)})
+        if tab.dialog is not None:
+            return set()
+        if name == "browser_type" or name == "browser_click" and "x" not in arguments and "y" not in arguments:
+            entry = tab.refs.get(arguments.get("ref"))
+            if not entry or name.removeprefix("browser_") not in entry[1]["actions"]:
+                return set()
+            target = entry[1]
+        else:
+            point = None if chord or typing else (arguments["x"], arguments["y"])
+            target = await input_target(browser, tab, point, bool(chord and chord[-1] == "enter"))
+        return safety.control_kinds(target, chord, typing=typing)
+
+
 async def viewport_action(browser, tab, name, arguments, approver):
     point = None
     if name in {"click", "double_click", "scroll"}:
@@ -764,7 +806,7 @@ async def viewport_action(browser, tab, name, arguments, approver):
         return await history_step(browser, tab, HISTORY_STEPS[chord])
     if name != "scroll":
         check_submit = chord is not None and chord[-1] == "enter"
-        target, _ = await evaluate(browser, tab, f"({INPUT_TARGET})({json.dumps(point)}, {json.dumps(check_submit)})")
+        target = await input_target(browser, tab, point, check_submit)
         if not isinstance(target, dict) or target.get("opaque") or target.get("file"):
             raise BrowserError("browser_action_refused")
         name_at_target = target.get("name", "")
@@ -783,7 +825,7 @@ async def viewport_action(browser, tab, name, arguments, approver):
             named = name_at_target if safety.handoff_by_name(name_at_target) else submit_name
             return {**tab_ids(tab), "owner_needed": safety.handoff_reason(SimpleNamespace(name=named))}
         if cleared:
-            again, _ = await evaluate(browser, tab, f"({INPUT_TARGET})({json.dumps(point)}, {json.dumps(check_submit)})")
+            again = await input_target(browser, tab, point, check_submit)
             private = await private_form(browser, tab)
             if private or again != target or (tab.document, tab.url) != page:
                 raise BrowserError("browser_page_changed")

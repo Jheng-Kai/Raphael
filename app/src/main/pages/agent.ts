@@ -739,6 +739,7 @@ export function createAgent(app: AppContext, places?: {
   const questions = new Map<string, { prompt: AgentQuestion; owner: number }>();
   const answeringQuestions = new Set<string>();
   const armsAt = new Map<string, number>();
+  const cardReads = new Map<string, boolean>();
   const arm = (asked: AgentQuestion): AgentQuestion => {
     if (asked.tier === "T3" && !armsAt.has(asked.id)) armsAt.set(asked.id, Date.now() + T3_ARMS_AFTER_MS);
     return asked;
@@ -914,6 +915,17 @@ export function createAgent(app: AppContext, places?: {
     alwaysButton.hidden = labels.always === null;
   }
 
+  async function readQuestionCard(id: string): Promise<void> {
+    cardReads.set(id, false);
+    try {
+      await activeRead?.promise;
+      if (!permissionFor(turns, id)) await load(false, true);
+    } finally {
+      if (questions.has(id)) cardReads.set(id, true);
+      drawDock();
+    }
+  }
+
   function drawDock(): void {
     selectQuestion();
     drawComposerTask();
@@ -935,7 +947,9 @@ export function createAgent(app: AppContext, places?: {
       return;
     }
     draftPanel.sync(null);
-    if (asking && permissionFor(turns, question!.id)) {
+    const unread = asking && (!cardReads.get(question!.id) || (pending && !loadedThread));
+    if (unread && visible && !roomPane.active && !cardReads.has(question!.id)) void readQuestionCard(question!.id);
+    if (asking && (unread || permissionFor(turns, question!.id))) {
       askCard.hidden = true;
       delete askCard.dataset.id;
       composer.hidden = false;
@@ -1427,7 +1441,7 @@ export function createAgent(app: AppContext, places?: {
     }
     failure = null;
     if (earlier || renderedPage !== pageStamp()) render();
-    else { stage.setAttribute("aria-busy", "false"); updateLiveTimes(thread); }
+    else { stage.setAttribute("aria-busy", "false"); updateLiveTimes(thread); drawDock(); }
     if (earlier) scroller.scrollTop = scroller.scrollHeight - fromBottom;
     if (needsUnreadHistory()) {
       await readPage(true);
@@ -3082,6 +3096,7 @@ export function createAgent(app: AppContext, places?: {
       questions.delete(event.id);
       answeringQuestions.delete(event.id);
       armsAt.delete(event.id);
+      cardReads.delete(event.id);
       drawDock();
       redrawCards();
       members.changed();

@@ -1491,9 +1491,10 @@ Each mode has one fixed behavior (R-PERM-MODES-02). Manual asks before every cha
 cards offer a standing yes for their own scope only: `perm.commandHere` (that command in this project), `perm.domainHere`,
 `perm.searchHere` and `perm.editsHere` (edits for the rest of this private conversation). No standing yes covers a T3
 call or a protected path (version control, editor and tool configuration, shell profiles), and an NTFS stream is never
-written. Plan asks as Manual does. Auto runs reads and edits inside the project, sends the rest to a classifier that sees
-the owner messages and the recent calls, blocks with a reason the member works around, and after three blocks in a row or
-twenty in a conversation asks with a card whose yes resumes Auto. A routine, an event run and a colleague asked from one
+written. Plan asks as Manual does. Auto runs ordinary work and asks with a card before a deletion of the
+team's things, a write outside the work folder or on a protected path, a command that runs what it downloaded or destroys
+existing work, and, once outside content was read, a connection's change, an upload or a command whose program cannot be
+named; the member may ask about anything else with a short reason, which the card shows (R-AG-SAFETY-01). A routine, an event run and a colleague asked from one
 never wait: a call that needs a yes is skipped and said. A private card at this computer, a desktop step's included,
 waits with no deadline.
 
@@ -1797,11 +1798,15 @@ smokes: type a test key into the card, read the connection's result, and sign in
 
 **The permission card.** When the gate says an action needs the owner's yes (a connection's tool that changes something
 while `chat.modeAsk` is on or a rule of theirs says to ask first, the first use of an app on the computer, a step on it that sends,
-deletes or buys), a private chat typed at this computer shows a card in that turn as well as the overlay's question: the
-service (its own mark, or the computer's), the exact action in plain words as the question asks it, which of the owner's
-rules had it asked, and `perm.deny` ("Deny"), `perm.always` ("Always allow") and the primary `perm.once` ("Allow once"). It is a connector card with a second row for its answers.
+deletes or buys), a private chat typed at this computer shows a card in that turn as well as the overlay's question. Its
+title is the member's name and its own sentence for what it is about to do (`ask_first`, a command's description, or the
+line it said right before the call), so the owner knows what they answer without opening anything; with no such sentence
+the title names the service. Under it stand the safety rule behind the question, a message's recipient, subject and
+body (open while it waits), any other exact action behind `cards.show` ("Show details"), and `perm.deny` ("Deny"), `perm.always` ("Always allow") and the primary `perm.once` ("Allow once"). It is a connector card with a second row for its answers.
 The question is the one `agent.confirm` has always answered (the shell holds it); the card follows it
-(`agent.permissions`) and the gold card stays away while a card waits on that question, so it is answered once. A
+(`agent.permissions`) and the gold card stays away while a card waits on that question, so it is answered once: a question
+whose card has not been read yet draws nothing, so no card flashes before the one that stays. The step that waits is one
+step: paused, then done with its outcome, or ended as refused after a no. A
 call that cannot be undone (T3) keeps the gold card, whose lines stand open; one press of its yes answers (it is not held for a long press, in the app and in the overlay), and the changes of one
 turn that cannot be undone are one card with a line each, one yes and one no (`management_batch`).
 Scenes: admin-delete-approval (words, no JSON, no ID), admin-delete-approved (one press settles), admin-delete-many (one card,
@@ -1813,19 +1818,22 @@ a card of another action, a restart and time never use an old approval. A questi
 yes or no, the attended run on the desktop, the card of a connection's tool); the card of an administrative change asked in
 the owner's conversation has no timer (R-AG-MGMT-04); the question of a task that waits unattended (the run that carries on
 after the owner gave the computer back, a background task) lives thirty minutes, and the former answers through `integrations.card_allow`, `card_always` and `card_deny`
-with the card's digest. A no is for the whole request: the tool is not tried again, no other tool of a connection that
-changes something is tried in its place, and the computer and the CLI's own permission question are refused after it,
+with the card's digest. A yes is told to the member with the result, so it never has to guess which button was pressed. A
+no is for the whole request: the tool is not tried again, no other tool of a connection that changes something is tried in
+its place (reading through that connection goes on), and the computer and the CLI's own permission question are refused after it,
 on the API loop, on the CLI brain's MCP path, on the computer run and in the background worker alike (Guardian
 `S15.permission`). Rooms, exchanges between members, quick questions, spoken requests and messages from a phone get no card.
 
 **The email card.** A member that writes an email does not send it: `email_draft` puts a draft in the owner's chat with
-`mail.from` ("From"; a dropdown of the connections that send mail), `mail.to` ("To"), `mail.cc` ("Cc"), `mail.subject` ("Subject") and the body, all editable, and `mail.discard` ("Discard") and the
+`mail.from` ("From"; a dropdown of the connections that send mail, the mailboxes connected through Connected Apps included,
+one entry per mailbox; the first is chosen while the draft has none), `mail.to` ("To"), `mail.cc` ("Cc"), `mail.subject` ("Subject") and the body, all editable, and `mail.discard` ("Discard") and the
 primary `mail.send` ("Send"). Every edit is saved as a new version with a new digest on top of the digest the card holds
 (`integrations.draft_save`, in order, each on the digest the one before came back with); `mail.send` first saves what is
 typed, then sends the digest of that version and nothing else (`integrations.draft_send`): once (a single conditional
 claim), through the one gate with the owner's click as the yes, a rule of the owner's that is Never still refusing
 it; an old digest, a replay and a double click send nothing, and a send that failed is not tried again by itself (an
-edit makes a version that can go). `mail.discard` touches nothing outside. A member can offer the draft to a colleague with a
+edit makes a version that can go). With no mailbox connected the member shows the connect card beside the draft, and the
+same draft can be sent once it is connected. `mail.discard` touches nothing outside. A member can offer the draft to a colleague with a
 choice card (`mail.handover`, "Can {name} send this reply?", with `mail.handoverNo` "No" or `mail.handoverYes` "Yes"); on yes the first chat keeps one centred line
 (`handoff.forwarded` ◎ {name}) and the same version, with its digest, is an editable card in the colleague's private chat
 (a `draft` turn that shows no words of its own; the card says whose draft it is); handing over never sends. A member's

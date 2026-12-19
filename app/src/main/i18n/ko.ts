@@ -779,7 +779,7 @@ export const ko = {
   "chat.modeAsk": "수동",
   "chat.modeAskHint": "파일 편집, 웹 및 연결된 앱 사용 전에 묻습니다",
   "chat.modeDirect": "자동",
-  "chat.modeDirectHint": "작업을 확인하고 위험한 작업을 차단합니다",
+  "chat.modeDirectHint": "위험한 작업을 하기 전에 멤버가 먼저 물어봅니다",
   "chat.modePlan": "계획",
   "chat.modePlanHint": "먼저 계획을 보여 주고, 동의하면 실행합니다",
   "chat.modeBypass": "모두 허용",
