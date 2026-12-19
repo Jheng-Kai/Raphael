@@ -253,6 +253,7 @@ class MembersService:
         self._notify = notify
         self._imports: dict[str, SimpleNamespace] = {}
         self.timezone_seen: Callable[[str], None] | None = None
+        self.routine_text: Callable[[Any], str | None] | None = None
         self.computer_data = None
         self.remove_messaging = None
         self.deleting: set[int] = set()
@@ -2839,7 +2840,7 @@ class MembersService:
         try:
             task_id = self._background.submit(
                 session_id=session_id,
-                text=routine.prompt if text is None else text,
+                text=(self.routine_text and self.routine_text(routine) or routine.prompt) if text is None else text,
                 language=language,
                 model=model,
                 member_id=routine.member_id,

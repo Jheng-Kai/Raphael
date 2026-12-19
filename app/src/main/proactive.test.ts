@@ -4,8 +4,6 @@ import type { ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTask
 
 const api = vi.hoisted(() => ({ core: vi.fn(), routinesCreate: vi.fn() }));
 vi.mock("./api", () => api);
-const offerRoutine = vi.hoisted(() => vi.fn());
-vi.mock("./member-dialogs", async original => ({ ...(await original<typeof import("./member-dialogs")>()), offerRoutine }));
 
 import { setLocale, t } from "./i18n";
 import { createProactive, type ProactiveHost } from "./proactive";
@@ -15,11 +13,11 @@ import { raphaelName } from "./raphael";
 const MAIN = 10;
 const LOOK: PlanLook = { face: (id, size) => `<i data-face="${id}" data-size="${size}"></i>` };
 const task = (id: number, state: ProactiveTaskState, over: Partial<ProactiveTask> = {}): ProactiveTask => ({
-  id, title: `任務 ${id}`, goal: `目標 ${id}`, state, conversation_id: id * 10, plan_turn_id: null, run_turn_id: null, page_id: null,
+  id, title: `任務 ${id}`, goal: `目標 ${id}`, state, conversation_id: id * 10, proposal_id: null, plan_turn_id: null, run_turn_id: null, page_id: null,
   created_at_ms: 0, started_at_ms: null, finished_at_ms: null, done: 1, total: 3, members: [{ id: 3, name: "小晴" }], ...over,
 });
 const idea = (id: number, over: Partial<ProactiveProposal> = {}): ProactiveProposal => ({
-  id, kind: "task", title: `提議 ${id}`, reason: `原因 ${id}`, source: "patrol", created_at_ms: 0, steps: [], ...over,
+  id, kind: "task", title: `提議 ${id}`, reason: `原因 ${id}`, source: "patrol", created_at_ms: 0, liked: false, steps: [], ...over,
 });
 const overview = (over: Partial<ProactiveOverview> = {}): ProactiveOverview => ({
   proposals: [], active: [], ended: [], pages: [], counts: { proposals: 0, active: 0, waiting: 0 }, builtin: [], ...over,
@@ -50,7 +48,6 @@ function mount(options: { raphael?: boolean; conversation?: number; ready?: bool
 beforeEach(() => {
   setLocale("zh-TW");
   for (const fn of Object.values(api)) fn.mockReset();
-  offerRoutine.mockReset();
   answers = { "proactive.overview": () => overview() };
   api.core.mockImplementation(async (method: string, params: Record<string, unknown> = {}) => answers[method]?.(params) ?? {});
 });
@@ -71,7 +68,7 @@ describe("Raphael's entry at the top of the sidebar", () => {
     expect(entry.getAttribute("aria-label")).toBe(t("proactive.entryNeeds", { p0: raphaelName(), p1: 1 }));
     expect(entry.querySelector<HTMLElement>(".mb-dot.is-wait")?.dataset.light).toBe("waiting");
     expect($(".rz-tabs").hidden).toBe(true);
-    expect($("#head").dataset.rz).toBeUndefined();
+    expect($("#head").dataset.rzMode).toBeUndefined();
     entry.click();
     expect(host.openRaphael).toHaveBeenCalledTimes(1);
     state.raphael = true;
@@ -89,7 +86,7 @@ describe("Raphael's conversation", () => {
     expect(tabs.hidden).toBe(false);
     expect([tabs.parentElement, $("#trigger").parentElement, $("#head").firstElementChild]).toEqual([$("#head"), $("#head"), $("#trigger")]);
     expect(tabs.getAttribute("role")).toBe("tablist");
-    expect($("#head").dataset.rz).toBe("nav");
+    expect($("#head").dataset.rzMode).toBe("nav");
     expect([...tabs.querySelectorAll(".rz-tab")].map(tab => tab.getAttribute("data-view"))).toEqual(["feed", "ideas", "tasks"]);
     expect(press('[data-rz="view"][data-view="ideas"]')).toBe(true);
     const pane = $('.rz-pane[data-view="ideas"]');
@@ -103,20 +100,34 @@ describe("Raphael's conversation", () => {
     expect(press("#column")).toBe(false);
   });
 
-  test("opening a proposal makes its task, shows that conversation with the task's pill, and Back returns to the proposals", async () => {
-    const made = task(7, "planned");
-    let opened = false;
-    answers["proactive.overview"] = () => opened ? overview({ active: [made], counts: { proposals: 0, active: 1, waiting: 0 } })
-      : overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } });
-    answers["proactive.proposal_open"] = () => { opened = true; return { task: made }; };
+  test("opening a proposal only shows what it would do, Start makes its task and shows that conversation with the task's pill, and Back returns to the proposals", async () => {
+    const made = task(7, "running", { proposal_id: 1 });
+    let started = false;
+    const steps = [{ goal: "整理訪談", note: "先看逐字稿", kind: "work" as const, member_id: 3, member_name: "小晴" },
+      { goal: "追蹤定價", note: "", kind: "create_member" as const, member_id: null, member_name: "市場觀察員" }];
+    answers["proactive.overview"] = () => started ? overview({ active: [made], counts: { proposals: 0, active: 1, waiting: 0 } })
+      : overview({ proposals: [idea(1, { steps })], counts: { proposals: 1, active: 0, waiting: 0 } });
+    answers["proactive.proposal_start"] = () => { started = true; return { task: made }; };
     const { proactive, host, press } = mount();
     await proactive.load();
     press('[data-rz="view"][data-view="ideas"]');
     press('[data-rz="idea"][data-idea="1"]');
     await flush();
-    expect(sent("proactive.proposal_open")).toEqual([{ id: 1 }]);
+    const preview = $(".mb-dialog.rz-preview");
+    expect(preview.querySelector("h2")?.textContent).toBe("提議 1");
+    expect(preview.querySelector(".rz-preview-why")?.textContent).toBe("原因 1");
+    expect(preview.querySelector(".rz-preview-h")?.textContent).toBe(t("proactive.included"));
+    expect([...preview.querySelectorAll(".rz-preview-goal b")].map(item => item.textContent)).toEqual(["整理訪談", "追蹤定價"]);
+    expect([...preview.querySelectorAll(".rz-step-who")].map(item => item.textContent)).toEqual(["小晴", "市場觀察員"]);
+    expect(preview.querySelector('[data-dlg="start"]')?.textContent).toBe(t("proactive.start"));
+    expect(api.core.mock.calls.map(call => call[0]).filter(method => method !== "proactive.overview" && method !== "proactive.checkin")).toEqual([]);
+    expect(host.openConversation).not.toHaveBeenCalled();
+    preview.querySelector<HTMLElement>('[data-dlg="start"]')!.click();
+    await flush();
+    expect(sent("proactive.proposal_start")).toEqual([{ id: 1 }]);
+    expect(document.querySelector(".rz-preview")).toBeNull();
     expect(host.openConversation).toHaveBeenLastCalledWith(70);
-    expect($("#head").dataset.rz).toBe("task");
+    expect($("#head").dataset.rzMode).toBe("task");
     expect([$(".rz-tabs").hidden, $(".rz-task-pill").hidden, $('[data-rz="back"]').hidden]).toEqual([true, false, false]);
     expect($(".rz-task-pill").textContent).toContain("任務 7");
     expect($("#head").firstElementChild).toBe($("#trigger"));
@@ -127,46 +138,69 @@ describe("Raphael's conversation", () => {
     expect([proactive.view(), $(".rz-tabs").hidden, $(".rz-task-pill").hidden]).toEqual(["ideas", false, true]);
   });
 
-  test("a routine proposal opens the add-routine dialog: declining adds nothing, agreeing adds it to its member and settles the proposal", async () => {
+  test("a routine proposal's preview says when it runs and for whom: closing adds nothing, Add adds it to its member and settles the proposal", async () => {
     const routine = { member_id: 4, member_name: "小森", title: "每週五進度回顧", prompt: "整理本週進度", schedule: { kind: "weekly" as const, days: [5], time: "17:00" } };
-    answers["proactive.overview"] = () => overview({ proposals: [idea(2, { kind: "routine", routine })], counts: { proposals: 1, active: 0, waiting: 0 } });
-    answers["proactive.proposal_open"] = () => ({ routine });
+    answers["proactive.overview"] = () => overview({ proposals: [idea(2, { kind: "routine", steps: undefined, routine })], counts: { proposals: 1, active: 0, waiting: 0 } });
     api.routinesCreate.mockResolvedValue({});
     const { proactive, host, press } = mount();
     await proactive.load();
     press('[data-rz="view"][data-view="ideas"]');
-    offerRoutine.mockResolvedValueOnce(false);
     press('[data-rz="idea"][data-idea="2"]');
+    expect($(".rz-preview .rz-preview-routine .routine-sentence")).not.toBeNull();
+    expect($(".rz-preview .rz-preview-routine .rz-step-who").textContent).toBe("小森");
+    expect($('.rz-preview [data-dlg="start"]').textContent).toBe(t("members.offerYes"));
+    $('.rz-preview [data-dlg="close"]').click();
     await flush();
-    expect(offerRoutine).toHaveBeenLastCalledWith({ title: routine.title, prompt: routine.prompt, schedule: routine.schedule });
+    expect(document.querySelector(".rz-preview")).toBeNull();
     expect(api.routinesCreate).not.toHaveBeenCalled();
-    expect(sent("proactive.proposal_settle")).toEqual([]);
-    expect(host.openConversation).not.toHaveBeenCalled();
-    offerRoutine.mockResolvedValueOnce(true);
     press('[data-rz="idea"][data-idea="2"]');
+    $('.rz-preview [data-dlg="start"]').click();
     await flush();
     expect(api.routinesCreate).toHaveBeenCalledWith({ member_id: 4, title: routine.title, prompt: routine.prompt, schedule: routine.schedule, when: null });
     expect(sent("proactive.proposal_settle")).toEqual([{ id: 2 }]);
+    expect(sent("proactive.proposal_start")).toEqual([]);
+    expect(host.openConversation).not.toHaveBeenCalled();
+    expect(document.querySelector(".rz-preview")).toBeNull();
   });
 
-  test("dismissing a proposal asks the core once, however often it is pressed meanwhile", async () => {
+  test("the preview's more menu asks for more like this or sets the proposal aside, and Start is asked once however often it is pressed", async () => {
     let release!: (value: object) => void;
     answers["proactive.overview"] = () => overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } });
-    answers["proactive.proposal_dismiss"] = () => new Promise<object>(resolve => { release = resolve; });
+    answers["proactive.proposal_more"] = () => ({ proposal: idea(1, { liked: true }) });
+    answers["proactive.proposal_start"] = () => new Promise<object>(resolve => { release = resolve; });
     const { proactive, press } = mount();
     await proactive.load();
     press('[data-rz="view"][data-view="ideas"]');
-    press('[data-rz="dismiss"]');
+    press('[data-rz="idea"][data-idea="1"]');
+    const more = $('.rz-preview [data-dlg="more"]');
+    expect(more.hasAttribute("data-overflow")).toBe(true);
+    more.click();
+    expect([...document.querySelectorAll(".mb-menu [data-pick]")].map(item => item.textContent)).toEqual([t("proactive.more"), t("proactive.dismiss")]);
+    $('.mb-menu [data-pick="more"]').click();
     await flush();
-    expect($('[data-rz="idea"]').getAttribute("aria-busy")).toBe("true");
-    press('[data-rz="dismiss"]');
-    press('[data-rz="idea"]');
+    expect(sent("proactive.proposal_more")).toEqual([{ id: 1 }]);
+    expect(document.querySelector(".rz-preview")).not.toBeNull();
+    $('.rz-preview [data-dlg="more"]').click();
+    $('.mb-menu [data-pick="more"]').click();
+    await flush();
+    expect(sent("proactive.proposal_more")).toHaveLength(1);
+    const start = $<HTMLButtonElement>('.rz-preview [data-dlg="start"]');
+    start.click();
+    await flush();
+    expect(start.disabled).toBe(true);
+    start.click();
+    release({ task: task(7, "running", { proposal_id: 1 }) });
+    await flush();
+    expect(sent("proactive.proposal_start")).toEqual([{ id: 1 }]);
+    press('[data-rz="back"]');
+    answers["proactive.proposal_start"] = () => ({ task: task(7, "running", { proposal_id: 1 }) });
+    await proactive.load();
+    press('[data-rz="idea"][data-idea="1"]');
+    $('.rz-preview [data-dlg="more"]').click();
+    $('.mb-menu [data-pick="dismiss"]').click();
     await flush();
     expect(sent("proactive.proposal_dismiss")).toEqual([{ id: 1 }]);
-    expect(sent("proactive.proposal_open")).toEqual([]);
-    release({});
-    await flush();
-    expect($('[data-rz="idea"]').hasAttribute("aria-busy")).toBe(false);
+    expect(document.querySelector(".rz-preview")).toBeNull();
   });
 
   test("arriving in Raphael's space asks for its check-in once, and again only after the owner was elsewhere", async () => {
@@ -205,34 +239,29 @@ describe("Raphael's conversation", () => {
     expect(host.openConversation).toHaveBeenLastCalledWith(70);
   });
 
-  test("a card in the feed opens its task, even one the overview has not read yet, or the proposals", async () => {
+  test("a card in the feed opens its task, even one the overview has not read yet, and a proposal's card opens its preview, its task once started, or else the proposals", async () => {
+    answers["proactive.overview"] = () => overview({ proposals: [idea(2)], active: [task(8, "running", { proposal_id: 3 })], counts: { proposals: 1, active: 1, waiting: 0 } });
     const { proactive, host, press } = mount();
     await proactive.load();
     $("#column").insertAdjacentHTML("beforeend",
-      feedCardHTML({ type: "task_card", task_id: 9, conversation_id: 90, title: "新任務", state: "planned" }) + feedCardHTML({ type: "proposal_card", proposal_id: 2, title: "新提議" }));
+      feedCardHTML({ type: "task_card", task_id: 9, conversation_id: 90, title: "新任務", state: "running" }) +
+      [2, 3, 4].map(id => feedCardHTML({ type: "proposal_card", proposal_id: id, title: `提議 ${id}` })).join(""));
     press('[data-rz="open-task"]');
     expect(host.openConversation).toHaveBeenLastCalledWith(90);
-    press('[data-rz="open-ideas"]');
+    press('[data-rz="open-ideas"][data-proposal="2"]');
+    expect($(".rz-preview h2").textContent).toBe("提議 2");
+    $('.rz-preview [data-dlg="close"]').click();
+    press('[data-rz="open-ideas"][data-proposal="3"]');
+    expect(host.openConversation).toHaveBeenLastCalledWith(80);
+    press('[data-rz="back"]');
+    expect(proactive.view()).toBe("feed");
+    press('[data-rz="open-ideas"][data-proposal="4"]');
     expect(proactive.view()).toBe("ideas");
+    expect(api.core.mock.calls.map(call => call[0]).filter(method => method !== "proactive.overview" && method !== "proactive.checkin")).toEqual([]);
   });
 });
 
 describe("a task's conversation", () => {
-  test("the plan's own buttons start a planned task or shelve it, and do nothing once it has started", async () => {
-    let state: ProactiveTaskState = "planned";
-    answers["proactive.overview"] = () => overview({ active: [task(7, state)], counts: { proposals: 0, active: 1, waiting: 0 } });
-    const { proactive } = mount({ conversation: 70 });
-    await proactive.load();
-    await proactive.nextStep(70, 0);
-    await proactive.nextStep(70, 1);
-    expect(sent("proactive.task_start")).toEqual([{ task_id: 7 }]);
-    expect(sent("proactive.task_stop")).toEqual([{ task_id: 7 }]);
-    expect(proactive.nextStep(MAIN, 0)).toBeNull();
-    state = "running";
-    await proactive.load();
-    expect(proactive.nextStep(70, 0)).toBeNull();
-  });
-
   test("the cards of a waiting step answer with their task and step: hand on, stop, create and decline", async () => {
     const { proactive, press } = mount({ conversation: 50 });
     await proactive.load();

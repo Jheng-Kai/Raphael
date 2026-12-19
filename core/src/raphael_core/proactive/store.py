@@ -15,7 +15,7 @@ RESULT_MAX = 600
 STEPS_MAX = 8
 PROPOSAL_KINDS = ("task", "routine")
 PROPOSAL_SOURCES = ("chat", "patrol", "brief")
-ACTIVE_STATES = ("planned", "running", "needs")
+ACTIVE_STATES = ("running", "needs")
 ENDED_STATES = ("done", "stopped")
 
 
@@ -31,6 +31,7 @@ class Proposal:
     task_id: int | None
     created_at_ms: int
     settled_at_ms: int | None
+    liked_at_ms: int | None
 
 
 @dataclass(frozen=True)
@@ -68,7 +69,7 @@ class Step:
 
 def _proposal(row: sqlite3.Row) -> Proposal:
     return Proposal(row["id"], row["kind"], row["title"], row["reason"], row["source"], json.loads(row["plan"]),
-                    row["state"], row["task_id"], row["created_at_ms"], row["settled_at_ms"])
+                    row["state"], row["task_id"], row["created_at_ms"], row["settled_at_ms"], row["liked_at_ms"])
 
 
 def _job(row: sqlite3.Row) -> Job:
@@ -106,8 +107,20 @@ class ProactiveStore:
             "SELECT * FROM proactive_proposals WHERE state = ? ORDER BY created_at_ms DESC, id DESC", (state,))
         return [_proposal(row) for row in rows]
 
-    def open_titles(self) -> set[str]:
-        return {row[0].casefold() for row in self._conn.execute("SELECT title FROM proactive_proposals WHERE state = 'open'")}
+    def recent(self, since_ms: int, limit: int) -> list[Proposal]:
+        rows = self._conn.execute(
+            "SELECT * FROM proactive_proposals WHERE state = 'open' OR COALESCE(settled_at_ms, created_at_ms) >= ?"
+            " ORDER BY created_at_ms DESC, id DESC LIMIT ?", (since_ms, limit))
+        return [_proposal(row) for row in rows]
+
+    def set_plan(self, proposal_id: int, reason: str, plan: dict) -> None:
+        self._conn.execute("UPDATE proactive_proposals SET reason = ?, plan = ? WHERE id = ? AND state = 'open'",
+                           (reason, json.dumps(plan, ensure_ascii=False), proposal_id))
+
+    def like(self, proposal_id: int) -> bool:
+        cursor = self._conn.execute(
+            "UPDATE proactive_proposals SET liked_at_ms = COALESCE(liked_at_ms, ?) WHERE id = ?", (self._now_ms(), proposal_id))
+        return cursor.rowcount > 0
 
     def proposals_since(self, source: str, since_ms: int) -> int:
         return self._conn.execute(

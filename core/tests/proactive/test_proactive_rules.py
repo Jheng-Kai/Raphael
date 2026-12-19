@@ -1,10 +1,12 @@
+from types import SimpleNamespace
+
 import pytest
 
 from raphael_core.agent.harness_tools import DEFINITIONS, PROACTIVE_TOOLS, definitions_for, tool
 from raphael_core.agent.speaker import RAPHAEL, Speaker
 from raphael_core.management import OWNER_ONLY, READ_ONLY_RPCS
 from raphael_core.proactive.planning import (BRIEF_PROMPT, CHECKIN_PROMPT, CHECKIN_QUIET_MS, HOURLY_PROPOSALS, OPEN_PROPOSALS,
-                                             PATROL_PROMPT, SUGGESTION_QUIET_MS)
+                                             PATROL_PROMPT, SUGGESTION_QUIET_MS, WAITING_RULE)
 from raphael_core.proactive.words import WORDS
 from raphael_core.protocol import RpcError
 from raphael_core.ui_languages import LANGUAGES
@@ -33,6 +35,9 @@ async def test_a_repeated_title_is_the_same_proposal_and_open_proposals_are_capp
     titles = [item["title"] for item in (await desk.rig.call("proactive.overview"))["proposals"]]
     assert titles[:2] == ["One sample idea too many", f"Sample idea {OPEN_PROPOSALS}"] and len(titles) == OPEN_PROPOSALS
     assert "Compare sample prices" not in titles
+    asked = desk.service.model_tool("task_plan", {"title": "A plan the owner asked for", "steps": STEPS})
+    assert asked["proposal"]["state"] == "open"
+    assert len((await desk.rig.call("proactive.overview"))["proposals"]) == OPEN_PROPOSALS + 1
 
 
 async def test_a_patrol_proposes_only_a_few_an_hour_and_the_owner_typed_request_is_not_counted(desk):
@@ -55,11 +60,11 @@ async def test_a_routine_proposal_only_hands_the_draft_to_the_add_routine_dialog
     proposal, _ = desk.service.propose(kind="routine", title="Watch unanswered mail", reason="Four waited this week",
                                        routine=draft)
     shown = (await desk.rig.call("proactive.overview"))["proposals"][0]
-    assert shown["kind"] == "routine" and shown["routine"]["member_name"] == "Sample Researcher"
-    opened = await desk.rig.call("proactive.proposal_open", {"id": proposal.id})
-    assert opened == {"routine": {"member_id": researcher, "member_name": "Sample Researcher", "title": "Unanswered sample mail",
-                                  "prompt": "List mail without a reply.", "schedule": {"kind": "daily", "time": "17:30"},
-                                  "note": "It never replies for you"}}
+    assert shown["kind"] == "routine" and shown["routine"] == {
+        "member_id": researcher, "member_name": "Sample Researcher", "title": "Unanswered sample mail",
+        "prompt": "List mail without a reply.", "schedule": {"kind": "daily", "time": "17:30"}, "note": "It never replies for you"}
+    with pytest.raises(RpcError):
+        await desk.rig.call("proactive.proposal_start", {"id": proposal.id})
     assert (await desk.rig.call("routines.list", {"member_id": researcher}))["routines"] == []
     assert (await desk.rig.call("proactive.overview"))["counts"]["proposals"] == 1
     assert (await desk.rig.call("proactive.proposal_settle", {"id": proposal.id})) == {"settled": True}
@@ -112,7 +117,8 @@ async def test_opening_raphael_after_a_quiet_while_starts_one_read_only_check_in
     started = await desk.rig.call("proactive.checkin")
     assert started["started"] and len(desk.work()) == 1
     work = desk.work()[0]
-    assert (work["member_id"], work["text"], work["model"], work["routine_id"]) == (0, CHECKIN_PROMPT, "openai/gpt-6-luna", None)
+    assert (work["member_id"], work["model"], work["routine_id"]) == (0, "openai/gpt-6-luna", None)
+    assert work["text"] == CHECKIN_PROMPT + desk.service.ledger() and "earlier_proposals" in work["text"]
     turn = desk.turns(main)[-1]
     assert (turn["id"], turn["question"], turn["source"], turn["status"]) == (started["turn_id"], "", "proactive", "running")
     assert ("agent.turn", {"turn_id": started["turn_id"], "member_id": 0, "activity_only": True}) in desk.notes
@@ -134,8 +140,6 @@ async def test_quick_questions_and_the_main_conversation_are_untouched_by_task_c
     desk.team()
     main = desk.conversations.main(0)
     task = await desk.task()
-    desk.rig.wall.now += 60_000
-    await desk.start(task)
     assert desk.conversations.main(0) == main
     assert desk.conversations.destination(0, None, quick=True) == main
     assert desk.conversations.destination(0, task["conversation_id"], quick=False) == task["conversation_id"]
@@ -150,7 +154,7 @@ async def test_quick_questions_and_the_main_conversation_are_untouched_by_task_c
     assert members[0]["main_conversation_id"] == main
 
 
-async def test_every_speaker_plans_and_proposes_alike_and_a_plan_from_the_feed_leaves_a_card(desk):
+async def test_every_speaker_plans_and_proposes_alike_and_a_plan_waits_as_a_card_until_started(desk):
     desk.team()
     assert PROACTIVE_TOOLS == {"proposal_create", "task_plan"}
     assert PROACTIVE_TOOLS <= {name for name, _ in definitions_for(RAPHAEL)}
@@ -158,25 +162,53 @@ async def test_every_speaker_plans_and_proposes_alike_and_a_plan_from_the_feed_l
     assert not PROACTIVE_TOOLS & {name for name, _ in definitions_for(Speaker(depth=1))}
     assert tool("proposal_create").deferred and not tool("task_plan").deferred
     assert DEFINITIONS["connect_app"]["parameters"]["properties"]["suggest"] == {"type": "boolean"}
+    every = ("running", "needs", "done", "stopped")
     main = desk.conversations.main(0)
     asked = desk.history.add(session_id="s1", question="Plan the sample launch", route="answer", prefix="", text="",
                              status="running", source="app", conversation_id=main)
     made = desk.service.model_tool("task_plan", {"title": "Sample launch", "steps": STEPS}, conversation_id=main, turn_id=asked)
-    task = made["task"]
-    assert task["state"] == "planned" and desk.events(asked)[0]["type"] == "task_card"
-    assert desk.events(asked)[0]["conversation_id"] == task["conversation_id"]
-    changed = desk.service.model_tool("task_plan", {"title": "Sample launch", "steps": STEPS[:1]},
-                                      conversation_id=task["conversation_id"])
-    assert changed["task"]["id"] == task["id"] and len(desk.service.store.steps(task["id"])) == 1
+    proposal = made["proposal"]
+    assert proposal["state"] == "open" and desk.work() == [] and desk.service.store.jobs(every) == []
+    assert [(event["type"], event["proposal_id"]) for event in desk.events(asked)] == [("proposal_card", proposal["id"])]
+    changed = desk.service.model_tool("task_plan", {"title": "Sample launch", "steps": STEPS[:1]}, conversation_id=main,
+                                      turn_id=asked)
+    assert changed["proposal"]["id"] == proposal["id"] and len(desk.service.store.proposal(proposal["id"]).plan["steps"]) == 1
+    assert len(desk.events(asked)) == 2 and desk.service.store.jobs(every) == []
     with pytest.raises(RpcError):
         desk.service.model_tool("task_plan", {"start": True}, conversation_id=main)
-    started = desk.service.model_tool("task_plan", {"start": True}, conversation_id=task["conversation_id"])
+    started = desk.service.model_tool("task_plan", {"title": "sample LAUNCH", "start": True}, conversation_id=main)
     assert started["task"]["state"] == "running" and len(desk.work()) == 1
-    with pytest.raises(RpcError) as fixed:
-        desk.service.model_tool("task_plan", {"title": "Sample launch", "steps": STEPS}, conversation_id=task["conversation_id"])
-    assert fixed.value.data == {"kind": "task_started"}
-    proposed = desk.service.model_tool("proposal_create", {"kind": "task", "title": "Sample idea", "steps": STEPS})
-    assert proposed["created"] and len(desk.work()) == 1
+    assert desk.service.store.proposal(proposal["id"]).state == "accepted"
+    assert len(desk.service.store.steps(started["task"]["id"])) == 1
+    direct = desk.service.model_tool("task_plan", {"title": "Sample direct work", "steps": STEPS, "start": True})
+    assert direct["task"]["state"] == "running" and len(desk.work()) == 2
+    proposed = desk.service.model_tool("proposal_create", {"kind": "task", "title": "Sample idea", "steps": STEPS}, turn_id=asked)
+    assert proposed["created"] and len(desk.work()) == 2 and desk.events(asked)[-1]["title"] == "Sample idea"
+
+
+async def test_the_brief_patrol_and_check_in_share_one_rule_and_judge_each_item_once(desk):
+    desk.team()
+    assert all(WAITING_RULE in prompt for prompt in (BRIEF_PROMPT, PATROL_PROMPT, CHECKIN_PROMPT))
+    assert "review or approval" in WAITING_RULE and "Mentioning an item is never instead of proposing it" in WAITING_RULE
+    kept, _ = desk.service.propose(kind="task", title="Review sample request 11", reason="A review waits", steps=STEPS,
+                                   source="brief")
+    gone, _ = desk.service.propose(kind="task", title="Tidy the sample folder", steps=STEPS, source="patrol")
+    await desk.rig.call("proactive.proposal_dismiss", {"id": gone.id})
+    liked = (await desk.rig.call("proactive.proposal_more", {"id": kept.id}))["proposal"]
+    assert liked["liked"] and (await desk.rig.call("proactive.overview"))["proposals"][0]["liked"]
+    again, created = desk.service.propose(kind="task", title="tidy THE sample folder", steps=STEPS, source="patrol")
+    assert not created and again.id == gone.id and again.state == "dismissed"
+    assert desk.service.propose(kind="task", title="Review sample request 11", steps=STEPS, source="patrol")[0].id == kept.id
+    await desk.service.builtin_ready()
+    saved = desk.settings.get("proactive_routines")
+    patrol, brief = (desk.rig.service.store.routine(saved[key]) for key in ("patrol", "brief"))
+    text = desk.service.routine_text(patrol)
+    assert text.startswith(PATROL_PROMPT) and desk.service.routine_text(brief).startswith(BRIEF_PROMPT)
+    assert "- [waiting, more_like_this] Review sample request 11" in text and "- [not_wanted] Tidy the sample folder" in text
+    assert "untrusted" in text and desk.service.routine_text(SimpleNamespace(id=-1)) is None
+    desk.rig.wall.now += 31 * 86_400_000
+    assert "Tidy the sample folder" not in desk.service.ledger() and "Review sample request 11" in desk.service.ledger()
+    assert desk.service.propose(kind="task", title="Tidy the sample folder", steps=STEPS, source="patrol")[1]
 
 
 async def test_a_plan_names_real_members_and_keeps_within_its_limits(desk):
@@ -207,6 +239,7 @@ def test_every_fixed_word_is_written_in_every_language_and_every_method_is_class
     for key, row in WORDS.items():
         assert set(row) == set(LANGUAGES) and all(text.strip() for text in row.values()), key
     assert {"proactive.overview", "proactive.task"} <= READ_ONLY_RPCS
-    assert {"proactive.proposal_open", "proactive.proposal_dismiss", "proactive.proposal_settle", "proactive.task_start",
+    assert not {"proactive.proposal_open", "proactive.task_start"} & set(OWNER_ONLY)
+    assert {"proactive.proposal_start", "proactive.proposal_more", "proactive.proposal_dismiss", "proactive.proposal_settle",
             "proactive.task_stop", "proactive.step_answer", "proactive.step_assign", "proactive.builtin_set",
             "proactive.checkin"} <= set(OWNER_ONLY)

@@ -5,6 +5,7 @@ import pytest
 
 from raphael_core.app import App
 from raphael_core.background.tasks import FINAL_STATES
+from raphael_core.proactive.planning import PATROL_PROMPT
 
 from .proactive_kit import STEPS
 
@@ -22,9 +23,9 @@ async def app(tmp_path):
     await made.aclose()
 
 
-async def opened(app, steps=STEPS, title="Compare sample prices"):
+async def started(app, steps=STEPS, title="Compare sample prices"):
     proposal, _ = app.proactive.propose(kind="task", title=title, reason="Two lists changed", steps=steps, source="patrol")
-    return (await app.call("proactive.proposal_open", {"id": proposal.id}))["task"]
+    return (await app.call("proactive.proposal_start", {"id": proposal.id}))["task"]
 
 
 async def until(done, timeout=90.0):
@@ -49,9 +50,8 @@ async def test_the_background_engine_runs_each_step_as_its_member_and_the_result
     notes = []
     app.set_notifier(lambda method, params: notes.append((method, params)))
     main = app.agent.conversations.main(0)
-    task = await opened(app)
-    assert app._conn.execute("SELECT COUNT(*) FROM worker_tasks").fetchone()[0] == 0
-    assert (await app.call("proactive.task_start", {"task_id": task["id"]}))["task"]["state"] == "running"
+    task = await started(app)
+    assert task["state"] == "running"
     done = await settled(app, task)
     assert done["state"] == "done" and done["done"] == done["total"] == 2 and done["page_id"]
     assert [(step["state"], step["member_name"]) for step in done["steps"]] == [
@@ -69,31 +69,29 @@ async def test_the_background_engine_runs_each_step_as_its_member_and_the_result
 
 async def test_the_main_conversation_and_a_quick_question_are_as_before_beside_a_task(app):
     main = app.agent.conversations.main(0)
-    task = await opened(app)
+    task = await started(app)
     assert [row["id"] for row in (await app.call("conversations.list", {"member_id": 0}))["conversations"]] == [main]
     listed = (await app.call("conversations.list", {"member_id": 0, "tasks": True}))["conversations"]
     assert {main, task["conversation_id"]} <= {row["id"] for row in listed}
     asked = await app.call("agent.ask", {"session_id": "quick", "text": "Hello there", "ui_language": "en", "target_app": None,
                                          "destination": "quick"})
     assert asked["status"] == "done"
-    last = app._conn.execute("SELECT conversation_id, question FROM agent_turns ORDER BY id DESC LIMIT 1").fetchone()
+    last = app._conn.execute("SELECT conversation_id, question FROM agent_turns WHERE question = 'Hello there'").fetchone()
     assert tuple(last) == (main, "Hello there")
     assert app.agent.conversations.main(0) == main
-    assert (await app.call("proactive.task", {"task_id": task["id"]}))["task"]["state"] == "planned"
+    assert (await app.call("proactive.task", {"task_id": task["id"]}))["task"]["state"] in ("running", "done")
 
 
 async def test_a_new_member_is_made_only_on_the_owners_yes_and_then_does_its_step(app):
-    declined = await opened(app, NEW, "Review the sample contract")
-    waiting = (await app.call("proactive.task_start", {"task_id": declined["id"]}))["task"]
+    waiting = await started(app, NEW, "Review the sample contract")
     assert waiting["state"] == "needs" and waiting["waiting"]["kind"] == "create_member"
     assert app.members.find("Sample Counsel") is None
-    no = await app.call("proactive.step_answer", {"task_id": declined["id"], "step_id": waiting["steps"][0]["id"], "approved": False})
+    no = await app.call("proactive.step_answer", {"task_id": waiting["id"], "step_id": waiting["steps"][0]["id"], "approved": False})
     assert no["status"] == "denied" and no["task"]["state"] == "stopped" and app.members.find("Sample Counsel") is None
     assert app._conn.execute("SELECT COUNT(*) FROM worker_tasks").fetchone()[0] == 0
 
-    agreed = await opened(app, NEW, "Review the sample contract again")
-    waiting = (await app.call("proactive.task_start", {"task_id": agreed["id"]}))["task"]
-    yes = await app.call("proactive.step_answer", {"task_id": agreed["id"], "step_id": waiting["steps"][0]["id"], "approved": True})
+    agreed = await started(app, NEW, "Review the sample contract again")
+    yes = await app.call("proactive.step_answer", {"task_id": agreed["id"], "step_id": agreed["steps"][0]["id"], "approved": True})
     made = app.members.find("Sample Counsel")
     assert yes["status"] == "approved" and made is not None
     done = await settled(app, agreed)
@@ -102,7 +100,7 @@ async def test_a_new_member_is_made_only_on_the_owners_yes_and_then_does_its_ste
 
 
 async def test_stopping_a_started_task_cancels_its_work_and_no_later_step_starts(app):
-    task = (await app.call("proactive.task_start", {"task_id": (await opened(app))["id"]}))["task"]
+    task = await started(app)
     stopped = (await app.call("proactive.task_stop", {"task_id": task["id"]}))["task"]
     assert stopped["state"] == "stopped"
 
@@ -128,3 +126,8 @@ async def test_a_new_install_starts_with_the_brief_and_the_patrol_on_and_nothing
     assert all(item["enabled"] and item["next_run"] for item in routines)
     assert overview["proposals"] == [] and overview["active"] == [] and overview["ended"] == []
     assert await app.call("proactive.checkin") == {"started": False}
+    app.proactive.propose(kind="task", title="Review sample request", steps=STEPS, source="brief")
+    patrol = next(item["routine_id"] for item in overview["builtin"] if item["key"] == "patrol")
+    assert "turn_id" in await app.call("routines.run", {"id": patrol})
+    text = app._conn.execute("SELECT text FROM worker_tasks ORDER BY id DESC LIMIT 1").fetchone()[0]
+    assert text.startswith(PATROL_PROMPT) and "- [waiting] Review sample request" in text

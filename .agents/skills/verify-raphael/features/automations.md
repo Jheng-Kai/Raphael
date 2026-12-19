@@ -2,21 +2,21 @@
 
 ## Raphael's proposals and tasks
 
-R-PROACTIVE-01 to R-PROACTIVE-09 and R-PROACTIVE-UI-01 to R-PROACTIVE-UI-05. Raphael's header is a slime's pill with three
+R-PROACTIVE-01 to R-PROACTIVE-10 and R-PROACTIVE-UI-01 to R-PROACTIVE-UI-05. Raphael's header is a slime's pill with three
 tabs always shown beneath it (the feed, which is the conversation itself, then proposals and tasks), and Raphael has an
 entry of its own at the top of the sidebar, flat like the slimes' rows and a square on the folded rail; the account menu
-has none. A proposal waits until the owner opens it; a task has a conversation of its own, whose plan is a
+has none. A proposal waits as a card until the owner starts it from its preview; a task has a conversation of its own, whose plan is a
 checklist that ticks as its steps run in the background, one member each. What a task waits for is one card under the
-checklist: whether to start, a new slime to create, a stuck step to hand on, a member's own permission question, or a
+checklist: a new slime to create, a stuck step to hand on, a member's own permission question, or a
 member waiting in its own conversation. A finished task files a result page, kept in the library of Raphael's panel. The panel lists the
 two built-in routines, both made switched on, with a switch each and no number to tune. Coming back to Raphael after
 three quiet hours starts one check-in: Raphael speaks first, never at a first meeting.
 
 How to get to it: press Raphael's entry at the top of the sidebar, then a tab; a proposal's
-row opens its task; a card in the feed opens its task; the face in the header opens the panel.
+row or its card in the feed opens its preview, whose Start opens the task; a card in the feed opens its task; the face in the header opens the panel.
 
 ```powershell
-npm run look -- proactive-feed proactive-entry-away proactive-entry-rail proactive-ideas proactive-idea-dismiss proactive-idea-plan proactive-start proactive-not-now proactive-running proactive-needs-member proactive-member-create proactive-member-decline proactive-question proactive-question-allow proactive-question-deny proactive-stuck proactive-reassign proactive-elsewhere proactive-done proactive-finish proactive-tasks proactive-back proactive-routine proactive-routine-accept proactive-suggest proactive-details proactive-builtin-off proactive-tabs-narrow proactive-slime-unchanged --theme both --width 1120,720,1920x1080
+npm run look -- proactive-feed proactive-entry-away proactive-entry-rail proactive-ideas proactive-idea-preview proactive-feed-idea proactive-idea-start proactive-idea-more proactive-idea-dismiss proactive-running proactive-needs-member proactive-member-create proactive-member-decline proactive-question proactive-question-allow proactive-question-deny proactive-stuck proactive-reassign proactive-elsewhere proactive-done proactive-finish proactive-tasks proactive-back proactive-routine proactive-routine-accept proactive-suggest proactive-details proactive-builtin-off proactive-tabs-narrow proactive-slime-unchanged --theme both --width 1120,720,1920x1080
 ```
 
 The fixture is the mock IPC's own (`variant.proactive`): made-up proposals, tasks, steps and members, and no core,

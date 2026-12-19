@@ -393,7 +393,7 @@ it("measures a task's waiting card against the message above it and rejects any 
 it("checks Raphael's entry at the top of the sidebar: flat, filled as the selected tab when open, bare elsewhere, never a row of the list", () => {
   const browser = new Window();
   const { document } = browser;
-  document.body.innerHTML = `<div class="page-agent"><header class="conversation-head" data-rz="nav"><div class="rz-tabs"><button class="rz-tab" aria-selected="true"></button></div></header></div>
+  document.body.innerHTML = `<div class="page-agent"><header class="conversation-head" data-rz-mode="nav"><div class="rz-tabs"><button class="rz-tab" aria-selected="true"></button></div></header></div>
     <aside class="mb-col"><div class="mb-top"><button class="rz-entry" aria-current="true" data-light="wait" aria-label="One thing waits">
       <span class="slime-surface"></span><b>Raphael</b><span class="mb-dot is-wait" data-light="waiting"></span></button><button class="btn"></button></div></aside>`;
   for (const element of document.querySelectorAll("body *")) {
@@ -429,7 +429,7 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
     expect(() => checkRendered("proactive-entry-away")).toThrow("it is not the open place");
     entry.setAttribute("aria-current", "false");
     expect(() => checkRendered("proactive-entry-away")).toThrow("and a slime's header has no tabs");
-    delete head.dataset.rz; tabs.setAttribute("hidden", "");
+    delete head.dataset.rzMode; tabs.setAttribute("hidden", "");
     expect(() => checkRendered("proactive-entry-away")).toThrow("it has no fill while elsewhere, and nothing asked for a check-in");
     styles.get(entry).backgroundColor = "rgba(0, 0, 0, 0)";
     expect(checkRendered("proactive-entry-away")).toEqual({ check: "proactive-entry-away", label: "One thing waits" });

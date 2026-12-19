@@ -52,7 +52,7 @@ class Views:
         steps = self.store.steps(job.id) if steps is None else steps
         people = list(dict.fromkeys(step.member_id for step in steps if step.kind == "work" and step.member_id is not None))
         view = {"id": job.id, "title": job.title, "goal": job.goal, "state": job.state, "conversation_id": job.conversation_id,
-                "plan_turn_id": job.plan_turn_id, "run_turn_id": job.run_turn_id, "page_id": job.page_id,
+                "proposal_id": job.proposal_id, "plan_turn_id": job.plan_turn_id, "run_turn_id": job.run_turn_id, "page_id": job.page_id,
                 "created_at_ms": job.created_at_ms, "started_at_ms": job.started_at_ms, "finished_at_ms": job.finished_at_ms,
                 "done": sum(step.state == "done" for step in steps), "total": len(steps),
                 "members": [{"id": member_id, "name": self._name(member_id)} for member_id in people],
@@ -63,7 +63,7 @@ class Views:
 
     def proposal_view(self, proposal: Proposal) -> dict:
         view = {"id": proposal.id, "kind": proposal.kind, "title": proposal.title, "reason": proposal.reason,
-                "source": proposal.source, "created_at_ms": proposal.created_at_ms}
+                "source": proposal.source, "created_at_ms": proposal.created_at_ms, "liked": proposal.liked_at_ms is not None}
         if proposal.kind == "task":
             view["steps"] = [
                 {"goal": step["goal"], "note": step.get("note", ""), "kind": step.get("kind", "work"),

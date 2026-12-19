@@ -4,18 +4,17 @@ import { RAPHAEL_ID } from "./members";
 import { ringHTML, taskCountText } from "./proactive-cards";
 import { raphaelName } from "./raphael";
 import type { ProactiveOverview, ProactiveProposal, ProactiveTask } from "./types";
-import { esc, ico, iconButton } from "./ui";
+import { esc, ico } from "./ui";
 
 export type ProactiveView = "feed" | "ideas" | "tasks";
 export type ProactivePane = Exclude<ProactiveView, "feed">;
 export const VIEWS: readonly ProactiveView[] = ["feed", "ideas", "tasks"];
 export const PANES: readonly ProactivePane[] = ["ideas", "tasks"];
 const VIEW_WORDS = { feed: "proactive.feed", ideas: "proactive.ideas", tasks: "proactive.tasks" } as const;
-const GROUPS = [["needs", "proactive.needs"], ["running", "proactive.busy"], ["planned", "proactive.planned"], ["ended", "proactive.done"]] as const;
+const GROUPS = [["needs", "proactive.needs"], ["running", "proactive.busy"], ["ended", "proactive.done"]] as const;
 
 export interface PaneData {
   overview: ProactiveOverview | null;
-  busy(key: string): boolean;
   leaving(taskId: number): boolean;
   face(id: number, size: number): string;
   now?: number;
@@ -31,10 +30,9 @@ function ideaHTML(item: ProactiveProposal, data: PaneData): string {
   const who = item.kind === "routine" ? `<span class="rz-tag">${ico("repeat")}</span>` : fresh ? `<span class="rz-new">${ico("plus")}</span>` : facesHTML(people, data);
   const slimes = people.filter(id => id !== RAPHAEL_ID).length;
   const label = item.kind === "routine" ? t("proactive.routine") : fresh ? t("proactive.newMember") : slimes ? t("proactive.members", { p0: slimes }) : "";
-  return `<div class="rz-row" role="button" tabindex="0" data-rz="idea" data-idea="${item.id}"${data.busy(`idea:${item.id}`) ? ' aria-busy="true"' : ""}>` +
+  return `<div class="rz-row" role="button" tabindex="0" data-rz="idea" data-idea="${item.id}">` +
     `<span class="rz-row-main"><b>${esc(item.title)}</b><span>${esc(item.reason)}</span></span>` +
-    `<span class="rz-row-who">${who}<span class="rz-row-by">${esc(label)}</span></span>` +
-    iconButton("x", t("proactive.dismiss"), ` data-rz="dismiss" data-idea="${item.id}"`, "row rz-x") + `</div>`;
+    `<span class="rz-row-who">${who}<span class="rz-row-by">${esc(label)}</span></span></div>`;
 }
 
 function taskRowHTML(task: ProactiveTask, data: PaneData): string {

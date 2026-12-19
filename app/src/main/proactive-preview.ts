@@ -1,0 +1,64 @@
+import { describeError } from "./format";
+import { t } from "./i18n";
+import { openActions } from "./member-column";
+import { openDialog, type Dialog } from "./member-dialogs";
+import { routineSentenceHTML } from "./members";
+import type { ProactiveProposal } from "./types";
+import { esc, ico, iconButton, toaster } from "./ui";
+
+export interface PreviewHooks {
+  face(id: number, size: number): string;
+  start(proposal: ProactiveProposal): Promise<boolean>;
+  more(proposal: ProactiveProposal): Promise<ProactiveProposal>;
+  dismiss(proposal: ProactiveProposal): Promise<void>;
+}
+
+function stepsHTML(proposal: ProactiveProposal, face: PreviewHooks["face"]): string {
+  const steps = proposal.steps ?? [];
+  if (!steps.length) return "";
+  return `<div class="rz-preview-h">${esc(t("proactive.included"))}</div><ol class="rz-preview-steps">` + steps.map((step, index) => {
+    const who = step.kind === "create_member"
+      ? `<span class="rz-new">${ico("plus")}</span>${esc(step.member_name || t("proactive.newMember"))}`
+      : step.member_id !== null ? `${face(step.member_id, 16)}${esc(step.member_name)}` : esc(step.member_name);
+    return `<li><span class="rz-preview-n">${index + 1}</span><span class="rz-preview-goal"><b>${esc(step.goal)}</b>${step.note ? `<small>${esc(step.note)}</small>` : ""}</span>` +
+      (who ? `<span class="rz-step-who">${who}</span>` : "") + `</li>`;
+  }).join("") + `</ol>`;
+}
+
+export function previewBodyHTML(proposal: ProactiveProposal, face: PreviewHooks["face"]): string {
+  const routine = proposal.kind === "routine" && proposal.routine
+    ? `<div class="rz-preview-routine">${routineSentenceHTML({ schedule: proposal.routine.schedule })}<span class="rz-step-who">${face(proposal.routine.member_id, 16)}${esc(proposal.routine.member_name)}</span></div>`
+    : "";
+  return `${proposal.reason ? `<p class="rz-preview-why">${esc(proposal.reason)}</p>` : ""}${routine}${stepsHTML(proposal, face)}`;
+}
+
+export function openPreview(first: ProactiveProposal, hooks: PreviewHooks): Dialog {
+  let proposal = first, busy = false;
+  const startWords = (): string => t(proposal.kind === "routine" ? "members.offerYes" : "proactive.start");
+  const run = async (dialog: Dialog, button: HTMLElement | null, work: () => Promise<boolean>): Promise<void> => {
+    if (busy) return;
+    busy = true; button?.setAttribute("aria-busy", "true"); button?.toggleAttribute("disabled", true);
+    try { if (await work()) dialog.close(); }
+    catch (error) { toaster.info(describeError(error)); }
+    busy = false; button?.removeAttribute("aria-busy"); button?.toggleAttribute("disabled", false);
+  };
+  const dialog = openDialog({
+    title: proposal.title,
+    cls: "mb-confirm rz-preview",
+    describedByBody: true,
+    tools: iconButton("more", t("chat.more"), ' data-dlg="more" data-rz-idea-more aria-haspopup="menu" aria-expanded="false"'),
+    body: previewBodyHTML(proposal, hooks.face),
+    actions: { primary: { label: esc(startWords()), attrs: ' data-dlg="start"' } },
+    onAct(act, target, opened) {
+      if (act === "start") void run(opened, target, () => hooks.start(proposal));
+      else if (act === "more") openActions(target, [
+        { id: "more", label: t("proactive.more"), icon: proposal.liked ? "check" : "plus" },
+        { id: "dismiss", label: t("proactive.dismiss"), icon: "eyeOff" },
+      ], id => {
+        if (id === "dismiss") void run(opened, null, async () => { await hooks.dismiss(proposal); return true; });
+        else if (!proposal.liked) void run(opened, null, async () => { proposal = await hooks.more(proposal); return false; });
+      });
+    },
+  });
+  return dialog;
+}

@@ -9,17 +9,17 @@ afterEach(() => setLocale("zh-TW"));
 const HOUR = 3_600_000;
 const NOW = 10 * HOUR;
 const task = (id: number, state: ProactiveTaskState, over: Partial<ProactiveTask> = {}): ProactiveTask => ({
-  id, title: `任務 ${id}`, goal: `目標 ${id}`, state, conversation_id: 100 + id, plan_turn_id: null, run_turn_id: null, page_id: null,
+  id, title: `任務 ${id}`, goal: `目標 ${id}`, state, conversation_id: 100 + id, proposal_id: null, plan_turn_id: null, run_turn_id: null, page_id: null,
   created_at_ms: 0, started_at_ms: null, finished_at_ms: null, done: 1, total: 3, members: [{ id: 3, name: "小晴" }], ...over,
 });
 const idea = (id: number, over: Partial<ProactiveProposal> = {}): ProactiveProposal => ({
-  id, kind: "task", title: `提議 ${id}`, reason: `原因 ${id}`, source: "patrol", created_at_ms: 0, steps: [], ...over,
+  id, kind: "task", title: `提議 ${id}`, reason: `原因 ${id}`, source: "patrol", created_at_ms: 0, liked: false, steps: [], ...over,
 });
 const overview = (over: Partial<ProactiveOverview> = {}): ProactiveOverview => ({
   proposals: [], active: [], ended: [], pages: [], counts: { proposals: 0, active: 0, waiting: 0 }, builtin: [], ...over,
 });
 const data = (over: Partial<PaneData> = {}): PaneData => ({
-  overview: overview(), busy: () => false, leaving: () => false,
+  overview: overview(), leaving: () => false,
   face: (id, size) => `<i data-face="${id}" data-size="${size}"></i>`, now: NOW, ...over,
 });
 const words = (html: string): string => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -50,13 +50,12 @@ describe("the proposals", () => {
       idea(2, { kind: "routine", steps: undefined, routine: { member_id: 4, member_name: "小森", title: "每週五進度回顧", prompt: "整理本週進度", schedule: { kind: "weekly", days: [5], time: "17:00" } } }),
       idea(3, { steps: [{ goal: "建立市場觀察員", note: "", kind: "create_member", member_id: null, member_name: "市場觀察員" }, { goal: "追蹤定價", note: "", kind: "work", member_id: null, member_name: "市場觀察員" }] }),
     ];
-    const html = paneHTML("ideas", data({ overview: overview({ proposals }), busy: key => key === "idea:2" }));
+    const html = paneHTML("ideas", data({ overview: overview({ proposals }) }));
     expect([...html.matchAll(/<span class="rz-row-by">([^<]*)<\/span>/g)].map(match => match[1]))
       .toEqual([t("proactive.members", { p0: 2 }), t("proactive.routine"), t("proactive.newMember")]);
     expect([...html.matchAll(/data-face="(\d+)" data-size="20"/g)].map(match => match[1])).toEqual(["3", "4", "0"]);
-    expect(html).toContain('data-rz="idea" data-idea="2" aria-busy="true"');
-    expect(html.match(/aria-busy/g)).toHaveLength(1);
-    expect([...html.matchAll(/data-rz="dismiss" data-idea="(\d)"/g)].map(match => match[1])).toEqual(["1", "2", "3"]);
+    expect([...html.matchAll(/role="button" tabindex="0" data-rz="idea" data-idea="(\d)"/g)].map(match => match[1])).toEqual(["1", "2", "3"]);
+    expect(html).not.toMatch(/<button|data-rz="dismiss"/);
     expect(html).toContain("<b>提議 1</b><span>原因 1</span>");
   });
 
@@ -68,13 +67,13 @@ describe("the proposals", () => {
 
 describe("the tasks", () => {
   test("are grouped with what waits for the owner first, and each row says how far it is", () => {
-    const active = [task(1, "running"), task(2, "needs"), task(3, "planned")];
+    const active = [task(1, "running"), task(2, "needs")];
     const ended = [task(4, "done", { finished_at_ms: NOW - 2 * HOUR }), task(5, "stopped", { finished_at_ms: NOW - 5 * 60_000 })];
     const html = paneHTML("tasks", data({ overview: overview({ active, ended }) }));
-    expect([...html.matchAll(/data-group="(\w+)"/g)].map(match => match[1])).toEqual(["needs", "running", "planned", "ended"]);
+    expect([...html.matchAll(/data-group="(\w+)"/g)].map(match => match[1])).toEqual(["needs", "running", "ended"]);
     expect([...html.matchAll(/<div class="rz-h">([^<]+)<\/div>/g)].map(match => match[1]))
-      .toEqual([t("proactive.needs"), t("proactive.busy"), t("proactive.planned"), t("proactive.done")]);
-    expect([...html.matchAll(/data-rz="task" data-task="(\d)"/g)].map(match => match[1])).toEqual(["2", "1", "3", "4", "5"]);
+      .toEqual([t("proactive.needs"), t("proactive.busy"), t("proactive.done")]);
+    expect([...html.matchAll(/data-rz="task" data-task="(\d)"/g)].map(match => match[1])).toEqual(["2", "1", "4", "5"]);
     expect(html).toContain('<span class="rz-row-by">1/3</span>');
     expect(html).toContain(`<span class="rz-row-by" data-tone="wait">${t("proactive.needs")}</span>`);
     expect(html).toContain(`<span class="rz-row-by">${t("conversations.hours", { p0: 2 })}</span>`);

@@ -678,7 +678,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 127
+LATEST = 128
 
 
 def test_v122_forgets_every_saved_cli_window_and_keeps_the_rest_of_each_saved_context(monkeypatch, tmp_path):
@@ -1223,8 +1223,9 @@ SCHEMA_V127 = {
         "result TEXT NOT NULL DEFAULT ''", "worker_task_id INTEGER", "attempts INTEGER NOT NULL DEFAULT 0", "tried TEXT NOT NULL DEFAULT '[]'"],
     "connector_suggestions": ["app TEXT PK", "dismissed_at_ms INTEGER NOT NULL"],
 }
+SCHEMA_V128 = {**SCHEMA_V127, "proactive_proposals": [*SCHEMA_V127["proactive_proposals"], "liked_at_ms INTEGER"]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127)
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128)
 
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):
@@ -1358,7 +1359,7 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
         ("clear_conversation_summary_progress",),
     ).fetchone()[0] == 1
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V127.items():
+    for table, columns in SCHEMA_V128.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     entry = conn.execute("SELECT kind,label,hint,origin,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
@@ -1523,7 +1524,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V127) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V128) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1549,7 +1550,7 @@ def test_connect_creates_the_latest_schema(conn):
         "attachment_owners_scope",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V127.items():
+    for table, columns in SCHEMA_V128.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [
@@ -2574,3 +2575,39 @@ def test_v127_adds_raphaels_task_conversations_and_changes_no_conversation_that_
         assert upgraded.execute("SELECT COUNT(*) FROM conversations WHERE id = ?", (task,)).fetchone()[0] == 0
         assert upgraded.execute("SELECT COUNT(*) FROM conversations WHERE task = 1").fetchone()[0] == 1
         assert upgraded.execute("SELECT COUNT(*) FROM connect_cards WHERE suggested != 0").fetchone()[0] == 0
+
+
+def test_v128_turns_a_plan_nobody_started_back_into_a_proposal_with_its_steps(monkeypatch, tmp_path):
+    path = tmp_path / "v127.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 127)
+        with closing(db.connect(path)) as conn:
+            with conn:
+                conn.execute("INSERT OR IGNORE INTO conversations(member_id,title,created_at_ms,updated_at_ms,is_default) VALUES (0,'Main',1,2,1)")
+                opened = conn.execute("INSERT INTO proactive_proposals(kind,title,reason,source,plan,state,task_id,created_at_ms,settled_at_ms)"
+                                      " VALUES ('task','Review the sample request','A review waits','patrol','{\"steps\": []}','accepted',1,3,4)").lastrowid
+                for title, proposal in (("Review the sample request", opened), ("Plan the sample launch", None), ("Running sample", None)):
+                    conversation = conn.execute("INSERT INTO conversations(member_id,title,created_at_ms,updated_at_ms,is_default,task)"
+                                                " VALUES (0,?,5,5,0,1)", (title,)).lastrowid
+                    turn = conn.execute("INSERT INTO agent_turns(created_at_ms,session_id,question,route,prefix,text,status,conversation_id)"
+                                        " VALUES (5,'proactive','','proactive','','Here is how',  'done',?)", (conversation,)).lastrowid
+                    job = conn.execute("INSERT INTO proactive_tasks(title,goal,conversation_id,proposal_id,state,plan_turn_id,created_at_ms)"
+                                       " VALUES (?,'Get it out',?,?,?,?,6)",
+                                       (title, conversation, proposal, "running" if title == "Running sample" else "planned", turn)).lastrowid
+                    conn.execute("INSERT INTO proactive_steps(task_id,position,goal,note,kind,member_id,draft) VALUES (?,1,'Write the copy','',"
+                                 "'work',NULL,'{\"awaits\": \"Sample Writer\"}')", (job,))
+                    conn.execute("INSERT INTO proactive_steps(task_id,position,goal,note,kind,member_id,draft) VALUES (?,2,'Check it','x','work',0,'')", (job,))
+    with closing(db.connect(path)) as upgraded:
+        upgraded.row_factory = sqlite3.Row
+        assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+        assert [tuple(row) for row in upgraded.execute("SELECT title, state FROM proactive_tasks")] == [("Running sample", "running")]
+        proposals = {row["title"]: row for row in upgraded.execute("SELECT * FROM proactive_proposals")}
+        assert (proposals["Review the sample request"]["state"], proposals["Review the sample request"]["task_id"]) == ("open", None)
+        made = proposals["Plan the sample launch"]
+        assert (made["state"], made["source"], made["reason"], made["liked_at_ms"]) == ("open", "chat", "Get it out", None)
+        assert json.loads(made["plan"]) == {"steps": [
+            {"goal": "Write the copy", "note": "", "kind": "work", "member_id": None, "draft": {"awaits": "Sample Writer"}},
+            {"goal": "Check it", "note": "x", "kind": "work", "member_id": 0, "draft": None}]}
+        assert [row[0] for row in upgraded.execute("SELECT title FROM conversations WHERE task = 1")] == ["Running sample"]
+        assert upgraded.execute("SELECT COUNT(*) FROM agent_turns WHERE text = 'Here is how'").fetchone()[0] == 1
+        assert upgraded.execute("SELECT COUNT(*) FROM proactive_steps").fetchone()[0] == 2

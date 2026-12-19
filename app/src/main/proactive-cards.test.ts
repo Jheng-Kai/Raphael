@@ -10,7 +10,7 @@ const step = (id: number, over: Partial<ProactiveStep> = {}): ProactiveStep => (
   id, position: id, goal: `第 ${id} 步`, note: `做法 ${id}`, kind: "work", state: "todo", result: "", member_id: 3, member_name: "小晴", attempts: 0, ...over,
 });
 const task = (over: Partial<ProactiveTask> = {}): ProactiveTask => ({
-  id: 5, title: "整理訪談重點", goal: "準備週三的檢查", state: "running", conversation_id: 40, plan_turn_id: 1, run_turn_id: 2, page_id: null,
+  id: 5, title: "整理訪談重點", goal: "準備週三的檢查", state: "running", conversation_id: 40, proposal_id: null, plan_turn_id: 1, run_turn_id: 2, page_id: null,
   created_at_ms: 0, started_at_ms: 1, finished_at_ms: null, done: 1, total: 3, members: [{ id: 3, name: "小晴" }],
   steps: [step(11, { state: "done", result: "找到 12 則" }), step(12, { state: "running" }), step(13)], role: "run", ...over,
 });
@@ -54,7 +54,7 @@ describe("a task's checklist", () => {
     expect(taskCountText({ state: "needs", done: 1, total: 3 })).toBe(t("proactive.needs"));
     expect(taskCountText({ state: "done", done: 3, total: 3 })).toBe(t("proactive.done"));
     expect(ringHTML({ state: "running", done: 1, total: 3 })).toContain('data-state="running" style="--p:0.333"');
-    expect(ringHTML({ state: "planned", done: 0, total: 0 })).toContain('style="--p:0"');
+    expect(ringHTML({ state: "stopped", done: 0, total: 0 })).toContain('style="--p:0"');
     expect(ringHTML({ state: "done", done: 5, total: 3 })).toContain('style="--p:1"');
   });
 });
@@ -137,8 +137,8 @@ describe("a card in Raphael's feed", () => {
 
   test("every state of a task has its word in another language too", () => {
     setLocale("en");
-    expect((["planned", "running", "needs", "done", "stopped"] as const).map(state => taskCountText({ state, done: 0, total: 2 })))
-      .toEqual([t("proactive.planned"), "0/2", t("proactive.needs"), t("proactive.done"), t("proactive.stopped")]);
+    expect((["running", "needs", "done", "stopped"] as const).map(state => taskCountText({ state, done: 0, total: 2 })))
+      .toEqual(["0/2", t("proactive.needs"), t("proactive.done"), t("proactive.stopped")]);
     expect(t("proactive.needs")).toBe("Needs you");
   });
 });

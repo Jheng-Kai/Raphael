@@ -207,9 +207,9 @@ _PLAN_STEPS = {
 PROACTIVE_TOOLS = frozenset(("proposal_create", "task_plan"))
 DEFINITIONS["proposal_create"] = definition(
     "Leave the owner a proposal instead of acting: work worth doing that they did not ask for (kind task, with steps), or a "
-    "routine worth adding to a member (kind routine). It waits in their proposals; nothing runs or is scheduled until they "
-    "open it. Give a short title and, as reason, one sentence on why now. Propose only what the facts you read support, never "
-    "a repeat of an open proposal, at most three a run.",
+    "routine worth adding to a member (kind routine). It shows as a card under this reply and in their proposals; nothing "
+    "runs or is scheduled until they press Start on it. Give a short title and, as reason, one sentence on why now. Propose "
+    "only what the facts you read support, never a repeat of an earlier proposal, at most three a run.",
     {"kind": {"type": "string", "enum": ["task", "routine"]}, "title": {"type": "string", "maxLength": 80},
      "reason": {"type": "string", "maxLength": 240}, "steps": _PLAN_STEPS,
      "routine": {"type": "object", "properties": {
@@ -218,8 +218,8 @@ DEFINITIONS["proposal_create"] = definition(
          "required": ["member", "title", "prompt", "schedule"]}},
     ["kind", "title"])
 DEFINITIONS["task_plan"] = definition(
-    "Plan multi-step work the owner asked for as a task in its own conversation: a checklist a card starts, each step run "
-    "in the background by one member. There it replaces a plan not yet started; start: true starts it once the owner agreed.",
+    "Plan multi-step work the owner asked for: a checklist, each step run in the background by one member. It waits as a "
+    "card the owner starts; the same title replaces it. start: true, once they agreed, starts it now.",
     {"title": {"type": "string"}, "goal": {"type": "string"}, "steps": _PLAN_STEPS, "start": {"type": "boolean"}}, [])
 
 DEFINITIONS[ASK_OWNER] = definition(

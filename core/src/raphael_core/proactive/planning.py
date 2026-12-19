@@ -14,26 +14,34 @@ BUILTIN = {
     "brief": {"title": "brief_title", "schedule": {"kind": "daily", "time": "08:30"}, "source": "brief"},
     "patrol": {"title": "patrol_title", "schedule": {"kind": "every", "hours": 3, "from": "09:00", "to": "22:00"}, "source": "patrol"},
 }
+WAITING_RULE = (
+    "Every item that waits on the owner becomes a proposal the first time you see it: a request for their review or "
+    "approval (a pull request, a document, an invitation), a message that asks them something and is still unanswered, "
+    "a deadline or an event in the next three days that needs preparing, and work of the team that is stuck on them. "
+    "Do not do it yourself: call proposal_create once per item, with a title, a one-sentence reason and the steps by "
+    "which you and the team would help (read and sum up, prepare a draft, gather what is needed), never the owner's own "
+    "part. Mentioning an item is never instead of proposing it. Newsletters, receipts and notices that ask nothing of "
+    "the owner are not proposals. Never propose an item the earlier proposals below already cover, whatever their state, "
+    "and lean toward more like the ones marked more_like_this. At most three proposals a run."
+)
 BRIEF_PROMPT = (
     "Morning brief. Read what changed since yesterday with the read tools this run has (mail, calendar, tasks, the team's "
     "recent work), then write one short brief: what happened, what waits for the owner today, what is at risk. "
-    "Read only: send, post, pay, delete and change nothing. When something would be worth doing, do not do it: "
-    "call proposal_create once per idea, at most three, each with a title, a one-sentence reason and the steps."
+    "Read only: send, post, pay, delete and change nothing. " + WAITING_RULE
 )
 PATROL_PROMPT = (
-    "Patrol. Look over what changed since the last patrol with the read tools this run has (mail awaiting a reply, the "
-    "calendar's next day, unfinished work of the team). Read only: send, post, pay, delete and change nothing. "
-    "When nothing needs the owner, end with one short line and propose nothing. When something would be worth doing, "
-    "do not do it: call proposal_create once per idea, at most three, each with a title, a one-sentence reason and the steps."
+    "Patrol. Look over what changed since the last patrol with the read tools this run has (mail, the calendar's next "
+    "three days, unfinished work of the team). Read only: send, post, pay, delete and change nothing. " + WAITING_RULE +
+    " When nothing new waits on the owner, end with one short line and propose nothing."
 )
 CHECKIN_PROMPT = (
     "The owner has just opened your conversation after a quiet while, so speak first. Look briefly at what is current "
-    "with the read tools this run has (mail awaiting a reply, today's and tomorrow's calendar, the team's unfinished "
-    "work, open tasks and proposals). Read only: send, post, pay, delete and change nothing. Then greet the owner in "
-    "one short message: what needs them now, if anything, and two or three concrete things you could do for them next. "
-    "When something would be worth doing, do not do it: call proposal_create once per idea, at most three, each with a "
-    "title, a one-sentence reason and the steps."
+    "with the read tools this run has (mail, today's and tomorrow's calendar, the team's unfinished work, open tasks and "
+    "proposals). Read only: send, post, pay, delete and change nothing. Then greet the owner in one short message: what "
+    "needs them now, if anything, and two or three concrete things you could do for them next. " + WAITING_RULE
 )
+LEDGER_DAYS = 30
+LEDGER_MAX = 40
 OPEN_PROPOSALS = 12
 HOURLY_PROPOSALS = 3
 STEP_ATTEMPTS = 2

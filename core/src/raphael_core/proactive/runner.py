@@ -5,7 +5,7 @@ from typing import Any
 
 from ..background.tasks import FINAL_STATES, Refused
 from ..protocol import RpcError
-from .planning import PROACTIVE, STEP_ATTEMPTS
+from .planning import STEP_ATTEMPTS
 from .store import RESULT_MAX, Job, Step
 from .words import say
 
@@ -236,16 +236,12 @@ class Running:
 
     async def stop(self, job: Job) -> Job:
         language = self._lang()
-        planned = job.state == "planned"
         running = [step for step in self.store.steps(job.id) if step.state in ("running", "wait") and step.worker_task_id]
         with self._conn:
-            self.drop_next_step(job)
             for step in self.store.steps(job.id):
                 if step.state in ("running", "wait"):
                     self.store.set_step(step.id, state="todo", worker_task_id=None)
-            turn_id = self.say_turn(
-                job.conversation_id, f"proactive:{job.id}:stop", say(language, "shelved" if planned else "stopped"),
-                question=say(language, "not_now") if planned else "", source="app" if planned else PROACTIVE)
+            turn_id = self.say_turn(job.conversation_id, f"proactive:{job.id}:stop", say(language, "stopped"))
             self.store.set_job(job.id, state="stopped", finished_at_ms=self._now_ms())
         for step in running:
             await self._background.cancel_session(f"proactive:{job.id}:{step.id}:{step.attempts}")

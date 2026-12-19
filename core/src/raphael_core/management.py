@@ -448,9 +448,9 @@ usage.export usage.runs
 """.split())
 OWNER_ONLY["routines.webhook"] = "Webhook addresses and secrets are owner-only."
 OWNER_ONLY.update(dict.fromkeys(
-    ("proactive.proposal_open", "proactive.proposal_dismiss", "proactive.proposal_settle", "proactive.task_start",
+    ("proactive.proposal_start", "proactive.proposal_more", "proactive.proposal_dismiss", "proactive.proposal_settle",
      "proactive.task_stop", "proactive.step_answer", "proactive.step_assign", "proactive.builtin_set", "proactive.checkin"),
-    "Only the owner's press opens or dismisses a proposal, starts or stops a task, answers its cards and switches the "
+    "Only the owner's press starts, rates or dismisses a proposal, stops a task, answers its cards and switches the "
     "built-in brief and patrol, and only the owner opening Raphael's conversation starts its check-in."))
 OWNER_ONLY["agent.confirm"] = "The owner's yes or no to a pending question or permission card."
 OWNER_ONLY["computer.reply"] = "The app's own reply to a request of the computer bridge."

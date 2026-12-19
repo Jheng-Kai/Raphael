@@ -2674,8 +2674,6 @@ export function createAgent(app: AppContext, places?: {
         const turnId = Number(card?.closest<HTMLElement>(".tn")?.dataset.id);
         if (!thread.contains(act) || !buttons || !act.textContent || !Number.isSafeInteger(turnId)) break;
         buttons.forEach(button => { button.disabled = true; });
-        const planned = proactive.nextStep(conversationId(), [...buttons].indexOf(act as HTMLButtonElement));
-        if (planned) { void planned.finally(() => buttons.forEach(button => { button.disabled = false; })); break; }
         void send({ turnId, text: act.textContent }).finally(() => buttons.forEach(button => { button.disabled = false; }));
         break;
       }

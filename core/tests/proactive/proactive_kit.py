@@ -34,10 +34,7 @@ class Desk:
     async def task(self, steps=STEPS, title="Compare sample prices"):
         proposal, _ = self.service.propose(kind="task", title=title, reason="Two lists changed this week", steps=steps,
                                            source="patrol")
-        return (await self.rig.call("proactive.proposal_open", {"id": proposal.id}))["task"]
-
-    async def start(self, task):
-        return (await self.rig.call("proactive.task_start", {"task_id": task["id"]}))["task"]
+        return (await self.rig.call("proactive.proposal_start", {"id": proposal.id}))["task"]
 
     async def view(self, task):
         return (await self.rig.call("proactive.task", {"task_id": task["id"]}))["task"]

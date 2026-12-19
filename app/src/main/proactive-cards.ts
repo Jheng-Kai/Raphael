@@ -12,7 +12,7 @@ export interface PlanLook {
 }
 
 const STATE_WORDS: Record<ProactiveTaskState, MessageKey> = {
-  planned: "proactive.planned", running: "proactive.busy", needs: "proactive.needs", done: "proactive.done", stopped: "proactive.stopped",
+  running: "proactive.busy", needs: "proactive.needs", done: "proactive.done", stopped: "proactive.stopped",
 };
 const FIELD_WORDS: Record<string, MessageKey> = {
   name: "proactive.field.name", role: "proactive.field.role", instructions: "proactive.field.instructions", group: "proactive.field.group",
@@ -126,7 +126,7 @@ export function feedEvent(text: string): FeedEvent | null {
 
 export function feedCardHTML(event: FeedEvent): string {
   if (event.type === "task_card") {
-    const state = (["planned", "running", "needs", "done", "stopped"].includes(event.state ?? "") ? event.state : "running") as ProactiveTaskState;
+    const state = (["running", "needs", "done", "stopped"].includes(event.state ?? "") ? event.state : "running") as ProactiveTaskState;
     return `<button type="button" class="btn attachment-file rz-link" data-rz="open-task" data-task="${event.task_id}" data-conversation="${event.conversation_id}" data-rz-state="${state}">` +
       `${ico("steps")}<span class="attachment-name"><span class="me-file-t">${esc(event.title)}</span><small>${esc(taskStateText(state))}</small></span></button>`;
   }

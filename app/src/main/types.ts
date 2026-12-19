@@ -322,16 +322,16 @@ export type ProactiveWaiting =
   | { kind: "question"; step_id: number; member_id: number; member_name: string; question: ProactiveQuestion }
   | { kind: "elsewhere"; step_id: number; member_id: number; member_name: string }
   | { kind: "stuck"; step_id: number; step_kind: "work" | "create_member"; text: string; candidates: { id: number; name: string; tried: boolean }[] };
-export type ProactiveTaskState = "planned" | "running" | "needs" | "done" | "stopped";
+export type ProactiveTaskState = "running" | "needs" | "done" | "stopped";
 export interface ProactiveTask {
-  id: number; title: string; goal: string; state: ProactiveTaskState; conversation_id: number;
+  id: number; title: string; goal: string; state: ProactiveTaskState; conversation_id: number; proposal_id: number | null;
   plan_turn_id: number | null; run_turn_id: number | null; page_id: string | null;
   created_at_ms: number; started_at_ms: number | null; finished_at_ms: number | null;
   done: number; total: number; members: { id: number; name: string }[];
   steps?: ProactiveStep[]; waiting?: ProactiveWaiting; role?: "plan" | "run";
 }
 export interface ProactiveProposal {
-  id: number; kind: "task" | "routine"; title: string; reason: string; source: "chat" | "patrol" | "brief"; created_at_ms: number;
+  id: number; kind: "task" | "routine"; title: string; reason: string; source: "chat" | "patrol" | "brief"; created_at_ms: number; liked: boolean;
   steps?: { goal: string; note: string; kind: "work" | "create_member"; member_id: number | null; member_name: string }[];
   routine?: { member_id: number; member_name: string; title: string; prompt: string; schedule: RoutineSchedule };
 }

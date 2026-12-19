@@ -1,6 +1,6 @@
 export const proactiveZh = {
   "proactive.feed": "動態", "proactive.ideas": "提議", "proactive.tasks": "任務", "proactive.back": "返回",
-  "proactive.planned": "還沒開始", "proactive.busy": "進行中", "proactive.needs": "等你", "proactive.done": "已完成", "proactive.stopped": "已停止",
+  "proactive.busy": "進行中", "proactive.needs": "等你", "proactive.done": "已完成", "proactive.stopped": "已停止",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "正在處理", "proactive.stepWaiting": "等你決定",
   "proactive.field.name": "名稱", "proactive.field.role": "職責", "proactive.field.instructions": "工作方式", "proactive.field.group": "群組",
   "proactive.field.tools": "可用工具", "proactive.field.routine": "例行任務", "proactive.field.limits": "界線",
@@ -11,7 +11,7 @@ export const proactiveZh = {
   "proactive.ideasEmpty": "現在沒有新的提議。你也可以直接在下面交代一件事",
   "proactive.tasksCap": "每個任務是一段自己的對話。{p0} 分工、追進度，需要你的時候才找你",
   "proactive.tasksEmpty": "還沒有任務。在下面交代一件事，或到「提議」挑一件",
-  "proactive.routine": "例行任務", "proactive.newMember": "需要新史萊姆", "proactive.members": "{p0} 位史萊姆", "proactive.dismiss": "不用了",
+  "proactive.routine": "例行任務", "proactive.newMember": "需要新史萊姆", "proactive.members": "{p0} 位史萊姆", "proactive.dismiss": "不感興趣", "proactive.start": "開始", "proactive.more": "更多類似的", "proactive.included": "會做的事",
   "proactive.entryNeeds": "{p0} 有 {p1} 件事等你決定", "proactive.entryIdeas": "{p0} 有 {p1} 個提議",
   "proactive.replyTask": "回覆這個任務", "proactive.suggest": "建議", "proactive.notNow": "先不用",
   "proactive.builtin": "內建例行任務", "proactive.builtinNote": "只讀取與整理，不會代你送出或更改任何東西",
@@ -21,7 +21,7 @@ type ProactiveWords = Record<keyof typeof proactiveZh, string>;
 
 export const proactiveEn: ProactiveWords = {
   "proactive.feed": "Feed", "proactive.ideas": "Ideas", "proactive.tasks": "Tasks", "proactive.back": "Back",
-  "proactive.planned": "Not started", "proactive.busy": "In progress", "proactive.needs": "Needs you", "proactive.done": "Done", "proactive.stopped": "Stopped",
+  "proactive.busy": "In progress", "proactive.needs": "Needs you", "proactive.done": "Done", "proactive.stopped": "Stopped",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "Working on it", "proactive.stepWaiting": "Waiting for your decision",
   "proactive.field.name": "Name", "proactive.field.role": "Role", "proactive.field.instructions": "How it works", "proactive.field.group": "Group",
   "proactive.field.tools": "Tools", "proactive.field.routine": "Routine", "proactive.field.limits": "Limits",
@@ -32,7 +32,7 @@ export const proactiveEn: ProactiveWords = {
   "proactive.ideasEmpty": "No new ideas right now. You can also ask for something below",
   "proactive.tasksCap": "Each task is a conversation of its own. {p0} splits the work, follows progress and comes to you only when needed",
   "proactive.tasksEmpty": "No tasks yet. Ask for something below, or pick one from Ideas",
-  "proactive.routine": "Routine", "proactive.newMember": "Needs a new slime", "proactive.members": "{p0} slimes", "proactive.dismiss": "No, thanks",
+  "proactive.routine": "Routine", "proactive.newMember": "Needs a new slime", "proactive.members": "{p0} slimes", "proactive.dismiss": "Not interested", "proactive.start": "Start", "proactive.more": "More like this", "proactive.included": "What's included",
   "proactive.entryNeeds": "{p0} has {p1} waiting for your decision", "proactive.entryIdeas": "{p0} has {p1} ideas",
   "proactive.replyTask": "Reply to this task", "proactive.suggest": "Suggested", "proactive.notNow": "Not now",
   "proactive.builtin": "Built-in routines", "proactive.builtinNote": "Reads and summarises only. Nothing is sent or changed for you",
@@ -40,7 +40,7 @@ export const proactiveEn: ProactiveWords = {
 
 export const proactiveJa: ProactiveWords = {
   "proactive.feed": "フィード", "proactive.ideas": "提案", "proactive.tasks": "タスク", "proactive.back": "戻る",
-  "proactive.planned": "未開始", "proactive.busy": "進行中", "proactive.needs": "確認待ち", "proactive.done": "完了", "proactive.stopped": "停止済み",
+  "proactive.busy": "進行中", "proactive.needs": "確認待ち", "proactive.done": "完了", "proactive.stopped": "停止済み",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "作業中", "proactive.stepWaiting": "あなたの判断を待っています",
   "proactive.field.name": "名前", "proactive.field.role": "役割", "proactive.field.instructions": "進め方", "proactive.field.group": "グループ",
   "proactive.field.tools": "使えるツール", "proactive.field.routine": "定期タスク", "proactive.field.limits": "してはいけないこと",
@@ -51,7 +51,7 @@ export const proactiveJa: ProactiveWords = {
   "proactive.ideasEmpty": "新しい提案はありません。下の入力欄から直接頼むこともできます",
   "proactive.tasksCap": "タスクはそれぞれ独立した会話です。{p0} が分担と進行を見て、必要なときだけ声をかけます",
   "proactive.tasksEmpty": "タスクはまだありません。下で頼むか、「提案」から選んでください",
-  "proactive.routine": "定期タスク", "proactive.newMember": "新しいスライムが必要", "proactive.members": "スライム {p0} 体", "proactive.dismiss": "不要",
+  "proactive.routine": "定期タスク", "proactive.newMember": "新しいスライムが必要", "proactive.members": "スライム {p0} 体", "proactive.dismiss": "興味なし", "proactive.start": "開始", "proactive.more": "似たものをもっと", "proactive.included": "含まれること",
   "proactive.entryNeeds": "{p0} に確認待ちが {p1} 件あります", "proactive.entryIdeas": "{p0} から提案が {p1} 件あります",
   "proactive.replyTask": "このタスクに返信", "proactive.suggest": "おすすめ", "proactive.notNow": "今はしない",
   "proactive.builtin": "組み込みの定期タスク", "proactive.builtinNote": "読み取りと整理だけを行い、送信や変更はしません",
@@ -59,7 +59,7 @@ export const proactiveJa: ProactiveWords = {
 
 export const proactiveZhCN: ProactiveWords = {
   "proactive.feed": "动态", "proactive.ideas": "提议", "proactive.tasks": "任务", "proactive.back": "返回",
-  "proactive.planned": "还没开始", "proactive.busy": "进行中", "proactive.needs": "等你", "proactive.done": "已完成", "proactive.stopped": "已停止",
+  "proactive.busy": "进行中", "proactive.needs": "等你", "proactive.done": "已完成", "proactive.stopped": "已停止",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "正在处理", "proactive.stepWaiting": "等你决定",
   "proactive.field.name": "名称", "proactive.field.role": "职责", "proactive.field.instructions": "工作方式", "proactive.field.group": "群组",
   "proactive.field.tools": "可用工具", "proactive.field.routine": "例行任务", "proactive.field.limits": "界线",
@@ -70,7 +70,7 @@ export const proactiveZhCN: ProactiveWords = {
   "proactive.ideasEmpty": "现在没有新的提议。你也可以直接在下面交代一件事",
   "proactive.tasksCap": "每个任务是一段自己的对话。{p0} 分工、追进度，需要你的时候才找你",
   "proactive.tasksEmpty": "还没有任务。在下面交代一件事，或到「提议」挑一件",
-  "proactive.routine": "例行任务", "proactive.newMember": "需要新史莱姆", "proactive.members": "{p0} 位史莱姆", "proactive.dismiss": "不用了",
+  "proactive.routine": "例行任务", "proactive.newMember": "需要新史莱姆", "proactive.members": "{p0} 位史莱姆", "proactive.dismiss": "不感兴趣", "proactive.start": "开始", "proactive.more": "更多类似的", "proactive.included": "会做的事",
   "proactive.entryNeeds": "{p0} 有 {p1} 件事等你决定", "proactive.entryIdeas": "{p0} 有 {p1} 个提议",
   "proactive.replyTask": "回复这个任务", "proactive.suggest": "建议", "proactive.notNow": "先不用",
   "proactive.builtin": "内置例行任务", "proactive.builtinNote": "只读取与整理，不会代你发送或更改任何东西",
@@ -78,7 +78,7 @@ export const proactiveZhCN: ProactiveWords = {
 
 export const proactiveKo: ProactiveWords = {
   "proactive.feed": "피드", "proactive.ideas": "제안", "proactive.tasks": "작업", "proactive.back": "뒤로",
-  "proactive.planned": "시작 전", "proactive.busy": "진행 중", "proactive.needs": "확인 필요", "proactive.done": "완료", "proactive.stopped": "중지됨",
+  "proactive.busy": "진행 중", "proactive.needs": "확인 필요", "proactive.done": "완료", "proactive.stopped": "중지됨",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "처리 중", "proactive.stepWaiting": "결정을 기다리는 중",
   "proactive.field.name": "이름", "proactive.field.role": "역할", "proactive.field.instructions": "일하는 방식", "proactive.field.group": "그룹",
   "proactive.field.tools": "사용할 도구", "proactive.field.routine": "정기 작업", "proactive.field.limits": "하지 않을 일",
@@ -89,7 +89,7 @@ export const proactiveKo: ProactiveWords = {
   "proactive.ideasEmpty": "지금은 새 제안이 없습니다. 아래에서 직접 일을 맡겨도 됩니다",
   "proactive.tasksCap": "작업마다 자기 대화가 있습니다. {p0}이(가) 일을 나누고 진행을 챙기며, 필요할 때만 알립니다",
   "proactive.tasksEmpty": "아직 작업이 없습니다. 아래에서 일을 맡기거나 제안에서 하나를 고르세요",
-  "proactive.routine": "정기 작업", "proactive.newMember": "새 슬라임 필요", "proactive.members": "슬라임 {p0}명", "proactive.dismiss": "필요 없음",
+  "proactive.routine": "정기 작업", "proactive.newMember": "새 슬라임 필요", "proactive.members": "슬라임 {p0}명", "proactive.dismiss": "관심 없음", "proactive.start": "시작", "proactive.more": "비슷한 것 더 보기", "proactive.included": "포함된 일",
   "proactive.entryNeeds": "{p0}: 결정을 기다리는 일 {p1}건", "proactive.entryIdeas": "{p0}: 제안 {p1}건",
   "proactive.replyTask": "이 작업에 답장", "proactive.suggest": "추천", "proactive.notNow": "나중에",
   "proactive.builtin": "기본 정기 작업", "proactive.builtinNote": "읽고 정리하기만 하며, 대신 보내거나 바꾸지 않습니다",
@@ -97,7 +97,7 @@ export const proactiveKo: ProactiveWords = {
 
 export const proactiveEs: ProactiveWords = {
   "proactive.feed": "Novedades", "proactive.ideas": "Propuestas", "proactive.tasks": "Tareas", "proactive.back": "Volver",
-  "proactive.planned": "Sin empezar", "proactive.busy": "En curso", "proactive.needs": "Te espera", "proactive.done": "Hechas", "proactive.stopped": "Detenida",
+  "proactive.busy": "En curso", "proactive.needs": "Te espera", "proactive.done": "Hechas", "proactive.stopped": "Detenida",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "En ello", "proactive.stepWaiting": "Espera tu decisión",
   "proactive.field.name": "Nombre", "proactive.field.role": "Función", "proactive.field.instructions": "Cómo trabaja", "proactive.field.group": "Grupo",
   "proactive.field.tools": "Herramientas", "proactive.field.routine": "Rutina", "proactive.field.limits": "Límites",
@@ -108,7 +108,7 @@ export const proactiveEs: ProactiveWords = {
   "proactive.ideasEmpty": "Ahora no hay propuestas nuevas. También puedes pedir algo aquí abajo",
   "proactive.tasksCap": "Cada tarea tiene su propia conversación. {p0} reparte el trabajo, sigue el avance y te avisa solo cuando hace falta",
   "proactive.tasksEmpty": "Aún no hay tareas. Pide algo aquí abajo o elige una en Propuestas",
-  "proactive.routine": "Rutina", "proactive.newMember": "Hace falta un slime nuevo", "proactive.members": "{p0} slimes", "proactive.dismiss": "No hace falta",
+  "proactive.routine": "Rutina", "proactive.newMember": "Hace falta un slime nuevo", "proactive.members": "{p0} slimes", "proactive.dismiss": "No me interesa", "proactive.start": "Empezar", "proactive.more": "Más como esta", "proactive.included": "Qué incluye",
   "proactive.entryNeeds": "{p0}: {p1} esperan tu decisión", "proactive.entryIdeas": "{p0}: {p1} propuestas",
   "proactive.replyTask": "Responder a esta tarea", "proactive.suggest": "Sugerencia", "proactive.notNow": "Ahora no",
   "proactive.builtin": "Rutinas integradas", "proactive.builtinNote": "Solo lee y resume. No envía ni cambia nada por ti",
@@ -116,7 +116,7 @@ export const proactiveEs: ProactiveWords = {
 
 export const proactiveFr: ProactiveWords = {
   "proactive.feed": "Fil", "proactive.ideas": "Propositions", "proactive.tasks": "Tâches", "proactive.back": "Retour",
-  "proactive.planned": "Pas commencée", "proactive.busy": "En cours", "proactive.needs": "Vous attend", "proactive.done": "Terminées", "proactive.stopped": "Arrêtée",
+  "proactive.busy": "En cours", "proactive.needs": "Vous attend", "proactive.done": "Terminées", "proactive.stopped": "Arrêtée",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "En cours de traitement", "proactive.stepWaiting": "Attend votre décision",
   "proactive.field.name": "Nom", "proactive.field.role": "Rôle", "proactive.field.instructions": "Façon de travailler", "proactive.field.group": "Groupe",
   "proactive.field.tools": "Outils", "proactive.field.routine": "Routine", "proactive.field.limits": "Limites",
@@ -127,7 +127,7 @@ export const proactiveFr: ProactiveWords = {
   "proactive.ideasEmpty": "Aucune nouvelle proposition pour l’instant. Vous pouvez aussi demander quelque chose ci-dessous",
   "proactive.tasksCap": "Chaque tâche a sa propre conversation. {p0} répartit le travail, suit l’avancement et ne vous sollicite qu’au besoin",
   "proactive.tasksEmpty": "Aucune tâche pour l’instant. Demandez quelque chose ci-dessous ou choisissez une proposition",
-  "proactive.routine": "Routine", "proactive.newMember": "Nouveau slime nécessaire", "proactive.members": "{p0} slimes", "proactive.dismiss": "Non merci",
+  "proactive.routine": "Routine", "proactive.newMember": "Nouveau slime nécessaire", "proactive.members": "{p0} slimes", "proactive.dismiss": "Pas intéressé", "proactive.start": "Commencer", "proactive.more": "Plus de ce genre", "proactive.included": "Ce qui est prévu",
   "proactive.entryNeeds": "{p0} : {p1} en attente de votre décision", "proactive.entryIdeas": "{p0} : {p1} propositions",
   "proactive.replyTask": "Répondre à cette tâche", "proactive.suggest": "Suggestion", "proactive.notNow": "Pas maintenant",
   "proactive.builtin": "Routines intégrées", "proactive.builtinNote": "Lit et résume seulement. Rien n’est envoyé ni modifié à votre place",
@@ -135,7 +135,7 @@ export const proactiveFr: ProactiveWords = {
 
 export const proactiveDe: ProactiveWords = {
   "proactive.feed": "Neuigkeiten", "proactive.ideas": "Vorschläge", "proactive.tasks": "Aufgaben", "proactive.back": "Zurück",
-  "proactive.planned": "Nicht begonnen", "proactive.busy": "In Arbeit", "proactive.needs": "Wartet auf dich", "proactive.done": "Erledigt", "proactive.stopped": "Gestoppt",
+  "proactive.busy": "In Arbeit", "proactive.needs": "Wartet auf dich", "proactive.done": "Erledigt", "proactive.stopped": "Gestoppt",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "Wird bearbeitet", "proactive.stepWaiting": "Wartet auf deine Entscheidung",
   "proactive.field.name": "Name", "proactive.field.role": "Aufgabe", "proactive.field.instructions": "Arbeitsweise", "proactive.field.group": "Gruppe",
   "proactive.field.tools": "Werkzeuge", "proactive.field.routine": "Routine", "proactive.field.limits": "Grenzen",
@@ -146,7 +146,7 @@ export const proactiveDe: ProactiveWords = {
   "proactive.ideasEmpty": "Gerade gibt es keine neuen Vorschläge. Du kannst unten auch direkt etwas beauftragen",
   "proactive.tasksCap": "Jede Aufgabe hat ihre eigene Unterhaltung. {p0} verteilt die Arbeit, verfolgt den Stand und meldet sich nur bei Bedarf",
   "proactive.tasksEmpty": "Noch keine Aufgaben. Beauftrage unten etwas oder wähle einen Vorschlag",
-  "proactive.routine": "Routine", "proactive.newMember": "Braucht einen neuen Slime", "proactive.members": "{p0} Slimes", "proactive.dismiss": "Nicht nötig",
+  "proactive.routine": "Routine", "proactive.newMember": "Braucht einen neuen Slime", "proactive.members": "{p0} Slimes", "proactive.dismiss": "Kein Interesse", "proactive.start": "Starten", "proactive.more": "Mehr davon", "proactive.included": "Was dazugehört",
   "proactive.entryNeeds": "{p0}: {p1} warten auf deine Entscheidung", "proactive.entryIdeas": "{p0}: {p1} Vorschläge",
   "proactive.replyTask": "Auf diese Aufgabe antworten", "proactive.suggest": "Empfohlen", "proactive.notNow": "Jetzt nicht",
   "proactive.builtin": "Eingebaute Routinen", "proactive.builtinNote": "Liest und fasst nur zusammen. Nichts wird für dich gesendet oder geändert",
@@ -154,7 +154,7 @@ export const proactiveDe: ProactiveWords = {
 
 export const proactivePtBR: ProactiveWords = {
   "proactive.feed": "Novidades", "proactive.ideas": "Propostas", "proactive.tasks": "Tarefas", "proactive.back": "Voltar",
-  "proactive.planned": "Não iniciada", "proactive.busy": "Em andamento", "proactive.needs": "Esperando você", "proactive.done": "Concluídas", "proactive.stopped": "Interrompida",
+  "proactive.busy": "Em andamento", "proactive.needs": "Esperando você", "proactive.done": "Concluídas", "proactive.stopped": "Interrompida",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "Em andamento", "proactive.stepWaiting": "Esperando sua decisão",
   "proactive.field.name": "Nome", "proactive.field.role": "Função", "proactive.field.instructions": "Como trabalha", "proactive.field.group": "Grupo",
   "proactive.field.tools": "Ferramentas", "proactive.field.routine": "Rotina", "proactive.field.limits": "Limites",
@@ -165,7 +165,7 @@ export const proactivePtBR: ProactiveWords = {
   "proactive.ideasEmpty": "Nenhuma proposta nova agora. Você também pode pedir algo aqui embaixo",
   "proactive.tasksCap": "Cada tarefa tem a própria conversa. {p0} divide o trabalho, acompanha o andamento e só chama você quando precisa",
   "proactive.tasksEmpty": "Ainda não há tarefas. Peça algo aqui embaixo ou escolha uma em Propostas",
-  "proactive.routine": "Rotina", "proactive.newMember": "Precisa de um slime novo", "proactive.members": "{p0} slimes", "proactive.dismiss": "Não precisa",
+  "proactive.routine": "Rotina", "proactive.newMember": "Precisa de um slime novo", "proactive.members": "{p0} slimes", "proactive.dismiss": "Não tenho interesse", "proactive.start": "Começar", "proactive.more": "Mais como esta", "proactive.included": "O que inclui",
   "proactive.entryNeeds": "{p0}: {p1} esperando sua decisão", "proactive.entryIdeas": "{p0}: {p1} propostas",
   "proactive.replyTask": "Responder a esta tarefa", "proactive.suggest": "Sugestão", "proactive.notNow": "Agora não",
   "proactive.builtin": "Rotinas integradas", "proactive.builtinNote": "Só lê e resume. Nada é enviado nem alterado por você",
@@ -173,7 +173,7 @@ export const proactivePtBR: ProactiveWords = {
 
 export const proactiveIt: ProactiveWords = {
   "proactive.feed": "Novità", "proactive.ideas": "Proposte", "proactive.tasks": "Attività", "proactive.back": "Indietro",
-  "proactive.planned": "Non iniziata", "proactive.busy": "In corso", "proactive.needs": "Ti aspetta", "proactive.done": "Completate", "proactive.stopped": "Interrotta",
+  "proactive.busy": "In corso", "proactive.needs": "Ti aspetta", "proactive.done": "Completate", "proactive.stopped": "Interrotta",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "In lavorazione", "proactive.stepWaiting": "In attesa della tua decisione",
   "proactive.field.name": "Nome", "proactive.field.role": "Ruolo", "proactive.field.instructions": "Come lavora", "proactive.field.group": "Gruppo",
   "proactive.field.tools": "Strumenti", "proactive.field.routine": "Routine", "proactive.field.limits": "Limiti",
@@ -184,7 +184,7 @@ export const proactiveIt: ProactiveWords = {
   "proactive.ideasEmpty": "Nessuna nuova proposta per ora. Puoi anche chiedere qualcosa qui sotto",
   "proactive.tasksCap": "Ogni attività ha la propria conversazione. {p0} divide il lavoro, segue l’avanzamento e ti cerca solo quando serve",
   "proactive.tasksEmpty": "Ancora nessuna attività. Chiedi qualcosa qui sotto o scegline una in Proposte",
-  "proactive.routine": "Routine", "proactive.newMember": "Serve un nuovo slime", "proactive.members": "{p0} slime", "proactive.dismiss": "Non serve",
+  "proactive.routine": "Routine", "proactive.newMember": "Serve un nuovo slime", "proactive.members": "{p0} slime", "proactive.dismiss": "Non mi interessa", "proactive.start": "Inizia", "proactive.more": "Altre simili", "proactive.included": "Cosa include",
   "proactive.entryNeeds": "{p0}: {p1} in attesa della tua decisione", "proactive.entryIdeas": "{p0}: {p1} proposte",
   "proactive.replyTask": "Rispondi a questa attività", "proactive.suggest": "Consigliata", "proactive.notNow": "Non ora",
   "proactive.builtin": "Routine integrate", "proactive.builtinNote": "Legge e riassume soltanto. Nulla viene inviato o modificato al posto tuo",
@@ -192,7 +192,7 @@ export const proactiveIt: ProactiveWords = {
 
 export const proactiveRu: ProactiveWords = {
   "proactive.feed": "Лента", "proactive.ideas": "Предложения", "proactive.tasks": "Задачи", "proactive.back": "Назад",
-  "proactive.planned": "Не начата", "proactive.busy": "В работе", "proactive.needs": "Ждёт вас", "proactive.done": "Готово", "proactive.stopped": "Остановлена",
+  "proactive.busy": "В работе", "proactive.needs": "Ждёт вас", "proactive.done": "Готово", "proactive.stopped": "Остановлена",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "Выполняется", "proactive.stepWaiting": "Ждёт вашего решения",
   "proactive.field.name": "Имя", "proactive.field.role": "Роль", "proactive.field.instructions": "Как работает", "proactive.field.group": "Группа",
   "proactive.field.tools": "Инструменты", "proactive.field.routine": "Регулярная задача", "proactive.field.limits": "Границы",
@@ -203,7 +203,7 @@ export const proactiveRu: ProactiveWords = {
   "proactive.ideasEmpty": "Новых предложений пока нет. Можно попросить о чём-нибудь прямо ниже",
   "proactive.tasksCap": "У каждой задачи свой разговор. {p0} распределяет работу, следит за ходом и обращается к вам только при необходимости",
   "proactive.tasksEmpty": "Задач пока нет. Попросите о чём-нибудь ниже или выберите одно из предложений",
-  "proactive.routine": "Регулярная задача", "proactive.newMember": "Нужен новый слайм", "proactive.members": "Слаймов: {p0}", "proactive.dismiss": "Не нужно",
+  "proactive.routine": "Регулярная задача", "proactive.newMember": "Нужен новый слайм", "proactive.members": "Слаймов: {p0}", "proactive.dismiss": "Неинтересно", "proactive.start": "Начать", "proactive.more": "Больше похожих", "proactive.included": "Что входит",
   "proactive.entryNeeds": "{p0}: ждут вашего решения — {p1}", "proactive.entryIdeas": "{p0}: предложений — {p1}",
   "proactive.replyTask": "Ответить в этой задаче", "proactive.suggest": "Совет", "proactive.notNow": "Не сейчас",
   "proactive.builtin": "Встроенные регулярные задачи", "proactive.builtinNote": "Только читает и подытоживает. Ничего не отправляет и не меняет за вас",
@@ -211,7 +211,7 @@ export const proactiveRu: ProactiveWords = {
 
 export const proactiveVi: ProactiveWords = {
   "proactive.feed": "Bảng tin", "proactive.ideas": "Đề xuất", "proactive.tasks": "Nhiệm vụ", "proactive.back": "Quay lại",
-  "proactive.planned": "Chưa bắt đầu", "proactive.busy": "Đang làm", "proactive.needs": "Chờ bạn", "proactive.done": "Đã xong", "proactive.stopped": "Đã dừng",
+  "proactive.busy": "Đang làm", "proactive.needs": "Chờ bạn", "proactive.done": "Đã xong", "proactive.stopped": "Đã dừng",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "Đang xử lý", "proactive.stepWaiting": "Chờ bạn quyết định",
   "proactive.field.name": "Tên", "proactive.field.role": "Vai trò", "proactive.field.instructions": "Cách làm việc", "proactive.field.group": "Nhóm",
   "proactive.field.tools": "Công cụ", "proactive.field.routine": "Tác vụ định kỳ", "proactive.field.limits": "Giới hạn",
@@ -222,7 +222,7 @@ export const proactiveVi: ProactiveWords = {
   "proactive.ideasEmpty": "Hiện chưa có đề xuất mới. Bạn cũng có thể giao việc ngay bên dưới",
   "proactive.tasksCap": "Mỗi nhiệm vụ là một cuộc trò chuyện riêng. {p0} chia việc, theo dõi tiến độ và chỉ tìm bạn khi cần",
   "proactive.tasksEmpty": "Chưa có nhiệm vụ. Giao việc bên dưới hoặc chọn một đề xuất",
-  "proactive.routine": "Tác vụ định kỳ", "proactive.newMember": "Cần slime mới", "proactive.members": "{p0} slime", "proactive.dismiss": "Không cần",
+  "proactive.routine": "Tác vụ định kỳ", "proactive.newMember": "Cần slime mới", "proactive.members": "{p0} slime", "proactive.dismiss": "Không quan tâm", "proactive.start": "Bắt đầu", "proactive.more": "Thêm việc tương tự", "proactive.included": "Bao gồm",
   "proactive.entryNeeds": "{p0}: {p1} việc chờ bạn quyết định", "proactive.entryIdeas": "{p0}: {p1} đề xuất",
   "proactive.replyTask": "Trả lời nhiệm vụ này", "proactive.suggest": "Gợi ý", "proactive.notNow": "Để sau",
   "proactive.builtin": "Tác vụ định kỳ có sẵn", "proactive.builtinNote": "Chỉ đọc và tóm tắt. Không gửi hay thay đổi gì thay bạn",
@@ -230,7 +230,7 @@ export const proactiveVi: ProactiveWords = {
 
 export const proactiveTh: ProactiveWords = {
   "proactive.feed": "ฟีด", "proactive.ideas": "ข้อเสนอ", "proactive.tasks": "งาน", "proactive.back": "กลับ",
-  "proactive.planned": "ยังไม่เริ่ม", "proactive.busy": "กำลังทำ", "proactive.needs": "รอคุณ", "proactive.done": "เสร็จแล้ว", "proactive.stopped": "หยุดแล้ว",
+  "proactive.busy": "กำลังทำ", "proactive.needs": "รอคุณ", "proactive.done": "เสร็จแล้ว", "proactive.stopped": "หยุดแล้ว",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "กำลังดำเนินการ", "proactive.stepWaiting": "รอคุณตัดสินใจ",
   "proactive.field.name": "ชื่อ", "proactive.field.role": "หน้าที่", "proactive.field.instructions": "วิธีทำงาน", "proactive.field.group": "กลุ่ม",
   "proactive.field.tools": "เครื่องมือ", "proactive.field.routine": "งานประจำ", "proactive.field.limits": "ขอบเขต",
@@ -241,7 +241,7 @@ export const proactiveTh: ProactiveWords = {
   "proactive.ideasEmpty": "ตอนนี้ยังไม่มีข้อเสนอใหม่ คุณสั่งงานด้านล่างได้เลยเช่นกัน",
   "proactive.tasksCap": "แต่ละงานมีบทสนทนาของตัวเอง {p0} แบ่งงาน ติดตามความคืบหน้า และจะมาหาคุณเมื่อจำเป็นเท่านั้น",
   "proactive.tasksEmpty": "ยังไม่มีงาน สั่งงานด้านล่างหรือเลือกจากข้อเสนอ",
-  "proactive.routine": "งานประจำ", "proactive.newMember": "ต้องมีสไลม์ใหม่", "proactive.members": "สไลม์ {p0} ตัว", "proactive.dismiss": "ไม่ต้อง",
+  "proactive.routine": "งานประจำ", "proactive.newMember": "ต้องมีสไลม์ใหม่", "proactive.members": "สไลม์ {p0} ตัว", "proactive.dismiss": "ไม่สนใจ", "proactive.start": "เริ่ม", "proactive.more": "เพิ่มแบบนี้อีก", "proactive.included": "สิ่งที่จะทำ",
   "proactive.entryNeeds": "{p0} มี {p1} เรื่องรอคุณตัดสินใจ", "proactive.entryIdeas": "{p0} มีข้อเสนอ {p1} รายการ",
   "proactive.replyTask": "ตอบกลับงานนี้", "proactive.suggest": "แนะนำ", "proactive.notNow": "ยังไม่ใช้",
   "proactive.builtin": "งานประจำในตัว", "proactive.builtinNote": "อ่านและสรุปเท่านั้น ไม่ส่งหรือแก้ไขสิ่งใดแทนคุณ",
@@ -249,7 +249,7 @@ export const proactiveTh: ProactiveWords = {
 
 export const proactiveId: ProactiveWords = {
   "proactive.feed": "Kabar", "proactive.ideas": "Usulan", "proactive.tasks": "Tugas", "proactive.back": "Kembali",
-  "proactive.planned": "Belum dimulai", "proactive.busy": "Sedang berjalan", "proactive.needs": "Menunggu Anda", "proactive.done": "Selesai", "proactive.stopped": "Dihentikan",
+  "proactive.busy": "Sedang berjalan", "proactive.needs": "Menunggu Anda", "proactive.done": "Selesai", "proactive.stopped": "Dihentikan",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "Sedang dikerjakan", "proactive.stepWaiting": "Menunggu keputusan Anda",
   "proactive.field.name": "Nama", "proactive.field.role": "Peran", "proactive.field.instructions": "Cara kerja", "proactive.field.group": "Grup",
   "proactive.field.tools": "Alat", "proactive.field.routine": "Rutinitas", "proactive.field.limits": "Batasan",
@@ -260,7 +260,7 @@ export const proactiveId: ProactiveWords = {
   "proactive.ideasEmpty": "Belum ada usulan baru. Anda juga bisa langsung meminta sesuatu di bawah",
   "proactive.tasksCap": "Setiap tugas punya percakapannya sendiri. {p0} membagi pekerjaan, memantau kemajuan, dan hanya menghubungi Anda bila perlu",
   "proactive.tasksEmpty": "Belum ada tugas. Minta sesuatu di bawah atau pilih salah satu usulan",
-  "proactive.routine": "Rutinitas", "proactive.newMember": "Perlu slime baru", "proactive.members": "{p0} slime", "proactive.dismiss": "Tidak perlu",
+  "proactive.routine": "Rutinitas", "proactive.newMember": "Perlu slime baru", "proactive.members": "{p0} slime", "proactive.dismiss": "Tidak tertarik", "proactive.start": "Mulai", "proactive.more": "Lebih banyak seperti ini", "proactive.included": "Yang termasuk",
   "proactive.entryNeeds": "{p0}: {p1} menunggu keputusan Anda", "proactive.entryIdeas": "{p0}: {p1} usulan",
   "proactive.replyTask": "Balas tugas ini", "proactive.suggest": "Saran", "proactive.notNow": "Nanti saja",
   "proactive.builtin": "Rutinitas bawaan", "proactive.builtinNote": "Hanya membaca dan merangkum. Tidak mengirim atau mengubah apa pun atas nama Anda",
@@ -268,7 +268,7 @@ export const proactiveId: ProactiveWords = {
 
 export const proactiveTr: ProactiveWords = {
   "proactive.feed": "Akış", "proactive.ideas": "Öneriler", "proactive.tasks": "Görevler", "proactive.back": "Geri",
-  "proactive.planned": "Başlamadı", "proactive.busy": "Sürüyor", "proactive.needs": "Sizi bekliyor", "proactive.done": "Tamamlandı", "proactive.stopped": "Durduruldu",
+  "proactive.busy": "Sürüyor", "proactive.needs": "Sizi bekliyor", "proactive.done": "Tamamlandı", "proactive.stopped": "Durduruldu",
   "proactive.count": "{p0}/{p1}", "proactive.stepRunning": "Üzerinde çalışılıyor", "proactive.stepWaiting": "Kararınızı bekliyor",
   "proactive.field.name": "Ad", "proactive.field.role": "Görev", "proactive.field.instructions": "Çalışma biçimi", "proactive.field.group": "Grup",
   "proactive.field.tools": "Araçlar", "proactive.field.routine": "Rutin", "proactive.field.limits": "Sınırlar",
@@ -279,7 +279,7 @@ export const proactiveTr: ProactiveWords = {
   "proactive.ideasEmpty": "Şu an yeni öneri yok. Aşağıdan doğrudan bir iş de verebilirsiniz",
   "proactive.tasksCap": "Her görevin kendi sohbeti var. {p0} işi paylaştırır, ilerlemeyi izler ve yalnızca gerektiğinde size gelir",
   "proactive.tasksEmpty": "Henüz görev yok. Aşağıdan bir iş verin ya da önerilerden birini seçin",
-  "proactive.routine": "Rutin", "proactive.newMember": "Yeni bir slime gerekiyor", "proactive.members": "{p0} slime", "proactive.dismiss": "Gerek yok",
+  "proactive.routine": "Rutin", "proactive.newMember": "Yeni bir slime gerekiyor", "proactive.members": "{p0} slime", "proactive.dismiss": "İlgilenmiyorum", "proactive.start": "Başlat", "proactive.more": "Benzerlerinden daha fazla", "proactive.included": "Neler var",
   "proactive.entryNeeds": "{p0}: {p1} iş kararınızı bekliyor", "proactive.entryIdeas": "{p0}: {p1} öneri",
   "proactive.replyTask": "Bu görevi yanıtla", "proactive.suggest": "Öneri", "proactive.notNow": "Şimdi değil",
   "proactive.builtin": "Yerleşik rutinler", "proactive.builtinNote": "Yalnızca okur ve özetler. Sizin adınıza hiçbir şey gönderilmez veya değiştirilmez",

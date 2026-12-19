@@ -521,10 +521,10 @@ const ALLOWED_METHODS: &[&str] = &[
     "background.answer",
     "proactive.overview",
     "proactive.task",
-    "proactive.proposal_open",
+    "proactive.proposal_start",
+    "proactive.proposal_more",
     "proactive.proposal_dismiss",
     "proactive.proposal_settle",
-    "proactive.task_start",
     "proactive.task_stop",
     "proactive.step_answer",
     "proactive.step_assign",
@@ -2892,10 +2892,10 @@ mod tests {
         for method in [
             "proactive.overview",
             "proactive.task",
-            "proactive.proposal_open",
+            "proactive.proposal_start",
+            "proactive.proposal_more",
             "proactive.proposal_dismiss",
             "proactive.proposal_settle",
-            "proactive.task_start",
             "proactive.task_stop",
             "proactive.step_answer",
             "proactive.step_assign",
@@ -2909,6 +2909,8 @@ mod tests {
             "proactive.",
             "proactive.propose",
             "proactive.plan",
+            "proactive.proposal_open",
+            "proactive.task_start",
         ] {
             assert!(!is_allowed_method(method), "{method}");
         }

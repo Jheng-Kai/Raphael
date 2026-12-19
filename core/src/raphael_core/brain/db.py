@@ -2717,6 +2717,23 @@ PRAGMA user_version = 127;
 COMMIT;
 """
 
+_MIGRATIONS[128] = """
+BEGIN;
+ALTER TABLE proactive_proposals ADD COLUMN liked_at_ms INTEGER;
+UPDATE proactive_proposals SET state = 'open', task_id = NULL, settled_at_ms = NULL
+WHERE id IN (SELECT proposal_id FROM proactive_tasks WHERE state = 'planned' AND proposal_id IS NOT NULL);
+INSERT INTO proactive_proposals (kind, title, reason, source, plan, created_at_ms)
+SELECT 'task', t.title, t.goal, 'chat', json_object('steps', (
+    SELECT json_group_array(json_object('goal', s.goal, 'note', s.note, 'kind', s.kind, 'member_id', s.member_id,
+                                        'draft', CASE WHEN s.draft = '' THEN NULL ELSE json(s.draft) END))
+    FROM (SELECT * FROM proactive_steps WHERE task_id = t.id ORDER BY position) AS s)), t.created_at_ms
+FROM proactive_tasks AS t WHERE t.state = 'planned' AND t.proposal_id IS NULL;
+DELETE FROM proactive_steps WHERE task_id IN (SELECT id FROM proactive_tasks WHERE state = 'planned');
+DELETE FROM proactive_tasks WHERE state = 'planned';
+PRAGMA user_version = 128;
+COMMIT;
+"""
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

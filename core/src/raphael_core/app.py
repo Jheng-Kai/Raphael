@@ -955,6 +955,7 @@ class App(Router):
             language=lambda: self.agent.language, call=self.call)
         self.proactive.register(self)
         self.agent.proactive = self.background.proactive = self.cards.proactive = self.proactive
+        self.members.routine_text = self.proactive.routine_text
         self.members.add_waiting_source(self.proactive.waiting_cards)
         self.handbacks.needs_owner = self.members.needs_input
         self.background.use_member_names(self.members.name_of)

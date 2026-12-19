@@ -3,27 +3,9 @@ from ..ui_languages import LANGUAGES, normalize_language
 _ORDER = ("zh-TW", "en", "ja", "zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr")
 
 _ROWS = {
-    "plan_intro": (
-        "我打算這樣做，每一步右邊是負責的人", "Here is how I would do it. Each step names who takes it.",
-        "このように進めます。各ステップの右側が担当者です", "我打算这样做，每一步右边是负责的人",
-        "이렇게 진행하려고 합니다. 각 단계 오른쪽이 담당자입니다", "Así lo haría. Cada paso indica quién se encarga.",
-        "Voici comment je procéderais. Chaque étape indique qui s'en charge.",
-        "So würde ich vorgehen. Jeder Schritt nennt, wer ihn übernimmt.",
-        "É assim que eu faria. Cada etapa indica quem cuida dela.", "Farei così. Ogni passaggio indica chi se ne occupa.",
-        "Вот как я бы это сделал. У каждого шага указан исполнитель.",
-        "Tôi định làm như sau. Mỗi bước ghi rõ ai phụ trách.", "ฉันจะทำแบบนี้ แต่ละขั้นระบุผู้รับผิดชอบไว้",
-        "Begini rencana saya. Setiap langkah menyebut siapa yang mengerjakannya.",
-        "Şöyle yapardım. Her adımda kimin üstlendiği yazıyor."),
-    "ask_start": (
-        "照這樣開始嗎？", "Start like this?", "この内容で始めますか？", "照这样开始吗？", "이대로 시작할까요?", "¿Empiezo así?",
-        "Je commence ainsi ?", "So beginnen?", "Começo assim?", "Comincio così?", "Начать так?", "Bắt đầu như vậy nhé?",
-        "เริ่มตามนี้ไหม", "Mulai seperti ini?", "Böyle başlayayım mı?"),
     "start": (
         "開始", "Start", "開始", "开始", "시작", "Empezar", "Commencer", "Starten", "Começar", "Inizia", "Начать", "Bắt đầu",
         "เริ่ม", "Mulai", "Başlat"),
-    "not_now": (
-        "先不要", "Not now", "今はしない", "先不要", "나중에", "Ahora no", "Pas maintenant", "Jetzt nicht", "Agora não",
-        "Non ora", "Не сейчас", "Để sau", "ยังไม่ทำ", "Nanti saja", "Şimdi değil"),
     "started": (
         "開始了，每完成一步我會在這裡打勾", "Started. I tick each step here as it finishes.",
         "始めました。完了したステップからここにチェックを付けます", "开始了，每完成一步我会在这里打勾",
@@ -34,13 +16,6 @@ _ROWS = {
         "Начал. Отмечаю здесь каждый шаг по мере завершения.", "Đã bắt đầu. Xong bước nào tôi đánh dấu ở đây.",
         "เริ่มแล้ว เสร็จขั้นไหนฉันจะติ๊กไว้ตรงนี้", "Sudah dimulai. Setiap langkah yang selesai saya centang di sini.",
         "Başladım. Biten her adımı burada işaretliyorum."),
-    "shelved": (
-        "先放著，不會執行任何步驟", "Shelved. Nothing will run.", "保留しました。何も実行しません", "先放着，不会执行任何步骤",
-        "보류했습니다. 아무것도 실행하지 않습니다", "Lo dejo aparcado. No se ejecutará nada.",
-        "Mis de côté. Rien ne sera lancé.", "Zurückgestellt. Es wird nichts ausgeführt.",
-        "Deixei de lado. Nada será executado.", "Messo da parte. Non verrà eseguito nulla.",
-        "Отложено. Ничего не будет запущено.", "Tạm gác lại. Sẽ không chạy bước nào.", "พักไว้ก่อน จะไม่มีขั้นใดทำงาน",
-        "Ditunda. Tidak ada yang dijalankan.", "Rafa kaldırdım. Hiçbir şey çalışmayacak."),
     "stopped": (
         "停在這裡，剩下的步驟不會執行", "Stopped here. The remaining steps will not run.",
         "ここで止めました。残りのステップは実行しません", "停在这里，剩下的步骤不会执行",
@@ -139,11 +114,6 @@ _ROWS = {
         "Esperando tu respuesta: {title}", "En attente de vous : {title}", "Wartet auf dich: {title}",
         "Aguardando você: {title}", "In attesa di te: {title}", "Ждёт вас: {title}", "Đang chờ bạn: {title}",
         "รอคุณยืนยัน: {title}", "Menunggu Anda: {title}", "Sizi bekliyor: {title}"),
-    "feed_proposal": (
-        "有新的提議：{title}", "A new proposal: {title}", "新しい提案：{title}", "有新的提议：{title}", "새 제안: {title}",
-        "Nueva propuesta: {title}", "Nouvelle proposition : {title}", "Neuer Vorschlag: {title}",
-        "Nova proposta: {title}", "Nuova proposta: {title}", "Новое предложение: {title}", "Đề xuất mới: {title}",
-        "ข้อเสนอใหม่: {title}", "Usulan baru: {title}", "Yeni öneri: {title}"),
     "report_title": (
         "{title} · 成果", "{title} · results", "{title} · 成果", "{title} · 成果", "{title} · 결과", "{title} · resultados",
         "{title} · résultats", "{title} · Ergebnisse", "{title} · resultados", "{title} · risultati",
