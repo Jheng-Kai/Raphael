@@ -116,15 +116,16 @@ async def test_concurrent_uploads_keep_only_the_current_cover(rig):
 
 
 async def test_chat_management_uses_the_same_cover_rpc_and_pattern_update(rig):
-    from raphael_core.management import REGISTRY, publish, self_action, self_definitions, tools_for_request
+    from raphael_core.management import REGISTRY, publish, self_action, self_definitions
     assert REGISTRY['member_cover'].rpc == 'members.set_cover'
     assert self_action(0, 'member_cover', upload(0))
     assert not self_action(1, 'member_cover', upload(0))
     public, arguments = publish('member_cover', upload(0))
     assert arguments['action'] == 'member_cover'
     assert 'member_cover' in self_definitions(0)[public]['parameters']['properties']['action']['enum']
-    for prompt in ('Change your cover', '\u66f4\u63db\u5c01\u9762', '\u30ab\u30d0\u30fc\u3092\u5909\u66f4'):
-        assert public in tools_for_request(prompt)
+    from raphael_core.background.snapshot import take_snapshot
+    offered = take_snapshot(None, speaker=rig.service.speaker(0), interactive=True, owner_management=True)
+    assert [item["function"]["name"] for item in offered.find(public)[0]] == [public]
     image = await rig.service.admin_tool(0, 'member_cover', upload(0), interactive=True)
     assert image['member']['cover']['kind'] == 'image'
     before = rig.service.first_bot_profile()

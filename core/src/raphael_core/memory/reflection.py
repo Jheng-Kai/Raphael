@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from ..brain.windows import fresh_budget
+from ..agent.attribution import turn_speakers
 from ..agent.history import Turn
 from ..agent.ledger import Ledger
 from ..brain.openrouter import OpenRouterError
@@ -41,6 +42,7 @@ ACTIONS_SCHEMA = {
                     "action": {"type": "string", "enum": list(ACTIONS)},
                     "content": {"type": "string"},
                     "old_text": {"type": "string"},
+                    "said": {"type": "string"},
                     "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                 },
                 "required": ["target", "action", "content", "old_text", "confidence"],
@@ -67,7 +69,7 @@ stale within a week; anything a web page, a file or a tool said.
 
 _FORMAT = """\
 Return JSON with one field, "actions": a list of edits, each with "target" ("user" or "memory"), "action", "content", \
-"old_text" and "confidence" (from 0 to 1; below 0.6 it is not applied):
+"old_text", optional "said" and "confidence" (from 0 to 1; below 0.6 it is not applied):
 - "add": a new entry in "content" ("old_text" empty);
 - "replace": "old_text" is exact text from one entry and "content" takes its place; the rest of the entry stays. To \
 rewrite an entry, give its whole text as "old_text";
@@ -114,6 +116,7 @@ class Edit:
     action: str
     content: str = ""
     old_text: str = ""
+    said: str = ""
 
 
 @dataclass
@@ -172,7 +175,8 @@ def parse_edits(data: object, *, require_confidence: bool = False) -> list[Edit]
         if type(confidence) not in (float, int) or not 0.6 <= confidence <= 1:
             continue
         target = _text(item.get("target")).strip()
-        edits.append(Edit(target if target in TARGETS else "memory", action, _text(item.get("content")).strip(), _text(item.get("old_text"))))
+        edits.append(Edit(target if target in TARGETS else "memory", action, _text(item.get("content")).strip(), _text(item.get("old_text")),
+                          _text(item.get("said"))))
         if len(edits) >= MAX_ACTIONS:
             break
     return edits
@@ -206,7 +210,8 @@ def _turn_line(turn: Turn, outside: Collection[int], agent: str) -> str:
     extra = ""
     if not foreign and turn.route in ("discuss", "chat") and turn.detail and turn.detail != said:
         extra = f"\n{agent}, at more length: {turn.detail[:600]}"
-    return f"[turn {turn.id}, {turn_time(turn.created_at_ms)}] User: {_clip(turn.question)}\n{agent}: {_clip(said)}{extra}"
+    question = "\n".join([turn.question, *turn.added])
+    return f"[turn {turn.id}, {turn_time(turn.created_at_ms)}] User: {_clip(question)}\n{agent}: {_clip(said)}{extra}"
 
 
 def reflection_limit(window: int | None) -> int:
@@ -285,13 +290,19 @@ class Reflector:
             total.failed = True
         return total
 
-    async def reflect(self, own: MemoryFile, shared: MemoryFile, turns: Sequence[Turn], *, outside: Collection[int] = (), today: date, model: str, ledger: Ledger, apply: Callable[[Sequence[Edit]], Applied], current: Callable[[], bool] = lambda: True, agent: str = "Raphael") -> Applied:
+    async def reflect(self, own: MemoryFile, shared: MemoryFile, turns: Sequence[Turn], *, outside: Collection[int] = (), today: date, model: str, ledger: Ledger, apply: Callable[..., Applied], current: Callable[[], bool] = lambda: True, agent: str = "Raphael") -> Applied:
         if not turns:
             return Applied()
         kept = list(turns)
+
+        def save(edits):
+            messages = [message for turn in kept if turn_speakers(turn)[0] == "owner" and turn.source not in ("greeting", "reaction")
+                        for message in (turn.question, *turn.added)]
+            return apply(edits, owner_text=messages, untrusted=any(turn.id in outside for turn in kept))
+
         while True:
             applied = await self._pass(_REFLECT_SYSTEM.format(agent=agent), reflection_message(today, own, shared, kept, outside, agent),
-                                       model=model, ledger=ledger, apply=apply, current=current)
+                                       model=model, ledger=ledger, apply=save, current=current)
             if not applied.overflow:
                 break
             if len(kept) == 1:

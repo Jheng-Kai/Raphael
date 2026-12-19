@@ -2058,17 +2058,17 @@ async def test_the_apps_of_the_start_menu_are_read_after_the_hello_grace(make_ap
     assert actions.listed == 1
 
 
-async def test_without_a_key_the_assistant_still_runs_commands_and_says_why_it_cannot_do_more(
+async def test_without_a_key_a_voice_command_has_the_same_failure_as_a_question(
     make_app,
 ):
     actions = RecordingActions()
     app = make_app(fake_llm=False, agent_actions=actions)
     assert await app.call("secrets.status") == {"has_key": False}
-    done = await app.call("agent.ask", ask_params("靜音"))
-    assert (done["prefix"], done["text"]) == ("了", "")
-    assert actions.calls == [("press_key", "volume_mute", 1)]
+    command = await app.call("agent.ask", ask_params("mute", "en"))
+    assert actions.calls == []
     refused = await app.call("agent.ask", ask_params("what is the weather", "en", "a2"))
     assert refused["prefix"] == "Negative" and "model for answers cannot connect" in refused["text"]
+    assert (command["prefix"], command["text"]) == (refused["prefix"], refused["text"])
 
 
 async def test_a_dictation_for_the_assistant_and_its_question_go_together(make_app):

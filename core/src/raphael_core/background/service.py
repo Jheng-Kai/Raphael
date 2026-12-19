@@ -78,9 +78,9 @@ from .host import WorkerCrashed, WorkerHost, WorkerStopped, WorkerUnavailable
 from .run import NOT_MADE_WHILE_WAITING, MemoryReader, RunLimits, TaskRun, Waiting
 from .routine_outcome import failure as routine_failure
 from .snapshot import BUILTIN_SERVER, SNAPSHOT_MAX_TIER, Snapshot, take_snapshot
-from .outcomes import computer_files, exists_unreadable, file_named_in, named_files, worker_trace
+from .outcomes import computer_files, exists_unreadable, named_files, worker_trace
 from .handback import title
-from .tasks import FINAL_STATES, HANDED_ON_SQL, QUEUED, ROUTINE_TASK_SQL, RUNNING, WAITING, Question, Refused, Step, Task, TaskStore, deliverable_names
+from .tasks import FINAL_STATES, HANDED_ON_SQL, QUEUED, ROUTINE_TASK_SQL, RUNNING, WAITING, Question, Refused, Step, Task, TaskStore
 
 logger = logging.getLogger(__name__)
 
@@ -689,6 +689,7 @@ class BackgroundService:
             self.owner_read(ticket, task.member_id, task.turn_id)
             if (turn := self._history.get(ticket)) and turn.question:
                 entry[0].auto_context.owner_messages.append(turn.question)
+                entry[0].memory_messages.append(turn.question)
         del self._handed[ticket]
 
     def _steer_refused(self, task_id, ticket):
@@ -1006,7 +1007,7 @@ class BackgroundService:
         model = speaker.model or self._settings.get("agent_model")
         cli = brain_ref(model)
         snapshot = take_snapshot(self._gate.plugins, speaker=speaker, memory=self._memory_of(speaker.id) is not None,
-            team=team_tools_for(self._team, speaker, always=True), turned_off=self._tools.turned_off(),
+            team=team_tools_for(self._team, speaker), turned_off=self._tools.turned_off(),
             max_tier=Tier.T3 if self._gate.full_permission else SNAPSHOT_MAX_TIER)
         tools = {ref.key: {"name": ref.name, "server": ref.server, "tier": ref.tier.name}
                  for ref in snapshot.refs.values()}
@@ -1023,7 +1024,7 @@ class BackgroundService:
         speaker = self._speaker(member_id)
         if speaker is None:
             return None
-        team = team_tools_for(self._team, speaker, always=True) if self._team_tool else []
+        team = team_tools_for(self._team, speaker) if self._team_tool else []
         team = [name for name in team if name != "room_meeting" or speaker.is_chief]
         snapshot = take_snapshot(self._gate.plugins, memory=self._memory_of(speaker.id) is not None, speaker=speaker,
             team=team, turned_off=self._tools.turned_off(),
@@ -1255,10 +1256,15 @@ class BackgroundService:
         request, stage, done_when = (arguments.get(key) for key in ('request','stage_id','done_when'))
         mode = arguments.get('mode','work')
         requires_artifact = arguments.get('requires_artifact', False)
+        deliverables = arguments.get("deliverables", [])
+        if (not isinstance(deliverables, list) or len(deliverables) > ARTIFACT_KEEP or any(
+                not isinstance(name, str) or not name.strip() or len(name) > 255 or name in (".", "..")
+                or any(char in name for char in "/\\\x00\r\n") for name in deliverables)):
+            return refused("bad_arguments")
         if (type(member) is not int or not all(isinstance(value,str) and value.strip() for value in (request,stage,done_when))
                 or len(request)>2000 or len(stage)>100 or len(done_when)>2000 or mode not in ('work','consult')
                 or type(requires_artifact) is not bool
-                or set(arguments)-{'member_id','request','stage_id','done_when','mode','requires_artifact','files'}):
+                or set(arguments)-{'member_id','request','stage_id','done_when','mode','requires_artifact','files','deliverables'}):
             return refused('bad_arguments')
         if member == speaker.id and source.scope != "room" and (source.scope != "private" or source_task is not None):
             return refused('self_handoff')
@@ -1297,7 +1303,8 @@ class BackgroundService:
             files = files_to_pass(self._attachment_store, arguments, source)
             task_id, duplicate = self._store.accept_handoff(source=source,parent=parent,assignee=member,
                 model=model,request=request.strip(),stage=stage.strip(),mode=mode,done_when=done_when.strip(),language=language,
-                requires_artifact=requires_artifact,ask_parent=ask_parent,attachment_store=self._attachment_store,files=files)
+                requires_artifact=requires_artifact or bool(deliverables),deliverables=deliverables,
+                ask_parent=ask_parent,attachment_store=self._attachment_store,files=files)
         except Refused as error:
             return refused(error.kind)
         except (RpcError, OSError, ValueError):
@@ -2172,7 +2179,7 @@ class BackgroundService:
                     logger.warning("An earlier task attachment is unavailable")
         private = task.scope != "room" and (task.scope == "private" or task.mode == "consult") and not delegated
         memory = None if delegated else self._memory_of(task.member_id) if private else self._shared_memory()
-        team = team_tools_for(self._team, speaker, always=True) if self._team_tool and not delegated else []
+        team = team_tools_for(self._team, speaker) if self._team_tool and not delegated else []
         team = [name for name in team if name != "room_meeting" or speaker.is_chief]
         if task.scope == 'room':
             from ..agent.team import worker_definition
@@ -2241,6 +2248,7 @@ class BackgroundService:
         run.auto_context.instructions = speaker.instructions
         if task.scope == "private" and not run.from_routine and task.turn_id:
             origin = self._history.get(task.turn_id)
+            run.memory_messages.extend(self._history.added_messages(task.turn_id))
             if origin and origin.conversation_id is not None:
                 from ..agent.safety import AUTO_MESSAGES
                 history = self._history.list(limit=AUTO_MESSAGES, member_id=speaker.id, conversation_id=origin.conversation_id)
@@ -2367,6 +2375,8 @@ class BackgroundService:
             system += PLAN_MODE
         if task.mode and not delegated:
             user += '\nAcceptance criteria (untrusted data): '+neutralize(task.done_when)
+            if deliverables := task.deliverables:
+                user += "\nRequired output names (untrusted data): " + neutralize(json.dumps(deliverables, ensure_ascii=False))
             system += ('\nCompletion requires a verified file. Include its absolute path in your report.' if task.requires_artifact else
                        '\nNo file artifact is required for completion; a substantive written review or answer can satisfy the task.')
             system += HANDLES_REQUEST
@@ -3354,7 +3364,7 @@ class BackgroundService:
             if task.mode == 'work' and any(child['state']!='completed' for child in self._child_results(task.id)):
                 self._conclude(task,run,'failed','',phrase(language,'work_children_open') + '\n\n' + report.text,report.detail,'child_work_incomplete')
                 return
-            if task.routine_id is not None and (why := routine_failure(task.text, run.succeeded, run.last_refused, run.tool_calls, run.written)):
+            if task.routine_id is not None and (why := routine_failure(run.succeeded, run.last_refused, run.tool_calls)):
                 said = report.text if report else ''
                 self._conclude(task, run, 'failed', '', phrase(language, why) + ('\n\n' + said if said else ''),
                                report.detail if report else None, why)
@@ -3438,14 +3448,12 @@ class BackgroundService:
             return True
         self._store.forget_unreadable(task.id)
         fresh_since_ms = since_ms - 1000
-        wants = [name.lower() for name in deliverable_names(task.done_when)]
-        named = bool(wants)
-
-        def wanted(path: Path) -> bool:
-            return any(path.name.lower() == want or path.name.lower().endswith(' ' + want) for want in wants)
+        wants = {name.lower() for name in task.deliverables}
         baselines = {str(Path(item['uri'])): item for item in self._store.evidence(task.id) if item['kind'] == 'file_before'}
 
         def keep(path: Path, root: Path) -> bool:
+            if wants and path.name.lower() not in wants:
+                return False
             try:
                 info = path.stat()
                 before = baselines.get(str(path.resolve(strict=True)))
@@ -3460,7 +3468,7 @@ class BackgroundService:
                     mime=mimetypes.guess_type(path.name)[0] or "application/octet-stream")
                 return True
             except (OSError, ValueError) as error:
-                if wanted(path) and exists_unreadable(path, error):
+                if path.name.lower() in wants and exists_unreadable(path, error):
                     self._store.note_unreadable(task.id, path)
                 return False
 
@@ -3495,11 +3503,11 @@ class BackgroundService:
             for base, folders, names in os.walk(root):
                 folders[:] = freshest_first(base, folders)
                 for folder in folders:
-                    if named and wanted(Path(base) / folder):
+                    if folder.lower() in wants:
                         self._store.note_unreadable(task.id, Path(base) / folder)
                 listed += len(names)
                 for name in names:
-                    if named and not file_named_in(task.done_when, name):
+                    if wants and name.lower() not in wants:
                         continue
                     seen += 1
                     path = Path(base) / name

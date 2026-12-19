@@ -11,13 +11,9 @@ from raphael_core.management import ACTIONS, MANAGEMENT_TOOLS, REGISTRY, destruc
 from raphael_core.protocol import RpcError
 
 
-@pytest.mark.parametrize("prompt", [
-    "Connect Sample and look up a sample", "Enable sample and read",
-    "Disable Sample", "Turn off Sample access", "Turn on Sample access",
-    "Disconnect Sample", "Reconnect Sample", "Manage the MCP connection",
-])
+@pytest.mark.parametrize("query", ["manage_connection", "add_mcp_server"])
 @pytest.mark.parametrize("primary", [0, 7])
-def test_connection_management_is_found_by_every_owner_private_member(prompt, primary):
+def test_connection_management_is_found_by_every_owner_private_member(query, primary):
     from raphael_core.agent.speaker import Speaker
     from raphael_core.background.snapshot import take_snapshot
 
@@ -27,8 +23,8 @@ def test_connection_management_is_found_by_every_owner_private_member(prompt, pr
             snapshot = take_snapshot(None, speaker=speaker, interactive=interactive, owner_management=owner_management)
             allowed = interactive and owner_management
             assert not {"manage_connection", "add_mcp_server"} & snapshot.listed()
-            found = {item["function"]["name"] for item in snapshot.find(prompt)[0]}
-            assert bool(found & set(snapshot.management)) == allowed
+            found = {item["function"]["name"] for item in snapshot.find(query)[0]}
+            assert found == ({query} if allowed else set())
             assert ("manage_connection" in {item["function"]["name"] for item in snapshot.find("manage_connection")[0]}) == allowed
             assert (snapshot.reveal("manage_connection") is not None) == allowed
 

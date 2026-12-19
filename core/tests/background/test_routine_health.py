@@ -6,7 +6,7 @@ from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.team_admin import TEAM_READS
 from raphael_core.agent.tools import ToolResult
-from raphael_core.background.routine_outcome import REFUSED_KINDS, expected, failure
+from raphael_core.background.routine_outcome import REFUSED_KINDS, failure
 from raphael_core.background.snapshot import _native_tool, take_snapshot
 from raphael_core.management import READS
 
@@ -68,32 +68,36 @@ async def test_a_tool_that_does_not_exist_is_told_with_the_nearest_real_ones(mak
     assert "team_overview" in told and "nearest tools" in told
 
 
-@pytest.mark.parametrize("prompt, made", [
-    ("Make a web page of today's news and show it with show_page.", "page"),
-    ("Create a page that summarises the day", "page"),
-    ("每天早上製作今日新聞的網頁", "page"),
-    ("把日本語のニュースをまとめてページを作成する", "page"),
-    ("Write an email draft to the client about the delay", "draft"),
-    ("每天早上先擬好給客戶的郵件草稿", "draft"),
-    ("把 Slack 的回覆先寫成草稿", "draft"),
-    ("取引先へのメールの下書きを作って", "draft"),
-    ("提醒我記錄今天的進度，並幫我先擬好貼文草稿，讓我 3 分鐘內就能發出去", None),
-    ("ブログ記事の下書きを書いて", None),
-    ("Check the app's health with self_check and report what is wrong", None),
-    ("Do not make a page; only tell me in the conversation", None),
-    ("不要做網頁，直接回報", None),
+@pytest.mark.parametrize("prompt", [
+    "\u505a\u4e00\u500b\u7db2\u9801", "Make a web page", "\u30da\u30fc\u30b8\u3092\u4f5c\u6210\u3057\u3066", "Crea una p\xe1gina", "\ud398\uc774\uc9c0\ub97c \ub9cc\ub4e4\uc5b4 \uc918",
 ])
-def test_what_a_routine_is_set_to_make_is_read_from_its_instructions(prompt, made):
-    assert expected(prompt) == made
+@pytest.mark.parametrize("result,reason", [("ok", None), ("refused", "routine_refused"), ("failed", "routine_nothing")])
+async def test_only_the_calls_decide_a_routine_run(make_rig, conn, prompt, result, reason):
+    rig = make_rig()
+
+    async def owner_tools(task, name, arguments, **kwargs):
+        return ToolResult(name, result == "ok", {}, None if result == "ok" else "tool_error")
+
+    rig.service.use_owner_tools(owner_tools)
+    steps = [call("team_overview", {}, "c1")]
+    if result == "refused":
+        steps = [call("local_time", {}, "c1"), use("nothing_like_it", {}, "c2")]
+    rig.service.use_team(Team(), Team().tool)
+    rig.client.replies = [turn("", steps), report("Made it."), report("Made it.")]
+    task_id = routine_run(rig, prompt)
+    rig.service.attach_turn(task_id, AgentHistory(conn).add(session_id="routine:1", question="News", route="routine",
+                                                            prefix="", text="", status="running", source="routine"))
+    task = await ended(rig, task_id)
+    assert (task.state, task.reason) == ("failed" if reason else "done", reason)
 
 
 def test_a_run_is_done_only_when_it_did_its_work():
-    assert failure("Check", {"self_check"}, None, 1) is None
-    assert failure("Check", set(), None, 0) is None, "a run that needed no tool is not failed for making none"
-    assert failure("Check", {"self_check"}, ("local_exec", "protected_data"), 3) == "routine_refused"
-    assert failure("Make a page", {"web_read"}, None, 2) == "routine_nothing"
-    assert failure("Make a page", {"web_read", "show_page"}, None, 3) is None
-    assert failure("Check", set(), None, 2) == "routine_nothing", "every tool it called failed"
+    assert failure({"self_check"}, None, 1) is None
+    assert failure(set(), None, 0) is None, "a run that needed no tool is not failed for making none"
+    assert failure({"self_check"}, ("local_exec", "protected_data"), 3) == "routine_refused"
+    assert failure({"web_read"}, None, 2) is None
+    assert failure({"web_read", "show_page"}, None, 3) is None
+    assert failure(set(), None, 2) == "routine_nothing", "every tool it called failed"
     assert {"protected_data", "unknown_tool", "forbidden"} <= REFUSED_KINDS
 
 
@@ -115,7 +119,7 @@ async def test_a_run_that_went_on_after_a_refusal_with_a_tool_that_works_is_done
     assert task.state == "done" and task.reason is None
 
 
-async def test_a_run_set_to_make_a_page_is_done_only_when_the_page_exists(make_rig, conn):
+async def test_a_page_in_the_prompt_does_not_require_a_page_call(make_rig, conn):
     rig = make_rig()
     pages = []
 
@@ -131,8 +135,8 @@ async def test_a_run_set_to_make_a_page_is_done_only_when_the_page_exists(make_r
     rig.service.attach_turn(first, history.add(session_id="routine:1", question="News", route="routine", prefix="", text="",
                                                status="running", source="routine"))
     task = await ended(rig, first)
-    assert (task.state, task.reason) == ("failed", "routine_nothing") and pages == []
-    assert history.get(task.turn_id).status == "error" and history.get(task.turn_id).failure is None
+    assert (task.state, task.reason) == ("done", None) and pages == []
+    assert history.get(task.turn_id).status == "done" and history.get(task.turn_id).failure is None
     rig.client.replies = [turn("", [call("show_page", {"title": "News", "html": "<p>News</p>"}, "c1")]), report("Made the page.")]
     second = routine_run(rig, prompt)
     rig.service.attach_turn(second, history.add(session_id="routine:1", question="News", route="routine", prefix="", text="",

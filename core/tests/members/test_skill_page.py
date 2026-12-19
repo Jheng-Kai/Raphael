@@ -94,12 +94,12 @@ async def test_the_edit_is_announced_so_that_every_open_page_follows(rig):
 async def test_deleting_a_skill_stops_its_trigger(rig):
     member, skill = await a_member_with_a_skill(rig)
     speaker = rig.service.speaker(member)
-    assert SKILL_READ in team_tools_for(rig.service, speaker, always=True)
+    assert SKILL_READ in team_tools_for(rig.service, speaker)
     assert "Use when the owner asks for a clear summary" in roster_prompt(rig.service, speaker, "en")
     assert rig.service.skill_read(member, "writing") == WRITING
     document = rig.service.capabilities._path(member, skill["id"])
     assert (await rig.call("members.skills.delete", {"member_id": member, "id": skill["id"]}))["deleted"] is True
-    assert SKILL_READ in team_tools_for(rig.service, speaker, always=True)
+    assert SKILL_READ in team_tools_for(rig.service, speaker)
     assert "Use when the owner asks" not in roster_prompt(rig.service, speaker, "en")
     assert rig.service.skill_read(member, "writing") is None and not document.exists()
     assert (await rig.call("members.skills.delete", {"member_id": member, "id": skill["id"]}))["deleted"] is False

@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import re
 import sqlite3
 import time
 from collections.abc import Awaitable, Callable, Sequence
@@ -39,13 +38,6 @@ OVERFLOW_SHARES = (.5, .25, .1)
 FOLD_FALLBACK_AFTER = len(FOLD_PAUSES_S)
 LEFT_OUT = "Earlier turns were left out of this summary"
 
-_REMEMBER = re.compile(
-    r"記住|記得|記下|记住|记下|別忘|别忘|不要忘|忘掉|忘記這|忘了這|刪掉這條記憶|"
-    r"覚えて|覚えといて|忘れないで|忘れて|"
-    r"(?i:\bremember\b|\bdon'?t forget\b|\bforget (?:that|about|my|it)\b|\bkeep in mind\b|"
-    r"\bmake a note\b)"
-)
-
 _SUMMARY_SYSTEM = """\
 You keep the running summary of one conversation between a user and the selected \
 assistant. You are given the summary so far and the turns that come after it. Return the summary \
@@ -61,9 +53,10 @@ never from today. Under "Context" write one short paragraph. Leave a heading out
 nothing under it.
 
 A turn marked "[This request did not finish" was asked and not completed (it failed, was refused or \
-stopped, or nobody answered it, or it stopped after a failed call and said it could not): keep it under \
+stopped, or nobody answered it): keep it under \
 "Ongoing:" as a request still open, with the changes it already made so that they are not made twice, \
-until a later turn finishes it or the user drops it.
+until a later turn finishes it or the user drops it. A reply can deliver the work another way, so \
+a failed last call alone does not mean the request is unfinished.
 
 A failure goes only under "Blocked:", as what happened: its date, the tool or source, and the exact \
 cause (for example "2026-11-14 reading the article page: a consent page, lead paragraph only"). Drop it \
@@ -88,10 +81,6 @@ _SUMMARY_SCHEMA = {
 }
 
 
-def asks_to_remember(text: str) -> bool:
-    return bool(_REMEMBER.search(text or ""))
-
-
 def turn_time(ms: int) -> str:
     return time.strftime("%Y-%m-%d %a %H:%M", time.localtime(ms / 1000))
 
@@ -101,12 +90,14 @@ def turn_text(turn: Turn, *, detail: bool, untrusted: bool = False) -> str:
     if turn.messages and turn.route != "exchange":
         from ..messaging.words import plain_replies
         said = "\n".join(plain_replies(turn.messages))
-    unfinished = is_unfinished(turn) or bool(turn.stopped)
+    unfinished = is_unfinished(turn)
     if unfinished:
         said = unfinished_note(turn)
     requester, speaker = turn_speakers(turn)
     heading = "(Between assistants)\n" if turn.route == "exchange" else "(Routine)\n" if turn.route == "routine" else ""
     lines = heading + labelled_lines(requester, "\n".join([turn.question, *turn.added])) + "\n" + labelled_lines(speaker, said)
+    if turn.stopped:
+        lines += f"\n[Tool work stopped after calls that failed ({turn.stopped}). Other ways were not ruled out. {turn.work}]"
     if untrusted:
         from ..worker.guards import neutralize
         lines = neutralize(lines)

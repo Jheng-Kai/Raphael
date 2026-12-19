@@ -198,7 +198,7 @@ async def test_an_alarm_note_is_the_members_own_words_not_the_owners(pair):
         task = rig.task(run.task_id)
         wake = agent.history.get(task.turn_id)
         assert wake.source == "alarm" and turn_speakers(wake)[0] != "owner"
-        assert run._memory_owner_text == "" and run.outside_request
+        assert run.memory_messages == [] and run.outside_request
         assert "approval" in str(rig.client.chat_calls[0]["messages"]).lower()
         spec = {"user": f"<task>{task.text}</task>", "system": "Background work.", "tools": []}
         cli = member_loop(None, None, task, run, spec, wait_s=1, progress=lambda text: None)

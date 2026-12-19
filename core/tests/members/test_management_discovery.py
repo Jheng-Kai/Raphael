@@ -215,19 +215,12 @@ def test_every_management_tool_can_be_discovered_by_name_without_plugins(name):
     assert json.dumps(offered.definitions) == before, "finding or calling a tool never lists it"
 
 
-@pytest.mark.parametrize("question,expected,absent", [
-    ("Delete the folder Reports", "group_delete", "room_manage"),
-    ("Rename the group chat Review", "room_manage", "group_delete"),
-    ("Change Writer's model", "member_update", "group_delete"),
-    ("刪除資料夾", "group_delete", "room_manage"),
-    ("重新命名群聊", "room_manage", "group_delete"),
-    ("更換模型", "member_update", "group_delete"),
-])
-def test_the_owners_words_choose_what_find_tools_returns_never_the_list(question, expected, absent):
+@pytest.mark.parametrize("name", ["group_delete", "room_manage", "member_update"])
+def test_explicit_tool_search_cannot_change_the_default_list(name):
     offered = snapshot()
-    names = found_names(offered, question)
-    assert expected in names and absent not in names
-    assert not offered.listed() & MANAGEMENT_TOOLS
+    before = offered.listed()
+    assert found_names(offered, name) == [name]
+    assert offered.listed() == before and not before & MANAGEMENT_TOOLS
 
 
 def test_management_cannot_be_discovered_outside_the_owner_private_chat():

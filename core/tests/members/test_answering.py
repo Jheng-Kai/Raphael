@@ -309,7 +309,7 @@ async def test_a_member_task_stays_in_the_live_conversation(setup, client):
 async def test_raphael_asks_a_member_and_exchange_is_audit_only(setup, client, conn):
     rig, team = setup
     one = member(team)
-    client.decisions.append(decision("answer"))
+    client.decisions.append(decision("command"))
     client.plans.append(tool_plan(("Raphael__ask_member", {"member": "小行程", "request": "主人明天有什麼行程？"})))
     client.decisions.append(decision("answer"))
     client.chats.append(live_said("明天九點開會。"))
@@ -476,13 +476,27 @@ async def test_deleting_a_member_removes_main_conversation_context(setup, conn):
     assert conn.execute("SELECT COUNT(*) FROM conversation_context_summaries WHERE conversation_id = ?", (id,)).fetchone()[0] == 0
 
 
-async def test_a_question_about_something_else_offers_no_team_tool(setup, client):
+async def test_the_planner_can_leave_every_team_tool_unused(setup, client):
     rig, team = setup
     member(team)
-    client.decisions.append(decision("answer"))
-    client.replies.append(raphael_said("現在是下午兩點。"))
-    await rig.ask("現在幾點")
-    assert client.plan_calls == []
+    client.decisions.append(decision("command"))
+    client.plans.append(tool_plan())
+    client.replies.append(raphael_said("No changes."))
+    result = await rig.ask("Ask the team.")
+    [plan] = client.plan_calls
+    offered = {tool["function"]["name"].split("__")[-1] for tool in plan["tools"]}
+    assert set(team_tools_for(team.members, team.members.speaker(0))) == offered
+    assert result["text"] == "No changes." and not client.chat_calls
+
+
+async def test_a_plain_answer_needs_no_extra_model_call_with_a_team(setup, client):
+    rig, team = setup
+    member(team)
+    client.decisions.append(decision("answer", time=1))
+    client.replies.append(raphael_said("Two."))
+    result = await rig.ask("What time is it?")
+    assert result["text"] == "Two." and not client.plan_calls and not client.chat_calls
+    assert len(client.decide_calls) == len(client.json_calls) == 1
 
 
 async def test_raphael_adds_a_member_when_the_owner_asks(setup, client):
@@ -688,20 +702,14 @@ async def test_a_chain_is_at_most_two_deep_and_never_comes_back(setup):
 async def test_the_fast_tier_separates_durable_handoffs_from_bounded_consultation(setup):
     rig, team = setup
     a, b = (member(team, name=n).speaker() for n in ("小財務", "小研究"))
-    assert team_tools_for(team.members, a, "問小研究") == ["handoff", "ask_member"]
-    assert team_tools_for(team.members, a, "問小財務") == []
-    assert team_tools_for(team.members, b.asked_by(a), "問小財務") == ["handoff"]
-    assert team_tools_for(team.members, a, "今天天氣") == []
-    assert team_tools_for(team.members, a, always=True) == ["skill_read", "skills_list", "skill_manage", "handoff", "delegate_task", "set_alarm", "answer_work", "room_list", "room_post", "ask_member", "create_member", "room_meeting"]
-    assert team_tools_for(team.members, b.asked_by(a), always=True) == ["skill_read", "skills_list", "skill_manage", "handoff", "set_alarm", "answer_work", "room_list", "room_post", "ask_member"]
+    assert team_tools_for(team.members, a) == ["skill_read", "skills_list", "skill_manage", "handoff", "delegate_task", "set_alarm", "answer_work", "room_list", "room_post", "ask_member", "create_member", "room_meeting"]
+    assert team_tools_for(team.members, b.asked_by(a)) == ["skill_read", "skills_list", "skill_manage", "handoff", "set_alarm", "answer_work", "room_list", "room_post", "ask_member"]
 
 
-@pytest.mark.parametrize("text", ["幫我找行銷跟 PM 開個會議", "大家一起商量上架的事", "schedule a meeting about launch"])
-async def test_raphael_is_offered_the_meeting_tool_when_asked_for_one(setup, text):
+async def test_the_meeting_tool_is_offered_at_the_top_level(setup):
     _, team = setup
     member(team)
-    assert "room_meeting" in team_tools_for(team.members, team.members.speaker(0), text)
-    assert "room_meeting" not in team_tools_for(team.members, team.members.speaker(0), "現在幾點")
+    assert "room_meeting" in team_tools_for(team.members, team.members.speaker(0))
 
 
 async def test_raphael_asked_for_the_desktop_says_the_owner_must_ask_it(setup, client, conn):

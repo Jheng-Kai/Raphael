@@ -1,6 +1,13 @@
 _ORDER = ("zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr")
 
 _ROWS = {
+    "Opened {target} on your computer.": (
+        "已在你的电脑打开“{target}”。", "당신의 컴퓨터에서 {target}을(를) 열었습니다.",
+        "Se abrió {target} en tu ordenador.", "{target} a été ouvert sur votre ordinateur.",
+        "{target} wurde auf Ihrem Computer geöffnet.", "{target} foi aberto no seu computador.",
+        "{target} è stato aperto sul tuo computer.", "{target} открыт на вашем компьютере.",
+        "Đã mở {target} trên máy tính của bạn.", "เปิด {target} บนคอมพิวเตอร์ของคุณแล้ว",
+        "{target} dibuka di komputer Anda.", "{target} bilgisayarınızda açıldı."),
     "{who} woke the computer to open a web page": (
         "{who}为了打开网页唤醒了电脑", "{who}님이 웹페이지를 열기 위해 컴퓨터를 깨웠습니다",
         "{who} despertó el ordenador para abrir una página web", "{who} a réveillé l’ordinateur pour ouvrir une page web",

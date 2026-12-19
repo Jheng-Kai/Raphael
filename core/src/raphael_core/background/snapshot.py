@@ -136,7 +136,7 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
         "parameters": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "What you want a tool to do."}
+                "query": {"type": "string", "description": "What you want a tool to do, in English."}
             },
             "required": ["query"],
         },
@@ -363,20 +363,18 @@ class Snapshot:
             return [], [f"{query} is in your list already: call it directly."]
         hidden = {name: item for name, item in self.catalog().items() if name not in listed}
         lines = []
-        from ..management import MANAGEMENT_TOOLS, tools_for_request
-        matching = tools_for_request(query)
-        if (matching or query in MANAGEMENT_TOOLS) and not self.management:
+        from ..management import MANAGEMENT_TOOLS
+        if query in MANAGEMENT_TOOLS and not self.management:
             lines.append("member management is not offered in this chat")
         if query in hidden:
             chosen = [query]
         else:
-            tools = {name: _native_tool(name) for name in hidden if name in self.work
-                     or name in self.management and (not matching or name in matching)}
+            tools = {name: _native_tool(name) for name in hidden if name in self.work or name in self.management}
             tools.update({alias: self.pool.by_alias[alias] for alias in (self.pool.by_alias if self.pool else ())
                           if alias in hidden})
             name_of = {id(tool): name for name, tool in tools.items()}
             chosen = [name_of[id(tool)] for score, tool in scored(list(tools.values()), query)
-                      if score > 0 or name_of[id(tool)] in matching][:FIND_MAX]
+                      if score > 0][:FIND_MAX]
         found = [hidden[name] for name in chosen]
         if found:
             lines += [FOUND, *(json.dumps(item["function"], ensure_ascii=False) for item in found)]

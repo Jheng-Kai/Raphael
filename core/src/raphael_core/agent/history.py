@@ -3,7 +3,6 @@ from __future__ import annotations
 from contextlib import nullcontext
 
 import json
-import re
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -71,22 +70,8 @@ def is_unfinished(turn: Turn) -> bool:
     )
 
 
-_COULD_NOT = re.compile(
-    r"無法|无法|沒辦法|没办法|沒法|没法|不能|做不到|未能|讀不到|读不到|打不開|打不开|拿不到|取得不了|失敗|失败"
-    r"|できません|できなかった|読めません|読めなかった|開けません|失敗しました"
-    r"|\bcould(?:n['’]t| not)\b|\bcan(?:['’]t|not)\b|\bunable to\b|\bwas(?:n['’]t| not) able\b|\bfailed to\b",
-    re.IGNORECASE,
-)
-GAVE_UP_CHARS = 800
 STOPPED_CHARS = 200
 _DECIDED = frozenset(("denied", "declined", "forbidden", "cancelled", "presence_required", "private_chat_only"))
-
-
-def gave_up_words(turn: Turn) -> bool:
-    said = "\n".join(turn.messages) if turn.messages else (turn.text or "")
-    return (turn.status == "done" and turn.route != "exchange" and len(said) <= GAVE_UP_CHARS
-            and bool(_COULD_NOT.search(said)))
-
 
 COMPACT_ROUTE = "compact"
 
@@ -438,6 +423,10 @@ class AgentHistory:
             turn.joined = joined.get(turn.id)
         return turns
 
+    def added_messages(self, turn_id: int) -> list[str]:
+        added, _ = self._steered_words([turn_id])
+        return added.get(turn_id, [])
+
     def _steered_words(self, turn_ids: Iterable[int]) -> tuple[dict[int, list[str]], dict[int, int]]:
         added: dict[int, list[str]] = {}
         joined: dict[int, int] = {}
@@ -609,12 +598,12 @@ class AgentHistory:
 
     def with_work(self, turns: list[Turn], changes: Callable[[Step], bool] | None = None) -> list[Turn]:
         waiting = [turn for turn in turns if turn.id is not None and is_unfinished(turn)]
-        gave_up = [turn for turn in turns if turn.id is not None and gave_up_words(turn)]
-        if waiting or gave_up:
-            steps = self.steps(turn.id for turn in waiting + gave_up)
+        finished = [turn for turn in turns if turn.id is not None and turn.status == "done" and turn.route != "exchange"]
+        if waiting or finished:
+            steps = self.steps(turn.id for turn in waiting + finished)
             for turn in waiting:
                 turn.work = work_summary(steps.get(turn.id, []), changes or _anything)
-            for turn in gave_up:
+            for turn in finished:
                 calls = [step for step in steps.get(turn.id, []) if step.kind != "model"]
                 decided = any(step.reason in _DECIDED or step.outcome == "cancelled" for step in calls)
                 if calls and calls[-1].outcome != "ok" and not decided:

@@ -2,7 +2,6 @@ from dataclasses import dataclass
 from contextvars import ContextVar
 from contextlib import contextmanager
 import json
-import re
 from typing import Any
 
 from .agent.policy import Tier
@@ -227,37 +226,6 @@ BACKGROUND_READS = READS - BACKGROUND_MEMBER_TOOLS
 TIERS = {item.name: item.tier for item in ACTIONS}
 TIERS[SETTINGS_TOOL.name] = SETTINGS_TOOL.tier
 TIERS.update({name: item.tier for name, item in GROUPED_TOOLS.items()})
-
-
-_AREA_WORDS = {
-    "members": r"\b(?:members?|assistants?|bots?|createagent|teammates?|teams?|company|roles?|profiles?|covers?|skills?|commands?|routines?|first bot)\b|\b(?:name|rename|call)\s+yourself\b|成員|助手|隊員|團隊|公司|技能|例行|封面|メンバー|スキル|カバー",
-    "folders": r"\b(?:folders?|company|teams?)\b|\bgroups?\b(?!\s+chats?\b)|資料夾|文件夾|團隊|公司|フォルダ",
-    "rooms": r"\b(?:group chats?|rooms?)\b|群聊|群組|グループ",
-    "conversations": r"\b(?:conversations?|quick chat|chat history)\b|對話|交談|聊天紀錄|会話",
-    "connections": r"\b(?:connections?|connectors?|integrations?|mcp|connect|disconnect|reconnect|enable|disable|app access)\b|\bturn\s+(?:on|off)\b|連線|連接|斷線|啟用|停用|接続",
-    "models": r"\b(?:models?|effort|reasoning|favorites?|favourites?)\b|模型|推理|思考|收藏|モデル",
-    "settings": r"\b(?:settings?|preferences?|city|retention|dictionary|dictation|memory)\b|設定|偏好|城市|保留|字典|辭典|聽寫|記憶",
-}
-
-
-def tool_areas(name):
-    areas = set()
-    for item in GROUPS.get(name, (REGISTRY[name],)):
-        prefix = item.rpc.partition(".")[0]
-        area = {"skills": "members", "members": "members", "routines": "members", "groups": "folders", "rooms": "rooms",
-                "conversations": "conversations", "agent": "conversations", "integrations": "connections",
-                "connectors": "connections", "dictionary": "settings", "history": "settings",
-                "memory": "settings", "settings": "settings"}.get(prefix)
-        if area:
-            areas.add(area)
-    if name in ("member_update", "settings_read", "settings_update"):
-        areas.add("models")
-    return areas
-
-
-def tools_for_request(text):
-    areas = {area for area, pattern in _AREA_WORDS.items() if re.search(pattern, text or "", re.I)}
-    return [name for name in DEFINITIONS if tool_areas(name) & areas]
 
 
 def resolve(name, arguments):

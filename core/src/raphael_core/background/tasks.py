@@ -13,7 +13,6 @@ from ..paths import local_storage_root
 from ..agent.conversations import Conversations
 from ..agent.steps import reason_of
 from ..worker.stall_guards import stalled
-from .outcomes import file_named_in
 
 QUEUED, RUNNING, WAITING = "queued", "running", "waiting"
 HANDED_ON_SQL = "(state='waiting' AND continuation IS '{}')"
@@ -39,22 +38,6 @@ _STALE_MANUAL_ROUTINE_SQL = """EXISTS (
         unixepoch(json_extract(r.trigger_json,'$.schedule.to')) -
         unixepoch(json_extract(r.trigger_json,'$.schedule.from'))), 86400000)
 )"""
-FILE_NAMES = re.compile(r'(?i)(?<![\w/])([\w.-]+\.(?:html?|xlsx?|pdf|csv|tsv|txt|jsonl?|ndjson|md|docx?|pptx?|rtf|odt|ods|odp|epub|ipynb|'
-                        r'ya?ml|toml|ini|xml|log|sql|diff|patch|png|jpe?g|gif|svg|webp|bmp|tiff?|heic|mp4|mov|webm|mkv|avi|mp3|wav|m4a|flac|ogg|'
-                        r'zip|7z|rar|tar|tgz|gz))(?!\w)')
-_PART_START = re.compile(r"[.;。,，；]|\band\b|\bthen\b|並|并|然後|然后|再")
-_READ_BEFORE = re.compile(r"(?:\b(?:read|reads|open|use|using|parse|analy[sz]e|review|check|inspect|look at|based on|from|given|using)\b|"
-                          r"讀取?|读取?|閱讀|阅读|打開|打开|開啟|使用|根據|根据|依據|依据|分析|參考|参考|檢查|检查|查看|來自|来自)[^\n]{0,40}$", re.I)
-
-
-def deliverable_names(text: str) -> list[str]:
-    names = []
-    for found in FILE_NAMES.finditer(text):
-        before = _PART_START.split(text[max(0, found.start() - 60):found.start()])[-1]
-        if not _READ_BEFORE.search(before):
-            names.append(found.group(1))
-    return names
-
 
 WRITTEN_WORK_CHARS = 200
 _WIDE = re.compile(r"[⺀-鿿가-힯豈-﫿＀-￯]")
@@ -134,6 +117,10 @@ class Task:
     report_room_id: int | None = None
     report_thread_id: int | None = None
     handback: str | None = None
+
+    @property
+    def deliverables(self) -> list[str]:
+        return json.loads(self.schedule_provenance).get("deliverables", []) if self.requires_artifact else []
 
     @property
     def handed_on(self) -> bool:
@@ -270,12 +257,14 @@ class TaskStore:
             )
 
     def accept_handoff(self, *, source, parent, assignee, model, request, stage, mode, done_when, language, requires_artifact=False,
-                       ask_parent=None, attachment_store=None, files=()):
+                       ask_parent=None, attachment_store=None, files=(), deliverables=()):
         key = hashlib.sha256(json.dumps([source.id, stage], ensure_ascii=False).encode()).hexdigest()
-        existing = self._conn.execute("SELECT id,member_id,text,mode,done_when,requires_artifact,turn_id FROM worker_tasks WHERE idempotency_key=?", (key,)).fetchone()
+        existing = self._conn.execute("SELECT id,member_id,text,mode,done_when,requires_artifact,turn_id,schedule_provenance FROM worker_tasks WHERE idempotency_key=?", (key,)).fetchone()
         if existing:
             if (existing['member_id'],existing['text'],existing['mode'],existing['done_when'],existing['requires_artifact']) != (assignee,request,mode,done_when,requires_artifact):
                 raise Refused('stage_conflict')
+            if json.loads(existing["schedule_provenance"]).get("deliverables", []) != list(deliverables):
+                raise Refused("stage_conflict")
             if attachment_store is not None and {file["id"] for file in files} != {
                     file["id"] for file in attachment_store.shared_entries(f"task:{existing['id']}")}:
                 raise Refused('stage_conflict')
@@ -319,7 +308,8 @@ class TaskStore:
                 (now,source.session_id,language,request,assignee,'private' if lane else 'exchange',
                  None,None,parent.id if parent else None,(parent.root_task_id or parent.id) if parent else None,
                  stage,source.member_id,source.id,model,mode,done_when,key,now,
-                 json.dumps({'kind':'owner_or_discussion_work','source_turn_id':source.id,'authorization':'immediate_only'}),requires_artifact))
+                 json.dumps({'kind':'owner_or_discussion_work','source_turn_id':source.id,'authorization':'immediate_only',
+                             'deliverables':deliverables}),requires_artifact))
             task_id = cursor.lastrowid
             self._conn.execute('UPDATE worker_tasks SET report_room_id=?,report_thread_id=? WHERE id=?',
                                (report_room,report_thread,task_id))
@@ -510,8 +500,7 @@ class TaskStore:
         artifacts = [item for item in evidence if item['kind'] == 'artifact']
         waived = [Path(item['uri']).name.lower() for item in receipts if item['kind'] == 'artifact_note']
         unreadable = [Path(item['uri']).name.lower() for item in receipts if item['kind'] == 'artifact_unreadable']
-        expected = [name for name in deliverable_names(task.done_when) if not any(
-            found == name.lower() or found.endswith(' ' + name.lower()) for found in waived)] if task.requires_artifact else []
+        expected = {name.lower() for name in task.deliverables} - set(waived)
         requires_artifact = task.requires_artifact and (not waived or bool(expected) or bool(before))
         if requires_artifact and not artifacts:
             return 'artifact_unreadable' if unreadable else 'missing_artifact'
@@ -530,14 +519,9 @@ class TaskStore:
                 return 'missing_artifact'
             except OSError:
                 return 'artifact_unreadable'
-        names = [Path(item['uri']).name.lower() for item in artifacts]
-
-        def is_named(name, found):
-            return found == name.lower() or (found in task.done_when.lower() and found.endswith(' ' + name.lower())) or file_named_in(name, found)
-
-        lacking = [name for name in expected if not any(is_named(name, found) for found in names)]
+        lacking = expected - {Path(item["uri"]).name.lower() for item in artifacts}
         if lacking:
-            return 'artifact_unreadable' if any(is_named(name, found) for name in lacking for found in unreadable) else 'missing_artifact'
+            return 'artifact_unreadable' if lacking.intersection(unreadable) else 'missing_artifact'
         return None
 
     def invalidate_tree(self, task_id):

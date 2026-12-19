@@ -21,7 +21,6 @@ from raphael_core.memory.conversation import (
     KEEP_TURNS,
     SUMMARY_MAX_TOKENS,
     Conversation,
-    asks_to_remember,
     cap_summary,
     plan_fold,
     turn_text,
@@ -158,13 +157,6 @@ def test_a_turn_whose_background_task_has_not_reported_is_protected(conversation
             (state, turn_id),
         )
     assert conversation.protected(history.after(0)) == {handed}
-
-
-def test_requests_to_remember_are_told_by_their_words():
-    for text in ("記住我住台北", "幫我記下 Amy 的生日", "remember that I prefer tea", "覚えておいて", "忘掉這件事"):
-        assert asks_to_remember(text), text
-    for text in ("今天天氣如何", "what is the weather", "記事本打開"):
-        assert not asks_to_remember(text), text
 
 
 def test_the_context_is_the_summary_and_the_answered_turns_after_it(conversation, history):

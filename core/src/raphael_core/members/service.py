@@ -80,7 +80,6 @@ _TEMPLATE_PROMPT = with_ui_words({
 })
 _SOURCE_LABEL = {"github": "GitHub", "notion": "Notion"}
 _COLON = with_ui_words({"zh-TW": "：", "en": ": ", "ja": "："})
-_ASCII_WORD = re.compile(r"[A-Za-z0-9 ._-]+")
 
 ROSTER_ACTIVITY_FIELDS = (
     "waiting", "waiting_cards", "unfinished", "unread", "unread_from", "unread_kind", "unread_threads",
@@ -416,21 +415,6 @@ class MembersService:
             return self.speaker(0)
         member = self.store.by_name(name)
         return None if member is None else self.speaker(member.id)
-
-    def named_in(self, text: str) -> list[Speaker]:
-        folded = (text or "").casefold()
-        if not folded:
-            return []
-        found = []
-        for member_id, name in [(member.id, member.name) for member in self.store.members()]:
-            name = name.casefold()
-            if _ASCII_WORD.fullmatch(name):
-                hit = re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", folded)
-            else:
-                hit = len(name) >= 2 and name in folded
-            if hit:
-                found.append(self.speaker(member_id))
-        return found
 
     def has_members(self) -> bool:
         return self._conn.execute("SELECT 1 FROM members LIMIT 1").fetchone() is not None

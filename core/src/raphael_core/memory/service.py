@@ -26,7 +26,7 @@ from ..worker.makeup import text_parts
 from . import legacy
 from .conversation import SUMMARY_PURPOSE, Conversation
 from .reflection import FULL_FROM, MAX_TURNS, REFLECT_TIMEOUT_S, TARGETS, Applied, Edit, Reflector
-from .store import ENTRY_DELIMITER, UNCONFIRMED, MemoryFile, MemorySnapshot, is_unconfirmed, owner_stated, relation, told_stamp
+from .store import ENTRY_DELIMITER, UNCONFIRMED, MemoryFile, MemorySnapshot, is_unconfirmed, owner_quote, relation, told_stamp
 from .growth import Growth
 
 logger = logging.getLogger(__name__)
@@ -310,11 +310,12 @@ class MemoryService(Growth):
         return SharedMemory(self)
 
     def edit_memory(self, member_id: int, target: str, operations: Sequence, *, untrusted: bool = False, share: bool = False,
-                    unattended: bool = False, owner_text: str = "") -> dict:
+                    unattended: bool = False, owner_text: str | Sequence[str] = "") -> dict:
         own = self.own(member_id)
         added = lambda op: isinstance(op, dict) and op.get("action") == "add"  # noqa: E731
         content = lambda op: str(op.get("content") or "")  # noqa: E731
-        written_in = self._written_in(owner_text, " ".join(content(op) for op in operations if isinstance(op, dict)))
+        messages = (owner_text,) if isinstance(owner_text, str) else owner_text
+        written_in = self._written_in(*messages, " ".join(content(op) for op in operations if isinstance(op, dict)))
         mark = self._mark(written_in) if untrusted else ""
         redirected = target == "user" and untrusted and not share and any(added(op) for op in operations)
         if redirected and not all(added(op) for op in operations):
@@ -333,7 +334,7 @@ class MemoryService(Growth):
             return result
         told = told_stamp(self._told_name(member_id, written_in), self._today().isoformat())
         pending = [entry for entry in own.entries() if is_unconfirmed(entry)]
-        operations = [{**op, "content": self._mark(written_in) + content(op)} if added(op) and not owner_stated(content(op), owner_text)
+        operations = [{**op, "content": self._mark(written_in) + content(op)} if added(op) and not owner_quote(op, owner_text, outside=untrusted)
                       and any(relation(content(op), entry) in ("same", "inside", "wider", "near") for entry in pending) else op for op in operations]
         result = self.shared.apply(operations, mark=mark, told=told, unattended=unattended, owner_text=owner_text)
         if result["success"]:
@@ -341,7 +342,7 @@ class MemoryService(Growth):
         return result
 
     def apply_edits(self, edits: Sequence[Edit], member_id: int = 0, *, untrusted: bool = False, share: bool = False,
-                    unattended: bool = False, owner_text: str = "") -> Applied:
+                    unattended: bool = False, owner_text: str | Sequence[str] = "") -> Applied:
         applied = Applied()
         for target in TARGETS:
             batch = [edit for edit in edits if edit.target == target]
@@ -715,7 +716,7 @@ class MemoryService(Growth):
                 ledger=self.ledger(),
                 current=current,
                 agent=self._name_of(member_id),
-                apply=lambda edits: self.apply_edits(edits, member_id, unattended=True),
+                apply=lambda edits, **context: self.apply_edits(edits, member_id, unattended=True, **context),
             )
         finally:
             self._reviewing.remove(member_id)

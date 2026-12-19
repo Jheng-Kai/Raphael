@@ -85,6 +85,7 @@ MEMORY_ITEM = {
         "action": {"type": "string", "enum": list(MEMORY_ACTIONS)},
         "content": {"type": "string"},
         "old_text": {"type": "string"},
+        "said": {"type": "string"},
     },
     "required": ["target", "action", "content", "old_text"],
     "additionalProperties": False,
@@ -251,7 +252,8 @@ def _memory_items(value: Any) -> list[MemoryEdit]:
         if action not in MEMORY_ACTIONS:
             continue
         items.append(MemoryEdit(target if target in MEMORY_TARGETS else "memory", action,
-                                _one_line_text(item.get("content")).strip(), _one_line_text(item.get("old_text"))))
+                                _one_line_text(item.get("content")).strip(), _one_line_text(item.get("old_text")),
+                                _one_line_text(item.get("said"))))
         if len(items) >= MAX_MEMORY_ITEMS:
             break
     return items

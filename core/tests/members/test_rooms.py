@@ -87,7 +87,7 @@ async def test_members_find_and_post_into_their_existing_room_with_real_chief_me
     assert rooms.member_rooms(0)["rooms"][0]["member_ids"] == [0, peer]
     assert rooms.member_rooms(peer)["rooms"][0]["id"] == room["id"]
     assert rooms.member_rooms(outsider) == {"rooms": []}
-    offered = team_tools_for(rig.service, replace(rig.service.speaker(peer), depth=MAX_DEPTH), always=True)
+    offered = team_tools_for(rig.service, replace(rig.service.speaker(peer), depth=MAX_DEPTH))
     assert {"room_list", "room_post"} <= set(offered) and "ask_member" not in offered
     turn = AgentHistory(rig.conn).add(session_id="review", question="Review", route="exchange", prefix="",
         text="Reviewed", status="done", member_id=peer, peer_id=0, source="member", scope="exchange")

@@ -28,11 +28,12 @@ _NOUL_TRUE = 0.5
 _RETRIED = ("timeout", "server")
 _SHARED_FAILURES = ("auth", "credits")
 
-ROUTES = ("command", "answer", "operate", "delegate", "discuss", "chat", "unclear")
+ROUTES = ("command", "answer", "operate", "delegate", "discuss", "chat", "own_computer", "unclear")
 ROUTE_CRITERIA = {
     "command": "A one-step action on this computer that a fixed command covers: open any "
     "website, app or Windows settings page (or search on a site), change the volume, pause or "
-    "play media, lock the screen.",
+    "play media, lock the screen. Also use this route with command none for team actions such as "
+    "asking a colleague, managing a member or skill, starting a meeting or handing off work.",
     "answer": "A question Raphael can answer in a few sentences, possibly after one quick lookup "
     "(weather, time, a web search, a definition, a calculation), including how a background "
     "task is going or what it did (state.background lists them).",
@@ -45,7 +46,8 @@ ROUTE_CRITERIA = {
     "by operating an app on the screen. Not a question about a task that was already handed over.",
     "discuss": "The speaker wants to think something through together or plan, an open-ended "
     "conversation rather than one answer.",
-    "chat": "Small talk, a greeting or thanks, needing no action and no facts.",
+    "chat": "Small talk, greetings, thanks, or a request to remember or forget something.",
+    "own_computer": "A request to use the assistant's own computer, even for a simple command or lookup.",
     "unclear": "Too garbled or incomplete to act on; Raphael should ask what was meant.",
 }
 ROUTE_CRITERIA = {route: for_this_system(text) for route, text in ROUTE_CRITERIA.items()}
@@ -321,7 +323,7 @@ class Router:
         if outcome.decision is not None:
             return outcome.decision
         if outcome.failure in _SHARED_FAILURES:
-            raise AgentFailure(outcome.failure)
+            raise AgentFailure(outcome.failure, model=model)
         logger.info("Jev did not decide (%s); asking the language model", outcome.failure)
         return await self.ask_luna(text, model, ledger, background, context=context)
 

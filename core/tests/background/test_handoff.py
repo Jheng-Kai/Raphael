@@ -196,8 +196,7 @@ async def test_handoff_preserves_work_and_verification_requests_regardless_of_wo
 
 def team_of(target,*others):
     found = {person.id:person for person in (RAPHAEL,target,*others)}
-    return SimpleNamespace(speaker=found.get,roster=lambda:list(found.values()),has_members=lambda:True,
-        named_in=lambda text:[target])
+    return SimpleNamespace(speaker=found.get,roster=lambda:list(found.values()),has_members=lambda:True)
 
 
 def setup(rig, *, model='fake/model', room=True):

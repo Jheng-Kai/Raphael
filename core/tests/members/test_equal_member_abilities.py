@@ -104,7 +104,7 @@ async def test_colleague_exchange_has_no_management_catalog_and_cannot_create_ev
     rig, team = setup
     actor = team.members.store.create_member(name="Writer", role="Write")
     asked = team.members.speaker(actor.id).asked_by(RAPHAEL)
-    tools = team_tools_for(team, asked, always=True)
+    tools = team_tools_for(team, asked)
     snapshot = take_snapshot(None, speaker=asked, team=tools, interactive=True, owner_management=False)
     assert not snapshot.management and not snapshot.refs.keys() & MANAGEMENT_TOOLS
     assert not snapshot.find("CreateAgent")[0]

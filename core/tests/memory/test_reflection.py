@@ -33,7 +33,7 @@ async def reflect(memory, history, model, conn, clock, **options):
     turns = history.after(0)
     return await Reflector(model).reflect(
         memory.own(0), memory.shared, turns, today=clock.now().date(), model="m", ledger=ledger(conn, clock),
-        apply=lambda edits: memory.apply_edits(edits, 0, unattended=True), **options)
+        apply=lambda edits, **context: memory.apply_edits(edits, 0, unattended=True, **context), **options)
 
 
 def test_the_answer_must_be_a_list_of_actions():
