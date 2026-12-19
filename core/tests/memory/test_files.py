@@ -199,21 +199,23 @@ def test_the_shared_entry_says_whom_the_owner_told_and_when(memory, members):
     assert str(memory.snapshot(B)).count("使用者的名字是 Sam") == 1
 
 
-@pytest.mark.parametrize("words", ["別告訴其他人，我週五要去看房子", "這件事不要跟大家說", "Don't tell the others about this"])
-def test_what_the_owner_keeps_private_stays_with_its_member(memory, members, tmp_path, words):
-    from raphael_core.memory.service import keeps_private
-
-    assert keeps_private(words)
-    result = edit(memory, A, add("使用者週五要去看房子"), target="user", private_request=True)
-    assert result.ok and result.data["target"] == "memory"
-    assert "看房子" not in str(memory.snapshot(B))
-    assert "看房子" in own_file(tmp_path, A)
-
-
-def test_what_a_conversation_decided_stays_with_its_member(memory, members, tmp_path):
-    result = edit(memory, A, add("我們決定下週三交稿"), target="user")
-    assert result.ok and result.data["target"] == "memory"
-    assert "交稿" not in str(memory.snapshot(B))
+@pytest.mark.parametrize("target", ["memory", "user"])
+@pytest.mark.parametrize("words, fact", [
+    ("\u9019\u4ef6\u4e8b\u4f60\u77e5\u9053\u5c31\u597d", "The review is on Friday."),
+    ("keep this between you and me", "The review is tomorrow."),
+    ("this is just for you", "The owner prefers short answers."),
+    ("Don't tell the others about this", "The budget is fixed."),
+    ("Tell everyone. Do not change the date.", "We decided to ship next week."),
+    ("\u8b93\u5927\u5bb6\u90fd\u77e5\u9053\u6211\u4e0b\u9031\u8981\u53bb\u5927\u962a\u51fa\u5dee",
+     "\u6c7a\u5b9a\u4e0b\u9031\u7684\u4efb\u52d9"),
+])
+def test_only_the_selected_file_gets_the_fact(memory, members, tmp_path, target, words, fact):
+    result = edit(memory, A, add(fact), target=target, owner_text=words)
+    assert result.ok and result.data["target"] == target
+    assert fact in str(memory.snapshot(A))
+    assert (fact in memory.own(A).read()) is (target == "memory")
+    assert (fact in shared_file(tmp_path)) is (target == "user")
+    assert (fact in str(memory.snapshot(B))) is (target == "user")
 
 
 def test_a_turn_reads_a_snapshot_while_the_tools_see_the_live_file(memory, tmp_path):
@@ -377,6 +379,8 @@ def test_outside_content_enters_marked_and_never_changes_what_the_owner_said(mem
 def test_an_outside_claim_stays_with_the_member_that_read_it(memory, members, tmp_path):
     result = edit(memory, A, add("使用者的名字是 Mallory"), target="user", untrusted=True)
     assert result.ok and result.data["target"] == "memory"
+    assert result.data["marked"] and "MEMORY.md" in result.data["message"]
+    assert "outside content" in result.data["message"]
     assert "Mallory" not in str(memory.snapshot(B))
     assert memory.shared.read() == ""
     shared = edit(memory, A, add("新品上市日是十一月"), target="user", untrusted=True, share=True)
@@ -395,9 +399,11 @@ def test_a_member_removes_and_corrects_the_shared_entries_the_owner_asks_for_aft
     assert fixed.ok and "詳細" in shared_file(tmp_path) and "簡短" not in shared_file(tmp_path)
     unasked = edit(memory, A, {"action": "remove", "old_text": "詳細"}, target="user", untrusted=True)
     assert not unasked.ok and unasked.error == "unconfirmed_only" and "詳細" in shared_file(tmp_path)
+    before = memory.shared.read()
     mixed = edit(memory, A, add("使用者的生日是五月"), {"action": "remove", "old_text": "詳細"}, target="user", untrusted=True,
                  owner_text="刪掉詳細那條")
-    assert not mixed.ok and mixed.error == "mixed_targets" and "詳細" in shared_file(tmp_path)
+    assert not mixed.ok and mixed.error == "bad_arguments" and "separate batches" in mixed.instruction
+    assert memory.shared.read() == before and memory.own(A).read() == ""
 
 
 def test_an_outside_claim_cannot_dress_itself_as_confirmed_or_hide_its_mark(memory, tmp_path):
@@ -737,24 +743,27 @@ def test_an_owner_correction_never_confirms_the_outside_claim_it_edits_or_lets_o
     assert is_unconfirmed(next(entry for entry in own_file(tmp_path, 1).strip().split("\n\n") if "台南" in entry))
 
 
-def test_background_correction_respects_the_owners_private_words(memory):
+def test_background_correction_uses_the_members_own_target(memory):
     assert edit(memory, A, add("The office is in London."), target="user", share=True).ok
     shared = memory.shared.read()
     result = memory.reader_for(A).growth(
-        "memory_update", {"target": "user", "action": "replace", "old_text": "London", "content": "Paris"},
-        owner_text="The office is in Paris. Keep this private.")
+        "memory_update", {"target": "memory", "action": "replace", "old_text": "London", "content": "Paris"},
+        owner_text="The office is in Paris. This is just for you.")
     assert result.ok and result.data["target"] == "memory"
     assert "office is in Paris" in memory.own(A).read()
     assert memory.shared.read() == shared
 
 
-def test_split_batch_refuses_before_writing_either_file(memory):
+def test_a_shared_batch_with_a_plan_is_atomic(memory):
     before = memory.shared.read()
     result = edit(memory, A, add("Private meeting tomorrow."),
                   {"action": "remove", "old_text": "missing shared entry"}, target="user")
-    assert not result.ok and result.error == "mixed_targets"
+    assert not result.ok and result.error == "no_match"
     assert memory.own(A).read() == ""
     assert memory.shared.read() == before
+    assert edit(memory, A, add("Meeting tomorrow."), add("The budget is fixed."), target="user").ok
+    assert "Meeting tomorrow." in memory.shared.read() and "The budget is fixed." in memory.shared.read()
+    assert memory.own(A).read() == ""
 
 
 @pytest.mark.parametrize("bad_name,body", [("README.md", b"not a journal"), ("2026-02-30.md", b"invalid date"),

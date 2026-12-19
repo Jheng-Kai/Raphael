@@ -350,7 +350,7 @@ class MemoryFile:
         return {"success": True, "done": True, "target": self.target,
                 "marked": any(is_unconfirmed(entry) and entry not in before for entry in working),
                 "changed": changed, "usage": self._usage(len(ENTRY_DELIMITER.join(working))), "entry_count": len(working),
-                "message": f"Applied {len(ops)} operation(s)." if changed else "Entry already exists (no duplicate added).",
+                "message": f"Applied {len(ops)} operation(s) to {self.name}." if changed else f"Entry already exists in {self.name} (no duplicate added).",
                 "note": "Write saved. This update is complete: do not repeat it."}
 
     def _walk(self, entries: Sequence[str], ops: Sequence[dict], *, shared_sources: Sequence[str] = (), mark: str, told: str, owner_text: str = "") -> list[str]:

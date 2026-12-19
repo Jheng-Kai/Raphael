@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import re
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -24,12 +23,6 @@ logger = logging.getLogger(__name__)
 
 TARGETS = ("memory", "user")
 ACTIONS = ("add", "replace", "remove")
-_ABOUT_A_CONVERSATION = re.compile(
-    r"決定|討論|談到|聊到|聊了|說好|約好|剛才|剛剛|這次|本次|上次|對話|會議中|任務|下週|下周|明天|"
-    r"決め|話し合|相談し|さっき|今回|会話|"
-    r"(?i:\b(?:decided|discussed|agreed|talked about|we said|earlier today|tomorrow|next week|this (?:chat|"
-    r"conversation|thread|session)|the (?:task|meeting)|asked me to|told me to)\b)"
-)
 MAX_ACTIONS = 8
 FULL_FROM = 0.8
 MAX_TURNS = 40
@@ -60,13 +53,7 @@ ACTIONS_SCHEMA = {
 }
 
 _RULES = """\
-Two files, and one fact goes to ONE of them:
-- USER.md (target "user"): who the user is, read by every one of the user's assistants: their name, role, languages, \
-the city they live in, stable preferences, how they like to be spoken to, the people in their life.
-- MEMORY.md (target "memory"): durable environment and private facts, read by nobody else: \
-how things are set up, plans and open loops with their dates, what belongs to this assistant alone (how \
-the user addresses it, its manner), and anything said in confidence or tied to one conversation.
-
+Choose the target separately for each fact from the turn where the owner gave it.
 An entry is a fact that will still help weeks from now, written as a declarative sentence in the language the user \
 speaks ("使用者住在台北", "The user prefers short answers"), never as an order ("Always ...", "永遠要..."). Turn relative \
 dates into absolute ones from the own date of the turn they were said in, never from today: "明天有面試" said on \
@@ -127,10 +114,6 @@ class Edit:
     action: str
     content: str = ""
     old_text: str = ""
-
-
-def about_the_owner(content: str) -> bool:
-    return not _ABOUT_A_CONVERSATION.search(content or "")
 
 
 @dataclass

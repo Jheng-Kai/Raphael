@@ -1,7 +1,8 @@
-DOCTRINE = """Keep durable facts and stable preferences in memory, one fact in one file.
-USER.md holds who the owner is and stable preferences shared with every assistant. MEMORY.md holds
-durable environment facts, dated plans and private facts belonging to this member. Write declarative
-facts, replace outdated entries, and merge duplicates before adding more. Never store secrets.
+DOCTRINE = """Keep each durable fact or preference in one file. Judge what the owner means, however they word it.
+Use MEMORY.md ("memory") for anything told in confidence or meant to stay between you, and when unsure
+whether to share. Use USER.md ("user") for what the owner wants every assistant to know, including plans.
+Never move a fact from MEMORY.md to USER.md unless the owner asks you to share it.
+Write declarative facts, replace outdated entries and merge duplicates. Never store secrets.
 Task lessons and reusable procedures belong in skills; task progress and completed-work logs belong
 in conversation history and the daily work log. Never persist negative capability claims such as 'X does not work'
 or 'I cannot use Y', missing setup, or transient failures. A recovered failure may teach a reusable

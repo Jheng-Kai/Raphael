@@ -2085,7 +2085,6 @@ class AgentService:
             logger.info("Notes were not written: the request came from another member")
             return None
         from ..memory.reflection import Applied
-        from ..memory.service import explicitly_shared, keeps_private
         try:
             self._gate.check(action or Action("memory_update", {}), approval)
         except (UnknownTool, NotApproved):
@@ -2093,9 +2092,9 @@ class AgentService:
             return Applied()
         began = time.perf_counter()
         untrusted = bool(ask.memory_untrusted or ask.attachments or any(r.untrusted or (r.name == "web_search" and r.ok) for r in seen))
-        applied = self._memory.apply_edits(reply.memory, ask.speaker.id, untrusted=untrusted,
-                                           owner_text=ask.text if ask.scope == "private" and not ask.nested else "",
-                                           share=ask.scope == "room" or explicitly_shared(ask.text), private_request=keeps_private(ask.text))
+        edits = reply.memory if ask.scope in ("private", "room") else [replace(edit, target="memory") for edit in reply.memory]
+        applied = self._memory.apply_edits(edits, ask.speaker.id, untrusted=untrusted, share=ask.scope == "room",
+                                           owner_text=ask.text if ask.scope == "private" else "")
         for _ in (*applied.written, *applied.deleted):
             ask.steps.append(self._step("tool", "memory_update", BUILTIN_SERVER, "ok", began, None, "external_content" if untrusted else None))
         for _ in applied.refused:
@@ -4112,20 +4111,19 @@ class AgentService:
                 self._gate.record_builtin(name, outcome="ok" if result.ok else "blocked")
                 return result
             loop = next((item for item in self._cli_loops if item.member_id == member and item.conversation_id == ask.conversation_id), None)
-            external = bool(ask.memory_untrusted or ask.attachments or ask.nested or any(
+            external = bool(ask.memory_untrusted or ask.attachments or any(
                 step.tool in ("web_search", "web_read", "read_attachment", "computer", "ask_member")
                 or step.server not in (None, "", BUILTIN_SERVER) for step in ask.steps
             ) or loop and any(result.untrusted for result in loop.seen))
-            from ..memory.service import explicitly_shared, keeps_private
-            if name == "memory_log":
-                result = (self._memory.log_memory(member, args, untrusted=external) if private else
-                          ToolResult(name, False, None, "private_only"))
+            if ask.nested or (name == "memory_log" and not private):
+                result = ToolResult(name, False, None, "private_only")
+            elif name == "memory_log":
+                result = self._memory.log_memory(member, args, untrusted=external)
             else:
-                if not private:
-                    args = {**args, "target": "user" if ask.scope == "room" else "memory"}
-                result = self._memory.update_memory(member, args, untrusted=external,
-                    owner_text=ask.text if private and not ask.nested else "",
-                    share=ask.scope == "room" or explicitly_shared(ask.text), private_request=keeps_private(ask.text))
+                if ask.scope not in ("private", "room"):
+                    args = {**args, "target": "memory"}
+                result = self._memory.update_memory(member, args, untrusted=external, share=ask.scope == "room",
+                                                    owner_text=ask.text if private else "")
             (ask.steps if steps is None else steps).append(self._step("tool", name, BUILTIN_SERVER,
                 "ok" if result.ok else "blocked", time.perf_counter(), result.error, "external_content" if external and result.ok else None))
             self._gate.record_builtin(name, outcome="ok" if result.ok else "blocked", approver="user" if approval is not None else "auto")

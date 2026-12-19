@@ -2,8 +2,13 @@ import json
 
 import pytest
 
+from raphael_core.agent.answers import Reply
+from raphael_core.agent.harness_tools import tool
 from raphael_core.agent.persona import PHRASES
+from raphael_core.agent.plugins import PlannedCall
+from raphael_core.agent.service import _Ask
 from raphael_core.brain.secrets import MemoryKeyStore
+from raphael_core.memory.reflection import Edit
 from raphael_core.memory.service import MemoryService
 
 from .conftest import FakeBackground, completion, decision
@@ -192,6 +197,58 @@ async def test_a_request_to_remember_is_written_at_once_and_said_so(rig, client,
     ) in call["user"]
     assert "<own_memory file=" not in call["system"]
     assert {"memory", "need"} <= set(call["schema"]["properties"])
+
+
+async def test_a_reply_keeps_each_memory_target_in_the_same_turn(rig, client, memory):
+    private = "The budget is fixed."
+    shared = "The trip is tomorrow."
+    client.decisions.append(decision("chat"))
+    client.replies.append(reply(memory=[note(private), note(shared, target="user")]))
+    await rig.ask("Keep the budget between us. Let everyone know about the trip.", language="en")
+    assert await steps_of(rig) == [("memory_update", "ok"), ("memory_update", "ok")]
+    assert memory.own(0).entries() == [private]
+    assert private not in memory.shared.read() and shared in memory.shared.read()
+
+
+@pytest.mark.parametrize("outside", [False, True])
+async def test_room_memory_calls_respect_both_targets(rig, memory, outside):
+    ask = _Ask("room", "Keep this between you and me. Tell everyone about the trip.", "en",
+               scope="room", memory_untrusted=outside)
+    private = "The review budget is fixed."
+    shared = "The trip is tomorrow."
+    for target, fact in (("memory", private), ("user", shared)):
+        call = PlannedCall(tool("memory_update"), {"target": target, "operations": [{"action": "add", "content": fact}]})
+        result = await rig.service._make_call_result(ask, call, None, None)
+        assert result.ok and result.data["target"] == target and result.data["marked"] is outside
+        assert ("MEMORY.md" if target == "memory" else "USER.md") in result.data["message"]
+    assert private in memory.own(0).read() and private not in memory.shared.read()
+    assert shared in memory.shared.read() and shared not in memory.own(0).read()
+
+
+@pytest.mark.parametrize("peer", [None, 1])
+@pytest.mark.parametrize("path", ["tool", "reply"])
+async def test_an_exchange_never_publishes_a_memory_and_a_nested_request_writes_nothing(rig, memory, peer, path):
+    ask = _Ask("exchange", "Remember this.", "en", scope="exchange", peer=peer)
+    fact = "The budget is fixed."
+    if path == "tool":
+        call = PlannedCall(tool("memory_update"), {"target": "user", "operations": [{"action": "add", "content": fact}]})
+        result = await rig.service._make_call_result(ask, call, None, None)
+        assert (result.ok and result.data["target"] == "memory") if peer is None else (not result.ok and result.error == "private_only")
+    else:
+        applied = rig.service._remember(ask, Reply("", "", None, [Edit("user", "add", fact)]), [])
+        assert applied.written == ["memory"] if peer is None else applied is None
+    assert memory.shared.read() == ""
+    assert memory.own(0).entries() == ([fact] if peer is None else [])
+
+
+async def test_a_request_to_share_cannot_publish_an_outside_claim(rig, memory):
+    ask = _Ask("private", "Share this with everyone.", "en", memory_untrusted=True)
+    fact = "The observatory opens in December."
+    call = PlannedCall(tool("memory_update"), {"target": "user", "operations": [{"action": "add", "content": fact}]})
+    result = await rig.service._make_call_result(ask, call, None, None)
+    assert result.ok and result.data["target"] == "memory" and result.data["marked"]
+    assert "MEMORY.md" in result.data["message"] and "outside content" in result.data["message"]
+    assert memory.own(0).entries() == ["(unconfirmed) " + fact] and memory.shared.read() == ""
 
 
 async def test_a_note_written_beside_an_answer_has_the_notice_for_the_overlay(rig, client, memory):

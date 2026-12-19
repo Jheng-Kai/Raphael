@@ -736,6 +736,32 @@ async def test_mcp_memory_update_is_autonomous_and_member_scoped(setup, tmp_path
     assert any(message["kind"] == "event" and message["text"] == "已記下。" for message in turn["messages"])
 
 
+@pytest.mark.parametrize("brain", ["api", "cli"])
+@pytest.mark.parametrize("words", [
+    "Keep this private. Tell everyone about the trip.",
+    "This is just for you. Let everyone know about the trip.",
+    "\u9019\u4ef6\u4e8b\u4f60\u77e5\u9053\u5c31\u597d\u3002\u8b93\u5927\u5bb6\u90fd\u77e5\u9053\u6211\u4e0b\u9031\u8981\u53bb\u5927\u962a\u51fa\u5dee",
+])
+async def test_the_members_memory_calls_choose_each_file(setup, client, tmp_path, brain, words):
+    from .test_answering import chat, live_said
+
+    rig, team = setup
+    writer = member(team, model="cli:claude" if brain == "cli" else "")
+    private = "The trip budget is fixed."
+    shared = "The owner travels to Osaka next week."
+    calls = [("memory_update", {"target": target, "operations": [{"action": "add", "content": fact}]})
+             for target, fact in (("memory", private), ("user", shared))]
+    if brain == "cli":
+        fake_mcp(rig, tmp_path, calls)
+    else:
+        client.chats = [chat("", *calls), live_said("Finished.")]
+    assert (await typed(rig, words, writer.id))["status"] == "done"
+    assert team.memory.own(writer.id).entries() == [private]
+    assert private in str(team.memory.snapshot(writer.id))
+    assert private not in str(team.memory.snapshot(0)) and private not in team.memory.shared.read()
+    assert shared in team.memory.shared.read() and shared in str(team.memory.snapshot(0))
+
+
 async def test_a_resumed_cli_turn_carries_the_memory_as_it_is_now(setup, tmp_path, client):
     rig, team = setup
     teacher = member(team, model="cli:codex")

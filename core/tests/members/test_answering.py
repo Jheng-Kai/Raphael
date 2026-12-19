@@ -724,7 +724,7 @@ async def test_a_decision_in_one_members_thread_never_reaches_another(setup, cli
     b = member(team, name="小研究")
     client.decisions.append(decision("chat"))
     client.chats.extend([
-        chat("I will save the decision.", ("memory_update", {"target": "user", "operations": [
+        chat("I will save the decision.", ("memory_update", {"target": "memory", "operations": [
             {"action": "add", "content": "我們決定預算是三萬元。"}]})),
         live_said("已記下。"),
     ])

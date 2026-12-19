@@ -27,8 +27,6 @@ DEFINITIONS = {
         "HOW: make ALL your changes to one target in ONE call via 'operations' (each item: {action, content?, old_text?}). "
         "The batch is atomic and the char limit is checked only on the final result, so one call can remove or shorten stale "
         "entries AND add new ones; it confirms completion, so do not repeat it.\n\n"
-        "TARGETS: 'user' = USER.md (name, role, languages, where they live, how they like to be spoken to), which every "
-        "assistant reads; 'memory' = MEMORY.md, which only you read, and where anything told in confidence goes.\n\n"
         "UPDATE IN PLACE: when a fact changes, 'replace' it; another wording of an entry is refused with the entry to replace.\n\n"
         "WHEN: unasked, for what will still help weeks from now; never orders ('Always answer shortly'), trivia or what is "
         "easily found again. A plan carries its date in its words.\n\n"
@@ -73,7 +71,7 @@ class Growth:
             return self.log_memory(member_id, args, untrusted=untrusted)
         return ToolResult(name, False, None, "unknown_tool")
 
-    def update_memory(self, member_id, args, *, untrusted=False, share=False, private_request=False, owner_text=""):
+    def update_memory(self, member_id, args, *, untrusted=False, share=False, owner_text=""):
         tool = "memory_update"
         operations = args.get("operations")
         if not operations and args.get("action"):
@@ -83,8 +81,7 @@ class Growth:
             return ToolResult(tool, False, None, "bad_arguments", instruction=(
                 "Give target ('memory' or 'user') and operations, a list of {action: add/replace/remove, content?, "
                 "old_text?}; a single change is a one-item list."))
-        result = self.edit_memory(member_id, target, operations, untrusted=untrusted, share=share,
-                                  private_request=private_request, owner_text=owner_text)
+        result = self.edit_memory(member_id, target, operations, untrusted=untrusted, share=share, owner_text=owner_text)
         if not result["success"]:
             return ToolResult(tool, False, None, result["kind"], instruction=result["error"])
         return ToolResult(tool, True, {key: result[key] for key in ("target", "changed", "usage", "entry_count", "message", "note", "marked") if key in result})

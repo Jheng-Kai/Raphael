@@ -308,6 +308,9 @@ def test_every_memory_writer_includes_the_same_doctrine():
 
     for prompt in (_MEMORY_EDITS, DEFINITIONS["memory_update"]["description"], _REFLECT_SYSTEM, _CONSOLIDATE_SYSTEM, SYSTEM):
         assert DOCTRINE in prompt
+        assert prompt.count(DOCTRINE) == 1
+        assert "in confidence" in prompt and "every assistant" in prompt
+        assert "when unsure" in prompt and "unless the owner asks" in prompt
         assert "negative capability claims" in prompt
         assert "Task lessons and reusable procedures belong in skills" in prompt
         assert "decisions and work outcomes" not in prompt
