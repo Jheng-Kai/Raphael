@@ -76,6 +76,27 @@ describe("an email card", () => {
     expect(none.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.disabled).toBe(true);
   });
 
+  test("a draft written before any mailbox was connected takes the first one and can be sent at once", () => {
+    const host = mount(mailCardHTML(draft({ from: { key: "", name: "" } })));
+    const card = host.querySelector<HTMLElement>("[data-mail-card]")!;
+    expect(host.querySelector<HTMLElement>('[data-act="mail-from"]')!.dataset.via).toBe("mcp:gmail/send_email");
+    expect(host.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.disabled).toBe(false);
+    expect(mailDirty(card)).toBe(true);
+    expect(readMail(card).via).toBe("mcp:gmail/send_email");
+    expect(host.querySelector("[data-missing-repair]")).toBeNull();
+    const gone = mount(mailCardHTML(draft({ from: { key: "mcp:gone/send", name: "Gone" } })));
+    expect(gone.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.disabled).toBe(true);
+    expect(gone.querySelector<HTMLElement>('[data-act="mail-from"]')!.dataset.via).toBe("mcp:gone/send");
+  });
+
+  test("a draft beside its waiting connect card sends nobody to the settings", () => {
+    const none = draft({ senders: [], from: { key: "", name: "" } });
+    const connect = { id: "cc1", app: "gmail", name: "Gmail", state: "pending" } as NonNullable<AgentTurn["connectors"]>[number];
+    expect(mailCardsHTML(turn({ drafts: [none] }))).toContain("data-missing-repair");
+    expect(mailCardsHTML(turn({ drafts: [none], connectors: [connect] }))).not.toContain("data-missing-repair");
+    expect(mailCardsHTML(turn({ drafts: [none], connectors: [{ ...connect, state: "cancelled" }] }))).toContain("data-missing-repair");
+  });
+
   test("keeps version identity without a technical disclosure on an editable draft", () => {
     const host = mount(mailCardHTML(draft({ version: 2, author_name: "佳佳" })));
     expect(host.querySelector("[data-mail-card]")!.getAttribute("data-version")).toBe("2");

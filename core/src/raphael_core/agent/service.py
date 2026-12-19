@@ -69,7 +69,7 @@ from .narration import NarratedLoop
 from .progress_updates import ProgressUpdates
 from ..members.activity import Activity, member_turn, step as activity_step, tool_step
 from ..members.store import MemberError
-from .actions import action_call
+from .actions import action_call, end_waiting_step, said_before
 from .cli.compact import COMMAND as COMPACT_COMMAND, compact_session
 from .cli.discovery import CliBrains, brain_ref
 from .cli.loop import CLI_SILENCE_S, CLI_TOOL_S, COMPUTER_CHANGED, CliLoop, Sessions as CliSessions
@@ -94,7 +94,7 @@ from .ledger import Ledger
 from .reactions import private_reactions_for_turns
 from ..background.final import is_pass
 from ..background.outcomes import worker_trace
-from .drafts import DraftError, clean_field, is_mail_sender, is_slack_sender
+from .drafts import DraftError, clean_field, sends_message
 from .card_context import viewing_text
 from .pages import Pages, PageError, checked_text, is_report
 from .report_page import checked_report, report_fallback, report_html
@@ -150,8 +150,8 @@ from .policy import (
 from .routing import OpenAnswer, RouteDecision, Router
 from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
-from .permissions import AT_A_CHAT, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, plugin_question, qualifies as permission_cards_for
-from .safety import ASK, DENY, PASS, Screening, asked_batch, asked_with, forbidden, needs_yes, rule_lead, take_question
+from .permissions import AT_A_CHAT, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, plugin_question, qualifies as permission_cards_for, refusal_key
+from .safety import ASK, DENY, PASS, Screening, asked_batch, asked_with, card_words, forbidden, needs_yes, take_question
 from .steps import Step, reason_of, step_view as _step_view
 from .owner_questions import SYSTEM
 from .targets import OpenTargets
@@ -523,6 +523,7 @@ DECLINED_NOTE = (
     "done now: do not try another way or another tool to get the same thing done. Say in one short sentence that "
     "it was not done because the owner said no; never say that an app or a service refused it."
 )
+ALLOWED_NOTE = "The owner pressed allow on the card for this call, so it was made."
 REPLACED_NOTE = (
     "The owner answered this approval with a new message instead of a yes, so the action was not done. "
     "Read the owner's new message that follows and do what it asks."
@@ -2286,7 +2287,8 @@ class AgentService:
             self._permissions.show(
                 card_id=question.id, turn_id=run.turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
                 source="ask", kind="app" if question.always else "step", service="", tool="", summary=question.text,
-                reason="", digest=question.digest, always=question.always, language=language, wait_ms=question.timeout_ms)
+                reason="", digest=question.digest, always=question.always, language=language, wait_ms=question.timeout_ms,
+                explain=question.explain)
             confirm["digest"] = question.digest
         elif run.turn_id:
             self._confirmation_cards.open(
@@ -3743,7 +3745,7 @@ class AgentService:
             if not calls:
                 return results
         if self._drafts is not None and ask.speaker.draft_first and not self._gate.full_permission:
-            sends = [call for call in calls if call.tool.key.startswith(PLUGIN_PREFIX) and (is_mail_sender(call.tool) or is_slack_sender(call.tool))]
+            sends = [call for call in calls if call.tool.key.startswith(PLUGIN_PREFIX) and sends_message(call.tool, call.arguments)]
             if sends:
                 for call in sends:
                     ask.steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "draft_required"))
@@ -3757,7 +3759,7 @@ class AgentService:
         if ask.declined:
             refused_keys = {key for key, _ in ask.declined}
             refused = [index for index, call in enumerate(calls)
-                       if call.tool.key in refused_keys
+                       if refusal_key(call.tool, call.arguments) in refused_keys
                        or (call.tool.key.startswith(PLUGIN_PREFIX) and not self._gate.reads_only(call.tool.server, call.tool.name, call.arguments))]
             for index in refused:
                 results.append(self._declined(ask, calls[index]))
@@ -3869,9 +3871,9 @@ class AgentService:
         return PlannedCall(PluginTool(name, BUILTIN_SERVER, name, name, {}, Tier.T0), arguments)
 
     @tool_step(lambda self, ask, call, *args, **kwargs: call.tool.key)
-    @action_call(lambda self, ask, call, *args, **kwargs: dict(history=self._history, turn_id=ask.turn_id,
+    @action_call(lambda self, ask, call, approval, *args, **kwargs: dict(history=self._history, turn_id=ask.turn_id,
         language=ask.language, tool=call.tool.name, arguments=call.arguments, server=call.tool.server,
-        changed=lambda: self._action_changed(ask)))
+        changed=lambda: self._action_changed(ask), resumed=approval is not None))
     @command_context(lambda self, ask, *args, **kwargs: ask_context(ask))
     async def _make_call(
         self,
@@ -4645,9 +4647,16 @@ class AgentService:
             raise HarnessToolError("unknown_member") from None
         self._turn_changed(ask.turn_id, ask.speaker.id)
         note = ("The draft is shown to the owner in this chat as an editable card. The owner edits it and sends it from the "
-                "card; you cannot send it. End this turn now with one short sentence, and never say the mail was sent.")
+                "card; you cannot send it, and never say the mail was sent.")
+        if not draft.send_via:
+            note += (" Nothing connected can send it yet, so show the connect card for the owner's mailbox now with connect_app, "
+                     "asking which one first if you cannot tell. The same draft can be sent once it is connected: do not write it again."
+                     if kind == "email" else " Slack is not connected yet, so show its connect card now with connect_app. The same "
+                     "draft can be sent once it is connected: do not write it again.")
         if offered:
             note += f" A choice card also asks the owner whether {offered} may send it; handing it over never sends it."
+        if draft.send_via:
+            note += " End this turn now with one short sentence."
         return {"draft": "shown", "version": draft.version, "note": note}
 
     def _approve_by_click(self, action: Action, turn_id: int, language: str) -> Approval:
@@ -4931,10 +4940,12 @@ class AgentService:
                 exact = descriptor_question(language, call.tool.server, descriptor, exact)
                 text = asked_with(language, screening, exact)
             identity = permission_identity(call.tool, call.arguments, managed.store.connectors.values() if managed else ())
-            card = _CardSpec("tool", *identity, exact, rule_lead(language, screening),
+            own, lead = card_words(language, screening, call.arguments.get("description") if local else None,
+                                   said_before(self._history, ask.turn_id))
+            card = _CardSpec("tool", *identity, exact, lead,
                              descriptor is None and self._always_offered(ask, call, screening),
                              message_preview(call.tool, call.arguments) if descriptor is None else None,
-                             descriptor_change=descriptor is not None)
+                             descriptor_change=descriptor is not None, explain=own)
             if descriptor is not None:
                 card = replace(card, service=call.tool.server, tool=named)
             if local:
@@ -4942,7 +4953,7 @@ class AgentService:
                 card = _CardSpec("app" if first else "step", ask.speaker.name or "Raphael", call.tool.name,
                                  question, str(call.arguments.get("cwd") or self._plugins.permission_folder()),
                                  bool(scopes) and self._always_offered(ask, call, screening),
-                                 explain=rule_lead(language, screening) or plain_words(call.arguments.get("description")))
+                                 explain="\n".join((own, lead)).rstrip("\n"))
         action = Action(call.tool.key, dict(call.arguments),
                         descriptor=screening.descriptor.fingerprint if screening.descriptor else "",
                         descriptor_approval=screening.descriptor is not None,
@@ -5494,6 +5505,8 @@ class AgentService:
             result = await self._make_call(
                 followup.ask, call, approval, ledger, pending.action, steps=steps
             )
+            if approval is not None:
+                result.note = "\n\n".join(filter(None, (ALLOWED_NOTE, result.note)))
         self._write(lambda: self._history.add_steps(pending.turn_id, steps))
         if followup.ask.page_call:
             return self._page_result(followup.ask, result)
@@ -5707,7 +5720,8 @@ class AgentService:
                 reason, given = details.get("reason", ""), details.get("input") or details.get("tool_input")
                 card = _CardSpec("step", ask.speaker.name or "Raphael", "local_exec",
                                  command, reason if isinstance(reason, str) else "", False,
-                                 explain=plain_words(given.get("description") if isinstance(given, dict) else None))
+                                 explain=plain_words(given.get("description") if isinstance(given, dict) else None)
+                                 or said_before(self._history, ask.turn_id))
         prefix = PREFIXES[language].question
         untimed = local or (ask.scope == "private" and not ask.quick and not ask.nested) or self._owner_decides_at_leisure(ask, action)
         turn_id = self._record(ask, route, prefix, "" if local else text, "confirm", None, ledger)
@@ -5827,7 +5841,7 @@ class AgentService:
                     self._settings.set("local_commands_mode", "never")
             self._card_state(pending.id, "denied")
             if followup is not None:
-                followup.ask.declined.append((followup.call.tool.key, followup.rule))
+                followup.ask.declined.append((refusal_key(followup.call.tool, followup.call.arguments), followup.rule))
             if followup is not None and (isinstance(followup.loop, CliLoop)
                                          or pending.action.descriptor and followup.loop is not None):
                 self._followups.pop(pending.id)
@@ -5896,7 +5910,9 @@ class AgentService:
                 if result["status"] == "confirm":
                     return result
                 with attachment_access(turn_scope(ask), ask.turn_id, store=self._attachment_store):
-                    loop.continue_with(self._desk_outcome(loop, result))
+                    outcome = self._desk_outcome(loop, result)
+                    self._write(lambda: end_waiting_step(self._history, ask.turn_id, "ok" if outcome.ok else "error", outcome.kind))
+                    loop.continue_with(outcome)
                 self._record(ask, "answer", "", "", "running", None, run.ledger)
                 return await self._narrated(ask, self._ask_settings(ask), run.ledger, loop)
             except AgentFailure as error:
@@ -6059,15 +6075,18 @@ class AgentService:
         return self._finish_reply(followup.ask, route, replace(reply, memory=[]), followup.results, ledger)
 
     def _card_state(self, card_id: str, state: str, *, persist=None, save_failed=False) -> None:
+        moved = None
         if self._permissions is None:
-            self._confirmation_cards.move(card_id, state, persist=persist, save_failed=save_failed)
+            moved = self._confirmation_cards.move(card_id, state, persist=persist, save_failed=save_failed)
         else:
             try:
-                self._permissions.answered(card_id, state, persist=persist, save_failed=save_failed)
+                moved = self._permissions.answered(card_id, state, persist=persist, save_failed=save_failed)
             except sqlite3.Error as exc:
                 if persist is not None:
                     raise
                 logger.warning("Could not write a permission card: %s", type(exc).__name__)
+        if moved is not None and state in _UNSPOKEN:
+            self._write(lambda: end_waiting_step(self._history, moved.turn_id, "blocked", "declined" if state == "denied" else "not_made"))
 
     async def _history_stop(self, params):
         session = _str(params, "session_id")

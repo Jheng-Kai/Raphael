@@ -24,7 +24,7 @@ from ..agent.failure import KINDS, AgentFailure, turn_failure
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS, ToolGate
 from ..memory.conversation import turn_text
 from ..agent.history import VOICE, AgentHistory, Turn
-from ..agent.permissions import plain_words, plugin_question
+from ..agent.permissions import plugin_question
 from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours, question_ref
 from ..agent.ledger import Ledger
 from ..agent.narration import PUBLIC_PROGRESS_RULES
@@ -45,7 +45,7 @@ from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, O
 from ..worker.loop import ToolOutcome, result_text
 from ..worker.owner_input import harness_message
 from ..worker.tool_results import ResultClass
-from ..agent.safety import PASS, asked_with, rule_lead
+from ..agent.safety import PASS, asked_with, card_words
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
 from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, handoff_refused, team_tools_for, roster_prompt_async
@@ -2918,19 +2918,21 @@ class BackgroundService:
                 continue
             if (room_id is not None and view["room_id"] != room_id) or (member_id is not None and view["room_id"] is not None):
                 continue
+            own, lead = card_words(paused.run.language, paused.waiting.screening,
+                                   paused.waiting.arguments.get("description") if is_local(paused.waiting.ref.key) else None)
             if is_local(paused.waiting.ref.key):
                 first = not self._settings.get("local_commands_seen")
                 view["permission"] = {"id": q.id, "source": "background", "kind": "local_access" if first else "local_command",
                     "service": (self._member_name(q.member_id) if self._member_name else None) or "Raphael", "tool": "local_exec",
                     "summary": paused.waiting.arguments.get("command", ""), "reason": paused.waiting.directory,
-                    "explain": rule_lead(paused.run.language, paused.waiting.screening) or plain_words(paused.waiting.arguments.get("description")),
+                    "explain": "\n".join((own, lead)).rstrip("\n"),
                     "digest": paused.pending.digest, "always": bool(paused.waiting.scopes),
                     "state": "pending", "expires_at_ms": q.expires_at_ms}
             elif paused.waiting.scopes:
                 ref = paused.waiting.ref
                 view["permission"] = {"id": q.id, "source": "background", "kind": "tool",
                     "service": ref.server, "tool": ref.name, "summary": q.text, "digest": paused.pending.digest,
-                    "always": True, "state": "pending", "expires_at_ms": q.expires_at_ms}
+                    "explain": own, "always": True, "state": "pending", "expires_at_ms": q.expires_at_ms}
             elif paused.waiting.screening.descriptor is not None:
                 ref = paused.waiting.ref
                 view["permission"] = {"id": q.id, "source": "background", "kind": "tool_descriptor",

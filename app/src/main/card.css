@@ -13,7 +13,7 @@
 .card-head:has(> .close-button) { align-items: center; }
 .owner-question > .card-head { align-items: start; }
 .owner-question > .card-head > .card-heading { min-height: 36px; }
-.owner-question > .question-text { max-height: 40vh; overflow-x: hidden; overflow-y: auto; }
+.owner-question > .question-text, .permission-card:not(.owner-question) > .card-well { max-height: 40vh; overflow-x: hidden; overflow-y: auto; }
 .card-heading { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .card-heading > .mono { width: 22px; height: 22px; flex: 0 0 22px; }
 .card-title { font-size: var(--fs-sm); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
@@ -44,9 +44,9 @@
 .card-detail { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .card-detail[hidden] { display: none; }
 .card-detail pre { white-space: pre-wrap; overflow: visible; margin: 0; padding: 12px; }
-.card-detail .card-field { display: flex; gap: 12px; padding: 10px 12px; }
-.card-detail .card-field > span:first-child { color: var(--text-3); flex: 0 0 auto; align-self: flex-start; white-space: nowrap; }
-.card-detail .card-field > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.card-well > .card-field { display: flex; gap: 12px; padding: 10px 12px; }
+.card-field > span:first-child { color: var(--text-3); flex: 0 0 auto; align-self: flex-start; white-space: nowrap; }
+.card-field > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .card-failure { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .card-failure p { margin: 0; color: var(--text-2); }
 .conversation-card input, .conversation-card textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }

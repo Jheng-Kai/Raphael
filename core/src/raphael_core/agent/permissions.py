@@ -45,6 +45,11 @@ def single_composio_call(tool: "PluginTool", arguments: dict) -> tuple[str, dict
     return slug, values
 
 
+def refusal_key(tool, arguments: dict) -> str:
+    call = single_composio_call(tool, arguments)
+    return call[0] if call else tool.key
+
+
 def permission_identity(tool: "PluginTool", arguments: dict, connectors: Iterable = ()) -> tuple[str, str]:
     if tool.name != "COMPOSIO_MULTI_EXECUTE_TOOL":
         return tool.server, tool.name

@@ -5,7 +5,7 @@ import logging
 import re
 import sqlite3
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -180,6 +180,11 @@ def rule_lead(language: str, screening: Screening) -> str:
     if screening.outside:
         return phrase(language, "outside_read")
     return ""
+
+
+def card_words(language: str, screening: Screening, *said: object) -> tuple[str, str]:
+    own = next((words for value in (screening.reason, *said) if isinstance(value, str) and (words := _one_line(value)[:200])), "")
+    return own, rule_lead(language, replace(screening, reason=""))
 
 
 def asked_with(language: str, screening: Screening, question: str) -> str:

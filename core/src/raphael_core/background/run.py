@@ -18,6 +18,7 @@ from ..agent.failure import failure_kind
 from ..failures import Failure
 from ..agent.gate import ToolGate, WEB_ACTIONS
 from ..agent.ledger import Ledger
+from ..agent.permissions import refusal_key
 from ..agent.plugins import SAID_WHOLE, PluginResult
 from ..agent.progress_updates import ProgressUpdates
 from ..worker.guards import argument_refusal, neutralize, schema_of
@@ -1026,7 +1027,7 @@ class TaskRun:
             self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
             reply = {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}
             return reply, "blocked", None if now is None else now.name, None
-        if self._declined and (ref.key in self._declined or not self._gate.reads_only(ref.server, ref.name, arguments)):
+        if self._declined and (refusal_key(ref, arguments) in self._declined or not self._gate.reads_only(ref.server, ref.name, arguments)):
             self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
             reply = {"ok": False, "kind": "declined", "content": OWNER_SAID_NO_BEFORE, "truncated": False}
             return reply, "blocked", None if now is None else now.name, None
@@ -1132,7 +1133,7 @@ class TaskRun:
                 self._unanswered.add(ref.key)
             else:
                 if ref.kind == MCP:
-                    self._declined.add(ref.key)
+                    self._declined.add(refusal_key(ref, waiting.arguments))
                 self._denied.add(Action(ref.key, waiting.arguments).digest)
                 self._gate.record_unrun(ref.key, outcome="denied", task_id=self.task_id)
             self._step(

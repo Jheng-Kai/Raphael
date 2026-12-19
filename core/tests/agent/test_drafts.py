@@ -1,5 +1,6 @@
 import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 from mcp.server.mcpserver import MCPServer
@@ -8,9 +9,13 @@ from raphael_core.agent.drafts import (
     DraftError,
     DraftStore,
     EmailDrafts,
+    Sender,
+    connected_arguments,
     draft_digest,
     is_mail_sender,
     mail_arguments,
+    send_arguments,
+    sends_message,
 )
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.history import AgentHistory
@@ -514,3 +519,97 @@ async def test_the_drafts_of_a_deleted_turn_go_with_it(desk, conn):
     AgentHistory(conn).delete(turn)
     assert desk.drafts.store.get(draft.id) is None
     assert conn.execute("SELECT COUNT(*) FROM email_draft_versions").fetchone()[0] == 0
+
+
+def sent_calls(fake):
+    bodies = [json.loads(request.content) for request in fake.requests if request.url.host == "app.composio.dev" and request.content]
+    return [body["params"]["arguments"]["tools"] for body in bodies if body.get("method") == "tools/call"]
+
+
+@pytest.fixture
+async def connected_desk(tmp_path, conn):
+    from test_connectors import connected
+
+    _, service, hub, _, fake = await connected(tmp_path, conn)
+    desk = Desk(conn, SimpleNamespace(hub=hub))
+    desk.service, desk.fake = service, fake
+    service.store.connectors["composio:gmail"].name = "Gmail"
+    return desk
+
+
+async def test_a_gmail_connected_from_the_store_is_the_app_that_sends_the_draft(connected_desk):
+    desk = connected_desk
+    draft, _, turn = desk.write(to="a@b.co, e@f.co", cc="c@d.co")
+    [card] = desk.drafts.views([turn])[turn]
+    assert card["from"]["name"] == "Gmail" and card["senders"] == [card["from"]]
+    result = await desk.call("draft_send", id=draft.id, digest=draft.digest)
+    assert result["sent"] and result["draft"]["state"] == "sent" and desk.approvals == 1
+    assert sent_calls(desk.fake) == [[{"tool_slug": "GMAIL_SEND_EMAIL", "arguments": {
+        "recipient_email": "a@b.co", "extra_recipients": ["e@f.co"], "cc": ["c@d.co"], "subject": "回信", "body": "謝謝你的來信。"}}]]
+    assert not (await desk.call("draft_send", id=draft.id, digest=draft.digest))["sent"]
+    assert len(sent_calls(desk.fake)) == 1
+
+
+async def test_two_connected_mailboxes_are_two_senders_and_the_draft_goes_from_the_chosen_one(connected_desk):
+    desk = connected_desk
+    entry = desk.service.store.connectors["composio:gmail"]
+    entry.accounts.append({"id": "ca_work", "status": "ACTIVE", "label": "work@b.co"})
+    draft, _, turn = desk.write()
+    [card] = desk.drafts.views([turn])[turn]
+    assert len(card["senders"]) == 2
+    work = next(sender for sender in desk.drafts.senders("email") if sender.account == "ca_work")
+    assert work.name == "Gmail (work@b.co)"
+    arguments = send_arguments(work, draft)
+    assert arguments["tools"][0]["account"] == "ca_work"
+
+
+@pytest.mark.parametrize("lost", ["tool", "app", "account", "draft_only"])
+async def test_a_connected_mailbox_that_may_not_send_is_no_sender(connected_desk, lost):
+    entry = connected_desk.service.store.connectors["composio:gmail"]
+    if lost == "tool":
+        entry.disabled_tools.append("GMAIL_SEND_EMAIL")
+    elif lost == "app":
+        entry.enabled = False
+    elif lost == "account":
+        entry.accounts[0]["status"] = "EXPIRED"
+    else:
+        entry.draft_only = True
+    draft, _, _ = connected_desk.write()
+    assert draft.send_via == "" and connected_desk.drafts.senders() == []
+
+
+@pytest.mark.parametrize("reply", [
+    {"successful": False, "error": "quota"},
+    {"successful": True, "data": {"error_count": 1, "success_count": 0, "results": [{"index": 0, "error": "quota"}]}},
+    {"successful": True, "data": {"results": [{"index": 0, "error": "quota"}]}},
+])
+async def test_a_connected_send_that_reports_a_failure_is_never_shown_as_sent(connected_desk, monkeypatch, reply):
+    from raphael_core.integrations.client import CallOutcome
+
+    async def backend(server, name, arguments, **kwargs):
+        return CallOutcome(json.dumps(reply), False)
+
+    monkeypatch.setattr(connected_desk.drafts._plugins._connector, "call_tool", backend)
+    draft, _, _ = connected_desk.write()
+    result = await connected_desk.call("draft_send", id=draft.id, digest=draft.digest)
+    assert not result["sent"] and (result["draft"]["state"], result["draft"]["error"]) == ("failed", "tool_error")
+
+
+def test_each_connected_send_tool_gets_the_fields_it_takes():
+    generic = tool("COMPOSIO_MULTI_EXECUTE_TOOL", tools="array")
+    outlook = Sender("k", "Outlook", "email", generic, "OUTLOOK_SEND_EMAIL")
+    assert connected_arguments(outlook, "a@b.co; e@f.co", "c@d.co", "Hi", "Body") == {"tools": [{
+        "tool_slug": "OUTLOOK_SEND_EMAIL", "arguments": {"to": "a@b.co, e@f.co", "cc_emails": ["c@d.co"], "subject": "Hi", "body": "Body"}}]}
+    slack = Sender("k", "Slack", "slack", generic, "SLACK_SEND_MESSAGE")
+    assert connected_arguments(slack, "#plans", "", "", "Body") == {"tools": [{
+        "tool_slug": "SLACK_SEND_MESSAGE", "arguments": {"channel": "#plans", "markdown_text": "Body"}}]}
+    with pytest.raises(DraftError):
+        connected_arguments(outlook, "nobody", "", "Hi", "Body")
+
+
+def test_a_send_through_a_connected_app_counts_as_a_send_unless_it_carries_a_file():
+    generic = tool("COMPOSIO_MULTI_EXECUTE_TOOL", tools="array")
+    call = lambda slug, **values: {"tools": [{"tool_slug": slug, "arguments": values}]}  # noqa: E731
+    assert sends_message(generic, call("GMAIL_SEND_EMAIL", body="x"))
+    assert not sends_message(generic, call("GMAIL_SEND_EMAIL", attachment={"name": "a.pdf"}))
+    assert not sends_message(generic, call("GMAIL_FETCH_EMAILS"))

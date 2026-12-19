@@ -317,8 +317,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .permission-card > .cc-actions { grid-column: 2 / -1; gap: var(--sp-2); flex-wrap: wrap; }
 .permission-card .cc-ask > span:last-child { text-wrap: pretty; }
 .permission-card .cc-was > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.owner-question .card-title.cc-name { white-space: normal; overflow: visible; }
-.permission-card[data-kind^="local_"] .cc-name { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.permission-card .card-title.cc-name { white-space: normal; overflow: visible; }
 .btn.team-file { display: inline-flex; align-items: center; gap: var(--sp-1); height: auto; min-height: 0; margin: 0 2px; padding: 1px var(--sp-2); vertical-align: bottom; max-width: 26ch; border: 1px solid var(--edge); border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; font-weight: 500; }
 .btn.team-file:hover { background: var(--hover); }
 .btn.team-file svg { flex: none; }

@@ -125,7 +125,7 @@ def test_composio_envelope_reaches_the_real_card_spec(owner, monkeypatch, slug, 
     envelope = {"tools": [{"tool_slug": slug, "arguments": {**arguments, "api_key": "synthetic-secret", "unrelated": {"raw": "private"}}}]}
     original = json.loads(json.dumps(envelope))
     tool = PluginTool("mcp:connectors_composio/COMPOSIO_MULTI_EXECUTE_TOOL", "Composio", "COMPOSIO_MULTI_EXECUTE_TOOL", "", {"properties": {"tools": {"type": "array"}}}, Tier.T2)
-    service._ask_plugin(SimpleNamespace(language="en", speaker=SimpleNamespace(name="Alex")), PlannedCall(tool, envelope), [], None)
+    service._ask_plugin(SimpleNamespace(language="en", turn_id=0, speaker=SimpleNamespace(name="Alex")), PlannedCall(tool, envelope), [], None)
     [spec] = specs
     assert spec.message == expected
     assert (spec.service, spec.tool) == (app_name, slug)
@@ -532,7 +532,7 @@ async def test_where_a_rule_asks_the_card_offers_no_always_and_makes_none(owner,
     script(client, arguments={"text": "sample", "ask_first": asking.action})
     asked = await typed(owner.rig)
     [card] = owner.cards_of(asked["turn_id"])
-    assert card.state == "pending" and not card.always and SEEDS["en"][2] in card.reason
+    assert card.state == "pending" and not card.always and SEEDS["en"][2] == card.explain
     assert "always" not in asked["confirm"] and asked["confirm"]["yes"] == "Yes"
     await owner.confirm(asked, True, always=True)
     assert calls == ["note"] and [rule for rule in owner.rules.rules() if rule.scope] == []
@@ -550,7 +550,7 @@ async def test_an_always_made_earlier_never_beats_an_ask_first_the_owner_wrote_l
     second = await typed(owner.rig, session="live-2")
     assert second["status"] == "confirm"
     [card] = owner.cards_of(second["turn_id"])
-    assert not card.always and "Save notes" in card.reason and calls == ["note"]
+    assert not card.always and "Save notes" == card.explain and calls == ["note"]
 
 
 async def test_a_never_refuses_without_a_card(owner, plugins, calls, client):
@@ -607,6 +607,27 @@ async def test_a_no_is_remembered_by_the_request_so_that_no_other_way_to_the_sam
     other = await service._carry_out(ask, [PlannedCall(other_tool, {})], [], ask.ledger)
     assert [(result.ok, result.error) for result in other] == [(False, "declined")]
     assert calls == [] and owner.cards.store.for_turns([asked["turn_id"]])[asked["turn_id"]][0].state == "denied"
+
+
+async def test_after_a_no_the_member_may_still_read_through_the_same_connection(owner, plugins, calls, client, monkeypatch):
+    await plugins.connect(note="T2", look="T1")
+    script(client)
+    asked = await typed(owner.rig)
+    followup = owner.rig.service._followups[asked["confirm"]["id"]]
+    await owner.confirm(asked, False)
+    look = next(tool for tool in plugins.hub.offered() if tool.name == "look")
+    monkeypatch.setattr(owner.gate, "reads_only", lambda server, tool, *_: tool == "look")
+    owner.rig.settings.set("action_mode", "bypass")
+    read = await owner.rig.service._carry_out(followup.ask, [PlannedCall(look, {"query": "tea"})], [], followup.ask.ledger)
+    again = await owner.rig.service._carry_out(followup.ask, [followup.call], [], followup.ask.ledger)
+    assert [result.error for result in read] != ["declined"] and [result.error for result in again] == ["declined"]
+
+
+def test_a_refusal_through_a_shared_tool_is_about_the_one_action_it_named():
+    tool = PluginTool("mcp:connectors_composio/COMPOSIO_MULTI_EXECUTE_TOOL", "Composio", "COMPOSIO_MULTI_EXECUTE_TOOL", "", {}, Tier.T2)
+    key = lambda *slugs: permission_module.refusal_key(tool, {"tools": [{"tool_slug": slug, "arguments": {}} for slug in slugs]})  # noqa: E731
+    assert key("GMAIL_SEND_EMAIL") == "GMAIL_SEND_EMAIL" != key("GMAIL_FETCH_EMAILS")
+    assert key("GMAIL_SEND_EMAIL", "GMAIL_FETCH_EMAILS") == tool.key
 
 
 async def test_unchanged_denial_cannot_reopen_prompt(owner, plugins, calls, client):
@@ -707,7 +728,7 @@ async def test_member_reason_is_only_on_the_card(owner, plugins, calls, client, 
     asked = await typed(owner.rig)
     assert asked["status"] == "confirm" and not calls
     [card] = owner.cards_of(asked["turn_id"])
-    assert card.reason.endswith(reason[:200]) and reason[:201] not in card.reason
+    assert card.explain == reason[:200] and card.reason == ""
     assert not card.always and card.summary == "Allow Notes to run note (text: sample)?"
     assert card.digest == action_digest(plugins.hub.offered()[0].key, args)
     await owner.confirm(asked)
@@ -785,6 +806,23 @@ async def test_auto_asks_about_a_request_body_only_after_outside_content(make_ri
     assert client.calls == 0
 
 
+async def test_a_rule_on_a_command_never_takes_the_place_of_what_the_member_said_it_does(make_rig, client, conn, place):
+    from .test_write_boundary import choose
+
+    choose(place)
+    rules = SafetyRules(conn)
+    rules.ensure_seeded("en")
+    gate = ToolGate(place.hub, conn=conn, safety=SafetyGuard(rules))
+    rig = make_rig(gate=gate, plugins=place.hub, permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "bypass")
+    words = "Delete the test file, press **Deny** this time"
+    client.chats = [chat("", ("local__local_exec", {"command": "Remove-Item sample.txt", "description": words})), finished("Done.")]
+    asked = await typed(rig)
+    own, rule = rig.service._confirmation_cards.get(asked["confirm"]["id"]).explain.split("\n")
+    assert own == words and SEEDS["en"][1] in rule
+    place.host.execute.assert_not_awaited()
+
+
 async def test_member_reason_is_removed_from_native_outputs_and_batch_siblings(owner, plugins, client, calls):
     await plugins.connect(note="T2")
     owner.rig.settings.set("action_mode", "direct")
@@ -837,7 +875,7 @@ async def test_cli_approval_reason_is_not_a_tool_argument_or_recovery_record(own
     asked = await typed(owner.rig)
     assert asked["status"] == "confirm" and not calls
     [card] = owner.cards_of(asked["turn_id"])
-    assert reason in card.reason and reason not in card.summary
+    assert card.explain == reason and reason not in card.summary
     assert card.digest == action_digest(plugins.hub.offered()[0].key, {"text": "0"})
     assert (await owner.confirm(asked))["status"] == "done"
     assert calls == ["note", "note"] and seen and "ask_first" not in str(seen) and reason not in str(seen)

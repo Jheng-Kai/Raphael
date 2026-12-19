@@ -124,6 +124,7 @@ class Question:
     digest: str = ""
     unattended: bool = False
     timeout_ms: int = 0
+    explain: str = ""
 
 
 @dataclass(frozen=True)
@@ -445,7 +446,7 @@ class ComputerRun:
         if self.request_reason:
             action = Action("computer", {"request": self.request})
             lead = rules.rule_lead(self.language, rules.Screening(rules.ASK, reason=self.request_reason))
-            answer, action = await self._ask(action, lead + "\n" + self.request, lead)
+            answer, action = await self._ask(action, lead + "\n" + self.request, lead, explain=self.request_reason)
             self._pass_gate(action, answer.approval)
         instructions = self._gate.instructions(self.language)
         messages: list[dict[str, Any]] = [
@@ -656,7 +657,7 @@ class ComputerRun:
     def _pass_gate(self, action: Action, approval: Approval | None = None) -> None:
         self._gate.check(action, approval)
 
-    async def _ask(self, action: Action, text: str, stored: str, *, always: bool = False) -> tuple[_Answer, Action]:
+    async def _ask(self, action: Action, text: str, stored: str, *, always: bool = False, explain: str = "") -> tuple[_Answer, Action]:
         unattended = self.unattended
         private = (self.context is not None and self.context.source in AT_THIS_COMPUTER
                    and self.context.scope == "private" and not self.context.quick
@@ -668,7 +669,7 @@ class ComputerRun:
         self._waiting = (pending.id, future)
         self._state("pause")
         asked_at = self._clock()
-        self._events.put_nowait(Question(pending.id, Tier.T2, text, stored, always, pending.digest, unattended, timeout_ms))
+        self._events.put_nowait(Question(pending.id, Tier.T2, text, stored, always, pending.digest, unattended, timeout_ms, explain))
         try:
             answer = await self._until(asyncio.shield(future), None if wait == NO_TIMER_S else wait + QUESTION_GRACE_S)
         except TimeoutError:
@@ -833,7 +834,7 @@ class ComputerRun:
         if screening.verdict == rules.ASK:
             text = rules.asked_with(self.language, screening, phrase(self.language, "computer_confirm_open", app=words.target(self.language, wanted)))
             try:
-                answer, action = await self._ask(action, text, text)
+                answer, action = await self._ask(action, text, text, explain=self._reason)
             except _Finished:
                 self._step("open", None, "blocked", time.perf_counter(), "denied")
                 raise
@@ -1025,7 +1026,7 @@ class ComputerRun:
                 self.language, screening, phrase(self.language, "computer_confirm_step")
             )
             try:
-                answer, asked = await self._ask(asked, text, stored)
+                answer, asked = await self._ask(asked, text, stored, explain=self._reason)
             except _Finished:
                 self._step(action, window.app, "blocked", time.perf_counter(), "denied")
                 raise

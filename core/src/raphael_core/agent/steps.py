@@ -10,6 +10,7 @@ REASONS = KINDS | SERVICE_REASONS | frozenset(
         "auth",
         "missing_secret",
         "denied",
+        "declined",
         "timeout",
         "network",
         "not_found",

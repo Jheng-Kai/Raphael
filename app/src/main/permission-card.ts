@@ -73,11 +73,12 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
   const waiting = waitsForYes(card);
   const actor = memberName || (localCard(card) ? nameOf(card) : raphaelName());
   const payment = card.kind === "tool" && card.tool === "fill_card";
-  const explained = card.kind === "local_command" && !!card.explain;
-  const reason = localCard(card) ? explained ? card.explain : "" : card.reason;
-  const body = waiting && (descriptor || payment) ? card.summary : waiting && localCard(card) && !explained ? t(card.kind === "local_access" ? "local.consent" : "cards.localReview") : undefined;
+  const [own = "", ...rule] = descriptor ? [] : (card.explain ?? "").split("\n");
+  const reason = localCard(card) ? rule.join("\n") : card.reason;
+  const body = waiting && (descriptor || payment) ? card.summary : waiting && (card.kind === "local_access" || localCard(card) && !own) ? t(card.kind === "local_access" ? "local.consent" : "cards.localReview") : undefined;
   let title = t("cards.useApp", { p0: actor, p1: nameOf(card) });
-  if (descriptor) title = t("cards.reviewTool", { p0: nameOf(card), p1: card.tool });
+  if (own) title = actor + (/^(zh|ja)/.test(getLocale()) ? "：" : ": ") + own;
+  else if (descriptor) title = t("cards.reviewTool", { p0: nameOf(card), p1: card.tool });
   else if (localCard(card)) title = t("cards.localCommand", { p0: actor });
   else if (card.message) title = /^GMAIL_/i.test(card.tool) || /gmail/i.test(card.service)
     ? t("cards.sendEmail", { p0: actor }) : t("cards.sendAppMessage", { p0: actor, p1: nameOf(card) });
@@ -88,14 +89,14 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
   }).join("") + `<p class="card-body">${linkedText(card.message.body)}</p>` : "";
   const quiet = stopped && card.state === "cancelled";
   const outcome = !waiting && !quiet ? `<p class="card-body">${esc(permissionStateText(card))}</p>` : "";
-  const details = `<div class="card-well">${outcome}${card.message ? message : localCard(card) ? `${card.explain && !explained ? `<p class="card-body">${esc(card.explain)}</p>` : ""}<pre class="local-command">${esc(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
+  const details = `<div class="card-well">${outcome}${card.message ? message : localCard(card) ? `<pre class="local-command">${esc(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
   return cardHTML({
-    title, mark: markOf(card),
+    title, markdownTitle: !!own, mark: markOf(card),
     status: waiting ? "waiting" : card.state === "allowed" || card.state === "always" ? "done" : "ready",
     statusText: waiting ? cardPromptText("permission") : card.save_failed ? t("perm.notSaved") : t(({ allowed: "cards.allowed", always: "cards.always", denied: "cards.denied", expired: "cards.expired", cancelled: "cards.cancelled", pending: "cards.waiting" } as const)[card.state]),
     lead: waiting && reason ? `<p class="card-body cc-state">${esc(reason)}</p>` : "",
     body,
-    content: waiting && localCard(card) && !explained ? details : !waiting || card.message || !(descriptor || payment) ? cardDisclosureHTML(card.id, details) : "",
+    content: waiting && !descriptor && !payment && (card.message || card.kind === "local_access" || !own) ? details : !waiting || card.message || !(descriptor || payment) ? cardDisclosureHTML(card.id, details) : "",
     actions: actionHTML(card, answerable), cls: "permission-card", ...(quiet ? { hideStatus: true } : {}),
     attrs: ` data-permission-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-source="${esc(card.source)}" data-kind="${esc(card.kind)}" data-digest="${esc(card.digest)}"`,
   });

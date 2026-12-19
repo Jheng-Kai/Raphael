@@ -10,12 +10,15 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 from .steps import reason_of
 from ..memory.scan import find_secret
+from ..messaging.words import plain_replies
 
 _ACTIVE = ContextVar("public_action", default=None)
 _PRIVATE = re.compile(r"password|passwd|token|secret|key|authorization|credential|cookie|login", re.I)
 _SENSITIVE = re.compile(r"(?:https?://|(?<![\w.+-])[\w.+-]+@[\w.-]+|(?:sk|ghp|gho|eyJ)[-_A-Za-z0-9]{8,}|[A-Za-z0-9_-]{24,}|password|token|secret|authorization|api.?key)", re.I)
 _UNSAID = re.compile(r"\b[a-z][\w+.-]*://|\w=\S", re.I)
 _FOLDER_CHANGE = re.compile(r"^\s*(?:(?:cd|chdir|pushd|push-location|set-location|sl)(?:[ \t]+(?:/d|-literalpath|-path))?[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;&|]+)[ \t]*(?:&&|;|\r?\n)\s*)+", re.I)
+SAID_CHARS = 200
+SHOWN_AS_CARDS = frozenset({"next_step", "ask_owner", "email_draft", "slack_draft", "connect_app", "request_secret"})
 _APPS = {"googlecalendar":"Google Calendar", "github":"GitHub", "gmail":"Gmail", "notion":"Notion", "slack":"Slack", "googledrive":"Google Drive"}
 _ATTACHMENT_COPY = {
     "zh-TW": ("正在複製附件到電腦", "已複製附件到電腦"),
@@ -214,13 +217,40 @@ def _targets(history, tool, arguments):
     return args
 
 
+def waiting_step(history, turn_id):
+    steps = {}
+    for message in history.messages([turn_id]).get(turn_id, []):
+        if is_action(message["text"]):
+            step = json.loads(message["text"])
+            steps[step["id"]] = step
+    latest = next(reversed(steps.values()), None)
+    return latest if latest is not None and latest["state"] == "paused" else None
+
+
+def said_before(history, turn_id):
+    for message in reversed(history.messages([turn_id]).get(turn_id, [])):
+        if message["kind"] == "thinking" or is_action(message["text"]) and json.loads(message["text"])["state"] == "running":
+            continue
+        line = plain_replies([message["text"]])[0].strip().split("\n")[-1].strip()
+        return line if message["kind"] == "progress" and len(line) <= SAID_CHARS else ""
+    return ""
+
+
+def end_waiting_step(history, turn_id, outcome, reason=None):
+    step = waiting_step(history, turn_id) if turn_id else None
+    if step is not None:
+        ended = {**step, "state": "done", "outcome": outcome, "reason": reason_of(outcome, reason)}
+        history.add_message(turn_id, "event", json.dumps(ended, ensure_ascii=False), action=True)
+
+
 @contextmanager
-def action_scope(history, turn_id, language, tool, arguments, *, server=None, changed=None, words=None):
-    if not turn_id or _ACTIVE.get() == (history._conn, turn_id):
+def action_scope(history, turn_id, language, tool, arguments, *, server=None, changed=None, words=None, resumed=False):
+    if not turn_id or tool in SHOWN_AS_CARDS or _ACTIVE.get() == (history._conn, turn_id):
         yield {}
         return
     present, past = words if words is not None else sentence(tool, _targets(history, tool, arguments), language, server=server)
-    key = uuid4().hex
+    waited = waiting_step(history, turn_id) if resumed else None
+    key = waited["id"] if waited else uuid4().hex
     result = {}
     def publish(state):
         try:
@@ -237,7 +267,7 @@ def action_scope(history, turn_id, language, tool, arguments, *, server=None, ch
     except BaseException as exc:
         data = getattr(exc, "data", None)
         stop = data.get("stop") if isinstance(data, dict) else None
-        if stop == "waiting":
+        if "waiting" in (stop, getattr(exc, "kind", None)):
             ending = "paused"
         else:
             outcome = "cancelled" if isinstance(exc, asyncio.CancelledError) else "error"
@@ -251,13 +281,13 @@ def action_scope(history, turn_id, language, tool, arguments, *, server=None, ch
 
 
 @asynccontextmanager
-async def observed_action(history, turn_id, language, tool, arguments, *, server=None, changed=None):
+async def observed_action(history, turn_id, language, tool, arguments, *, server=None, changed=None, resumed=False):
     if not turn_id or _ACTIVE.get() == (history._conn, turn_id):
         yield {}
         return
     args = _targets(history, tool, arguments)
     words = await asyncio.to_thread(sentence, tool, args, language, server=server)
-    with action_scope(history, turn_id, language, tool, arguments, server=server, changed=changed, words=words) as status:
+    with action_scope(history, turn_id, language, tool, arguments, server=server, changed=changed, words=words, resumed=resumed) as status:
         yield status
 
 

@@ -17,6 +17,7 @@ from .effects import CURRENT_EFFECT_KEY, result_class
 from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
 from .gate import ToolGate
 from .history import AgentHistory
+from .permissions import single_composio_call
 from .plugins import PluginHub, PluginResult, PluginTool
 from .policy import Action, Approval
 from .safety import DENY, Proposed, narrow_scope
@@ -31,6 +32,7 @@ STATES = ("draft", "sending", "sent", "failed", "discarded")
 _SENDS = re.compile(r"(?:^|[^a-z])send(?:[^a-z]|$)", re.IGNORECASE)
 _DRAFT = re.compile(r"draft", re.IGNORECASE)
 RECIPIENT = ("to", "recipient_email")
+CONNECTED_SENDERS = {"GMAIL_SEND_EMAIL": "email", "OUTLOOK_SEND_EMAIL": "email", "SLACK_SEND_MESSAGE": "slack"}
 _ADDRESS = re.compile(r"[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _COLUMNS = ("kind, id, author_id, holder_id, conversation_id, turn_id, origin_turn_id, language, state, version, digest,"
@@ -63,6 +65,23 @@ def is_slack_sender(tool: PluginTool) -> bool:
             and not _DRAFT.search(tool.name) and all(isinstance(props.get(key), dict) and props[key].get('type') == 'string' for key in ('channel', 'text')))
 
 
+@dataclass(frozen=True)
+class Sender:
+    key: str
+    name: str
+    kind: str
+    tool: PluginTool
+    slug: str = ""
+    account: str = ""
+
+
+def sends_message(tool: PluginTool, arguments: dict) -> bool:
+    call = single_composio_call(tool, arguments)
+    if call is not None:
+        return call[0] in CONNECTED_SENDERS and not call[1].get("attachment")
+    return is_mail_sender(tool) or is_slack_sender(tool)
+
+
 def slack_arguments(tool, to, body):
     if not to.strip() or not body.strip():
         raise DraftError('empty')
@@ -75,14 +94,16 @@ def draft_digest(send_via: str, to: str, cc: str, subject: str, body: str) -> st
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _addresses(to: str, cc: str) -> tuple[list[str], list[str]]:
+    recipients, copies = ([part for part in re.split(r"[,;\s]+", field.strip()) if part] for field in (to, cc))
+    if not recipients or not all(_ADDRESS.fullmatch(part) for part in [*recipients, *copies]):
+        raise DraftError("invalid_recipient")
+    return recipients, copies
+
+
 def mail_arguments(tool: PluginTool, to: str, cc: str, subject: str, body: str) -> dict[str, str]:
     props = tool.schema.get("properties", {})
-    recipients = [part for part in re.split(r"[,;\s]+", to.strip()) if part]
-    if not recipients or not all(_ADDRESS.fullmatch(part) for part in recipients):
-        raise DraftError("invalid_recipient")
-    copies = [part for part in re.split(r"[,;\s]+", cc.strip()) if part]
-    if copies and not all(_ADDRESS.fullmatch(part) for part in copies):
-        raise DraftError("invalid_recipient")
+    recipients, copies = _addresses(to, cc)
     arguments = {next(name for name in RECIPIENT if name in props): ", ".join(recipients), "subject": subject, "body": body}
     if copies:
         if "cc" not in props:
@@ -91,6 +112,44 @@ def mail_arguments(tool: PluginTool, to: str, cc: str, subject: str, body: str) 
     if not subject.strip() or not body.strip():
         raise DraftError("empty")
     return arguments
+
+
+def connected_arguments(sender: Sender, to: str, cc: str, subject: str, body: str) -> dict[str, Any]:
+    if sender.kind == "slack":
+        channel = slack_arguments(sender.tool, to, body)["channel"]
+        values: dict[str, Any] = {"channel": channel, "markdown_text": body}
+    else:
+        recipients, copies = _addresses(to, cc)
+        if not subject.strip() or not body.strip():
+            raise DraftError("empty")
+        values = {"subject": subject, "body": body}
+        if sender.slug == "GMAIL_SEND_EMAIL":
+            values.update(recipient_email=recipients[0], **({"extra_recipients": recipients[1:]} if recipients[1:] else {}),
+                          **({"cc": copies} if copies else {}))
+        else:
+            values.update(to=", ".join(recipients), **({"cc_emails": copies} if copies else {}))
+    return {"tools": [{"tool_slug": sender.slug, "arguments": values, **({"account": sender.account} if sender.account else {})}]}
+
+
+def send_arguments(sender: Sender, draft: "Draft") -> dict[str, Any]:
+    if sender.slug:
+        return connected_arguments(sender, draft.to, draft.cc, draft.subject, draft.body)
+    if sender.kind == "slack":
+        return slack_arguments(sender.tool, draft.to, draft.body)
+    return mail_arguments(sender.tool, draft.to, draft.cc, draft.subject, draft.body)
+
+
+def connected_failure(text: str) -> bool:
+    try:
+        reply = json.loads(text)
+    except ValueError:
+        return False
+    if not isinstance(reply, dict):
+        return False
+    data = reply.get("data") if isinstance(reply.get("data"), dict) else {}
+    results = data.get("results") if isinstance(data.get("results"), list) else []
+    return (reply.get("successful") is False or bool(reply.get("error")) or bool(data.get("error_count"))
+            or any(isinstance(item, dict) and item.get("error") for item in results))
 
 
 def clean_field(name: str, value: Any) -> str:
@@ -281,27 +340,50 @@ class EmailDrafts:
         router.register("integrations.draft_discard", self._discard)
         router.register("integrations.draft_handover", self._handover)
 
-    def senders(self, kind: str | None = None) -> list[PluginTool]:
+    def senders(self, kind: str | None = None) -> list[Sender]:
         if self._plugins is None:
             return []
+        found = []
         try:
-            return [tool for tool in self._plugins.offered() if (is_mail_sender(tool) and kind != "slack") or (is_slack_sender(tool) and kind != "email")]
+            for tool in self._plugins.offered():
+                if is_mail_sender(tool):
+                    found.append(Sender(tool.key, tool.server, "email", tool))
+                elif is_slack_sender(tool):
+                    found.append(Sender(tool.key, tool.server, "slack", tool))
+                elif tool.name == "COMPOSIO_MULTI_EXECUTE_TOOL":
+                    found.extend(self._connected_senders(tool))
         except Exception as exc:
             logger.warning("Could not list the tools that send mail: %s", type(exc).__name__)
             return []
+        return sorted((sender for sender in found if kind in (None, sender.kind)),
+                      key=lambda sender: (sender.name.casefold() != "gmail", sender.name.casefold(), sender.tool.name))
 
-    def sender(self, key: str) -> PluginTool | None:
-        return next((tool for tool in self.senders() if tool.key == key), None)
+    def _connected_senders(self, tool: PluginTool) -> Iterable[Sender]:
+        managed = getattr(self._plugins, "managed", None)
+        for entry in managed.store.connectors.values() if managed is not None else ():
+            if entry.kind != "composio" or entry.draft_only:
+                continue
+            accounts = [account for account in entry.accounts if account["status"] == "ACTIVE"]
+            name = entry.name or entry.id.removeprefix("composio:").replace("_", " ").title()
+            for slug in CONNECTED_SENDERS.keys() & set(managed.ready_tools_of(entry)):
+                for account in accounts:
+                    several = len(accounts) > 1
+                    which = account.get("label") or account.get("display_name") or account.get("alias") or account["id"]
+                    yield Sender(f"{tool.key}#{slug}@{account['id']}", f"{name} ({which})" if several else name,
+                                 CONNECTED_SENDERS[slug], tool, slug, account["id"] if several else "")
+
+    def sender(self, key: str, kind: str | None = None) -> Sender | None:
+        return next((sender for sender in self.senders(kind) if sender.key == key), None)
 
     def choose_sender(self, via: str | None, kind: str = "email") -> str:
         found = self.senders(kind)
         if via:
             wanted = via.strip().casefold()
-            named = [tool for tool in found if wanted in (tool.key.casefold(), tool.server.casefold(), tool.name.casefold())
-                     or tool.key.casefold().startswith(f"mcp:{wanted}/")]
+            named = [sender for sender in found
+                     if wanted in (sender.key.casefold(), sender.name.casefold(), sender.tool.server.casefold(), sender.tool.name.casefold())
+                     or sender.key.casefold().startswith(f"mcp:{wanted}/") or sender.name.casefold().startswith(f"{wanted} (")]
             if named:
                 return named[0].key
-        found.sort(key=lambda tool: (tool.server.casefold() != "gmail", tool.server.casefold(), tool.name))
         return found[0].key if found else ""
 
     def write(self, *, author_id: int, turn_id: int, conversation_id: int | None, language: str, to: str, cc: str, subject: str,
@@ -335,7 +417,7 @@ class EmailDrafts:
         found = self.store.shown_in(turn_ids)
         if not found:
             return {}
-        senders = [{"key": tool.key, "name": tool.server} for tool in self.senders()]
+        senders = self.senders()
         shown: dict[int, list[dict]] = {}
         for turn_id, drafts in found.items():
             for draft in drafts:
@@ -347,9 +429,8 @@ class EmailDrafts:
                         "holder_name": self.names(draft.holder_id)})
         return shown
 
-    def _card(self, draft: Draft, senders: list[dict]) -> dict:
-        keys = {tool.key for tool in self.senders(draft.kind)}
-        senders = [sender for sender in senders if sender['key'] in keys]
+    def _card(self, draft: Draft, found: list[Sender]) -> dict:
+        senders = [{"key": sender.key, "name": sender.name} for sender in found if sender.kind == draft.kind]
         names = {sender["key"]: sender["name"] for sender in senders}
         offer = None
         if draft.offer_state == "pending" and draft.offer_to is not None:
@@ -372,7 +453,7 @@ class EmailDrafts:
 
     def _view(self, draft_id: str) -> dict | None:
         draft = self.store.get(draft_id)
-        return None if draft is None else self._card(draft, [{"key": t.key, "name": t.server} for t in self.senders()])
+        return None if draft is None else self._card(draft, self.senders())
 
     async def _save(self, params: dict) -> dict:
         draft = self._of(params)
@@ -382,7 +463,7 @@ class EmailDrafts:
         fields = {name: clean_field(name, params[name]) if name in params else getattr(draft, name)
                   for name in ("to", "cc", "subject", "body")}
         via = params.get("via", draft.send_via)
-        if not isinstance(via, str) or (via and via not in {tool.key for tool in self.senders(draft.kind)} and via != draft.send_via):
+        if not isinstance(via, str) or (via and via != draft.send_via and self.sender(via, draft.kind) is None):
             raise invalid_params("via must send this draft's message type")
         if draft.state not in ("draft", "failed") or base != draft.digest:
             return {"draft": self._view(draft.id), "saved": False}
@@ -445,11 +526,12 @@ class EmailDrafts:
                 return {"draft": self._view(params["id"]), "sent": False}
         if digest != draft.digest or draft.state != "draft":
             return {"draft": self._view(draft.id), "sent": False}
-        tool = self.sender(draft.send_via)
-        if tool is None or (draft.kind == "slack" and not is_slack_sender(tool)) or (draft.kind == "email" and not is_mail_sender(tool)):
+        sender = self.sender(draft.send_via, draft.kind)
+        if sender is None:
             return await self._refused(draft, "no_sender")
+        tool = sender.tool
         try:
-            arguments = slack_arguments(tool, draft.to, draft.body) if draft.kind == "slack" else mail_arguments(tool, draft.to, draft.cc, draft.subject, draft.body)
+            arguments = send_arguments(sender, draft)
         except DraftError as error:
             return await self._refused(draft, error.kind)
         if not self.store.claim_send(draft.id, digest):
@@ -490,6 +572,8 @@ class EmailDrafts:
         finally:
             MCP_DISPATCH_STATE.reset(dispatch_token)
             CURRENT_EFFECT_KEY.reset(token)
+        if sender.slug and result.ok and connected_failure(result.text):
+            result = PluginResult(False, "tool_error", result.text, result_class=ResultClass.FAILED_BEFORE_EFFECT)
         terminal = result_class(result.ok, result.kind, writes=True, explicit=result.result_class)
         error = ResultClass.OUTCOME_UNKNOWN if terminal in CHECK_EXISTING_EFFECT else result.kind or "error"
         self.store.finish(draft.id, digest, ok=result.ok, error="" if result.ok else error)

@@ -3,12 +3,13 @@ from dataclasses import replace
 
 import pytest
 
+from raphael_core.agent.actions import is_action
 from raphael_core.agent.drafts import EmailDrafts
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.harness_tools import HarnessToolError
 from raphael_core.agent.permissions import PermissionCards
 from raphael_core.agent.safety import SafetyGuard, SafetyRules
-from raphael_core.agent.service import _Ask
+from raphael_core.agent.service import ALLOWED_NOTE, _Ask
 from raphael_core.agent.speaker import RAPHAEL
 from raphael_core.brain.openrouter import ChatToolCall, ChatTurn
 
@@ -109,9 +110,14 @@ async def test_without_draft_first_an_ask_first_of_the_owner_still_asks_and_the_
     assert asked["status"] == "confirm" and SENT == []
     [card] = (await office.turn())["permissions"]
     assert (card["kind"], card["service"], card["tool"], card["state"], card["always"]) == ("tool", "Mail", "send_email", "pending", False)
-    assert "Send an email or a message to someone else" in card["reason"]
+    assert "Send an email or a message to someone else" in card["reason"] and card["explain"] == "Sending."
     done = await office.rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True, "digest": card["digest"]})
     assert done["text"] == "Sent." and len(SENT) == 1
+    told = [m["content"] for m in client.chat_calls[-1]["messages"] if m["role"] == "tool"][-1]
+    assert ALLOWED_NOTE in told
+    events = [json.loads(m["text"]) for m in (await office.turn())["messages"] if is_action(m["text"])]
+    assert len({event["id"] for event in events}) == 1
+    assert [event["state"] for event in events] == ["running", "paused", "running", "done"] and events[-1]["outcome"] == "ok"
 
 
 async def test_without_draft_first_a_no_to_the_question_sends_nothing(office, client, monkeypatch):
@@ -122,6 +128,20 @@ async def test_without_draft_first_a_no_to_the_question_sends_nothing(office, cl
     asked = await typed(office.rig)
     await office.rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": False})
     assert SENT == [] and (await office.turn())["permissions"][0]["state"] == "denied"
+    events = [json.loads(m["text"]) for m in (await office.turn())["messages"] if is_action(m["text"])]
+    assert (events[-1]["state"], events[-1]["outcome"], events[-1]["reason"]) == ("done", "blocked", "declined")
+    assert len({event["id"] for event in events}) == 1
+
+
+async def test_a_draft_with_no_mailbox_tells_the_member_to_show_the_connect_card(conn, plugins, make_rig, client):
+    office = Office(conn, plugins, make_rig)
+    client.decisions.append(decision("answer"))
+    client.chats = [chat("Writing.", ("email_draft", MAIL)), finished()]
+    await typed(office.rig)
+    told = [m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool"][-1]
+    assert "connect_app" in told and "do not write it again" in told and "End this turn now" not in told
+    [card] = (await office.turn())["drafts"]
+    assert card["state"] == "draft" and card["senders"] == []
 
 
 async def test_a_draft_for_a_colleague_nobody_knows_is_an_error_the_model_sees(office, client):
