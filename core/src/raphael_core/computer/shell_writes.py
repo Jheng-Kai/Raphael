@@ -33,6 +33,7 @@ CHANGE_DIRECTORY = {"cd", "chdir", "set-location", "sl", "pushd", "push-location
 SLASH_SWITCHES = {"/mir", "/purge", "/move", "/mov", "/xo", "/np", "/ndl", "/njh", "/njs", "/nfl", "/is", "/it", "/copy",
                   "/dcopy", "/mt", "/e", "/s", "/z", "/b", "/r", "/w", "/l"}
 PREFIXES = {"sudo", "nohup", "time", "exec", "command", "call", "env", "start", "nice", "builtin"}
+KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "!"}
 NOTHING = {"nul", "$null", "/dev/null", "null"}
 DEPTH = 3
 
@@ -186,7 +187,7 @@ def split(text, windows, *, facts=None, pipes=None, inputs=None):
             else:
                 finish_word()
         else:
-            if char == "$" and not text.startswith("$null", index):
+            if char == "$" and not text.startswith("$null", index) or char == "\x60" and facts is not None:
                 state["dynamic"] = True
             if char == "%" and windows and text.find("%", index + 1) > index + 1:
                 state["dynamic"] = True
@@ -504,7 +505,9 @@ def _commands(command, here, windows, home, depth, floor=None, facts=None):
                     words[0] = Token(value[2:])
                 elif len(words) == 1:
                     bindings[key] = "" if words[0].dynamic else value
-        while words and (words[0].text.lower() in PREFIXES or re.fullmatch(r"[A-Za-z_]\w*=.*", words[0].text)
+        if facts is not None and _deletes_inside(words):
+            facts.add("delete")
+        while words and (words[0].text.lower() in PREFIXES or facts is not None and words[0].text in KEYWORDS or re.fullmatch(r"[A-Za-z_]\w*=.*", words[0].text)
                          or words[0].text in ("&", ".")):
             words = words[1:]
         if not words:
@@ -633,7 +636,7 @@ _RECURSE = re.compile(r"/s|--recursive|-recurse(?::\$true)?|-[firv]*r[firv]*", r
 
 
 _ACTIONS = {
-    "delete": _DELETES | {"unlink", "shred"},
+    "delete": _DELETES | {"unlink", "shred", "clear-recyclebin"},
     "send": {"mail", "mailx", "sendmail", "msmtp", "mutt", "send-mailmessage"},
     "download": {*WEB, "curl", "wget", "fetch"},
     "run": SHELLS | {"iex", "invoke-expression", "python", "python3", "python2", "py", "node", "ruby", "perl", "php", "eval"},
@@ -648,6 +651,13 @@ _ACTIONS = {
         "stash": lambda args: args[:1] in (["drop"], ["clear"]),
     },
 }
+
+
+def _deletes_inside(words):
+    programs = [program for token in words if token.dynamic and re.search(r"\$\(|\x60", token.text)
+                for program in re.findall(r"(?:\$\(|\x60|[;|&])\s*([^\s;|&)\x60]+)", token.text)]
+    return (any(name_of(program) in _ACTIONS["delete"] for program in programs)
+            or any(re.search(r"(?i)(?:\]::|\.)delete(?:file|directory)?$", token.text) for token in words))
 
 
 def _script(name, rest):
@@ -675,6 +685,13 @@ def _action(name, rest, facts, piped, files, windows, depth):
             facts.add("unknown")
     if name in _ACTIONS["send"]:
         facts.add("send")
+    handed = []
+    if name == "find":
+        handed = [program for flag, program in zip(args, args[1:]) if flag in ("-exec", "-execdir", "-ok", "-okdir")]
+    elif name == "xargs":
+        handed = [arg for arg in args if not re.match(r"-|\d+$|\{\}$", arg)][:1]
+    if name == "find" and "-delete" in args or any(name_of(program) in _ACTIONS["delete"] for program in handed):
+        facts.add("delete")
     if name == "git":
         index = 0
         while index < len(args) and args[index].startswith("-"):

@@ -253,6 +253,28 @@ async def test_a_connected_app_message_still_meets_the_owner_rule(conn, mode):
     assert result.verdict == ASK and result.rule == "Send an email or a message to someone else"
 
 
+@pytest.mark.parametrize("windows,command", [
+    (True, "[IO.File]::Delete('a')"), (True, "[System.IO.Directory]::Delete('C:/x', $true)"), (True, "(Get-Item a).Delete()"),
+    (True, "Get-ChildItem | ForEach-Object { $_.Delete() }"), (True, 'Write-Output "x $(Remove-Item a)"'), (True, "Clear-RecycleBin"),
+    (False, "if true; then rm a; fi"), (False, "for f in *; do rm $f; done"), (False, "while read f; do sudo rm $f; done"),
+    (False, "find . -name x -delete"), (False, "for d in *; do find $d -delete; done"), (False, "find . -exec rm {} \\;"),
+    (False, "ls | xargs rm"), (False, "ls | xargs -n 1 rm -f"), (False, "echo $(rm a)"), (False, "x=`rm a`"), (False, 'echo "$(ls; rm a)"'),
+])
+def test_a_delete_is_a_delete_however_the_command_is_written(windows, command):
+    from raphael_core.computer.shell_writes import action_facts
+    assert action_facts(command, windows=windows) == {"delete"}
+
+
+@pytest.mark.parametrize("windows,command", [
+    (True, "Write-Output 'Remove-Item a'"), (True, "Select-String -Pattern 'Remove-Item' a.ps1"), (True, "[IO.File]::ReadAllText('a')"),
+    (False, "grep -rn 'rm -rf' ."), (False, "echo '$(rm a)'"), (False, "find . -name '*.txt'"), (False, "ls | xargs grep rm"),
+    (False, "if true; then ls; fi"), (False, "git log --grep delete"),
+])
+def test_naming_a_delete_is_not_one(windows, command):
+    from raphael_core.computer.shell_writes import action_facts
+    assert action_facts(command, windows=windows) == set()
+
+
 def guarded_gate(conn, hub, client):
     from raphael_core.agent.safety import SafetyGuard, SafetyRules
 
