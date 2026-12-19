@@ -35,6 +35,41 @@ MISSED_ONCE = {
     "tr": "Planlanan saatin üzerinden 12 saatten fazla geçtiği için bu tek seferlik görev atlandı.",
 }
 
+LIMITED_ONCE = {
+    "zh-TW": "最近一小時執行的任務太多，這次單次任務已略過。",
+    "en": "This one-time routine was skipped because too many routines ran in the last hour.",
+    "ja": "過去1時間に実行したタスクが多すぎたため、今回限りのタスクをスキップしました。",
+    "zh-CN": "最近一小时运行的任务太多，已跳过这次单次任务。",
+    "ko": "지난 1시간 동안 실행한 작업이 너무 많아 일회성 작업을 건너뛰었습니다.",
+    "es": "Se omitió la tarea única porque se ejecutaron demasiadas tareas en la última hora.",
+    "fr": "Cette tâche ponctuelle a été ignorée car trop de tâches ont été exécutées au cours de la dernière heure.",
+    "de": "Diese einmalige Aufgabe wurde übersprungen, weil in der letzten Stunde zu viele Aufgaben ausgeführt wurden.",
+    "pt-BR": "Esta tarefa única foi ignorada porque muitas tarefas foram executadas na última hora.",
+    "it": "Questa attività una tantum è stata saltata perché nell’ultima ora sono state eseguite troppe attività.",
+    "ru": "Разовая задача пропущена, так как за последний час было запущено слишком много задач.",
+    "vi": "Đã bỏ qua tác vụ một lần này vì có quá nhiều tác vụ đã chạy trong một giờ qua.",
+    "th": "ข้ามงานครั้งเดียวนี้เนื่องจากมีงานทำงานมากเกินไปในชั่วโมงที่ผ่านมา",
+    "id": "Tugas satu kali ini dilewati karena terlalu banyak tugas berjalan dalam satu jam terakhir.",
+    "tr": "Son bir saatte çok fazla görev çalıştığı için bu tek seferlik görev atlandı.",
+}
+SKIPPED_ONCE = {
+    "zh-TW": "這次單次任務沒有執行。需要的話，請再設定一次。",
+    "en": "This one-time routine did not run. Set it again if you still need it.",
+    "ja": "今回限りのタスクは実行されませんでした。必要な場合は、もう一度設定してください。",
+    "zh-CN": "这次单次任务没有运行。如有需要，请重新设置。",
+    "ko": "일회성 작업이 실행되지 않았습니다. 필요하면 다시 설정하세요.",
+    "es": "La tarea única no se ejecutó. Vuelve a programarla si todavía la necesitas.",
+    "fr": "Cette tâche ponctuelle n’a pas été exécutée. Programmez-la à nouveau si vous en avez encore besoin.",
+    "de": "Diese einmalige Aufgabe wurde nicht ausgeführt. Richten Sie sie neu ein, falls Sie sie noch brauchen.",
+    "pt-BR": "Esta tarefa única não foi executada. Configure-a de novo se ainda precisar dela.",
+    "it": "Questa attività una tantum non è stata eseguita. Impostala di nuovo se ti serve ancora.",
+    "ru": "Разовая задача не была выполнена. Настройте её ещё раз, если она по-прежнему нужна.",
+    "vi": "Tác vụ một lần này chưa được chạy. Hãy đặt lại nếu bạn vẫn cần.",
+    "th": "งานครั้งเดียวนี้ไม่ได้ทำงาน หากยังต้องการ โปรดตั้งค่าอีกครั้ง",
+    "id": "Tugas satu kali ini tidak dijalankan. Atur lagi jika Anda masih memerlukannya.",
+    "tr": "Bu tek seferlik görev çalışmadı. Hâlâ gerekiyorsa yeniden ayarlayın.",
+}
+
 
 def add_routine_notice(history, routine_id, member_id, title, message, *, in_transaction=False):
     return history.add(session_id=f"routine:{routine_id}", question=title, route="routine", prefix="", text=message,

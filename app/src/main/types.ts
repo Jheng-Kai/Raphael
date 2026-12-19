@@ -973,7 +973,6 @@ export interface Routine {
   last_checked?: number | null;
   last_error?: string;
   last_failed?: boolean;
-  finished?: boolean;
   enabled: boolean;
   last_run: number | null;
   next_run: number | null;

@@ -96,6 +96,12 @@ class RunAnalytics:
                 tools, errors, models = self.conn.execute(f"SELECT COUNT(CASE WHEN kind!='model' THEN 1 END),COUNT(CASE WHEN outcome NOT IN ('ok','running') THEN 1 END),COUNT(CASE WHEN kind='model' THEN 1 END) FROM {steps_table} WHERE {field}=?", (item["id"],)).fetchone()
                 routine_id = item.get("routine_id")
                 routine = self.conn.execute("SELECT title FROM routines WHERE id=?", (routine_id,)).fetchone() if routine_id else None
+                if routine_id and not routine:
+                    routine = self.conn.execute(
+                        "SELECT question FROM agent_turns WHERE member_id=? AND session_id=? AND route='routine'"
+                        " AND (? IS NULL OR id=?) ORDER BY id DESC LIMIT 1",
+                        (mid, item["session_id"], item["turn_id"], item["turn_id"]),
+                    ).fetchone() or ("",)
                 rows.append({"kind": kind, "id": item["id"], "at_ms": item["created_at_ms"], "started_at_ms": started,
                              "duration_ms": duration, "member_id": mid, "member_name": member, "avatar": avatar,
                              "title": item["question"] if kind == "turn" else (routine[0] if routine else item["text"]),

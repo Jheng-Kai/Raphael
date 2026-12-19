@@ -1219,6 +1219,25 @@ export function createAgent(app: AppContext, places?: {
   }
 
   const routineEvents = new Set<string>();
+  let routineIds: Set<number> | undefined;
+  let routineRead: symbol | undefined;
+  function refreshRoutineLinks(): void {
+    const mine = Symbol();
+    routineRead = mine;
+    void api.routinesList().then(({ routines }) => {
+      if (mine !== routineRead) return;
+      if (routineIds?.size === routines.length && routines.every(routine => routineIds?.has(routine.id))) return;
+      routineIds = new Set(routines.map(routine => routine.id));
+      presentationVersion++;
+      if (visible) render();
+    }, () => {
+      if (mine === routineRead) routineRead = undefined;
+    });
+  }
+  state.hasRoutine = id => {
+    if (!routineRead) refreshRoutineLinks();
+    return routineIds?.has(id) ?? false;
+  };
 
   let activeRead: { key: string; promise: Promise<void> } | null = null;
   const dirtyTurnIds = new Set<number>();
@@ -1358,7 +1377,7 @@ export function createAgent(app: AppContext, places?: {
     const openingHistory = !loadedThread;
     pacing.observe(turns, got, visible && loadedThread && !earlier && !searching, new Set(outgoing.filter(belongs).map(item => item.requestId)));
     loadedThread = true;
-    let routinesChanged = false;
+    let routinesChanged = false, newRoutineEvent = false;
     for (const turn of got) {
       for (const message of turn.messages ?? []) {
         if (message.kind !== "event") continue;
@@ -1366,9 +1385,11 @@ export function createAgent(app: AppContext, places?: {
         if (routineEvents.has(key)) continue;
         routineEvents.add(key);
         routinesChanged = true;
+        if (message.text.includes('"routine"')) newRoutineEvent = true;
       }
     }
     if (routinesChanged) members.refreshRoutines(memberId());
+    if (routineRead && newRoutineEvent) refreshRoutineLinks();
     const fromBottom = earlier ? scroller.scrollHeight - scroller.scrollTop : 0;
     const working = new Set(turns.filter(turn => turn.status === "running" || turn.status === "queued" || isLive(turn.task)).map(turn => turn.id));
     if (earlier) {
@@ -2660,7 +2681,7 @@ export function createAgent(app: AppContext, places?: {
         void Promise.all([api.routinesList(Number(act.dataset.routineMember ?? memberId())), api.membersList()]).then(([routines, team]) => {
           const routine = routines.routines.find(r => r.id === Number(act.dataset.routine));
           if (routine) openRoutineView(routine, team.members);
-          else toaster.info(t("members.profile.noRoutines"));
+          else refreshRoutineLinks();
         }).catch(error => toaster.info(describeError(error)));
         break;
       case "search":
@@ -3009,6 +3030,7 @@ export function createAgent(app: AppContext, places?: {
     if (event.type === "Hotkey" && event.kind === "cancel_key" && visible ) cancelGesture().press();
     if (event.type === "Hotkey" && event.kind === "cancel_reset") cancelGesture().clear();
     members.follow(event);
+    if (routineRead && (event.type === "RoutinesChanged" || event.type === "CoreReady")) refreshRoutineLinks();
     if (event.type === "CoreReady") {
       for (const member of conversationCache.keys()) conversationsDirty.add(member);
       staleHistory.set(memberId(), (staleHistory.get(memberId()) ?? 0) + 1);

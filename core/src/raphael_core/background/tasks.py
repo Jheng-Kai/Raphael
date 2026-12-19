@@ -761,6 +761,8 @@ class TaskStore:
                 " WHERE q.task_id=worker_tasks.id AND q.state='waiting'))) AND mode IS NOT 'delegate'"
                 " AND NOT EXISTS (SELECT 1 FROM worker_tasks p WHERE p.id=worker_tasks.parent_task_id AND p.state='waiting')"
                 " AND NOT EXISTS (SELECT 1 FROM worker_tasks p WHERE p.id=worker_tasks.rerun_of AND p.reason='restart_resumed')"
+                " AND NOT EXISTS (SELECT 1 FROM routine_runs r JOIN routine_slots s ON s.run_id=r.id"
+                " WHERE r.turn_id=worker_tasks.turn_id AND json_extract(r.trigger_json,'$.schedule.kind')='once')"
                 " AND json_extract(continuation,'$.owner_wait') IS NULL"
                 " AND json_extract(continuation,'$.tool_approval') IS NULL) AS can_resume,"
                 " (mode='delegate' OR reason='stopping') AS silent, (reason='stopping') AS stopped FROM worker_tasks"
@@ -823,8 +825,7 @@ class TaskStore:
 
     def _skip_stale_scheduled_run(self, task_id: int) -> None:
         run = self._conn.execute(
-            "SELECT r.id AS run, r.routine_id, s.id AS slot, w.language, w.member_id, r.trigger_json"
-            " FROM routine_runs r JOIN routine_slots s ON s.run_id=r.id"
+            "SELECT r.id AS run, r.routine_id, s.id AS slot FROM routine_runs r JOIN routine_slots s ON s.run_id=r.id"
             " JOIN worker_tasks w ON w.routine_id=r.routine_id AND w.turn_id=r.turn_id WHERE w.id=?", (task_id,),
         ).fetchone()
         if run is None:
@@ -838,16 +839,6 @@ class TaskStore:
             " JOIN routine_slots s ON s.run_id=r.id WHERE r.routine_id=routines.id) WHERE id=?",
             (now, run["routine_id"]),
         )
-        trigger = json.loads(run["trigger_json"])
-        if (trigger.get("schedule") or {}).get("kind") == "once":
-            from ..agent.history import AgentHistory
-            from ..members.events import MISSED_ONCE, add_routine_notice
-            from ..members.store import MemberStore
-            from ..ui_languages import normalize_language
-            history = AgentHistory(self._conn, self._now_ms)
-            turn = add_routine_notice(history, run["routine_id"], run["member_id"], trigger["title"],
-                                      MISSED_ONCE[normalize_language(run["language"])], in_transaction=True)
-            MemberStore(self._conn).mark_unread(run["member_id"], turn, history.get(turn).conversation_id, in_transaction=True)
 
     def for_brief(self, since_ms: int, limit: int, *, member_id: int = 0) -> list[Task]:
         rows = self._conn.execute(

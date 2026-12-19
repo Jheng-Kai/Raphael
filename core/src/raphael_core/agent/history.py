@@ -187,7 +187,11 @@ def _filters(
     conversation_id: int | None = None,
 ) -> tuple[str, list[object]]:
     scopes = "t.scope = 'private'" if member_id is None else "t.scope IN ('private', 'exchange')"
-    where, params = (f" AND {scopes} AND t.status != 'withdrawn'", [])
+    where = (f" AND {scopes} AND t.status != 'withdrawn' AND ({readable_sql('t.')} OR "
+             "(t.scope='private' AND t.route='routine' AND t.source='routine' AND t.text<>''"
+             " AND t.status IN ('error','denied','expired','cancelled')"
+             " AND NOT EXISTS (SELECT 1 FROM routine_runs r WHERE r.turn_id=t.id)))")
+    params = []
     if member_id is not None:
         where += " AND t.member_id = ?"
         params.append(member_id)
@@ -705,7 +709,7 @@ class AgentHistory:
         rows = self._conn.execute(
             f"SELECT {_TURN_COLUMNS} FROM agent_turns_fts JOIN agent_turns t"
             " ON t.id = agent_turns_fts.rowid"
-            f" WHERE agent_turns_fts MATCH ? AND {readable_sql('t.')}{where}"
+            f" WHERE agent_turns_fts MATCH ?{where}"
             " ORDER BY bm25(agent_turns_fts), t.id DESC LIMIT ?",
             [match, *params, limit],
         ).fetchall()
@@ -733,7 +737,7 @@ class AgentHistory:
                 terms.append(f"% {' '.join(word.pairs)} %")
         rows = self._conn.execute(
             f"SELECT {_TURN_COLUMNS} FROM agent_turns_fts f JOIN agent_turns t ON t.id = f.rowid"
-            f" WHERE ({' OR '.join(conditions)}) AND {readable_sql('t.')}{where}"
+            f" WHERE ({' OR '.join(conditions)}){where}"
             " ORDER BY t.id DESC LIMIT ?",
             [*terms, *params, limit],
         ).fetchall()

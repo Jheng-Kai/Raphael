@@ -18,7 +18,7 @@ Every routine setting is made through an agent, and the owner can read all of it
 a routine opens to read (`routine-view.ts`: its name, when it runs, who runs it, its instructions, no field and no
 footer) from the member panel and a conversation's receipt. A routine is made, changed,
 tested, paused for good or deleted by asking its member in the conversation (the routine tools; the member explains
-webhooks, tunnels and event filters there). The member panel has no plus; a routine row keeps its own switch, inside the row's one lit surface, except a finished one-time routine, which shows its date and time with a quiet completion line instead and still opens to read.
+webhooks, tunnels and event filters there). The member panel has no plus; a routine row keeps its own switch, inside the row's one lit surface.
 
 ```powershell
 npm run look -- details-routine-view details-routine-hover routine-sentence context-menu-routine panel-routine-row --theme both --width 1120,720,1920x1080
@@ -77,7 +77,7 @@ with a durable slot that can resume after interruption. Manual and scheduled adm
 the run, turn and linked task together. Restart keeps scheduled tasks available while their slot is within the twelve-hour window; an older
 queued scheduled run is skipped like an unclaimed slot past the window: its task and turn end cancelled with no error turn, the
 slot records `outside_window`, and no run row is left to count toward `max_runs` or light the failure light, `last_run_ms` returns to the previous real run, and a routine
-that run had taken to its limit gets its next slot again at the next tick. A one-time routine missed that way turns off and leaves one notice in its member's private conversation. A queued manual
+that run had taken to its limit gets its next slot again at the next tick. A one-time routine missed that way is deleted and leaves one notice in its member's private conversation. A queued manual
 run can resume within the slot length of its routine, which only a routine that repeats every few
 minutes or hours between a from and a to time has; every other routine uses 24 hours. An older manual run ends as interrupted with the `stale_queue` reason.
 Restart finishes the run history when an interrupted task has already ended its turn. The scheduled
@@ -137,7 +137,7 @@ core/tests/brain/test_db.py (migration 49 schema parity). The frontend edit cont
 ## Sub-features
 
 Routines: once, daily, weekdays, weekly, monthly and every schedules, connected-app event triggers and
-webhooks, set by the member when the owner asks; the window reads them, and a routine's switch in the member panel turns it on or off. A once time must be in the future (up to 120 seconds past still runs); the member turns a relative time into a date and time and says it back, and a once routine turns itself off after its slot and stays listed with its history until a new date is set. The app has no calendar of
+webhooks, set by the member when the owner asks; the window reads them, and a routine's switch in the member panel turns it on or off. A once time must be in the future (up to 120 seconds past still runs); the member turns a relative time into a date and time and says it back, and a once routine is deleted as soon as its run ended or its slot was skipped: the result or the reason stays in the conversation, where its name is then plain words. The app has no calendar of
 its own (R-CAL-01): an event goes on the owner's Google Calendar through its connection, and an old
 calendar receipt in a conversation keeps its words with nothing to open (`event-calendar-line`).
 Keep awake (`auto.awake`, "Stay awake") is a switch in Settings › General (R-COPY-05).

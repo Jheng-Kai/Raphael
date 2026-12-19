@@ -278,6 +278,18 @@ test("a meeting opened and a skill learned stay one line each in the conversatio
   expect(root.querySelector('[data-routine="7"]')?.closest(".work-body")).not.toBeNull();
 });
 
+test("only existing routines open from grouped receipts", () => {
+  const messages = [7, 8].map(id => ({
+    seq: id, kind: "event" as const, text: JSON.stringify({ type: "routine", action: "updated", id, name: "Review " + id }), at_ms: T0,
+  }));
+  const state = { ...emptyTimelineState(), hasRoutine: (id: number) => id === 8 };
+  const root = document.createElement("div");
+  root.innerHTML = turnHTML(turn(1, { messages }), state, false, LOOK);
+  expect(root.querySelector(".event-group")?.textContent).toContain("Review 7");
+  expect(root.querySelector('[data-routine="7"]')).toBeNull();
+  expect(root.querySelector('button[data-routine="8"]')?.textContent).toContain("Review 8");
+});
+
 test("a prerequisite the reply already states is said once", () => {
   setLocale("zh-TW");
   const missing = { resource: "searxng", requirement: "url", state: "missing", repair: "search" } as const;

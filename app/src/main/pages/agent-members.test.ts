@@ -1415,6 +1415,34 @@ test("routine notifications refresh the open panel immediately and keep the rout
   expect(scroll.scrollTop).toBe(84);
 });
 
+test("a removed routine leaves its report and receipts as plain words and disappears from the open panel", async () => {
+  const routine: Routine = { id: 9, member_id: 3, title: "Check reminder", prompt: "Review", schedule: { kind: "once", start_date: "2026-12-20", time: "09:00" }, enabled: true, next_run: null, last_run: null };
+  const messages = ["created", "updated"].map((action, seq) => ({
+    seq, kind: "event" as const, at_ms: 1, text: JSON.stringify({ type: "routine", action, id: 9, name: routine.title, member_id: 3 }),
+  }));
+  api.routinesList.mockResolvedValue({ routines: [routine] });
+  api.agentHistoryList.mockResolvedValue({ turns: [
+    turn(32, { member_id: 3, source: "routine", route: "routine", question: routine.title, text: "Checked.", routine }),
+    turn(31, { member_id: 3, messages }),
+  ] });
+  const agent = mount(); await flush(); await pick(3);
+  $(".conversation-trigger").click(); await flush();
+  expect($(".mb-rts").textContent).toContain(routine.title);
+  expect(document.querySelectorAll('[data-act="open-routine"][data-routine="9"]')).toHaveLength(3);
+  $(".routine-origin button").click(); await flush();
+  expect($(".rv-prompt").textContent).toBe("Review");
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  api.routinesList.mockResolvedValue({ routines: [] });
+  send({ type: "RoutinesChanged", member_id: 3 });
+  await flush();
+  expect(document.querySelector('[data-det="routine-open"][data-id="9"]')).toBeNull();
+  expect($(".routine-origin").textContent).toContain(routine.title);
+  expect($(".thread").textContent).toContain("Checked.");
+  expect([...document.querySelectorAll(".timeline-event")].filter(line => line.textContent?.includes(routine.title))).toHaveLength(2);
+  expect(document.querySelector('.routine-origin button, .timeline-event button, [data-act="open-routine"]')).toBeNull();
+  agent.hide();
+});
+
 test("a chat event refreshes routines even when its explicit change notification was missed", async () => {
   vi.useFakeTimers();
   mount();

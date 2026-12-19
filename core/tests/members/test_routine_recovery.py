@@ -8,11 +8,12 @@ from harness_kit import CrashPoint, InjectedCrash
 from raphael_core.agent.conversations import Conversations
 from raphael_core.agent.history import AgentHistory
 from raphael_core.brain import db
+from raphael_core.members.events import LIMITED_ONCE
 from raphael_core.members.service import CATCH_UP_MS
 
 from .conftest import Rig
 from .test_routine_precheck import make as make_checked
-from .test_routines import HOUR, make
+from .test_routines import HOUR, ONCE, make
 
 
 class PowerLoss(BaseException):
@@ -103,6 +104,91 @@ async def test_a_crash_during_a_precheck_recovers_the_same_slot(tmp_path, monkey
         assert_one_task(rig, routine, rig.wall.now)
 
 
+@pytest.mark.parametrize("delay", [1, CATCH_UP_MS + 1])
+async def test_a_restart_interrupting_a_running_once_task_preserves_the_reason(tmp_path, delay):
+    from raphael_core.agent.gate import ToolGate
+    from raphael_core.agent.tools import Tools
+    from raphael_core.background.service import BackgroundService
+
+    async with open_scheduler(tmp_path) as rig:
+        routine = await make(rig, schedule=ONCE)
+        rig.wall.now = routine["next_run"]
+        assert rig.service.tick() == [routine["id"]]
+        [(task, turn)] = rig.background.attached
+        rig.background.store.start(task)
+
+    async with open_scheduler(tmp_path, routine["next_run"] + delay) as rig:
+        worker = BackgroundService(rig.conn, None, ToolGate(), Tools(None), now_ms=rig.wall, notify=lambda *_: None)
+        try:
+            worker.use_team(rig.service, None)
+            rig.service.start()
+            assert (await rig.call("routines.list"))["routines"] == []
+            [saved] = AgentHistory(rig.conn).list(member_id=routine["member_id"])
+            assert (saved.id, saved.status) == (turn, "error")
+            assert saved.text and saved.text == worker.task(task).report_text
+        finally:
+            await worker.aclose()
+
+
+@pytest.mark.parametrize("stage", ["done", "skipped", "before_slots"])
+async def test_the_next_tick_removes_old_once_routines_that_used_their_slot(rig, conn, stage):
+    routine = await make(rig, schedule=ONCE)
+    slot = routine["next_run"]
+    await rig.call("routines.update", {"id": routine["id"], "enabled": False})
+    rig.wall.now = slot + HOUR
+    if stage == "skipped":
+        with conn:
+            conn.execute("INSERT INTO routine_slots(routine_id,scheduled,skipped_at,reason) VALUES(?,?,?,'refused')",
+                         (routine["id"], slot, slot))
+            conn.execute("UPDATE routines SET last_error='Reached 200 runs in the last hour.' WHERE id=?", (routine["id"],))
+    else:
+        turn = AgentHistory(conn).add(session_id="past", question=routine["title"], route="routine",
+                                      source="routine", member_id=routine["member_id"], prefix="", text="Sent.", status="done")
+        with conn:
+            conn.execute("UPDATE routines SET last_run_ms=? WHERE id=?", (slot, routine["id"]))
+            run = conn.execute("INSERT INTO routine_runs(routine_id,scheduled,started,finished,status,turn_id) VALUES(?,?,?,?,'done',?)",
+                               (routine["id"], slot, slot, slot, turn))
+            if stage == "done":
+                conn.execute("INSERT INTO routine_slots(routine_id,scheduled,run_id) VALUES(?,?,?)", (routine["id"], slot, run.lastrowid))
+    assert rig.service.tick() == []
+    assert rig.service.tick() == []
+    assert (await rig.call("routines.list"))["routines"] == []
+    [saved] = AgentHistory(conn).list(member_id=routine["member_id"])
+    if stage == "skipped":
+        assert saved.text == LIMITED_ONCE[rig.language]
+    else:
+        assert saved.text == "Sent."
+
+
+async def test_an_old_once_time_without_a_saved_next_run_is_missed_only_if_enabled(rig, conn):
+    rig.language = "en"
+    routine = await make(rig, schedule=ONCE)
+    paused = await make(rig, member_id=routine["member_id"], schedule=ONCE, enabled=False)
+    with conn:
+        conn.execute("UPDATE routines SET next_run_ms=NULL WHERE id=?", (routine["id"],))
+    rig.wall.now = routine["next_run"] + CATCH_UP_MS + 1
+    assert rig.service.tick() == []
+    assert rig.service.tick() == []
+    assert (await rig.call("routines.list"))["routines"] == [paused]
+    [notice] = AgentHistory(conn).list(member_id=routine["member_id"])
+    assert "12 hours" in notice.text and "skipped" in notice.text
+
+
+async def test_a_recovered_once_slot_dropped_after_an_edit_keeps_the_new_time(rig, monkeypatch):
+    routine = await make(rig, schedule=ONCE)
+    rig.wall.now = routine["next_run"]
+    with monkeypatch.context() as crash:
+        crash.setattr(rig.background, "submit", cut_power)
+        with pytest.raises(PowerLoss):
+            rig.service.tick()
+    changed = (await rig.call("routines.update", {"id": routine["id"], "schedule": {**ONCE, "start_date": "2026-10-24"}}))["routine"]
+    rig.wall.now += CATCH_UP_MS + 1
+    assert rig.service.tick() == []
+    assert rig.service.tick() == []
+    assert (await rig.call("routines.list"))["routines"] == [changed]
+    assert AgentHistory(rig.conn).list(member_id=routine["member_id"]) == []
+
+
 @pytest.mark.parametrize("stage", ["due", "claimed", "queued"])
 async def test_a_missed_once_slot_leaves_one_private_notice_across_restarts(tmp_path, monkeypatch, stage):
     from raphael_core.agent.gate import ToolGate
@@ -128,13 +214,9 @@ async def test_a_missed_once_slot_leaves_one_private_notice_across_restarts(tmp_
                 assert rig.service.tick() == []
                 assert rig.service.tick() == []
                 assert not rig.background.submitted
-                [listed] = (await rig.call("routines.list"))["routines"]
-                assert not listed["enabled"] and listed["finished"] and listed["next_run"] is None
-                assert not listed.get("last_failed") and listed["last_run"] is None
-                history = await rig.call("routines.runs", {"routine_id": routine["id"]})
-                [run] = history["runs"]
-                assert history["total"] == 0
-                assert (run["status"], run["reason"], run["scheduled"]) == ("skipped", "outside_window", slot)
+                assert (await rig.call("routines.list"))["routines"] == []
+                assert not rig.conn.execute("SELECT 1 FROM routine_slots").fetchall()
+                assert not rig.conn.execute("SELECT 1 FROM routine_runs").fetchall()
                 member = routine["member_id"]
                 [notice] = [turn for turn in AgentHistory(rig.conn).list(member_id=member) if turn.text]
                 assert (notice.source, notice.route, notice.question) == ("routine", "routine", routine["title"])
