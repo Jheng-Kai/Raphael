@@ -31,12 +31,12 @@ const mainRules = rulesOf(sheets(MAIN_DIR));
 const overlayRules = rulesOf(sheets(OVERLAY_DIR));
 const ruleFor = (rules: Rule[], selector: string): Rule[] => rules.filter((r) => r.selector === selector);
 
-it("background questions share the composer column and fill it at narrow widths", () => {
+it("a background question starts where its composer does and is no wider than any other card", () => {
   const shared = mainRules.filter(r => r.selector.includes(".ra-dock > .composer") && r.selector.includes(".ra-dock > .ra-bgq"));
   expect(shared.some(r => r.body.includes("max-width: var(--pa-colw)") && r.body.includes("margin: 0 auto"))).toBe(true);
   expect(shared.some(r => r.body.includes("margin-inline: var(--col-lead) 0"))).toBe(true);
-  const cards = ruleFor(mainRules, ".page-agent .bgq-list .conversation-card.connector-card");
-  expect(cards.some(r => r.body.includes("width: 100%; max-width: 100%"))).toBe(true);
+  expect(mainRules.filter(r => r.selector.includes(".bgq-") && /(?:^|[;{\s])(?:max-)?width:/.test(r.body) && r.selector.includes("card"))).toEqual([]);
+  expect(ruleFor(mainRules, ".page-agent .conversation-card.connector-card").some(r => r.body.includes("width: min(480px, 100%); max-width: 480px"))).toBe(true);
   expect(ruleFor(mainRules, ".ra-stage.is-page > .ra-dock > .ra-bgq").some(r =>
     r.body.includes("max-width: var(--pgv-pill-max)") && r.body.includes("margin-inline: auto"))).toBe(true);
 });

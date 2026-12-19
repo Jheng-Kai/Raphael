@@ -90,12 +90,11 @@ describe("an email card", () => {
     expect(host.querySelector("[data-mail-card]")!.getAttribute("data-digest")).toBe(draft().digest);
   });
 
-  test("asks whether a colleague may send it with a choice card: the primary 可以, 不用 its ×", () => {
+  test("asks whether a colleague may send it with a choice card: the primary 可以 and 不用 beside it", () => {
     const html = mailCardHTML(draft({ offer: { member_id: 2, name: "焦媽媽" } }), LOOK);
-    expect(visible(html)).toContain("這封回信可以交給焦媽媽寄嗎？ 等你回答 可以");
-    expect(actions(html).slice(-2)).toEqual(["mail-handover-no", "mail-handover-yes"]);
-    const no = new DOMParser().parseFromString(html, "text/html").querySelector<HTMLButtonElement>(".card-head .card-close[data-act=\"mail-handover-no\"]")!;
-    expect(no.getAttribute("aria-label")).toBe("不用");
+    expect(visible(html)).toContain("這封回信可以交給焦媽媽寄嗎？ 等你回答 可以 不用");
+    expect(actions(html).slice(-2)).toEqual(["mail-handover-yes", "mail-handover-no"]);
+    expect(html).not.toContain("card-close");
     expect(html).not.toContain('data-face="2"');
     expect(html).toContain('class="btn sm pri" data-act="mail-handover-yes"');
     expect(html).not.toContain("mail-send\" data-mail=\"dr1\" data-offer");

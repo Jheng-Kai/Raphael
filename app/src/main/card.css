@@ -27,6 +27,8 @@
 .card-well { min-width: 0; border-radius: var(--r-sm); background: var(--surface-2); overflow: clip; }
 :root[data-theme="dark"] .card-well { background: var(--content); }
 .card-well > :not(:last-child) { border-bottom: 1px solid var(--edge); }
+.card-well.card-body, .card-well > :is(.card-body, .local-command) { margin: 0; padding: 10px 12px; }
+.card-well > .local-command + .card-body { color: var(--text-3); font: var(--fs-xs)/1.6 var(--mono); overflow-wrap: anywhere; }
 .conversation-card .card-actions { display: flex; flex-direction: row-reverse; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; grid-column: auto; }
 .conversation-card .btn { transform: none; }
 .conversation-card .card-actions .pri, .conversation-card .sc-form .pri, .conversation-card .question-submit .pri { background: var(--card-primary); color: var(--card-primary-ink); border: 1px solid var(--card-primary-edge); }

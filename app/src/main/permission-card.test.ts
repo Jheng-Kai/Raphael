@@ -1,3 +1,4 @@
+import { Window } from "happy-dom";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test } from "vitest";
 import { LOCALES, setLocale } from "./i18n";
@@ -22,7 +23,7 @@ test("shows a changed connector tool and its new description before approval in 
     expect(title).toContain("look");
     titles.add(title);
     expect(html).toContain('<p class="card-body cc-state">Find a note by topic.</p>');
-    expect(actions(html)).toEqual(["perm-deny", "perm-once"]);
+    expect(actions(html)).toEqual(["perm-once", "perm-deny"]);
   }
   expect(titles.size).toBe(LOCALES.length);
 });
@@ -42,7 +43,7 @@ test("payment approval shows merchant, amount and card label without expanding d
   const html = permissionCardHTML(card({ tool: "fill_card", service: "Computer", summary, always: false }));
   expect(html).toContain(`<p class="card-body cc-state">${linkedText(summary)}</p>`);
   expect(linkedText(summary)).toContain('data-url="https://shop.example/" rel="noreferrer noopener">https://shop.example</a>');
-  expect(actions(html)).toEqual(["perm-deny", "perm-once"]);
+  expect(actions(html)).toEqual(["perm-once", "perm-deny"]);
   expect(html).not.toContain('class="card-detail"');
 });
 
@@ -106,7 +107,7 @@ test("local command consent names the member, preserves exact code and offers fo
   expect(html).toContain("允許在你的電腦執行這個指令？");
   expect(html).toContain("&lt;cpu&gt;");
   expect(html).toContain("<pre");
-  expect(actions(html)).toEqual(["perm-deny", "perm-once", "perm-always", "perm-never"]);
+  expect(actions(html)).toEqual(["perm-once", "perm-always", "perm-deny", "perm-never"]);
 });
 
 test("standing approvals show their scope in every language", () => {
@@ -124,10 +125,10 @@ test("standing approvals show their scope in every language", () => {
   }
 });
 
-test("a command restricted to one use has Allow and Skip only", () => {
+test("a command restricted to one use has Allow and Deny only, side by side under the command", () => {
   const html = permissionCardHTML(card({ kind: "local_command" as PermissionCard["kind"], service: "Alex", always: false, tool: "local_exec", summary: "Get-Process" }));
-  expect(actions(html)).toEqual(["perm-deny", "perm-once"]);
-  expect(html).toContain("略過");
+  expect(actions(html)).toEqual(["perm-once", "perm-deny"]);
+  expect(html.slice(html.indexOf("<footer"))).toContain(">拒絕</button>");
 });
 
 test("a local command that waits shows the command itself and its directory, with no disclosure to open and no way into a setting", () => {
@@ -169,6 +170,19 @@ test("settled permission pills are short and the full decision remains in detail
   }
 });
 
+test("everything in a card's well keeps its distance from the well's edges", () => {
+  const css = readFileSync("src/main/card.css", "utf8");
+  expect(css).toContain(".card-well.card-body, .card-well > :is(.card-body, .local-command) { margin: 0; padding: 10px 12px; }");
+  const command = card({ kind: "local_command", service: "Alex", summary: "Get-Process", reason: "D:\\Project", always: false });
+  for (const shown of [command, { ...command, explain: "看看哪個程式最吃 CPU" }, card({ message: { to: "#planning", body: "Plan" } }), card({ state: "denied" })]) {
+    const { document } = new Window();
+    document.body.innerHTML = permissionCardHTML(shown);
+    const held = [...document.querySelectorAll(".card-well > *")];
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.every(item => item.matches(".card-body, .local-command, .card-detail .card-field"))).toBe(true);
+  }
+});
+
 test("a connected message shows exact draft rows and body in its disclosure", () => {
   const html = permissionCardHTML(card({ service: "Slack", message: { workspace: "Example studio", to: "#planning", thread: "123.456", body: "Please review the sample plan." } }));
   expect(html).toContain("拉斐爾想要傳送 Slack 訊息");
@@ -193,12 +207,12 @@ const visible = (html: string): string => html.replace(/<[^>]+>/g, " ").replace(
 const actions = (html: string): string[] => [...html.matchAll(/<button[^>]*?data-act="([^"]+)"/g)].map((match) => match[1]);
 
 describe("a permission card", () => {
-  test("says the exact action in plain words and offers 允許一次 and 一律允許, the primary first, and 拒絕 as its ×", () => {
+  test("says the exact action in plain words and offers 允許一次, 一律允許 and 拒絕 as buttons, the primary first, with no ×", () => {
     const html = permissionCardHTML(card());
-    expect(visible(html)).toBe("拉斐爾想要使用 Gmail 需要你允許 顯示內容 Gmail 是否讓「Gmail」執行「send_email」（to: a@example.com）？ 允許一次 一律允許");
-    expect(actions(html)).toEqual(["perm-deny", "perm-once", "perm-always"]);
-    const head = html.slice(0, html.indexOf("</header>"));
-    expect(head).toContain('class="btn icon close-button card-close" aria-label="拒絕" title="拒絕" data-act="perm-deny" data-card="q1" data-source="ask"');
+    expect(visible(html)).toBe("拉斐爾想要使用 Gmail 需要你允許 顯示內容 Gmail 是否讓「Gmail」執行「send_email」（to: a@example.com）？ 允許一次 一律允許 拒絕");
+    expect(actions(html)).toEqual(["perm-once", "perm-always", "perm-deny"]);
+    expect(html).not.toContain("card-close");
+    expect(html).toContain('class="btn sm" data-act="perm-deny" data-card="q1" data-source="ask"');
     expect(html).toContain('class="btn sm pri" data-act="perm-once" data-card="q1" data-source="ask"');
     expect(html.indexOf("perm-once")).toBeLessThan(html.indexOf("perm-always"));
     expect(html).not.toContain(" disabled");
@@ -207,7 +221,7 @@ describe("a permission card", () => {
 
   test("offers no 一律允許 where it cannot take effect, and says which rule had the question asked", () => {
     const html = permissionCardHTML(card({ always: false, reason: "此操作符合安全規則「寄信前先問」。" }));
-    expect(actions(html)).toEqual(["perm-deny", "perm-once"]);
+    expect(actions(html)).toEqual(["perm-once", "perm-deny"]);
     expect(visible(html)).toContain("此操作符合安全規則「寄信前先問」。");
     expect(visible(html)).not.toContain("一律允許");
   });
@@ -245,9 +259,9 @@ describe("a permission card", () => {
 
   test("speaks only the window's language", () => {
     setLocale("en");
-    expect(visible(permissionCardHTML(card({ summary: "Allow Gmail to run send_email?" })))).toBe("Raphael wants to use Gmail Approval needed Show details Gmail Allow Gmail to run send_email? Allow once Always allow");
+    expect(visible(permissionCardHTML(card({ summary: "Allow Gmail to run send_email?" })))).toBe("Raphael wants to use Gmail Approval needed Show details Gmail Allow Gmail to run send_email? Allow once Always allow Deny");
     setLocale("ja");
-    expect(visible(permissionCardHTML(card({ summary: "Gmail に send_email を実行させますか？" })))).toBe("ラファエル が Gmail を使用しようとしています 承認が必要 内容を表示 Gmail Gmail に send_email を実行させますか？ 今回だけ許可 常に許可");
+    expect(visible(permissionCardHTML(card({ summary: "Gmail に send_email を実行させますか？" })))).toBe("ラファエル が Gmail を使用しようとしています 承認が必要 内容を表示 Gmail Gmail に send_email を実行させますか？ 今回だけ許可 常に許可 拒否");
     expect(visible(permissionCardHTML(card({ state: "denied" })))).toContain("拒否しました。実行していません");
   });
 

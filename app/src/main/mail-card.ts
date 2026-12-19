@@ -1,4 +1,4 @@
-import { cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML } from "./card";
+import { cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn } from "./card";
 import { noticeHTML } from "./missing";
 import { NAME, eventLineHTML } from "./event-line";
 import { appLogo } from "./app-logos";
@@ -104,8 +104,7 @@ function offerHTML(draft: MailDraftCard, _look: MailLook): string {
   if (!draft.offer || draft.state !== "draft") return "";
   const on = (act: string): string => ` data-act="${act}" data-mail="${esc(draft.id)}"`;
   return cardHTML({ title: t("mail.handover", { p0: draft.offer.name }), status: "waiting", statusText: cardPromptText("handover"), actions:
-    btn(esc(plain("mail.handoverYes")), "sm pri", on("mail-handover-yes")),
-    close: waitingCloseHTML(on("mail-handover-no"), plain("mail.handoverNo")), statusInHeading: true,
+    btn(esc(plain("mail.handoverYes")), "sm pri", on("mail-handover-yes")) + btn(esc(plain("mail.handoverNo")), "sm", on("mail-handover-no")),
     cls: "mail-offer", attrs: ` data-mail-offer="${esc(draft.id)}"`,
   });
 }

@@ -63,12 +63,8 @@ function actionHTML(card: PermissionCard, answerable: boolean): string {
   const on = (act: string): string => ` data-act="${act}" data-card="${esc(card.id)}" data-source="${esc(card.source)}"${answerable ? "" : " disabled"}`;
   return btn(esc(t(card.kind === "local_command" ? "local.allow" : "perm.once")), "sm pri", on("perm-once")) +
     (card.always ? btn(esc(standingPermission(card)), "sm", on("perm-always")) : "") +
+    btn(esc(t(card.kind === "local_access" ? "local.deny" : "perm.deny")), "sm", on("perm-deny")) +
     (card.kind === "local_access" ? btn(esc(t("local.never")), "sm card-quiet", on("perm-never")) : "");
-}
-
-function denyCloseHTML(card: PermissionCard, answerable: boolean): string {
-  const label = t(localCard(card) ? card.kind === "local_access" ? "local.deny" : "local.skip" : "perm.deny");
-  return waitingCloseHTML(` data-act="perm-deny" data-card="${esc(card.id)}" data-source="${esc(card.source)}"${answerable ? "" : " disabled"}`, label);
 }
 
 export function permissionCardHTML(card: PermissionCard, answerable = true, memberName?: string, stopped = false): string {
@@ -101,7 +97,6 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
     body,
     content: waiting && localCard(card) && !explained ? details : !waiting || card.message || !(descriptor || payment) ? cardDisclosureHTML(card.id, details) : "",
     actions: actionHTML(card, answerable), cls: "permission-card", ...(quiet ? { hideStatus: true } : {}),
-    ...(waiting ? { close: denyCloseHTML(card, answerable), statusInHeading: true } : {}),
     attrs: ` data-permission-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-source="${esc(card.source)}" data-kind="${esc(card.kind)}" data-digest="${esc(card.digest)}"`,
   });
 }

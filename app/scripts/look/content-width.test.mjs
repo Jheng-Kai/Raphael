@@ -91,7 +91,7 @@ it.each([
   ["room", 48, 624],
   ["side thread", 744, 392],
   ["page", 24, 660],
-])("matches every background question to the %s composer on both edges", (place, left, width) => {
+])("starts every background question at the %s composer's left edge and keeps it inside", (place, left, width) => {
   const browser = new Window(), doc = browser.document;
   const side = place === "side thread";
   const cards = '<div class="bgq-list"><div class="conversation-card bgq-card"></div><div data-bgq-card><div class="conversation-card permission-card"></div></div></div>';
@@ -106,36 +106,33 @@ it.each([
   try {
     const check = () => checkRendered("thread-edges");
     for (const card of doc.querySelectorAll(".conversation-card")) {
-      measure(card, left - 16, width);
-      expect(check).toThrow(/background question spans the composer's edges/);
-      measure(card, left, width - 16);
-      expect(check).toThrow(/background question spans the composer's edges/);
-      measure(card, left, width);
+      measure(card, left - 16, 300);
+      expect(check).toThrow(/starts at the composer's left edge/);
+      measure(card, left, width + 16);
+      expect(check).toThrow(/ends inside it/);
+      measure(card, left, 300);
     }
-    expect(check().edges.map(edge => [edge.left, edge.right])).toEqual([[left, left + width], [left, left + width]]);
+    expect(check().edges.map(edge => [edge.left, edge.right])).toEqual([[left, left + 300], [left, left + 300]]);
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
-it("keeps the reading limit inside a full-width background card and the compact limit outside the dock", () => {
+it("holds a background question to the size of every other card, at its composer's left edge", () => {
   const browser = new Window(), doc = browser.document;
   doc.documentElement.style.setProperty("--sp-6", "32px");
   doc.documentElement.style.setProperty("--sp-5", "24px");
   doc.body.innerHTML = '<div class="ra-dock"><div class="ra-bgq"><div class="bgq-list"><section class="conversation-card bgq-card" style="padding:0;border:0 solid"><span class="card-status">Waiting</span><p class="card-body">Question</p></section></div></div><form class="composer"></form></div>';
-  const card = doc.querySelector("section"), body = doc.querySelector("p");
+  const card = doc.querySelector("section");
   const measure = (element, width) => { element.getBoundingClientRect = () => ({ left: 16, right: 16 + width, width, height: 48 }); };
   for (const element of doc.querySelectorAll("*")) measure(element, 768);
   vi.stubGlobal("document", doc);
   vi.stubGlobal("getComputedStyle", browser.getComputedStyle.bind(browser));
   try {
-    expect(() => checkRendered("content-width")).toThrow(/card-body/);
-    measure(body, 640);
-    expect(() => checkRendered("content-width")).not.toThrow();
-    expect(checkRendered("card-shell").cards).toBe(1);
-    measure(card, 480);
-    expect(() => checkRendered("card-shell")).toThrow(/composer/);
-    measure(card, 768);
-    doc.body.append(card);
     expect(() => checkRendered("card-shell")).toThrow(/at most 480px/);
+    measure(card, 480);
+    expect(checkRendered("card-shell").cards).toBe(1);
+    expect(() => checkRendered("content-width")).not.toThrow();
+    measure(doc.querySelector("form"), 460);
+    expect(() => checkRendered("card-shell")).toThrow(/composer's left edge/);
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
