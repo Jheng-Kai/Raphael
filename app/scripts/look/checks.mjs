@@ -214,14 +214,6 @@ export function checkRendered(name, context = {}) {
     window.__computerLibraryAnchor = {top, left, right};
     return {check: name, top, left, right};
   }
-  if (name === 'computer-details-anchor') {
-    const section = document.querySelector('.mb-det[data-details-tab="details"] .mb-tab-body > section');
-    require(visible(section) && !document.querySelector('.mb-det #member-tab-library'), "Raphael's panel starts with Details and has no Library tab");
-    const box = section.getBoundingClientRect(), scroller = section.closest('.mb-det-scroll');
-    const {left, right} = box, top = box.top + scroller.scrollTop;
-    window.__computerLibraryAnchor = {top, left, right};
-    return {check: name, top, left, right};
-  }
   const canvasPlace = panel => {
     const screen = panel.querySelector('.desktop-screen'), box = screen.getBoundingClientRect();
     const scroller = panel.closest('.mb-det-scroll'), library = window.__computerLibraryAnchor;
@@ -1196,7 +1188,7 @@ export function checkRendered(name, context = {}) {
   if (name.startsWith('member-panel-')) {
     const panel = document.querySelector('.mb-det'), selected = panel.querySelector('.mb-tabs [aria-selected="true"]');
     const tab = name.includes('library') ? 'library' : name.includes('details') || name.includes('task-') ? 'details' : 'computer';
-    require([...panel.querySelectorAll('.mb-tabs [role="tab"]')].map(node => node.textContent).join('/') === (document.querySelector('.rz-entry[aria-current="true"]') ? '詳細資料/電腦' : '詳細資料/檔案庫/電腦'), 'the shared tabs name their destinations');
+    require([...panel.querySelectorAll('.mb-tabs [role="tab"]')].map(node => node.textContent).join('/') === '詳細資料/檔案庫/電腦', 'the shared tabs name the three destinations');
     require(selected?.dataset.tab === tab, 'the intended tab is selected');
     require(visible(panel.querySelector('.mb-panel-identity')), 'member face, name and role stay above the tabs');
     const face = panel.querySelector('.mb-panel-identity .av').getBoundingClientRect(), named = panel.querySelector('.mb-panel-identity > b').getBoundingClientRect();
@@ -1216,7 +1208,7 @@ export function checkRendered(name, context = {}) {
       }
       const edge = cards[0]?.[1].getBoundingClientRect(), first = cards[0] && getComputedStyle(cards[0][1]);
       for (const [head, card] of cards) {
-        const box = card.getBoundingClientRect(), style = getComputedStyle(card), row = card.querySelector('.mb-rt, .slist > .row, .lib-row, .rz-builtin-row, .rz-limit');
+        const box = card.getBoundingClientRect(), style = getComputedStyle(card), row = card.querySelector('.mb-rt, .slist > .row, .lib-row, .rz-builtin-row');
         require(Math.abs(box.left - edge.left) <= 1 && Math.abs(box.right - edge.right) <= 1, `the cards are one width (${Math.round(box.left)}-${Math.round(box.right)} vs ${Math.round(edge.left)}-${Math.round(edge.right)})`);
         require(style.backgroundColor === first.backgroundColor && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.borderTopWidth === first.borderTopWidth && parseFloat(style.borderTopWidth) === 1 && style.borderTopColor === first.borderTopColor && style.borderTopLeftRadius === first.borderTopLeftRadius && parseFloat(style.borderTopLeftRadius) >= 11, 'the cards share one frame, fill and corner');
         require(Math.abs(parseFloat(style.paddingLeft) - 8) <= 1 || card.matches('.mp-empty, .mb-card-wait'), `a card has 8 px inside (${style.paddingLeft})`);
@@ -1224,7 +1216,7 @@ export function checkRendered(name, context = {}) {
         const start = head.getBoundingClientRect().left + parseFloat(getComputedStyle(head).paddingLeft);
         require(Math.abs(inner - start) <= 1, `a label starts where its card's row text starts (${Math.round(start)} vs ${Math.round(inner)})`);
         if (row) require(rowPad === 8, `a row has 8 px of its own inside the card (${rowPad})`);
-        if (!card.querySelector('.lib-row')) for (const item of card.querySelectorAll('.mb-routine-row, .slist > .row, .rz-limit')) require(item.getBoundingClientRect().height >= 44 - 1, `a row of a card is at least 44 px tall (${Math.round(item.getBoundingClientRect().height)})`);
+        if (!card.querySelector('.lib-row')) for (const item of card.querySelectorAll('.mb-routine-row, .slist > .row')) require(item.getBoundingClientRect().height >= 44 - 1, `a row of a card is at least 44 px tall (${Math.round(item.getBoundingClientRect().height)})`);
         require(card.scrollWidth <= card.clientWidth + 1, 'a card holds its rows without overflow');
       }
       const heights = [...panel.querySelectorAll('.mb-tab-body .mb-card:not(.lib-card):not(.mp-empty):not(.mb-card-wait) :is(.mb-routine-row, .slist > .row)')].map(node => node.getBoundingClientRect().height);
@@ -1254,7 +1246,7 @@ export function checkRendered(name, context = {}) {
       require(!panel.querySelector('.mb-panel-tasks') && panel.querySelector('.mb-panel-routines .mp-empty'), 'an empty Details is one quiet routine line and no work list');
     } else if (name.startsWith('member-panel-details-no-computer-')) {
       const raphael = name.endsWith('-raphael'), body = panel.querySelector('.mb-tab-body');
-      require([...body.querySelectorAll(':scope > section')].map(section => section.className).join() === (raphael ? 'mb-panel-routines,mb-panel-proactive,mb-panel-limits,mb-panel-suggest' : 'mb-panel-routines,mb-panel-suggest'), `Details holds the routines, for Raphael its own routines and limits, and the chat platforms (${[...body.querySelectorAll(':scope > section')].map(section => section.className)})`);
+      require([...body.querySelectorAll(':scope > section')].map(section => section.className).join() === (raphael ? 'mb-panel-routines,mb-panel-proactive,mb-panel-suggest' : 'mb-panel-routines,mb-panel-suggest'), `Details holds the routines, for Raphael its built-in routines too, and the chat platforms (${[...body.querySelectorAll(':scope > section')].map(section => section.className)})`);
       require(!panel.querySelector('[data-slot="conversations"]'), 'no member, Raphael included, has a conversation section');
       require(!!panel.querySelector('.mb-tabs [data-tab="computer"]'), 'the third tab, the computer, is still there');
     } else if (/^member-panel-library(?:-pages|-media|-files|-long)?$/.test(name)) {
@@ -4071,11 +4063,11 @@ export function checkRendered(name, context = {}) {
     require(menu&&menu.classList.contains('account-menu')&&menu.getAttribute('role')==='menu'&&visible(menu),'the account menu is open');
     require(account.getAttribute('aria-expanded')==='true'&&account.getAttribute('aria-controls')==='app-popover','the face says it holds the menu open');
     const rows=[...menu.querySelectorAll('button[role="menuitem"]')],m=footBox(menu),a=footBox(account);
-    require(rows.length===4&&rows.map(row=>row.dataset.account.replace('usage-settings','usage')).join()==='usage,dictation,raphael,settings','four rows: 用量, 聽寫, Raphael, 設定');
+    require(rows.length===3&&rows.map(row=>row.dataset.account.replace('usage-settings','usage')).join()==='usage,dictation,settings','three rows: 用量, 聽寫, 設定 (Raphael is entered from the sidebar\'s top)');
     const icons=rows.map(row=>row.querySelector('.ck svg')?.innerHTML??'');
-    require(icons.every(Boolean)&&new Set(icons).size===rows.length,'a Lucide icon on every row (Raphael wears its own slime), and no two rows share one');
+    require(icons.every(Boolean)&&new Set(icons).size===rows.length,'a Lucide icon on every row, and no two rows share one');
     const sep=[...menu.querySelectorAll('.menu-sep')];
-    require(sep.length===2&&sep[0].previousElementSibling===rows[1]&&sep[0].nextElementSibling===rows[2]&&sep[1].previousElementSibling===rows[2]&&sep[1].nextElementSibling===rows[3]&&sep.every(line=>footBox(line).height<=1.5),'two hairlines: Raphael stands alone between 聽寫 and 設定');
+    require(sep.length===1&&sep[0].previousElementSibling===rows[1]&&sep[0].nextElementSibling===rows[2]&&footBox(sep[0]).height<=1.5,'one hairline, between 聽寫 and 設定');
     require(rows.every(row=>visible(row)&&row.querySelector('.mt').scrollWidth<=row.querySelector('.mt').clientWidth+1&&!row.hasAttribute('title')),'every row\'s words show whole, with no tooltip');
     require(m.left>=0&&m.right<=innerWidth&&m.top>=0&&m.bottom<=innerHeight,'the menu lies inside the window');
     if(footRail()){
@@ -4417,22 +4409,11 @@ export function checkRendered(name, context = {}) {
   if (name === "raphael-entry") {
     const menu = document.querySelector('#app-popover.account-menu');
     require(visible(menu), "the account menu is open");
-    const row = menu.querySelector('[data-account="raphael"]');
-    require(visible(row), "it has Raphael's entry");
-    require(row.previousElementSibling?.matches('[role="separator"]') && row.nextElementSibling?.matches('[role="separator"]'), "Raphael stands between two hairlines");
-    require(row.previousElementSibling.previousElementSibling?.dataset.account === 'dictation' && row.nextElementSibling.nextElementSibling?.dataset.account === 'settings', "after 聽寫 and before 設定");
-    require(!menu.querySelector('[data-account="tour"]'), "the account menu has no tour entry");
-    const face = row.querySelector('.ck .slime-surface');
-    require(face && face.style.getPropertyValue('--slime-color').toLowerCase() === '#3db5ff', "it wears the first blue slime");
-    require(!row.querySelector('img'), "never a picture");
-    const words = row.querySelector('.mt').textContent.trim(), others = window.__look.data.members.filter(member => member.id !== 0).map(member => member.name);
-    require(words !== "" && !others.includes(words), `it is called by Raphael's own name: ${words}`);
+    const order = [...menu.children].map(item => item.matches('[role="separator"]') ? '|' : item.dataset.account?.replace('usage-settings', 'usage'));
+    require(order.join() === 'usage,dictation,|,settings', `usage, dictation and, after a hairline, settings (${order.join()})`);
+    require(!menu.querySelector('[data-account="raphael"], [data-account="tour"], .slime-surface'), "no entry of Raphael's and no tour: Raphael is entered from the sidebar's top");
+    require(visible(document.querySelector('#nav .mb-top .rz-entry')), "where its entry stands");
     const rows = [...menu.querySelectorAll('[data-account]')].filter(item => visible(item));
-    require(rows.every(item => Math.abs(item.getBoundingClientRect().height - row.getBoundingClientRect().height) < 1), "its row is as tall as the others");
-    const left = item => item.querySelector('.ck').getBoundingClientRect().left;
-    require(rows.every(item => Math.abs(left(item) - left(row)) < 1), "its slime stands where the other rows have their icon");
-    const cell = row.querySelector('.ck').getBoundingClientRect(), box = face.parentElement.getBoundingClientRect();
-    require(box.width <= cell.width + 1 && box.height <= cell.height + 1, "and fits the icon's cell");
     return { check: name, rows: rows.length };
   }
   if (name === "tour-confirm-end" || name === "tour-confirm-skip") {
@@ -4527,10 +4508,12 @@ export function checkRendered(name, context = {}) {
       require(root.dataset.mode === (name === "tour-offer" ? 'offer' : 'bye') && root.dataset.dim === 'none', "no dim: the window is not covered");
       require(getComputedStyle(catcher).display === 'none', "nothing catches a press: the window still works under it");
       require(!document.getElementById('nav').inert && !document.getElementById('main').inert, "the window is not inert");
-      const foot = document.querySelector('#nav .side-foot').getBoundingClientRect();
-      require(b.bottom <= foot.top && s.bottom <= foot.top, `Raphael and its bubble stand over the sidebar's foot (${Math.round(b.bottom)} over ${Math.round(foot.top)})`);
-      require(Math.abs(s.left - foot.left) <= 16, `Raphael stands at the foot's left edge (${Math.round(s.left)} vs ${Math.round(foot.left)})`);
-      require(![...document.querySelectorAll('#nav .side-foot button, #nav [data-col="add"]')].some(control => visible(control) && (touches(b, control.getBoundingClientRect()) || touches(s, control.getBoundingClientRect()))), "nothing of the group covers a button of the foot, the account button it came out of included");
+      const home = [...document.querySelectorAll('#nav .rz-entry')].find(visible);
+      require(home, "Raphael's entry stands at the sidebar's top, where the offer comes out of");
+      const entry = home.getBoundingClientRect();
+      require(b.top >= entry.bottom - 1 && s.top >= entry.bottom - 1, `Raphael and its bubble stand under its entry at the sidebar's top (${Math.round(Math.min(b.top, s.top))} under ${Math.round(entry.bottom)})`);
+      require(Math.abs(s.left - entry.left) <= 16, `Raphael stands at its entry's left edge (${Math.round(s.left)} vs ${Math.round(entry.left)})`);
+      require(![home, ...document.querySelectorAll('#nav .side-foot button, #nav [data-col="add"]')].some(control => visible(control) && (touches(b, control.getBoundingClientRect()) || touches(s, control.getBoundingClientRect()))), "nothing of the group covers Raphael's entry it came out of, the sidebar's plus or a button of the foot");
       require(!composer || (!touches(b, composer) && !touches(floor, composer)), "the offer and goodbye group clears the composer");
       if (name === "tour-offer") {
         require(ids.join() === 'skip,start' && !buttons[0].classList.contains('pri') && buttons[1].classList.contains('pri'), "two buttons, the primary last: 跳過, 開始");
@@ -4587,7 +4570,7 @@ export function checkRendered(name, context = {}) {
     const slimePanel = '.page-agent:not([hidden]) .mb-det:not([hidden])';
     const targets = ['#nav [data-col="add"]', '.page-agent:not([hidden]) .conversation-trigger', slimePanel + ' [data-det="tab"][data-tab="computer"]', slimePanel + ' [data-det="gear"]',
       '#nav .sidebar-apps', composerTarget + ' .cmp-model .mp-trigger', '.cb-menu [data-cb-act="models"]', '#nav .sidebar-account',
-      ...pages.map(row => `.account-menu [data-account="${row}"]`)];
+      '.account-menu [data-account="dictation"]', '#nav .rz-entry'];
     const progress = bubble.querySelector('.tour-count');
     const dots = [...progress.querySelectorAll('.tour-dot')];
     require(dots.length === order.length && dots.findIndex(dot => dot.hasAttribute('data-current')) === number - 1 &&
@@ -4697,16 +4680,20 @@ export function checkRendered(name, context = {}) {
     const label = element => element?.getAttribute('aria-label') ?? element?.title ?? "";
     const inTask = () => {
       require(head.dataset.rz === "task", "the header is the task's");
-      require(!shown('.rz-nav').length && shown('.rz-back').length === 1, "the tabs give way to a back button");
+      require(!shown('.rz-tabs').length && shown('.rz-back').length === 1, "the tabs give way to a back button");
       require(words(document.querySelector('.rz-task-pill .rz-task-t')) === TITLE, `the header names the task (${words(document.querySelector('.rz-task-pill .rz-task-t'))})`);
       require(visible(document.querySelector('.page-agent .composer')), "the composer stays");
     };
     if (name === "proactive-feed") {
       require(head.dataset.rz === "nav", "the header is Raphael's navigation");
-      const nav = shown('.rz-nav')[0];
-      require(nav?.querySelector('.conversation-trigger .slime-surface'), "it begins with Raphael's face, which still opens the panel");
-      const tabs = shown('.rz-tab');
-      require(tabs.map(tab => tab.dataset.view).join() === "feed,ideas,tasks,library", "four tabs in order");
+      const trigger = head.querySelector('.conversation-trigger'), bar = shown('.rz-tabs')[0];
+      require(trigger?.parentElement === head && visible(trigger.querySelector('.mb-pill .slime-surface')) && words(trigger.querySelector('.mb-pill-t')) === data.members[0].name, "its header is the pill a slime has: Raphael's face and name, which still opens the panel");
+      require(bar?.parentElement === head, "the tabs stand in the header");
+      const pill = trigger.querySelector('.mb-pill').getBoundingClientRect(), under = bar.getBoundingClientRect();
+      require(under.top >= pill.bottom - 1 && Math.abs((under.left + under.right) / 2 - (pill.left + pill.right - 16) / 2) <= 2, `right beneath the pill and centred under it (${round(under.top - pill.bottom)} px below)`);
+      const tabs = shown('.rz-tabs .rz-tab');
+      require(tabs.map(tab => tab.dataset.view).join() === "feed,ideas,tasks", "three tabs in order");
+      require(calls("proactive.checkin").length === 1, `arriving asks Raphael for its check-in once (${calls("proactive.checkin").length})`);
       require(tabs.filter(tab => tab.getAttribute('aria-selected') === "true").map(tab => tab.dataset.view).join() === "feed", "the feed is the selected one");
       const ideas = look.proactiveProposals().filter(item => item.state === "open").length;
       const active = look.proactiveTasks().filter(task => !["done", "stopped"].includes(task.state)).length;
@@ -4726,8 +4713,37 @@ export function checkRendered(name, context = {}) {
       const dot = entry.querySelector('.mb-dot');
       require(visible(dot) && dot.classList.contains('is-wait') && dot.dataset.light === "waiting" && entry.dataset.light === "wait", "a task that waits lights its orange dot");
       require(!document.querySelector('.mb-col [data-member="0"]'), "Raphael is still no row of the list");
-      if (away) require(!head.dataset.rz && !shown('.rz-nav').length, "and a slime's header has no tabs");
+      for (const animation of entry.getAnimations()) animation.finish();
+      const style = getComputedStyle(entry);
+      require(style.boxShadow === "none" && parseFloat(style.borderTopWidth) === 0 && (style.outlineStyle === "none" || parseFloat(style.outlineWidth) === 0), "it is flat: no ring, frame or shadow");
+      if (away) {
+        require(!head.dataset.rz && !shown('.rz-tabs').length, "and a slime's header has no tabs");
+        require(style.backgroundColor === "rgba(0, 0, 0, 0)" && !calls("proactive.checkin").length, "it has no fill while elsewhere, and nothing asked for a check-in");
+      } else {
+        const current = shown('.rz-tab[aria-selected="true"]')[0];
+        for (const animation of current.getAnimations()) animation.finish();
+        const tab = getComputedStyle(current);
+        require(style.backgroundColor === tab.backgroundColor && style.borderTopLeftRadius === tab.borderTopLeftRadius, `the open place is filled and rounded as the selected tab is (${style.backgroundColor}, ${style.borderTopLeftRadius})`);
+      }
       return { check: name, label: label(entry) };
+    }
+    if (name === "proactive-entry-rail") {
+      const entry = document.querySelector('#nav .rz-entry'), account = document.querySelector('#nav .sidebar-account');
+      require(document.documentElement.hasAttribute('data-sidebar-collapsed'), "the sidebar is folded to its rail");
+      for (const animation of entry.getAnimations()) animation.finish();
+      const box = entry.getBoundingClientRect(), style = getComputedStyle(entry), foot = account.getBoundingClientRect(), round2 = getComputedStyle(account).borderTopLeftRadius;
+      require(visible(entry) && !visible(entry.querySelector('b')), "the entry is Raphael's face alone");
+      require(Math.abs(box.width - foot.width) < 1 && style.borderTopLeftRadius === round2, `it is a square of the rail, as wide and as round as the account button (${round(box.width)} vs ${round(foot.width)}, ${style.borderTopLeftRadius} vs ${round2})`);
+      require(style.boxShadow === "none" && parseFloat(style.borderTopWidth) === 0 && (style.outlineStyle === "none" || parseFloat(style.outlineWidth) === 0), "no ring, frame or shadow");
+      const face = entry.querySelector('.av').getBoundingClientRect();
+      require(Math.abs(face.left + face.width / 2 - (box.left + box.width / 2)) <= 1 && Math.abs(face.top + face.height / 2 - (box.top + box.height / 2)) <= 1, "its face stands in the middle");
+      const probe = document.createElement('i');
+      probe.style.background = 'var(--wash)'; entry.parentElement.append(probe);
+      const wash = getComputedStyle(probe).backgroundColor; probe.remove();
+      require(entry.matches(':hover') && style.backgroundColor === wash, `under the pointer it brightens with the wash of the sidebar's rows (${style.backgroundColor} vs ${wash})`);
+      const dot = entry.querySelector('.mb-dot');
+      require(visible(dot) && dot.getBoundingClientRect().right <= box.right && dot.getBoundingClientRect().top >= box.top, "its orange dot stays inside the square");
+      return { check: name, width: round(box.width), radius: style.borderTopLeftRadius };
     }
     if (name === "proactive-ideas" || name === "proactive-idea-dismissed") {
       const pane = shown('.rz-pane[data-view="ideas"]')[0];
@@ -4900,15 +4916,14 @@ export function checkRendered(name, context = {}) {
       require(visible(document.querySelector('.page-agent .composer')), "the composer stays");
       return { check: name, groups };
     }
-    if (name === "proactive-library") {
-      const pane = shown('.rz-pane[data-view="library"]')[0], files = [...pane.querySelectorAll('[data-rz="file"]')];
-      const pages = look.proactiveTasks().filter(task => task.page_id).sort((a, b) => b.finished_at_ms - a.finished_at_ms);
-      require(files.length === pages.length && files.every((row, at) => words(row.querySelector('b')).startsWith(pages[at].title)), `the result pages, newest first (${files.length} of ${pages.length})`);
-      require(visible(document.querySelector('.page-agent .composer')), "the composer stays");
-      return { check: name, files: files.map(row => words(row.querySelector('b'))) };
+    if (name === "proactive-tabs-narrow") {
+      const bar = document.querySelector('.page-agent .page-head.mb-head'), left = bar.querySelector('.mb-head-l'), button = [...left.querySelectorAll('.btn.icon')].find(visible), tabs = bar.querySelector('.rz-tabs');
+      const b = button.getBoundingClientRect(), n = tabs.getBoundingClientRect(), edge = bar.getBoundingClientRect();
+      require(left.scrollWidth <= left.clientWidth + 1, `the header's left button keeps its room (${left.clientWidth} of ${left.scrollWidth} px)`);
+      require(n.left >= b.right - 1 || n.top >= b.bottom - 1, "the tabs never run under the left button");
+      require(shown('.rz-tabs .rz-tab').length === 3 && n.left >= edge.left - 1 && n.right <= edge.right + 1, `the three tabs stay inside the conversation (${round(n.left)}-${round(n.right)} of ${round(edge.left)}-${round(edge.right)})`);
+      return { check: name, tabs: round(n.width) };
     }
-    if (name === "proactive-tabs-narrow") { const bar = document.querySelector('.page-agent .page-head.mb-head'), left = bar.querySelector('.mb-head-l'), button = [...left.querySelectorAll('.btn.icon')].find(visible), nav = bar.querySelector('.rz-nav'), b = button.getBoundingClientRect(), n = nav.getBoundingClientRect(), edge = bar.getBoundingClientRect().right; require(left.scrollWidth <= left.clientWidth + 1, `the header's left button keeps its room (${left.clientWidth} of ${left.scrollWidth} px)`); require(n.left - b.right >= 7, `and its gap before the tabs (${round(n.left - b.right)} px)`); require(shown('.rz-nav .rz-tab').length === 4 && n.right <= edge + 1, `the four tabs stay inside the conversation (${round(n.right)} of ${round(edge)})`); return { check: name, gap: round(n.left - b.right), nav: round(n.width) }; }
-    if (name === "proactive-library-moved") { const tabs = [...document.querySelectorAll('.mb-det .mb-tabs [data-det="tab"]')].map(tab => tab.dataset.tab), files = shown('.rz-pane[data-view="library"] [data-rz="file"]'), top = document.querySelector('.rz-pane[data-view="library"]').closest('.ra-scroll')?.scrollTop; require(tabs.join() === "details,computer", `Raphael's panel has no Library tab (${tabs.join()})`); require(files.length > 0 && document.querySelector('.rz-tab[data-view="library"]').getAttribute('aria-selected') === "true", "its files are listed under the header's Library"); require(top === 0, `a long list opens at its top (${top})`); require(![...document.querySelectorAll('.page-agent :is(.card-float, .conversation-latest, .thread-window-sentinel)')].some(visible), "nothing of the conversation floats over the list"); require(visible(document.querySelector('.page-agent .composer')), "the composer stays"); return { check: name, tabs, files: files.length }; }
     if (name === "proactive-back") {
       require(head.dataset.rz === "nav" && document.querySelector('.rz-tab[data-view="tasks"]').getAttribute('aria-selected') === "true", "back returns to the tasks tab");
       require(shown('.rz-pane[data-view="tasks"]').length === 1 && !shown('.rz-back').length, "with its list, and no back button");
@@ -4934,27 +4949,27 @@ export function checkRendered(name, context = {}) {
       require(visible(close) && label(close) === "先不用", `its close means not now (${label(close)})`);
       return { check: name };
     }
-    if (name === "proactive-details" || name === "proactive-builtin-on") {
+    if (name === "proactive-details" || name === "proactive-builtin-off") {
       const panel = document.querySelector('.mb-det');
       const tabs = [...panel.querySelectorAll('.mb-tabs [data-det="tab"]')].map(tab => tab.dataset.tab);
-      require(tabs.join() === "details,computer", `Raphael's panel keeps details and computer (${tabs.join()})`);
+      require(tabs.join() === "details,library,computer", `Raphael's panel keeps details, library and computer (${tabs.join()})`);
       const switches = [...panel.querySelectorAll('[data-rz-builtin]')];
       require(switches.map(item => item.dataset.rzBuiltin).join() === "brief,patrol", "the two built-in routines");
-      const limits = [...panel.querySelectorAll('.rz-limit input')].map(input => input.value);
-      require(limits.join() === "12,3,2,30", `the conservative limits (${limits.join()})`);
-      const set = calls("proactive.builtin_set");
+      require(!panel.querySelector('.rz-limit, .mb-panel-limits, input[type="number"]'), "and no numbers to tune");
+      const set = calls("proactive.builtin_set"), mine = title => data.routines.filter(routine => routine.member_id === 0 && routine.title === title);
+      require(mine("晨間簡報").length === 1 && mine("定時巡查").length === 1, "each built-in routine exists once");
       if (name === "proactive-details") {
-        require(switches.every(item => item.getAttribute('aria-checked') === "false") && !set.length && !calls("routines.create").length, "both start off and nothing is scheduled");
+        require(switches.every(item => item.getAttribute('aria-checked') === "true") && !set.length && !calls("routines.create").length, "both start on, and opening the panel changed nothing");
       } else {
-        require(set.length === 1 && set[0].params.key === "brief" && set[0].params.enabled === true, "one switch, one call");
-        require(switches[0].getAttribute('aria-checked') === "true" && switches[1].getAttribute('aria-checked') === "false", "only the brief is on");
-        require(data.routines.filter(routine => routine.member_id === 0 && routine.title === "晨間簡報").length === 1 && !data.routines.some(routine => routine.title === "定時巡查"), "that routine exists and the patrol does not");
-        require(![...panel.querySelectorAll('.mb-panel-routines [data-routine]')].some(row => words(row).includes("晨間簡報")), "it is not listed twice");
+        require(set.length === 1 && set[0].params.key === "brief" && set[0].params.enabled === false, "one switch, one call");
+        require(switches[0].getAttribute('aria-checked') === "false" && switches[1].getAttribute('aria-checked') === "true", "only the brief is off");
+        require(!mine("晨間簡報")[0].enabled && mine("定時巡查")[0].enabled, "that routine is off and the patrol still runs");
       }
-      return { check: name, tabs, limits };
+      require(![...panel.querySelectorAll('.mb-panel-routines [data-routine]')].some(row => /晨間簡報|定時巡查/.test(words(row))), "neither is listed twice");
+      return { check: name, tabs };
     }
     if (name === "proactive-slime-unchanged") {
-      require(!head.dataset.rz && !shown('.rz-nav, .rz-task-pill, .rz-back, .rz-pane').length, "a slime's header and thread have none of Raphael's tabs");
+      require(!head.dataset.rz && !shown('.rz-tabs, .rz-task-pill, .rz-back, .rz-pane').length, "a slime's header and thread have none of Raphael's tabs");
       require(document.querySelector('.conversation-trigger').parentElement === head, "its header button is where it was");
       const tabs = [...document.querySelectorAll('.mb-det .mb-tabs [data-det="tab"]')].map(tab => tab.dataset.tab);
       require(tabs.join() === "details,library,computer", `its panel keeps the library (${tabs.join()})`);

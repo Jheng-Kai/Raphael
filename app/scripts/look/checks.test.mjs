@@ -390,19 +390,24 @@ it("measures a task's waiting card against the message above it and rejects any 
   }
 });
 
-it("checks Raphael's entry at the top of the sidebar and rejects it as a row of the list", () => {
+it("checks Raphael's entry at the top of the sidebar: flat, filled as the selected tab when open, bare elsewhere, never a row of the list", () => {
   const browser = new Window();
   const { document } = browser;
-  document.body.innerHTML = `<div class="page-agent"><header class="conversation-head" data-rz="nav"></header></div>
+  document.body.innerHTML = `<div class="page-agent"><header class="conversation-head" data-rz="nav"><div class="rz-tabs"><button class="rz-tab" aria-selected="true"></button></div></header></div>
     <aside class="mb-col"><div class="mb-top"><button class="rz-entry" aria-current="true" data-light="wait" aria-label="One thing waits">
       <span class="slime-surface"></span><b>Raphael</b><span class="mb-dot is-wait" data-light="waiting"></span></button><button class="btn"></button></div></aside>`;
   for (const element of document.querySelectorAll("body *")) {
     element.checkVisibility = () => !element.hasAttribute("hidden");
     element.getBoundingClientRect = () => ({ left: 0, right: 20, width: 20, top: 0, bottom: 20, height: 20 });
+    element.getAnimations = () => [];
   }
-  const entry = document.querySelector(".rz-entry"), head = document.querySelector(".conversation-head");
+  const entry = document.querySelector(".rz-entry"), head = document.querySelector(".conversation-head"), tabs = document.querySelector(".rz-tabs");
+  const flat = { boxShadow: "none", borderTopWidth: "0px", outlineStyle: "none", outlineWidth: "0px", borderTopLeftRadius: "12px" };
+  const styles = new Map([[entry, { ...flat, backgroundColor: "rgba(10, 10, 10, 0.08)" }], [document.querySelector(".rz-tab"), { ...flat, backgroundColor: "rgba(10, 10, 10, 0.08)" }]]);
+  const calls = [];
   vi.stubGlobal("document", document);
-  vi.stubGlobal("window", { innerWidth: 1440, __look: { data: { members: [{ id: 0, name: "Raphael" }] }, calls: [] } });
+  vi.stubGlobal("getComputedStyle", element => styles.get(element) ?? flat);
+  vi.stubGlobal("window", { innerWidth: 1440, __look: { data: { members: [{ id: 0, name: "Raphael" }] }, calls } });
   const check = () => checkRendered("proactive-entry");
   try {
     expect(check()).toEqual({ check: "proactive-entry", label: "One thing waits" });
@@ -415,63 +420,89 @@ it("checks Raphael's entry at the top of the sidebar and rejects it as a row of 
     document.querySelector(".mb-col").insertAdjacentHTML("beforeend", '<div data-member="0"></div>');
     expect(check).toThrow("Raphael is still no row of the list");
     document.querySelector('[data-member="0"]').remove();
+    styles.get(entry).boxShadow = "0 0 0 1px rgb(255, 255, 255)";
+    expect(check).toThrow("it is flat: no ring, frame or shadow");
+    styles.get(entry).boxShadow = "none";
+    styles.get(entry).borderTopLeftRadius = "999px";
+    expect(check).toThrow("the open place is filled and rounded as the selected tab is (rgba(10, 10, 10, 0.08), 999px)");
+    styles.get(entry).borderTopLeftRadius = "12px";
     expect(() => checkRendered("proactive-entry-away")).toThrow("it is not the open place");
     entry.setAttribute("aria-current", "false");
     expect(() => checkRendered("proactive-entry-away")).toThrow("and a slime's header has no tabs");
-    delete head.dataset.rz;
+    delete head.dataset.rz; tabs.setAttribute("hidden", "");
+    expect(() => checkRendered("proactive-entry-away")).toThrow("it has no fill while elsewhere, and nothing asked for a check-in");
+    styles.get(entry).backgroundColor = "rgba(0, 0, 0, 0)";
     expect(checkRendered("proactive-entry-away")).toEqual({ check: "proactive-entry-away", label: "One thing waits" });
+    calls.push({ command: "core_call", method: "proactive.checkin" });
+    expect(() => checkRendered("proactive-entry-away")).toThrow("nothing asked for a check-in");
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();
   }
 });
 
-it("checks that Raphael's files are under its header's Library and its panel has no Library tab", () => {
+it("checks Raphael's entry on the folded rail: a flat square as wide and round as the rail's buttons, its face in the middle, brightened by the rows' wash", () => {
   const browser = new Window();
   const { document } = browser;
-  document.body.innerHTML = `<div class="page-agent"><header class="conversation-head" data-rz="nav"><button class="rz-tab" data-view="library" aria-selected="true"></button></header>
-    <div class="ra-scroll"><div class="rz-pane" data-view="library"><div data-rz="file"></div></div></div><button class="conversation-latest" hidden></button><div class="composer"></div></div>
-    <aside class="mb-det"><div class="mb-tabs"><button data-det="tab" data-tab="details"></button><button data-det="tab" data-tab="computer"></button></div></aside>`;
-  for (const element of document.querySelectorAll("body *")) {
-    element.checkVisibility = () => !element.hasAttribute("hidden");
-    element.getBoundingClientRect = () => ({ left: 0, right: 20, width: 20, top: 0, bottom: 20, height: 20 });
-  }
-  vi.stubGlobal("document", document);
-  vi.stubGlobal("window", { innerWidth: 1440, __look: { data: { members: [{ id: 0, name: "Raphael" }] }, calls: [] } });
-  const check = () => checkRendered("proactive-library-moved");
-  try {
-    expect(check()).toEqual({ check: "proactive-library-moved", tabs: ["details", "computer"], files: 1 });
-    document.querySelector(".rz-tab").setAttribute("aria-selected", "false");
-    expect(check).toThrow("its files are listed under the header's Library");
-    document.querySelector(".rz-tab").setAttribute("aria-selected", "true");
-    document.querySelector(".ra-scroll").scrollTop = 40;
-    expect(check).toThrow("a long list opens at its top (40)");
-    document.querySelector(".ra-scroll").scrollTop = 0;
-    document.querySelector(".conversation-latest").removeAttribute("hidden");
-    expect(check).toThrow("nothing of the conversation floats over the list");
-    document.querySelector(".conversation-latest").setAttribute("hidden", "");
-    document.querySelector(".composer").setAttribute("hidden", "");
-    expect(check).toThrow("the composer stays");
-    document.querySelector(".composer").removeAttribute("hidden");
-    document.querySelector(".mb-tabs").insertAdjacentHTML("beforeend", '<button data-det="tab" data-tab="library"></button>');
-    expect(check).toThrow("Raphael's panel has no Library tab (details,computer,library)");
-  } finally {
-    vi.unstubAllGlobals();
-    browser.happyDOM.abort();
-  }
-});
-
-it("checks that a narrow conversation keeps the header's left button clear of Raphael's tabs", () => {
-  const browser = new Window();
-  const { document } = browser;
-  document.body.innerHTML = `<div class="page-agent"><div class="page-head mb-head"><span class="mb-head-l"><button class="btn icon" id="list"></button></span>
-    <div class="rz-nav"><button class="rz-tab"></button><button class="rz-tab"></button><button class="rz-tab"></button><button class="rz-tab"></button></div></div></div>`;
-  const boxes = { ".mb-head": [0, 440], "#list": [16, 52], ".rz-nav": [60, 400] };
+  document.documentElement.setAttribute("data-sidebar-collapsed", "");
+  document.body.innerHTML = `<nav id="nav"><div class="mb-top"><button class="rz-entry"><span class="av"></span><b hidden>Raphael</b><span class="mb-dot"></span></button></div><button class="sidebar-account"></button></nav>`;
+  const boxes = { ".rz-entry": [17, 71, 60, 104], ".sidebar-account": [17, 71, 800, 854], ".av": [30, 58, 68, 96], ".mb-dot": [53, 59, 65, 71] };
   for (const element of document.querySelectorAll("body *")) {
     element.checkVisibility = () => !element.hasAttribute("hidden");
     element.getBoundingClientRect = () => {
-      const [left, right] = Object.entries(boxes).find(([selector]) => element.matches(selector))?.[1] ?? [0, 20];
-      return { left, right, width: right - left, top: 0, bottom: 20, height: 20 };
+      const [left, right, top, bottom] = Object.entries(boxes).find(([selector]) => element.matches(selector))?.[1] ?? [0, 20, 0, 20];
+      return { left, right, width: right - left, top, bottom, height: bottom - top };
+    };
+    element.getAnimations = () => [];
+  }
+  const entry = document.querySelector(".rz-entry"), own = entry.matches.bind(entry);
+  let hovered = true;
+  entry.matches = selector => selector === ":hover" ? hovered : own(selector);
+  const flat = { boxShadow: "none", borderTopWidth: "0px", outlineStyle: "none", outlineWidth: "0px", borderTopLeftRadius: "12px" };
+  const look = { ...flat, backgroundColor: "rgba(10, 10, 10, 0.05)" };
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("getComputedStyle", element => element === entry ? look : element.tagName === "I" ? { backgroundColor: "rgba(10, 10, 10, 0.05)" } : flat);
+  vi.stubGlobal("window", { innerWidth: 1440, __look: { data: { members: [{ id: 0, name: "Raphael" }] }, calls: [] } });
+  const check = () => checkRendered("proactive-entry-rail");
+  try {
+    expect(check()).toEqual({ check: "proactive-entry-rail", width: 54, radius: "12px" });
+    look.borderTopLeftRadius = "999px";
+    expect(check).toThrow("it is a square of the rail, as wide and as round as the account button (54 vs 54, 999px vs 12px)");
+    look.borderTopLeftRadius = "12px";
+    boxes[".rz-entry"] = [17, 61, 60, 104];
+    expect(check).toThrow("(44 vs 54");
+    boxes[".rz-entry"] = [17, 71, 60, 104];
+    look.boxShadow = "0 0 0 1px rgb(255, 255, 255)";
+    expect(check).toThrow("no ring, frame or shadow");
+    look.boxShadow = "none";
+    boxes[".av"] = [20, 48, 68, 96];
+    expect(check).toThrow("its face stands in the middle");
+    boxes[".av"] = [30, 58, 68, 96];
+    hovered = false;
+    expect(check).toThrow("under the pointer it brightens with the wash of the sidebar's rows");
+    hovered = true;
+    entry.querySelector("b").removeAttribute("hidden");
+    expect(check).toThrow("the entry is Raphael's face alone");
+    entry.querySelector("b").setAttribute("hidden", "");
+    document.documentElement.removeAttribute("data-sidebar-collapsed");
+    expect(check).toThrow("the sidebar is folded to its rail");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it("checks that a narrow conversation keeps the header's left button clear of Raphael's three tabs beneath the header", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = `<div class="page-agent"><div class="page-head mb-head"><span class="mb-head-l"><button class="btn icon" id="list"></button></span>
+    <div class="rz-tabs"><button class="rz-tab"></button><button class="rz-tab"></button><button class="rz-tab"></button></div></div></div>`;
+  const boxes = { ".mb-head": [0, 440, 0, 100], "#list": [16, 52, 0, 36], ".rz-tabs": [60, 400, 60, 88] };
+  for (const element of document.querySelectorAll("body *")) {
+    element.checkVisibility = () => !element.hasAttribute("hidden");
+    element.getBoundingClientRect = () => {
+      const [left, right, top, bottom] = Object.entries(boxes).find(([selector]) => element.matches(selector))?.[1] ?? [0, 20, 0, 20];
+      return { left, right, width: right - left, top, bottom, height: bottom - top };
     };
   }
   let room = 36;
@@ -480,14 +511,17 @@ it("checks that a narrow conversation keeps the header's left button clear of Ra
   vi.stubGlobal("window", { innerWidth: 1440, __look: { data: { members: [{ id: 0, name: "Raphael" }] }, calls: [] } });
   const check = () => checkRendered("proactive-tabs-narrow");
   try {
-    expect(check()).toEqual({ check: "proactive-tabs-narrow", gap: 8, nav: 340 });
+    expect(check()).toEqual({ check: "proactive-tabs-narrow", tabs: 340 });
     room = 27;
     expect(check).toThrow("the header's left button keeps its room (27 of 36 px)");
     room = 36;
-    boxes[".rz-nav"] = [54, 400];
-    expect(check).toThrow("and its gap before the tabs (2 px)");
-    boxes[".rz-nav"] = [60, 460];
-    expect(check).toThrow("the four tabs stay inside the conversation (460 of 440)");
+    boxes[".rz-tabs"] = [10, 350, 20, 48];
+    expect(check).toThrow("the tabs never run under the left button");
+    boxes[".rz-tabs"] = [60, 460, 60, 88];
+    expect(check).toThrow("the three tabs stay inside the conversation (60-460 of 0-440)");
+    boxes[".rz-tabs"] = [60, 400, 60, 88];
+    document.querySelector(".rz-tab").setAttribute("hidden", "");
+    expect(check).toThrow("the three tabs stay inside the conversation");
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();

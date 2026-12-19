@@ -80,8 +80,8 @@ Member 0 is Raphael only: the app's guide and keeper. Its name is the language's
 its look the first blue slime (`RAPHAEL_SLIME`), never a picture and never the owner's own photo; the roster flags it `raphael: true`
 and sends it no role, picture, place or folder. It is not a row of the sidebar (no row, tile, hidden-folder entry or menu), not a
 choice of any picker (the narrow dropdown, the command palette's numbers, the search card, the chief's hand-over, a pinned tile's
-replacement, a group chat's) and not a room member. It has an entry of its own in the account menu
-([navigation](navigation.md#the-account-menu)) that opens its conversation space in the same chat view (`go("agent", "raphael")`): the
+replacement, a group chat's) and not a room member. It has an entry of its own leading the sidebar's top row (the account menu has none; see
+[Automations](automations.md#raphaels-proposals-and-tasks)) that opens its conversation space in the same chat view (`go("agent", "raphael")`): the
 details panel lists no conversations (it has the one, like every slime; its Alt+Space questions are turns of it), the
 share button is hidden and nothing stands in its place in the header (R-UI-183), and its face and name in the panel and on its settings page are shown, not edited. Its settings page keeps
 tools, skills and commands, personality and instructions, notifications and the cover. Raphael stays the app's and the voice's name
@@ -93,13 +93,13 @@ or nobody when there is no slime (`team_context.primary_id` null). Its row leads
 every slime's, except that its role is labelled `rooms.chief` ("Chief of staff") where the owner's text would stand. The app opens on the chief's
 conversation, and on Raphael's when there is none; the conversation of a slime that goes (hidden, deleted) is replaced by the chief's, else
 the next slime's, else Raphael's.
-Scenes: `raphael-entry` (the menu entry), `raphael-space` (Raphael's space: its one conversation, no ⋯ and nothing to change),
+Scenes: `raphael-entry` (the account menu has no entry of Raphael's), `raphael-space` (Raphael's space: its one conversation, no ⋯ and nothing to change),
 `chief-space` and `raphael-route-back` (the chief's view, the crown, the share button), `no-slimes` (the empty
 boot: Raphael's conversation, an empty list with its plus, no crown) and `no-chief` (slimes without a chief: none leads); the checks
 `raphael-not-in-sidebar`, `raphael-entry`, `raphael-space`, `chief-space`, `no-slimes` and `no-chief`. The fixture lists Raphael as
 member 0 with `raphael: true`, the slimes from id 1, the chief in `team_context` (the first slime unless a scene's `primaryMember` says
 another, or null), one conversation for member 0 and rooms of slimes only; every scene begins in Raphael's space (the runner
-enters it through the account menu) unless its fixture says `start: "app"`.
+enters it through its entry at the sidebar's top) unless its fixture says `start: "app"`.
 ```powershell
 npm run look -- raphael-entry raphael-space chief-space raphael-route-back no-slimes no-chief --theme both --width 1120,720,1920x1080
 ```

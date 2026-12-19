@@ -80,10 +80,6 @@ DEFAULTS: dict[str, Any] = {
     "vision_enabled": True,
     "pdf_enabled": True,
     "proactive_routines": {},
-    "proactive_open_proposals": 12,
-    "proactive_hourly_proposals": 3,
-    "proactive_step_attempts": 2,
-    "connector_suggestion_quiet_days": 30,
 }
 
 AGENT_TEXT_MAX_CHARS = 100
@@ -130,12 +126,6 @@ def _checked(key: str, value: Any) -> Any:
 
 _NULLABLE = ("stt_local_model",)
 _OPTIONAL_AMOUNTS = ("monthly_limit_usd",)
-_PROACTIVE_RANGES = {
-    "proactive_open_proposals": (1, 50),
-    "proactive_hourly_proposals": (0, 20),
-    "proactive_step_attempts": (1, 5),
-    "connector_suggestion_quiet_days": (0, 365),
-}
 
 
 def _allowed(key: str, value: Any) -> Any:
@@ -145,8 +135,6 @@ def _allowed(key: str, value: Any) -> Any:
         raise ValueError("Task cost must be a positive finite number")
     if key == "routine_webhook_port" and not 0 <= value <= 65535:
         raise ValueError("Webhook port must be between 0 and 65535")
-    if key in _PROACTIVE_RANGES and not _PROACTIVE_RANGES[key][0] <= value <= _PROACTIVE_RANGES[key][1]:
-        raise ValueError(f"Setting {key!r} must be between {_PROACTIVE_RANGES[key][0]} and {_PROACTIVE_RANGES[key][1]}")
     if key == "proactive_routines" and (set(value) - {"brief", "patrol"} or any(type(item) is not int or item <= 0 for item in value.values())):
         raise ValueError("Built-in routines are kept by key and routine id")
     choices = ("none", "minimal", "low", "medium", "high", "xhigh", "max") if key == "quick_effort" else _CHOICES.get(key)

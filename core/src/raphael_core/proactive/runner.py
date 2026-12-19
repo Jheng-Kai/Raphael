@@ -5,7 +5,7 @@ from typing import Any
 
 from ..background.tasks import FINAL_STATES, Refused
 from ..protocol import RpcError
-from .planning import PROACTIVE
+from .planning import PROACTIVE, STEP_ATTEMPTS
 from .store import RESULT_MAX, Job, Step
 from .words import say
 
@@ -161,7 +161,7 @@ class Running:
 
     def failed(self, job: Job, step: Step, reason: str) -> None:
         language = self._lang()
-        allowed = step.attempts < self._settings.get("proactive_step_attempts")
+        allowed = step.attempts < STEP_ATTEMPTS
         candidate = self.pick(step, set(step.tried)) if allowed else None
         if candidate is None:
             self.stuck(job, step, reason)

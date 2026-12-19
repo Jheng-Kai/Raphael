@@ -637,6 +637,12 @@ export async function perform(page, step, evidenceDirectory) {
       }
       break;
     }
+    case "raphael": {
+      await click('#nav .rz-entry');
+      const viewport = page.viewport();
+      await page.mouse.move(Math.round((viewport?.width ?? 1120) / 2), 1);
+      break;
+    }
     case "member-column": {
       if (step.collapsed) throw new Error("Icon strips were removed; use the sidebar scenes");
       break;
@@ -1200,7 +1206,7 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "member":
-      if (step.id === 0) { await click('#nav .sidebar-account'); await visible('#app-popover.account-menu'); await click('#app-popover.account-menu [data-account="raphael"]'); }
+      if (step.id === 0) await click('#nav .rz-entry');
       else await click(`.mb-col [data-member="${step.id}"]`);
       break;
     case "room": await click(`[data-room="${step.id}"]`); break;

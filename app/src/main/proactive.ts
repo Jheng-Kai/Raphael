@@ -4,7 +4,6 @@ import { cardFailure } from "./card";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
 import { offerRoutine } from "./member-dialogs";
-import { readPanelWork, type PanelWork } from "./member-panel-work";
 import { RAPHAEL_ID } from "./members";
 import { PANES, entryState, paneHTML, tabsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
 import { raphaelName } from "./raphael";
@@ -33,7 +32,6 @@ export interface ProactiveHost {
   openConversation(conversation: number): void;
   openRaphael(): void;
   openMember(id: number): void;
-  openPage(page: { id: string; title: string; conversation?: number; turn: number }): void;
   redraw(): void;
   refresh(): void;
 }
@@ -59,22 +57,18 @@ export function createProactive(host: ProactiveHost): Proactive {
   let view: ProactiveView = "feed";
   let from: ProactiveView = "tasks";
   let loads = 0;
-  let work: PanelWork | null = null;
-  let workFailed = false;
+  let here = false;
   const cheers = new Set<number>();
   const leaving = new Set<number>();
   const busy = new Set<string>();
   const states = new Map<number, string>();
   const extra = new Map<number, ProactiveTask>();
 
-  const nav = document.createElement("div");
-  nav.className = "rz-nav"; nav.hidden = true;
-  const tabs = document.createElement("span");
-  tabs.className = "rz-tabs"; tabs.setAttribute("role", "tablist");
-  nav.append(tabs);
+  const tabs = document.createElement("div");
+  tabs.className = "rz-tabs"; tabs.setAttribute("role", "tablist"); tabs.hidden = true;
   const pill = document.createElement("span");
   pill.className = "rz-task-pill"; pill.hidden = true;
-  host.head.append(nav, pill);
+  host.head.append(tabs, pill);
   const made = document.createElement("template");
   made.innerHTML = iconButton("arrowLeft", t("proactive.back"), ' data-rz="back" hidden', "ra-tool rz-back");
   const backButton = made.content.firstElementChild as HTMLElement;
@@ -136,12 +130,6 @@ export function createProactive(host: ProactiveHost): Proactive {
     host.redraw();
   }
 
-  async function loadLibrary(): Promise<void> {
-    try { work = await readPanelWork(RAPHAEL_ID); workFailed = false; }
-    catch { workFailed = true; }
-    if (view === "library") draw();
-  }
-
   function drawEntry(): void {
     const { light, words } = entryState(overview, host.inRaphael(), host.feedUnread());
     patchHTML(entry, `${host.face(RAPHAEL_ID, 22)}<b>${esc(raphaelName())}</b>${lightHTML(light === "wait" ? "waiting" : light ? "message" : null)}`);
@@ -154,10 +142,8 @@ export function createProactive(host: ProactiveHost): Proactive {
   function draw(): void {
     const raphael = host.inRaphael(), task = shownTask();
     const mode = !raphael ? "" : task ? "task" : "nav";
-    if (mode) host.head.dataset.rz = mode; else delete host.head.dataset.rz;
-    nav.hidden = mode !== "nav"; pill.hidden = mode !== "task"; backButton.hidden = mode !== "task";
-    if (mode === "nav") { if (host.trigger.parentElement !== nav) nav.prepend(host.trigger); }
-    else if (host.trigger.parentElement !== host.head) host.head.prepend(host.trigger);
+    for (const holder of [host.head, host.el]) if (mode) holder.dataset.rz = mode; else delete holder.dataset.rz;
+    tabs.hidden = mode !== "nav"; pill.hidden = mode !== "task"; backButton.hidden = mode !== "task";
     const pane = mode === "nav" && view !== "feed" ? view : null;
     if (pane) host.el.dataset.rzView = pane; else delete host.el.dataset.rzView;
     if (mode === "nav") {
@@ -168,19 +154,21 @@ export function createProactive(host: ProactiveHost): Proactive {
       patchHTML(pill, taskPillHTML(task));
       backButton.title = t("proactive.back"); backButton.setAttribute("aria-label", t("proactive.back"));
     }
-    const data = { overview, work, workFailed, busy: (key: string) => busy.has(key), leaving: (id: number) => leaving.has(id), face: host.face };
+    const data = { overview, busy: (key: string) => busy.has(key), leaving: (id: number) => leaving.has(id), face: host.face };
     for (const id of PANES) {
       panes[id].hidden = pane !== id;
       if (pane === id) patchHTML(panes[id], paneHTML(id, data));
     }
     drawEntry();
+    const arrived = mode === "nav" && host.ready() && host.shown();
+    if (arrived && !here) void api.core("proactive.checkin").catch(() => undefined);
+    here = arrived;
   }
 
   function go(next: ProactiveView): void {
     const main = host.mainConversation();
     view = next;
     if (shownTask() && main !== undefined) host.openConversation(main);
-    if (next === "library") void loadLibrary();
     draw();
     if (next === "feed") host.scroller.dispatchEvent(new CustomEvent("conversation-latest"));
     host.scroller.scrollTop = next === "feed" ? host.scroller.scrollHeight : 0;
@@ -213,15 +201,6 @@ export function createProactive(host: ProactiveHost): Proactive {
       await api.routinesCreate({ member_id: routine.member_id, title: routine.title, prompt: routine.prompt, schedule: routine.schedule, when: null });
       await api.core("proactive.proposal_settle", { id });
     });
-  }
-
-  function openFile(id: string): void {
-    const file = work?.files.find(item => item.id === id);
-    if (!file) return;
-    const unavailable = (): void => { toaster.info(t("agent.fileUnavailable")); };
-    if (file.kind === "page" && file.turn_id) host.openPage({ id: file.id.replace(/^page:/, ""), title: file.title, conversation: file.conversation_id ?? undefined, turn: file.turn_id });
-    else if (file.attachment_id) void api.openAttachment(file.attachment_id).catch(unavailable);
-    else void api.openLibraryFile(RAPHAEL_ID, file.id).catch(unavailable);
   }
 
   function answerQuestion(button: HTMLElement, holder: HTMLElement): void {
@@ -265,7 +244,6 @@ export function createProactive(host: ProactiveHost): Proactive {
         else if (Number.isSafeInteger(conversation)) { from = "feed"; host.openConversation(conversation); void load(); }
         break;
       }
-      case "file": openFile(control.dataset.file ?? ""); break;
       case "open-member": host.openMember(Number(control.dataset.member)); break;
       case "approve": step("proactive.step_answer", { step_id: stepId, approved: true }); break;
       case "decline": step("proactive.step_answer", { step_id: stepId, approved: false }); break;
@@ -284,10 +262,7 @@ export function createProactive(host: ProactiveHost): Proactive {
 
   function follow(event: MainEvent): void {
     if (event.type === "ProactiveChanged" || event.type === "CoreReady") void load();
-    else if (event.type === "MembersChanged" || (event.type === "AgentTurn" && (event.member_id ?? RAPHAEL_ID) === RAPHAEL_ID)) {
-      draw();
-      if (view === "library" && event.type === "AgentTurn") void loadLibrary();
-    }
+    else if (event.type === "MembersChanged" || (event.type === "AgentTurn" && (event.member_id ?? RAPHAEL_ID) === RAPHAEL_ID)) draw();
   }
 
   for (const pane of Object.values(panes)) pane.addEventListener("keydown", event => {

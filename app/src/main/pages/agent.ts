@@ -358,7 +358,6 @@ export function createAgent(app: AppContext, places?: {
     openConversation: id => openConversation(RAPHAEL_ID, id),
     openRaphael: () => app.go("agent", "raphael"),
     openMember: id => members.select(id),
-    openPage: page => void openLibraryPage(page),
     redraw: () => { presentationVersion++; if (visible && !scroller.hidden) render(); },
     refresh: () => scheduleRefresh(),
   });

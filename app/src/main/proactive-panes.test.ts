@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
-import type { PanelWork } from "./member-panel-work";
 import { entryState, paneHTML, tabsHTML, taskPillHTML, type PaneData } from "./proactive-panes";
 import { raphaelName } from "./raphael";
 import type { ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
@@ -17,10 +16,10 @@ const idea = (id: number, over: Partial<ProactiveProposal> = {}): ProactivePropo
   id, kind: "task", title: `提議 ${id}`, reason: `原因 ${id}`, source: "patrol", created_at_ms: 0, steps: [], ...over,
 });
 const overview = (over: Partial<ProactiveOverview> = {}): ProactiveOverview => ({
-  proposals: [], active: [], ended: [], pages: [], counts: { proposals: 0, active: 0, waiting: 0 }, builtin: [], limits: {}, ...over,
+  proposals: [], active: [], ended: [], pages: [], counts: { proposals: 0, active: 0, waiting: 0 }, builtin: [], ...over,
 });
 const data = (over: Partial<PaneData> = {}): PaneData => ({
-  overview: overview(), work: null, workFailed: false, busy: () => false, leaving: () => false,
+  overview: overview(), busy: () => false, leaving: () => false,
   face: (id, size) => `<i data-face="${id}" data-size="${size}"></i>`, now: NOW, ...over,
 });
 const words = (html: string): string => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -32,7 +31,7 @@ describe("Raphael's tabs", () => {
     const tabs = [...html.matchAll(/aria-selected="(true|false)" data-rz="view" data-view="(\w+)"(?: data-dot="(\w+)")?>([^<]+)<small>(\d*)<\/small>/g)].map(match => match.slice(1));
     expect(tabs).toEqual([
       ["false", "feed", "new", t("proactive.feed"), ""], ["true", "ideas", undefined, t("proactive.ideas"), "3"],
-      ["false", "tasks", "wait", t("proactive.tasks"), "2"], ["false", "library", undefined, t("proactive.library"), ""],
+      ["false", "tasks", "wait", t("proactive.tasks"), "2"],
     ]);
     expect(tabsHTML("feed", overview(), true)).not.toContain("data-dot");
     expect(tabsHTML("feed", null, false)).toContain('aria-selected="true" data-rz="view" data-view="feed"');
@@ -93,26 +92,6 @@ describe("the tasks", () => {
   test("with none it says so, and before the first read it says it is loading", () => {
     expect(words(paneHTML("tasks", data()))).toBe(`${t("proactive.tasksCap", { p0: raphaelName() })} ${t("proactive.tasksEmpty")}`);
     expect(words(paneHTML("tasks", data({ overview: null })))).toContain(t("common.loading"));
-  });
-});
-
-describe("the library", () => {
-  test("lists pages and files newest first and leaves links out", () => {
-    const files: PanelWork["files"] = [
-      { id: "page:p1", title: "訪談重點", name: "結果頁", kind: "page", at_ms: NOW - HOUR, day: "" },
-      { id: "f2", title: "報價單", name: "報價單.pdf", kind: "document", at_ms: NOW - 5 * 60_000, day: "" },
-      { id: "l3", title: "參考連結", kind: "link", at_ms: NOW, day: "" },
-    ];
-    const html = paneHTML("library", data({ work: { files, has_more: false } }));
-    expect([...html.matchAll(/data-rz="file" data-file="([^"]+)"/g)].map(match => match[1])).toEqual(["f2", "page:p1"]);
-    expect(html).toContain('<b class="owner-data">報價單</b><span class="owner-data">報價單.pdf</span>');
-    expect(html).not.toContain("參考連結");
-  });
-
-  test("says when it is empty, still loading or could not be read", () => {
-    expect(words(paneHTML("library", data({ work: { files: [], has_more: false } })))).toContain(t("proactive.libraryEmpty"));
-    expect(words(paneHTML("library", data()))).toContain(t("common.loading"));
-    expect(words(paneHTML("library", data({ workFailed: true })))).toContain(t("members.panelReadFailed"));
   });
 });
 

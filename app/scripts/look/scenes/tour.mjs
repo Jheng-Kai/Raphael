@@ -33,8 +33,8 @@ const steps = [
   ["model-list", "Open the model list inside the model menu", [click('.cb-menu [data-cb-act="models"]'), wait('.cb-menu .cb-body[data-view="models"]')], true, [waitGone(".cb-menu")]],
   ["account", "Open the account menu", [click("#nav .sidebar-account"), wait(ACCOUNT_MENU)], false],
   ["dictation", "Press 聽寫 in the account menu", [row("dictation"), wait("#main > .page-dictation:not([hidden])")], true,
-    [wait(".page-agent:not([hidden]) .composer"), wait(ACCOUNT_MENU)]],
-  ["raphael", "Press Raphael's own row in the account menu", [row("raphael"), wait("#main > .page-agent[data-raphael]:not([hidden])")], true,
+    [wait(".page-agent:not([hidden]) .composer"), waitGone(ACCOUNT_MENU)]],
+  ["raphael", "Press Raphael's own entry at the sidebar's top", [click("#nav .rz-entry"), wait("#main > .page-agent[data-raphael]:not([hidden])")], true,
     [check("page-unshifted")]],
   ["keys", "Try the quick-ask shortcut and finish", [
     { action: "key", key: "Space", altRight: true }, wait(FINISH, 1500),

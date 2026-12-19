@@ -73,7 +73,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   let drawn = "";
 
   let tab: DetailsTab = "details";
-  const shownTabs = (): DetailsTab[] => detailsTabs(host.app.device().detailed_analysis === true).filter(page => page !== "library" || host.member().id !== RAPHAEL_ID);
+  const shownTabs = (): DetailsTab[] => detailsTabs(host.app.device().detailed_analysis === true);
   const preset = createProactiveSettings({ redraw: () => draw(), changed: () => void loadRoutines() });
   let readingsBound = false;
   window.addEventListener("raphael:device", () => draw());
@@ -185,18 +185,17 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       }
       const routinesSection = body.querySelector<HTMLElement>('.mb-panel-routines')!;
       patchHTML(routinesSection, routinesHTML());
-      let last = routinesSection;
-      for (const [name, html] of [["proactive", preset.html()], ["limits", preset.limitsHTML()]] as const) {
-        let section = body.querySelector<HTMLElement>(`.mb-panel-${name}`);
-        if (member.id !== RAPHAEL_ID || !html) { section?.remove(); continue; }
+      const builtinHTML = member.id === RAPHAEL_ID ? preset.html() : "";
+      let section = body.querySelector<HTMLElement>(".mb-panel-proactive");
+      if (!builtinHTML) section?.remove();
+      else {
         if (!section) {
           section = document.createElement("section");
-          section.className = `mb-panel-${name}`;
-          section.dataset.k = `panel-${name}`;
-          last.after(section);
+          section.className = "mb-panel-proactive";
+          section.dataset.k = "panel-proactive";
+          routinesSection.after(section);
         }
-        patchHTML(section, html);
-        last = section;
+        patchHTML(section, builtinHTML);
       }
       const suggest = body.querySelector<HTMLElement>('.mb-panel-suggest');
       if (suggest) patchHTML(suggest, suggestHTML());
@@ -285,8 +284,6 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       }
     }
   });
-
-  el.addEventListener("change", (e) => { preset.change(e.target as Element); });
 
   el.addEventListener("keydown", (e) => {
     const target = e.target as HTMLElement;

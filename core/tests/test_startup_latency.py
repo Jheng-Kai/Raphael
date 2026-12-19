@@ -17,10 +17,11 @@ async def test_hello_keeps_ingress_immediate_and_defers_maintenance(tmp_path, mo
         (app.messaging, 'start', 'messaging'), (app.agent, 'start', 'agent'), (app.members, 'start_ingress', 'webhooks'),
         (app.vm, 'start_monitor', 'vm'), (app.agent, 'prewarm', 'prewarm'),
         (app.memory, 'start', 'memory'), (app.members, 'start', 'members'), (app.rooms, 'start', 'rooms'),
+        (app.proactive, 'start_routines', 'proactive'),
     ):
         def start(label=label):
             started.append(label)
-            if label == 'rooms':
+            if label == 'proactive':
                 ready.set()
         monkeypatch.setattr(component, method, start)
     try:
@@ -40,10 +41,10 @@ async def test_hello_keeps_ingress_immediate_and_defers_maintenance(tmp_path, mo
             assert started == ['messaging', 'agent', 'webhooks'] * 2
         else:
             await asyncio.wait_for(ready.wait(), 2)
-            assert started == ['messaging', 'agent', 'webhooks'] * 2 + ['vm', 'prewarm', 'memory', 'members', 'rooms']
+            assert started == ['messaging', 'agent', 'webhooks'] * 2 + ['vm', 'prewarm', 'memory', 'members', 'rooms', 'proactive']
             await app.call('core.hello')
             assert app._startup_handle is None
-            assert started.count('rooms') == 1
+            assert started.count('rooms') == started.count('proactive') == 1
     finally:
         await app.aclose()
 

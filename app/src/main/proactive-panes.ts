@@ -1,24 +1,20 @@
 import { relativeTime } from "./conversation-list";
 import { t } from "./i18n";
-import type { LibraryItem, PanelWork } from "./member-panel-work";
 import { RAPHAEL_ID } from "./members";
 import { ringHTML, taskCountText } from "./proactive-cards";
 import { raphaelName } from "./raphael";
 import type { ProactiveOverview, ProactiveProposal, ProactiveTask } from "./types";
-import { esc, ico, iconButton, type IconName } from "./ui";
+import { esc, ico, iconButton } from "./ui";
 
-export type ProactiveView = "feed" | "ideas" | "tasks" | "library";
+export type ProactiveView = "feed" | "ideas" | "tasks";
 export type ProactivePane = Exclude<ProactiveView, "feed">;
-export const VIEWS: readonly ProactiveView[] = ["feed", "ideas", "tasks", "library"];
-export const PANES: readonly ProactivePane[] = ["ideas", "tasks", "library"];
-const VIEW_WORDS = { feed: "proactive.feed", ideas: "proactive.ideas", tasks: "proactive.tasks", library: "proactive.library" } as const;
+export const VIEWS: readonly ProactiveView[] = ["feed", "ideas", "tasks"];
+export const PANES: readonly ProactivePane[] = ["ideas", "tasks"];
+const VIEW_WORDS = { feed: "proactive.feed", ideas: "proactive.ideas", tasks: "proactive.tasks" } as const;
 const GROUPS = [["needs", "proactive.needs"], ["running", "proactive.busy"], ["planned", "proactive.planned"], ["ended", "proactive.done"]] as const;
-const FILE_ICONS: Record<string, IconName> = { document: "fileText", page: "report", image: "image", video: "play", audio: "voice", archive: "fileArchive", file: "file", link: "link" };
 
 export interface PaneData {
   overview: ProactiveOverview | null;
-  work: PanelWork | null;
-  workFailed: boolean;
   busy(key: string): boolean;
   leaving(taskId: number): boolean;
   face(id: number, size: number): string;
@@ -50,11 +46,6 @@ function taskRowHTML(task: ProactiveTask, data: PaneData): string {
     `<span class="rz-row-by"${task.state === "needs" ? ' data-tone="wait"' : ""}>${esc(by)}</span>${facesHTML(task.members.map(member => member.id), data)}</div>`;
 }
 
-function fileRowHTML(item: LibraryItem, data: PaneData): string {
-  return `<div class="rz-row" role="button" tabindex="0" data-rz="file" data-file="${esc(item.id)}"><span class="rz-file">${ico(FILE_ICONS[item.kind] ?? "file")}</span>` +
-    `<span class="rz-row-main"><b class="owner-data">${esc(item.title)}</b><span class="owner-data">${esc(item.name ?? "")}</span></span><span class="rz-row-by">${esc(relativeTime(item.at_ms, data.now))}</span></div>`;
-}
-
 const cap = (text: string): string => `<p class="rz-cap">${esc(text)}</p>`;
 const empty = (text: string): string => `<div class="rz-card"><p class="rz-empty">${esc(text)}</p></div>`;
 
@@ -65,19 +56,13 @@ export function paneHTML(id: ProactivePane, data: PaneData): string {
     return cap(t("proactive.ideasCap", { p0: name })) +
       (items.length ? `<div class="rz-card">${items.map(item => ideaHTML(item, data)).join("")}</div>` : empty(t(overview ? "proactive.ideasEmpty" : "common.loading")));
   }
-  if (id === "tasks") {
-    const all = [...(overview?.active ?? []), ...(overview?.ended ?? [])];
-    if (!all.length) return cap(t("proactive.tasksCap", { p0: name })) + empty(t(overview ? "proactive.tasksEmpty" : "common.loading"));
-    const groupOf = (task: ProactiveTask): string => data.leaving(task.id) ? "running" : task.state === "done" || task.state === "stopped" ? "ended" : task.state;
-    return cap(t("proactive.tasksCap", { p0: name })) + GROUPS.map(([kind, title]) => {
-      const rows = all.filter(task => groupOf(task) === kind);
-      return rows.length ? `<div class="rz-h">${esc(t(title))}</div><div class="rz-card" data-group="${kind}">${rows.map(task => taskRowHTML(task, data)).join("")}</div>` : "";
-    }).join("");
-  }
-  const files = (data.work?.files ?? []).filter(item => item.kind !== "link").sort((a, b) => b.at_ms - a.at_ms);
-  return cap(t("proactive.libraryCap", { p0: name })) +
-    (files.length ? `<div class="rz-card">${files.map(item => fileRowHTML(item, data)).join("")}</div>`
-      : empty(t(data.workFailed ? "members.panelReadFailed" : data.work ? "proactive.libraryEmpty" : "common.loading")));
+  const all = [...(overview?.active ?? []), ...(overview?.ended ?? [])];
+  if (!all.length) return cap(t("proactive.tasksCap", { p0: name })) + empty(t(overview ? "proactive.tasksEmpty" : "common.loading"));
+  const groupOf = (task: ProactiveTask): string => data.leaving(task.id) ? "running" : task.state === "done" || task.state === "stopped" ? "ended" : task.state;
+  return cap(t("proactive.tasksCap", { p0: name })) + GROUPS.map(([kind, title]) => {
+    const rows = all.filter(task => groupOf(task) === kind);
+    return rows.length ? `<div class="rz-h">${esc(t(title))}</div><div class="rz-card" data-group="${kind}">${rows.map(task => taskRowHTML(task, data)).join("")}</div>` : "";
+  }).join("");
 }
 
 export function tabsHTML(view: ProactiveView, overview: ProactiveOverview | null, feedUnread: boolean): string {

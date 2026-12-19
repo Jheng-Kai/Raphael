@@ -35,7 +35,8 @@ export const rightClick = selector => ({ action: "right-click", selector });
 export const watchOpens = (selector, options = {}) => ({ action: "watch-opens", selector, ...options });
 export const pressOpener = selector => ({ action: "press-opener", selector });
 export const accountMenu = item => ({ action: "account-menu", ...(item ? { item } : {}) });
-export const page = name => name === "agent" ? accountMenu("raphael") : accountMenu(name);
+export const raphael = () => ({ action: "raphael" });
+export const page = name => name === "agent" ? raphael() : accountMenu(name);
 const SECTION_OF = { appearance: ".appearance-settings" };
 export const settings = pane => {
   if (pane === "connections") return [click("#nav .sidebar-apps"), wait(".modal-scrim[data-standalone=\"connections\"] .modal-body .cs"), check("settings-shell")];

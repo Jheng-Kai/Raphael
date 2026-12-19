@@ -71,9 +71,9 @@ const PAGES = {
   dictation: "#main > .page-dictation",
   raphael: "#main > .page-agent[data-raphael]",
 } as const;
-const accountRow = (id: string) => `${LAYERS.account} [data-account="${id}"]`;
-const pageStep = (id: keyof typeof PAGES): Pick<TourStep, "target" | "layer" | "page" | "look" | "reacted"> => ({
-  target: accountRow(id), layer: "account", page: PAGES[id], look: PAGE_AREA, reacted: () => !!firstShown(PAGES[id]),
+export const RAPHAEL_ENTRY = "#nav .rz-entry";
+const pageStep = (id: keyof typeof PAGES): Pick<TourStep, "page" | "look" | "reacted"> => ({
+  page: PAGES[id], look: PAGE_AREA, reacted: () => !!firstShown(PAGES[id]),
 });
 
 export const PRESSABLE = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [contenteditable], [role="button"], [role="menuitem"], [role="tab"], [role="radio"], [role="switch"], [data-conn][data-row]';
@@ -112,8 +112,10 @@ export const STEPS: readonly TourStep[] = [
     reacted: () => !!firstShown('.cb-menu .cb-body[data-view="models"]'), prefer: ["left", "right"] },
   { id: "account", title: "tour.accountTitle", text: "tour.account",
     target: "#nav .sidebar-account", opens: "account", prefer: ["above"], pad: 4 },
-  { id: "dictation", title: "tour.dictationTitle", text: "tour.dictation", seen: "tour.dictationSeen", ...pageStep("dictation"), prefer: ["right", "above"] },
-  { id: "raphael", title: "tour.raphaelTitle", text: "tour.raphael", seen: "tour.raphaelSeen", ...pageStep("raphael"), prefer: ["right", "above"] },
+  { id: "dictation", title: "tour.dictationTitle", text: "tour.dictation", seen: "tour.dictationSeen",
+    target: `${LAYERS.account} [data-account="dictation"]`, layer: "account", ...pageStep("dictation"), prefer: ["right", "above"] },
+  { id: "raphael", title: "tour.raphaelTitle", text: "tour.raphael", seen: "tour.raphaelSeen",
+    target: RAPHAEL_ENTRY, ...pageStep("raphael"), prefer: ["right", "below"], pad: 4 },
   { id: "keys", title: "tour.keysTitle", text: "tour.keys", prefer: ["inside"], keys: true },
 ];
 

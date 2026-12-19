@@ -123,10 +123,6 @@ def test_the_defaults_are_the_documented_ones():
         "local_commands_seen": False,
         "computer_vm_idle_minutes": 15,
         "proactive_routines": {},
-        "proactive_open_proposals": 12,
-        "proactive_hourly_proposals": 3,
-        "proactive_step_attempts": 2,
-        "connector_suggestion_quiet_days": 30,
     }
 
 

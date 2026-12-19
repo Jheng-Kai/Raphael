@@ -26,6 +26,19 @@ PATROL_PROMPT = (
     "When nothing needs the owner, end with one short line and propose nothing. When something would be worth doing, "
     "do not do it: call proposal_create once per idea, at most three, each with a title, a one-sentence reason and the steps."
 )
+CHECKIN_PROMPT = (
+    "The owner has just opened your conversation after a quiet while, so speak first. Look briefly at what is current "
+    "with the read tools this run has (mail awaiting a reply, today's and tomorrow's calendar, the team's unfinished "
+    "work, open tasks and proposals). Read only: send, post, pay, delete and change nothing. Then greet the owner in "
+    "one short message: what needs them now, if anything, and two or three concrete things you could do for them next. "
+    "When something would be worth doing, do not do it: call proposal_create once per idea, at most three, each with a "
+    "title, a one-sentence reason and the steps."
+)
+OPEN_PROPOSALS = 12
+HOURLY_PROPOSALS = 3
+STEP_ATTEMPTS = 2
+SUGGESTION_QUIET_MS = 30 * 86_400_000
+CHECKIN_QUIET_MS = 3 * 3_600_000
 _WORD = re.compile(r"[a-z0-9]{2,}")
 
 

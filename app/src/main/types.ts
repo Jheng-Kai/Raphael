@@ -340,7 +340,7 @@ export interface ProactiveOverview {
   proposals: ProactiveProposal[]; active: ProactiveTask[]; ended: ProactiveTask[];
   pages: { page_id: string; task_id: number; title: string; conversation_id: number; finished_at_ms: number | null }[];
   counts: { proposals: number; active: number; waiting: number };
-  builtin: ProactiveBuiltin[]; limits: Record<string, number>;
+  builtin: ProactiveBuiltin[];
 }
 
 export interface OwnerQuestion {
@@ -601,10 +601,6 @@ export interface DictionaryEntry {
 }
 
 export interface BrainSettings {
-  proactive_open_proposals?: number;
-  proactive_hourly_proposals?: number;
-  proactive_step_attempts?: number;
-  connector_suggestion_quiet_days?: number;
   next_message_prediction?: boolean;
   memory_background?: boolean;
   speech_enabled?: boolean;

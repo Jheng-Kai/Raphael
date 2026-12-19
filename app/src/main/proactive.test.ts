@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
 
-const api = vi.hoisted(() => ({ core: vi.fn(), routinesCreate: vi.fn(), openAttachment: vi.fn(), openLibraryFile: vi.fn() }));
+const api = vi.hoisted(() => ({ core: vi.fn(), routinesCreate: vi.fn() }));
 vi.mock("./api", () => api);
 const offerRoutine = vi.hoisted(() => vi.fn());
 vi.mock("./member-dialogs", async original => ({ ...(await original<typeof import("./member-dialogs")>()), offerRoutine }));
@@ -22,7 +22,7 @@ const idea = (id: number, over: Partial<ProactiveProposal> = {}): ProactivePropo
   id, kind: "task", title: `提議 ${id}`, reason: `原因 ${id}`, source: "patrol", created_at_ms: 0, steps: [], ...over,
 });
 const overview = (over: Partial<ProactiveOverview> = {}): ProactiveOverview => ({
-  proposals: [], active: [], ended: [], pages: [], counts: { proposals: 0, active: 0, waiting: 0 }, builtin: [], limits: {}, ...over,
+  proposals: [], active: [], ended: [], pages: [], counts: { proposals: 0, active: 0, waiting: 0 }, builtin: [], ...over,
 });
 const flush = async (): Promise<void> => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
@@ -33,14 +33,14 @@ let answers: Record<string, (params: Record<string, unknown>) => unknown>;
 function mount(options: { raphael?: boolean; conversation?: number; ready?: boolean } = {}) {
   document.body.innerHTML = '<div id="page"><header id="head"><button id="trigger"></button><span id="left"></span></header>' +
     '<div id="scroll"><div id="column"></div></div><nav id="side"></nav></div>';
-  const state = { raphael: options.raphael ?? true, conversation: options.conversation ?? MAIN, ready: options.ready ?? true, unread: false };
+  const state = { raphael: options.raphael ?? true, conversation: options.conversation ?? MAIN, ready: options.ready ?? true, unread: false, shown: true };
   const host = {
     el: $("#page"), head: $("#head"), trigger: $("#trigger"), headLeft: $("#left"), column: $("#column"), scroller: $("#scroll"), sidebarTop: $("#side"),
-    ready: () => state.ready, inRaphael: () => state.raphael, shown: () => true,
+    ready: () => state.ready, inRaphael: () => state.raphael, shown: () => state.shown,
     conversation: () => state.conversation, mainConversation: () => MAIN, feedUnread: () => state.unread,
     face: LOOK.face,
     openConversation: vi.fn((id: number) => { state.conversation = id; }),
-    openRaphael: vi.fn(), openMember: vi.fn(), openPage: vi.fn(), redraw: vi.fn(), refresh: vi.fn(),
+    openRaphael: vi.fn(), openMember: vi.fn(), redraw: vi.fn(), refresh: vi.fn(),
   } satisfies ProactiveHost;
   const proactive = createProactive(host);
   const press = (selector: string): boolean => proactive.click({ target: $(selector) } as unknown as MouseEvent);
@@ -70,7 +70,7 @@ describe("Raphael's entry at the top of the sidebar", () => {
     expect(entry.dataset.light).toBe("wait");
     expect(entry.getAttribute("aria-label")).toBe(t("proactive.entryNeeds", { p0: raphaelName(), p1: 1 }));
     expect(entry.querySelector<HTMLElement>(".mb-dot.is-wait")?.dataset.light).toBe("waiting");
-    expect($(".rz-nav").hidden).toBe(true);
+    expect($(".rz-tabs").hidden).toBe(true);
     expect($("#head").dataset.rz).toBeUndefined();
     entry.click();
     expect(host.openRaphael).toHaveBeenCalledTimes(1);
@@ -81,15 +81,16 @@ describe("Raphael's entry at the top of the sidebar", () => {
 });
 
 describe("Raphael's conversation", () => {
-  test("holds the four tabs in its header: a tab shows its pane over the conversation, and the feed is the conversation itself", async () => {
+  test("holds three tabs beneath the header's own pill: a tab shows its pane over the conversation, and the feed is the conversation itself", async () => {
     answers["proactive.overview"] = () => overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } });
     const { proactive, press } = mount();
     await proactive.load();
-    const nav = $(".rz-nav");
-    expect(nav.hidden).toBe(false);
-    expect(nav.contains($("#trigger"))).toBe(true);
+    const tabs = $(".rz-tabs");
+    expect(tabs.hidden).toBe(false);
+    expect([tabs.parentElement, $("#trigger").parentElement, $("#head").firstElementChild]).toEqual([$("#head"), $("#head"), $("#trigger")]);
+    expect(tabs.getAttribute("role")).toBe("tablist");
     expect($("#head").dataset.rz).toBe("nav");
-    expect([...nav.querySelectorAll(".rz-tab")].map(tab => tab.getAttribute("data-view"))).toEqual(["feed", "ideas", "tasks", "library"]);
+    expect([...tabs.querySelectorAll(".rz-tab")].map(tab => tab.getAttribute("data-view"))).toEqual(["feed", "ideas", "tasks"]);
     expect(press('[data-rz="view"][data-view="ideas"]')).toBe(true);
     const pane = $('.rz-pane[data-view="ideas"]');
     expect([proactive.view(), $("#page").dataset.rzView, pane.hidden]).toEqual(["ideas", "ideas", false]);
@@ -116,14 +117,14 @@ describe("Raphael's conversation", () => {
     expect(sent("proactive.proposal_open")).toEqual([{ id: 1 }]);
     expect(host.openConversation).toHaveBeenLastCalledWith(70);
     expect($("#head").dataset.rz).toBe("task");
-    expect([$(".rz-nav").hidden, $(".rz-task-pill").hidden, $('[data-rz="back"]').hidden]).toEqual([true, false, false]);
+    expect([$(".rz-tabs").hidden, $(".rz-task-pill").hidden, $('[data-rz="back"]').hidden]).toEqual([true, false, false]);
     expect($(".rz-task-pill").textContent).toContain("任務 7");
     expect($("#head").firstElementChild).toBe($("#trigger"));
     expect(host.refresh).toHaveBeenCalled();
     expect(proactive.taskOf(70)?.id).toBe(7);
     press('[data-rz="back"]');
     expect(host.openConversation).toHaveBeenLastCalledWith(MAIN);
-    expect([proactive.view(), $(".rz-nav").hidden, $(".rz-task-pill").hidden]).toEqual(["ideas", false, true]);
+    expect([proactive.view(), $(".rz-tabs").hidden, $(".rz-task-pill").hidden]).toEqual(["ideas", false, true]);
   });
 
   test("a routine proposal opens the add-routine dialog: declining adds nothing, agreeing adds it to its member and settles the proposal", async () => {
@@ -168,23 +169,24 @@ describe("Raphael's conversation", () => {
     expect($('[data-rz="idea"]').hasAttribute("aria-busy")).toBe(false);
   });
 
-  test("the library is read when its tab opens, a page there opens as a page and a file as its attachment", async () => {
-    const attachment = "a".repeat(32) + ".pdf";
-    answers["members.library"] = () => ({ has_more: false, files: [
-      { id: "page:p1", title: "訪談重點", kind: "page", at_ms: 5, day: "", turn_id: 9, conversation_id: 70 },
-      { id: "f2", title: "報價單", name: "報價單.pdf", kind: "document", at_ms: 4, day: "", attachment_id: attachment },
-    ] });
-    api.openAttachment.mockResolvedValue(undefined);
-    const { proactive, host, press } = mount();
+  test("arriving in Raphael's space asks for its check-in once, and again only after the owner was elsewhere", async () => {
+    const { proactive, state, press } = mount({ raphael: false, ready: false });
     await proactive.load();
-    expect(sent("members.library")).toEqual([]);
-    press('[data-rz="view"][data-view="library"]');
+    state.raphael = true; proactive.draw();
+    expect(sent("proactive.checkin")).toHaveLength(0);
+    state.ready = true; proactive.draw(); proactive.draw();
+    press('[data-rz="view"][data-view="ideas"]');
+    await proactive.load();
+    expect(sent("proactive.checkin")).toHaveLength(1);
+    state.shown = false; proactive.draw();
+    state.shown = true; proactive.draw();
+    expect(sent("proactive.checkin")).toHaveLength(2);
+    state.raphael = false; proactive.draw();
+    expect(sent("proactive.checkin")).toHaveLength(2);
+    answers["proactive.checkin"] = () => { throw new Error("offline"); };
+    state.raphael = true; proactive.draw();
     await flush();
-    expect(sent("members.library")).toEqual([{ member_id: 0, limit: 100 }]);
-    press('[data-rz="file"][data-file="page:p1"]');
-    expect(host.openPage).toHaveBeenCalledWith({ id: "p1", title: "訪談重點", conversation: 70, turn: 9 });
-    press('[data-rz="file"][data-file="f2"]');
-    expect(api.openAttachment).toHaveBeenCalledWith(attachment);
+    expect(sent("proactive.checkin")).toHaveLength(3);
   });
 
   test("Enter or Space on a row presses it, as a click does", async () => {

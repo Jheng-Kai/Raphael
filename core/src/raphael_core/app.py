@@ -1190,6 +1190,7 @@ class App(Router):
             ("close the level meter", close_meter),
             ("stop the account usage refresh", self.brain.aclose),
             ("end the messaging connections", self.messaging.aclose),
+            ("stop making Raphael's built-in routines", self.proactive.aclose),
             ("stop the routines' scheduler", self.members.aclose),
             ("end the background tasks", self.background.aclose),
             ("stop the list of apps' renewal", self.connectors.aclose),
@@ -1507,7 +1508,7 @@ class App(Router):
             return
         self._deferred_started = True
         starts = [self.vm.start_monitor, self.agent.prewarm, self.memory.start, self.members.start, self.rooms.start,
-                  self.connectors.start_watch]
+                  self.connectors.start_watch, self.proactive.start_routines]
         if self.cli_records is not None:
             starts.append(self.cli_records.start)
         for start in starts:

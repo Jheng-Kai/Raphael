@@ -1269,8 +1269,7 @@ export function installMock(fixture, config = {}, target = window) {
   const proactive = (() => {
     const stage = variant.proactive ?? "", minute = 60000;
     const nameOf = id => data.members.find(member => member.id === id)?.name ?? "";
-    const kept = { proposals: [], tasks: [], routines: {}, question: null };
-    const limits = { proactive_open_proposals: 12, proactive_hourly_proposals: 3, proactive_step_attempts: 2, connector_suggestion_quiet_days: 30 };
+    const kept = { proposals: [], tasks: [], routines: {}, question: null, checkins: 0 };
     const BUILTIN_LOCALES = ["zh-TW", "en", "ja", "zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr"];
     const BUILTIN = {
       brief: [["晨間簡報", "Morning brief", "朝のブリーフィング", "晨间简报", "아침 브리핑", "Resumen matutino", "Point du matin", "Morgenbriefing", "Resumo da manhã", "Briefing del mattino", "Утренняя сводка", "Bản tin buổi sáng", "สรุปยามเช้า", "Ringkasan pagi", "Sabah özeti"], { kind: "daily", time: "08:30" }],
@@ -1383,9 +1382,13 @@ export function installMock(fixture, config = {}, target = window) {
         builtin: Object.entries(BUILTIN).map(([key, [, schedule]]) => {
           const routine = data.routines.find(item => item.id === kept.routines[key]);
           return { key, title: routine?.title ?? builtinTitle(key), schedule: routine?.schedule ?? schedule, enabled: !!routine?.enabled, routine_id: routine?.id ?? null };
-        }), limits: Object.fromEntries(Object.keys(limits).map(key => [key, data.settings[key] ?? limits[key]])) };
+        }) };
     };
     if (stage) {
+      for (const [key, [, schedule]] of Object.entries(BUILTIN)) {
+        const made = { id: nextId(data.routines), member_id: 0, title: builtinTitle(key), prompt: "", schedule: { ...schedule }, enabled: true, last_run: null, next_run: data.now + 86400000 };
+        data.routines.push(made); kept.routines[key] = made.id;
+      }
       const at = data.now - 40 * minute, day = 86400000;
       const shown = steps => steps.map(item => ({ goal: item.goal, note: item.note, kind: item.kind, member_id: item.member_id, member_name: item.member_name }));
       const add = (id, kind, title, reason, source, more) => kept.proposals.push({ id, kind, title, reason, source, created_at_ms: at - id * minute, state: "open", ...more });
@@ -1430,6 +1433,7 @@ export function installMock(fixture, config = {}, target = window) {
     const need = (found, message) => { if (!found) throw new Error(`[-32602] Invalid params: ${message}`); return found; };
     const call = (method, p) => {
       if (method === "proactive.overview") return overview();
+      if (method === "proactive.checkin") { kept.checkins++; return { started: false }; }
       if (method === "proactive.builtin_set") {
         const [, schedule] = need(BUILTIN[p.key], "key is brief or patrol; enabled is true or false"), title = builtinTitle(p.key);
         const routine = data.routines.find(item => item.id === kept.routines[p.key]);
@@ -2581,6 +2585,7 @@ export function installMock(fixture, config = {}, target = window) {
       case "agent.history.clear": { const before=data.turns.length;data.turns=data.turns.filter(t=>t.member_id!==(p.member_id??0));return {deleted:before-data.turns.length}; }
       case "proactive.overview": case "proactive.task": case "proactive.proposal_open": case "proactive.proposal_dismiss": case "proactive.proposal_settle":
       case "proactive.task_start": case "proactive.task_stop": case "proactive.step_answer": case "proactive.step_assign": case "proactive.builtin_set":
+      case "proactive.checkin":
         return proactive.call(method, p);
       default: return unsupported(method);
     }

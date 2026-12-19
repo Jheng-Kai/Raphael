@@ -2,7 +2,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { accountMenuHTML } from "./account-menu";
 import { faceHTML, raphaelOf } from "./members";
 import { receivedLineHTML } from "./exchange-line";
 import type { AgentTurn } from "./types";
@@ -61,11 +60,6 @@ describe("Raphael's emblem stands bare", () => {
       expect(html).toContain("#3DB5FF");
       expect(html).not.toContain("app-emblem");
     }
-    const menu = document.createElement("div");
-    menu.innerHTML = accountMenuHTML([]);
-    const face = menu.querySelector('[data-account="raphael"] .ck > .av')!;
-    expect(face.classList.contains("mb-av-slime")).toBe(true);
-    expect(face.getAttribute("style")).toBe("--av:16px");
   });
 
   test("on the line of what they asked a member, too", () => {

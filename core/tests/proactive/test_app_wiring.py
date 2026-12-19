@@ -117,9 +117,14 @@ async def test_stopping_a_started_task_cancels_its_work_and_no_later_step_starts
     assert app._conn.execute("SELECT COUNT(*) FROM worker_tasks").fetchone()[0] == 1
 
 
-async def test_a_new_install_has_no_built_in_routine_and_nothing_proposed(app):
+async def test_a_new_install_starts_with_the_brief_and_the_patrol_on_and_nothing_proposed(app):
+    app.proactive.start_routines()
+    app.proactive.start_routines()
+    await app.proactive._starting
     overview = await app.call("proactive.overview")
-    assert [(item["key"], item["enabled"], item["routine_id"]) for item in overview["builtin"]] == [
-        ("brief", False, None), ("patrol", False, None)]
-    assert (await app.call("routines.list", {"member_id": 0}))["routines"] == []
+    assert [(item["key"], item["enabled"]) for item in overview["builtin"]] == [("brief", True), ("patrol", True)]
+    routines = (await app.call("routines.list", {"member_id": 0}))["routines"]
+    assert sorted(item["id"] for item in routines) == sorted(item["routine_id"] for item in overview["builtin"])
+    assert all(item["enabled"] and item["next_run"] for item in routines)
     assert overview["proposals"] == [] and overview["active"] == [] and overview["ended"] == []
+    assert await app.call("proactive.checkin") == {"started": False}

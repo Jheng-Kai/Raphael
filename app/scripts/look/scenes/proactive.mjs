@@ -1,16 +1,18 @@
-import { scene, accountMenu, click, wait, waitGone, check, lookCall, drag, wide } from "./steps.mjs";
+import { scene, raphael, click, hover, key, wait, waitGone, check, lookCall, drag, wide } from "./steps.mjs";
 
-const space = [wait('.mb-col .mb-chief[aria-current="true"]'), accountMenu("raphael"), wait('.conversation-head[data-rz="nav"] .rz-tab[data-view="feed"][aria-selected="true"]')];
+const space = [wait('.mb-col .mb-chief[aria-current="true"]'), raphael(), wait('.conversation-head[data-rz="nav"] .rz-tab[data-view="feed"][aria-selected="true"]')];
 const tab = view => [click(`.rz-tab[data-view="${view}"]`), wait(`.rz-pane[data-view="${view}"]:not([hidden])`)];
 const task = id => [...space, ...tab("tasks"), click(`.rz-pane[data-view="tasks"] [data-rz="task"][data-task="${id}"]`), wait('.conversation-head[data-rz="task"] .rz-task-pill')];
 const run = '.thread .rz-steps[data-rz-role="run"]';
 const at = stage => ({ start: "app", proactive: stage });
 
 export default [
-  scene("proactive-feed", "Raphael's space opens on the feed: its face and four tabs stand in the header, the thread and the composer are the ones it always had, a task that waits and a new proposal each leave a card in the thread, and the sidebar's top has Raphael's own entry",
+  scene("proactive-feed", "Raphael's space opens on the feed: its header is a slime's with the three tabs right beneath it, the thread and the composer are the ones it always had, a task that waits and a new proposal each leave a card in the thread, the sidebar's top has Raphael's own entry, and arriving asks Raphael for its check-in once",
     [...space, wait(".thread .rz-link"), check("proactive-feed"), check("proactive-entry")], at("member")),
   scene("proactive-entry-away", "From a slime's conversation the entry at the sidebar's top carries an orange dot while a task waits for the owner, and opens Raphael's space",
     [wait('.mb-col .mb-chief[aria-current="true"]'), wait('.rz-entry[data-light="wait"]'), check("proactive-entry-away"), click(".rz-entry"), wait('.conversation-head[data-rz="nav"]'), check("proactive-entry")], at("member")),
+  scene("proactive-entry-rail", "With the sidebar folded to its rail, Raphael's entry is its face alone in a flat square as wide and as round as the rail's other buttons, and the pointer brightens it with the rows' wash",
+    [wait('.mb-col .mb-chief[aria-current="true"]'), click('.mb-chat:not([hidden]) .cmp-input'), { ...key("b"), ctrl: true }, wait("html[data-sidebar-collapsed]"), wait('.rz-entry[data-light="wait"]'), hover("#nav .rz-entry"), check("proactive-entry-rail")], at("member")),
   scene("proactive-ideas", "The proposals tab lists what waits to be started, each with its reason, who would take it and a dismiss button; nothing runs from here",
     [...space, ...tab("ideas"), check("proactive-ideas")], at("ideas")),
   scene("proactive-idea-dismiss", "Dismissing a proposal removes it from the list and from the tab's count, and starts nothing",
@@ -47,8 +49,6 @@ export default [
     [...task(1), wait(`${run} li[data-state="running"]`), lookCall("proactiveFinish", 1), wait(`${run}[data-rz-state="done"]`), check("proactive-done")], at("running")),
   scene("proactive-tasks", "The tasks tab groups every task by what it needs: waiting for the owner first, then running, not started and ended, each with its progress ring and the faces of who works on it",
     [...space, ...tab("tasks"), check("proactive-tasks")], at("member")),
-  scene("proactive-library", "The library tab lists the result pages of finished tasks, newest first, and a row opens its page",
-    [...space, ...tab("library"), wait('.rz-pane[data-view="library"] [data-rz="file"]'), check("proactive-library")], at("done")),
   scene("proactive-back", "Back from a task returns to the tab it was opened from, and sending a message from a tab returns to the feed's thread",
     [...task(2), click('.rz-back'), wait('.rz-pane[data-view="tasks"]:not([hidden])'), check("proactive-back")], at("running")),
   scene("proactive-routine", "A routine proposal opens the existing add-routine dialog with its draft; only the owner's yes creates the routine, and the proposal is then settled",
@@ -56,12 +56,12 @@ export default [
   scene("proactive-routine-accept", "The owner's yes in that dialog creates the one routine and the proposal leaves the list",
     [...space, ...tab("ideas"), click('.rz-pane[data-view="ideas"] [data-rz="idea"][data-idea="2"]'), wait(".mb-offer"), click('.mb-offer [data-dlg="yes"]'), waitGone(".mb-offer"), waitGone('.rz-pane[data-view="ideas"] [data-idea="2"]'), check("proactive-routine-added")], at("running")),
   scene("proactive-suggest", "A connection Raphael suggests is the ordinary connector card marked as a suggestion, with a close button that means not now",
-    [wait('.mb-col .mb-chief[aria-current="true"]'), accountMenu("raphael"), wait('.thread .connector-card[data-suggested]'), check("proactive-suggest")], { start: "app", connectorCard: "gmail", connectorSuggested: true }),
-  scene("proactive-details", "Raphael's panel keeps its details and its computer: the library moved to the header's tab, the two built-in routines are switches that start off, and the limits are numbers the owner can change",
+    [wait('.mb-col .mb-chief[aria-current="true"]'), raphael(), wait('.thread .connector-card[data-suggested]'), check("proactive-suggest")], { start: "app", connectorCard: "gmail", connectorSuggested: true }),
+  scene("proactive-details", "Raphael's panel keeps its details, its library and its computer, and its details list the two built-in routines as switches that start on",
     [...space, { action: "open-details" }, wait(".mb-det:not([hidden]) .mb-panel-proactive .rz-builtin"), check("proactive-details")], at("running")),
-  scene("proactive-builtin-on", "Switching a built-in routine on is the owner's own act: it creates that one routine and nothing else",
-    [...space, { action: "open-details" }, wait(".mb-det .rz-builtin"), click('.mb-det [data-rz-builtin="brief"]'), wait('.mb-det [data-rz-builtin="brief"][aria-checked="true"]'), check("proactive-builtin-on")], at("running")),
-  scene("proactive-tabs-narrow", "In a conversation squeezed by a wide details panel, in a language of long words, the header's left button keeps its room and its gap, and the four tabs stay inside the conversation",
+  scene("proactive-builtin-off", "Switching a built-in routine off is the owner's own act: it turns that one routine off and nothing else",
+    [...space, { action: "open-details" }, wait('.mb-det [data-rz-builtin="brief"][aria-checked="true"]'), click('.mb-det [data-rz-builtin="brief"]'), wait('.mb-det [data-rz-builtin="brief"][aria-checked="false"]'), check("proactive-builtin-off")], at("running")),
+  scene("proactive-tabs-narrow", "In a conversation squeezed by a wide details panel, in a language of long words, the header's left button keeps its room, and the three tabs beneath the header stay inside the conversation",
     [...space, { action: "open-details" }, wide(drag(".page-agent .det-edge", -900)), check("proactive-tabs-narrow")], { ...at("member"), composerLongRow: { language: "vi" } }),
   scene("proactive-slime-unchanged", "A slime's conversation has none of this: no tabs, no task header, its panel keeps the library tab",
     [wait('.mb-col .mb-chief[aria-current="true"]'), { action: "open-details" }, wait(".mb-det:not([hidden]) .mb-panel-identity"), check("proactive-slime-unchanged")], at("running")),

@@ -1,23 +1,28 @@
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import sqlite3
 from collections.abc import Callable
 from typing import Any
 
 from ..agent.conversations import Conversations
+from ..background.tasks import FINAL_STATES, Refused
 from ..clock import wall_clock_ms
 from ..protocol import invalid_params
 from ..ui_languages import normalize_language
-from .planning import BRIEF_PROMPT, BUILTIN, PATROL_PROMPT, PROACTIVE, Planning, line, refused
+from .planning import (BRIEF_PROMPT, BUILTIN, CHECKIN_PROMPT, CHECKIN_QUIET_MS, HOURLY_PROPOSALS, OPEN_PROPOSALS,
+                       PATROL_PROMPT, PROACTIVE, SUGGESTION_QUIET_MS, Planning, line, refused)
 from .runner import Running
 from .store import ACTIVE_STATES, ENDED_STATES, PROPOSAL_KINDS, REASON_MAX, TITLE_MAX, Job, ProactiveStore, Proposal
 from .views import Views
 from .words import say
 
+logger = logging.getLogger(__name__)
 _NEXT_STEP = ("DELETE FROM agent_messages WHERE turn_id = ? AND kind = 'event'"
               " AND json_extract(CASE WHEN json_valid(text) THEN text END, '$.type') = 'next_step'")
-_LIMITS = ("proactive_open_proposals", "proactive_hourly_proposals", "proactive_step_attempts", "connector_suggestion_quiet_days")
+_LAST_TURN = "SELECT MAX(created_at_ms) FROM agent_turns WHERE conversation_id = ?"
 
 
 class ProactiveService(Planning, Views, Running):
@@ -36,6 +41,34 @@ class ProactiveService(Planning, Views, Running):
         self.store = ProactiveStore(conn, now_ms)
         self._conversations = Conversations(conn, now_ms)
         self._recovered = False
+        self._checkin: int | None = None
+        self._starting: asyncio.Task | None = None
+
+    def start_routines(self) -> None:
+        if self._starting is None:
+            self._starting = asyncio.get_running_loop().create_task(self.builtin_ready())
+            self._starting.add_done_callback(_logged)
+
+    async def aclose(self) -> None:
+        if self._starting is not None and not self._starting.done():
+            self._starting.cancel()
+            await asyncio.gather(self._starting, return_exceptions=True)
+
+    async def builtin_ready(self) -> None:
+        saved = dict(self._settings.get("proactive_routines"))
+        missing = [key for key in BUILTIN if key not in saved]
+        if not missing or self._call is None:
+            return
+        for key in missing:
+            saved[key] = (await self._make_builtin(key))["routine"]["id"]
+            self._settings.set("proactive_routines", saved)
+        self.changed()
+
+    async def _make_builtin(self, key: str) -> dict:
+        return await self._call("routines.create", {
+            "member_id": 0, "title": say(self._lang(), BUILTIN[key]["title"]),
+            "prompt": BRIEF_PROMPT if key == "brief" else PATROL_PROMPT, "schedule": dict(BUILTIN[key]["schedule"]),
+            "enabled": True})
 
     def register(self, router) -> None:
         methods = {
@@ -49,6 +82,7 @@ class ProactiveService(Planning, Views, Running):
             "proactive.step_answer": self._step_answer,
             "proactive.step_assign": self._step_assign,
             "proactive.builtin_set": self._builtin_set,
+            "proactive.checkin": self._checkin_start,
         }
         for name, handler in methods.items():
             router.register(name, handler)
@@ -104,10 +138,9 @@ class ProactiveService(Planning, Views, Running):
         for existing in waiting:
             if existing.title.casefold() == title.casefold():
                 return existing, False
-        if len(waiting) >= self._settings.get("proactive_open_proposals"):
+        if len(waiting) >= OPEN_PROPOSALS:
             raise refused("proposals_full", "There are enough open proposals: the owner answers some before more are added")
-        if source != "chat" and (self.store.proposals_since(source, self._now_ms() - 3_600_000)
-                                 >= self._settings.get("proactive_hourly_proposals")):
+        if source != "chat" and self.store.proposals_since(source, self._now_ms() - 3_600_000) >= HOURLY_PROPOSALS:
             raise refused("proposals_rate", "This run has proposed enough for now")
         with self._conn:
             proposal = self.store.add_proposal(kind=kind, title=title, reason=reason, source=source, plan=plan)
@@ -200,7 +233,6 @@ class ProactiveService(Planning, Views, Running):
             "counts": {"proposals": len(proposals), "active": len(active),
                        "waiting": sum(job.state == "needs" for job in active)},
             "builtin": self.builtin_views(),
-            "limits": {key: self._settings.get(key) for key in _LIMITS},
         }
 
     def _job_param(self, params: dict) -> Job:
@@ -329,11 +361,7 @@ class ProactiveService(Planning, Views, Running):
         if routine is None and enabled:
             if self._call is None:
                 raise refused("unavailable", "Routines are unavailable")
-            made = await self._call("routines.create", {
-                "member_id": 0, "title": say(self._lang(), BUILTIN[key]["title"]),
-                "prompt": BRIEF_PROMPT if key == "brief" else PATROL_PROMPT, "schedule": dict(BUILTIN[key]["schedule"]),
-                "enabled": True})
-            saved[key] = made["routine"]["id"]
+            saved[key] = (await self._make_builtin(key))["routine"]["id"]
             self._settings.set("proactive_routines", saved)
         elif routine is not None and routine.enabled != enabled:
             if self._call is None:
@@ -341,6 +369,37 @@ class ProactiveService(Planning, Views, Running):
             await self._call("routines.update", {"id": routine.id, "enabled": enabled})
         self.changed()
         return {"builtin": self.builtin_views()}
+
+    def _checking_in(self) -> bool:
+        task = self._background.task(self._checkin) if self._checkin is not None else None
+        return task is not None and task.state not in FINAL_STATES
+
+    async def _checkin_start(self, params: dict) -> dict:
+        main = self._conversations.main(0)
+        last = self._conn.execute(_LAST_TURN, (main,)).fetchone()[0]
+        speaker = self._members.speaker(0)
+        model = (speaker.model or self._settings.get("agent_model")) if speaker is not None else ""
+        model = model.strip() if isinstance(model, str) else ""
+        if self._checking_in() or not model or last is None or self._now_ms() - last < CHECKIN_QUIET_MS:
+            return {"started": False}
+        session = f"proactive:checkin:{self._now_ms()}"
+        made: list[int] = []
+
+        def prepare() -> int:
+            made.append(self._history.add(
+                session_id=session, question="", route=PROACTIVE, prefix="", text="", status="running", source=PROACTIVE,
+                member_id=0, conversation_id=main, in_transaction=True))
+            return made[-1]
+
+        try:
+            self._checkin = self._background.submit(
+                session_id=session, text=CHECKIN_PROMPT, language=self._lang(),
+                model=model, member_id=0, prepare_routine_turn=prepare)
+        except Refused as error:
+            logger.info("Raphael's check-in could not start: %s", error.kind)
+            return {"started": False}
+        self.announce(made[-1])
+        return {"started": True, "turn_id": made[-1]}
 
     def source_of_turn(self, turn_id: int | None) -> str:
         row = self._conn.execute(
@@ -353,8 +412,13 @@ class ProactiveService(Planning, Views, Running):
         dismissed = self.store.suggestion_dismissed_at(app)
         if dismissed is None or mentioned:
             return True
-        return self._now_ms() - dismissed >= self._settings.get("connector_suggestion_quiet_days") * 86_400_000
+        return self._now_ms() - dismissed >= SUGGESTION_QUIET_MS
 
     def suggestion_dismissed(self, app: str) -> None:
         with self._conn:
             self.store.dismiss_suggestion(app)
+
+
+def _logged(task: asyncio.Task) -> None:
+    if not task.cancelled() and task.exception() is not None:
+        logger.error("Raphael's built-in routines could not be made", exc_info=task.exception())
