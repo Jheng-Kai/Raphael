@@ -1327,14 +1327,19 @@ async def test_over_the_monthly_limit_routing_is_blocked(
     assert client.calls == 0
 
 
-async def test_offline_the_routing_failure_ends_the_turn(rig, client, actions):
+async def test_offline_every_voice_request_is_refused_with_the_reason_once_the_harness_failed_too(
+    rig, client, actions, monkeypatch
+):
+    async def no_wait(_):
+        pass
+    monkeypatch.setattr("raphael_core.agent.narration.asyncio.sleep", no_wait)
     network = OpenRouterError(0, "network", "offline")
     client.decisions.extend([network, network])
     client.replies.extend([network, network])
-    command = await rig.ask("open example.com")
-    result = await rig.ask("weather")
+    client.chats.extend([network] * 8)
+    command = await rig.ask("打開 youtube.com")
+    result = await rig.ask("台北天氣如何")
     assert command["text"] == result["text"] and not did(actions)
-    assert not client.chat_calls and len(client.json_calls) == len(client.decide_calls) == 2
     assert (result["prefix"], result["text"]) == ("否", Failure("network", "").sentence("openai/gpt-6-luna", "zh-TW"))
 
 
@@ -1356,10 +1361,10 @@ async def test_a_key_store_that_fails_is_a_key_that_does_not_work(rig, client, c
     assert client.calls == 0 and KEY not in caplog.text
 
 
-async def test_a_refused_key_stops_at_routing(rig, client):
+async def test_a_key_openrouter_refuses_is_still_auth_after_the_harness_attempt(rig, client):
     client.decisions.append(OpenRouterError(401, "auth", "bad key"))
-    result = await rig.ask("hello")
-    assert not client.chat_calls
+    client.chats.append(OpenRouterError(401, "auth", "bad key"))
+    result = await rig.ask("你好")
     assert result["text"] == "回答用的模型目前連不上，換一個模型就好。" and client.json_calls == []
     (turn,) = await rig.turns()
     assert turn["steps"][-1]["missing"] == Missing("openrouter", "provider", "broken", "models").wire()
@@ -2027,17 +2032,19 @@ async def test_a_bug_in_a_route_is_a_refusal_the_shell_can_show_not_an_rpc_error
     assert (await rig.turns())[0]["status"] == "error"
 
 
-async def test_a_bug_in_the_router_never_executes_a_command(
+async def test_a_bug_in_the_router_leaves_the_request_to_the_harness_and_guesses_no_command(
     rig, client, actions
 ):
+    from .test_narration import chat
+
     async def broken(*args, **kwargs):
         raise KeyError("nobody planned for this")
 
     rig.service._decider.classify = broken
+    client.chats.append(chat("Which sound do you mean?"))
     result = await rig.ask("mute")
-    assert rig.history.get(result["turn_id"]).status == "error"
-    assert not actions.calls and client.calls == 0
-    assert (await rig.ask("你好"))["prefix"] == "否"
+    assert result["text"] == "Which sound do you mean?"
+    assert not actions.calls and len(client.chat_calls) == 1
 
 
 async def test_a_message_from_a_messaging_app_leaves_the_question_at_the_computer_alone(

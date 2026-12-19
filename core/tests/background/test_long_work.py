@@ -305,7 +305,8 @@ def workspace_writing(rig, monkeypatch, directory, *, writes=True):
 async def make_office(rig, source, target, done_when="office.html exists in the workspace and opens", *, requires_artifact=True):
     await rig.plugins.connect(look="T1")
     rig.client.replies.extend([turn(calls=[use("Notes__look", {"topic": "office"})]), report("office.html is written")])
-    receipt = rig.service.handoff(RAPHAEL, args(target, request="Build office.html", done_when=done_when, requires_artifact=requires_artifact),
+    receipt = rig.service.handoff(RAPHAEL, args(target, request="Build office.html", done_when=done_when, requires_artifact=requires_artifact,
+                                                        **({"deliverables": ["office.html"]} if requires_artifact else {})),
                                   source_turn_id=source.id, language="en")
     task_id = receipt.data["task_id"]
     await until(lambda: rig.task(task_id).state in ("done", "failed"), timeout=10)

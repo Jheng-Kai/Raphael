@@ -323,7 +323,7 @@ class Router:
         if outcome.decision is not None:
             return outcome.decision
         if outcome.failure in _SHARED_FAILURES:
-            raise AgentFailure(outcome.failure, model=model)
+            raise AgentFailure(outcome.failure)
         logger.info("Jev did not decide (%s); asking the language model", outcome.failure)
         return await self.ask_luna(text, model, ledger, background, context=context)
 

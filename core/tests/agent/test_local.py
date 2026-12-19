@@ -30,9 +30,9 @@ async def test_voice_uses_one_route_and_never_falls_back_to_words(make_rig, clie
     assert len(client.decide_calls) == 2 and len(client.chat_calls) == 1 and not client.json_calls
     client.decisions.append(decision("command", "media_next", route_confidence=0.1))
     client.replies.append(completion({"route": "invalid"}))
+    client.chats.append(chat("Which one?"))
     rig.keys.set(key)
-    await rig.ask(skip, language=language)
-    turn = (await rig.turns())[0]
-    assert turn["status"] == "error" and turn["failure"]["kind"] == "unknown"
-    assert len(client.decide_calls) == 3 and len(client.json_calls) == 1 and len(client.chat_calls) == 1
+    result = await rig.ask(skip, language=language)
+    assert result["text"] == "Which one?" and (await rig.turns())[0]["status"] == "done"
+    assert len(client.decide_calls) == 3 and len(client.json_calls) == 1 and len(client.chat_calls) == 2
     assert not actions.calls

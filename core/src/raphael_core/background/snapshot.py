@@ -363,9 +363,8 @@ class Snapshot:
             return [], [f"{query} is in your list already: call it directly."]
         hidden = {name: item for name, item in self.catalog().items() if name not in listed}
         lines = []
-        from ..management import MANAGEMENT_TOOLS
-        if query in MANAGEMENT_TOOLS and not self.management:
-            lines.append("member management is not offered in this chat")
+        from ..management import DEFINITIONS, MANAGEMENT_TOOLS
+        best = 0
         if query in hidden:
             chosen = [query]
         else:
@@ -373,8 +372,12 @@ class Snapshot:
             tools.update({alias: self.pool.by_alias[alias] for alias in (self.pool.by_alias if self.pool else ())
                           if alias in hidden})
             name_of = {id(tool): name for name, tool in tools.items()}
-            chosen = [name_of[id(tool)] for score, tool in scored(list(tools.values()), query)
-                      if score > 0][:FIND_MAX]
+            ranked = scored(list(tools.values()), query)
+            best = ranked[0][0] if ranked else 0
+            chosen = [name_of[id(tool)] for score, tool in ranked if score > 0][:FIND_MAX]
+        if not self.management and (query in MANAGEMENT_TOOLS
+                                    or scored([_native_tool(name) for name in DEFINITIONS], query)[0][0] > max(best, 2)):
+            lines.append("member management is not offered in this chat")
         found = [hidden[name] for name in chosen]
         if found:
             lines += [FOUND, *(json.dumps(item["function"], ensure_ascii=False) for item in found)]

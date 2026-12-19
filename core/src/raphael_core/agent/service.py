@@ -1873,7 +1873,6 @@ class AgentService:
                 logger.warning("The typed harness failed: %s", worker_trace(exc, frames_kept=12, size=1200))
                 return self._failed(ask, "answer", failure_kind(exc), ledger)
         decision: RouteDecision | None = None
-        failure = blocked
         routing_turn_id = 0
         if not ask.turn_id:
             self._record(ask, "answer", "", "", "running", None, ledger)
@@ -1896,17 +1895,16 @@ class AgentService:
                         self._turn_changed(routing_turn_id, ask.speaker.id)
                 raise
             except AgentFailure as error:
-                failure = error
+                logger.info("No model could route: %s", error.kind)
             except Exception as exc:
                 logger.warning("Routing failed unexpectedly: %s", type(exc).__name__)
-                failure = "error"
         self._mark_latency(ask, "routing")
-        if decision is None:
-            return self._failed(ask, "unclear", failure or "error", ledger)
-        route = decision.route
-        source = decision.source
+        if blocked is not None:
+            return self._failed(ask, "unclear", blocked, ledger)
+        route = "answer" if decision is None or decision.route == "unclear" else decision.route
+        source = decision.source if decision is not None else "harness"
         try:
-            if route in ("unclear", "own_computer"):
+            if decision is None or decision.route in ("unclear", "own_computer"):
                 return await self._narrated(ask, settings, ledger)
             result = await self._route(ask, decision, settings, ledger)
         except AgentFailure as error:
