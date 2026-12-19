@@ -14,7 +14,7 @@ def loop_with(answers, made=None):
             made.append((call["name"], call["arguments"]))
         return answers[call["name"]]
 
-    run = SimpleNamespace(tool=tool, model="cli:codex", ledger=None, attachments=(), touch=lambda: None)
+    run = SimpleNamespace(tool=tool, model="cli:codex", ledger=None, attachments=(), touch=lambda: None, snapshot=None)
     task = SimpleNamespace(id=4, member_id=3, language="en", scope="exchange", text="Find the notes")
     spec = {"system": "persona", "user": "task", "tools": [FIND, USE]}
     return member_loop(None, None, task, run, spec, wait_s=1, progress=lambda text: None)

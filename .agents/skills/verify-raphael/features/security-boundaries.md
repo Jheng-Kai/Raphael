@@ -39,11 +39,14 @@ app's own words (`Rule.kind`), so code applies them in every mode. The member's 
 the owner has a rule in their own words, `ToolGate.instructions` adds the rules and the `ask_first` field
 (`Snapshot.prepare`, `Planner`, `ComputerRun`), and `take_question` / `questions_in` take the reason off the call before it is
 checked, approved, run, stored or sent back. No separate model request is made for a call. In the member's own computer a T0
-command counts only mail and uploads. A task that cannot wait refuses the call, goes on and names it in its report
+command counts only mail and uploads. A desktop step gives its own kinds (`computer/safety.py` `step_kinds`); a control in Raphael
+Chrome is read before the gate answers (`host_page.action_kinds`), one in the member's own computer is taken from the window state
+it sent (`VmTools.action_kinds`), both through `control_kinds` and only while a rule of that kind holds. A task that cannot wait refuses the call, goes on and names it in its report
 (`skipped_actions`).
 Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_action_mode.py`, `core/tests/agent/test_permission_cards.py`,
 `core/tests/agent/test_outward_after_untrusted.py`, `core/tests/background/test_unattended_matrix.py`,
-`core/tests/computer/test_shell_writes.py`. Not covered offline: how often a live model sets `ask_first`.
+`core/tests/computer/test_shell_writes.py`, `core/tests/computer/test_rules.py`, `core/tests/computer/test_control_rules.py`. Not
+covered offline: how often a live model sets `ask_first`, and a real site's buttons.
 
 A second look before a step is handed over by its words (R-COMP-HANDOFF-02). On Raphael Chrome (`host_page`) and the owner's
 desktop (`ComputerRun._act`), a step whose only reason to be the owner's is a sign-in, code or payment word in a name
