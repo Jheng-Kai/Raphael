@@ -183,6 +183,71 @@ async def test_a_routines_first_run_is_told_it_has_no_run_before(make_rig, conn)
     await rig.service._cancel({"task_id": task_id})
 
 
+@pytest.mark.parametrize("ending", ["done", "failed", "cancelled"])
+async def test_a_once_run_leaves_its_words_and_usage_after_the_schedule_is_gone(make_rig, conn, tmp_path, ending):
+    from raphael_core.brain.runs import RunAnalytics
+    from raphael_core.members.service import MembersService
+
+    rig = make_rig()
+    team = MembersService(conn, tmp_path, background=rig.service, language=lambda: "en", now_ms=rig.wall,
+                          notify=lambda method, params: rig.notifications.append((method, params)))
+    team.register(rig.rpc)
+    rig.service.use_team(team, None)
+    team._settings.set("raphael_notify", True)
+    history = AgentHistory(conn, rig.wall)
+    try:
+        routine = (await rig.rpc.call("routines.create", {
+            "member_id": 0, "title": "Check reminder", "prompt": "Check the local time",
+            "schedule": {"kind": "once", "start_date": "2026-10-21", "time": "06:10", "timezone": "UTC"},
+        }))["routine"]
+        rig.wall.now = routine["next_run"]
+        if ending == "failed":
+            rig.client.replies = [turn("", [use("nothing_like_it", {}, "c1")]), report("Check failed."), report("Check failed.")]
+        else:
+            rig.client.replies = [turn("", [call("local_time", {}, "c2")]), report("Time checked.")]
+        assert team.tick() == [routine["id"]]
+        [started] = history.list(member_id=0)
+        task = rig.changes()[0]["task_id"]
+        if ending == "cancelled":
+            assert history.add_message(started.id, "reply", "Checked the first item.")
+            assert (await rig.rpc.call("worker.cancel", {"task_id": task}))["cancelled"]
+        ended_task = await ended(rig, task)
+        assert ended_task.state == ending
+        rig.notifications.clear()
+        team.turn_arrived(started.id)
+        assert (await rig.rpc.call("routines.list", {}))["routines"] == []
+        team.turn_arrived(started.id)
+        assert rig.notifications.count(("routines.changed", {"member_id": 0})) == 1
+        notices = [params["kind"] for method, params in rig.notifications if method == "member.notice"]
+        assert notices == (["finished"] if ending == "done" else [])
+        [saved] = history.list(member_id=0)
+        assert saved.id == started.id and saved.text
+        if ending == "cancelled":
+            assert saved.text == "Checked the first item." and ended_task.report_text == ""
+        else:
+            assert saved.text == ended_task.report_text
+        assert saved.status == ("error" if ending == "failed" else ending)
+        if ending == "done":
+            assert "Time checked." in saved.text
+        usage = RunAnalytics(conn, rig.wall)
+        assert (await usage.read({}))["total"] == 1
+        exported = (await usage.export({}))["csv"]
+        assert "Check reminder" in exported and "Check the local time" not in exported
+        if ending == "failed":
+            assert ended_task.reason == "routine_refused" and "refused" in saved.text
+            rig.client.replies = [turn("", [call("local_time", {}, "c3")]), report("Checked again.")]
+            retry = (await rig.rpc.call("worker.rerun", {"task_id": task}))["task_id"]
+            retried = await ended(rig, retry)
+            assert retried.state == "done" and retried.routine_id == routine["id"]
+            answer = history.get(retried.turn_id)
+            assert answer.route == "routine" and answer.question == "Check reminder" and "Checked again." in answer.text
+            assert (await rig.rpc.call("routines.list", {}))["routines"] == []
+            exported = (await usage.export({}))["csv"]
+            assert "Check the local time" not in exported
+    finally:
+        await team.aclose()
+
+
 async def test_a_routine_run_again_is_still_the_routines_and_never_the_owners_message(make_rig, conn):
     rig = make_rig()
     history = AgentHistory(conn, rig.wall)

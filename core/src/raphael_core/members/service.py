@@ -40,7 +40,7 @@ from .skill_references import named_files
 from . import skill_git
 from .skill_paths import as_local
 from . import skill_sources
-from .schedule import Schedule, first_eligible_slot, next_run
+from .schedule import Schedule, first_eligible_slot, next_run, once_time
 from .covers import Covers, selection as cover_selection
 from .store import (
     notification_enabled,
@@ -59,6 +59,7 @@ logger = logging.getLogger(__name__)
 
 TICK_S = 30.0
 CATCH_UP_MS = ROUTINE_CATCH_UP_MS
+ONCE_GRACE_MS = 120_000
 ROUTINE_HOURLY_TOTAL = 300
 ROUTINE_HOURLY_MEMBER = 200
 OWNER_ABSENCE_MS = 30 * 24 * 3_600_000
@@ -1776,6 +1777,13 @@ class MembersService:
         return {**value, **({"timezone": zone} if zone else {})}
 
     def _next(self, schedule: Schedule) -> int | None:
+        if schedule.kind == "once":
+            due = once_time(schedule, tz=self._tz)
+            if due is None:
+                raise MemberError("schedule", "That time does not exist in this time zone. Pick a future date and time.")
+            if due < self._now_ms() - ONCE_GRACE_MS:
+                raise MemberError("schedule", "That time has passed. Pick a future date and time.")
+            return due
         return next_run(schedule, self._now_ms(), tz=self._tz)
 
     def _routine_member(self, params: dict) -> int:
@@ -2476,7 +2484,7 @@ class MembersService:
             elif newest and turn.status == "done":
                 self._conn.execute("UPDATE routines SET last_error='' WHERE id=?", (run["routine_id"],))
         routine = self.store.routine(run["routine_id"])
-        if routine is not None:
+        if routine is not None and not self._retire_once(routine, self._now_ms()):
             self._changed("routines.changed", routine.member_id)
 
     async def _routine_run(self, params: dict) -> dict:
@@ -2488,7 +2496,10 @@ class MembersService:
         self._run(routine, test_run=True)
         row = self._conn.execute("SELECT id,turn_id FROM routine_runs WHERE id>? AND routine_id=?", (before, routine.id)).fetchone()
         if row is None:
-            reason = self.store.routine(routine.id).last_error or self._guard_reason("member")
+            current = self.store.routine(routine.id)
+            if current is None:
+                raise invalid_params("no such routine")
+            reason = current.last_error or self._guard_reason("member")
             return {"status": "refused", "reason": reason}
         self._finish_run(row["turn_id"])
         self._changed("routines.changed", routine.member_id)
@@ -2602,14 +2613,78 @@ class MembersService:
     async def _routine_delete(self, params: dict) -> dict:
         routine = self.store.routine(self._routine_id(params))
         assert routine is not None
-        deleted = self.store.delete_routine(routine.id)
+        deleted = self._delete_routine(routine)
         if deleted:
-            if routine.when == {"webhook": True}:
-                self.webhooks.vault.delete(self.webhooks.key(routine.id))
-            self.webhooks.last_fire.pop(routine.id, None)
             await self.webhooks.sync()
-            self._changed("routines.changed", routine.member_id)
         return {"deleted": deleted}
+
+    def _delete_routine(self, routine: Routine, notice: str | None = None) -> bool:
+        from collections import Counter
+
+        with self.store.transaction():
+            window = self._run_window()
+            recent = self._conn.execute(
+                "SELECT r.member_id, rr.started FROM routine_runs rr JOIN routines r ON r.id=rr.routine_id WHERE rr.started>?",
+                (self._now_ms() - 3_600_000,),
+            )
+            missing = Counter(map(tuple, recent)) - Counter(map(tuple, window))
+            if missing:
+                self._settings.set("routine_run_window", [*window, *missing.elements()], in_transaction=True)
+            if not self.store.delete_routine(routine.id):
+                return False
+            if notice:
+                from .events import add_routine_notice
+                turn = add_routine_notice(self._history, routine.id, routine.member_id, routine.title, notice, in_transaction=True)
+        if routine.when == {"webhook": True}:
+            self.webhooks.vault.delete(self.webhooks.key(routine.id))
+        self.webhooks.last_fire.pop(routine.id, None)
+        self._changed("routines.changed", routine.member_id)
+        if notice:
+            self.routine_turn_arrived(routine.member_id, turn)
+        return True
+
+    def _retire_once(self, routine: Routine, now: int) -> bool:
+        if not routine.schedule or routine.schedule.kind != "once":
+            return False
+        due = once_time(routine.schedule, tz=self._tz)
+        if due is None or due > now:
+            return False
+        slot = self._conn.execute(
+            "SELECT run_id, skipped_at, reason FROM routine_slots WHERE routine_id=? AND scheduled=?",
+            (routine.id, due),
+        ).fetchone()
+        reason = None
+        if slot is None:
+            if routine.next_run_ms is not None:
+                return False
+            if routine.last_run_ms is None or routine.last_run_ms < due:
+                if not routine.enabled or due >= now - CATCH_UP_MS:
+                    return False
+                reason = "outside_window"
+        elif slot["run_id"] is None:
+            reason = slot["reason"]
+            if slot["skipped_at"] is None or reason in ("paused", "routine_changed"):
+                return False
+        if self.routine_busy(routine.id) or self._conn.execute(
+            "SELECT 1 FROM routine_runs r JOIN agent_turns t ON t.id=r.turn_id"
+            " WHERE r.routine_id=? AND r.finished IS NULL AND t.status IN ('queued','running','confirm') LIMIT 1",
+            (routine.id,),
+        ).fetchone():
+            return False
+        notice = None
+        if reason and not self._conn.execute(
+            "SELECT 1 FROM agent_turns WHERE member_id=? AND session_id=? AND route='routine' AND status='error'"
+            " AND created_at_ms>=? AND text<>'' LIMIT 1", (routine.member_id, f"routine:{routine.id}", slot["skipped_at"] if slot else due),
+        ).fetchone():
+            notice = self._skip_reason(reason)
+        return self._delete_routine(routine, notice)
+
+    def _skip_reason(self, reason: str) -> str:
+        from .events import LIMITED_ONCE, MISSED_ONCE, SKIPPED_ONCE
+        language = normalize_language(self._language())
+        if reason in ("worker_busy", "worker_disabled", "budget"):
+            return phrase(language, reason)
+        return {"outside_window": MISSED_ONCE, "refused": LIMITED_ONCE}.get(reason, SKIPPED_ONCE)[language]
 
     async def _routine_template(self, params: dict) -> dict:
         member_id = self._routine_member(params)
@@ -2672,6 +2747,8 @@ class MembersService:
         ran: list[int] = []
         handled = set()
         for routine in self.store.routines():
+            if self._retire_once(routine, now):
+                continue
             if (routine.enabled and routine.schedule is not None and routine.next_run_ms is None
                     and not self._run_limit_reached(routine)
                     and (due := next_run(routine.schedule, now, tz=self._tz)) is not None):
@@ -2700,13 +2777,13 @@ class MembersService:
             elif self.routine_busy(routine.id):
                 reason = "busy"
             elif not self.admit_routine(routine):
-                following = now + 60_000
+                following = None if routine.schedule.kind == "once" else now + 60_000
                 reason = "refused"
             scheduled = slot if slot is not None and slot <= now else routine.next_run_ms
             claim_id = self.store.claim_slot(
                 routine, scheduled, following, skipped_at=now if reason else None, reason=reason,
             )
-            if claim_id is None:
+            if claim_id is None or (reason and self._retire_once(routine, now)):
                 continue
             self._changed("routines.changed", routine.member_id)
             if reason is None and self._handle_slot(routine, claim_id, scheduled, now):
@@ -2714,7 +2791,8 @@ class MembersService:
         return ran
 
     def _skip_slot(self, routine: Routine, claim_id: int, reason: str) -> None:
-        if self.store.skip_slot(claim_id, self._now_ms(), reason):
+        now = self._now_ms()
+        if self.store.skip_slot(claim_id, now, reason) and not self._retire_once(routine, now):
             self._changed("routines.changed", routine.member_id)
 
     def _run_limit_reached(self, routine: Routine) -> bool:
@@ -2722,12 +2800,12 @@ class MembersService:
         return limit is not None and self.store.run_count(routine.id) >= limit
 
     def _handle_slot(self, routine: Routine, claim_id: int, scheduled: int, now: int) -> bool:
-        if scheduled < now - CATCH_UP_MS:
-            self._skip_slot(routine, claim_id, "outside_window")
+        if routine.schedule is None or (routine.schedule.kind == "once" and once_time(routine.schedule, tz=self._tz) != scheduled):
+            self._skip_slot(routine, claim_id, "routine_changed")
         elif not routine.enabled:
             self._skip_slot(routine, claim_id, "paused")
-        elif routine.schedule is None:
-            self._skip_slot(routine, claim_id, "routine_changed")
+        elif scheduled < now - CATCH_UP_MS:
+            self._skip_slot(routine, claim_id, "outside_window")
         elif self.routine_busy(routine.id):
             self._skip_slot(routine, claim_id, "busy")
         elif self._run_limit_reached(routine):
@@ -2773,7 +2851,8 @@ class MembersService:
         current = self.store.routine(routine.id)
         if current is None:
             return
-        if not current.enabled or current.schedule is None or current.precheck != routine.precheck:
+        if (not current.enabled or current.schedule is None or current.precheck != routine.precheck
+                or (routine.schedule.kind == "once" and current.schedule != routine.schedule)):
             self._skip_slot(routine, claim_id, "routine_changed")
             return
         if self.routine_busy(routine.id):
@@ -2905,15 +2984,20 @@ class MembersService:
                     prepare_turn(status="error", report=report)
             else:
                 self._skip_slot(routine, claim_id, refused.kind)
+                if routine.schedule.kind == "once":
+                    return None
                 turn_id = add_turn(status="error", report=report)
             logger.info("A routine could not run: %s", refused.kind)
         else:
             logger.info("A routine runs: %d (task %d)", routine.id, task_id)
         assert turn_id is not None
+        self.routine_turn_arrived(routine.member_id, turn_id)
+        return task_id
+
+    def routine_turn_arrived(self, member_id: int, turn_id: int) -> None:
         self.turn_arrived(turn_id)
         if self._notify is not None:
-            self._notify("agent.turn", {"turn_id": turn_id, "member_id": routine.member_id})
-        return task_id
+            self._notify("agent.turn", {"turn_id": turn_id, "member_id": member_id})
 
     async def aclose(self) -> None:
         self._homes_stopping = True

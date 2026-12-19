@@ -88,6 +88,7 @@ class Launch:
     compact: bool = False
     prompt_suggestions: bool = False
     compact_at: int | None = None
+    rewind_at: str | None = None
     command: list = field(default_factory=list)
     environ: dict = field(default_factory=dict)
     cwd: str = ""
@@ -245,13 +246,13 @@ class Driver:
             await self.child.kill()
         self._close_steers()
 
-    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False, prompt_suggestions=False, compact_at=None):
+    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False, prompt_suggestions=False, compact_at=None, rewind_at=None):
         files = PrivateFiles()
         launch = Launch(files=files, root=cwd or str(files.path), work=project or None, user=user, system=system,
                         endpoint=endpoint, token=token, session=session, permission=permission, images=images,
                         computer_endpoint=computer_endpoint, structured=structured, no_tools=no_tools, fresh_context=fresh_context,
                         compact=compact, prompt_suggestions=prompt_suggestions and not compact and not no_tools and structured is None,
-                        compact_at=compact_at)
+                        compact_at=compact_at, rewind_at=rewind_at)
         self._diagnostic_secrets = [token]
         try:
             await files.secure()
@@ -371,6 +372,8 @@ class Driver:
                 if error := assistant_error(packet):
                     yield self._event("error", error)
                     return
+                if not parent and packet.get("uuid"):
+                    yield Event("assistant", packet["uuid"])
                 message = packet.get("message", {})
                 if isinstance(message, dict) and message.get("id") and isinstance(message.get("usage"), dict):
                     yield _request(message["id"], message.get("model"), message["usage"], parent)
@@ -531,7 +534,7 @@ class Driver:
                     yield self._event("final", _antigravity_final(result.get("response") or "", responses, answer, text))
                 return
 
-    async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=(), compact=False):
+    async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=(), compact=False, rewind_at=None):
         pending = {}
         subagent_models = {}
         sequence = 0
@@ -561,7 +564,8 @@ class Driver:
             if not method and packet.get("id") in pending:
                 label = pending.pop(packet["id"])
                 if "error" in packet:
-                    if label == "session" and session and not compact:
+                    if label in ("session", "revert") and session and not compact:
+                        rewind_at = None
                         session = None
                         if fresh_context is not None:
                             user = fresh_context()
@@ -599,6 +603,12 @@ class Driver:
                     if not self.session:
                         raise ValueError("missing_session")
                     yield Event("session", self.session)
+                    if rewind_at and session:
+                        await request("thread/revert", {"threadId": self.session, "beforeTurnId": rewind_at}, "revert")
+                        continue
+                if label in ("session", "revert"):
+                    if label == "revert" and (result.get("thread") or {}).get("id") != self.session:
+                        raise ValueError("invalid_revert")
                     if compact:
                         await request("thread/compact/start", {"threadId": self.session}, "compact")
                         continue

@@ -3935,8 +3935,8 @@ class BackgroundService:
         for identifier in sorted(identifiers,reverse=True):
             await self._cancel({'task_id':identifier,'_tree':True})
 
-    def mark_stopping(self, session_id: str) -> None:
-        self._store.mark_session_stopping(session_id)
+    def mark_stopping(self, session_id: str, *, turn_id: int | None = None) -> None:
+        self._store.mark_session_stopping(session_id, turn_id=turn_id)
 
     async def cancel_session(self, session_id: str, *, turn_id: int | None = None) -> bool:
         stopped = False
@@ -3944,7 +3944,7 @@ class BackgroundService:
         waiting += [row[0] for row in self._metrics_conn.execute("SELECT id FROM worker_tasks WHERE session_id=? AND state='waiting' AND continuation IS NOT NULL", (session_id,))]
         for task_id in dict.fromkeys([*self._runs, *self._active, *self._queue, *waiting]):
             task = self.task(task_id)
-            if task is not None and task.session_id == session_id and (turn_id is None or task.turn_id == turn_id):
+            if task is not None and task.session_id == session_id and (turn_id is None or turn_id in (task.turn_id, task.source_turn_id)):
                 stopped = bool((await self._cancel({"task_id": task_id}))["cancelled"]) or stopped
         return stopped
 

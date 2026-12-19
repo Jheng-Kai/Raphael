@@ -1167,7 +1167,7 @@ test("Escape twice is Stop and a turn that showed a reply stays, the core takes 
   expect(api.agentStop).not.toHaveBeenCalled();
   expect($(".cmp-voice").dataset.cancelArmed).toBe("true");
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await flush();
-  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("running", 0);
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("running", 0, 8);
   expect(api.agentRetract).not.toHaveBeenCalled();
   expect(input.value).toBe("");
   expect(document.querySelector('[data-id="8"]')).not.toBeNull();
@@ -1182,10 +1182,27 @@ test("Escape twice on a turn that showed nothing yet gives its words back to the
   const input = $<HTMLTextAreaElement>(".cmp-input");
   for (let press = 0; press < 2; press++) input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await flush();
-  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("running", 0);
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("running", 0, 8);
   expect(api.agentRetract).not.toHaveBeenCalled();
   expect(input.value).toBe("問題 8");
   expect(document.querySelector('[data-id="8"]')).toBeNull();
+  agent.hide();
+});
+
+test("Escape twice returns a message when only a colleague was asked", async () => {
+  const handoff = { task_id: 77, source_turn_id: 8, work_turn_id: 90, member_id: 4, member_name: "Writer", from_member_id: 0, stage_id: "check",
+    mode: "consult" as const, state: "running", reason: null, created_at_ms: 1, ready_at_ms: 1, dispatch_policy: "immediate" as const, result: "", evidence: [] };
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(8, { session_id: "running", question: "Check the outline", status: "running", text: "", handoffs: [handoff] })] });
+  api.agentStop.mockResolvedValue({ stopped: true, returned: [{ turn_id: 8, session_id: "running", text: "Check the outline" }] });
+  const agent = mount(); await flush();
+  const input = $<HTMLTextAreaElement>(".cmp-input");
+  expect(document.querySelector('.tn[data-id="8"]')).not.toBeNull();
+  api.agentHistoryList.mockReturnValue(new Promise(() => {}));
+  for (let press = 0; press < 2; press++) input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await flush();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("running", 0, 8);
+  expect(input.value).toBe("Check the outline");
+  expect(document.querySelector('.tn[data-id="8"]')).toBeNull();
   agent.hide();
 });
 
@@ -1413,6 +1430,34 @@ test("routine notifications refresh the open panel immediately and keep the rout
   expect($(".mb-rts").textContent).toContain("New routine");
   expect(document.querySelector(".mb-dialog.rv-dialog .rv-prompt")!.textContent).toBe("Review");
   expect(scroll.scrollTop).toBe(84);
+});
+
+test("a removed routine leaves its report and receipts as plain words and disappears from the open panel", async () => {
+  const routine: Routine = { id: 9, member_id: 3, title: "Check reminder", prompt: "Review", schedule: { kind: "once", start_date: "2026-12-20", time: "09:00" }, enabled: true, next_run: null, last_run: null };
+  const messages = ["created", "updated"].map((action, seq) => ({
+    seq, kind: "event" as const, at_ms: 1, text: JSON.stringify({ type: "routine", action, id: 9, name: routine.title, member_id: 3 }),
+  }));
+  api.routinesList.mockResolvedValue({ routines: [routine] });
+  api.agentHistoryList.mockResolvedValue({ turns: [
+    turn(32, { member_id: 3, source: "routine", route: "routine", question: routine.title, text: "Checked.", routine }),
+    turn(31, { member_id: 3, messages }),
+  ] });
+  const agent = mount(); await flush(); await pick(3);
+  $(".conversation-trigger").click(); await flush();
+  expect($(".mb-rts").textContent).toContain(routine.title);
+  expect(document.querySelectorAll('[data-act="open-routine"][data-routine="9"]')).toHaveLength(3);
+  $(".routine-origin button").click(); await flush();
+  expect($(".rv-prompt").textContent).toBe("Review");
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  api.routinesList.mockResolvedValue({ routines: [] });
+  send({ type: "RoutinesChanged", member_id: 3 });
+  await flush();
+  expect(document.querySelector('[data-det="routine-open"][data-id="9"]')).toBeNull();
+  expect($(".routine-origin").textContent).toContain(routine.title);
+  expect($(".thread").textContent).toContain("Checked.");
+  expect([...document.querySelectorAll(".timeline-event")].filter(line => line.textContent?.includes(routine.title))).toHaveLength(2);
+  expect(document.querySelector('.routine-origin button, .timeline-event button, [data-act="open-routine"]')).toBeNull();
+  agent.hide();
 });
 
 test("a chat event refreshes routines even when its explicit change notification was missed", async () => {
