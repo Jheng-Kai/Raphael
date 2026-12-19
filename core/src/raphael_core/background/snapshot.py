@@ -16,7 +16,7 @@ from ..agent.harness_tools import REMOVE_KEY, DEFINITIONS as HARNESS_DEFINITIONS
 from ..memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from ..agent.owner_questions import BACKGROUND_TOOLS
 from ..agent.harness_tools import NEXT_STEP, ROUTINE_TOOLS
-from ..agent.team_admin import TEAM_READS
+from ..agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE, TEAM_READS
 from ..answer_forms import MAP_KINDS, MAP_URL
 from ..computer.tools import PRESENCE_TOOLS, TOOLS as DESKTOP_TOOLS
 from ..services.attachment_store import TRANSFER_NOTE
@@ -136,7 +136,7 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
         "parameters": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "What you want a tool to do."}
+                "query": {"type": "string", "description": "What you want a tool to do, in English."}
             },
             "required": ["query"],
         },
@@ -181,6 +181,7 @@ FOUND = ("Found these tools. Call one with use_tool, its name and arguments that
          '{"name": "<name>", "arguments": {...}}.')
 NOTHING_FITS = "No tool fits those words."
 USE_REFUSALS = {
+    "owner_private_chat_only": DELEGATED_MANAGEMENT_GUIDANCE,
     "bad_arguments": 'Give use_tool the tool\'s exact name and its arguments as an object: {"name": "<name>", "arguments": {...}}.',
     "unknown_tool": ("That is not a tool of this task. Find the tool with find_tools and give its exact name; "
                      "a tool the owner turned off or disconnected cannot be called."),
@@ -296,6 +297,9 @@ class Snapshot:
         if not isinstance(given, dict):
             return "bad_arguments"
         if self.reveal(arguments["name"]) is None:
+            from ..management import MANAGEMENT_TOOLS, only_reads
+            if not self.management and arguments["name"] in MANAGEMENT_TOOLS and not only_reads(arguments["name"], given):
+                return "owner_private_chat_only"
             return "unavailable" if arguments["name"] in self._aliases else "unknown_tool"
         return arguments["name"], given
 
@@ -359,20 +363,21 @@ class Snapshot:
             return [], [f"{query} is in your list already: call it directly."]
         hidden = {name: item for name, item in self.catalog().items() if name not in listed}
         lines = []
-        from ..management import MANAGEMENT_TOOLS, tools_for_request
-        matching = tools_for_request(query)
-        if (matching or query in MANAGEMENT_TOOLS) and not self.management:
-            lines.append("member management is not offered in this chat")
+        from ..management import DEFINITIONS, MANAGEMENT_TOOLS
+        best = 0
         if query in hidden:
             chosen = [query]
         else:
-            tools = {name: _native_tool(name) for name in hidden if name in self.work
-                     or name in self.management and (not matching or name in matching)}
+            tools = {name: _native_tool(name) for name in hidden if name in self.work or name in self.management}
             tools.update({alias: self.pool.by_alias[alias] for alias in (self.pool.by_alias if self.pool else ())
                           if alias in hidden})
             name_of = {id(tool): name for name, tool in tools.items()}
-            chosen = [name_of[id(tool)] for score, tool in scored(list(tools.values()), query)
-                      if score > 0 or name_of[id(tool)] in matching][:FIND_MAX]
+            ranked = scored(list(tools.values()), query)
+            best = ranked[0][0] if ranked else 0
+            chosen = [name_of[id(tool)] for score, tool in ranked if score > 0][:FIND_MAX]
+        if not self.management and (query in MANAGEMENT_TOOLS
+                                    or scored([_native_tool(name) for name in DEFINITIONS], query)[0][0] > max(best, 2)):
+            lines.append("member management is not offered in this chat")
         found = [hidden[name] for name in chosen]
         if found:
             lines += [FOUND, *(json.dumps(item["function"], ensure_ascii=False) for item in found)]

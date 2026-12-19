@@ -749,10 +749,9 @@ def test_the_tool_is_a_team_tool_found_with_find_tools_and_never_listed_in_the_d
     assert team_tool(DELEGATE_TASK).schema == worker_definition(DELEGATE_TASK)["function"]["parameters"]
     writer = Speaker(id=1, name="Writer")
     team = team_of(writer)
-    assert DELEGATE_TASK in team_tools_for(team, writer, always=True)
-    assert DELEGATE_TASK not in team_tools_for(team, writer, "split this job into parallel parts")
-    assert DELEGATE_TASK not in team_tools_for(team, writer.asked_by(RAPHAEL), always=True)
-    snapshot = take_snapshot(None, speaker=writer, team=team_tools_for(team, writer, always=True), memory=True, interactive=True,
+    assert DELEGATE_TASK in team_tools_for(team, writer)
+    assert DELEGATE_TASK not in team_tools_for(team, writer.asked_by(RAPHAEL))
+    snapshot = take_snapshot(None, speaker=writer, team=team_tools_for(team, writer), memory=True, interactive=True,
                              max_tier=Tier.T3)
     assert DELEGATE_TASK in snapshot.work and DELEGATE_TASK not in snapshot.listed()
     assert DELEGATE_TASK in [item["function"]["name"] for item in snapshot.find("split a job into parallel sub-workers")[0]]

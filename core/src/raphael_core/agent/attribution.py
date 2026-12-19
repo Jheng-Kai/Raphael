@@ -15,8 +15,6 @@ def unfinished_note(turn: Turn) -> str:
         why = "the owner's next message took over"
         if said:
             why += f' after the assistant said "{said}"'
-    elif turn.stopped:
-        why = f"it stopped after calls that failed ({turn.stopped}) and said it could not go on. Other ways were not ruled out"
     else:
         why = f'it failed ("{said}")' if said else "it failed"
     return f"[This request did not finish: {why}.{' ' + turn.work if turn.work else ''}]"

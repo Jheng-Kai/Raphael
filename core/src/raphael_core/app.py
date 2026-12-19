@@ -924,6 +924,7 @@ class App(Router):
         brains = self.agent._cli_brains
         brains.members = self.memory.homes.root / "members"
         self.providers.cli_brains = brains
+        self.members.cli_brains = brains
         self.cli_records = None if fake_llm else CliRecords(self._conn, brains.home, data_dir, members=brains.members,
                                                             claude_folder=brains._claude_folder())
         if self.cli_records is not None:

@@ -94,9 +94,9 @@ async def test_a_nested_ask_reads_job_details_and_returns_the_answer(floor_rig, 
     floor_rig.settings.set("action_mode", "bypass")
     floor_rig.host.execute.return_value = {"exit_code": 0, "stdout": "report.log", "stderr": "", "truncated": False}
     client.chats = [chat("Checking.", ("local__local_exec", {"command": JOBS})), chat('{"text":"Found report.log."}')]
-    ok, answer = await floor_rig.service.answer_for(Speaker(), "List the last job.", "en", asker=Speaker(id=3, name="Reader"),
-                                                   ledger=Ledger(floor_rig.spend), session_id="jobs")
-    assert ok and "Found report.log." in answer
+    ok, answer, note = await floor_rig.service.answer_for(Speaker(), "List the last job.", "en", asker=Speaker(id=3, name="Reader"),
+                                                         ledger=Ledger(floor_rig.spend), session_id="jobs")
+    assert ok and "Found report.log." in answer and not note
     floor_rig.host.execute.assert_awaited_once()
     assert floor_rig.host.execute.await_args.args[0] == JOBS
     assert "report.log" in str(client.chat_calls[-1]["messages"])

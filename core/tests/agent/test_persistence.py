@@ -301,13 +301,13 @@ def context_text(conn, member_id=3):
     return "\n".join(turn_text(turn, detail=False) for turn in context.turns)
 
 
-def test_an_answer_that_gave_up_after_a_failed_call_is_read_back_as_unfinished(conn):
+@pytest.mark.parametrize("answer", ["The result is 42.", "Details. " * 200], ids=["short", "long"])
+def test_a_failed_last_call_is_recorded_beside_the_answer(conn, answer):
     history = AgentHistory(conn, lambda: NOW_MS)
-    add(history, "我無法讀到 NHK 的全文，我不會再換方式繞過這個攔截。", [ok_step("web_read"), failed_step("show_page")])
+    add(history, answer, [ok_step("web_read"), failed_step("show_page")])
     text = context_text(conn)
-    assert "我不會再換方式繞過" not in text and "無法讀到" not in text
-    assert "[This request did not finish: it stopped after calls that failed (show_page (secret))" in text
-    assert "Other ways were not ruled out" in text
+    assert "show_page (secret)" in text and "Other ways were not ruled out" in text
+    assert answer.strip() in text and "did not finish" not in text
 
 
 def test_superseded_work_keeps_its_words_and_reason_in_the_next_turns_context(conn):
@@ -327,6 +327,7 @@ def test_an_answer_that_got_past_a_failure_or_delivered_its_work_is_read_as_it_w
     add(history, text, steps)
     shown = context_text(conn)
     assert text[:20] in shown and "did not finish" not in shown
+    assert ("Tool work stopped" in shown) == (steps[-1].outcome != "ok")
 
 
 def test_an_answer_after_the_owners_no_stays_as_it_was(conn):
@@ -334,14 +335,14 @@ def test_an_answer_after_the_owners_no_stays_as_it_was(conn):
     text = "I could not send the mail: you said no to it."
     add(history, text, [Step(kind="tool", tool="mail_send", server="Mail", outcome="blocked", ms=0, reason="denied")])
     shown = context_text(conn)
-    assert text in shown and "did not finish" not in shown
+    assert text in shown and "did not finish" not in shown and "Tool work stopped" not in shown
 
 
 def test_the_summary_keeps_failures_as_dated_blockers_never_as_rules():
     for words in ('"Blocked:"', "its date, the tool or source, and the exact", "Drop it",
                   "Never write a failure as a rule, a decision or a capability", "cannot get the news",
                   "ask the user to paste it instead", '"Recent decisions:" holds only what the user decided',
-                  "stopped after a failed call and said it could not"):
+                  "a failed last call alone does not mean the request is unfinished"):
         assert words in _SUMMARY_SYSTEM, words
 
 

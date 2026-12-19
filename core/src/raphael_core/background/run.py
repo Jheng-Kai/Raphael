@@ -273,7 +273,6 @@ class TaskRun:
         self.tool_calls = 0
         self.acted = False
         self.succeeded: set[str] = set()
-        self.written: set[str] = set()
         self.files_changed: list[str] = []
         self.attachment_outputs: dict[str, dict] = {}
         self._failed_calls: dict[tuple[str, str], tuple[str, int]] = {}
@@ -288,13 +287,14 @@ class TaskRun:
         self._store = store
         self._effects = EffectReceipts(store._conn)
         initial = store.get(task_id)
-        self._memory_owner_text = request if (initial and initial.scope == "private" and
+        owner_text = request if (initial and initial.scope == "private" and initial.dispatch_policy != "alarm" and
             initial.routine_id is None and initial.from_member_id is None and initial.parent_task_id is None) else ""
         self.origin_routine_id = store.origin_routine_id(initial)
         self.from_routine = self.origin_routine_id is not None
         self.can_wait = self.can_wait and not self.from_routine
         self.denials = []
-        messages = [self._memory_owner_text] if self._memory_owner_text else []
+        self.memory_messages = [owner_text] if owner_text and not self.from_routine else []
+        messages = list(self.memory_messages)
         if initial and initial.routine_id is not None:
             row = store._conn.execute("SELECT prompt FROM routines WHERE id=?", (initial.routine_id,)).fetchone()
             messages = [row[0]] if row else []
@@ -687,7 +687,7 @@ class TaskRun:
     def reminded(self, reply: dict) -> dict:
         if self._reply is None or self.updates is None or not (reminder := self.updates.reminder()):
             return reply
-        return {**reply, "note": reminder}
+        return {**reply, "note": "\n\n".join(filter(None, (reply.get("note"), reminder)))}
 
     @tool_step(lambda self, params: params.get("name", ""), scope=lambda self, params: self.activity)
     @command_context(lambda self, *args, **kwargs: run_context(self))
@@ -785,6 +785,8 @@ class TaskRun:
             reply, outcome, tier = self._find(arguments)
         elif ref.kind == USE:
             reply, outcome, tier = self._refused_use(arguments)
+            if reply["kind"] == "owner_private_chat_only":
+                detail = reply["kind"]
         else:
             reply, outcome, tier, detail, sent = await self._builtin(ref, arguments, name, call_id, effect=effect)
         self.auto_context.call(ref.key, arguments)
@@ -904,7 +906,7 @@ class TaskRun:
                                result_class=terminal, effect_tool=f"{ref.server}/{ref.name}",
                                context_limit=result.context_limit, file_preview=result.file_preview)
         text = json.dumps(result.shown, ensure_ascii=False) if result.ok else ""
-        return ToolOutcome(result.ok, result.error, text, instruction=result.instruction or "",
+        return ToolOutcome(result.ok, result.error, text, instruction=result.instruction or "", note=result.note,
                            result_class=terminal, effect_tool=ref.name, file_preview=result.file_preview)
 
     def _publish_effect(self, effect, ref, alias, arguments, outcome):
@@ -965,8 +967,6 @@ class TaskRun:
             return
         if self._writes(ref, arguments):
             self.acted = True
-            if ref.kind == MCP:
-                self.written.add(ref.name)
 
     def _note_file(self, ref: ToolRef, arguments: dict, ok: bool) -> None:
         path = arguments.get("path") if ok and ref.name in ("write_file", "edit_file") else None
@@ -977,11 +977,10 @@ class TaskRun:
         return {"declined": sorted(self._declined), "unanswered": sorted(self._unanswered), "seen_urls": self.seen_urls.snapshot(), "acted": self.acted,
                 "untrusted": self._memory_untrusted, "handoff_receipts": self.handoff_receipts,
                 "conversation_cost": getattr(self, "conversation_cost", 0.0),
-                "succeeded": sorted(self.succeeded), "written": sorted(self.written), "last_refused": list(self.last_refused) if self.last_refused else None}
+                "succeeded": sorted(self.succeeded), "last_refused": list(self.last_refused) if self.last_refused else None}
 
     def restore_continuation(self, state):
         self.succeeded.update(name for name in state.get("succeeded", []) if isinstance(name, str))
-        self.written.update(name for name in state.get("written", []) if isinstance(name, str))
         refused = state.get("last_refused")
         self.last_refused = (refused[0], refused[1]) if isinstance(refused, list) and len(refused) == 2 else None
         self._declined.update(state.get("declined", []))
@@ -1376,6 +1375,8 @@ class TaskRun:
                  "content": shown.content, "truncated": shown.truncated}
         if shown.file_preview is not None:
             reply["file_preview"] = shown.file_preview
+        if shown.note:
+            reply["note"] = shown.note
         if shown.instruction and not shown.ok:
             reply["instruction"] = shown.instruction
         if terminal:
@@ -1401,7 +1402,7 @@ class TaskRun:
                 if self._memory is None or not hasattr(self._memory, "growth"):
                     return ToolResult(name, False, None, "blocked")
                 result = self._memory.growth(name, arguments, untrusted=self._memory_untrusted,
-                    **({"owner_text": self._memory_owner_text} if self._memory_owner_text else {}))
+                    **({"owner_text": self.memory_messages} if self.memory_messages else {}))
                 self._memory_untrusted = self._memory_untrusted or result.untrusted
                 return result
             if name in ("web_search", "web_read", "read_attachment", "ask_member", "stock_quote", "sports_scores"):

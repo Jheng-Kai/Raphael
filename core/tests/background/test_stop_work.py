@@ -73,9 +73,7 @@ def test_the_tool_is_one_of_the_team_tools_every_member_finds_but_the_default_pr
     assert team_tool(STOP_WORK).schema["properties"].keys() == {"task_id"}
     writer = replace(RAPHAEL, id=1, name="Writer")
     team = team_of(writer)
-    assert STOP_WORK in team_tools_for(team, writer, "please stop that task")
-    assert STOP_WORK not in team_tools_for(team, writer, "what is the weather")
-    assert STOP_WORK not in team_tools_for(team, writer, always=True)
+    assert STOP_WORK not in team_tools_for(team, writer)
     snapshot = take_snapshot(None, speaker=writer, team=TEAM_TOOLS, memory=True, interactive=True, max_tier=Tier.T3)
     assert STOP_WORK in snapshot.work and STOP_WORK not in snapshot.listed()
     assert STOP_WORK in [item["function"]["name"] for item in snapshot.find("stop one of my background tasks")[0]]

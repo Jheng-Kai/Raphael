@@ -44,7 +44,7 @@ async def test_desktop_changes_ask_without_a_model_judge(conn):
 async def test_voice_command_waits_then_runs_once(make_rig, client, actions):
     rig = make_rig()
     rig.settings.set("action_mode", "ask")
-    rig.keys.clear()
+    client.decisions.append(decision("command", "lock_screen"))
     result = await rig.ask("鎖定電腦")
     assert result["status"] == "confirm"
     assert actions.calls == []

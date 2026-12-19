@@ -106,7 +106,7 @@ async def test_a_member_asked_for_what_needs_a_yes_hands_it_to_the_background(wi
     one = member(team)
     rig.settings.set("action_mode", "ask")
     await plugins.connect(note="T2", look="T1")
-    client.decisions.append(decision("answer"))
+    client.decisions.append(decision("command"))
     client.plans.append(tool_plan(("Raphael__ask_member", {"member": "小行程", "request": "PRIVATE 記下明天的會"})))
     client.chats.append(chat("先確認並儲存行程。", use("Notes__look", {"topic": "x"}), use("Notes__note", {"text": "x"})))
     client.replies.append(raphael_said("小行程的這件事在它的對話中等你處理。"))
@@ -132,7 +132,7 @@ async def test_asking_another_member_is_never_judged(guarded, rules, client):
     rig, team = guarded
     member(team)
     rules.create("問別人事情", DENY)
-    client.decisions.append(decision("answer"))
+    client.decisions.append(decision("command"))
     client.plans.append(tool_plan(("Raphael__ask_member", {"member": "小行程", "request": "明天呢？"})))
     client.chats.append(live_said("明天九點開會。"))
     client.replies.append(raphael_said("小行程說明天九點開會。"))

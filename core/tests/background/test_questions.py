@@ -614,10 +614,10 @@ async def test_a_background_task_asks_another_member_at_once_and_passes_its_file
             self.contacts.append((speaker.id, name))
             source = history.get(kwargs["source_turn_id"])
             files = files_to_pass(store, arguments, source)
-            ok, answer = await recipient.service.answer_for(
+            ok, answer, note = await recipient.service.answer_for(
                 Speaker(), arguments["request"], kwargs["language"], asker=speaker, ledger=kwargs["ledger"],
                 session_id=kwargs["session_id"], source_turn_id=source.id, files=files)
-            return ToolResult(name, ok, {"answer": answer})
+            return ToolResult(name, ok, {"answer": answer}, note=note)
 
     rig = make_rig()
     team = Contacting()

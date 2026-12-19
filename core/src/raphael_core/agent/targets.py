@@ -2,7 +2,7 @@ import sqlite3
 from collections.abc import Callable
 
 from ..clock import wall_clock_ms
-from .opening import validate_url
+from .opening import _contains, validate_url
 
 MAX_TARGETS = 500
 _MAX_NAME_CHARS = 60
@@ -14,6 +14,11 @@ class OpenTargets:
     ) -> None:
         self._conn = conn
         self._now_ms = now_ms
+
+    def named_in(self, text: str) -> str | None:
+        folded = text.casefold()
+        names = self._conn.execute("SELECT name_key FROM open_targets ORDER BY length(name_key) DESC")
+        return next((name for name, in names if _contains(folded, name)), None)
 
     def get(self, name_key: str) -> str | None:
         row = self._conn.execute(

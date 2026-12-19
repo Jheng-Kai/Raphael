@@ -17,18 +17,20 @@ async def test_instructions_that_name_a_tool_a_run_does_not_have_are_refused_wit
     rig.background.routine_tool_names = lambda member_id: HAS
     member = rig.service.store.create_member(name="蛋博士", role="健檢")
     with pytest.raises(RpcError) as raised:
-        await create(rig, member, "Call `team_overview`, then team_work, then `copy_text` and report.")
+        await create(rig, member, "Call `team_overview`, then team_work(), then `copy_text` and report.")
     told = raised.value.message
     assert "team_overview" in told and "team_work" in told and "copy_text" in told
     assert "self_check" in told and "show_page" in told, "the tools that exist are listed"
     assert rig.service.store.routines(member.id) == []
 
 
-async def test_a_name_written_as_a_tool_that_is_none_is_refused_and_a_plain_word_is_not(rig):
+async def test_only_explicit_known_tool_references_are_checked(rig):
     rig.background.routine_tool_names = lambda member_id: HAS
     member = rig.service.store.create_member(name="蛋博士", role="健檢")
-    with pytest.raises(RpcError):
-        await create(rig, member, "Use the tool `health_probe(` to look at the app.")
+    for prompt in ("Use the tool `health_probe`.", "health_probe()", "Use team_work.", "`show_page`"):
+        assert (await create(rig, member, prompt))["routine"]["prompt"] == prompt
+    with pytest.raises(RpcError, match="team_work"):
+        await create(rig, member, "team_work()")
     created = await create(rig, member, "Report the last_error of each routine in the conversation, using self_check.")
     assert created["routine"]["title"] == "Health"
 

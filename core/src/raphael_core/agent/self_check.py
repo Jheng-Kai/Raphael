@@ -118,17 +118,6 @@ SAFE_SETTINGS = ("agent_model", "quick_model", "action_mode", "monthly_limit_usd
                  "web_search_enabled", "web_read_enabled", "vision_enabled", "pdf_enabled")
 
 
-def requested(text):
-    text = text.strip()
-    if re.search(r"CPU|memory usage|disk usage|\u96fb\u8166|\u7535\u8111|\u30d1\u30bd\u30b3\u30f3", text, re.I):
-        return False
-    issue = re.search(r"what (?:happened|went wrong)|\u767c\u751f[\u4ec0\u751a]\u9ebc\u4e8b|\u53d1\u751f\u4ec0\u4e48\u4e8b|\u4f55\u304c\u8d77\u304d", text, re.I)
-    named = re.search(r"Raphael|\u62c9\u6590\u723e|\u30e9\u30d5\u30a1\u30a8\u30eb", text, re.I)
-    generic = re.fullmatch(r"(?:what (?:happened|went wrong)(?: here)?|(?:\u53ef\u4ee5)?(?:\u5e6b\u6211\u67e5\u4e00\u4e0b(?:\u662f)?)?\u767c\u751f[\u4ec0\u751a]\u9ebc\u4e8b(?:\u60c5)?(?:\u4e86)?(?:\u55ce)?)[?\uff1f\u3002!\s]*", text, re.I)
-    help_request = re.search(r"help me check|\u5e6b\u6211\u67e5\u4e00\u4e0b|\u5e2e\u6211\u67e5\u4e00\u4e0b", text, re.I)
-    return bool(generic or named and (issue or help_request))
-
-
 def log_diagnostics(service):
     store = getattr(service, "_attachment_store", None)
     configured = os.environ.get("RAPHAEL_LOG_PATH")

@@ -6,27 +6,6 @@ from urllib.parse import urlsplit
 MAX_URL_CHARS = 2048
 _MAX_TARGET_CHARS = 60
 
-FILLERS = frozenset(
-    "please kindly can could would you the a an my for me now just to it this".split()
-)
-PREFIXES = tuple(
-    sorted(
-        ("請你", "請", "麻煩你", "麻煩", "幫我", "幫忙", "你可以", "可以", "能不能", "把", "給我",
-         "拜託", "先"),
-        key=len,
-        reverse=True,
-    )
-)  # fmt: skip
-SUFFIXES = tuple(
-    sorted(
-        ("好不好", "可以嗎", "好嗎", "一下", "謝謝", "吧", "啦", "啊", "喔", "哦", "嘛", "てください",
-         "下さい", "ください", "お願いします", "お願い", "にして", "して", "てほしい", "ほしい",
-         "ちょうだい", "くれ", "て", "よ", "ね"),
-        key=len,
-        reverse=True,
-    )
-)  # fmt: skip
-
 EXECUTABLE_ENDINGS = frozenset(
     "exe bat cmd com ps1 vbs vbe js jse msi msix appx lnk url scr hta dll reg pif msc jar wsf cpl"
     .split()
@@ -87,19 +66,14 @@ def parse_domain(spoken: str) -> str | None:
     return validate_url(f"{scheme}://{found.group(2).lower()}{rest}", allow_http=scheme == "http")
 
 
+def domain_in(text: str) -> str | None:
+    parts = unicodedata.normalize("NFKC", text).split()
+    urls = {url for part in parts if (part.isascii() or "://" in part) and (url := parse_domain(part))}
+    return next(iter(urls)) if len(urls) == 1 else None
+
+
 def clean_target(target: str) -> str:
-    folded = unicodedata.normalize("NFKC", target).casefold()
-    text = " ".join(word for word in folded.split() if word not in FILLERS)
-    changed = True
-    while changed and text:
-        changed = False
-        for affix in SUFFIXES:
-            if text.endswith(affix) and len(text) > len(affix):
-                text, changed = text[: -len(affix)].rstrip(), True
-        for affix in PREFIXES:
-            if text.startswith(affix) and len(text) > len(affix):
-                text, changed = text[len(affix) :].lstrip(), True
-    return text[:_MAX_TARGET_CHARS].strip()
+    return " ".join(unicodedata.normalize("NFKC", target).casefold().split())[:_MAX_TARGET_CHARS].strip()
 
 
 SETTINGS_PAGES: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -344,7 +318,7 @@ def _contains(text: str, name: str) -> bool:
     return False
 
 
-def match_settings(target: str, *, bare: bool) -> str | None:
+def match_settings(target: str, *, bare: bool, request: bool = False) -> str | None:
     text = clean_target(target)
     core = " ".join(_SETTINGS_WORDS.sub(" ", text).split())
     if not core:
@@ -352,7 +326,7 @@ def match_settings(target: str, *, bare: bool) -> str | None:
     said_settings = core != text
     if core in _PAGE_OF_NAME and (said_settings or bare):
         return _PAGE_OF_NAME[core]
-    if said_settings:
+    if said_settings or request:
         named = [name for name in _PAGE_OF_NAME if len(name) >= 2 and _contains(core, name)]
         if named:
             return _PAGE_OF_NAME[max(named, key=len)]
