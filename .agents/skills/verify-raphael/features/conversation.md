@@ -2630,8 +2630,8 @@ inbox inside the worker process, through internal task.steer admission; a typed 
 turn id goes with it as its ticket, and the message is settled when the task's model reads
 it, or comes back as a turn of its own when the task stops running first (R-QUEUE-11).
 Accepted owner-only history rows use owner_input and render no empty member reply.
-Such a row stands where it was sent, inside the line of the work it joined (R-QUEUE-09,
-conversation.ts threadItems): the work's line breaks at the row's arrival id into stretches
+Such a row stands where the work read it, inside the line of the work it joined (R-QUEUE-09,
+conversation.ts threadItems): the work's line breaks at the row's `read_id` into stretches
 (`TurnPart`), what the work said before it above and what it made or said after it,
 the reply included, below; the turn's question opens its first stretch and only the last
 holds its cards, work, slime and after-lines. Each stretch is a `.tn` with the turn's
@@ -2641,24 +2641,29 @@ nothing after yet (no reply or file; its steps alone do not count) stays
 below the whole line, so the
 owner's mid-work message (read by Claude Code at its next tool result) does not stand last, under
 the reply that answered it. `owner-addition-answered` checks the finished order.
-A message, a queued one included, divides every earlier work of its conversation that has shown
+A message already read divides every earlier work of its conversation that has shown
 something since (`joinedWork`), oldest first: usually the turn just before, but also older work
 still under way, a background task, with other turns between. Each message and the stretches
 after it stand in the message's stored arrival position, so what such work says later stands under the
 message, below the turns between, never up in the work's first line (issue 231).
 `owner-addition-older-work` checks that order.
 What the member reads back in later turns keeps the same order: `AgentHistory` gives each turn the
-messages that joined it (`Turn.added`, from inbox rows settled `steered` into it) and leaves a joined message
-out as a turn of its own (`Turn.joined`), so `turn_text` and `owner_lines` show it under the turn's request,
-before its answer (core/tests/agent/test_steering.py::test_a_steered_message_is_read_back_inside_the_turn_it_joined_before_its_answer).
+messages that joined it (`Turn.additions`, from inbox rows settled `steered` into it, each with the number of
+replies the member had given when it read the message) and leaves a joined message out as a turn of its own
+(`Turn.joined`), so `turn_text` shows it after those replies and before the rest of the answer
+(core/tests/agent/test_steering.py::test_a_steered_message_is_read_back_inside_the_turn_it_joined_before_its_answer,
+`test_history_places_steered_words_after_what_the_member_said_before_reading_them`).
 A colleague's exchange that comes while the work goes on breaks its line the same way, in the same list of the work's
 stretches (see Where an exchange stands in work that goes on, R-EXCHANGE-01).
 R-MSG-ORDER-01 uses stored arrival ids for private and room bubbles, including late Telegram inputs
 and room reports. The same order drives the transcript window, search and quote jumps. Loaded older
 pages prepend history. Overlapping refreshes preserve the order of existing bubbles. An owner message
-waiting for its own turn stands where it was sent, the running work's later replies below it, and the
-same bubble stays there when it starts, is sent now or is read by another message's turn.
-`owner-sendnow-order` checks that place and the absence of a cancellation line or stopped styling.
+not read yet (`waitingTurn`: queued or steering) stays last, below the live line, by its place in the queue
+(`queue_seq`). `AgentInbox.claim` and `settle_steer` store the next id of `agent_turn_sequence` in its payload as
+`read_id`, the same counter replies and files take their `after_turn_id` from, so the bubble is fixed there and
+what comes later stands below it; a requeued message loses it. A message sent with nothing ahead of it is drawn
+as started at once (`startedTurns`), so it never shows as waiting for a moment.
+`owner-sendnow-order` checks the place and the absence of a cancellation line or stopped styling.
 `exchange-mid-work` and `exchange-mid-work-answered` exercise the live line and the stored output
 that follows a newer arrival. Room replies take a publication position when they finish.
 Room coverage uses `room-text`, `room-thread-open`, and `conversation-room-up`.

@@ -4972,14 +4972,14 @@ export function checkRendered(name, context = {}) {
     const thread = document.querySelector(".thread");
     const nodes = [
       thread.querySelector('.tn[data-id="2072"] [data-seq="1"] [data-reply] .message-text'),
+      thread.querySelector('.tn[data-id="2072"]:not([data-after]) [data-seq="2"] [data-reply] .message-text'),
       thread.querySelector('.tn[data-id="2073"] .owner-message .message-text'),
-      thread.querySelector('.tn[data-id="2072"][data-after="2073"] [data-seq="2"] [data-reply] .message-text'),
       thread.querySelector('.tn[data-id="2073"] [data-reply] .message-text'),
     ];
     const words = nodes.map(node => node?.textContent.trim());
-    require(words.join("|") === "I opened the site.|Also test mobile|I will test the whole page.|The mobile checks passed.", `the public words are kept: ${words}`);
+    require(words.join("|") === "I opened the site.|I will test the whole page.|Also test mobile|The mobile checks passed.", `the public words are kept: ${words}`);
     require(nodes.every((node, index) => visible(node) && (!index || node.getBoundingClientRect().top >= nodes[index - 1].getBoundingClientRect().bottom)),
-      "the first reply, owner's bubble, later reply and new answer are visible in that order");
+      "both earlier replies, the owner's bubble and the new answer are visible in that order");
     require(![...thread.querySelectorAll('[data-reply] .message-text')].some(reply => reply.textContent.trim() === "已取消。") &&
       !thread.querySelector('.tn[data-status="cancelled"], .tn[data-status="denied"], .tn.is-latest-failure'),
       "send now leaves no stopped reply or styling");
@@ -4998,7 +4998,7 @@ export function checkRendered(name, context = {}) {
       require(queued.every(node => visible(node.querySelector('.queued-actions .queued-send-now')) && !node.textContent.includes("排隊中")), "each queued message shows 立即送出 and no 排隊中 words");
       queued.forEach(quietQueue);
       const presence = [...document.querySelectorAll('.thread .live-presence')];
-      require(presence.length === 1 && presence[0].getBoundingClientRect().top >= queued[1].getBoundingClientRect().bottom, "one live presence follows the newest message");
+      require(presence.length === 1 && presence[0].getBoundingClientRect().bottom <= queued[0].getBoundingClientRect().top, "one live presence precedes both waiting messages");
       const bubbles = queued.map(node => node.querySelector('.bubble').getBoundingClientRect());
       require(bubbles[1].top - queued[0].querySelector(".queued-actions").getBoundingClientRect().bottom <= 14, "consecutive owner bubbles keep a speaker-sized gap");
       require(!calls.some(call => call.method === "agent.history.stop" || call.method === "worker.cancel"), "admission stops no work");
