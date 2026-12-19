@@ -95,11 +95,11 @@ class AgentInbox:
                 (outcome, self.now_ms(), turn_id),
             )
 
-    def stopping(self, session_id):
+    def stopping(self, session_id, *, turn_id=None):
         with self.conn:
             self.conn.execute(
                 "UPDATE agent_inbox SET outcome='stopping' WHERE state='started'"
-                " AND turn_id IN (SELECT id FROM agent_turns WHERE session_id=?)", (session_id,),
+                " AND turn_id IN (SELECT id FROM agent_turns WHERE session_id=? AND (? IS NULL OR id=?))", (session_id, turn_id, turn_id),
             )
 
     def settle_steer(self, turn_id, host_turn):

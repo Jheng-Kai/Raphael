@@ -21,6 +21,9 @@ class Codex(Brain):
     sandbox = "read-only"
     purge = "*/cli/*/codex/home/auth.json"
 
+    def rewind_marker(self, previous, event):
+        return event.text if event.kind == "turn" else None
+
     def credential_files(self, brains):
         return (Path(brains.environ.get("CODEX_HOME", brains.home / ".codex")) / "auth.json",)
 
@@ -71,7 +74,7 @@ class Codex(Brain):
             image_labels.append(image.label + ":" if isinstance(image, Frame) else None)
         async for event in driver._rpc(launch.user, launch.system, launch.endpoint, launch.token, launch.session, launch.permission,
                                        image_paths, fresh_context=launch.fresh_context, image_labels=image_labels,
-                                       compact=launch.compact):
+                                       compact=launch.compact, rewind_at=launch.rewind_at):
             yield Event("session", SESSION_PREFIX + event.text) if event.kind == "session" else event
 
     async def stop(self, driver):

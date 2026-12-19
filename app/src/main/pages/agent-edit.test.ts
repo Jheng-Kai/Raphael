@@ -350,7 +350,7 @@ describe("work that is under way while a message is edited", () => {
     await editMessage(8);
     api.agentStop.mockResolvedValue({ returned: [{ session_id: "queued1", text: "queued words", attachments: [] }] });
     press2(); await flush();
-    expect(api.agentStop).toHaveBeenCalledWith("run9", 3);
+    expect(api.agentStop).toHaveBeenCalledWith("run9", 3, 9);
     expect(box().value).toBe("my own draft\n\nqueued words");
     expect(field()!.value).toBe("message eight");
     rows = rows.map(item => item.id === 9 ? { ...item, status: "done" } : item);

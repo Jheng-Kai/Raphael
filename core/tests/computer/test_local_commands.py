@@ -333,6 +333,30 @@ async def test_job_output_and_stop_are_scoped_to_the_conversation(local):
     assert next(row for row in hub.audit.recent() if row.tool == 'local_exec').outcome == 'denied'
 
 
+async def test_stop_selects_one_turns_jobs_in_a_shared_session(local):
+    from types import SimpleNamespace
+    from raphael_core.computer.local_tools import ask_context, command_scope
+
+    hub, host, gate = local
+
+    async def run(command, **kwargs):
+        await asyncio.Event().wait()
+
+    host.execute.side_effect = run
+    ask = SimpleNamespace(speaker=SimpleNamespace(id=1), session_id="shared", conversation_id=10, source="app",
+                          scope="private", quick=False, nested=False, memory_untrusted=False, steps=[], attachments=[])
+    try:
+        for ask.turn_id in (1, 2):
+            with command_scope(ask_context(ask)):
+                await gate.call_plugin("mcp:local/local_exec", {"command": "Get-ChildItem", "background": True})
+        earlier, current = hub.jobs.values()
+        hub.stop_session("shared", turn_id=2)
+        await asyncio.gather(current["task"], return_exceptions=True)
+        assert current["task"].cancelled() and not earlier["task"].done()
+    finally:
+        await hub.aclose()
+
+
 async def test_background_timeout_keeps_null_exit_code_and_timeout_audit(local):
     hub, host, gate = local
     host.execute.return_value = {"exit_code": None, "stdout": "partial", "stderr": "", "timed_out": True, "truncated": False}

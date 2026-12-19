@@ -217,7 +217,7 @@ export const agentVoiceComposed = (text: string, attachments: WireAttachment[], 
   });
 export const agentRetract = (sessionId: string, memberId: number, turnId?: number): Promise<void> =>
   invoke("agent_retract", { sessionId, memberId, ...(turnId !== undefined ? { turnId } : {}) });
-export const agentStop = (sessionId: string, memberId: number): Promise<{stopped: boolean; returned?: {session_id: string; text: string; attachments?: import("./types").TurnAttachment[]; quote?: import("./types").MessageQuote}[]}> => core("agent.history.stop", {session_id:sessionId,member_id:memberId});
+export const agentStop = (sessionId: string, memberId: number, turnId?: number): Promise<{stopped: boolean; returned?: {turn_id?: number; session_id: string; text: string; attachments?: import("./types").TurnAttachment[]; quote?: import("./types").MessageQuote}[]}> => core("agent.history.stop", {session_id:sessionId,member_id:memberId,turn_id:turnId});
 export const agentSendNow = (sessionId: string, memberId: number, turnId: number): Promise<{sent: boolean; stopped?: boolean}> =>
   core("agent.history.send_now", {session_id: sessionId, member_id: memberId, turn_id: turnId});
 export const agentQuestionOpen = (): Promise<AgentQuestion | null> => invoke("agent_question_open");

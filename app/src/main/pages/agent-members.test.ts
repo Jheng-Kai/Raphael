@@ -1167,7 +1167,7 @@ test("Escape twice is Stop and a turn that showed a reply stays, the core takes 
   expect(api.agentStop).not.toHaveBeenCalled();
   expect($(".cmp-voice").dataset.cancelArmed).toBe("true");
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await flush();
-  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("running", 0);
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("running", 0, 8);
   expect(api.agentRetract).not.toHaveBeenCalled();
   expect(input.value).toBe("");
   expect(document.querySelector('[data-id="8"]')).not.toBeNull();
@@ -1182,10 +1182,27 @@ test("Escape twice on a turn that showed nothing yet gives its words back to the
   const input = $<HTMLTextAreaElement>(".cmp-input");
   for (let press = 0; press < 2; press++) input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await flush();
-  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("running", 0);
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("running", 0, 8);
   expect(api.agentRetract).not.toHaveBeenCalled();
   expect(input.value).toBe("問題 8");
   expect(document.querySelector('[data-id="8"]')).toBeNull();
+  agent.hide();
+});
+
+test("Escape twice returns a message when only a colleague was asked", async () => {
+  const handoff = { task_id: 77, source_turn_id: 8, work_turn_id: 90, member_id: 4, member_name: "Writer", from_member_id: 0, stage_id: "check",
+    mode: "consult" as const, state: "running", reason: null, created_at_ms: 1, ready_at_ms: 1, dispatch_policy: "immediate" as const, result: "", evidence: [] };
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(8, { session_id: "running", question: "Check the outline", status: "running", text: "", handoffs: [handoff] })] });
+  api.agentStop.mockResolvedValue({ stopped: true, returned: [{ turn_id: 8, session_id: "running", text: "Check the outline" }] });
+  const agent = mount(); await flush();
+  const input = $<HTMLTextAreaElement>(".cmp-input");
+  expect(document.querySelector('.tn[data-id="8"]')).not.toBeNull();
+  api.agentHistoryList.mockReturnValue(new Promise(() => {}));
+  for (let press = 0; press < 2; press++) input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await flush();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("running", 0, 8);
+  expect(input.value).toBe("Check the outline");
+  expect(document.querySelector('.tn[data-id="8"]')).toBeNull();
   agent.hide();
 });
 
