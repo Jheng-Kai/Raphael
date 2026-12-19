@@ -96,7 +96,7 @@ async def test_in_allow_all_only_an_owner_rule_that_asks_holds_it(owner, plugins
     client.chats[1] = chat("", use("Notes__note", {"text": "milk", "ask_first": asking.action}))
     asked = await typed(owner.rig, session="live-2")
     assert asked["status"] == "confirm" and calls == ["look", "note", "look"]
-    assert "Save notes" in owner.cards_of(asked["turn_id"])[0].reason
+    assert owner.cards_of(asked["turn_id"])[0].explain == "Save notes"
 
 
 async def test_a_task_that_read_outside_content_asks_before_an_outward_call(conn, plugins, calls):

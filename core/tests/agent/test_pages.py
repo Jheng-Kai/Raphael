@@ -477,7 +477,7 @@ async def test_a_page_call_keeps_the_payment_rule_and_drops_the_member_reason(ma
     asked = await rig.call("pages.tool_call", {"id": page["id"], "tool": "buy", "arguments": {**args, "ask_first": reason}})
     assert asked["status"] == "confirm" and not bought
     card = PermissionCards(conn).get(asked["confirm"]["id"])
-    assert reason in card.reason and reason not in card.summary
+    assert card.explain == reason and reason not in card.summary
     assert card.digest == action_digest(f"mcp:{server}/buy", args)
     await rig.confirm(card.id)
     assert bought == [2] and not client.calls and not client.chat_calls
