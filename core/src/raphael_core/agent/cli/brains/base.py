@@ -9,6 +9,7 @@ class Brain:
     sandbox = None
     listing_signs_in = False
     purge = None
+    rewind_marker = None
 
     @property
     def login_command(self):
