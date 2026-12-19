@@ -327,6 +327,9 @@ class ToolGate:
                 managed = getattr(self._plugins, "managed", None)
                 tags = managed.action_tags(name, arguments) if hasattr(managed, "action_tags") else None
                 tag = kind if kind in ("read", "create", "update", "delete") else ""
+                if not tags and tool == "COMPOSIO_MULTI_EXECUTE_TOOL" and isinstance(arguments.get("tools"), list):
+                    tags = [(call["tool_slug"].partition("_")[2], "") for call in arguments["tools"]
+                            if isinstance(call, dict) and isinstance(call.get("tool_slug"), str)]
                 for action, hint in tags or [(tool, tag)]:
                     facts.update(connection_kinds(action, hint))
             elif name.endswith(("/delete_file", "/delete_folder", "/remove_file", "/remove_folder")):

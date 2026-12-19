@@ -602,6 +602,22 @@ def test_connection_tags_precede_words_and_only_actions_count(name, tag, expecte
     assert connection_kinds(name, tag) == expected
 
 
+@pytest.mark.parametrize("slugs,asked", [
+    (["GMAIL_SEND_EMAIL"], True), (["GMAIL_FETCH_EMAILS", "SLACK_SEND_MESSAGE"], True),
+    (["GMAIL_FETCH_EMAILS"], False), (["REDDIT_GET_POST"], False),
+])
+async def test_a_router_added_by_hand_is_judged_by_the_actions_it_is_given(conn, rules, ledger, slugs, asked):
+    from raphael_core.brain.settings import SettingsStore
+    from .test_gate import FakeHub
+
+    SettingsStore(conn).set("action_mode", "bypass")
+    rules.ensure_seeded("en")
+    gate = ToolGate(FakeHub(COMPOSIO_MULTI_EXECUTE_TOOL="T2"), conn=conn, safety=SafetyGuard(rules))
+    arguments = {"tools": [{"tool_slug": slug, "arguments": {}} for slug in slugs]}
+    result = await gate.screen_action("mcp:s/COMPOSIO_MULTI_EXECUTE_TOOL", arguments, language="en", ledger=ledger)
+    assert (result.verdict == ASK) is asked
+
+
 @pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
 def test_only_worded_rules_and_auto_change_the_cached_offer(conn, rules, mode):
     from raphael_core.background.snapshot import take_snapshot

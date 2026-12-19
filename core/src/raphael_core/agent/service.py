@@ -4649,10 +4649,11 @@ class AgentService:
         note = ("The draft is shown to the owner in this chat as an editable card. The owner edits it and sends it from the "
                 "card; you cannot send it, and never say the mail was sent.")
         if not draft.send_via:
-            note += (" Nothing connected can send it yet, so show the connect card for the owner's mailbox now with connect_app, "
-                     "asking which one first if you cannot tell. The same draft can be sent once it is connected: do not write it again."
-                     if kind == "email" else " Slack is not connected yet, so show its connect card now with connect_app. The same "
-                     "draft can be sent once it is connected: do not write it again.")
+            note += (" Nothing connected can send it yet, so show the connect card for the owner's mailbox now with connect_app "
+                     "(its id comes from find_app), asking which one first if you cannot tell. The same draft can be sent once it is "
+                     "connected: do not write it again."
+                     if kind == "email" else " Slack is not connected yet, so show its connect card now with connect_app (its id comes "
+                     "from find_app). The same draft can be sent once it is connected: do not write it again.")
         if offered:
             note += f" A choice card also asks the owner whether {offered} may send it; handing it over never sends it."
         if draft.send_via:
