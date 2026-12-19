@@ -90,25 +90,21 @@ function joinedWork(oldestFirst: readonly AgentTurn[]): Map<number, AgentTurn[]>
   oldestFirst.forEach((turn, index) => {
     const exchange = exchangeTurn(turn);
     const ownAnswer = turn.route !== "owner_input" && !exchange;
-    if (ownAnswer && (turn.status === "queued" || !ownerTurn(turn) || turn.setup || sourceOf(turn) === "connector" ||
+    if (ownAnswer && (!ownerTurn(turn) || turn.setup || sourceOf(turn) === "connector" ||
       !(turn.question.trim() || turn.attachments?.length))) return;
     for (let earlier = index - 1; earlier >= 0; earlier--) {
       const work = oldestFirst[earlier]!;
-      if (work.route === "owner_input" || exchangeTurn(work)) continue;
-      if (work.status === "queued") {
-        if (ownAnswer) continue;
-        return;
-      }
-      const joins = ownAnswer
-        ? (work.member_id ?? 0) === (turn.member_id ?? 0) && work.conversation_id === turn.conversation_id &&
-          work.status !== "superseded" && (!turn.admitted || !!work.task) &&
-          (stretchShows(work, { from: turn.id }) ||
-            work.messages?.some(message => message.kind === "progress" && turnLineArrival(work, message) >= turn.id && message.text.trim()))
-        : (exchange && working(work)) || shownSince(work, turn);
-      if (joins) {
-        joined.set(work.id, [...joined.get(work.id) ?? [], turn]);
-        return;
-      }
+      if (work.status === "queued" || work.route === "owner_input" || exchangeTurn(work)) continue;
+      if (!exchange && ((work.member_id ?? 0) !== (turn.member_id ?? 0) || work.conversation_id !== turn.conversation_id)) continue;
+      const joins = exchange ? working(work) || shownSince(work, turn)
+        : stretchShows(work, { from: turn.id }) || (ownAnswer
+          ? work.messages?.some(message => message.kind === "progress" && turnLineArrival(work, message) >= turn.id && message.text.trim())
+          : shownSince(work, turn));
+      if (!joins) continue;
+      const inputs = joined.get(work.id);
+      if (inputs) inputs.push(turn);
+      else joined.set(work.id, [turn]);
+      if (exchange) return;
     }
   });
   return joined;
@@ -133,8 +129,14 @@ function stretchShows(turn: AgentTurn, part: TurnPart): boolean {
 export function threadItems(turns: readonly AgentTurn[], nowMs: number): ThreadItem[] {
   const oldestFirst = threadOrder(turns).filter(visibleTurn);
   const joined = joinedWork(oldestFirst);
-  const workOf = new Map([...joined].flatMap(([work, inputs]) => inputs.map(input => [input.id, work] as const)));
-  const byId = new Map(oldestFirst.map(turn => [turn.id, turn]));
+  const workOf = new Map<number, { work: AgentTurn; until?: number }[]>();
+  for (const work of oldestFirst) {
+    joined.get(work.id)?.forEach((input, index, inputs) => {
+      const stretches = workOf.get(input.id) ?? [];
+      stretches.push({ work, until: inputs[index + 1]?.id });
+      workOf.set(input.id, stretches);
+    });
+  }
   const items: ThreadItem[] = [];
   let previous: number | null = null;
   const dated = (turn: AgentTurn): void => {
@@ -145,21 +147,15 @@ export function threadItems(turns: readonly AgentTurn[], nowMs: number): ThreadI
     previous = turn.created_at_ms;
   };
   const stretchAfter = (turn: AgentTurn, from: number | undefined): void => {
-    const work = byId.get(workOf.get(turn.id) ?? -1);
-    if (!work) return;
-    const taken = joined.get(work.id)!;
-    const until = taken[taken.indexOf(turn) + 1]?.id;
-    items.push({ kind: "turn", key: `turn:${work.id}:after:${turn.id}`, turn: work,
-      part: { ...(from === undefined ? {} : { from }), ...(until === undefined ? {} : { until }), after: turn.id } });
+    for (const { work, until } of workOf.get(turn.id) ?? []) {
+      items.push({ kind: "turn", key: `turn:${work.id}:after:${turn.id}`, turn: work,
+        part: { ...(from === undefined ? {} : { from }), ...(until === undefined ? {} : { until }), after: turn.id } });
+    }
   };
   for (const turn of oldestFirst) {
     dated(turn);
-    if (turn.status === "queued") {
-      items.push({ kind: "turn", key: `turn:${turn.id}`, turn });
-      continue;
-    }
     const last = items[items.length - 1];
-    const quiet = last?.kind === "turn" && last.part?.until !== undefined && workOf.get(turn.id) === last.turn.id &&
+    const quiet = last?.kind === "turn" && last.part?.until !== undefined && workOf.get(turn.id)?.[0].work === last.turn &&
       !stretchShows(last.turn, last.part) ? last : undefined;
     const line = quiet ? items[items.length - 2] : last;
     if (line?.kind === "turn" && bareExchange(turn) && bareExchange(line.turn) && (line.turn.peer_id ?? 0) === (turn.peer_id ?? 0)) {
@@ -173,7 +169,7 @@ export function threadItems(turns: readonly AgentTurn[], nowMs: number): ThreadI
     if (workOf.has(turn.id) && turn.route !== "owner_input" && !exchangeTurn(turn)) {
       items.push({ kind: "turn", key: `turn:${turn.id}`, turn, part: { owner: "question" } });
       stretchAfter(turn, turn.id);
-      items.push({ kind: "turn", key: `turn:${turn.id}:answer`, turn, part: { owner: "answer", until } });
+      if (turn.status !== "queued") items.push({ kind: "turn", key: `turn:${turn.id}:answer`, turn, part: { owner: "answer", until } });
     } else {
       items.push({ kind: "turn", key: `turn:${turn.id}`, turn, part: until === undefined ? undefined : { until } });
       stretchAfter(turn, turn.id);

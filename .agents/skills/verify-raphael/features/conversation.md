@@ -2636,14 +2636,14 @@ the reply included, below; the turn's question opens its first stretch and only 
 holds its cards, work, slime and after-lines. Each stretch is a `.tn` with the turn's
 `data-id`, the later ones with `data-after` naming the owner row and standing under it at
 the turn's inner spacing, as a reply under its question. A row the running work has shown
-nothing after yet (no reply or file; its steps alone do not count), and queued words, stay
+nothing after yet (no reply or file; its steps alone do not count) stays
 below the whole line, so the
 owner's mid-work message (read by Claude Code at its next tool result) does not stand last, under
 the reply that answered it. `owner-addition-answered` checks the finished order.
-The work that took the message is the newest owner's work before it that has shown something
-since (`joinedWork`): usually the turn just before, but the core also hands it to older work
-still under way, a background task, with other turns between. Each message and the stretch
-after it stand in the message's stored arrival position, so that work's answer stands under the
+A message, a queued one included, divides every earlier work of its conversation that has shown
+something since (`joinedWork`), oldest first: usually the turn just before, but also older work
+still under way, a background task, with other turns between. Each message and the stretches
+after it stand in the message's stored arrival position, so what such work says later stands under the
 message, below the turns between, never up in the work's first line (issue 231).
 `owner-addition-older-work` checks that order.
 What the member reads back in later turns keeps the same order: `AgentHistory` gives each turn the
@@ -2655,7 +2655,8 @@ stretches (see Where an exchange stands in work that goes on, R-EXCHANGE-01).
 R-MSG-ORDER-01 uses stored arrival ids for private and room bubbles, including late Telegram inputs
 and room reports. The same order drives the transcript window, search and quote jumps. Loaded older
 pages prepend history. Overlapping refreshes preserve the order of existing bubbles. An owner message
-waiting for its own turn stands after the running reply and holds its place when it starts.
+waiting for its own turn stands where it was sent, the running work's later replies below it, and the
+same bubble stays there when it starts, is sent now or is read by another message's turn.
 `owner-sendnow-order` checks that place and the absence of a cancellation line or stopped styling.
 `exchange-mid-work` and `exchange-mid-work-answered` exercise the live line and the stored output
 that follows a newer arrival. Room replies take a publication position when they finish.
@@ -3120,7 +3121,7 @@ and the stretch after it (`data-after` naming the exchange: later replies and fi
 its work and its answer) comes below, so the live line is the thread's last. The work it joins is the newest of the member's
 own work before it (never an exchange or an owner_input row) that is still at work (running, at a card, a task under way or
 waiting) or has shown something since the exchange came: still-running work takes it before saying anything more, since
-nothing waits on the work reading it; work over before it came, or behind queued words, takes nothing. Exchanges with the
+nothing waits on the work reading it; work over before it came takes nothing. Exchanges with the
 same colleague in a row are still one line while the stretch of work between them shows nothing (no reply, file, event line
 or settled question; for the work's first stretch also no question, brief, hand-off or card): the quiet stretch goes on
 under the one line instead. Group rooms draw their own messages (room-thread.ts, group-chats.ts) and are not affected.

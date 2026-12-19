@@ -156,7 +156,7 @@ describe("one thread", () => {
     expect(lines([asked, joined(8, 3)]).map(([key]) => key)).toEqual(["turn:7", "turn:8"]);
   });
 
-  test("a message taken by older work still under way stands last, with that work's answer under it, below the turns since", () => {
+  test("an owner input divides every earlier work that replies after it, oldest first", () => {
     const start = at("2026-10-20T09:00:00+08:00");
     const said = (seq: number, minutes: number, after_turn_id: number) => ({ seq, kind: "reply" as const, text: `Reply ${seq}`, at_ms: start + minutes * 60_000, after_turn_id });
     const lines = (turns: AgentTurn[]) => threadItems(turns, now).flatMap(item => item.kind === "turn" ? [[item.key, item.part ?? null]] : []);
@@ -172,7 +172,10 @@ describe("one thread", () => {
       ["turn:1:after:3", { from: 3, after: 3 }],
     ]);
     const answered = { ...asked, messages: [said(1, 6, 2), said(2, 11, 3)] };
-    expect(lines([task, answered, message]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:1:after:2", "turn:2:answer", "turn:3", "turn:2:after:3"]);
+    expect(lines([task, answered, message]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:1:after:2", "turn:2:answer", "turn:3", "turn:1:after:3", "turn:2:after:3"]);
+    expect(lines([task, answered, { ...message, route: "answer" }]).map(([key]) => key)).toEqual([
+      "turn:1", "turn:2", "turn:1:after:2", "turn:2:answer", "turn:3", "turn:1:after:3", "turn:2:after:3", "turn:3:answer",
+    ]);
     expect(lines([{ ...task, messages: [said(1, 1, 1)] }, asked, message]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:3"]);
   });
 
@@ -189,22 +192,49 @@ describe("one thread", () => {
     const answer = row(2073, sent);
     const keys = (...turns: AgentTurn[]) => threadItems(turns, now).filter(item => item.kind === "turn").map(item => item.key);
 
-    test("send now keeps the queued bubble after the earlier work's words", () => {
-      expect(keys(answer, work)).toEqual(keys(work, { ...answer, status: "queued" }));
+    test("send now keeps the queued bubble before later words of the superseded work", () => {
+      const waiting = ["turn:2072", "turn:2073", "turn:2072:after:2073"];
+      expect(keys({ ...work, status: "running" }, { ...answer, status: "queued" })).toEqual(waiting);
+      expect(keys(work, { ...answer, status: "queued" })).toEqual(waiting);
+      expect(keys({ ...work, status: "done" }, { ...answer, status: "running" })).toEqual([...waiting, "turn:2073:answer"]);
+      expect(keys(answer, work)).toEqual([...waiting, "turn:2073:answer"]);
+      expect(keys(work, { ...answer, created_at_ms: later + 1 })).toEqual([...waiting, "turn:2073:answer"]);
     });
 
     test("a separate message after work ended keeps its intact turn in the same conversation", () => {
-      expect(keys(work, { ...answer, created_at_ms: later + 1 })).toEqual(["turn:2072", "turn:2073"]);
+      const ended = { ...work, messages: work.messages?.map(line => ({ ...line, after_turn_id: work.id })) };
+      expect(keys(ended, { ...answer, created_at_ms: later + 1 })).toEqual(["turn:2072", "turn:2073"]);
       expect(keys({ ...work, status: "done", messages: work.messages?.slice(0, 1) }, answer)).toEqual(["turn:2072", "turn:2073"]);
       expect(keys(work, { ...answer, conversation_id: 5 })).toEqual(["turn:2072", "turn:2073"]);
       expect(keys(work, { ...answer, member_id: 3 })).toEqual(["turn:2072", "turn:2073"]);
       expect(keys(work, { ...answer, scope: "room" })).toEqual(["turn:2072"]);
     });
 
-    test("a queued bubble stays below all work until it starts", () => {
+    test("a queued bubble divides running work at its stored arrival without an answer of its own", () => {
       const waiting = row(2074, sent - 1, { status: "queued", text: "" });
-      expect(keys(work, { ...answer, status: "queued" })).toEqual(["turn:2072", "turn:2073"]);
-      expect(keys(waiting, answer, work)).toEqual(["turn:2072", "turn:2073", "turn:2074"]);
+      const busy = { ...work, status: "running" };
+      expect(keys(busy, { ...answer, status: "queued" })).toEqual(["turn:2072", "turn:2073", "turn:2072:after:2073"]);
+      expect(keys(waiting, answer, busy)).toEqual(["turn:2072", "turn:2073", "turn:2072:after:2073", "turn:2073:answer", "turn:2074"]);
+    });
+
+    test("two waiting messages keep their place when the first starts and reads the second", () => {
+      const first = row(2073, sent, { status: "queued", text: "" });
+      const second = row(2074, sent, { status: "queued", text: "" });
+      const reply = (seq: number, text: string) => ({ seq, kind: "reply" as const, text, at_ms: later, after_turn_id: 2074 });
+      const busy = { ...work, status: "running", messages: [work.messages![0]!, reply(2, "First reply"), reply(3, "Second reply")] };
+      const order = (turns: AgentTurn[]) => threadItems(turns, now).flatMap(item => {
+        if (item.kind !== "turn") return [];
+        const { from = 0, until = Infinity, owner } = item.part ?? {};
+        const words = owner === "question" ? [] : item.turn.messages?.filter(line =>
+          (line.after_turn_id ?? item.turn.id) >= from && (line.after_turn_id ?? item.turn.id) < until).map(line => line.text);
+        return [item.key, ...words ?? []];
+      });
+      const waiting = ["turn:2072", "I opened the site.", "turn:2073", "turn:2072:after:2073", "turn:2074", "turn:2072:after:2074", "First reply", "Second reply"];
+      expect(order([second, busy, first])).toEqual(waiting);
+      expect(order([{ ...busy, status: "done" }, { ...first, status: "done", messages: [reply(1, "New answer")] },
+        { ...second, route: "owner_input", status: "done" }])).toEqual([
+        ...waiting.slice(0, 4), "turn:2073:answer", ...waiting.slice(4), "turn:2073:after:2074", "New answer",
+      ]);
     });
 
     test("owner input, a colleague exchange and an independent owner turn divide the same work", () => {
@@ -287,7 +317,7 @@ describe("one thread", () => {
       expect(lines([work(), exchange(3, 5), input(4, 7)]).map(([key]) => key)).toEqual(["turn:1", "turn:3", "turn:1:after:3", "turn:4"]);
     });
 
-    test("older work still under way takes the exchange past finished turns, and queued words keep the exchange out of it", () => {
+    test("an exchange divides the nearest work still under way past finished turns and queued words", () => {
       const between = turn(2, "2026-10-20T09:02:00+08:00", { messages: [said(1, 2.5, 2)] });
       expect(lines([work(), between, exchange(3, 4)])).toEqual([
         ["turn:1", { until: 3 }, []],
@@ -296,7 +326,8 @@ describe("one thread", () => {
         ["turn:1:after:3", { from: 3, after: 3 }, []],
       ]);
       const queued = turn(2, "2026-10-20T09:02:00+08:00", { status: "queued", route: "answer", text: "", source: "app" });
-      expect(lines([work(), queued, exchange(3, 4)]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:3"]);
+      expect(lines([work(), queued, exchange(3, 4)]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:3", "turn:1:after:3"]);
+      expect(lines([work(), work({ id: 2 }), exchange(3, 4)]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:3", "turn:2:after:3"]);
     });
   });
 
