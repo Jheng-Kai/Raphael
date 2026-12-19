@@ -70,6 +70,9 @@ async def test_a_suggested_app_is_one_card_a_reply_that_the_answer_does_not_wait
         def may_suggest(self, app, mentioned):
             return mentioned or app not in closed
 
+        def task_note(self, conversation_id):
+            return ""
+
     rig.service._cards = Cards()
     rig.service.proactive = Proactive()
     secretary = member(team)
