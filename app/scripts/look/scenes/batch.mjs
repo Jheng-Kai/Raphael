@@ -37,16 +37,16 @@ const midWork = (done) => [
 ];
 const sendNowOrder = [
   turn(1, { id: 2072, question: "請測試新網站的每一頁。", status: "confirm", text: "", messages: [
-    { seq: 1, kind: "reply", text: "我已經打開網站。", at_ms: 1792807156000 },
-    { seq: 2, kind: "reply", text: "我會實測整頁。", at_ms: 1792807287000 },
+    { seq: 1, kind: "reply", text: "I opened the site.", at_ms: 1792807156000 },
+    { seq: 2, kind: "reply", text: "I will test the whole page.", at_ms: 1792807287000, after_turn_id: 2073 },
   ], permissions: [{ id: "look-unapproved", source: "ask", kind: "tool", service: "GitHub", tool: "create_issue",
     summary: "建立測試紀錄。", reason: null, digest: "look-unapproved", always: false, state: "pending", expires_at_ms: 1792807400000 }] }),
-  turn(1, { id: 2073, session_id: "look-send-now", created_at_ms: 1792807230000, question: "也請測試手機版。", status: "queued", text: "", messages: [] }),
+  turn(1, { id: 2073, session_id: "look-send-now", created_at_ms: 1792807230000, question: "Also test mobile", status: "queued", text: "", messages: [] }),
 ];
 export default [
   scene("owner-addition", "An owner addition appears immediately beside continuing work and Stop", [member(1), type('.cmp-input', "也請保留原始檔案。"), key("Enter"), wait('.tn[data-id="901"] .owner-message'), waitGone('.tn[data-id="901"] .ra-face'), wait('.composer[data-task-state="running"]')],
     {running: true, runningMember: 1, ownerAddition: true}),
-  scene("owner-addition-answered", "A message sent while the work ran stands where it was sent, with what the work made after it and the reply below it", [member(1), wait('.tn[data-after="810"] img[data-attachment][src]'), check("owner-addition-in-place")],
+  scene("owner-addition-answered", "The picture and reply follow the message the work read", [member(1), wait('.tn[data-after="810"] img[data-attachment][src]'), check("owner-addition-in-place")],
     {turns: steered, generatedFile: drawn, generatedData: png}),
   scene("owner-addition-older-work", "A message taken by older work still under way stands last, with that work's answer under it, below the turn in between", [member(1), wait('.tn[data-after="811"] .chat-message[data-reply]'), check("owner-addition-older-work")],
     {turns: olderWork}),
@@ -56,16 +56,16 @@ export default [
     {turns: midWork(true)}),
   scene("composer-send-while-working", "Words in the field make the slot Send while work runs; message after message goes out at once and nothing stops", [member(1), wait('.composer[data-task-state="running"]'), check("composer-slot-stop"), type('.cmp-input', "第一則補充"), check("composer-slot-send"), click('.cmp-send'), wait('.tn[data-id="901"] .owner-message'), check("composer-slot-stop"), type('.cmp-input', "第二則補充"), key("Enter"), wait('.tn[data-id="902"] .owner-message'), type('.cmp-input', "第三則補充"), key("Enter"), wait('.tn[data-id="903"] .owner-message'), check("composer-slot-stop"), check("owner-additions-in-order")],
     {running: true, runningMember: 1, ownerAddition: true}),
-  scene("composer-queued", "Queued bubbles retain sent order, real withdraw controls and one live presence below the newest", [member(1), type('.cmp-input', "第二個範例請求"), key("Enter"), wait('.tn[data-id="901"] .queued-send-now'), type('.cmp-input', "第三個範例請求"), key("Enter"), wait('.tn[data-id="902"] .queued-send-now'), check("composer-queued")],
+  scene("composer-queued", "Both queued bubbles wait in order below the live line with their own withdraw controls", [member(1), type('.cmp-input', "第二個範例請求"), key("Enter"), wait('.tn[data-id="901"] .queued-send-now'), type('.cmp-input', "第三個範例請求"), key("Enter"), wait('.tn[data-id="902"] .queued-send-now'), check("composer-queued")],
     {running: "fresh", runningMember: 1, queuedOwner: true}),
   scene("composer-queued-withdraw", "Withdrawing one queued bubble keeps the running work and returns the words", [member(1), type('.cmp-input', "第二個範例請求"), key("Enter"), wait('.tn[data-id="901"] .queued-send-now'), click('.tn[data-id="901"] .queued-actions [data-act="cancel-message"]'), waitGone('.tn[data-id="901"]'), check("composer-queued-withdraw")],
     {running: "fresh", runningMember: 1, queuedOwner: true}),
   scene("composer-queued-sendnow", "Send Now lets the queued message take over without withdrawing anything", [member(1), type('.cmp-input', "第二個範例請求"), key("Enter"), wait('.tn[data-id="901"] .queued-send-now'), click('.tn[data-id="901"] [data-act="send-now"]'), waitGone('.tn[data-id="901"] .queued-send-now'), check("composer-queued-sendnow")],
     {running: "fresh", runningMember: 1, queuedOwner: true}),
-  scene("owner-sendnow-order", "Send Now keeps the queued owner's message after the earlier work", [
+  scene("owner-sendnow-order", "Send Now keeps both earlier replies above the queued message and its answer below", [
     member(1), wait('.tn[data-id="2073"] .queued-send-now'), click('.tn[data-id="2073"] [data-act="send-now"]'),
     wait('.tn[data-id="2072"] [data-seq="2"] [data-reply]'), wait('.tn[data-id="2073"] [data-reply]'), check("owner-sendnow-order"),
-  ], { turns: sendNowOrder, sendNowAnswer: "手機版測試通過。" }),
+  ], { turns: sendNowOrder, sendNowAnswer: "The mobile checks passed." }),
   scene("composer-queued-sendnow-menu", "A queued bubble has 取消 and 立即送出 below it, with neither repeated in its menu", [member(1), type('.cmp-input', "第二個範例請求"), key("Enter"), wait('.tn[data-id="901"] .queued-send-now'), click('.tn[data-id="901"] [data-act="more-message"]'), wait('#app-popover [data-pick="copy"]'), check("composer-queued-sendnow-menu")],
     {running: "fresh", runningMember: 1, queuedOwner: true}),
   scene("composer-queued-stop", "Stop on a running turn that showed nothing yet takes it back: its words and the queued words come back after the existing draft", [member(1), type('.cmp-input', "第二個範例請求"), key("Enter"), wait('.tn[data-id="901"] .queued-send-now'), type('.cmp-input', "第三個範例請求"), key("Enter"), wait('.tn[data-id="902"] .queued-send-now'), type('.cmp-input', "目前草稿"), key("Escape"), key("Escape"), waitGone('.queued-send-now'), check("composer-queued-stop")],

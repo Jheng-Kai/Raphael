@@ -51,7 +51,7 @@ import { RAPHAEL_ID, faceHTML, memberPlaceholder, unreadFromIn } from "../member
 import { createMembers } from "../members-shell";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
-import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn } from "../conversation";
+import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn, waitingTurn } from "../conversation";
 import { carryTyped } from "../secret-card";
 import { carryEditor, lastOwnerTurnId, ownerEditable } from "../message-edit";
 import { chatCardAction } from "../chat-cards";
@@ -1007,7 +1007,7 @@ export function createAgent(app: AppContext, places?: {
     const active = newestMatch(shown, turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting");
     const placed = new Map(outgoing.filter(sent => belongs(sent) && sent.replaces).map(sent => [sent.replaces!.id, sent]));
     const sentHere = outgoing.filter(sent => belongs(sent) && !placed.has(sent.replaces?.id ?? -1));
-    const additions = sentHere.length > 1 || active && (sentHere.length > 0 || shown.some(turn => turn.id > active.id && (turn.route === "owner_input" || turn.status === "queued")));
+    const additions = sentHere.length > 1 || active && sentHere.length > 0;
     const held = [...placed.values()].map(sent => sent.replaces!).filter(old => !turns.some(turn => turn.id === old.id));
     const chronological = threadOrder([...shown, ...held]);
     state.files = knownFiles(chronological);
@@ -1021,7 +1021,7 @@ export function createAgent(app: AppContext, places?: {
     }
     const mounted = turnWindow.select(chronological, turn => String(turn.id), drawingFollows && !searching);
     const items = threadItems(mounted, state.nowMs);
-    const last = newestMatch(items, item => item.kind === "turn");
+    const last = newestMatch(items, item => item.kind === "turn" && !waitingTurn(item.turn));
     const standing = standingPresence(chronological, shape);
     const standingWants = standing ? presenceWant(standing, shape) : null;
     const tailPresence = additions || standing && !sentHere.length && !hearingHere && last?.kind === "turn" && last.turn.id !== standing.id &&
@@ -1070,7 +1070,10 @@ export function createAgent(app: AppContext, places?: {
     if (pendingAt !== undefined && (!lastAt || new Date(pendingAt).toDateString() !== new Date(lastAt).toDateString())) out.push({ key: `time:pending:${pendingAt}`, html: dayHTML(dayLabel(pendingAt, state.nowMs)) });
     for (const sent of sentHere) out.push({ key: sent.key, html: pendingTurnHTML(sent.text, TYPED, shape, sent.files, { id: sent.requestId, time: sent.sentAt, quote: sent.quote }, state.nowMs, state.expandedMessages.has(`pending:${sent.requestId}:question`), !additions && !hearingHere, tailWords) });
     if (hearingBelongs()) out.push({ key: "hearing", html: pendingTurnHTML(null, VOICE, shape, [], { time: hearing!.since }, state.nowMs, false, !additions, tailWords) });
-    if (tailPresence) out.push({ key: `presence:${memberId()}:${conversationId()}`, html: `<li class="tn tn-presence"><div class="ra"><div class="ra-body">${livePresenceHTML(shape, tailWords.progress, tailWords.words)}</div></div></li>` });
+    if (tailPresence) {
+      const at = last && mounted.some(waitingTurn) ? out.findIndex(line => line.key === last.key) + 1 : out.length;
+      out.splice(at, 0, { key: `presence:${memberId()}:${conversationId()}`, html: `<li class="tn tn-presence"><div class="ra"><div class="ra-body">${livePresenceHTML(shape, tailWords.progress, tailWords.words)}</div></div></li>` });
+    }
     return out;
   }
 
@@ -1097,6 +1100,12 @@ export function createAgent(app: AppContext, places?: {
     const changed = patchThread(thread, wanted, drawnHTML, {
       arrives: line => drewOnce && (line.turnId === undefined ? !line.key.startsWith("day:") : line.turnId > newestDrawn && !droppedPending),
       carry(node, made) {
+        const bubble = node.querySelector(".owner-message:not([data-msg-editor]) .bubble");
+        const next = made.querySelector(".owner-message:not([data-msg-editor]) .bubble");
+        if (bubble && next) {
+          if (!bubble.isEqualNode(next)) bubble.replaceChildren(...next.childNodes);
+          next.replaceWith(bubble);
+        }
         const restore = carryTyped(node, made), restoreMail = carryMail(node, made), restorePages = pagesHost.carry(node, made), restoreSetup = carryInlineSetup(node, made), restoreEditor = carryEditor(node, made);
         return () => { node.before(made); restorePages(); restoreSetup(); desktop.carry(node); node.remove(); restore(); restoreMail(); restoreEditor(); };
       },

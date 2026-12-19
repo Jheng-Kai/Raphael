@@ -46,6 +46,13 @@ class AgentInbox:
     def get(self, turn_id):
         return self.conn.execute("SELECT * FROM agent_inbox WHERE turn_id=?", (turn_id,)).fetchone()
 
+    def _mark_read(self, turn_id):
+        self.conn.execute("UPDATE agent_turn_sequence SET last_id=last_id+1")
+        self.conn.execute(
+            "UPDATE agent_inbox SET payload_json=json_set(payload_json,'$.read_id',"
+            "(SELECT last_id FROM agent_turn_sequence)) WHERE turn_id=?", (turn_id,),
+        )
+
     def claim(self, scope, *, aside=()):
         aside = sorted(aside)
         with self.conn:
@@ -62,7 +69,10 @@ class AgentInbox:
                 f" AND (state='started' OR state='steering'{apart}))",
                 (self.boot_id, self.now_ms(), row['turn_id'], *scope, *aside),
             )
-            return self.get(row['turn_id']) if claimed.rowcount else None
+            if not claimed.rowcount:
+                return None
+            self._mark_read(row['turn_id'])
+            return self.get(row['turn_id'])
 
     def promote(self, turn_id):
         with self.conn:
@@ -104,11 +114,14 @@ class AgentInbox:
 
     def settle_steer(self, turn_id, host_turn):
         with self.conn:
-            return bool(self.conn.execute(
+            settled = self.conn.execute(
                 "UPDATE agent_inbox SET state='terminal',outcome='steered',settled_at_ms=?,steered_into=? "
                 "WHERE turn_id=? AND state='steering'",
                 (self.now_ms(), host_turn, turn_id),
-            ).rowcount)
+            )
+            if settled.rowcount:
+                self._mark_read(turn_id)
+            return bool(settled.rowcount)
 
     def refused_steer(self, turn_id):
         with self.conn:
@@ -135,6 +148,7 @@ class AgentInbox:
             request = uuid.uuid4().hex
         self.conn.execute(
             "UPDATE agent_inbox SET state='queued',boot_id=NULL,seq=?,request_id=?,"
+            "payload_json=json_remove(payload_json,'$.read_id'),"
             "outcome=NULL,settled_at_ms=NULL,steered_into=NULL WHERE turn_id=?", (seq, request, turn_id),
         )
         self.conn.execute("UPDATE agent_turns SET status='queued',route='answer' WHERE id=?", (turn_id,))

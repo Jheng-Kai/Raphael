@@ -271,12 +271,10 @@ async def test_the_member_that_handed_a_task_over_cannot_press_its_permission_ca
     await plugins.connect(note="T2")
     target, source = setup(rig, room=False)
     rig.client.replies.extend([turn("Noting.", [use("Notes__note", {"text": ARGUMENT}, "c1")]), report("Noted.")])
-    from agent.test_gate import approval_for
-    from raphael_core.agent.policy import Action
     handoff = args(target, request="Write the note.", stage_id="note")
-    approval = approval_for(Action("handoff", handoff))
-    receipt = rig.service.handoff(RAPHAEL, handoff, source_turn_id=source.id, language="en", approval=approval)
-    assert approval.spent and receipt.ok
+    assert rig.gate.permission("handoff", handoff) == "runs"
+    receipt = rig.service.handoff(RAPHAEL, handoff, source_turn_id=source.id, language="en")
+    assert receipt.ok
     task_id = receipt.data["task_id"]
     await until(lambda: questions(rig))
     asked = questions(rig)[-1]

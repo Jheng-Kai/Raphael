@@ -3890,7 +3890,7 @@ class AgentService:
             elif tool.key in WEB_ACTIONS or (tool.key not in GROWTH_TOOLS and not ordinary_read(tool.key, call.arguments)
                     and tool.key not in ("ask_owner", "self_check", "raphael_help", "show", "computer", "show_page",
                                          "update_page", FIND_APP, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE,
-                                         REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SET_MY_JOB, "add_mcp_server", "ask_member", "delegate_task")):
+                                         REQUEST_SECRET, EMAIL_DRAFT, SLACK_DRAFT, SET_MY_JOB, "add_mcp_server")):
                 proposed = proposed_call(tool.key, tool.description, call.arguments, narrow_scope(tool.key), self._owner_request(ask))
             return await self._gate.screen_action(tool.key, call.arguments, proposed, self._auto_context(ask),
                 language=ask.language, ledger=ledger, descriptor=descriptor, outside=outside, read_only=read_only)
@@ -6214,10 +6214,12 @@ class AgentService:
                 through = max(through, question.get("after_turn_id", turn.id))
         return self._conn.execute(
             "SELECT i.*,t.session_id FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
-            " WHERE t.scope='private' AND t.member_id=? AND t.conversation_id=? AND t.id>?"
-            " AND ((i.turn_id=? AND i.state IN ('started','terminal'))"
-            " OR (i.steered_into=? AND i.outcome='steered' AND t.route='owner_input')) ORDER BY i.seq",
-            (turn.member_id, turn.conversation_id, through, turn.id, turn.id),
+            " WHERE t.scope='private' AND t.member_id=? AND t.conversation_id=?"
+            " AND ((i.turn_id=? AND i.state IN ('started','terminal') AND ?=0)"
+            " OR (i.steered_into=? AND i.outcome='steered' AND t.route='owner_input'"
+            " AND COALESCE(json_extract(i.payload_json,'$.read_id'),t.id)>?))"
+            " ORDER BY json_extract(i.payload_json,'$.read_id'), i.seq",
+            (turn.member_id, turn.conversation_id, turn.id, through, turn.id, through),
         ).fetchall()
 
     async def _history_send_now(self, params):
@@ -6778,8 +6780,9 @@ class AgentService:
                 {
                     "id": turn.id,
                     "created_at_ms": turn.created_at_ms,
-                    **({"admitted": True} if turn.admitted else {}),
                     **({"steering": True} if turn.steering else {}),
+                    **({"queue_seq": turn.queue_seq} if turn.queue_seq is not None else {}),
+                    **({"read_id": turn.read_id} if turn.read_id is not None else {}),
                     **self._exchange_order(turn, works=works, messages=messages.get(turn.id, [])),
                     "session_id": turn.session_id,
                     "source": turn.source,
@@ -6790,7 +6793,7 @@ class AgentService:
                     "prefix": turn.prefix,
                     "text": turn.text,
                     "detail": turn.detail,
-                    "status": turn.status,
+                    "status": "running" if turn.status == "queued" and turn.read_id is not None else turn.status,
                     "failure": turn.failure,
                     **({"unfinished_cause": why} if not task and (why := interruption.cause(turn)) else {}),
                     "cost_usd": turn.cost_usd,

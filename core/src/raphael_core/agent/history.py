@@ -55,11 +55,16 @@ class Turn:
     card_outcomes: list[str] = field(default_factory=list)
     failure: dict | None = None
     colleague_answers: list[Turn] = field(default_factory=list, repr=False)
-    admitted: bool = False
     steering: bool = False
-    added: list[str] = field(default_factory=list)
+    queue_seq: int | None = None
+    read_id: int | None = None
+    additions: list[tuple[int, str]] = field(default_factory=list)
     joined: int | None = None
     skills: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def added(self) -> list[str]:
+        return [words for _, words in self.additions]
 
 
 def is_unfinished(turn: Turn) -> bool:
@@ -77,7 +82,7 @@ COMPACT_ROUTE = "compact"
 
 
 def is_readable(turn: Turn) -> bool:
-    return turn.joined is None and turn.route != COMPACT_ROUTE and (turn.status == "done" or is_unfinished(turn) or bool(turn.card_outcomes))
+    return not turn.steering and turn.joined is None and turn.route != COMPACT_ROUTE and (turn.status == "done" or is_unfinished(turn) or bool(turn.card_outcomes))
 
 
 _COLUMNS = (
@@ -91,10 +96,13 @@ _VERSION_COLUMNS = (
 )
 _VERSION_KINDS = ("reply", "media", "event")
 _STOPPED_BY_EDIT = ("running", "confirm", "queued")
-_ADMITTED_COLUMN = ("EXISTS (SELECT 1 FROM agent_inbox WHERE turn_id = {0}.id) AS admitted,"
-                    " EXISTS (SELECT 1 FROM agent_inbox WHERE turn_id = {0}.id AND state = 'steering') AS steering")
-_TURN_COLUMNS = ", ".join(f"t.{name.strip()}" for name in _COLUMNS.split(",")) + ", " + _ADMITTED_COLUMN.format("t")
-_COLUMNS += ", " + _ADMITTED_COLUMN.format("agent_turns")
+_INBOX_COLUMNS = (
+    "(SELECT state = 'steering' FROM agent_inbox WHERE turn_id = {0}.id) AS steering,"
+    " (SELECT seq FROM agent_inbox WHERE turn_id = {0}.id AND state IN ('queued','steering')) AS queue_seq,"
+    " (SELECT json_extract(payload_json,'$.read_id') FROM agent_inbox WHERE turn_id = {0}.id) AS read_id"
+)
+_TURN_COLUMNS = ", ".join(f"t.{name.strip()}" for name in _COLUMNS.split(",")) + ", " + _INBOX_COLUMNS.format("t")
+_COLUMNS += ", " + _INBOX_COLUMNS.format("agent_turns")
 SEARCH_MAX = 10
 
 
@@ -126,9 +134,8 @@ def _failure_json(value, status):
 
 def _to_turn(row: sqlite3.Row) -> Turn:
     data = dict(row)
-    for flag in ("admitted", "steering"):
-        if flag in data:
-            data[flag] = bool(data[flag])
+    if "steering" in data:
+        data["steering"] = bool(data["steering"])
     data["closed"] = data["status"] == "expired" and data.get("failure") == CLOSED
     data["attachments"] = _attachments(data.get("attachments"))
     try:
@@ -421,30 +428,35 @@ class AgentHistory:
                 turn.question = ""
             turn.card_outcomes = outcomes.get(turn.id, [])
             turn.reactions = private_reactions(self._conn, turn.id)
-            turn.messages = [event_text(m["text"]) if m["kind"] == "event" else m["text"] for m in saved.get(turn.id, []) if not (m["kind"] == "event" and is_action(m["text"]))]
+            lines = [m for m in saved.get(turn.id, []) if not (m["kind"] == "event" and is_action(m["text"]))]
+            turn.messages = [event_text(m["text"]) if m["kind"] == "event" else m["text"] for m in lines]
             turn.colleague_answers = [exchange for exchange in asked.get(turn.id, []) if exchange.status == "done"]
-            turn.added = added.get(turn.id, [])
+            for read_id, words in added.get(turn.id, []):
+                after = max((n for n, m in enumerate(lines, 1) if m["kind"] in ("reply", "media")
+                             and m.get("after_turn_id", turn.id) < read_id), default=0)
+                turn.additions.append((after, words))
             turn.joined = joined.get(turn.id)
         return turns
 
     def added_messages(self, turn_id: int) -> list[str]:
         added, _ = self._steered_words([turn_id])
-        return added.get(turn_id, [])
+        return [words for _, words in added.get(turn_id, [])]
 
-    def _steered_words(self, turn_ids: Iterable[int]) -> tuple[dict[int, list[str]], dict[int, int]]:
-        added: dict[int, list[str]] = {}
+    def _steered_words(self, turn_ids: Iterable[int]) -> tuple[dict[int, list[tuple[int, str]]], dict[int, int]]:
+        added: dict[int, list[tuple[int, str]]] = {}
         joined: dict[int, int] = {}
         ids = sorted(set(turn_ids))
         for start in range(0, len(ids), 400):
             chunk = ids[start : start + 400]
             marks = ",".join("?" * len(chunk))
             for row in self._conn.execute(
-                "SELECT i.turn_id, i.steered_into, t.question FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
+                "SELECT i.turn_id, i.steered_into, t.question, json_extract(i.payload_json,'$.read_id') AS read_id"
+                " FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
                 f" WHERE i.outcome='steered' AND i.steered_into IS NOT NULL AND (i.turn_id IN ({marks}) OR i.steered_into IN ({marks}))"
-                " ORDER BY i.seq", (*chunk, *chunk),
+                " ORDER BY read_id, i.seq", (*chunk, *chunk),
             ):
                 if row["turn_id"] not in joined and row["question"].strip():
-                    added.setdefault(row["steered_into"], []).append(row["question"])
+                    added.setdefault(row["steered_into"], []).append((row["read_id"] or 0, row["question"]))
                 joined[row["turn_id"]] = row["steered_into"]
         return added, joined
 
