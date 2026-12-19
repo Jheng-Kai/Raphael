@@ -290,14 +290,7 @@ class TaskRun:
         initial = store.get(task_id)
         self._memory_owner_text = request if (initial and initial.scope == "private" and
             initial.routine_id is None and initial.from_member_id is None and initial.parent_task_id is None) else ""
-        origin = initial
-        ancestors = {task_id}
-        while origin and origin.parent_task_id and origin.parent_task_id not in ancestors:
-            ancestors.add(origin.parent_task_id)
-            origin = store.get(origin.parent_task_id)
-        self.origin_routine_id = origin.routine_id if origin else None
-        if origin and self.origin_routine_id is None:
-            self.origin_routine_id = json.loads(origin.schedule_provenance).get("origin_routine_id")
+        self.origin_routine_id = store.origin_routine_id(initial)
         self.from_routine = self.origin_routine_id is not None
         self.can_wait = self.can_wait and not self.from_routine
         self.denials = []
@@ -1008,7 +1001,7 @@ class TaskRun:
         if ref.kind == BUILTIN:
             if ref.name == "cli_permission" or ref.name in WEB_ACTIONS or (
                     (ref.tier or self._gate.tier_now(ref.key, arguments) or Tier.T0) > Tier.T0 and not ordinary_read(ref.key, arguments)
-                    and ref.name not in ("memory_update", "memory_log", "delegate_task", ASK_MEMBER)):
+                    and ref.name not in ("memory_update", "memory_log")):
                 description = HARNESS_DEFINITIONS.get(ref.name, {}).get("description", ref.name)
                 proposed = proposed_call(ref.name, description, arguments, narrow_scope(ref.key))
         else:

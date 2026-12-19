@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from agent.conftest import client
+from agent.test_action_mode import message_guard
 from raphael_core.agent.cli.loop import CliLoop
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.owner_questions import ASK_OWNER
@@ -27,6 +29,58 @@ from .conftest import call, report, turn, until
 
 async def unused(*args,**kwargs):
     pytest.fail('handoff must use the shared background contract')
+
+
+WRITTEN_REPORT = "\n".join(f"Section {n} matches the source and includes all required figures." for n in range(1, 6))
+
+
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
+async def test_a_conversation_hands_work_to_one_colleague_without_a_card(make_rig, conn, tmp_path, client, mode):
+    from agent.conftest import FakeActions
+    from agent.test_narration import chat
+    from agent.test_service import Rig
+    from members.test_answering import Team, live_said, member, typed
+
+    guard = message_guard(conn)
+    rig = make_rig(safety=guard)
+    SettingsStore(conn).set("action_mode", mode)
+    team = Team(conn, tmp_path)
+    sender = member(team, name="Editor")
+    target = member(team, name="Writer")
+    agent = Rig(conn, client, FakeActions(), team=team.members, background=rig.service, gate=rig.gate)
+    rig.service.use_team(team.members, agent.service.team_tool)
+    request = args(target, request="Write the report")
+    client.chats = [chat("Sending.", ("handoff", request)), live_said("Assigned.")]
+    rig.client.replies = [report(WRITTEN_REPORT), report("Checked.")]
+    try:
+        result = await typed(agent, "Ask Writer to write the report", sender.id, language="en")
+        assert result["status"] != "confirm" and "confirm" not in result
+        [(child,)] = conn.execute("SELECT id FROM worker_tasks WHERE member_id=?", (target.id,))
+        await until(lambda: rig.task(child).state in ("done", "failed", "waiting"))
+        assert rig.task(child).state == "done" and not rig.service.waiting_questions()
+        guard.judge.matching.assert_not_awaited()
+        guard.judge.classify.assert_not_awaited()
+    finally:
+        await agent.aclose()
+        await team.memory.aclose()
+
+
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
+async def test_a_background_task_hands_work_to_one_colleague_without_a_card(make_rig, conn, mode):
+    guard = message_guard(conn)
+    rig = make_rig(safety=guard)
+    SettingsStore(conn).set("action_mode", mode)
+    target, source = setup(rig, room=False)
+    parent = rig.submit("Ask Writer to write the report")
+    rig.service.attach_turn(parent, source.id)
+    rig.client.replies = [turn(calls=[call("handoff", args(target, request="Write the report"))]),
+                          report(WRITTEN_REPORT), report("Checked.")]
+    await until(lambda: rig.task(parent).state in ("done", "failed") or rig.service.waiting_questions())
+    assert rig.task(parent).state == "done" and not rig.service.waiting_questions()
+    [child] = rig.service._store.handoffs(source.id)
+    assert child.member_id == target.id and child.state == "done"
+    guard.judge.matching.assert_not_awaited()
+    guard.judge.classify.assert_not_awaited()
 
 
 async def test_handoff_passes_only_validated_files_to_the_work_turn(make_rig, tmp_path):

@@ -23,7 +23,8 @@ SKILLS_LIST = "skills_list"
 SKILL_MANAGE = "skill_manage"
 SKILL_TOOLS = (SKILL_READ, SKILLS_LIST, SKILL_MANAGE)
 ROOM_MEETING = "room_meeting"
-ROOM_TOOLS = ("room_list", "room_post")
+ROOM_POST = "room_post"
+ROOM_TOOLS = ("room_list", ROOM_POST)
 HANDOFF = "handoff"
 STOP_WORK = "stop_work"
 SET_ALARM = "set_alarm"
@@ -35,6 +36,7 @@ _STOP_WORK = re.compile(r"stop|cancel|abort|kill|halt|停|取消|中止|終止|�
 _MEETING = re.compile(r"meeting|discuss|brainstorm|開會|會議|会议|会議|討論|讨论|商量", re.I)
 _SKILLS = re.compile(r"skill|procedure|學會|技能|技巧|スキル|手順", re.I)
 TEAM_TOOLS = (ASK_MEMBER, CREATE_MEMBER, *SKILL_TOOLS, ROOM_MEETING, *ROOM_TOOLS, HANDOFF, "work_status", STOP_WORK, SET_ALARM, ANSWER_WORK, DELEGATE_TASK)
+TEAM_MESSAGES = (ASK_MEMBER, HANDOFF, ROOM_POST, ROOM_MEETING, ANSWER_WORK, DELEGATE_TASK)
 FOUND_TEAM_TOOLS = (STOP_WORK, SET_ALARM, ANSWER_WORK, DELEGATE_TASK)
 TEAM_SERVER = "Raphael"
 TEAM_TIER = Tier.T1
@@ -128,7 +130,7 @@ def _definition(name: str) -> dict[str, Any]:
     if name == "room_list":
         return {"description": "List existing rooms you belong to, with their real IDs, names and member IDs. Read this before proposing another room.",
                 "parameters": {"type": "object", "properties": {}, "additionalProperties": False}}
-    if name == "room_post":
+    if name == ROOM_POST:
         return {"description": "Post as yourself into an existing room you belong to. Use room_list to find its ID; reuse it for review results instead of creating another room.",
                 "parameters": {"type": "object", "properties": {"room_id": {"type": "integer"}, "text": {"type": "string", "maxLength": 10000},
                                "kind":{"type":"string","enum":["message","decision"],"description":"Only the chief may pin a decision."},

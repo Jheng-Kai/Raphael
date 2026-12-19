@@ -148,7 +148,11 @@ async def test_every_mode_has_one_answer_for_each_kind_of_call(conn, computer, m
         ("computer_act_final", {"action": "click"}, "ccjr"),
         (next(key for name, key in host.items() if "click" in name), {}, "ccjr"),
         ("ask_member", {}, "rrrr"),
-        ("delegate_task", {}, "rcrr"),
+        ("handoff", {}, "rrrr"),
+        ("room_post", {}, "rrrr"),
+        ("room_meeting", {}, "rrrr"),
+        ("answer_work", {}, "rrrr"),
+        ("delegate_task", {}, "rrrr"),
         ("memory_update", {}, "ccrr"),
         ("memory_log", {}, "ccrr"),
         ("show", {}, "rrrr"),
@@ -175,6 +179,47 @@ def test_old_command_global_always_does_not_waive_a_write(conn, mode):
     gate = ToolGate(LocalTools(FakeHub(), conn), conn=conn)
     with command_scope((("chat", 0, 1), False, True, "s", False, 0)):
         assert gate.needs_confirmation("mcp:local/local_exec", {"command": "git branch feature"})
+
+
+def message_guard(conn):
+    from unittest.mock import AsyncMock
+    from raphael_core.agent.safety import SafetyGuard, SafetyRules
+
+    rules = SafetyRules(conn)
+    rule = rules.create("Send an email or a message to someone else", ASK)
+    judge = AsyncMock()
+    judge.matching.return_value = {rule.id}
+    judge.classify.return_value = "Not requested"
+    return SafetyGuard(rules, judge)
+
+
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
+@pytest.mark.parametrize("name", ["ask_member", "handoff", "room_post", "room_meeting", "answer_work", "delegate_task"])
+async def test_team_messages_run_without_a_rule_judgement_or_classifier(conn, mode, name):
+    from raphael_core.agent.safety import AutoContext, RUN
+
+    SettingsStore(conn).set("action_mode", mode)
+    guard = message_guard(conn)
+    gate = ToolGate(conn=conn, safety=guard)
+    words = "Send an email or a message to someone else"
+    result = await gate.screen_action(name, {"text": words}, Proposed(name, summary=words), AutoContext((1, 2)),
+                                      language="en", ledger=Ledger(None))
+    assert result.verdict == RUN and result.automatic and not result.blocked
+    guard.judge.matching.assert_not_awaited()
+    guard.judge.classify.assert_not_awaited()
+
+
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
+async def test_a_connected_app_message_still_meets_the_owner_rule(conn, mode):
+    from raphael_core.agent.safety import AutoContext
+
+    SettingsStore(conn).set("action_mode", mode)
+    guard = message_guard(conn)
+    gate = ToolGate(FakeHub(send_message="T2"), conn=conn, safety=guard)
+    result = await gate.screen_action("mcp:s/send_message", {"text": "Check the report"}, Proposed("Send a message"),
+                                      AutoContext((1, 2)), language="en", ledger=Ledger(None))
+    guard.judge.matching.assert_awaited_once()
+    assert result.verdict == ASK and result.rule == "Send an email or a message to someone else"
 
 
 def guarded_gate(conn, hub, client):
