@@ -312,7 +312,8 @@ that the requested app is unavailable. The execute envelope accepts the document
 optional string fields thought/current_step/current_step_metric/session_id and a
 boolean sync_response_to_workbench that must stay false. Unknown fields, malformed
 per-call objects, disabled slugs and draft-only violations are blocked. The actual
-contained slugs use the same read/write classifier as Connections: all enabled
+contained slugs use the same read/write classifier as Connections (the provider's tag in
+the toolkit's catalogue, loaded before screening after a restart too; no tag is a write): all enabled
 reads are T1 and run without a permission card; any write is T2 and requires one.
 Production agent/gate/MCP flow is exercised with a fake MCP and synthetic email.
 

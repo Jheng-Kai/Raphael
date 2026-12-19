@@ -27,6 +27,56 @@ async def test_a_task_that_would_have_asked_goes_straight_on(make_rig, plugins, 
     assert calls, "the call was made"
 
 
+@pytest.mark.parametrize("hint", ["readOnlyHint", "updateHint"])
+async def test_allow_all_checks_every_composio_tool_after_restart(make_rig, plugins, conn, tmp_path, hint):
+    import json
+
+    import httpx
+
+    from raphael_core.connectors.store import Connector
+    from test_connectors import Platform, connected
+
+    platform = Platform(["ACTIVE"])
+    slug = "GOOGLESHEETS_VALUES_GET"
+    sent = []
+
+    def respond(request):
+        if request.url.path.endswith("/toolkits/gmail"):
+            return httpx.Response(200, json={**platform(request).json(), "name": "Gmail"})
+        if request.url.path.endswith("/tools"):
+            if request.url.params.get("toolkit_slug") == "googlesheets":
+                return httpx.Response(200, json={"items": [{"slug": slug, "name": "Read values", "tags": [hint]}]})
+            return httpx.Response(200, json={"items": [
+                {"slug": "GMAIL_FETCH_EMAILS", "name": "Find mail", "tags": ["readOnlyHint"]}]})
+        if request.url.host == "app.composio.dev" and request.method == "POST":
+            packet = json.loads(request.content)
+            if packet.get("method") == "tools/call":
+                sent.append(packet["params"]["arguments"])
+        return platform(request)
+
+    _, connectors, plugins.hub, _, _ = await connected(tmp_path, conn, respond)
+    entry = Connector("composio:googlesheets", "composio", status="ACTIVE", name="Google Sheets", enabled_tools=[slug])
+    connectors.store.connectors[entry.id] = entry
+    SettingsStore(conn).set("action_mode", "bypass")
+    judge = ScriptedJudge()
+    judge.matches = None
+    rig = make_rig(safety=SafetyGuard(SafetyRules(conn), judge))
+    args = {"tools": [{"tool_slug": "GMAIL_FETCH_EMAILS", "arguments": {}},
+                      {"tool_slug": slug, "arguments": {"range": "Sheet1!A1"}}], "session_id": "sample"}
+    rig.client.replies = [turn("Checking.", [use("Composio__COMPOSIO_MULTI_EXECUTE_TOOL", args, "c1")]), report("Done.")]
+    rig.submit(language="zh-TW")
+    await until(lambda: questions(rig) or rig.reports())
+    if hint == "readOnlyHint":
+        assert judge.shown == [] and questions(rig) == []
+        assert sent == [args]
+    else:
+        assert len(judge.shown) == 1 and not sent
+        [question] = questions(rig)
+        assert question["text"] == "無法比對安全規則。是否讓「Composio」執行「Gmail · Find mail, Google Sheets · Read values」？"
+        [card] = rig.service.waiting_questions()
+        assert card["text"] == question["text"] and "permission" not in card
+
+
 async def test_a_rule_that_forbids_still_forbids(make_rig, plugins, calls, conn):
     SettingsStore(conn).set("action_mode", "bypass")
     rules = SafetyRules(conn)

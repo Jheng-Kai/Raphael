@@ -3473,7 +3473,13 @@ export function checkRendered(name, context = {}) {
     for (const card of cards) {
       disclosureContent(card);
       const box = card.getBoundingClientRect(), style = getComputedStyle(card), pill = card.querySelector('.card-status');
-      require(box.width <= 480.5 || card.matches('.computer-card:is([data-work-state="waiting_control"], [data-card-state="control"])'), `card width is at most 480px: ${box.width}`);
+      const dock = card.closest('.bgq-list')?.closest('.ra-dock, .room-thread-dock');
+      if (dock) {
+        const composer = dock.querySelector(':scope > .composer');
+        require(visible(composer), "the background question has a visible composer");
+        const bounds = composer.getBoundingClientRect();
+        require(Math.abs(box.left - bounds.left) <= 1 && Math.abs(box.right - bounds.right) <= 1, "the background question spans its composer's edges");
+      } else require(box.width <= 480.5 || card.matches('.computer-card:is([data-work-state="waiting_control"], [data-card-state="control"])'), `card width is at most 480px: ${box.width}`);
       const draftHost = card.closest('.draft-panel');
       if (draftHost) require(parseFloat(getComputedStyle(draftHost).borderTopWidth) === 0 && parseFloat(getComputedStyle(draftHost).paddingLeft) === 0, 'the draft host adds no second card frame');
       if (card.matches('[data-owner-question][data-card-state="asked"]')) {
@@ -7108,6 +7114,13 @@ export function checkRendered(name, context = {}) {
       }
       edges.push({ where, left: round(box.left), right: round(box.right), composer: [round(dock.left), round(dock.right)], owner: owner.length, replies: replies.length, hung });
     };
+    for (const dock of document.querySelectorAll('.ra-dock, .room-thread-dock')) {
+      const composer = dock.querySelector(':scope > .composer');
+      if (!shown(composer)) continue;
+      for (const card of [...dock.querySelectorAll('.bgq-list .conversation-card')].filter(shown)) {
+        align("the background question", composer, card);
+      }
+    }
     for (const stage of document.querySelectorAll('.ra-stage')) {
       const composer = stage.querySelector(':scope > .ra-dock > .composer');
       if (!shown(stage) || !shown(composer) || stage.classList.contains('is-page')) continue;
@@ -7256,8 +7269,8 @@ export function checkRendered(name, context = {}) {
     const groups = [
       ['word', '.wrow'],
       ['card', '.cs-card:not([data-standalone] .cs-card), .run-tile, .icard, .keys-card:not(.page-overview .keys-card)'],
-      ['reading', '.card:not(.activity):not(.keys-card), .row:not([data-standalone] .cs-box .row), .list, .slist, .hist-top, .hrow, .cs-item, [data-standalone] .cs-card, .mb-row, .mb-rt, .conversation-row, .ask-card, .bgq-card'],
-      ['thread', '.ra-col, .composer'],
+      ['reading', '.card:not(.activity):not(.keys-card), .row:not([data-standalone] .cs-box .row), .list, .slist, .hist-top, .hrow, .cs-item, [data-standalone] .cs-card, .mb-row, .mb-rt, .conversation-row, .ask-card, .bgq-card .card-body'],
+      ['thread', '.ra-col, .composer, .bgq-list .conversation-card'],
       ['page', '.page:not(.page-agent), .modal, .page-overview .keys-card, .cs-list'],
     ];
     const measurements = [];

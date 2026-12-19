@@ -1036,6 +1036,8 @@ class TaskRun:
         if words := self._gate.refused_for_call(ref.key, arguments):
             self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
             return {"ok": False, "kind": "forbidden", "content": words, "truncated": False}, "blocked", None, None
+        if managed := getattr(self._gate.plugins, "managed", None):
+            await self._guarded(managed.ensure_execution_tools(ref.key, arguments))
         now = self._gate.tier_now(ref.key, arguments)
         if ref.key in self._unanswered and not self._gate.reads_only(ref.server, ref.name, arguments):
             self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
