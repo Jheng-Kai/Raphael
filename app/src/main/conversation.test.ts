@@ -132,7 +132,7 @@ describe("one thread", () => {
     expect(items.flatMap((item) => (item.kind === "turn" ? [[item.key, (item.together ?? []).map(t => t.id)]] : []))).toEqual([["turn:6", [5]]]);
   });
 
-  test("a message that joined running work stands inside its line where it was sent, and words with nothing after them stay below", () => {
+  test("a steered message divides replies only once read and old turns keep their original place", () => {
     const start = at("2026-10-20T09:00:00+08:00");
     const said = (seq: number, minutes: number, after_turn_id: number) => ({ seq, kind: "reply" as const, text: `Reply ${seq}`, at_ms: start + minutes * 60_000, after_turn_id });
     const joined = (id: number, minutes: number, more: Partial<AgentTurn> = {}) =>
@@ -151,7 +151,11 @@ describe("one thread", () => {
     const running = { ...work, status: "running", messages: [said(1, 1, 1), step] };
     expect(lines([running, joined(2, 3)]).map(([key]) => key)).toEqual(["turn:1", "turn:2"]);
     expect(lines([{ ...running, status: "done" }, joined(2, 3)]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:1:after:2"]);
-    expect(lines([work, joined(5, 2, { route: "answer", status: "queued" }), joined(6, 3)])).toEqual([["turn:1", null], ["turn:5", null], ["turn:6", null]]);
+    expect(lines([work, joined(5, 2, { route: "answer", status: "queued" }), joined(6, 3)])).toEqual([["turn:1", null], ["turn:6", null], ["turn:5", null]]);
+    expect(lines([work, joined(2, 3, { steering: true })])).toEqual([["turn:1", null], ["turn:2", null]]);
+    expect(lines([work, joined(2, 3, { read_id: 3 })])).toEqual([
+      ["turn:1", { until: 3 }], ["turn:2", null], ["turn:1:after:2", { from: 3, after: 2 }],
+    ]);
     const asked = turn(7, "2026-10-20T09:00:00+08:00", { source: "member", scope: "exchange", peer_id: 2, messages: [said(1, 1, 7), said(2, 5, 8)] });
     expect(lines([asked, joined(8, 3)]).map(([key]) => key)).toEqual(["turn:7", "turn:8"]);
   });
@@ -192,13 +196,14 @@ describe("one thread", () => {
     const answer = row(2073, sent);
     const keys = (...turns: AgentTurn[]) => threadItems(turns, now).filter(item => item.kind === "turn").map(item => item.key);
 
-    test("send now keeps the queued bubble before later words of the superseded work", () => {
-      const waiting = ["turn:2072", "turn:2073", "turn:2072:after:2073"];
+    test("send now keeps both replies above the message that waited for them", () => {
+      const waiting = ["turn:2072", "turn:2073"];
       expect(keys({ ...work, status: "running" }, { ...answer, status: "queued" })).toEqual(waiting);
       expect(keys(work, { ...answer, status: "queued" })).toEqual(waiting);
-      expect(keys({ ...work, status: "done" }, { ...answer, status: "running" })).toEqual([...waiting, "turn:2073:answer"]);
-      expect(keys(answer, work)).toEqual([...waiting, "turn:2073:answer"]);
-      expect(keys(work, { ...answer, created_at_ms: later + 1 })).toEqual([...waiting, "turn:2073:answer"]);
+      const read = { ...answer, read_id: 2074 };
+      expect(keys({ ...work, status: "done" }, { ...read, status: "running" })).toEqual(waiting);
+      expect(keys(read, work)).toEqual(waiting);
+      expect(keys(work, { ...read, created_at_ms: later + 1 })).toEqual(waiting);
     });
 
     test("a separate message after work ended keeps its intact turn in the same conversation", () => {
@@ -210,18 +215,22 @@ describe("one thread", () => {
       expect(keys(work, { ...answer, scope: "room" })).toEqual(["turn:2072"]);
     });
 
-    test("a queued bubble divides running work at its stored arrival without an answer of its own", () => {
-      const waiting = row(2074, sent - 1, { status: "queued", text: "" });
-      const busy = { ...work, status: "running" };
-      expect(keys(busy, { ...answer, status: "queued" })).toEqual(["turn:2072", "turn:2073", "turn:2072:after:2073"]);
-      expect(keys(waiting, answer, busy)).toEqual(["turn:2072", "turn:2073", "turn:2072:after:2073", "turn:2073:answer", "turn:2074"]);
+    test("send now puts the promoted message first until both are read in that order", () => {
+      const waiting = { ...answer, status: "queued", queue_seq: 2, text: "" };
+      const promoted = row(2074, sent - 1, { status: "queued", queue_seq: 0, text: "" });
+      const exchange = row(2075, sent - 2, { route: "exchange", scope: "exchange", source: "member" });
+      const order = ["turn:2072", "turn:2075", "turn:2074", "turn:2073"];
+      expect(keys(waiting, promoted, exchange, work)).toEqual(order);
+      const running = { ...promoted, status: "running", read_id: 2076, queue_seq: undefined };
+      expect(keys(...startedTurns([waiting, running, exchange, work]))).toEqual(order);
+      expect(keys({ ...answer, read_id: 2077, route: "owner_input" }, exchange, running, work)).toEqual(order);
+      expect(keys({ ...waiting, steering: true, status: "done", route: "owner_input" }, promoted, work)).toEqual(["turn:2072", "turn:2074", "turn:2073"]);
     });
 
-    test("two waiting messages keep their place when the first starts and reads the second", () => {
-      const first = row(2073, sent, { status: "queued", text: "" });
-      const second = row(2074, sent, { status: "queued", text: "" });
-      const reply = (seq: number, text: string) => ({ seq, kind: "reply" as const, text, at_ms: later, after_turn_id: 2074 });
-      const busy = { ...work, status: "running", messages: [work.messages![0]!, reply(2, "First reply"), reply(3, "Second reply")] };
+    test.each([0, 2])("a background report straddles the read point through refresh and older pages in member %i", member_id => {
+      const task = { ...work, member_id, status: "running", task: { id: 7, state: "running" } as AgentTurn["task"] };
+      const waiting = { ...answer, member_id, status: "queued", text: "" };
+      const reply = { seq: 3, kind: "reply" as const, text: "Later report", at_ms: start - 1000, after_turn_id: 2074 };
       const order = (turns: AgentTurn[]) => threadItems(turns, now).flatMap(item => {
         if (item.kind !== "turn") return [];
         const { from = 0, until = Infinity, owner } = item.part ?? {};
@@ -229,12 +238,18 @@ describe("one thread", () => {
           (line.after_turn_id ?? item.turn.id) >= from && (line.after_turn_id ?? item.turn.id) < until).map(line => line.text);
         return [item.key, ...words ?? []];
       });
-      const waiting = ["turn:2072", "I opened the site.", "turn:2073", "turn:2072:after:2073", "turn:2074", "turn:2072:after:2074", "First reply", "Second reply"];
-      expect(order([second, busy, first])).toEqual(waiting);
-      expect(order([{ ...busy, status: "done" }, { ...first, status: "done", messages: [reply(1, "New answer")] },
-        { ...second, route: "owner_input", status: "done" }])).toEqual([
-        ...waiting.slice(0, 4), "turn:2073:answer", ...waiting.slice(4), "turn:2073:after:2074", "New answer",
-      ]);
+      const before = ["turn:2072", "I opened the site.", "I will check the whole page.", "turn:2073"];
+      expect(order([waiting, task])).toEqual(before);
+      const read = { ...waiting, status: "running", read_id: 2074 };
+      expect(order([read, task])).toEqual(before);
+      const reported = { ...task, messages: [...task.messages!, reply] };
+      const answered = { ...read, status: "done", messages: [{ ...reply, seq: 1, text: "New answer" }] };
+      const expected = [...before, "turn:2072:after:2073", "Later report", "turn:2073:answer", "New answer"];
+      expect(order([reported, answered])).toEqual(expected);
+      const history = [{ ...reported, status: "done", task: { ...task.task!, state: "done" } }, answered];
+      expect(order(refreshTurns([read, task], history, 2).turns)).toEqual(expected);
+      expect(order(mergeTurns([answered], history))).toEqual(expected);
+      expect(order(JSON.parse(JSON.stringify(history)))).toEqual(expected);
     });
 
     test("owner input, a colleague exchange and an independent owner turn divide the same work", () => {
@@ -326,7 +341,7 @@ describe("one thread", () => {
         ["turn:1:after:3", { from: 3, after: 3 }, []],
       ]);
       const queued = turn(2, "2026-10-20T09:02:00+08:00", { status: "queued", route: "answer", text: "", source: "app" });
-      expect(lines([work(), queued, exchange(3, 4)]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:3", "turn:1:after:3"]);
+      expect(lines([work(), queued, exchange(3, 4)]).map(([key]) => key)).toEqual(["turn:1", "turn:3", "turn:1:after:3", "turn:2"]);
       expect(lines([work(), work({ id: 2 }), exchange(3, 4)]).map(([key]) => key)).toEqual(["turn:1", "turn:2", "turn:3", "turn:2:after:3"]);
     });
   });
@@ -349,6 +364,11 @@ test("a message the core has just taken in, with nothing working or waiting ahea
   expect(status([{ ...done, status: "confirm" }, fresh])).toEqual(["confirm", "queued"]);
   expect(status([{ ...done, task: { id: 4, state: "waiting" } as AgentTurn["task"] }, fresh])).toEqual(["done", "queued"]);
   expect(status([{ ...done, status: "running", scope: "exchange" }, fresh])).toEqual(["running", "running"]);
+  const promoted = turn(3, "2026-10-20T09:02:00+08:00", { status: "queued", queue_seq: 0, text: "" });
+  expect(status([promoted, { ...fresh, queue_seq: 1 }, done])).toEqual(["running", "queued", "done"]);
+  expect(status([{ ...done, steering: true }, fresh])).toEqual(["done", "queued"]);
+  const late = { ...done, messages: [{ seq: 1, kind: "reply" as const, text: "Said while it waited", at_ms: done.created_at_ms, after_turn_id: 5 }] };
+  expect(threadItems(startedTurns([{ ...fresh, queue_seq: 1 }, late]), done.created_at_ms).flatMap(item => item.kind === "turn" ? [item.key] : [])).toEqual(["turn:1", "turn:2"]);
   const kept = [done, { ...fresh, status: "running" }];
   expect(startedTurns(kept)).toBe(kept);
   expect(fresh.status).toBe("queued");

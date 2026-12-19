@@ -96,13 +96,19 @@ async def test_cli_busy_input_is_admitted_immediately_and_starts_the_next_turn_t
         b = await asyncio.wait_for(typed(rig, "Request B"), QUEUED_ANSWER_S)
         c = await asyncio.wait_for(typed(rig, "Request C"), QUEUED_ANSWER_S)
         assert b["status"] == c["status"] == "queued"
-        assert [t["question"] for t in reversed(await rig.turns())] == ["Request A", "Request B", "Request C"]
+        queued = list(reversed(await rig.turns()))
+        assert [t["question"] for t in queued] == ["Request A", "Request B", "Request C"]
+        assert queued[1]["queue_seq"] < queued[2]["queue_seq"]
+        assert "read_id" not in queued[1] and "read_id" not in queued[2]
         release.set()
         assert (await first)["text"] == "Answer 1"
         await until(lambda: len(calls) == 2 and not rig.service._drains)
         assert rig.service.turn(b["turn_id"]).text == "Answer 2"
         assert calls[1]["user"].index("Request B") < calls[1]["user"].index("Request C")
         assert rig.service._inbox.get(c["turn_id"])["outcome"] == "steered"
+        a, b, c = reversed(await rig.turns())
+        assert a["read_id"] < c["id"] < b["read_id"] < c["read_id"]
+        assert "queue_seq" not in b and "queue_seq" not in c
     finally:
         release.set()
         await asyncio.gather(first, return_exceptions=True)
@@ -605,6 +611,24 @@ async def test_stop_after_work_was_started(wired, monkeypatch, tmp_path, kind):
         rig.service._team = None
         await typed(rig, "Next question")
         assert len(calls) == 2 and "Request A" not in calls[-1]["user"] and "Review the outline" not in calls[-1]["user"]
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+
+
+async def test_stop_returns_words_read_after_a_reply_even_when_sent_before_it(make_rig, monkeypatch, tmp_path):
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path, brain="claude")
+    try:
+        [turn] = rig.history.for_session("live")
+        loop = rig.service._owner_loops[(0, turn.conversation_id)]
+        for words in ("Check the date", "Check the time"):
+            assert (await typed(rig, words))["steered"]
+        rig.history.add_message(turn.id, "reply", "The report is ready.")
+        assert len(loop.owner_input.drain()) == 2
+        await typed(rig, "Last")
+        stopped = await rig.call("agent.history.stop", {"session_id": "live"})
+        assert [item["text"] for item in stopped.get("returned", [])] == ["Check the date", "Check the time", "Last"]
+        assert [t["question"] for t in await rig.turns()] == ["Request A"]
     finally:
         release.set()
         await asyncio.gather(first, return_exceptions=True)

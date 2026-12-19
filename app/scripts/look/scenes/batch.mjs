@@ -46,7 +46,7 @@ const sendNowOrder = [
 export default [
   scene("owner-addition", "An owner addition appears immediately beside continuing work and Stop", [member(1), type('.cmp-input', "也請保留原始檔案。"), key("Enter"), wait('.tn[data-id="901"] .owner-message'), waitGone('.tn[data-id="901"] .ra-face'), wait('.composer[data-task-state="running"]')],
     {running: true, runningMember: 1, ownerAddition: true}),
-  scene("owner-addition-answered", "A message sent while the work ran stands where it was sent, with what the work made after it and the reply below it", [member(1), wait('.tn[data-after="810"] img[data-attachment][src]'), check("owner-addition-in-place")],
+  scene("owner-addition-answered", "The picture and reply follow the message the work read", [member(1), wait('.tn[data-after="810"] img[data-attachment][src]'), check("owner-addition-in-place")],
     {turns: steered, generatedFile: drawn, generatedData: png}),
   scene("owner-addition-older-work", "A message taken by older work still under way stands last, with that work's answer under it, below the turn in between", [member(1), wait('.tn[data-after="811"] .chat-message[data-reply]'), check("owner-addition-older-work")],
     {turns: olderWork}),
@@ -56,13 +56,13 @@ export default [
     {turns: midWork(true)}),
   scene("composer-send-while-working", "Words in the field make the slot Send while work runs; message after message goes out at once and nothing stops", [member(1), wait('.composer[data-task-state="running"]'), check("composer-slot-stop"), type('.cmp-input', "第一則補充"), check("composer-slot-send"), click('.cmp-send'), wait('.tn[data-id="901"] .owner-message'), check("composer-slot-stop"), type('.cmp-input', "第二則補充"), key("Enter"), wait('.tn[data-id="902"] .owner-message'), type('.cmp-input', "第三則補充"), key("Enter"), wait('.tn[data-id="903"] .owner-message'), check("composer-slot-stop"), check("owner-additions-in-order")],
     {running: true, runningMember: 1, ownerAddition: true}),
-  scene("composer-queued", "Queued bubbles retain sent order, real withdraw controls and one live presence below the newest", [member(1), type('.cmp-input', "第二個範例請求"), key("Enter"), wait('.tn[data-id="901"] .queued-send-now'), type('.cmp-input', "第三個範例請求"), key("Enter"), wait('.tn[data-id="902"] .queued-send-now'), check("composer-queued")],
+  scene("composer-queued", "Both queued bubbles wait in order below the live line with their own withdraw controls", [member(1), type('.cmp-input', "第二個範例請求"), key("Enter"), wait('.tn[data-id="901"] .queued-send-now'), type('.cmp-input', "第三個範例請求"), key("Enter"), wait('.tn[data-id="902"] .queued-send-now'), check("composer-queued")],
     {running: "fresh", runningMember: 1, queuedOwner: true}),
   scene("composer-queued-withdraw", "Withdrawing one queued bubble keeps the running work and returns the words", [member(1), type('.cmp-input', "第二個範例請求"), key("Enter"), wait('.tn[data-id="901"] .queued-send-now'), click('.tn[data-id="901"] .queued-actions [data-act="cancel-message"]'), waitGone('.tn[data-id="901"]'), check("composer-queued-withdraw")],
     {running: "fresh", runningMember: 1, queuedOwner: true}),
   scene("composer-queued-sendnow", "Send Now lets the queued message take over without withdrawing anything", [member(1), type('.cmp-input', "第二個範例請求"), key("Enter"), wait('.tn[data-id="901"] .queued-send-now'), click('.tn[data-id="901"] [data-act="send-now"]'), waitGone('.tn[data-id="901"] .queued-send-now'), check("composer-queued-sendnow")],
     {running: "fresh", runningMember: 1, queuedOwner: true}),
-  scene("owner-sendnow-order", "Send Now keeps the queued message between the earlier replies", [
+  scene("owner-sendnow-order", "Send Now keeps both earlier replies above the queued message and its answer below", [
     member(1), wait('.tn[data-id="2073"] .queued-send-now'), click('.tn[data-id="2073"] [data-act="send-now"]'),
     wait('.tn[data-id="2072"] [data-seq="2"] [data-reply]'), wait('.tn[data-id="2073"] [data-reply]'), check("owner-sendnow-order"),
   ], { turns: sendNowOrder, sendNowAnswer: "The mobile checks passed." }),

@@ -3,15 +3,15 @@ import { expect, it, vi } from "vitest";
 import { checkRendered } from "./checks.mjs";
 import batch from "./scenes/batch.mjs";
 
-it("checks that send now leaves the owner bubble between the earlier replies", () => {
+it("checks that send now leaves the owner bubble below both earlier replies", () => {
   const browser = new Window();
   const { document } = browser;
   const { turns: [work, owner], sendNowAnswer } = batch.find(scene => scene.name === "owner-sendnow-order").fixture;
   document.body.innerHTML = `<div class="thread">
-    <div class="tn" data-id="2072"><div data-seq="1"><div data-reply><span class="message-text">${work.messages[0].text}</span></div></div></div>
-    <div class="tn" data-id="2073"><div class="owner-message"><span class="message-text">${owner.question}</span></div></div>
-    <div class="tn" data-id="2072" data-after="2073"><div data-seq="2"><div data-reply><span class="message-text">${work.messages[1].text}</span></div></div></div>
-    <div class="tn" data-id="2073"><div data-reply><span class="message-text">${sendNowAnswer}</span></div></div>
+    <div class="tn" data-id="2072"><div data-seq="1"><div data-reply><span class="message-text">${work.messages[0].text}</span></div></div>
+      <div data-seq="2"><div data-reply><span class="message-text">${work.messages[1].text}</span></div></div></div>
+    <div class="tn" data-id="2073"><div class="owner-message"><span class="message-text">${owner.question}</span></div>
+      <div data-reply><span class="message-text">${sendNowAnswer}</span></div></div>
   </div>`;
   const nodes = [...document.querySelectorAll(".message-text")];
   const place = (node, top) => { node.getBoundingClientRect = () => ({ top, bottom: top + 20, width: 100, height: 20 }); };
@@ -23,7 +23,8 @@ it("checks that send now leaves the owner bubble between the earlier replies", (
     const check = () => checkRendered("owner-sendnow-order");
     expect(check).not.toThrow();
     expect(work.messages[1].after_turn_id).toBe(owner.id);
-    place(nodes[2], 10);
+    place(nodes[1], 60);
+    place(nodes[2], 30);
     expect(check).toThrow("in that order");
   } finally {
     vi.unstubAllGlobals();

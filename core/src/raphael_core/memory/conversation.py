@@ -109,15 +109,23 @@ def turn_time(ms: int) -> str:
 
 def turn_text(turn: Turn, *, detail: bool, untrusted: bool = False) -> str:
     said = turn.text or turn.prefix
+    replies = []
     if turn.messages and turn.route != "exchange":
         from ..messaging.words import plain_replies
-        said = "\n".join(plain_replies(turn.messages))
+        replies = plain_replies(turn.messages)
+        said = "\n".join(replies)
     unfinished = is_unfinished(turn) or bool(turn.stopped)
     if unfinished:
         said = unfinished_note(turn)
     requester, speaker = turn_speakers(turn)
     heading = "(Between assistants)\n" if turn.route == "exchange" else "(Routine)\n" if turn.route == "routine" else ""
-    lines = heading + labelled_lines(requester, "\n".join([turn.question, *turn.added])) + "\n" + labelled_lines(speaker, said)
+    if turn.additions and replies and not unfinished:
+        dialogue = [labelled_lines(speaker, reply) for reply in replies]
+        for index, words in reversed(turn.additions):
+            dialogue.insert(index, labelled_lines("owner", words))
+        lines = heading + "\n".join([labelled_lines(requester, turn.question), *dialogue])
+    else:
+        lines = heading + labelled_lines(requester, "\n".join([turn.question, *turn.added])) + "\n" + labelled_lines(speaker, said)
     if untrusted:
         from ..worker.guards import neutralize
         lines = neutralize(lines)
@@ -345,14 +353,14 @@ class Conversation:
             tail_messages += message_count(turn)
         shown_ids = {turn.id for turn in shown}
         shown.extend(turn for turn in tail if turn.id in protected and turn.id not in shown_ids)
-        shown.sort(key=lambda turn: turn.id or 0, reverse=True)
-        shown.reverse()
+        shown.extend(start)
+        shown.sort(key=lambda turn: turn.read_id or turn.id or 0)
         from ..agent.card_context import outcomes_text
-        visible = {turn.id for turn in start + shown}
+        visible = {turn.id for turn in shown}
         folded = [f"Turn {turn.id}: {fact}" for turn in answered if turn.id not in visible for fact in turn.card_outcomes]
         ids = {turn.id for turn in answered}
         loads = tuple(load for load in skill_loads(self._conn, self.member_id) if load.turn_id in ids)
-        return Context(summary.text + outcomes_text(folded), start + shown, summary.through_turn_id, loads)
+        return Context(summary.text + outcomes_text(folded), shown, summary.through_turn_id, loads)
 
     def _fragment_key(self):
         return f'summary_fragment:{self.member_id}:{self._conversation_id() or 0}'

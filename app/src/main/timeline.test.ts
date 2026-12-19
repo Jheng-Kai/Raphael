@@ -453,15 +453,15 @@ describe("an owner message with its own answer during earlier work", () => {
   const messages = (list: HTMLElement) => [...list.querySelectorAll(".owner-message, .chat-message[data-reply], .exchange-event")];
   const words = (list: HTMLElement) => messages(list).map(message => message.querySelector(".message-text")?.textContent?.trim() ?? message.textContent?.trim());
 
-  test("send now keeps later words below the owner bubble and shows the earlier work once without a stopped appearance", () => {
+  test("send now keeps earlier replies above the owner bubble and shows the work once without a stopped appearance", () => {
     const permissions: AgentTurn["permissions"] = [{ id: "unapproved", source: "ask", kind: "tool", service: "Sample",
       tool: "send", summary: "Send a review", reason: null, digest: "digest", always: false, state: "cancelled", expires_at_ms: 0 }];
     const pending = render({ ...work, status: "confirm", permissions: [{ ...permissions[0]!, state: "pending" }] },
       { ...answer, status: "queued", messages: [] });
     expect(pending.querySelectorAll("[data-permission-card]")).toHaveLength(1);
-    expect(pending.querySelector('[data-after="2073"] [data-permission-card="unapproved"]')).not.toBeNull();
-    const list = render({ ...work, permissions }, answer);
-    expect(words(list)).toEqual(["Test every page", "I opened the site.", "Also test mobile", "I will test the whole page.", "The mobile checks passed."]);
+    expect(pending.querySelector('[data-id="2072"]:not([data-after]) [data-permission-card="unapproved"]')).not.toBeNull();
+    const list = render({ ...work, permissions }, { ...answer, read_id: 2074 });
+    expect(words(list)).toEqual(["Test every page", "I opened the site.", "I will test the whole page.", "Also test mobile", "The mobile checks passed."]);
     expect(list.querySelectorAll('[data-id="2072"] .work-section')).toHaveLength(1);
     expect(list.querySelector('[data-id="2072"] .work-sentences li')?.textContent).toBeTruthy();
     expect(list.querySelector('[data-status="cancelled"], .is-latest-failure')).toBeNull();
@@ -482,12 +482,12 @@ describe("an owner message with its own answer during earlier work", () => {
     expect(waited.querySelectorAll('[data-id="2073"]')).toHaveLength(1);
   });
 
-  test("a queued owner bubble keeps its actions above later replies and the live line", () => {
+  test("a queued owner bubble keeps its actions below later replies and the live line", () => {
     const list = render({ ...work, status: "running" }, { ...answer, status: "queued", messages: [] });
-    expect(words(list)).toEqual(["Test every page", "I opened the site.", "Also test mobile", "I will test the whole page."]);
+    expect(words(list)).toEqual(["Test every page", "I opened the site.", "I will test the whole page.", "Also test mobile"]);
     expect(list.querySelector('[data-id="2073"] .bubble + .queued-actions .queued-send-now')).not.toBeNull();
     expect(list.querySelectorAll(".live-presence")).toHaveLength(1);
-    expect(list.lastElementChild?.querySelector(".live-presence")).not.toBeNull();
+    expect(list.lastElementChild?.previousElementSibling?.querySelector(".live-presence")).not.toBeNull();
     expect(list.querySelectorAll('[data-id="2073"]')).toHaveLength(1);
   });
 

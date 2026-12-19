@@ -8,8 +8,20 @@ export const TYPED = "app";
 
 export const sourceOf = (turn: AgentTurn): string => turn.source || VOICE;
 
-export function threadOrder<T extends Pick<AgentTurn, "id">>(turns: readonly T[]): T[] {
-  return [...turns].sort((a, b) => a.id - b.id);
+type Arrival = Pick<AgentTurn, "id" | "read_id" | "queue_seq">;
+
+export const waitingTurn = (turn: AgentTurn | Arrival): boolean =>
+  "status" in turn && (turn.status === "queued" || !!turn.steering) && !exchangeTurn(turn);
+
+const arrival = (turn: Arrival): number => turn.read_id ?? turn.id;
+const queuePlace = (turn: Arrival): number => turn.queue_seq ?? turn.id;
+
+export function threadOrder<T extends Arrival>(turns: readonly T[]): T[] {
+  return [...turns].sort((a, b) => {
+    const left = waitingTurn(a), right = waitingTurn(b);
+    if (left !== right) return left ? 1 : -1;
+    return left ? queuePlace(a) - queuePlace(b) : arrival(a) - arrival(b);
+  });
 }
 
 export function newestMatch<T>(ordered: readonly T[], matches: (item: T) => boolean): T | undefined {
@@ -54,8 +66,12 @@ export const exchangeTurn = (turn: AgentTurn): boolean =>
 
 export function startedTurns(turns: readonly AgentTurn[]): readonly AgentTurn[] {
   let first: AgentTurn | undefined;
-  for (const turn of turns) if ((turn.status === "queued" || working(turn)) && !exchangeTurn(turn) && (!first || turn.id < first.id)) first = turn;
-  return first?.status === "queued" ? turns.map(turn => turn === first ? { ...turn, status: "running" } : turn) : turns;
+  for (const turn of turns) {
+    if (exchangeTurn(turn)) continue;
+    if (working(turn) || turn.steering) return turns;
+    if (turn.status === "queued" && (!first || queuePlace(turn) < queuePlace(first))) first = turn;
+  }
+  return first ? turns.map(turn => turn === first ? { ...turn, status: "running", read_id: Number.MAX_SAFE_INTEGER } : turn) : turns;
 }
 
 export const delegatedTurn = (turn: AgentTurn): boolean =>
@@ -77,9 +93,9 @@ export function visibleTurn(turn: AgentTurn): boolean {
 
 const stoppedQuietly = (turn: AgentTurn): boolean => turn.task?.state === "cancelled" && !turn.steps?.length;
 
-const shownSince = (work: AgentTurn, input: AgentTurn): boolean => {
+const shownSince = (work: AgentTurn, from: number): boolean => {
   const over = work.status !== "running" && work.status !== "confirm";
-  return (work.messages ?? []).some(message => turnLineArrival(work, message) >= input.id && (over || message.kind === "reply" || message.kind === "media"));
+  return (work.messages ?? []).some(message => turnLineArrival(work, message) >= from && (over || message.kind === "reply" || message.kind === "media"));
 };
 
 const working = (turn: AgentTurn): boolean => turn.status === "running" || turn.status === "confirm" ||
@@ -88,18 +104,20 @@ const working = (turn: AgentTurn): boolean => turn.status === "running" || turn.
 function joinedWork(oldestFirst: readonly AgentTurn[]): Map<number, AgentTurn[]> {
   const joined = new Map<number, AgentTurn[]>();
   oldestFirst.forEach((turn, index) => {
+    if (waitingTurn(turn)) return;
+    const from = arrival(turn);
     const exchange = exchangeTurn(turn);
     const ownAnswer = turn.route !== "owner_input" && !exchange;
     if (ownAnswer && (!ownerTurn(turn) || turn.setup || sourceOf(turn) === "connector" ||
       !(turn.question.trim() || turn.attachments?.length))) return;
     for (let earlier = index - 1; earlier >= 0; earlier--) {
       const work = oldestFirst[earlier]!;
-      if (work.status === "queued" || work.route === "owner_input" || exchangeTurn(work)) continue;
+      if (work.route === "owner_input" || exchangeTurn(work)) continue;
       if (!exchange && ((work.member_id ?? 0) !== (turn.member_id ?? 0) || work.conversation_id !== turn.conversation_id)) continue;
-      const joins = exchange ? working(work) || shownSince(work, turn)
-        : stretchShows(work, { from: turn.id }) || (ownAnswer
-          ? work.messages?.some(message => message.kind === "progress" && turnLineArrival(work, message) >= turn.id && message.text.trim())
-          : shownSince(work, turn));
+      const joins = exchange ? working(work) || shownSince(work, from)
+        : stretchShows(work, { from }) || (ownAnswer
+          ? work.messages?.some(message => message.kind === "progress" && turnLineArrival(work, message) >= from && message.text.trim())
+          : shownSince(work, from));
       if (!joins) continue;
       const inputs = joined.get(work.id);
       if (inputs) inputs.push(turn);
@@ -133,7 +151,8 @@ export function threadItems(turns: readonly AgentTurn[], nowMs: number): ThreadI
   for (const work of oldestFirst) {
     joined.get(work.id)?.forEach((input, index, inputs) => {
       const stretches = workOf.get(input.id) ?? [];
-      stretches.push({ work, until: inputs[index + 1]?.id });
+      const next = inputs[index + 1];
+      stretches.push({ work, until: next && arrival(next) });
       workOf.set(input.id, stretches);
     });
   }
@@ -161,18 +180,18 @@ export function threadItems(turns: readonly AgentTurn[], nowMs: number): ThreadI
     if (line?.kind === "turn" && bareExchange(turn) && bareExchange(line.turn) && (line.turn.peer_id ?? 0) === (turn.peer_id ?? 0)) {
       if (quiet) items.pop();
       items[items.length - 1] = { kind: "turn", key: `turn:${turn.id}`, turn, together: [...(line.together ?? []), line.turn] };
-      stretchAfter(turn, quiet ? quiet.part?.from : turn.id);
+      stretchAfter(turn, quiet ? quiet.part?.from : arrival(turn));
       continue;
     }
-    const inputs = joined.get(turn.id);
-    const until = inputs?.[0]?.id;
+    const input = joined.get(turn.id)?.[0];
+    const until = input && arrival(input);
     if (workOf.has(turn.id) && turn.route !== "owner_input" && !exchangeTurn(turn)) {
       items.push({ kind: "turn", key: `turn:${turn.id}`, turn, part: { owner: "question" } });
-      stretchAfter(turn, turn.id);
-      if (turn.status !== "queued") items.push({ kind: "turn", key: `turn:${turn.id}:answer`, turn, part: { owner: "answer", until } });
+      stretchAfter(turn, arrival(turn));
+      items.push({ kind: "turn", key: `turn:${turn.id}:answer`, turn, part: { owner: "answer", until } });
     } else {
       items.push({ kind: "turn", key: `turn:${turn.id}`, turn, part: until === undefined ? undefined : { until } });
-      stretchAfter(turn, turn.id);
+      stretchAfter(turn, arrival(turn));
     }
   }
   return items;

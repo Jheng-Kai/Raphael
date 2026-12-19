@@ -258,6 +258,8 @@ export interface MediaPayload {
 export interface AgentTurn {
   unfinished_cause?: "closed" | "connection" | "service";
   steering?: boolean;
+  queue_seq?: number;
+  read_id?: number;
   failure?: { kind: string; provider: string; resets_at: number | null; cause?: "expired" | "signed_out" | "not_installed" } | null;
   reactions?: Record<string, string[]>;
   routine?: Pick<Routine, "id" | "schedule" | "when" | "app_name">;
