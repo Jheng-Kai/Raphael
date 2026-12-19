@@ -30,6 +30,7 @@ async def test_cli_local_question_contains_the_exact_command_even_at_t3(make_rig
     rig, hub, host = rig_with_command(make_rig, conn)
     rig.settings.set('agent_model', 'cli:claude')
     if native:
+        rig.settings.set("action_mode", "ask")
         calls = [('approve', {'tool_name': 'Bash', 'input': {'command': COMMAND, 'description': 'List three  processes'}, 'reason': 'Inspect synthetic processes'})]
     else:
         original = rig.service._gate.tier

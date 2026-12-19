@@ -779,7 +779,7 @@ export const ru = {
   "chat.modeAsk": "Вручную",
   "chat.modeAskHint": "Спрашивает перед правками, доступом к сети и подключённым приложениям",
   "chat.modeDirect": "Авто",
-  "chat.modeDirectHint": "Проверяет действия и блокирует рискованные",
+  "chat.modeDirectHint": "Участник спрашивает перед рискованными действиями",
   "chat.modePlan": "План",
   "chat.modePlanHint": "Сначала показывает план и действует после вашего согласия",
   "chat.modeBypass": "Разрешить всё",

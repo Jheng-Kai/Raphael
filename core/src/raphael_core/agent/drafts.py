@@ -19,7 +19,7 @@ from .gate import ToolGate
 from .history import AgentHistory
 from .plugins import PluginHub, PluginResult, PluginTool
 from .policy import Action, Approval
-from .safety import DENY, narrow_scope, proposed_call
+from .safety import DENY, Proposed, narrow_scope
 
 if TYPE_CHECKING:
     from .ledger import Ledger
@@ -458,7 +458,7 @@ class EmailDrafts:
         language = draft.language
         ledger = self.ledger() if self.ledger is not None else None
         screening = await self._gate.screen(
-            proposed_call(f"{tool.server} / {tool.name}", tool.description, arguments, narrow_scope(tool.key)),
+            Proposed(tool.key, narrow_scope(tool.key), kinds=frozenset({"send"})),
             language=language, ledger=ledger)
         if screening.verdict == DENY:
             self._gate.record_unrun(tool.key, outcome="blocked")

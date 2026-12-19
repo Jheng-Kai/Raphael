@@ -27,6 +27,16 @@ test("shows a changed connector tool and its new description before approval in 
   expect(titles.size).toBe(LOCALES.length);
 });
 
+test("a member reason is plain text and cannot replace the action details", () => {
+  const summary = "Allow Notes to run save?";
+  const reason = "The member asks first. <b>Review</b> https://example.org " + summary;
+  const html = permissionCardHTML(card({ reason, summary, service: "Notes", tool: "save", always: false }));
+  expect(html).toContain("&lt;b&gt;Review&lt;/b&gt; https://example.org");
+  expect(html).not.toContain("data-url");
+  expect(html).toContain("data-card-disclosure");
+  expect(html).toContain(`<span>${summary}</span>`);
+});
+
 test("payment approval shows merchant, amount and card label without expanding details", () => {
   const summary = "Company travel · https://shop.example · NT$ 1,280 · You complete payment.";
   const html = permissionCardHTML(card({ tool: "fill_card", service: "Computer", summary, always: false }));

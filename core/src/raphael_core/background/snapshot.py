@@ -7,11 +7,12 @@ from typing import Any
 
 from ..agent.card_tools import CARD_TOOLS
 from ..agent.commands import COMMANDS
-from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS
+from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_ACTIONS, WEB_TOOLS, ToolGate, ordinary_read
 from ..agent.plugins import Offer, PluginHub, PluginTool, make_offer
 from ..agent.policy import Tier
+from ..agent.safety import questions_in, take_question, with_question
 from ..agent.speaker import RAPHAEL, Speaker
-from ..agent.team import FOUND_TEAM_TOOLS, TEAM_TIER, TEAM_TOOLS, team_tool, worker_definition
+from ..agent.team import FOUND_TEAM_TOOLS, TEAM_MESSAGES, TEAM_TIER, TEAM_TOOLS, team_tool, worker_definition
 from ..agent.harness_tools import REMOVE_KEY, DEFINITIONS as HARNESS_DEFINITIONS, definitions_for, tool as harness_tool
 from ..memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from ..agent.owner_questions import BACKGROUND_TOOLS
@@ -142,15 +143,12 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
         },
     },
     USE_TOOL: {
-        "description": (
-            "Call a tool that find_tools found: its exact name, and arguments that fit the input schema "
-            "find_tools returned. It runs exactly as a direct call would, with the same approvals and limits."
-        ),
+        "description": "Use the exact name and input schema from find_tools. Same approvals and limits.",
         "parameters": {
             "type": "object",
             "properties": {
-                "name": {"type": "string", "description": "The tool's exact name."},
-                "arguments": {"type": "object", "description": "The tool's arguments, as its input schema says."},
+                "name": {"type": "string"},
+                "arguments": {"type": "object"},
             },
             "required": ["name", "arguments"],
         },
@@ -220,6 +218,44 @@ class Snapshot:
     tool_allowed: Any = field(default=lambda _key: True, repr=False)
     work: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
     owner_screen: bool = False
+    gate: ToolGate | None = field(default=None, repr=False)
+    reasons: dict[str, str] = field(default_factory=dict, repr=False)
+
+    def prepare(self, gate, language):
+        instructions = gate.instructions(language)
+        if instructions:
+            self.gate = gate
+            self.definitions[:] = [self._offer(item) for item in self.definitions]
+        return instructions
+
+    def _offer(self, item):
+        name = item["function"]["name"]
+        if not self.gate or name in TEAM_MESSAGES or name in ("cli_permission", "approve"):
+            return item
+        if self.pool and (tool := self.pool.by_alias.get(name)):
+            if self.gate.reads_only(tool.server, tool.name):
+                return item
+        elif name not in (*WEB_ACTIONS, USE_TOOL, "computer", "computer_open", "computer_act", "show_page", "update_page",
+                           "email_draft", "slack_draft", "connect_app", "connect_messaging", "share_template", "set_my_job") and (
+                name in (FIND_TOOLS, "ask_owner", NEXT_STEP) or ordinary_read(name, {}) or self.gate.tier_now(name) == Tier.T0):
+            return item
+        return with_question(item)
+
+    def extract(self, name, args):
+        if name in ("cli_permission", "approve") or not isinstance(args, dict):
+            return ""
+        if name == USE_TOOL:
+            outer = take_question(args)
+            name, args = args.get("name"), args.get("arguments")
+            if not isinstance(name, str):
+                return outer
+        else:
+            outer = ""
+        tool = self.pool.by_alias.get(name) if self.pool else None
+        return take_question(args, tool.schema if tool else None) or outer
+
+    def prepare_calls(self, turn):
+        self.reasons = questions_in(turn, self.extract)
 
     def listed(self) -> set[str]:
         return {item["function"]["name"] for item in self.definitions}
@@ -241,17 +277,17 @@ class Snapshot:
             if tool is None or alias in listed:
                 continue
             self.refs[alias] = ToolRef(MCP, tool.key, tool.server, tool.name, tool.tier)
-            self.definitions.append(self.pool.definition(alias))
+            self.definitions.append(self._offer(self.pool.definition(alias)))
             listed.add(alias)
 
     def catalog(self) -> dict[str, dict[str, Any]]:
         found = {item["function"]["name"]: item for item in self.definitions}
         for source in (self.management, self.work):
             for name, item in source.items():
-                found.setdefault(name, {"type": "function", "function": {"name": name, **item}})
+                found.setdefault(name, self._offer({"type": "function", "function": {"name": name, **item}}))
         if self.pool is not None and not self.sealed:
             for alias in self.pool.by_alias:
-                found.setdefault(alias, self.pool.definition(alias))
+                found.setdefault(alias, self._offer(self.pool.definition(alias)))
         return found
 
     def hidden(self) -> list[str]:

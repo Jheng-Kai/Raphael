@@ -17,13 +17,13 @@ from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.plugins import PluginTool
 from raphael_core.agent.policy import Confirmations, Tier
-from raphael_core.agent.safety import DENY, SafetyGuard, SafetyJudge, SafetyRules, narrow_scope
-from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, Decision
+from raphael_core.agent.safety import DENY, SafetyGuard, SafetyRules, narrow_scope
+from raphael_core.brain.openrouter import ChatToolCall, ChatTurn
 from raphael_core.brain.spend import SpendTracker
 from raphael_core.protocol import RpcError
 from raphael_core.router import Router
 
-from .conftest import FakeOpenRouter, decision, noul
+from .conftest import decision
 from .test_plugins import calls, plugins  # noqa: F401
 from .test_service import make_rig  # noqa: F401
 
@@ -200,19 +200,11 @@ def test_the_offer_to_a_colleague_is_answered_once(store, conn):
     assert (store.get(declined.id).holder_id, store.get(declined.id).offer_state) == (0, "declined")
 
 
-class Judge(FakeOpenRouter):
-    async def decide(self, **kwargs):
-        if self.decisions:
-            return await super().decide(**kwargs)
-        self.decide_calls.append(kwargs)
-        return Decision(answers={key: noul(float(key == "allow")) for key in kwargs["questions"]}, cost_usd=0, latency_ms=1)
-
-
 class Desk:
     def __init__(self, conn, plugins):
         self.conn, self.plugins = conn, plugins
-        self.rules, self.judge = SafetyRules(conn), Judge()
-        self.gate = ToolGate(plugins.hub, conn=conn, safety=SafetyGuard(self.rules, SafetyJudge(self.judge)))
+        self.rules = SafetyRules(conn)
+        self.gate = ToolGate(plugins.hub, conn=conn, safety=SafetyGuard(self.rules))
         self.confirmations = Confirmations()
         self.events = []
         self.drafts = EmailDrafts(conn, plugins.hub, self.gate, notify=lambda method, params: self.events.append((method, params)))
@@ -392,9 +384,6 @@ async def test_a_never_still_refuses_a_send_whose_mail_tool_changed(desk, plugin
 
 async def test_ask_first_is_answered_by_the_click_on_that_very_version(desk, plugins):
     desk.rules.ensure_seeded("zh-TW")
-    asking = next(rule for rule in desk.rules.rules() if rule.action == "寄信或傳訊息給別人")
-    desk.judge.decisions.append(lambda **kwargs: Decision(
-        answers={key: noul(0.93 if key == f"rule_{asking.id}" else 0.0) for key in kwargs["questions"]}, cost_usd=0, latency_ms=1))
     draft, _, _ = desk.write()
     result = await desk.call("draft_send", id=draft.id, digest=draft.digest)
     assert result["sent"] and desk.approvals == 1 and len(SENT) == 1

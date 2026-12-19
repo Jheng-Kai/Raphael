@@ -779,7 +779,7 @@ export const vi = {
   "chat.modeAsk": "Thủ công",
   "chat.modeAskHint": "Hỏi trước khi sửa tệp, dùng web và ứng dụng đã kết nối",
   "chat.modeDirect": "Tự động",
-  "chat.modeDirectHint": "Kiểm tra và chặn các thao tác rủi ro",
+  "chat.modeDirectHint": "Thành viên hỏi trước khi thực hiện hành động có rủi ro",
   "chat.modePlan": "Kế hoạch",
   "chat.modePlanHint": "Cho bạn xem kế hoạch trước, làm khi bạn đồng ý",
   "chat.modeBypass": "Cho phép tất cả",

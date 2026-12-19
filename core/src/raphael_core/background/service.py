@@ -45,7 +45,7 @@ from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, O
 from ..worker.loop import ToolOutcome, result_text
 from ..worker.owner_input import harness_message
 from ..worker.tool_results import ResultClass
-from ..agent.safety import PASS, asked_with
+from ..agent.safety import PASS, asked_with, rule_lead
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
 from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, handoff_refused, team_tools_for, roster_prompt_async
@@ -188,28 +188,31 @@ def _earlier_outcome(step: Step) -> str:
 
 
 SKIPPED = {
-    "en": ("Skipped", "approval required", "blocked by safety rules", "blocked by Auto mode"),
-    "zh-TW": ("未執行", "需要你的核准", "安全規則禁止", "自動模式已阻擋"),
-    "zh-CN": ("未执行", "需要你的批准", "安全规则禁止", "自动模式已阻止"),
-    "ja": ("未実行", "承認が必要です", "安全ルールで禁止", "自動モードでブロック"),
-    "ko": ("건너뜀", "승인 필요", "안전 규칙으로 차단됨", "자동 모드에서 차단됨"),
-    "es": ("Omitido", "requiere aprobación", "bloqueado por seguridad", "bloqueado en modo automático"),
-    "de": ("Übersprungen", "Genehmigung erforderlich", "durch Sicherheitsregeln blockiert", "im Automatikmodus blockiert"),
-    "fr": ("Ignoré", "autorisation requise", "bloqué par les règles de sécurité", "bloqué en mode automatique"),
-    "it": ("Saltato", "serve approvazione", "bloccato dalle regole di sicurezza", "bloccato in modalità automatica"),
-    "id": ("Dilewati", "perlu persetujuan", "diblokir aturan keamanan", "diblokir mode otomatis"),
-    "pt-BR": ("Ignorado", "requer aprovação", "bloqueado pelas regras de segurança", "bloqueado no modo automático"),
-    "ru": ("Пропущено", "требуется разрешение", "запрещено правилами безопасности", "заблокировано в авторежиме"),
-    "th": ("ข้าม", "ต้องได้รับอนุญาต", "กฎความปลอดภัยบล็อกไว้", "โหมดอัตโนมัติบล็อกไว้"),
-    "tr": ("Atlandı", "onay gerekli", "güvenlik kuralları engelledi", "otomatik mod engelledi"),
-    "vi": ("Đã bỏ qua", "cần phê duyệt", "bị quy tắc an toàn chặn", "bị chế độ tự động chặn"),
+    "en": ("Skipped", "approval required", "blocked by safety rules"),
+    "zh-TW": ("未執行", "需要你的核准", "安全規則禁止"),
+    "zh-CN": ("未执行", "需要你的批准", "安全规则禁止"),
+    "ja": ("未実行", "承認が必要です", "安全ルールで禁止"),
+    "ko": ("건너뜀", "승인 필요", "안전 규칙으로 차단됨"),
+    "es": ("Omitido", "requiere aprobación", "bloqueado por seguridad"),
+    "de": ("Übersprungen", "Genehmigung erforderlich", "durch Sicherheitsregeln blockiert"),
+    "fr": ("Ignoré", "autorisation requise", "bloqué par les règles de sécurité"),
+    "it": ("Saltato", "serve approvazione", "bloccato dalle regole di sicurezza"),
+    "id": ("Dilewati", "perlu persetujuan", "diblokir aturan keamanan"),
+    "pt-BR": ("Ignorado", "requer aprovação", "bloqueado pelas regras de segurança"),
+    "ru": ("Пропущено", "требуется разрешение", "запрещено правилами безопасности"),
+    "th": ("ข้าม", "ต้องได้รับอนุญาต", "กฎความปลอดภัยบล็อกไว้"),
+    "tr": ("Atlandı", "onay gerekli", "güvenlik kuralları engelledi"),
+    "vi": ("Đã bỏ qua", "cần phê duyệt", "bị quy tắc an toàn chặn"),
 }
 
 
 def skipped_actions(language, denials):
-    skipped, approval, safety, auto = SKIPPED.get(language, SKIPPED["en"])
-    words = {"approval_required": approval, "auto_blocked": auto}
-    return skipped + " · " + ", ".join(f"{tool} ({words.get(reason, safety)})" for tool, reason in dict.fromkeys(denials))
+    skipped, approval, safety = SKIPPED.get(language, SKIPPED["en"])
+    lines = []
+    for tool, reason, *detail in dict.fromkeys(denials):
+        words = approval if reason == "approval_required" else safety
+        lines.append(f"{tool} ({words})" + (f" {detail[0]}" if detail and detail[0] else ""))
+    return skipped + " · " + ", ".join(lines)
 
 
 def report_from(final: str, language: str, *, plain: bool = False, long: bool = False, literal: bool = False) -> Reply | None:
@@ -686,7 +689,6 @@ class BackgroundService:
         if self.owner_read is not None and task is not None and task.turn_id is not None:
             self.owner_read(ticket, task.member_id, task.turn_id)
             if (turn := self._history.get(ticket)) and turn.question:
-                entry[0].auto_context.owner_messages.append(turn.question)
                 entry[0].memory_messages.append(turn.question)
         del self._handed[ticket]
 
@@ -2243,15 +2245,8 @@ class BackgroundService:
             artifact=lambda payload: self._artifact(task, payload),
         )
         run.generation = task.generation
-        run.auto_context.instructions = speaker.instructions
         if task.scope == "private" and not run.from_routine and task.turn_id:
-            origin = self._history.get(task.turn_id)
             run.memory_messages.extend(self._history.added_messages(task.turn_id))
-            if origin and origin.conversation_id is not None:
-                from ..agent.safety import AUTO_MESSAGES
-                history = self._history.list(limit=AUTO_MESSAGES, member_id=speaker.id, conversation_id=origin.conversation_id)
-                run.auto_context.owner_messages = [row.question for row in reversed(history)
-                    if row.source in ("app", "voice", "overlay", "telegram", "slack", "discord") and row.question]
         from ..agent.actions import observed_action
         run.tool_allowed = lambda key, arguments=None: self._member_allows(task.member_id, key, arguments)
         snapshot.tool_allowed = run.tool_allowed
@@ -2358,6 +2353,7 @@ class BackgroundService:
         if not delegated:
             user += await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context),
                                               window=known_window(model))
+        system += run.snapshot.prepare(self._gate, task.language)
         system += getattr(self._gate.plugins, "sandbox_guidance", "")
         system += owner_context(self._settings, speaker.id, folders=self.member_folders,
                                 target=self.folder_target(speaker.id))
@@ -2592,7 +2588,7 @@ class BackgroundService:
         try:
             if self._stopped_while_starting(task, run):
                 return
-            outcome = await run._guarded(run.watch(loop.run()))
+            outcome = await run._guarded(run.watch(loop.run))
             if self._model_observer is not None and loop.actual_model:
                 self._model_observer(loop.actual_model)
             if outcome.kind == 'handoff' and task.scope == 'room':
@@ -2653,7 +2649,7 @@ class BackgroundService:
                 def stalled():
                     run.timed_out = True
                     self._host.cancel(run)
-                reply = await run.watch(self._host.run(run, spec), extra=self._host.start_s + TIME_NET_S,
+                reply = await run.watch(lambda: self._host.run(run, spec), extra=self._host.start_s + TIME_NET_S,
                                         stalled=stalled if task.scope == 'room' else None)
             except TimeoutError:
                 run.timed_out = True
@@ -2816,9 +2812,9 @@ class BackgroundService:
         if descriptor is not None:
             from ..integrations.descriptor import descriptor_question
             asked = descriptor_question(language, ref.server, descriptor, asked)
-        text = asked_with(language, waiting.screening, asked)
         if local:
-            text = with_ui_words({"en": "Local commands", "zh-TW": "本機指令", "ja": "ローカルコマンド"}).get(language, "Local commands")
+            asked = with_ui_words({"en": "Local commands", "zh-TW": "本機指令", "ja": "ローカルコマンド"}).get(language, "Local commands")
+        text = asked_with(language, waiting.screening, asked)
         now = self._now_ms()
         question = Question(
             id=pending.id, task_id=task.id, member_id=member_id, prefix=prefix, text=text,
@@ -2927,7 +2923,7 @@ class BackgroundService:
                 view["permission"] = {"id": q.id, "source": "background", "kind": "local_access" if first else "local_command",
                     "service": (self._member_name(q.member_id) if self._member_name else None) or "Raphael", "tool": "local_exec",
                     "summary": paused.waiting.arguments.get("command", ""), "reason": paused.waiting.directory,
-                    "explain": plain_words(paused.waiting.arguments.get("description")),
+                    "explain": rule_lead(paused.run.language, paused.waiting.screening) or plain_words(paused.waiting.arguments.get("description")),
                     "digest": paused.pending.digest, "always": bool(paused.waiting.scopes),
                     "state": "pending", "expires_at_ms": q.expires_at_ms}
             elif paused.waiting.scopes:
@@ -3032,7 +3028,7 @@ class BackgroundService:
         if state == "approved" and always and paused.waiting.scopes:
             with command_scope(run_context(paused.run)):
                 save_failed = not self._gate.remember(paused.waiting.ref.key, paused.waiting.arguments, paused.run.language,
-                                    paused.run.auto_context.conversation, paused.waiting.scopes)
+                                    ("task", paused.task_id), paused.waiting.scopes)
         if is_local(paused.waiting.ref.key):
             if state == "denied" and never:
                 self._settings.set("local_commands_mode", "never")

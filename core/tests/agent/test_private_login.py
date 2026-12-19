@@ -40,12 +40,13 @@ async def test_full_permission_login_stays_private_and_an_explicit_deny_wins(des
     hub.logins.save(reference, json.dumps(private))
     SettingsStore(conn).set("action_mode", "bypass")
     rules = SafetyRules(conn)
-    rule = rules.create("Never fill a saved login", DENY)
-    class Judge:
-        async def matching(self, *_): return {rule.id} if deny else set()
-    gate = ToolGate(hub, conn=conn, safety=SafetyGuard(rules, Judge()))
-    rig = make_rig(plugins=hub, gate=gate, notify=lambda *event: events.append(event))
+    from harness_kit import scoped_rule
     await hub.prepare()
+    if deny:
+        key = next(tool.key for tool in hub.offered() if tool.name == "fill_login")
+        scoped_rule(rules, key, DENY, "Never fill a saved login")
+    gate = ToolGate(hub, conn=conn, safety=SafetyGuard(rules))
+    rig = make_rig(plugins=hub, gate=gate, notify=lambda *event: events.append(event))
     await bind_page(hub, vm.target(0))
     forwarded.clear()
     client.chats = [chat("", use("computer__fill_login", {"site": "https://example.com", "reference": reference,

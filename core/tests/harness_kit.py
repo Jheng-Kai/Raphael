@@ -126,11 +126,12 @@ class AllowActions:
     async def owner_step(self, step, ledger):
         return True
 
-    async def matching(self, proposed, rules, ledger):
-        return frozenset()
 
-    async def classify(self, context, name, arguments, ledger):
-        return None
+def scoped_rule(rules, key, verdict, words):
+    from raphael_core.agent.safety import narrow_scope
+
+    rule = rules.always(narrow_scope(key), words, "en")
+    return rules.update(rule.id, verdict=verdict)
 
 
 def offline_gate(conn, plugins=None, **options):

@@ -329,7 +329,8 @@ class ComputerRun:
         self._client = client
         self._bridge = bridge
         self._gate = gate
-        self.auto_context = rules.AutoContext((member_id, conversation_id or session_id), [request])
+        self.request_reason = ""
+        self._reason = ""
         self._over_budget = over_budget
         self._open_app = open_app
         self._clock = clock
@@ -358,8 +359,8 @@ class ComputerRun:
     async def next_event(self) -> Question | Handback | Final | Stepped:
         return await self._events.get()
 
-    def drive(self, name: str, arguments: Any, receipt: str) -> None:
-        self._calls.put_nowait((name, arguments, receipt, dict(self._generation)))
+    def drive(self, name: str, arguments: Any, receipt: str, reason="") -> None:
+        self._calls.put_nowait((name, arguments, receipt, dict(self._generation), reason))
 
     def finish(self) -> None:
         self._calls.put_nowait(None)
@@ -430,8 +431,6 @@ class ComputerRun:
             line = words.wrapped(self.language, phrase(self.language, "computer_stopped"), "understood")
         self._state("end", line)
         self.final = final
-        if self.narration is None and not self.auto_context.owner_chat:
-            self._gate.clear_conversation(self.auto_context.conversation)
         self._events.put_nowait(final)
         logger.info(
             "Computer run: kind=%s actions=%d looks=%d model_calls=%d cost=%.5f",
@@ -443,13 +442,22 @@ class ComputerRun:
         )
 
     async def _loop(self) -> Final:
+        if self.request_reason:
+            action = Action("computer", {"request": self.request})
+            lead = rules.rule_lead(self.language, rules.Screening(rules.ASK, reason=self.request_reason))
+            answer, action = await self._ask(action, lead + "\n" + self.request, lead)
+            self._pass_gate(action, answer.approval)
+        instructions = self._gate.instructions(self.language)
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": system_prompt()},
+            {"role": "system", "content": system_prompt() + instructions},
             {"role": "user", "content": f"<task>\n{neutralize(self.request)}\n</task>"},
         ]
         if self.background:
             messages[1]["content"] = f"{self.background}\n\n{messages[1]['content']}"
         definitions = tools.definitions()
+        if instructions:
+            definitions = [rules.with_question(item) if item["function"]["name"] in (tools.OPEN.name, tools.ACT.name)
+                           else item for item in definitions]
         store = result_store()
         offering_reader = False
         keeper = ContextKeeper(window=known_window(self.model))
@@ -459,6 +467,7 @@ class ComputerRun:
                 offering_reader = True
             turn = await self._chat(messages, definitions)
             keeper.saw(turn.prompt_tokens, messages, definitions)
+            reasons = rules.questions_in(turn, lambda name, args: rules.take_question(args))
             messages.append(_assistant_message(turn))
             if not turn.calls:
                 return self._report(turn.content)
@@ -466,6 +475,7 @@ class ComputerRun:
             acted = False
             handed_back = False
             for call in turn.calls:
+                self._reason = reasons.get(call.id, "")
                 if handed_back:
                     content, made_a_step = wrap_untrusted(call.name, AFTER_HANDBACK, ok=False), False
                 else:
@@ -488,7 +498,7 @@ class ComputerRun:
                 raise _Stopped("limit_time") from None
             if call is None:
                 return self._report("")
-            name, arguments, receipt, self._seen = call
+            name, arguments, receipt, self._seen, self._reason = call
             content, _ = await self._dispatch(name, arguments, False, receipt, None)
             self._events.put_nowait(Stepped(content))
 
@@ -680,11 +690,10 @@ class ComputerRun:
             self._allowed.add(app.exe)
             return
         action = Action(USE_APP, {"app": app.exe})
-        proposed = rules.proposed_call(USE_APP, "Use an app on the owner's desktop", action.args)
-        screening = await self._screen(USE_APP, action.args, proposed)
+        screening = await self._screen(USE_APP, action.args)
         self._check()
-        if screening.blocked or screening.verdict == rules.DENY:
-            return screening.blocked or rules.forbidden(self.language, screening)
+        if screening.verdict == rules.DENY:
+            return rules.forbidden(self.language, screening)
         if screening.automatic:
             self._pass_gate(action, self._gate.authorization(action, screening))
             self._allowed.add(app.exe)
@@ -692,8 +701,6 @@ class ComputerRun:
         text = phrase(self.language, "computer_ask_app", app=words.target(self.language, app.name))
         text = rules.asked_with(self.language, screening, text)
         answer, action = await self._ask(action, text, text, always=screening.switch)
-        if screening.fallback:
-            self._gate.resume_auto(screening.fallback)
         try:
             self._pass_gate(action, answer.approval)
         except (NotApproved, UnknownTool):
@@ -819,22 +826,18 @@ class ComputerRun:
             self._step("open", None, "error", time.perf_counter(), error.kind)
             return wrap_untrusted(name, f"The app could not be opened ({error.kind}).", ok=False)
         action, approval = Action(name, {"name": wanted}), None
-        proposed = rules.proposed_call(name, "Open an app", action.args)
-        screening = await self._screen(name, action.args, proposed)
-        self.auto_context.call(name, action.args)
-        if screening.blocked or screening.verdict == rules.DENY:
+        screening = await self._screen(name, action.args)
+        if screening.verdict == rules.DENY:
             self._step("open", None, "blocked", time.perf_counter(), "forbidden")
-            return wrap_untrusted(name, screening.blocked or rules.forbidden(self.language, screening), ok=False)
+            return wrap_untrusted(name, rules.forbidden(self.language, screening), ok=False)
         if screening.verdict == rules.ASK:
-            text = phrase(self.language, "computer_confirm_open", app=words.target(self.language, wanted))
+            text = rules.asked_with(self.language, screening, phrase(self.language, "computer_confirm_open", app=words.target(self.language, wanted)))
             try:
                 answer, action = await self._ask(action, text, text)
             except _Finished:
                 self._step("open", None, "blocked", time.perf_counter(), "denied")
                 raise
             approval = answer.approval
-            if screening.fallback:
-                self._gate.resume_auto(screening.fallback)
         else:
             self._pass_gate(action)
         self.actions += 1
@@ -867,7 +870,6 @@ class ComputerRun:
             return wrap_untrusted(name, UNKNOWN_WINDOW, ok=False)
         if refusal := await self._permit(window):
             return wrap_untrusted(name, refusal, ok=False)
-        self.auto_context.call(name, {"window": window.id})
         self._pass_gate(Action(name, {"window": window.id}))
         self._check_looks()
         self._line("look", app=words.target(self.language, window.app.name))
@@ -1008,11 +1010,8 @@ class ComputerRun:
         self._check_looks()
         if refusal := await self._permit(window):
             return wrap_untrusted(name, refusal, ok=False)
-        screening = await self._screen_step(window, action, element, chord, text, arguments, verdict == safety.CONFIRM)
-        self.auto_context.call(name, arguments)
-        if screening.blocked:
-            self._step(action, window.app, "blocked", time.perf_counter(), "auto_blocked")
-            return wrap_untrusted(name, screening.blocked, ok=False)
+        screening = await self._screen(ACT_FINAL if verdict == safety.CONFIRM else name, arguments, safety.step_kinds(step))
+        self._check()
         if screening.verdict == rules.DENY:
             self._step(action, window.app, "blocked", time.perf_counter(), "forbidden")
             told = FORBIDDEN_BY_RULE.format(rule=screening.rule or "")
@@ -1031,8 +1030,6 @@ class ComputerRun:
                 self._step(action, window.app, "blocked", time.perf_counter(), "denied")
                 raise
             self._pass_gate(asked, answer.approval)
-            if screening.fallback:
-                self._gate.resume_auto(screening.fallback)
             if builtin:
                 request["confirmed"] = True
         else:
@@ -1067,34 +1064,10 @@ class ComputerRun:
         except TimeoutError:
             return True
 
-    async def _screen_step(
-        self,
-        window: Window,
-        action: str,
-        element: Element | None,
-        chord: tuple[str, ...] | None,
-        text: str,
-        arguments: dict,
-        final: bool,
-    ) -> rules.Screening:
-        summary: dict[str, Any] = {"app": window.app.name, "action": action}
-        if element is not None:
-            summary.update(element=element.name, role=element.role)
-        if text:
-            summary["text"] = text
-        if chord is not None:
-            summary["keys"] = safety.chord_text(chord)
-        proposed = rules.Proposed(
-            tools.ACT.name,
-            f"One step in an app on the owner's own desktop ({action}).",
-            rules.summarize(summary),
-        )
-        return await self._screen(ACT_FINAL if final else tools.ACT.name, arguments, proposed)
-
-    async def _screen(self, name, arguments, proposed):
+    async def _screen(self, name, arguments, kinds=()):
         try:
-            return await self._until(self._gate.screen_action(name, arguments, proposed, self.auto_context,
-                                     language=self.language, ledger=self.ledger), self._remaining_s())
+            return await self._until(self._gate.screen_action(name, arguments, reason=self._reason if name != USE_APP else "",
+                                     language=self.language, ledger=self.ledger, kinds=kinds), self._remaining_s())
         except TimeoutError:
             raise _Stopped("limit_time") from None
 

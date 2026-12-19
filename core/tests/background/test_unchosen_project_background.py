@@ -72,13 +72,12 @@ async def test_a_cli_tasks_own_command_that_names_a_file_in_an_unchosen_project_
         await rig.meteo.http.aclose()
 
 
-@pytest.mark.parametrize("ruleset", ["scoped", "worded", "mixed"])
+@pytest.mark.parametrize("ruleset", ["scoped", "seed", "mixed"])
 @pytest.mark.parametrize("verdict", ["ask", "deny"])
 @pytest.mark.parametrize("native", [False, True])
 async def test_background_project_commands_respect_owner_rules_in_allow_all(conn, plugins, tmp_path, native, verdict, ruleset):
     from raphael_core.agent.safety import SafetyGuard, SafetyRules
     from raphael_core.worker.loop import Stop
-    from .test_questions import ScriptedJudge
 
     host = with_local_tools(plugins, conn)
     rig = Rig(conn, plugins)
@@ -88,20 +87,19 @@ async def test_background_project_commands_respect_owner_rules_in_allow_all(conn
         rules = SafetyRules(conn)
         from raphael_core.agent.safety import narrow_scope
         key = "cli_permission" if native else "mcp:local/local_exec"
-        worded = rules.create("Change the other project", "deny" if ruleset == "mixed" else verdict)
+        seed = rules.create("Delete files", "deny" if ruleset == "mixed" else verdict)
         if ruleset == "scoped":
-            assert rules.delete(worded.id)
-        if ruleset != "worded":
+            assert rules.delete(seed.id)
+        if ruleset != "seed":
             rule = rules.always(narrow_scope(key), "Write a project file", "en")
             rules.update(rule.id, verdict=verdict)
-        judge = ScriptedJudge({worded.id} if ruleset != "scoped" else set())
-        rig.gate._safety = SafetyGuard(rules, judge)
+        rig.gate._safety = SafetyGuard(rules)
         rig.run.can_wait = True
         task = rig.store.get(rig.task_id)
         loop = member_loop(None, None, task, rig.run, {"system": "Persona", "user": "Task", "tools": []},
                            wait_s=1, progress=lambda text: None)
         tool = "cli_permission" if native else "local__local_exec"
-        action = loop.execute("write", tool, {"command": f"echo hi > {other.as_posix()}/out.txt"})
+        action = loop.execute("write", tool, {"command": f"rm {other.as_posix()}/out.txt"})
         if verdict == "ask" and ruleset != "mixed":
             with pytest.raises(Stop):
                 await action
@@ -109,10 +107,7 @@ async def test_background_project_commands_respect_owner_rules_in_allow_all(conn
         else:
             result = await action
             assert not result.ok and result.kind == "forbidden"
-        if ruleset == "scoped" or ruleset == "mixed" and verdict == "deny":
-            assert not judge.shown
-        else:
-            assert [action.tool for action in judge.shown] == [key]
+        assert not rig.run.ledger.calls
         host.execute.assert_not_awaited()
     finally:
         await rig.meteo.http.aclose()

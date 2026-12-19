@@ -58,8 +58,6 @@ async def test_a_conversation_hands_work_to_one_colleague_without_a_card(make_ri
         [(child,)] = conn.execute("SELECT id FROM worker_tasks WHERE member_id=?", (target.id,))
         await until(lambda: rig.task(child).state in ("done", "failed", "waiting"))
         assert rig.task(child).state == "done" and not rig.service.waiting_questions()
-        guard.judge.matching.assert_not_awaited()
-        guard.judge.classify.assert_not_awaited()
     finally:
         await agent.aclose()
         await team.memory.aclose()
@@ -79,8 +77,6 @@ async def test_a_background_task_hands_work_to_one_colleague_without_a_card(make
     assert rig.task(parent).state == "done" and not rig.service.waiting_questions()
     [child] = rig.service._store.handoffs(source.id)
     assert child.member_id == target.id and child.state == "done"
-    guard.judge.matching.assert_not_awaited()
-    guard.judge.classify.assert_not_awaited()
 
 
 async def test_handoff_passes_only_validated_files_to_the_work_turn(make_rig, tmp_path):

@@ -7,14 +7,14 @@ from raphael_core.agent.drafts import EmailDrafts
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.harness_tools import HarnessToolError
 from raphael_core.agent.permissions import PermissionCards
-from raphael_core.agent.safety import SafetyGuard, SafetyJudge, SafetyRules
+from raphael_core.agent.safety import SafetyGuard, SafetyRules
 from raphael_core.agent.service import _Ask
 from raphael_core.agent.speaker import RAPHAEL
-from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, Decision
+from raphael_core.brain.openrouter import ChatToolCall, ChatTurn
 
-from .conftest import decision, noul
+from .conftest import decision
 from .test_narration import use
-from .test_drafts import SENT, Judge, connect_mail, sent  # noqa: F401
+from .test_drafts import SENT, connect_mail, sent
 from .test_plugins import calls, plugins  # noqa: F401
 from .test_service import make_rig  # noqa: F401
 
@@ -39,8 +39,7 @@ class Office:
     def __init__(self, conn, plugins, make_rig):
         self.conn = conn
         self.rules = SafetyRules(conn)
-        self.judge = Judge()
-        self.gate = ToolGate(plugins.hub, conn=conn, safety=SafetyGuard(self.rules, SafetyJudge(self.judge)))
+        self.gate = ToolGate(plugins.hub, conn=conn, safety=SafetyGuard(self.rules))
         self.cards = PermissionCards(conn)
         self.drafts = EmailDrafts(conn, plugins.hub, self.gate)
         self.rig = make_rig(plugins=plugins.hub, gate=self.gate, permissions=self.cards, drafts=self.drafts)
@@ -93,6 +92,8 @@ async def test_a_mail_app_that_only_keeps_drafts_is_not_a_way_to_send(office, cl
 
 async def test_without_draft_first_a_direct_send_is_a_call_like_any_other_through_the_gate(office, client, monkeypatch):
     monkeypatch.setattr(office.rig.service, "_speaker", lambda member_id: replace(RAPHAEL, draft_first=False))
+    office.rules.ensure_seeded("en")
+    assert office.rules.delete(next(rule.id for rule in office.rules.rules() if rule.kind == "send"))
     client.decisions.append(decision("answer"))
     client.chats = [chat("Sending.", use("Mail__send_email", MAIL)), finished("Sent.")]
     result = await typed(office.rig)
@@ -102,9 +103,6 @@ async def test_without_draft_first_a_direct_send_is_a_call_like_any_other_throug
 async def test_without_draft_first_an_ask_first_of_the_owner_still_asks_and_the_answer_is_a_card(office, client, monkeypatch):
     monkeypatch.setattr(office.rig.service, "_speaker", lambda member_id: replace(RAPHAEL, draft_first=False))
     office.rules.ensure_seeded("en")
-    asking = next(rule for rule in office.rules.rules() if rule.action == "Send an email or a message to someone else")
-    office.judge.decisions.append(lambda **kwargs: Decision(
-        answers={key: noul(0.93 if key == f"rule_{asking.id}" else 0.0) for key in kwargs["questions"]}, cost_usd=0, latency_ms=1))
     client.decisions.append(decision("answer"))
     client.chats = [chat("Sending.", use("Mail__send_email", MAIL)), finished("Sent.")]
     asked = await typed(office.rig)
@@ -119,9 +117,6 @@ async def test_without_draft_first_an_ask_first_of_the_owner_still_asks_and_the_
 async def test_without_draft_first_a_no_to_the_question_sends_nothing(office, client, monkeypatch):
     monkeypatch.setattr(office.rig.service, "_speaker", lambda member_id: replace(RAPHAEL, draft_first=False))
     office.rules.ensure_seeded("en")
-    asking = next(rule for rule in office.rules.rules() if rule.action == "Send an email or a message to someone else")
-    office.judge.decisions.append(lambda **kwargs: Decision(
-        answers={key: noul(0.93 if key == f"rule_{asking.id}" else 0.0) for key in kwargs["questions"]}, cost_usd=0, latency_ms=1))
     client.decisions.append(decision("answer"))
     client.chats = [chat("Sending.", use("Mail__send_email", MAIL))]
     asked = await typed(office.rig)

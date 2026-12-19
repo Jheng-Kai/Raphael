@@ -152,7 +152,7 @@ class Phrases:
     exchange_waits: str
     rule_forbids: str
     rule_matched: str
-    rule_unchecked: str
+    member_asks: str
     outside_read: str
     protected_data: str
     worker_waiting: str
@@ -244,7 +244,7 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         exchange_waits="此事需要你的同意。問題在「{member}」的對話中等你處理。",
         rule_forbids="安全規則「{rule}」不准此操作。未執行。",
         rule_matched="此操作符合安全規則「{rule}」。",
-        rule_unchecked="無法比對安全規則。",
+        member_asks="成員想先問你。",
         outside_read="此任務稍早讀過外部內容。",
         protected_data="想用指令或檔案工具修改 Raphael 的資料，這不被允許，所以沒有執行。",
         worker_waiting="{member} 等你處理。",
@@ -341,7 +341,7 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         exchange_waits="This needs your yes. The question waits in the thread of 「{member}」.",
         rule_forbids="The safety rule 「{rule}」 forbids this. Nothing was executed.",
         rule_matched="This falls under the safety rule 「{rule}」.",
-        rule_unchecked="The safety rules could not be checked.",
+        member_asks="The member asks first.",
         outside_read="Outside content was read earlier in this task.",
         protected_data="A command or file tool may not change Raphael's own data. Nothing was run.",
         worker_waiting="{member} is waiting for you.",
@@ -431,7 +431,7 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         exchange_waits="承認が必要です。質問は「{member}」のスレッドで待っています。",
         rule_forbids="安全ルール「{rule}」で禁止されています。未実行です。",
         rule_matched="この操作は安全ルール「{rule}」に該当します。",
-        rule_unchecked="安全ルールを照合できませんでした。",
+        member_asks="メンバーからの確認です。",
         outside_read="このタスクでは先に外部の内容を読み込みました。",
         protected_data="コマンドやツールで Raphael のデータは変更できません。未実行です。",
         worker_waiting="{member}があなたの対応を待っています。",
@@ -871,7 +871,7 @@ PLAN_MODE = (
 )
 FULL_PERMISSION = (
     "\n<full_permission>\nThe owner chose 全部允許: nothing asks them for permission, deletions and writes outside your work "
-    "folder included, whatever a tool's note says about waiting for approval. Only their own Ask-first safety rules, reading "
+    "folder included, whatever a tool's note says about waiting for approval. Their safety rules, your requests for approval, reading "
     "Raphael's database or saved sign-ins and what only they can give (a sign-in, a secret, a payment) still need them. A waiting card is not "
     "success. Do the whole job and come back "
     "with what came of it. Do not stop for confirmations or progress. Mail that is meant to go out, send rather than "

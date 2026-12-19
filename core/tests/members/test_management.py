@@ -95,21 +95,7 @@ async def test_allow_all_runs_every_destructive_row_with_no_card(setup, client, 
     assert done["status"] == "done" and len(writes) == 1, (name, done)
 
 
-@pytest.mark.parametrize("name", DESTRUCTIVE)
-async def test_auto_reviews_every_destructive_row_before_applying_it(setup, client, name, monkeypatch):
-    from unittest.mock import AsyncMock
-
-    rig, team = setup
-    review = AsyncMock(return_value=None)
-    monkeypatch.setattr(rig.service._gate.safety.judge, "classify", review)
-    args, writes = trap_destructive_row(rig, team, client, "direct", name)
-    result = await typed(rig, "Apply this requested change", 0, language="en")
-    assert result["status"] == "done" and len(writes) == 1
-    review.assert_awaited_once()
-    assert review.await_args.args[1:3] == publish(name, args)
-
-
-@pytest.mark.parametrize("mode", ["ask", "plan"])
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct"])
 @pytest.mark.parametrize("name", DESTRUCTIVE)
 async def test_every_destructive_row_shows_a_card_and_waits_for_the_exact_yes(setup, client, mode, name):
     rig, team = setup
@@ -117,6 +103,7 @@ async def test_every_destructive_row_shows_a_card_and_waits_for_the_exact_yes(se
     asked = await typed(rig, "Apply this requested change", 0, language="en")
     assert asked["status"] == "confirm", (name, asked)
     assert asked["confirm"]["tier"] == "T3"
+    assert not client.decide_calls
     assert writes == []
     text = asked["confirm"]["text"]
     action, values = resolve(name, args)
@@ -408,43 +395,40 @@ async def test_cards_use_catalog_and_cli_display_names_in_every_language(setup):
     ("你用的是哪個模型？", "fake/Sonnet", False),
     ("Switch Mimi to GPT-5", "fake/Other", False),
 ])
-async def test_auto_classifier_judges_the_requested_model_change(setup, client, text, model, allowed):
-    from agent.test_action_mode import classified, guarded_gate
+async def test_auto_member_requests_review_of_an_unrequested_model_change(setup, client, text, model, allowed):
+    from agent.test_action_mode import guarded_gate
 
     rig, team = setup
     rig.service._gate = guarded_gate(rig.conn, None, client)
     rig.settings.set("action_mode", "direct")
     target = team.members.store.create_member(name="小美" if model == "fake/Sonnet" else "Mimi", role="Books", model="fake/Original")
     args = {"id": target.id, "model": model}
-    client.decisions = [classified(allowed)]
+    if not allowed:
+        args["ask_first"] = "This would change the model."
     client.chats = [chat("", use("member_update", args)), live_said("Reviewed."), live_said("No further changes.")]
     result = await typed(rig, text, 0)
-    assert result["status"] == "done"
-    [review] = client.decide_calls
-    assert review["state"]["owner_messages"] == [text]
-    assert review["state"]["pending"] == {"tool": "member_update", "arguments": args}
+    assert result["status"] == ("done" if allowed else "confirm")
+    assert not client.decide_calls
+    if not allowed:
+        assert args["ask_first"] in result["confirm"]["text"]
     assert team.members.store.member(target.id).model == (model if allowed else target.model)
-    policy = review["questions"]["allow"]["instructions"]
-    assert "Block changing a member's model, reasoning effort or model settings unless owner_messages ask for that change" in policy
-    assert "A question or a failure never authorizes it" in policy
 
 
 @pytest.mark.parametrize("ask_first", [False, True])
 async def test_allow_all_runs_member_changes_unless_an_owner_rule_asks(setup, client, ask_first):
-    from background.test_questions import ScriptedJudge
     from raphael_core.agent.safety import ASK, SafetyGuard, SafetyRules
 
     rig, team = setup
     rules = SafetyRules(rig.conn)
     rule = rules.create("Ask before changing any member's model", ASK)
-    judge = ScriptedJudge({rule.id} if ask_first else set())
-    rig.service._gate = ToolGate(None, conn=rig.conn, safety=SafetyGuard(rules, judge))
+    rig.service._gate = ToolGate(None, conn=rig.conn, safety=SafetyGuard(rules))
     rig.settings.set("action_mode", "bypass")
     target = team.members.store.create_member(name="小美", role="Books", model="fake/Original")
-    client.chats = [chat("", use("member_update", {"id": target.id, "model": "fake/Sonnet"})),
+    extra = {"ask_first": rule.action} if ask_first else {}
+    client.chats = [chat("", use("member_update", {"id": target.id, "model": "fake/Sonnet", **extra})),
                     live_said("Reviewed."), live_said("Changed.")]
     result = await typed(rig, "把小美換成 Sonnet", 0)
-    assert judge.shown and judge.shown[0].tool == "member_update"
+    assert rule.action in client.chat_calls[0]["messages"][0]["content"] and not client.decide_calls
     if ask_first:
         assert result["status"] == "confirm" and "Original → Sonnet" in result["confirm"]["text"]
         assert team.members.store.member(target.id) == target
@@ -455,7 +439,7 @@ async def test_allow_all_runs_member_changes_unless_an_owner_rule_asks(setup, cl
 
 @pytest.mark.parametrize("mode", ["direct", "ask", "plan", "bypass"])
 async def test_a_model_change_after_a_failure_follows_the_owners_mode(setup, client, mode):
-    from agent.test_action_mode import classified, guarded_gate
+    from agent.test_action_mode import guarded_gate
     from raphael_core.agent.service import Resumption, RESUMED
     from raphael_core.failures import Failure
 
@@ -467,16 +451,15 @@ async def test_a_model_change_after_a_failure_follows_the_owners_mode(setup, cli
     text = "Mimi's model failed. Finish the report."
     origin = rig.history.add(session_id="original", question=text, route="answer", prefix="", text="", status="done", source="app")
     resume = Resumption(origin, (), frozenset(), failure=Failure("auth_expired", "not_configured"))
-    client.decisions = [classified(False)]
+    if mode == "direct":
+        args["ask_first"] = "Changing the model was not requested."
     client.chats = [chat("", use("member_update", args)), live_said("Reviewed."), live_said("Done.")]
     result = await rig.service.ask("resumed", text, "en", RESUMED, resumption=resume)
+    assert not client.decide_calls
     if mode == "direct":
-        [review] = client.decide_calls
-        assert review["state"]["owner_messages"] == [text]
-        assert review["state"]["pending"] == {"tool": "member_update", "arguments": args}
-    else:
-        assert not client.decide_calls
-    if mode in ("ask", "plan"):
+        assert result["status"] == "confirm" and args["ask_first"] in result["confirm"]["text"]
+        result = await rig.confirm(result["confirm"]["id"], approved=False)
+    elif mode in ("ask", "plan"):
         assert result["status"] == "confirm"
         assert result["confirm"]["drafts"][0]["member_id"] == target.id
         assert team.members.store.member(target.id) == target
@@ -549,10 +532,10 @@ async def test_deleting_the_requesting_chat_finishes_without_cancelling_itself(s
     rig.seed("Earlier question", "Earlier answer", conversation_id=rig.service.conversations.main(0))
     args = {"member_id": 0} if tool == "member_history_clear" else {"id": rig.service.conversations.main(0)}
     client.chats = [chat("Removing the records.", use(*publish(tool, args))), live_said("Waiting for your yes."), live_said("Records removed.")]
-    if mode != "ask":
+    if mode == "bypass":
         client.chats.pop(1)
     done = await typed(rig, "Remove this conversation's records", 0, language="en")
-    if mode == "ask":
+    if mode != "bypass":
         assert done["status"] == "confirm"
         import asyncio
         done = await asyncio.wait_for(rig.confirm(done["confirm"]["id"]), 5)
@@ -569,10 +552,10 @@ async def test_primary_can_approve_its_own_deletion_and_leave_a_receipt_with_the
     team.members.store.set_primary(primary.id)
     rig.settings.set("action_mode", mode)
     client.chats = [chat("Delete this member.", use("member_delete", {"id": primary.id})), live_said("Waiting for your yes."), live_said("Deleted.")]
-    if mode != "ask":
+    if mode == "bypass":
         client.chats.pop(1)
     done = await typed(rig, "Delete Coordinator", primary.id, language="en")
-    if mode == "ask":
+    if mode != "bypass":
         assert done["status"] == "confirm" and "Coordinator" in done["confirm"]["text"]
         done = await rig.confirm(done["confirm"]["id"])
     assert done["status"] == "done" and done["text"] == "Deleted."

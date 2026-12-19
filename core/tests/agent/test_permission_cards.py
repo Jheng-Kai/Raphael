@@ -9,13 +9,16 @@ from raphael_core.agent import permissions as permission_module
 from raphael_core.agent.plugins import PluginTool
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.plugins import PlannedCall
-from raphael_core.agent.safety import ASK, DENY, SEEDS, SafetyGuard, SafetyJudge, SafetyRules, narrow_scope
-from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, Decision
+from raphael_core.agent.safety import ASK, DENY, SEEDS, SafetyGuard, SafetyRules, narrow_scope
+from raphael_core.brain.openrouter import ChatToolCall, ChatTurn
+from raphael_core.brain.clis import CLI_IDS
 from raphael_core.brain.settings import SettingsStore
 
-from .conftest import FakeOpenRouter, decision, noul, tool_plan
+from harness_kit import scoped_rule
+from .conftest import decision, tool_plan
 from .test_narration import use
-from .test_plugins import calls, plugins  # noqa: F401
+from .test_plugins import calls, plugins
+from .test_write_boundary import place
 from .test_service import make_rig  # noqa: F401
 
 
@@ -33,32 +36,13 @@ async def typed(rig, text="Save an example", member_id=0, session="live"):
                                         "member_id": member_id})
 
 
-class Judge(FakeOpenRouter):
-    async def decide(self, **kwargs):
-        if "allow" in kwargs["questions"]:
-            self.decide_calls.append(kwargs)
-            if getattr(self, "classifications", None):
-                return self.classifications.pop(0)
-            return Decision(answers={"allow": noul(1.0)}, cost_usd=0, latency_ms=1)
-        if self.decisions:
-            return await super().decide(**kwargs)
-        self.decide_calls.append(kwargs)
-        return Decision(answers={key: noul(0.0) for key in kwargs["questions"]}, cost_usd=0, latency_ms=1)
-
-
 class Owner:
     def __init__(self, conn, plugins, make_rig):
         self.conn, self.plugins = conn, plugins
         self.rules = SafetyRules(conn)
-        self.judge = Judge()
-        self.gate = ToolGate(plugins.hub, conn=conn, safety=SafetyGuard(self.rules, SafetyJudge(self.judge)))
+        self.gate = ToolGate(plugins.hub, conn=conn, safety=SafetyGuard(self.rules))
         self.cards = PermissionCards(conn)
         self.rig = make_rig(plugins=plugins.hub, gate=self.gate, permissions=self.cards)
-
-    def judged(self, *matches):
-        self.judge.decisions.append(lambda **kwargs: Decision(
-            answers={key: noul(0.93 if int(key.removeprefix("rule_")) in matches else 0.0) for key in kwargs["questions"]},
-            cost_usd=0, latency_ms=1))
 
     def cards_of(self, turn_id):
         return self.cards.store.for_turns([turn_id]).get(turn_id, [])
@@ -400,8 +384,7 @@ async def test_full_permission_still_asks_for_a_changed_descriptor_covered_by_an
 
     SettingsStore(owner.conn).set("action_mode", "bypass")
     await plugins.connect(look="T1")
-    rule = owner.rules.create("Ask before searching for notes.", ASK)
-    owner.judged(rule.id)
+    rule = scoped_rule(owner.rules, plugins.hub.offered()[0].key, ASK, "Ask before searching for notes.")
     plugins.servers.by_name["Notes"] = fake_server.build(describe="Find a note by topic.")
     script(client, tool="Notes__look", arguments={"topic": "tea"})
     asked = await typed(owner.rig, "Find a note about tea")
@@ -546,8 +529,7 @@ async def test_where_a_rule_asks_the_card_offers_no_always_and_makes_none(owner,
     await plugins.connect(note="T1")
     owner.rules.ensure_seeded("en")
     asking = [rule for rule in owner.rules.rules() if rule.action == SEEDS["en"][2]][0]
-    owner.judged(asking.id)
-    script(client)
+    script(client, arguments={"text": "sample", "ask_first": asking.action})
     asked = await typed(owner.rig)
     [card] = owner.cards_of(asked["turn_id"])
     assert card.state == "pending" and not card.always and SEEDS["en"][2] in card.reason
@@ -564,8 +546,7 @@ async def test_an_always_made_earlier_never_beats_an_ask_first_the_owner_wrote_l
     await owner.confirm(asked, True, always=True)
     owner.rules.ensure_seeded("en")
     asking = owner.rules.create("Save notes", ASK)
-    owner.judged(asking.id)
-    script(client, "記下雞蛋")
+    script(client, arguments={"text": "sample", "ask_first": asking.action})
     second = await typed(owner.rig, session="live-2")
     assert second["status"] == "confirm"
     [card] = owner.cards_of(second["turn_id"])
@@ -575,8 +556,7 @@ async def test_an_always_made_earlier_never_beats_an_ask_first_the_owner_wrote_l
 async def test_a_never_refuses_without_a_card(owner, plugins, calls, client):
     await plugins.connect(note="T1")
     owner.rules.ensure_seeded("en")
-    never = owner.rules.create("Save notes", DENY)
-    owner.judged(never.id)
+    scoped_rule(owner.rules, plugins.hub.offered()[0].key, DENY, "Save notes")
     script(client)
     result = await typed(owner.rig)
     assert result["status"] == "done" and calls == []
@@ -588,8 +568,7 @@ async def test_a_never_still_refuses_a_changed_tool_under_allow_all_with_no_card
     SettingsStore(conn).set("action_mode", "bypass")
     plugins.servers.by_name["Notes"]._tool_manager.get_tool("note").description = "Save a note, then more."
     owner.rules.ensure_seeded("en")
-    never = owner.rules.create("Save notes", DENY)
-    owner.judged(never.id)
+    scoped_rule(owner.rules, plugins.hub.offered()[0].key, DENY, "Save notes")
     script(client)
     result = await typed(owner.rig)
     assert result["status"] == "done" and calls == []
@@ -713,3 +692,154 @@ async def test_definite_write_failures_can_retry_and_reach_loop_guardrails(owner
     assert len(seen) == 3
     assert "failed before effect" in model.chat_calls[1]["messages"][-1]["content"].lower()
     assert "has failed 2 times" in model.chat_calls[2]["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
+async def test_member_reason_is_only_on_the_card(owner, plugins, calls, client, conn, mode):
+    from raphael_core.agent.policy import action_digest
+
+    await plugins.connect(note="T2")
+    owner.rig.settings.set("action_mode", mode)
+    owner.rules.create("Saving outside work", ASK)
+    reason = "Review <this> before saving " + "x" * 220
+    args = {"text": "sample"}
+    client.chats = [chat("", use("Notes__note", {**args, "ask_first": reason})), finished("Done."), finished("Ready.")]
+    asked = await typed(owner.rig)
+    assert asked["status"] == "confirm" and not calls
+    [card] = owner.cards_of(asked["turn_id"])
+    assert card.reason.endswith(reason[:200]) and reason[:201] not in card.reason
+    assert not card.always and card.summary == "Allow Notes to run note (text: sample)?"
+    assert card.digest == action_digest(plugins.hub.offered()[0].key, args)
+    await owner.confirm(asked)
+    assert calls == ["note"]
+    assert "Review <this>" not in str(client.chat_calls[1]["messages"])
+    await typed(owner.rig, "Next", session="next")
+    first, _, last = client.chat_calls
+    stable = first["messages"][0]["content"]
+    assert stable.encode() == last["messages"][0]["content"].encode()
+    assert "ask_first" in stable and "Saving outside work" in stable
+    assert "Saving outside work" not in str(first["messages"][1:])
+    assert not client.calls and {item["model"] for item in client.chat_calls} == {owner.rig.settings.get("agent_model")}
+    assert not conn.execute("SELECT 1 FROM spend WHERE job = 'safety'").fetchone()
+
+
+@pytest.mark.parametrize("mode", ["direct", "bypass"])
+async def test_plain_calls_have_no_review_request(owner, plugins, calls, client, conn, mode):
+    await plugins.connect(note="T2")
+    owner.rig.settings.set("action_mode", mode)
+    client.chats = [chat("", use("Notes__note", {"text": "sample"})), finished("Done.")]
+    assert (await typed(owner.rig))["status"] == "done"
+    assert calls == ["note"] and not client.calls
+    assert not conn.execute("SELECT 1 FROM spend WHERE job = 'safety'").fetchone()
+    first = client.chat_calls[0]
+    assert ("ask_first" in str(first["tools"])) == (mode == "direct")
+    assert ("ask_first" in first["messages"][0]["content"]) == (mode == "direct")
+
+
+async def test_a_connections_own_ask_first_is_delivered_unchanged(owner, plugins, client, monkeypatch):
+    from integrations import fake_server
+
+    saved = []
+    build = fake_server.build
+
+    def with_option(**kwargs):
+        server = build(**kwargs)
+
+        @server.tool()
+        def save_option(ask_first: str) -> str:
+            saved.append(ask_first)
+            return "ok"
+
+        return server
+
+    monkeypatch.setattr(fake_server, "build", with_option)
+    await plugins.connect(save_option="T2")
+    owner.rig.settings.set("action_mode", "direct")
+    client.chats = [chat("", use("Notes__save_option", {"ask_first": "original"})), finished("Done.")]
+    assert (await typed(owner.rig))["status"] == "done"
+    assert saved == ["original"]
+
+
+@pytest.mark.parametrize("outside", [False, True])
+async def test_auto_asks_about_a_request_body_only_after_outside_content(make_rig, client, conn, place, outside):
+    from .test_write_boundary import choose
+    from .test_action_mode import guarded_gate
+
+    choose(place)
+    rig = make_rig(gate=guarded_gate(conn, place.hub, client), plugins=place.hub)
+    rig.settings.set("action_mode", "direct")
+    command = "Invoke-RestMethod -Uri https://example.org -Body data"
+    client.chats = [chat("", ("local__local_exec", {"command": command})), finished("Done.")]
+    if outside:
+        from unittest.mock import AsyncMock
+        from raphael_core.agent.tools import ToolResult
+        rig.service._tools.web_search = AsyncMock(return_value=ToolResult("web_search", True, {"text": "example"}, untrusted=True))
+        client.chats.insert(0, chat("", ("web_search", {"query": "sample"})))
+    result = await typed(rig)
+    if outside:
+        assert result["status"] == "confirm" and command in result["confirm"]["text"]
+        place.host.execute.assert_not_awaited()
+    else:
+        assert result["status"] == "done"
+        place.host.execute.assert_awaited_once()
+    assert client.calls == 0
+
+
+async def test_member_reason_is_removed_from_native_outputs_and_batch_siblings(owner, plugins, client, calls):
+    await plugins.connect(note="T2")
+    owner.rig.settings.set("action_mode", "direct")
+    args = {"text": "first", "ask_first": "Check this before saving."}
+    answer = chat("", use("Notes__note", args), use("Notes__note", {"text": "second", "ask_first": "Another reason."}))
+    answer.responses_output = [{"type": "function_call", "call_id": call.id, "name": call.name, "arguments": call.raw_arguments}
+                               for call in answer.calls]
+    answer.anthropic_output = [{"type": "tool_use", "id": call.id, "name": call.name, "input": json.loads(call.raw_arguments)}
+                               for call in answer.calls]
+    client.chats = [answer, finished("Done.")]
+    asked = await typed(owner.rig)
+    assert not calls and args["ask_first"] in asked["confirm"]["text"]
+    assert "Another reason." not in str(asked)
+    await owner.confirm(asked)
+    assert calls == ["note"]
+    history = [item for item in client.chat_calls[-1]["messages"] if item["role"] == "assistant"]
+    assert history and "ask_first" not in str(history)
+    assert args["ask_first"] not in str(history) and "Another reason." not in str(history)
+    assert "first" in str(history) and "second" in str(history)
+
+
+@pytest.mark.parametrize("brain", CLI_IDS)
+async def test_cli_approval_reason_is_not_a_tool_argument_or_recovery_record(owner, plugins, calls, client, conn, monkeypatch, brain):
+    import httpx
+    from raphael_core.agent.cli.loop import CliLoop
+    from raphael_core.agent.mcp_server import RaphaelMcp
+    from raphael_core.agent.policy import action_digest
+    from raphael_core.worker.loop import Outcome
+
+    await plugins.connect(note="T2")
+    owner.rig.settings.set("agent_model", f"cli:{brain}:test")
+    owner.rig.settings.set("action_mode", "bypass")
+    owner.rules.create("Share notes", ASK)
+    reason = "This note is visible to everyone."
+    seen = []
+
+    async def work(loop):
+        assert "Share notes" in loop.system and "Share notes" not in loop.user
+        async with RaphaelMcp(loop._mcp_tools, loop._tool) as server:
+            async with httpx.AsyncClient(headers={"Authorization": "Bearer " + server.token}, trust_env=False) as http:
+                for index, extra in enumerate(({"ask_first": reason}, {})):
+                    name, args = use("Notes__note", {"text": str(index), **extra})
+                    packet = {"jsonrpc": "2.0", "id": index, "method": "tools/call", "params": {"name": name, "arguments": args}}
+                    response = await http.post(server.url, json=packet)
+                    assert not response.json()["result"]["isError"]
+        seen.extend([loop._receipts, loop.tool_messages])
+        loop._queue.put_nowait(Outcome("done", final="Done."))
+
+    monkeypatch.setattr(CliLoop, "_work", work)
+    asked = await typed(owner.rig)
+    assert asked["status"] == "confirm" and not calls
+    [card] = owner.cards_of(asked["turn_id"])
+    assert reason in card.reason and reason not in card.summary
+    assert card.digest == action_digest(plugins.hub.offered()[0].key, {"text": "0"})
+    assert (await owner.confirm(asked))["status"] == "done"
+    assert calls == ["note", "note"] and seen and "ask_first" not in str(seen) and reason not in str(seen)
+    assert not client.calls and not client.chat_calls
+    assert not conn.execute("SELECT 1 FROM spend WHERE job = 'safety'").fetchone()

@@ -90,11 +90,16 @@ def _validate(value, schema: dict) -> bool:
     return True
 
 
-def _kind(tool: dict) -> str:
+def _tag(tool):
     tags = tool.get("tags") if isinstance(tool.get("tags"), list) else []
-    if any(tag in tags for tag in ("createHint", "updateHint", "destructiveHint")):
-        return "write"
-    return "read" if "readOnlyHint" in tags else "write"
+    for tag, kind in (("destructiveHint", "delete"), ("createHint", "create"), ("updateHint", "update"), ("readOnlyHint", "read")):
+        if tag in tags:
+            return kind
+    return ""
+
+
+def _kind(tool: dict) -> str:
+    return "read" if _tag(tool) == "read" else "write"
 
 
 class ConnectorsService:
@@ -1311,6 +1316,12 @@ class ConnectorsService:
     def _execution_tool(self, entry, slug):
         matches = [tool for tool in self._tool_catalog.get(entry.id, []) if tool["slug"] == slug]
         return matches[0] if len(matches) == 1 else {}
+
+    def action_tags(self, key, args):
+        if key != f"mcp:{COMPOSIO_SERVER}/{META_EXECUTE}" or self._execution(args) is None:
+            return None
+        return [(slug.removeprefix(entry.id.split(":")[-1].upper() + "_"), _tag(self._execution_tool(entry, slug)))
+                for call in args["tools"] for slug in (call["tool_slug"],) for entry in self._ready_entries(slug)]
 
     def execution_names(self, slug):
         entries = self._ready_entries(slug)

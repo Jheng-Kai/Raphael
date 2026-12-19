@@ -779,7 +779,7 @@ export const it = {
   "chat.modeAsk": "Manuale",
   "chat.modeAskHint": "Chiede prima di modificare file o usare il web e le app collegate",
   "chat.modeDirect": "Automatico",
-  "chat.modeDirectHint": "Controlla le azioni e blocca quelle rischiose",
+  "chat.modeDirectHint": "Il membro chiede conferma prima delle azioni rischiose",
   "chat.modePlan": "Piano",
   "chat.modePlanHint": "Prima ti mostra un piano e agisce quando accetti",
   "chat.modeBypass": "Consenti tutto",

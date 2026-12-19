@@ -114,8 +114,7 @@ class FakeComposioMcp(Platform):
 async def guarded_composio(make_rig, tmp_path, conn):
     from raphael_core.agent.gate import ToolGate
     from raphael_core.agent.permissions import PermissionCards
-    from raphael_core.agent.safety import SafetyGuard, SafetyJudge, SafetyRules
-    from .conftest import FakeOpenRouter
+    from raphael_core.agent.safety import SafetyGuard, SafetyRules
 
     fake = FakeComposioMcp()
 
@@ -130,42 +129,36 @@ async def guarded_composio(make_rig, tmp_path, conn):
 
     _, service, hub, _, _ = await connected(tmp_path, conn, respond)
     service._tool_catalog.clear()
-    judge = FakeOpenRouter()
-    judge.decisions.append(TimeoutError())
-    gate = ToolGate(hub, conn=conn, safety=SafetyGuard(SafetyRules(conn), SafetyJudge(judge)))
+    gate = ToolGate(hub, conn=conn, safety=SafetyGuard(SafetyRules(conn)))
     rig = make_rig(plugins=hub, gate=gate, permissions=PermissionCards(conn))
-    return rig, judge, fake, service
+    return rig, fake, service
 
 
 @pytest.mark.parametrize("available", [True, False])
 async def test_allow_all_uses_only_confirmed_composio_reads_in_chat(guarded_composio, client, available):
-    rig, judge, fake, service = guarded_composio
+    rig, fake, service = guarded_composio
     if not available:
         service.composio.http.transport = httpx.MockTransport(lambda request: httpx.Response(503))
     rig.settings.set("action_mode", "bypass")
     args = envelope(session_id="sample")
     client.chats = [chat("Checking.", ("Composio__" + META_EXECUTE, args)), chat('{"messages":["Done."]}')]
     result = await typed(rig)
-    if available:
-        assert judge.decide_calls == [] and result["status"] == "done" and "confirm" not in result
-        assert [call["arguments"] for call in fake.called] == [args]
-    else:
-        assert len(judge.decide_calls) == 1 and result["status"] == "confirm" and not fake.called
-        assert "Fetch emails" in result["confirm"]["text"] and "session_id" not in result["confirm"]["text"]
+    assert client.decide_calls == [] and result["status"] == "done" and "confirm" not in result
+    assert [call["arguments"] for call in fake.called] == [args]
 
 
 @pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
-async def test_unchecked_composio_write_names_the_action_and_waits_in_every_mode(guarded_composio, client, mode):
-    rig, judge, fake, _ = guarded_composio
+async def test_seeded_composio_send_names_the_action_and_waits_in_every_mode(guarded_composio, client, mode):
+    rig, fake, _ = guarded_composio
     rig.settings.set("action_mode", mode)
     args = envelope(WRITE, current_step="private step")
     client.chats = [chat("Ready.", ("Composio__" + META_EXECUTE, args))]
     result = await typed(rig)
-    assert len(judge.decide_calls) == 1 and not fake.called
+    assert not client.decide_calls and not fake.called
     assert result["status"] == "confirm"
     [card] = (await rig.turns())[0]["permissions"]
     assert card["summary"] == "Allow Gmail to run Send email?"
-    assert card["reason"] == "The safety rules could not be checked."
+    assert card["reason"] == "This falls under the safety rule 「Send an email or a message to someone else」."
     assert result["confirm"]["text"] == card["reason"] + " " + card["summary"]
 
 

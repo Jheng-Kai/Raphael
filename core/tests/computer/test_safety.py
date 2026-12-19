@@ -376,3 +376,40 @@ def test_the_look_reads_the_focused_field_its_text_its_keys_and_the_button_a_key
     typed = {"action": "type", "declared_final": False, "text": "hello", "focused_name": "Search payments"}
     assert safety.step_view("App", typed)["text"] == "hello"
     assert safety.step_view("App", typed)["target"] == "Search payments"
+
+
+@pytest.mark.parametrize("name, kinds", [
+    ("Send", {"send"}), ("傳送", {"send"}), ("返信", set()), ("全員に返信", {"send"}),
+    ("Delete permanently", {"delete"}), ("購入", {"pay"}), ("Pay now", {"pay"}),
+    ("Send and place order", {"send", "pay"}), ("Sign in", set()), ("七", set()),
+    ("Confirm", set()), ("Accept", set()), ("Sign", set()), ("Subscribe", set()),
+])
+def test_step_kinds_follow_the_control_that_is_activated(name, kinds):
+    target = {"name": name, "role": "Button"}
+    assert safety.step_kinds({"action": "click", **target}) == kinds
+    assert safety.step_kinds({"action": "focus", **target}) == set()
+    for chord in (("enter",), ("space",)):
+        assert safety.step_kinds({"action": "keys", "chord": chord, **target}) == kinds
+        assert safety.step_kinds({"action": "keys", "chord": chord, "focused_name": name, "focused_role": "Button"}) == kinds
+
+
+def test_step_kinds_distinguish_sending_and_deleting_from_editing():
+    message = {"action": "keys", "focused_name": "Message", "focused_role": "Edit", "focused_actions": EDITABLE}
+    assert safety.step_kinds({**message, "chord": ("enter",)}) == {"send"}
+    assert safety.step_kinds({**message, "chord": ("space",)}) == set()
+    assert safety.step_kinds({**message, "chord": ("enter",), "name": "Seven", "role": "Button"}) == set()
+    for chord in (("ctrl", "enter"), ("ctrl", "shift", "enter"), ("alt", "s")):
+        assert safety.step_kinds({"action": "keys", "chord": chord}) == {"send"}
+    for chord in DELETING:
+        assert safety.step_kinds({**message, "chord": chord}) == set()
+        assert safety.step_kinds({**message, "chord": chord, "role": "ListItem", "actions": SELECTED}) == {"delete"}
+    assert safety.step_kinds({"action": "type", "name": "Search", "text": "Send"}) == set()
+
+
+async def test_cleared_payment_fields_keep_the_payment_kind():
+    field = {"declared_final": False, "focused_name": "Card number", "focused_role": "Edit", "focused_actions": EDITABLE}
+    for action in ({"action": "type", "text": "example"}, {"action": "keys", "chord": ("ctrl", "v")}):
+        step = {**field, **action}
+        assert await safety.settle(step, "Shop", looking(False)) == (None, True)
+        assert safety.step_kinds(step) == {"pay"}
+    assert safety.step_kinds({**field, "action": "keys", "chord": ("tab",)}) == set()

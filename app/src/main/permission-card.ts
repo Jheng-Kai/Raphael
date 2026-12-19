@@ -78,7 +78,8 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
   const actor = memberName || (localCard(card) ? nameOf(card) : raphaelName());
   const payment = card.kind === "tool" && card.tool === "fill_card";
   const explained = card.kind === "local_command" && !!card.explain;
-  const body = waiting ? descriptor ? [card.reason, card.summary].filter(Boolean).join("\n") : payment ? card.summary : localCard(card) ? explained ? card.explain : t(card.kind === "local_access" ? "local.consent" : "cards.localReview") : card.reason || undefined : undefined;
+  const reason = localCard(card) ? explained ? card.explain : "" : card.reason;
+  const body = waiting && (descriptor || payment) ? card.summary : waiting && localCard(card) && !explained ? t(card.kind === "local_access" ? "local.consent" : "cards.localReview") : undefined;
   let title = t("cards.useApp", { p0: actor, p1: nameOf(card) });
   if (descriptor) title = t("cards.reviewTool", { p0: nameOf(card), p1: card.tool });
   else if (localCard(card)) title = t("cards.localCommand", { p0: actor });
@@ -96,8 +97,9 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
     title, mark: markOf(card),
     status: waiting ? "waiting" : card.state === "allowed" || card.state === "always" ? "done" : "ready",
     statusText: waiting ? cardPromptText("permission") : card.save_failed ? t("perm.notSaved") : t(({ allowed: "cards.allowed", always: "cards.always", denied: "cards.denied", expired: "cards.expired", cancelled: "cards.cancelled", pending: "cards.waiting" } as const)[card.state]),
+    lead: waiting && reason ? `<p class="card-body cc-state">${esc(reason)}</p>` : "",
     body,
-    content: waiting && localCard(card) && !explained ? details : !waiting || card.message || !body?.includes(card.summary) ? cardDisclosureHTML(card.id, details) : "",
+    content: waiting && localCard(card) && !explained ? details : !waiting || card.message || !(descriptor || payment) ? cardDisclosureHTML(card.id, details) : "",
     actions: actionHTML(card, answerable), cls: "permission-card", ...(quiet ? { hideStatus: true } : {}),
     ...(waiting ? { close: denyCloseHTML(card, answerable), statusInHeading: true } : {}),
     attrs: ` data-permission-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-source="${esc(card.source)}" data-kind="${esc(card.kind)}" data-digest="${esc(card.digest)}"`,

@@ -779,7 +779,7 @@ export const ptBR = {
   "chat.modeAsk": "Manual",
   "chat.modeAskHint": "Pergunta antes de editar ou usar a web e os apps conectados",
   "chat.modeDirect": "Automático",
-  "chat.modeDirectHint": "Verifica as ações e bloqueia as arriscadas",
+  "chat.modeDirectHint": "O membro pede sua aprovação antes de ações arriscadas",
   "chat.modePlan": "Plano",
   "chat.modePlanHint": "Mostra um plano primeiro e age quando você concorda",
   "chat.modeBypass": "Permitir tudo",

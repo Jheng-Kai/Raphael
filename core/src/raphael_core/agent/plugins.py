@@ -101,6 +101,7 @@ class PlannedCall:
     tool: PluginTool
     arguments: dict[str, Any]
     call_id: str = ""
+    reason: str = ""
 
 
 @dataclass
@@ -196,6 +197,21 @@ def _resolved(root: Any, spec: Any) -> Mapping[str, Any]:
 def _variants(root: Any, spec: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     union = spec.get("anyOf") if isinstance(spec.get("anyOf"), list) else spec.get("oneOf")
     return [_resolved(root, item) for item in union] if isinstance(union, list) else []
+
+
+def has_parameter(schema, name):
+    pending, seen = [schema], set()
+    while pending:
+        item = _resolved(schema, pending.pop())
+        if id(item) in seen:
+            continue
+        seen.add(id(item))
+        if name in (item.get("properties") or {}) or name in (item.get("required") or ()):
+            return True
+        for key in ("oneOf", "anyOf", "allOf"):
+            if isinstance(item.get(key), list):
+                pending.extend(item[key])
+    return False
 
 
 def _kind(root: Any, spec: Mapping[str, Any]) -> str:
@@ -303,14 +319,17 @@ def shape_advice(tool: str, schema: Mapping[str, Any], error: str) -> str | None
 
 
 def resolve_calls(offer: Offer, requested: list[tuple[str, Any]]) -> list[PlannedCall]:
+    from .safety import take_question
+
     planned: list[PlannedCall] = []
     for alias, arguments in requested:
         tool = offer.by_alias.get(alias)
         if tool is None or not isinstance(arguments, dict):
             continue
+        reason = take_question(arguments, tool.schema)
         if argument_refusal(f"{tool.server}__{tool.name}", arguments, tool.schema) is not None:
             continue
-        planned.append(PlannedCall(tool, arguments))
+        planned.append(PlannedCall(tool, arguments, reason=reason))
         if len(planned) == MAX_CALLS:
             break
     return planned
@@ -412,16 +431,23 @@ class Planner:
         self._timeout_s = timeout_s
 
     async def plan(
-        self, offer: Offer, question: str, context: Sequence[Turn], *, model: str, ledger: Ledger
+        self, offer: Offer, question: str, context: Sequence[Turn], *, model: str, ledger: Ledger, instructions="", gate=None
     ) -> list[PlannedCall]:
+        from .safety import with_question
+        from .team import TEAM_MESSAGES
+
+        definitions = offer.definitions()
+        if instructions:
+            definitions = [item if tool.key in TEAM_MESSAGES or gate.reads_only(tool.server, tool.name) else with_question(item)
+                           for item, tool in zip(definitions, offer.by_alias.values())]
         try:
             plan = await asyncio.wait_for(
                 self._client.plan_tools(
                     model=model,
                     fallbacks=[],
-                    system=_PLANNER_SYSTEM,
+                    system=_PLANNER_SYSTEM + instructions,
                     user=build_plan_message(question, context),
-                    tools=offer.definitions(),
+                    tools=definitions,
                     timeout_s=self._timeout_s,
                     max_tokens=PLAN_MAX_TOKENS,
                     reasoning_effort="none",
@@ -446,7 +472,7 @@ class Planner:
             completion_tokens=plan.completion_tokens,
             ms=plan.latency_ms,
             job="plan_tools",
-            prompt=text_parts(_PLANNER_SYSTEM, build_plan_message(question, context), offer.definitions(),
+            prompt=text_parts(_PLANNER_SYSTEM + instructions, build_plan_message(question, context), definitions,
                               connected={alias for alias, tool in offer.by_alias.items() if tool.server != "Raphael"}),
         )
         asked = [(call.name, call.arguments) for call in plan.calls]

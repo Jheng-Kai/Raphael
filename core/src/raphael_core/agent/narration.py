@@ -280,6 +280,8 @@ class NarratedLoop:
                 text = public_line(_public_text(prose, 60), "auto")
                 if text and self._fits(text):
                     self.progress(text)
+        if snapshot := getattr(self, "snapshot", None):
+            snapshot.prepare_calls(answer)
         self.batch_calls = answer.calls
         turn = Turn(answer.content, [
             Call(call.id, call.name, call.arguments, call.raw_arguments) for call in answer.calls

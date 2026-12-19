@@ -684,6 +684,8 @@ class IntegrationsService:
             if server.name == server_name and server.managed_by and self.managed is not None:
                 tier = self.managed.tier(server.id, tool_name, arguments)
                 return "read" if tier is not None and tier < Tier.T2 else "write"
+            if server.name == server_name and (tool := live or server.tool(tool_name)) and tool.destructive_hint is True:
+                return "delete"
         return self.kind_of(server_name, tool_name, live)
 
     def _tool_views(self, server: ServerConfig) -> list[dict[str, Any]]:
