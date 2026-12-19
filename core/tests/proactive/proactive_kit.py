@@ -2,7 +2,6 @@ import json
 
 from raphael_core.agent.conversations import Conversations
 from raphael_core.agent.history import AgentHistory
-from raphael_core.agent.pages import Pages
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.proactive.service import ProactiveService
 
@@ -20,7 +19,7 @@ class Desk:
         rig.background.waiting_questions = lambda member_id=None: list(self.questions)
         self.service = ProactiveService(
             conn, history=self.history, background=rig.background, members=rig.service, settings=self.settings,
-            pages=Pages(conn, now_ms=rig.wall), notify=lambda method, params: self.notes.append((method, params)),
+            notify=lambda method, params: self.notes.append((method, params)),
             language=lambda: rig.language, call=rig.call, now_ms=rig.wall)
         self.service.register(rig.rpc)
         self.conversations = Conversations(conn, rig.wall)
@@ -35,6 +34,10 @@ class Desk:
         proposal, _ = self.service.propose(kind="task", title=title, reason="Two lists changed this week", steps=steps,
                                            source="patrol")
         return (await self.rig.call("proactive.proposal_start", {"id": proposal.id}))["task"]
+
+    async def chat_task(self, steps=STEPS, title="Compare sample prices"):
+        made = self.service.model_tool("task_plan", {"title": title, "steps": steps, "start": True})
+        return await self.view(made["task"])
 
     async def view(self, task):
         return (await self.rig.call("proactive.task", {"task_id": task["id"]}))["task"]
@@ -54,6 +57,17 @@ class Desk:
                                           status="done" if state == "done" else "error", cost_usd=0, replies=[text], model=None)
             self.conn.commit()
         self.service.worker_changed(worker_task_id, state)
+
+    def reporter(self, task):
+        return self.service.store.report_worker(self.service.store.job(task["id"]))
+
+    async def finished(self, steps=STEPS, title="Compare sample prices"):
+        self.settings.set("agent_model", "openai/gpt-6-luna")
+        task = await self.task(steps, title)
+        for position in range(1, len(task["steps"]) + 1):
+            self.end(self.worker(task, position))
+        self.end(self.reporter(task), text="The second list is the cheapest at 10 a month.")
+        return await self.view(task)
 
     def events(self, turn_id):
         found = []

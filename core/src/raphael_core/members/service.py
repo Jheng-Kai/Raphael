@@ -487,13 +487,13 @@ class MembersService:
             return None
         return None if speaker is None else speaker.name
 
-    def turn_arrived(self, turn_id: int) -> None:
+    def turn_arrived(self, turn_id: int, *, notice: bool = True) -> None:
         try:
             self._finish_run(turn_id)
             turn = self._history.get(turn_id)
             if turn is not None and turn.scope != "private":
                 return
-            if turn is not None:
+            if turn is not None and notice:
                 self._deliver_turn(turn)
             if turn is None or (turn.source == "voice" and turn.member_id == 0):
                 return

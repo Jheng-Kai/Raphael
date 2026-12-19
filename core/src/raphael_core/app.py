@@ -951,7 +951,7 @@ class App(Router):
         from .proactive.service import ProactiveService
         self.proactive = ProactiveService(
             self._conn, history=self.agent._history, background=self.background, members=self.members,
-            settings=SettingsStore(self._conn), pages=self.agent.pages, notify=self.notify,
+            settings=SettingsStore(self._conn), notify=self.notify,
             language=lambda: self.agent.language, call=self.call)
         self.proactive.register(self)
         self.agent.proactive = self.background.proactive = self.cards.proactive = self.proactive

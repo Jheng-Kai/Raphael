@@ -2,6 +2,7 @@ import { backgroundQuestionHTML } from "./background-questions";
 import { cardHTML, waitingCloseHTML } from "./card";
 import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
+import { plainLine } from "./members";
 import type { AgentTurn, ProactiveStep, ProactiveTask, ProactiveTaskState, ProactiveWaiting } from "./types";
 import { btn, esc, ico } from "./ui";
 
@@ -12,7 +13,7 @@ export interface PlanLook {
 }
 
 const STATE_WORDS: Record<ProactiveTaskState, MessageKey> = {
-  running: "proactive.busy", needs: "proactive.needs", done: "proactive.done", stopped: "proactive.stopped",
+  running: "proactive.busy", needs: "proactive.needs", review: "proactive.review", done: "proactive.done", cancelled: "proactive.cancelled",
 };
 const FIELD_WORDS: Record<string, MessageKey> = {
   name: "proactive.field.name", role: "proactive.field.role", instructions: "proactive.field.instructions", group: "proactive.field.group",
@@ -37,24 +38,21 @@ function whoHTML(step: Pick<ProactiveStep, "kind" | "member_id" | "member_name">
   return `<span class="rz-step-who">${mark}${step.member_name ? `<span>${esc(step.member_name)}</span>` : ""}</span>`;
 }
 
-function stepNote(step: ProactiveStep, live: boolean): string {
-  if (!live || step.state === "todo") return step.note;
+function stepNote(step: ProactiveStep): string {
+  if (step.state === "todo") return step.note;
   if (step.state === "running") return t("proactive.stepRunning");
   if (step.state === "wait") return t("proactive.stepWaiting");
-  return step.result || step.note;
+  return plainLine(step.result) || step.note;
 }
 
 export function stepsHTML(plan: ProactiveTask, look: PlanLook): string {
   const steps = plan.steps ?? [];
   if (!steps.length) return "";
-  const live = plan.role !== "plan";
-  const cheer = live && plan.state === "done" && !!look.cheering?.(plan.id);
-  const rows = steps.map((step, index) => {
-    const state = live ? step.state : "todo";
-    return `<li class="message-task" data-state="${state}" data-step="${step.id}" style="--i:${index}">` +
-      `<input type="checkbox" disabled${state === "done" ? " checked" : ""} aria-label="${esc(step.goal)}">` +
-      `<span class="rz-step"><b>${esc(step.goal)}</b><small>${esc(stepNote(step, live))}</small></span>${whoHTML(step, look)}</li>`;
-  }).join("");
+  const cheer = plan.role !== "plan" && plan.state === "done" && !!look.cheering?.(plan.id);
+  const rows = steps.map((step, index) =>
+    `<li class="message-task" data-state="${step.state}" data-step="${step.id}" style="--i:${index}">` +
+    `<input type="checkbox" disabled${step.state === "done" ? " checked" : ""} aria-label="${esc(step.goal)}">` +
+    `<span class="rz-step"><b>${esc(step.goal)}</b><small>${esc(stepNote(step))}</small></span>${whoHTML(step, look)}</li>`).join("");
   return `<div class="chat-message rz-steps-host"><section class="rich-block message-tasks rz-steps${cheer ? " is-cheer" : ""}" data-rz-steps="${plan.id}" data-rz-role="${plan.role ?? "run"}" data-rz-state="${esc(plan.state)}" aria-label="${esc(plan.title)}"><ul>${rows}</ul></section></div>`;
 }
 
@@ -85,7 +83,7 @@ function stuckCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaiting, {
       ` data-rz="assign" data-member="${person.id}"${ids}${off}`)).join("");
   return cardHTML({
     title: t("proactive.stuckTitle"), status: "waiting", statusText: t("cards.needsYou"), statusInHeading: true, body: waiting.text,
-    actions: people, close: waitingCloseHTML(` data-rz="stop"${ids}${off}`, t("proactive.stop")),
+    actions: people, close: waitingCloseHTML(` data-rz="cancel"${ids}${off}`, t("proactive.cancelTask")),
     cls: "permission-card rz-ask rz-stuck", attrs: ` data-rz-waiting="stuck" data-rz-key="${task.id}:${waiting.step_id}"`,
   });
 }
@@ -101,7 +99,7 @@ function elsewhereCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaitin
 export function waitingHTML(plan: ProactiveTask, look: PlanLook): string {
   const waiting = plan.waiting;
   if (!waiting || plan.role === "plan") return "";
-  const busy = !!look.answering?.(`${plan.id}:${waiting.step_id}`);
+  const busy = !!look.answering?.(`${plan.id}:${waiting.step_id}`) || !!look.answering?.(`task:${plan.id}`);
   if (waiting.kind === "create_member") return createCardHTML(plan, waiting, busy);
   if (waiting.kind === "stuck") return stuckCardHTML(plan, waiting, busy);
   if (waiting.kind === "elsewhere") return elsewhereCardHTML(plan, waiting);
@@ -124,9 +122,12 @@ export function feedEvent(text: string): FeedEvent | null {
   return null;
 }
 
-export function feedCardHTML(event: FeedEvent): string {
+export type TaskStateOf = (taskId: number) => ProactiveTaskState | undefined;
+
+export function feedCardHTML(event: FeedEvent, stateOf?: TaskStateOf): string {
   if (event.type === "task_card") {
-    const state = (["running", "needs", "done", "stopped"].includes(event.state ?? "") ? event.state : "running") as ProactiveTaskState;
+    const told = event.state === "stopped" ? "cancelled" : event.state ?? "";
+    const state = stateOf?.(event.task_id!) ?? (told in STATE_WORDS ? told as ProactiveTaskState : "running");
     return `<button type="button" class="btn attachment-file rz-link" data-rz="open-task" data-task="${event.task_id}" data-conversation="${event.conversation_id}" data-rz-state="${state}">` +
       `${ico("steps")}<span class="attachment-name"><span class="me-file-t">${esc(event.title)}</span><small>${esc(taskStateText(state))}</small></span></button>`;
   }
@@ -134,7 +135,7 @@ export function feedCardHTML(event: FeedEvent): string {
     `${ico("sparkle")}<span class="attachment-name"><span class="me-file-t">${esc(event.title)}</span><small>${esc(event.reason || t("proactive.ideas"))}</small></span></button>`;
 }
 
-export function feedCardsHTML(turn: AgentTurn): string {
-  return (turn.messages ?? []).filter(message => message.kind === "event").map(message => feedEvent(message.text))
-    .filter((event): event is FeedEvent => event !== null).map(feedCardHTML).join("");
-}
+export const feedEvents = (turn: AgentTurn): FeedEvent[] => (turn.messages ?? []).filter(message => message.kind === "event")
+  .map(message => feedEvent(message.text)).filter((event): event is FeedEvent => event !== null);
+
+export const feedCardsHTML = (turn: AgentTurn, stateOf?: TaskStateOf): string => feedEvents(turn).map(event => feedCardHTML(event, stateOf)).join("");

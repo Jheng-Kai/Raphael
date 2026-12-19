@@ -5,6 +5,8 @@ from .planning import BUILTIN, MEMBER_FIELDS
 from .store import Job, Proposal, Step
 from .words import say
 
+RESULT_SHOWN = 400
+
 
 class Views:
     def _name(self, member_id: int | None) -> str:
@@ -20,7 +22,7 @@ class Views:
         else:
             who = self._name(step.member_id)
         return {"id": step.id, "position": step.position, "goal": step.goal, "note": step.note, "kind": step.kind,
-                "state": step.state, "result": step.result, "member_id": step.member_id, "member_name": who,
+                "state": step.state, "result": step.result[:RESULT_SHOWN], "member_id": step.member_id, "member_name": who,
                 "attempts": step.attempts}
 
     def waiting_view(self, job: Job, steps: list[Step]) -> dict | None:
@@ -48,17 +50,18 @@ class Views:
                             for speaker in self._members.roster()][:6]}
         return None
 
-    def job_view(self, job: Job, steps: list[Step] | None = None, *, waiting: bool = True) -> dict:
+    def job_view(self, job: Job, steps: list[Step] | None = None, *, full: bool = True) -> dict:
         steps = self.store.steps(job.id) if steps is None else steps
         people = list(dict.fromkeys(step.member_id for step in steps if step.kind == "work" and step.member_id is not None))
         view = {"id": job.id, "title": job.title, "goal": job.goal, "state": job.state, "conversation_id": job.conversation_id,
-                "proposal_id": job.proposal_id, "plan_turn_id": job.plan_turn_id, "run_turn_id": job.run_turn_id, "page_id": job.page_id,
+                "proposal_id": job.proposal_id, "plan_turn_id": job.plan_turn_id, "run_turn_id": job.run_turn_id,
                 "created_at_ms": job.created_at_ms, "started_at_ms": job.started_at_ms, "finished_at_ms": job.finished_at_ms,
                 "done": sum(step.state == "done" for step in steps), "total": len(steps),
-                "members": [{"id": member_id, "name": self._name(member_id)} for member_id in people],
-                "steps": [self.step_view(step) for step in steps]}
-        if waiting and (found := self.waiting_view(job, steps)) is not None:
-            view["waiting"] = found
+                "members": [{"id": member_id, "name": self._name(member_id)} for member_id in people]}
+        if full:
+            view["steps"] = [self.step_view(step) for step in steps]
+            if (found := self.waiting_view(job, steps)) is not None:
+                view["waiting"] = found
         return view
 
     def proposal_view(self, proposal: Proposal) -> dict:

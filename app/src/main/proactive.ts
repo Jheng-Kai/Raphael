@@ -1,15 +1,16 @@
 import "./proactive.css";
 import * as api from "./api";
 import { cardFailure } from "./card";
+import { feedEvents } from "./proactive-cards";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
 import { RAPHAEL_ID } from "./members";
-import { PANES, entryState, paneHTML, tabsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
+import { PANES, entryState, paneHTML, tabsHTML, taskActsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
 import { openPreview } from "./proactive-preview";
 import { raphaelName } from "./raphael";
 import { lightHTML } from "./sidebar-light";
-import type { AgentTurn, MainEvent, ProactiveOverview, ProactiveProposal, ProactiveTask } from "./types";
-import { esc, iconButton, patchHTML, reducedMotion, toaster } from "./ui";
+import type { AgentTurn, MainEvent, ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
+import { backButton as backHTML, esc, patchHTML, reducedMotion, toaster } from "./ui";
 
 export type { ProactiveView } from "./proactive-panes";
 const CHEER_MS = 1900;
@@ -19,6 +20,7 @@ export interface ProactiveHost {
   head: HTMLElement;
   trigger: HTMLElement;
   headLeft: HTMLElement;
+  headRight: HTMLElement;
   column: HTMLElement;
   scroller: HTMLElement;
   sidebarTop: HTMLElement | null;
@@ -44,6 +46,7 @@ export interface Proactive {
   follow(event: MainEvent): void;
   overview(): ProactiveOverview | null;
   taskOf(conversation: number | undefined): ProactiveTask | undefined;
+  taskState(taskId: number): ProactiveTaskState | undefined;
   click(event: MouseEvent): boolean;
   cheering(taskId: number): boolean;
   answering(key: string): boolean;
@@ -57,6 +60,7 @@ export function createProactive(host: ProactiveHost): Proactive {
   let from: ProactiveView = "tasks";
   let loads = 0;
   let here = false;
+  let endedOpen = false;
   const cheers = new Set<number>();
   const leaving = new Set<number>();
   const busy = new Set<string>();
@@ -69,9 +73,11 @@ export function createProactive(host: ProactiveHost): Proactive {
   pill.className = "rz-task-pill"; pill.hidden = true;
   host.head.append(tabs, pill);
   const made = document.createElement("template");
-  made.innerHTML = iconButton("arrowLeft", t("proactive.back"), ' data-rz="back" hidden', "ra-tool rz-back");
+  made.innerHTML = backHTML(t("proactive.back"), ' data-rz="back" hidden', "ra-tool rz-back");
   const backButton = made.content.firstElementChild as HTMLElement;
   host.headLeft.prepend(backButton);
+  const acts = document.createElement("span");
+  acts.className = "rz-acts";
   const panes = Object.fromEntries(PANES.map(id => {
     const pane = document.createElement("div");
     pane.className = "rz-pane"; pane.dataset.view = id; pane.hidden = true;
@@ -91,7 +97,7 @@ export function createProactive(host: ProactiveHost): Proactive {
   function note(next: ProactiveOverview): void {
     for (const task of [...next.active, ...next.ended]) {
       const before = states.get(task.id);
-      if (task.state === "done" && (before === "running" || before === "needs") && !reducedMotion()) cheer(task.id);
+      if (task.state === "done" && before !== undefined && before !== "done" && !reducedMotion()) cheer(task.id);
       states.set(task.id, task.state);
       extra.delete(task.id);
     }
@@ -143,6 +149,9 @@ export function createProactive(host: ProactiveHost): Proactive {
     const mode = !raphael ? "" : task ? "task" : "nav";
     for (const holder of [host.head, host.el]) if (mode) holder.dataset.rzMode = mode; else delete holder.dataset.rzMode;
     tabs.hidden = mode !== "nav"; pill.hidden = mode !== "task"; backButton.hidden = mode !== "task";
+    const actsHTML = task ? taskActsHTML(task, busy.has(`task:${task.id}`)) : "";
+    patchHTML(acts, actsHTML);
+    if (!actsHTML) acts.remove(); else if (!acts.parentNode) host.headRight.prepend(acts);
     const pane = mode === "nav" && view !== "feed" ? view : null;
     if (pane) host.el.dataset.rzView = pane; else delete host.el.dataset.rzView;
     if (mode === "nav") {
@@ -153,7 +162,7 @@ export function createProactive(host: ProactiveHost): Proactive {
       patchHTML(pill, taskPillHTML(task));
       backButton.title = t("proactive.back"); backButton.setAttribute("aria-label", t("proactive.back"));
     }
-    const data = { overview, leaving: (id: number) => leaving.has(id), face: host.face };
+    const data = { overview, endedOpen, leaving: (id: number) => leaving.has(id), face: host.face };
     for (const id of PANES) {
       panes[id].hidden = pane !== id;
       if (pane === id) patchHTML(panes[id], paneHTML(id, data));
@@ -211,11 +220,12 @@ export function createProactive(host: ProactiveHost): Proactive {
         await settled();
         return true;
       },
-      async more(item) {
-        const liked = await api.core<{ proposal: ProactiveProposal }>("proactive.proposal_more", { id: item.id });
+      async like(item, liked) {
+        const rated = await api.core<{ proposal: ProactiveProposal }>("proactive.proposal_like", { id: item.id, liked });
         await settled();
-        return liked.proposal;
+        return rated.proposal;
       },
+      async skip(item) { await api.core("proactive.proposal_skip", { id: item.id }); await settled(); },
       async dismiss(item) { await api.core("proactive.proposal_dismiss", { id: item.id }); await settled(); },
     });
     return true;
@@ -271,7 +281,10 @@ export function createProactive(host: ProactiveHost): Proactive {
       case "approve": step("proactive.step_answer", { step_id: stepId, approved: true }); break;
       case "decline": step("proactive.step_answer", { step_id: stepId, approved: false }); break;
       case "assign": step("proactive.step_assign", { step_id: stepId, member_id: Number(control.dataset.member) }); break;
-      case "stop": step("proactive.task_stop", {}); break;
+      case "cancel": case "finish": case "continue":
+        void act(`task:${taskId}`, () => api.core(`proactive.task_${control.dataset.rz}`, { task_id: taskId }), card);
+        break;
+      case "fold": endedOpen = !endedOpen; draw(); break;
       default: return false;
     }
     return true;
@@ -290,9 +303,11 @@ export function createProactive(host: ProactiveHost): Proactive {
   onLocaleChange(draw);
 
   return {
-    view: () => view, go, draw, load, follow, overview: () => overview, taskOf, click,
+    view: () => view, go, draw, load, follow, overview: () => overview, taskOf, taskState: id => taskById(id)?.state, click,
     cheering: id => cheers.has(id), answering: key => busy.has(key),
-    stamp: turn => turn.plan ? `${cheers.has(turn.plan.id)}:${turn.plan.waiting ? busy.has(`${turn.plan.id}:${turn.plan.waiting.step_id}`) : ""}` : "",
+    stamp: turn => turn.plan
+      ? `${cheers.has(turn.plan.id)}:${busy.has(`task:${turn.plan.id}`)}:${turn.plan.waiting ? busy.has(`${turn.plan.id}:${turn.plan.waiting.step_id}`) : ""}`
+      : turn.source === "proactive" ? feedEvents(turn).map(event => event.task_id === undefined ? "" : taskById(event.task_id)?.state ?? "").join() : "",
     leavePane: () => { if (view !== "feed" && host.inRaphael() && !shownTask()) { view = "feed"; draw(); } },
   };
 }

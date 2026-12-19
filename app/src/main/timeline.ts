@@ -13,7 +13,7 @@ import { mailCardsHTML, mailHandedLinesHTML } from "./mail-card";
 import { pageCardsHTML } from "./page-card";
 import { ownerQuestionsHTML, permissionCardsHTML, settledByMessage, settledQuestions } from "./permission-card";
 import { chatCardsHTML } from "./chat-cards";
-import { feedCardsHTML, planHTML } from "./proactive-cards";
+import { feedCardsHTML, planHTML, type TaskStateOf } from "./proactive-cards";
 import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secret-card";
 import { mcpProposalsHTML } from "./mcp-proposal";
 import { liveAction, pastStep, workAction, workActions } from "./work-actions";
@@ -542,6 +542,7 @@ export interface TurnLook {
   answerable?: (cardId: string) => boolean;
   cheering?: (taskId: number) => boolean;
   planAnswering?: (key: string) => boolean;
+  taskState?: TaskStateOf;
   mentions?: readonly MentionTarget[];
   part?: TurnPart;
 }
@@ -1101,7 +1102,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     (settledDraft ? settledDraftHTML(turn, detailOpen, query) : "") +
     connectorCardsHTML(turn) + mcpProposalsHTML(turn) + secretCardsHTML(turn, secretCancel) + chatCardsHTML(turn) + computerCardsHTML(turn) +
     `<div data-desktop-slot="${id}"></div>` +
-    permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(turn, look) + pageCardsHTML(turn) + feedCardsHTML(turn) +
+    permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(turn, look) + pageCardsHTML(turn) + feedCardsHTML(turn, look.taskState) +
     ownerQuestionsHTML(turn, false) + unfinished +
     (turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "") +
     (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words") : "") +

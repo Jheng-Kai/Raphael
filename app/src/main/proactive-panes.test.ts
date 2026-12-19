@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
-import { entryState, paneHTML, tabsHTML, taskPillHTML, type PaneData } from "./proactive-panes";
+import { entryState, paneHTML, tabsHTML, taskActsHTML, taskPillHTML, type PaneData } from "./proactive-panes";
 import { raphaelName } from "./raphael";
 import type { ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
 
@@ -9,17 +9,17 @@ afterEach(() => setLocale("zh-TW"));
 const HOUR = 3_600_000;
 const NOW = 10 * HOUR;
 const task = (id: number, state: ProactiveTaskState, over: Partial<ProactiveTask> = {}): ProactiveTask => ({
-  id, title: `任務 ${id}`, goal: `目標 ${id}`, state, conversation_id: 100 + id, proposal_id: null, plan_turn_id: null, run_turn_id: null, page_id: null,
+  id, title: `任務 ${id}`, goal: `目標 ${id}`, state, conversation_id: 100 + id, proposal_id: null, plan_turn_id: null, run_turn_id: null,
   created_at_ms: 0, started_at_ms: null, finished_at_ms: null, done: 1, total: 3, members: [{ id: 3, name: "小晴" }], ...over,
 });
 const idea = (id: number, over: Partial<ProactiveProposal> = {}): ProactiveProposal => ({
   id, kind: "task", title: `提議 ${id}`, reason: `原因 ${id}`, source: "patrol", created_at_ms: 0, liked: false, steps: [], ...over,
 });
 const overview = (over: Partial<ProactiveOverview> = {}): ProactiveOverview => ({
-  proposals: [], active: [], ended: [], pages: [], counts: { proposals: 0, active: 0, waiting: 0 }, builtin: [], ...over,
+  proposals: [], active: [], ended: [], counts: { proposals: 0, active: 0, waiting: 0 }, builtin: [], ...over,
 });
 const data = (over: Partial<PaneData> = {}): PaneData => ({
-  overview: overview(), leaving: () => false,
+  overview: overview(), endedOpen: false, leaving: () => false,
   face: (id, size) => `<i data-face="${id}" data-size="${size}"></i>`, now: NOW, ...over,
 });
 const words = (html: string): string => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -40,6 +40,18 @@ describe("Raphael's tabs", () => {
   test("a task's pill says its title and how far it is", () => {
     expect(taskPillHTML(task(1, "running"))).toContain('<span class="rz-task-t">任務 1</span><small>1/3</small>');
     expect(taskPillHTML(task(2, "needs"))).toContain(`<small data-tone="wait">${t("proactive.needs")}</small>`);
+    expect(taskPillHTML(task(3, "review"))).toContain(`<small data-tone="look">${t("proactive.review")}</small>`);
+  });
+
+  test("a task's header offers Cancel until it ends, Done once there is a result, and Continue after a cancel", () => {
+    const acts = (state: ProactiveTaskState): string[] => [...taskActsHTML(task(1, state), false).matchAll(/data-rz="(\w+)" data-task="1">/g)].map(match => match[1]!);
+    expect(acts("running")).toEqual(["cancel"]);
+    expect(acts("needs")).toEqual(["cancel"]);
+    expect(acts("review")).toEqual(["cancel", "finish"]);
+    expect(acts("done")).toEqual([]);
+    expect(acts("cancelled")).toEqual(["continue"]);
+    expect(taskActsHTML(task(1, "review"), true).match(/ disabled/g)).toHaveLength(2);
+    expect(words(taskActsHTML(task(1, "review"), false))).toBe(`${t("common.cancel")} ${t("proactive.finish")}`);
   });
 });
 
@@ -66,24 +78,37 @@ describe("the proposals", () => {
 });
 
 describe("the tasks", () => {
-  test("are grouped with what waits for the owner first, and each row says how far it is", () => {
-    const active = [task(1, "running"), task(2, "needs")];
-    const ended = [task(4, "done", { finished_at_ms: NOW - 2 * HOUR }), task(5, "stopped", { finished_at_ms: NOW - 5 * 60_000 })];
-    const html = paneHTML("tasks", data({ overview: overview({ active, ended }) }));
+  test("are grouped with what waits for the owner first, a result to look at among them, and each row says how far it is", () => {
+    const active = [task(1, "running"), task(2, "needs"), task(3, "review")];
+    const ended = [task(4, "done", { finished_at_ms: NOW - 2 * HOUR }), task(5, "cancelled", { finished_at_ms: NOW - 5 * 60_000 })];
+    const html = paneHTML("tasks", data({ overview: overview({ active, ended }), endedOpen: true }));
     expect([...html.matchAll(/data-group="(\w+)"/g)].map(match => match[1])).toEqual(["needs", "running", "ended"]);
     expect([...html.matchAll(/<div class="rz-h">([^<]+)<\/div>/g)].map(match => match[1]))
-      .toEqual([t("proactive.needs"), t("proactive.busy"), t("proactive.done")]);
-    expect([...html.matchAll(/data-rz="task" data-task="(\d)"/g)].map(match => match[1])).toEqual(["2", "1", "4", "5"]);
+      .toEqual([t("proactive.needs"), t("proactive.busy")]);
+    expect([...html.matchAll(/data-rz="task" data-task="(\d)"/g)].map(match => match[1])).toEqual(["2", "3", "1", "4", "5"]);
     expect(html).toContain('<span class="rz-row-by">1/3</span>');
     expect(html).toContain(`<span class="rz-row-by" data-tone="wait">${t("proactive.needs")}</span>`);
     expect(html).toContain(`<span class="rz-row-by">${t("conversations.hours", { p0: 2 })}</span>`);
-    expect(html).toContain(`<b>任務 5</b><span>${t("proactive.stopped")}</span>`);
+    expect(html).toContain(`<span class="rz-row-by" data-tone="look">${t("proactive.review")}</span>`);
+    expect(html).toContain(`<b>任務 5</b><span>${t("proactive.cancelled")}</span>`);
     expect(html).not.toContain("目標 5");
   });
 
-  test("a task that just finished stays among the running ones while it cheers", () => {
+  test("the ended ones are folded to a line that counts them until the owner opens it", () => {
+    const list = overview({ active: [task(1, "running")], ended: [task(4, "done"), task(5, "cancelled")] });
+    const folded = paneHTML("tasks", data({ overview: list }));
+    expect(folded).toMatch(/<button type="button" class="btn rz-h rz-fold" data-rz="fold" aria-expanded="false">/);
+    expect(folded).toContain(`${t("proactive.done")}<small>2</small>`);
+    expect([...folded.matchAll(/data-task="(\d)"/g)].map(match => match[1])).toEqual(["1"]);
+    const opened = paneHTML("tasks", data({ overview: list, endedOpen: true }));
+    expect(opened).toContain('data-rz="fold" aria-expanded="true"');
+    expect([...opened.matchAll(/data-task="(\d)"/g)].map(match => match[1])).toEqual(["1", "4", "5"]);
+    expect(paneHTML("tasks", data({ overview: overview({ active: [task(1, "running")] }) }))).not.toContain("rz-fold");
+  });
+
+  test("a task the owner just marked done leaves from where it waited for them", () => {
     const html = paneHTML("tasks", data({ overview: overview({ ended: [task(4, "done")] }), leaving: id => id === 4 }));
-    expect(html).toContain('data-group="running"');
+    expect(html).toContain('data-group="needs"');
     expect(html).toContain('class="rz-row is-leaving"');
     expect(html).not.toContain('data-group="ended"');
   });

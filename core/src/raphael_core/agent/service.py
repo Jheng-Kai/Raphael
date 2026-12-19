@@ -2666,6 +2666,8 @@ class AgentService:
                 self._record(ask, "answer", "", "", "running", None, ledger)
                 user += "\n\n<self_check>\n" + json.dumps(diagnosis.data, ensure_ascii=False) + "\n</self_check>"
                 user += "\nThese read-only diagnostics were checked first. Answer from them; do not start a whole-profile log scan."
+            if self.proactive is not None and ask.scope == "private" and not ask.nested and ask.exchange_speakers is None:
+                user += self.proactive.task_note(ask.conversation_id)
             if ask.resumption is not None:
                 user += ask.resumption.note()
                 if self._carries_setup(ask):

@@ -1288,7 +1288,6 @@ export function installMock(fixture, config = {}, target = window) {
       created_at: new Date(at).toISOString(), question: "", route: "proactive", source: "proactive", prefix: "", text, detail: null, status: "done", cost_usd: 0, model: null,
       steps: [], attachments: [], messages: [{ seq: 1, kind: "reply", text, at_ms: at }], ...more });
     const event = (seq, at, body) => ({ seq, kind: "event", text: JSON.stringify(body), at_ms: at });
-    const pageOf = (task, id) => [{ id, title: `${task.title} · 成果`, kind: "report", height: 320, rev: 1 }];
     const waitingOf = task => {
       if (task.state !== "needs") return undefined;
       const held = task.steps.find(item => item.state === "wait" || item.state === "fail");
@@ -1296,16 +1295,16 @@ export function installMock(fixture, config = {}, target = window) {
       if (held.state === "wait" && held.kind === "create_member") return { kind: "create_member", step_id: held.id, text: `這件事需要一位新的人選「${held.draft.name}」，要建立嗎？`, fields: held.draft };
       if (held.state === "wait") return kept.question ? { kind: "question", step_id: held.id, member_id: held.member_id, member_name: held.member_name, question: kept.question }
         : { kind: "elsewhere", step_id: held.id, member_id: held.member_id, member_name: held.member_name };
-      return { kind: "stuck", step_id: held.id, step_kind: held.kind, text: `「${held.goal}」沒有完成：${held.result || "執行時出錯"}。請選擇接下來交給誰，或先停在這裡`,
+      return { kind: "stuck", step_id: held.id, step_kind: held.kind, text: `「${held.goal}」沒有完成：${held.result || "執行時出錯"}。請選擇接下來交給誰，或取消這個任務`,
         candidates: held.kind !== "work" ? [] : data.members.filter(member => member.id !== 0).slice(0, 6).map(member => ({ id: member.id, name: member.name, tried: held.tried.includes(member.id) })) };
     };
-    const view = (task, waiting = true) => {
+    const view = (task, full = true) => {
       const people = [...new Set(task.steps.filter(item => item.kind === "work" && item.member_id !== null).map(item => item.member_id))];
-      const found = waiting ? waitingOf(task) : undefined;
+      const found = full ? waitingOf(task) : undefined;
       return { id: task.id, title: task.title, goal: task.goal, state: task.state, conversation_id: task.conversation_id, proposal_id: task.proposal_id, plan_turn_id: task.plan_turn_id,
-        run_turn_id: task.run_turn_id, page_id: task.page_id, created_at_ms: task.created_at_ms, started_at_ms: task.started_at_ms, finished_at_ms: task.finished_at_ms,
+        run_turn_id: task.run_turn_id, created_at_ms: task.created_at_ms, started_at_ms: task.started_at_ms, finished_at_ms: task.finished_at_ms,
         done: task.steps.filter(item => item.state === "done").length, total: task.steps.length, members: people.map(id => ({ id, name: nameOf(id) })),
-        steps: task.steps.map(({ draft, tried, ...shown }) => shown), ...(found ? { waiting: found } : {}) };
+        ...(full ? { steps: task.steps.map(({ draft, tried, ...shown }) => shown) } : {}), ...(found ? { waiting: found } : {}) };
     };
     const sync = task => {
       const shown = view(task);
@@ -1324,44 +1323,60 @@ export function installMock(fixture, config = {}, target = window) {
       data.turns.push(made);
       return made;
     };
-    const feed = (task, kind, at) => card(`${kind === "done" ? "完成了" : "等你確認"}：${task.title}`, at,
+    const feed = (task, kind, at) => card(`${kind === "review" ? "做好了，等你看結果" : "等你確認"}：${task.title}`, at,
       { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: kind });
-    const launch = (id, title, goal, steps, at, proposal = null) => {
+    const create = (task, held) => {
+      const made = { ...(data.members.find(other => other.id !== 0) ?? {}), id: nextId(data.members), name: held.draft.name, role: held.draft.role, blurb: "", activity: "idle", unread: false, waiting: false };
+      data.members.push(made);
+      Object.assign(held, { state: "done", result: `已建立 ${made.name}`, member_id: made.id });
+      for (const item of task.steps) if (item.kind === "work" && item.member_id === null) Object.assign(item, { member_id: made.id, member_name: made.name });
+      notify("MembersChanged", { member_id: made.id });
+    };
+    const next = (task, agreed = false) => {
+      const first = task.steps.find(item => item.state === "todo");
+      task.state = "running";
+      if (first?.kind === "create_member" && agreed) { create(task, first); next(task); }
+      else if (first?.kind === "create_member") { first.state = "wait"; task.state = "needs"; }
+      else if (first) Object.assign(first, { state: "running", attempts: 1 });
+    };
+    const launch = (id, title, goal, steps, at, proposal = null, agreed = false) => {
       const conversation = nextId(data.conversations);
       data.conversations.push({ id: conversation, member_id: 0, title, is_default: false, kind: "standard", task: id, created_at_ms: at, updated_at_ms: at });
       const run = turn(nextId(data.turns), conversation, "開始了，每完成一步我會在這裡打勾", at, { question: "開始", route: "answer", source: "app" });
       data.turns.push(run);
-      const task = { id, title, goal, state: "running", conversation_id: conversation, plan_turn_id: null, run_turn_id: run.id, page_id: null,
+      const task = { id, title, goal, state: "running", conversation_id: conversation, plan_turn_id: null, run_turn_id: run.id,
         created_at_ms: at, started_at_ms: at, finished_at_ms: null, steps, proposal_id: proposal };
-      const first = task.steps.find(item => item.state === "todo");
-      if (first?.kind === "create_member") { first.state = "wait"; task.state = "needs"; }
-      else if (first) Object.assign(first, { state: "running", attempts: 1 });
+      next(task, agreed);
       kept.tasks.push(task);
       sync(task);
       return task;
     };
-    const stop = (task, at = Date.now()) => {
+    const cancel = (task, at = Date.now()) => {
       for (const item of task.steps) if (item.state === "running" || item.state === "wait") item.state = "todo";
-      Object.assign(task, { state: "stopped", finished_at_ms: at });
-      data.turns.push(turn(nextId(data.turns), task.conversation_id, "停在這裡，剩下的步驟不會執行", at));
+      Object.assign(task, { state: "cancelled", finished_at_ms: at });
       kept.question = null;
       sync(task);
       return task;
     };
-    const close = (task, at, page) => {
-      const run = data.turns.find(item => item.id === task.run_turn_id);
+    const resume = task => {
+      const left = task.steps.filter(item => item.state !== "done");
+      for (const item of left) Object.assign(item, { state: "todo", attempts: 0, tried: [], result: "" });
+      task.finished_at_ms = null;
+      if (left.length) next(task); else task.state = "review";
+    };
+    const report = (task, at, text, page = null) => {
       for (const item of task.steps) if (item.state !== "done") Object.assign(item, { state: "done", result: item.result || "已完成", attempts: Math.max(1, item.attempts) });
-      Object.assign(task, { state: "done", finished_at_ms: at, page_id: page });
-      run.pages = pageOf(task, page);
-      run.messages.push({ seq: run.messages.length + 1, kind: "reply", text: "全部完成了，成果整理在下面這一頁", at_ms: at });
+      Object.assign(task, { state: "review", page });
+      data.turns.push(turn(nextId(data.turns), task.conversation_id, text, at, page ? { pages: [{ id: page, title: task.title, kind: "report", height: 320, rev: 1 }] } : {}));
       sync(task);
     };
+    const finish = (task, at) => { Object.assign(task, { state: "done", finished_at_ms: at }); sync(task); };
+    const RESULT = "三份訪談有四個共同痛點，其中兩個還沒寫進需求清單，週三先確認這兩個就好";
     const overview = () => {
-      const ended = kept.tasks.filter(task => ["done", "stopped"].includes(task.state)).sort((a, b) => (b.finished_at_ms ?? 0) - (a.finished_at_ms ?? 0));
+      const ended = kept.tasks.filter(task => ["done", "cancelled"].includes(task.state)).sort((a, b) => (b.finished_at_ms ?? 0) - (a.finished_at_ms ?? 0));
       const active = kept.tasks.filter(task => !ended.includes(task)), open = kept.proposals.filter(item => item.state === "open");
       return { proposals: open.map(({ state, plan, ...shown }) => shown),
         active: active.map(task => view(task, false)), ended: ended.map(task => view(task, false)),
-        pages: ended.filter(task => task.page_id).map(task => ({ page_id: task.page_id, task_id: task.id, title: task.title, conversation_id: task.conversation_id, finished_at_ms: task.finished_at_ms })),
         counts: { proposals: open.length, active: active.length, waiting: active.filter(task => task.state === "needs").length },
         builtin: Object.entries(BUILTIN).map(([key, [, schedule]]) => {
           const routine = data.routines.find(item => item.id === kept.routines[key]);
@@ -1383,8 +1398,9 @@ export function installMock(fixture, config = {}, target = window) {
       const other = launch(2, "比較三套日文教材的章節安排", "找出最適合每天三十分鐘的一套", [step(21, "列出三套教材的章節", "", 3), step(22, "比較每章的份量與難度", "", 3), step(23, "寫下建議", "", 0)], data.now - 170 * minute);
       Object.assign(other.steps[0], { state: "done", result: "已列出" }); Object.assign(other.steps[1], { state: "running", attempts: 1 });
       const past = launch(3, "上週的研究摘要", "把上週的研究整理成一頁", [step(31, "彙整來源", "", 1), step(32, "寫成摘要", "", 0)], data.now - 2 * day + minute);
-      close(past, data.now - 2 * day + 30 * minute, "page-document");
-      stop(launch(4, "重新命名共用資料夾", "把共用資料夾改成一致的命名", [step(41, "列出目前的資料夾", "", 2)], data.now - 3 * day), data.now - 3 * day + 5 * minute);
+      report(past, data.now - 2 * day + 30 * minute, "上週的研究整理成一頁了，點開就能讀", "page-document");
+      finish(past, data.now - 2 * day + 45 * minute);
+      cancel(launch(4, "重新命名共用資料夾", "把共用資料夾改成一致的命名", [step(41, "列出目前的資料夾", "", 2)], data.now - 3 * day), data.now - 3 * day + 5 * minute);
       for (const task of [other, past]) sync(task);
       const idea = kept.proposals.find(item => item.source !== "chat");
       card("巡查完了，有一件事可以先準備", data.now - 20 * minute, { type: "proposal_card", proposal_id: idea.id, title: idea.title, reason: idea.reason });
@@ -1402,9 +1418,9 @@ export function installMock(fixture, config = {}, target = window) {
         }
         if (stage === "elsewhere") { Object.assign(second, { state: "wait", attempts: 1 }); focus.state = "needs"; }
         if (stage === "stuck") { Object.assign(second, { state: "fail", attempts: 2, result: "用量達到上限", tried: [2] }); focus.state = "needs"; }
-        if (stage === "done") close(focus, data.now - 5 * minute, "page-report");
+        if (stage === "review") report(focus, data.now - 5 * minute, RESULT);
         sync(focus);
-        if (focus.state === "needs" || focus.state === "done") feed(focus, focus.state, data.now - 4 * minute);
+        if (focus.state === "needs" || focus.state === "review") feed(focus, focus.state, data.now - 4 * minute);
       }
     }
     const need = (found, message) => { if (!found) throw new Error(`[-32602] Invalid params: ${message}`); return found; };
@@ -1424,32 +1440,28 @@ export function installMock(fixture, config = {}, target = window) {
       if (method.startsWith("proactive.proposal_")) {
         const proposal = need(kept.proposals.find(item => item.id === p.id), "there is no such proposal");
         if (method === "proactive.proposal_dismiss") { proposal.state = "dismissed"; changed(); return { dismissed: true }; }
+        if (method === "proactive.proposal_skip") { proposal.state = "skipped"; changed(); return { skipped: true }; }
         if (method === "proactive.proposal_settle") { need(proposal.kind === "routine", "only a routine proposal is settled this way"); proposal.state = "accepted"; changed(); return { settled: true }; }
-        if (method === "proactive.proposal_more") { proposal.liked = true; changed(); const { state, plan, ...shown } = proposal; return { proposal: shown }; }
+        if (method === "proactive.proposal_like") { need(typeof p.liked === "boolean", "liked must be true or false"); proposal.liked = p.liked; changed(); const { state, plan, ...shown } = proposal; return { proposal: shown }; }
         if (method !== "proactive.proposal_start") return unsupported(method);
         need(proposal.kind === "task", "a routine proposal is answered in the add-routine dialog");
         const begun = kept.tasks.find(item => item.proposal_id === proposal.id);
         if (proposal.state !== "open") return { task: view(need(begun, "This proposal has already been answered")) };
         proposal.state = "accepted";
-        const task = launch(nextId(kept.tasks), proposal.title, proposal.reason, structuredClone(proposal.plan), Date.now(), proposal.id);
+        const task = launch(nextId(kept.tasks), proposal.title, proposal.reason, structuredClone(proposal.plan), Date.now(), proposal.id, true);
         notify("ConversationsChanged", { member_id: 0 }); changed(task);
         return { task: view(task) };
       }
       const task = need(kept.tasks.find(item => item.id === p.task_id) ?? kept.tasks.find(item => item.conversation_id === p.conversation_id), "there is no such task");
       if (method === "proactive.task") return { task: view(task) };
-      if (method === "proactive.task_stop") { if (!["done", "stopped"].includes(task.state)) stop(task); changed(task); return { task: view(task) }; }
+      if (method === "proactive.task_cancel") { if (!["done", "cancelled"].includes(task.state)) cancel(task); changed(task); return { task: view(task) }; }
+      if (method === "proactive.task_finish") { if (task.state === "review") finish(task, Date.now()); changed(task); return { task: view(task) }; }
+      if (method === "proactive.task_continue") { if (task.state === "cancelled") resume(task); changed(task); return { task: view(task) }; }
       const held = need(task.steps.find(item => item.id === p.step_id), "there is no such step in this task");
       if (method === "proactive.step_answer") {
         if (held.kind !== "create_member" || held.state !== "wait" || task.state !== "needs") return { task: view(task), status: "gone" };
-        if (p.approved) {
-          const made = { ...(data.members.find(other => other.id !== 0) ?? {}), id: nextId(data.members), name: held.draft.name, role: held.draft.role, blurb: "", activity: "idle", unread: false, waiting: false };
-          data.members.push(made);
-          Object.assign(held, { state: "done", result: `已建立 ${made.name}`, member_id: made.id });
-          task.state = "running";
-          const next = task.steps.find(item => item.state === "todo");
-          if (next) Object.assign(next, { state: "running", attempts: 1, member_id: next.member_id ?? made.id, member_name: next.member_name || made.name });
-          notify("MembersChanged", { member_id: made.id });
-        } else { Object.assign(held, { state: "fail", result: "你沒有同意" }); stop(task); }
+        if (p.approved) { create(task, held); next(task); }
+        else { Object.assign(held, { state: "fail", result: "你沒有同意" }); cancel(task); }
         changed(task);
         return { task: view(task), status: p.approved ? "approved" : "denied" };
       }
@@ -1476,14 +1488,15 @@ export function installMock(fixture, config = {}, target = window) {
     };
     state.proactiveFinish = id => {
       const task = kept.tasks.find(item => item.id === id), at = Date.now();
-      close(task, at, "page-report");
+      report(task, at, RESULT);
       kept.question = null;
-      notify("AgentTurn", { turn_id: feed(task, "done", at).id, member_id: 0 });
+      notify("AgentTurn", { turn_id: data.turns.at(-1).id, member_id: 0 });
+      notify("AgentTurn", { turn_id: feed(task, "review", at).id, member_id: 0 });
       changed(task);
     };
     state.proactiveTasks = () => kept.tasks.map(task => view(task));
     state.proactiveProposals = () => kept.proposals.map(({ plan, ...shown }) => shown);
-    const library = () => kept.tasks.filter(task => task.page_id).sort((a, b) => b.finished_at_ms - a.finished_at_ms).map(task => ({ id: `page:${task.page_id}`, title: `${task.title} · 成果`, name: task.title, kind: "page",
+    const library = () => kept.tasks.filter(task => task.page).map(task => ({ id: `page:${task.page}`, title: task.title, name: task.title, kind: "page",
       at_ms: task.finished_at_ms, day: new Date(task.finished_at_ms).toISOString().slice(0, 10), turn_id: task.run_turn_id, conversation_id: task.conversation_id }));
     return { call, answer, library, seeded: !!stage };
   })();
@@ -2563,8 +2576,8 @@ export function installMock(fixture, config = {}, target = window) {
       case "secrets.clear_openrouter_key": keyRemoved = true; return {};
       case "history.clear": { const deleted=data.history.length; data.history=[]; return {deleted}; }
       case "agent.history.clear": { const before=data.turns.length;data.turns=data.turns.filter(t=>t.member_id!==(p.member_id??0));return {deleted:before-data.turns.length}; }
-      case "proactive.overview": case "proactive.task": case "proactive.proposal_start": case "proactive.proposal_more": case "proactive.proposal_dismiss": case "proactive.proposal_settle":
-      case "proactive.task_stop": case "proactive.step_answer": case "proactive.step_assign": case "proactive.builtin_set":
+      case "proactive.overview": case "proactive.task": case "proactive.proposal_start": case "proactive.proposal_like": case "proactive.proposal_skip": case "proactive.proposal_dismiss": case "proactive.proposal_settle":
+      case "proactive.task_cancel": case "proactive.task_finish": case "proactive.task_continue": case "proactive.step_answer": case "proactive.step_assign": case "proactive.builtin_set":
       case "proactive.checkin":
         return proactive.call(method, p);
       default: return unsupported(method);

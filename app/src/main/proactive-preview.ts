@@ -1,15 +1,15 @@
 import { describeError } from "./format";
-import { t } from "./i18n";
-import { openActions } from "./member-column";
+import { getLocale, t } from "./i18n";
 import { openDialog, type Dialog } from "./member-dialogs";
 import { routineSentenceHTML } from "./members";
 import type { ProactiveProposal } from "./types";
-import { esc, ico, iconButton, toaster } from "./ui";
+import { btn, esc, ico, iconButton, toaster } from "./ui";
 
 export interface PreviewHooks {
   face(id: number, size: number): string;
   start(proposal: ProactiveProposal): Promise<boolean>;
-  more(proposal: ProactiveProposal): Promise<ProactiveProposal>;
+  like(proposal: ProactiveProposal, liked: boolean): Promise<ProactiveProposal>;
+  skip(proposal: ProactiveProposal): Promise<void>;
   dismiss(proposal: ProactiveProposal): Promise<void>;
 }
 
@@ -25,16 +25,22 @@ function stepsHTML(proposal: ProactiveProposal, face: PreviewHooks["face"]): str
   }).join("") + `</ol>`;
 }
 
+function newcomersHTML(proposal: ProactiveProposal): string {
+  const names = (proposal.steps ?? []).filter(step => step.kind === "create_member").map(step => step.member_name || t("proactive.newMember"));
+  if (!names.length) return "";
+  const list = new Intl.ListFormat(getLocale(), { style: "long", type: "conjunction" }).format(names);
+  return `<p class="rz-preview-new"><span class="rz-new">${ico("plus")}</span><span>${esc(t("proactive.willCreate", { p0: list }))}</span></p>`;
+}
+
 export function previewBodyHTML(proposal: ProactiveProposal, face: PreviewHooks["face"]): string {
   const routine = proposal.kind === "routine" && proposal.routine
     ? `<div class="rz-preview-routine">${routineSentenceHTML({ schedule: proposal.routine.schedule })}<span class="rz-step-who">${face(proposal.routine.member_id, 16)}${esc(proposal.routine.member_name)}</span></div>`
     : "";
-  return `${proposal.reason ? `<p class="rz-preview-why">${esc(proposal.reason)}</p>` : ""}${routine}${stepsHTML(proposal, face)}`;
+  return `${proposal.reason ? `<p class="rz-preview-why">${esc(proposal.reason)}</p>` : ""}${routine}${newcomersHTML(proposal)}${stepsHTML(proposal, face)}`;
 }
 
 export function openPreview(first: ProactiveProposal, hooks: PreviewHooks): Dialog {
   let proposal = first, busy = false;
-  const startWords = (): string => t(proposal.kind === "routine" ? "members.offerYes" : "proactive.start");
   const run = async (dialog: Dialog, button: HTMLElement | null, work: () => Promise<boolean>): Promise<void> => {
     if (busy) return;
     busy = true; button?.setAttribute("aria-busy", "true"); button?.toggleAttribute("disabled", true);
@@ -46,17 +52,21 @@ export function openPreview(first: ProactiveProposal, hooks: PreviewHooks): Dial
     title: proposal.title,
     cls: "mb-confirm rz-preview",
     describedByBody: true,
-    tools: iconButton("more", t("chat.more"), ' data-dlg="more" data-rz-idea-more aria-haspopup="menu" aria-expanded="false"'),
+    tools: iconButton("heart", t("proactive.like"), ` data-dlg="like" aria-pressed="${proposal.liked}"`, "rz-like") +
+      iconButton("eyeOff", t("proactive.dismiss"), ' data-dlg="dismiss"'),
     body: previewBodyHTML(proposal, hooks.face),
-    actions: { primary: { label: esc(startWords()), attrs: ' data-dlg="start"' } },
+    actions: {
+      secondary: btn(esc(t("proactive.skip")), "", ' data-dlg="skip"'),
+      primary: { label: esc(t(proposal.kind === "routine" ? "members.offerYes" : "proactive.start")), attrs: ' data-dlg="start"' },
+    },
     onAct(act, target, opened) {
       if (act === "start") void run(opened, target, () => hooks.start(proposal));
-      else if (act === "more") openActions(target, [
-        { id: "more", label: t("proactive.more"), icon: proposal.liked ? "check" : "plus" },
-        { id: "dismiss", label: t("proactive.dismiss"), icon: "eyeOff" },
-      ], id => {
-        if (id === "dismiss") void run(opened, null, async () => { await hooks.dismiss(proposal); return true; });
-        else if (!proposal.liked) void run(opened, null, async () => { proposal = await hooks.more(proposal); return false; });
+      else if (act === "skip") void run(opened, target, async () => { await hooks.skip(proposal); return true; });
+      else if (act === "dismiss") void run(opened, target, async () => { await hooks.dismiss(proposal); return true; });
+      else if (act === "like") void run(opened, null, async () => {
+        proposal = await hooks.like(proposal, !proposal.liked);
+        target.setAttribute("aria-pressed", String(proposal.liked));
+        return false;
       });
     },
   });

@@ -678,7 +678,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 128
+LATEST = 129
 
 
 def test_v122_forgets_every_saved_cli_window_and_keeps_the_rest_of_each_saved_context(monkeypatch, tmp_path):
@@ -1224,8 +1224,12 @@ SCHEMA_V127 = {
     "connector_suggestions": ["app TEXT PK", "dismissed_at_ms INTEGER NOT NULL"],
 }
 SCHEMA_V128 = {**SCHEMA_V127, "proactive_proposals": [*SCHEMA_V127["proactive_proposals"], "liked_at_ms INTEGER"]}
+SCHEMA_V129 = {**SCHEMA_V128, "proactive_tasks": [
+    "id INTEGER PK", "title TEXT NOT NULL", "goal TEXT NOT NULL DEFAULT ''", "conversation_id INTEGER NOT NULL", "proposal_id INTEGER",
+    "state TEXT NOT NULL DEFAULT 'running'", "plan_turn_id INTEGER", "run_turn_id INTEGER", "report_turn_id INTEGER",
+    "created_at_ms INTEGER NOT NULL", "started_at_ms INTEGER", "finished_at_ms INTEGER"]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128)
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129)
 
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):
@@ -1359,7 +1363,7 @@ def test_latest_upgrade_runs_only_pending_migrations_and_preserves_vault_entries
         ("clear_conversation_summary_progress",),
     ).fetchone()[0] == 1
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V128.items():
+    for table, columns in SCHEMA_V129.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     entry = conn.execute("SELECT kind,label,hint,origin,credential FROM vault_entries WHERE id='legacy-login'").fetchone()
@@ -1524,7 +1528,7 @@ def describe_columns(conn, table):
 
 
 def test_connect_creates_the_latest_schema(conn):
-    assert schema_names(conn, "table") == set(SCHEMA_V128) | FTS_SHADOWS | SEQUENCE
+    assert schema_names(conn, "table") == set(SCHEMA_V129) | FTS_SHADOWS | SEQUENCE
     assert {
         "history_created",
         "agent_turns_created",
@@ -1550,7 +1554,7 @@ def test_connect_creates_the_latest_schema(conn):
         "attachment_owners_scope",
     } <= schema_names(conn, "index")
     assert conn.execute("PRAGMA user_version").fetchone()[0] == LATEST
-    for table, columns in SCHEMA_V128.items():
+    for table, columns in SCHEMA_V129.items():
         if table != "agent_turns_fts":
             assert describe_columns(conn, table) == columns
     assert [c["name"] for c in conn.execute("PRAGMA table_info(agent_turns_fts)")] == [
@@ -2611,3 +2615,36 @@ def test_v128_turns_a_plan_nobody_started_back_into_a_proposal_with_its_steps(mo
         assert [row[0] for row in upgraded.execute("SELECT title FROM conversations WHERE task = 1")] == ["Running sample"]
         assert upgraded.execute("SELECT COUNT(*) FROM agent_turns WHERE text = 'Here is how'").fetchone()[0] == 1
         assert upgraded.execute("SELECT COUNT(*) FROM proactive_steps").fetchone()[0] == 2
+
+
+def test_v129_keeps_every_task_with_its_steps_and_conversation_and_a_stopped_one_becomes_cancelled(monkeypatch, tmp_path):
+    path = tmp_path / "v128.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 128)
+        with closing(db.connect(path)) as conn:
+            with conn:
+                conn.execute("INSERT INTO proactive_proposals(kind,title,source,plan,state,task_id,created_at_ms,settled_at_ms,liked_at_ms)"
+                             " VALUES ('task','Compare sample prices','patrol','{\"steps\": []}','accepted',1,3,4,5)")
+                for state in ("running", "needs", "done", "stopped"):
+                    conversation = conn.execute("INSERT INTO conversations(member_id,title,created_at_ms,updated_at_ms,is_default,task)"
+                                                " VALUES (0,?,5,5,0,1)", (state,)).lastrowid
+                    job = conn.execute("INSERT INTO proactive_tasks(title,conversation_id,state,run_turn_id,page_id,created_at_ms,finished_at_ms)"
+                                       " VALUES (?,?,?,7,'page-1',6,8)", (state, conversation, state)).lastrowid
+                    conn.execute("INSERT INTO proactive_steps(task_id,position,goal) VALUES (?,1,'Write the copy')", (job,))
+    with closing(db.connect(path)) as upgraded:
+        assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+        tasks = upgraded.execute("SELECT title,state,run_turn_id,report_turn_id,finished_at_ms FROM proactive_tasks ORDER BY id")
+        assert [tuple(row) for row in tasks] == [("running", "running", 7, None, 8), ("needs", "needs", 7, None, 8),
+                                                 ("done", "done", 7, None, 8), ("stopped", "cancelled", 7, None, 8)]
+        proposals = upgraded.execute("SELECT title,state,task_id,settled_at_ms,liked_at_ms FROM proactive_proposals")
+        assert [tuple(row) for row in proposals] == [("Compare sample prices", "accepted", 1, 4, 5)]
+        assert upgraded.execute("SELECT COUNT(*) FROM proactive_steps").fetchone()[0] == 4
+        assert upgraded.execute("SELECT COUNT(*) FROM conversations WHERE task = 1").fetchone()[0] == 4
+        assert upgraded.execute("PRAGMA foreign_key_check(proactive_steps)").fetchall() == []
+        with upgraded:
+            upgraded.execute("UPDATE proactive_tasks SET state = 'review' WHERE id = 1")
+            upgraded.execute("UPDATE proactive_proposals SET state = 'skipped'")
+            upgraded.execute("DELETE FROM proactive_tasks WHERE id = 1")
+        assert upgraded.execute("SELECT COUNT(*) FROM conversations WHERE task = 1").fetchone()[0] == 3
+        with pytest.raises(sqlite3.IntegrityError):
+            upgraded.execute("UPDATE proactive_tasks SET state = 'stopped'")

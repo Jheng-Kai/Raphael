@@ -3,18 +3,25 @@ import { t } from "./i18n";
 import { RAPHAEL_ID } from "./members";
 import { ringHTML, taskCountText } from "./proactive-cards";
 import { raphaelName } from "./raphael";
-import type { ProactiveOverview, ProactiveProposal, ProactiveTask } from "./types";
-import { esc, ico } from "./ui";
+import type { ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
+import { btn, esc, ico } from "./ui";
 
 export type ProactiveView = "feed" | "ideas" | "tasks";
 export type ProactivePane = Exclude<ProactiveView, "feed">;
 export const VIEWS: readonly ProactiveView[] = ["feed", "ideas", "tasks"];
 export const PANES: readonly ProactivePane[] = ["ideas", "tasks"];
 const VIEW_WORDS = { feed: "proactive.feed", ideas: "proactive.ideas", tasks: "proactive.tasks" } as const;
-const GROUPS = [["needs", "proactive.needs"], ["running", "proactive.busy"], ["ended", "proactive.done"]] as const;
+const GROUPS = [["needs", "proactive.needs"], ["running", "proactive.busy"]] as const;
+const ACTS: Record<ProactiveTaskState, readonly TaskAct[]> = {
+  running: ["cancel"], needs: ["cancel"], review: ["cancel", "finish"], done: [], cancelled: ["continue"],
+};
+const ACT_WORDS = { cancel: "common.cancel", finish: "proactive.finish", continue: "proactive.continue" } as const;
+
+export type TaskAct = "cancel" | "finish" | "continue";
 
 export interface PaneData {
   overview: ProactiveOverview | null;
+  endedOpen: boolean;
   leaving(taskId: number): boolean;
   face(id: number, size: number): string;
   now?: number;
@@ -35,13 +42,15 @@ function ideaHTML(item: ProactiveProposal, data: PaneData): string {
     `<span class="rz-row-who">${who}<span class="rz-row-by">${esc(label)}</span></span></div>`;
 }
 
+const isEnded = (task: ProactiveTask): boolean => task.state === "done" || task.state === "cancelled";
+const toneAttr = (task: ProactiveTask): string => task.state === "needs" ? ' data-tone="wait"' : task.state === "review" ? ' data-tone="look"' : "";
+
 function taskRowHTML(task: ProactiveTask, data: PaneData): string {
-  const ended = task.state === "done" || task.state === "stopped";
-  const by = ended ? (task.finished_at_ms ? relativeTime(task.finished_at_ms, data.now) : "") : taskCountText(task);
-  const line = task.state === "stopped" ? t("proactive.stopped") : task.goal;
+  const by = isEnded(task) ? (task.finished_at_ms ? relativeTime(task.finished_at_ms, data.now) : "") : taskCountText(task);
+  const line = task.state === "cancelled" ? t("proactive.cancelled") : task.goal;
   return `<div class="rz-row${data.leaving(task.id) ? " is-leaving" : ""}" role="button" tabindex="0" data-rz="task" data-task="${task.id}">${ringHTML(task)}` +
     `<span class="rz-row-main"><b>${esc(task.title)}</b><span>${esc(line)}</span></span>` +
-    `<span class="rz-row-by"${task.state === "needs" ? ' data-tone="wait"' : ""}>${esc(by)}</span>${facesHTML(task.members.map(member => member.id), data)}</div>`;
+    `<span class="rz-row-by"${toneAttr(task)}>${esc(by)}</span>${facesHTML(task.members.map(member => member.id), data)}</div>`;
 }
 
 const cap = (text: string): string => `<p class="rz-cap">${esc(text)}</p>`;
@@ -56,11 +65,17 @@ export function paneHTML(id: ProactivePane, data: PaneData): string {
   }
   const all = [...(overview?.active ?? []), ...(overview?.ended ?? [])];
   if (!all.length) return cap(t("proactive.tasksCap", { p0: name })) + empty(t(overview ? "proactive.tasksEmpty" : "common.loading"));
-  const groupOf = (task: ProactiveTask): string => data.leaving(task.id) ? "running" : task.state === "done" || task.state === "stopped" ? "ended" : task.state;
-  return cap(t("proactive.tasksCap", { p0: name })) + GROUPS.map(([kind, title]) => {
+  const groupOf = (task: ProactiveTask): string => data.leaving(task.id) || task.state === "review" ? "needs" : isEnded(task) ? "ended" : task.state;
+  const groupHTML = (kind: string): string => {
     const rows = all.filter(task => groupOf(task) === kind);
-    return rows.length ? `<div class="rz-h">${esc(t(title))}</div><div class="rz-card" data-group="${kind}">${rows.map(task => taskRowHTML(task, data)).join("")}</div>` : "";
-  }).join("");
+    return rows.length ? `<div class="rz-card" data-group="${kind}">${rows.map(task => taskRowHTML(task, data)).join("")}</div>` : "";
+  };
+  const ended = all.filter(task => groupOf(task) === "ended").length;
+  return cap(t("proactive.tasksCap", { p0: name })) + GROUPS.map(([kind, title]) => {
+    const rows = groupHTML(kind);
+    return rows ? `<div class="rz-h">${esc(t(title))}</div>${rows}` : "";
+  }).join("") + (ended ? btn(`${esc(t("proactive.done"))}<small>${ended}</small>${ico("down")}`, "rz-h rz-fold", ` data-rz="fold" aria-expanded="${data.endedOpen}"`) +
+    (data.endedOpen ? groupHTML("ended") : "") : "");
 }
 
 export function tabsHTML(view: ProactiveView, overview: ProactiveOverview | null, feedUnread: boolean): string {
@@ -73,7 +88,12 @@ export function tabsHTML(view: ProactiveView, overview: ProactiveOverview | null
 }
 
 export function taskPillHTML(task: ProactiveTask): string {
-  return `${ringHTML(task)}<span class="rz-task-t">${esc(task.title)}</span><small${task.state === "needs" ? ' data-tone="wait"' : ""}>${esc(taskCountText(task))}</small>`;
+  return `${ringHTML(task)}<span class="rz-task-t">${esc(task.title)}</span><small${toneAttr(task)}>${esc(taskCountText(task))}</small>`;
+}
+
+export function taskActsHTML(task: ProactiveTask, busy: boolean): string {
+  return ACTS[task.state].map(act =>
+    btn(esc(t(ACT_WORDS[act])), act === "finish" ? "sm pri" : "sm", ` data-rz="${act}" data-task="${task.id}"${busy ? " disabled" : ""}`)).join("");
 }
 
 export function entryState(overview: ProactiveOverview | null, inRaphael: boolean, feedUnread: boolean): { light: "" | "wait" | "unread"; words: string } {

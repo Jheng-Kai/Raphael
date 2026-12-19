@@ -2734,6 +2734,56 @@ PRAGMA user_version = 128;
 COMMIT;
 """
 
+_MIGRATIONS[129] = """
+BEGIN;
+CREATE TABLE proactive_proposals_next (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK(kind IN ('task', 'routine', 'connect')),
+    title TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'chat' CHECK(source IN ('chat', 'patrol', 'brief')),
+    plan TEXT NOT NULL DEFAULT '{}',
+    state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open', 'accepted', 'skipped', 'dismissed')),
+    task_id INTEGER,
+    created_at_ms INTEGER NOT NULL,
+    settled_at_ms INTEGER,
+    liked_at_ms INTEGER
+);
+INSERT INTO proactive_proposals_next (id, kind, title, reason, source, plan, state, task_id, created_at_ms, settled_at_ms, liked_at_ms)
+SELECT id, kind, title, reason, source, plan, state, task_id, created_at_ms, settled_at_ms, liked_at_ms FROM proactive_proposals;
+DROP TABLE proactive_proposals;
+ALTER TABLE proactive_proposals_next RENAME TO proactive_proposals;
+CREATE INDEX proactive_proposals_state ON proactive_proposals(state, created_at_ms DESC);
+CREATE TABLE proactive_tasks_next (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    goal TEXT NOT NULL DEFAULT '',
+    conversation_id INTEGER NOT NULL UNIQUE REFERENCES conversations(id) ON DELETE CASCADE,
+    proposal_id INTEGER,
+    state TEXT NOT NULL DEFAULT 'running' CHECK(state IN ('running', 'needs', 'review', 'done', 'cancelled')),
+    plan_turn_id INTEGER,
+    run_turn_id INTEGER,
+    report_turn_id INTEGER,
+    created_at_ms INTEGER NOT NULL,
+    started_at_ms INTEGER,
+    finished_at_ms INTEGER
+);
+INSERT INTO proactive_tasks_next (id, title, goal, conversation_id, proposal_id, state, plan_turn_id, run_turn_id,
+                                  created_at_ms, started_at_ms, finished_at_ms)
+SELECT id, title, goal, conversation_id, proposal_id, CASE WHEN state IN ('planned', 'stopped') THEN 'cancelled' ELSE state END,
+       plan_turn_id, run_turn_id, created_at_ms, started_at_ms, finished_at_ms FROM proactive_tasks;
+DROP TABLE proactive_tasks;
+ALTER TABLE proactive_tasks_next RENAME TO proactive_tasks;
+CREATE INDEX proactive_tasks_state ON proactive_tasks(state, created_at_ms DESC);
+CREATE INDEX proactive_tasks_plan_turn ON proactive_tasks(plan_turn_id) WHERE plan_turn_id IS NOT NULL;
+CREATE INDEX proactive_tasks_run_turn ON proactive_tasks(run_turn_id) WHERE run_turn_id IS NOT NULL;
+CREATE TRIGGER clear_task_conversation AFTER DELETE ON proactive_tasks BEGIN
+  DELETE FROM conversations WHERE id = OLD.conversation_id AND task = 1;
+END;
+PRAGMA user_version = 129;
+COMMIT;
+"""
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

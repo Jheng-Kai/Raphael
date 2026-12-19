@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
 import { feedCardHTML, feedCardsHTML, feedEvent, planHTML, ringHTML, stepsHTML, taskCountText, waitingHTML, type PlanLook } from "./proactive-cards";
-import type { AgentTurn, ProactiveStep, ProactiveTask } from "./types";
+import type { AgentTurn, ProactiveStep, ProactiveTask, ProactiveTaskState } from "./types";
 
 afterEach(() => setLocale("zh-TW"));
 
@@ -10,18 +10,15 @@ const step = (id: number, over: Partial<ProactiveStep> = {}): ProactiveStep => (
   id, position: id, goal: `第 ${id} 步`, note: `做法 ${id}`, kind: "work", state: "todo", result: "", member_id: 3, member_name: "小晴", attempts: 0, ...over,
 });
 const task = (over: Partial<ProactiveTask> = {}): ProactiveTask => ({
-  id: 5, title: "整理訪談重點", goal: "準備週三的檢查", state: "running", conversation_id: 40, proposal_id: null, plan_turn_id: 1, run_turn_id: 2, page_id: null,
+  id: 5, title: "整理訪談重點", goal: "準備週三的檢查", state: "running", conversation_id: 40, proposal_id: null, plan_turn_id: 1, run_turn_id: 2,
   created_at_ms: 0, started_at_ms: 1, finished_at_ms: null, done: 1, total: 3, members: [{ id: 3, name: "小晴" }],
   steps: [step(11, { state: "done", result: "找到 12 則" }), step(12, { state: "running" }), step(13)], role: "run", ...over,
 });
 const states = (html: string): string[] => [...html.matchAll(/<li class="message-task" data-state="(\w+)"/g)].map(match => match[1]!);
 
 describe("a task's checklist", () => {
-  test("a plan not yet started ticks nothing, and a running task ticks what is done and says what each step is doing", () => {
-    const plan = stepsHTML(task({ role: "plan" }), LOOK);
-    expect(states(plan)).toEqual(["todo", "todo", "todo"]);
-    expect(plan).not.toContain(" checked");
-    expect(plan).toContain("<small>做法 11</small>");
+  test("ticks what is done and says what each step is doing, where the task started and where it was taken up again", () => {
+    expect(states(stepsHTML(task({ role: "plan" }), LOOK))).toEqual(["done", "running", "todo"]);
     const run = stepsHTML(task(), LOOK);
     expect(states(run)).toEqual(["done", "running", "todo"]);
     expect(run.match(/ checked/g)).toHaveLength(1);
@@ -31,6 +28,11 @@ describe("a task's checklist", () => {
     expect(run).toContain('<i data-face="3" data-size="16"></i><span>小晴</span>');
     expect(run).toContain('data-rz-steps="5" data-rz-role="run" data-rz-state="running"');
     expect(stepsHTML(task({ steps: [] }), LOOK)).toBe("");
+  });
+
+  test("a step's result is one plain line, whatever its report was written in", () => {
+    const html = stepsHTML(task({ steps: [step(11, { state: "done", result: "## 結果\n\n- **找到** 12 則\n- 見 [清單](https://example.com)" })] }), LOOK);
+    expect(html).toMatch(/<small>結果 找到 12 則 見 清單<\/small>/);
   });
 
   test("a step for a slime not yet made wears a plus instead of a face", () => {
@@ -54,7 +56,8 @@ describe("a task's checklist", () => {
     expect(taskCountText({ state: "needs", done: 1, total: 3 })).toBe(t("proactive.needs"));
     expect(taskCountText({ state: "done", done: 3, total: 3 })).toBe(t("proactive.done"));
     expect(ringHTML({ state: "running", done: 1, total: 3 })).toContain('data-state="running" style="--p:0.333"');
-    expect(ringHTML({ state: "stopped", done: 0, total: 0 })).toContain('style="--p:0"');
+    expect(taskCountText({ state: "review", done: 3, total: 3 })).toBe(t("proactive.review"));
+    expect(ringHTML({ state: "cancelled", done: 0, total: 0 })).toContain('style="--p:0"');
     expect(ringHTML({ state: "done", done: 5, total: 3 })).toContain('style="--p:1"');
   });
 });
@@ -76,7 +79,7 @@ describe("what a task waits for", () => {
     expect(waitingHTML(task({ state: "needs", role: "plan", waiting }), LOOK)).toBe("");
   });
 
-  test("a stuck step offers each candidate, marks who has tried, and lets the owner stop the task", () => {
+  test("a stuck step offers each candidate, marks who has tried, and lets the owner cancel the task", () => {
     const waiting = { kind: "stuck" as const, step_id: 12, step_kind: "work" as const, text: "小森試了兩次都沒有完成", candidates: [{ id: 4, name: "小森", tried: true }, { id: 6, name: "小葵", tried: false }] };
     const html = waitingHTML(task({ state: "needs", waiting }), LOOK);
     expect(html).toContain(t("proactive.stuckTitle"));
@@ -84,8 +87,10 @@ describe("what a task waits for", () => {
     expect([...html.matchAll(/data-rz="assign" data-member="(\d+)" data-task="5" data-step="12"/g)].map(match => match[1])).toEqual(["4", "6"]);
     expect(html).toContain(`${t("proactive.assign", { p0: "小森" })}<small>${t("proactive.tried")}</small>`);
     expect(html).toContain(`>${t("proactive.assign", { p0: "小葵" })}</button>`);
-    expect(html).toContain('data-rz="stop" data-task="5" data-step="12"');
-    expect(html).toContain(`aria-label="${t("proactive.stop")}"`);
+    expect(html).toContain('data-rz="cancel" data-task="5" data-step="12"');
+    expect(html).toContain(`aria-label="${t("proactive.cancelTask")}"`);
+    const busy = waitingHTML(task({ state: "needs", waiting }), { ...LOOK, answering: key => key === "task:5" });
+    expect(busy.match(/data-step="12" disabled/g)).toHaveLength(3);
   });
 
   test("a member waiting in its own conversation gets one button that opens it", () => {
@@ -135,10 +140,19 @@ describe("a card in Raphael's feed", () => {
     expect(feedCardsHTML(turn).match(/data-rz="open-task"/g)).toHaveLength(1);
   });
 
+  test("says where its task is now, and what it was told only while the task is not known", () => {
+    const card = { type: "task_card", task_id: 5, conversation_id: 40, title: "整理訪談重點", state: "review" };
+    expect(feedCardHTML(card)).toContain(`data-rz-state="review"><`.slice(0, -1));
+    expect(feedCardHTML(card, id => id === 5 ? "done" : undefined)).toContain(`<small>${t("proactive.done")}</small>`);
+    expect(feedCardHTML(card, () => undefined)).toContain(`<small>${t("proactive.review")}</small>`);
+    expect(feedCardHTML({ ...card, state: "stopped" })).toContain(`<small>${t("proactive.cancelled")}</small>`);
+  });
+
   test("every state of a task has its word in another language too", () => {
     setLocale("en");
-    expect((["running", "needs", "done", "stopped"] as const).map(state => taskCountText({ state, done: 0, total: 2 })))
-      .toEqual(["0/2", t("proactive.needs"), t("proactive.done"), t("proactive.stopped")]);
+    const every: ProactiveTaskState[] = ["running", "needs", "review", "done", "cancelled"];
+    expect(every.map(state => taskCountText({ state, done: 0, total: 2 })))
+      .toEqual(["0/2", t("proactive.needs"), t("proactive.review"), t("proactive.done"), t("proactive.cancelled")]);
     expect(t("proactive.needs")).toBe("Needs you");
   });
 });

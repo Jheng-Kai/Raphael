@@ -346,7 +346,7 @@ export function createAgent(app: AppContext, places?: {
   });
   const raphaelMember = () => members.roster().find(member => member.id === RAPHAEL_ID);
   const proactive = createProactive({
-    el, head, trigger: conversationButton, headLeft: el.querySelector<HTMLElement>(".mb-head-l")!, column: el.querySelector<HTMLElement>(".ra-col")!, scroller,
+    el, head, trigger: conversationButton, headLeft: el.querySelector<HTMLElement>(".mb-head-l")!, headRight: el.querySelector<HTMLElement>(".ra-tools")!, column: el.querySelector<HTMLElement>(".ra-col")!, scroller,
     sidebarTop: members.column.querySelector<HTMLElement>(".mb-top"),
     ready: () => named,
     inRaphael: () => members.current() === RAPHAEL_ID,
@@ -795,7 +795,7 @@ export function createAgent(app: AppContext, places?: {
     const unfinishedTurnId = last?.unfinished_cause && !regenerating.has(last.id) && !outgoing.some(belongs) ? last.id : undefined;
     const shared = { unfinishedTurnId, unfinishedError: unfinishedError && unfinishedError.id === unfinishedTurnId ? unfinishedError.text : undefined, regenerateTurnId: busy ? undefined : latest, revealing: (id: number) => pacing.waiting(id), waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), memberAccent: members.accentOf, mentions: members.mentionTargets(),
       skills: new Map(slashMenu.skills().filter(skill => skill.enabled).map(skill => [(skill.slash_name ?? skill.name).toLowerCase(), skill.id])),
-      answerable: (cardId: string) => question?.id === cardId && !answering, cheering: proactive.cheering, planAnswering: proactive.answering };
+      answerable: (cardId: string) => question?.id === cardId && !answering, cheering: proactive.cheering, planAnswering: proactive.answering, taskState: proactive.taskState };
     if (inRaphael()) return { ...shared, face: moving => faceHTML(members.member(), 26, { moving }), liveFace: () => faceHTML(members.member(), 28, { moving: true }), activityLabel: members.member().activity_label };
     const member = members.member();
     return { ...shared, face: moving => faceHTML(member, 26, { moving }), liveFace: () => faceHTML(member, 28, { moving: true }), activityLabel: member.activity_label };

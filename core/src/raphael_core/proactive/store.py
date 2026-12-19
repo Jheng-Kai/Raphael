@@ -11,12 +11,13 @@ TITLE_MAX = 80
 REASON_MAX = 240
 GOAL_MAX = 120
 NOTE_MAX = 200
-RESULT_MAX = 600
+RESULT_MAX = 3000
 STEPS_MAX = 8
 PROPOSAL_KINDS = ("task", "routine")
 PROPOSAL_SOURCES = ("chat", "patrol", "brief")
-ACTIVE_STATES = ("running", "needs")
-ENDED_STATES = ("done", "stopped")
+WORKING_STATES = ("running", "needs")
+ACTIVE_STATES = (*WORKING_STATES, "review")
+ENDED_STATES = ("done", "cancelled")
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,7 @@ class Job:
     state: str
     plan_turn_id: int | None
     run_turn_id: int | None
-    page_id: str | None
+    report_turn_id: int | None
     created_at_ms: int
     started_at_ms: int | None
     finished_at_ms: int | None
@@ -74,7 +75,7 @@ def _proposal(row: sqlite3.Row) -> Proposal:
 
 def _job(row: sqlite3.Row) -> Job:
     return Job(row["id"], row["title"], row["goal"], row["conversation_id"], row["proposal_id"], row["state"],
-               row["plan_turn_id"], row["run_turn_id"], row["page_id"], row["created_at_ms"], row["started_at_ms"],
+               row["plan_turn_id"], row["run_turn_id"], row["report_turn_id"], row["created_at_ms"], row["started_at_ms"],
                row["finished_at_ms"])
 
 
@@ -117,10 +118,9 @@ class ProactiveStore:
         self._conn.execute("UPDATE proactive_proposals SET reason = ?, plan = ? WHERE id = ? AND state = 'open'",
                            (reason, json.dumps(plan, ensure_ascii=False), proposal_id))
 
-    def like(self, proposal_id: int) -> bool:
-        cursor = self._conn.execute(
-            "UPDATE proactive_proposals SET liked_at_ms = COALESCE(liked_at_ms, ?) WHERE id = ?", (self._now_ms(), proposal_id))
-        return cursor.rowcount > 0
+    def like(self, proposal_id: int, liked: bool) -> None:
+        self._conn.execute("UPDATE proactive_proposals SET liked_at_ms = ? WHERE id = ?",
+                           (self._now_ms() if liked else None, proposal_id))
 
     def proposals_since(self, source: str, since_ms: int) -> int:
         return self._conn.execute(
@@ -138,14 +138,18 @@ class ProactiveStore:
             (title, goal, conversation_id, proposal_id, self._now_ms()),
         )
         job_id = int(cursor.lastrowid)
-        self.replace_steps(job_id, steps)
+        self._add_steps(job_id, steps, 1)
         found = self.job(job_id)
         assert found is not None
         return found
 
-    def replace_steps(self, job_id: int, steps: list[dict]) -> None:
-        self._conn.execute("DELETE FROM proactive_steps WHERE task_id = ?", (job_id,))
-        for position, step in enumerate(steps, 1):
+    def replace_unfinished(self, job_id: int, steps: list[dict]) -> None:
+        self._conn.execute("DELETE FROM proactive_steps WHERE task_id = ? AND state != 'done' AND worker_task_id IS NULL", (job_id,))
+        last = self._conn.execute("SELECT COALESCE(MAX(position), 0) FROM proactive_steps WHERE task_id = ?", (job_id,)).fetchone()[0]
+        self._add_steps(job_id, steps, last + 1)
+
+    def _add_steps(self, job_id: int, steps: list[dict], first: int) -> None:
+        for position, step in enumerate(steps, first):
             self._conn.execute(
                 "INSERT INTO proactive_steps (task_id, position, goal, note, kind, member_id, draft) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (job_id, position, step["goal"], step.get("note", ""), step.get("kind", "work"), step.get("member_id"),
@@ -160,10 +164,15 @@ class ProactiveStore:
         row = self._conn.execute("SELECT * FROM proactive_tasks WHERE conversation_id = ?", (conversation_id,)).fetchone()
         return None if row is None else _job(row)
 
-    def job_of_turn(self, turn_id: int) -> Job | None:
+    def job_of_report(self, worker_task_id: int) -> Job | None:
         row = self._conn.execute(
-            "SELECT * FROM proactive_tasks WHERE plan_turn_id = ? OR run_turn_id = ?", (turn_id, turn_id)).fetchone()
+            "SELECT t.* FROM proactive_tasks AS t JOIN worker_tasks AS w ON w.turn_id = t.report_turn_id WHERE w.id = ?",
+            (worker_task_id,)).fetchone()
         return None if row is None else _job(row)
+
+    def report_worker(self, job: Job) -> int | None:
+        row = self._conn.execute("SELECT MAX(id) FROM worker_tasks WHERE turn_id = ?", (job.report_turn_id,)).fetchone()
+        return row[0]
 
     def jobs_of_turns(self, turn_ids: list[int]) -> dict[int, Job]:
         found: dict[int, Job] = {}

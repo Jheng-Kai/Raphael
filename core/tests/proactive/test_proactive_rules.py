@@ -7,6 +7,7 @@ from raphael_core.agent.speaker import RAPHAEL, Speaker
 from raphael_core.management import OWNER_ONLY, READ_ONLY_RPCS
 from raphael_core.proactive.planning import (BRIEF_PROMPT, CHECKIN_PROMPT, CHECKIN_QUIET_MS, HOURLY_PROPOSALS, OPEN_PROPOSALS,
                                              PATROL_PROMPT, SUGGESTION_QUIET_MS, WAITING_RULE)
+from raphael_core.proactive.store import ACTIVE_STATES, ENDED_STATES
 from raphael_core.proactive.words import WORDS
 from raphael_core.protocol import RpcError
 from raphael_core.ui_languages import LANGUAGES
@@ -162,7 +163,7 @@ async def test_every_speaker_plans_and_proposes_alike_and_a_plan_waits_as_a_card
     assert not PROACTIVE_TOOLS & {name for name, _ in definitions_for(Speaker(depth=1))}
     assert tool("proposal_create").deferred and not tool("task_plan").deferred
     assert DEFINITIONS["connect_app"]["parameters"]["properties"]["suggest"] == {"type": "boolean"}
-    every = ("running", "needs", "done", "stopped")
+    every = (*ACTIVE_STATES, *ENDED_STATES)
     main = desk.conversations.main(0)
     asked = desk.history.add(session_id="s1", question="Plan the sample launch", route="answer", prefix="", text="",
                              status="running", source="app", conversation_id=main)
@@ -194,8 +195,13 @@ async def test_the_brief_patrol_and_check_in_share_one_rule_and_judge_each_item_
                                    source="brief")
     gone, _ = desk.service.propose(kind="task", title="Tidy the sample folder", steps=STEPS, source="patrol")
     await desk.rig.call("proactive.proposal_dismiss", {"id": gone.id})
-    liked = (await desk.rig.call("proactive.proposal_more", {"id": kept.id}))["proposal"]
-    assert liked["liked"] and (await desk.rig.call("proactive.overview"))["proposals"][0]["liked"]
+    for pressed in (True, False, True):
+        liked = (await desk.rig.call("proactive.proposal_like", {"id": kept.id, "liked": pressed}))["proposal"]
+        assert liked["liked"] is pressed and (await desk.rig.call("proactive.overview"))["proposals"][0]["liked"] is pressed
+        assert ("more_like_this" in desk.service.ledger()) is pressed
+    with pytest.raises(RpcError):
+        await desk.rig.call("proactive.proposal_like", {"id": kept.id})
+    assert "away from the kind marked not_wanted" in WAITING_RULE and "skipped says only that this one was passed over" in WAITING_RULE
     again, created = desk.service.propose(kind="task", title="tidy THE sample folder", steps=STEPS, source="patrol")
     assert not created and again.id == gone.id and again.state == "dismissed"
     assert desk.service.propose(kind="task", title="Review sample request 11", steps=STEPS, source="patrol")[0].id == kept.id
@@ -239,7 +245,7 @@ def test_every_fixed_word_is_written_in_every_language_and_every_method_is_class
     for key, row in WORDS.items():
         assert set(row) == set(LANGUAGES) and all(text.strip() for text in row.values()), key
     assert {"proactive.overview", "proactive.task"} <= READ_ONLY_RPCS
-    assert not {"proactive.proposal_open", "proactive.task_start"} & set(OWNER_ONLY)
-    assert {"proactive.proposal_start", "proactive.proposal_more", "proactive.proposal_dismiss", "proactive.proposal_settle",
-            "proactive.task_stop", "proactive.step_answer", "proactive.step_assign", "proactive.builtin_set",
-            "proactive.checkin"} <= set(OWNER_ONLY)
+    assert {name for name in OWNER_ONLY if name.startswith("proactive.")} == {
+        "proactive.proposal_start", "proactive.proposal_like", "proactive.proposal_skip", "proactive.proposal_dismiss",
+        "proactive.proposal_settle", "proactive.task_cancel", "proactive.task_finish", "proactive.task_continue",
+        "proactive.step_answer", "proactive.step_assign", "proactive.builtin_set", "proactive.checkin"}

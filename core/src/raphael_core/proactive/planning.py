@@ -21,8 +21,9 @@ WAITING_RULE = (
     "Do not do it yourself: call proposal_create once per item, with a title, a one-sentence reason and the steps by "
     "which you and the team would help (read and sum up, prepare a draft, gather what is needed), never the owner's own "
     "part. Mentioning an item is never instead of proposing it. Newsletters, receipts and notices that ask nothing of "
-    "the owner are not proposals. Never propose an item the earlier proposals below already cover, whatever their state, "
-    "and lean toward more like the ones marked more_like_this. At most three proposals a run."
+    "the owner are not proposals. Never propose an item the earlier proposals below already cover, whatever their state. "
+    "Lean toward more like the ones marked more_like_this and away from the kind marked not_wanted; skipped says only that "
+    "this one was passed over. At most three proposals a run."
 )
 BRIEF_PROMPT = (
     "Morning brief. Read what changed since yesterday with the read tools this run has (mail, calendar, tasks, the team's "
@@ -40,9 +41,17 @@ CHECKIN_PROMPT = (
     "proposals). Read only: send, post, pay, delete and change nothing. Then greet the owner in one short message: what "
     "needs them now, if anything, and two or three concrete things you could do for them next. " + WAITING_RULE
 )
+REPORT_PROMPT = (
+    "Every step of a task the owner started with you is finished. Write the owner the result as one message in this "
+    "conversation. Open with the outcome itself, then what matters from the steps (figures, decisions, links, file names), "
+    "merged into one text rather than a list of who did what, and say plainly what is missing or uncertain. When this "
+    "conversation already holds an earlier result, say only what is new or changed. Use only the reports below: start no "
+    "further work and make no page or file. "
+)
 LEDGER_DAYS = 30
 LEDGER_MAX = 40
 OPEN_PROPOSALS = 12
+TASKS_LISTED = 100
 HOURLY_PROPOSALS = 3
 STEP_ATTEMPTS = 2
 SUGGESTION_QUIET_MS = 30 * 86_400_000
