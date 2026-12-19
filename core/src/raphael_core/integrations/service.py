@@ -1083,6 +1083,8 @@ class IntegrationsService:
             return end("blocked", PluginResult(False, "blocked"))
         if (refusal := argument_refusal(tool.name, arguments, tool.input_schema)) is not None:
             return end("blocked", PluginResult(False, "bad_arguments", refusal))
+        if server.managed_by == "composio" and approver == "auto":
+            await self.managed.ensure_execution_tools(key, arguments)
         if server.managed_by and not self.managed.allow_call(server.id, tool.name, arguments, approver):
             return end("blocked", PluginResult(False, "blocked"))
         from ..worker.tool_results import ResultClass

@@ -14,7 +14,6 @@ from ..agent.policy import Tier
 from ..integrations.config import ServerConfig, ToolPin, tool_record
 from ..integrations.descriptor import HELD_OFFER
 from ..integrations.oauth import open_in_browser
-from ..integrations.toolsets import tool_kind
 from ..protocol import INTERNAL_ERROR, RpcError, invalid_params
 from .apps import APPS
 from .composio import KEY, ComposioClient, segment, trusted_url
@@ -91,15 +90,11 @@ def _validate(value, schema: dict) -> bool:
     return True
 
 
-def _kind(tool: dict, toolkit: str) -> str:
+def _kind(tool: dict) -> str:
     tags = tool.get("tags") if isinstance(tool.get("tags"), list) else []
     if any(tag in tags for tag in ("createHint", "updateHint", "destructiveHint")):
         return "write"
-    if "readOnlyHint" in tags:
-        return "read"
-    name = tool["slug"].removeprefix(toolkit.upper() + "_")
-    record = tool_record(name, "", {})
-    return tool_kind(record) if record else "write"
+    return "read" if "readOnlyHint" in tags else "write"
 
 
 class ConnectorsService:
@@ -878,7 +873,7 @@ class ConnectorsService:
             await self._load_tools(entry)
             items = [{"slug": t["slug"], "name": t.get("name", t["slug"]), "description": t.get("description", ""),
                       "tags": t.get("tags", []), "enabled": t["slug"] in entry.enabled_tools,
-                      "kind": _kind(t, entry.id.split(":", 1)[1]),
+                      "kind": _kind(t),
                       "important": t["slug"] in self._important.get(entry.id, set())}
                      for t in self._tool_catalog[entry.id]]
         return {"items": items, "total_items": len(items)}
@@ -1303,6 +1298,31 @@ class ConnectorsService:
                         f"exactly as written here, or leave it out when there is only one: {json.dumps(choices, ensure_ascii=False)}")
         return None
 
+    async def ensure_execution_tools(self, key, args):
+        if key != f"mcp:{COMPOSIO_SERVER}/{META_EXECUTE}" or self._execution(args) is None:
+            return
+        entries = {entry.id: entry for call in args["tools"] for entry in self._ready_entries(call["tool_slug"])}
+        for entry in entries.values():
+            try:
+                await self.ensure_tools(entry)
+            except (ConnectorFailure, KeyringError, TimeoutError, OSError) as exc:
+                logger.warning("Could not load connected tool metadata: %s", type(exc).__name__)
+
+    def _execution_tool(self, entry, slug):
+        matches = [tool for tool in self._tool_catalog.get(entry.id, []) if tool["slug"] == slug]
+        return matches[0] if len(matches) == 1 else {}
+
+    def execution_names(self, slug):
+        entries = self._ready_entries(slug)
+        if len(entries) != 1:
+            return None
+        entry = entries[0]
+        toolkit = entry.id.removeprefix("composio:")
+        name = self._execution_tool(entry, slug).get("name")
+        if not isinstance(name, str) or not name.strip() or name == slug:
+            name = slug.removeprefix(toolkit.upper() + "_").replace("_", " ").capitalize()
+        return entry.name or toolkit.replace("_", " ").title(), " ".join(name.split())
+
     def _execution(self, args):
         optional = {"thought": str, "current_step": str, "current_step_metric": str,
                     "session_id": str, "sync_response_to_workbench": bool}
@@ -1327,8 +1347,7 @@ class ConnectorsService:
                 return None
             if any(c.id == "composio:gmail" for c in entries) and call["arguments"].get("user_id", "me") != "me":
                 return None
-            kinds.append(all(_kind(next((t for t in self._tool_catalog.get(c.id, []) if t["slug"] == tool),
-                                        {"slug": tool}), c.id.split(":", 1)[1]) == "read" for c in entries))
+            kinds.append(all(_kind(self._execution_tool(c, tool)) == "read" for c in entries))
         return kinds
 
     def tier(self, server_id, name, args=None):

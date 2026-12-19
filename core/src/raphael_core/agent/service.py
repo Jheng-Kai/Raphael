@@ -113,7 +113,6 @@ from .persona import (
     DEFAULT_LANGUAGE,
     PREFIXES,
     normalize_language,
-    parenthesized,
     phrase,
     monthly_budget_notice,
     member_system_prompt,
@@ -132,7 +131,7 @@ from .plugins import (
     ToolsNotSupported,
     ToolSupport,
     make_offer,
-    preview,
+    PREVIEW_CHARS,
 )
 from .toolpick import ToolPicker
 from .policy import (
@@ -153,7 +152,7 @@ from .policy import (
 from .routing import OpenAnswer, RouteDecision, Router
 from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
-from .permissions import AT_A_CHAT, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, qualifies as permission_cards_for
+from .permissions import AT_A_CHAT, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, plugin_question, qualifies as permission_cards_for
 from .safety import ASK, DENY, PASS, AUTO_MESSAGES, AutoContext, Screening, asked_with, forbidden, narrow_scope, needs_yes, proposed_call, rule_lead
 from .steps import Step, reason_of, step_view as _step_view
 from .owner_questions import SYSTEM
@@ -3919,6 +3918,8 @@ class AgentService:
               command_scope(ask_context(ask)) if isinstance(ask, _Ask) else contextlib.nullcontext()):
             if self._gate.data_floor.access(tool.key, call.arguments) == "write":
                 return Screening(DENY, WRITE_REFUSAL, protected=True)
+            if managed := getattr(self._gate.plugins, "managed", None):
+                await managed.ensure_execution_tools(tool.key, call.arguments)
             if self._gate.refused_for_call(tool.key, call.arguments) or self._tier_now(call) is None:
                 return PASS
             descriptor = None
@@ -4993,14 +4994,9 @@ class AgentService:
         landing = getattr(self._plugins, "landing", None)
         if callable(landing) and isinstance(placed := landing(call.tool.key, call.arguments, ask.speaker.id), dict):
             arguments = {**arguments, **placed}
-        shown = preview(arguments, CARD_PREVIEW_CHARS) if (self._tier_now(call) or Tier.T0) >= Tier.T3 else preview(arguments)
-        question = phrase(
-            language,
-            "confirm_plugin",
-            server=call.tool.server,
-            tool=call.tool.name,
-            what=parenthesized(language, shown),
-        )
+        managed = getattr(self._plugins, "managed", None)
+        limit = CARD_PREVIEW_CHARS if (self._tier_now(call) or Tier.T0) >= Tier.T3 else PREVIEW_CHARS
+        question = plugin_question(language, call.tool, arguments, managed, limit=limit)
         payment = call.tool.name == "fill_card" and call.tool.server == "computer"
         if payment:
             from ..computer.vault_entries import payment_question
@@ -5017,15 +5013,13 @@ class AgentService:
         if call.tool.key.startswith(PLUGIN_PREFIX) or call.tool.key in WEB_ACTIONS:
             descriptor = screening.descriptor
             named = descriptor.tool.name if descriptor is not None else call.tool.name
-            exact = phrase(language, "confirm_plugin", server=call.tool.server, tool=named,
-                           what=parenthesized(language, preview(arguments, CARD_PREVIEW_CHARS)))
+            exact = plugin_question(language, call.tool, arguments, managed, named, CARD_PREVIEW_CHARS)
             if payment:
                 exact = question
             if descriptor is not None:
                 from ..integrations.descriptor import descriptor_question
                 exact = descriptor_question(language, call.tool.server, descriptor, exact)
                 text = asked_with(language, screening, exact)
-            managed = getattr(self._plugins, "managed", None)
             identity = permission_identity(call.tool, call.arguments, managed.store.connectors.values() if managed else ())
             card = _CardSpec("tool", *identity, exact, rule_lead(language, screening),
                              descriptor is None and self._always_offered(ask, call, screening),

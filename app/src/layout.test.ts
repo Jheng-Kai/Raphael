@@ -31,6 +31,16 @@ const mainRules = rulesOf(sheets(MAIN_DIR));
 const overlayRules = rulesOf(sheets(OVERLAY_DIR));
 const ruleFor = (rules: Rule[], selector: string): Rule[] => rules.filter((r) => r.selector === selector);
 
+it("background questions share the composer column and fill it at narrow widths", () => {
+  const shared = mainRules.filter(r => r.selector.includes(".ra-dock > .composer") && r.selector.includes(".ra-dock > .ra-bgq"));
+  expect(shared.some(r => r.body.includes("max-width: var(--pa-colw)") && r.body.includes("margin: 0 auto"))).toBe(true);
+  expect(shared.some(r => r.body.includes("margin-inline: var(--col-lead) 0"))).toBe(true);
+  const cards = ruleFor(mainRules, ".page-agent .bgq-list .conversation-card.connector-card");
+  expect(cards.some(r => r.body.includes("width: 100%; max-width: 100%"))).toBe(true);
+  expect(ruleFor(mainRules, ".ra-stage.is-page > .ra-dock > .ra-bgq").some(r =>
+    r.body.includes("max-width: var(--pgv-pill-max)") && r.body.includes("margin-inline: auto"))).toBe(true);
+});
+
 describe("no sideways scrolling", () => {
   it("the page and every scrolling part of the main window clip sideways overflow", () => {
     for (const selector of [

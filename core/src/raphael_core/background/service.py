@@ -24,7 +24,7 @@ from ..agent.failure import KINDS, AgentFailure, turn_failure
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS, ToolGate
 from ..memory.conversation import turn_text
 from ..agent.history import VOICE, AgentHistory, Turn
-from ..agent.permissions import plain_words
+from ..agent.permissions import plain_words, plugin_question
 from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours, question_ref
 from ..agent.ledger import Ledger
 from ..agent.narration import PUBLIC_PROGRESS_RULES
@@ -36,11 +36,9 @@ from ..agent.persona import (
     fit_text,
     language_reminder,
     member_worker_system_prompt,
-    parenthesized,
     phrase,
     worker_system_prompt,
 )
-from ..agent.plugins import preview
 from ..computer.local_tools import is_local, card_arguments, BACKGROUND_WAIT_S, command_scope, run_context
 from ..agent.effects import Effect, EffectReceipts, call_event_id, replay_arguments
 from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, Outcome, Pending, Tier
@@ -2792,8 +2790,8 @@ class BackgroundService:
                                        wait_s=BACKGROUND_WAIT_S if local else None)
         member_id = task.member_id
         prefix = PREFIXES[language].question
-        what = parenthesized(language, preview(card_arguments(ref.key, waiting.arguments)))
-        asked = phrase(language, "confirm_plugin", server=ref.server, tool=descriptor.tool.name if descriptor is not None else ref.name, what=what)
+        asked = plugin_question(language, ref, card_arguments(ref.key, waiting.arguments),
+                                getattr(self._gate.plugins, "managed", None), descriptor.tool.name if descriptor else None)
         if ref.server == "computer" and ref.name == "fill_card":
             from ..computer.vault_entries import payment_question
             asked = payment_question(waiting.arguments, language)
