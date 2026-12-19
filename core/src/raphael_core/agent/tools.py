@@ -159,6 +159,7 @@ class ToolResult:
     result_class: str | None = None
     context_limit: int | None = None
     file_preview: tuple[str, str] | None = None
+    note: str = ""
 
     @property
     def shown(self) -> dict | None:

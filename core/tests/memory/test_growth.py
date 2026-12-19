@@ -261,7 +261,7 @@ async def test_cli_memory_failure_is_not_reported_as_an_openrouter_call(growing,
 async def test_owner_fact_and_web_fact_in_one_batch_have_separate_trust(growing):
     memory, _ = growing
     result = memory.update_memory(2, {"target": "memory", "operations": [
-        {"action": "add", "content": "The owner prefers concise answers."},
+        {"action": "add", "content": "The owner prefers concise answers.", "said": "I prefer concise answers"},
         {"action": "add", "content": "The observatory opens in December."},
     ]}, untrusted=True, owner_text="I prefer concise answers. Please check the observatory website.")
     assert result.ok
@@ -308,6 +308,9 @@ def test_every_memory_writer_includes_the_same_doctrine():
 
     for prompt in (_MEMORY_EDITS, DEFINITIONS["memory_update"]["description"], _REFLECT_SYSTEM, _CONSOLIDATE_SYSTEM, SYSTEM):
         assert DOCTRINE in prompt
+        assert prompt.count(DOCTRINE) == 1
+        assert "in confidence" in prompt and "every assistant" in prompt
+        assert "when unsure" in prompt and "unless the owner asks" in prompt
         assert "negative capability claims" in prompt
         assert "Task lessons and reusable procedures belong in skills" in prompt
         assert "decisions and work outcomes" not in prompt
@@ -330,6 +333,7 @@ async def test_a_model_cannot_confirm_an_existing_claim_without_the_owners_words
     assert memory.own(2).entries() == ["(unconfirmed) " + claim]
     assert not memory.update_memory(2, {"operations": [{"action": "replace", "old_text": "(unconfirmed) " + claim, "content": claim}]}).ok
     assert memory.own(2).entries() == ["(unconfirmed) " + claim]
+    args["operations"][0]["said"] = "I prefer amber notebooks"
     assert memory.update_memory(2, args, untrusted=True, owner_text="I prefer amber notebooks.").ok
     assert memory.own(2).entries() == [claim]
 
@@ -350,3 +354,26 @@ async def test_removing_then_adding_a_claim_in_one_batch_does_not_confirm_it(gro
     assert memory.update_memory(2, {"operations": [
         {"action": "remove", "old_text": claim}, {"action": "add", "content": claim}]}).ok
     assert memory.own(2).entries() == ["(unconfirmed) " + claim]
+
+
+@pytest.mark.parametrize("said", ["may 20", "MAY\t20", "", "  ", "May 21", None, 20])
+async def test_expiry_needs_the_same_quote_as_an_edit_after_outside_content(growing, said):
+    memory, _ = growing
+    operation = {"action": "add", "content": "The review is due."}
+    assert memory.update_memory(2, {"operations": [operation]}).ok
+    change = dict(operation, until="2030-05-20", said=said)
+    result = memory.update_memory(2, {"operations": [change]}, untrusted=True, owner_text="Due \uff2dAY \n 20.")
+    if said in ("may 20", "MAY\t20"):
+        assert result.ok and result.data["changed"]
+    else:
+        assert not result.ok and result.error == "unconfirmed_only" and "said" in result.instruction
+
+
+async def test_even_an_exact_copy_after_outside_content_needs_evidence(growing):
+    memory, _ = growing
+    fact = "The report is due tomorrow."
+    operation = {"action": "add", "content": fact}
+    result = memory.update_memory(2, {"operations": [operation]}, untrusted=True, owner_text=fact)
+    assert result.ok and memory.own(2).entries() == ["(unconfirmed) " + fact]
+    assert memory.update_memory(2, {"operations": [operation]}, owner_text=fact).ok
+    assert memory.own(2).entries() == [fact]

@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import re
 import shutil
 import sqlite3
 import time
@@ -26,8 +25,8 @@ from ..router import Router as RpcRouter
 from ..worker.makeup import text_parts
 from . import legacy
 from .conversation import SUMMARY_PURPOSE, Conversation
-from .reflection import FULL_FROM, MAX_TURNS, REFLECT_TIMEOUT_S, Applied, Edit, Reflector, about_the_owner
-from .store import ENTRY_DELIMITER, UNCONFIRMED, MemoryFile, MemorySnapshot, is_unconfirmed, owner_stated, relation, told_stamp
+from .reflection import FULL_FROM, MAX_TURNS, REFLECT_TIMEOUT_S, TARGETS, Applied, Edit, Reflector
+from .store import ENTRY_DELIMITER, UNCONFIRMED, MemoryFile, MemorySnapshot, is_unconfirmed, owner_quote, relation, told_stamp
 from .growth import Growth
 
 logger = logging.getLogger(__name__)
@@ -45,20 +44,6 @@ _JOURNALS_PRUNED = "journals_pruned_at_ms"
 SNIPPET_CHARS = 150
 SPACES = ("shared", "own")
 MAX_DOCUMENT_CHARS = 64_000
-
-
-def explicitly_shared(text: str) -> bool:
-    if re.search(r"不要|別|不能|不准|不可以|禁止|\b(?:don't|do not|never)\b|共有しない|伝えない", text, re.I):
-        return False
-    return bool(re.search(r"告訴大家|告诉大家|分享給(?:大家|所有)|分享给(?:大家|所有)|全團隊都要知道|全团队都要知道|共同記憶|共同记忆|\b(?:tell|share (?:this |it )?with) (?:everyone|all members|the team)\b|全員に(?:共有|伝え)", text, re.I))
-
-
-def keeps_private(text: str) -> bool:
-    return bool(re.search(
-        r"(?:不要|別|不能|不准|不可以|禁止|先不要)[^。！？\n]{0,10}(?:告訴|跟|讓|分享|說給|傳給|透露)[^。！？\n]{0,10}(?:其他|大家|別人|他們|所有人|全部)|"
-        r"(?:只|僅)(?:跟|告訴|讓)你|私下|保密|"
-        r"\b(?:don't|do not|never)\b[^.!?\n]{0,24}\b(?:tell|share|mention)\b|\b(?:between us|keep (?:this|it) (?:private|secret|to yourself))\b|"
-        r"共有しない|伝えない|内緒|秘密にして", text or "", re.I))
 
 
 def _snippet(text: str, words: Sequence[str], *, preserve_label: bool = False) -> str:
@@ -133,7 +118,7 @@ class MemoryService(Growth):
         self._settings = SettingsStore(conn)
         self._spend = SpendTracker(conn, now_ms, tz)
         self.conversation = Conversation(
-            conn, client, now_ms=now_ms, clock=clock, reflected_through=self.reflected_through,
+            conn, client, now_ms=now_ms, clock=clock, before_fold=self.before_fold,
             on_change=lambda: self._changed(0),
         )
         self._conversations: dict[int, Conversation] = {}
@@ -146,6 +131,7 @@ class MemoryService(Growth):
         self._other_failures_at: dict[int | None, float] = {}
         self._sync_log_index()
         self._turn_clears = 0
+        self._reviewing: set[int] = set()
 
     def _changed(self, member_id: int, space: str = "own") -> None:
         if self._notify is not None:
@@ -220,7 +206,7 @@ class MemoryService(Growth):
                 self._client,
                 now_ms=self._now_ms,
                 clock=self._clock,
-                reflected_through=lambda: self.reflected_through(member_id),
+                before_fold=self.before_fold,
                 member_id=member_id,
                 on_change=lambda: self._changed(member_id),
             )
@@ -324,57 +310,46 @@ class MemoryService(Growth):
         return SharedMemory(self)
 
     def edit_memory(self, member_id: int, target: str, operations: Sequence, *, untrusted: bool = False, share: bool = False,
-                    private_request: bool = False, unattended: bool = False, owner_text: str = "") -> dict:
+                    unattended: bool = False, owner_text: str | Sequence[str] = "") -> dict:
         own = self.own(member_id)
         added = lambda op: isinstance(op, dict) and op.get("action") == "add"  # noqa: E731
         content = lambda op: str(op.get("content") or "")  # noqa: E731
-        written_in = self._written_in(owner_text, " ".join(content(op) for op in operations if isinstance(op, dict)))
+        messages = (owner_text,) if isinstance(owner_text, str) else owner_text
+        written_in = self._written_in(*messages, " ".join(content(op) for op in operations if isinstance(op, dict)))
         mark = self._mark(written_in) if untrusted else ""
-        if private_request or keeps_private(owner_text):
-            return own.apply(operations, mark=mark, unattended=unattended, owner_text=owner_text,
-                             shared_sources=self.shared.entries())
-        guarded = untrusted and not share
-        if target == "user" and guarded and any(added(op) for op in operations) and not all(added(op) for op in operations):
-            return {"success": False, "kind": "mixed_targets",
+        redirected = target == "user" and untrusted and not share and any(added(op) for op in operations)
+        if redirected and not all(added(op) for op in operations):
+            return {"success": False, "kind": "bad_arguments",
                     "error": ("After outside content, new entries stay in your own MEMORY.md while changes to USER.md "
                               "apply there. Submit the additions and the changes as separate batches.")}
-        if target != "user" or (guarded and all(added(op) for op in operations)):
+        if target != "user" or redirected:
             said = self.shared.entries()
             fresh = [op for op in operations if not (added(op) and any(relation(content(op), entry) in ("same", "inside") for entry in said))]
             if operations and not fresh:
                 return {"success": True, "done": True, "target": "user", "changed": False, "usage": self.shared.usage(), "entry_count": len(said),
                         "message": "USER.md already says this, so nothing was added.", "note": "This update is complete: do not repeat it."}
-            return own.apply(fresh, mark=mark, unattended=unattended, owner_text=owner_text)
-        told = told_stamp(self._told_name(member_id, written_in), self._today().isoformat())
-        kept = [] if share else [op for op in operations if added(op) and not about_the_owner(content(op))]
-        rest = [op for op in operations if not any(op is item for item in kept)]
-        if kept and rest:
-            return {"success": False, "kind": "mixed_targets",
-                    "error": "This batch needs two files. Submit separate private and shared batches."}
-        if kept:
-            result = own.apply(kept, mark=mark, unattended=unattended, owner_text=owner_text)
-            if result["success"]:
-                result["message"] = ("Kept in your own MEMORY.md, not USER.md: it is about this conversation or a plan, or "
-                                     "the owner wants it kept from the others.")
+            result = own.apply(fresh, shared_sources=said, mark=mark, unattended=unattended, owner_text=owner_text)
+            if redirected and result["success"] and result["changed"]:
+                result["message"] = "Saved in your own MEMORY.md because this turn read outside content."
             return result
+        told = told_stamp(self._told_name(member_id, written_in), self._today().isoformat())
         pending = [entry for entry in own.entries() if is_unconfirmed(entry)]
-        rest = [{**op, "content": self._mark(written_in) + content(op)} if added(op) and not owner_stated(content(op), owner_text)
-                and any(relation(content(op), entry) in ("same", "inside", "wider", "near") for entry in pending) else op for op in rest]
-        result = self.shared.apply(rest, mark=mark, told=told, unattended=unattended, owner_text=owner_text)
+        operations = [{**op, "content": self._mark(written_in) + content(op)} if added(op) and not owner_quote(op, owner_text, outside=untrusted)
+                      and any(relation(content(op), entry) in ("same", "inside", "wider", "near") for entry in pending) else op for op in operations]
+        result = self.shared.apply(operations, mark=mark, told=told, unattended=unattended, owner_text=owner_text)
         if result["success"]:
-            own.drop_said([content(op) for op in rest if added(op)])
+            own.drop_said([content(op) for op in operations if added(op)])
         return result
 
     def apply_edits(self, edits: Sequence[Edit], member_id: int = 0, *, untrusted: bool = False, share: bool = False,
-                    private_request: bool = False, unattended: bool = False, owner_text: str = "") -> Applied:
+                    unattended: bool = False, owner_text: str | Sequence[str] = "") -> Applied:
         applied = Applied()
-        private_request = private_request or keeps_private(owner_text)
-        for target in (("memory",) if private_request else ("memory", "user")):
-            batch = edits if private_request else [edit for edit in edits if edit.target == target]
+        for target in TARGETS:
+            batch = [edit for edit in edits if edit.target == target]
             if not batch:
                 continue
             result = self.edit_memory(member_id, target, [asdict(edit) for edit in batch], untrusted=untrusted, share=share,
-                                      private_request=private_request, unattended=unattended, owner_text=owner_text)
+                                      unattended=unattended, owner_text=owner_text)
             applied.record(result, batch, result.get("target", target))
         return applied
 
@@ -551,7 +526,7 @@ class MemoryService(Growth):
         except sqlite3.Error:
             return 0
 
-    def _unread(self, limit: int = MAX_TURNS, member_id: int = 0) -> list[Turn]:
+    def _unread(self, limit: int | None = MAX_TURNS, member_id: int = 0) -> list[Turn]:
         turns = self._history.after(self.reflected_through(member_id), member_id=member_id)
         own = [t for t in turns if t.status == "done" and t.route not in ("exchange", "routine")]
         return own[:limit]
@@ -685,10 +660,29 @@ class MemoryService(Growth):
         else:
             self._other_failures_at.pop(member_id, None)
 
+    async def before_fold(self, member_id: int, folded: list[Turn]) -> None:
+        if not folded or not self.background_on() or member_id in self._reviewing or self._retry_left(member_id):
+            return
+        if (self._running and not self._running.done()) or not self.may_spend(member_id):
+            return
+        through = folded[-1].id
+        while self.background_on() and (previous := self.reflected_through(member_id)) < through:
+            turns = [turn for turn in self._unread(member_id=member_id) if turn.id <= through]
+            if not turns:
+                break
+            await self._reflect_batch(member_id, turns, oldest_first=True)
+            if self.reflected_through(member_id) <= previous:
+                break
+
     async def reflect(self, member_id: int = 0) -> Applied:
+        if member_id in self._reviewing:
+            return Applied()
         turns = self._unread(member_id=member_id)
         if not turns:
             return Applied()
+        return await self._reflect_batch(member_id, turns)
+
+    async def _reflect_batch(self, member_id, turns, *, oldest_first=False):
         clears = self._turn_clears
         own = self.own(member_id)
         file_clears = (own.clears, self.shared.clears)
@@ -700,7 +694,7 @@ class MemoryService(Growth):
         from ..brain.windows import effective_window
         from .reflection import reflection_limit
         turns = readable_turns(self._today(), own, self.shared, turns, outside, self._name_of(member_id),
-                               limit=reflection_limit(effective_window(self._model(member_id))))
+                               limit=reflection_limit(effective_window(self._model(member_id))), oldest_first=oldest_first)
         source_ids = [turn.id for turn in turns]
         sources = self._history.get_many(source_ids)
         versions = self._history.version_counts(source_ids)
@@ -712,17 +706,20 @@ class MemoryService(Growth):
         def current() -> bool:
             return file_clears == (own.clears, self.shared.clears) and sources_current()
 
-        private_request = any(keeps_private(turn.question) for turn in turns)
-        applied = await Reflector(self._brain(member_id)).reflect(
-            own, self.shared, turns,
-            outside=outside,
-            today=self._today(),
-            model=self._model(member_id),
-            ledger=self.ledger(),
-            current=current,
-            agent=self._name_of(member_id),
-            apply=lambda edits: self.apply_edits(edits, member_id, private_request=private_request, unattended=True),
-        )
+        self._reviewing.add(member_id)
+        try:
+            applied = await Reflector(self._brain(member_id)).reflect(
+                own, self.shared, turns,
+                outside=outside,
+                today=self._today(),
+                model=self._model(member_id),
+                ledger=self.ledger(),
+                current=current,
+                agent=self._name_of(member_id),
+                apply=lambda edits, **context: self.apply_edits(edits, member_id, unattended=True, **context),
+            )
+        finally:
+            self._reviewing.remove(member_id)
         if not sources_current():
             self._arm_next()
         elif applied.failed:

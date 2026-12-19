@@ -707,19 +707,18 @@ There is no review queue, so the owner does not approve rows one by one. Instruc
 are refused at every write, and a line that reaches the file by hand is blocked from the prompt and stays for the
 owner to remove. Each outside claim (a web page, a file, a connected service, a colleague) goes in with
 「（待確認）」 at its start and changes only other marked entries; the model reads it as a claim. In the same
-atomic batch, host-verified close restatements of the owner's current private request stay trusted. Matching
-preserves negation and clause boundaries; unmatched paraphrases conservatively keep the mark. Exchanges, rooms
+atomic batch, an operation whose `said` holds a passage of the owner's current private request stays trusted
+(`store.owner_quote`); without it the mark stays. Exchanges, rooms
 and routines do not supply owner evidence. Clean own-history search is not external ingestion; a recalled web
-claim or marked log still is. Only the owner's matching words or removing the mark through the existing document
-editor confirm a claim; model rewrites, remove/add batches and moves between files retain its mark.
+claim or marked log still is. Only that evidence, the same claim typed again in private, or removing the mark through the existing document
+editor confirms a claim; model rewrites, remove/add batches and moves between files retain its mark.
 The reflection pass reads only what the owner typed in a turn that read outside content, so
 what it writes needs no mark.
 
 The owner's own correction is the exception to "outside claims never change confirmed entries" (R-MEM-12; an address typo had
 stayed in memory after five refused corrections): in a private turn that read outside
-content, a `replace` whose every written (and removed) span stands in the owner's message, with two characters of
-context, changes the confirmed entry and leaves it theirs; words they never said, a removal, a room, a colleague's work and a
-routine are refused as `unconfirmed_only`. Check it in a private turn after a web read: say the street was wrong and
+content, a `replace` or a `remove` whose `said` is found in a message typed in that turn changes the confirmed entry and
+leaves it theirs; a passage nobody typed there, a room, a colleague's work and a routine are refused as `unconfirmed_only`. Check it in a private turn after a web read: say the street was wrong and
 the right one; the entry changes and carries no 「（待確認）」. When they correct a fact that a member's own
 instructions state, the doctrine has the member propose `member_update` on its own id (R-MEM-13); memory never edits
 the instructions, and the owner's card decides.

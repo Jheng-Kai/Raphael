@@ -96,9 +96,10 @@ async def test_owner_fact_in_private_work_stays_trusted_after_outside_content(co
               request="I prefer concise answers.")
     try:
         rig.run._memory_untrusted = True
+        rig.run.auto_context.owner_messages.append("December")
         result = await rig.tool("memory_update", {"operations": [
-            {"action": "add", "content": "The owner prefers concise answers."},
-            {"action": "add", "content": "The observatory opens in December."}]})
+            {"action": "add", "content": "The owner prefers concise answers.", "said": "I prefer concise answers"},
+            {"action": "add", "content": "The observatory opens in December.", "said": "December"}]})
         assert result["ok"]
         assert "The owner prefers concise answers." in memory.own(0).entries()
         assert "(unconfirmed) The observatory opens in December." in memory.own(0).entries()

@@ -1,11 +1,11 @@
 import asyncio
 import logging
-import re
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
 from ..brain.windows import fresh_budget
+from ..agent.attribution import turn_speakers
 from ..agent.history import Turn
 from ..agent.ledger import Ledger
 from ..brain.openrouter import OpenRouterError
@@ -24,12 +24,6 @@ logger = logging.getLogger(__name__)
 
 TARGETS = ("memory", "user")
 ACTIONS = ("add", "replace", "remove")
-_ABOUT_A_CONVERSATION = re.compile(
-    r"決定|討論|談到|聊到|聊了|說好|約好|剛才|剛剛|這次|本次|上次|對話|會議中|任務|下週|下周|明天|"
-    r"決め|話し合|相談し|さっき|今回|会話|"
-    r"(?i:\b(?:decided|discussed|agreed|talked about|we said|earlier today|tomorrow|next week|this (?:chat|"
-    r"conversation|thread|session)|the (?:task|meeting)|asked me to|told me to)\b)"
-)
 MAX_ACTIONS = 8
 FULL_FROM = 0.8
 MAX_TURNS = 40
@@ -48,6 +42,7 @@ ACTIONS_SCHEMA = {
                     "action": {"type": "string", "enum": list(ACTIONS)},
                     "content": {"type": "string"},
                     "old_text": {"type": "string"},
+                    "said": {"type": "string"},
                     "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                 },
                 "required": ["target", "action", "content", "old_text", "confidence"],
@@ -60,13 +55,7 @@ ACTIONS_SCHEMA = {
 }
 
 _RULES = """\
-Two files, and one fact goes to ONE of them:
-- USER.md (target "user"): who the user is, read by every one of the user's assistants: their name, role, languages, \
-the city they live in, stable preferences, how they like to be spoken to, the people in their life.
-- MEMORY.md (target "memory"): durable environment and private facts, read by nobody else: \
-how things are set up, plans and open loops with their dates, what belongs to this assistant alone (how \
-the user addresses it, its manner), and anything said in confidence or tied to one conversation.
-
+Choose the target separately for each fact from the turn where the owner gave it.
 An entry is a fact that will still help weeks from now, written as a declarative sentence in the language the user \
 speaks ("使用者住在台北", "The user prefers short answers"), never as an order ("Always ...", "永遠要..."). Turn relative \
 dates into absolute ones from the own date of the turn they were said in, never from today: "明天有面試" said on \
@@ -80,7 +69,7 @@ stale within a week; anything a web page, a file or a tool said.
 
 _FORMAT = """\
 Return JSON with one field, "actions": a list of edits, each with "target" ("user" or "memory"), "action", "content", \
-"old_text" and "confidence" (from 0 to 1; below 0.6 it is not applied):
+"old_text", optional "said" and "confidence" (from 0 to 1; below 0.6 it is not applied):
 - "add": a new entry in "content" ("old_text" empty);
 - "replace": "old_text" is exact text from one entry and "content" takes its place; the rest of the entry stays. To \
 rewrite an entry, give its whole text as "old_text";
@@ -127,10 +116,7 @@ class Edit:
     action: str
     content: str = ""
     old_text: str = ""
-
-
-def about_the_owner(content: str) -> bool:
-    return not _ABOUT_A_CONVERSATION.search(content or "")
+    said: str = ""
 
 
 @dataclass
@@ -189,7 +175,8 @@ def parse_edits(data: object, *, require_confidence: bool = False) -> list[Edit]
         if type(confidence) not in (float, int) or not 0.6 <= confidence <= 1:
             continue
         target = _text(item.get("target")).strip()
-        edits.append(Edit(target if target in TARGETS else "memory", action, _text(item.get("content")).strip(), _text(item.get("old_text"))))
+        edits.append(Edit(target if target in TARGETS else "memory", action, _text(item.get("content")).strip(), _text(item.get("old_text")),
+                          _text(item.get("said"))))
         if len(edits) >= MAX_ACTIONS:
             break
     return edits
@@ -223,7 +210,8 @@ def _turn_line(turn: Turn, outside: Collection[int], agent: str) -> str:
     extra = ""
     if not foreign and turn.route in ("discuss", "chat") and turn.detail and turn.detail != said:
         extra = f"\n{agent}, at more length: {turn.detail[:600]}"
-    return f"[turn {turn.id}, {turn_time(turn.created_at_ms)}] User: {_clip(turn.question)}\n{agent}: {_clip(said)}{extra}"
+    question = "\n".join([turn.question, *turn.added])
+    return f"[turn {turn.id}, {turn_time(turn.created_at_ms)}] User: {_clip(question)}\n{agent}: {_clip(said)}{extra}"
 
 
 def reflection_limit(window: int | None) -> int:
@@ -231,16 +219,16 @@ def reflection_limit(window: int | None) -> int:
 
 
 def readable_turns(today: date, own: MemoryFile, shared: MemoryFile, turns: Sequence[Turn], outside: Collection[int],
-                   agent: str = "Raphael", limit: int = REFLECTION_CHARS) -> list[Turn]:
+                   agent: str = "Raphael", limit: int = REFLECTION_CHARS, *, oldest_first: bool = False) -> list[Turn]:
     size = len(reflection_message(today, own, shared, [], outside, agent))
     picked: list[Turn] = []
-    for turn in reversed(turns):
+    for turn in turns if oldest_first else reversed(turns):
         line = len(_turn_line(turn, outside, agent)) + 2
         if picked and size + line > limit:
             break
         picked.append(turn)
         size += line
-    return picked[::-1]
+    return picked if oldest_first else picked[::-1]
 
 
 class Reflector:
@@ -302,13 +290,19 @@ class Reflector:
             total.failed = True
         return total
 
-    async def reflect(self, own: MemoryFile, shared: MemoryFile, turns: Sequence[Turn], *, outside: Collection[int] = (), today: date, model: str, ledger: Ledger, apply: Callable[[Sequence[Edit]], Applied], current: Callable[[], bool] = lambda: True, agent: str = "Raphael") -> Applied:
+    async def reflect(self, own: MemoryFile, shared: MemoryFile, turns: Sequence[Turn], *, outside: Collection[int] = (), today: date, model: str, ledger: Ledger, apply: Callable[..., Applied], current: Callable[[], bool] = lambda: True, agent: str = "Raphael") -> Applied:
         if not turns:
             return Applied()
         kept = list(turns)
+
+        def save(edits):
+            messages = [message for turn in kept if turn_speakers(turn)[0] == "owner" and turn.source not in ("greeting", "reaction")
+                        for message in (turn.question, *turn.added)]
+            return apply(edits, owner_text=messages, untrusted=any(turn.id in outside for turn in kept))
+
         while True:
             applied = await self._pass(_REFLECT_SYSTEM.format(agent=agent), reflection_message(today, own, shared, kept, outside, agent),
-                                       model=model, ledger=ledger, apply=apply, current=current)
+                                       model=model, ledger=ledger, apply=save, current=current)
             if not applied.overflow:
                 break
             if len(kept) == 1:

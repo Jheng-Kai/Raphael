@@ -777,6 +777,7 @@ export interface MemberDraft {
   group: string;
   avatar_preset: string;
   member_id?: number | null;
+  model_changes?: string[];
 }
 
 export interface GroupDraft {

@@ -361,7 +361,7 @@ async def test_foreground_tool_deadlines_follow_the_tool_name(conn, client, plug
 
     async def colleague(*args, **kwargs):
         await asyncio.sleep(0.06)
-        return True, "The requested answer."
+        return True, "The requested answer.", ""
 
     async def desktop(**kwargs):
         await asyncio.sleep(0.06)

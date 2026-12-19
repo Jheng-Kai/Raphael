@@ -1,3 +1,4 @@
+import re
 import sqlite3
 import time
 from contextlib import closing
@@ -12,6 +13,7 @@ from raphael_core.agent.steps import Step
 from raphael_core.brain import db as brain_db
 from raphael_core.brain.db import connect
 from raphael_core.brain.openrouter import OpenRouterError
+from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.brain.spend import SpendTracker
 from raphael_core.memory import conversation as conversation_module
 from raphael_core.memory.conversation import (
@@ -19,13 +21,12 @@ from raphael_core.memory.conversation import (
     KEEP_TURNS,
     SUMMARY_MAX_TOKENS,
     Conversation,
-    asks_to_remember,
     cap_summary,
-    is_correction,
     plan_fold,
     turn_text,
     turn_time,
 )
+from raphael_core.memory.service import MemoryService
 from raphael_core.memory.terms import estimate_tokens
 
 from .conftest import FakeModel, add_turn
@@ -87,12 +88,7 @@ def test_a_failed_request_counts_toward_the_time_to_fold():
 
 @pytest.fixture
 def conversation(conn, clock):
-    reflected = {"through": 0}
-    made = Conversation(
-        conn, FakeModel(), now_ms=clock.ms, clock=clock.mono,
-        reflected_through=lambda: reflected["through"],
-    )  # fmt: skip
-    made.reflected = reflected
+    made = Conversation(conn, FakeModel(), now_ms=clock.ms, clock=clock.mono)
     made.context_window = 200
     return made
 
@@ -104,11 +100,51 @@ def test_a_question_waiting_for_a_yes_is_protected(conversation, history):
     assert done not in conversation.protected(history.after(0))
 
 
-def test_a_correction_is_protected_until_the_reflection_pass_has_read_it(conversation, history):
-    correction = add_turn(history, "不對，我住高雄不是台北")
-    assert conversation.protected(history.after(0)) == {correction}
-    conversation.reflected["through"] = correction
-    assert conversation.protected(history.after(0)) == set()
+@pytest.mark.parametrize("text", ["actually it is Tuesday, not Monday", "其實是星期二", "不對，我住高雄不是台北"])
+@pytest.mark.parametrize("failure", [None, TimeoutError(), RuntimeError()])
+@pytest.mark.parametrize("opening_read", [True, False])
+async def test_a_fold_summarizes_even_if_review_fails_and_reviews_unread_turns_once(conn, tmp_path, history, text, failure, opening_read):
+    keys = MemoryKeyStore()
+    keys.set("synthetic")
+    model = FakeModel()
+    memory = MemoryService(conn, tmp_path / "memory", model, keys)
+    conversation = memory.conversation
+    opening = seed(history, 2)
+    previous = add_turn(history, "Monday")
+    if opening_read:
+        model.replies.append({"actions": []})
+        await memory.reflect()
+        assert memory.reflected_through() == previous
+    correction = add_turn(history, text)
+    ordinary = add_turn(history, "Also book the room")
+    tail = seed(history, KEEP_TURNS)
+
+    def answer(**call):
+        if call["schema_name"] == "raphael_summary":
+            return {"summary": "Meeting moved"}
+        return failure or {"actions": []}
+
+    model.replies.extend([answer, answer])
+    try:
+        assert await conversation.fold_all("synthetic", memory.ledger)
+        assert conversation.summary().through_turn_id == ordinary
+        assert conversation.summary().text == "Meeting moved"
+        [summary] = [call for call in model.calls if call["schema_name"] == "raphael_summary"]
+        assert text in summary["user"] and "Also book the room" in summary["user"]
+        reviews = [call["user"] for call in model.calls if call["schema_name"] == "raphael_memory"]
+        assert len(reviews) == 1 + opening_read
+        assert text in reviews[-1] and "Also book the room" in reviews[-1]
+        assert [int(n) for shown in reviews for n in re.findall(r"\[turn (\d+),", shown)] == [*opening, previous, correction, ordinary]
+        if failure:
+            assert memory.reflected_through() == (previous if opening_read else 0)
+        else:
+            assert memory.reflected_through() == ordinary
+            model.replies.append({"actions": []})
+            await memory.reflect()
+            assert len(model.calls) == len(reviews) + 2
+            assert [int(n) for n in re.findall(r"\[turn (\d+),", model.calls[-1]["user"])] == tail
+    finally:
+        await memory.aclose()
 
 
 def test_a_turn_whose_background_task_has_not_reported_is_protected(conversation, history, conn):
@@ -121,17 +157,6 @@ def test_a_turn_whose_background_task_has_not_reported_is_protected(conversation
             (state, turn_id),
         )
     assert conversation.protected(history.after(0)) == {handed}
-
-
-def test_corrections_and_requests_to_remember_are_told_by_their_words():
-    for text in ("不對，是三點", "我是說下週", "That's wrong, I meant Tuesday", "違う、火曜日です", "叫我 Sam 就好"):
-        assert is_correction(text), text
-    for text in ("今天天氣如何", "Tell me the time", "明日の予定は"):
-        assert not is_correction(text), text
-    for text in ("記住我住台北", "幫我記下 Amy 的生日", "remember that I prefer tea", "覚えておいて", "忘掉這件事"):
-        assert asks_to_remember(text), text
-    for text in ("今天天氣如何", "what is the weather", "記事本打開"):
-        assert not asks_to_remember(text), text
 
 
 def test_the_context_is_the_summary_and_the_answered_turns_after_it(conversation, history):
@@ -186,6 +211,7 @@ def test_context_keeps_all_turns_below_the_model_budget(conversation, history):
 def test_the_context_keeps_start_and_recent_turns_when_the_fold_lags(conversation, history):
     for n in range(50):
         add_turn(history, f"q{n}")
+    assert conversation.fold_due() is not None
     turns = conversation.context().turns
     assert len(turns) < 50 and turns[-1].question == "q49"
     assert [turn.question for turn in turns[:2]] == ["q0", "q1"]

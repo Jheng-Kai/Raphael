@@ -363,21 +363,21 @@ async def test_meeting_reuses_exact_members_and_has_one_agenda(rig, exchange):
 async def test_meeting_roles_accept_names_and_a_supporting_part(rig, exchange):
     room, ids = await team(rig)
     result = await exchange.meeting({'member_ids':[rig.lead,*ids], 'agenda':'Plan the launch',
-                                     'roles':{'Alice':'moderator', 'Bob':'social content'}}, 'en', meeting_source(rig, 43))
+                                     'roles':{'Alice':'moderator', 'Bob':'participant'}}, 'en', meeting_source(rig, 43))
     assert result['room_id'] == room['id']
     roles = (await rig.call('rooms.list'))['rooms'][0]['roles']
     assert roles == {str(ids[0]):'moderator', str(ids[1]):'participant'}
 
 
-@pytest.mark.parametrize('parts,expected', [
-    ({'Alice':'主持人', 'Bob':'正方', 'Carol':'反方'}, ['moderator', 'pro', 'con']),
-    ({'Alice':'Chair', 'Bob':'for', 'Carol':'against'}, ['moderator', 'pro', 'con']),
-    ({'Alice':'社群內容補充', 'Bob':'content for the launch', 'Carol':'pro side'}, ['participant', 'participant', 'pro'])])
-async def test_meeting_roles_understand_the_owners_words(rig, exchange, parts, expected):
-    room, ids = await three(rig)
-    await exchange.meeting({'member_ids':[rig.lead,*ids], 'agenda':'Plan the launch', 'roles':parts}, 'zh-TW', meeting_source(rig, 44))
-    roles = next(r for r in (await rig.call('rooms.list'))['rooms'] if r['id'] == room['id'])['roles']
-    assert [roles[str(i)] for i in ids] == expected
+@pytest.mark.parametrize("role", ["chair", "support", "pro side", "other", None])
+async def test_a_meeting_refuses_an_unknown_role_and_lists_the_choices(rig, exchange, role):
+    from raphael_core.protocol import RpcError
+    room, ids = await team(rig)
+    with pytest.raises(RpcError, match="moderator, pro, con, participant"):
+        await exchange.meeting({"member_ids": [rig.lead, *ids], "agenda": "Plan", "roles": {str(ids[0]): role}},
+                               "en", meeting_source(rig, 44))
+    assert not rig.background.submitted
+    assert (await rig.call("rooms.list"))["rooms"][0]["roles"] == {}
 
 
 async def test_snapshot_schema_is_current_and_secret_free(rig):

@@ -700,7 +700,7 @@ _MEMORY_RULES = "Memory\n" + _MEMORY_FILES + """
 """ + _MEMORY_EDITS + """
 The JSON object you return has two more fields, "memory" and "need".
 - "memory" is a list of edits of those files, usually empty, each with "target" ("user" or "memory"), "action", \
-"content" and "old_text": "add" a new entry in "content" ("old_text" ""); "replace" the exact text "old_text" of one \
+"content", "old_text" and optional "said": "add" a new entry in "content" ("old_text" ""); "replace" the exact text "old_text" of one \
 entry with "content", the rest of the entry staying (to rewrite an entry, give its whole text); "remove" the entry \
 "old_text" is part of ("content" ""). When the user asks you to forget something, remove it. When you change a file \
 the caption says so after your line: do not say it yourself, and leave "text" empty when there is nothing else to say.

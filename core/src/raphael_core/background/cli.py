@@ -125,7 +125,7 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
         outcome = tool_outcome(result)
         if outcome.stop_after:
             run.ceiling = outcome.stop_after
-            outcome.note = WRAP_UP
+            outcome.note = "\n\n".join(filter(None, (outcome.note, WRAP_UP)))
         if outcome.replace_tools:
             listed()
             outcome.tools = list(loop.tools)
@@ -163,7 +163,7 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
 
 def tool_outcome(result):
     return ToolOutcome(bool(result.get("ok")), result.get("kind"), result.get("content", ""),
-                       instruction=result.get("instruction") or "", blocks=result.get("blocks") or [],
+                       instruction=result.get("instruction") or "", blocks=result.get("blocks") or [], note=result.get("note") or "",
                        tools=result.get("tools") or [], replace_tools=result.get("replace_tools") is True,
                        result_class=result.get("result_class"), effect_tool=result.get("effect_tool", ""),
                        stop_after=result.get("stop_after"), context_limit=result.get("context_limit"),

@@ -53,9 +53,15 @@ def test_shared_and_nested_requests_keep_management_closed(source, blocked):
     assert not AgentService._management_chat(ask)
 
 
-@pytest.mark.parametrize("query", ["member_create", "Create a member", "group_delete"])
+@pytest.mark.parametrize("query", ["member_create", "Create a member", "change a member's model", "group_delete"])
 def test_find_tools_explains_withheld_management(query):
     snapshot = take_snapshot(None, interactive=True, owner_management=False)
     definitions, lines = snapshot.find(query)
     assert not any(item["function"]["name"] == "member_create" for item in definitions)
     assert "member management is not offered in this chat" in "\n".join(lines)
+
+
+@pytest.mark.parametrize("query", ["map", "show a stock price", "draft a Slack message", "weather in Taipei"])
+def test_find_tools_says_nothing_of_management_to_other_searches(query):
+    _, lines = take_snapshot(None, interactive=True, owner_management=False).find(query)
+    assert "member management" not in "\n".join(lines)

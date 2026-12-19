@@ -7,7 +7,7 @@ from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.brain.spend import SpendTracker
 from raphael_core.memory.conversation import turn_time
-from raphael_core.memory.reflection import MAX_ACTIONS, BadAnswer, Edit, Reflector, about_the_owner, parse_edits
+from raphael_core.memory.reflection import MAX_ACTIONS, BadAnswer, Edit, Reflector, parse_edits
 from raphael_core.memory.service import MemoryService
 
 from .conftest import FakeModel, add_turn
@@ -33,7 +33,7 @@ async def reflect(memory, history, model, conn, clock, **options):
     turns = history.after(0)
     return await Reflector(model).reflect(
         memory.own(0), memory.shared, turns, today=clock.now().date(), model="m", ledger=ledger(conn, clock),
-        apply=lambda edits: memory.apply_edits(edits, 0, unattended=True), **options)
+        apply=lambda edits, **context: memory.apply_edits(edits, 0, unattended=True, **context), **options)
 
 
 def test_the_answer_must_be_a_list_of_actions():
@@ -56,16 +56,24 @@ def test_an_edit_below_the_confidence_or_without_one_is_not_taken():
     assert len(parse_edits({"actions": [item(confidence=0.6)]}, require_confidence=True)) == 1
 
 
-@pytest.mark.parametrize("words, about", [
-    ("使用者的名字是 Sam", True),
-    ("使用者住在台北", True),
-    ("The user prefers short answers", True),
-    ("我們決定下週三交稿", False),
-    ("We discussed the budget", False),
-    ("使用者下週要去東京", False),
-])
-def test_what_may_reach_the_file_every_member_reads(words, about):
-    assert about_the_owner(words) is about
+@pytest.mark.parametrize("confidence", ["Keep this private.", "Keep this between you and me."])
+async def test_one_reflection_pass_keeps_each_edits_target(memory, history, confidence):
+    private = "The review budget is fixed."
+    plan = "The team decided to ship tomorrow."
+    ordinary = "The owner prefers short answers."
+    add_turn(history, f"{confidence} {private}")
+    add_turn(history, ordinary)
+    add_turn(history, f"Let everyone know. {plan}")
+    model = FakeModel({"actions": [item(content=private), item(content=ordinary, target="user"),
+                                   item(content=plan, target="user")]})
+    memory._base_client = model
+    applied = await memory.reflect()
+    call, = model.calls
+    assert all(text in call["user"] for text in (confidence, private, ordinary, plan))
+    assert applied.written == ["memory", "user", "user"] and not applied.refused
+    assert memory.own(0).entries() == [private]
+    assert private not in memory.shared.read()
+    assert ordinary in memory.shared.read() and plan in memory.shared.read()
 
 
 async def test_a_pass_shows_the_model_both_files_whole_and_the_turns(memory, history, conn, clock):

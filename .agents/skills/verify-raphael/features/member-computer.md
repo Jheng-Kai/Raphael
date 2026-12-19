@@ -599,10 +599,9 @@ R-COMP-FIRST-01, R-COMP-OWN-01. A member's first computer action after a sleep i
   is the answer at once. `ComputerWork.begin` revives a work item whose stop was only inferred from a cancelled first call.
   Offline: core/tests/computer/test_first_call.py (fakes for each transient kind, the bound, each real failure, the cut-short call
   and the owner's own stop).
-- Whose computer: `agent/whose_computer.py` reads a quick request (member, owner, unsure). The member's skips the fast
-  router's shortcut (which can only use the owner's PC) and goes to the member's turn of the quick question, which holds both
-  computers: the model reads the message and picks (R-PC-01); the owner's, and a request that names no one's computer
-  (the owner's PC is the default), keep the router and the shortcut, and nothing asks which computer; the shortcut says
+- Whose computer: the router's route `own_computer` (R-COMP-OWN-01) sends a quick request for the member's computer to the
+  member's turn of the quick question, which holds both computers: the model reads the message and picks (R-PC-01); every
+  other request keeps the shortcut (which can only use the owner's PC), and nothing asks which computer; the shortcut says
   `opened`. Offline: core/tests/agent/test_whose_computer.py.
   The quick overlay's own look scenes are unchanged (no UI change), so no look run.
 
