@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import { routineSentenceHTML } from "./members";
 import { routineLineHTML } from "./timeline";
+import { ico } from "./ui";
 import type { Routine, AgentTurn } from "./types";
 
 test.each(["en", "zh-TW", "ja"] as const)("trigger sentences weight the verb and quiet the object in %s", locale => {
@@ -15,6 +16,17 @@ test.each(["en", "zh-TW", "ja"] as const)("trigger sentences weight the verb and
   expect(document.querySelector('.routine-object')!.textContent).toContain('08:00');
   const webhook = routineSentenceHTML({schedule:null,when:{webhook:true}} as Pick<Routine,'schedule'|'when'>);
   expect(webhook).toContain('POST');
+});
+
+test("a one-time sentence shows a clock and its local date and time", () => {
+  setLocale("en");
+  const html = routineSentenceHTML({ schedule: { kind: "once", start_date: "2026-12-20", time: "09:00" } });
+  expect(html).toContain(ico("clock"));
+  expect(html).not.toContain(ico("repeat"));
+  document.body.innerHTML = html;
+  expect(document.querySelector("strong")?.textContent).toBe("Once");
+  expect(document.querySelector(".routine-object")?.textContent).toBe("2026-12-20 09:00");
+  expect(routineSentenceHTML({ schedule: { kind: "daily", time: "09:00" } })).toContain(ico("repeat"));
 });
 
 test("a routine transcript line names the routine and opens the exact routine", () => {

@@ -77,7 +77,7 @@ with a durable slot that can resume after interruption. Manual and scheduled adm
 the run, turn and linked task together. Restart keeps scheduled tasks available while their slot is within the twelve-hour window; an older
 queued scheduled run is skipped like an unclaimed slot past the window: its task and turn end cancelled with no error turn, the
 slot records `outside_window`, and no run row is left to count toward `max_runs` or light the failure light, `last_run_ms` returns to the previous real run, and a routine
-that run had taken to its limit gets its next slot again at the next tick. A queued manual
+that run had taken to its limit gets its next slot again at the next tick. A one-time routine missed that way is deleted and leaves one notice in its member's private conversation. A queued manual
 run can resume within the slot length of its routine, which only a routine that repeats every few
 minutes or hours between a from and a to time has; every other routine uses 24 hours. An older manual run ends as interrupted with the `stale_queue` reason.
 Restart finishes the run history when an interrupted task has already ended its turn. The scheduled
@@ -137,7 +137,7 @@ core/tests/brain/test_db.py (migration 49 schema parity). The frontend edit cont
 ## Sub-features
 
 Routines: once, daily, weekdays, weekly, monthly and every schedules, connected-app event triggers and
-webhooks, set by the member when the owner asks; the window reads them, and a routine's switch in the member panel turns it on or off. The app has no calendar of
+webhooks, set by the member when the owner asks; the window reads them, and a routine's switch in the member panel turns it on or off. A once time must be in the future (up to 120 seconds past still runs); the member turns a relative time into a date and time and says it back, and a once routine is deleted as soon as its run ended or its slot was skipped: the result or the reason stays in the conversation, where its name is then plain words. The app has no calendar of
 its own (R-CAL-01): an event goes on the owner's Google Calendar through its connection, and an old
 calendar receipt in a conversation keeps its words with nothing to open (`event-calendar-line`).
 Keep awake (`auto.awake`, "Stay awake") is a switch in Settings › General (R-COPY-05).
@@ -244,7 +244,7 @@ Schedule JSON stores an IANA `timezone`. New editor schedules use General's
 preference or browser detection. Member owner-viewing reports pin legacy unzoned
 schedules before following a changed PC zone. Existing saved zones survive
 preference changes, edits and restart. The scheduler
-uses that saved zone. Nonexistent DST wall times are skipped; ambiguous wall
+uses that saved zone. Nonexistent DST wall times are skipped, and refused for a one-time routine; ambiguous wall
 times use the earlier occurrence once. Test spring/fall, sparse weekly/monthly
 DST gaps, preference changes and later owner zone reports.
 
