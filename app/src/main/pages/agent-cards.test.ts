@@ -233,6 +233,65 @@ describe("the permission card in the page", () => {
     agent.hide();
   });
 
+  test("a question whose card is not read yet shows nothing until that card stands in its turn, and the gold card never flashes first", async () => {
+    const before = { turns: [turn(1, { status: "running", text: "" })] };
+    api.agentHistoryList.mockResolvedValue(before);
+    const agent = mount();
+    await flush();
+    const gold = document.querySelector<HTMLElement>(".ask-card-host")!;
+    const seen: unknown[] = [];
+    const watch = new MutationObserver(() => seen.push(gold.hidden));
+    watch.observe(gold, { attributes: true });
+    let read: (value: unknown) => void = () => {};
+    api.agentHistoryList.mockClear();
+    api.agentHistoryList.mockImplementation(() => new Promise(resolve => (read = resolve)));
+    send(asked);
+    await flush();
+    expect(api.agentHistoryList).toHaveBeenCalledTimes(1);
+    expect(gold.hidden).toBe(true);
+    read({ turns: [turn(1, { status: "confirm", text: "", permissions: [permission()] })] });
+    await flush();
+    expect(document.querySelector<HTMLButtonElement>('[data-permission-card="q1"] [data-act="perm-once"]')!.disabled).toBe(false);
+    expect(gold.hidden).toBe(true);
+    expect(seen).not.toContain(false);
+    watch.disconnect();
+    agent.hide();
+  });
+
+  test("a read already under way when the question comes is followed by one that can hold its card", async () => {
+    api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "running", text: "" })] });
+    const agent = mount();
+    await flush();
+    const reads: ((value: unknown) => void)[] = [];
+    api.agentHistoryList.mockImplementation(() => new Promise(resolve => reads.push(resolve)));
+    const gold = document.querySelector<HTMLElement>(".ask-card-host")!;
+    send({ ...asked, id: "first" });
+    await flush();
+    send(asked);
+    reads[0]({ turns: [turn(1, { status: "running", text: "" })] });
+    await flush();
+    send({ type: "AgentQuestionClosed", id: "first" });
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    expect(gold.hidden).toBe(true);
+    reads[1]({ turns: [turn(1, { status: "confirm", text: "", permissions: [permission()] })] });
+    await flush();
+    expect(gold.hidden).toBe(true);
+    expect(document.querySelector('[data-permission-card="q1"]')).not.toBeNull();
+    agent.hide();
+  });
+
+  test("a question whose read fails still shows the gold card, so it is never lost", async () => {
+    api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "running", text: "" })] });
+    const agent = mount();
+    await flush();
+    api.agentHistoryList.mockRejectedValue(new Error("Synthetic read failure"));
+    send(asked);
+    await flush();
+    expect(document.querySelector<HTMLElement>(".ask-card-host")!.hidden).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>(".ask-card-host .ask-yes")!.disabled).toBe(false);
+    agent.hide();
+  });
+
   test("拒絕 says no, and 一律允許 says yes with always", async () => {
     api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { status: "confirm", text: "", permissions: [permission()] })] });
     mount();
