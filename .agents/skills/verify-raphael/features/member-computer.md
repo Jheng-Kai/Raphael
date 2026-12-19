@@ -45,8 +45,8 @@ separate site sign-ins. Docker on another host uses its own volumes.
 R-FILE-06: a member writes in its work folder only, the project chosen in the composer
 alone, or with none chosen its own folder and the team folder. A file tool of the host
 computer, of the Docker computer (on a folder bound from the PC), of the owner's file
-tools, or a command that names a file elsewhere asks the owner's yes card in `chat.modeAsk`
-and `chat.modePlan` ("Manual", "Plan"), and a no writes nothing; in `chat.modeDirect` ("Auto") the classifier judges it (R-PERM-MODES-02); in `chat.modeBypass` ("Allow all") it is made with no card (R-AG-35); a command's own programs are
+tools, or a command that names a file elsewhere asks the owner's yes card in `chat.modeAsk`,
+`chat.modePlan` and `chat.modeDirect` ("Manual", "Plan", "Auto"), and a no writes nothing; in `chat.modeBypass` ("Allow all") it is made with no card (R-AG-35); a command's own programs are
 not read. A write into another remembered project, one that is not the member's chosen one, is refused in every
 mode but `chat.modeBypass` and with or without a yes, asks no card (not in `chat.modeAsk` or `chat.modePlan` either, in a task or a CLI brain's command), and is not run when a command names such a file;
 in `chat.modeBypass` it is written like any other place (R-FILE-06). In every mode nothing deletes a drive, a folder right

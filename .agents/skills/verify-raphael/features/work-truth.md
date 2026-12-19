@@ -319,7 +319,7 @@ desktop yes inside its `try`. `ComputerRun._open` asks `computer_confirm_open` w
 the approval to `AgentService._open_for_run`, which checks it with `check_for`; with no approval it passes the gate's
 `check`. A CLI brain drives the desktop itself: in a quick question `take_snapshot(desktop=True)` offers it
 the presence tools, and `AgentService._drive` feeds each call into one `ComputerRun(driven=True)` per turn (`drive`,
-`_driven`), which runs the same gate, app question, safety judge and owner rules as a run with its own model and hands each
+`_driven`), which runs the same gate, app question, owner-step look and owner rules as a run with its own model and hands each
 result back (`Stepped`). A desktop question parks the CLI turn (`Stop(WAITING)`), `_resume_computer` carries the answer
 into the same CLI call, and `_end_desk` ends the run with the turn; `_settle_unheard` cancels a loop that was waiting on a
 stopped desktop question and restarts the conversation's drain. `_history_stop` collects the withdrawn queued messages first; the steps after it are best-effort

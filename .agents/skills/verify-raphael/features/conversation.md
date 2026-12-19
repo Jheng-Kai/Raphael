@@ -1491,9 +1491,10 @@ Each mode has one fixed behavior (R-PERM-MODES-02). Manual asks before every cha
 cards offer a standing yes for their own scope only: `perm.commandHere` (that command in this project), `perm.domainHere`,
 `perm.searchHere` and `perm.editsHere` (edits for the rest of this private conversation). No standing yes covers a T3
 call or a protected path (version control, editor and tool configuration, shell profiles), and an NTFS stream is never
-written. Plan asks as Manual does. Auto runs reads and edits inside the project, sends the rest to a classifier that sees
-the owner messages and the recent calls, blocks with a reason the member works around, and after three blocks in a row or
-twenty in a conversation asks with a card whose yes resumes Auto. A routine, an event run and a colleague asked from one
+written. Plan asks as Manual does. Auto runs ordinary work and asks with a card before a deletion of the
+team's things, a write outside the work folder or on a protected path, a command that runs what it downloaded or destroys
+existing work, and, once outside content was read, a connection's change, an upload or a command whose program cannot be
+named; the member may ask about anything else with a short reason, which the card shows (R-AG-SAFETY-01). A routine, an event run and a colleague asked from one
 never wait: a call that needs a yes is skipped and said. A private card at this computer, a desktop step's included,
 waits with no deadline.
 
