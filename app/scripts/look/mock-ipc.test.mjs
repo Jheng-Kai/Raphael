@@ -5,6 +5,16 @@ import { checkRendered } from "./checks.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixture.json", import.meta.url), "utf8"));
 describe("shared look IPC boundary", () => {
+  it("returns the permission card turn alone from a shared session", async () => {
+    const target = {}, { data } = installMock(fixture, { fixture: { chatMetadata: "reaction", ownerThinking: true, stopShown: "card" } }, target);
+    const current = data.turns.find(turn => turn.id === 8201), earlier = data.turns.find(turn => turn.id === 8200);
+    earlier.session_id = current.session_id;
+    const params = { member_id: current.member_id, session_id: current.session_id, turn_id: current.id };
+    const result = await target.__TAURI_INTERNALS__.invoke("core_call", { method: "agent.history.stop", params });
+    expect(result.returned).toEqual([{ turn_id: current.id, session_id: current.session_id, text: current.question, attachments: current.attachments, quote: current.quote }]);
+    expect(data.turns).toContain(earlier);
+    expect(data.turns).not.toContain(current);
+  });
   it("serves the composer performance fixture through normal reads", async () => {
     const target = {}, { data } = installMock(fixture, { fixture: { typingPerformance: "Analyst" } }, target);
     const call = (method, params) => target.__TAURI_INTERNALS__.invoke("core_call", { method, params });

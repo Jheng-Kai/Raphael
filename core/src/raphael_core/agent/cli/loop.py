@@ -175,11 +175,35 @@ class Sessions:
                                 (conversation_id,)).fetchone()
         return row[0] if row else 0
 
-    def invalidate(self, conversation_id):
+    def invalidate(self, conversation_id, *, stopped_turn=None):
         with self.conn:
             self.conn.execute("INSERT INTO agent_cli_generations SELECT id, 1 FROM conversations WHERE id=? "
                               "ON CONFLICT(conversation_id) DO UPDATE SET generation=generation+1", (conversation_id,))
-            self.conn.execute("DELETE FROM agent_conversation_cli_sessions WHERE conversation_id=?", (conversation_id,))
+            kept = self._rewind(conversation_id, stopped_turn) if stopped_turn is not None else None
+            self.conn.execute("DELETE FROM agent_conversation_cli_sessions WHERE conversation_id=? AND brain IS NOT ?",
+                              (conversation_id, kept))
+
+    def _rewind(self, conversation_id, turn_id):
+        for model, raw in self.conn.execute(
+            "SELECT c.brain,c.state FROM agent_conversation_cli_contexts c JOIN agent_conversation_cli_sessions s"
+            " USING(conversation_id,brain,session_id) WHERE c.conversation_id=?", (conversation_id,),
+        ):
+            ref = brain_ref(model)
+            if not ref or not BRAINS[ref[0]].rewind_marker:
+                continue
+            try:
+                point = json.loads(raw)["checkpoint"]
+                before, marker = point["before"], point["marker"]
+                if (point["turn"] != turn_id or not isinstance(before, dict) or not before.get("turn")
+                        or not isinstance(marker, str) or not marker):
+                    continue
+            except (KeyError, TypeError, ValueError):
+                continue
+            state = {**before, "rewind_at": marker}
+            self.conn.execute("UPDATE agent_conversation_cli_contexts SET state=? WHERE conversation_id=? AND brain=?",
+                              (json.dumps(state), conversation_id, model))
+            return model
+        return None
 
     def get(self, member, brain, conversation_id=None):
         if conversation_id is None:
@@ -338,6 +362,7 @@ class CliLoop:
         self.context_summary_through = context_summary_through
         self.context_owner_words = context_owner_words
         self._context_state = {}
+        self._clear_checkpoint()
         self._context_window = None
         self._saved_window = None
         self._usage_marks: dict[str, dict] = {}
@@ -892,7 +917,12 @@ class CliLoop:
     def _session_current(self):
         return self._session_generation is None or self.sessions.generation(self.conversation_id) == self._session_generation
 
+    def _clear_checkpoint(self):
+        self._checkpoint = self._rewind_marker = None
+        self._rewind_at = self._assistant = None
+
     def _forget_session(self):
+        self._clear_checkpoint()
         if self.resume_session and self._session_current():
             self.sessions.forget(self.member_id, self.model, self.conversation_id)
 
@@ -908,6 +938,10 @@ class CliLoop:
             state["restore_skills"] = True
         if marks := self._usage_marks.get(self._session) or self._context_state.get("model_usage"):
             state["model_usage"] = marks
+        if self._checkpoint:
+            state["checkpoint"] = self._checkpoint
+        if self._assistant:
+            state["assistant"] = self._assistant
         self.sessions.put_context(self.member_id, self.model, self._session, state, self.conversation_id)
 
     @property
@@ -985,6 +1019,8 @@ class CliLoop:
                         self.user += "\n\n" + "\n\n".join(self.context_sections.values())
                     if self._session and self.resume_user is not None:
                         self._context_state = self.sessions.get_context(self.member_id, self.model, self._session, self.conversation_id) or {}
+                        self._context_state.pop("checkpoint", None)
+                        self._rewind_at = self._context_state.pop("rewind_at", None)
                         self._skills_pending = self._context_state.get("restore_skills", False)
                         self._context_window = self._saved_window = self._context_state.get("window")
                         if self.interrupted_turn and (self._context_state.get("turn") == self.interrupted_turn
@@ -1000,7 +1036,7 @@ class CliLoop:
                     self._turn_user = self.user
                     self._context_window = self._context_window or known_window(self.model)
                     if should_compact(self._context_state, self.system, self.user, window=self._context_window):
-                        kept = self._session is not None and await summarize_session(
+                        kept = self._session is not None and not self._rewind_at and await summarize_session(
                             self.brains, self.sessions, self.ledger, self.member_id, self.model, self.conversation_id, self._session)
                         if self._session is not None:
                             if not kept and self.refold is not None:
@@ -1017,6 +1053,8 @@ class CliLoop:
                             self._session = None
                             self._context_state = {}
                             self._fresh_context = True
+                    elif self.turn_id and self._context_state.get("turn") and isinstance(self.sessions, Sessions):
+                        self._rewind_marker = BRAINS[name].rewind_marker
                     quick = tuple(RATE_LIMIT_WAITS_S if self.rate_limit_waits is None else self.rate_limit_waits)
                     outage = Outage(quick, (), patient_ok=False)
                     recovery_outage = None
@@ -1038,7 +1076,7 @@ class CliLoop:
                         missing_session = bool(failure and self.failure_reason and re.search(
                             r"no conversation found with session id|(?:session|conversation|thread)[^\n]{0,120}(?:not found|does not exist)",
                             self.failure_reason.detail or self.failure_reason.reason, re.I))
-                        if missing_session:
+                        if missing_session or (failure and self._rewind_at):
                             if not resumed or fresh_context:
                                 break
                             self._forget_session()
@@ -1302,6 +1340,7 @@ class CliLoop:
             **({"no_tools": True} if self.no_tools else {}),
             **({"compact_at": threshold_tokens(self._context_window)} if self._context_window else {}),
             token=server.token, session=session, permission=self._native_permission,
+            **({"rewind_at": self._rewind_at} if self._rewind_at else {}),
             **({"computer_endpoint": server.computer_url} if server.computer_url else {}),
             **({"project": self._project} if getattr(self, "_project", None) else {}),
             cwd=str(workspace), images=await self._native_images(name),
@@ -1313,6 +1352,7 @@ class CliLoop:
                 if self._escalated:
                     return None
                 if event.kind in ("tool_start", "tool_end", "permission", "thinking", "text_delta", "message", "final"):
+                    self._rewind_at = None
                     self._acknowledge_owner_input()
                 self.alive()
                 hear(heard, event)
@@ -1320,11 +1360,22 @@ class CliLoop:
                     await self.driver.interrupt()
                     return "tools_changed"
                 if event.kind == "session":
+                    if self._session and event.text != self._session:
+                        self._clear_checkpoint()
+                        self._context_state = {}
                     self._session = event.text
                     if self.resume_session:
                         guard = {} if self._session_generation is None else {"generation": self._session_generation}
                         self.sessions.put(self.member_id, self.model, event.text, self.conversation_id, **guard)
+                if self._rewind_marker and (point := self._rewind_marker(self._context_state, event)):
+                    self._rewind_marker = None
+                    self._checkpoint = {"turn": self.turn_id, "marker": point, "before": self._context_state}
+                    self._save_context()
+                if event.kind == "assistant":
+                    self._assistant = event.text
                 elif event.kind == "context_reset":
+                    self._forget_session()
+                    self._session = None
                     self._context_state = {}
                     self._submitted_user = self._fresh_user()
                 elif event.kind == "model_mismatch":
@@ -1336,6 +1387,7 @@ class CliLoop:
                 elif event.kind == "speed":
                     self.brains.fast_reported(name, event.data["off"])
                 elif event.kind == "turn":
+                    self._rewind_at = None
                     self._turn_open = True
                     self._schedule_native_steers()
                 elif event.kind == "text_delta":
@@ -1389,6 +1441,7 @@ class CliLoop:
                 elif event.kind == "request":
                     self._heard_request(name, event.data)
                 elif event.kind == "compacted":
+                    self._clear_checkpoint()
                     self.event(COMPACTED_EVENT)
                     self._skills_pending = True
                     self._context_state = {**self._context_state, "estimated_tokens": 0}

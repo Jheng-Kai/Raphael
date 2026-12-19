@@ -184,7 +184,11 @@ def _filters(
     conversation_id: int | None = None,
 ) -> tuple[str, list[object]]:
     scopes = "t.scope = 'private'" if member_id is None else "t.scope IN ('private', 'exchange')"
-    where, params = (f" AND {scopes} AND t.status != 'withdrawn'", [])
+    where = (f" AND {scopes} AND t.status != 'withdrawn' AND ({readable_sql('t.')} OR "
+             "(t.scope='private' AND t.route='routine' AND t.source='routine' AND t.text<>''"
+             " AND t.status IN ('error','denied','expired','cancelled')"
+             " AND NOT EXISTS (SELECT 1 FROM routine_runs r WHERE r.turn_id=t.id)))")
+    params = []
     if member_id is not None:
         where += " AND t.member_id = ?"
         params.append(member_id)
@@ -702,7 +706,7 @@ class AgentHistory:
         rows = self._conn.execute(
             f"SELECT {_TURN_COLUMNS} FROM agent_turns_fts JOIN agent_turns t"
             " ON t.id = agent_turns_fts.rowid"
-            f" WHERE agent_turns_fts MATCH ? AND {readable_sql('t.')}{where}"
+            f" WHERE agent_turns_fts MATCH ?{where}"
             " ORDER BY bm25(agent_turns_fts), t.id DESC LIMIT ?",
             [match, *params, limit],
         ).fetchall()
@@ -730,7 +734,7 @@ class AgentHistory:
                 terms.append(f"% {' '.join(word.pairs)} %")
         rows = self._conn.execute(
             f"SELECT {_TURN_COLUMNS} FROM agent_turns_fts f JOIN agent_turns t ON t.id = f.rowid"
-            f" WHERE ({' OR '.join(conditions)}) AND {readable_sql('t.')}{where}"
+            f" WHERE ({' OR '.join(conditions)}){where}"
             " ORDER BY t.id DESC LIMIT ?",
             [*terms, *params, limit],
         ).fetchall()
@@ -779,24 +783,27 @@ class AgentHistory:
         return self._conn.execute("SELECT 1 FROM agent_messages WHERE turn_id=? AND kind IN ('reply','media','progress','thinking','event')"
                                   " AND trim(text)<>'' AND (? IS NULL OR rowid<=?) LIMIT 1", (turn_id, line, line)).fetchone() is not None
 
-    def answered(self, turn_id: int, before: int | None = None) -> bool:
-        row = self._conn.execute(
-            "SELECT status, route, text FROM agent_turns WHERE id = ?", (turn_id,)
-        ).fetchone()
-        if row is None:
-            return False
+    def answered(self, turn_id: int) -> bool:
+        return bool(self.answer_through(turn_id))
+
+    def answer_through(self, turn_id: int, *, placeholder: str | None = None) -> int:
         messages = self._conn.execute(
-            "SELECT kind, text FROM agent_messages WHERE turn_id = ? AND kind IN ('reply', 'media')"
-            " AND (? IS NULL OR rowid <= ?)",
-            (turn_id, before, before),
+            "SELECT kind, text, after_turn_id FROM agent_messages WHERE turn_id = ? AND kind IN ('reply', 'media')",
+            (turn_id,),
         )
+        through = 0
         has_reply = False
-        for kind, text in messages:
-            if text.strip():
-                return True
+        for kind, text, after in messages:
             if kind == "reply":
                 has_reply = True
-        return before is None and not has_reply and row["status"] != "confirm" and row["route"] != "draft" and (row["text"] or "").strip() != ""
+                if text == placeholder:
+                    continue
+            if text.strip():
+                through = max(through, turn_id, after or 0)
+        if not has_reply and placeholder is None and (turn := self.get(turn_id)):
+            if turn.status != "confirm" and turn.route != "draft" and turn.text.strip():
+                return max(through, turn_id)
+        return through
 
     def versions(self, turn_id: int) -> list[dict]:
         rows = self._conn.execute(
@@ -839,13 +846,16 @@ class AgentHistory:
                  kept.get("detail"), kept["status"], kept.get("model"), kept.get("failure"), kept.get("messages") or "[]"),
             )
 
-    def restore_previous(self, turn_id: int) -> bool:
+    def restore_previous(self, turn_id: int, *, take_back: bool = False) -> bool:
         with self._conn:
             if not self._conn.in_transaction:
                 self._conn.execute("BEGIN IMMEDIATE")
+            if take_back:
+                from ..background.tasks import forget_request
+                forget_request(self._conn, turn_id)
             versions = self.versions(turn_id)
             if not versions:
-                return False
+                return take_back and self._delete(turn_id)
             last = versions.pop()
             turn = self.get(turn_id)
             self._delete(turn_id)

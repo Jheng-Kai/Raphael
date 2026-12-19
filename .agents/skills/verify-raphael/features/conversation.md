@@ -578,8 +578,8 @@ npm run look -- stop-after-thinking stop-after-words-esc stop-after-step stop-cl
 
 These scenes open member 1's conversation with its message 8201 still being worked on (`ownerThinking`), and the mock's `stopShown` says what the member has shown of its reply:
 a thinking line (`stop-after-thinking`), words (`stop-after-words-esc`), a step (`stop-after-step`) or nothing (`stop-before-anything`, `stop-before-anything-esc`).
-The mock's `agent.history.stop` settles the turn as the core does: with no real bubble (words or a picture) and no card, the turn is taken back and its words
-are returned, so a thinking line or a step alone does not keep it; with one, it is closed `cancelled` with the words it had and nothing added. `stop-before`
+The mock's `agent.history.stop` settles the turn as the core does: with no real bubble (words or a picture), draft, page, template or answered question, the turn is taken back and its words
+are returned, so a thinking line, a step or a waiting card alone does not keep it; with one, it is closed `cancelled` with the words it had and nothing added. `stop-before`
 (a step) records the owner's bubble (its words and box) and what was shown (the thinking block, the words, the step line). `stop-keeps-reply` asserts, after the
 composer's Stop (a press) or Escape twice: one `agent.history.stop` and no `agent_retract`, the owner's bubble in the thread with its words and its box as
 before, what was shown there as it was, the member no longer at work, no cancel word anywhere in the thread (`ownerQuestion.cancelled`, `agent.reason.cancelled`, `handoff.cancelled`, cancel, stopped), no toast or
@@ -588,8 +588,8 @@ failure card, no failure styling or Run again, and the composer empty and idle. 
 is the separate action (`chat.edit` in the menu, the editor in the bubble);
 `composer-queued-stop` and `esc-main-armed` are the existing Stop consumers, and `owner-sendnow-order` keeps the wording of a card closed by a newer message (the turn is superseded, not stopped).
 `stop-closes-card` (`stopShown: 'card'`) presses Escape twice at a permission
-question: the card is `cancelled` in the core and leaves the thread, as every permission card that no longer waits does (R-CARD-PERM-01;
-`card-permission-once`, `-always`, `-deny` and `card-message-*` wait for the answered card to go), and the message stays; `stopped-cards.test.ts` holds that a connection, key,
+question: the message was not answered, so its turn leaves the thread with the card and its words are in the composer (a permission card that no longer waits leaves in every other case too, R-CARD-PERM-01;
+`card-permission-once`, `-always`, `-deny` and `card-message-*` wait for the answered card to go); `stopped-cards.test.ts` holds that a connection, key,
 question, proposal or draft card closed by the stop keeps its action, with no status, buttons or ×. The group chat's scene is `room-stop-after-reply` in `team-and-rooms.md`. The card of a background task (`taskCardHTML`, `timeline.ts`) is drawn nowhere in the
 app's thread today (only tests call `stepsHTML`), so no scene can show it: a task the owner stopped keeps its count with no `agent.reason.cancelled` and no empty `.task-mark` slot in `timeline.test.ts`.
 
@@ -2752,7 +2752,7 @@ consent and live model choice remain unverified; fixtures use fake transports.
 
 Routine event lines distinguish once, weekdays, daily, weekly and every in zh-TW,
 ja and en, including start_date, until and max_runs. Evidence:
-core/tests/agent/test_routine_event.py and core/tests/members/test_harness.py.
+core/tests/agent/test_event_receipts.py and core/tests/members/test_harness.py.
 
 ## Local paths in messages
 
@@ -3502,7 +3502,7 @@ could not take waits until the task ends (R-QUEUE-14); once the conversation is 
 `AgentInbox.claim(aside=words_held())` passes over them.
 `chat.sendNow` takes them back only if the worker releases them, and ends the task (R-QUEUE-05). If the worker already took them for a request, the action returns `sent: false` and the worker keeps them. A retract or Stop
 drops them unwaited (`drop_words`). Stop also takes back a native steer still in flight on a background task
-(`BackgroundService.unacknowledged_steers`) and returns its words to the composer, so nothing starts after Stop. Words taken back from a task are remembered until the task ends (`BackgroundService._withdrawn`) and the host
+(`BackgroundService.unacknowledged_steers`) and returns its words to the composer, so nothing starts after Stop. Words the stopped work had read come back too when it gave nothing after them (`_unanswered`). A message taken back leaves the CLI session as it was before it: `Sessions.invalidate(stopped_turn=)` keeps the session with `rewind_at`, which the next launch passes on (`--resume-session-at`, `thread/revert`), and any doubt about the point starts a new session. Words taken back from a task are remembered until the task ends (`BackgroundService._withdrawn`) and the host
 removes them from every model request of that task. Stop marks the running turn's inbox row `stopping` and the session's queued, running or waiting
 tasks (`BackgroundService.mark_stopping`) before it cancels; `AgentInbox.recover` ends such a turn as cancelled and a restart
 ends such tasks without starting them. While the core closes, a task keeps what it holds, and the

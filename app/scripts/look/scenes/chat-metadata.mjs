@@ -66,8 +66,8 @@ export default [
     ...stopSees('.tn[data-id="8201"] [data-reply] .message-text'), ...stopKeys, ...stopped, check('stop-keeps-reply'), hover('.ra-scroll')], stopOwn('words')),
   scene('stop-after-step', "Stop after a tool step takes the owner's message back into the composer and removes its turn quietly", [
     ...stopSees('.tn[data-id="8201"] .live-presence'), ...stopPress, ...takenBack, check('stop-takes-back'), hover('.ra-scroll')], stopOwn('step')),
-  scene('stop-closes-card', "Stop at a permission question closes its card, which leaves the conversation with no word of the stop, and the message stays", [
-    ...stopSees('.tn[data-id="8201"] [data-permission-card]'), ...stopKeys, waitCall('agent.history.stop'), waitGone('.tn[data-id="8201"] [data-permission-card]'), check('stop-closes-card'), hover('.ra-scroll')], stopOwn('card')),
+  scene('stop-closes-card', "Stop at a permission question returns the unanswered message and removes its card", [
+    ...stopSees('.tn[data-id="8201"] [data-permission-card]'), ...stopKeys, ...takenBack, check('stop-closes-card'), hover('.ra-scroll')], stopOwn('card')),
   scene('stop-before-anything', "Stop before the member showed anything takes the message back: its bubble leaves the thread and its words are in the composer", [
     ...stopSees('.tn[data-id="8201"] .live-presence'), ...stopPress, ...takenBack, check('stop-takes-back'), hover('.ra-scroll')], stopOwn('nothing')),
   scene('stop-before-anything-esc', "Escape twice before the member showed anything takes the message back the same way", [

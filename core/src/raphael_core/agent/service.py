@@ -6170,23 +6170,27 @@ class AgentService:
                 logger.warning("Could not write a permission card: %s", type(exc).__name__)
 
     async def _history_stop(self, params):
-        session = _str(params, 'session_id')
+        session = _str(params, "session_id")
         member = self._member_param(params)
+        target = _opt_int(params, "turn_id")
         pending = [ask for ask in self._admitting if ask.session_id == session]
-        rows = self._conn.execute(
-            "SELECT t.member_id,t.scope,t.conversation_id FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
-            " WHERE t.session_id=? AND i.state!='terminal' ORDER BY (i.state='started'),i.seq", (session,),
-        ).fetchall()
-        if not rows and not pending:
-            rows = self._conn.execute("SELECT member_id,scope,conversation_id FROM agent_turns WHERE session_id=? AND scope!='exchange'",
-                                      (session,)).fetchall()
-        if any(row['member_id'] != member or row['scope'] != 'private' for row in rows):
-            raise invalid_params('stop must identify this private conversation')
+        row = self._conn.execute(
+            "SELECT t.id,t.member_id,t.scope,t.conversation_id,i.state,i.payload_json,"
+            " EXISTS(SELECT 1 FROM worker_tasks w WHERE w.turn_id=t.id AND w.state IN ('queued','running','waiting')) AS working"
+            " FROM agent_turns t LEFT JOIN agent_inbox i ON i.turn_id=t.id"
+            " WHERE t.session_id=? AND t.scope!='exchange' AND (? IS NULL OR t.id=?)"
+            " ORDER BY coalesce(i.state='started',0) DESC, working DESC, (t.status IN ('running','confirm')) DESC,"
+            " (i.state!='terminal') DESC,t.id DESC LIMIT 1", (session, target, target),
+        ).fetchone()
+        if target is not None and row is None:
+            return {"stopped": True}
+        if row is not None and (row["member_id"] != member or row["scope"] != "private"):
+            raise invalid_params("stop must identify this private conversation")
         if any(ask.speaker.id != member for ask in pending):
             raise invalid_params("stop must identify this private conversation")
         scope = None
-        if rows:
-            scope = (member, rows[-1]['conversation_id'])
+        if row is not None and (not pending or row["state"] == "started" or row["working"]):
+            scope = (member, row["conversation_id"])
         elif pending:
             scope = (member, pending[0].conversation_id)
         preparing = []
@@ -6195,43 +6199,45 @@ class AgentService:
                 ask.admission_stopped = True
                 preparing.append(ask)
         returned = []
-        untouched = []
+        unanswered = []
+        turn = self._history.get(row["id"]) if row is not None else None
         if scope:
-            untouched = [row for row in self._conn.execute(
-                "SELECT i.turn_id,i.request_id,i.payload_json FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
-                " WHERE t.session_id=? AND i.state='started' AND t.member_id=? AND t.scope='private'", (session, member)).fetchall()
-                if self._untouched(row['turn_id'])]
             if isinstance(loop := self._owner_loops.get(scope), CliLoop):
                 for ticket in reversed(loop.unacknowledged_steers()):
                     self._inbox.refused_steer(ticket)
             in_flight = getattr(self._background, "unacknowledged_steers", None)
             for ticket in reversed(in_flight(*scope) if callable(in_flight) else ()):
                 self._inbox.refused_steer(ticket)
-            for row in self._inbox.cancel_scope(scope):
-                payload = json.loads(row['payload_json'])
-                returned.append(dict(session_id=payload.get('session_id', row['request_id']), text=payload.get('draft_text', payload.get('original_text') or payload['text']),
-                                     attachments=payload.get('attachments', []), quote=payload.get('quote')))
-                self._withdraw_admission(row['turn_id'], scope)
-                if self._history.restore_previous(row['turn_id']):
-                    self._turn_changed(row['turn_id'], member)
+            if turn and (row["state"] == "started" or row["working"] or turn.status in ("running", "confirm")):
+                unanswered = self._unanswered(turn, row["payload_json"])
+            for queued in self._inbox.cancel_scope(scope):
+                returned.append(self._returned(queued))
+                self._withdraw_admission(queued["turn_id"], scope)
+                if self._history.restore_previous(queued["turn_id"]):
+                    self._turn_changed(queued["turn_id"], member)
         taken = []
         try:
+            shared = turn and (turn.source in _PLATFORMS or self._conn.execute(
+                "SELECT 1 FROM agent_turns WHERE session_id=? AND scope!='exchange' AND id<>? LIMIT 1",
+                (session, turn.id)).fetchone())
             inflight = self._inflight.get(session)
-            mark = self._marks()
-            await self._stop_work(scope, [session])
-            if untouched and inflight is not None:
+            if shared and getattr(self._running_requests.get(session), "turn_id", None) != turn.id:
+                inflight = None
+            if unanswered and unanswered[0]["turn_id"] == turn.id and turn.status == "confirm":
+                self._deny(self._confirmations.cancel_session(session, turn_id=turn.id), superseded=True)
+            await self._stop_work(scope, [session], turn_id=turn.id if shared else None)
+            if unanswered and inflight is not None:
                 await asyncio.gather(inflight, return_exceptions=True)
-            for row in untouched:
-                turn = self._history.get(row['turn_id'])
-                if turn is None or not self._untouched(row['turn_id'], mark):
+            removed = []
+            for item in unanswered:
+                current = self._history.get(item["turn_id"])
+                if current is None or current.session_id != item["session_id"]:
                     continue
-                payload = json.loads(row['payload_json'])
-                taken.append(dict(session_id=payload.get('session_id', row['request_id']), text=payload.get('draft_text', payload.get('original_text') or payload['text']),
-                                  attachments=payload.get('attachments', []), quote=payload.get('quote')))
-                if self._history.restore_previous(turn.id):
-                    self._forget_removed_turns(member, [turn])
-                else:
-                    self._remove_turns(member, [turn])
+                if self._history.restore_previous(current.id, take_back=True):
+                    taken.append(self._returned(item))
+                    removed.append(current)
+            if removed:
+                self._forget_removed_turns(member, removed, stopped_turn=turn.id)
         except Exception as error:
             logger.warning("Stop could not finish every step: %s", type(error).__name__)
         returned = taken + returned
@@ -6240,27 +6246,36 @@ class AgentService:
                 await ask.files_ready.wait()
             returned.append(dict(session_id=ask.session_id, text=ask.draft_text,
                                  attachments=[file.metadata() for file in ask.attachments], quote=ask.quote))
-        return {'stopped':True, **({'returned': returned} if returned else {})}
+        return {"stopped": True, **({"returned": returned} if returned else {})}
 
-    def _marks(self) -> tuple[int, int]:
-        line = self._conn.execute("SELECT COALESCE(MAX(rowid),0) FROM agent_messages").fetchone()[0]
-        step = self._conn.execute("SELECT COALESCE(MAX(rowid),0) FROM agent_steps").fetchone()[0]
-        return line, step
+    @staticmethod
+    def _returned(row):
+        payload = json.loads(row["payload_json"])
+        return dict(turn_id=row["turn_id"], session_id=payload.get("session_id", row["request_id"]),
+                    text=payload.get("draft_text", payload.get("original_text") or payload["text"]),
+                    attachments=payload.get("attachments", []), quote=payload.get("quote"))
 
-    _CARDS = ("task", "handoffs", "delegates", "connectors", "secrets", "connection_proposals", "computers", "permissions",
-              "drafts", "pages", "templates", "pairings", "owner_questions")
-
-    def _untouched(self, turn_id: int, before: tuple[int, int] | None = None) -> bool:
-        if before is None:
-            turn = self._history.get(turn_id)
-            if turn is not None and (turn.text.strip() or (turn.detail or "").strip()) and turn.status != "running":
-                return False
-        if self._history.answered(turn_id, before[0] if before is not None else None):
-            return False
-        if before is None and (turn := self._history.get(turn_id)) is not None:
-            view = self._turn_views([turn])[0]
-            return not any(view.get(key) for key in self._CARDS)
-        return True
+    def _unanswered(self, turn, payload):
+        view = self._turn_views([turn])[0]
+        placeholder = None
+        if turn.route == "delegate" and turn.text:
+            language = json.loads(payload or "{}").get("language", "en")
+            if turn.text == phrase(language, "handoff") or any(turn.text == q.get("question") for q in view.get("owner_questions", [])):
+                placeholder = compose(turn.prefix, turn.text, None)
+        through = self._history.answer_through(turn.id, placeholder=placeholder)
+        if view.get("drafts") or view["pages"] or view.get("templates"):
+            through = max(through, turn.id)
+        for question in view.get("owner_questions", []):
+            if (question["kind"] == "ask_owner" and question["state"] == "answered"
+                    and question["result"].get("by_member") is None):
+                through = max(through, question.get("after_turn_id", turn.id))
+        return self._conn.execute(
+            "SELECT i.*,t.session_id FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
+            " WHERE t.scope='private' AND t.member_id=? AND t.conversation_id=? AND t.id>?"
+            " AND ((i.turn_id=? AND i.state IN ('started','terminal'))"
+            " OR (i.steered_into=? AND i.outcome='steered' AND t.route='owner_input')) ORDER BY i.seq",
+            (turn.member_id, turn.conversation_id, through, turn.id, turn.id),
+        ).fetchall()
 
     async def _history_send_now(self, params):
         member = self._member_param(params)
@@ -6289,14 +6304,15 @@ class AgentService:
         self._start_drain(scope)
         return {'sent': True, 'stopped': stopped}
 
-    async def _stop_work(self, scope, sessions, *, supersede=False):
+    async def _stop_work(self, scope, sessions, *, supersede=False, turn_id=None):
         background = self._background
+        selected = {"turn_id": turn_id} if turn_id is not None else {}
         if scope and callable(cancel_alarm := getattr(background, "cancel_conversation_alarm", None)):
             cancel_alarm(*scope)
         for session in sessions:
             if callable(mark_work := getattr(background, "mark_stopping", None)):
-                mark_work(session)
-            self._inbox.stopping(session)
+                mark_work(session, **selected)
+            self._inbox.stopping(session, **selected)
         if supersede:
             running = [self._inflight[session] for session in sessions]
             for session, task in zip(sessions, running):
@@ -6315,9 +6331,9 @@ class AgentService:
         stopped = bool(sessions) and supersede
         for session in sessions:
             if not supersede:
-                await self._cancel({'session_id': session})
+                await self._cancel({'session_id': session}, **selected)
             if background:
-                stopped = await background.cancel_session(session) or stopped
+                stopped = await background.cancel_session(session, **selected) or stopped
         if supersede and callable(stop := getattr(background, "stop_conversation", None)):
             stopped = await stop(*scope) or stopped
         return stopped
@@ -6338,7 +6354,7 @@ class AgentService:
         session_id = _str(params, "session_id")
         self._drop_session_predictions(session_id, turn_id)
         if hasattr(self._plugins, "stop_session"):
-            self._plugins.stop_session(session_id)
+            self._plugins.stop_session(session_id, turn_id=turn_id)
         self._forget_old_cancels()
         if turn_id is None:
             self._cancelled[session_id] = self._clock()
@@ -6348,11 +6364,11 @@ class AgentService:
             self._inbox.settle(row['turn_id'], 'cancelled')
             self._withdraw_admission(row['turn_id'], (row['member_id'], row['conversation_id']))
         task = self._inflight.get(session_id)
-        if task is not None:
+        if task is not None and (turn_id is None or getattr(self._running_requests.get(session_id), "turn_id", None) == turn_id):
             task.cancel()
             if self._cli_loops:
                 await asyncio.gather(task, return_exceptions=True)
-        if self._computer is not None:
+        if self._computer is not None and (turn_id is None or getattr(getattr(self._computer, "active", None), "turn_id", None) == turn_id):
             self._computer.stop_session(session_id)
         self._cancel_session_cards(session_id, turn_id)
         self._expire(self._confirmations.sweep())
@@ -6619,10 +6635,15 @@ class AgentService:
             self._forget_removed_turns(member, own)
         return deleted
 
-    def _forget_removed_turns(self, member, own):
+    def _forget_removed_turns(self, member, own, *, stopped_turn=None):
         for conversation_id in {turn.conversation_id for turn in own}:
-            self._conversation_of(member, conversation_id).clear_summary()
-            self._forget_cli_thread(conversation_id)
+            conversation = self._conversation_of(member, conversation_id)
+            if stopped_turn is None or conversation.summary().through_turn_id >= min(turn.id for turn in own):
+                conversation.clear_summary()
+            if stopped_turn is None:
+                self._forget_cli_thread(conversation_id)
+            else:
+                self._cli_sessions.invalidate(conversation_id, stopped_turn=stopped_turn)
         forget = getattr(self._team, "forget_delivery", None)
         for turn in own:
             if forget is not None and turn.id is not None:

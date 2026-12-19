@@ -185,7 +185,7 @@ def ask_context(ask, results=()):
                     or any(s.tool in ("web_search", "web_read", "read_attachment") or s.server not in (None, "Raphael", "local") for s in ask.steps))
     return (("chat", ask.speaker.id, ask.conversation_id), external,
             qualifies(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope), ask.session_id,
-            reaches_owner_screen(source=ask.source, quick=ask.quick, nested=ask.nested), ask.speaker.id)
+            reaches_owner_screen(source=ask.source, quick=ask.quick, nested=ask.nested), ask.speaker.id, getattr(ask, "turn_id", None))
 
 
 def run_context(run):
@@ -400,7 +400,7 @@ class LocalTools:
         outcome = "blocked"
         background = False
         try:
-            owner, external, present, session, _screen, member = _CONTEXT.get()
+            owner, external, present, session, _screen, member, *turn = _CONTEXT.get()
             schema = JOB_SCHEMA if key.endswith("/local_job") else EXEC_SCHEMA
             if key not in (tool_key("local", "local_exec"), tool_key("local", "local_job")) or not Draft202012Validator(schema).is_valid(arguments):
                 return PluginResult(False, "bad_arguments")
@@ -472,7 +472,8 @@ class LocalTools:
                 running |= {"stdout": output.text(), "stderr": errors.text(), "message": (
                     f"Still running after {FOREGROUND_S} s, so it moved to the background and keeps running. "
                     "Do not run it again: read its output or stop it with local_job.")}
-            self.jobs[job_id] = {"task": task, "owner": owner, "session": session, "output": output, "errors": errors}
+            self.jobs[job_id] = {"task": task, "owner": owner, "session": session, "turn_id": turn[0] if turn else None,
+                                 "output": output, "errors": errors}
             return PluginResult(True, text=json.dumps(running))
         except asyncio.CancelledError:
             outcome = "denied"
@@ -513,9 +514,9 @@ class LocalTools:
             if audit is not None:
                 self.audit.settle(audit, outcome)
 
-    def stop_session(self, session):
+    def stop_session(self, session, *, turn_id=None):
         for job in self.jobs.values():
-            if job["session"] == session:
+            if job["session"] == session and (turn_id is None or job["turn_id"] == turn_id):
                 job["task"].cancel()
 
     async def stop_task(self, task_id):

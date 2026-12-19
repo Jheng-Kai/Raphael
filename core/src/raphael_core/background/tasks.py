@@ -81,6 +81,17 @@ def _asker_key(turn_id: int) -> str:
     return hashlib.sha256(json.dumps(["asker", turn_id]).encode()).hexdigest()
 
 
+def forget_request(conn, turn_id):
+    conn.execute("UPDATE worker_tasks SET text='', idempotency_key=NULL WHERE turn_id=? OR idempotency_key=?",
+                 (turn_id, _asker_key(turn_id)))
+    conn.execute("UPDATE worker_tasks SET source_turn_id=NULL WHERE source_turn_id=?", (turn_id,))
+    conn.execute("UPDATE agent_turns SET status='cancelled' WHERE source_turn_id=? AND scope='exchange'"
+                 " AND status IN ('running','confirm')", (turn_id,))
+    conn.execute("DELETE FROM task_inbox WHERE event_id IN (SELECT event_id FROM task_outbox WHERE destination_turn_id=?)",
+                 (turn_id,))
+    conn.execute("DELETE FROM task_outbox WHERE destination_turn_id=?", (turn_id,))
+
+
 MAX_TURN_HANDOFFS = 6
 MAX_THREAD_HANDOFFS = 24
 
@@ -578,8 +589,9 @@ class TaskStore:
                 self._conn.execute("UPDATE worker_tasks SET generation=generation+1 WHERE id=? AND state IN ('queued','running','waiting')", (row[0],))
         return [row[0] for row in rows]
 
-    def mark_session_stopping(self, session_id: str) -> None:
-        self._mark_stopping("session_id=?", (session_id,))
+    def mark_session_stopping(self, session_id: str, *, turn_id: int | None = None) -> None:
+        self._mark_stopping("session_id=? AND (? IS NULL OR turn_id=? OR source_turn_id=?)",
+                            (session_id, turn_id, turn_id, turn_id))
 
     def mark_tasks_stopping(self, task_ids: Iterable[int]) -> None:
         task_ids = tuple(task_ids)
@@ -791,6 +803,8 @@ class TaskStore:
                 " WHERE q.task_id=worker_tasks.id AND q.state='waiting'))) AND mode IS NOT 'delegate'"
                 " AND NOT EXISTS (SELECT 1 FROM worker_tasks p WHERE p.id=worker_tasks.parent_task_id AND p.state='waiting')"
                 " AND NOT EXISTS (SELECT 1 FROM worker_tasks p WHERE p.id=worker_tasks.rerun_of AND p.reason='restart_resumed')"
+                " AND NOT EXISTS (SELECT 1 FROM routine_runs r JOIN routine_slots s ON s.run_id=r.id"
+                " WHERE r.turn_id=worker_tasks.turn_id AND json_extract(r.trigger_json,'$.schedule.kind')='once')"
                 " AND json_extract(continuation,'$.owner_wait') IS NULL"
                 " AND json_extract(continuation,'$.tool_approval') IS NULL) AS can_resume,"
                 " (mode='delegate' OR reason='stopping') AS silent, (reason='stopping') AS stopped FROM worker_tasks"

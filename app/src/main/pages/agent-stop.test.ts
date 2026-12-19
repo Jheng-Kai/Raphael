@@ -348,6 +348,23 @@ beforeEach(() => {
 });
 afterEach(() => { agent?.hide(); vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
+test("Escape twice takes back a waiting permission and leaves the earlier turn of the same chat", async () => {
+  turns = [live({ id: 10, status: "done", question: "Earlier question", text: "Earlier answer" }),
+    live({ status: "confirm", permissions: [{ id: "check", source: "ask", kind: "tool", service: "Notes", tool: "write",
+      summary: "Write notes", reason: null, digest: "d".repeat(64), always: false, state: "pending", expires_at_ms: Date.now() + 30_000 }] })];
+  api.agentStop.mockResolvedValue({ stopped: true, returned: [{ turn_id: 11, session_id: "reply-11", text: turns[1]!.question }] });
+  mount(); agent.el.hidden = false; await flush();
+  expect($(".thread").textContent).toContain("Earlier answer");
+  expect(document.querySelector('.tn[data-id="11"]')).not.toBeNull();
+  api.agentHistoryList.mockReturnValue(new Promise(() => {}));
+  for (let press = 0; press < 2; press++) $(".cmp-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await flush();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
+  expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Please prepare the report");
+  expect(document.querySelector('.tn[data-id="11"]')).toBeNull();
+  expect($(".thread").textContent).toContain("Earlier answer");
+});
+
 test("Stop targets the running turn and appends every queued draft after current words", async () => {
  turns=[live(),live({id:12,session_id:"queued-b",status:"queued",question:"Second"}),live({id:13,session_id:"queued-c",status:"queued",question:"Third"})];
  api.agentStop.mockResolvedValue({stopped:true,returned:[{session_id:"queued-b",text:"Second",attachments:[{id:"stored-example",name:"example.txt",mime:"text/plain",size:7}]},{session_id:"queued-c",text:"Third",attachments:[]}]});
@@ -356,7 +373,7 @@ test("Stop targets the running turn and appends every queued draft after current
  mount();await flush();
  const field=$<HTMLTextAreaElement>(".cmp-input");field.value="Already typed";field.dispatchEvent(new Event("input"));
  press();await flush();
- expect(api.agentStop).toHaveBeenCalledWith("reply-11",0);
+ expect(api.agentStop).toHaveBeenCalledWith("reply-11",0,11);
  expect(field.value).toBe("Already typed\n\nSecond\n\nThird");
  expect(document.querySelector('.cmp-file')?.textContent).toContain("example.txt");
  expect(api.core).toHaveBeenCalledWith("attachments.get", {id:"stored-example"});
@@ -680,7 +697,7 @@ test.each(["running", "queued", "waiting", "turn"])("a restored %s reply keeps S
     api.workerCancel.mockResolvedValue({ cancelled: true }); press(); await flush();
     expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(7);
   } else {
-    press(); await flush(); expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0);
+    press(); await flush(); expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
   }
   expect(api.agentVoice).not.toHaveBeenCalled();
 });
@@ -787,7 +804,7 @@ test("running Raphael and member turns survive navigation and page reopening wit
   mount(); await flush(); await choose(3, 31); await refresh(); expectStop();
   await choose(0, 1); await refresh(); expectStop();
   agent.hide(); agent.show(); await flush(); await refresh(); expectStop();
-  press(); await flush(); expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0);
+  press(); await flush(); expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
   expect(turns.find(turn => turn.id === 12)!.status).toBe("running");
 });
 
@@ -913,7 +930,7 @@ test("Stop follows the running worker in its conversation before a newer submiss
   $(".composer").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   await choose(3, 31); expect($(".composer").dataset.taskState).toBe("idle");
   await choose(0, 1); expectStop("running"); press(); await flush();
-  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0);
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
   expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(7);
 });
 
@@ -923,7 +940,7 @@ test("Stop still ends the worker when stopping its conversation's request fails"
   api.workerCancel.mockResolvedValue({ cancelled: true });
   mount(); await flush(); expectStop("running");
   press(); await flush();
-  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0);
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
   expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(7);
 });
 
@@ -1104,7 +1121,7 @@ test.each(STATUSES.flatMap(status => STATES.map(state => [status, state] as cons
     expect($(".composer").dataset.taskState !== "idle").toBe(working);
     if (!working) return;
     press(); await flush();
-    expect(api.agentStop).toHaveBeenCalledWith("reply-11", 0);
+    expect(api.agentStop).toHaveBeenCalledWith("reply-11", 0, 11);
     if (state === "queued" || state === "running" || state === "waiting") expect(api.workerCancel).toHaveBeenCalledWith(7);
     else expect(api.workerCancel).not.toHaveBeenCalled();
   });

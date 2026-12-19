@@ -8084,15 +8084,6 @@ export function checkRendered(name, context = {}) {
     require(!document.querySelector('.toast'), 'no toast');
     return { check: name, kept: before.length };
   }
-  if (name === "stop-closes-card") {
-    const before = window.__look.beforeStop, turn = document.querySelector('.tn[data-id="8201"]');
-    require(before && turn && !turn.querySelector('[data-permission-card]'), 'the card the stop closed leaves the conversation');
-    require(!/已取消|已中止|已停止/.test(turn.querySelector('.ra')?.textContent ?? ''), 'no word of the stop is written');
-    const bubble = turn.querySelector('.owner-message .bubble');
-    require(bubble && bubble.querySelector('.message-text').textContent === before.question, 'the owner message stays');
-    require(!turn.querySelector('.live-presence'), 'the member no longer shows itself at work');
-    return { check: name };
-  }
   if (name === "room-stop") {
     require(window.__look.calls.some(call => call.method === 'rooms.stop' && call.params.room_id === 1), "stop reaches the core");
     require(!document.querySelector('[data-room-act="stop"]'), "no separate Stop pill remains");
@@ -12857,14 +12848,15 @@ export function checkRendered(name, context = {}) {
     window.__look.beforeStop = { question: bubble.querySelector('.message-text').textContent, rect: { left: r.left, right: r.right, width: r.width, height: r.height }, shown };
     return { check: name, shown: shown.map(([selector]) => selector) };
   }
-  if (name === "stop-keeps-reply" || name === "stop-takes-back") {
+  if (name === "stop-keeps-reply" || name === "stop-takes-back" || name === "stop-closes-card") {
     const before = window.__look.beforeStop, calls = window.__look.calls, thread = document.querySelector('.thread');
     const field = document.querySelector('.cmp-input'), composer = field.closest('.composer'), turn = document.querySelector('.tn[data-id="8201"]');
     require(before, 'the thread was measured before Stop');
     require(calls.filter(call => call.method === 'agent.history.stop').length === 1, 'Stop was asked once');
     require(!calls.some(call => call.command === 'agent_retract'), 'the message was not taken back by its own call');
     require(!document.querySelector('.toast, .composer-failure'), 'no toast and no failure card says anything');
-    if (name === "stop-takes-back") {
+    if (name === "stop-takes-back" || name === "stop-closes-card") {
+      if (name === "stop-closes-card") require(!thread.querySelector('[data-permission-card]'), "the permission card is gone");
       require(!['running', 'ack', 'waiting'].includes(composer.dataset.taskState), `the composer no longer shows Stop (${composer.dataset.taskState})`);
       require(!turn, "the message's turn is no longer in the thread");
       require(field.value === before.question, `the composer holds its words (${field.value})`);

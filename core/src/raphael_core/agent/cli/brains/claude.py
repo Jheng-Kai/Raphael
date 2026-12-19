@@ -18,6 +18,9 @@ class Claude(Brain):
     executable = "claude"
     login = ("auth", "login")
 
+    def rewind_marker(self, previous, event):
+        return previous.get("assistant") if event.kind == "session" else None
+
     def roots(self, brains):
         return ([brains.home / ".claude" / "local"] if sys.platform == "darwin" else []) + \
             ([Path(brains.environ["LOCALAPPDATA"]) / "Programs" / "Claude"] if brains.environ.get("LOCALAPPDATA") else [])
@@ -78,6 +81,8 @@ class Claude(Brain):
             launch.command += ["--permission-prompt-tool", "mcp__raphael__approve"]
         if launch.session:
             launch.command += ["--resume", launch.session]
+            if launch.rewind_at:
+                launch.command += ["--resume-session-at", launch.rewind_at]
         if driver.model:
             launch.command += ["--model", driver.model]
         if driver.effort:

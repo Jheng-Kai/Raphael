@@ -31,6 +31,8 @@ async def summarize_session(brains, sessions, ledger, member_id, model, conversa
     after = after if type(after) is int and after >= 0 else None
     state = sessions.get_context(member_id, model, session, conversation_id)
     if state is not None:
+        state.pop("checkpoint", None)
+        state.pop("assistant", None)
         sessions.put_context(member_id, model, session, {**state, "tokens": after or 0, "estimated_tokens": 0, "restore_skills": True}, conversation_id)
     return True
 
@@ -42,7 +44,8 @@ async def compact_session(brains, sessions, ledger, member_id, model, conversati
         session = sessions.get(member_id, model, conversation_id)
         if session is None:
             return False
-        if not await summarize_session(brains, sessions, ledger, member_id, model, conversation_id, session):
+        state = sessions.get_context(member_id, model, session, conversation_id)
+        if (state and state.get("rewind_at")) or not await summarize_session(brains, sessions, ledger, member_id, model, conversation_id, session):
             sessions.forget(member_id, model, conversation_id)
         return True
 
