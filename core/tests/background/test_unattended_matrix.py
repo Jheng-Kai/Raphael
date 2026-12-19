@@ -208,7 +208,66 @@ async def test_a_background_always_for_t2_still_asks_on_the_same_tool_at_t3(conn
         await rig.meteo.http.aclose()
 
 
-@pytest.mark.parametrize("mode", ["ask", "direct"])
+@pytest.mark.parametrize("mode", ["ask", "plan"])
+@pytest.mark.parametrize("session", ["scheduled", "routine:17:event:changed"])
+@pytest.mark.parametrize("via", ["handoff", "room_post", "ask_member"])
+async def test_routine_handoff_keeps_the_unattended_origin(conn, make_rig, plugins, calls, tmp_path, session, mode, via):
+    from agent.conftest import FakeActions
+    from agent.test_service import Rig as Conversation
+    from members.test_answering import Team, member
+    from raphael_core.members.rooms import RoomsService
+    from .conftest import call, report, turn, until, use
+    from .test_handoff import args
+    from .test_members import ended
+
+    await plugins.connect(note="T2")
+    rig = make_rig()
+    SettingsStore(conn).set("action_mode", mode)
+    team = Team(conn, tmp_path)
+    team.members._background = rig.service
+    team.members._language = lambda: "en"
+    target = member(team, name="Writer")
+    routine = team.members.store.create_routine(member_id=0, title="Daily", prompt="Ask Writer to save the news",
+                                                 schedule={"kind": "every", "hours": 1}, next_run_ms=None)
+    agent = Conversation(conn, rig.client, FakeActions(), team=team.members, background=rig.service, gate=rig.gate,
+                         owner_language=lambda: "en")
+    rig.service.use_team(team.members, agent.service.team_tool)
+    rooms = RoomsService(conn, members=team.members, background=rig.service, now_ms=rig.wall)
+    handoff = call("handoff", args(target, mode="consult", request="Save the news"), "assign")
+
+    def respond(messages, **kwargs):
+        if any(message.get("tool_call_id") in ("post", "assign", "write") for message in messages):
+            return report("Checked.")
+        if "New room messages" in str(messages):
+            return turn(calls=[handoff])
+        return turn(calls=[use("Notes__note", {"text": "news"}, "write")])
+
+    try:
+        first = handoff
+        if via == "room_post":
+            room = (await rooms._create({"name": "Reports", "member_ids": [0, target.id]}))["room"]
+            first = call("room_post", {"room_id": room["id"], "text": "Please save the news."}, "post")
+        rig.client.replies = [turn(calls=[first])] + [respond] * 6
+        if via == "ask_member":
+            editor = member(team, name="Editor")
+            ask = call("ask_member", {"member": editor.name, "request": "Ask Writer to save the news"}, "post")
+            rig.client.replies.insert(0, turn(calls=[ask]))
+        root = team.members._run(routine, session=session.replace("17", str(routine.id)))
+        await until(lambda: conn.execute("SELECT 1 FROM worker_tasks WHERE mode='consult'").fetchone())
+        [(child,)] = conn.execute("SELECT id FROM worker_tasks WHERE member_id=? AND mode='consult'", (target.id,))
+        finished = await ended(rig, child)
+        assert finished.state == "done" and finished.routine_id is None
+        assert "approval" in finished.full_report and "note" in finished.full_report
+        assert not calls and not rig.service.waiting_questions()
+        assert not any(row["state"] == "waiting" for row in rig.changes() if row["task_id"] == child)
+        assert (await ended(rig, root)).state == "done"
+    finally:
+        await rooms.aclose()
+        await agent.aclose()
+        await team.memory.aclose()
+
+
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct"])
 @pytest.mark.parametrize("session", ["scheduled", "routine:17:event:changed"])
 async def test_routine_ask_member_keeps_the_unattended_origin(conn, make_rig, plugins, calls, tmp_path, session, mode):
     from agent.conftest import FakeActions, FakeOpenRouter

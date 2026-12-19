@@ -1097,6 +1097,12 @@ export function createAgent(app: AppContext, places?: {
     const changed = patchThread(thread, wanted, drawnHTML, {
       arrives: line => drewOnce && (line.turnId === undefined ? !line.key.startsWith("day:") : line.turnId > newestDrawn && !droppedPending),
       carry(node, made) {
+        const bubble = node.querySelector(".owner-message:not([data-msg-editor]) .bubble");
+        const next = made.querySelector(".owner-message:not([data-msg-editor]) .bubble");
+        if (bubble && next) {
+          if (!bubble.isEqualNode(next)) bubble.replaceChildren(...next.childNodes);
+          next.replaceWith(bubble);
+        }
         const restore = carryTyped(node, made), restoreMail = carryMail(node, made), restorePages = pagesHost.carry(node, made), restoreSetup = carryInlineSetup(node, made), restoreEditor = carryEditor(node, made);
         return () => { node.before(made); restorePages(); restoreSetup(); desktop.carry(node); node.remove(); restore(); restoreMail(); restoreEditor(); };
       },

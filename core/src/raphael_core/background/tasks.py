@@ -240,14 +240,42 @@ class TaskStore:
         assert cursor.lastrowid is not None
         return cursor.lastrowid
 
+    def origin_routine_id(self, task: Task | None) -> int | None:
+        ancestors = set()
+        while task and task.parent_task_id and task.parent_task_id not in ancestors:
+            ancestors.add(task.id)
+            task = self.get(task.parent_task_id)
+        if task is None:
+            return None
+        return task.routine_id if task.routine_id is not None else json.loads(task.schedule_provenance).get("origin_routine_id")
+
+    def _inherit_routine(self, task_id: int, source_turn_id: int) -> None:
+        while (source := self.for_turns([source_turn_id]).get(source_turn_id)) is None:
+            exchange = self._conn.execute("SELECT source_turn_id FROM agent_turns WHERE id=? AND scope='exchange' "
+                                          "AND source_turn_id<id", (source_turn_id,)).fetchone()
+            if not exchange:
+                return
+            source_turn_id = exchange[0]
+        origin = self.origin_routine_id(source)
+        if origin is not None:
+            self._conn.execute("UPDATE worker_tasks SET schedule_provenance=json_set(schedule_provenance,"
+                               "'$.origin_routine_id',?) WHERE id=?", (origin, task_id))
+
     def attach_turn(self, task_id: int, turn_id: int, *, in_transaction: bool = False) -> None:
         with nullcontext() if in_transaction else self._conn:
-            self._conn.execute(
+            attached = self._conn.execute(
                 "UPDATE worker_tasks SET turn_id = ?, scope=COALESCE((SELECT scope FROM agent_turns WHERE id=?),scope),"
                 " room_id=COALESCE((SELECT room_id FROM agent_turns WHERE id=?),room_id),"
-                " thread_id=COALESCE((SELECT thread_id FROM agent_turns WHERE id=?),thread_id) WHERE id = ?",
+                " thread_id=COALESCE((SELECT thread_id FROM agent_turns WHERE id=?),thread_id) WHERE id = ? RETURNING room_id,rerun_of",
                 (turn_id or None, turn_id, turn_id, turn_id, task_id)
-            )
+            ).fetchone()
+            if attached and attached["room_id"] is not None and attached["rerun_of"] is None:
+                post = self._conn.execute(
+                    "SELECT t.source_turn_id FROM room_messages reply JOIN room_messages origin ON origin.id=reply.origin_message_id "
+                    "JOIN agent_turns t ON t.id=origin.turn_id WHERE reply.room_id=? AND reply.turn_id=?",
+                    (attached["room_id"], turn_id)).fetchone()
+                if post and post["source_turn_id"] is not None:
+                    self._inherit_routine(task_id, post["source_turn_id"])
 
     def start(self, task_id: int) -> None:
         with self._conn:
@@ -322,6 +350,8 @@ class TaskStore:
                  json.dumps({'kind':'owner_or_discussion_work','source_turn_id':source.id,'authorization':'immediate_only',
                              'deliverables':deliverables}),requires_artifact))
             task_id = cursor.lastrowid
+            if parent is None and source.scope in ('room', 'exchange'):
+                self._inherit_routine(task_id, source.id)
             self._conn.execute('UPDATE worker_tasks SET report_room_id=?,report_thread_id=? WHERE id=?',
                                (report_room,report_thread,task_id))
             if owner:

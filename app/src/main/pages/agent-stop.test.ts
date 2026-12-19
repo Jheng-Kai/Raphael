@@ -492,9 +492,9 @@ test("a single live presence stays below additions without changing on an unchan
  expect($(".thread .live-presence")).toBe(presence);
 });
 
-test.each([[0, 1], [3, 31]])("a queued Telegram message stays after the running reply in member %i", async (member_id, conversation_id) => {
+test.each([[0, 1], [3, 31]])("a queued message keeps its place before a later reply when it starts in member %i", async (member_id, conversation_id) => {
  const work = live({ member_id, conversation_id });
- const incoming = live({ id: 12, session_id: "phone", source: "telegram", admitted: true, member_id, conversation_id,
+ const incoming = live({ id: 12, session_id: "phone", source: "telegram", member_id, conversation_id,
   question: "Later Telegram message", created_at_ms: work.created_at_ms - 5000, status: "queued" });
  turns = [work];
  mount(); await flush(); await choose(member_id, conversation_id);
@@ -507,9 +507,9 @@ test.each([[0, 1], [3, 31]])("a queued Telegram message stays after the running 
  turns = [{ ...work, status: "done", text: reply.text, messages: [reply] }, { ...incoming, status: "running" }];
  await refresh({ type: "AgentTurn", turn_id: 11, member_id });
  await vi.advanceTimersByTimeAsync(5000); await flush();
- expect(ids()).toEqual(["11", "12"]);
+ expect(ids()).toEqual(["11", "12", "11", "12"]);
  expect([...document.querySelectorAll(".thread .message-text")].map(bubble => bubble.textContent)).toEqual([
-  work.question, reply.text, incoming.question,
+  work.question, incoming.question, reply.text,
  ]);
 });
 
@@ -530,7 +530,67 @@ test("Cancel on a queued Telegram message takes back that message alone: the cha
  expect(ids()).toEqual(["11", "13"]);
 });
 
-test("send now leaves the owner's queued bubble after the earlier work without a cancellation reply", async () => {
+test("a file message keeps its bubble before later replies while waiting, running and answered", async () => {
+ const work = live();
+ const waiting = live({ id: 12, session_id: "queued-file", status: "queued", question: "Check these notes",
+  attachments: [{ id: "stored-example", name: "notes.txt", mime: "text/plain", size: 7 }] });
+ const reply = { seq: 1, kind: "reply" as const, text: "The report is ready.", at_ms: Date.now(), after_turn_id: 12 };
+ const bubble = () => $('.thread [data-key="turn:12"] .bubble');
+ const words = () => [...document.querySelectorAll(".thread .message-text")].map(line => line.textContent);
+ const expectLiveLast = () => {
+  expect(document.querySelectorAll(".thread .live-presence")).toHaveLength(1);
+  expect($(".thread > li:last-child").querySelector(".live-presence")).not.toBeNull();
+ };
+ turns = [work, waiting];
+ mount(); await flush();
+ const original = bubble();
+ expect(original).not.toBeNull();
+ expect(original.closest(".owner-content")?.textContent).toContain("notes.txt");
+ turns = [{ ...work, messages: [reply] }, waiting];
+ await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
+ const order = [work.question, waiting.question, reply.text];
+ expect(words()).toEqual(order);
+ expect(bubble()).toBe(original);
+ expect([...original.nextElementSibling!.querySelectorAll<HTMLElement>("[data-act]")].map(button => button.dataset.act)).toEqual(["cancel-message", "send-now"]);
+ expectLiveLast();
+ const done = { ...work, status: "done", text: reply.text, messages: [reply] };
+ turns = [done, { ...waiting, status: "running" }];
+ await refresh({ type: "AgentTurn", turn_id: 12, member_id: 0 });
+ expect(bubble()).toBe(original);
+ expect(words()).toEqual(order);
+ expect(document.querySelector(".thread .queued-actions")).toBeNull();
+ expectLiveLast();
+ turns = [done, { ...waiting, status: "done", text: "The notes match." }];
+ await refresh({ type: "AgentTurn", turn_id: 12, member_id: 0 });
+ await vi.advanceTimersByTimeAsync(5000); await flush();
+ expect(bubble()).toBe(original);
+ expect(words()).toEqual([...order, "The notes match."]);
+ expect(document.querySelector(".thread .live-presence")).toBeNull();
+});
+
+test("both waiting bubbles stay above later replies when one takes in the other", async () => {
+ const said = (seq: number, text: string, after_turn_id: number): TurnMessage => ({ seq, kind: "reply", text, at_ms: Date.now(), after_turn_id });
+ const work = live({ messages: [said(1, "Starting.", 11), said(2, "First reply.", 13), said(3, "Second reply.", 13)] });
+ const first = live({ id: 12, session_id: "first", status: "queued", question: "Check the totals" });
+ const second = live({ id: 13, session_id: "second", status: "queued", question: "Include shipping" });
+ turns = [work, first, second];
+ mount(); await flush();
+ const words = () => [...document.querySelectorAll(".thread .message-text")].map(line => line.textContent);
+ const order = [work.question, "Starting.", first.question, second.question, "First reply.", "Second reply."];
+ expect(words()).toEqual(order);
+ expect(presences()).toHaveLength(1);
+ expect($(".thread > li:last-child").contains(presences()[0]!)).toBe(true);
+ const bubbles = [...document.querySelectorAll(".thread .bubble")];
+ turns = [{ ...work, status: "done" }, { ...first, status: "done", messages: [said(1, "Totals checked.", 13)] },
+  { ...second, status: "done", route: "owner_input" }];
+ await refresh({ type: "AgentTurn", turn_id: 12, member_id: 0 });
+ await vi.advanceTimersByTimeAsync(5000); await flush();
+ expect(words()).toEqual([...order, "Totals checked."]);
+ expect(presences()).toHaveLength(0);
+ document.querySelectorAll(".thread .bubble").forEach((bubble, index) => expect(bubble).toBe(bubbles[index]));
+});
+
+test("send now keeps the same bubble before later words without a cancellation reply", async () => {
  const start = Date.now() - 150_000;
  const old = live({ id: 2072, created_at_ms: start, messages: [
    { seq: 1, kind: "reply", text: "I opened the site.", at_ms: start + 1000 },
@@ -544,12 +604,15 @@ test("send now leaves the owner's queued bubble after the earlier work without a
  });
  mount(); await flush();
  const pieces = () => [...document.querySelectorAll(".thread .message-text")].map(line => line.textContent?.trim());
- expect(pieces()).toEqual(["Please prepare the report", "I opened the site.", "I will test the whole page.", "Also test mobile"]);
+ const bubble = $('.tn[data-key="turn:2073"] .bubble');
+ expect(bubble).not.toBeNull();
+ expect(pieces()).toEqual(["Please prepare the report", "I opened the site.", "Also test mobile", "I will test the whole page."]);
  $('.tn[data-id="2073"] [data-act="send-now"]').click();
  await flush();
  await refresh({ type: "AgentTurn", turn_id: 2072, member_id: 0 });
  expect(api.agentSendNow).toHaveBeenCalledExactlyOnceWith("queued-mobile", 0, 2073);
- expect(pieces()).toEqual(["Please prepare the report", "I opened the site.", "I will test the whole page.", "Also test mobile", "The mobile checks passed."]);
+ expect($('.tn[data-key="turn:2073"] .bubble')).toBe(bubble);
+ expect(pieces()).toEqual(["Please prepare the report", "I opened the site.", "Also test mobile", "I will test the whole page.", "The mobile checks passed."]);
  expect($(".thread").textContent).not.toContain("已取消");
  expect(document.querySelector('.tn[data-id="2072"][data-status="cancelled"], .tn[data-id="2072"].is-latest-failure')).toBeNull();
 });

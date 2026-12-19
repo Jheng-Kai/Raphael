@@ -19,7 +19,7 @@ from .harness_tools import REMOVE_KEY, TIERS as HARNESS_TIERS
 from .plugins import PluginHub, PluginResult
 from .ledger import Ledger
 from .policy import Action, Approval, Confirmations, NotApproved, Tier, ToolRegistry, UnknownTool, action_digest, spend
-from .team import ASK_MEMBER, TEAM_TIER, TEAM_TOOLS
+from .team import ASK_MEMBER, TEAM_MESSAGES, TEAM_TIER, TEAM_TOOLS
 from .safety import ALLOW, ASK, AUTO_TOO_LARGE, DENY, PASS, AutoBlocks, AutoContext, Proposed, SafetyGuard, Screening, narrow_scope
 from .speaker import own_server, plugin_server
 from .steps import Step
@@ -190,11 +190,11 @@ class ToolGate:
         return None
 
     def _manual_card(self, name, tier, arguments):
-        if not self.ask_first or name == ASK_MEMBER:
+        if not self.ask_first or name in TEAM_MESSAGES:
             return False
         if self.plan_first:
             return tier > Tier.T0 or (name.startswith("mcp:computer-host-") and name.endswith(("/browser_open", "/browser_tabs")))
-        if ordinary_read(name, arguments) or name == "delegate_task":
+        if ordinary_read(name, arguments):
             return False
         server = plugin_server(name)
         return (tier > Tier.T0 or name in WEB_ACTIONS or chrome_input(name, arguments)
@@ -230,7 +230,7 @@ class ToolGate:
             return "runs"
         if name in WEB_ACTIONS or chrome_input(name, arguments) or screening.outside or server and not own_server(server):
             return "classifier"
-        if tier == Tier.T0 or ordinary_read(name, arguments) or name in (ASK_MEMBER, "delegate_task") or name in MEMORY_WRITES:
+        if tier == Tier.T0 or ordinary_read(name, arguments) or name in TEAM_MESSAGES or name in MEMORY_WRITES:
             return "runs"
         return "classifier"
 
@@ -284,7 +284,7 @@ class ToolGate:
 
     async def screen_action(self, name, arguments, proposed, context, *, language, ledger, descriptor=None, outside=False, read_only=False):
         result = PASS
-        if name == "mcp:computer/computer_status" or (
+        if name in TEAM_MESSAGES or name == "mcp:computer/computer_status" or (
                 self.is_vm_tool(name) and not self.edit_path(name, arguments) and self.tier_now(name, arguments) == Tier.T0):
             proposed = None
         if proposed is not None:
