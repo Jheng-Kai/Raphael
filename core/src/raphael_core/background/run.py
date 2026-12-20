@@ -50,10 +50,11 @@ from ..services.file_reader import index_refusal, read_window, window_refusal
 from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.urls import SeenUrls
 from ..brain.windows import remember
-from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
-from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, Stop, ToolOutcome, preserve_result, result_text
+from ..worker.context import CONTEXT_OVERFLOW, SummaryCut, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
+from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, Stop, ToolOutcome, name_calls, preserve_result, result_text
 from ..worker.makeup import prompt_parts, text_parts
 from ..worker.stall_guards import LENGTH, PAUSE
+from ..worker.tool_guardrails import NEVER_RAN, command_failure
 from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
 from ..members.activity import current, tool_step
 from .outcomes import worker_trace
@@ -129,6 +130,8 @@ async def summary_reply(client: ModelProvider, model: str, *, system: str, user:
         request.paid(model=reply.model, cost_usd=reply.cost_usd, usage=getattr(reply, "usage", None),
                      prompt_tokens=reply.prompt_tokens, completion_tokens=reply.completion_tokens,
                      ms=_ms(began), prompt=text_parts(system, user))
+        if getattr(reply, "finish_reason", "") == LENGTH:
+            raise SummaryCut
         return reply
 
     return await ask(memory, memory.model_for(model) if memory is not client else model)
@@ -273,6 +276,7 @@ class TaskRun:
         self._max_tokens = CHAT_MAX_TOKENS
         self.model_calls = 0
         self.tool_calls = 0
+        self.call_ids: set[str] = set()
         self.acted = False
         self.succeeded: set[str] = set()
         self.files_changed: list[str] = []
@@ -483,20 +487,25 @@ class TaskRun:
             raise invalid_params("system and user must be strings and max_tokens a positive whole number")
         async with self._turn:
             self._check(paid=True)
-            reply = await self._guarded(summary_reply(self._client, self.model, system=system, user=user,
-                                                      max_tokens=max_tokens, ledger=self.ledger))
+            try:
+                reply = await self._guarded(summary_reply(self._client, self.model, system=system, user=user,
+                                                          max_tokens=max_tokens, ledger=self.ledger))
+            except SummaryCut:
+                self.touch()
+                return {"text": "", "cut_off": True}
             self.touch()
             return {"text": reply.text}
 
-    def answered(self, text: object) -> None:
-        from ..agent.answers import parse_reply
+    def answered(self, text: object, *, incomplete: bool = False) -> None:
+        from ..agent.answers import incomplete_reply, parse_reply
         from ..agent.failure import AgentFailure
         from ..agent.persona import PREFIXES
 
         if self._reply is None or not isinstance(text, str) or not text.strip():
             return
         try:
-            self._reply(parse_reply(text, self.language, plain=True, long=True, default_prefix=PREFIXES[self.language].notice))
+            read = incomplete_reply if incomplete else parse_reply
+            self._reply(read(text, self.language, plain=True, long=True, default_prefix=PREFIXES[self.language].notice))
         except AgentFailure:
             return
 
@@ -639,6 +648,7 @@ class TaskRun:
                                                             if ref.kind == MCP}),
         )
         self._step(kind="model", outcome="ok", cost_usd=cost, ms=_ms(began))
+        name_calls(turn, messages, self.call_ids)
         self.snapshot.prepare_calls(turn)
         if turn.calls and turn.content.strip():
             from ..agent.answers import public_reply
@@ -662,6 +672,7 @@ class TaskRun:
             **({"tools": list(self.snapshot.definitions)} if not wrap_up and previous_tools != self.snapshot.definitions else {}),
             **({"responses_output": turn.responses_output} if getattr(turn, "responses_output", None) else {}),
             **({"anthropic_output": turn.anthropic_output} if getattr(turn, "anthropic_output", None) else {}),
+            **({"reasoning_output": turn.reasoning_output} if getattr(turn, "reasoning_output", None) else {}),
             **({"finish_reason": turn.finish_reason} if getattr(turn, "finish_reason", "") in (LENGTH, PAUSE, CONTEXT_OVERFLOW) else {}),
             **({"prompt_tokens": turn.prompt_tokens} if turn.prompt_tokens else {}),
             "calls": [
@@ -832,7 +843,7 @@ class TaskRun:
             self.handoff_receipts.append(json.loads(reply['content']))
             reply['kind'] = 'handoff'
         if effect is None and made and reply.get('kind') not in NOTICES:
-            self._store.record_evidence(self.task_id,call_id,kind='tool_receipt',
+            self._store.record_evidence(self.task_id,receipt_id or call_id,kind='tool_receipt',
                 uri=ref.key,digest=hashlib.sha256(reply.get('content','').encode()).hexdigest(),mime='text/plain')
         named = arguments.get("name") if ref.kind == USE else None
         fields = {
@@ -987,8 +998,9 @@ class TaskRun:
         if ref.kind not in (BUILTIN, MCP):
             return
         if reply.get("ok"):
-            self.succeeded.add(ref.name)
-            self.last_refused = None
+            if command_failure(ref.name, reply.get("content")) not in NEVER_RAN:
+                self.succeeded.add(ref.name)
+                self.last_refused = None
         elif reply.get("kind") in REFUSED_KINDS:
             self.last_refused = (ref.name, reply["kind"])
 
@@ -1007,7 +1019,7 @@ class TaskRun:
         return {"declined": sorted(self._declined), "unanswered": sorted(self._unanswered), "seen_urls": self.seen_urls.snapshot(),
                 "searched_urls": self.seen_urls.searched_snapshot(), "acted": self.acted,
                 "untrusted": self._memory_untrusted, "handoff_receipts": self.handoff_receipts,
-                "conversation_cost": getattr(self, "conversation_cost", 0.0),
+                "conversation_cost": getattr(self, "conversation_cost", 0.0), "call_ids": sorted(self.call_ids),
                 "succeeded": sorted(self.succeeded), "last_refused": list(self.last_refused) if self.last_refused else None}
 
     def restore_continuation(self, state):
@@ -1023,6 +1035,7 @@ class TaskRun:
         if isinstance(state.get("acted"), bool):
             self.acted = state["acted"]
         self.handoff_receipts = state.get("handoff_receipts", [])
+        self.call_ids.update(state.get("call_ids", []))
         self.conversation_cost = state.get("conversation_cost", 0.0)
 
     async def _screen(self, ref: ToolRef, arguments: dict, call_id="") -> Screening:
@@ -1251,7 +1264,7 @@ class TaskRun:
         )  # fmt: skip
         if result.ok:
             self.seen_urls.add_from(shown.content)
-        self._note_result(ref, {"ok": result.ok, "kind": result.kind})
+        self._note_result(ref, {"ok": result.ok, "kind": result.kind, "content": shown.content})
         self._note_action(ref, waiting.arguments, result.ok or terminal == ResultClass.DONE_READBACK_FAILED)
         if status is not None:
             status.update(outcome=outcome, reason=reason_of(outcome, result.kind))

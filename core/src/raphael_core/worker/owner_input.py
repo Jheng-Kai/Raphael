@@ -68,7 +68,7 @@ class OwnerInput:
         return withdrawn
 
 
-def provider_messages(messages):
-    internal = ("owner_ticket", "harness_note")
+def provider_messages(messages, *, without=()):
+    internal = ("owner_ticket", "harness_note", *without)
     return [{key: value for key, value in message.items() if key not in internal}
             if any(key in message for key in internal) else message for message in messages]

@@ -176,4 +176,6 @@ class Vision:
         except OpenRouterError as error:
             raise _failed(error, model) from None
         _cost(ledger, found, system, parts)
+        if not found.text:
+            raise ServiceError("http_error", service=model)
         return {"text": found.text}

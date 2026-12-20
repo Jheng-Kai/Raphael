@@ -2206,7 +2206,8 @@ checkpoint uses a message's recorded origin to distinguish owner corrections
 from internal notes; a message saved before origins were recorded counts as a
 note only in one of the app's exact note forms. Provider requests omit the internal flag. Free-form failure
 output stays in its tool result (R-CONTEXT-02).
-A failed summary falls back to a static checkpoint.
+A failed summary falls back to a static checkpoint. A summary that the output limit cut off (`TextCompletion.finish_reason`,
+`SummaryCut`) is asked for once more with more room and is never installed (R-CONTEXT-09).
 Compaction installs only smaller checkpoints. The request still goes through
 when it fits, including during the summarizer's pause. Above the input limit,
 a tool continuation can use a shorter reply if there is room (R-CONTEXT-03).
@@ -2217,8 +2218,10 @@ The assistant round being continued replays Anthropic signed and redacted
 thinking or Responses reasoning and native call items verbatim. Ordinary API
 continuations preserve the preceding prompt bytes through the last tool result
 (R-CACHE-03). When a checkpoint rewrites the history, older surviving rounds
-keep ordinary calls and results without native reasoning. Desktop runs carry
-both forms of native output and shorten earlier rounds only under context
+keep ordinary calls and results without native reasoning. OpenRouter's `reasoning_details` and the `reasoning_content` of
+DeepSeek and Moonshot (theirs also without a call) go back in `reasoning_output`, which names the address and model it came from;
+`chat_tools` leaves it out of a request to any other route, and `CliLoop` out of a conversation it takes over. Desktop runs carry
+every form of native output and shorten earlier rounds only under context
 pressure, against the model's window from the live catalog (its family's window or the one default when unlisted). Anthropic budgets thinking in addition to its reply
 within the available window (R-CONTEXT-04). The ChatGPT plan's stream contracts
 are in `core/tests/brain/test_chatgpt.py`. Provider acceptance requires a real
@@ -2635,7 +2638,10 @@ gave up on (`RaphaelMcp.abandoned`: the request closed or `notifications/cancell
 atomically at the final reply; a later message starts a new turn that reads that reply. A message
 said while the turn is still starting (`AgentService._narrated` registers the loop before it runs,
 `_take_queued`) is part of its first request. An API brain whose final reply came back with words
-waiting shows that reply first (`NarratedLoop.answered`, the worker's `host.answered`) and goes on.
+waiting shows that reply first (`NarratedLoop.answered`, the worker's `host.answered`) and goes on. A request that is made
+again reads the waiting words first: the one with more room after a cut-off call, and an owner turn's next try after a
+provider failure or a smaller output limit the provider names; a background task's next try sends the same request
+(`background/run.py` `_chat`).
 Codex takes the addition natively (turn/steer) once its turn has started (the driver's `turn` event;
 words said before it wait in the loop); Claude Code and Antigravity read it with the result of their next
 call to Raphael's tools, or, when no call follows, in the next turn that resumes the

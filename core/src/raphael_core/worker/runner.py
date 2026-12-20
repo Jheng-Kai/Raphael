@@ -12,7 +12,7 @@ from raphael_core.stdio_server import _decoded_lines, claim_stdout
 
 from .channel import Peer
 from .loop import Call, Limits, Outcome, Stop, ToolOutcome, Turn, run_task
-from .context import CONTEXT_OVERFLOW
+from .context import CONTEXT_OVERFLOW, SummaryCut
 from .stall_guards import LENGTH, PAUSE
 from .tool_guardrails import ToolGuardrails
 
@@ -55,16 +55,19 @@ class CoreHost:
         return Turn(content if isinstance(content, str) else "", calls,
                     responses_output=reply.get("responses_output", []),
                     anthropic_output=reply.get("anthropic_output", []),
+                    reasoning_output=reply.get("reasoning_output", {}),
                     finish_reason=reply["finish_reason"] if reply.get("finish_reason") in (LENGTH, PAUSE, CONTEXT_OVERFLOW) else "",
                     prompt_tokens=prompt_tokens if type(prompt_tokens) is int else 0,
                     tools=[item for item in reply["tools"] if _is_tool(item)] if isinstance(reply.get("tools"), list) else None)
 
     async def summarize(self, system: str, user: str, max_tokens: int) -> str:
         reply = await self._ask("host.summarize", {"system": system, "user": user, "max_tokens": max_tokens})
+        if reply.get("cut_off") is True:
+            raise SummaryCut
         return reply["text"]
 
-    async def answered(self, text: str) -> None:
-        await self._ask("host.answered", {"text": text})
+    async def answered(self, text: str, *, incomplete: bool = False) -> None:
+        await self._ask("host.answered", {"text": text, **({"incomplete": True} if incomplete else {})})
 
     async def tool(self, call_id: str, name: str, arguments: dict) -> ToolOutcome:
         reply = await self._ask(

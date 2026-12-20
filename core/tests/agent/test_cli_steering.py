@@ -215,6 +215,22 @@ def test_words_said_before_a_pause_are_still_the_owners_when_the_work_goes_on(tm
     assert cli.SAID_EARLIER not in quiet_loop(tmp_path, tool_conversation=earlier[1:2]).user
 
 
+@pytest.mark.parametrize("held", [
+    {"reasoning_output": {"route": "https://models.test/v1 thinker", "reasoning_content": "hidden thought"}},
+    {"responses_output": [{"type": "reasoning", "encrypted_content": "hidden thought"}]},
+    {"anthropic_output": [{"type": "thinking", "thinking": "hidden thought", "signature": "sig"}]},
+])
+def test_the_reasoning_of_another_provider_never_reaches_a_cli_that_goes_on(tmp_path, held):
+    earlier = [{"role": "assistant", "content": "Which day?", "tool_calls": [
+                   {"id": "c1", "type": "function", "function": {"name": "ask_owner", "arguments": "{}"}}], **held},
+               {"role": "tool", "tool_call_id": "c1", "content": "Tuesday"}]
+    loop = quiet_loop(tmp_path, tool_conversation=earlier, interrupted_turn=7, resume_user="Work", owner_text="Work")
+    for sent in (loop.user, loop.resume_user):
+        assert "hidden thought" not in sent and next(iter(held)) not in sent
+        assert "Which day?" in sent and "Tuesday" in sent
+    assert next(iter(held)) in earlier[0]
+
+
 async def test_codex_gets_words_said_during_a_call_to_raphael_by_turn_steer_only(monkeypatch, tmp_path):
     from raphael_core.worker.loop import ToolOutcome
     from .test_cli_recovery import recovery_rig

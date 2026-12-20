@@ -11,7 +11,8 @@ tool snapshots and the single CLI driver.
   IDs. Existing AttachmentStore validates paths; the existing numbered read_attachment
   path and native CLI images receive the restored bytes. Missing stored files are omitted.
 - Local foreground timeout returns a failed PluginResult with timeout and partial-output
-  guidance. PowerShell process defaults cover UTF-8 input/output and encoding-aware
+  guidance. The model reads that result whole (`worker.loop._timed_out_command`: stdout, stderr and the `background: true`
+  hint, without credentials, cut by field like any long result), in a conversation and in a background task (R-WORK-08). PowerShell process defaults cover UTF-8 input/output and encoding-aware
   cmdlets, including Get-Content and Set-Content. Explicit per-command encoding wins.
 - R-TOOL-08 covers foreground and background effects. Each dispatch has a receipt
   scoped to its foreground turn or background task. The MCP key uses that scope,
@@ -174,7 +175,7 @@ page, RPC, schema or stored member data (routines, skills, instructions, memory)
 - How a failure reads: `worker.loop.failure_text`, used by `result_text` (API turns, background API runs, a paused call's
   answer) and by `agent/cli/loop.CliLoop._tool` (interactive and background CLI). `REFUSED` (owner and safety rules),
   `NOT_MADE` (held back by the harness), everything else "failed" with the harness's words of what to do instead (no code
-  beside them) or its own kind and words (2000 characters, redacted), and "Another way may still work." A failure that classifies as `auth_expired` (a 401, "unauthorized", a sign-in word) and that the harness did not word itself ends with `failures.SIGN_IN_FAILED` instead, and the note after it (`failures.failure_ledger`) leaves out the computer's browser while that is the latest failure (R-PERSIST-10). `worker/context.py` still tells refused and failed calls apart by these words.
+  beside them) or its own kind and words (2000 characters, redacted; a command that timed out gives its whole output, without credentials), and "Another way may still work." A failure that classifies as `auth_expired` (a 401, "unauthorized", a sign-in word) and that the harness did not word itself ends with `failures.SIGN_IN_FAILED` instead, and the note after it (`failures.failure_ledger`) leaves out the computer's browser while that is the latest failure (R-PERSIST-10). `worker/context.py` still tells refused and failed calls apart by these words.
 - In an owner turn, the API and CLI loops warn the brain once, on the third identical text result or
   the third lap of a repeated short cycle. On the fifth, the member asks the owner for direction
   and says which step kept repeating, in the language of the turn; a member asked by another member says it
@@ -182,6 +183,18 @@ page, RPC, schema or stored member data (routines, skills, instructions, memory)
   streak; rate-limit, overload and other waited-out failures never count, and neither does a CLI restart after a
   failure. Five identical command failures with the same output are a stall and escalate. A loop that does not
   escalate keeps reminding at every call from the third. Owner turns have no fixed turn cap or per-turn spend notice.
+  A refused call (an unknown tool, bad arguments, still cut off, or a `use_tool` call refused with one of the kinds in
+  `USE_REFUSED`) counts by its tool and refusal, once for a batch (`ToolGuardrails.after_refusal`). A read of a job that
+  still runs (`_pace`: `local_job` in the state `running`, or a read of a `.raphael-jobs` file on the member's computer, with or without a `sleep` of any length between) has its own count and
+  limit, `POLL_STOP_AT` (120); `_only_reads` takes a command with a redirect to a file, a substitution or another program
+  for no read. Offline: `core/tests/worker/test_persistence_guards.py`, `core/tests/worker/test_tool_guardrails.py`,
+  `core/tests/agent/test_local_command_flow.py`.
+- A nonzero exit code (R-LOOP-08): `tool_guardrails.exit_code` reads it from a command's result, plain in a background
+  task and inside `content` in a conversation. `command_failure` uses it for `vm_exec` and `local_exec`: in
+  `failed` for the notes and the note before a turn may end, in `failed_commands` for a command that ran after the owner's
+  approval, in `TaskRun._note_result` for a routine's verdict (126 and 127 only), and `worker/context.py` lists the command under the errors
+  of a checkpoint; `agent/steps.work_summary` counts commands apart from changes. The step
+  itself keeps the outcome `ok`.
 - The note before a turn may end: `failures.failure_ledger`, sent by `run_task` once for each round of failed calls
   (`corrective_rounds`: 1 in a narrated turn, 2 in `worker/runner.py`) and by `CliLoop._ledger` with a tool's first
   failure. `OWNER_DENIED` stops it; `NOT_MADE` kinds never start it. Background tests that script a run ending on a
@@ -258,7 +271,7 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
 - Not covered: the tiers the owner gives a connected server's tools, which the gate reads at each call; a member
   computer's live tool list beyond the offline one.
 
-## The worker loop's terminal results (R-LOOP-01 through R-LOOP-06)
+## The worker loop's terminal results (R-LOOP-01 through R-LOOP-07, R-LOOP-09)
 
 `worker/loop.py::_run_task`: `_refusal` answers `CUT_OFF` for every call of a reply that ended at the output limit, so a
 call whose arguments parse is still never made; an exception from `host.tool` other than `Stop` or a cancel becomes
@@ -277,6 +290,19 @@ each call of a batch that returned pictures, after dropping every earlier one (`
 `NarratedLoop.continue_with` uses it for the call answered after a pause, so a resumed turn keeps only one.
 Providers that refuse pictures inside a tool result still get them, as data in the app's own message. Offline:
 `core/tests/worker/test_loop.py`, `core/tests/agent/test_narration.py`.
+
+R-LOOP-07: `worker/loop.py::name_calls` gives a call whose provider id is empty, repeated in the batch or used in an
+earlier round an id of its own, before `SnapshotTools.prepare_calls` and the approval see it: in `NarratedLoop.chat`, in
+`background/run.py`, in `computer/run.py` and in the loop itself. It writes the same id into the reply's native items.
+`TaskRun.continuation_state` keeps the used ids for a task that pauses. Offline: `core/tests/worker/test_loop.py`, `core/tests/agent/test_narration.py`, `core/tests/background/test_hardening.py`,
+`core/tests/computer/test_run.py`.
+
+R-LOOP-09: after `MAX_PIECES` continuations a text that is still cut off ends the turn as done with the detail
+`INCOMPLETE`; `agent/answers.incomplete_reply` closes a cut envelope, keeps its words and adds `reply_incomplete` in the
+language of the turn, for `NarratedLoop.reply`, for a reply shown before waiting words are read (`answered`) and for a
+background report (`report_from`). Other JSON and code stay as written (`_cut_input`). `_wrap_up` says whether its one last
+report was cut. Offline: `core/tests/worker/test_stalls.py`, `core/tests/worker/test_loop.py`,
+`core/tests/agent/test_long_turn.py`, `core/tests/background/test_live_replies.py`, `core/tests/background/test_hardening.py`.
 
 R-LOOP-05: `brain/providers/clients.py::STOP_REASONS` types the stop reason of Anthropic and Bedrock replies
 (`pause_turn` is `pause`, `max_tokens` is `length`, `model_context_window_exceeded` is `context_overflow`, an unknown

@@ -667,6 +667,8 @@ class Tools:
             job="web_search",
             prompt=text_parts(_SEARCH_SYSTEM, question),
         )
+        if not found.text:
+            raise ServiceError("bad_response", service="openrouter")
         return {"answer": found.text, "sources": found.sources}
 
     def _own_server_failed(self, tried: Sequence[tuple[str, str]]) -> ToolResult:

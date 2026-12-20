@@ -226,7 +226,8 @@ class ChatGPTProvider:
             max_tokens=max_tokens, reasoning_effort=reasoning_effort,
             _retain_reasoning=False, _cache_key=_cache_key)
         return TextCompletion(result.content, result.model, 0.0, result.prompt_tokens,
-                              result.completion_tokens, result.latency_ms, [], usage_known=True, usage=result.usage)
+                              result.completion_tokens, result.latency_ms, [], usage_known=True, usage=result.usage,
+                              finish_reason=result.finish_reason)
 
     async def complete_json(self, *, schema, schema_name, system, user, **kwargs):
         import jsonschema

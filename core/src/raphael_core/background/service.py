@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from ..agent.interruption import RESUME_NOTE
-from ..agent.answers import Reply, owner_script, parse_reply, pending_replies
+from ..agent.answers import Reply, incomplete_reply, owner_script, parse_reply, pending_replies
 from ..agent import delegate as delegation
 from ..brain.textnorm import authored_chinese
 from ..languages import chinese_variant
@@ -42,7 +42,7 @@ from ..agent.persona import (
 from ..computer.local_tools import is_local, card_arguments, BACKGROUND_WAIT_S, command_scope, run_context
 from ..agent.effects import Effect, EffectReceipts, call_event_id, replay_arguments
 from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, Outcome, Pending, Tier
-from ..worker.loop import ToolOutcome, result_text
+from ..worker.loop import INCOMPLETE, ToolOutcome, result_text
 from ..worker.owner_input import harness_message
 from ..worker.tool_results import ResultClass
 from ..agent.safety import PASS, asked_with, card_words
@@ -215,8 +215,11 @@ def skipped_actions(language, denials):
     return skipped + " · " + ", ".join(lines)
 
 
-def report_from(final: str, language: str, *, plain: bool = False, long: bool = False, literal: bool = False) -> Reply | None:
+def report_from(final: str, language: str, *, plain: bool = False, long: bool = False, literal: bool = False,
+                cut: bool = False) -> Reply | None:
     try:
+        if cut:
+            return incomplete_reply(final, language, plain=plain, long=long, default_prefix=PREFIXES[language].notice)
         return parse_reply(final, language, plain=plain, long=long, default_prefix=PREFIXES[language].notice, literal=literal)
     except AgentFailure:
         return None
@@ -3350,7 +3353,7 @@ class BackgroundService:
                 wrapup=task.mode is not None or bool(message and message['kind']=='wrapup')
             plain = task.member_id!=0 or task.room_id is not None or task.mode == 'delegate'
             report = report_from(str(reply.get('final') or ''),language,plain=plain,long=not plain,
-                                 literal=run.model.startswith('cli:'))
+                                 literal=run.model.startswith('cli:'), cut=reply.get('detail') == INCOMPLETE)
             if report:
                 report = owner_script(report, chinese_variant(self._settings.get("languages")))
                 clean = lambda value: validate_terminal(value,names=names,wrapup=wrapup).text if value else value
@@ -3400,6 +3403,8 @@ class BackgroundService:
                 self._conclude(task, run, "limit", notice, phrase(language, f"worker_{kind}", steps=steps), None, kind)
             else:
                 from ..agent.answers import split_messages
+                if reply.get("detail") == INCOMPLETE and (report := report_from(said, language, plain=True, long=True, cut=True)):
+                    said = report.text
                 self._conclude(task, run, "limit", notice, said, None, kind, replies=split_messages(said))
         elif status == "stopped" and kind == "missing_terminal":
             self._conclude(task, run, "failed", negative, phrase(language, "no_answer"), None, "missing_terminal")

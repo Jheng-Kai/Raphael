@@ -67,3 +67,11 @@ def test_the_work_is_a_short_line_whatever_the_names_and_the_count():
     steps = [step(f"update\nrecord-{n}-" + "x" * 80, server="S" * 80) for n in range(200)]
     text = work_summary(steps, lambda s: True)
     assert "\n" not in text and len(text) <= WORK_CHARS and " more" in text
+
+
+def test_the_summary_never_says_that_a_command_that_ended_changed_something():
+    steps = [step("vm_exec", server="computer"), step("local_exec", server="local"), step("edit_file", server="computer")]
+    text = work_summary(steps, lambda s: True)
+    assert text.startswith("It had changed: edit_file (computer); 2 commands ended and may have failed or changed things.")
+    assert "Changes already made should not be made twice" in text
+    assert work_summary(steps[:1], lambda s: True).startswith("1 command ended and may have failed or changed things.")
