@@ -149,6 +149,44 @@ async def test_a_search_is_on_record_even_when_the_turn_stops_right_after_it(web
     assert FOUND in row[0]
 
 
+async def test_a_search_is_on_record_before_its_line_is_written(web, monkeypatch, conn):
+    from contextlib import asynccontextmanager
+
+    rig, team = web
+    teacher, waiting = member(team, model="cli:codex"), asyncio.Event()
+
+    @asynccontextmanager
+    async def writing(*args, **kwargs):
+        waiting.set()
+        await asyncio.Event().wait()
+        yield {}
+
+    async def work(loop):
+        await loop.searched(found())
+
+    monkeypatch.setattr("raphael_core.agent.service.observed_action", writing)
+    asked = asyncio.create_task(scripted(rig, monkeypatch, "What is new?", teacher.id, work))
+    await asyncio.wait_for(waiting.wait(), 10)
+    await rig.call("agent.cancel", {"session_id": "s1"})
+    await asyncio.wait_for(asked, 10)
+    [row] = conn.execute("SELECT redacted_result FROM turn_tool_events WHERE tool='web_search' AND external=1").fetchall()
+    assert FOUND in row[0]
+
+
+async def test_a_record_still_fits_after_its_pages_got_longer_addresses(web, monkeypatch):
+    from raphael_core.agent.tools import ToolResult
+
+    rig, _ = web
+
+    async def landings(pages):
+        return [{**page, "url": page["url"] + "p" * 900} for page in pages]
+
+    monkeypatch.setattr(rig.hub, "landings", landings)
+    result = ToolResult("web_search", True, {"results": [{"title": "T", "url": f"https://a.example/{n}", "snippet": "s" * 400} for n in range(40)]})
+    assert await rig.service._tools.land(result)
+    assert result.data["results"] and len(json.dumps(result.data)) < tool_events.RESULT_CHARS
+
+
 async def test_a_rule_for_one_members_project_holds_for_that_member_only(web, monkeypatch, tmp_path):
     from raphael_core.agent.safety import DENY
     from raphael_core.computer import local_tools
@@ -190,6 +228,22 @@ async def test_a_test_asks_again_whether_the_member_may_search(web, monkeypatch)
     monkeypatch.setattr(CliLoop, "_work", work)
     assert await SearchRoutes(rig.service, team.members).test({"member_id": teacher.id}) == {"error": "refused", "tried": {}}
     assert asked == [True, False] and rig.asked == []
+
+
+@pytest.mark.parametrize("key, value, said", [("web_search_service", "searxng", None), ("web_search_enabled", False, {"error": "off"})])
+async def test_a_test_searches_no_more_once_the_choice_changed(web, monkeypatch, key, value, said):
+    rig, team = web
+    teacher, asked = member(team, model="cli:claude"), []
+
+    async def work(loop):
+        asked.append(await loop.search_allowed())
+        rig.settings.set(key, value)
+        asked.append(await loop.search_allowed())
+        loop._queue.put_nowait(Outcome("done", final="done"))
+
+    monkeypatch.setattr(CliLoop, "_work", work)
+    result = await SearchRoutes(rig.service, team.members).test({"member_id": teacher.id})
+    assert asked == [True, False] and rig.asked == [] and (said is None or result == said)
 
 
 async def test_an_address_found_by_the_landing_replaces_the_redirect_in_the_record(web, monkeypatch, conn):

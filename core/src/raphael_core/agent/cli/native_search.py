@@ -2,6 +2,7 @@ import json
 import os
 import re
 
+from ...services.hub import SEARCH_REDIRECT
 from ...services.web import SNIPPET_CHARS, TITLE_CHARS
 
 HOOK = "raphael-search"
@@ -9,10 +10,9 @@ REFUSAL = "Use the raphael web_search tool for this search."
 SHOWN_RESULTS = 40
 STORED_CHARS = 24_000
 _ASKED = 'Web search results for query: "{}"'
-_LINKS = re.compile(r"^Links: (?=\[)", re.M)
-_MORE_LINKS = re.compile(r"\s*\nLinks: (?=\[)")
+_LINKS = re.compile(r"\s*Links: (?=\[)")
 _SOURCES = re.compile(r"^Sources:[ \t]*$", re.M)
-_SOURCE = re.compile(r"^\[\d+\] \[([^\]]*)\]\((https?://\S+)\)$", re.M)
+_SOURCE = re.compile(r"^\[\d+\] \[(.*)\]\((" + re.escape(SEARCH_REDIRECT) + r"\S+)\)$", re.M)
 
 
 def _pages(items):
@@ -27,33 +27,48 @@ def _pages(items):
                       "snippet": " ".join(snippet.split())[:SNIPPET_CHARS] if isinstance(snippet, str) else ""}
         if len(pages) == SHOWN_RESULTS:
             break
-    return _fitting(list(pages.values()))
+    return fitting(list(pages.values()))
 
 
-def _fitting(pages):
+def _stored(text):
+    return len(json.dumps(text, ensure_ascii=False))
+
+
+def _cut(text, room):
+    if _stored(text) - 2 <= room:
+        return text
+    used = 0
+    for at, letter in enumerate(text):
+        used += _stored(letter) - 2
+        if used > room:
+            return text[:at]
+    return text
+
+
+def fitting(pages):
     kept, used = [], 0
     for page in pages:
-        used += len(json.dumps({**page, "snippet": ""}, ensure_ascii=False)) + 2
+        used += _stored({**page, "snippet": ""}) + 2
         if used > STORED_CHARS:
             break
         kept.append(page)
         size = used
     room = (STORED_CHARS - size) // len(kept) if kept else 0
-    return [{**page, "snippet": page["snippet"][:room]} for page in kept]
+    return [{**page, "snippet": _cut(page["snippet"], room)} for page in kept]
 
 
 def claude_pages(content, query=""):
     if isinstance(content, list):
         content = "\n".join(part.get("text", "") for part in content if isinstance(part, dict) and part.get("type") == "text")
     content = content.removeprefix(_ASKED.format(query)) if isinstance(content, str) else ""
-    found, links = [], _LINKS.search(content)
+    found, links = [], _LINKS.match(content)
     while links:
         try:
             items, end = json.JSONDecoder().raw_decode(content, links.end())
         except (ValueError, RecursionError):
             break
         found.extend(items if isinstance(items, list) else [])
-        links = _MORE_LINKS.match(content, end)
+        links = _LINKS.match(content, end)
     return _pages(found)
 
 

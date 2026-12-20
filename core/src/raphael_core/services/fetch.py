@@ -52,9 +52,10 @@ class Fetched:
 def checked_url(url: str) -> httpx.URL:
     try:
         parsed = httpx.URL(url.strip())
+        usable = parsed.scheme in ("http", "https") and parsed.host and not parsed.userinfo
     except (httpx.InvalidURL, TypeError, ValueError):
-        raise ServiceError("bad_url") from None
-    if parsed.scheme not in ("http", "https") or not parsed.host or parsed.userinfo:
+        usable = False
+    if not usable:
         raise ServiceError("bad_url")
     return parsed
 
@@ -200,6 +201,8 @@ class PageFetcher:
             raise ServiceError("timeout") from None
         except (httpx.TransportError, httpx.DecodingError):
             raise ServiceError("network") from None
+        except UnicodeError:
+            raise ServiceError("bad_url") from None
         return Fetched(str(url), kind, charset, bytes(body)), None
 
 

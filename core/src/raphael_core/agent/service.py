@@ -3165,19 +3165,19 @@ class AgentService:
         ask.steps.append(self._step("tool", result.name, BUILTIN_SERVER, outcome, found["began"], result.error, result.detail))
         loop.seen.append(result)
         self._gate.record_builtin(result.name, outcome=outcome)
+        call_id = uuid.uuid4().hex
+
+        def keep():
+            tool_events.record(self._conn, ask.turn_id, call_id, result.name, args, json.dumps(result.data, ensure_ascii=False),
+                               ok=result.ok, kind=result.error, external=True)
+
+        keep()
         async with observed_action(self._history, ask.turn_id, ask.language, result.name, args, server=BUILTIN_SERVER,
                                    changed=lambda: self._action_changed(ask)) as status:
             status.update(outcome=outcome, reason=reason_of(outcome, result.error))
-        call_id = uuid.uuid4().hex
-
-        async def keep():
-            await tool_events.record_async(self._conn, ask.turn_id, call_id, result.name, args,
-                                           json.dumps(result.data, ensure_ascii=False), ok=result.ok, kind=result.error, external=True)
-
-        await keep()
         if await self._tools.land(result):
             ask.seen_urls.add_searched(result.data)
-            await keep()
+            keep()
 
     async def _run_narrated(self, ask, settings, ledger, loop):
         scope = (ask.speaker.id, ask.conversation_id)

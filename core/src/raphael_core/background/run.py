@@ -751,21 +751,21 @@ class TaskRun:
         self._step(kind="tool", tool=result.name, server=BUILTIN_SERVER, tier=Tier.T0.name, outcome=outcome,
                    ms=_ms(found["began"]), reason=reason_of(outcome, result.error), detail=result.detail)
         self._gate.record_builtin(result.name, outcome=outcome, task_id=self.task_id)
+        event_id = call_event_id(self.task_id, uuid4().hex)
+
+        def keep():
+            from ..memory.tool_events import record
+            if (task := self._store.get(self.task_id)) and task.turn_id:
+                record(self._store._conn, task.turn_id, event_id, result.name, arguments,
+                       json.dumps(result.data, ensure_ascii=False), ok=result.ok, kind=result.error, external=True)
+
+        keep()
         async with self.action(result.name, arguments) as status:
             if status is not None:
                 status.update(outcome=outcome, reason=reason_of(outcome, result.error))
-        event_id = call_event_id(self.task_id, uuid4().hex)
-
-        async def keep():
-            from ..memory.tool_events import record_async
-            if (task := self._store.get(self.task_id)) and task.turn_id:
-                await record_async(self._store._conn, task.turn_id, event_id, result.name, arguments,
-                                   json.dumps(result.data, ensure_ascii=False), ok=result.ok, kind=result.error, external=True)
-
-        await keep()
         if await self._tools.land(result):
             self.seen_urls.add_searched(result.data)
-            await keep()
+            keep()
         if self.tool_calls > self.limits.tool_calls:
             self.ceiling = self.ceiling or "limit_tool"
         if self.tool_calls >= self.limits.tool_calls + CEILING_PATIENCE:

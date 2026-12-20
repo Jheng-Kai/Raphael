@@ -1108,7 +1108,7 @@ describe("what each member searches with", () => {
     expect(panel.view().searchTests).toEqual({});
   });
 
-  test.each([["changed", {}], ["stayed", { 4: { ok: true, own: "claude", tried: {} } }]])("a test that ends after the member's route %s is shown only for the route it ran on (R-SEARCH-03)", async (change, kept) => {
+  test.each([["changed", {}], ["kept its name but the service changed", {}], ["stayed", { 4: { ok: true, own: "claude", tried: {} } }]])("a test that ends after the member's route %s is shown only for the route it ran on (R-SEARCH-03)", async (change, kept) => {
     const root = document.createElement("div");
     api.servicesStatus.mockResolvedValue(status({ choice: "auto", members }));
     let answer!: (value: unknown) => void;
@@ -1119,7 +1119,7 @@ describe("what each member searches with", () => {
     panel.click(root.querySelector('[data-svc="open"][data-id="search"]')!);
     panel.click(root.querySelector('[data-svc="search-test"][data-id="4"]')!);
     const moved = members.map((row) => row.id === 4 && change === "changed" ? { ...row, own: "", service: "", why: "refused" } : row);
-    api.servicesStatus.mockResolvedValue(status({ choice: "auto", members: moved }));
+    api.servicesStatus.mockResolvedValue(status({ choice: change.startsWith("kept") ? "searxng" : "auto", members: moved }));
     await panel.load();
     answer({ ok: true, own: "claude", tried: {} });
     await flush();

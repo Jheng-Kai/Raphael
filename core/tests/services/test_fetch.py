@@ -149,6 +149,13 @@ async def test_a_redirect_to_another_scheme_is_refused():
     assert await kind_of(fetcher(site).fetch("https://example.com/go")) == "bad_url"
 
 
+async def test_an_address_whose_name_cannot_be_read_is_none():
+    site = Site({(PUBLIC, "/go"): httpx.Response(302, headers={"location": "https://xn--a.com/"})})
+    assert await kind_of(fetcher(site).fetch("https://example.com/go")) == "bad_url"
+    assert await kind_of(fetcher(site).destination("https://example.com/go")) == "bad_url"
+    assert await kind_of(fetcher(Site({})).fetch("https://xn--a.com/")) == "bad_url"
+
+
 async def test_a_body_larger_than_the_cap_is_refused_whether_it_says_so_or_not():
     big = httpx.Response(200, content=b"x" * 2000, headers={"content-type": "text/plain"})
     site = Site({(PUBLIC, "/big"): big})

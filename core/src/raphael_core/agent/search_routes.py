@@ -10,7 +10,7 @@ from .tools import searching_model
 
 logger = logging.getLogger(__name__)
 
-TEST_QUERY = "Wikipedia"
+TEST_QUERY = "Who founded Wikipedia and when?"
 TEST_S = 100.0
 TEST_SYSTEM = "You check that web search works. Run exactly one web search, then answer with the single word done."
 TEST_USER = f"Search the web for: {TEST_QUERY}"
@@ -80,6 +80,8 @@ class SearchRoutes:
             if (failure := await self._own(speaker.id, model, ledger)) is None:
                 return {"ok": True, "own": route["own"], "service": "", "tried": tried}
             tried[route["own"]] = failure
+            if not hub.enabled("search"):
+                return {"error": "off"}
             if await self._allowed(speaker.id, ledger) == "refused":
                 return {"error": "refused", "tried": {}}
         result = await self._agent._tools.web_search(TEST_QUERY, model, ledger)
@@ -96,7 +98,7 @@ class SearchRoutes:
         found = []
 
         async def allowed():
-            return await self._allowed(member_id, ledger) == "runs"
+            return self._agent._tools.searches_itself(model) and await self._allowed(member_id, ledger) == "runs"
 
         async def refuse(*args):
             return ToolOutcome(False, "no_tools")

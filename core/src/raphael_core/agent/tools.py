@@ -641,7 +641,9 @@ class Tools:
         landed = await self.services.landings(pages) if self.services is not None and pages else pages
         if landed == pages:
             return False
-        result.data = {**(result.data or {}), "results": landed}
+        from .cli.native_search import fitting
+
+        result.data = {**(result.data or {}), "results": fitting(landed)}
         return True
 
     async def _model_search(self, question: str, model: str, ledger: Ledger) -> dict:

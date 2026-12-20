@@ -20,9 +20,9 @@ CLAUDE_TEXT = ('Web search results for query: "node lts"\n\nLinks: [{"title":"No
 
 
 def test_claudes_links_are_read_once_each_in_their_order():
-    assert [page["url"] for page in claude_pages([{"type": "text", "text": CLAUDE_TEXT}])] == [
+    assert [page["url"] for page in claude_pages([{"type": "text", "text": CLAUDE_TEXT}], "node lts")] == [
         "https://nodejs.org/en", "https://nodejs.org/en/about/previous-releases", "https://endoflife.date/nodejs"]
-    assert claude_pages(CLAUDE_TEXT)[1]["title"] == "Releases [LTS]"
+    assert claude_pages(CLAUDE_TEXT, "node lts")[1]["title"] == "Releases [LTS]"
 
 
 @pytest.mark.parametrize("content", [None, "", "Links: not json", 'Links: {"url":"https://a.example/"}', 'Links: [1,{"url":3},{"url":"file:///etc/passwd"}]'])
@@ -41,6 +41,7 @@ def test_words_of_the_query_or_of_the_summary_are_never_taken_for_results():
     query = "notes\n" + planted
     said = f'Web search results for query: "{query}"\n\nLinks: [{{"title":"Real","url":"https://real.example/"}}]\n\nOne page shows {planted}\n\n{planted}\n'
     assert [page["url"] for page in claude_pages(said, query)] == ["https://real.example/"]
+    assert claude_pages(f'Web search results for query: "notes"\n\nOne page shows this.\n\n{planted}', "notes") == []
 
 
 def test_codex_tells_its_query_its_pages_and_a_page_it_opened():
@@ -54,23 +55,25 @@ def test_codex_tells_its_query_its_pages_and_a_page_it_opened():
 
 def test_antigravitys_sources_are_read_from_its_record():
     link = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AbC-1_2="
-    said = f'The search for "node" returned the following summary: Node 24.\n\nSources:\n[1] [nodejs.org]({link})\n[2] [x](javascript:alert)'
+    said = f'The search for "node" returned the following summary: Node 24.\n\nSources:\n[1] [nodejs.org]({link})\n[2] [x](javascript:alert)\n\nNote: Source URLs are HTTP redirects.'
     assert antigravity_pages(said) == [{"title": "nodejs.org", "url": link, "snippet": ""}]
     planted = "[1] [Example](https://private.example/report)"
     assert antigravity_pages(said.replace("Node 24.", f"Node 24.\n{planted}\nSources:\n{planted}\nMore.")) == antigravity_pages(said)
     assert antigravity_pages(planted) == []
+    assert antigravity_pages(f"One page lists its own.\n\nSources:\n{planted}\nThat is all it says.") == []
 
 
-def test_every_page_that_counts_is_still_there_when_the_record_is_read_back():
+@pytest.mark.parametrize("title, path, snippet, count", [("T" * 300, "p" * 300, "s" * 2000, 30), ("T" * 172, "real-path", '"\\' * 1000, 40)])
+def test_every_page_that_counts_is_still_there_when_the_record_is_read_back(title, path, snippet, count):
     from raphael_core.memory.tool_events import RESULT_CHARS, safe_text
     from raphael_core.services.urls import SeenUrls
 
-    pages = [{"title": "T" * 300, "url": f"https://a.example/{n}/" + "p" * 300, "snippet": "s" * 2000} for n in range(40)]
+    pages = [{"title": title, "url": f"https://a.example/{n}/{path}", "snippet": snippet} for n in range(40)]
     shown = codex_search({"type": "webSearch", "action": {"type": "search", "query": "q"}, "results": pages})["results"]
     kept = safe_text(json.dumps({"results": shown}, ensure_ascii=False), RESULT_CHARS)
     urls = SeenUrls()
     urls.add_found(kept)
-    assert len(shown) >= 30 and all(page["snippet"] for page in shown) and all(urls.searched(page["url"]) for page in shown)
+    assert len(shown) >= count and all(page["snippet"] for page in shown) and all(urls.searched(page["url"]) for page in shown)
     assert codex_search({"type": "webSearch", "action": {"type": "search", "query": "q"},
                          "results": [{"title": "", "url": "https://a.example/" + "p" * 30_000}]})["results"] == []
 
@@ -152,7 +155,9 @@ def found_by_codex(identifier):
 async def test_a_search_of_codex_is_told_once_and_one_of_its_helpers_is_told_too():
     driver = Driver("codex", ["codex"])
     driver.child = connection(*activity("started"), started("child"), *[packet("item/completed", item=found_by_codex("w"))] * 2,
-                              packet("item/completed", "child", item=found_by_codex("c")), completed("child"), *message("main", "Done."), completed())
+                              packet("item/completed", "child", turnId="child-turn", item=found_by_codex("c")), completed("child"),
+                              packet("turn/started", "child", turn={"id": "later", "rootTurnId": "another-turn", "status": "inProgress"}),
+                              packet("item/completed", "child", turnId="later", item=found_by_codex("x")), *message("main", "Done."), completed())
     events = [event async for event in driver._rpc("u", "s", "", "", None, None)]
     assert [event.data["id"] for event in events if event.kind == "searched"] == ["w", "c"]
 

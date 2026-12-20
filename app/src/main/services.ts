@@ -498,7 +498,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     try {
       const next = await api.servicesStatus();
       if (mine !== loads) return;
-      if (JSON.stringify(current()?.search.members) !== JSON.stringify(next.search.members)) forgetSearchTests();
+      if (JSON.stringify(current()?.search) !== JSON.stringify(next.search)) forgetSearchTests();
       status = next;
     } catch {
       if (mine !== loads) return;

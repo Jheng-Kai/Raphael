@@ -666,7 +666,8 @@ class Driver:
                     self._subagent_turns[thread] = params["turn"].get("id")
                 elif method == "turn/completed":
                     self._subagent_turns.pop(thread, None)
-                elif (method == "item/completed" and thread in subagent_models and (item := params.get("item") or {}).get("type") == "webSearch"
+                elif (method == "item/completed" and thread in subagent_models
+                      and self._subagent_turns.get(thread) == params.get("turnId") and (item := params.get("item") or {}).get("type") == "webSearch"
                       and item.get("id") not in searches and (searched := codex_search(item))):
                     searches.add(item.get("id"))
                     yield Event("searched", data={"id": item.get("id"), "ok": item.get("status", "completed") == "completed", **searched})
