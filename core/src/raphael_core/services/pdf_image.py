@@ -24,12 +24,21 @@ def _ranges(image, channels):
     return [(decode[2 * at], decode[2 * at + 1]) for at in range(channels)] if len(decode) >= 2 * channels else None
 
 
+def _looked_up(table, places):
+    import numpy as np
+
+    found = np.empty(places.shape + table.shape[1:], np.uint8)
+    for start in range(0, len(places), 64):
+        found[start:start + 64] = table[places[start:start + 64]]
+    return found
+
+
 def _ranged(pixels, ranges, top, full):
     import numpy as np
 
     samples = np.arange(top + 1)
     tables = [np.clip(np.rint((low + samples * (high - low) / top) * full), 0, 255).astype(np.uint8) for low, high in ranges]
-    return np.stack([table[pixels[:, :, at]] for at, table in enumerate(tables)], axis=2)
+    return np.stack([_looked_up(table, pixels[:, :, at]) for at, table in enumerate(tables)], axis=2)
 
 
 def _palette(space):
@@ -52,7 +61,7 @@ def _samples(data, width, height, channels, bits):
     if bits == 8:
         return rows.reshape(height, width, channels)
     if bits == 16:
-        return rows[:, ::2].reshape(height, width, channels)
+        return np.frombuffer(data, ">u2", count=height * width * channels).reshape(height, width, channels)
     places = np.unpackbits(rows, axis=1)[:, :width * channels * bits].reshape(height, width * channels, bits)
     return np.packbits(places, axis=2)[:, :, 0].reshape(height, width, channels) >> (8 - bits)
 
@@ -98,13 +107,15 @@ def lossless_png(image):
     palette = None if mask else _palette(image.get("/ColorSpace"))
     channels = 1 if mask or palette is not None else _channels(image["/ColorSpace"])
     pixels = _samples(decode_stream_data(image), width, height, channels, bits)
-    top = (1 << min(bits, 8)) - 1
+    top = (1 << bits) - 1
     ranges = _ranges(image, channels)
     if palette is not None:
         pixels = _ranged(pixels, ranges, top, 1) if ranges else pixels
-        pixels = palette[np.minimum(pixels[:, :, 0], len(palette) - 1)]
+        pixels = _looked_up(palette, np.minimum(pixels[:, :, 0], len(palette) - 1))
     elif ranges:
         pixels = _ranged(pixels, ranges, top, 255)
+    elif bits == 16:
+        pixels = (pixels >> 8).astype(np.uint8)
     elif bits < 8:
         pixels = pixels * (255 // top)
     pixels = _smaller(pixels)

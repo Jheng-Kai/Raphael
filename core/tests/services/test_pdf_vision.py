@@ -207,6 +207,8 @@ def png_pixels(png):
     ("/DeviceRGB", 8, bytes([0, 50, 100, 0, 0, 0]), b"/Decode [1 0 0 1 0 1] ", [255, 50, 100, 255, 0, 0]),
     ("/DeviceGray", 8, bytes([0, 255]), b"/Decode [0.25 0.75] ", [64, 191]),
     ("/DeviceGray", 2, b"\x10", b"/Decode [0 1] ", [0, 85]),
+    ("/DeviceGray", 16, bytes([0, 255, 200, 10]), b"", [0, 200]),
+    ("/DeviceGray", 16, bytes([0, 0, 0, 255]), b"/Decode [0 256] ", [0, 254]),
     ("[/Indexed /DeviceRGB 1 <000000FFFFFF>]", 8, bytes([0, 200]), b"/Decode [1 0] ", [255, 255, 255, 0, 0, 0]),
 ])
 def test_a_page_scanned_without_loss_becomes_a_picture(space, bits, pixels, extra, expected):
@@ -262,3 +264,10 @@ def test_only_images_that_were_tried_count_and_the_count_is_never_passed(monkeyp
     monkeypatch.setattr(pdf, "lossless_png", lambda image: tried.append(image) or works[len(tried) - 1])
     found = pdf._read(make_pdf([b"x"] * 3))
     assert len(tried) == 4 and [number for number, _ in found.scans] == [1] and found.unread == [2, 3]
+
+
+def test_an_image_of_a_kind_that_is_not_decoded_leaves_the_others_their_turn(monkeypatch):
+    monkeypatch.setattr(pdf, "MAX_SCAN_TRIES", 1)
+    made = make_pdf([b"x", b"x", b"x", FAKE_JPEG]).replace(b"/DCTDecode", b"/JPXDecode", 2).replace(b"/DCTDecode", b"/LZWDecode", 1)
+    found = pdf._read(made)
+    assert [number for number, _ in found.scans] == [4] and found.unread == [1, 2, 3]

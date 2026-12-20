@@ -40,17 +40,18 @@ def _page_images(page: object) -> list:
     return images[:MAX_PAGE_IMAGES]
 
 
-def _scan(images: list) -> tuple[tuple[str, bytes] | None, int]:
+def _scan(images: list, room: int) -> tuple[tuple[str, bytes] | None, int]:
     tries = 0
     for image in images:
-        tries += 1
         try:
             filters = image.get("/Filter")
             names = [str(name) for name in (filters if isinstance(filters, list) else [filters] if filters else [])]
             if names == ["/DCTDecode"]:
                 return ("image/jpeg", image.get_data()), tries
-            if set(names) <= LOSSLESS and (png := lossless_png(image)) is not None:
-                return ("image/png", png), tries
+            if set(names) <= LOSSLESS and tries < room:
+                tries += 1
+                if (png := lossless_png(image)) is not None:
+                    return ("image/png", png), tries
         except Exception as exc:
             logger.info("A page image of a PDF could not be read: %s", type(exc).__name__)
     return None, tries
@@ -79,7 +80,7 @@ def _read(data: bytes) -> _Pages:
                 total += len(text)
                 continue
             images = _page_images(page) if len(pages.scans) < MAX_SCANNED_PAGES else []
-            image, tried = _scan(images[:MAX_SCAN_TRIES - tries])
+            image, tried = _scan(images, MAX_SCAN_TRIES - tries)
             tries += tried
             if image is not None:
                 pages.scans.append((number, image))
