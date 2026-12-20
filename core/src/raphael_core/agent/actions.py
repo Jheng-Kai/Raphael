@@ -54,19 +54,19 @@ _WORK_ALARM = {
     "id": ("Memperbarui pengingat pekerjaan", "Pengingat pekerjaan diperbarui"),
     "tr": ("İş hatırlatıcısı güncelleniyor", "İş hatırlatıcısı güncellendi"),
 }
-_OWN_TOOLS = {tool: with_ui_words(words) for tools, words in (
-    (("find_tools",), {"zh-TW": ("正在找合適的工具", "找了合適的工具"), "en": ("Finding the right tools", "Found the right tools"),
-                       "ja": ("使うツールを探しています", "使うツールを探しました")}),
-    (("session_search", "session_read", "history_search"), {
+_OWN_TOOLS = {tool: words for tools, words in (
+    (("find_tools",), with_ui_words({"zh-TW": ("正在找合適的工具", "找了合適的工具"), "en": ("Finding the right tools", "Found the right tools"),
+                       "ja": ("使うツールを探しています", "使うツールを探しました")})),
+    (("session_search", "session_read", "history_search"), with_ui_words({
         "zh-TW": ("正在查看過去的對話", "查看了過去的對話"), "en": ("Checking past conversations", "Checked past conversations"),
-        "ja": ("過去の会話を確認しています", "過去の会話を確認しました")}),
-    (("team_work", "team_overview"), {
+        "ja": ("過去の会話を確認しています", "過去の会話を確認しました")})),
+    (("team_work", "team_overview"), with_ui_words({
         "zh-TW": ("正在查看團隊的工作", "查看了團隊的工作"), "en": ("Checking the team's work", "Checked the team's work"),
-        "ja": ("チームの仕事を確認しています", "チームの仕事を確認しました")}),
-    (("skill_read", "skills_list"), {"zh-TW": ("正在讀取技能", "讀取了技能"), "en": ("Reading a skill", "Read a skill"),
-                                     "ja": ("スキルを読んでいます", "スキルを読みました")}),
-    (("memory_document_read", "memory_log"), {"zh-TW": ("正在查看記憶", "查看了記憶"), "en": ("Checking memory", "Checked memory"),
-                                              "ja": ("メモリを確認しています", "メモリを確認しました")}),
+        "ja": ("チームの仕事を確認しています", "チームの仕事を確認しました")})),
+    (("skill_read", "skills_list"), with_ui_words({"zh-TW": ("正在讀取技能", "讀取了技能"), "en": ("Reading a skill", "Read a skill"),
+                                     "ja": ("スキルを読んでいます", "スキルを読みました")})),
+    (("memory_document_read", "memory_log"), with_ui_words({"zh-TW": ("正在查看記憶", "查看了記憶"), "en": ("Checking memory", "Checked memory"),
+                                              "ja": ("メモリを確認しています", "メモリを確認しました")})),
 ) for tool in tools}
 _WORDS = with_ui_words({
     "en": {

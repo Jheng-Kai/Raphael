@@ -102,6 +102,8 @@ async def test_started_steps_run_one_after_another_and_raphael_writes_the_result
     assert overview["counts"] == {"proposals": 0, "active": 1, "waiting": 0} and desk.service.waiting_cards() == []
     feeds = len(desk.turns(main))
     done = (await desk.rig.call("proactive.task_finish", {"task_id": task["id"]}))["task"]
+    cards = desk.service.current_cards(desk.history.messages([feed["id"]]))[feed["id"]]
+    assert [json.loads(line["text"])["state"] for line in cards if line["kind"] == "event"] == ["done"]
     assert done["state"] == "done" and done["finished_at_ms"] and len(desk.turns(main)) == feeds
     overview = await desk.rig.call("proactive.overview")
     assert overview["active"] == [] and [item["id"] for item in overview["ended"]] == [task["id"]]
@@ -184,11 +186,16 @@ async def test_a_members_step_is_the_tasks_and_never_a_routine(desk):
     routine = desk.history.add(session_id="routine:4", question="Morning notes", route="routine", prefix="", text="Done.", status="done",
                                source="routine", member_id=researcher, conversation_id=mine[0].conversation_id)
     turns = [*mine, desk.history.get(routine)]
-    assert desk.service.step_origins(turns) == {mine[0].id: {"task_id": task["id"], "conversation_id": task["conversation_id"]}}
+    odd = desk.history.add(session_id="proactive:unknown:9", question="Old line", route="routine", prefix="", text="Done.", status="done",
+                           source="routine", member_id=researcher, conversation_id=mine[0].conversation_id)
+    assert desk.service.step_origins([*turns, desk.history.get(odd)]) == {mine[0].id: {"task_id": task["id"], "conversation_id": task["conversation_id"]}}
     assert [turn_speakers(turn)[0] for turn in turns] == ["Raphael's task step", "routine"]
     assert "(Routine)" not in turn_text(turns[0], detail=False) and "(Routine)" in turn_text(turns[1], detail=False)
     worker = desk.worker(task, 1)
     assert desk.conn.execute(TASK_TITLE, (worker,)).fetchone()[0] == "Collect the three sample price lists"
+    desk.conn.execute("UPDATE worker_tasks SET turn_id = NULL WHERE id = ?", (worker,))
+    assert desk.conn.execute(TASK_TITLE, (worker,)).fetchone()[0] == "Collect the three sample price lists"
+    desk.conn.execute("UPDATE proactive_steps SET worker_task_id = NULL WHERE worker_task_id = ?", (worker,))
     desk.conn.execute("UPDATE worker_tasks SET session_id = 'proactive:checkin:1', turn_id = NULL, report_text = 'Two things wait.' WHERE id = ?", (worker,))
     assert desk.conn.execute(TASK_TITLE, (worker,)).fetchone()[0] == "Two things wait."
 
@@ -322,14 +329,16 @@ async def test_a_proposal_put_away_leaves_the_feed_for_good_and_every_other_card
     made = [desk.service.propose(kind="task", title=f"Sample idea {number}", reason="", steps=STEPS, source="patrol", turn_id=patrol)[0]
             for number in range(1, 4)]
     desk.history.add_message(patrol, "event", '{"type": "action", "action": "open"}')
-    await desk.rig.call("proactive.proposal_skip", {"id": made[0].id})
-    await desk.rig.call("proactive.proposal_dismiss", {"id": made[1].id})
+    assert await desk.rig.call("proactive.proposal_skip", {"id": made[0].id}) == {"skipped": True}
+    assert await desk.rig.call("proactive.proposal_dismiss", {"id": made[1].id}) == {"dismissed": True}
+    assert await desk.rig.call("proactive.proposal_dismiss", {"id": made[0].id}) == {"dismissed": True}
     await desk.rig.call("proactive.proposal_start", {"id": made[2].id})
+    assert await desk.rig.call("proactive.proposal_skip", {"id": made[2].id}) == {"skipped": False}
     messages = desk.history.messages([patrol])
-    shown = desk.service.without_put_away(messages)
+    shown = desk.service.current_cards(messages)
     assert [event.get("proposal_id") for event in map(json.loads, (line["text"] for line in shown[patrol] if line["kind"] == "event"))] == [
         made[2].id, None]
-    assert len(messages[patrol]) == len(shown[patrol]) + 2 and desk.service.without_put_away({}) == {}
+    assert len(messages[patrol]) == len(shown[patrol]) + 2 and desk.service.current_cards({}) == {}
 
 
 async def test_allow_everything_creates_the_member_without_a_card(desk):

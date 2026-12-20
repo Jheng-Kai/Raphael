@@ -1157,6 +1157,16 @@ test("a task's checklist is the last thing in its conversation, under every late
   expect(presences()).toHaveLength(1);
 });
 
+test("closing the search brings a task's checklist back at once", async () => {
+  turns = [at(31, { status: "done", text: "Started", messages: reply("Started") })];
+  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan() }));
+  mount(); await flush();
+  window.dispatchEvent(new CustomEvent("raphael:conversation-shortcut", { detail: "find" }));
+  expect(shownLines()).toEqual(["31"]);
+  $<HTMLInputElement>(".ra-find-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(shownLines()).toEqual(["31", "plan"]);
+});
+
 test("a conversation that is no task's has no checklist", async () => {
   turns = [at(31, { status: "done", text: "Started", messages: reply("Started") })];
   mount(); await flush();

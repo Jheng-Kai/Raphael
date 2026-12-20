@@ -361,6 +361,7 @@ export function createAgent(app: AppContext, places?: {
     openMember: id => members.select(id),
     redraw: () => { presentationVersion++; if (visible && !scroller.hidden) render(); },
     refresh: () => scheduleRefresh(),
+    reread: () => { wholeReadDue(RAPHAEL_ID); scheduleRefresh(); },
   });
   const conversationCache = new Map<number, ConversationInfo[]>();
   let targetTurn: number | undefined;
@@ -1287,6 +1288,7 @@ export function createAgent(app: AppContext, places?: {
   const dirtyTurnIds = new Set<number>();
   const OPEN_HANDOFF = new Set(["queued", "running", "waiting"]);
   const staleHistory = new Map<number, number>();
+  const wholeReadDue = (member: number): void => { staleHistory.set(member, (staleHistory.get(member) ?? 0) + 1); };
   let newestReadId = 0;
   let readAgain = false;
   const needsUnreadHistory = (): boolean => openingThread && unreadFrom !== null && canLoadEarlier && (oldestId(turns) ?? 0) > unreadFrom;
@@ -1906,7 +1908,12 @@ export function createAgent(app: AppContext, places?: {
       const line = shown[shown.length - 1], node = drawn[drawn.length - 1];
       if (line && node) drawnHTML.set(node, threadLineIdentity(line.html));
     },
-    changed: open => { searching = open; if (open) { pacing.flush(); render(); } }, load: async current => {
+    changed: open => {
+      if (open === searching) return;
+      searching = open;
+      if (open) pacing.flush();
+      render();
+    }, load: async current => {
     const member = memberId(), conversation = conversationId();
     const gathered: AgentTurn[] = [];
     let before: number | undefined;
@@ -1925,7 +1932,7 @@ export function createAgent(app: AppContext, places?: {
     scroller.scrollTop = top + scroller.scrollHeight - height;
   }});
 
-  function closeSearch(_draw = true): void { finder.close(false); searching = false; }
+  function closeSearch(_draw = true): void { searching = false; finder.close(false); }
   window.addEventListener("raphael:conversation-shortcut", event => {
     if (!visible) return;
     const action = (event as CustomEvent<string>).detail;
@@ -3082,10 +3089,10 @@ export function createAgent(app: AppContext, places?: {
     if (routineRead && (event.type === "RoutinesChanged" || event.type === "CoreReady")) refreshRoutineLinks();
     if (event.type === "CoreReady") {
       for (const member of conversationCache.keys()) conversationsDirty.add(member);
-      staleHistory.set(memberId(), (staleHistory.get(memberId()) ?? 0) + 1);
+      wholeReadDue(memberId());
       scheduleRefresh();
     }
-    if (event.type === "ConversationsChanged") { conversationsDirty.add(event.member_id); staleHistory.set(event.member_id, (staleHistory.get(event.member_id) ?? 0) + 1); conversationChange(event.member_id); }
+    if (event.type === "ConversationsChanged") { conversationsDirty.add(event.member_id); wholeReadDue(event.member_id); conversationChange(event.member_id); }
     if (event.type === "SettingsChanged" && visible) readPredictionSetting();
     if (event.type === "AgentTurn") {
       const member = event.member_id ?? RAPHAEL_ID;

@@ -37,6 +37,7 @@ export interface ProactiveHost {
   openMember(id: number): void;
   redraw(): void;
   refresh(): void;
+  reread(): void;
 }
 
 export interface Proactive {
@@ -94,7 +95,7 @@ export function createProactive(host: ProactiveHost): Proactive {
   entry.type = "button"; entry.className = "rz-entry"; entry.hidden = true;
   host.sidebarTop?.prepend(entry);
 
-  const allTasks = (): ProactiveTask[] => [...(overview?.active ?? []), ...(overview?.ended ?? []), ...extra.values()];
+  const allTasks = (): ProactiveTask[] => [...(overview?.active ?? []), ...(overview?.ended ?? []), ...extra.values(), ...plans.values()];
   const taskOf = (conversation: number | undefined): ProactiveTask | undefined =>
     conversation === undefined ? undefined : allTasks().find(task => task.conversation_id === conversation);
   const taskById = (id: number): ProactiveTask | undefined => allTasks().find(task => task.id === id);
@@ -209,10 +210,12 @@ export function createProactive(host: ProactiveHost): Proactive {
 
   async function putAway(id: number, method: "proactive.proposal_skip" | "proactive.proposal_dismiss"): Promise<void> {
     away.set(id, "asked");
-    try { await api.core(method, { id }); }
+    let reply: { skipped?: boolean; dismissed?: boolean };
+    try { reply = await api.core(method, { id }); }
     catch (error) { away.delete(id); void load(); throw error; }
+    if (!reply.skipped && !reply.dismissed) { away.delete(id); await settled(); return; }
     away.set(id, "leaving"); draw(); host.redraw();
-    setTimeout(() => { away.set(id, "gone"); void settled(); }, reducedMotion() ? 0 : AWAY_MS);
+    setTimeout(() => { away.set(id, "gone"); void load(); host.reread(); }, reducedMotion() ? 0 : AWAY_MS);
   }
 
   function openIdea(id: number, origin: ProactiveView): boolean {

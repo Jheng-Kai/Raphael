@@ -619,7 +619,7 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
   const firstActions = finished ? actions.replace(copy, copy + readAloudActionHTML()) : actions;
   const content = reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files, partActionsHTML(finished), firstActions, mentions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
   return `<div class="chat-message${expanded ? " is-expanded" : ""}" data-message="${esc(key)}"${reply ? ` data-reply="true"${turn.status === "running" ? "" : ` data-path-member="${turn.member_id ?? 0}"`}` : ""}>` +
-    (reply && origin && sourceOf(turn) === "routine" ? routineLineHTML(turn, state.hasRoutine) : "") +
+    (reply && origin && sourceOf(turn) === "routine" && !turn.task_step ? routineLineHTML(turn, state.hasRoutine) : "") +
     withReactions(content, turn.reactions?.[key]) +
     (reply && last && !earlier ? usageActionHTML(turn) + signinActionHTML(turn, state, latestFailure) : "") +
     (content.startsWith('<div class="ans-line">') ? "" : reply && content ? actions.replace(copy, "") : actions) + `</div>`;
@@ -1056,7 +1056,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const revealing = look.revealing?.(turn.id) ?? false;
   const want = presenceWant(turn, look);
   const asRun = `${turn.id}:${turn.session_id ?? ""}`;
-  if (!live && !revealing) state.cardsShown.add(asRun);
+  if (!live && !revealing && turn.status !== "queued") state.cardsShown.add(asRun);
   const held = !state.cardsShown.has(asRun);
   const carded: AgentTurn = held ? { ...turn, connectors: turn.connectors?.filter(card => !card.suggested), connection_proposals: [], pairings: [], templates: [], drafts: [], pages: [] } : turn;
   if (handed) {
@@ -1098,15 +1098,16 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
       : "") +
     turnEventsHTML(turn, look) + mailHandedLinesHTML(turn, look);
   if (part?.owner === "question") return head ? line(" is-owner-only", head) : "";
+  const stepLine = turn.task_step && part?.from === undefined ? routineLineHTML(turn) : "";
   if (!ends) {
     const stretch = hasMsgs ? turnMessagesHTML(turn, state, query, regenerate, revealing, "", waitingForOwner, turn.id === look.signinTurnId, part, look.mentions) : "";
     if (!stretch && !head) return "";
-    return line(stretch ? "" : " is-owner-only", head + (stretch ? `<div class="ra"><div class="ra-body">${stretch}</div></div>` : ""));
+    return line(stretch ? "" : " is-owner-only", head + (stretch ? `<div class="ra"><div class="ra-body">${stepLine}${stretch}</div></div>` : ""));
   }
   return line(`${turn.id === look.latestFailedTurnId ? " is-latest-failure" : ""}${turn.status === "queued" || turn.route === "owner_input" || (live && !hasMsgs) ? " is-owner-only" : ""}`,
     head +
     (turn.route === "owner_input" || turn.status === "queued" ? "" : `<div class="ra${isBotRename(turn) ? " is-system-result" : ""}">` +
-    `<div class="ra-body">` +
+    `<div class="ra-body">` + stepLine +
     (hasMsgs
       ? turnMessagesHTML(turn, state, query, regenerate, revealing, textAnswer, waitingForOwner, turn.id === look.signinTurnId, part, look.mentions, held)
       : ownerQuestionsHTML(turn, true) + textAnswer + workSectionHTML(turn, state, query, revealing, waitingForOwner)) +

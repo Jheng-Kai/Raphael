@@ -88,17 +88,29 @@ class Views:
         return None if job is None else self.job_view(job)
 
     def step_origins(self, turns: list[Turn]) -> dict[int, dict]:
-        jobs = {turn.id: int(turn.session_id.split(":")[1]) for turn in turns if is_task_step(turn)}
+        jobs = {turn.id: int(job) for turn in turns if is_task_step(turn) and (job := turn.session_id.split(":")[1]).isdecimal()}
         conversations = self.store.conversations_of(set(jobs.values())) if jobs else {}
         return {turn_id: {"task_id": job_id, "conversation_id": conversations[job_id]}
                 for turn_id, job_id in jobs.items() if job_id in conversations}
 
-    def without_put_away(self, messages: dict[int, list[dict]]) -> dict[int, list[dict]]:
-        cards = {(turn_id, message["seq"]): json.loads(message["text"])["proposal_id"] for turn_id, lines in messages.items()
-                 for message in lines if message["kind"] == "event" and message["text"].startswith('{"type": "proposal_card"')}
-        gone = self.store.put_away(set(cards.values())) if cards else set()
-        return {turn_id: [message for message in lines if cards.get((turn_id, message["seq"])) not in gone]
-                for turn_id, lines in messages.items()} if gone else messages
+    def current_cards(self, messages: dict[int, list[dict]]) -> dict[int, list[dict]]:
+        cards = {(turn_id, message["seq"]): json.loads(message["text"]) for turn_id, lines in messages.items() for message in lines
+                 if message["kind"] == "event" and message["text"].startswith(('{"type": "proposal_card"', '{"type": "task_card"'))}
+        if not cards:
+            return messages
+        gone = self.store.put_away({card["proposal_id"] for card in cards.values() if card["type"] == "proposal_card"})
+        states = self.store.job_states({card["task_id"] for card in cards.values() if card["type"] == "task_card"})
+        shown: dict[int, list[dict]] = {}
+        for turn_id, lines in messages.items():
+            shown[turn_id] = []
+            for message in lines:
+                card = cards.get((turn_id, message["seq"]), {})
+                if card.get("proposal_id") in gone:
+                    continue
+                if card.get("task_id") in states:
+                    message = {**message, "text": json.dumps({**card, "state": states[card["task_id"]]}, ensure_ascii=False)}
+                shown[turn_id].append(message)
+        return shown
 
     def waiting_cards(self) -> list[tuple[int, str, int | None]]:
         return [(0, f"proactive:{job.id}", job.conversation_id) for job in self.store.jobs(("needs",))]

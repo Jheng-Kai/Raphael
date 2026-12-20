@@ -127,6 +127,10 @@ class ProactiveStore:
         return {row[0] for row in self._conn.execute(
             f"SELECT id FROM proactive_proposals WHERE state IN ('skipped', 'dismissed') AND id IN ({marks})", (*proposal_ids,))}
 
+    def job_states(self, job_ids: set[int]) -> dict[int, str]:
+        marks = ",".join("?" * len(job_ids))
+        return dict(self._conn.execute(f"SELECT id, state FROM proactive_tasks WHERE id IN ({marks})", (*job_ids,)).fetchall())
+
     def proposals_since(self, source: str, since_ms: int) -> int:
         return self._conn.execute(
             "SELECT COUNT(*) FROM proactive_proposals WHERE source = ? AND created_at_ms >= ?", (source, since_ms)).fetchone()[0]

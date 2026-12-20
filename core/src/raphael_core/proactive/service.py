@@ -315,7 +315,7 @@ class ProactiveService(Planning, Views, Running):
         with self._conn:
             settled = self.store.settle_proposal(proposal.id, state)
         self.changed()
-        return settled
+        return settled or bool(self.store.put_away({proposal.id}))
 
     async def _proposal_settle(self, params: dict) -> dict:
         proposal = self._proposal_param(params)

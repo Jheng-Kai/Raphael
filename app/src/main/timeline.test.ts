@@ -1246,6 +1246,12 @@ describe("words first, then the cards that go with them", () => {
     expect(words({ ...done, session_id: "again", status: "running", text: "", messages: [idea] }, state)).toEqual([]);
   });
 
+  test("a message that waited its turn holds its cards like any other once it runs", () => {
+    const state = emptyTimelineState();
+    words({ ...base, status: "queued" }, state);
+    expect(words({ ...base, messages: [idea] }, state)).toEqual([]);
+  });
+
   test("a file stands under the words said after it, one with none after it last, and a file alone is shown", () => {
     const said = [reply(1, "Looking."), file(2), reply(3, "Here are the notes."), reply(4, "Anything else?")];
     expect(words({ ...base, status: "done", text: "Anything else?", messages: said })).toEqual(["Looking.", "Here are the notes.", "notes.txt", "Anything else?"]);

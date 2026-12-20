@@ -1123,7 +1123,7 @@ describe("rendered look checks", () => {
     expect(audit().productRules.filter(item => item.rule === 'R-UI-18').map(item => item.text)).toEqual(['Save']);
   });
   it("allows a quiet routine inspection link only inside its reply origin", () => {
-    const { audit } = productAudit('<div class="chat-message"><div class="routine-origin"><button class="btn routine-run-link" data-act="open-routine" style="border:0">Sample routine</button></div></div><button class="btn routine-run-link" data-act="open-routine" style="border:0">Save</button>');
+    const { audit } = productAudit('<div class="chat-message"><div class="routine-origin"><button class="btn routine-run-link" data-act="open-routine" style="border:0">Sample routine</button></div></div><div class="ra-body"><div class="routine-origin"><button class="btn routine-run-link" data-rz="open-task" style="border:0">Sample step</button></div></div><button class="btn routine-run-link" data-act="open-routine" style="border:0">Save</button>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-18').map(item => item.text)).toEqual(['Save']);
   });
   it("allows a soft pending-question row only in its conversation container", () => {

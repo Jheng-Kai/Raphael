@@ -1400,14 +1400,16 @@ test("a failed greeting is written again by the member's own model, and a greeti
 });
 
 test("a step of a task in its member's conversation is named as the task's and opens the task", async () => {
-  api.agentHistoryList.mockResolvedValue({ turns: [
-    turn(32, { member_id: 3, source: "routine", route: "routine", question: "Draft the sample text", text: "Drafted.", task_step: { task_id: 5, conversation_id: 40 } }),
-  ] });
-  const agent = mount(); await flush(); await pick(3);
-  expect($(".routine-origin").textContent).toBe("來自拉斐爾的任務 · Draft the sample text");
-  $(".routine-origin button").click(); await flush();
-  expect(api.agentHistoryList).toHaveBeenLastCalledWith({ limit: 50, conversation_id: 40 });
-  agent.hide();
+  for (const [status, text] of [["running", ""], ["done", "Drafted."]] as const) {
+    api.agentHistoryList.mockResolvedValue({ turns: [
+      turn(32, { member_id: 3, source: "routine", route: "routine", question: "Draft the sample text", status, text, task_step: { task_id: 5, conversation_id: 40 } }),
+    ] });
+    const agent = mount(); await flush(); await pick(3);
+    expect([...document.querySelectorAll(".routine-origin")].map(line => line.textContent)).toEqual(["來自拉斐爾的任務 · Draft the sample text"]);
+    $(".routine-origin button").click(); await flush();
+    expect(api.agentHistoryList).toHaveBeenLastCalledWith({ limit: 50, conversation_id: 40 });
+    agent.hide();
+  }
 });
 
 test("regenerating the latest member reply asks the same question in that member's thread", async () => {

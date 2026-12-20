@@ -18,8 +18,9 @@ def save_metrics(conn, kind, run_id, started, finished, calls):
 
 
 TASK_TITLE = (
-    "SELECT COALESCE(NULLIF(CASE WHEN w.session_id LIKE 'proactive:%' THEN COALESCE(NULLIF(a.question,''), p.title) ELSE w.text END,''), w.report_text, '')"
-    " FROM worker_tasks w LEFT JOIN agent_turns a ON a.id=w.turn_id LEFT JOIN proactive_tasks p"
+    "SELECT COALESCE(NULLIF(CASE WHEN w.session_id LIKE 'proactive:%' THEN COALESCE(NULLIF(a.question,''), s.goal, p.title) ELSE w.text END,''), w.report_text, '')"
+    " FROM worker_tasks w LEFT JOIN agent_turns a ON a.id=w.turn_id LEFT JOIN proactive_steps s"
+    " ON s.worker_task_id=w.id LEFT JOIN proactive_tasks p"
     " ON p.id=CAST(substr(w.session_id, 11) AS INTEGER) WHERE w.id=?"
 )
 

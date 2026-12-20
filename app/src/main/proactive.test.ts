@@ -38,7 +38,7 @@ function mount(options: { raphael?: boolean; conversation?: number; ready?: bool
     conversation: () => state.conversation, mainConversation: () => MAIN, feedUnread: () => state.unread,
     face: LOOK.face,
     openConversation: vi.fn((id: number) => { state.conversation = id; }),
-    openRaphael: vi.fn(), openMember: vi.fn(), redraw: vi.fn(), refresh: vi.fn(),
+    openRaphael: vi.fn(), openMember: vi.fn(), redraw: vi.fn(), refresh: vi.fn(), reread: vi.fn(),
   } satisfies ProactiveHost;
   const proactive = createProactive(host);
   const press = (selector: string): boolean => proactive.click({ target: $(selector) } as unknown as MouseEvent);
@@ -199,7 +199,7 @@ describe("Raphael's conversation", () => {
       vi.useFakeTimers();
       let open = [idea(1), idea(2)];
       answers["proactive.overview"] = () => overview({ proposals: open, counts: { proposals: open.length, active: 0, waiting: 0 } });
-      answers[method] = () => { open = [idea(2)]; return {}; };
+      answers[method] = () => { open = [idea(2)]; return { [act === "skip" ? "skipped" : "dismissed"]: true }; };
       const { proactive, host, press } = mount();
       const turn = { id: 9, messages: [{ kind: "event", text: JSON.stringify({ type: "proposal_card", proposal_id: 1, title: "提議 1" }) }] } as unknown as AgentTurn;
       const rows = (): string[] => [...document.querySelectorAll<HTMLElement>('[data-rz="idea"]')].map(row => `${row.dataset.idea}${row.classList.contains("is-away") ? " away" : ""}`);
@@ -223,7 +223,33 @@ describe("Raphael's conversation", () => {
       expect(host.redraw).toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1000); await flush();
       expect([rows(), proactive.proposalAway(1)]).toEqual([["2"], "gone"]);
+      expect(host.reread).toHaveBeenCalledTimes(1);
     });
+
+  test("a proposal that was started meanwhile is not put away: its card stays and opens the task", async () => {
+    let started = false;
+    answers["proactive.overview"] = () => started ? overview({ active: [task(7, "running", { proposal_id: 1 })], counts: { proposals: 0, active: 1, waiting: 0 } })
+      : overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } });
+    answers["proactive.proposal_skip"] = () => { started = true; return { skipped: false }; };
+    const { proactive, host, press } = mount();
+    await proactive.load();
+    press('[data-rz="view"][data-view="ideas"]');
+    press('[data-rz="idea"][data-idea="1"]');
+    $('.rz-preview [data-dlg="skip"]').click(); await flush();
+    $('.mb-ask [data-dlg="delete"]').click(); await flush();
+    expect([proactive.proposalAway(1), host.reread.mock.calls.length, document.querySelector(".mb-scrim")]).toEqual([undefined, 0, null]);
+    $("#column").innerHTML = '<button data-rz="open-ideas" data-proposal="1"></button>';
+    press('[data-rz="open-ideas"]');
+    expect(host.openConversation).toHaveBeenLastCalledWith(70);
+  });
+
+  test("a task the overview no longer lists is known from its own conversation", async () => {
+    const { proactive } = mount({ conversation: 70 });
+    await proactive.load();
+    proactive.keepPlan(70, task(7, "cancelled"));
+    proactive.draw();
+    expect([proactive.taskOf(70)?.id, proactive.taskState(7), $("#head").dataset.rzMode]).toEqual([7, "cancelled", "task"]);
+  });
 
   test("a proposal that could not be put away stays, and says why", async () => {
     answers["proactive.overview"] = () => overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } });

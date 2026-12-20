@@ -47,11 +47,11 @@ test("a file linked under its own name shows that name, with its whole path as t
   const el = document.createElement("div");
   el.innerHTML = messageHTML("實驗紀錄（[`.lab`](file:///Users/me/HeHe/.lab)）\n\n- [firebase-defines.json](file:///Users/me/HeHe/.lab/firebase-defines.json)、" +
     "[ios.xcconfig](file:///Users/me/HeHe/.lab/ios.xcconfig)\n- [Antigravity](file:///Users/me/Library/Application%20Support/Antigravity/)\n" +
-    "- [uv 快取](file:///Users/me/.cache/uv)", "", true);
+    "- [uv 快取](file:///Users/me/.cache/uv)、[/Users/me/notes/a.md](file:///Users/me/notes/a.md)", "", true);
   const codes = [...el.querySelectorAll<HTMLElement>("code[data-message-path]")];
-  expect(codes.map(code => code.textContent)).toEqual([".lab", "firebase-defines.json", "ios.xcconfig", "Antigravity", "uv"]);
+  expect(codes.map(code => code.textContent)).toEqual([".lab", "firebase-defines.json", "ios.xcconfig", "Antigravity", "uv", "a.md"]);
   expect(codes.map(code => code.dataset.messagePath)).toEqual(["/Users/me/HeHe/.lab", "/Users/me/HeHe/.lab/firebase-defines.json",
-    "/Users/me/HeHe/.lab/ios.xcconfig", "/Users/me/Library/Application Support/Antigravity/", "/Users/me/.cache/uv"]);
+    "/Users/me/HeHe/.lab/ios.xcconfig", "/Users/me/Library/Application Support/Antigravity/", "/Users/me/.cache/uv", "/Users/me/notes/a.md"]);
   expect(codes.map(code => code.title)).toEqual(codes.map(code => code.dataset.messagePath));
   expect(el.textContent).toContain("uv 快取 uv");
   expect(el.textContent).not.toMatch(/\]\(|file:|%20|`/);
