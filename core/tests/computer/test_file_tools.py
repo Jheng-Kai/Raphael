@@ -457,7 +457,7 @@ async def test_two_writes_from_the_same_read_never_both_land(tmp_path, monkeypat
 
     monkeypatch.setattr(files_guest, "digest_of", slow)
     answers = await asyncio.gather(*(asyncio.to_thread(files_guest.handle, {
-        "action": "write", "path": str(path), "roots": [str(tmp_path)], "expected": seen,
+        "action": "write", "path": path.as_posix(), "roots": [tmp_path.as_posix()], "expected": seen,
         "data": base64.b64encode(text).decode()}) for text in (b"ONE\ntwo\n", b"one\nTWO\n")))
     assert sorted(answer.get("error", "") for answer in answers) == ["", "changed"]
 
@@ -493,7 +493,7 @@ def test_a_file_another_helper_is_writing_is_refused_and_left_as_it_is(tmp_path,
     path = tmp_path / "shared.py"
     path.write_text("one\n", encoding="utf-8")
     monkeypatch.setattr(files_guest, "ALONE_SECONDS", 0.1)
-    request = {"action": "write", "path": str(path), "roots": [str(tmp_path)], "data": base64.b64encode(b"two\n").decode(),
+    request = {"action": "write", "path": path.as_posix(), "roots": [tmp_path.as_posix()], "data": base64.b64encode(b"two\n").decode(),
                "expected": hashlib.sha256(path.read_bytes()).hexdigest()}
     with subprocess.Popen([sys.executable, "-c", HELD, str(tmp_path)], stdout=subprocess.PIPE, text=True) as other:
         try:
@@ -515,7 +515,7 @@ def test_a_save_made_while_the_new_content_was_being_written_is_kept(tmp_path, m
         path.write_text("the owner's\n", encoding="utf-8")
 
     monkeypatch.setattr(files_guest.os, "fsync", saved_meanwhile)
-    answer = files_guest.handle({"action": "write", "path": str(path), "roots": [str(tmp_path)], "expected": seen,
+    answer = files_guest.handle({"action": "write", "path": path.as_posix(), "roots": [tmp_path.as_posix()], "expected": seen,
                                  "data": base64.b64encode(b"the member's\n").decode()})
     assert answer["error"] == "changed" and path.read_text(encoding="utf-8") == "the owner's\n"
     assert os.listdir(tmp_path) == ["notes.txt"]
