@@ -167,6 +167,56 @@ async def test_the_member_calls_self_check_before_answering_without_a_shell(make
     host.execute.assert_not_awaited()
 
 
+async def test_a_command_that_keeps_failing_is_noted_as_failed_in_the_members_own_turn(make_rig, client, conn):
+    rig, hub, host = rig_with_command(make_rig, conn)
+    rig.settings.set('action_mode', 'bypass')
+    host.execute.side_effect = [{'exit_code': 2, 'stdout': f'attempt {n}', 'stderr': '', 'truncated': False} for n in range(2)]
+    client.chats = [*[chat('Building.', ('local__local_exec', {'command': COMMAND})) for _ in range(2)], chat('It does not build.')]
+    result = await quick_ask(rig)
+    assert result['status'] == 'done' and host.execute.await_count == 2
+    first, second = [m['content'] for m in client.chat_calls[-1]['messages'] if m['role'] == 'tool']
+    assert 'with the same arguments' not in first and 'failed 2 times with the same arguments' in second
+    steps = rig.history.steps([result['turn_id']])[result['turn_id']]
+    assert [step.outcome for step in steps if step.tool == 'local_exec'] == ['ok', 'ok']
+
+
+async def test_a_member_may_read_its_running_job_until_it_ends(make_rig, client, conn):
+    rig, hub, host = rig_with_command(make_rig, conn)
+    rig.settings.set('action_mode', 'bypass')
+    release = asyncio.Event()
+
+    async def execute(command, **kwargs):
+        await release.wait()
+        return {'exit_code': 0, 'stdout': 'Built.', 'stderr': '', 'truncated': False}
+
+    def read(**kwargs):
+        if len(client.chat_calls) == 12:
+            release.set()
+        [job] = hub.jobs
+        return chat('Waiting.', ('local__local_job', {'job_id': job}))
+
+    host.execute.side_effect = execute
+    client.chats = [chat('Building.', ('local__local_exec', {'command': COMMAND, 'background': True})), *[read] * 12, chat('It is built.')]
+    result = await quick_ask(rig)
+    assert result['text'] == 'It is built.' and rig.history.get(result['turn_id']).status == 'done'
+    told = [m['content'] for m in client.chat_calls[-1]['messages'] if m['role'] == 'tool']
+    assert 'running' in told[1] and 'Built.' in told[-1] and host.execute.await_count == 1
+
+
+async def test_a_command_that_timed_out_gives_the_member_its_partial_output_and_the_background_hint(make_rig, client, conn):
+    rig, hub, host = rig_with_command(make_rig, conn)
+    rig.settings.set('action_mode', 'bypass')
+    waiting = 'Waiting for the database at /home/cua/workspace/db.sock'
+    host.execute.return_value = {'exit_code': None, 'stdout': 'first line\n' + 'test line passed\n' * 400 + 'last line',
+                                 'stderr': waiting, 'timed_out': True, 'truncated': False}
+    client.chats = [chat('Testing.', ('local__local_exec', {'command': COMMAND})), chat('The database never answered.')]
+    assert (await quick_ask(rig))['status'] == 'done'
+    told = client.chat_calls[-1]['messages'][-1]['content']
+    assert 'status="error"' in told
+    for said in ('first line', 'last line', waiting, 'timed out and was stopped', 'Use background:true for long commands'):
+        assert said in told, said
+
+
 async def test_timeout_is_told_to_the_owner_even_if_the_model_says_nothing_about_it(make_rig, client, conn):
     rig, hub, host = rig_with_command(make_rig, conn)
     rig.settings.set('action_mode', 'bypass')
@@ -229,3 +279,24 @@ def test_log_tail_is_not_read_into_a_shared_or_nested_diagnosis(make_rig, monkey
     monkeypatch.setattr(self_check, 'log_diagnostics', forbidden)
     data = self_check.snapshot(rig.service, SimpleNamespace(speaker=RAPHAEL, conversation_id=None, scope=scope, nested=nested))
     assert data['logs'] == {'path': None, 'recent_failures': []}
+
+
+@pytest.mark.parametrize('code', [0, 2])
+async def test_a_command_the_owner_approved_that_fails_is_not_taken_for_done(make_rig, client, conn, code):
+    rig, hub, host = rig_with_command(make_rig, conn)
+    rig.settings.set('action_mode', 'ask')
+    host.execute.return_value = {'exit_code': code, 'stdout': '', 'stderr': 'made', 'truncated': False}
+    client.chats = [chat('Building.', ('local__local_exec', {'command': COMMAND})), chat('It is built.'), chat('It does not build.')]
+    asked = await typed(rig, 'Build it')
+    assert asked['status'] == 'confirm'
+    done = await rig.confirm(asked['confirm']['id'])
+    assert host.execute.await_count == 1
+    assert done['text'] == ('It does not build.' if code else 'It is built.')
+    assert ('local_exec (exit 2)' in str(client.chat_calls[-1]['messages'])) is bool(code)
+
+
+async def test_a_member_that_keeps_asking_for_a_tool_that_does_not_exist_stops_and_says_so(make_rig, client, conn):
+    rig, hub, host = rig_with_command(make_rig, conn)
+    client.chats = [chat('Trying.', ('use_tool', {'name': 'nothing_like_it', 'arguments': {'try': n}})) for n in range(40)]
+    result = await typed(rig, 'Try it')
+    assert len(client.chat_calls) == 5 and 'repeated the same step' in result['text'].lower()

@@ -22,6 +22,9 @@ STREAMING_KINDS = frozenset((
     "openai_compatible", "litellm", "bifrost"))
 
 
+REASONING_CONTENT_KINDS = frozenset(("deepseek", "moonshot", "moonshot_cn"))
+
+
 def validate_base_url(value: str) -> str:
     try:
         parts = urlsplit(value)
@@ -154,6 +157,7 @@ class CompatibleProvider(OpenRouterClient):
                  *, api_version: str = "", http: httpx.AsyncClient | None = None):
         super().__init__(key_provider, http=http)
         self.kind = kind
+        self.reasoning_field = "reasoning_content" if kind in REASONING_CONTENT_KINDS else ""
         self.base_url = validate_base_url(base_url)
         self.api_version = api_version
         self._prices: dict[str, tuple[float | None, float | None]] = {}

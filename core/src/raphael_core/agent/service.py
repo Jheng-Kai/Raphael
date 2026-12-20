@@ -295,6 +295,9 @@ def _tool_result(call: PlannedCall, outcome: PluginResult) -> ToolResult:
                           context_limit=outcome.context_limit)
     if outcome.kind in SAID_WHOLE and outcome.text:
         return ToolResult(_label(call), False, None, outcome.kind, instruction=outcome.text)
+    if outcome.kind == "timeout" and outcome.text and is_local(call.tool.key):
+        return ToolResult(_label(call), False, {"content": outcome.text, "cut_short": outcome.truncated}, outcome.kind,
+                          untrusted=True, result_class=outcome.result_class)
     if outcome.text:
         failure = classify({"message": outcome.text, "kind": outcome.kind if outcome.kind != "tool_error" else None},
                            record=False)

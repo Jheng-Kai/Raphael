@@ -42,7 +42,7 @@ from ..memory.conversation import turn_text
 from ..services.attachment_store import result_store
 from ..worker.context import ContextKeeper, shorten_old_rounds
 from ..worker.guards import MAX_ARGUMENT_CHARS, canonical, neutralize, wrap_untrusted
-from ..worker.loop import ToolOutcome, result_text
+from ..worker.loop import ToolOutcome, name_calls, result_text
 from ..worker.makeup import prompt_parts
 from ..system_words import for_this_system
 from . import safety, tools, words
@@ -252,6 +252,8 @@ def _assistant_message(turn: ChatTurn) -> dict[str, Any]:
         message["responses_output"] = turn.responses_output
     if getattr(turn, "anthropic_output", None):
         message["anthropic_output"] = turn.anthropic_output
+    if getattr(turn, "reasoning_output", None):
+        message["reasoning_output"] = turn.reasoning_output
     if turn.calls:
         message["tool_calls"] = [
             {
@@ -462,12 +464,14 @@ class ComputerRun:
         store = result_store()
         offering_reader = False
         keeper = ContextKeeper(window=known_window(self.model))
+        call_ids: set[str] = set()
         while True:
             if not offering_reader and store is not None and store.has_tool_results():
                 definitions = [*definitions, RESULT_READER]
                 offering_reader = True
             turn = await self._chat(messages, definitions)
             keeper.saw(turn.prompt_tokens, messages, definitions)
+            name_calls(turn, messages, call_ids)
             reasons = rules.questions_in(turn, lambda name, args: rules.take_question(args))
             messages.append(_assistant_message(turn))
             if not turn.calls:

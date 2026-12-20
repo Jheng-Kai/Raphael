@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from raphael_core.worker.loop import BAD_ARGUMENTS, CUT_OFF, Call, Stop, Turn
+from raphael_core.worker.loop import BAD_ARGUMENTS, CUT_OFF, INCOMPLETE, Call, Stop, Turn
 from raphael_core.worker.repetition_guard import (
     REPETITION_LOOP_INTERRUPTED,
     is_repetition_dominated,
@@ -86,7 +86,13 @@ async def test_a_text_that_is_cut_off_every_time_is_not_asked_for_for_ever():
     host = FakeHost([Turn(f"part {n} ", finish_reason="length") for n in range(10)])
     outcome = await run(host)
     assert outcome.status == "done" and outcome.model_calls == 5
-    assert outcome.final == "part 0 part 1 part 2 part 3 part 4 "
+    assert outcome.final == "part 0 part 1 part 2 part 3 part 4 " and outcome.detail == INCOMPLETE
+
+
+async def test_a_text_that_was_continued_to_its_end_is_complete():
+    host = FakeHost([*(Turn(f"part {n} ", finish_reason="length") for n in range(4)), Turn("the end.")])
+    outcome = await run(host)
+    assert outcome.status == "done" and outcome.final.endswith("part 3 the end.") and outcome.detail is None
 
 
 async def test_a_paused_reply_is_sent_again_as_it_stands_and_the_answer_is_the_continued_one():

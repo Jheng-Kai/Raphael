@@ -9,7 +9,7 @@ import pytest
 from raphael_core.agent.narration import NarratedLoop
 from raphael_core.agent.ledger import Ledger
 from raphael_core.brain.spend import SpendTracker
-from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, OpenRouterError, TextCompletion
+from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, OpenRouterClient, OpenRouterError, TextCompletion
 from raphael_core.brain.providers.chatgpt import ChatGPTProvider, _input
 from raphael_core.brain.providers.clients import AnthropicProvider
 from raphael_core.worker import context as context_module
@@ -220,6 +220,9 @@ async def test_the_summariser_is_told_the_shape_and_the_rounds_are_data():
 @pytest.mark.parametrize("name, arguments, content, ok, expected", [
     ("vm_exec", {"command": "pytest tests/"}, json.dumps({"exit_code": 1, "output": "a\nb\nc", "truncated": False}), True, "[vm_exec] ran `pytest tests/` -> exit 1, 3 lines output"),
     ("computer__vm_exec", {"command": "ls"}, json.dumps({"exit_code": 0, "output": "a", "truncated": False}), True, "[computer__vm_exec] ran `ls` -> exit 0, 1 lines output"),
+    ("computer__vm_exec", {"command": "pytest"}, json.dumps({"content": json.dumps({"exit_code": 1, "output": "a\nb", "truncated": False}), "cut_short": False}), True, "[computer__vm_exec] ran `pytest` -> exit 1, 2 lines output"),
+    ("local__local_exec", {"command": "pytest"}, json.dumps({"content": json.dumps({"exit_code": 3, "stdout": "a\nb", "stderr": ""}), "cut_short": False}), True, "[local__local_exec] ran `pytest` -> exit 3, 2 lines output"),
+    ("local__local_exec", {"command": "ls"}, json.dumps({"exit_code": 0, "stdout": "a", "stderr": ""}), True, "[local__local_exec] ran `ls` -> exit 0, 1 lines output"),
     ("web_read", {"url": "https://example.test/a"}, "t" * 1500, True, "[web_read] read https://example.test/a (1,500 chars)"),
     ("web_search", {"query": "tea"}, "t" * 300, True, "[web_search] searched the web for 'tea' (300 chars)"),
     ("history_search", {"query": "tea"}, "t" * 300, True, "[history_search] searched past turns for 'tea' (300 chars)"),
@@ -543,6 +546,66 @@ async def test_a_summary_that_forgets_what_was_done_is_not_taken():
     request = messages[1]["content"]
     assert "CREATE member Alice" in request and "READ plan" in request
     assert "Everything went fine" not in request
+
+
+@pytest.mark.parametrize("wrapper", [False, True])
+@pytest.mark.parametrize("shape", ["plain", "wrapped"])
+@pytest.mark.parametrize("tool", ["computer__vm_exec", "local__local_exec"])
+def test_a_command_that_exited_nonzero_is_an_error_in_a_checkpoint_and_stays_one_when_shortened(tool, shape, wrapper):
+    messages = []
+    for code, text in ((1, "pytest"), (0, "ls"), (-9, "make"), (1, "cat .raphael-jobs/0a1b2c3d4e5f.exit")):
+        arguments, body = {"command": text}, json.dumps({"exit_code": code, "stdout": "out\n" * 600, "stderr": ""})
+        content = body if shape == "plain" else json.dumps({"content": body, "cut_short": False})
+        name, sent = ("use_tool", {"name": tool, "arguments": arguments}) if wrapper else (tool, arguments)
+        messages += [{"role": "assistant", "content": None, "tool_calls": [
+                         {"id": text, "type": "function", "function": {"name": name, "arguments": json.dumps(sent)}}]},
+                     {"role": "tool", "tool_call_id": text, "content": wrap_untrusted(name, content, ok=True)}]
+    calls = context_module._calls_by_id(messages)
+    for shortened in (False, True):
+        sections = context_module._sections(context_module._static_checkpoint("", messages, calls, 8_000))
+        done, errors = "\n".join(sections["Completed actions"]), "\n".join(sections["Errors and fixes"])
+        assert "`pytest` -> exit 1" in errors and "`make` -> exit -9" in errors and errors.count("ran `") == 2
+        assert "`ls`" in done and "0a1b2c3d4e5f" in done
+        kept = dict((entry, ok) for ok, entry in context_module._retain_task_details("", messages, calls, 2_000))
+        assert [ok for entry, ok in kept.items() if '"exit_code": -9' in entry] == [False]
+        if not shortened:
+            context_module.shorten_results(messages, len(messages))
+            assert all(len(message["content"]) < 400 for message in messages if message["role"] == "tool")
+
+
+CUT_OFF_CHECKPOINT = "## Goal\nBuild the office.\n## Constraints\n(none)\n## Completed actions\n1. CREATE member Alice — created\n2. READ plan"
+
+
+@pytest.mark.parametrize("again", ["whole", "cut", "refused"])
+async def test_a_checkpoint_cut_off_by_the_output_limit_is_asked_again_with_more_room_and_never_installed(conn, again):
+    decided = "Keep the amber schema, the migration would lose rows."
+    whole = CHECKPOINT.format(actions="1. CREATE member Alice — created\n2. READ plan — three roles").replace(
+        "## Decisions\n(none)", f"## Decisions\n{decided}")
+    replies = [(whole, "stop"), (CUT_OFF_CHECKPOINT, "length"),
+               {"whole": (whole + "\nroles.md", "stop"), "cut": (CUT_OFF_CHECKPOINT, "length"), "refused": None}[again]]
+    asked = []
+
+    def answer(request):
+        asked.append(json.loads(request.content)["max_tokens"])
+        if (reply := replies.pop(0)) is None:
+            return httpx.Response(400, json={"error": {"code": 400, "message": "max_tokens is too large"}})
+        return httpx.Response(200, json={"model": "fake/model", "usage": {"cost": 0.0}, "choices": [
+            {"message": {"content": reply[0]}, "finish_reason": reply[1]}]})
+
+    client = OpenRouterClient(lambda: "sk-test", http=httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+    loop = NarratedLoop(client=client, model="fake/model", ledger=Ledger(SpendTracker(conn)), language="en", plain=True,
+                        system="", user="", tools=[], progress=lambda text: None, execute=None)
+    keeper = ContextKeeper(loop.summarize, window=32_000, clock=lambda: 0.0)
+    messages = opened(*rounds(60))
+    for start in (100, 200):
+        keeper.saw(60_000, messages)
+        await keeper.fit(messages)
+        messages.extend(rounds(60, start=start))
+    request = messages[1]["content"]
+    assert decided in request and "CREATE member Alice" in request
+    assert len(asked) == 3 and asked[2] == 2 * asked[1]
+    assert ("roles.md" in request) is (again == "whole")
+    assert ("made without a model" in request) is (again != "whole")
 
 
 @pytest.mark.parametrize("needed", [
@@ -1475,6 +1538,23 @@ async def test_old_rounds_lose_their_reasoning_and_item_ids_and_what_is_sent_is_
             assert item["id"][3:] in kept_ids
     old_calls = [item for item in items if item.get("type") == "function_call" and item["call_id"] == "c28"]
     assert old_calls == [{"type": "function_call", "call_id": "c28", "name": "read_file", "namespace": "raphael", "arguments": "{}"}]
+
+
+async def test_reasoning_that_goes_back_to_its_route_is_counted_and_leaves_with_older_rounds():
+    def held(n, size=1):
+        return {"route": "https://models.test/v1 thinker", "reasoning_details": [
+            {"type": "reasoning.encrypted", "data": f"thought-{n} " * size, "index": 0}]}
+
+    messages = opened(*rounds(30))
+    asked = [message for message in messages if message.get("tool_calls")]
+    for n, message in enumerate(asked):
+        before = context_module.estimate(message)
+        message["reasoning_output"] = held(n, 600)
+        assert 900 < context_module.estimate(message) - before < 1_200
+    keeper = ContextKeeper(None, window=32_000)
+    assert await keeper._fold(messages, keeper.tail)
+    pairs_are_intact(messages)
+    assert [message["reasoning_output"] for message in messages if message.get("reasoning_output")] == [held(29, 600)]
 
 
 async def test_a_summary_takes_the_reasoning_of_what_it_covers_with_it():

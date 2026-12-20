@@ -77,6 +77,7 @@ class TextCompletion:
     sources: list[dict[str, str]]
     usage_known: bool = True
     usage: Usage | None = field(default=None, repr=False)
+    finish_reason: str = ""
 
 
 @dataclass
@@ -120,6 +121,7 @@ class ChatTurn:
     usage: Usage | None = field(default=None, repr=False)
     reasoning: str = ""
     anthropic_output: list[dict] = field(default_factory=list, repr=False)
+    reasoning_output: dict = field(default_factory=dict, repr=False)
 
 
 @dataclass
@@ -416,20 +418,22 @@ def _to_text_completion(reply: _Reply, requested_model: str) -> TextCompletion:
     content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, str):
         content = split_reasoning(content)[0]
-    if not isinstance(content, str) or not content.strip():
+    content = content.strip() if isinstance(content, str) else ""
+    if not content and choice.get("finish_reason") != "length":
         raise _failure(reply.status, "bad_response", "The reply has no text")
     usage = _usage_of(body)
     answered_by = body.get("model")
     return TextCompletion(
-        text=content.strip(),
+        text=content,
         model=answered_by if isinstance(answered_by, str) and answered_by else requested_model,
         cost_usd=_usage_cost(usage),
         prompt_tokens=_usage_count(usage, "prompt_tokens"),
         completion_tokens=_usage_count(usage, "completion_tokens"),
         latency_ms=reply.latency_ms,
-        sources=_sources(message.get("annotations")),
+        sources=_sources(message.get("annotations")) if isinstance(message, dict) else [],
         usage_known=body.get("_usage_known", _known_cost(usage)),
         usage=_chat_usage(usage),
+        finish_reason=choice["finish_reason"] if isinstance(choice.get("finish_reason"), str) else "",
     )
 
 
@@ -495,7 +499,22 @@ def _content_text(content: Any) -> tuple[str, str]:
     return answer, "\n".join(reasoning)
 
 
-def _to_chat_turn(reply: _Reply, requested_model: str) -> ChatTurn:
+UNKNOWN_REASONING = " "
+
+
+def _held_reasoning(message: dict, route: str, name: str) -> dict:
+    held = message.get(name)
+    whole = isinstance(held, list) and all(isinstance(part, dict) for part in held) if name == "reasoning_details" else isinstance(held, str)
+    return {"route": route, name: held} if held and whole else {}
+
+
+def _replayed_reasoning(message: dict, route: str, name: str) -> dict:
+    if (held := message.get("reasoning_output")) and held["route"] == route:
+        return {name: held[name]}
+    return {name: UNKNOWN_REASONING} if name == "reasoning_content" and message.get("role") == "assistant" else {}
+
+
+def _to_chat_turn(reply: _Reply, requested_model: str, *, route: str = "", reasoning_field: str = "") -> ChatTurn:
     body = reply.body
     choices = body.get("choices") if isinstance(body, dict) else None
     choice = choices[0] if isinstance(choices, list) and choices else None
@@ -538,6 +557,7 @@ def _to_chat_turn(reply: _Reply, requested_model: str) -> ChatTurn:
         content=content,
         reasoning=reasoning,
         anthropic_output=reply.anthropic_output,
+        reasoning_output=_held_reasoning(message, route, reasoning_field) if calls or reasoning_field == "reasoning_content" else {},
         calls=calls,
         model=answered_by if isinstance(answered_by, str) and answered_by else requested_model,
         cost_usd=_usage_cost(usage),
@@ -646,6 +666,8 @@ def _to_transcription(reply: _Reply, model: str) -> Transcription:
 
 
 class OpenRouterClient:
+    reasoning_field = "reasoning_details"
+
     def __init__(
         self, key_provider: Callable[[], str | None], http: httpx.AsyncClient | None = None,
         *, model_catalog: Callable[[], Sequence["CatalogEntry"] | None] | None = None,
@@ -795,7 +817,9 @@ class OpenRouterClient:
         if session is None:
             provider["sort"] = "latency"
         excluded = {"responses_output"} if _native_anthropic else {"responses_output", "anthropic_output"}
-        messages = [{key: value for key, value in message.items() if key not in excluded} for message in messages]
+        route, replayed = f"{self.base_url} {model}", self.reasoning_field
+        messages = [{key: value for key, value in message.items() if key not in {*excluded, "reasoning_output"}}
+                    | _replayed_reasoning(message, route, replayed) for message in messages]
         body: dict[str, Any] = {
             "model": model,
             "messages": mark_cache(messages, tools, cache_ttl) if cache_ttl and model.startswith("anthropic/") else list(messages),
@@ -815,7 +839,7 @@ class OpenRouterClient:
             "POST", "/chat/completions", self._stored_key(), timeout_s, body, stream=True,
             headers={"x-session-id": session} if session else None,
         )
-        return _to_chat_turn(reply, model)
+        return _to_chat_turn(reply, model, route=route, reasoning_field=replayed)
 
     async def transcribe(
         self,

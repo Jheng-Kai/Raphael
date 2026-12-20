@@ -118,6 +118,28 @@ def _carries(packet: dict) -> bool:
     return False
 
 
+_DETAIL_WORDS = {"reasoning.text": "text", "reasoning.summary": "summary"}
+
+
+def _same_detail(last: dict, part: dict, words: str) -> bool:
+    if (last.get("type"), last.get("index")) != (part["type"], part.get("index")):
+        return False
+    if any(last.get(key) and part.get(key) and last[key] != part[key] for key in ("id", "signature")):
+        return False
+    return not (part.get("index") is None and last.get("signature") and part.get(words) and not part.get("signature"))
+
+
+def _join_detail(details: list[dict], part: dict) -> None:
+    last = details[-1] if details else {}
+    words = _DETAIL_WORDS.get(part.get("type"))
+    if words is None or not _same_detail(last, part, words):
+        details.append(dict(part))
+        return
+    said = f"{last.get(words) or ''}{part.get(words) or ''}"
+    last.update({key: value for key, value in part.items() if value is not None})
+    last[words] = said
+
+
 async def chat_completion(response: httpx.Response, quiet_s: float) -> dict:
     text: list[str] = []
     try:
@@ -129,6 +151,8 @@ async def chat_completion(response: httpx.Response, quiet_s: float) -> dict:
 
 async def _chat_completion(response: httpx.Response, quiet_s: float, text: list[str]) -> dict:
     refusal: list[str] = []
+    thought: list[str] = []
+    details: list[dict] = []
     calls: dict[int, dict] = {}
     usage: dict = {}
     model = finish = error = None
@@ -151,6 +175,11 @@ async def _chat_completion(response: httpx.Response, quiet_s: float, text: list[
                 text.append(delta["content"])
             if isinstance(delta.get("refusal"), str):
                 refusal.append(delta["refusal"])
+            if isinstance(delta.get("reasoning_content"), str):
+                thought.append(delta["reasoning_content"])
+            for part in _list(delta.get("reasoning_details")):
+                if isinstance(part, dict):
+                    _join_detail(details, part)
             for part in _list(delta.get("tool_calls")):
                 if not isinstance(part, dict):
                     continue
@@ -169,6 +198,10 @@ async def _chat_completion(response: httpx.Response, quiet_s: float, text: list[
     message = {"role": "assistant", "content": "".join(text), "tool_calls": [calls[i] for i in sorted(calls)]}
     if refusal:
         message["refusal"] = "".join(refusal)
+    if thought:
+        message["reasoning_content"] = "".join(thought)
+    if details:
+        message["reasoning_details"] = details
     body = {"model": model, "choices": [{"message": message, "finish_reason": finish}], "usage": usage}
     if error is not None:
         body["error"] = error

@@ -13,12 +13,17 @@ from typing import Any
 
 from ..failures import scrub
 from .guards import head_tail_split, neutralize, result_file_id, result_limit, wrap_untrusted
-from .tool_guardrails import READ_ONLY
+from .tool_guardrails import COMMANDS, READ_ONLY, command_failure, exit_code, reads_job
 from .tool_results import CHECK_EXISTING_EFFECT
 
 logger = logging.getLogger(__name__)
 
 CONTEXT_OVERFLOW = "context_overflow"
+
+
+class SummaryCut(Exception):
+    pass
+
 
 DEFAULT_WINDOW = 256_000
 REPLY_TOKENS = 8192
@@ -281,25 +286,33 @@ def _content_tokens(text: str) -> int:
     return ordinary
 
 
+NATIVE_OUTPUT = ("responses_output", "anthropic_output", "reasoning_output")
 _OPAQUE_REASONING_FIELDS = {
     "thinking": "signature",
     "redacted_thinking": "data",
     "reasoning": "encrypted_content",
+    "reasoning.text": "signature",
+    "reasoning.encrypted": "data",
 }
 OPAQUE_CHARS_PER_TOKEN = 6
 
 
+def _native_tokens(blocks: Sequence[dict[str, Any]]) -> int:
+    total, counted = 0, []
+    for block in blocks:
+        field = _OPAQUE_REASONING_FIELDS.get(block.get("type"))
+        if isinstance(hidden := block.get(field), str):
+            total += math.ceil(len(hidden) / OPAQUE_CHARS_PER_TOKEN)
+        counted.append({key: value for key, value in block.items() if key != field})
+    return total + _tokens(json.dumps(counted, ensure_ascii=False, default=str))
+
+
 def estimate(message: dict[str, Any]) -> int:
     total = 4
-    native = message.get("responses_output") or message.get("anthropic_output")
-    if native:
-        counted = []
-        for block in native:
-            field = _OPAQUE_REASONING_FIELDS.get(block.get("type"))
-            if isinstance(hidden := block.get(field), str):
-                total += math.ceil(len(hidden) / OPAQUE_CHARS_PER_TOKEN)
-            counted.append({key: value for key, value in block.items() if key != field})
-        return total + _tokens(json.dumps(counted, ensure_ascii=False, default=str))
+    if native := message.get("responses_output") or message.get("anthropic_output"):
+        return total + _native_tokens(native)
+    if held := message.get("reasoning_output"):
+        total += _native_tokens(held.get("reasoning_details") or [held])
     content = message.get("content")
     if isinstance(content, str):
         total += _content_tokens(content)
@@ -366,6 +379,15 @@ def _retained_fields(content: object, body: str) -> dict | None:
     return _json_dict(body.partition("\n")[0].removeprefix(RETAINED_RESULT_FIELDS))
 
 
+def _result_values(content: object, body: str) -> dict:
+    values = _retained_fields(content, body)
+    if values is None:
+        values = _json_dict(body.partition("\n")[2] if body.startswith(SHORTENED) else body)
+    if (code := exit_code(body)) is not None:
+        values["exit_code"] = code
+    return values
+
+
 def _effect_check(footer: str) -> str:
     first = footer.removeprefix("\n").partition("\n")[0]
     return first if first.startswith(_EFFECT_CHECKS) else ""
@@ -415,10 +437,13 @@ class _Arguments(dict):
 
 
 def _describe(name: str, raw_arguments: str, content: object, *, quote: bool = True) -> tuple[str, bool]:
+    from .loop import called
+
     ok, body, footer = _unwrapped(content)
+    name, args = called(name, _json_dict(raw_arguments))
+    args = args if isinstance(args, dict) else {}
     if check := _effect_check(footer):
         return f"[{name}] {check}", False
-    args = _json_dict(raw_arguments)
     refused = _not_done(name, args, ok, body, quote=quote)
     if refused is not None:
         return refused, False
@@ -427,25 +452,29 @@ def _describe(name: str, raw_arguments: str, content: object, *, quote: bool = T
     suffix = _failure_suffix(payload)
     if suffix and not quote:
         suffix = " FAILED"
-    if base == "vm_exec":
-        found = re.search(r'"exit_code"\s*:\s*(-?\d+)', body)
+    code = _result_values(content, body).get("exit_code") if base in COMMANDS else None
+    if base in COMMANDS:
         lines = body.count("\\n") + body.count("\n") + 1
-        line = f"[{name}] ran `{_clip(args.get('command', '?'))}` -> exit {found.group(1) if found else '?'}, {lines} lines output"
+        line = f"[{name}] ran `{_clip(args.get('command', '?'))}` -> exit {'?' if code is None else code}, {lines} lines output"
     elif base in _TEMPLATES:
         shown = _Arguments({key: _clip(value) for key, value in args.items()})
         line = f"[{name}] " + _TEMPLATES[base].format_map(_Arguments(shown, size=size))
     else:
         shown = "".join(f" {key}={_clip(value, 40)}" for key, value in list(args.items())[:2])
         line = f"[{name}]{shown} ({size:,} chars result)"
-    return line + suffix, not suffix
+    return line + suffix, not (suffix or code and not reads_job(name, args))
+
+
+def described(name: str, raw_arguments: str, content: object, *, quote: bool = True) -> tuple[str, bool]:
+    try:
+        return _describe(name, raw_arguments, content, quote=quote)
+    except Exception as exc:
+        logger.warning("An old result could not be described: %s", type(exc).__name__)
+        return f"[{name}] ({len(str(content)):,} chars result)", True
 
 
 def one_line(name: str, raw_arguments: str, content: object, *, quote: bool = True) -> str:
-    try:
-        return _describe(name, raw_arguments, content, quote=quote)[0]
-    except Exception as exc:
-        logger.warning("An old result could not be described: %s", type(exc).__name__)
-        return f"[{name}] ({len(str(content)):,} chars result)"
+    return described(name, raw_arguments, content, quote=quote)[0]
 
 
 def _calls_by_id(messages: Sequence[dict[str, Any]]) -> dict[str, tuple[str, str]]:
@@ -455,6 +484,20 @@ def _calls_by_id(messages: Sequence[dict[str, Any]]) -> dict[str, tuple[str, str
             function = call.get("function") or {}
             calls[call.get("id")] = (str(function.get("name", "tool")), str(function.get("arguments", "")))
     return calls
+
+
+def failed_commands(messages: Sequence[dict[str, Any]]) -> list[tuple[str, str]]:
+    from .loop import called
+
+    last = next((n for n in range(len(messages) - 1, -1, -1) if messages[n].get("role") == "assistant"), len(messages))
+    calls, failures = _calls_by_id(messages[last:]), []
+    for message in messages[last:]:
+        if message.get("role") == "tool" and (call := calls.get(message.get("tool_call_id"))):
+            tool, arguments = called(call[0], _json_dict(call[1]))
+            ok, body, _ = _unwrapped(message.get("content"))
+            if ok and (failure := command_failure(tool, body, arguments)):
+                failures.append((tool, failure))
+    return failures
 
 
 _TASK_FIELDS = ("id", "task_id", "receipt", "receipt_id", "question_id", "card_id", "status", "paused",
@@ -502,9 +545,7 @@ def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
     ok, body, _ = _unwrapped(content)
     name, args = called(name, _json_dict(raw_arguments))
     args = args if isinstance(args, dict) else {}
-    values = _retained_fields(content, body)
-    if values is None:
-        values = _json_dict(body.partition("\n")[2] if body.startswith(SHORTENED) else body)
+    values = _result_values(content, body)
     details = _detail_fields(values, _TASK_FIELDS)
     if name == "ask_owner" and values.get("state") == "answered":
         if (answer := _owner_answer(values.get("answer"))) is not None:
@@ -532,8 +573,8 @@ def _tool_details(name: str, raw_arguments: str, content: object) -> dict:
         details["error"] = _detail_fields(values, ("kind", "message")) or {
             "kind": kind.group(1) if kind else "tool_failed",
         }
-    if name.rsplit("__", 1)[-1] == "vm_exec" and isinstance(exit_code := values.get("exit_code"), int) and exit_code:
-        details["exit_code"] = exit_code
+    if name.rsplit("__", 1)[-1] in COMMANDS and isinstance(code := values.get("exit_code"), int) and code:
+        details["exit_code"] = code
     return details
 
 
@@ -578,7 +619,7 @@ def _retain_task_details(
             if result_ok and isinstance(content, str) and (file := result_file_id(content)):
                 fields["attachment_id"] = file
             if fields:
-                ok = (result_ok and not fields.get("error")
+                ok = (result_ok and not fields.get("error") and not fields.get("exit_code")
                       and fields.get("status") not in ("failed", "error", "blocked", "refused"))
                 entry = f"[{name}] {json.dumps(fields, ensure_ascii=False)}"
         if entry:
@@ -683,7 +724,7 @@ def shorten_results(messages: Sequence[dict[str, Any]], kept_from: int) -> None:
             content = message["content"]
             ok, _, footer = _unwrapped(content)
             fields = _tool_details(name, raw_arguments, content)
-            if _effect_check(footer) or (fields and not _is_read_only(name, raw_arguments)):
+            if _effect_check(footer) or (fields.keys() - {"exit_code"} and not _is_read_only(name, raw_arguments)):
                 continue
             text = SHORTENED + scrub(one_line(name, raw_arguments, content))
             message["content"] = _short_result(name, text, fields, ok, footer)
@@ -695,8 +736,8 @@ def _drop_older_native_output(messages: Sequence[dict[str, Any]]) -> None:
         if message.get("role") != "assistant":
             continue
         if not newest:
-            message.pop("responses_output", None)
-            message.pop("anthropic_output", None)
+            for native in NATIVE_OUTPUT:
+                message.pop(native, None)
         newest = False
 
 
@@ -740,15 +781,15 @@ def sanitize_tool_pairs(messages: Sequence[dict[str, Any]]) -> list[dict[str, An
             continue
         if len(made) == len(message["tool_calls"]):
             continue
-        if made and (message.get("responses_output") or message.get("anthropic_output")):
+        if made and any(message.get(native) for native in NATIVE_OUTPUT):
             for position, call in enumerate(message["tool_calls"], index + 1):
                 if call.get("id") not in answered:
                     name = call["function"]["name"]
                     receipt = wrap_untrusted(name, "Not made: no result was recorded for this call.", ok=False)
                     kept.insert(position, {"role": "tool", "tool_call_id": call["id"], "content": receipt})
             continue
-        message.pop("responses_output", None)
-        message.pop("anthropic_output", None)
+        for native in NATIVE_OUTPUT:
+            message.pop(native, None)
         if made:
             message["tool_calls"] = made
         else:
@@ -814,9 +855,8 @@ def _static_checkpoint(previous: str, middle: Sequence[dict[str, Any]], calls: d
         _, body, _ = _unwrapped(content)
         if body.startswith(DUPLICATE):
             continue
-        line = one_line(name, raw_arguments, content, quote=False)
-        if ("REFUSED, not made" in line or "FAILED" in line or "not made yet" in line
-                or line.partition("] ")[2].startswith(_EFFECT_CHECKS)):
+        line, done_well = described(name, raw_arguments, content, quote=False)
+        if not done_well:
             sections.setdefault("Errors and fixes", []).append("- " + line)
         else:
             number += 1
@@ -962,7 +1002,7 @@ class ContextKeeper:
                     ok, body, footer = _unwrapped(message["content"])
                     name, arguments = calls.get(message.get("tool_call_id"), ("tool", ""))
                     fields = _tool_details(name, arguments, message["content"])
-                    if _effect_check(footer) or (fields and not _is_read_only(name, arguments)):
+                    if _effect_check(footer) or (fields.keys() - {"exit_code"} and not _is_read_only(name, arguments)):
                         continue
                     if _retained_fields(message["content"], body) is not None:
                         body = body.partition("\n")[2]
@@ -1041,7 +1081,14 @@ class ContextKeeper:
             try:
                 request = [{"content": system}, {"content": user}]
                 output = request_output_limit(self.window, budget, request, ())
-                text = scrub((await self._summarize(system, user, output)).strip()) if output >= MIN_OUTPUT else ""
+                more = request_output_limit(self.window, budget * 2, request, ())
+                try:
+                    text = await self._summarize(system, user, output) if output >= MIN_OUTPUT else ""
+                except SummaryCut:
+                    if more <= output:
+                        raise
+                    text = await self._summarize(system, user, more)
+                text = scrub(text.strip())
                 text = text.partition(TASK_DETAILS)[0]
                 if "## Completed actions" in text and _count_actions(text) * 2 >= _count_actions(previous):
                     self._failures = 0
