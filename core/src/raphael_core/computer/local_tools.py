@@ -167,7 +167,7 @@ def command_prefixes(arguments, *, restrictions=False):
     for tokens in pieces:
         program = tokens[0].text
         if (not re.fullmatch(r"[a-zA-Z0-9_-]+", program)
-                or program.lower() in shell_writes.SHELLS | shell_writes.PREFIXES | shell_writes.CHANGE_DIRECTORY
+                or program.lower() in {*shell_writes.SHELLS, *shell_writes.PREFIXES, *shell_writes.WRAPPERS, *shell_writes.KEYWORDS, *shell_writes.CHANGE_DIRECTORY}
                 or any(token.redirect or token.dynamic for token in tokens)):
             return []
         prefix = program

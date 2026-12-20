@@ -1022,6 +1022,25 @@ def test_a_slow_start_of_the_store_never_makes_a_later_save_the_works_own(tmp_pa
     assert result["reasons"] == {str(root / "b"): "changed_since_checkpoint"}
 
 
+def test_a_save_a_while_before_the_work_went_on_is_not_taken_for_its_own(tmp_path):
+    root = tmp_path / "workspace"; root.mkdir()
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10, run="turn-10")
+    (root / "owner.md").write_text("by the owner")
+    time.sleep(0.5)
+    began = time.time()
+    time.sleep(0.05)
+    (root / "a").write_text("by the work")
+    time.sleep(0.05)
+    asked = time.time()
+    time.sleep(0.05)
+    store = CheckpointStore(store.archive, [root], ago={"turn-10": [[asked - began, 0.0]]}, asked=asked)
+    store.begin(member=1, turn=11, run="turn-11", keep=first)
+    result = store.restore(first, member=1, by="turn-11")
+    assert result["restored"] == [str(root / "a")]
+    assert result["reasons"] == {str(root / "owner.md"): "others_may_have_changed"} and (root / "owner.md").exists()
+
+
 def test_a_clock_that_jumped_is_not_trusted_for_the_end_of_the_work(tmp_path):
     root = tmp_path / "workspace"; root.mkdir()
     store = CheckpointStore(tmp_path / "archive", [root])

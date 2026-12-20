@@ -29,6 +29,7 @@ VALUE_PARAMS = {"newname", "value", "encoding", "filter", "include", "exclude", 
                 "timeoutsec"}
 READ_PARAMS = {"source", "infile", "container"}
 SHELLS = {"powershell", "pwsh", "cmd", "bash", "sh", "zsh", "wsl", "ksh", "dash"}
+POSIX_SHELLS = SHELLS - {"powershell", "pwsh", "cmd"}
 SHELL_FLAGS = {"-c", "-command", "/c", "/k", "-lc", "-ic"}
 CHANGE_DIRECTORY = {"cd", "chdir", "set-location", "sl", "pushd", "push-location"}
 SLASH_SWITCHES = {"/mir", "/purge", "/move", "/mov", "/xo", "/np", "/ndl", "/njh", "/njs", "/nfl", "/is", "/it", "/copy",
@@ -47,6 +48,7 @@ WRAPPERS = {
     "exec": ("a", set(), 0),
     "command": ("", set(), 0), "builtin": ("", set(), 0), "nohup": ("", set(), 0), "setsid": ("", set(), 0),
 }
+ASSIGNMENT = re.compile(r"[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=.*", re.S)
 KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "!"}
 NOTHING = {"nul", "$null", "/dev/null", "null"}
 DEPTH = 3
@@ -518,13 +520,15 @@ def _wrapped(words):
 
 
 def program_words(words):
+    named = False
     while words:
-        if name_of(words[0].text) in WRAPPERS:
+        if ASSIGNMENT.fullmatch(words[0].text) or named and "=" in words[0].text:
+            words = words[1:]
+        elif (name := name_of(words[0].text)) in WRAPPERS:
             words, line = _wrapped(words)
             if line is not None:
                 return words, line
-        elif re.fullmatch(r"[A-Za-z_]\w*=.*", words[0].text, re.S):
-            words = words[1:]
+            named = name in ("env", "sudo")
         else:
             break
     return words, None
@@ -610,7 +614,7 @@ def _commands(command, here, windows, home, depth, floor=None, facts=None):
                     here = None
             continue
         if name in SHELLS and depth < DEPTH:
-            inner = name in ("pwsh", "powershell", "cmd") if facts is not None else windows
+            inner = name not in POSIX_SHELLS if facts is not None else windows
             if inputs is not None and position in inputs and _script(name, rest)[0] == "-":
                 yield from _commands(inputs[position], here, inner, home, depth + 1, floor, facts)
                 continue

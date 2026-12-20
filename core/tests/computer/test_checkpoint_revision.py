@@ -528,7 +528,7 @@ async def test_the_store_is_told_what_its_clock_read_when_it_was_asked(monkeypat
     from types import SimpleNamespace
     from raphael_core.computer import vm
 
-    now, sent = [1_000.0], []
+    now, sent, ahead = [1_000.0], [], [60]
     monkeypatch.setattr(vm.time, "time", lambda: now[0])
     computer = vm.LocalVm.__new__(vm.LocalVm)
     computer.clocks = {}
@@ -536,7 +536,7 @@ async def test_the_store_is_told_what_its_clock_read_when_it_was_asked(monkeypat
     async def run_for(target, args, *, input, **_options):
         sent.append(json.loads(json.loads(input)["arguments"][1]))
         now[0] += 3
-        clock = now[0] + 60
+        clock = now[0] + ahead[0]
         now[0] += 0.25
         return SimpleNamespace(code=0, truncated=False, stdout=json.dumps({"result": "made", "clock": clock}))
 
@@ -545,3 +545,7 @@ async def test_the_store_is_told_what_its_clock_read_when_it_was_asked(monkeypat
     for _ in range(2):
         assert await computer.checkpoint(target, "begin", asked=now[0], member=1) == "made"
     assert sent == [{"member": 1}, {"member": 1, "asked": 1_003.25 + 59.75}]
+    ahead[0] = 20
+    for _ in range(2):
+        await computer.checkpoint(target, "begin", asked=now[0], member=1)
+    assert sent[-1] == {"member": 1, "asked": now[0] - 3.25 + 19.75}

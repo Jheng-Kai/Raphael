@@ -1995,6 +1995,7 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
         limit = checkpoints.GUEST_SECONDS
         args = exec_args(target, ["timeout", "--signal=TERM", "--kill-after=1", f"{limit:g}", GUEST_PYTHON, "-c", GUEST_START], interactive=True)
         given = json.dumps({"action": "checkpoint", "source": source, "arguments": [action, json.dumps(metadata)]}).encode("utf-8")
+        sent = time.time()
         result = await self.run_for(target, args, timeout=limit + 2, limit=2_000_000, input=given)
         note_end()
         answered = time.time()
@@ -2003,6 +2004,8 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
         try:
             answer = json.loads(result.stdout)
             if answer["clock"] is not None:
+                if clocks and answer["clock"] - sent < max(clocks):
+                    clocks.clear()
                 clocks.append(answer["clock"] - answered)
             return answer["result"]
         except (ValueError, TypeError, KeyError):

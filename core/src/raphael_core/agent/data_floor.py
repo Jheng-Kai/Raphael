@@ -106,6 +106,7 @@ def native_call(arguments):
     if not isinstance(native, Mapping):
         native = {"command": native}
     native = dict(native)
+    native.pop("inner_shell", None)
     command = native.get("command")
     if isinstance(command, list):
         from ..computer.shell_writes import SHELLS, Token, name_of, program_words
@@ -113,7 +114,8 @@ def native_call(arguments):
         inner, line = program_words([Token(part) for part in parts])
         if inner and line is None and name_of(inner[0].text) in SHELLS:
             parts = [item.text for item in inner]
-            parts = parts[next((i + 1 for i, arg in enumerate(parts) if arg.lower() in {"-command", "-c", "/c"}), 0):]
+            if script := next((i + 1 for i, arg in enumerate(parts) if arg.lower() in {"-command", "-c", "/c"}), 0):
+                native["inner_shell"], parts = name_of(parts[0]), parts[script:]
         native["command"] = " ".join(f'"{part}"' if len(parts) > 1 and " " in part else part for part in parts)
     name = arguments.get("tool_name") or call.get("kind") or arguments.get("method") or "native_file_action"
     return name, native

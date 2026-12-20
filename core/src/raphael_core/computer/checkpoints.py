@@ -186,10 +186,11 @@ class CheckpointStore:
 
     def _ends(self, data):
         if self.ago and self.ended is None:
-            now = self.now()
+            now, slack = self.now(), START_SLACK
             if self.asked is not None and 0 < now - int(self.asked * 1e9) < GUEST_SECONDS * 1e9:
-                now = int(self.asked * 1e9)
-            self.ended = {run: [[now - int(max(0, seconds) * 1e9) for seconds in span] for span in spans] for run, spans in self.ago.items()}
+                now, slack = int(self.asked * 1e9), END_SLACK
+            self.ended = {run: [[now - int(max(0, began) * 1e9) - slack, now - int(max(0, over) * 1e9)] for began, over in spans]
+                          for run, spans in self.ago.items()}
         run, spans = data.get("run"), (self.ended or {}).get(data.get("run"))
         told = {**({"job": True} if run in self.jobs else {}), **({"overlapped": True} if run in self.mixed else {})}
         if (any(data.get(name) != value for name, value in told.items())
@@ -610,7 +611,7 @@ class CheckpointStore:
         placed = max(changed, (after or {}).get("ctime", changed))
         if run in self.ago and spans and not data.get("job") and spans[-1][1] + END_SLACK < changed <= now:
             return {"later": True}
-        during = any(start - START_SLACK <= placed <= end + END_SLACK for start, end in spans) if after else spans
+        during = any(start <= placed <= end + END_SLACK for start, end in spans) if after else spans
         if not sure or not during or any(Path(file["path"]).is_relative_to(root) for root in self.apart):
             return {"unsure": True}
         return {}
