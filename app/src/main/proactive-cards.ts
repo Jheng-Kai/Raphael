@@ -48,12 +48,12 @@ function stepNote(step: ProactiveStep): string {
 export function stepsHTML(plan: ProactiveTask, look: PlanLook): string {
   const steps = plan.steps ?? [];
   if (!steps.length) return "";
-  const cheer = plan.role !== "plan" && plan.state === "done" && !!look.cheering?.(plan.id);
+  const cheer = plan.state === "done" && !!look.cheering?.(plan.id);
   const rows = steps.map((step, index) =>
     `<li class="message-task" data-state="${step.state}" data-step="${step.id}" style="--i:${index}">` +
     `<input type="checkbox" disabled${step.state === "done" ? " checked" : ""} aria-label="${esc(step.goal)}">` +
     `<span class="rz-step"><b>${esc(step.goal)}</b><small>${esc(stepNote(step))}</small></span>${whoHTML(step, look)}</li>`).join("");
-  return `<div class="chat-message rz-steps-host"><section class="rich-block message-tasks rz-steps${cheer ? " is-cheer" : ""}" data-rz-steps="${plan.id}" data-rz-role="${plan.role ?? "run"}" data-rz-state="${esc(plan.state)}" aria-label="${esc(plan.title)}"><ul>${rows}</ul></section></div>`;
+  return `<div class="chat-message rz-steps-host"><section class="rich-block message-tasks rz-steps${cheer ? " is-cheer" : ""}" data-rz-steps="${plan.id}" data-rz-state="${esc(plan.state)}" aria-label="${esc(plan.title)}"><ul>${rows}</ul></section></div>`;
 }
 
 const fieldHTML = (label: string, value: string): string =>
@@ -98,7 +98,7 @@ function elsewhereCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaitin
 
 export function waitingHTML(plan: ProactiveTask, look: PlanLook): string {
   const waiting = plan.waiting;
-  if (!waiting || plan.role === "plan") return "";
+  if (!waiting) return "";
   const busy = !!look.answering?.(`${plan.id}:${waiting.step_id}`) || !!look.answering?.(`task:${plan.id}`);
   if (waiting.kind === "create_member") return createCardHTML(plan, waiting, busy);
   if (waiting.kind === "stuck") return stuckCardHTML(plan, waiting, busy);
@@ -107,9 +107,7 @@ export function waitingHTML(plan: ProactiveTask, look: PlanLook): string {
   return `<div class="rz-question" data-rz-waiting="question" data-rz-key="${plan.id}:${waiting.step_id}">${backgroundQuestionHTML(waiting.question, busy, asker)}</div>`;
 }
 
-export function planHTML(turn: AgentTurn, look: PlanLook): string {
-  return turn.plan ? stepsHTML(turn.plan, look) + waitingHTML(turn.plan, look) : "";
-}
+export const planHTML = (plan: ProactiveTask, look: PlanLook): string => stepsHTML(plan, look) + waitingHTML(plan, look);
 
 export interface FeedEvent { type?: string; task_id?: number; conversation_id?: number; proposal_id?: number; title?: string; state?: string; reason?: string }
 
@@ -124,18 +122,25 @@ export function feedEvent(text: string): FeedEvent | null {
 
 export type TaskStateOf = (taskId: number) => ProactiveTaskState | undefined;
 
-export function feedCardHTML(event: FeedEvent, stateOf?: TaskStateOf): string {
+export type ProposalAway = "asked" | "leaving" | "gone";
+export type ProposalAwayOf = (proposalId: number) => ProposalAway | undefined;
+
+const feedLinkHTML = (attrs: string, icon: "steps" | "sparkle", title: string, kind: string, reason = "", leaving = false): string =>
+  `<button type="button" class="btn attachment-file rz-link${leaving ? " is-away" : ""}"${attrs}><span class="rz-link-mark">${ico(icon)}</span>` +
+  `<span class="attachment-name"><span class="me-file-t">${esc(title)}</span><small class="rz-link-kind">${esc(kind)}</small>${reason ? `<small>${esc(reason)}</small>` : ""}</span></button>`;
+
+export function feedCardHTML(event: FeedEvent, stateOf?: TaskStateOf, awayOf?: ProposalAwayOf): string {
   if (event.type === "task_card") {
     const told = event.state === "stopped" ? "cancelled" : event.state ?? "";
     const state = stateOf?.(event.task_id!) ?? (told in STATE_WORDS ? told as ProactiveTaskState : "running");
-    return `<button type="button" class="btn attachment-file rz-link" data-rz="open-task" data-task="${event.task_id}" data-conversation="${event.conversation_id}" data-rz-state="${state}">` +
-      `${ico("steps")}<span class="attachment-name"><span class="me-file-t">${esc(event.title)}</span><small>${esc(taskStateText(state))}</small></span></button>`;
+    return feedLinkHTML(` data-rz="open-task" data-task="${event.task_id}" data-conversation="${event.conversation_id}" data-rz-state="${state}"`, "steps", event.title!, taskStateText(state));
   }
-  return `<button type="button" class="btn attachment-file rz-link" data-rz="open-ideas" data-proposal="${event.proposal_id}">` +
-    `${ico("sparkle")}<span class="attachment-name"><span class="me-file-t">${esc(event.title)}</span><small>${esc(event.reason || t("proactive.ideas"))}</small></span></button>`;
+  const away = awayOf?.(event.proposal_id!);
+  return away === "gone" ? "" : feedLinkHTML(` data-rz="open-ideas" data-proposal="${event.proposal_id}"`, "sparkle", event.title!, t("proactive.idea"), event.reason, away === "leaving");
 }
 
 export const feedEvents = (turn: AgentTurn): FeedEvent[] => (turn.messages ?? []).filter(message => message.kind === "event")
   .map(message => feedEvent(message.text)).filter((event): event is FeedEvent => event !== null);
 
-export const feedCardsHTML = (turn: AgentTurn, stateOf?: TaskStateOf): string => feedEvents(turn).map(event => feedCardHTML(event, stateOf)).join("");
+export const feedCardsHTML = (turn: AgentTurn, stateOf?: TaskStateOf, awayOf?: ProposalAwayOf): string =>
+  feedEvents(turn).map(event => feedCardHTML(event, stateOf, awayOf)).join("");

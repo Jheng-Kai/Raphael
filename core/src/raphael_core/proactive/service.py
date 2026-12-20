@@ -114,9 +114,8 @@ class ProactiveService(Planning, Views, Running):
             return
         self._notify("proactive.changed", {} if job is None else {"task_id": job.id, "conversation_id": job.conversation_id})
         if job is not None:
-            for turn_id in (job.plan_turn_id, job.run_turn_id):
-                if turn_id:
-                    self._notify("agent.turn", {"turn_id": turn_id, "member_id": 0, "activity_only": True})
+            if job.run_turn_id:
+                self._notify("agent.turn", {"turn_id": job.run_turn_id, "member_id": 0, "activity_only": True})
 
     def say_turn(self, conversation_id: int, session: str, text: str, *, question: str = "", source: str = PROACTIVE,
                  events: tuple[dict, ...] = ()) -> int:

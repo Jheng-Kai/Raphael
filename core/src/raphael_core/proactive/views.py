@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import json
+
+from ..agent.attribution import is_task_step
+from ..agent.history import Turn
 from ..agent.speaker import RAPHAEL_NAMES
 from .planning import BUILTIN, MEMBER_FIELDS
 from .store import Job, Proposal, Step
@@ -79,22 +83,22 @@ class Views:
             view["routine"] = {**routine, "member_name": self._name(routine["member_id"])}
         return view
 
-    def plans_for_turns(self, turn_ids: list[int]) -> dict[int, dict]:
-        jobs = self.store.jobs_of_turns([turn_id for turn_id in turn_ids if turn_id])
-        if not jobs:
-            return {}
-        steps = self.store.steps_of(list({job.id for job in jobs.values()}))
-        cached: dict[int, dict] = {}
-        views: dict[int, dict] = {}
-        for turn_id, job in jobs.items():
-            if job.id not in cached:
-                cached[job.id] = self.job_view(job, steps[job.id])
-            view = cached[job.id]
-            if turn_id == job.plan_turn_id:
-                views[turn_id] = {**{key: value for key, value in view.items() if key != "waiting"}, "role": "plan"}
-            else:
-                views[turn_id] = {**view, "role": "run"}
-        return views
+    def plan_of(self, conversation_id: int | None) -> dict | None:
+        job = self.store.job_of_conversation(conversation_id) if conversation_id is not None else None
+        return None if job is None else self.job_view(job)
+
+    def step_origins(self, turns: list[Turn]) -> dict[int, dict]:
+        jobs = {turn.id: int(turn.session_id.split(":")[1]) for turn in turns if is_task_step(turn)}
+        conversations = self.store.conversations_of(set(jobs.values())) if jobs else {}
+        return {turn_id: {"task_id": job_id, "conversation_id": conversations[job_id]}
+                for turn_id, job_id in jobs.items() if job_id in conversations}
+
+    def without_put_away(self, messages: dict[int, list[dict]]) -> dict[int, list[dict]]:
+        cards = {(turn_id, message["seq"]): json.loads(message["text"])["proposal_id"] for turn_id, lines in messages.items()
+                 for message in lines if message["kind"] == "event" and message["text"].startswith('{"type": "proposal_card"')}
+        gone = self.store.put_away(set(cards.values())) if cards else set()
+        return {turn_id: [message for message in lines if cards.get((turn_id, message["seq"])) not in gone]
+                for turn_id, lines in messages.items()} if gone else messages
 
     def waiting_cards(self) -> list[tuple[int, str, int | None]]:
         return [(0, f"proactive:{job.id}", job.conversation_id) for job in self.store.jobs(("needs",))]

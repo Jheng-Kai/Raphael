@@ -14,6 +14,9 @@ from raphael_core.agent.steps import Step
     ("web_read", {"url": "https://example.com/private?token=sample"}, "正在閱讀 example.com", "閱讀了 example.com"),
     ("local_exec", {"command": "npm test TOKEN=sample-value ignored"}, "正在執行 npm test", "執行了 npm test"),
     ("local_job", {}, "正在查看指令的進度", "查看了指令的進度"),
+    ("find_tools", {"query": "sample"}, "正在找合適的工具", "找了合適的工具"),
+    ("mcp__raphael__session_search", {"query": "sample private words"}, "正在查看過去的對話", "查看了過去的對話"),
+    ("team_work", {"days": 3}, "正在查看團隊的工作", "查看了團隊的工作"),
     ("computer__type", {"text": "sample private words"}, "正在電腦上輸入文字", "在電腦上輸入了文字"),
 ])
 def test_sentences(tool, args, present, past):

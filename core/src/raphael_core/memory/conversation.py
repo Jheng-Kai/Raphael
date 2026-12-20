@@ -5,7 +5,7 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
-from ..agent.attribution import labelled_lines, turn_speakers, unfinished_note
+from ..agent.attribution import is_task_step, labelled_lines, turn_speakers, unfinished_note
 from ..agent.history import COMPACT_ROUTE, AgentHistory, Turn, is_readable, is_unfinished
 from ..agent.conversations import Conversations
 from ..agent.ledger import Ledger
@@ -96,7 +96,7 @@ def turn_text(turn: Turn, *, detail: bool, untrusted: bool = False) -> str:
     if unfinished:
         said = unfinished_note(turn)
     requester, speaker = turn_speakers(turn)
-    heading = "(Between assistants)\n" if turn.route == "exchange" else "(Routine)\n" if turn.route == "routine" else ""
+    heading = "(Between assistants)\n" if turn.route == "exchange" else "(Routine)\n" if turn.route == "routine" and not is_task_step(turn) else ""
     if turn.additions and replies and not unfinished:
         dialogue = [labelled_lines(speaker, reply) for reply in replies]
         for index, words in reversed(turn.additions):

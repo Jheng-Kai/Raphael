@@ -19,7 +19,7 @@ const overview = (over: Partial<ProactiveOverview> = {}): ProactiveOverview => (
   proposals: [], active: [], ended: [], counts: { proposals: 0, active: 0, waiting: 0 }, builtin: [], ...over,
 });
 const data = (over: Partial<PaneData> = {}): PaneData => ({
-  overview: overview(), endedOpen: false, leaving: () => false,
+  overview: overview(), endedOpen: false, leaving: () => false, away: () => false,
   face: (id, size) => `<i data-face="${id}" data-size="${size}"></i>`, now: NOW, ...over,
 });
 const words = (html: string): string => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();

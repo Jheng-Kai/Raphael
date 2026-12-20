@@ -25,6 +25,10 @@ def from_colleague(turn: Turn) -> bool:
                                       and turn.peer_id != turn.member_id)
 
 
+def is_task_step(turn: Turn) -> bool:
+    return turn.route == "routine" and turn.session_id.startswith("proactive:")
+
+
 def turn_speakers(turn: Turn) -> tuple[str, str]:
     if turn.route == "exchange":
         return "requesting assistant", "responding assistant"
@@ -32,7 +36,7 @@ def turn_speakers(turn: Turn) -> tuple[str, str]:
     if turn.source == "alarm":
         return speaker, speaker
     if turn.route == "routine" or turn.source == "routine":
-        return "routine", speaker
+        return "Raphael's task step" if is_task_step(turn) else "routine", speaker
     if from_colleague(turn):
         requester = "requesting assistant" if turn.peer_id is None else (
             f"assistant (member {turn.peer_id})" if turn.peer_id else "Raphael"

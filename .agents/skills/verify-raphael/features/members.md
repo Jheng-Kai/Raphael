@@ -90,8 +90,8 @@ among the people the menu offers).
 
 The chief of staff is a slime of the owner's like the others: the first slime ever made, or the one handed the role (`members.set_primary`),
 or nobody when there is no slime (`team_context.primary_id` null). Its row leads the sidebar with the crown; its panel and page are
-every slime's, except that its role is labelled `rooms.chief` ("Chief of staff") where the owner's text would stand. The app opens on the chief's
-conversation, and on Raphael's when there is none; the conversation of a slime that goes (hidden, deleted) is replaced by the chief's, else
+every slime's, except that its role is labelled `rooms.chief` ("Chief of staff") where the owner's text would stand. The app opens on
+Raphael's conversation; the conversation of a slime that goes (hidden, deleted) is replaced by the chief's, else
 the next slime's, else Raphael's.
 Scenes: `raphael-entry` (the account menu has no entry of Raphael's), `raphael-space` (Raphael's space: its one conversation, no ⋯ and nothing to change),
 `chief-space` and `raphael-route-back` (the chief's view, the crown, the share button), `no-slimes` (the empty

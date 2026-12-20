@@ -86,6 +86,22 @@ async def test_the_main_conversation_and_a_quick_question_are_as_before_beside_a
     assert (await app.call("proactive.task", {"task_id": task["id"]}))["task"]["state"] in ("running", "review")
 
 
+async def test_every_read_of_a_tasks_conversation_brings_its_plan_and_no_other_conversation_has_one(app):
+    task = await settled(app, await started(app))
+    place = {"member_id": 0, "conversation_id": task["conversation_id"]}
+    whole = await app.call("agent.history.list", place)
+    newest = whole["turns"][0]["id"]
+    assert whole["plan"] == task
+    assert (await app.call("agent.history.list", {**place, "limit": 1, "before_id": newest}))["plan"] == task
+    fresh = await app.call("agent.history.list", {**place, "after_id": newest, "turn_ids": [newest]})
+    assert fresh["delta"] is True and fresh["plan"] == task
+    main = await app.call("agent.history.list", {"member_id": 0, "conversation_id": app.agent.conversations.main(0)})
+    assert "plan" not in main and not any("plan" in turn for turn in (*whole["turns"], *main["turns"]))
+    worked = task["steps"][0]["member_id"]
+    steps = (await app.call("agent.history.list", {"member_id": worked}))["turns"]
+    assert [turn["task_step"] for turn in steps if "task_step" in turn] == [{"task_id": task["id"], "conversation_id": task["conversation_id"]}]
+
+
 async def in_chat(app, title):
     made = app.proactive.model_tool("task_plan", {"title": title, "steps": NEW, "start": True})
     return (await app.call("proactive.task", {"task_id": made["task"]["id"]}))["task"]

@@ -6756,7 +6756,7 @@ class AgentService:
             turns, removed, more, cursor = self._history.changes(after_id, list(dict.fromkeys(turn_ids)), min(limit, 50),
                 member_id=member_id, conversation_id=conversation_id, exchanges=exchanges)
             questions = getattr(self._background, "owner_questions", None)
-            return {"turns": self._turn_views(turns), "delta": True, "removed_ids": removed, "has_more": more, "next_after_id": cursor,
+            return {"turns": self._turn_views(turns), **self._task_plan(conversation_id), "delta": True, "removed_ids": removed, "has_more": more, "next_after_id": cursor,
                     "pending_questions": questions.in_conversation(conversation_id=conversation_id, member_id=member_id) if questions is not None else []}
         if turn_ids:
             raise invalid_params("turn_ids requires after_id")
@@ -6771,8 +6771,12 @@ class AgentService:
             after = self._history.after(around_id, member_id=member_id, conversation_id=conversation_id, exchanges=exchanges)
             turns = sorted([*before, *after[:limit]], key=lambda turn: turn.id, reverse=True)
         questions = getattr(self._background, "owner_questions", None)
-        return {"turns": self._turn_views(turns), "pending_questions": questions.in_conversation(
+        return {"turns": self._turn_views(turns), **self._task_plan(conversation_id), "pending_questions": questions.in_conversation(
             conversation_id=conversation_id, member_id=member_id) if questions is not None else []}
+
+    def _task_plan(self, conversation_id: int | None) -> dict:
+        plan = self.proactive.plan_of(conversation_id) if self.proactive is not None else None
+        return {"plan": plan} if plan else {}
 
     async def _history_search(self, params: dict) -> dict:
         member_id = self._member_param(params)
@@ -6820,7 +6824,8 @@ class AgentService:
         handoffs_by_turn = self._background.handoff_views_for_turns(ids)
         delegates_by_turn = getattr(self._background, "delegate_views_for_turns", lambda turn_ids: {})(ids)
         edited = self._history.version_counts(ids)
-        plans = self.proactive.plans_for_turns(ids) if self.proactive is not None else {}
+        steps_of_tasks = self.proactive.step_origins(turns) if self.proactive is not None else {}
+        messages = self.proactive.without_put_away(messages) if self.proactive is not None else messages
         work_ids = {int(turn.session_id.removeprefix("handoff:")) for turn in turns
                     if turn.scope == "exchange" and turn.session_id.startswith("handoff:")
                     and turn.session_id.removeprefix("handoff:").isdigit()}
@@ -6891,7 +6896,7 @@ class AgentService:
                     **({"templates": templates[turn.id]} if templates.get(turn.id) else {}),
                     **({"pairings": pairings[turn.id]} if pairings.get(turn.id) else {}),
                     **({"owner_questions": questions[turn.id]} if questions.get(turn.id) else {}),
-                    **({"plan": plans[turn.id]} if turn.id in plans else {}),
+                    **({"task_step": steps_of_tasks[turn.id]} if turn.id in steps_of_tasks else {}),
                     "messages": messages.get(turn.id or 0, []),
                 }
             )

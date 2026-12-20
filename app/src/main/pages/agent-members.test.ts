@@ -826,7 +826,7 @@ test("returning from a room refreshes the same member without clearing retained 
 
 test("showing unchanged members restores the current destination without replacing faces", async () => {
   api.membersList.mockResolvedValue(withChief(3));
-  const agent = mount(); await flush();
+  const agent = mount(); await flush(); await pick(3);
   const row = $('.mb-chief'), face = row.querySelector('.av');
   agent.hide(); await agent.loadSidebar();
   expect(row.getAttribute('aria-current')).toBe('false');
@@ -909,7 +909,7 @@ test("nobody makes a conversation: neither the sidebar's plus nor a member's det
   agent.hide();
 });
 
-test.each([undefined, 0, 4])("primary %s: the member picker lists slimes only, the chief first, and the app opens on the chief or Raphael", async primary_id => {
+test.each([undefined, 0, 4])("primary %s: the member picker lists slimes only, the chief first, and the app opens on Raphael", async primary_id => {
   api.membersList.mockResolvedValue({ ...withChief(null), team_context: { primary_id, members: [] } as unknown as MembersList["team_context"] });
   const agent = mount(); await flush();
   const expected = primary_id === 4 ? ['4', '3'] : ['3', '4'];
@@ -918,8 +918,8 @@ test.each([undefined, 0, 4])("primary %s: the member picker lists slimes only, t
   expect([...document.querySelectorAll<HTMLElement>('#app-popover [data-value]')].slice(0, 3).map(row => row.dataset.value)).toEqual(expected);
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   expect(api.agentHistoryList).toHaveBeenCalledTimes(historyCalls);
-  expect(document.querySelector('.mb-col [aria-current="true"]')?.getAttribute('data-member') ?? null).toBe(primary_id === 4 ? '4' : null);
-  expect($('.mb-pill-t').textContent).toBe(primary_id === 4 ? '行程管家' : '拉斐爾');
+  expect(document.querySelector('.mb-col [aria-current="true"]')?.getAttribute('data-member') ?? null).toBeNull();
+  expect($('.mb-pill-t').textContent).toBe('拉斐爾');
   agent.hide();
 });
 
@@ -1396,6 +1396,17 @@ test("a failed greeting is written again by the member's own model, and a greeti
   await pick(0); await pick(3);
   document.querySelector<HTMLButtonElement>('.tn[data-id="34"] .ra [data-act="more-message"]')!.click(); await flush();
   expect([...document.querySelectorAll<HTMLElement>("#app-popover [data-pick]")].map(item => item.dataset.pick)).toEqual(["reply", "copy"]);
+  agent.hide();
+});
+
+test("a step of a task in its member's conversation is named as the task's and opens the task", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [
+    turn(32, { member_id: 3, source: "routine", route: "routine", question: "Draft the sample text", text: "Drafted.", task_step: { task_id: 5, conversation_id: 40 } }),
+  ] });
+  const agent = mount(); await flush(); await pick(3);
+  expect($(".routine-origin").textContent).toBe("來自拉斐爾的任務 · Draft the sample text");
+  $(".routine-origin button").click(); await flush();
+  expect(api.agentHistoryList).toHaveBeenLastCalledWith({ limit: 50, conversation_id: 40 });
   agent.hide();
 });
 
@@ -2503,19 +2514,22 @@ describe("Raphael apart from the slimes", () => {
   const pillName = (): string => $(".mb-pill-t").textContent!;
   const listed = (): string[] => [...document.querySelectorAll<HTMLElement>(".mb-col [data-member]")].map(row => row.dataset.member!);
 
-  test("with a chief the sidebar lists slimes only and the app opens on the chief, whose panel lists no conversations", async () => {
+  test("with a chief the sidebar lists slimes only and the app opens on Raphael, and the chief's panel lists no conversations", async () => {
     api.membersList.mockResolvedValue(roster(3)); readConversations();
     const agent = mount(); await flush();
     expect(listed()).toEqual(["3", "4"]);
-    expect($('.mb-col [data-member="3"]').getAttribute("aria-current")).toBe("true");
+    expect(document.querySelector('.mb-col [data-member][aria-current="true"]')).toBeNull();
+    expect($(".mb-col .rz-entry").getAttribute("aria-current")).toBe("true");
+    expect(pillName()).toBe("拉斐爾");
+    expect(api.agentHistoryList).toHaveBeenLastCalledWith(expect.not.objectContaining({ member_id: expect.anything() }));
+    await pick(3);
     expect(pillName()).toBe("日文老師");
-    expect(api.agentHistoryList).toHaveBeenLastCalledWith(expect.objectContaining({ member_id: 3 }));
     await openDetails();
     expect(document.querySelector('.mb-det [data-slot="conversations"]')).toBeNull();
     agent.hide();
   });
 
-  test("before the roster names the chief the app shows and reads nothing of Raphael's, then opens on the chief", async () => {
+  test("before the roster is read the app names and reads nobody, then opens on Raphael", async () => {
     let arrive!: (list: MembersList) => void;
     api.membersList.mockImplementation(() => new Promise<MembersList>(resolve => { arrive = resolve; })); readConversations();
     const agent = mount(); await flush();
@@ -2537,12 +2551,12 @@ describe("Raphael apart from the slimes", () => {
     expect(api.agentAskText).not.toHaveBeenCalled();
     arrive(roster(3)); await flush();
     expect(api.agentAskText).toHaveBeenCalledTimes(1);
-    expect(api.agentAskText).toHaveBeenCalledWith("早安", [], 3, expect.objectContaining({ requestId: expect.any(String) }));
-    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給 日文老師");
+    expect(api.agentAskText).toHaveBeenCalledWith("早安", [], 0, expect.objectContaining({ requestId: expect.any(String) }));
+    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給 拉斐爾");
     expect(document.querySelector<HTMLElement>(".conversation-head")!.hidden).toBe(false);
-    expect(pillName()).toBe("日文老師");
-    expect(api.agentHistoryList.mock.calls.map(([params]) => (params as { member_id?: number }).member_id)).toEqual(expect.arrayContaining([3]));
-    expect(api.agentHistoryList.mock.calls.every(([params]) => (params as { member_id?: number }).member_id === 3)).toBe(true);
+    expect(pillName()).toBe("拉斐爾");
+    expect(api.agentHistoryList).toHaveBeenCalled();
+    expect(api.agentHistoryList.mock.calls.every(([params]) => (params as { member_id?: number }).member_id === undefined)).toBe(true);
     agent.hide();
   });
 
@@ -2563,7 +2577,7 @@ describe("Raphael apart from the slimes", () => {
     agent.hide();
   });
 
-  test("the first place in the navigation history is the one the roster opens, so Back never leads to Raphael's unseen conversation", async () => {
+  test("the first place in the navigation history is the one the roster opens, and Back leads nowhere from it", async () => {
     let arrive!: (list: MembersList) => void;
     api.membersList.mockImplementation(() => new Promise<MembersList>(resolve => { arrive = resolve; })); readConversations();
     const history = new PlaceHistory();
@@ -2572,7 +2586,7 @@ describe("Raphael apart from the slimes", () => {
     expect(history.currentVisit()).toBeUndefined();
     arrive(roster(3)); await flush();
     expect(agent.placeKnown()).toBe(true);
-    expect(history.currentVisit()).toMatchObject({ page: "member", member: 3 });
+    expect(history.currentVisit()).toMatchObject({ page: "member", member: 0 });
     expect(history.step("back", () => true)).toBeUndefined();
     agent.hide();
   });
@@ -2629,7 +2643,7 @@ describe("Raphael apart from the slimes", () => {
       show: place => { if (place.page === "member") agent.showChatPlace(place); },
     }));
     try {
-      await flush();
+      await flush(); await pick(3);
       const chief = agent.currentChatPlace();
       await pick(0);
       const raphael = agent.currentChatPlace();

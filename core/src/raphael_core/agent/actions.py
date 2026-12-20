@@ -54,6 +54,20 @@ _WORK_ALARM = {
     "id": ("Memperbarui pengingat pekerjaan", "Pengingat pekerjaan diperbarui"),
     "tr": ("İş hatırlatıcısı güncelleniyor", "İş hatırlatıcısı güncellendi"),
 }
+_OWN_TOOLS = {tool: with_ui_words(words) for tools, words in (
+    (("find_tools",), {"zh-TW": ("正在找合適的工具", "找了合適的工具"), "en": ("Finding the right tools", "Found the right tools"),
+                       "ja": ("使うツールを探しています", "使うツールを探しました")}),
+    (("session_search", "session_read", "history_search"), {
+        "zh-TW": ("正在查看過去的對話", "查看了過去的對話"), "en": ("Checking past conversations", "Checked past conversations"),
+        "ja": ("過去の会話を確認しています", "過去の会話を確認しました")}),
+    (("team_work", "team_overview"), {
+        "zh-TW": ("正在查看團隊的工作", "查看了團隊的工作"), "en": ("Checking the team's work", "Checked the team's work"),
+        "ja": ("チームの仕事を確認しています", "チームの仕事を確認しました")}),
+    (("skill_read", "skills_list"), {"zh-TW": ("正在讀取技能", "讀取了技能"), "en": ("Reading a skill", "Read a skill"),
+                                     "ja": ("スキルを読んでいます", "スキルを読みました")}),
+    (("memory_document_read", "memory_log"), {"zh-TW": ("正在查看記憶", "查看了記憶"), "en": ("Checking memory", "Checked memory"),
+                                              "ja": ("メモリを確認しています", "メモリを確認しました")}),
+) for tool in tools}
 _WORDS = with_ui_words({
     "en": {
         "read": ("Reading {x}", "Read {x}"), "write": ("Writing {x}", "Wrote {x}"),
@@ -145,6 +159,8 @@ def _sentence(tool, arguments, language, *, server=None):
         return _ATTACHMENT_COPY.get(language, _ATTACHMENT_COPY["zh-TW"])
     if short == "set_alarm":
         return _WORK_ALARM[language]
+    if short in _OWN_TOOLS and server in (None, "Raphael"):
+        return _OWN_TOOLS[short][language]
     if server and (server.lower() in ("composio", "connectors_composio") or server.startswith("composio:")):
         server = "composio"
     tokens = re.findall(r"[a-z]+", short.lower())

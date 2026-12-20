@@ -1306,14 +1306,7 @@ export function installMock(fixture, config = {}, target = window) {
         done: task.steps.filter(item => item.state === "done").length, total: task.steps.length, members: people.map(id => ({ id, name: nameOf(id) })),
         ...(full ? { steps: task.steps.map(({ draft, tried, ...shown }) => shown) } : {}), ...(found ? { waiting: found } : {}) };
     };
-    const sync = task => {
-      const shown = view(task);
-      const intro = data.turns.find(item => item.id === task.plan_turn_id), run = data.turns.find(item => item.id === task.run_turn_id);
-      if (intro) { const { waiting, ...rest } = shown; intro.plan = { ...rest, role: "plan" }; }
-      if (run) run.plan = { ...shown, role: "run" };
-    };
     const changed = task => {
-      if (task) sync(task);
       notify("ProactiveChanged", task ? { task_id: task.id, conversation_id: task.conversation_id } : { task_id: 0, conversation_id: 0 });
       if (task) for (const id of [task.plan_turn_id, task.run_turn_id]) if (id) notify("AgentTurn", { turn_id: id, member_id: 0 });
     };
@@ -1348,14 +1341,12 @@ export function installMock(fixture, config = {}, target = window) {
         created_at_ms: at, started_at_ms: at, finished_at_ms: null, steps, proposal_id: proposal };
       next(task, agreed);
       kept.tasks.push(task);
-      sync(task);
       return task;
     };
     const cancel = (task, at = Date.now()) => {
       for (const item of task.steps) if (item.state === "running" || item.state === "wait") item.state = "todo";
       Object.assign(task, { state: "cancelled", finished_at_ms: at });
       kept.question = null;
-      sync(task);
       return task;
     };
     const resume = task => {
@@ -1368,9 +1359,8 @@ export function installMock(fixture, config = {}, target = window) {
       for (const item of task.steps) if (item.state !== "done") Object.assign(item, { state: "done", result: item.result || "已完成", attempts: Math.max(1, item.attempts) });
       Object.assign(task, { state: "review", page });
       data.turns.push(turn(nextId(data.turns), task.conversation_id, text, at, page ? { pages: [{ id: page, title: task.title, kind: "report", height: 320, rev: 1 }] } : {}));
-      sync(task);
     };
-    const finish = (task, at) => { Object.assign(task, { state: "done", finished_at_ms: at }); sync(task); };
+    const finish = (task, at) => { Object.assign(task, { state: "done", finished_at_ms: at }); };
     const RESULT = "三份訪談有四個共同痛點，其中兩個還沒寫進需求清單，週三先確認這兩個就好";
     const overview = () => {
       const ended = kept.tasks.filter(task => ["done", "cancelled"].includes(task.state)).sort((a, b) => (b.finished_at_ms ?? 0) - (a.finished_at_ms ?? 0));
@@ -1401,7 +1391,6 @@ export function installMock(fixture, config = {}, target = window) {
       report(past, data.now - 2 * day + 30 * minute, "上週的研究整理成一頁了，點開就能讀", "page-document");
       finish(past, data.now - 2 * day + 45 * minute);
       cancel(launch(4, "重新命名共用資料夾", "把共用資料夾改成一致的命名", [step(41, "列出目前的資料夾", "", 2)], data.now - 3 * day), data.now - 3 * day + 5 * minute);
-      for (const task of [other, past]) sync(task);
       const idea = kept.proposals.find(item => item.source !== "chat");
       card("巡查完了，有一件事可以先準備", data.now - 20 * minute, { type: "proposal_card", proposal_id: idea.id, title: idea.title, reason: idea.reason });
       if (stage !== "ideas") {
@@ -1419,7 +1408,6 @@ export function installMock(fixture, config = {}, target = window) {
         if (stage === "elsewhere") { Object.assign(second, { state: "wait", attempts: 1 }); focus.state = "needs"; }
         if (stage === "stuck") { Object.assign(second, { state: "fail", attempts: 2, result: "用量達到上限", tried: [2] }); focus.state = "needs"; }
         if (stage === "review") report(focus, data.now - 5 * minute, RESULT);
-        sync(focus);
         if (focus.state === "needs" || focus.state === "review") feed(focus, focus.state, data.now - 4 * minute);
       }
     }
@@ -1498,7 +1486,8 @@ export function installMock(fixture, config = {}, target = window) {
     state.proactiveProposals = () => kept.proposals.map(({ plan, ...shown }) => shown);
     const library = () => kept.tasks.filter(task => task.page).map(task => ({ id: `page:${task.page}`, title: task.title, name: task.title, kind: "page",
       at_ms: task.finished_at_ms, day: new Date(task.finished_at_ms).toISOString().slice(0, 10), turn_id: task.run_turn_id, conversation_id: task.conversation_id }));
-    return { call, answer, library, seeded: !!stage };
+    const planOf = conversation => { const task = kept.tasks.find(item => item.conversation_id === conversation); return task ? { plan: view(task) } : {}; };
+    return { call, answer, library, planOf, seeded: !!stage };
   })();
   async function core(method, p = {}) {
     if (variant.newerDatabase) throw "[1007] newer_database";
@@ -1978,9 +1967,9 @@ export function installMock(fixture, config = {}, target = window) {
             const ids = p.turn_ids ?? [], changed = turns.filter(turn => ids.includes(turn.id));
             return { turns: [...new Map([...fresh.slice(0,limit), ...changed].map(turn => [turn.id,turn])).values()].sort((a,b) => b.id-a.id), delta: true,
               has_more: fresh.length > limit, next_after_id: fresh.slice(0,limit).at(-1)?.id ?? p.after_id, removed_ids: ids.filter(id => !turns.some(turn => turn.id === id)),
-              pending_questions: turns.flatMap(turn => turn.owner_questions ?? []).filter(question => question.kind === "ask_owner" && question.state === "asked") };
+              pending_questions: turns.flatMap(turn => turn.owner_questions ?? []).filter(question => question.kind === "ask_owner" && question.state === "asked"), ...proactive.planOf(p.conversation_id) };
           }
-        return { turns: turns.filter(turn=>!p.before_id||turn.id<p.before_id).sort((a,b)=>b.id-a.id).slice(0,p.limit??50), pending_questions: turns.flatMap(turn => turn.owner_questions ?? []).filter(question => question.kind === "ask_owner" && question.state === "asked") };
+        return { turns: turns.filter(turn=>!p.before_id||turn.id<p.before_id).sort((a,b)=>b.id-a.id).slice(0,p.limit??50), pending_questions: turns.flatMap(turn => turn.owner_questions ?? []).filter(question => question.kind === "ask_owner" && question.state === "asked"), ...proactive.planOf(p.conversation_id) };
       }
       case "agent.history.sent": {
         const typed = variant.typedHistory ?? data.turns.filter(turn => (turn.scope ?? "private") === "private" && turn.source === "app" && turn.route !== "draft" && turn.question.trim()).slice().reverse().map(turn => turn.question);

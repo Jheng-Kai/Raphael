@@ -16,7 +16,7 @@ const draw = (): HTMLElement => {
   return root;
 };
 
-test("a download is a card with its own name that opens the stored file, above the words that say it is attached", () => {
+test("a download is a card with its own name that opens the stored file, under the words that say it is attached", () => {
   const root = draw();
   const card = root.querySelector<HTMLButtonElement>("button.attachment-file[data-act='attachment-open']")!;
   expect(card.dataset.id).toBe(download.id);
@@ -25,7 +25,7 @@ test("a download is a card with its own name that opens the stored file, above t
   expect(card.textContent).toContain("18 KB");
   const reply = root.querySelector(".chat-message[data-reply]")!;
   expect(reply.textContent).toContain("銷售報表.csv");
-  expect(card.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(reply.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test("nothing of the folder it was placed in or of git shows in the turn", () => {

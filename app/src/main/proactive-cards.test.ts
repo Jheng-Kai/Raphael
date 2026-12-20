@@ -12,13 +12,12 @@ const step = (id: number, over: Partial<ProactiveStep> = {}): ProactiveStep => (
 const task = (over: Partial<ProactiveTask> = {}): ProactiveTask => ({
   id: 5, title: "整理訪談重點", goal: "準備週三的檢查", state: "running", conversation_id: 40, proposal_id: null, plan_turn_id: 1, run_turn_id: 2,
   created_at_ms: 0, started_at_ms: 1, finished_at_ms: null, done: 1, total: 3, members: [{ id: 3, name: "小晴" }],
-  steps: [step(11, { state: "done", result: "找到 12 則" }), step(12, { state: "running" }), step(13)], role: "run", ...over,
+  steps: [step(11, { state: "done", result: "找到 12 則" }), step(12, { state: "running" }), step(13)], ...over,
 });
 const states = (html: string): string[] => [...html.matchAll(/<li class="message-task" data-state="(\w+)"/g)].map(match => match[1]!);
 
 describe("a task's checklist", () => {
-  test("ticks what is done and says what each step is doing, where the task started and where it was taken up again", () => {
-    expect(states(stepsHTML(task({ role: "plan" }), LOOK))).toEqual(["done", "running", "todo"]);
+  test("ticks what is done and says what each step is doing", () => {
     const run = stepsHTML(task(), LOOK);
     expect(states(run)).toEqual(["done", "running", "todo"]);
     expect(run.match(/ checked/g)).toHaveLength(1);
@@ -26,7 +25,7 @@ describe("a task's checklist", () => {
     expect(run).toContain(`<small>${t("proactive.stepRunning")}</small>`);
     expect(run).toContain("<small>做法 13</small>");
     expect(run).toContain('<i data-face="3" data-size="16"></i><span>小晴</span>');
-    expect(run).toContain('data-rz-steps="5" data-rz-role="run" data-rz-state="running"');
+    expect(run).toContain('data-rz-steps="5" data-rz-state="running"');
     expect(stepsHTML(task({ steps: [] }), LOOK)).toBe("");
   });
 
@@ -48,7 +47,6 @@ describe("a task's checklist", () => {
     expect(stepsHTML(done, cheering)).toContain('rz-steps is-cheer"');
     expect(stepsHTML(done, LOOK)).not.toContain("is-cheer");
     expect(stepsHTML(task(), cheering)).not.toContain("is-cheer");
-    expect(stepsHTML({ ...done, role: "plan" }, cheering)).not.toContain("is-cheer");
   });
 
   test("a running task counts its steps, every other state says its word, and the ring is the share done", () => {
@@ -76,7 +74,6 @@ describe("what a task waits for", () => {
     expect(html).toContain(`aria-label="${t("proactive.decline")}"`);
     const busy = waitingHTML(task({ state: "needs", waiting }), { ...LOOK, answering: key => key === "5:12" });
     expect(busy.match(/data-step="12" disabled/g)).toHaveLength(2);
-    expect(waitingHTML(task({ state: "needs", role: "plan", waiting }), LOOK)).toBe("");
   });
 
   test("a stuck step offers each candidate, marks who has tried, and lets the owner cancel the task", () => {
@@ -110,12 +107,10 @@ describe("what a task waits for", () => {
     expect(html).toContain('data-bgq="no" data-task="930" data-id="q1"');
   });
 
-  test("a turn's plan is its checklist followed by its card, and a turn with no plan draws nothing", () => {
-    const turn = { id: 2, plan: task({ state: "needs", waiting: { kind: "elsewhere", step_id: 12, member_id: 4, member_name: "小森" } }) } as unknown as AgentTurn;
-    const html = planHTML(turn, LOOK);
+  test("a task's plan is its checklist followed by its card", () => {
+    const html = planHTML(task({ state: "needs", waiting: { kind: "elsewhere", step_id: 12, member_id: 4, member_name: "小森" } }), LOOK);
     expect(html.indexOf("data-rz-steps")).toBeGreaterThan(-1);
     expect(html.indexOf("data-rz-steps")).toBeLessThan(html.indexOf("data-rz-waiting"));
-    expect(planHTML({ id: 3 } as unknown as AgentTurn, LOOK)).toBe("");
   });
 });
 
@@ -126,12 +121,13 @@ describe("a card in Raphael's feed", () => {
     expect(feedEvent(JSON.stringify({ type: "task_card", task_id: 5, title: "整理訪談重點" }))).toBeNull();
     const made = feedCardHTML(feedEvent(JSON.stringify({ type: "task_card", task_id: 5, conversation_id: 40, title: "整理訪談重點", state: "needs" }))!);
     expect(made).toContain('data-rz="open-task" data-task="5" data-conversation="40" data-rz-state="needs"');
-    expect(made).toContain(`<small>${t("proactive.needs")}</small>`);
+    const words = (html: string): string[] => [...html.matchAll(/<(?:span class="me-file-t"|small[^>]*)>([^<]*)</g)].map(found => found[1]!);
+    expect(words(made)).toEqual(["整理訪談重點", t("proactive.needs")]);
     expect(feedCardHTML({ type: "task_card", task_id: 5, conversation_id: 40, title: "整理訪談重點", state: "odd" })).toContain('data-rz-state="running"');
     const idea = feedCardHTML(feedEvent(JSON.stringify({ type: "proposal_card", proposal_id: 2, title: "每週五整理進度", reason: "已連續三週手動整理" }))!);
     expect(idea).toContain('data-rz="open-ideas" data-proposal="2"');
-    expect(idea).toContain("<small>已連續三週手動整理</small>");
-    expect(feedCardHTML({ type: "proposal_card", proposal_id: 2, title: "每週五整理進度" })).toContain(`<small>${t("proactive.ideas")}</small>`);
+    expect(words(idea)).toEqual(["每週五整理進度", "任務提議", "已連續三週手動整理"]);
+    expect(words(feedCardHTML({ type: "proposal_card", proposal_id: 2, title: "每週五整理進度" }))).toEqual(["每週五整理進度", "任務提議"]);
     const turn = { id: 1, messages: [
       { kind: "reply", text: "好" },
       { kind: "event", text: JSON.stringify({ type: "task_card", task_id: 5, conversation_id: 40, title: "整理訪談重點" }) },
@@ -143,9 +139,16 @@ describe("a card in Raphael's feed", () => {
   test("says where its task is now, and what it was told only while the task is not known", () => {
     const card = { type: "task_card", task_id: 5, conversation_id: 40, title: "整理訪談重點", state: "review" };
     expect(feedCardHTML(card)).toContain(`data-rz-state="review"><`.slice(0, -1));
-    expect(feedCardHTML(card, id => id === 5 ? "done" : undefined)).toContain(`<small>${t("proactive.done")}</small>`);
-    expect(feedCardHTML(card, () => undefined)).toContain(`<small>${t("proactive.review")}</small>`);
-    expect(feedCardHTML({ ...card, state: "stopped" })).toContain(`<small>${t("proactive.cancelled")}</small>`);
+    expect(feedCardHTML(card, id => id === 5 ? "done" : undefined)).toContain(`<small class="rz-link-kind">${t("proactive.done")}</small>`);
+    expect(feedCardHTML(card, () => undefined)).toContain(`<small class="rz-link-kind">${t("proactive.review")}</small>`);
+    expect(feedCardHTML({ ...card, state: "stopped" })).toContain(`<small class="rz-link-kind">${t("proactive.cancelled")}</small>`);
+  });
+
+  test("a proposal put away slides out of the feed and then has no card, and the others stay", () => {
+    const turn = { id: 1, messages: [2, 3].map(id => ({ kind: "event", text: JSON.stringify({ type: "proposal_card", proposal_id: id, title: `提議 ${id}` }) })) } as unknown as AgentTurn;
+    const drawn = (away: "asked" | "leaving" | "gone"): string[] => [...feedCardsHTML(turn, undefined, id => id === 2 ? away : undefined)
+      .matchAll(/rz-link( is-away)?"[^>]*data-proposal="(\d)"/g)].map(found => `${found[2]}${found[1] ?? ""}`);
+    expect([drawn("asked"), drawn("leaving"), drawn("gone")]).toEqual([["2", "3"], ["2 is-away", "3"], ["3"]]);
   });
 
   test("every state of a task has its word in another language too", () => {

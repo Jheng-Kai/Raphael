@@ -220,7 +220,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
             flush();
             const said = drivePath(label.trim().replace(/^(`+)(.+)\1$/, "$2").trim());
             const folder = target.replace(/[\\/]+$/, ""), base = folder.slice(Math.max(folder.lastIndexOf("/"), folder.lastIndexOf("\\")) + 1);
-            const name = (file?.hasSuffix || said === base) && base ? base : undefined;
+            const name = (file?.hasSuffix || said !== drivePath(target)) && base ? base : undefined;
             const words = said && said !== base && said !== drivePath(target) ? inline(label, query, true, urls, depth + 1, mentions, files, owner) + " " : "";
             out += words + pathHTML(target, query, true, name, file?.lines); at = end; continue;
           }

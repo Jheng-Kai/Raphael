@@ -122,6 +122,11 @@ class ProactiveStore:
         self._conn.execute("UPDATE proactive_proposals SET liked_at_ms = ? WHERE id = ?",
                            (self._now_ms() if liked else None, proposal_id))
 
+    def put_away(self, proposal_ids: set[int]) -> set[int]:
+        marks = ",".join("?" * len(proposal_ids))
+        return {row[0] for row in self._conn.execute(
+            f"SELECT id FROM proactive_proposals WHERE state IN ('skipped', 'dismissed') AND id IN ({marks})", (*proposal_ids,))}
+
     def proposals_since(self, source: str, since_ms: int) -> int:
         return self._conn.execute(
             "SELECT COUNT(*) FROM proactive_proposals WHERE source = ? AND created_at_ms >= ?", (source, since_ms)).fetchone()[0]
@@ -174,18 +179,10 @@ class ProactiveStore:
         row = self._conn.execute("SELECT MAX(id) FROM worker_tasks WHERE turn_id = ?", (job.report_turn_id,)).fetchone()
         return row[0]
 
-    def jobs_of_turns(self, turn_ids: list[int]) -> dict[int, Job]:
-        found: dict[int, Job] = {}
-        for start in range(0, len(turn_ids), 400):
-            chunk = turn_ids[start:start + 400]
-            marks = ",".join("?" * len(chunk))
-            for row in self._conn.execute(
-                    f"SELECT * FROM proactive_tasks WHERE plan_turn_id IN ({marks}) OR run_turn_id IN ({marks})", (*chunk, *chunk)):
-                job = _job(row)
-                for turn_id in (job.plan_turn_id, job.run_turn_id):
-                    if turn_id in chunk:
-                        found[turn_id] = job
-        return found
+    def conversations_of(self, job_ids: set[int]) -> dict[int, int]:
+        marks = ",".join("?" * len(job_ids))
+        return {row[0]: row[1] for row in self._conn.execute(
+            f"SELECT id, conversation_id FROM proactive_tasks WHERE id IN ({marks})", (*job_ids,))}
 
     def jobs(self, states: tuple[str, ...], limit: int = 50) -> list[Job]:
         marks = ",".join("?" * len(states))

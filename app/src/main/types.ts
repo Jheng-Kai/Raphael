@@ -306,7 +306,7 @@ export interface AgentTurn {
   drafts?: MailDraft[];
   pages?: PageCard[];
   owner_questions?: OwnerQuestion[];
-  plan?: ProactiveTask;
+  task_step?: { task_id: number; conversation_id: number };
 }
 
 export type ProactiveStepState = "todo" | "running" | "wait" | "done" | "fail";
@@ -329,7 +329,7 @@ export interface ProactiveTask {
   plan_turn_id: number | null; run_turn_id: number | null;
   created_at_ms: number; started_at_ms: number | null; finished_at_ms: number | null;
   done: number; total: number; members: { id: number; name: string }[];
-  steps?: ProactiveStep[]; waiting?: ProactiveWaiting; role?: "plan" | "run";
+  steps?: ProactiveStep[]; waiting?: ProactiveWaiting;
 }
 export interface ProactiveProposal {
   id: number; kind: "task" | "routine"; title: string; reason: string; source: "chat" | "patrol" | "brief"; created_at_ms: number; liked: boolean;

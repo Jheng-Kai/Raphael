@@ -37,3 +37,12 @@ test("a routine transcript line names the routine and opens the exact routine", 
   expect(document.querySelector('.routine-origin')?.textContent).toContain('Sample routine');
   expect(document.body.textContent).not.toContain('POST');
 });
+
+test("a step of Raphael's own, in the task's conversation, is headed by its goal and has nothing to open", () => {
+  const step = (conversation_id: number): string => routineLineHTML({ id: 12, conversation_id, question: "Draft the sample text", task_step: { task_id: 5, conversation_id: 40 } } as unknown as AgentTurn);
+  document.body.innerHTML = step(40);
+  expect(document.querySelector(".routine-origin")?.textContent).toBe("Draft the sample text");
+  expect(document.querySelector("button")).toBeNull();
+  document.body.innerHTML = step(7);
+  expect(document.querySelector('button[data-rz="open-task"]')?.getAttribute("data-conversation")).toBe("40");
+});

@@ -1,5 +1,10 @@
+import json
+
 import pytest
 
+from raphael_core.agent.attribution import turn_speakers
+from raphael_core.brain.runs import TASK_TITLE
+from raphael_core.memory.conversation import turn_text
 from raphael_core.proactive.planning import REPORT_PROMPT
 from raphael_core.proactive.store import ACTIVE_STATES, ENDED_STATES
 from raphael_core.protocol import RpcError
@@ -161,15 +166,31 @@ async def test_without_slimes_raphael_does_the_steps_in_the_tasks_own_conversati
     assert [turn["source"] for turn in desk.turns(main)] == ["proactive"]
 
 
-async def test_the_plan_travels_with_its_turns_so_the_checklist_ticks_live(desk):
+async def test_a_tasks_plan_comes_with_every_read_of_its_conversation_so_the_checklist_ticks_live(desk):
     desk.team()
     task = await desk.task()
-    plans = desk.service.plans_for_turns([task["run_turn_id"], 999])
-    assert set(plans) == {task["run_turn_id"]}
-    assert plans[task["run_turn_id"]]["role"] == "run" and len(plans[task["run_turn_id"]]["steps"]) == 2
+    plan = desk.service.plan_of(task["conversation_id"])
+    assert plan["id"] == task["id"] and [step["state"] for step in plan["steps"]] == ["running", "todo"]
+    assert desk.service.plan_of(desk.conversations.main(0)) is None and desk.service.plan_of(None) is None
     turned = [params["turn_id"] for method, params in desk.notes if method == "agent.turn"]
     assert task["run_turn_id"] in turned
     assert ("proactive.changed", {"task_id": task["id"], "conversation_id": task["conversation_id"]}) in desk.notes
+
+
+async def test_a_members_step_is_the_tasks_and_never_a_routine(desk):
+    researcher, _ = desk.team()
+    task = await desk.task()
+    mine = desk.history.list(limit=5, member_id=researcher)
+    routine = desk.history.add(session_id="routine:4", question="Morning notes", route="routine", prefix="", text="Done.", status="done",
+                               source="routine", member_id=researcher, conversation_id=mine[0].conversation_id)
+    turns = [*mine, desk.history.get(routine)]
+    assert desk.service.step_origins(turns) == {mine[0].id: {"task_id": task["id"], "conversation_id": task["conversation_id"]}}
+    assert [turn_speakers(turn)[0] for turn in turns] == ["Raphael's task step", "routine"]
+    assert "(Routine)" not in turn_text(turns[0], detail=False) and "(Routine)" in turn_text(turns[1], detail=False)
+    worker = desk.worker(task, 1)
+    assert desk.conn.execute(TASK_TITLE, (worker,)).fetchone()[0] == "Collect the three sample price lists"
+    desk.conn.execute("UPDATE worker_tasks SET session_id = 'proactive:checkin:1', turn_id = NULL, report_text = 'Two things wait.' WHERE id = ?", (worker,))
+    assert desk.conn.execute(TASK_TITLE, (worker,)).fetchone()[0] == "Two things wait."
 
 
 async def test_a_step_that_names_nobody_is_the_chiefs_whatever_its_words(desk):
@@ -293,6 +314,24 @@ async def test_declining_the_new_member_creates_nobody_and_cancels_the_task(desk
     assert back["state"] == "needs" and back["waiting"]["kind"] == "create_member"
 
 
+async def test_a_proposal_put_away_leaves_the_feed_for_good_and_every_other_card_stays(desk):
+    desk.team()
+    main = desk.conversations.main(0)
+    patrol = desk.history.add(session_id="patrol", question="Patrol", route="routine", prefix="", text="Three ideas.", status="done",
+                              source="routine", member_id=0, conversation_id=main)
+    made = [desk.service.propose(kind="task", title=f"Sample idea {number}", reason="", steps=STEPS, source="patrol", turn_id=patrol)[0]
+            for number in range(1, 4)]
+    desk.history.add_message(patrol, "event", '{"type": "action", "action": "open"}')
+    await desk.rig.call("proactive.proposal_skip", {"id": made[0].id})
+    await desk.rig.call("proactive.proposal_dismiss", {"id": made[1].id})
+    await desk.rig.call("proactive.proposal_start", {"id": made[2].id})
+    messages = desk.history.messages([patrol])
+    shown = desk.service.without_put_away(messages)
+    assert [event.get("proposal_id") for event in map(json.loads, (line["text"] for line in shown[patrol] if line["kind"] == "event"))] == [
+        made[2].id, None]
+    assert len(messages[patrol]) == len(shown[patrol]) + 2 and desk.service.without_put_away({}) == {}
+
+
 async def test_allow_everything_creates_the_member_without_a_card(desk):
     desk.team()
     desk.settings.set("action_mode", "bypass")
@@ -400,7 +439,7 @@ async def test_saying_more_in_a_tasks_conversation_goes_on_with_the_steps_still_
         ("Collect the three sample price lists", "done"), ("Write the comparison copy", "done")])
     added = "todo" if state == "running" else "running"
     assert [(step["goal"], step["state"]) for step in view["steps"]] == [*kept, ("Add the fourth sample list", added)]
-    assert set(desk.service.plans_for_turns([view["run_turn_id"], view["plan_turn_id"]])) == {asked, task["run_turn_id"]}
+    assert desk.service.plan_of(task["conversation_id"])["steps"] == view["steps"]
     assert desk.service.store.proposals() == [] and desk.service.task_note(desk.conversations.main(0)) == ""
 
 
@@ -427,7 +466,7 @@ async def test_a_step_waiting_for_approval_shows_in_the_task_and_resumes(desk):
     assert task["state"] == "needs" and task["steps"][0]["state"] == "wait"
     assert task["waiting"]["kind"] == "question" and task["waiting"]["question"]["id"] == "q1"
     assert task["waiting"]["member_name"] == "Sample Researcher"
-    assert desk.service.plans_for_turns([task["run_turn_id"]])[task["run_turn_id"]]["waiting"]["kind"] == "question"
+    assert desk.service.plan_of(task["conversation_id"])["waiting"]["kind"] == "question"
     desk.questions = []
     desk.service.worker_changed(worker, "running")
     task = await desk.view(task)

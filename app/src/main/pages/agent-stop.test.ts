@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { AgentStep, AgentTurn, AppContext, MainEvent, Member, TurnMessage } from "../types";
+import type { AgentStep, AgentTurn, AppContext, MainEvent, Member, ProactiveStep, ProactiveTask, TurnMessage } from "../types";
 
 const api = vi.hoisted(() => Object.fromEntries([
   "agentHistoryList", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
@@ -676,13 +676,14 @@ test("a steered bubble waits below the live line then divides the work at the re
  inOrder("Make a poster for the open day", "A first layout is ready.", "Generate a picture instead");
  turns = [{ ...work, messages: [...before, file] }, read];
  await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
- inOrder("Make a poster for the open day", "A first layout is ready.", "Generate a picture instead", "poster-notes.txt");
+ inOrder("Make a poster for the open day", "A first layout is ready.", "Generate a picture instead");
+ expect(thread()).not.toContain("poster-notes.txt");
  expect(document.querySelectorAll(".thread .live-presence")).toHaveLength(1);
  const reply = "Made as a generated picture, as you asked.";
  turns = [{ ...work, status: "done", text: reply, messages: [...before, file, said(4, "reply", reply, 9000)] }, read];
  await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
  await vi.advanceTimersByTimeAsync(5000); await flush();
- inOrder("Make a poster for the open day", "A first layout is ready.", "Generate a picture instead", "poster-notes.txt", reply);
+ inOrder("Make a poster for the open day", "A first layout is ready.", "Generate a picture instead", reply, "poster-notes.txt");
  const last = [...document.querySelectorAll(".thread > li")].pop()!;
  expect(last.querySelector(".owner-message")).toBeNull();
  expect(last.textContent).toContain(reply);
@@ -1128,6 +1129,38 @@ test("a message just sent takes the one slime from a task that waits", async () 
   await flush();
   expect(presences()).toHaveLength(1);
   expect($(".thread > li:last-child").contains(presences()[0]!)).toBe(true);
+});
+
+const plan = (over: Partial<ProactiveTask> = {}): ProactiveTask => ({ id: 5, title: "Sample plan", goal: "", state: "running", conversation_id: 1, proposal_id: null,
+  plan_turn_id: null, run_turn_id: 31, created_at_ms: 1, started_at_ms: 1, finished_at_ms: null, done: 1, total: 2, members: [],
+  steps: ["done", "running"].map((state, index) => ({ id: index + 1, position: index + 1, goal: `Step ${index + 1}`, note: "", kind: "work", state, result: "", member_id: 3, member_name: "Sample", attempts: 1 }) as ProactiveStep), ...over });
+const shownLines = () => [...document.querySelectorAll<HTMLElement>(".thread > li.tn")].map(line => line.dataset.id ?? (line.querySelector("[data-rz-steps]") ? "plan" : line.querySelector(".live-presence") ? "face" : "sent"));
+
+test("a task's checklist is the last thing in its conversation, under every later message and over the working face", async () => {
+  turns = [at(31, { status: "done", text: "Started", messages: reply("Started") })];
+  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan() }));
+  mount(); await flush();
+  expect(shownLines()).toEqual(["31", "plan"]);
+  turns = [...turns, at(32)];
+  await refresh({ type: "AgentTurn", turn_id: 32, member_id: 0 });
+  expect(shownLines()).toEqual(["31", "32", "plan", "face"]);
+  expect(presences()).toHaveLength(1);
+  turns = [turns[0]!, at(32, { status: "done", text: "Answered", messages: reply("Answered") })];
+  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan({ state: "done", done: 2, steps: plan().steps!.map(step => ({ ...step, state: "done" })) }) }));
+  await refresh({ type: "AgentTurn", turn_id: 32, member_id: 0 });
+  expect(shownLines()).toEqual(["31", "32", "plan"]);
+  expect(document.querySelectorAll(".tn-plan .message-task[data-state='done']")).toHaveLength(2);
+  api.agentAskText.mockReturnValue(new Promise(() => {}));
+  $<HTMLTextAreaElement>(".cmp-input").value = "One more thing";
+  $(".composer").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await flush();
+  expect(shownLines()).toEqual(["31", "32", "sent", "plan", "face"]);
+  expect(presences()).toHaveLength(1);
+});
+
+test("a conversation that is no task's has no checklist", async () => {
+  turns = [at(31, { status: "done", text: "Started", messages: reply("Started") })];
+  mount(); await flush();
+  expect(shownLines()).toEqual(["31"]);
 });
 
 const seven = (state: string, over: Partial<NonNullable<AgentTurn["task"]>> = {}) => task(7, { state, ...over } as Partial<NonNullable<AgentTurn["task"]>>);

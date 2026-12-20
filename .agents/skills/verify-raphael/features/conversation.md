@@ -2772,8 +2772,8 @@ core/tests/agent/test_event_receipts.py and core/tests/members/test_harness.py.
 ## Local paths in messages
 
 Owner messages and member replies share Markdown file link rendering (R-UI-185). A plain `file://` link labeled with
-the file's name shows that name, including a label in code marks. A distinct label remains beside the path. When the URL
-has a query or fragment, the path is displayed by file name. Line references such as `#L49`, `#L49-L70` and `#L49C3`
+the file's name shows that name, including a label in code marks. A distinct label stands beside the file's name, and
+the full path is on hover. When the URL has a query or fragment, the path is displayed by file name. Line references such as `#L49`, `#L49-L70` and `#L49C3`
 append `:49` or `:49-70`. The hover and opener use the decoded full path, including Windows drives and percent-encoded
 spaces or characters, with the query and fragment stripped. Unreadable URLs and other hosts' URLs show their label alone.
 `message-content.test.ts` checks both renderers and the checked-path press. A checked local path is inline code in the

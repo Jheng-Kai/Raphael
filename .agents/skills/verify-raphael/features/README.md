@@ -401,7 +401,7 @@ CARGO_TARGET_DIR apply.
 
 ## Start view, reply envelopes and the orb
 
-The app has no Home page (R-UI-114 is retired): it opens on the chief of staff's conversation, Raphael's without one; see [Navigation](navigation.md).
+The app has no Home page (R-UI-114 is retired): it opens on Raphael's conversation; see [Navigation](navigation.md).
 CLI envelope parsing is shared by
 normal, quick, resumed, failure, room and background routes; see
 [Conversation](conversation.md). The ordinary orb has no Stop; focused double-Escape
@@ -460,7 +460,7 @@ behavior the fixture cannot prove.
 
 | Feature | User-facing scope |
 | --- | --- |
-| [Navigation](navigation.md) | The app's start on the chief of staff's conversation (Raphael's without one), the sidebar's foot (the face and the Connections pill), the account menu with its usage submenu, the rail's foot and the shortcuts (the app has no Home page) |
+| [Navigation](navigation.md) | The app's start on Raphael's conversation, the sidebar's foot (the face and the Connections pill), the account menu with its usage submenu, the rail's foot and the shortcuts (the app has no Home page) |
 | [Conversation](conversation.md) | Threads, details panel, replies, progress status, search, composer and the cards a task pauses on (an app, a key, the owner's turn at the computer, the owner's yes) and an email draft they edit and send |
 | [Member computer](member-computer.md) | Optional Docker sandbox, curated tools pinned outside the plugin cap, shared/per-bot tools without per-action approval, outward-action approval contract, owner-control lease, side-panel live desktop and native fake-brain journey |
 | [Members](members.md) | Identity, resources, voice, Raphael apart from the slimes (its account-menu entry and its own space, R-RAPHAEL-UI-01 to R-RAPHAEL-UI-06), the chief of staff and its chooser, and the right click that opens the ⋯ menu of any row (R-UI-44) |
@@ -566,7 +566,7 @@ are assignments, not coverage claims. Current executions live in app/.native/run
 
 | Feature | Native journey needed: drive, assert, brain |
 | --- | --- |
-| Navigation | The sidebar-foot journey measures the foot and the account menu; start/restart opens on the chief of staff's conversation, Raphael's without one (the app has no Home page). |
+| Navigation | The sidebar-foot journey measures the foot and the account menu; start/restart opens on Raphael's conversation (the app has no Home page). |
 | Conversation | readable-layout checks shared details edges and compact identity; locale-sweep, voice-conversation, delete-conversation; drive locale/composer/sidebar, real member consultations and room reports, delete recipient conversations/source member; reject old rows/date/exchange chrome in replacement defaults and new named threads, compare actual history IPC with read-only production SQL and NULL conversation rows; native fake brain. Planned conversation-cards: approvals, attachments, Stop and reconnect; fake or signed-in Codex CLI. |
 | Members | delete-conversation creates/deletes members through UI and checks orphan exchange rows/deleted source names. Planned members-persistence: edit/hide/duplicate/primary/resources/voice and right-click menus, restart; assert member/resource/primary state and shared agent path; fake brain, Codex CLI for administration. |
 | Automations | Planned automations-worker: create/edit/delete schedule, trigger worker, cancel/restart; assert schedule, task and report persistence and no late writes; fake brain. |

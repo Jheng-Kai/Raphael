@@ -4680,9 +4680,10 @@ export function checkRendered(name, context = {}) {
     const head = document.querySelector('.page-agent .conversation-head');
     const TITLE = "整理訪談重點，準備週三的原型檢查";
     const focus = () => look.proactiveTasks().find(task => task.title === TITLE);
-    const rows = () => shown('.thread .rz-steps[data-rz-role="run"] li').map(row => ({ step: Number(row.dataset.step), state: row.dataset.state, checked: row.querySelector('input').checked, words: words(row) }));
+    const rows = () => shown('.thread .rz-steps li').map(row => ({ step: Number(row.dataset.step), state: row.dataset.state, checked: row.querySelector('input').checked, words: words(row) }));
     const states = () => rows().map(row => row.state).join();
     const count = () => words(document.querySelector('.rz-task-pill small'));
+    const atEnd = () => [...document.querySelectorAll('.thread > li.tn')].filter(line => !line.matches('.tn-presence')).at(-1)?.matches('.tn-plan');
     const none = selector => require(!shown(selector).length, `nothing of ${selector} is shown`);
     const label = element => element?.getAttribute('aria-label') ?? element?.title ?? "";
     const ENDED = ["done", "cancelled"], ACTS = { running: "取消", needs: "取消", review: "取消,完成", done: "", cancelled: "繼續" };
@@ -4718,7 +4719,7 @@ export function checkRendered(name, context = {}) {
       const links = shown('.thread .rz-link');
       require(links.some(link => link.dataset.rz === "open-task" && link.dataset.rzState === "needs") && links.some(link => link.dataset.rz === "open-ideas"), "a waiting task and a new proposal each left a card");
       for (const link of links) {
-        const card = link.getBoundingClientRect(), line = link.querySelector('.attachment-name small'), box = line.getBoundingClientRect();
+        const card = link.getBoundingClientRect(), line = link.querySelector('.attachment-name small:last-child'), box = line.getBoundingClientRect();
         require(box.right <= card.right + 0.5 && box.bottom <= card.bottom + 0.5 && line.scrollWidth <= line.clientWidth + 1 && getComputedStyle(line).webkitLineClamp === "2", `each card's reason wraps inside the card, two lines at most (${words(line)})`);
       }
       require(shown('.page-agent .mb-head [data-act="status"]').length === 1, "the work-status button stands in Raphael's own space");
@@ -4781,7 +4782,7 @@ export function checkRendered(name, context = {}) {
       if (put) {
         require(calls(put[0]).length === 1 && look.proactiveProposals().find(item => item.id === 3).state === put[1]
           && !look.proactiveTasks().some(task => task.title === "追蹤競品的定價變動") && !shown('.rz-preview').length, "that proposal is gone, its preview closed and it made no task");
-        require(calls("proactive.proposal_dismiss").length + calls("proactive.proposal_skip").length + calls("proactive.proposal_like").length === 1, "skipping says nothing about its kind, and not interested is one press");
+        require(calls("proactive.proposal_dismiss").length + calls("proactive.proposal_skip").length + calls("proactive.proposal_like").length === 1, "skipping says nothing about its kind, and each is sent once");
       }
       return { check: name, proposals: list.map(row => words(row.querySelector('b'))) };
     }
@@ -4841,7 +4842,7 @@ export function checkRendered(name, context = {}) {
       require(states() === "running,todo,todo,todo", `the first step runs and the rest wait (${states()})`);
       const started = calls("proactive.proposal_start");
       require(started.length === 1 && started[0].params.id === 1 && !look.calls.some(call => String(call.method).startsWith("agent.ask")), "Start is one call of its own, not a typed message");
-      require(!shown('.thread .rz-steps[data-rz-role="plan"]').length && shown('.thread .rz-steps').length === 1, "the conversation holds the one running list");
+      require(shown('.thread .rz-steps').length === 1 && atEnd(), "the conversation holds the one running list, at its end");
       const opening = data.turns.filter(turn => turn.conversation_id === focus()?.conversation_id);
       require(opening.length === 1 && opening[0].question === "開始" && document.querySelector('.thread').textContent.includes(opening[0].text), "the owner's Start opens it, answered once");
       require(focus()?.proposal_id === 1 && look.proactiveProposals().find(item => item.id === 1).state === "accepted", "the task is the proposal's, which is settled");
@@ -4869,13 +4870,13 @@ export function checkRendered(name, context = {}) {
     if (name === "proactive-align") {
       const cards = shown('.thread .ra-body > .conversation-card.rz-ask, .thread .ra-body > .rz-question .conversation-card');
       require(cards.length === 1, `one card waits (${cards.length})`);
-      const card = cards[0], body = card.closest('.ra-body');
-      const messages = [...body.querySelectorAll(':scope > .chat-message')].filter(visible);
-      require(messages.length, "the card follows the turn's reply");
+      const card = cards[0], steps = card.closest('.ra-body').querySelector(':scope > .rz-steps-host');
+      const messages = [...document.querySelectorAll('.thread .ra-body > .chat-message:not(.rz-steps-host)')].filter(visible);
+      require(steps && messages.length, "the card follows the checklist under the conversation's replies");
       const frame = element => ([...element.children].find(visible) ?? element).getBoundingClientRect().left;
-      const left = card.getBoundingClientRect().left, near = frame(messages[messages.length - 1]), reply = frame(messages[0]);
+      const left = card.getBoundingClientRect().left, near = frame(steps), reply = frame(messages[messages.length - 1]);
       const difference = round(left - near), fromReply = round(left - reply);
-      require(Math.abs(difference) < 0.5, `the card's frame starts on the left edge of the message above it: ${round(left)} against ${round(near)} (${difference} px)`);
+      require(Math.abs(difference) < 0.5, `the card's frame starts on the left edge of the checklist above it: ${round(left)} against ${round(near)} (${difference} px)`);
       require(Math.abs(fromReply) < 0.5, `and on the left edge of the reply: ${round(left)} against ${round(reply)} (${fromReply} px)`);
       require(card.getBoundingClientRect().width <= 480.5, "at the shared card width");
       const fields = [...card.querySelectorAll('.card-well > .card-field')].filter(visible).map(row => {
@@ -4883,7 +4884,7 @@ export function checkRendered(name, context = {}) {
         return round(value.left - word.right);
       });
       require(fields.every(gap => gap >= 8), `each field's value stands clear of its name (${fields.join()} px)`);
-      return { check: name, viewport: window.innerWidth, card: round(left), message: round(near), reply: round(reply), difference, fromReply, ...(fields.length ? { fields } : {}) };
+      return { check: name, viewport: window.innerWidth, card: round(left), steps: round(near), reply: round(reply), difference, fromReply, ...(fields.length ? { fields } : {}) };
     }
     if (name === "proactive-member-card") {
       inTask();
@@ -4963,9 +4964,9 @@ export function checkRendered(name, context = {}) {
       require(list.length === 4 && list.every(row => row.state === "done" && row.checked), `every step is ticked (${states()})`);
       require(task.state === (done ? "done" : "review") && count() === (done ? "已完成" : "等你看結果") && document.querySelector('.rz-task-pill .rz-ring').dataset.state === task.state, `the header says where it is (${count()})`);
       require(calls("proactive.task_finish").length === (done ? 1 : 0), done ? "the owner's press finished it, once" : "nothing finished it for the owner");
-      const result = data.turns.filter(turn => turn.conversation_id === task.conversation_id).at(-1), steps = document.querySelector('.thread .rz-steps[data-rz-role="run"]');
+      const result = data.turns.filter(turn => turn.conversation_id === task.conversation_id).at(-1), steps = document.querySelector('.thread .rz-steps');
       const message = document.querySelector(`.thread .tn[data-id="${result.id}"]`);
-      require(result.id !== task.run_turn_id && visible(message) && message.textContent.includes(result.text) && message.getBoundingClientRect().top >= steps.getBoundingClientRect().bottom, "Raphael's result is an ordinary message below the steps");
+      require(result.id !== task.run_turn_id && visible(message) && message.textContent.includes(result.text) && message.getBoundingClientRect().bottom <= steps.getBoundingClientRect().top && atEnd(), "Raphael's result is an ordinary message above the steps, which stay at the end");
       none('.thread .pg-link'); none('.thread .rz-ask'); none('.thread .next-step');
       require(data.turns.some(turn => turn.conversation_id === 1 && turn.messages.some(item => item.kind === "event" && item.text.includes('"task_card"') && item.text.includes('"state":"review"'))), "and the feed has its card");
       return { check: name };

@@ -67,6 +67,8 @@
 .rz-row.is-leaving { animation: rz-leave 520ms 620ms cubic-bezier(.4, 0, .2, 1) forwards; overflow: hidden; }
 .rz-row.is-leaving .rz-ring { animation: rz-pop 420ms ease both; }
 @keyframes rz-leave { to { min-height: 0; height: 0; padding-block: 0; opacity: 0; } }
+:is(.rz-row, .btn.rz-link).is-away { overflow: hidden; interpolate-size: allow-keywords; pointer-events: none; animation: rz-away 300ms 160ms cubic-bezier(.4, 0, 1, 1) both, rz-leave 260ms 460ms cubic-bezier(.4, 0, .2, 1) forwards; }
+@keyframes rz-away { to { opacity: 0; translate: 45% 0; } }
 
 .rz-steps-host { display: block; width: var(--reply-width, min(100%, var(--pa-bw))); max-width: 100%; }
 .rz-steps .message-task { align-items: flex-start; min-height: 0; padding-block: 10px; }
@@ -103,6 +105,7 @@
   .rz-steps.is-cheer li > input, .rz-row.is-leaving .rz-ring, .rz-task-pill.is-cheer .rz-ring { animation: none; }
   .rz-burst, .rz-steps.is-cheer::after { display: none; }
   .rz-row.is-leaving { animation-duration: 1ms; }
+  :is(.rz-row, .btn.rz-link).is-away { animation: none; }
   .rz-fold .i { transition: none; }
 }
 
@@ -112,10 +115,15 @@
 .rz-ask .card-well .card-field > span:first-child { flex: 0 0 auto; min-width: 5em; color: var(--text-3); white-space: nowrap; }
 .rz-ask .card-well .card-field > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rz-stuck .card-actions .btn small { margin-left: 6px; font-size: var(--fs-2xs); color: var(--text-3); }
-.rz-link .i { flex: none; }
+.btn.attachment-file.rz-link { align-items: flex-start; gap: 12px; padding: 12px; background: color-mix(in srgb, var(--raphael-color) 12%, var(--surface-2)); }
+.btn.attachment-file.rz-link:hover { background: color-mix(in srgb, var(--raphael-color) 20%, var(--surface-2)); }
+.rz-link-mark { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--raphael-icon); color: var(--on-accent); }
+.rz-link .attachment-name .rz-link-kind { font-weight: var(--weight-medium); color: var(--raphael-icon); }
 .rz-link .attachment-name small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
-.rz-link[data-rz-state="needs"] small { color: var(--wait); }
-.rz-link[data-rz-state="review"] small { color: var(--text); }
+.rz-link[data-rz-state="needs"] .attachment-name .rz-link-kind { color: var(--wait); }
+.rz-link[data-rz-state="review"] .attachment-name .rz-link-kind { color: var(--text); }
+.rz-link[data-rz-state="done"] .attachment-name .rz-link-kind { color: var(--ok); }
+.rz-link[data-rz-state="cancelled"] .attachment-name .rz-link-kind { color: var(--text-3); }
 .rz-preview .mb-dlg-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .rz-preview-why { margin: 0; font-size: var(--fs-sm); line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; }
 .mb-dialog.rz-preview .mb-dlg-head .btn.icon.rz-like[aria-pressed="true"]:not(:disabled) { color: var(--raphael-icon); }

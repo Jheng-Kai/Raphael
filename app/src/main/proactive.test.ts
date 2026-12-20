@@ -164,7 +164,7 @@ describe("Raphael's conversation", () => {
     expect(document.querySelector(".rz-preview")).toBeNull();
   });
 
-  test("the preview rates the kind of proposal or skips this one in a press each, with no menu, and Start is asked once however often it is pressed", async () => {
+  test("the preview rates the kind of proposal in a press, with no menu, and Start is asked once however often it is pressed", async () => {
     let release!: (value: object) => void;
     answers["proactive.overview"] = () => overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } });
     answers["proactive.proposal_like"] = params => ({ proposal: idea(1, { liked: !!params.liked }) });
@@ -192,16 +192,50 @@ describe("Raphael's conversation", () => {
     release({ task: task(7, "running", { proposal_id: 1 }) });
     await flush();
     expect(sent("proactive.proposal_start")).toEqual([{ id: 1 }]);
-    press('[data-rz="back"]');
-    answers["proactive.proposal_start"] = () => ({ task: task(7, "running", { proposal_id: 1 }) });
-    await proactive.load();
-    for (const [act, method] of [["dismiss", "proactive.proposal_dismiss"], ["skip", "proactive.proposal_skip"]] as const) {
+  });
+
+  test.each([["skip", "proactive.proposal_skip", "proactive.skipAsk"], ["dismiss", "proactive.proposal_dismiss", "proactive.dismissAsk"]] as const)(
+    "%s asks first with a button that is not red, and only a yes puts the proposal away: it slides out and then is gone from the list and the feed", async (act, method, asked) => {
+      vi.useFakeTimers();
+      let open = [idea(1), idea(2)];
+      answers["proactive.overview"] = () => overview({ proposals: open, counts: { proposals: open.length, active: 0, waiting: 0 } });
+      answers[method] = () => { open = [idea(2)]; return {}; };
+      const { proactive, host, press } = mount();
+      const turn = { id: 9, messages: [{ kind: "event", text: JSON.stringify({ type: "proposal_card", proposal_id: 1, title: "提議 1" }) }] } as unknown as AgentTurn;
+      const rows = (): string[] => [...document.querySelectorAll<HTMLElement>('[data-rz="idea"]')].map(row => `${row.dataset.idea}${row.classList.contains("is-away") ? " away" : ""}`);
+      await proactive.load();
+      press('[data-rz="view"][data-view="ideas"]');
       press('[data-rz="idea"][data-idea="1"]');
+      const before = proactive.stamp(turn);
       $(`.rz-preview [data-dlg="${act}"]`).click();
       await flush();
-      expect(sent(method)).toEqual([{ id: 1 }]);
-      expect(document.querySelector(".rz-preview")).toBeNull();
-    }
+      expect($(".mb-ask h2").textContent).toBe(t(asked));
+      $('.mb-ask [data-dlg="cancel"]').click();
+      await flush();
+      expect([sent(method), document.querySelector(".rz-preview") !== null, rows()]).toEqual([[], true, ["1", "2"]]);
+      $(`.rz-preview [data-dlg="${act}"]`).click();
+      await flush();
+      $('.mb-ask [data-dlg="delete"]').click();
+      await flush();
+      expect([sent(method), document.querySelector(".mb-scrim")]).toEqual([[{ id: 1 }], null]);
+      await proactive.load();
+      expect([rows(), proactive.proposalAway(1), proactive.stamp(turn) !== before]).toEqual([["1 away", "2"], "leaving", true]);
+      expect(host.redraw).toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000); await flush();
+      expect([rows(), proactive.proposalAway(1)]).toEqual([["2"], "gone"]);
+    });
+
+  test("a proposal that could not be put away stays, and says why", async () => {
+    answers["proactive.overview"] = () => overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } });
+    answers["proactive.proposal_skip"] = () => { throw new Error("offline"); };
+    const { proactive, press } = mount();
+    await proactive.load();
+    press('[data-rz="view"][data-view="ideas"]');
+    press('[data-rz="idea"][data-idea="1"]');
+    $('.rz-preview [data-dlg="skip"]').click(); await flush();
+    $('.mb-ask [data-dlg="delete"]').click(); await flush();
+    expect([document.querySelectorAll('[data-rz="idea"]:not(.is-away)').length, proactive.proposalAway(1)]).toEqual([1, undefined]);
+    expect(document.querySelector(".rz-preview")).not.toBeNull();
   });
 
   test("arriving in Raphael's space asks for its check-in once, and again only after the owner was elsewhere", async () => {

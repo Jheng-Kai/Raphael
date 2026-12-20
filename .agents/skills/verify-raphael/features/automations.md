@@ -5,8 +5,11 @@
 R-PROACTIVE-01 to R-PROACTIVE-11 and R-PROACTIVE-UI-01 to R-PROACTIVE-UI-05. Raphael's header is a slime's pill with three
 tabs always shown beneath it (the feed, which is the conversation itself, then proposals and tasks), and Raphael has an
 entry of its own at the top of the sidebar, flat like the slimes' rows and a square on the folded rail; the account menu
-has none. A proposal waits as a card until the owner starts it from its preview; a task has a conversation of its own, whose plan is a
-checklist that ticks as its steps run in the background, one member each. What a task waits for is one card under the
+has none. A proposal waits as a card until the owner starts it from its preview, or puts it away there: Skip and Not interested ask first,
+then the proposal slides out of the list and the feed and stays gone. The cards of the feed are tinted with Raphael's blue, with a filled
+mark and a line that says what they are, so they never look like an attached file; a task has a conversation of its own, whose plan is a
+checklist that stays at the very end of the conversation and ticks as its steps run in the background, one member each; in that
+member's conversation the step is headed as a task of Raphael's, never as a routine, and pressing that line opens the task. What a task waits for is one card under the
 checklist: a new slime to create, a stuck step to hand on, a member's own permission question, or a
 member waiting in its own conversation. When every step is done Raphael writes the result as a message in that conversation and the task
 waits for the owner to look: only their Done finishes it. Cancel ends a task at once and Continue takes it up again. The panel lists the
@@ -22,9 +25,9 @@ npm run look -- proactive-feed proactive-entry-away proactive-entry-rail proacti
 ```
 
 The fixture is the mock IPC's own (`variant.proactive`): made-up proposals, tasks, steps and members, and no core,
-model, scheduler or connected app runs. `proactive-align` measures the waiting card's left edge against the message
+model, scheduler or connected app runs. `proactive-align` measures the waiting card's left edge against the checklist
 above it and against the reply, and fails on any difference of half a pixel or more.
-`proactive-result` drives a running task to its end and checks the header and Raphael's result below the steps;
+`proactive-result` drives a running task to its end and checks the header and Raphael's result above the steps;
 `proactive-finish` presses Done. `proactive-page` opens a page inside a task and checks that one back button is left.
 `proactive-slime-unchanged` checks that a slime's header has no tabs; `proactive-feed` that arriving asks for one
 check-in. Core behaviour (proposal limits, the steps' order, the next member after a failure, approvals, cancelling and continuing, the written result, the built-in

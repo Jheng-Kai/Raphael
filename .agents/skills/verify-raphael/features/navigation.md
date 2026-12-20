@@ -4,15 +4,15 @@
 
 ### Product contract (R-SIDE-01 and R-SIDE-02)
 
-There is no Home page. The app opens on the chief's conversation, with nobody named and no thread read until the roster
-says who the chief is, so Raphael's conversation never shows first (R-RAPHAEL-UI-05). A conversation, room or settings page
+There is no Home page. The app opens on Raphael's conversation, with nobody named and no thread read until the roster
+has been read (R-RAPHAEL-UI-05). A conversation, room or settings page
 opened before the roster arrives stays open, a message sent meanwhile goes to the conversation the roster opens, and the
 navigation history starts at that place. The app has no calendar of its own (R-CAL-01). A daily
 report is something the owner asks Raphael for, not a page. The foot of the sidebar is the owner's face and the Connections
 pill; dictation sits beside it in the account menu, and the pill has an effect on hover.
 
-- **The start.** The app opens on the chief of staff's conversation, the top row of the sidebar selected (Raphael's without one,
-  R-RAPHAEL-UI-05), at start and on a first run after the guide (`START_PAGE` in `navigation-pages.ts`). The tray's first item,
+- **The start.** The app opens on Raphael's conversation, its entry at the sidebar's top the open place and no slime's row selected
+  (R-RAPHAEL-UI-05), at start and on a first run after the guide (`START_PAGE` in `navigation-pages.ts`). The tray's first item,
   "Open Raphael", returns to the conversation page with the conversation that was open. The
   guide itself has its own flow (onboarding.md). There is no house button and no page button in the sidebar: the only places a row stands selected are the
   open conversation's own (away from the conversation page none is).
@@ -42,7 +42,7 @@ pill; dictation sits beside it in the account menu, and the pill has an effect o
 
 ## How to get to it (user POV)
 
-Open the app: the chief of staff's conversation (Raphael's when there is no slime). Press the round face at the bottom left (the bottom of the rail): `models.usage`, `nav.dictation`, Raphael (its own conversation; the guided tour presses the dictation row and this row in turn, onboarding.md), `nav.settings`. The
+Open the app: Raphael's conversation. Press the round face at the bottom left (the bottom of the rail): `models.usage`, `nav.dictation`, Raphael (its own conversation; the guided tour presses the dictation row and this row in turn, onboarding.md), `nav.settings`. The
 pill beside it is `nav.apps` ("Connect apps").
 
 ## Driving it with look

@@ -29,7 +29,7 @@ import { openMemberCreator } from "./member-creator";
 import { openMemberStore } from "./member-store";
 import { previewTemplateFile } from "./member-templates";
 import { movedGroup, movedMember, withoutPlaces } from "./member-order";
-import { RAPHAEL_ID, fallbackMemberId, faceHTML, firstUnreadTurn, isMemberNameTaken, memberOf, orderedMembers, memberRole, primaryIdOf, raphaelOf, stableMember, unreadThreads } from "./members";
+import { RAPHAEL_ID, fallbackMemberId, faceHTML, firstUnreadTurn, isMemberNameTaken, memberOf, orderedMembers, memberRole, raphaelOf, stableMember, unreadThreads } from "./members";
 import { memberColor, nameAccent } from "./owner-bubble";
 import { followSlimeRoster, setSlimeState } from "./slime";
 import { lightClass, lightName, lightOf, strongest } from "./sidebar-light";
@@ -78,7 +78,6 @@ export interface MembersShell {
   bindMentions(input: HTMLTextAreaElement): void;
   mentionTargets(): readonly MentionTarget[];
   select(id: number, keepDetailsTab?: boolean): void;
-  keepCurrent(): void;
   readCurrent(): void;
   load(): Promise<void>;
   update(id: number, patch: MemberPatch): Promise<boolean>;
@@ -98,7 +97,6 @@ export function createMembers(host: MembersHost): MembersShell {
   let list: MembersList | null = null;
   const fields = new Set<MentionField>();
   let current = RAPHAEL_ID;
-  let chosen = false;
   const previews = new Map<number, string>();
   let known: Set<number> | null = null;
   let fresh = new Set<number>();
@@ -271,7 +269,7 @@ export function createMembers(host: MembersHost): MembersShell {
     previews.clear();
     for (const m of read.members) previews.set(m.id, m.preview ?? "");
     for (const field of fields) field.refresh();
-    const open = current !== RAPHAEL_ID && !ids.has(current) ? fallbackMemberId(read, current) : !chosen && current === RAPHAEL_ID ? primaryIdOf(read) ?? RAPHAEL_ID : current;
+    const open = current === RAPHAEL_ID || ids.has(current) ? current : fallbackMemberId(read, current);
     const firstPanel = !panelRead;
     panelRead = true;
     if (open !== current) {
@@ -343,7 +341,6 @@ export function createMembers(host: MembersHost): MembersShell {
   }
 
   function select(id: number, keepDetailsTab = false): void {
-    chosen = true;
     settings.close();
     if (id === current && !host.visible()) host.app.go("agent");
     if (id === current) {
@@ -579,7 +576,7 @@ export function createMembers(host: MembersHost): MembersShell {
     void previewTemplateFile(String((event as CustomEvent<string>).detail ?? ""), createMember, null, () => {});
   });
   onLocaleChange(() => { drawAll(); });
-  window.addEventListener("raphael:open-room", () => { chosen = true; settings.close(); });
+  window.addEventListener("raphael:open-room", () => settings.close());
   details.el.hidden = !open;
   if (open) bindPanelNavigation();
   column.draw();
@@ -591,7 +588,6 @@ export function createMembers(host: MembersHost): MembersShell {
     settings,
     update,
     openSettings() {
-      chosen = true;
       settings.open();
     },
     closeSettings() {
@@ -623,7 +619,6 @@ export function createMembers(host: MembersHost): MembersShell {
     colorOf: id => memberColor(memberOf(list, id) ?? { id }),
     member,
     select,
-    keepCurrent: () => { chosen = true; },
     readCurrent,
     load,
     loaded: () => list !== null,

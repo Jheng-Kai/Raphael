@@ -5,6 +5,7 @@ from unicodedata import normalize
 
 from ..agent.history import UNFINISHED
 from ..agent.owner_questions import OwnerQuestions
+from ..brain.runs import TASK_TITLE
 from ..home_digest import _ended
 from ..memory.scan import _findings, find_secret, preview_continues_secret
 from ..protocol import invalid_params
@@ -62,7 +63,7 @@ def _turn_reason(conn, turn_id):
 
 _TITLES = {
     "routine_run": "SELECT m.title FROM routine_runs r JOIN routines m ON m.id=r.routine_id WHERE r.id=?",
-    "task": "SELECT COALESCE(NULLIF(text,''), report_text) FROM worker_tasks WHERE id=?",
+    "task": TASK_TITLE,
     "turn": "SELECT COALESCE(NULLIF(question,''), text) FROM agent_turns WHERE id=?",
 }
 

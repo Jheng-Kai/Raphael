@@ -1,7 +1,8 @@
 import { describeError } from "./format";
 import { getLocale, t } from "./i18n";
-import { openDialog, type Dialog } from "./member-dialogs";
+import { confirmAsk, openDialog, type Dialog } from "./member-dialogs";
 import { routineSentenceHTML } from "./members";
+import { raphaelName } from "./raphael";
 import type { ProactiveProposal } from "./types";
 import { btn, esc, ico, iconButton, toaster } from "./ui";
 
@@ -61,8 +62,13 @@ export function openPreview(first: ProactiveProposal, hooks: PreviewHooks): Dial
     },
     onAct(act, target, opened) {
       if (act === "start") void run(opened, target, () => hooks.start(proposal));
-      else if (act === "skip") void run(opened, target, async () => { await hooks.skip(proposal); return true; });
-      else if (act === "dismiss") void run(opened, target, async () => { await hooks.dismiss(proposal); return true; });
+      else if (act === "skip" || act === "dismiss") void run(opened, target, async () => {
+        const sure = await confirmAsk(act === "skip"
+          ? { title: t("proactive.skipAsk"), hint: t("proactive.skipHint"), action: t("proactive.skip") }
+          : { title: t("proactive.dismissAsk"), hint: t("proactive.dismissHint", { p0: raphaelName() }), action: t("proactive.dismiss") });
+        if (sure) await hooks[act](proposal);
+        return sure;
+      });
       else if (act === "like") void run(opened, null, async () => {
         proposal = await hooks.like(proposal, !proposal.liked);
         target.setAttribute("aria-pressed", String(proposal.liked));
