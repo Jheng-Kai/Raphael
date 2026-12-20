@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import zipfile
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -48,6 +49,14 @@ def decoded(data: bytes, *, partial: bool = False) -> tuple[str, str] | None:
         if not text or len(_CONTROL.findall(text)) / len(text) < 0.02:
             return text, encoding
     return None
+
+
+def masked(attachment: Attachment, withhold: Callable[[str], str] | None) -> Attachment:
+    if withhold is None or not is_text(attachment) or (found := decoded(attachment.data)) is None:
+        return attachment
+    text, encoding = found
+    shown = withhold(text)
+    return attachment if shown == text else replace(attachment, data=shown.encode(encoding, "replace"))
 
 
 def decode(data: bytes) -> str | None:

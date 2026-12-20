@@ -72,6 +72,7 @@ from ..members.activity import Activity, member_turn, step as activity_step, too
 from ..members.store import MemberError
 from .actions import action_call, end_waiting_step, observed_action, said_before
 from .cli.compact import COMMAND as COMPACT_COMMAND, compact_session
+from .cli.context import PROJECT_RULES
 from .cli.discovery import CliBrains, brain_ref
 from .cli.loop import CLI_SILENCE_S, CLI_TOOL_S, COMPUTER_CHANGED, CliLoop, Sessions as CliSessions
 from .persona import cli_system_prompt, memory_files
@@ -90,7 +91,7 @@ from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn
 from .receipts import channel_key
 from .conversations import QUICK, Conversations
 from .quota import Quotas
-from .quotes import quote_context, quote_from_wire
+from .quotes import quote_from_wire, quoted_words
 from .ledger import Ledger
 from .reactions import private_reactions_for_turns
 from ..background.final import is_pass
@@ -170,6 +171,7 @@ from .team import (
     SKILL_TOOLS,
     Team,
     handoff_refused,
+    project_rules_prompt,
     roster_prompt_async,
     skills_text,
     team_tool,
@@ -263,7 +265,7 @@ def _ms_since(began: float) -> int:
 
 
 def _steered_words(ask) -> str:
-    return f"{quote_context(ask.quote)}\n{ask.text}" if ask.quote else ask.text
+    return quoted_words(ask.quote, ask.text)
 
 
 def _plugin_outcome(result: PluginResult) -> str:
@@ -1359,7 +1361,8 @@ class AgentService:
         options = {"harness_note": True} if harness_note else {}
         active = self._owner_loops.get(scope)
         if active and (origin := self._history.get(active.owner_turn_id)) is not None and origin.status not in ("running", "confirm"):
-            self._owner_loops.pop(scope, None)
+            if not active.owner_input.handed():
+                self._owner_loops.pop(scope, None)
             active = None
         if active and not active.owner_input.closed:
             if await active.steer(text, **options) if isinstance(active, CliLoop) else active.owner_input.add(text, **options):
@@ -1444,7 +1447,8 @@ class AgentService:
             self._admitting.remove(ask)
         active = self._owner_loops.get(scope)
         if active and (origin := self._history.get(active.owner_turn_id)) is not None and origin.status not in ("running", "confirm"):
-            self._owner_loops.pop(scope, None)
+            if not active.owner_input.handed():
+                self._owner_loops.pop(scope, None)
             active = None
         self._release_steering(scope)
         older = self._next_words(scope, before=row['seq'])
@@ -1764,6 +1768,8 @@ class AgentService:
         origin = self._history.get(loop.owner_turn_id) if loop is not None else None
         held = (set(loop.owner_input.leftover()) if loop is not None and not loop.owner_input.closed
                 and origin is not None and origin.status in ("running", "confirm") else set())
+        if loop is not None:
+            held.update(loop.owner_input.handed())
         held |= self._held_by_background()
         rows = self._conn.execute(
             "SELECT turn_id FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='steering' ORDER BY seq DESC", scope,
@@ -2666,7 +2672,8 @@ class AgentService:
             if native:
                 system += permission
             standing = [] if native else [
-                (await roster_prompt_async(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model))).strip(),
+                (await roster_prompt_async(self._team, ask.speaker, self._chat_language(ask), project=True,
+                                           window=known_window(settings.model))).strip(),
                 memory_files(memory) if memory is not None else "", permission.strip()]
             leadership = self._management_chat(ask)
             if leadership and not ask.setup and not self._carries_setup(ask):
@@ -2720,6 +2727,8 @@ class AgentService:
                     user += SETUP_AFTER_CONNECT
             if brain_ref(settings.model):
                 native_sections["Team"] = await roster_prompt_async(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model))
+                if rules := (await project_rules_prompt(self._team, ask.speaker.id, known_window(settings.model))).strip():
+                    native_sections[PROJECT_RULES] = rules
                 native_sections["Memory"] = str(memory) if memory is not None else "No memory files."
             earlier = self._earlier_files(context.turns, ask)
             ask.attachment_indexes = (*[a.stored_id for a in ask.attachments], *[f["id"] for f in earlier])
@@ -2737,7 +2746,7 @@ class AgentService:
                     for n, a in enumerate(ask.attachments, 1)
                 ], ensure_ascii=False)
                 user += video_notes(ask.attachments, brain_ref(settings.model))
-                user += text_context(ask.attachments, {a.stored_id: found["path"] for a in ask.attachments
+                user += text_context(self._tools.masked(ask.attachments), {a.stored_id: found["path"] for a in ask.attachments
                                                        if a.stored_id and (found := self._stored_path(a.stored_id, ask))})
                 user += "\nUse read_attachment by index for PDFs, images not included natively, and other files."
                 if any(a.is_image for a in ask.attachments) and brain_ref(settings.model) and CLI[brain_ref(settings.model)[0]].images:
@@ -4020,7 +4029,7 @@ class AgentService:
         with attachment_access(turn_scope(ask), ask.turn_id, ask.attachment_indexes,
                                store=self._attachment_store if not ask.page_call else None), vm_scope(("turn", ask.speaker.id, ask.conversation_id), turn_id=ask.turn_id,
                       private=ask.scope == "private" and not ask.nested and not ask.quick and ask.source in _AT_THIS_COMPUTER,
-                      task=self._inflight.get(ask.session_id), language=ask.language,
+                      task=self._inflight.get(ask.session_id), language=ask.language, window=known_window(self._ask_settings(ask).model),
                       notice=lambda text: self._message(ask, "reply", text),
                       woke=lambda text: self._message(ask, "event", json.dumps({"type": "computer_woke", "text": text}, ensure_ascii=False)),
                       progress=lambda text: self._message(ask, "progress", text, PREFIXES[ask.language].notice),
@@ -6348,15 +6357,17 @@ class AgentService:
         scope = (member, row['conversation_id'])
         if row['state'] == 'steering':
             active = self._owner_loops.get(scope)
-            if active is not None:
+            if isinstance(active, CliLoop):
+                if not await active.take_back(row['turn_id']):
+                    return {'sent': False}
+            elif active is not None:
                 active.owner_input.withdraw(row['turn_id'])
             if row['turn_id'] in self._held_by_background():
                 if not await self._background.take_back_words(row['turn_id']):
                     return {'sent': False}
             self._inbox.requeue(row['turn_id'])
-        elif row['state'] != 'queued':
+        if not self._inbox.promote(row['turn_id']):
             return {'sent': False}
-        self._inbox.promote(row['turn_id'])
         running = [name for name, task in self._inflight.items() if self._inflight_scopes.get(name) == scope and not task.done()]
         stopped = await self._stop_work(scope, running, supersede=True)
         self._turn_changed(row['turn_id'], member)
@@ -6397,6 +6408,14 @@ class AgentService:
             stopped = await stop(*scope) or stopped
         return stopped
 
+    async def _taken_back(self, turn_id, scope):
+        loop = self._owner_loops.get(scope)
+        taken = not isinstance(loop, CliLoop) or await loop.take_back(turn_id)
+        if (given_back := getattr(self._background, "cli_gives_back", None)) is not None:
+            taken = await given_back(turn_id) and taken
+        row = self._inbox.get(turn_id)
+        return taken and row is not None and row['state'] in ('queued', 'steering')
+
     def _withdraw_admission(self, turn_id, scope):
         self._queued_asks.pop(turn_id, None)
         active = self._owner_loops.get(scope)
@@ -6420,8 +6439,10 @@ class AgentService:
             for ask in self._admitting:
                 if ask.session_id == session_id:
                     self._stop_loading(ask)
-        for row in self._conn.execute("SELECT turn_id,member_id,conversation_id FROM agent_inbox WHERE request_id=? AND state IN ('queued','steering')", (session_id,)).fetchall():
+        for row in self._conn.execute("SELECT turn_id,member_id,conversation_id,state FROM agent_inbox WHERE request_id=? AND state IN ('queued','steering')", (session_id,)).fetchall():
             if turn_id is not None and row['turn_id'] != turn_id:
+                continue
+            if row['state'] == 'steering' and not await self._taken_back(row['turn_id'], (row['member_id'], row['conversation_id'])):
                 continue
             self._inbox.settle(row['turn_id'], 'cancelled')
             self._withdraw_admission(row['turn_id'], (row['member_id'], row['conversation_id']))
@@ -6671,6 +6692,9 @@ class AgentService:
         active = [turn.id for turn in own if (row := self._inbox.get(turn.id)) is not None and row['state'] != 'terminal']
         admitted_id = turn_id if turn_id is not None else active[0] if len(active) == 1 else own[0].id if len(own) == 1 else None
         admission = self._inbox.get(admitted_id) if admitted_id is not None else None
+        if admission is not None and admission['state'] == 'steering':
+            if not await self._taken_back(admitted_id, (member, admission['conversation_id'])):
+                return {"deleted": 0}
         if admission is not None and admission['state'] in ('queued', 'steering'):
             self._inbox.settle(admitted_id, 'cancelled')
             self._withdraw_admission(admitted_id, (member, admission['conversation_id']))

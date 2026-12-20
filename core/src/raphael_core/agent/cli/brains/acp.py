@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-from ..drivers import Event
+from ..drivers import KEEPS_SESSION, RESUME_AGAIN, RESUME_WAITS_S, Event, resume_failure
 from ..models import RUNNABLE, maker_of
 from ..process import Child
 from .base import PROJECT, Brain
@@ -114,7 +114,7 @@ class Acp(Brain):
 
     async def stream(self, driver, launch):
         ids, pending, calls, ended = itertools.count(1), {}, {}, set()
-        said, answer, message, context, loading = "", [], None, {}, False
+        said, answer, message, context, loading, again = "", [], None, {}, False, iter(RESUME_WAITS_S)
         servers = self.servers(launch)
 
         async def request(method, params):
@@ -151,6 +151,15 @@ class Acp(Brain):
                 if "error" in packet and label != "session/load":
                     yield driver._event("error", packet["error"])
                     return
+                if label == "session/load" and "error" in packet:
+                    kind = resume_failure(packet["error"])
+                    if kind in KEEPS_SESSION:
+                        yield driver._event("error", packet["error"])
+                        return
+                    if kind in RESUME_AGAIN and (wait := next(again, None)) is not None:
+                        await asyncio.sleep(wait)
+                        await request("session/load", {"sessionId": launch.session, "cwd": launch.cwd, "mcpServers": servers})
+                        continue
                 if label == "initialize" and launch.session and (result.get("agentCapabilities") or {}).get("loadSession"):
                     loading = True
                     await request("session/load", {"sessionId": launch.session, "cwd": launch.cwd, "mcpServers": servers})

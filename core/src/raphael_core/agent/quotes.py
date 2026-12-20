@@ -17,6 +17,10 @@ def quote_from_wire(value: object) -> dict[str, str] | None:
     return {"text": text, "author": author}
 
 
+def quoted_words(quote: dict[str, str] | None, text: str) -> str:
+    return "\n".join(part for part in (quote_context(quote), text) if part)
+
+
 def quote_context(quote: dict[str, str] | None) -> str:
     if quote is None:
         return ""

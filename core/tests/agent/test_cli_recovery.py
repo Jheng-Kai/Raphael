@@ -547,3 +547,109 @@ async def test_a_page_that_was_opened_needs_no_second_read_before_the_answer(mon
     rig = recovery_rig(monkeypatch, tmp_path, play, reply=lambda reply: shown.extend(reply.messages))
     assert (await rig.loop.run()).final == "Example Domain"
     assert len(rig.calls) == 1 and shown == ["Example Domain"]
+
+
+async def test_stopping_a_cli_that_no_longer_reads_ends_its_process(monkeypatch):
+    from raphael_core.agent.cli import drivers
+
+    killed = []
+
+    async def never(*args):
+        await asyncio.Event().wait()
+
+    async def kill():
+        killed.append(True)
+
+    monkeypatch.setattr(drivers, "STOP_WAIT_S", 0.05)
+    driver = drivers.Driver("codex", ["fake"])
+    driver.brain = SimpleNamespace(stop=never)
+    driver.child = SimpleNamespace(process=SimpleNamespace(returncode=None), kill=kill)
+    await asyncio.wait_for(driver.interrupt(), 2)
+    assert killed == [True]
+
+
+@pytest.mark.parametrize("failure, calls", [("overloaded", 3), ("auth_expired", 2), ("usage_limit", 2)])
+async def test_a_failure_while_the_final_report_is_asked_for_is_said_as_it_is(monkeypatch, tmp_path, failure, calls):
+    async def play(loop, attempt):
+        if attempt == 1:
+            yield Event("final", "")
+        elif attempt == 2 or failure != "overloaded":
+            yield Event("error", failure)
+        else:
+            yield Event("final", "Here is the report.")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play)
+    result = await rig.loop.run()
+    assert len(rig.calls) == calls
+    if failure == "overloaded":
+        assert result.final == "Here is the report." and rig.loop.failure is None
+    else:
+        assert rig.loop.failure == failure and result.kind != "missing_terminal"
+
+
+async def test_stopping_a_cli_whose_output_nobody_reads_ends_within_seconds(tmp_path):
+    import sys
+
+    from raphael_core.agent.cli.process import Child
+
+    child = await Child([sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'x' * 2 ** 24); sys.stdout.flush()"],
+                        environ={}, cwd=str(tmp_path)).start()
+    while not child.process.stdout._paused:
+        await asyncio.sleep(0.01)
+    await asyncio.wait_for(child.kill(), 1.5)
+    assert child.process.returncode is not None
+
+
+async def test_stopping_a_cli_whose_pipes_stay_open_is_given_up_after_a_moment(tmp_path, monkeypatch):
+    import sys
+
+    from raphael_core.agent.cli import process
+
+    monkeypatch.setattr(process, "KILL_WAIT_S", 0.2)
+    held = ("import subprocess, sys; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(4)'], start_new_session=True); "
+            "print('started', flush=True)")
+    child = await process.Child([sys.executable, "-c", held], environ={}, cwd=str(tmp_path)).start()
+    assert await child.process.stdout.readline() == b"started\n"
+    await asyncio.wait_for(child.kill(), 2)
+
+
+async def test_a_final_report_that_times_out_is_not_said_to_be_missing(monkeypatch, tmp_path):
+    async def play(loop, attempt):
+        yield Event("final", "") if attempt == 1 else Event("error", "timeout")
+
+    rig = recovery_rig(monkeypatch, tmp_path, play)
+    result = await rig.loop.run()
+    assert rig.loop.failure == "timeout" and result.kind != "missing_terminal"
+
+
+@pytest.mark.parametrize("failure, kept", [("auth_expired", True), ("usage_limit", True), ("network", True), ("unknown", False)])
+async def test_a_session_that_goes_back_before_a_stop_is_kept_when_opening_it_fails_for_another_reason(monkeypatch, tmp_path, failure, kept):
+    async def play(loop, attempt):
+        if attempt < 4 or kept:
+            yield Event("error", failure) if kept or attempt == 1 else Event("final", "Done.")
+
+    sessions, model = RoomCliSessions(), "cli:codex:fake"
+    sessions.put(5, model, "kept", 7)
+    sessions.put_context(5, model, "kept", {"turn": 1, "sections": {}, "rewind_at": "turn-2"}, 7)
+    rig = recovery_rig(monkeypatch, tmp_path, play, sessions=sessions, owner_text="Go on.", resume_user="Go on.", turn_id=3)
+    await rig.loop.run()
+    assert rig.calls[0]["rewind_at"] == "turn-2"
+    if kept:
+        assert all(call["session"] == "kept" for call in rig.calls) and rig.loop.failure == failure
+        assert sessions.get_context(5, model, "kept", 7)["rewind_at"] == "turn-2"
+    else:
+        assert rig.calls[1]["session"] is None
+
+
+async def test_try_again_with_only_another_effort_goes_on_in_the_session(monkeypatch, tmp_path):
+    async def play(loop, attempt):
+        yield Event("final", "Done.")
+
+    for before, kept in (("cli:codex:fake?effort=low", True), ("cli:codex:other", False)):
+        sessions = RoomCliSessions()
+        sessions.put(5, "cli:codex:fake", "kept", 7)
+        sessions.put_context(5, "cli:codex:fake", "kept", {"turn": 2}, 7)
+        rig = recovery_rig(monkeypatch, tmp_path, play, sessions=sessions, owner_text="Go on.", resume_user="Go on.",
+                           interrupted_turn=2, interrupted_model=before, turn_id=3)
+        assert (await rig.loop.run()).final == "Done."
+        assert rig.calls[0]["session"] == ("kept" if kept else None)

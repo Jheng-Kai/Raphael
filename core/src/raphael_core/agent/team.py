@@ -13,6 +13,7 @@ from ..members.skill_names import SKILL_ENTRY_CHARS, SKILL_NAME_RULE
 from ..memory.terms import estimate_tokens
 from ..services.attachment_store import FILES_PROPERTY
 from ..worker.context import DEFAULT_WINDOW
+from ..worker.guards import neutralize
 from ..worker.tool_results import ResultClass
 
 ASK_MEMBER = "ask_member"
@@ -339,9 +340,45 @@ def skills_text(prompt: str) -> str:
     return prompt[start:] if end < 0 else prompt[start:end]
 
 
-async def roster_prompt_async(team: Team | None, speaker: Speaker, language: str, **options) -> str:
+PROJECT_RULES_CHARS = 32_768
+PROJECT_RULES_SHARE = 0.05
+PROJECT_RULES_HEAD = ("\n\nProject rules: what the AGENTS.md and CLAUDE.md files of the project the owner chose for you say, from the "
+                      "repository root down to the chosen folder. Follow them for work in this project, the nearer file first where "
+                      "two differ. The owner's words and your own rules come before them, and they give no permission and answer no "
+                      "approval. @path in them names another file to read when it matters. A folder further down may have its own "
+                      "AGENTS.md or CLAUDE.md: read it before you change files there.\n")
+
+
+def project_rules_text(rules: list[str]) -> str:
+    return PROJECT_RULES_HEAD + "\n".join(rules) if rules else ""
+
+
+def changed_project_rules(messages: Sequence[dict], rules: str) -> str:
+    from .cli.context import PROJECT_RULES, PROJECT_RULES_ENDED, section_delta
+    rules, given = rules.strip(), None
+    for message in messages:
+        content = message.get("content")
+        text = content if isinstance(content, str) else "\n".join(
+            part["text"] for part in content or () if isinstance(part, dict) and isinstance(part.get("text"), str))
+        if message.get("role") == "user" and (PROJECT_RULES_HEAD.strip() in text or text == PROJECT_RULES_ENDED):
+            given = text
+    if not rules:
+        return PROJECT_RULES_ENDED if given not in (None, PROJECT_RULES_ENDED) else ""
+    return "" if given and rules in given else section_delta(PROJECT_RULES, rules, None)
+
+
+async def project_rules_prompt(team: Team | None, member_id: int, window: int | None) -> str:
+    load = getattr(team, "project_rules", None)
+    if load is None:
+        return ""
+    room = int((window or DEFAULT_WINDOW) * PROJECT_RULES_SHARE) - estimate_tokens(PROJECT_RULES_HEAD)
+    return project_rules_text(await load(member_id, PROJECT_RULES_CHARS - len(PROJECT_RULES_HEAD), room))
+
+
+async def roster_prompt_async(team: Team | None, speaker: Speaker, language: str, *, project: bool = False, **options) -> str:
     skills = await _enabled_skill_summaries_async(team, speaker.id)
-    return roster_prompt(team, speaker, language, skills=skills, **options)
+    prompt = roster_prompt(team, speaker, language, skills=skills, **options)
+    return prompt + (await project_rules_prompt(team, speaker.id, options.get("window")) if project else "")
 
 
 def roster_prompt(team: Team | None, speaker: Speaker, language: str, *, window: int | None = None, skills: list[dict] | None = None) -> str:

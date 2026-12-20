@@ -141,3 +141,46 @@ async def test_a_session_of_a_deleted_room_is_not_revived_by_a_late_notification
     store.put(alice.id, "cli:claude", "task-session", "room-task-9")
     assert store.get(alice.id, "cli:claude", "room-task-9") == "task-session"
     assert rig.conn.execute("SELECT COUNT(*) FROM room_cli_sessions").fetchone()[0] == 0
+
+
+async def test_a_room_session_saved_for_one_effort_is_found_for_another_and_then_kept_for_all(meeting):
+    rig, members, rooms, room, alice = meeting
+    store = RoomCliSessions(rig.conn)
+    thread = rig.conn.execute("SELECT id FROM room_threads WHERE room_id=?", (room["id"],)).fetchone()[0]
+    key = room_conversation(room["id"], thread)
+    for effort, at in (("low", 2), ("medium", 1)):
+        rig.conn.execute("INSERT INTO room_cli_sessions(room_id,thread_id,member_id,brain,session_id,state,updated_at_ms) VALUES (?,?,?,?,?,?,?)",
+                         (room["id"], thread, alice.id, f"cli:claude:model?effort={effort}", effort, json.dumps({"turn": at}), at))
+    high = "cli:claude:model?effort=high"
+    assert store.get(alice.id, high, key) == "low" and store.get_context(alice.id, high, "low", key) == {"turn": 2}
+    store.put(alice.id, high, "low", key)
+    assert store.get_context(alice.id, high, "low", key) == {"turn": 2}
+    rows = rig.conn.execute("SELECT brain, session_id FROM room_cli_sessions").fetchall()
+    assert [tuple(row) for row in rows] == [("cli:claude:model", "low")]
+    store.forget(alice.id, high, key)
+    assert store.get(alice.id, high, key) is None
+
+
+async def test_a_resumed_room_session_is_told_project_rules_once_when_they_change_and_when_they_end(meeting, monkeypatch, tmp_path):
+    rig, members, rooms, room, alice = meeting
+    members.store.update_member(alice.id, model="cli:claude")
+    rig.service.use_cli(Brains(tmp_path))
+    project = tmp_path / "project"
+    (project / ".git").mkdir(parents=True)
+    rules = project / "AGENTS.md"
+    rules.write_text("Use tabs.", encoding="utf-8")
+    settings = members.capabilities.settings
+    settings.set("project_folders", [str(project)])
+    settings.set("member_work_folder", {str(alice.id): str(project)})
+    calls = []
+    play(monkeypatch, calls)
+    await ask(rooms, room, "@Alice FIRST-QUESTION", "one")
+    await ask(rooms, room, "@Alice SECOND-QUESTION", "two")
+    rules.write_text("Use spaces.", encoding="utf-8")
+    await ask(rooms, room, "@Alice THIRD-QUESTION", "three")
+    rules.unlink()
+    await ask(rooms, room, "@Alice FOURTH-QUESTION", "four")
+    first, second, third, fourth = (call["user"] for call in calls)
+    assert first.count("Use tabs.") == 1 and "Project rules" not in second
+    assert third.count("Use spaces.") == 1 and "replaces any earlier copy" in third and "Use tabs." not in third
+    assert "Project rules: none now." in fourth and "Use spaces." not in fourth

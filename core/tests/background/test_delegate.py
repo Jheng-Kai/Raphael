@@ -21,6 +21,7 @@ from raphael_core.background.snapshot import take_snapshot
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.management import MANAGEMENT_TOOLS
+from raphael_core.members import project_skills
 from raphael_core.memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from raphael_core.worker.loop import Outcome
 from raphael_core.protocol import RpcError
@@ -757,3 +758,20 @@ def test_the_tool_is_a_team_tool_found_with_find_tools_and_never_listed_in_the_d
     assert DELEGATE_TASK in [item["function"]["name"] for item in snapshot.find("split a job into parallel sub-workers")[0]]
     assert snapshot.reveal(DELEGATE_TASK).tier == TEAM_TIER
 
+
+
+async def test_a_sub_worker_is_given_the_rules_of_its_members_chosen_project(make_rig, tmp_path):
+    rig = make_rig()
+    member, source = member_turn(rig)
+    project = tmp_path / "project"
+    (project / ".git").mkdir(parents=True)
+    (project / "AGENTS.md").write_text("Name every branch after its ticket.", encoding="utf-8")
+
+    async def project_rules(member_id, limit, tokens):
+        return project_skills.project_rules(project, (), limit, tokens) if member_id == member.id else []
+
+    rig.service._team.project_rules = project_rules
+    rig.client.replies.append(report("Split."))
+    await delegate(rig, member, source, goal="Fix the parser")
+    sent = json.dumps(rig.client.chat_calls[0]["messages"], ensure_ascii=False)
+    assert "Name every branch after its ticket." in sent and "Please split this big job up." not in sent

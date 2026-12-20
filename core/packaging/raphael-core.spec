@@ -55,7 +55,7 @@ datas += collect_data_files("opencc", includes=["clib/share/opencc/*.json", "cli
 datas += collect_data_files("raphael_core.brain.prompts", includes=["*.md"])
 datas += collect_data_files("raphael_core.connectors", includes=["finder-data.json"])
 datas += collect_data_files("raphael_core.computer", include_py_files=True, includes=["image/**/*", "wallpaper/**/*", "driver_schemas.json",
-                                                                                     "checkpoints.py", "files_guest.py", "carry_runtime.py", "dataset_runtime.py"])
+                                                                                     "checkpoints.py", "files_guest.py", "job_log.py", "carry_runtime.py", "dataset_runtime.py"])
 for name in runtime_distributions():
     datas += copy_metadata(name)
 datas.append((str(core_dir / "build" / "notices"), "licenses"))

@@ -489,6 +489,17 @@ test("send now on a message the running work has not read yet takes it back and 
  expect(api.agentSendNow).toHaveBeenCalledWith("handed-b",0,12);
 });
 
+test("cancelling a message the member already read leaves it in the conversation and gives nothing back to the composer", async () => {
+ turns=[live({question:"Original request"}),{...live({id:12,session_id:"handed-b",question:"Second",text:"",messages:[]}),route:"owner_input",status:"done",steering:true}];
+ api.agentRetract.mockImplementation(async()=>{turns=turns.map(turn=>turn.id===12?{...turn,steering:false}:turn);return {deleted:0};});
+ mount();await flush();
+ $('.tn[data-id="12"] .queued-actions [data-act="cancel-message"]').click();await flush();
+ expect(api.agentRetract).toHaveBeenCalledExactlyOnceWith("handed-b",0,12);
+ expect($('.tn[data-id="12"]').textContent).toContain("Second");
+ expect(document.querySelector('.tn[data-id="12"] .queued-actions')).toBeNull();
+ expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("");
+});
+
 test.each(["Stop", "Send now"] as const)("%s on a turn that waits for the owner's yes closes that question in the shell, as a no", async way => {
  turns=[live({status:"confirm"}),...(way==="Send now"?[live({id:12,session_id:"queued-b",status:"queued",question:"Second",text:"",messages:[]})]:[])];
  api.agentSendNow.mockResolvedValue({sent:true,stopped:true});api.agentQuestionAnswer.mockResolvedValue(undefined);

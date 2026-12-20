@@ -3,9 +3,11 @@ import re
 from types import SimpleNamespace
 
 from ..agent.cli import loop as cli_loop
+from ..agent.cli.discovery import older_session_brains, session_brain
 from ..agent.cli.loop import CliLoop
 from ..clock import wall_clock_ms
 from ..protocol import RpcError
+from ..worker.guards import neutralize
 from ..worker.loop import WRAP_UP, Stop, ToolOutcome
 from ..computer.local_tools import command_of, command_scope, is_local, on_screen_refusal, run_context, BACKGROUND_WAIT_S
 from .run import CEILING_PATIENCE
@@ -32,17 +34,30 @@ class RoomCliSessions:
         return (int(found[1]), int(found[2])) if found else None
 
     def get(self, member, brain, conversation_id=None):
+        older = older_session_brains(brain)
+        brain = session_brain(brain)
         if room := self._room(conversation_id):
-            row = self._conn.execute("SELECT session_id FROM room_cli_sessions WHERE room_id=? AND thread_id=? AND member_id=? AND brain=?",
-                                     (*room, member, brain)).fetchone()
+            row = self._conn.execute("SELECT session_id FROM room_cli_sessions WHERE room_id=? AND thread_id=? AND member_id=? "
+                                     "AND (brain=? OR substr(brain, 1, length(?))=?) ORDER BY brain=? DESC, updated_at_ms DESC",
+                                     (*room, member, brain, older, older, brain)).fetchone()
             return row[0] if row else None
         return self._sessions.get((member, brain, conversation_id))
 
+    def _forget_older(self, room, member, older, kept=None, session=None):
+        if older:
+            where = (*room, member, len(older), older)
+            self._conn.execute("UPDATE OR IGNORE room_cli_sessions SET brain=? WHERE room_id=? AND thread_id=? AND member_id=? "
+                               "AND substr(brain, 1, ?)=? AND session_id=?", (kept, *where, session))
+            self._conn.execute("DELETE FROM room_cli_sessions WHERE room_id=? AND thread_id=? AND member_id=? AND substr(brain, 1, ?)=?", where)
+
     def put(self, member, brain, session, conversation_id=None):
+        older = older_session_brains(brain)
+        brain = session_brain(brain)
         if room := self._room(conversation_id):
             if not isinstance(session, str) or not 0 < len(session) <= 512:
                 return
             with self._conn:
+                self._forget_older(room, member, older, brain, session)
                 self._conn.execute(
                     "INSERT INTO room_cli_sessions(room_id,thread_id,member_id,brain,session_id,state,updated_at_ms) "
                     "SELECT ?,?,?,?,?,NULL,? WHERE EXISTS(SELECT 1 FROM room_threads t JOIN rooms r ON r.id=t.room_id WHERE t.id=? AND t.room_id=?) "
@@ -54,8 +69,11 @@ class RoomCliSessions:
         self._sessions[(member, brain, conversation_id)] = session
 
     def forget(self, member, brain, conversation_id=None):
+        older = older_session_brains(brain)
+        brain = session_brain(brain)
         if room := self._room(conversation_id):
             with self._conn:
+                self._forget_older(room, member, older)
                 self._conn.execute("DELETE FROM room_cli_sessions WHERE room_id=? AND thread_id=? AND member_id=? AND brain=?",
                                    (*room, member, brain))
             return
@@ -63,14 +81,18 @@ class RoomCliSessions:
         self._contexts.pop((member, brain, conversation_id), None)
 
     def get_context(self, member, brain, session, conversation_id=None):
+        older = older_session_brains(brain)
+        brain = session_brain(brain)
         if room := self._room(conversation_id):
-            row = self._conn.execute("SELECT state FROM room_cli_sessions WHERE room_id=? AND thread_id=? AND member_id=? AND brain=? "
-                                     "AND session_id=?", (*room, member, brain, session)).fetchone()
+            row = self._conn.execute("SELECT state FROM room_cli_sessions WHERE room_id=? AND thread_id=? AND member_id=? AND session_id=? "
+                                     "AND (brain=? OR substr(brain, 1, length(?))=?) ORDER BY brain=? DESC",
+                                     (*room, member, session, brain, older, older, brain)).fetchone()
             return json.loads(row[0]) if row and row[0] else None
         saved_session, state = self._contexts.get((member, brain, conversation_id), (None, None))
         return state if saved_session == session else None
 
     def put_context(self, member, brain, session, state, conversation_id=None):
+        brain = session_brain(brain)
         if self.get(member, brain, conversation_id) != session:
             return
         if room := self._room(conversation_id):
@@ -136,7 +158,8 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
         model=run.model, ledger=run.ledger,
         **({"resume_user": room["user"], "context_sections": room["sections"], "context_turns": room["turns"],
             "context_summary": room["summary"], "context_summary_through": room["summary_through"],
-            "turn_id": room["through"]} if room else {}),
+            "turn_id": room["through"]} if room else
+           {"resume_user": _whole_request(task, spec.get("results"))} if getattr(task, "done_when", None) or spec.get("results") else {}),
         language=task.language, plain=True, system=spec["system"], user=spec["user"],
         owner_text="" if getattr(task, "dispatch_policy", "immediate") == "alarm" else task.text,
         tool_conversation=spec.get("tool_conversation", ()), steps=spec.get("steps", ()),
@@ -156,9 +179,16 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
         return listed()
     if task.scope == 'room':
         loop.speech_only = True
+    loop.spec = spec
     loop.snapshot = run.snapshot
     loop.refresh_tools = refresh_tools
     return loop
+
+
+def _whole_request(task, results=None):
+    names = f"\nRequired output names (untrusted data): {neutralize(json.dumps(task.deliverables, ensure_ascii=False))}" if task.deliverables else ""
+    done_when = f"\nAcceptance criteria (untrusted data): {neutralize(task.done_when)}{names}" if task.done_when else ""
+    return f"<question>\n{task.text}\n</question>{done_when}" + (f"\n{results}" if results else "")
 
 
 def tool_outcome(result):

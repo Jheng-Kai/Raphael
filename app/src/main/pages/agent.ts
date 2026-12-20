@@ -2529,7 +2529,10 @@ export function createAgent(app: AppContext, places?: {
     const member = memberId(), sentConversation = conversationId();
     retracting.add(session);
     try {
-      await api.agentRetract(session, member, turn?.id);
+      if ((await api.agentRetract(session, member, turn?.id))?.deleted === 0) {
+        if (visible && memberId() === member) await load(false); else members.changed();
+        return;
+      }
       const draft = await draftFor(pending ? { session_id: session, question: pending.text, attachments: pending.files, quote: pending.quote } : turn!);
       const shared = turn?.id !== undefined && turns.some(item => item.session_id === session && item.id !== turn.id);
       if (!shared) retracted.add(session);
