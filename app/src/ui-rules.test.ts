@@ -609,6 +609,7 @@ describe("selection and arrival", () => {
   const SELECTABLE = new Set([
     ':is(input, textarea, [contenteditable]:not([contenteditable="false"]), .message-text)', ".thread", ".bubble", ".ans", ".tn-detail", ".exchange-message", ".delegate-child",
     ".template-path", ".dl-code", ".hdetail .raw", ".ask-details",
+    ":is(.sr-card, .rp-doc, .pgv-reply, .rv-dialog, .mb-tab-body, .skl-page, .cs-page, .template-preview, [data-room-board], .conversation-card, .ms-name, .ms-meta, .startup-update-result), :is(.mb-dialog, .cs-dialog) p",
   ]);
 
   test("only fields, readable conversation text and the few other things kept to copy allow text selection", () => {
