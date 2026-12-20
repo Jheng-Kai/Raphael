@@ -169,6 +169,10 @@ def profile_roots(paths):
     return roots
 
 
+def placed_at(info):
+    return info.st_mtime_ns if os.name == "nt" else info.st_ctime_ns
+
+
 class CheckpointStore:
     def __init__(self, archive, roots, *, ago=None, asked=None, jobs=(), mixed=(), apart=()):
         self.archive = Path(archive)
@@ -262,7 +266,7 @@ class CheckpointStore:
                 raise ValueError("file_changed")
         content = b"".join(chunks)
         return {"digest": hashlib.sha256(content).hexdigest(), "mode": stat.S_IMODE(info.st_mode),
-                "size": info.st_size, "mtime": info.st_mtime_ns, "ctime": info.st_ctime_ns}, content
+                "size": info.st_size, "mtime": info.st_mtime_ns, "ctime": placed_at(info)}, content
 
     def _records(self):
         if self.archive.is_symlink():
@@ -304,7 +308,7 @@ class CheckpointStore:
                     try:
                         self._safe(path)
                         info = path.stat()
-                        value = {"digest": None, "size": info.st_size, "mtime": info.st_mtime_ns, "ctime": info.st_ctime_ns,
+                        value = {"digest": None, "size": info.st_size, "mtime": info.st_mtime_ns, "ctime": placed_at(info),
                                  "mode": stat.S_IMODE(info.st_mode)}
                         files[key] = value
                         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_FILE_BYTES:
@@ -608,8 +612,8 @@ class CheckpointStore:
     def _doubts(self, data, file, sure, now):
         after, run, spans = file["after"], data.get("run"), data.get("spans", [])
         changed = (after or {}).get("mtime", 0)
-        placed = max(changed, (after or {}).get("ctime", changed))
-        if run in self.ago and spans and not data.get("job") and spans[-1][1] + END_SLACK < changed <= now:
+        placed = (after or {}).get("ctime", changed)
+        if run in self.ago and spans and not data.get("job") and spans[-1][1] + END_SLACK < min(changed, placed) and changed <= now:
             return {"later": True}
         during = any(start <= placed <= end + END_SLACK for start, end in spans) if after else spans
         if not sure or not during or any(Path(file["path"]).is_relative_to(root) for root in self.apart):

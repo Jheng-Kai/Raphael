@@ -747,6 +747,30 @@ def test_what_the_owner_saved_or_added_after_the_work_was_over_is_kept(tmp_path)
     assert (root / "b").read_text() == "saved by the owner" and (root / "notes").read_text() == "new from the owner"
 
 
+@in_the_computer
+def test_a_file_from_a_faster_clock_is_judged_by_when_it_was_put_in_place(tmp_path):
+    root = tmp_path / "workspace"; root.mkdir()
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10, run="turn-10")
+    copied = root / "owner.md"
+    copied.write_text("the owner's")
+    arrived = time.time()
+    os.utime(copied, (arrived + 0.3,) * 2)
+    time.sleep(0.2)
+    began = time.time()
+    time.sleep(0.2)
+    (root / "a").write_text("by the work")
+    time.sleep(0.05)
+    now = time.time()
+    store = CheckpointStore(store.archive, [root], ago={"turn-10": [[now - began, 0.0]]}, asked=now)
+    time.sleep(0.05)
+    store.begin(member=1, turn=11, run="turn-11", keep=first)
+    result = store.restore(first, member=1, by="turn-11")
+    assert result["restored"] == [str(root / "a")] and result["reasons"] == {str(copied): "others_may_have_changed"}
+    assert copied.read_text() == "the owner's"
+
+
+@in_the_computer
 def test_an_old_file_copied_in_after_the_work_is_not_taken_for_its_own(tmp_path):
     root = tmp_path / "workspace"; root.mkdir()
     store = CheckpointStore(tmp_path / "archive", [root])

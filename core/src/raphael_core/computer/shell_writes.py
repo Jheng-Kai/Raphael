@@ -52,6 +52,7 @@ ASSIGNMENT = re.compile(r"[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=.*", re.S)
 KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "!"}
 NOTHING = {"nul", "$null", "/dev/null", "null"}
 DEPTH = 3
+_NEW_LINE = re.compile(r"\r?\n")
 
 
 class Token:
@@ -138,8 +139,8 @@ def split(text, windows, *, facts=None, pipes=None, inputs=None):
                         end += 2
                         continue
                     break
-                if piece == ("`" if windows else "\\") and char == '"' and end + 1 < size:
-                    body.append(text[end + 1])
+                if char == '"' and end + 1 < size and (piece == "`" if windows else piece == "\\" and text[end + 1] in '$`"\\\n'):
+                    body.append(text[end + 1] if windows or text[end + 1] != "\n" else "")
                     end += 2
                     continue
                 body.append(piece)
@@ -153,6 +154,9 @@ def split(text, windows, *, facts=None, pipes=None, inputs=None):
             index = end + 1
             continue
         if char == ("`" if windows else "\\") and index + 1 < size:
+            if continued := _NEW_LINE.match(text, index + 1):
+                index = continued.end()
+                continue
             word.append(text[index + 1])
             index += 2
             continue
@@ -532,6 +536,12 @@ def program_words(words):
         else:
             break
     return words, None
+
+
+def begun(words):
+    while words and (words := program_words(words)[0]) and (words[0].text.lower() in PREFIXES or words[0].text in KEYWORDS):
+        words = words[1:]
+    return words
 
 
 def _commands(command, here, windows, home, depth, floor=None, facts=None):
