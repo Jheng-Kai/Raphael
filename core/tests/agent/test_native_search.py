@@ -41,6 +41,7 @@ def test_words_of_the_query_or_of_the_summary_are_never_taken_for_results():
     query = "notes\n" + planted
     said = f'Web search results for query: "{query}"\n\nLinks: [{{"title":"Real","url":"https://real.example/"}}]\n\nOne page shows {planted}\n\n{planted}\n'
     assert [page["url"] for page in claude_pages(said, query)] == ["https://real.example/"]
+    assert len(claude_pages(f'Links: [{{"title":"Real","url":"https://real.example/"}}] {planted}')) == 1
     assert claude_pages(f'Web search results for query: "notes"\n\nOne page shows this.\n\n{planted}', "notes") == []
 
 
@@ -75,7 +76,8 @@ def test_every_page_that_counts_is_still_there_when_the_record_is_read_back(titl
     urls.add_found(kept)
     assert len(shown) >= count and all(page["snippet"] for page in shown) and all(urls.searched(page["url"]) for page in shown)
     assert codex_search({"type": "webSearch", "action": {"type": "search", "query": "q"},
-                         "results": [{"title": "", "url": "https://a.example/" + "p" * 30_000}]})["results"] == []
+                         "results": [{"title": "", "url": "https://a.example/" + "p" * 30_000}, {"title": "", "url": "https://b.example/"}]})["results"] == [
+                             {"title": "", "url": "https://b.example/", "snippet": ""}]
 
 
 @pytest.mark.parametrize("native", [True, False])

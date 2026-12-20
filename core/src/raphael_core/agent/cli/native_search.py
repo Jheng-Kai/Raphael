@@ -11,6 +11,7 @@ SHOWN_RESULTS = 40
 STORED_CHARS = 24_000
 _ASKED = 'Web search results for query: "{}"'
 _LINKS = re.compile(r"\s*Links: (?=\[)")
+_MORE_LINKS = re.compile(r"\s*\nLinks: (?=\[)")
 _SOURCES = re.compile(r"^Sources:[ \t]*$", re.M)
 _SOURCE = re.compile(r"^\[\d+\] \[(.*)\]\((" + re.escape(SEARCH_REDIRECT) + r"\S+)\)$", re.M)
 
@@ -48,12 +49,11 @@ def _cut(text, room):
 def fitting(pages):
     kept, used = [], 0
     for page in pages:
-        used += _stored({**page, "snippet": ""}) + 2
-        if used > STORED_CHARS:
-            break
-        kept.append(page)
-        size = used
-    room = (STORED_CHARS - size) // len(kept) if kept else 0
+        size = _stored({**page, "snippet": ""}) + 2
+        if used + size <= STORED_CHARS:
+            kept.append(page)
+            used += size
+    room = (STORED_CHARS - used) // len(kept) if kept else 0
     return [{**page, "snippet": _cut(page["snippet"], room)} for page in kept]
 
 
@@ -68,7 +68,7 @@ def claude_pages(content, query=""):
         except (ValueError, RecursionError):
             break
         found.extend(items if isinstance(items, list) else [])
-        links = _LINKS.match(content, end)
+        links = _MORE_LINKS.match(content, end)
     return _pages(found)
 
 
