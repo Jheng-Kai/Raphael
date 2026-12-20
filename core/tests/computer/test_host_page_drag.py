@@ -162,7 +162,7 @@ async def test_a_ref_that_changed_is_never_dragged(tmp_path, monkeypatch):
 @pytest.mark.parametrize(("where", "target", "owner_needed", "error"), [
     ("start", {"name": "Card number", "role": "Edit", "editable": True}, "payment", ""),
     ("end", {"reason": "two_factor"}, "two_factor", ""),
-    ("end", {"name": "Send message", "role": "button"}, "", "browser_owner_approval_required"),
+    ("end", {"name": "Send message", "role": "button", "submits": True}, "", "browser_owner_approval_required"),
     ("start", {"opaque": True}, "", "browser_action_refused"),
     ("end", {"file": True, "name": "Upload", "role": "Edit"}, "", "browser_action_refused"),
 ])
@@ -180,7 +180,7 @@ async def test_a_drag_is_checked_at_both_ends_as_a_click_is_before_anything_is_s
 
 
 async def test_the_owners_yes_lets_a_drop_on_a_sending_control_through(tmp_path, monkeypatch):
-    browser, tab, sent = drag_rig(tmp_path, monkeypatch, target=lambda point: {"name": "Send message", "role": "button"}
+    browser, tab, sent = drag_rig(tmp_path, monkeypatch, target=lambda point: {"name": "Send message", "role": "button", "submits": True}
                                   if point[0] == 300 else None)
     result = await drag(browser, tab, {"from_x": 100, "from_y": 60, "to_x": 300, "to_y": 60}, "user")
     assert result["status"] == "delivered"

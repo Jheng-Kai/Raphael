@@ -247,8 +247,8 @@ async def test_team_messages_run_without_a_rule_card(conn, mode, name):
 async def test_a_connected_app_message_still_meets_the_owner_rule(conn, mode):
     SettingsStore(conn).set("action_mode", mode)
     guard = message_guard(conn)
-    gate = ToolGate(FakeHub(send_message="T2"), conn=conn, safety=guard)
-    result = await gate.screen_action("mcp:s/send_message", {"text": "Check the report"},
+    gate = ToolGate(FakeHub(SLACK_SEND_MESSAGE="T2"), conn=conn, safety=guard)
+    result = await gate.screen_action("mcp:s/SLACK_SEND_MESSAGE", {"text": "Check the report"},
                                       language="en", ledger=Ledger(None))
     assert result.verdict == ASK and result.rule == "Send an email or a message to someone else"
 

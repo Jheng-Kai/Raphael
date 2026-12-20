@@ -105,12 +105,12 @@ async def test_without_draft_first_an_ask_first_of_the_owner_still_asks_and_the_
     monkeypatch.setattr(office.rig.service, "_speaker", lambda member_id: replace(RAPHAEL, draft_first=False))
     office.rules.ensure_seeded("en")
     client.decisions.append(decision("answer"))
-    client.chats = [chat("Sending.", use("Mail__send_email", MAIL)), finished("Sent.")]
+    client.chats = [chat("Sending.", use("Mail__send_email", {**MAIL, "ask_first": "Send the reply about lunch"})), finished("Sent.")]
     asked = await typed(office.rig)
     assert asked["status"] == "confirm" and SENT == []
     [card] = (await office.turn())["permissions"]
     assert (card["kind"], card["service"], card["tool"], card["state"], card["always"]) == ("tool", "Mail", "send_email", "pending", False)
-    assert "Send an email or a message to someone else" in card["reason"] and card["explain"] == "Sending."
+    assert card["explain"] == "Send the reply about lunch"
     done = await office.rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True, "digest": card["digest"]})
     assert done["text"] == "Sent." and len(SENT) == 1
     told = [m["content"] for m in client.chat_calls[-1]["messages"] if m["role"] == "tool"][-1]
@@ -124,7 +124,7 @@ async def test_without_draft_first_a_no_to_the_question_sends_nothing(office, cl
     monkeypatch.setattr(office.rig.service, "_speaker", lambda member_id: replace(RAPHAEL, draft_first=False))
     office.rules.ensure_seeded("en")
     client.decisions.append(decision("answer"))
-    client.chats = [chat("Sending.", use("Mail__send_email", MAIL))]
+    client.chats = [chat("Sending.", use("Mail__send_email", {**MAIL, "ask_first": "Send the reply about lunch"}))]
     asked = await typed(office.rig)
     await office.rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": False})
     assert SENT == [] and (await office.turn())["permissions"][0]["state"] == "denied"

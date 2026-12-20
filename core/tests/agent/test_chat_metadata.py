@@ -105,7 +105,7 @@ async def test_slack_without_draft_first_still_asks_and_a_no_sends_nothing(offic
     monkeypatch.setattr(office.rig.service, '_speaker', lambda member_id: replace(RAPHAEL, draft_first=False))
     office.rules.ensure_seeded('en')
     client.decisions.append(decision('answer'))
-    client.chats = [chat('Sending.', use('Slack__send_message', {'channel':'C012345','text':'Synthetic message'}))]
+    client.chats = [chat('Sending.', use('Slack__send_message', {'channel':'C012345','text':'Synthetic message','ask_first':'Post it'}))]
     asked = await typed(office.rig)
     assert asked['status'] == 'confirm' and slack == []
     await office.rig.call('agent.confirm', {'id':asked['confirm']['id'],'approved':False})
@@ -123,7 +123,7 @@ async def test_slack_draft_is_refused_in_a_room_even_for_background(office):
 async def test_slack_full_permission_uses_the_existing_direct_send_mode(office, client, slack):
     office.rig.settings.set('action_mode', 'bypass')
     client.decisions.append(decision('answer'))
-    client.chats = [chat('Sending.', use('Slack__send_message', {'channel':'C012345','text':'Synthetic message'})), finished()]
+    client.chats = [chat('Sending.', use('Slack__send_message', {'channel':'C012345','text':'Synthetic message','ask_first':'Post it'})), finished()]
     asked = await typed(office.rig)
     assert not slack and asked["status"] == "confirm"
     await office.rig.confirm(asked["confirm"]["id"])

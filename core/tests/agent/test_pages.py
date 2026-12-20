@@ -485,6 +485,27 @@ async def test_a_page_call_keeps_the_payment_rule_and_drops_the_member_reason(ma
     assert again["status"] == "confirm" and reason not in str(again)
 
 
+@pytest.mark.parametrize("mode", ["direct", "bypass"])
+async def test_a_page_call_no_member_judges_asks_until_the_tool_or_the_rules_are_settled(make_rig, plugins, conn, mode):
+    server, bought, _ = await app_server(plugins)
+    rig = make_rig(plugins=plugins.hub, permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", mode)
+    page = stored(conn, source="mcp", server=server, tool="product")
+
+    async def buy(quantity):
+        return await rig.call("pages.tool_call", {"id": page["id"], "tool": "buy", "arguments": {"quantity": quantity}})
+
+    asked = await buy(1)
+    assert asked["status"] == "confirm" and asked["confirm"]["always"] and not bought
+    await rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True, "always": True,
+                                     "digest": asked["confirm"]["digest"]})
+    assert (await buy(2))["status"] == "done" and bought == [1, 2]
+    rules = rig.service._gate.safety.rules
+    for rule in rules.rules():
+        rules.delete(rule.id)
+    assert (await buy(3))["status"] == "done" and bought == [1, 2, 3]
+
+
 async def test_app_visibility_is_rechecked_on_server_at_execution(make_rig, plugins, conn):
     server_id, bought, server = await app_server(plugins)
     rig = make_rig(plugins=plugins.hub, permissions=PermissionCards(conn))

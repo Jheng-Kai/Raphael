@@ -151,7 +151,7 @@ from .routing import OpenAnswer, RouteDecision, Router
 from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
 from .permissions import AT_A_CHAT, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, plugin_question, qualifies as permission_cards_for, refusal_key
-from .safety import ASK, DENY, PASS, Screening, asked_batch, asked_with, card_words, forbidden, needs_yes, take_question
+from .safety import ALLOW, ASK, DENY, PASS, RUN, Screening, asked_batch, asked_with, card_words, forbidden, needs_yes, take_question
 from .steps import Step, reason_of, step_view as _step_view
 from .owner_questions import SYSTEM
 from .targets import OpenTargets
@@ -3861,10 +3861,15 @@ class AgentService:
             if self._gate.refused_for_call(tool.key, call.arguments) or self._tier_now(call) is None:
                 return PASS
             descriptor = await self._gate.descriptor_change(tool.key, pool=self._pool, page=bool(ask.page_call))
-            return await self._gate.screen_action(tool.key, call.arguments, language=ask.language, ledger=ledger,
+            screening = await self._gate.screen_action(tool.key, call.arguments, language=ask.language, ledger=ledger,
                 descriptor=descriptor, server=tool.server, conversation=self._edit_conversation(ask),
                 read_outside=bool(ask.attachments or ask.nested) or self._gate.read_outside(ask.steps),
                 reason=reason or getattr(call, "reason", ""), attended=ask.source not in _NO_OWNER_WORDS)
+            if (ask.page_call and screening.verdict == RUN and self._planned_writes(call)
+                    and not self._gate.waived(Action(tool.key, call.arguments))
+                    and any(rule.verdict != ALLOW for rule in self._gate.told_rules(ask.language))):
+                return Screening(ASK, switch=True)
+            return screening
 
     @staticmethod
     def _web_call(name, arguments):

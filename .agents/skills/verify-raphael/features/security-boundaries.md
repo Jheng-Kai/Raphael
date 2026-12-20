@@ -41,7 +41,8 @@ first-run ones included, `ToolGate.instructions` adds the rules and the `ask_fir
 (`Snapshot.prepare`, `Planner`, `ComputerRun`), and `take_question` / `questions_in` take the reason off the call before it is
 checked, approved, run, stored or sent back. No separate model request is made for a call. In the member's own computer a T0
 command counts only mail and uploads. A desktop step gives the kind of its keys (`computer/safety.py` `step_kinds`); what a
-button or a link does is the member's to judge. A task that cannot wait refuses the call, goes on and names it in its report
+button or a link does is the member's to judge. An app's own page calls its tools with no member in between, so
+`AgentService._screen_call` asks before one that changes something while an ask or never rule stands. A task that cannot wait refuses the call, goes on and names it in its report
 (`skipped_actions`).
 Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_action_mode.py`, `core/tests/agent/test_permission_cards.py`,
 `core/tests/agent/test_outward_after_untrusted.py`, `core/tests/background/test_unattended_matrix.py`,

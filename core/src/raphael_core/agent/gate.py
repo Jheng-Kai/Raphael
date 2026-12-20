@@ -199,11 +199,14 @@ class ToolGate:
                 or bool(self.edit_path(name, arguments)) and not self.refused_for_call(name, arguments)
                 or bool(server and not own_server(server)))
 
+    def told_rules(self, language):
+        if not self._safety:
+            return []
+        self._safety.rules.ensure_seeded(language)
+        return [row for row in self._safety.rules.rules() if not row.scope]
+
     def instructions(self, language):
-        rules = []
-        if self._safety:
-            self._safety.rules.ensure_seeded(language)
-            rules = [row for row in self._safety.rules.rules() if not row.scope]
+        rules = self.told_rules(language)
         if not rules and not self.automatic:
             return ""
         text = ("\nask_first holds a call for the owner's yes. Omit it unless one is needed; then it titles their card, in their "
