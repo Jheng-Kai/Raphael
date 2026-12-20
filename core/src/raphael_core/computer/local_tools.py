@@ -130,6 +130,10 @@ def command_of(arguments):
     return ""
 
 
+_PROGRAM = re.compile(r"[a-zA-Z0-9_-]+")
+_NO_PREFIX = {*shell_writes.SHELLS, *shell_writes.PREFIXES, *shell_writes.WRAPPERS, *shell_writes.KEYWORDS, *shell_writes.CHANGE_DIRECTORY}
+
+
 def command_folder(settings, member_id, folders=None):
     from ..folders import default_folders, work_folder
     from .vm import bound_folder
@@ -161,23 +165,22 @@ def command_prefixes(arguments, *, restrictions=False):
             or re.search(r"[`$(){}<>#^]|(?:^|[^&])&(?!&)", command)):
         return []
     pieces = shell_writes.split(command, windows=os.name == "nt")
-    if not restrictions and not 1 <= len(pieces) <= 5:
+    if restrictions:
+        found = [_prefix(words) for tokens in pieces if (words := shell_writes.begun([token for token in tokens if not token.redirect]))]
+        return list(dict.fromkeys(filter(None, found)))
+    if not 1 <= len(pieces) <= 5 or any(token.redirect or token.dynamic for tokens in pieces for token in tokens):
         return []
-    prefixes = []
-    for tokens in pieces:
-        program = tokens[0].text
-        if (not re.fullmatch(r"[a-zA-Z0-9_-]+", program)
-                or program.lower() in {*shell_writes.SHELLS, *shell_writes.PREFIXES, *shell_writes.WRAPPERS, *shell_writes.KEYWORDS, *shell_writes.CHANGE_DIRECTORY}
-                or any(token.redirect or token.dynamic for token in tokens)):
-            return []
-        prefix = program
-        if len(tokens) > 1 and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_-]*", tokens[1].text):
-            prefix += " " + tokens[1].text
-        elif program.lower() in ("git", "npm", "pnpm", "yarn", "cargo", "docker", "gh") and len(tokens) > 1:
-            return []
-        if prefix not in prefixes:
-            prefixes.append(prefix)
-    return prefixes
+    found = [_prefix(tokens) if _PROGRAM.fullmatch(tokens[0].text) else "" for tokens in pieces]
+    return list(dict.fromkeys(found)) if all(found) else []
+
+
+def _prefix(words):
+    program = words[0].text if _PROGRAM.fullmatch(words[0].text) else shell_writes.name_of(words[0].text)
+    if not _PROGRAM.fullmatch(program) or program.lower() in _NO_PREFIX:
+        return ""
+    if len(words) > 1 and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_-]*", words[1].text):
+        return program + " " + words[1].text
+    return "" if len(words) > 1 and program.lower() in ("git", "npm", "pnpm", "yarn", "cargo", "docker", "gh") else program
 
 
 def ask_context(ask, results=()):

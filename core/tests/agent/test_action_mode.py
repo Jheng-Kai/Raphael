@@ -660,6 +660,25 @@ async def test_native_and_local_read_commands_need_no_model_review(make_rig, con
     assert result.ok and not client.decide_calls
 
 
+@pytest.mark.parametrize("verdict", ["deny", "ask"])
+async def test_a_rule_on_a_command_holds_however_the_command_is_started(conn, client, place, verdict):
+    from .test_write_boundary import choose, EXEC
+    from raphael_core.brain.spend import SpendTracker
+
+    choose(place)
+    gate = guarded_gate(conn, place.hub, client)
+    saved = {"command": "git clean -nd"}
+    assert gate.remember(EXEC, saved, "en", (0, 1), gate.scopes(EXEC, saved))
+    [rule] = gate.safety.rules.rules()
+    gate.safety.rules.update(rule.id, verdict=verdict)
+    place.settings.set("action_mode", "bypass")
+    for command, held in (("env git status && git clean -fd", True), ("sudo -u root git clean -fd", True), ("A=1 git clean -fd", True),
+                          ("if git status; then git clean -fd; fi", True), ("/usr/bin/git clean -fd > log", True),
+                          ("bash build.sh; git clean -fd $HOME", True), ("env git status", False), ("git status > clean", False)):
+        screening = await gate.screen_action(EXEC, {"command": command}, language="en", ledger=Ledger(SpendTracker(conn, lambda: 1)))
+        assert (screening.verdict == verdict) is held, command
+
+
 async def test_a_saved_command_changed_to_never_also_stops_dangerous_uses_in_bypass(conn, client, make_rig, place):
     from .test_write_boundary import choose
     from raphael_core.agent.permissions import PermissionCards

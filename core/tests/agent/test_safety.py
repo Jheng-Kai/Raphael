@@ -837,6 +837,7 @@ def test_a_value_set_for_a_command_is_never_taken_for_the_command(command):
     (["env", "sh", "-c", "'C:/Program Files/Git/cmd/git.exe' clean -fd"], True),
     (["bash", "-c", "'C:/Program Files/Git/cmd/git.exe' clean -fd"], True),
     (["bash", "-lc", "'C:/Program Files/Git/cmd/git.exe' clean -fd"], True),
+    (["bash", "-c", 'command "C:\\Program Files\\Git\\cmd\\git.exe" clean -fd'], True),
     (["powershell", "-Command", "& 'C:/Program Files/Git/cmd/git.exe' clean -fd"], True),
     (["powershell", "-Command", "'C:/Program Files/Git/cmd/git.exe' clean -fd"], False),
     (["sh", "-c", "git status"], False)])
@@ -849,6 +850,15 @@ def test_a_script_is_read_by_the_rules_of_the_shell_it_was_given_to(conn, monkey
     monkeypatch.setattr(gates, "os", SimpleNamespace(name="nt", path=gates.os.path))
     for given in ({"command": command}, {"command": command, "inner_shell": "powershell"}):
         assert ("destructive" in gate.command_facts("cli_permission", given)) is destructive
+
+
+@pytest.mark.parametrize("command, windows", [
+    ("git \\\nclean -fd", False), ("git \\\n  clean \\\n  -fd", False), ("sudo \\\r\n  git clean -fd", False), ('git "cle\\\nan" -fd', False),
+    ("git `\r\n  clean -fd", True)])
+def test_a_command_that_goes_on_in_the_next_line_is_read_as_one(command, windows):
+    from raphael_core.computer import shell_writes
+
+    assert "destructive" in shell_writes.action_facts(command, windows=windows)
 
 
 @pytest.mark.parametrize("command", ["command -v rm", "command -V rm", "env", "env -u rm", "timeout 60 git status", "sudo -u rm git status",
