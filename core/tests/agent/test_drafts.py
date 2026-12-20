@@ -574,6 +574,15 @@ async def test_a_draft_never_guesses_which_of_several_accounts_sends_it(connecte
     assert conn.execute("SELECT count(*) FROM email_drafts").fetchone()[0] == 0
 
 
+@pytest.mark.parametrize("via", ["sam@work.co", "Gmail (Sam@Work.co)", "Work", "gmail (work)", "gmail_blue-fox", "ca_work"])
+async def test_an_account_with_a_name_of_its_own_is_still_known_by_its_address(connected_desk, via):
+    entry = connected_desk.service.store.connectors["composio:gmail"]
+    entry.accounts[0].update(label="Home", display_name="sam@home.co")
+    entry.accounts.append({"id": "ca_work", "status": "ACTIVE", "label": "Work", "display_name": "sam@work.co", "alias": "gmail_blue-fox"})
+    draft, _, _ = connected_desk.write(via=via)
+    assert draft.send_via.endswith("@ca_work")
+
+
 async def test_two_accounts_of_one_name_are_told_apart_by_their_ids(connected_desk):
     entry = connected_desk.service.store.connectors["composio:gmail"]
     entry.accounts[0].update(label="", display_name="Sam")
