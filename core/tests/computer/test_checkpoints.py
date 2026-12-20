@@ -771,18 +771,20 @@ def test_a_file_from_a_faster_clock_is_judged_by_when_it_was_put_in_place(tmp_pa
 
 
 @in_the_computer
-def test_a_file_of_the_owner_the_work_only_made_executable_is_not_taken_away(tmp_path):
+@pytest.mark.parametrize("ahead", [0, 0.4])
+def test_a_file_of_the_owner_the_work_only_made_executable_is_not_taken_away(tmp_path, ahead):
     root = tmp_path / "workspace"; root.mkdir()
     store = CheckpointStore(tmp_path / "archive", [root])
     first = store.begin(member=1, turn=10, run="turn-10")
     script = root / "owner.sh"
     script.write_text("the owner's")
+    os.utime(script, (time.time() + ahead,) * 2)
     time.sleep(0.2)
     began = time.time()
     time.sleep(0.05)
     script.chmod(0o755)
     (root / "a").write_text("by the work")
-    time.sleep(0.05)
+    time.sleep(0.3)
     later = CheckpointStore(store.archive, [root], ago={"turn-10": [[time.time() - began, 0.0]]}, asked=time.time())
     time.sleep(0.05)
     result = later.restore(first, member=1)
