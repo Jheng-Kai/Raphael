@@ -94,7 +94,7 @@ from .ledger import Ledger
 from .reactions import private_reactions_for_turns
 from ..background.final import is_pass
 from ..background.outcomes import worker_trace
-from .drafts import DraftError, clean_field, sends_message
+from .drafts import DRAFT_FIRST_NOTE, DraftError, clean_field, sends_message
 from .card_context import viewing_text
 from .pages import Pages, PageError, checked_text, is_report
 from .report_page import checked_report, report_fallback, report_html
@@ -534,10 +534,6 @@ GREETING_WORDS_FIRST = (
     "Your greeting is missing: nothing was written before this call, and a card alone is no first message. Write your "
     "greeting now as plain text (who you are, at most two sentences, no question in it), then call ask_owner again "
     "with the same card in the same turn."
-)
-DRAFT_FIRST_NOTE = (
-    "Do not send this mail yourself. Write it with email_draft (mail) or slack_draft (Slack): the owner reviews it in this chat, edits it and sends it "
-    "from the card. Then end your turn with one short sentence, and never say it was sent."
 )
 FLOOR_REFUSALS = 3
 FLOOR_AGAIN = (" This is the second refusal: do not try another command or path. Answer the owner now, in their language, "
@@ -3744,18 +3740,6 @@ class AgentService:
                 screenings = [screenings[index] for index in kept]
             if not calls:
                 return results
-        if self._drafts is not None and ask.speaker.draft_first and not self._gate.full_permission:
-            sends = [call for call in calls if call.tool.key.startswith(PLUGIN_PREFIX) and sends_message(call.tool, call.arguments)]
-            if sends:
-                for call in sends:
-                    ask.steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "draft_required"))
-                    results.append(ToolResult(_label(call), False, None, "draft_required", instruction=DRAFT_FIRST_NOTE))
-                kept = [index for index, call in enumerate(calls) if call not in sends]
-                calls = [calls[index] for index in kept]
-                if screenings is not None:
-                    screenings = [screenings[index] for index in kept]
-                if not calls:
-                    return results
         if ask.declined:
             refused_keys = {key for key, _ in ask.declined}
             refused = [index for index, call in enumerate(calls)
@@ -3774,6 +3758,16 @@ class AgentService:
             screenings = await asyncio.gather(*(self._screen_call(ask, c, ledger) for c in calls))
         if any(item.approval_required for item in screenings):
             return [*results, *[_unmade(call) for call in calls]]
+        if drafts := [index for index, (call, screening) in enumerate(zip(calls, screenings)) if self._draft_asks(ask, call, screening)]:
+            for index in drafts:
+                call = calls[index]
+                ask.steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "draft_required"))
+                results.append(ToolResult(_label(call), False, None, "draft_required", instruction=DRAFT_FIRST_NOTE))
+            kept = [index for index in range(len(calls)) if index not in drafts]
+            calls = [calls[index] for index in kept]
+            screenings = [screenings[index] for index in kept]
+            if not calls:
+                return results
         if ask.floor_refusals < FLOOR_REFUSALS and any(s.verdict == DENY and s.protected for s in screenings):
             blocked = [i for i, s in enumerate(screenings) if s.verdict == DENY and s.protected]
             ask.floor_refusals += 1
@@ -3848,6 +3842,18 @@ class AgentService:
     def _declined(self, ask: _Ask, call: PlannedCall) -> ToolResult:
         ask.steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "declined"))
         return ToolResult(_label(call), False, None, "declined", instruction=DECLINED_NOTE)
+
+    def _draft_asks(self, ask, call, screening):
+        if (self._drafts is None or not ask.speaker.draft_first or screening.verdict == DENY
+                or not call.tool.key.startswith(PLUGIN_PREFIX)):
+            return False
+        kind = sends_message(call.tool, call.arguments)
+        return bool(kind) and (not self._gate.full_permission or screening.verdict == ASK and self._shows_drafts(ask, kind))
+
+    @staticmethod
+    def _shows_drafts(ask, kind):
+        return (kind != "slack" or ask.scope == "private") and (ask.background_owner or not (
+            ask.nested or ask.quick or ask.scope != "private" or ask.source not in AT_A_CHAT))
 
     async def _screen_call(self, ask: _Ask, call: PlannedCall, ledger: Ledger, reason="") -> Screening:
         tool = call.tool
@@ -4632,7 +4638,7 @@ class AgentService:
     def _show_draft(self, ask: _Ask, args: Mapping[str, Any], *, kind="email") -> dict:
         if self._drafts is None or not ask.turn_id:
             raise HarnessToolError("unavailable")
-        if (kind == "slack" and ask.scope != "private") or (not ask.background_owner and (ask.nested or ask.quick or ask.scope != "private" or ask.source not in AT_A_CHAT)):
+        if not self._shows_drafts(ask, kind):
             raise HarnessToolError("private_chat_only")
         try:
             fields = {name: clean_field(name, args.get(name) or "") for name in ("to", "cc", "subject", "body")}

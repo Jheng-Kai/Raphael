@@ -40,6 +40,12 @@ _COLUMNS = ("kind, id, author_id, holder_id, conversation_id, turn_id, origin_tu
             " updated_at_ms, sent_at_ms")
 
 
+DRAFT_FIRST_NOTE = (
+    "Do not send this mail yourself. Write it with email_draft (mail) or slack_draft (Slack): the owner reviews it in this chat, edits it and sends it "
+    "from the card. Then end your turn with one short sentence, and never say it was sent."
+)
+
+
 class DraftError(Exception):
     def __init__(self, kind: str) -> None:
         super().__init__(kind)
@@ -75,11 +81,13 @@ class Sender:
     account: str = ""
 
 
-def sends_message(tool: PluginTool, arguments: dict) -> bool:
+def sends_message(tool: PluginTool, arguments: dict) -> str:
     call = single_composio_call(tool, arguments)
     if call is not None:
-        return call[0] in CONNECTED_SENDERS and not call[1].get("attachment")
-    return is_mail_sender(tool) or is_slack_sender(tool)
+        return "" if call[1].get("attachment") else CONNECTED_SENDERS.get(call[0], "")
+    if arguments.get("attachment") or arguments.get("attachments"):
+        return ""
+    return "email" if is_mail_sender(tool) else "slack" if is_slack_sender(tool) else ""
 
 
 def slack_arguments(tool, to, body):

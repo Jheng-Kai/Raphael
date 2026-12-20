@@ -610,6 +610,9 @@ def test_each_connected_send_tool_gets_the_fields_it_takes():
 def test_a_send_through_a_connected_app_counts_as_a_send_unless_it_carries_a_file():
     generic = tool("COMPOSIO_MULTI_EXECUTE_TOOL", tools="array")
     call = lambda slug, **values: {"tools": [{"tool_slug": slug, "arguments": values}]}  # noqa: E731
-    assert sends_message(generic, call("GMAIL_SEND_EMAIL", body="x"))
+    assert sends_message(generic, call("GMAIL_SEND_EMAIL", body="x")) == "email"
+    assert sends_message(generic, call("SLACK_SEND_MESSAGE", markdown_text="x")) == "slack"
     assert not sends_message(generic, call("GMAIL_SEND_EMAIL", attachment={"name": "a.pdf"}))
     assert not sends_message(generic, call("GMAIL_FETCH_EMAILS"))
+    plain = tool("send_email", to="string", subject="string", body="string", attachments="array")
+    assert sends_message(plain, {"to": "a@b.co"}) == "email" and not sends_message(plain, {"attachments": ["a.pdf"]})

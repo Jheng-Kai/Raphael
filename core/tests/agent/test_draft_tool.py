@@ -84,6 +84,66 @@ async def test_a_member_that_sends_mail_by_itself_is_told_to_write_a_draft(offic
         (step["tool"], step["outcome"], step["reason"]) for step in (await office.turn())["steps"]]
 
 
+ASKED = {**MAIL, "ask_first": "Send the reply about lunch"}
+
+
+async def test_in_allow_all_a_mail_that_needs_a_yes_is_asked_by_its_draft_and_not_by_a_second_card(office, client):
+    office.rig.settings.set("action_mode", "bypass")
+    client.decisions.append(decision("answer"))
+    client.chats = [chat("Sending.", use("Mail__send_email", ASKED)), chat("Here it is.", ("email_draft", MAIL)), finished()]
+    assert (await typed(office.rig))["status"] == "done"
+    turn = await office.turn()
+    [card] = turn["drafts"]
+    assert card["state"] == "draft" and not turn.get("permissions") and SENT == []
+    office.drafts.register(office.rig.rpc)
+    await office.rig.call("integrations.draft_send", {"id": card["id"], "digest": card["digest"]})
+    assert len(SENT) == 1 and not (await office.turn()).get("permissions")
+
+
+async def test_in_allow_all_a_mail_nothing_asks_about_is_sent(office, client):
+    office.rig.settings.set("action_mode", "bypass")
+    client.decisions.append(decision("answer"))
+    client.chats = [chat("Sending.", use("Mail__send_email", MAIL)), finished("Sent.")]
+    assert (await typed(office.rig))["status"] == "done"
+    assert len(SENT) == 1 and not (await office.turn()).get("drafts")
+
+
+@pytest.mark.parametrize("case", ["no drafts for this member", "no draft card there"])
+async def test_a_mail_that_no_draft_can_ask_about_keeps_the_permission_card(office, client, monkeypatch, case):
+    office.rig.settings.set("action_mode", "bypass")
+    if case == "no drafts for this member":
+        monkeypatch.setattr(office.rig.service, "_speaker", lambda member_id: replace(RAPHAEL, draft_first=False))
+    else:
+        monkeypatch.setattr(office.rig.service, "_shows_drafts", lambda ask, kind: False)
+    client.decisions.append(decision("answer"))
+    client.chats = [chat("Sending.", use("Mail__send_email", ASKED))]
+    assert (await typed(office.rig))["status"] == "confirm" and SENT == []
+
+
+async def test_a_mail_under_a_never_rule_is_refused_and_not_drafted(office, client, conn):
+    from raphael_core.agent.safety import DENY
+    from .test_permission_cards import scoped_rule
+
+    [key] = [tool.key for tool in office.gate.plugins.offered() if tool.name == "send_email"]
+    scoped_rule(office.rules, key, DENY, "Send with Mail")
+    client.decisions.append(decision("answer"))
+    client.chats = [chat("Sending.", use("Mail__send_email", MAIL))]
+    result = await typed(office.rig)
+    assert "Send with Mail" in result["text"] and SENT == []
+    assert len(client.chat_calls) == 1 and not (await office.turn()).get("drafts")
+
+
+@pytest.mark.parametrize("where, email, slack", [
+    ({}, True, True), ({"source": "telegram"}, False, False), ({"peer": 1}, False, False), ({"quick": True}, False, False),
+    ({"scope": "room"}, False, False), ({"scope": "room", "background_owner": True}, True, False),
+])
+def test_where_a_draft_card_can_be_shown(where, email, slack):
+    from raphael_core.agent.service import AgentService
+
+    ask = _Ask("s", "Send it", "en", **{"source": "app", **where})
+    assert (AgentService._shows_drafts(ask, "email"), AgentService._shows_drafts(ask, "slack")) == (email, slack)
+
+
 async def test_a_mail_app_that_only_keeps_drafts_is_not_a_way_to_send(office, client):
     client.decisions.append(decision("answer"))
     client.chats = [chat("Keeping it.", use("Mail__create_draft", MAIL)), finished()]

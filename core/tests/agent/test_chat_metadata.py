@@ -120,14 +120,16 @@ async def test_slack_draft_is_refused_in_a_room_even_for_background(office):
         office.rig.service._show_draft(ask, {'to':'C012345','body':'Synthetic'}, kind='slack')
 
 
-async def test_slack_full_permission_uses_the_existing_direct_send_mode(office, client, slack):
+@pytest.mark.parametrize('asks', [True, False])
+async def test_allow_all_drafts_a_slack_message_a_rule_asks_about_and_sends_any_other(office, client, slack, asks):
     office.rig.settings.set('action_mode', 'bypass')
     client.decisions.append(decision('answer'))
-    client.chats = [chat('Sending.', use('Slack__send_message', {'channel':'C012345','text':'Synthetic message','ask_first':'Post it'})), finished()]
-    asked = await typed(office.rig)
-    assert not slack and asked["status"] == "confirm"
-    await office.rig.confirm(asked["confirm"]["id"])
-    assert slack == [('C012345','Synthetic message')]
+    message = {'channel':'C012345','text':'Synthetic message', **({'ask_first':'Post it'} if asks else {})}
+    client.chats = [chat('Sending.', use('Slack__send_message', message)), finished()]
+    assert (await typed(office.rig))['status'] == 'done'
+    assert slack == ([] if asks else [('C012345','Synthetic message')])
+    told = [m['content'] for m in client.chat_calls[1]['messages'] if m['role'] == 'tool'][-1]
+    assert ('slack_draft' in told) == asks and not (await office.turn()).get('permissions')
 
 
 @pytest.mark.parametrize("scope", [

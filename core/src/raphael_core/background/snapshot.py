@@ -218,6 +218,7 @@ class Snapshot:
     tool_allowed: Any = field(default=lambda _key: True, repr=False)
     work: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
     owner_screen: bool = False
+    draft_first: bool = False
     gate: ToolGate | None = field(default=None, repr=False)
     reasons: dict[str, str] = field(default_factory=dict, repr=False)
 
@@ -441,7 +442,8 @@ def take_snapshot(
     next_step: bool = False,
     desktop: bool = False,
 ) -> Snapshot:
-    snapshot = Snapshot({}, [], max_tier=max_tier, tool_allowed=speaker.uses_plugin, owner_screen=owner_screen)
+    snapshot = Snapshot({}, [], max_tier=max_tier, tool_allowed=speaker.uses_plugin, owner_screen=owner_screen,
+                        draft_first=speaker.draft_first and not child)
 
     def own(name: str, tier: Tier, item: dict[str, Any], kind: str = BUILTIN) -> None:
         snapshot.refs[name] = ToolRef(kind, name, BUILTIN_SERVER, name, tier)
