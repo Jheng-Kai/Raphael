@@ -14,6 +14,7 @@ import { cardFailure } from "./card";
 import { askInChat } from "./chat-ask";
 import { mountComputerLocation } from "./computer-location";
 import { mountComputerLifecycle } from "./computer-lifecycle";
+import { screenMeasured } from "./frame-zoom";
 import { computerStateLabel, computerStateText, computerUpdateLine } from './computer-state';
 
 type ComputerTransport = "host" | "docker";
@@ -139,6 +140,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     const screen = frameTemplate.cloneNode() as HTMLIFrameElement;
     screen.dataset.desktopStream = "";
     bindNavFrame(screen, panel);
+    new ResizeObserver(() => { if (screen === frame) measureFrame(); }).observe(screen);
     return screen;
   }
   let frame = newFrame();
@@ -264,6 +266,10 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     frameExpanded = expanded;
     frame.contentWindow?.postMessage({ type: "raphael-desktop-expanded", expanded }, new URL(session.url).origin);
   }
+  const measureFrame = (): void => {
+    if (session && connected) frame.contentWindow?.postMessage({ type: "raphael-desktop-measure" }, new URL(session.url).origin);
+  };
+  window.addEventListener("resize", measureFrame);
   let framesOn = false;
   const askFrames = (on: boolean): void => {
     if (on === framesOn || !session) return;
@@ -492,6 +498,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       if (changing) releaseAfterControl = session; else void releaseFolded(session);
     }
     if (state.transport === "host") frame.contentWindow?.postMessage({ type: "raphael-desktop-browser-refresh" }, new URL(session.url).origin);
+    measureFrame();
     queueMicrotask(() => { if (visible && session === view.session && !options.panelVisible()) options.openPanel(); });
     return true;
   }
@@ -575,6 +582,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     }
     if (event.data?.type === 'raphael-desktop-paste-request') { void answerPaste(event.data.id); return; }
     if (event.data?.type === 'raphael-desktop-copied') { void bringCopy(); return; }
+    if (event.data?.type === 'raphael-desktop-size') { screenMeasured(frame, event.data.pixels); return; }
     if (event.data?.type === 'raphael-desktop-files') {
       const files = Array.isArray(event.data.files) ? event.data.files.filter((file: unknown): file is File => file instanceof File) : [];
       void sendFiles(files);
@@ -618,7 +626,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     } else if (['connected', 'disconnected', 'unreachable'].includes(event.data.state)) {
       connected = event.data.state === 'connected';
       painted = false;
-      if (connected) { frameExpanded = undefined; drawn = ""; framesOn = false; }
+      if (connected) { frameExpanded = undefined; drawn = ""; framesOn = false; measureFrame(); }
       if (!connected) {
         const unreached = event.data.state === 'unreachable' || !everPainted;
         interactive = false; closeStream(true); if (state) state = { ...state, control:'member' };

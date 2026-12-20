@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 const api = vi.hoisted(() => ({ core:vi.fn(), agentAskText:vi.fn(), settingsGet:vi.fn(), settingsSet:vi.fn(), desktopMaintain:vi.fn(), desktopWallpaper:vi.fn(), desktopTeach:vi.fn(), desktopStatus:vi.fn(), desktopOpen:vi.fn(), desktopRenew:vi.fn(), desktopControl:vi.fn(), desktopClose:vi.fn(), ownerClipboardText:vi.fn(), ownerClipboardSequence:vi.fn(), desktopClipboard:vi.fn(), desktopPutFile:vi.fn() }));
 vi.mock("./api", () => api);
 import { defaultWallpaper, mountDesktopViewer, preparationHTML, type DesktopState } from "./desktop-viewer";
+import { setPageZoom } from "./frame-zoom";
 import { setLocale, t } from "./i18n";
 import { faceHTML } from "./members";
 import { computerStateText, computerUpdateLine } from './computer-state';
@@ -1458,7 +1459,7 @@ test("a seat's frame draws its line inside and takes no room, so the 1280:900 pi
   expect(css("card.css")).not.toMatch(/\.card-computer-screen \{[^}]*border: 1px/);
 });
 
-test("every frame of a computer's screen keeps the light scheme of its page and grows by the Mac's page zoom", () => {
+test("every frame of a computer's screen keeps the light scheme of its page and takes its size from --frame-zoom", () => {
   const css = (name: string): string => readFileSync(resolve(__dirname, name), "utf8");
   const rules = [
     /\.desktop-screen iframe, \[data-card-desktop-screen\] iframe, \[data-card-screen\] iframe \{([^}]*)\}/.exec(css("desktop-viewer.css"))![1]!,
@@ -1472,7 +1473,47 @@ test("every frame of a computer's screen keeps the light scheme of its page and 
   expect(css("card.css")).toContain(".card-computer-screen > iframe { height: calc(100% * var(--frame-zoom, 1)); }");
   expect(css("desktop-viewer.css")).toMatch(/\.desktop-screen \{[^}]*overflow: clip/);
   expect(css("card.css")).toMatch(/\.card-computer-screen \{[^}]*overflow: clip/);
-  expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain('if (IS_MAC) document.documentElement.style.setProperty("--frame-zoom", String(factor));');
+  expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain("if (IS_MAC) setPageZoom(factor);");
+});
+
+test("a live screen is measured when it connects, comes back into view or the window's size or zoom changes, and only its own answer counts", async () => {
+  const resized = new Map<Element, () => void>();
+  vi.stubGlobal("ResizeObserver", class { constructor(private tell: () => void) {} observe(target: Element): void { resized.set(target, this.tell); } disconnect(): void {} unobserve(): void {} });
+  mounted.hide(true); host.remove();
+  host = document.createElement("aside"); host.innerHTML = '<div class="mb-det-scroll"></div><ol></ol>'; document.body.append(host);
+  mounted = mountDesktopViewer(host, () => member, { timeline: host.querySelector("ol")!, conversation: () => 11, name: () => "Sample", openPanel: () => { panelOpen = true; }, panelVisible: () => panelOpen });
+  const shown = (): string => document.documentElement.style.getPropertyValue("--frame-zoom");
+  panelOpen = true; mounted.show(); await flush();
+  const post = vi.fn();
+  Object.defineProperty(frame(), "contentWindow", { configurable: true, value: { postMessage: post } });
+  const measured = (): number => post.mock.calls.filter(([data]) => (data as { type?: string }).type === "raphael-desktop-measure").length;
+  window.dispatchEvent(new Event("resize"));
+  expect(measured()).toBe(0);
+  message("connected");
+  expect(measured()).toBe(1);
+  window.dispatchEvent(new Event("resize"));
+  expect(measured()).toBe(2);
+  resized.get(frame())!();
+  expect(measured()).toBe(3);
+  Object.defineProperty(frame(), "clientWidth", { value: 400, configurable: true });
+  vi.stubGlobal("devicePixelRatio", 1.3);
+  try {
+    setPageZoom(1.3);
+    const answer = (pixels: number, origin: string): void => {
+      window.dispatchEvent(new MessageEvent("message", { source: frame().contentWindow, origin, data: { type: "raphael-desktop-size", pixels } }));
+    };
+    answer(520, "http://127.0.0.1:5000");
+    expect(shown()).toBe("1");
+    answer(400, "http://127.0.0.1:6000");
+    expect(shown()).toBe("1");
+    answer(400, "http://127.0.0.1:5000");
+    expect(shown()).toBe("1.3");
+    answer(520, "http://127.0.0.1:5000");
+    expect(shown()).toBe("1");
+  } finally {
+    setPageZoom(1);
+    vi.unstubAllGlobals();
+  }
 });
 
 test('switching members keeps the live session away and brings the view back small, handing control back', async () => {
