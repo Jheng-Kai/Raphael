@@ -131,7 +131,7 @@ async def test_written_cli_reply_boundary_on_every_foreground_route(make_rig, mo
     ({"prefix": "Answer", "text": "Complete.", "detail": "Checked.", "messages": ["First.", "Second."]},
      "First.\n\nSecond.", "Checked.", ["First.", "Second."]),
     ({"messages": ["Only message."]}, "Only message.", None, ["Only message."]),
-    ({"text": '{"text":"Authored inner example"}'}, '{"text":"Authored inner example"}', None,
+    ({"text": '{"text":"Authored inner example"}', "detail": ""}, '{"text":"Authored inner example"}', None,
      ['{"text":"Authored inner example"}']),
 ])
 def test_literal_cli_parser_unwraps_only_the_outer_reply_envelope(fenced, plain, data, text, detail, messages):
@@ -152,10 +152,18 @@ def test_literal_cli_parser_unwraps_only_the_outer_reply_envelope(fenced, plain,
     '[{"text":"Example"}]', '{"text":"Example"}\n{"text":"Second"}',
     'Before\n```json\n{"text":"Example"}\n```\nAfter',
     '```json\n{"text":"Example"}\n```\nOther content',
-    '```json\n{"text":"Example"}', '```python\nprint("Example")\n```',
+    '```json\n{"text":"Example"}\n```', '```json\n{"text":"Example"}', '```python\nprint("Example")\n```',
     '```json\n{"text":"Example", "other":"authored"}\n```',
 ])
 def test_literal_cli_parser_preserves_every_other_shape(content):
     from raphael_core.agent.answers import parse_reply
     reply = parse_reply(content, "en", plain=True, long=True, literal=True)
     assert reply.text == content and reply.detail is None
+
+
+def test_an_api_reply_in_a_fence_is_still_the_envelope_its_format_asks_for():
+    from raphael_core.agent.answers import parse_reply
+
+    assert parse_reply('```json\n{"text":"Done."}\n```', "en").text == "Done."
+    example = '```json\n{"text":"Example"}\n```'
+    assert parse_reply(json.dumps({"text": example}), "en").text == example

@@ -89,7 +89,7 @@ def turn_text(turn: Turn, *, detail: bool, untrusted: bool = False) -> str:
     said = turn.text or turn.prefix
     replies = []
     if turn.messages and turn.route != "exchange":
-        from ..messaging.words import plain_replies
+        from ..messaging.words import compose, plain_replies
         replies = plain_replies(turn.messages)
         said = "\n".join(replies)
     unfinished = is_unfinished(turn)
@@ -97,10 +97,12 @@ def turn_text(turn: Turn, *, detail: bool, untrusted: bool = False) -> str:
         said = unfinished_note(turn)
     requester, speaker = turn_speakers(turn)
     heading = "(Between assistants)\n" if turn.route == "exchange" else "(Routine)\n" if turn.route == "routine" else ""
-    if turn.additions and replies and not unfinished:
-        dialogue = [labelled_lines(speaker, reply) for reply in replies]
+    if turn.additions and replies:
+        failure = {turn.text, compose(turn.prefix, turn.text, None)} if turn.status == "error" else set()
+        dialogue = [labelled_lines(speaker, reply) if line not in failure else "" for line, reply in zip(turn.messages, replies)]
         for index, words in reversed(turn.additions):
             dialogue.insert(index, labelled_lines("owner", words))
+        dialogue = [*filter(None, dialogue), *([labelled_lines(speaker, said)] if unfinished else [])]
         lines = heading + "\n".join([labelled_lines(requester, turn.question), *dialogue])
     else:
         lines = heading + labelled_lines(requester, "\n".join([turn.question, *turn.added])) + "\n" + labelled_lines(speaker, said)
@@ -130,6 +132,18 @@ def turn_text(turn: Turn, *, detail: bool, untrusted: bool = False) -> str:
 
 def _turn_tokens(turn: Turn) -> int:
     return estimate_tokens(turn_text(turn, detail=turn.route == "discuss"))
+
+
+def read_order(turn: Turn) -> int:
+    return turn.read_id or turn.id or 0
+
+
+def whole_cut(turns: Sequence[Turn], count: int) -> int:
+    cut = count
+    while cut and max((read_order(turn) for turn in turns[:cut] if is_readable(turn)), default=0) > min(
+            (read_order(turn) for turn in turns[cut:] if is_readable(turn)), default=float("inf")):
+        cut -= 1
+    return cut
 
 
 def cap_summary(text: str, max_tokens: int = SUMMARY_MAX_TOKENS) -> str:
@@ -199,6 +213,7 @@ def plan_fold(
         if turn.id in protected:
             candidates = candidates[:index]
             break
+    candidates = candidates[:whole_cut(turns, len(candidates))]
     if not candidates:
         return None
     last = candidates[-1].id
@@ -334,7 +349,7 @@ class Conversation:
         shown_ids = {turn.id for turn in shown}
         shown.extend(turn for turn in tail if turn.id in protected and turn.id not in shown_ids)
         shown.extend(start)
-        shown.sort(key=lambda turn: turn.read_id or turn.id or 0)
+        shown.sort(key=read_order)
         from ..agent.card_context import outcomes_text
         visible = {turn.id for turn in shown}
         folded = [f"Turn {turn.id}: {fact}" for turn in answered if turn.id not in visible for fact in turn.card_outcomes]
@@ -364,7 +379,7 @@ class Conversation:
         )
 
     def protected(self, turns: Sequence[Turn]) -> set[int]:
-        ids = {turn.id for turn in turns if turn.id is not None and turn.status in ("confirm", "running", "pending")}
+        ids = {turn.id for turn in turns if turn.id is not None and turn.status in ("confirm", "running", "pending", "queued")}
         ids |= self._unreported(turns)
         return ids
 
@@ -428,31 +443,38 @@ class Conversation:
             self._folding.cancel()
             await asyncio.gather(self._folding, return_exceptions=True)
 
-    def _batch(self, folded: list[Turn], input_budget: int, summary: Summary):
-        kept: list[Turn] = []
-        tokens = 0
-        rendered = []
-        fragment_turn, fragment_offset = summary.fragment_turn_id, summary.fragment_offset
+    def _batch(self, due: list[Turn], input_budget: int, summary: Summary):
+        turns = sorted(due, key=read_order)
+        resumed = next((index for index, turn in enumerate(turns) if turn.id == summary.fragment_turn_id), 0)
+        completed: list[Turn] = []
+        rendered: list[str] = []
+        costs: list[int] = []
         progress = (0, 0)
         from .tool_events import placeholders
-        for turn in folded:
+        for turn in turns[resumed:]:
             body = f"[{turn_time(turn.created_at_ms)}]\n{turn_text(turn, detail=True)}\n{placeholders(self._conn, turn.id)}"
-            offset = fragment_offset if fragment_turn == turn.id else 0
+            offset = summary.fragment_offset if turn.id == summary.fragment_turn_id else 0
             body = body[offset:]
             cost = estimate_tokens(body)
-            if kept and tokens + cost > input_budget:
+            if rendered and sum(costs) + cost > input_budget:
+                progress = (turn.id, 0)
                 break
             if cost > input_budget:
                 body = token_prefix(body, input_budget)
                 progress = (turn.id, offset + len(body))
                 rendered.append('[Partial turn; the remainder is not covered yet]\n' + body)
-                kept.append(turn)
-                tokens += estimate_tokens(body)
+                costs.append(estimate_tokens(body))
                 break
-            kept.append(turn)
+            completed.append(turn)
             rendered.append(body)
-            tokens += cost
-        return kept, rendered, tokens, progress
+            costs.append(cost)
+        covered = {turn.id for turn in (*turns[:resumed], *completed)}
+        cut = whole_cut(due, next((index for index, turn in enumerate(due) if turn.id not in covered), len(due)))
+        if cut and not progress[1]:
+            completed, rendered, costs = (part[:cut - resumed] for part in (completed, rendered, costs))
+            progress = (0, 0)
+        through = due[cut - 1].id if cut else summary.through_turn_id
+        return sorted(completed, key=lambda turn: turn.id), rendered, sum(costs), through, progress
 
     def _fall_back(self, summary: Summary, folded: list[Turn], through: int, why: str, source_from: int) -> bool:
         left_out = [turn for turn in folded if (turn.id or 0) <= through]
@@ -484,15 +506,13 @@ class Conversation:
         moment = time.strftime("%Y-%m-%d (%A)", time.localtime(self._now_ms() / 1000))
         window = max(1, self.summary_window(model))
         start = self._worked([turn for turn in self._read() if is_readable(turn)][:KEEP_START_TURNS])
-        opening = '\n'.join(token_prefix(f'[{turn_time(turn.created_at_ms)}]\n{turn_text(turn, detail=True)}', 2000) for turn in start)
+        opening = '\n'.join(token_prefix(f'[{turn_time(turn.created_at_ms)}]\n{turn_text(turn, detail=True)}', 2000) for turn in sorted(start, key=read_order))
         available = window - estimate_tokens(summary.text) - estimate_tokens(opening) - 1400
         input_budget = min(FOLD_INPUT_TOKENS, max(1, min(available - 2000, int(available / 1.2))))
         completion = None
         error: BaseException | None = None
         for share in (1, *OVERFLOW_SHARES):
-            folded, rendered, tokens, progress = self._batch(all_due, max(1, int(input_budget * share)), summary)
-            completed = folded[:-1] if progress[0] else folded
-            batch_through = min(through, completed[-1].id) if completed else summary.through_turn_id
+            completed, rendered, tokens, batch_through, progress = self._batch(all_due, max(1, int(input_budget * share)), summary)
             budget = summary_budget(tokens)
             turns = "\n\n".join(rendered)
             user = (
@@ -567,7 +587,7 @@ class Conversation:
             return self._fall_back(summary, all_due, through, fallback, source_from)
         self._save(cap_summary(text, budget), batch_through, source_from=source_from, progress=progress)
         self._failures = 0
-        logger.info("The conversation was folded: %d turns in %.1f s", len(folded), time.monotonic() - began)
+        logger.info("The conversation was folded: %d turns in %.1f s", len(rendered), time.monotonic() - began)
         return True
 
     def _failed(self, why: str, *, seconds: float | None = None, tokens: int | None = None) -> None:

@@ -5,6 +5,7 @@ from ..failures import is_retry_notice
 from ..messaging.words import compose, plain_replies
 from ..worker.guards import wrap_untrusted
 from ..worker.owner_input import harness_message
+from .quotes import quote_context
 
 CONTINUATION = "continuation"
 RESUME_NOTE = "First check what was already done. Do not redo finished work."
@@ -68,14 +69,21 @@ def transcript(conn, turns):
         steps = conn.execute("SELECT tool,server,outcome,reason,at_ms FROM agent_steps WHERE turn_id=? "
                              "AND kind<>'model' ORDER BY n", (turn.id,)).fetchall()
         diagnostic = {turn.text, compose(turn.prefix, turn.text, None)} if turn.status == "error" else set()
-        for row in conn.execute("SELECT at_ms,text,kind FROM agent_messages WHERE turn_id=? "
+        steers = conn.execute("SELECT turn_id,payload_json,settled_at_ms,json_extract(payload_json,'$.read_id') AS read_id "
+                              "FROM agent_inbox WHERE steered_into=? AND outcome='steered' ORDER BY read_id,seq", (turn.id,)).fetchall()
+
+        def place(at_ms, after=None):
+            return sum(after >= steer["read_id"] if after is not None and steer["read_id"] is not None
+                       else at_ms > steer["settled_at_ms"] for steer in steers), at_ms
+
+        for row in conn.execute("SELECT at_ms,text,kind,after_turn_id FROM agent_messages WHERE turn_id=? "
                                 "AND kind IN ('reply','progress','media') ORDER BY seq", (turn.id,)):
             if row["kind"] == "progress" and is_retry_notice(plain_replies([row["text"]])[0]):
                 continue
             if row["kind"] == "media":
-                entries.append((row["at_ms"], [harness_message(wrap_untrusted("media", row["text"], ok=True))]))
+                entries.append((place(row["at_ms"], row["after_turn_id"]), [harness_message(wrap_untrusted("media", row["text"], ok=True))]))
             elif row["text"] not in diagnostic:
-                entries.append((row["at_ms"], [{"role": "assistant", "content": row["text"]}]))
+                entries.append((place(row["at_ms"], row["after_turn_id"]), [{"role": "assistant", "content": row["text"]}]))
         recorded = Counter(row["tool"].rsplit("__", 1)[-1].rsplit("/", 1)[-1] for row in events)
         for step in steps:
             name = step["tool"].rsplit("__", 1)[-1].rsplit("/", 1)[-1]
@@ -83,10 +91,14 @@ def transcript(conn, turns):
                 recorded[name] -= 1
                 continue
             record = {key: step[key] for key in ("tool", "server", "outcome", "reason") if step[key]}
-            entries.append((step["at_ms"], [harness_message(wrap_untrusted("step", json.dumps(record),
-                                                                           ok=step["outcome"] == "ok"))]))
+            entries.append((place(step["at_ms"]), [harness_message(wrap_untrusted("step", json.dumps(record),
+                                                                                  ok=step["outcome"] == "ok"))]))
         for row in events:
-            entries.append((row["created_at_ms"], _tool_exchange(row)))
+            entries.append((place(row["created_at_ms"]), _tool_exchange(row)))
+        for number, steer in enumerate(steers, 1):
+            said = json.loads(steer["payload_json"])
+            words = "\n".join(part for part in (quote_context(said.get("quote")), said["text"]) if part)
+            entries.append(((number, 0), [{"role": "user", "content": words, "owner_ticket": steer["turn_id"]}]))
         for _, group in sorted(entries, key=lambda entry: entry[0]):
             messages.extend(group)
         for receipt in conn.execute("SELECT tool,state FROM tool_effects e WHERE turn_id=? AND task_id IS NULL "

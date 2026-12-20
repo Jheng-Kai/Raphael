@@ -935,7 +935,7 @@ class TaskRun:
                                instruction=result.text if result.kind in SAID_WHOLE else "",
                                result_class=terminal, effect_tool=f"{ref.server}/{ref.name}",
                                context_limit=result.context_limit, file_preview=result.file_preview)
-        text = json.dumps(result.shown, ensure_ascii=False) if result.ok else ""
+        text = "" if result.data is None and not result.ok else json.dumps(result.shown, ensure_ascii=False)
         return ToolOutcome(result.ok, result.error, text, instruction=result.instruction or "", note=result.note,
                            result_class=terminal, effect_tool=ref.name, file_preview=result.file_preview)
 

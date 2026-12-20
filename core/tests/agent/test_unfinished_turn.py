@@ -5,6 +5,9 @@ import pytest
 
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.effects import Effect
+from raphael_core.agent.history import AgentHistory
+from raphael_core.agent.inbox import AgentInbox
+from raphael_core.agent.interruption import transcript
 from raphael_core.agent.permissions import PermissionCards
 from raphael_core.agent.service import _Ask
 from raphael_core.agent.steps import Step
@@ -169,6 +172,77 @@ async def test_a_model_failure_after_a_tool_keeps_its_result_for_try_again(make_
     assert any(m.get("tool_calls", [{}])[0].get("function", {}).get("name") == "local_time" for m in sent)
     assert any(m["role"] == "tool" and "date" in m["content"] for m in sent)
     assert sent[-1]["content"] == RESUME
+
+
+async def test_a_message_read_during_the_failed_turn_leaves_try_again_in_place_and_is_carried_by_it(make_rig, client, monkeypatch):
+    from raphael_core.agent import narration
+
+    monkeypatch.setattr(narration, "Outage", lambda *args, **kwargs: Outage((0,), (), patient_ok=False))
+    rig = make_rig()
+    monkeypatch.setattr(tool_events, "wall_clock_ms", rig.service._inbox.now_ms)
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(**kwargs):
+        started.set()
+        await release.wait()
+        return chat("Checking the clock.", ("local_time", {}))
+
+    client.chats = [slow]
+    chat_tools = client.chat_tools
+
+    async def fail_after_tool(**kwargs):
+        if client.chats:
+            return await chat_tools(**kwargs)
+        client.chat_calls.append(kwargs)
+        raise OpenRouterError(503, "server", "Service unavailable")
+
+    added = "Leave the public interface unchanged."
+    with monkeypatch.context() as outage:
+        outage.setattr(client, "chat_tools", fail_after_tool)
+        work = asyncio.create_task(typed(rig, "Check the clock."))
+        await asyncio.wait_for(started.wait(), 2)
+        read = await rig.call("agent.ask", {"session_id": "added", "text": added, "ui_language": "en", "source": "app",
+                                            "quote": {"text": "The second paragraph", "author": "Raphael"}})
+        release.set()
+        failed = await work
+    assert read["steered"] and added in str(client.chat_calls[-1]["messages"])
+    newest, view = await rig.turns()
+    assert (newest["id"], newest["route"]) == (read["turn_id"], "owner_input")
+    assert view["id"] == failed["turn_id"] and view["unfinished_cause"] == "service"
+    client.chats = [finished("Confirmed.")]
+    await retry(rig, failed["turn_id"])
+    sent = client.chat_calls[-1]["messages"]
+    place = next(n for n, message in enumerate(sent) if message["role"] == "user" and added in str(message["content"]))
+    assert str(sent).count(added) == 1 and "The second paragraph" in sent[place]["content"] and "owner_ticket" not in sent[place]
+    assert sent[place - 1]["role"] == "tool" and "date" in sent[place - 1]["content"]
+    assert sent[-1]["content"] == RESUME
+    with pytest.raises(RpcError):
+        await retry(rig, failed["turn_id"], session_id="stale")
+
+
+def test_a_retry_tells_each_message_where_it_was_read_even_within_one_moment(conn, monkeypatch):
+    def moment():
+        return 1_000
+
+    monkeypatch.setattr(tool_events, "wall_clock_ms", moment)
+    history = AgentHistory(conn, moment)
+    inbox = AgentInbox(conn, history, moment)
+    work = history.add(session_id="live", question="Send the parcel note", route="answer", prefix="", text="", status="running", source="app")
+
+    def read(words):
+        added = history.add(session_id=words, question=words, route="answer", prefix="", text="", status="queued",
+                            source="app", admission=json.dumps({"text": words}))
+        assert inbox.transfer(added) and inbox.settle_steer(added, work)
+
+    history.add_message(work, "progress", "I will send it.")
+    tool_events.record(conn, work, "call-1", "outbox", {}, "One draft", ok=True)
+    read("Hold it")
+    history.add_message(work, "progress", "Holding.")
+    read("Now send it")
+    history.add_message(work, "progress", "Sending.")
+    said = [message["content"] for message in transcript(conn, [history.get(work)]) if message["content"]]
+    assert "One draft" in said.pop(1)
+    assert said == ["I will send it.", "Hold it", "Holding.", "Now send it", "Sending."]
 
 
 async def test_written_progress_before_the_first_tool_is_kept(make_rig, client):

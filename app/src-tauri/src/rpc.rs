@@ -31,6 +31,21 @@ impl RpcError {
             data: None,
         }
     }
+
+    pub fn unsent(message: impl Into<String>) -> Self {
+        Self {
+            data: Some(json!({"admitted": false})),
+            ..Self::new(CORE_EXITED, message)
+        }
+    }
+
+    pub fn not_admitted(&self) -> bool {
+        self.data
+            .as_ref()
+            .and_then(|data| data.get("admitted"))
+            .and_then(Value::as_bool)
+            == Some(false)
+    }
 }
 
 impl fmt::Display for RpcError {
@@ -248,10 +263,10 @@ impl RpcClient {
 
         let mut writer = lock(&self.writer);
         if generation != self.generation() {
-            return Err(RpcError::new(CORE_EXITED, "the core was replaced"));
+            return Err(RpcError::unsent("the core was replaced"));
         }
         let Some(writer) = writer.as_mut() else {
-            return Err(RpcError::new(CORE_EXITED, "the core is not running"));
+            return Err(RpcError::unsent("the core is not running"));
         };
         writer
             .write_all(line.as_bytes())

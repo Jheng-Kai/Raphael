@@ -6,10 +6,11 @@ const api = vi.hoisted(() => Object.fromEntries([
   "agentHistoryList", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
   "membersList", "membersPresets", "membersRead", "membersViewing", "membersToolChoices", "toolsetsList",
   "routinesList", "modelsCatalog", "providersList", "brainsCli", "core", "roomsList", "statusGet",
-  "membersGreet",
+  "membersGreet", "ownerQuestionAnswer",
 ].map(name => [name, vi.fn()])));
 vi.mock("../api", () => api);
 import { Cleared } from "../cleared";
+import { writeDraftWords } from "../composer-drafts";
 import { createAgent } from "./agent";
 import { ico } from "../ui";
 
@@ -377,6 +378,27 @@ test("Stop targets the running turn and appends every queued draft after current
  expect(field.value).toBe("Already typed\n\nSecond\n\nThird");
  expect(document.querySelector('.cmp-file')?.textContent).toContain("example.txt");
  expect(api.core).toHaveBeenCalledWith("attachments.get", {id:"stored-example"});
+});
+
+test.each(["Stop", "Cancel"])("a file still being read when %s returns words goes on being read and is sent with them", async how => {
+ turns=[live(),live({id:12,session_id:"queued-b",status:"queued",question:"Second"})];
+ api.agentStop.mockResolvedValue({stopped:true,returned:[{session_id:"queued-b",turn_id:12,text:"Second",attachments:[]}]});
+ api.agentRetract.mockResolvedValue({deleted:1});
+ mount();await flush();
+ let read!:(bytes:ArrayBuffer)=>void;
+ const file=new File(["note"],"note.txt",{type:"text/plain"});
+ Object.defineProperty(file,"arrayBuffer",{value:()=>new Promise<ArrayBuffer>(resolve=>{read=resolve;})});
+ const picker=$<HTMLInputElement>(".cmp-picker");
+ Object.defineProperty(picker,"files",{value:[file],configurable:true});
+ picker.dispatchEvent(new Event("change"));await flush();
+ if(how==="Stop")press();else $('.queued-actions [data-act="cancel-message"]').click();
+ await flush();
+ expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Second");
+ expect($(".cmp-file .cmp-chip").getAttribute("aria-busy")).toBe("true");
+ read(new TextEncoder().encode("note").buffer as ArrayBuffer);await flush();
+ expect($(".cmp-file .cmp-chip").hasAttribute("aria-busy")).toBe(false);
+ $<HTMLFormElement>(".composer").requestSubmit();await flush();
+ expect(api.agentAskText.mock.lastCall!.slice(0,2)).toEqual(["Second",[{name:"note.txt",mime:"text/plain",data:"bm90ZQ=="}]]);
 });
 
 test("a message the core has just taken in keeps its look when its turn starts: no Cancel or Send now row, the thinking line and Stop stay", async () => {
@@ -1070,6 +1092,99 @@ test("a failed typed send restores the exact draft and clears the failure on suc
  input.dispatchEvent(new Event("input", {bubbles:true}));
  $(".cmp-send").click(); await flush();
  expect(api.agentAskText).toHaveBeenCalledTimes(2); expect(document.querySelector(".composer-failure")).toBeNull();
+});
+
+test("a message the core did not take comes back with its files and the reason, after what was typed meanwhile", async () => {
+ let refuse!: (reason: string) => void;
+ api.agentAskText.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; }));
+ mount(); await flush();
+ const picker = $<HTMLInputElement>(".cmp-picker");
+ Object.defineProperty(picker, "files", { value: [new File(["note"], "note.txt", { type: "text/plain" })], configurable: true });
+ picker.dispatchEvent(new Event("change")); await flush();
+ const input = $<HTMLTextAreaElement>(".cmp-input"); input.value = "Please review the note";
+ $<HTMLFormElement>(".composer").requestSubmit(); await flush();
+ expect(api.agentAskText).toHaveBeenCalledTimes(1);
+ input.value = "Typed meanwhile"; input.dispatchEvent(new Event("input", { bubbles: true }));
+ refuse("[-32602] Invalid params: attachment is unavailable"); await flush();
+ expect(input.value).toBe("Typed meanwhile\n\nPlease review the note");
+ expect($(".cmp-file").textContent).toContain("note.txt");
+ expect($(".composer-failure .card-failure p").textContent).toBe("附加的檔案無法讀取");
+ expect(document.querySelector(".owner-message")).toBeNull();
+});
+
+test("a message Stop gave back is not given back again when its send ends in an error", async () => {
+ let refuse!: (reason: string) => void;
+ api.agentAskText.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; }));
+ mount(); await flush();
+ const input = $<HTMLTextAreaElement>(".cmp-input"); input.value = "Please review the note";
+ $<HTMLFormElement>(".composer").requestSubmit(); await flush();
+ const { requestId } = api.agentAskText.mock.lastCall![3];
+ api.agentStop.mockResolvedValue({ stopped: true, returned: [{ session_id: requestId, text: "Please review the note", attachments: [] }] });
+ press(); await flush();
+ refuse("[-32603] storage failed"); await flush();
+ expect(input.value).toBe("Please review the note");
+ expect(document.querySelector(".composer-failure")).toBeNull();
+});
+
+const refusedLater = () => {
+ let refuse!: (reason: string) => void;
+ api.agentAskText.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject; }));
+ return async () => { refuse("[-32602] Invalid params: attachment is unavailable"); await flush(); };
+};
+const sendWords = async (words: string) => {
+ const input = $<HTMLTextAreaElement>(".cmp-input"); input.value = words; input.dispatchEvent(new Event("input", { bubbles: true }));
+ $<HTMLFormElement>(".composer").requestSubmit(); await flush();
+};
+
+test("a message refused while another conversation is open waits in its own with the reason, also after a restart", async () => {
+ mount(); await flush();
+ const refuse = refusedLater(); await sendWords("Please review the note");
+ await choose(3, 31); await refuse();
+ expect($<HTMLTextAreaElement>(".cmp-input").value).toBe(""); expect(document.querySelector(".composer-failure")).toBeNull();
+ await choose(0);
+ expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Please review the note");
+ expect($(".composer-failure .card-failure p").textContent).toBe("附加的檔案無法讀取");
+ await choose(3, 31); expect(document.querySelector(".composer-failure")).toBeNull();
+ window.dispatchEvent(new Event("pagehide")); agent.el.remove(); mount(); await flush();
+ await choose(3, 31); await choose(0);
+ expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Please review the note");
+});
+
+test("Try again after coming back sends the refused words once and takes the failure away", async () => {
+ mount(); await flush();
+ const refuse = refusedLater(); await sendWords("Please review the note");
+ await choose(3, 31); await refuse(); await choose(0);
+ api.agentAskText.mockResolvedValue(undefined);
+ $(".composer-failure [data-card-retry]").click(); await flush();
+ expect(api.agentAskText.mock.calls.map(call => call[0])).toEqual(["Please review the note", "Please review the note"]);
+ await choose(3, 31); await choose(0);
+ expect(document.querySelector(".composer-failure")).toBeNull();
+ expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("");
+});
+
+test("words that come back beside another quotation keep their own passage above them", async () => {
+ const quoting = (text: string) => ({ text, author: "You" });
+ writeDraftWords("member:0:1", { text: "Explain this", quote: quoting("First passage\nsecond line") });
+ mount(); await flush();
+ const refuse = refusedLater(); $<HTMLFormElement>(".composer").requestSubmit(); await flush();
+ await choose(3, 31); writeDraftWords("member:0:1", { text: "And this", quote: quoting("Other passage") });
+ await choose(0);
+ expect($(".cmp-quote .quote-text").textContent).toBe("Other passage");
+ await refuse();
+ expect($(".cmp-quote .quote-text").textContent).toBe("Other passage");
+ expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("And this\n\n> First passage\n> second line\n\nExplain this");
+});
+
+test("/compact typed over the words a page put in the composer is the command, not the page's answer", async () => {
+ turns = [live({ status: "done", text: "Pick one", owner_questions: [{ id: "q1", turn_id: 11, kind: "show_page", state: "asked", question: "Pick one",
+  options: [], card_id: "p1", created_at_ms: 1 }] as unknown as AgentTurn["owner_questions"] })];
+ writeDraftWords("member:0:1", { text: "The second plan", pageId: "p1" });
+ api.agentAskText.mockResolvedValue(undefined); api.ownerQuestionAnswer.mockResolvedValue({ status: "answered" });
+ mount(); await flush();
+ expect(document.querySelector('[data-owner-page="p1"][data-card-state="asked"]')).not.toBeNull();
+ await sendWords("/compact");
+ expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
+ expect(api.agentAskText.mock.calls.map(call => call[0])).toEqual(["/compact"]);
 });
 
 const presences = () => [...document.querySelectorAll<HTMLElement>(".thread .live-presence")];

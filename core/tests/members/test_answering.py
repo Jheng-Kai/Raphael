@@ -437,6 +437,42 @@ async def test_a_cli_member_stuck_repeating_a_step_tells_the_member_that_asked_n
     assert conn.execute("SELECT COUNT(*) FROM agent_turns WHERE scope='exchange' AND status='error' AND detail='tool_loop'").fetchone()[0] == 1
 
 
+@pytest.mark.parametrize("progress", ["", "Reading the reports."])
+async def test_a_colleague_whose_turn_failed_is_a_failed_result_to_the_member_that_asked(setup, conn, monkeypatch, progress):
+    from raphael_core.failures import Failure
+
+    rig, team = setup
+    member(team, name="Researcher")
+    rig.settings.set("agent_model", "cli:codex:fake")
+    monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
+    monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
+    answers = []
+
+    async def run(driver, **kwargs):
+        if not any(loop.to_asker for loop in rig.service._cli_loops):
+            [owner] = rig.service._owner_loops.values()
+            answers.append(await owner._tool("ask", "ask_member", {"member": "Researcher", "request": "Check the patch"}))
+            yield Event("final", "Researcher could not check it.")
+            return
+        if progress:
+            yield Event("text_delta", progress + "\n<<<next message>>>\n")
+            yield Event("tool_start", data={"id": "step", "name": "read_attachment"})
+            yield Event("tool_end", data={"id": "step"})
+        yield Event("final", "")
+
+    monkeypatch.setattr(cli.Driver, "run", run)
+    result = await rig.call("agent.ask", {"session_id": "failed-exchange", "text": "Ask Researcher to check the patch",
+        "source": "app", "ui_language": "en"})
+    [answer] = answers
+    said = Failure("cli_stopped", "").sentence("Codex CLI", rig.service.language)
+    assert not answer.ok and said in answer.content
+    assert 'status="error"' in answer.content
+    [[status, kind]] = conn.execute("SELECT status, json_extract(failure,'$.kind') FROM agent_turns WHERE scope='exchange'").fetchall()
+    assert (status, kind) == ("error", "cli_stopped")
+    steps = conn.execute("SELECT tool, outcome FROM agent_steps WHERE turn_id=? AND tool='ask_member'", (result["turn_id"],)).fetchall()
+    assert [tuple(step) for step in steps] == [("ask_member", "error")]
+
+
 async def test_a_colleague_that_is_still_answering_is_waited_for(setup, client, monkeypatch):
     import asyncio
 

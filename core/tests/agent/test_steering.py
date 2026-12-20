@@ -75,7 +75,7 @@ async def test_a_steered_message_is_read_back_inside_the_turn_it_joined_before_i
     await typed(rig, "What comes next?")
     [prompt] = [m["content"] for m in client.chat_calls[-1]["messages"]
                 if m["role"] == "user" and "Write the report" in str(m["content"])]
-    assert "owner: Write the report\nowner: Use the 2026 numbers\nRaphael: " in prompt
+    assert "owner: Write the report\nRaphael: Checking\nowner: Use the 2026 numbers\nRaphael: Report for 2026" in prompt
     assert prompt.count("Use the 2026 numbers") == 1
 
 
@@ -109,6 +109,32 @@ async def test_history_places_steered_words_after_what_the_member_said_before_re
     assert read.route == "owner_input"
     replies = [m for m in rig.history.messages([work["id"]])[work["id"]] if m["kind"] == "reply"]
     assert replies[0]["after_turn_id"] < read.read_id <= replies[1]["after_turn_id"]
+
+
+async def test_history_places_steered_words_after_the_progress_they_answered_and_leaves_thinking_out(make_rig, client):
+    rig = make_rig()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(**kwargs):
+        started.set()
+        await release.wait()
+        return chat('{"thinking":"The old module looks weak.","progress":"I will replace the module."}', ("local_time", {}))
+
+    client.chats = [slow, chat('{"progress":"Checking the rest."}', ("local_time", {})), chat("Kept the module"), chat("Next answer")]
+    first = asyncio.create_task(typed(rig, "Review the project"))
+    await asyncio.wait_for(started.wait(), 2)
+    await typed(rig, "Keep that module unchanged")
+    release.set()
+    result = await first
+    kinds = [m["kind"] for m in rig.history.messages([result["turn_id"]])[result["turn_id"]] if m["kind"] != "event"]
+    assert kinds == ["thinking", "progress", "progress", "reply"]
+    await typed(rig, "What comes next?")
+    [prompt] = [m["content"] for m in client.chat_calls[-1]["messages"]
+                if m["role"] == "user" and "Review the project" in str(m["content"])]
+    order = ["owner: Review the project", "Raphael: I will replace the module.", "owner: Keep that module unchanged",
+             "Raphael: Checking the rest.", "Raphael: Kept the module"]
+    assert [prompt.index(line) for line in order] == sorted(prompt.index(line) for line in order)
+    assert "The old module looks weak" not in prompt
 
 
 async def test_a_file_waits_for_its_own_turn_and_words_typed_behind_it_join_that_turn_at_its_first_step(make_rig, client):

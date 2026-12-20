@@ -182,8 +182,11 @@ pub trait Desk: Send + Sync {
         request_id: Option<String>,
         replace_turn_id: Option<u64>,
         quote: Option<Value>,
-    ) -> Result<JoinHandle<()>, Busy>;
-    fn ask_conversation(&self, question: TypedQuestion<'_>) -> Result<JoinHandle<()>, Busy> {
+    ) -> Result<JoinHandle<Option<RpcError>>, Busy>;
+    fn ask_conversation(
+        &self,
+        question: TypedQuestion<'_>,
+    ) -> Result<JoinHandle<Option<RpcError>>, Busy> {
         self.ask_typed(
             question.text,
             question.attachments,
@@ -1899,7 +1902,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
     }
 
     #[cfg(test)]
-    pub fn ask_typed(&self, text: &str) -> Result<JoinHandle<()>, Busy> {
+    pub fn ask_typed(&self, text: &str) -> Result<JoinHandle<Option<RpcError>>, Busy> {
         self.ask_typed_with(text, Vec::new(), 0)
     }
 
@@ -1909,7 +1912,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         text: &str,
         attachments: Vec<Value>,
         member: u64,
-    ) -> Result<JoinHandle<()>, Busy> {
+    ) -> Result<JoinHandle<Option<RpcError>>, Busy> {
         self.ask_composed(text, attachments, member, None, None, None)
     }
 
@@ -1921,7 +1924,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         request_id: Option<String>,
         replace_turn_id: Option<u64>,
         quote: Option<Value>,
-    ) -> Result<JoinHandle<()>, Busy> {
+    ) -> Result<JoinHandle<Option<RpcError>>, Busy> {
         self.ask_composed_in(TypedQuestion {
             intent: None,
             text,
@@ -1936,7 +1939,10 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         })
     }
 
-    pub fn ask_composed_in(&self, question: TypedQuestion<'_>) -> Result<JoinHandle<()>, Busy> {
+    pub fn ask_composed_in(
+        &self,
+        question: TypedQuestion<'_>,
+    ) -> Result<JoinHandle<Option<RpcError>>, Busy> {
         let TypedQuestion {
             intent,
             text,
@@ -1975,7 +1981,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     transcript_ms: None,
                 },
             )
-            .await;
+            .await
         }))
     }
 
@@ -2063,7 +2069,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         turn
     }
 
-    async fn converse(&self, id: &str, question: AgentQuestion<'_>) {
+    async fn converse(&self, id: &str, question: AgentQuestion<'_>) -> Option<RpcError> {
         let AgentQuestion {
             intent,
             text,
@@ -2127,6 +2133,11 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             }
         }
         let mut reply = self.core.call("agent.ask", params).await;
+        let refused = reply
+            .as_ref()
+            .err()
+            .filter(|err| err.not_admitted())
+            .cloned();
         let mut asked = 0;
         loop {
             let notify = desktop || self.member_notifies(member).await;
@@ -2135,13 +2146,13 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             let Some((prompt, answer)) =
                 self.show_reply(id, reply, may_ask, member, conversation_id)
             else {
-                return;
+                return refused;
             };
             asked += 1;
             let notify_member = (!desktop).then_some(member);
-            let Some(answer) = self.await_answer(id, &prompt, answer, notify_member).await else {
-                return;
-            };
+            let answer = self
+                .await_answer(id, &prompt, answer, notify_member)
+                .await?;
             let mut params = json!({ "id": prompt.id, "approved": answer.approved });
             if answer.approved && answer.always && prompt.always.is_some() {
                 params["always"] = json!(true);
@@ -2625,7 +2636,7 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> Desk
         request_id: Option<String>,
         replace_turn_id: Option<u64>,
         quote: Option<Value>,
-    ) -> Result<JoinHandle<()>, Busy> {
+    ) -> Result<JoinHandle<Option<RpcError>>, Busy> {
         self.ask_composed(
             text,
             attachments,
@@ -2636,7 +2647,10 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> Desk
         )
     }
 
-    fn ask_conversation(&self, question: TypedQuestion<'_>) -> Result<JoinHandle<()>, Busy> {
+    fn ask_conversation(
+        &self,
+        question: TypedQuestion<'_>,
+    ) -> Result<JoinHandle<Option<RpcError>>, Busy> {
         self.ask_composed_in(question)
     }
 
@@ -6852,6 +6866,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_typed_question_the_core_did_not_take_is_handed_back_and_one_it_may_have_is_not() {
+        let refused = RpcError {
+            data: Some(json!({"admitted": false})),
+            ..RpcError::new(-32602, "Invalid params: attachment is unavailable")
+        };
+        for (err, handed_back) in [
+            (refused.clone(), Some(refused)),
+            (
+                RpcError::unsent("the core is not running"),
+                Some(RpcError::unsent("the core is not running")),
+            ),
+            (RpcError::new(CORE_EXITED, "the core exited"), None),
+            (RpcError::new(TIMEOUT, "no answer"), None),
+            (RpcError::new(-32603, "the turn failed"), None),
+        ] {
+            let core = FakeCore::failing("agent.ask", err);
+            let c = controller(core, FakePaster::pasting("chrome.exe"));
+            assert_eq!(c.ask_typed("Hello").unwrap().await.unwrap(), handed_back);
+            assert_eq!(c.agent_stage(), None);
+        }
+    }
+
+    #[tokio::test]
     async fn composed_requests_keep_their_id_and_replacement_and_retraction_drops_late_replies() {
         let (core, gate) = agent_core(answer("答", "late")).gated("agent.ask");
         let c = controller(core, FakePaster::pasting("chrome.exe"));
@@ -10870,7 +10907,7 @@ mod tests {
         Ctl,
         Arc<std::sync::atomic::AtomicBool>,
         Arc<Mutex<Vec<QuestionNews>>>,
-        JoinHandle<()>,
+        JoinHandle<Option<RpcError>>,
     ) {
         let (c, heard) = questioning(question("c-1", timeout_ms));
         opt_in(&c);
