@@ -80,6 +80,7 @@ class Sender:
     tool: PluginTool
     slug: str = ""
     account: str = ""
+    called: tuple[str, ...] = ()
 
 
 def sends_message(tool: PluginTool, arguments: dict) -> str:
@@ -377,9 +378,10 @@ class EmailDrafts:
             for slug in CONNECTED_SENDERS.keys() & set(managed.ready_tools_of(entry)):
                 for account in accounts:
                     several = len(accounts) > 1
-                    which = account.get("label") or account.get("display_name") or account.get("alias") or account["id"]
-                    yield Sender(f"{tool.key}#{slug}@{account['id']}", f"{name} ({which})" if several else name,
-                                 CONNECTED_SENDERS[slug], tool, slug, account["id"] if several else "")
+                    called = [account[key] for key in ("label", "display_name", "alias", "id") if account.get(key)]
+                    yield Sender(f"{tool.key}#{slug}@{account['id']}", f"{name} ({called[0]})" if several else name,
+                                 CONNECTED_SENDERS[slug], tool, slug, account["id"] if several else "",
+                                 tuple(form.casefold() for each in called for form in (each, f"{name} ({each})")))
 
     def sender(self, key: str, kind: str | None = None) -> Sender | None:
         return next((sender for sender in self.senders(kind) if sender.key == key), None)
@@ -391,7 +393,7 @@ class EmailDrafts:
             named = [sender for sender in found
                      if wanted in (sender.key.casefold(), sender.name.casefold(), sender.tool.server.casefold(), sender.tool.name.casefold())
                      or sender.key.casefold().startswith(f"mcp:{wanted}/") or sender.name.casefold().startswith(f"{wanted} (")
-                     or sender.account and (wanted == sender.account.casefold() or f"({wanted})" in sender.name.casefold())]
+                     or wanted in sender.called]
             found = named or found
         if found and found[0].account and len(found) > 1:
             names = [sender.name for sender in found]
