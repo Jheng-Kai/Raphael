@@ -52,7 +52,6 @@ ASSIGNMENT = re.compile(r"[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=.*", re.S)
 KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "!"}
 NOTHING = {"nul", "$null", "/dev/null", "null"}
 DEPTH = 3
-_NEW_LINE = re.compile(r"\r?\n")
 
 
 class Token:
@@ -154,11 +153,10 @@ def split(text, windows, *, facts=None, pipes=None, inputs=None):
             index = end + 1
             continue
         if char == ("`" if windows else "\\") and index + 1 < size:
-            if continued := _NEW_LINE.match(text, index + 1):
-                index = continued.end()
-                continue
-            word.append(text[index + 1])
-            index += 2
+            taken = 3 if windows and text.startswith("\r\n", index + 1) else 2
+            if taken == 2 and text[index + 1] != "\n":
+                word.append(text[index + 1])
+            index += taken
             continue
         if char == "$" and (variable := re.match(r"\$\{(?:env:)?\w+\}", text[index:], re.I)):
             state["dynamic"] = True
@@ -810,7 +808,7 @@ class GitCall:
         return len(self.named) > 1 or self.has("pathspec-from-file") or bool(self.named and self._names_files(self.named[0]))
 
     def _names_files(self, name):
-        if self.elsewhere or re.search(r"^[.:]|[*?\[]|/$", name):
+        if self.elsewhere or re.search(r"^[.:]|[*?\[\\]|/$", name):
             return True
         if self.here and os.path.isdir(self.here):
             return os.path.lexists(os.path.join(self.here, name))

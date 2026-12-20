@@ -615,7 +615,7 @@ class CheckpointStore:
         placed = (after or {}).get("ctime", changed)
         if run in self.ago and spans and not data.get("job") and spans[-1][1] + END_SLACK < min(changed, placed) and changed <= now:
             return {"later": True}
-        during = any(start <= placed <= end + END_SLACK for start, end in spans) if after else spans
+        during = all(any(start <= at <= end + END_SLACK for start, end in spans) for at in (changed, placed)) if after else spans
         if not sure or not during or any(Path(file["path"]).is_relative_to(root) for root in self.apart):
             return {"unsure": True}
         return {}
