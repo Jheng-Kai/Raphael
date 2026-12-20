@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from raphael_core.agent.cli.brains import BRAINS
+from raphael_core.agent.cli.brains import BRAINS, acp
 from raphael_core.agent.cli.brains.acp import Acp, raphael_tool
 from raphael_core.agent.cli.drivers import Driver, Event
 from raphael_core.brain.meter import Usage, acp as acp_usage
@@ -54,6 +54,12 @@ def permit(session, identifier, call, title, kind):
 reply(receive(), {"protocolVersion": 1, "agentCapabilities": {"loadSession": mode != "unloadable",
       "mcpCapabilities": {"http": True}}, "authMethods": []})
 opened = receive()
+for _ in range({"passing": 1, "internal": 1, "broken": 3}.get(mode, 0)):
+    fail(opened, -32603, "Internal error" if mode == "internal" else "connection reset by peer")
+    opened = receive()
+if opened["method"] == "session/load" and mode == "signed_out_loading":
+    fail(opened, -32000, "Authentication required")
+    sys.exit(0)
 if opened["method"] == "session/load" and mode == "lost":
     fail(opened, -32002, "Resource not found")
     opened = receive()
@@ -214,3 +220,17 @@ async def test_an_interrupted_acp_turn_is_cancelled_by_its_session():
 def test_acp_usage_counts_new_input_apart_from_the_cache():
     assert acp_usage(USAGE) == Usage(input=1200, cache_read=8000, cache_write=300, output=80, reasoning=40)
     assert Fake().spent(USAGE) == acp_usage(USAGE)
+
+
+@pytest.mark.parametrize("mode, kept", [("passing", True), ("internal", True), ("broken", False)])
+async def test_a_passing_failure_to_load_keeps_the_acp_session(agent, monkeypatch, mode, kept):
+    monkeypatch.setattr(acp, "RESUME_WAITS_S", (0, 0))
+    events, seen = await agent(mode, session="s1", fresh_context=lambda: "question with history")
+    assert len(sent(seen, "session/load")) == (2 if kept else 3) and bool(sent(seen, "session/new")) is not kept
+    assert sent(seen, "session/prompt")[0]["params"]["sessionId"] == ("s1" if kept else "s2")
+    assert (Event("context_reset") in events) is not kept and events[-1] == Event("final", "ok")
+
+
+async def test_a_sign_in_met_while_loading_keeps_the_acp_session_for_later(agent):
+    events, seen = await agent("signed_out_loading", session="s1")
+    assert (events[-1].kind, events[-1].text) == ("error", "auth_expired") and not sent(seen, "session/new")

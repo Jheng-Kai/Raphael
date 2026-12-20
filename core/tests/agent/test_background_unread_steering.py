@@ -1,4 +1,5 @@
 import asyncio
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -38,7 +39,7 @@ def api_task(background, way):
 
 
 def cli_task(agent, background, monkeypatch, tmp_path, *, reads=False, way="answered"):
-    state = SimpleNamespace(started=asyncio.Event(), release=asyncio.Event(), finish=asyncio.Event(), results=[])
+    state = SimpleNamespace(started=asyncio.Event(), release=asyncio.Event(), finish=asyncio.Event(), results=[], sent=[])
 
     class Driver:
         def __init__(self, *args, **kwargs):
@@ -46,6 +47,12 @@ def cli_task(agent, background, monkeypatch, tmp_path, *, reads=False, way="answ
 
         async def interrupt(self):
             pass
+
+        async def steer(self, text, *, queued=None, identifier=None):
+            state.sent.append(text)
+            if queued is not None:
+                queued.set_result(None)
+            return True
 
         async def run(self, **kwargs):
             loop = next(iter(background.service._cli_loops.values()))
@@ -241,7 +248,7 @@ async def test_words_a_background_task_reads_are_settled_once_and_a_restart_neve
             assert "Request R" in str(background.client.chat_calls[1]["messages"])
         else:
             await until(lambda: state.results)
-            assert "Request R" in state.results[0].content
+            assert state.sent == ["Request R"]
         row = agent.service._inbox.get(said["turn_id"])
         assert (row["state"], row["outcome"]) == ("terminal", "steered")
         state.finish.set()
@@ -449,3 +456,26 @@ async def test_send_now_takes_words_back_from_the_background_task_that_holds_the
     assert agent.service._inbox.get(said["turn_id"])["outcome"] == "completed"
     assert agent.service.turn(said["turn_id"]).text == "Answer to B"
     assert "Request B" not in str(background.client.chat_calls)
+
+
+async def test_a_background_member_that_goes_on_after_handing_work_over_keeps_the_corrections_it_read(wired, monkeypatch, tmp_path):
+    agent, background = wired
+    service, seen = background.service, []
+    origin, task_id = start_task(agent, background, "cli:claude:fake")
+    task = service._store.get(task_id)
+    said = agent.service._inbox
+    correction = agent.history.add(session_id="said", question="Use this instead", route="answer", prefix="", text="", status="queued", source="app",
+                                   conversation_id=agent.service.conversations.main(), request_id="said",
+                                   admission=json.dumps({"text": "Use this instead", "quote": {"text": "July 8", "author": "Owner"}}))
+    assert said.transfer(correction) and said.settle_steer(correction, origin)
+
+    async def carry(task, run, spec):
+        seen.append(service._cli_loops[task.id])
+
+    monkeypatch.setattr(service, "_carry_cli", carry)
+    run = SimpleNamespace(model="cli:claude:fake", reopen=lambda: None, ledger=None, attachments=(), touch=lambda: None, snapshot=None, tool=None)
+    service._handoff_runs[task_id] = (run, {"system": "persona", "user": "Plan the visit", "tools": []}, [])
+    await service._execute_scoped(task)
+    assert seen[0].user.count("Use this instead") == 1 and "July 8" in seen[0].user
+    [words] = seen[0]._continuation_steers
+    assert "July 8" in words and words.endswith("Use this instead")
