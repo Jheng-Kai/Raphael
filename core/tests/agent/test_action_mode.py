@@ -525,7 +525,8 @@ def test_a_long_or_opaque_command_cannot_be_remembered(conn, place, client):
     choose(place)
     gate = guarded_gate(conn, place.hub, client)
     for command in ("git branch -D old", "python -c 'print(1)'", "cmd /c echo ok", "a;b;c;d;e;f",
-                    "git push --force", "git branch main > log", "git branch && npm test && node -e 1"):
+                    "git push --force", "git branch main > log", "git branch && npm test && node -e 1", "env git status",
+                    "timeout git status", "sudo git status", "stdbuf git status", "if git status; then git log; fi", "! git status"):
         assert not gate.scopes(EXEC, {"command": command})
     assert len(gate.scopes(EXEC, {"command": "a;b;c;d;e"})) == 5
 

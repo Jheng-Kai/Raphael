@@ -29,7 +29,7 @@ from ..services.attachments import Attachment, MAX_FILE_BYTES, sniff_ok
 from ..agent.data_floor import DataFloor, WRITE_REFUSAL
 from .. import work_area
 from ..folders import choice, path_key
-from .vm import GUEST, SHARED, VmError, engine_start_allowed
+from .vm import ENDED, GUEST, SHARED, VmError, engine_start_allowed
 from .vm_bridge import CuaBridge, call_driver_tool
 from .owner_files import KEPT_WORDS, MAC_PRIVATE, kept_place, place as owner_place
 from .owner_transfer import REMOTE_FILE_MAX, hand_over, safe_name
@@ -127,7 +127,7 @@ def _size_words(kib):
 
 CHECKPOINT_WAIT_S = checkpoint_store.GUEST_SECONDS + 3
 RUNS_TIMED = 256
-RUN_SPANS = 20
+RUN_SPANS = 200
 SPAN_GAP_S = 1.0
 
 COMPUTER_FAULT = "computer_fault"
@@ -1159,23 +1159,20 @@ class VmTools:
         self.run_parts[target.state_key, name] = self.run_parts.get((target.state_key, name), 1) + 1
         return self._run_name(target, turn, owner)
 
-    def _used(self, target, run, since):
+    def _used(self, target, run, since, until=None):
         times, spans = self.worked.setdefault(target.state_key, {}), []
-        for start, end in sorted([*times.pop(run, ()), (since, time.time())]):
+        for start, end in sorted([*times.pop(run, ()), (since, until or time.time())]):
             if spans and start - spans[-1][1] <= SPAN_GAP_S:
                 start, end = spans[-1][0], max(end, spans.pop()[1])
             spans.append((start, end))
-        while len(spans) > RUN_SPANS:
-            at = min(range(1, len(spans)), key=lambda index: spans[index][0] - spans[index - 1][1])
-            spans[at - 1:at + 1] = [(spans[at - 1][0], spans[at][1])]
-        times[run] = spans
+        times[run] = spans[-RUN_SPANS:]
         while len(times) > RUNS_TIMED:
             del times[next(iter(times))]
 
     def _run_facts(self, target):
         now, times = time.time(), self.worked.get(target.state_key, {})
         named = {name: sorted(runs.get(target.state_key, ())) for name, runs in (("jobs", self.with_jobs), ("mixed", self.unrecorded_beside))}
-        return {**({"ago": {run: [[round(max(0.0, now - at), 3) for at in span] for span in spans] for run, spans in times.items()}} if times else {}),
+        return {**({"ago": {run: [[round(max(0.0, now - at), 3) for at in span] for span in spans] for run, spans in times.items()}, "asked": now} if times else {}),
                 **{name: runs for name, runs in named.items() if runs}}
 
     async def _checkpoint(self, target, member, turn, owner, command, *, keep=None):
@@ -1325,7 +1322,8 @@ class VmTools:
                 return await self.call(tool_key(f"computer-{target.key}", name), args, approver=approver, task_id=task_id, pool=pool)
             return await run_dataset(arguments, execute, self.attachments,
                                      **({"member_key": target.key} if target.container == "shared" else {}))
-        result, owner, changing, since = PluginResult(False, "blocked"), None, None, 0.0
+        result, owner, changing, since, ended = PluginResult(False, "blocked"), None, None, 0.0, []
+        ENDED.set(ended)
         try:
             scope = _SCOPE.get()
             member = scope[1] if scope and scope[0] == "turn" else 0
@@ -1697,7 +1695,7 @@ class VmTools:
             return result
         finally:
             if changing:
-                self._used(target, changing, since)
+                self._used(target, changing, since, ended[0] if ended and ended[0] >= since else None)
             if self.logins and result.kind:
                 for identifier in self.logins.values:
                     result.kind = self.logins.redact(identifier, result.kind)

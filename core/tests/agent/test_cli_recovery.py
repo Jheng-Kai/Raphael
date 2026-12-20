@@ -609,7 +609,7 @@ async def test_stopping_a_cli_whose_pipes_stay_open_is_given_up_after_a_moment(t
     held = ("import subprocess, sys; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(4)'], start_new_session=True); "
             "print('started', flush=True)")
     child = await process.Child([sys.executable, "-c", held], environ={}, cwd=str(tmp_path)).start()
-    assert await child.process.stdout.readline() == b"started\n"
+    assert (await child.process.stdout.readline()).strip() == b"started"
     await asyncio.wait_for(child.kill(), 2)
 
 

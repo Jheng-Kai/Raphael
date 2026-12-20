@@ -6,7 +6,6 @@ import subprocess
 import tempfile
 import zipfile
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import replace
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -51,14 +50,6 @@ def decoded(data: bytes, *, partial: bool = False) -> tuple[str, str] | None:
     return None
 
 
-def masked(attachment: Attachment, withhold: Callable[[str], str] | None) -> Attachment:
-    if withhold is None or not is_text(attachment) or (found := decoded(attachment.data)) is None:
-        return attachment
-    text, encoding = found
-    shown = withhold(text)
-    return attachment if shown == text else replace(attachment, data=shown.encode(encoding, "replace"))
-
-
 def decode(data: bytes) -> str | None:
     found = decoded(data)
     return found[0] if found else None
@@ -90,8 +81,10 @@ def read_text(attachment: Attachment, *, budget: int = TEXT_BUDGET, where: str |
     if found is None:
         return {**facts, "limitation": "The text encoding could not be decoded."}
     text, encoding = found
-    shown = text[:budget]
-    cut = size - width(shown, encoding, data)
+    allowed = attachment.withhold(text)
+    shown = allowed[:budget]
+    whole = len(data) == size and shown == allowed
+    cut = 0 if whole else max(1, size - width(text[:budget], encoding, data))
     result = {**facts, "encoding": "utf-8" if encoding == "utf-8-sig" else encoding, "text": shown, "truncated": cut > 0}
     if cut > 0:
         result.update(shown_bytes=size - cut, cut_bytes=cut)
@@ -183,7 +176,7 @@ def read_lines(attachment: Attachment, *, number: int | None = None, offset: int
     found = decoded(data, partial=partial)
     if found is None:
         return {**facts, "limitation": "The text encoding could not be decoded."}
-    text, encoding = found
+    text, encoding = attachment.withhold(found[0]), found[1]
     lines = text.split("\n")
     if len(lines) > 1 and lines[-1] == "":
         lines.pop()

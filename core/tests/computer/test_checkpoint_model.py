@@ -11,6 +11,7 @@ from raphael_core.computer.checkpoints import CheckpointStore
 from raphael_core.computer.vm import GUEST, VmError
 from raphael_core.computer.vm_tools import VmTools, vm_scope
 from raphael_core.services.attachment_store import AttachmentStore
+from .test_checkpoints import in_the_computer
 from .test_vm import desktop, Bridge, EmptyHub
 
 NAMES = ("a", "b", "c", "d")
@@ -151,12 +152,14 @@ class Computer:
                 await self.open()
 
 
+@in_the_computer
 @pytest.mark.parametrize("seed", range(int(os.environ.get("SEEDS", "30"))))
 async def test_an_undo_never_takes_away_what_another_wrote_nor_leaves_itself_without_a_way_back(desktop, tmp_path, monkeypatch, seed):
     for name in ("MAX_FILES", "MAX_ARCHIVE_BYTES"):
         monkeypatch.setattr(checkpoints, name, getattr(checkpoints, name))
     monkeypatch.setattr(checkpoints, "MAX_CHECKPOINTS", 6)
     monkeypatch.setattr(checkpoints, "START_SLACK", 0)
+    monkeypatch.setattr(checkpoints, "END_SLACK", 0)
     monkeypatch.setattr(vm_tools, "SPAN_GAP_S", 0)
     computer = Computer(desktop[0], tmp_path, seed)
     try:

@@ -480,3 +480,13 @@ async def test_a_key_saved_after_a_member_began_is_withheld_from_it_too(conn):
     entries.preload(5)
     entries.put_key(1, "API_KEY", "deploying", "ABCDEFGHabcdefgh")
     assert entries.redact(5, "x ABCDEFGHabcdefgh") == "x [private]"
+
+
+def test_a_key_that_could_not_be_read_at_first_is_withheld_from_the_first_attached_text(conn):
+    from raphael_core.computer.vault_entries import VaultEntries
+
+    vault, values = FailingOnce(), ("ABCDEFGH" + "abcdefgh", "IJKLMNOP" + "ijklmnop")
+    for number, value in enumerate(values):
+        VaultEntries(vault, conn=conn).put_key(1, f"KEY_{number}", "deploying", value)
+    entries, vault.failures = VaultEntries(vault, conn=conn), 1
+    assert entries.withholding()(" and ".join(values)) == "[private] and [private]"
