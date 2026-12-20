@@ -747,7 +747,7 @@ def test_an_existing_connection_property_stays_with_the_tool(schema):
 
 @pytest.mark.parametrize("command, expected", [
     ("git checkout Makefile", True), ("git checkout src", True), ("git checkout feature/foo.js", False), ("git checkout main", False),
-    ("git checkout notes.txt", True), ("git checkout gone.txt", False), ("cd src && git checkout app", True),
+    ("git checkout notes.txt", True), ('git checkout "notes\\.txt"', True), ("git checkout gone.txt", False), ("cd src && git checkout app", True),
     ("cd src && git checkout Makefile", False), ("git -C src checkout app", True), ("git checkout main src", True)])
 def test_a_name_git_checks_out_is_a_file_or_a_branch_by_what_the_folder_holds(tmp_path, command, expected):
     from raphael_core.computer import shell_writes
@@ -853,7 +853,7 @@ def test_a_script_is_read_by_the_rules_of_the_shell_it_was_given_to(conn, monkey
 
 
 @pytest.mark.parametrize("command, windows", [
-    ("git \\\nclean -fd", False), ("git \\\n  clean \\\n  -fd", False), ("sudo \\\r\n  git clean -fd", False), ('git "cle\\\nan" -fd', False),
+    ("git \\\nclean -fd", False), ("git \\\n  clean \\\n  -fd", False), ("echo ok \\\r\ngit clean -fd", False), ('git "cle\\\nan" -fd', False),
     ("git `\r\n  clean -fd", True)])
 def test_a_command_that_goes_on_in_the_next_line_is_read_as_one(command, windows):
     from raphael_core.computer import shell_writes
