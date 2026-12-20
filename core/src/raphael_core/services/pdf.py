@@ -6,11 +6,14 @@ from dataclasses import dataclass, field
 from ..agent.ledger import Ledger
 from .attachments import Attachment, AttachmentError, checked
 from .common import HELPER_FAILURES, TEXT_BUDGET, ServiceError, fit
+from .pdf_image import LOSSLESS, lossless_png
 from .vision import Vision
 
 logger = logging.getLogger(__name__)
 
 MAX_SCANNED_PAGES = 8
+MAX_PAGE_IMAGES = 3
+MAX_SCAN_TRIES = 24
 _SCAN_CHARS = 8
 _MAX_PAGES_READ = 300
 _STOP_CHARS = TEXT_BUDGET * 4
@@ -23,30 +26,34 @@ _SCAN_QUESTION = (
 class _Pages:
     count: int = 0
     texts: list[tuple[int, str]] = field(default_factory=list)
-    scans: list[tuple[int, bytes]] = field(default_factory=list)
+    scans: list[tuple[int, tuple[str, bytes]]] = field(default_factory=list)
     unread: list[int] = field(default_factory=list)
 
 
-def _page_jpeg(page: object) -> bytes | None:
-    found: bytes | None = None
+def _page_images(page: object) -> list:
     try:
-        resources = page["/Resources"]  # type: ignore[index]
-        objects = resources.get("/XObject") or {}
-        objects = objects.get_object()
-        for name in objects:
-            image = objects[name].get_object()
-            if image.get("/Subtype") != "/Image":
-                continue
-            filters = image.get("/Filter")
-            names = filters if isinstance(filters, list) else [filters]
-            if [str(n) for n in names] != ["/DCTDecode"]:
-                continue
-            data = image.get_data()
-            if isinstance(data, bytes) and (found is None or len(data) > len(found)):
-                found = data
+        objects = (page["/Resources"].get("/XObject") or {}).get_object()  # type: ignore[index]
+        images = [image for name in objects if (image := objects[name].get_object()).get("/Subtype") == "/Image"]
+        images.sort(key=lambda image: int(image.get("/Width", 0)) * int(image.get("/Height", 0)), reverse=True)
     except Exception:
-        return None
-    return found
+        return []
+    return images[:MAX_PAGE_IMAGES]
+
+
+def _scan(images: list) -> tuple[tuple[str, bytes] | None, int]:
+    tries = 0
+    for image in images:
+        tries += 1
+        try:
+            filters = image.get("/Filter")
+            names = [str(name) for name in (filters if isinstance(filters, list) else [filters] if filters else [])]
+            if names == ["/DCTDecode"]:
+                return ("image/jpeg", image.get_data()), tries
+            if set(names) <= LOSSLESS and (png := lossless_png(image)) is not None:
+                return ("image/png", png), tries
+        except Exception as exc:
+            logger.info("A page image of a PDF could not be read: %s", type(exc).__name__)
+    return None, tries
 
 
 def _read(data: bytes) -> _Pages:
@@ -58,7 +65,7 @@ def _read(data: bytes) -> _Pages:
         if reader.is_encrypted and not reader.decrypt(""):
             raise ServiceError("encrypted")
         pages = _Pages(count=len(reader.pages))
-        total = 0
+        total = tries = 0
         for number, page in enumerate(reader.pages, start=1):
             if number > _MAX_PAGES_READ or total > _STOP_CHARS:
                 break
@@ -71,9 +78,11 @@ def _read(data: bytes) -> _Pages:
                 pages.texts.append((number, text))
                 total += len(text)
                 continue
-            jpeg = _page_jpeg(page) if len(pages.scans) < MAX_SCANNED_PAGES else None
-            if jpeg is not None:
-                pages.scans.append((number, jpeg))
+            images = _page_images(page) if len(pages.scans) < MAX_SCANNED_PAGES else []
+            image, tried = _scan(images[:MAX_SCAN_TRIES - tries])
+            tries += tried
+            if image is not None:
+                pages.scans.append((number, image))
             else:
                 pages.unread.append(number)
         return pages
@@ -137,9 +146,9 @@ async def read_pdf(
     parts = [(number, f"[Page {number}]\n{text}") for number, text in found.texts]
     scans = []
     if pictures or (vision is not None and ledger is not None and scan_images):
-        for number, jpeg in found.scans:
+        for number, (mime, image) in found.scans:
             try:
-                scans.append((number, checked(f"page-{number}.jpg", "image/jpeg", jpeg)))
+                scans.append((number, checked(f"page-{number}.{'png' if mime == 'image/png' else 'jpg'}", mime, image)))
             except AttachmentError:
                 found.unread.append(number)
     else:
