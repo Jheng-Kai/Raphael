@@ -54,4 +54,4 @@ def keep(source, log, head, tail, gap, values=()):
 if __name__ == "__main__":
     with open(sys.argv[1], "wb", 0) as output:
         keep(sys.stdin.fileno(), output, int(sys.argv[2]), int(sys.argv[3]), sys.argv[4].encode(),
-             [os.environb[name.encode()] for name in sys.argv[5].split(",") if name.encode() in os.environb])
+             [os.fsencode(os.environ[name]) for name in sys.argv[5].split(",") if name in os.environ])
