@@ -664,6 +664,9 @@ def without_computer_images(messages):
             if is_computer_image(message) else message for message in messages]
 
 
+ATTACHED = ("Full result in attachment {identifier}. Use read_attachment with id, offset and limit, "
+            "or attachment_to_computer with id.")
+COMMANDS = {"vm_exec", "local_exec", "local_job"}
 _result_keeper: Callable[[str, str], tuple[str, str] | None] | None = None
 
 
@@ -685,6 +688,8 @@ def preserve_result(name: str, outcome: ToolOutcome, window: int | None = None, 
     if kept is None:
         return None
     identifier, text = kept
+    if (outcome.effect_tool or name).rsplit("/", 1)[-1].rsplit("__", 1)[-1] in COMMANDS:
+        return identifier, head_tail_split(text, max(1, limit - len(ATTACHED.format(identifier=identifier)) - 1))[0]
     return identifier, text[:limit]
 
 
@@ -699,8 +704,7 @@ def result_text(name: str, outcome: ToolOutcome, window: int | None = None, *, c
         limit = _outcome_limit(name, outcome, window)
         identifier, head = preview or ("", "")
         if identifier:
-            note = (f"Full result in attachment {identifier}. Use read_attachment with id, offset and limit, "
-                    "or attachment_to_computer with id.")
+            note = ATTACHED.format(identifier=identifier)
             head = head[:max(1, limit - len(note) - 1)]
             shown = wrap_untrusted(name, head, ok=True, limit=len(head), cut_short=True) + "\n" + note
         else:

@@ -8,7 +8,7 @@ import re
 import time
 import uuid
 
-from .logins import LoginVault, origin, redactable_program_key
+from .logins import LoginVault, origin, redact_values, redactable_program_key
 from ..protocol import invalid_params
 
 
@@ -56,7 +56,7 @@ class VaultEntries(LoginVault):
         super().__init__(vault, conn=conn)
         self.previews = {}
         self.preview_timer = None
-        self.credentials_loaded = False
+        self.credentials_loaded, self.loaded = False, set()
         self._clean_duplicate_keys()
 
     def entries(self):
@@ -258,6 +258,8 @@ class VaultEntries(LoginVault):
 
     def preload(self, member):
         loaded = True
+        if member is not None:
+            self.values.setdefault(member, set())
         for row in self.conn.execute("SELECT kind,credential FROM vault_entries WHERE origin IS NOT ?", (PLAIN,)):
             try:
                 raw = self.vault.get(row["credential"])
@@ -272,10 +274,16 @@ class VaultEntries(LoginVault):
             except Exception:
                 loaded = False
         self.credentials_loaded = loaded
+        (self.loaded.add if loaded else self.loaded.discard)(member)
 
     def prepare_credential_redaction(self):
         if not self.credentials_loaded:
             self.preload(None)
+
+    def withholding(self):
+        self.prepare_credential_redaction()
+        values = frozenset(self.credential_values)
+        return lambda text: redact_values(values, text) if values else text
 
     def load(self, member, site, reference):
         row = self.conn.execute("SELECT origin FROM vault_entries WHERE id=?", (reference,)).fetchone()

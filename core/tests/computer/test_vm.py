@@ -29,6 +29,11 @@ CHECKPOINT = Path(checkpoints.__file__).read_text(encoding="utf-8")
 HELPER = Path(files_guest.__file__).read_text(encoding="utf-8")
 
 
+def checkpoint_action(kwargs):
+    given = json.loads(kwargs["input"]) if kwargs.get("input") else {}
+    return given["arguments"][0] if given.get("source") == CHECKPOINT else None
+
+
 class Runtime:
     def __init__(self):
         self.calls, self.raw, self.image_id = [], None, "sha256:test-image"
@@ -68,8 +73,8 @@ class Runtime:
             return Result(0, "")
         if "health_report" in args:
             return Result(0, '{"schema_version":"1","overall":"ok","checks":[]}')
-        if CHECKPOINT in args:
-            return Result(0, json.dumps("0" * 32 if args[-2] == "begin" else [] if args[-2] == "list" else None))
+        if action := checkpoint_action(kwargs):
+            return Result(0, json.dumps({"begin": "0" * 32, "list": []}.get(action)))
         if "base64" in " ".join(args):
             return Result(0, base64.b64encode(b"hello").decode())
         return Result(0, "ok")
@@ -947,11 +952,12 @@ async def test_exec_has_guest_timeout_and_combined_output_cap(desktop):
     async def run(args, **kwargs):
         if "sh" in args and "-lc" in args:
             runtime.calls.append((args, kwargs))
-            return Result(0, "a" * 40000, "b" * 40000)
+            return Result(0, "a" * 40000, "b" * 40000 + "the error")
         return await original(args, **kwargs)
     vm.run = run
     result = await vm.execute(target, "printf hello")
     assert len(result["output"]) == 50000 and result["truncated"]
+    assert result["output"].startswith("a" * 1000) and result["output"].endswith("the error")
     args, kwargs = next((a, k) for a, k in runtime.calls if "-lc" in a)
     assert "timeout --signal=TERM --kill-after=2" in args[args.index("-c") + 1]
     assert "60" in args and kwargs["timeout"] == 65

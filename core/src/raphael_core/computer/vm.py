@@ -28,7 +28,7 @@ from ..folders import PROJECTS, choice, project_mounts
 
 logger = logging.getLogger(__name__)
 
-GUEST_PROGRAMS = ("checkpoints", "files_guest", "carry_runtime", "dataset_runtime")
+GUEST_PROGRAMS = ("checkpoints", "files_guest", "job_log", "carry_runtime", "dataset_runtime")
 
 
 def guest_programs_check() -> int:
@@ -65,6 +65,12 @@ LABEL = "org.raphael.computer"
 IMAGE_LABELS = {LABEL: "1", f"{LABEL}.driver": VERSION, f"{LABEL}.base": BASE, f"{LABEL}.layer": "15"}
 MAX_OUTPUT = 50_000
 JOB_LOG_MAX = 256 * 1024
+JOB_LOG_END = 64 * 1024
+JOB_LOG_GAP = "[... from here on, only the last {size} bytes of this output ...]"
+GUEST_PYTHON = "/opt/venv/bin/python"
+GUEST_START = ('import json, sys; given = json.load(sys.stdin); sys.argv[1:] = given["arguments"]; '
+               'exec(compile(given["source"], "raphael", "exec"), {"__name__": "__main__"})')
+MIDDLE_LEFT_OUT = "\n[... the middle of this output was left out ...]\n"
 OWNER_IDLE_S = 300
 MOUNTS_RETRY_S = 3
 FOREGROUND_S = 1800
@@ -102,6 +108,13 @@ def engine_start_allowed():
         _MAY_START_ENGINE.reset(token)
 
 
+def both_ends(text, limit):
+    if len(text) <= limit:
+        return text
+    room = max(0, limit - len(MIDDLE_LEFT_OUT))
+    return text[:room // 2] + MIDDLE_LEFT_OUT + text[len(text) - (room - room // 2):]
+
+
 def _withheld(values, text):
     from .logins import redact_values, redactable_program_key
     return redact_values((value for value in values if redactable_program_key(value)), text)
@@ -133,7 +146,7 @@ class Docker:
             raise ValueError("Computer host must be a simple SSH config alias")
         return [docker_cli(), *(["--host", f"ssh://{self.alias}"] if self.alias else []), *args]
 
-    async def __call__(self, args, *, timeout=15, limit=MAX_OUTPUT, progress=None, input=None, env=None, redact=None):
+    async def __call__(self, args, *, timeout=15, limit=MAX_OUTPUT, progress=None, input=None, env=None, redact=None, ends=False):
         from .desktop_host import NO_WINDOW
         process = await asyncio.create_subprocess_exec(
             *self.argv(args), stdin=asyncio.subprocess.DEVNULL if input is None else asyncio.subprocess.PIPE,
@@ -155,11 +168,15 @@ class Docker:
         show = redact or (lambda text: text)
 
         async def drain(stream):
-            kept, size = bytearray(), 0
+            kept, last, size = bytearray(), bytearray(), 0
             pending = b""
             while chunk := await stream.read(65536):
                 size += len(chunk)
-                kept.extend(chunk[:max(0, limit * 4 - len(kept))])
+                room = max(0, limit * 4 - len(kept))
+                kept.extend(chunk[:room])
+                if ends:
+                    last.extend(chunk[room:])
+                    del last[:-limit * 4]
                 if progress:
                     lines = (pending + chunk).replace(b"\r", b"\n").split(b"\n")
                     pending = lines.pop()[-2048:]
@@ -168,8 +185,12 @@ class Docker:
                             progress(show(line.decode("utf-8", errors="replace")))
             if progress and pending.strip():
                 progress(show(pending.decode("utf-8", errors="replace")))
-            text = show(kept.decode("utf-8", errors="replace"))
-            return text[:limit], size > len(kept) or len(text) > limit
+            if ends and size > len(kept) + len(last):
+                text = show(kept.decode("utf-8", errors="replace"))[:limit] + show(last.decode("utf-8", errors="replace"))[-limit:]
+            else:
+                text = show((kept + last).decode("utf-8", errors="replace"))
+            cut = size > len(kept) + len(last) or len(text) > limit
+            return (both_ends(text, limit) if ends else text[:limit]), cut
 
         try:
             async with asyncio.timeout(timeout):
@@ -1960,7 +1981,9 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
         from . import checkpoints
         source = inspect.getsource(checkpoints)
         limit = checkpoints.GUEST_SECONDS
-        result = await self.run_for(target, exec_args(target, ["timeout", "--signal=TERM", "--kill-after=1", f"{limit:g}", "/opt/venv/bin/python", "-c", source, action, json.dumps(metadata)]), timeout=limit + 2, limit=2_000_000)
+        args = exec_args(target, ["timeout", "--signal=TERM", "--kill-after=1", f"{limit:g}", GUEST_PYTHON, "-c", GUEST_START], interactive=True)
+        given = json.dumps({"action": "checkpoint", "source": source, "arguments": [action, json.dumps(metadata)]}).encode("utf-8")
+        result = await self.run_for(target, args, timeout=limit + 2, limit=2_000_000, input=given)
         if result.code or result.truncated:
             raise VmError("checkpoint_timeout" if result.code == 124 else "checkpoint_unavailable")
         try:
@@ -1974,14 +1997,16 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
     def guest_workspace(self, target):
         return f"{GUEST}/members/{target.key}" if target.container == "shared" else GUEST
 
-    async def execute(self, target, command, timeout=60, *, background=False, keys=None, member_workspace=False, work_folder=None):
+    async def execute(self, target, command, timeout=60, *, background=False, keys=None, member_workspace=False, work_folder=None,
+                      run=None, redact=None):
         if not isinstance(command, str) or not command.strip() or len(command) > 16_000:
             raise VmError("bad_arguments")
         if keys is not None and (not isinstance(keys, dict) or not keys or not all(
                 isinstance(name, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", name) and isinstance(value, str) and value
                 and "\0" not in value for name, value in keys.items())):
             raise VmError("bad_arguments")
-        carried = {"env": keys, "redact": lambda text, values=tuple(keys.values()): _withheld(values, text)} if keys else {}
+        carried = {"env": keys, "redact": lambda text, values=tuple(keys.values()): _withheld(values, redact(text) if redact else text)} if keys else (
+            {"redact": redact} if redact else {})
         if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= (BACKGROUND_S if background else FOREGROUND_S):
             raise VmError("bad_arguments")
         workspace = self.guest_workspace(target) if member_workspace else GUEST
@@ -1992,31 +2017,35 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
         else:
             in_workspace = f"mkdir -p {workspace} && cd {workspace} && {command}"
         if background:
-            return await self._detached(target, in_workspace, timeout, keys, folder=workspace)
+            return await self._detached(target, in_workspace, timeout, keys, folder=workspace, run=run)
         token = secrets.token_hex(16)
         script = 'echo $$ > "$1"; shift; exec timeout --signal=TERM --kill-after=2 "$@"'
         pidfile = f"/tmp/raphael-exec-{token}.pid"
         shell = ["env", "-u", "DISPLAY", "sh", "-lc"] if target.container else ["sh", "-lc"]
         args = exec_args(target, ["sh", "-c", script, "sh", pidfile, str(timeout), *shell, in_workspace], env=tuple(keys or ()))
         try:
-            result = await self.run_for(target, args, timeout=timeout + 5, **carried)
-            output = (result.stdout + result.stderr)[:MAX_OUTPUT]
-            return {"exit_code": result.code, "output": output, "truncated": result.truncated or len(result.stdout + result.stderr) > MAX_OUTPUT}
+            result = await self.run_for(target, args, timeout=timeout + 5, ends=True, **carried)
+            cut = len(result.stdout) + len(result.stderr) > MAX_OUTPUT
+            errors = both_ends(result.stderr, max(MAX_OUTPUT // 2, MAX_OUTPUT - len(result.stdout))) if cut else result.stderr
+            output = both_ends(result.stdout, MAX_OUTPUT - len(errors)) + errors
+            return {"exit_code": result.code, "output": output, "truncated": result.truncated or cut}
         except (asyncio.CancelledError, TimeoutError):
             await asyncio.shield(self.run_for(target, exec_args(target, ["sh", "-c", 'if test -f "$1"; then kill -TERM "$(cat "$1")" 2>/dev/null || true; fi', "sh", pidfile])))
             raise
         finally:
             await asyncio.shield(self.run_for(target, exec_args(target, ["rm", "-f", pidfile])))
 
-    async def _detached(self, target, command, timeout, keys=None, *, folder):
+    async def _detached(self, target, command, timeout, keys=None, *, folder, run=None):
+        from . import job_log
+        from .checkpoints import JOB_MARK
         job = secrets.token_hex(6)
         base = f"{folder}/.raphael-jobs/{job}"
         shell = "env -u DISPLAY sh" if target.container else "sh"
-        script = ('mkdir -p "$1" || exit; '
-                  '{ { timeout --signal=TERM --kill-after=2 "$2" ' + shell + ' -lc "$3"; echo $? > "$5"; } 2>&1 '
-                  '| { head -c "$6"; cat >/dev/null; }; } > "$4"')
-        args = exec_args(target, ["sh", "-c", script, "sh", f"{folder}/.raphael-jobs", str(timeout),
-                                  command, f"{base}.log", f"{base}.exit", str(JOB_LOG_MAX)],
+        script = ('mkdir -p "$1" || exit; { timeout --signal=TERM --kill-after=2 "$2" ' + shell + ' -lc "$3"; echo $? > "$5"; } 2>&1 '
+                  '| "$6" -c "$7" "$4" "$8" "$9" "${10}" "${11}"')
+        args = exec_args(target, ["sh", "-c", script, "sh", f"{folder}/.raphael-jobs", str(timeout), command, f"{base}.log", f"{base}.exit",
+                                  GUEST_PYTHON, inspect.getsource(job_log), str(JOB_LOG_MAX - JOB_LOG_END), str(JOB_LOG_END),
+                                  JOB_LOG_GAP.format(size=JOB_LOG_END), ",".join(keys or ()), *([JOB_MARK + run] if run else [])],
                          detached=True, env=tuple(keys or ()))
         result = await self.run_for(target, args, timeout=30, **({"env": keys} if keys else {}))
         if result.code:

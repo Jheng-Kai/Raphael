@@ -135,14 +135,14 @@ async def test_cli_empty_final_nudges_same_session_once_without_tools(make_rig, 
             yield Event("tool_end", data={"id": "read", "ok": True})
             yield Event("final", "")
         else:
-            assert len(calls) == 2
+            assert len(calls) == 2 or second == "error" and len(calls) == 3
             assert kwargs["session"] == session
             assert kwargs["no_tools"] is True
             assert "final report" in kwargs["user"]
             assert "local_read" in kwargs["user"] and "completed" in kwargs["user"]
             assert await kwargs["permission"]({"tool_name": "Bash"}) == "deny"
             if second == "error":
-                yield Event("error", "network")
+                yield Event("error", "network") if len(calls) == 2 else Event("final", "Completed the check.")
             elif second == "eof":
                 raise EOFError("synthetic stopped report")
             elif second == "exception":
@@ -153,9 +153,9 @@ async def test_cli_empty_final_nudges_same_session_once_without_tools(make_rig, 
     rig.service.use_cli(brains)
     task_id = rig.service.submit(session_id="empty-cli", text="Check the file", language="en", model="cli:" + brain)
     await until(lambda: rig.task(task_id).state in ("done", "failed"))
-    assert len(calls) == 2
+    assert len(calls) == (3 if second == "error" else 2)
     task = rig.task(task_id)
-    completed = second == "Completed the check."
+    completed = second in ("Completed the check.", "error")
     assert task.state == ("done" if completed else "failed")
     assert task.reason == (None if completed else "missing_terminal")
     assert rig.client.chat_calls == []

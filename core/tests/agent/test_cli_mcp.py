@@ -207,3 +207,30 @@ async def test_a_call_its_cli_gave_up_on_is_known_as_given_up_and_a_call_it_stil
             assert (await kept).json()["result"]["content"][0]["text"] == "ok"
             await asyncio.gather(cancelled, return_exceptions=True)
     assert server.abandoned == {f"raphael-{server._calls}-1", f"raphael-{server._calls}-2"}
+
+
+async def test_a_call_the_cli_gave_up_on_while_it_waited_its_turn_is_never_made(monkeypatch, tmp_path):
+    from raphael_core.agent.cli.drivers import Event
+    from .test_cli_recovery import recovery_rig
+
+    first, answers = asyncio.Event(), []
+
+    async def play(loop, attempt):
+        async def execute(identifier, name, arguments):
+            made.append(identifier)
+            await first.wait()
+            return ToolOutcome(True, content="ok")
+
+        loop.execute = execute
+        running = asyncio.create_task(loop._tool("a", "send_letter", {}))
+        waiting = asyncio.create_task(loop._tool("b", "send_letter", {}))
+        await asyncio.sleep(0.01)
+        loop._abandoned.add("b")
+        first.set()
+        answers.extend(await asyncio.gather(running, waiting))
+        yield Event("final", "Done")
+
+    made = []
+    rig = recovery_rig(monkeypatch, tmp_path, play, brain="claude")
+    await rig.loop.run()
+    assert made == ["a"] and [answer.ok for answer in answers] == [True, False]

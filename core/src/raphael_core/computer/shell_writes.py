@@ -527,7 +527,7 @@ def _commands(command, here, windows, home, depth, floor=None, facts=None):
                 continue
             if files and _file(program, windows) in files:
                 facts.add("execute")
-            downloaded = _action(name, rest, facts, piped, files, windows, depth)
+            downloaded = _action(name, rest, facts, piped, files, windows, depth, here, _GIT_ELSEWHERE.search(command) is not None)
             if downloaded:
                 outputs = [segment[i + 1] for i in redirect if i + 1 < len(segment)] + _targets(name, rest)
                 for item in outputs:
@@ -643,14 +643,106 @@ _ACTIONS = {
     "transfer": {"scp", "rsync", "sftp"},
     "infrastructure": {"terraform", "terragrunt", "pulumi", "cdk", "tofu"},
     "git": {
-        "push": lambda args: any(a in ("--force", "--mirror") or a.startswith(("--force-with-lease", "+")) or re.fullmatch("-[a-z]*f[a-z]*", a) for a in args),
-        "reset": lambda args: "--hard" in args,
-        "checkout": lambda args: "--" in args and "." in args[args.index("--") + 1:],
-        "restore": lambda args: "." in args,
-        "clean": lambda args: any(a == "--force" or re.fullmatch("-[dfiqxX]*f[dfiqxX]*", a) for a in args),
-        "stash": lambda args: args[:1] in (["drop"], ["clear"]),
+        "push": lambda git: git.has("force", "force-with-lease", "delete", "mirror", "prune") or any(
+            name.startswith(("+", ":")) for name in [*git.named, *(git.paths or [])]),
+        "reset": lambda git: git.has("hard", "merge"),
+        "checkout": lambda git: git.has("force") or git.checks_out_files(),
+        "switch": lambda git: git.has("force", "discard-changes"),
+        "restore": lambda git: git.has("worktree") or not git.sure("staged"),
+        "branch": lambda git: git.has("delete-anyway") or git.has("delete") and git.has("force"),
+        "worktree": lambda git: git.named[:1] == ["remove"] and git.has("force"),
+        "rm": lambda git: git.has("force") and not git.sure("cached"),
+        "clean": lambda git: git.has("force") and not git.sure("dry-run"),
+        "stash": lambda git: git.named[:1] in (["drop"], ["clear"]),
     },
 }
+
+
+_GIT_CHECKOUT = ("conflict= detach force guess ignore-other-worktrees merge orphan= overwrite-ignore progress quiet "
+                 "recurse-submodules track")
+_GIT_FILES = "ignore-skip-worktree-bits ours overlay patch pathspec-file-nul pathspec-from-file= theirs"
+_GIT_OPTIONS = {
+    "push": ("all atomic branches delete dry-run exec= follow-tags force force-if-includes force-with-lease ipv4 ipv6 mirror "
+             "porcelain progress prune push-option= quiet receive-pack= recurse-submodules= repo= set-upstream signed tags thin "
+             "verbose verify", "d:delete f:force n:dry-run o:push-option="),
+    "reset": ("hard intent-to-add inter-hunk-context= keep merge mixed patch pathspec-file-nul pathspec-from-file= quiet "
+              "recurse-submodules refresh soft unified=", "U:unified="),
+    "checkout": (f"{_GIT_CHECKOUT} {_GIT_FILES}", "b:new-branch= B:new-branch= d:detach f:force t:track"),
+    "switch": (f"{_GIT_CHECKOUT} create= discard-changes force-create=", "c:create= C:force-create= d:detach f:force t:track"),
+    "restore": (f"conflict= ignore-unmerged merge progress quiet recurse-submodules source= staged worktree {_GIT_FILES}",
+                "s:source= S:staged W:worktree"),
+    "branch": ("abbrev all color column contains copy create-reflog delete edit-description force format= ignore-case list merged "
+               "move omit-empty points-at= quiet recurse-submodules remotes set-upstream set-upstream-to= show-current sort= "
+               "track unset-upstream verbose with without", "d:delete D:delete-anyway f:force u:set-upstream-to="),
+    "worktree": ("force", "f:force"),
+    "rm": ("cached dry-run force ignore-unmatch pathspec-file-nul pathspec-from-file= quiet sparse", "f:force n:dry-run"),
+    "clean": ("dry-run exclude= force interactive quiet", "e:exclude= f:force n:dry-run"),
+    "stash": ("message=", "m:message="),
+}
+
+
+_GIT_SEPARATE = {"-C", "-c", "--config-env", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--attr-source", "--shallow-file"}
+_GIT_ELSEWHERE = re.compile(r"\bGIT_(?:DIR|WORK_TREE|CONFIG\w*)\b")
+
+
+class GitCall:
+    def __init__(self, verb, args, here, elsewhere=False):
+        self.verb, self.here, self.elsewhere = verb, here, elsewhere
+        self.given, self.possible, self.named, self.paths = {}, set(), [], None
+        names, letters = (options.split() for options in _GIT_OPTIONS.get(verb, ("", "")))
+        self.valued = {name.rstrip("="): name.endswith("=") for name in names}
+        self.letters = dict(letter.split(":") for letter in letters)
+        rest = iter(args)
+        for arg in rest:
+            if arg == "--":
+                self.paths = list(rest)
+            elif arg.startswith("--"):
+                self._long(arg[2:], rest)
+            elif arg.startswith("-") and arg != "-":
+                self._short(arg[1:], rest)
+            else:
+                self.named.append(arg)
+
+    def _long(self, arg, rest):
+        name, given, _ = arg.partition("=")
+        meant = {(option, wanted) for start, wanted in ((name, True), *(((name[3:], False),) if name.startswith("no-") else ()))
+                 for option in ([start] if start in self.valued else [option for option in self.valued if option.startswith(start)])}
+        if len(meant) == 1:
+            [(option, wanted)] = meant
+            self.given[option] = wanted
+            if wanted and self.valued[option] and not given:
+                next(rest, None)
+        else:
+            self.possible |= {option for option, wanted in meant if wanted}
+
+    def _short(self, arg, rest):
+        for position, letter in enumerate(arg, 1):
+            option = self.letters.get(letter, letter)
+            self.given[option.rstrip("=")] = True
+            if option.endswith("="):
+                if position == len(arg):
+                    next(rest, None)
+                return
+
+    def has(self, *names):
+        return any(self.sure(name) or name in self.possible for name in names)
+
+    def sure(self, name):
+        return self.given.get(name, False)
+
+    def checks_out_files(self):
+        if self.paths is not None:
+            return bool(self.paths)
+        if any(self.sure(name) for name in ("new-branch", "orphan", "detach", "track")):
+            return False
+        return len(self.named) > 1 or self.has("pathspec-from-file") or bool(self.named and self._names_files(self.named[0]))
+
+    def _names_files(self, name):
+        if self.elsewhere or re.search(r"^[.:]|[*?\[]|/$", name):
+            return True
+        if self.here and os.path.isdir(self.here):
+            return os.path.lexists(os.path.join(self.here, name))
+        return bool(re.search(r"\.[A-Za-z]\w{0,7}$", name))
 
 
 def _deletes_inside(words):
@@ -677,7 +769,7 @@ def _script(name, rest):
     return "-", None
 
 
-def _action(name, rest, facts, piped, files, windows, depth):
+def _action(name, rest, facts, piped, files, windows, depth, here=None, elsewhere=False):
     args = [item.text for item in rest]
     if name in SHELLS:
         encoded = name in ("powershell", "pwsh") and any(arg.lower() in ("-enc", "-encodedcommand", "-e") for arg in args)
@@ -695,11 +787,24 @@ def _action(name, rest, facts, piped, files, windows, depth):
     if name == "git":
         index = 0
         while index < len(args) and args[index].startswith("-"):
-            index += 2 if args[index] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
+            option, joined, value = args[index].partition("=")
+            if option in _GIT_SEPARATE and not joined:
+                index += 1
+                value = args[index] if index < len(args) else ""
+            index += 1
+            if option == "-C" and here:
+                here = os.path.join(here, os.path.expanduser(value))
+            setting = value.lower() if option in ("-c", "--config-env") else ""
+            elsewhere = elsewhere or option in ("--git-dir", "--work-tree") or setting.startswith("core.worktree")
+            if setting.startswith(("alias.", "include.", "includeif.")):
+                facts.add("unknown")
         if index < len(args):
             if args[index] == "send-email":
                 facts.add("send")
-            if (test := _ACTIONS["git"].get(args[index])) and test(args[index + 1:]):
+            git = GitCall(args[index], args[index + 1:], here, elsewhere)
+            if git.verb == "rm" and not git.sure("cached"):
+                facts.add("delete")
+            if (test := _ACTIONS["git"].get(git.verb)) and test(git):
                 facts.add("destructive")
     if name in _ACTIONS["infrastructure"] and ("destroy" in args or "apply" in args and "-destroy" in args):
         facts.add("destructive")
@@ -746,9 +851,9 @@ def _content_targets(name, rest):
     return [Token(part.strip()) for path in paths for part in path.text.split(",") if part.strip()]
 
 
-def action_facts(command, *, windows, protected=None):
+def action_facts(command, *, windows, protected=None, cwd=None):
     facts = set()
-    for name, rest, _ in _commands(command, None, windows, None, 0, facts=facts):
+    for name, rest, _ in _commands(command, cwd, windows, os.path.expanduser("~"), 0, facts=facts):
         if name == "icacls":
             targets = rest[:1]
         elif name == "robocopy":
