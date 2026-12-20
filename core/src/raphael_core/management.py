@@ -2,7 +2,6 @@ from dataclasses import dataclass
 from contextvars import ContextVar
 from contextlib import contextmanager
 import json
-import re
 from typing import Any
 
 from .agent.policy import Tier
@@ -91,7 +90,7 @@ def row(name, rpc, description, properties=None, required=(), *, destructive=Fal
 
 ACTIONS = (
     row("member_create", "members.create", "Create a member with the same defaults as the UI. Use its returned ID. Templates' CreateAgent maps to this tool (legacy alias: create_member).", PROFILE, ("name", "role"), service="member"),
-    row("member_update", "members.update", "Edit supplied profile fields, preferences, model/effort, pin/hide, folder or position. ID 0 is the first Bot. Change models only when the owner explicitly requests it. For a lasting reply-language change update only your own language rule. When the owner corrects a fact in your instructions, propose the fix on your own id.", {"id": MEMBER_ID, **PROFILE, "cover": {"type": ["string", "null"], "pattern": "^pattern:[a-z0-9-]{1,24}$"}}, ("id",), service="member"),
+    row("member_update", "members.update", "Edit supplied profile fields, preferences, model/effort, pin/hide, folder or position. ID 0 is the first Bot. Change a model or effort only when the owner explicitly asks, never to recover from a failure. Tell the owner what failed. For a lasting reply-language change update only your own language rule. When the owner corrects a fact in your instructions, propose the fix on your own id.", {"id": MEMBER_ID, **PROFILE, "cover": {"type": ["string", "null"], "pattern": "^pattern:[a-z0-9-]{1,24}$"}}, ("id",), service="member"),
     row("member_delete", "members.delete", "Permanently delete a member, conversations, memories, routines and resources.", {"id": ID}, ("id",), destructive=True),
     row("member_primary", "members.set_primary", "Make this member the default primary contact; all members retain the same owner-private management abilities.", {"id": MEMBER_ID}, ("id",), destructive=True),
     row("member_duplicate", "members.duplicate", "Duplicate a member using the UI service.", {"id": ID}, ("id",)),
@@ -166,7 +165,7 @@ ACTIONS = (
     row("memory_document_update", "memory.update", "Edit the member's own or the shared memory document using the revision from memory.get.", {"text": TEXT, "revision": TEXT, "space": {"type": "string", "enum": ["own", "shared"]}, "member_id": MEMBER_ID}, ("text", "revision")),
     row("memory_clear", "memory.clear", "Clear the first Bot's memory documents.", destructive=True),
     row("memory_summary_clear", "memory.summary_clear", "Clear the first Bot's conversation summaries.", destructive=True),
-    row("manage_connection", "integrations.set_enabled", "Manage a connection; disconnect always asks. Sign-in still uses the owner's card.",
+    row("manage_connection", "integrations.set_enabled", "Manage a connection. Sign-in still uses the owner's card.",
         {"connection": TEXT, "operation": {"type": "string", "enum": ["enable", "disable", "tool_enable", "tool_disable", "disconnect", "refresh", "reconnect"]}, "tool": TEXT}, ("connection", "operation"), service="connection"),
     row("add_mcp_server", "integrations.proposal", "Propose a custom MCP through the existing editable owner card. Never submit secrets.",
         {"name": TEXT, "transport": {"type": "string", "enum": ["stdio", "http"]}, "command": TEXT, "args": STRINGS, "url": TEXT, "env": STRINGS, "headers": STRINGS}, ("name", "transport"), service="connection"),
@@ -174,7 +173,7 @@ ACTIONS = (
       for key, schema, description in (
           ("agent_city", TEXT, "Set the owner's weather city."),
           ("languages", STRINGS, "Set speech languages in priority order."),
-          ("history_retention_days", {"type": "integer", "minimum": -1}, "Set history retention days (-1 keeps forever; 0 deletes immediately). Shortening always asks."),
+          ("history_retention_days", {"type": "integer", "minimum": -1}, "Set history retention days (-1 keeps forever; 0 deletes immediately)."),
           ("owner_name", TEXT, "Set the owner's name."), ("owner_about", TEXT, "Set the owner's about text."),
           ("agent_model", TEXT, "Set the first Bot's model only when explicitly requested by the owner; never to recover a failure."),
           ("quick_model", TEXT, "Set the quick model only when explicitly requested by the owner."),
@@ -194,8 +193,9 @@ ACTIONS = (
 )
 REGISTRY = {item.name: item for item in ACTIONS}
 SETTINGS = {item.setting: item for item in ACTIONS if item.setting}
+MODEL_SETTINGS = frozenset(key for key in SETTINGS if key.endswith("_model") or key in ("quick_effort", "model_favorites"))
 SETTINGS_TOOL = row("settings_update", "settings.set",
-                    "Change one listed owner preference with its UI service. Model/effort/favourite changes require an explicit owner request, never failure recovery. Shortening retention always asks. The value must match the selected key's schema.",
+                    "Change one listed owner preference with its UI service. Change a model, effort or favourite only when the owner explicitly asks, never to recover from a failure. Tell the owner what failed. The value must match the selected key's schema.",
                     {"key": {"type": "string", "enum": list(SETTINGS),
                              "description": "\n".join(f"{key}: {item.description} Value type: {item.schema['properties']['value']['type']}." for key, item in SETTINGS.items())},
                      "value": {}}, ("key", "value"))
@@ -208,7 +208,7 @@ GROUPS = {
 }
 GROUPED_NAMES = {item.name: name for name, items in GROUPS.items() for item in items}
 GROUPED_TOOLS = {
-    name: row(name, "", "Manage this area through the owner's UI services. Select an action and supply its exact arguments. Destructive actions always require the owner's yes.\n"
+    name: row(name, "", "Manage this area through the owner's UI services. Select an action and supply its exact arguments.\n"
               + "\n".join(item.name + ": " + item.description + " Schema: " + json.dumps(item.schema) for item in items),
               {"action": {"type": "string", "enum": [item.name for item in items]}, "arguments": {"type": "object"}},
               ("action", "arguments"))
@@ -219,46 +219,13 @@ DEFINITIONS = {item.name: item.definition for item in ACTIONS if not item.settin
 DEFINITIONS[SETTINGS_TOOL.name] = SETTINGS_TOOL.definition
 DEFINITIONS.update({name: item.definition for name, item in GROUPED_TOOLS.items()})
 MANAGEMENT_TOOLS = frozenset(REGISTRY) | {"create_member"}
-READS = frozenset({"member_library_list", "conversation_list", "dictionary_list", "settings_read", "member_skills_list", "member_skill_read",
+READS = frozenset({"member_read", "member_library_list", "conversation_list", "dictionary_list", "settings_read", "member_skills_list", "member_skill_read",
                    "member_commands_list", "member_routines_list", "memory_document_read"})
 BACKGROUND_MEMBER_TOOLS = frozenset(name for name in DEFINITIONS if name.startswith("member_")) | {"create_member"}
 BACKGROUND_READS = READS - BACKGROUND_MEMBER_TOOLS
 TIERS = {item.name: item.tier for item in ACTIONS}
 TIERS[SETTINGS_TOOL.name] = SETTINGS_TOOL.tier
 TIERS.update({name: item.tier for name, item in GROUPED_TOOLS.items()})
-
-
-_AREA_WORDS = {
-    "members": r"\b(?:members?|assistants?|bots?|createagent|teammates?|teams?|company|roles?|profiles?|covers?|skills?|commands?|routines?|first bot)\b|\b(?:name|rename|call)\s+yourself\b|成員|助手|隊員|團隊|公司|技能|例行|封面|メンバー|スキル|カバー",
-    "folders": r"\b(?:folders?|company|teams?)\b|\bgroups?\b(?!\s+chats?\b)|資料夾|文件夾|團隊|公司|フォルダ",
-    "rooms": r"\b(?:group chats?|rooms?)\b|群聊|群組|グループ",
-    "conversations": r"\b(?:conversations?|quick chat|chat history)\b|對話|交談|聊天紀錄|会話",
-    "connections": r"\b(?:connections?|connectors?|integrations?|mcp|connect|disconnect|reconnect|enable|disable|app access)\b|\bturn\s+(?:on|off)\b|連線|連接|斷線|啟用|停用|接続",
-    "models": r"\b(?:models?|effort|reasoning|favorites?|favourites?)\b|模型|推理|思考|收藏|モデル",
-    "settings": r"\b(?:settings?|preferences?|city|retention|dictionary|dictation|memory)\b|設定|偏好|城市|保留|字典|辭典|聽寫|記憶",
-}
-
-
-def tool_areas(name):
-    areas = set()
-    for item in GROUPS.get(name, (REGISTRY[name],)):
-        prefix = item.rpc.partition(".")[0]
-        area = {"skills": "members", "members": "members", "routines": "members", "groups": "folders", "rooms": "rooms",
-                "conversations": "conversations", "agent": "conversations", "integrations": "connections",
-                "connectors": "connections", "dictionary": "settings", "history": "settings",
-                "memory": "settings", "settings": "settings"}.get(prefix)
-        if area:
-            areas.add(area)
-    if name in ("member_update", "settings_read", "settings_update"):
-        areas.add("models")
-    return areas
-
-
-def tools_for_request(text, *, member_named=False):
-    areas = {area for area, pattern in _AREA_WORDS.items() if re.search(pattern, text or "", re.I)}
-    if member_named:
-        areas.add("members")
-    return [name for name in DEFINITIONS if tool_areas(name) & areas]
 
 
 def resolve(name, arguments):
@@ -392,6 +359,7 @@ INTERACTION_RPCS = {
     "speech.voices": "The owner opens the speech provider page to see the voices available to their key.",
     "speech.models": "The owner opens the speech provider page to see the speech models the provider lists for their key.",
     "speech.test": "The owner explicitly tests speech synthesis with a configured provider.",
+    "services.test_search": "The owner explicitly tests the web search one member really uses.",
     **dict.fromkeys(("agent.react", "rooms.react", "rooms.thread_open"),
                    "Owner-authored message metadata and room thread navigation; never approval or model administration."),
     **dict.fromkeys(("attachments.info", "attachments.upload"),

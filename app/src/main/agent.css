@@ -317,8 +317,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .permission-card > .cc-actions { grid-column: 2 / -1; gap: var(--sp-2); flex-wrap: wrap; }
 .permission-card .cc-ask > span:last-child { text-wrap: pretty; }
 .permission-card .cc-was > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.owner-question .card-title.cc-name { white-space: normal; overflow: visible; }
-.permission-card[data-kind^="local_"] .cc-name { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.permission-card .card-title.cc-name { white-space: normal; overflow: visible; }
 .btn.team-file { display: inline-flex; align-items: center; gap: var(--sp-1); height: auto; min-height: 0; margin: 0 2px; padding: 1px var(--sp-2); vertical-align: bottom; max-width: 26ch; border: 1px solid var(--edge); border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; font-weight: 500; }
 .btn.team-file:hover { background: var(--hover); }
 .btn.team-file svg { flex: none; }
@@ -442,7 +441,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 
 .ra-dock { position: absolute; inset-inline: 0; bottom: var(--pa-dock-bottom); z-index: 2; padding: 0 var(--pa-dock-x); pointer-events: none; }
 .ra-dock > * { pointer-events: auto; }
-.ra-dock > .composer, .ra-dock > .ask-card { max-width: var(--pa-colw); margin: 0 auto; }
+.ra-dock > .composer, .ra-dock > .ra-bgq, .ra-dock > .ask-card { max-width: var(--pa-colw); margin: 0 auto; }
 .page-agent .ask-card { width: 100%; max-width: var(--layout-reading-max); margin-inline: auto; }
 .page-agent [data-question-turn] .ask-card { width: min(400px, 100%); margin-inline: 0 auto; }
 .composer { width: 100%; max-width: var(--layout-thread-max); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); background: var(--surface-2); border: 1px solid var(--line-lit); border-radius: var(--pa-cmp-r); padding: var(--pa-cmp-p) calc(var(--pa-cmp-p) + 1px) var(--pa-cmp-p) calc(var(--pa-cmp-p) + 2px); box-shadow: var(--composer-shadow); transition: border-color 0.16s ease; }
@@ -799,5 +798,5 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 [data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }
 @supports (margin-left: round(down, 1px, 1px)) {
   .page-agent { --col-lead: max(0px, round(down, calc((100% - var(--pa-colw)) / 2), 1px)); }
-  .page-agent .ra-col, .page-agent .ra-dock > .composer, .page-agent .ra-dock > .ask-card, .page-agent .ra-dock > .draft-panel, .page-agent .peer-thread { margin-inline: var(--col-lead) 0; }
+  .page-agent .ra-col, .page-agent .ra-dock > .composer, .page-agent .ra-dock > .ra-bgq, .page-agent .ra-dock > .ask-card, .page-agent .ra-dock > .draft-panel, .page-agent .peer-thread { margin-inline: var(--col-lead) 0; }
 }

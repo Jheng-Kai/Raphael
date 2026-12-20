@@ -35,7 +35,9 @@ def shell():
 
 @pytest.fixture
 def operating(make_rig, shell):
-    return make_rig(computer=ComputerRuns(shell.bridge))
+    rig = make_rig(computer=ComputerRuns(shell.bridge))
+    rig.service._settings.set("action_mode", "ask")
+    return rig
 
 
 def every_text_kept(conn):
@@ -64,7 +66,9 @@ async def test_a_run_asks_about_the_app_with_three_answers_then_reports(operatin
     (turn,) = await operating.turns()
     assert (turn["route"], turn["status"], turn["text"]) == ("operate", "confirm", "是否允許操作「Calculator」？")
 
-    done = await operating.confirm(confirm["id"])
+    step = await operating.confirm(confirm["id"])
+    assert "always" not in step["confirm"]
+    done = await operating.confirm(step["confirm"]["id"])
     assert done == {"status": "done", "turn_id": asked["turn_id"], "prefix": "告", "text": "已按下「七」。"}
     (turn,) = await operating.turns()
     assert (turn["status"], turn["prefix"], turn["text"]) == ("done", "告", "已按下「七」。")
@@ -84,7 +88,8 @@ async def test_always_allow_comes_with_agent_confirm(operating, client, shell):
     client.decisions.append(decision("operate"))
     client.chats.extend(PRESS_SEVEN)
     asked = await operating.ask("在小算盤按七")
-    done = await operating.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True, "always": True})
+    step = await operating.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True, "always": True})
+    done = await operating.confirm(step["confirm"]["id"])
     assert done["status"] == "done"
     assert ("allow", {"exe": "calculatorapp.exe", "name": "Calculator"}) in shell.requests
     with pytest.raises(RpcError):
@@ -254,7 +259,8 @@ async def test_a_run_reads_the_conversation_and_the_notes_before_its_task(operat
     client.decisions.append(decision("operate"))
     client.chats.extend(PRESS_SEVEN)
     asked = await operating.ask("把剛才的結果打進小算盤")
-    await operating.confirm(asked["confirm"]["id"])
+    step = await operating.confirm(asked["confirm"]["id"])
+    await operating.confirm(step["confirm"]["id"])
     first = client.chat_calls[0]["messages"][1]["content"]
     before, task = first.split("\n\n<task>\n")
     assert before.startswith("<conversation>\n") and before.endswith("\n</conversation>")
@@ -275,7 +281,8 @@ async def test_a_run_with_nothing_before_it_reads_only_its_task(operating, clien
     client.decisions.append(decision("operate"))
     client.chats.extend(PRESS_SEVEN)
     asked = await operating.ask("在小算盤按七")
-    await operating.confirm(asked["confirm"]["id"])
+    step = await operating.confirm(asked["confirm"]["id"])
+    await operating.confirm(step["confirm"]["id"])
     assert client.chat_calls[0]["messages"][1]["content"] == "<task>\n在小算盤按七\n</task>"
 
 
@@ -302,3 +309,39 @@ async def test_the_refusals_are_in_the_owners_language(operating, client, langua
         {"session_id": "t2", "text": "x", "ui_language": language, "source": "telegram"},
     )
     assert answer["text"] == away
+
+
+async def test_quick_desktop_permissions_keep_the_chat_deadline(operating, client, conn):
+    from raphael_core.agent.policy import CONFIRM_TIMEOUT_MS, CONFIRM_TIMEOUT_S
+
+    client.decisions.append(decision("operate"))
+    client.chats.extend(PRESS_SEVEN)
+    result = await operating.ask("Press seven")
+    for _ in range(2):
+        card = result["confirm"]
+        assert card["timeout_ms"] == CONFIRM_TIMEOUT_MS
+        row = conn.execute("SELECT expires_at_ms, created_at_ms FROM permission_cards WHERE id=?", (card["id"],)).fetchone()
+        assert row[0] - row[1] == CONFIRM_TIMEOUT_MS
+        run = operating.service._computer.for_question(card["id"])
+        assert run.context.quick and run._confirmations._pending[card["id"]].wait_s == CONFIRM_TIMEOUT_S
+        result = await operating.confirm(card["id"])
+    assert result["status"] == "done"
+
+
+async def test_private_desktop_permission_has_no_deadline_in_the_run_or_card(operating, client, conn, make_run):
+    from raphael_core.agent.service import _Ask
+
+    client.chats.extend(PRESS_SEVEN)
+    run = make_run(client)
+    run.context = _Ask(run.session_id, run.request, run.language, source="app",
+                       conversation_id=operating.service.conversations.main(0))
+    operating.service._computer.begin(run)
+    result = await operating.service._next_from_run(run)
+    for _ in range(2):
+        card = result["confirm"]
+        assert card["timeout_ms"] == 0
+        assert conn.execute("SELECT expires_at_ms FROM permission_cards WHERE id=?", (card["id"],)).fetchone()[0] == 0
+        run = operating.service._computer.for_question(card["id"])
+        assert run._confirmations._pending[card["id"]].wait_s == float("inf")
+        result = await operating.confirm(card["id"])
+    assert result["status"] == "done"

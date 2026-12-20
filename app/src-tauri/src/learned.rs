@@ -423,6 +423,17 @@ fn dismiss(app: &AppHandle, state: &mut Queue, revision: u64, undone: bool) {
         let _ = app.run_on_main_thread(move || {
             let mut queue = queue(&handle);
             if let Some(window) = handle.get_webview_window(LABEL) {
+                #[cfg(windows)]
+                if let Ok(hwnd) = window.hwnd() {
+                    use windows::Win32::{
+                        Foundation::HWND,
+                        UI::WindowsAndMessaging::{SW_HIDE, ShowWindow},
+                    };
+                    unsafe {
+                        let _ = ShowWindow(HWND(hwnd.0), SW_HIDE);
+                    }
+                }
+                #[cfg(not(windows))]
                 let _ = window.hide();
                 crate::webview_power::low_memory(&window, true);
             }
@@ -606,11 +617,14 @@ mod tests {
         );
         let dismiss = production.split("fn dismiss(").nth(1).unwrap();
         let dismiss = dismiss.split("\n}\n").next().unwrap();
-        assert!(
-            dismiss.find("sleep(FADE)").unwrap() < dismiss.find(".hide()").unwrap()
-                && dismiss.find(".hide()").unwrap() < dismiss.find("advance(").unwrap(),
-            "the window hides after the fade and before the next notice"
-        );
+        for hide in ["ShowWindow(HWND(hwnd.0), SW_HIDE)", "window.hide()"] {
+            let hide = dismiss.find(hide).unwrap();
+            assert!(
+                dismiss.find("sleep(FADE)").unwrap() < hide
+                    && hide < dismiss.find("advance(").unwrap(),
+                "the window hides after the fade and before the next notice"
+            );
+        }
     }
 
     #[test]

@@ -99,6 +99,7 @@ const REASONS: Record<string, MessageKey> = {
   auth: "agent.reason.auth",
   missing_secret: "agent.reason.missing_secret",
   denied: "agent.reason.denied",
+  declined: "cards.denied",
   timeout: "agent.reason.timeout",
   network: "agent.reason.network",
   cli_stopped: "agent.reason.cliStopped",
@@ -274,6 +275,7 @@ export interface TimelineState {
   expandedMessages: Set<string>;
   bubbleEditing?: OwnerEditing | null;
   files?: KnownFiles;
+  hasRoutine?: (id: number) => boolean;
 }
 
 export const emptyTimelineState = (): TimelineState => ({
@@ -547,9 +549,9 @@ export interface TurnLook {
   part?: TurnPart;
 }
 
-export function routineLineHTML(turn: AgentTurn): string {
+export function routineLineHTML(turn: AgentTurn, hasRoutine?: TimelineState["hasRoutine"]): string {
   const title = turn.question.trim();
-  if (turn.routine) return `<div class="routine-origin">${btn(ico("repeat") + `<span>${esc(title || t("members.routineLine"))}</span>`, "sm routine-run-link", ` data-act="open-routine" data-routine="${turn.routine.id}" data-tooltip="${esc(title)}"`)}</div>`;
+  if (turn.routine && hasRoutine?.(turn.routine.id) !== false) return `<div class="routine-origin">${btn(ico("repeat") + `<span>${esc(title || t("members.routineLine"))}</span>`, "sm routine-run-link", ` data-act="open-routine" data-routine="${turn.routine.id}" data-tooltip="${esc(title)}"`)}</div>`;
   return `<div class="routine-origin">${ico("repeat")}<span>${esc(t("members.routineLine"))}${title ? ` · ${esc(title)}` : ""}</span></div>`;
 }
 
@@ -614,7 +616,7 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
   const firstActions = finished ? actions.replace(copy, copy + readAloudActionHTML()) : actions;
   const content = reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files, partActionsHTML(finished), firstActions, mentions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
   return `<div class="chat-message${expanded ? " is-expanded" : ""}" data-message="${esc(key)}"${reply ? ` data-reply="true"${turn.status === "running" ? "" : ` data-path-member="${turn.member_id ?? 0}"`}` : ""}>` +
-    (reply && origin && sourceOf(turn) === "routine" ? routineLineHTML(turn) : "") +
+    (reply && origin && sourceOf(turn) === "routine" ? routineLineHTML(turn, state.hasRoutine) : "") +
     withReactions(content, turn.reactions?.[key]) +
     (reply && last && !earlier ? usageActionHTML(turn) + signinActionHTML(turn, state, latestFailure) : "") +
     (content.startsWith('<div class="ans-line">') ? "" : reply && content ? actions.replace(copy, "") : actions) + `</div>`;
@@ -795,7 +797,7 @@ function workSectionHTML(turn: AgentTurn, state: TimelineState, query: string, r
   const prerequisites = prerequisitesHTML(turn);
   const live = !waitingForOwner && !waitsAtCard(turn) && turn.task?.state !== "waiting" && (turn.status === "running" || isLive(turn.task));
   if (live) return prerequisites;
-  const events = [...publicEventsHTML(turn, false).values()].join("");
+  const events = [...publicEventsHTML(turn, false, "after", state.hasRoutine).values()].join("");
   if (!messages.length && !events && !hasDetail(turn) && !workActions(turn).length && !(turn.steps?.length) && !turn.model && !revealing) return prerequisites;
   const open = state.thinkingOpen.get(turn.id) ?? false;
   const actions = workActions(turn).filter(action => action.state === "done").map(action => ({ ...action, past: composioText(action.past, composioAction(turn)) }));
@@ -967,7 +969,7 @@ function nextStepHTML(turn: AgentTurn): string {
   return `<div class="conversation-card connector-card next-step"><p>${esc(nextStep.question)}</p><div class="card-actions">${buttons}</div></div>`;
 }
 
-function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline" | "after" = "after"): Map<number, string> {
+function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline" | "after" = "after", hasRoutine?: TimelineState["hasRoutine"]): Map<number, string> {
   const labels = {
     "routine.created": "event.routine.created", "routine.updated": "event.routine.updated", "routine.deleted": "event.routine.deleted",
     "calendar.created": "event.calendar.created", "calendar.updated": "event.calendar.updated", "calendar.deleted": "event.calendar.deleted",
@@ -996,7 +998,7 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
     const kind = known ? `${event.type}.${event.action}` : meeting ? "meeting" : skill ? "skill" : job ? "job" : `notice:${plainLine(message.text)}`;
     const words = job ? eventLineHTML(t("members.jobSetNotice", {p0: NAME}), ico("check"), job) : known ? eventLineHTML(t(labels[`${event.type}.${event.action}` as keyof typeof labels], {p0: NAME}), ico(event.type === "routine" ? "clock" : "calendar"), event.name!) : meeting ? eventLineHTML(t("rooms.meetingOpened", {p0: NAME}), ico("chat"), meeting.name) : skill ? eventLineHTML(t(event?.action === "updated" ? "skills.updatedNotice" : "skills.learnedNotice", {p0: NAME}), ico(event?.action === "updated" ? "pencil" : "check"), skill) : `<span class="sys event-line">${esc(plainLine(message.text.trim().startsWith("{") || message.text.trim().startsWith("[") ? t("event.changed") : message.text))}</span>`;
     const attrs = meeting ? `data-meeting-room="${meeting.room_id}"` : event?.type === "routine" ? `data-act="open-routine" data-routine="${event.id}"${Number.isSafeInteger(event.member_id) && event.member_id! >= 0 ? ` data-routine-member="${event.member_id}"` : ""}` : "";
-    const openable = meeting || known && event?.action !== "deleted" && event.type === "routine";
+    const openable = meeting || known && event?.action !== "deleted" && event.type === "routine" && hasRoutine?.(event.id!) !== false;
     const line = `<div class="conversation-event-line timeline-event" data-timeline-event="${turn.id}:${message.seq}">${openable ? btn(words, "event-open", ` ${attrs}`) : words}</div>`;
     const target = job ? {key: "job", name: job, face: ico("check")} : known ? {key: `${event.type}:${event.id}`, name: event.name!, face: ico(event.type === "routine" ? "clock" : "calendar")} : meeting ? {key: `meeting:${meeting.room_id}`, name: meeting.name, face: ico("chat")} : {key: kind, name: skill || t("event.changed"), face: ico("check")};
     let group = groups[groups.length - 1];

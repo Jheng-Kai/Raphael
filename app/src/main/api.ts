@@ -217,7 +217,7 @@ export const agentVoiceComposed = (text: string, attachments: WireAttachment[], 
   });
 export const agentRetract = (sessionId: string, memberId: number, turnId?: number): Promise<void> =>
   invoke("agent_retract", { sessionId, memberId, ...(turnId !== undefined ? { turnId } : {}) });
-export const agentStop = (sessionId: string, memberId: number): Promise<{stopped: boolean; returned?: {session_id: string; text: string; attachments?: import("./types").TurnAttachment[]; quote?: import("./types").MessageQuote}[]}> => core("agent.history.stop", {session_id:sessionId,member_id:memberId});
+export const agentStop = (sessionId: string, memberId: number, turnId?: number): Promise<{stopped: boolean; returned?: {turn_id?: number; session_id: string; text: string; attachments?: import("./types").TurnAttachment[]; quote?: import("./types").MessageQuote}[]}> => core("agent.history.stop", {session_id:sessionId,member_id:memberId,turn_id:turnId});
 export const agentSendNow = (sessionId: string, memberId: number, turnId: number): Promise<{sent: boolean; stopped?: boolean}> =>
   core("agent.history.send_now", {session_id: sessionId, member_id: memberId, turn_id: turnId});
 export const agentQuestionOpen = (): Promise<AgentQuestion | null> => invoke("agent_question_open");
@@ -314,6 +314,7 @@ export const speechModels = (provider: string): Promise<{ models?: import("./typ
   core("speech.models", { provider });
 export const speechTest = (provider: string): Promise<{ ok?: boolean; error?: string }> =>
   core("speech.test", { provider });
+export const searchTest = (member: number): Promise<import("./types").SearchTest> => core("services.test_search", { member_id: member });
 export const servicesSetKey = (service: string, key: string): Promise<{ ok: boolean }> => core("services.set_key", { service, key });
 export const servicesClearKey = (service: string): Promise<{ ok: boolean }> => core("services.clear_key", { service });
 

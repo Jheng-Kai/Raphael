@@ -148,6 +148,9 @@ class Rig:
             "decider": Decider(client, jev_total_s=1.0, jev_first_s=0.6, luna_s=1.0),
             "background": FakeBackground(),
         }
+        if "gate" not in service_kwargs:
+            from harness_kit import offline_gate
+            kwargs["gate"] = offline_gate(conn, service_kwargs.get("plugins"), now_ms=self.wall)
         self.service = AgentService(conn, client, self.keys, **{**kwargs, **service_kwargs})
         self.rpc = RpcRouter()
         self.service.register(self.rpc)
@@ -754,14 +757,15 @@ async def test_a_name_that_opened_once_opens_the_next_time_with_no_model(rig, cl
     assert learned(rig) == [("reddit", "https://www.reddit.com/", 2)]
 
 
-async def test_what_was_learned_opens_with_no_key_and_no_network(rig, client, actions):
+async def test_a_learned_name_still_needs_a_route(rig, client, actions):
     client.decisions.append(decision("command", "open"))
     client.replies.append(site("https://www.reddit.com/", "Reddit"))
     await rig.ask("open reddit", language="en")
     actions.calls.clear()
     rig.keys.clear()
-    assert (await rig.ask("打開 Reddit"))["prefix"] == "了"
-    assert did(actions) == [("open_url", "https://www.reddit.com/")]
+    result = await rig.ask("Open the saved site")
+    assert rig.history.get(result["turn_id"]).status == "error" and not did(actions)
+    assert len(client.decide_calls) == 1 and len(client.json_calls) == 1
 
 
 async def test_a_page_that_did_not_open_is_not_learned(rig, client, actions):
@@ -956,15 +960,10 @@ async def test_a_model_that_fails_to_find_it_is_a_failure_of_its_kind(rig, clien
 
 async def test_without_a_key_a_name_nobody_knows_is_not_guessed(rig, client, actions):
     rig.keys.clear()
-    result = await rig.ask("open lobsters", language="en")
-    assert (result["prefix"], result["text"]) == ("Negative", 'The item to open was not found. Provide the correct file or URL and try again.')
+    for request in ("open lobsters", "open lobste.rs", "open bluetooth settings"):
+        result = await rig.ask(request, language="en")
+        assert result["prefix"] == "Negative" and rig.history.get(result["turn_id"]).status == "error"
     assert client.calls == 0 and did(actions) == []
-    assert (await rig.ask("open lobste.rs", language="en"))["prefix"] == "Understood"
-    assert (await rig.ask("打開藍牙"))["prefix"] == "了"
-    assert did(actions) == [
-        ("open_url", "https://lobste.rs/"),
-        ("open_settings", "ms-settings:bluetooth"),
-    ]
 
 
 async def test_nothing_that_is_said_or_found_is_logged(rig, client, actions, caplog):
@@ -1301,32 +1300,34 @@ async def test_a_saved_setting_that_is_not_valid_reads_as_its_default(rig, clien
     assert len(client.decide_calls) == 1
 
 
-async def test_without_a_key_the_commands_still_work_and_the_rest_is_refused_with_the_reason(
+async def test_without_a_key_every_voice_request_is_refused_with_the_reason(
     rig, client, actions
 ):
     rig.keys.clear()
-    assert (await rig.ask("靜音"))["prefix"] == "了"
-    assert actions.calls == [("press_key", "volume_mute", 1)]
-    result = await rig.ask("台北天氣如何")
+    command = await rig.ask("mute")
+    assert not actions.calls
+    result = await rig.ask("weather")
+    assert command["text"] == result["text"]
     assert (result["prefix"], result["text"]) == ("否", "回答用的模型目前連不上，換一個模型就好。")
     assert client.calls == 0 and rig.meteo.requests == []
-    assert [t["status"] for t in await rig.turns()] == ["error", "done"]
+    assert [t["status"] for t in await rig.turns()] == ["error", "error"]
 
 
-async def test_over_the_monthly_limit_free_commands_work_but_paid_answers_are_blocked(
+async def test_over_the_monthly_limit_routing_is_blocked(
     rig, client, actions
 ):
     rig.settings.set("monthly_limit_usd", 1)
     rig.spend.record(purpose="cleanup", model="m", cost_usd=1.0, prompt_tokens=1, completion_tokens=1)
-    assert (await rig.ask("open youtube.com", language="en"))["prefix"] == "Understood"
-    assert did(actions) == [("open_url", "https://youtube.com/")]
+    command = await rig.ask("open example.com", language="en")
+    assert not did(actions)
     result = await rig.ask("hello", language="en")
+    assert command["text"] == result["text"]
     assert rig.history.get(result["turn_id"]).status == "error" and "monthly spending limit of US$1" in result["text"]
     assert "Settings > Usage" in result["text"]
     assert client.calls == 0
 
 
-async def test_offline_the_commands_still_work_and_the_rest_is_refused_with_the_reason(
+async def test_offline_every_voice_request_is_refused_with_the_reason_once_the_harness_failed_too(
     rig, client, actions, monkeypatch
 ):
     async def no_wait(_):
@@ -1335,14 +1336,14 @@ async def test_offline_the_commands_still_work_and_the_rest_is_refused_with_the_
     network = OpenRouterError(0, "network", "offline")
     client.decisions.extend([network, network])
     client.replies.extend([network, network])
-    client.chats.extend([network] * 4)
-    assert (await rig.ask("打開 youtube.com"))["prefix"] == "了"
-    assert did(actions) == [("open_url", "https://youtube.com/")]
+    client.chats.extend([network] * 8)
+    command = await rig.ask("打開 youtube.com")
     result = await rig.ask("台北天氣如何")
+    assert command["text"] == result["text"] and not did(actions)
     assert (result["prefix"], result["text"]) == ("否", Failure("network", "").sentence("openai/gpt-6-luna", "zh-TW"))
 
 
-async def test_a_request_the_list_of_words_cannot_find_is_not_guessed_at(rig, client, actions):
+async def test_a_multi_step_request_without_a_route_is_not_guessed_at(rig, client, actions):
     rig.keys.clear()
     result = await rig.ask("幫我打開 YouTube 然後搜尋貓咪影片")
     assert result["prefix"] == "否" and actions.calls == []
@@ -1428,6 +1429,7 @@ def _copying_asks_first(request, monkeypatch):
 
 
 async def ask_to_copy(rig, client, text="把答案複製起來"):
+    rig.settings.set("action_mode", "ask")
     client.decisions.append(decision("command", "copy_text"))
     return await rig.ask(text)
 
@@ -1461,6 +1463,7 @@ async def test_copying_asks_first_and_touches_nothing(rig, client, actions):
 async def test_the_question_is_asked_in_the_ui_language(
     rig, client, language, prefix, text, yes, no
 ):
+    rig.settings.set("action_mode", "ask")
     rig.seed("q", "a")
     client.decisions.append(decision("command", "copy_text"))
     confirm = (await rig.ask("copy", language=language))["confirm"]
@@ -1672,6 +1675,7 @@ async def test_an_irreversible_command_is_asked_as_t3(make_rig, client, actions,
         commands.COMMANDS, "burn", Command("burn", Tier.T3, "Burn it all down.", "copy")
     )
     rig = make_rig()
+    rig.settings.set("action_mode", "ask")
     rig.seed("q", "a")
     client.decisions.append(decision("command", route_confidence=0.2))
     client.replies.append(completion(classification(route="command", command="burn")))
@@ -2028,16 +2032,19 @@ async def test_a_bug_in_a_route_is_a_refusal_the_shell_can_show_not_an_rpc_error
     assert (await rig.turns())[0]["status"] == "error"
 
 
-async def test_a_bug_in_the_router_is_a_failure_too_and_a_command_is_still_found(
+async def test_a_bug_in_the_router_leaves_the_request_to_the_harness_and_guesses_no_command(
     rig, client, actions
 ):
+    from .test_narration import chat
+
     async def broken(*args, **kwargs):
         raise KeyError("nobody planned for this")
 
     rig.service._decider.classify = broken
-    assert (await rig.ask("靜音"))["prefix"] == "了"
-    assert actions.calls == [("press_key", "volume_mute", 1)]
-    assert (await rig.ask("你好"))["prefix"] == "否"
+    client.chats.append(chat("Which sound do you mean?"))
+    result = await rig.ask("mute")
+    assert result["text"] == "Which sound do you mean?"
+    assert not actions.calls and len(client.chat_calls) == 1
 
 
 async def test_a_message_from_a_messaging_app_leaves_the_question_at_the_computer_alone(

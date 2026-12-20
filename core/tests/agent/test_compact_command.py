@@ -1,11 +1,15 @@
 import json
 
+import pytest
+
 from raphael_core.agent.cli import compact as compacting
 from raphael_core.agent.cli import loop as loop_module
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.history import is_readable
 from raphael_core.agent.public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT
 from raphael_core.brain.openrouter import Completion
+from raphael_core.brain.secrets import MemoryKeyStore
+from raphael_core.memory.service import MemoryService
 
 from .test_service import make_rig  # noqa: F401
 
@@ -162,3 +166,44 @@ async def test_a_cli_that_cannot_summarize_itself_gets_raphaels_summary_before_i
     assert "正在整理對話" in shown[0] and shown[1] == COMPACTED_EVENT
     assert rig.service._conversation_of(0).summary().text == "Ongoing:\n- 較早的對話"
     assert len(calls) == 1 and calls[0]["session"] is None and "較早的對話" in calls[0]["user"]
+
+
+@pytest.mark.parametrize("route", ["compact", "cli_overflow"])
+async def test_forced_folds_summarize_without_background_memory(make_rig, conn, tmp_path, client, monkeypatch, route):
+    memory = MemoryService(conn, tmp_path / "memory", client, MemoryKeyStore())
+    rig = make_rig(memory=memory)
+    rig.settings.set("memory_background", False)
+    seeded = [rig.seed(f"Question {n}", "Answer") for n in range(32)]
+    summary = "Decisions: the meeting moved"
+    answer = Completion(data={"summary": summary}, model="synthetic", cost_usd=0, prompt_tokens=900,
+                        completion_tokens=60, latency_ms=800)
+    try:
+        if route == "compact":
+            client.replies.append(answer)
+            turn = await compact(rig)
+            assert events(rig, turn.id) == [COMPACTED_EVENT]
+            assert [call["schema_name"] for call in client.json_calls] == ["raphael_summary"]
+        else:
+            model = "cli:gemini:fake"
+            conversation = cli(rig, monkeypatch, model, "full")
+            rig.service._cli_sessions.put_context(0, model, "full", {"turn": seeded[-1], "tokens": 9600, "window": 10000}, conversation)
+            calls = []
+
+            async def run(driver, **kwargs):
+                calls.append(kwargs)
+                if kwargs.get("no_tools"):
+                    yield Event("final", json.dumps(answer.data))
+                else:
+                    yield Event("session", "fresh")
+                    yield Event("final", "Done.")
+
+            monkeypatch.setattr(loop_module.Driver, "run", run)
+            await rig.call("agent.ask", {"session_id": "after", "text": "Continue", "ui_language": "en", "source": "app"})
+            assert len(calls) == 2 and calls[0]["no_tools"]
+            assert "Question 2" in calls[0]["user"] and summary in calls[1]["user"]
+            assert calls[1]["session"] is None
+        assert memory.conversation.summary().text == summary
+        assert memory.conversation.summary().through_turn_id == (seeded[21] if route == "compact" else seeded[22])
+        assert memory.reflected_through() == 0
+    finally:
+        await memory.aclose()

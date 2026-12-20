@@ -8,7 +8,6 @@ from datetime import timezone
 import pytest
 
 from agent.test_tools import nominatim
-from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.owner_questions import SYSTEM
@@ -72,7 +71,8 @@ class Rig:
         self.store = TaskStore(conn, self.wall)
         self.task_id = self.store.create(session_id="s", language="en", text="PRIVATE-TASK")
         self.spend = SpendTracker(conn, self.wall, timezone.utc)
-        self.gate = ToolGate(plugins.hub, conn=conn, now_ms=self.wall)
+        from harness_kit import offline_gate
+        self.gate = offline_gate(conn, plugins.hub, now_ms=self.wall)
         self.tools = Tools(self.client, http=self.meteo.http, now=lambda: LOCAL_NOW)
         self.changed = []
         self.settings = SettingsStore(conn)
@@ -357,6 +357,7 @@ async def test_neither_the_steps_nor_the_audit_nor_the_database_hold_an_argument
 async def test_a_tool_that_would_have_to_ask_after_the_snapshot_is_refused_and_audited(rig, calls):
     await rig.plugins.connect(look="T0")
     rig.resnap()
+    rig.settings.set("action_mode", "ask")
     rig.plugins.hub.strict["look"] = Tier.T2
     reply = await rig.tool("Notes__look", {"topic": "x"})
     assert (reply["ok"], reply["kind"]) == (False, "blocked")
@@ -396,6 +397,7 @@ async def test_a_refreshed_descriptor_still_requires_approval_after_the_snapshot
 
 
 async def test_a_tool_that_needs_a_yes_is_not_called_by_a_run_that_cannot_wait(rig, calls):
+    rig.settings.set("action_mode", "ask")
     server = await rig.plugins.connect(look="T0", note="T2")
     rig.resnap()
     assert "Notes__note" in rig.run.snapshot.pool.by_alias

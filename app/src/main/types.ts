@@ -257,8 +257,9 @@ export interface MediaPayload {
 
 export interface AgentTurn {
   unfinished_cause?: "closed" | "connection" | "service";
-  admitted?: boolean;
   steering?: boolean;
+  queue_seq?: number;
+  read_id?: number;
   failure?: { kind: string; provider: string; resets_at: number | null; cause?: "expired" | "signed_out" | "not_installed" } | null;
   reactions?: Record<string, string[]>;
   routine?: Pick<Routine, "id" | "schedule" | "when" | "app_name">;
@@ -421,6 +422,7 @@ export interface PermissionCard {
   message?: { workspace?: string; to?: string; cc?: string; subject?: string; thread?: string; body: string };
   digest: string;
   always: boolean;
+  save_failed?: boolean;
   state: "pending" | "allowed" | "always" | "denied" | "expired" | "cancelled";
   expires_at_ms: number;
 }
@@ -625,7 +627,7 @@ export interface BrainSettings {
   routine_detected_timezone?: string;
   owner_photo?: string;
   action_mode?: "ask" | "direct" | "plan" | "bypass";
-  local_commands_mode?: "ask" | "always" | "never";
+  local_commands_mode?: "ask" | "never";
   monthly_limit_usd: number | null;
   cleanup_model: string;
   languages: string[];
@@ -666,6 +668,27 @@ export interface ServiceChoice {
   options: ServiceOption[];
 }
 
+export interface SearchMember {
+  id: number;
+  name: string;
+  own: string;
+  service: string;
+  why: string;
+}
+
+export interface SearchStatus extends ServiceChoice {
+  choice?: string;
+  members?: SearchMember[];
+}
+
+export interface SearchTest {
+  ok?: boolean;
+  error?: string;
+  own?: string;
+  service?: string;
+  tried?: Record<string, string>;
+}
+
 export type SpeechProvider = "edge" | "openai" | "elevenlabs" | "fish_audio" | "gemini";
 
 export interface SpeechVoice {
@@ -690,7 +713,7 @@ export interface SpeechStatus extends ServiceChoice {
 
 export interface ServicesStatus {
   speech: SpeechStatus;
-  search: ServiceChoice;
+  search: SearchStatus;
   read: ServiceChoice;
   pdf: ServiceChoice;
   vision: {
@@ -813,6 +836,7 @@ export interface MemberDraft {
   group: string;
   avatar_preset: string;
   member_id?: number | null;
+  model_changes?: string[];
 }
 
 export interface GroupDraft {

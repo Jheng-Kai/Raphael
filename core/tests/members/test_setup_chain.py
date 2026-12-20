@@ -472,35 +472,56 @@ async def test_closing_the_card_ends_the_set_up_quietly(chain, client):
     assert not rig.background.service.owner_questions.pending()
 
 
-async def test_a_new_name_given_in_the_answer_is_taken_with_the_rename_path_and_a_line(chain, client):
+@pytest.mark.parametrize("request_text,name", [
+    ("Call yourself Jia and answer my mail daily", "Jia"),
+    ("call yourself jarvis", "Jarvis"),
+    ("請叫自己 jarvis，幫我處理信箱", "Jarvis"),
+])
+async def test_a_new_name_given_in_the_answer_is_taken_with_the_rename_path_and_a_line(chain, client, request_text, name):
     rig = chain
     rig.settings.set("action_mode", "bypass")
     new, turn = await greet(rig, client)
-    client.chats += [chat("", use("member_update", {"id": new["id"], "name": "Jia"})),
+    client.chats += [chat("", use("member_update", {"id": new["id"], "name": name})),
                      chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Answer my mail daily"})),
-                     chat("Jia here, the inbox is mine.", ("ask_owner", TASK_CARD))]
-    await answer(rig, turn["owner_questions"][0], "Call yourself Jia and answer my mail daily")
+                     chat(f"{name} here, the inbox is mine.", ("ask_owner", TASK_CARD))]
+    await answer(rig, turn["owner_questions"][0], request_text)
     step = await setup_turn(rig, new["id"])
     await until(lambda: rig.history.get(step["id"]).status == "done")
     step = next(item for item in await rig.turns(member_id=new["id"]) if item["id"] == step["id"])
-    assert rig.team.members.store.member(new["id"]).name == "Jia"
+    assert rig.team.members.store.member(new["id"]).name == name
     lines = [json.loads(item["text"]) for item in step["messages"] if item["kind"] == "event" and item["text"].startswith("{")]
-    assert {"type": "renamed", "name": "Jia", "text": "Renamed to Jia"} in lines
+    assert {"type": "renamed", "name": name, "text": "Renamed to " + name} in lines
 
 
-async def test_without_a_name_in_the_answer_the_name_is_never_touched(chain, client):
+async def test_a_setup_rename_waits_for_manual_approval(chain, client):
+    rig = chain
+    rig.settings.set("action_mode", "ask")
+    new, turn = await greet(rig, client)
+    client.chats += [chat("", use("member_update", {"id": new["id"], "name": "Jarvis"})),
+                     live_said("Ready for review."), live_said("My name is now Jarvis.")]
+    await answer(rig, turn["owner_questions"][0], "call yourself jarvis")
+    step = await setup_turn(rig, new["id"])
+    await until(lambda: rig.history.get(step["id"]).status != "running")
+    assert rig.history.get(step["id"]).status == "confirm"
+    assert rig.team.members.store.member(new["id"]).name == "Mia"
+    [identifier] = rig.service._followups
+    await rig.confirm(identifier)
+    assert rig.team.members.store.member(new["id"]).name == "Jarvis"
+
+
+async def test_setup_instructs_the_member_to_keep_its_name_without_a_new_one(chain, client):
     rig = chain
     rig.settings.set("action_mode", "bypass")
     new, turn = await greet(rig, client)
-    client.chats += [chat("", use("member_update", {"id": new["id"], "name": "Zed"})),
-                     chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Answer my mail daily"})),
+    client.chats += [chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Answer my mail daily"})),
                      chat("Staying Mia.", ("ask_owner", TASK_CARD))]
     await answer(rig, turn["owner_questions"][0], "Answer my mail daily")
     step = await setup_turn(rig, new["id"])
     await until(lambda: rig.history.get(step["id"]).status == "done")
     assert rig.team.members.store.member(new["id"]).name == "Mia"
-    refused = next(message for message in client.chat_calls[2]["messages"] if message.get("role") == "tool")
-    assert "owner_name_required" in refused["content"] or "did not give you a new one" in refused["content"]
+    assert "Your name stays as it is unless the answer gives you a new one" in client.chat_calls[1]["messages"][-1]["content"]
+    from raphael_core.agent.team_admin import LEADERSHIP
+    assert all(LEADERSHIP not in message["content"] for message in client.chat_calls[1]["messages"])
 
 
 async def test_a_missing_app_is_asked_once_and_then_the_first_task(chain, client, tmp_path):

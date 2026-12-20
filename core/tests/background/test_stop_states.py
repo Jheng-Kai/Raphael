@@ -48,7 +48,9 @@ async def test_a_turn_that_ends_without_its_answer_ends_the_work_it_handed_on_th
     from .test_questions import questions
 
     rig = make_rig(clock=Clock(5000.0))
-    await plugins.connect(note="T2")
+    server = await plugins.connect(note="T2")
+    rule = rig.gate.safety.rules.always(f"tool:mcp:{server}/note", "Write notes", "en")
+    rig.gate.safety.rules.update(rule.id, verdict="ask")
     writer, source = setup(rig, room=False)
     rig.client.replies = [turn("Noting.", [use("Notes__note", {"text": ARGUMENT}, "c1")]), report(JOB)]
     child = rig.service.handoff(RAPHAEL, args(writer), source_turn_id=source.id, language="en").data["task_id"]

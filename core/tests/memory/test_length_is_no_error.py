@@ -46,7 +46,7 @@ def too_long_above(limit):
 async def reflect(memory, history, model, conn, clock):
     return await Reflector(model).reflect(
         memory.own(0), memory.shared, history.after(0), today=clock.now().date(), model="m", ledger=ledger(conn, clock),
-        apply=lambda edits: memory.apply_edits(edits, 0, unattended=True))
+        apply=lambda edits, **context: memory.apply_edits(edits, 0, unattended=True, **context))
 
 
 async def test_a_pass_given_too_much_is_asked_again_with_the_newest_turns_whole(memory, history, conn, clock):

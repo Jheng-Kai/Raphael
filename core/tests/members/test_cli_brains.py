@@ -310,6 +310,7 @@ async def test_missing_cli_is_one_clear_reply_without_api_key(setup, tmp_path):
 @pytest.mark.parametrize("decision", ["yes", "no", "always"])
 async def test_cli_native_permission_reuses_inline_cards(setup, tmp_path, decision):
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:codex")
     path = tmp_path / "fake_codex.py"
     path.write_text('''import json, sys
@@ -353,6 +354,7 @@ for line in sys.stdin:
 async def test_a_cli_members_command_is_judged_for_that_member_beneath_the_app_data_floor(setup, tmp_path, monkeypatch, folder):
     from raphael_core.computer.local_tools import _CONTEXT
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:codex")
     members = tmp_path / "data" / "members"
     monkeypatch.setenv("RAPHAEL_DATA_DIR", str(tmp_path / "data"))
@@ -619,6 +621,7 @@ else:
 @pytest.mark.parametrize("failure", ["overloaded", "exit"])
 async def test_member_cli_recovers_after_an_answered_card_and_write(setup, tmp_path, client, monkeypatch, failure):
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:claude")
     monkeypatch.setattr("raphael_core.agent.cli.loop.RATE_LIMIT_WAITS_S", (0.0,))
     record = recovering_mcp(rig, tmp_path, [
@@ -627,7 +630,9 @@ async def test_member_cli_recovers_after_an_answered_card_and_write(setup, tmp_p
     ], failure=failure)
     asked = await typed(rig, "Save a draft and remember my preference", teacher.id, language="en")
     assert asked["status"] == "confirm"
-    result = await rig.confirm(asked["confirm"]["id"])
+    memory_card = await rig.confirm(asked["confirm"]["id"])
+    assert memory_card["status"] == "confirm"
+    result = await rig.confirm(memory_card["confirm"]["id"])
     assert result["text"] == "The remaining work is finished."
     first, resumed = [json.loads(line) for line in record.read_text(encoding="utf-8").splitlines()]
     assert not first["resumed"] and resumed["resumed"]
@@ -699,6 +704,7 @@ async def test_a_cli_web_search_on_openrouter_reads_the_results_page_and_calls_n
 @pytest.mark.parametrize("approved", [True, False, "always"])
 async def test_claude_permission_prompt_tool_round_trip(setup, tmp_path, approved):
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:claude")
     fake_mcp(rig, tmp_path, [("approve", {"tool_name": "Write", "input": {"path": "lesson.txt"}})], allowed=approved)
     pending = await typed(rig, "Make a lesson", teacher.id)
@@ -728,6 +734,32 @@ async def test_mcp_memory_update_is_autonomous_and_member_scoped(setup, tmp_path
     turn = (await rig.call("agent.history.list", {"member_id": teacher.id}))["turns"][0]
     assert any(step["tool"] == "memory_update" for step in turn["steps"])
     assert any(message["kind"] == "event" and message["text"] == "已記下。" for message in turn["messages"])
+
+
+@pytest.mark.parametrize("brain", ["api", "cli"])
+@pytest.mark.parametrize("words", [
+    "Keep this private. Tell everyone about the trip.",
+    "This is just for you. Let everyone know about the trip.",
+    "\u9019\u4ef6\u4e8b\u4f60\u77e5\u9053\u5c31\u597d\u3002\u8b93\u5927\u5bb6\u90fd\u77e5\u9053\u6211\u4e0b\u9031\u8981\u53bb\u5927\u962a\u51fa\u5dee",
+])
+async def test_the_members_memory_calls_choose_each_file(setup, client, tmp_path, brain, words):
+    from .test_answering import chat, live_said
+
+    rig, team = setup
+    writer = member(team, model="cli:claude" if brain == "cli" else "")
+    private = "The trip budget is fixed."
+    shared = "The owner travels to Osaka next week."
+    calls = [("memory_update", {"target": target, "operations": [{"action": "add", "content": fact}]})
+             for target, fact in (("memory", private), ("user", shared))]
+    if brain == "cli":
+        fake_mcp(rig, tmp_path, calls)
+    else:
+        client.chats = [chat("", *calls), live_said("Finished.")]
+    assert (await typed(rig, words, writer.id))["status"] == "done"
+    assert team.memory.own(writer.id).entries() == [private]
+    assert private in str(team.memory.snapshot(writer.id))
+    assert private not in str(team.memory.snapshot(0)) and private not in team.memory.shared.read()
+    assert shared in team.memory.shared.read() and shared in str(team.memory.snapshot(0))
 
 
 async def test_a_resumed_cli_turn_carries_the_memory_as_it_is_now(setup, tmp_path, client):
@@ -764,8 +796,8 @@ for line in sys.stdin:
     assert "You have a lasting memory" in start["system"] and "The owner studies" not in start["system"]
 
 
-@pytest.mark.parametrize("stop", ["cancel", "expired", "deadline"])
-async def test_paused_cli_cancels_on_stop_but_finishes_after_expiry_and_closes_mcp(setup, tmp_path, monkeypatch, stop):
+@pytest.mark.parametrize("stop", ["cancel", "late_yes", "deadline"])
+async def test_paused_cli_waits_until_answered_or_stopped_and_closes_mcp(setup, tmp_path, monkeypatch, stop):
     from pathlib import Path
     import httpx
     from agent.test_cli_brains import alive
@@ -773,8 +805,9 @@ async def test_paused_cli_cancels_on_stop_but_finishes_after_expiry_and_closes_m
     if stop == "deadline":
         monkeypatch.setattr(cli_loop, "CONFIRM_TIMEOUT_S", .05)
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:claude")
-    fake_mcp(rig, tmp_path, [("approve", {"tool_name": "Write", "input": {"path": "lesson.txt"}})], allowed=False)
+    fake_mcp(rig, tmp_path, [("approve", {"tool_name": "Write", "input": {"path": "lesson.txt"}})])
     pending = await typed(rig, "Make a lesson", teacher.id)
     assert pending["status"] == "confirm"
     [active] = rig.service._cli_loops
@@ -785,8 +818,10 @@ async def test_paused_cli_cancels_on_stop_but_finishes_after_expiry_and_closes_m
         await rig.call("agent.cancel", {"session_id": "s1"})
     else:
         rig.clock.now += 601
-        if stop == "expired":
-            await rig.confirm(pending["confirm"]["id"])
+        if stop == "deadline":
+            await asyncio.sleep(.25)
+        assert active.approval_wait_s == float("inf") and pending["confirm"]["timeout_ms"] == 0
+        await rig.confirm(pending["confirm"]["id"])
         async with asyncio.timeout(5):
             while rig.service._cli_loops or rig.service._inflight:
                 await asyncio.sleep(.01)
@@ -803,11 +838,11 @@ async def test_paused_cli_cancels_on_stop_but_finishes_after_expiry_and_closes_m
 
 
 @pytest.mark.parametrize("stop", [False, True])
-async def test_expiry_cannot_answer_the_next_card_and_an_immediate_stop_still_stops(setup, tmp_path, stop):
+async def test_a_late_yes_cannot_answer_the_next_card_and_an_immediate_stop_still_stops(setup, tmp_path, stop):
     from agent.test_cli_brains import alive
-    from raphael_core.agent.policy import EXPIRED_NOTE
 
     rig, team = setup
+    rig.settings.set("action_mode", "ask")
     teacher = member(team, model="cli:claude")
     fake_brain(rig, tmp_path, '''import json, sys, time, urllib.request
 from pathlib import Path
@@ -818,12 +853,9 @@ for number in (1, 2):
     request=urllib.request.Request(config["url"],data=json.dumps(packet).encode(),headers={**config["headers"],"Content-Type":"application/json"})
     result=json.load(urllib.request.urlopen(request,timeout=15))["result"]
     content=json.loads(result["content"][0]["text"])
-    assert content["behavior"] == ("deny" if number==1 else "allow"), content
-    if number==1:
-        assert content["message"] == EXPIRED_NOTE, content
-        if STOP: time.sleep(60)
+    assert content["behavior"] == "allow", content
 print(json.dumps({"type":"result","subtype":"success","result":"Finished after two cards."}),flush=True)
-'''.replace("STOP", repr(stop)).replace("EXPIRED_NOTE", repr(EXPIRED_NOTE)))
+''')
     pending = await typed(rig, "Make two lessons", teacher.id)
     [active] = rig.service._cli_loops
     pid = active.driver.child.process.pid
@@ -837,11 +869,11 @@ print(json.dumps({"type":"result","subtype":"success","result":"Finished after t
                     await asyncio.sleep(.01)
             assert not rig.service._cli_loops and not rig.service._inflight
         else:
-            async with asyncio.timeout(5):
-                while not rig.service._followups:
-                    await asyncio.sleep(.01)
-            [card] = rig.service._followups
-            assert card != pending["confirm"]["id"] and alive(pid)
+            first = pending["confirm"]["id"]
+            other = await rig.confirm(first)
+            card = other["confirm"]["id"]
+            await rig.confirm(first)
+            assert card != first and card in rig.service._followups and alive(pid)
             result = await rig.confirm(card)
             assert result["text"] == "Finished after two cards."
             assert rig.service._history.get(pending["turn_id"]).status == "done"
@@ -849,16 +881,17 @@ print(json.dumps({"type":"result","subtype":"success","result":"Finished after t
         await active.aclose()
 
 
-async def test_mcp_memory_update_in_ask_first_is_audited_as_user(setup, tmp_path):
+async def test_manual_mcp_memory_update_asks_first_and_is_audited_as_the_owners_yes(setup, tmp_path):
     rig, team = setup
     teacher = member(team, model="cli:claude")
     rig.settings.set("action_mode", "ask")
     args = {"target": "memory", "operations": [{"action": "add", "content": "The owner prefers examples."}]}
     fake_mcp(rig, tmp_path, [("memory_update", args)])
-    pending = await typed(rig, "Remember that I prefer examples", teacher.id)
-    assert pending["status"] == "confirm"
-    assert team.memory.own(teacher.id).read() == ""
-    assert (await rig.confirm(pending["confirm"]["id"]))["text"] == "Finished."
+    asked = await typed(rig, "Remember that I prefer examples", teacher.id)
+    assert asked["status"] == "confirm"
+    assert "The owner prefers examples." not in team.memory.own(teacher.id).read()
+    done = await rig.confirm(asked["confirm"]["id"])
+    assert done["status"] == "done" and done["text"] == "Finished."
     assert "The owner prefers examples." in team.memory.own(teacher.id).read()
     [audit] = rig.conn.execute("SELECT approver FROM tool_audit WHERE tool='memory_update'").fetchall()
     assert audit[0] == "user"

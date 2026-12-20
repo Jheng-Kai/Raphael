@@ -152,11 +152,13 @@ async def test_default_contact_moves_while_management_and_work_tools_stay_equal(
         await rig.service.admin_tool(999, "team_overview", {})
 
 
-async def test_what_the_owner_keeps_private_is_not_published_by_a_models_choice_of_file(rig):
-    member = (await rig.call("members.create", {"name": "Alice"}))["member"]
-    result = rig.memory.apply_edits([Edit("user", "add", "The owner prefers a private review.")], member["id"], private_request=True)
-    assert result.written
+async def test_a_members_private_edit_stays_in_its_own_home(rig):
+    member = (await rig.call("members.create", {"name": "Reviewer"}))["member"]
+    result = rig.memory.apply_edits([Edit("memory", "add", "The owner prefers a private review.")], member["id"],
+                                    owner_text="Tell everyone about the deadline.")
+    assert result.written == ["memory"]
     assert "private review" in rig.memory.own(member["id"]).read()
+    assert "private review" in str(rig.memory.snapshot(member["id"]))
     assert rig.memory.shared.read() == ""
     assert "private review" not in str(rig.memory.snapshot(0))
 
@@ -193,16 +195,11 @@ async def test_owner_can_explicitly_share_a_team_decision(rig):
     assert "Friday" in (rig.local / "shared/USER.md").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("text,expected", [
-    ("請記住，這是全團隊都要知道的共同資訊", True),
-    ("Remember this and share it with everyone", True),
-    ("Remember this, don't tell everyone", False),
-    ("請記住，不要告訴大家", False),
-    ("請記住我的私人偏好", False),
-])
-def test_sharing_requires_an_affirmative_owner_instruction(text, expected):
-    from raphael_core.memory.service import explicitly_shared
-    assert explicitly_shared(text) is expected
+async def test_a_shared_plan_needs_no_special_wording(rig):
+    plan = "The owner travels to Osaka next week."
+    result = rig.memory.apply_edits([Edit("user", "add", plan)], owner_text="Let everyone know. Do not book yet.")
+    assert result.written == ["user"] and plan in rig.memory.shared.read()
+    assert rig.memory.own(0).read() == ""
 
 
 def test_home_paths_hashes_redaction_journal_and_revert(tmp_path):
@@ -348,20 +345,19 @@ async def test_private_batch_corrects_a_shared_fact_only_in_the_members_memory(r
     memory.apply_edits([Edit("user", "add", "The owner has an office in London.")], member, share=True)
     memory.apply_edits([Edit("memory", "add", "Private meeting tomorrow.")], member)
     shared = memory.shared.read()
-    result = memory.apply_edits([Edit("user", "replace", "Paris", "London"),
-                                 Edit("user", "remove", "", "Private meeting")],
-                                member, private_request=True)
+    result = memory.apply_edits([Edit("memory", "replace", "Paris", "London"),
+                                 Edit("memory", "remove", "", "Private meeting")], member)
     assert result.written == ["memory"] and result.deleted == ["memory"]
     assert "office in Paris" in memory.own(member).read()
     assert "Private meeting" not in memory.own(member).read()
     assert memory.shared.read() == shared
     assert "Paris" not in str(memory.snapshot(0))
 
-    result = memory.apply_edits([Edit("user", "remove", "", "London")], member, private_request=True)
+    result = memory.apply_edits([Edit("memory", "remove", "", "London")], member)
     assert result.refused == ["no_match"]
     assert memory.shared.read() == shared
 
     before = memory.own(member).read()
     result = memory.apply_edits([Edit("memory", "add", "Tomorrow's meeting is private."),
-                                 Edit("user", "remove", "", "missing")], member, private_request=True)
+                                 Edit("memory", "remove", "", "missing")], member)
     assert result.refused and memory.own(member).read() == before

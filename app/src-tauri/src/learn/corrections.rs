@@ -94,26 +94,63 @@ impl Tracker {
     }
 
     pub fn advanced(&self, text: &str) -> Self {
+        self.advance(text, &[])
+    }
+
+    pub(super) fn without_paste(&self) -> String {
+        self.before[..self.span.start]
+            .iter()
+            .chain(&self.before[self.span.end..])
+            .collect()
+    }
+
+    pub(super) fn advanced_among_pastes(&self, text: &str) -> Self {
+        let inside = |i: &Option<usize>| i.is_some_and(|at| self.span.contains(&at));
+        let mut positions = self.origin.iter().enumerate().filter(|(_, i)| inside(i));
+        let Some((start, _)) = positions.next() else {
+            return self.advanced(text);
+        };
+        let end = positions.next_back().map_or(start, |(at, _)| at) + 1;
+        self.advance(text, &[start, end])
+    }
+
+    fn advance(&self, text: &str, edges: &[usize]) -> Self {
         let next = chars_of(text);
-        let prefix = self
-            .current
-            .iter()
-            .zip(&next)
-            .take_while(|(a, b)| a == b)
-            .count();
-        let room = self.current.len().min(next.len()) - prefix;
-        let suffix = self
-            .current
-            .iter()
-            .rev()
-            .zip(next.iter().rev())
-            .take(room)
-            .take_while(|(a, b)| a == b)
-            .count();
         let mut origin = Vec::with_capacity(next.len());
-        origin.extend_from_slice(&self.origin[..prefix]);
-        origin.resize(next.len() - suffix, None);
-        origin.extend_from_slice(&self.origin[self.current.len() - suffix..]);
+        let mut old_start = 0;
+        let mut new_start = 0;
+        let cuts = edges.iter().filter_map(|&edge| {
+            const SIDE: usize = 4;
+            let anchor = self.current.get(edge.checked_sub(SIDE)?..edge + SIDE)?;
+            let unique = |s: &[char]| {
+                let mut matches = s
+                    .windows(anchor.len())
+                    .enumerate()
+                    .filter(|(_, w)| *w == anchor);
+                let (at, _) = matches.next()?;
+                matches.next().is_none().then_some(at + SIDE)
+            };
+            unique(&self.current)?;
+            Some((edge, unique(&next)?))
+        });
+        for (old_end, new_end) in cuts.chain([(self.current.len(), next.len())]) {
+            if new_end < new_start {
+                return self.advanced(text);
+            }
+            let old = &self.current[old_start..old_end];
+            let new = &next[new_start..new_end];
+            let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+            let suffix = old[prefix..]
+                .iter()
+                .rev()
+                .zip(new[prefix..].iter().rev())
+                .take_while(|(a, b)| a == b)
+                .count();
+            origin.extend_from_slice(&self.origin[old_start..old_start + prefix]);
+            origin.resize(new_end - suffix, None);
+            origin.extend_from_slice(&self.origin[old_end - suffix..old_end]);
+            (old_start, new_start) = (old_end, new_end);
+        }
         Self {
             before: self.before.clone(),
             span: self.span.clone(),

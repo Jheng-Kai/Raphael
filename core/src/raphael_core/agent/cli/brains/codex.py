@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from .. import drivers
-from ..drivers import CODEX_ISOLATION, MCP_TOOL_S, Event, toml_value
+from ..drivers import CODEX_ISOLATION, CODEX_SEARCH, MCP_TOOL_S, Event, toml_value
 from ..models import codex_models
 from .base import Brain
 from ....brain.meter import Usage, codex as codex_usage
@@ -16,10 +16,14 @@ IMAGE_SUFFIXES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".web
 
 class Codex(Brain):
     id = "codex"
+    searches = True
     executable = "codex"
     login = ("login",)
     sandbox = "read-only"
     purge = "*/cli/*/codex/home/auth.json"
+
+    def rewind_marker(self, previous, event):
+        return event.text if event.kind == "turn" else None
 
     def credential_files(self, brains):
         return (Path(brains.environ.get("CODEX_HOME", brains.home / ".codex")) / "auth.json",)
@@ -49,7 +53,8 @@ class Codex(Brain):
         launch.session = launch.session.removeprefix(SESSION_PREFIX) if launch.session and launch.session.startswith(SESSION_PREFIX) else None
         overrides = {**CODEX_ISOLATION, "mcp_servers.raphael.url": launch.endpoint,
                      "mcp_servers.raphael.bearer_token_env_var": "RAPHAEL_MCP_TOKEN",
-                     **({"model_auto_compact_token_limit": launch.compact_at} if launch.compact_at else {})}
+                     **({"model_auto_compact_token_limit": launch.compact_at} if launch.compact_at else {}),
+                     **(CODEX_SEARCH if launch.native_search else {})}
         if launch.computer_endpoint:
             overrides.update({"mcp_servers.computer.url": launch.computer_endpoint,
                 "mcp_servers.computer.bearer_token_env_var": "RAPHAEL_MCP_TOKEN",
@@ -71,7 +76,7 @@ class Codex(Brain):
             image_labels.append(image.label + ":" if isinstance(image, Frame) else None)
         async for event in driver._rpc(launch.user, launch.system, launch.endpoint, launch.token, launch.session, launch.permission,
                                        image_paths, fresh_context=launch.fresh_context, image_labels=image_labels,
-                                       compact=launch.compact):
+                                       compact=launch.compact, rewind_at=launch.rewind_at):
             yield Event("session", SESSION_PREFIX + event.text) if event.kind == "session" else event
 
     async def stop(self, driver):

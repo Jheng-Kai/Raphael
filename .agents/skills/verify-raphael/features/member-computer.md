@@ -45,10 +45,12 @@ separate site sign-ins. Docker on another host uses its own volumes.
 R-FILE-06: a member writes in its work folder only, the project chosen in the composer
 alone, or with none chosen its own folder and the team folder. A file tool of the host
 computer, of the Docker computer (on a folder bound from the PC), of the owner's file
-tools, or a command that names a file elsewhere asks the owner's yes card in `chat.modeDirect`, `chat.modeAsk`
-and `chat.modePlan` ("Auto", "Manual", "Plan"), and a no writes nothing; in `chat.modeBypass` ("Allow all") it is made with no card (R-AG-35); a command's own programs are
+tools, or a command that names a file elsewhere asks the owner's yes card in `chat.modeAsk`,
+`chat.modePlan` and `chat.modeDirect` ("Manual", "Plan", "Auto"), and a no writes nothing; in `chat.modeBypass` ("Allow all") it is made with no card (R-AG-35); a command's own programs are
 not read. A write into another remembered project, one that is not the member's chosen one, is refused in every
-mode and with or without a yes, asks no card (not in `chat.modeAsk` or `chat.modePlan` either, in a task or a CLI brain's command), and is not run when a command names such a file. Every project is
+mode but `chat.modeBypass` and with or without a yes, asks no card (not in `chat.modeAsk` or `chat.modePlan` either, in a task or a CLI brain's command), and is not run when a command names such a file;
+in `chat.modeBypass` it is written like any other place (R-FILE-06). In every mode nothing deletes a drive, a folder right
+under one, the home folder or the folder a command runs in and what holds them, formats a drive or writes a place of credentials (R-FILE-FLOOR-01). Every project is
 mounted read-only in the Docker computer (R-COMP-PROJECT-01), so no command there writes a project; a file tool's
 write to the chosen project (or one inside it) is made on the PC, to any other project is refused
 (a link or junction in a project is never followed), and a container of an earlier release that still has a
@@ -97,7 +99,9 @@ The Chrome scene delays the old close reply and verifies that the live page retu
 within the same limit as the VM. Both scenes check the right-aligned computer control.
 An idle browser and an unavailable VM with no live target keep their wallpaper without panel errors.
 An unexpected failure reaches the active member as an internal note. Missing Docker
-keeps the action to ask Raphael for setup.
+keeps the action to ask Raphael for setup, and a member's Docker call answers that Docker is absent so it
+does the step on this PC (local commands, the owner's files, Raphael Chrome) without changing its saved choice
+(R-COMP-CHOICE-01). Saved logins, contacts and cards fill in Raphael Chrome as in Docker (R-VAULT-02, R-VAULT-03).
 The last watcher leaving stops the screencast. Tabs remain open through idle time
 and after member work ends. Closing the last member tab leaves Chrome running.
 A crash is recovered on the next use. App shutdown closes relay connections and
@@ -160,6 +164,13 @@ page. The virtual machine's 1280:900 canvas starts at the same height. The
 preview grows down and scrolls within the panel when needed. The Docker setup
 note and contextual page or action feedback can appear below it as needed.
 The larger view keeps its own fitted frame.
+
+On a Mac the window's page zoom (Command with +, - and 0) changes the frame with the rest of the window
+(R-COMP-FRAME-03). The window sends `{type:'raphael-desktop-measure'}` to the viewer when it connects, when its frame
+changes size or comes back into view, and on each resize of the window; the Chrome page and the virtual machine's page
+answer `{type:'raphael-desktop-size', pixels}`, also when their own size changes. `frame-zoom.ts` compares that with
+the frame's width and resizes the frame only where the zoom did not reach the viewer. Check the right and bottom edges
+of the picture at 70 %, 100 % and 130 %, in the panel, the larger view and a takeover card.
 
 `computer-canvas-place` first measures the real Library filter row, then measures
 the top, left and right edges of the Chrome and virtual machine cards against it,
@@ -595,10 +606,9 @@ R-COMP-FIRST-01, R-COMP-OWN-01. A member's first computer action after a sleep i
   is the answer at once. `ComputerWork.begin` revives a work item whose stop was only inferred from a cancelled first call.
   Offline: core/tests/computer/test_first_call.py (fakes for each transient kind, the bound, each real failure, the cut-short call
   and the owner's own stop).
-- Whose computer: `agent/whose_computer.py` reads a quick request (member, owner, unsure). The member's skips the fast
-  router's shortcut (which can only use the owner's PC) and goes to the member's turn of the quick question, which holds both
-  computers: the model reads the message and picks (R-PC-01); the owner's, and a request that names no one's computer
-  (the owner's PC is the default), keep the router and the shortcut, and nothing asks which computer; the shortcut says
+- Whose computer: the router's route `own_computer` (R-COMP-OWN-01) sends a quick request for the member's computer to the
+  member's turn of the quick question, which holds both computers: the model reads the message and picks (R-PC-01); every
+  other request keeps the shortcut (which can only use the owner's PC), and nothing asks which computer; the shortcut says
   `opened`. Offline: core/tests/agent/test_whose_computer.py.
   The quick overlay's own look scenes are unchanged (no UI change), so no look run.
 
@@ -2450,14 +2460,15 @@ a safe observation authorizes the next read, never earlier captured pixels. Rech
 grant/target before and after the final observation; revoked reads return no tree.
 
 
-## A key for a program in a member's computer, and paste into the computer (R-KEY-01, R-KEY-02, R-KEY-03, R-PASTE-01)
+## A key for a program on the owner's computer or a member's computer, and paste into the computer (R-KEY-01, R-KEY-02, R-KEY-03, R-PASTE-01)
 
 A member that needs the owner's key for a script in its computer calls `request_secret` with `key` (an environment
 variable name) and `purpose`; the secure card (`secret-card.ts`, `keyCardHTML`) is titled `cards.keyTitle` ("Save key"), with the quiet waiting dot and its words beside the title, the variable in monospace and its purpose below. It takes the value in one masked field beside Save, with a vault hint; its way out is the × at its top right and nothing of it stands under the card (R-CARD-21): on the owner's own message the × takes the message back, on work the member handed itself it answers that work's waiting question
 (Credential Manager, a `vault_entries` row of kind `key`, never the conversation, a row or a log). The member then
-is told by `request_secret` to ask in the conversation for a value that is no secret (a user name, an e-mail, a site: no key card; any non-empty key is accepted, including one character, R-KEY-05), renews an expired key under the same name with `request_secret` `replace: true` (one entry per name and scope is kept, the newest, R-KEY-04) and may propose deleting its own private key with `remove_key`, which the owner approves on a card. It runs `vm_exec` with `keys: [NAME]`: the core hands the values to that one process's environment (`docker exec -e NAME`,
-the value in the docker process's own environment, never an argument) and replaces them in everything returned,
-including a background job's log read later. The Keys tab of the safety pane's saved-entries list (`vault.ts`) shows
+is told by `request_secret` to ask in the conversation for a value that is no secret (a user name, an e-mail, a site: no key card; any non-empty key is accepted, including one character, R-KEY-05), renews an expired key under the same name with `request_secret` `replace: true` (one entry per name and scope is kept, the newest, R-KEY-04) and may propose deleting its own private key with `remove_key`, which the owner approves on a card. It runs `local_exec` on the owner's own computer, or `vm_exec` on the Docker computer, with `keys: [NAME]`: the core
+hands the values to that one process's environment (the PowerShell or zsh process `local_exec` starts; `docker exec -e NAME`
+with the value in the docker process's own environment; never an argument) and replaces them in everything returned,
+including a background job's log and a file read later. No key needs Docker (R-KEY-02). The Keys tab of the safety pane's saved-entries list (`vault.ts`) shows
 and removes them; it offers no way to add one. In the live view (`BOOTSTRAP` in `computer/viewer.py` and
 `desktop-viewer.ts`) the owner's Ctrl+V, while they hold the screen, puts their clipboard into the computer first
 (`owner_clipboard_text`, `paste/clipboard.rs`) and then sends the keys; watching or a member's work never reads it.

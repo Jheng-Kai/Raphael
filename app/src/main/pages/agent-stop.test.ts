@@ -348,6 +348,23 @@ beforeEach(() => {
 });
 afterEach(() => { agent?.hide(); vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
+test("Escape twice takes back a waiting permission and leaves the earlier turn of the same chat", async () => {
+  turns = [live({ id: 10, status: "done", question: "Earlier question", text: "Earlier answer" }),
+    live({ status: "confirm", permissions: [{ id: "check", source: "ask", kind: "tool", service: "Notes", tool: "write",
+      summary: "Write notes", reason: null, digest: "d".repeat(64), always: false, state: "pending", expires_at_ms: Date.now() + 30_000 }] })];
+  api.agentStop.mockResolvedValue({ stopped: true, returned: [{ turn_id: 11, session_id: "reply-11", text: turns[1]!.question }] });
+  mount(); agent.el.hidden = false; await flush();
+  expect($(".thread").textContent).toContain("Earlier answer");
+  expect(document.querySelector('.tn[data-id="11"]')).not.toBeNull();
+  api.agentHistoryList.mockReturnValue(new Promise(() => {}));
+  for (let press = 0; press < 2; press++) $(".cmp-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await flush();
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
+  expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Please prepare the report");
+  expect(document.querySelector('.tn[data-id="11"]')).toBeNull();
+  expect($(".thread").textContent).toContain("Earlier answer");
+});
+
 test("Stop targets the running turn and appends every queued draft after current words", async () => {
  turns=[live(),live({id:12,session_id:"queued-b",status:"queued",question:"Second"}),live({id:13,session_id:"queued-c",status:"queued",question:"Third"})];
  api.agentStop.mockResolvedValue({stopped:true,returned:[{session_id:"queued-b",text:"Second",attachments:[{id:"stored-example",name:"example.txt",mime:"text/plain",size:7}]},{session_id:"queued-c",text:"Third",attachments:[]}]});
@@ -356,7 +373,7 @@ test("Stop targets the running turn and appends every queued draft after current
  mount();await flush();
  const field=$<HTMLTextAreaElement>(".cmp-input");field.value="Already typed";field.dispatchEvent(new Event("input"));
  press();await flush();
- expect(api.agentStop).toHaveBeenCalledWith("reply-11",0);
+ expect(api.agentStop).toHaveBeenCalledWith("reply-11",0,11);
  expect(field.value).toBe("Already typed\n\nSecond\n\nThird");
  expect(document.querySelector('.cmp-file')?.textContent).toContain("example.txt");
  expect(api.core).toHaveBeenCalledWith("attachments.get", {id:"stored-example"});
@@ -464,20 +481,22 @@ test.each(["Stop", "Send now"] as const)("%s on a turn that waits for the owner'
  expect(stopped).toBeLessThan(other);
 });
 
-test("a single live presence stays below additions without changing on an unchanged refresh", async () => {
+test("one live line stays between read and waiting messages through an unchanged refresh", async () => {
  turns=[live(),live({id:12,session_id:"queued-b",status:"queued",question:"Second",text:"",messages:[]}),live({id:13,session_id:"steered-c",status:"done",route:"owner_input",question:"Third",text:"",messages:[]})];
  mount();await flush();
  expect(document.querySelectorAll(".thread .live-presence")).toHaveLength(1);
  const presence=$(".thread .live-presence");
  const lines=[...document.querySelectorAll(".thread > li")];
- expect(lines[lines.length-1]?.contains(presence)).toBe(true);
+ expect(lines[lines.length-1]?.getAttribute("data-id")).toBe("12");
+ expect(lines[lines.length-2]?.contains(presence)).toBe(true);
+ expect(lines[lines.length-3]?.getAttribute("data-id")).toBe("13");
  await refresh({type:"AgentTurn",turn_id:12,member_id:0});
  expect($(".thread .live-presence")).toBe(presence);
 });
 
-test.each([[0, 1], [3, 31]])("a queued Telegram message stays after the running reply in member %i", async (member_id, conversation_id) => {
+test.each([[0, 1], [3, 31]])("a queued channel bubble stays below replies until read and above its answer in member %i", async (member_id, conversation_id) => {
  const work = live({ member_id, conversation_id });
- const incoming = live({ id: 12, session_id: "phone", source: "telegram", admitted: true, member_id, conversation_id,
+ const incoming = live({ id: 12, session_id: "phone", source: "telegram", member_id, conversation_id,
   question: "Later Telegram message", created_at_ms: work.created_at_ms - 5000, status: "queued" });
  turns = [work];
  mount(); await flush(); await choose(member_id, conversation_id);
@@ -485,15 +504,30 @@ test.each([[0, 1], [3, 31]])("a queued Telegram message stays after the running 
  turns = [incoming, work];
  await refresh({ type: "AgentTurn", turn_id: 12, member_id });
  expect(ids()).toEqual(["11", "12"]);
- expect($(".thread > li:last-child").querySelector(".live-presence")).not.toBeNull();
+ const bubble = () => $('.thread [data-id="12"] .bubble');
+ const original = bubble();
+ expect(original).not.toBeNull();
+ const words = () => [...document.querySelectorAll(".thread .message-text")].map(line => line.textContent);
+ expect($(".thread > li:last-child").contains(original)).toBe(true);
+ expect($(".thread > li:last-child").previousElementSibling?.querySelector(".live-presence")).toBeTruthy();
  const reply = { seq: 1, kind: "reply" as const, text: "The running reply", at_ms: work.created_at_ms - 10_000, after_turn_id: 12 };
- turns = [{ ...work, status: "done", text: reply.text, messages: [reply] }, { ...incoming, status: "running" }];
+ turns = [{ ...work, messages: [reply] }, incoming];
  await refresh({ type: "AgentTurn", turn_id: 11, member_id });
- await vi.advanceTimersByTimeAsync(5000); await flush();
+ const order = [work.question, reply.text, incoming.question];
+ expect(words()).toEqual(order);
+ expect(bubble()).toBe(original);
+ const done = { ...work, status: "done", text: reply.text, messages: [reply] };
+ const read = { ...incoming, read_id: 13, status: "running" };
+ turns = [done, read];
+ await refresh({ type: "AgentTurn", turn_id: 12, member_id });
  expect(ids()).toEqual(["11", "12"]);
- expect([...document.querySelectorAll(".thread .message-text")].map(bubble => bubble.textContent)).toEqual([
-  work.question, reply.text, incoming.question,
- ]);
+ expect(bubble()).toBe(original);
+ expect(words()).toEqual(order);
+ turns = [done, { ...read, status: "done", text: "The new answer" }];
+ await refresh({ type: "AgentTurn", turn_id: 12, member_id });
+ await vi.advanceTimersByTimeAsync(5000); await flush();
+ expect(bubble()).toBe(original);
+ expect(words()).toEqual([...order, "The new answer"]);
 });
 
 test("Cancel on a queued Telegram message takes back that message alone: the chat's running reply and its later messages stay", async () => {
@@ -513,7 +547,79 @@ test("Cancel on a queued Telegram message takes back that message alone: the cha
  expect(ids()).toEqual(["11", "13"]);
 });
 
-test("send now leaves the owner's queued bubble after the earlier work without a cancellation reply", async () => {
+test("a file message keeps the same bubble below replies received while waiting", async () => {
+ const work = live();
+ const waiting = live({ id: 12, session_id: "queued-file", status: "queued", question: "Check these notes",
+  attachments: [{ id: "stored-example", name: "notes.txt", mime: "text/plain", size: 7 }] });
+ const reply = { seq: 1, kind: "reply" as const, text: "The report is ready.", at_ms: Date.now(), after_turn_id: 12 };
+ const bubble = () => $('.thread [data-key="turn:12"] .bubble');
+ const words = () => [...document.querySelectorAll(".thread .message-text")].map(line => line.textContent);
+ const expectLiveLast = () => {
+  expect(document.querySelectorAll(".thread .live-presence")).toHaveLength(1);
+  expect($(".thread > li:last-child").querySelector(".live-presence")).not.toBeNull();
+ };
+ turns = [work, waiting];
+ mount(); await flush();
+ const original = bubble();
+ expect(original).not.toBeNull();
+ expect(original.closest(".owner-content")?.textContent).toContain("notes.txt");
+ turns = [{ ...work, messages: [reply] }, waiting];
+ await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
+ const order = [work.question, reply.text, waiting.question];
+ expect(words()).toEqual(order);
+ expect(bubble()).toBe(original);
+ expect([...original.nextElementSibling!.querySelectorAll<HTMLElement>("[data-act]")].map(button => button.dataset.act)).toEqual(["cancel-message", "send-now"]);
+ expect(presences()).toHaveLength(1);
+ expect($(".thread > li:last-child").previousElementSibling?.contains(presences()[0]!)).toBe(true);
+ const done = { ...work, status: "done", text: reply.text, messages: [reply] };
+ turns = [done, { ...waiting, status: "running", read_id: 13 }];
+ await refresh({ type: "AgentTurn", turn_id: 12, member_id: 0 });
+ expect(bubble()).toBe(original);
+ expect(words()).toEqual(order);
+ expect(document.querySelector(".thread .queued-actions")).toBeNull();
+ expectLiveLast();
+ turns = [done, { ...waiting, status: "done", read_id: 13, text: "The notes match." }];
+ await refresh({ type: "AgentTurn", turn_id: 12, member_id: 0 });
+ await vi.advanceTimersByTimeAsync(5000); await flush();
+ expect(bubble()).toBe(original);
+ expect(words()).toEqual([...order, "The notes match."]);
+ expect(document.querySelector(".thread .live-presence")).toBeNull();
+});
+
+test("send now puts the second bubble first below the live line and it reads the other", async () => {
+ const said = (seq: number, text: string, after_turn_id: number): TurnMessage => ({ seq, kind: "reply", text, at_ms: Date.now(), after_turn_id });
+ const work = live({ messages: [said(1, "Starting.", 11), said(2, "First reply.", 13), said(3, "Second reply.", 13)] });
+ const first = live({ id: 12, session_id: "first", status: "queued", queue_seq: 2, question: "Check the totals" });
+ const second = live({ id: 13, session_id: "second", status: "queued", queue_seq: 3, question: "Include shipping" });
+ turns = [work, first, second];
+ api.agentSendNow.mockImplementation(async () => {
+  turns = [work, first, { ...second, queue_seq: 1 }];
+  return { sent: true, stopped: true };
+ });
+ mount(); await flush();
+ const words = () => [...document.querySelectorAll(".thread .message-text")].map(line => line.textContent);
+ const earlier = [work.question, "Starting.", "First reply.", "Second reply."];
+ expect(words()).toEqual([...earlier, first.question, second.question]);
+ const bubbles = () => [12, 13].map(id => $(`.thread [data-id="${id}"] .bubble`));
+ const original = bubbles();
+ $('.tn[data-id="13"] [data-act="send-now"]').click();
+ await flush();
+ await refresh({ type: "AgentTurn", turn_id: 13, member_id: 0 });
+ const order = [...earlier, second.question, first.question];
+ expect(words()).toEqual(order);
+ expect(presences()).toHaveLength(1);
+ expect($(".thread > li:nth-last-child(3)").contains(presences()[0]!)).toBe(true);
+ bubbles().forEach((bubble, index) => expect(bubble).toBe(original[index]));
+ turns = [{ ...work, status: "superseded" }, { ...second, status: "done", queue_seq: undefined, read_id: 14, messages: [said(1, "Totals checked.", 15)] },
+  { ...first, status: "done", queue_seq: undefined, read_id: 15, route: "owner_input" }];
+ await refresh({ type: "AgentTurn", turn_id: 12, member_id: 0 });
+ await vi.advanceTimersByTimeAsync(5000); await flush();
+ expect(words()).toEqual([...order, "Totals checked."]);
+ expect(presences()).toHaveLength(0);
+ bubbles().forEach((bubble, index) => expect(bubble).toBe(original[index]));
+});
+
+test("send now keeps the same bubble below earlier replies without a cancellation reply", async () => {
  const start = Date.now() - 150_000;
  const old = live({ id: 2072, created_at_ms: start, messages: [
    { seq: 1, kind: "reply", text: "I opened the site.", at_ms: start + 1000 },
@@ -522,44 +628,58 @@ test("send now leaves the owner's queued bubble after the earlier work without a
  const next = live({ id: 2073, session_id: "queued-mobile", created_at_ms: start + 76_000, status: "queued", question: "Also test mobile" });
  turns = [old, next];
  api.agentSendNow.mockImplementation(async () => {
-   turns = [{ ...old, status: "superseded" }, { ...next, status: "done", text: "The mobile checks passed." }];
+   turns = [{ ...old, status: "superseded" }, { ...next, read_id: 2074, status: "done", text: "The mobile checks passed." }];
    return { sent: true, stopped: true };
  });
  mount(); await flush();
  const pieces = () => [...document.querySelectorAll(".thread .message-text")].map(line => line.textContent?.trim());
+ const bubble = $('.tn[data-key="turn:2073"] .bubble');
+ expect(bubble).not.toBeNull();
  expect(pieces()).toEqual(["Please prepare the report", "I opened the site.", "I will test the whole page.", "Also test mobile"]);
  $('.tn[data-id="2073"] [data-act="send-now"]').click();
  await flush();
  await refresh({ type: "AgentTurn", turn_id: 2072, member_id: 0 });
  expect(api.agentSendNow).toHaveBeenCalledExactlyOnceWith("queued-mobile", 0, 2073);
+ expect($('.tn[data-key="turn:2073"] .bubble')).toBe(bubble);
  expect(pieces()).toEqual(["Please prepare the report", "I opened the site.", "I will test the whole page.", "Also test mobile", "The mobile checks passed."]);
  expect($(".thread").textContent).not.toContain("已取消");
  expect(document.querySelector('.tn[data-id="2072"][data-status="cancelled"], .tn[data-id="2072"].is-latest-failure')).toBeNull();
 });
 
-test("a message sent while the work runs stands where it was sent and the reply that answers it follows", async () => {
+test("a steered bubble waits below the live line then divides the work at the read point", async () => {
  const start = Date.now();
  const said = (seq: number, kind: TurnMessage["kind"], text: string, after: number): TurnMessage => ({
-  seq, kind, text, at_ms: start + after, after_turn_id: seq > 2 ? 12 : 11,
+  seq, kind, text, at_ms: start + after, after_turn_id: seq > 2 ? 13 : 12,
  });
  const before = [said(1, "progress", "Laying out the poster", 1000), said(2, "reply", "A first layout is ready.", 2000)];
  const file = said(3, "media", JSON.stringify({ attachment: { id: `${"a".repeat(32)}.txt`, name: "poster-notes.txt", mime: "text/plain", size: 7 } }), 6000);
  const addition = live({ id: 12, session_id: "steered-12", route: "owner_input", status: "done", question: "Generate a picture instead", text: "", created_at_ms: start + 3000 });
+ const read = { ...addition, read_id: 13 };
  const thread = () => $(".thread").textContent ?? "";
  const inOrder = (...words: string[]) => {
   const at = words.map(word => thread().indexOf(word));
   expect(at.every(index => index >= 0), `${words.join(" < ")} in ${thread()}`).toBe(true);
   expect(at, words.join(" < ")).toEqual([...at].sort((a, b) => a - b));
  };
- turns = [live({ question: "Make a poster for the open day", messages: before }), addition];
+ const work = live({ question: "Make a poster for the open day", messages: before });
+ turns = [work, { ...addition, steering: true, queue_seq: 2 }];
  mount(); await flush();
+ const bubble = () => $('.thread [data-id="12"] .bubble');
+ const original = bubble();
+ expect(original.nextElementSibling?.querySelector(".queued-send-now")).toBeTruthy();
+ expect($(".thread > li:last-child").previousElementSibling?.querySelector(".live-presence")).toBeTruthy();
  inOrder("Make a poster for the open day", "A first layout is ready.", "Generate a picture instead");
- turns = [live({ question: "Make a poster for the open day", messages: [...before, file] }), addition];
+ turns = [work, read];
+ await refresh({ type: "AgentTurn", turn_id: 12, member_id: 0 });
+ expect(bubble()).toBe(original);
+ expect(document.querySelector(".queued-actions")).toBeNull();
+ inOrder("Make a poster for the open day", "A first layout is ready.", "Generate a picture instead");
+ turns = [{ ...work, messages: [...before, file] }, read];
  await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
  inOrder("Make a poster for the open day", "A first layout is ready.", "Generate a picture instead", "poster-notes.txt");
  expect(document.querySelectorAll(".thread .live-presence")).toHaveLength(1);
  const reply = "Made as a generated picture, as you asked.";
- turns = [live({ question: "Make a poster for the open day", status: "done", text: reply, messages: [...before, file, said(4, "reply", reply, 9000)] }), addition];
+ turns = [{ ...work, status: "done", text: reply, messages: [...before, file, said(4, "reply", reply, 9000)] }, read];
  await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
  await vi.advanceTimersByTimeAsync(5000); await flush();
  inOrder("Make a poster for the open day", "A first layout is ready.", "Generate a picture instead", "poster-notes.txt", reply);
@@ -569,6 +689,7 @@ test("a message sent while the work runs stands where it was sent and the reply 
  expect($('.tn[data-id="12"] .owner-message').textContent).toContain("Generate a picture instead");
  expect(document.querySelectorAll('.thread .owner-message')).toHaveLength(2);
  expect(thread().split(reply)).toHaveLength(2);
+ expect(bubble()).toBe(original);
 });
 
 test("a colleague's exchange that came while the member worked stands above its live line, and above its reply once done", async () => {
@@ -617,7 +738,7 @@ test.each(["running", "queued", "waiting", "turn"])("a restored %s reply keeps S
     api.workerCancel.mockResolvedValue({ cancelled: true }); press(); await flush();
     expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(7);
   } else {
-    press(); await flush(); expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0);
+    press(); await flush(); expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
   }
   expect(api.agentVoice).not.toHaveBeenCalled();
 });
@@ -724,7 +845,7 @@ test("running Raphael and member turns survive navigation and page reopening wit
   mount(); await flush(); await choose(3, 31); await refresh(); expectStop();
   await choose(0, 1); await refresh(); expectStop();
   agent.hide(); agent.show(); await flush(); await refresh(); expectStop();
-  press(); await flush(); expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0);
+  press(); await flush(); expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
   expect(turns.find(turn => turn.id === 12)!.status).toBe("running");
 });
 
@@ -748,6 +869,31 @@ const reopen = async (at: number, stored: AgentTurn[]) => {
   vi.setSystemTime(at); turns = stored;
   mount(); await flush(); await vi.advanceTimersByTimeAsync(400); await flush();
 };
+
+test("a background task reports on both sides of a read message live and after reopening history", async () => {
+  deltaReads();
+  const before = { seq: 1, kind: "reply" as const, text: "First report", at_ms: Date.now(), after_turn_id: 12 };
+  const after = { ...before, seq: 2, text: "Final report", at_ms: Date.now() - 5000, after_turn_id: 14 };
+  const work = live({ status: "done", task: task(7), messages: [before] });
+  const extra = live({ id: 12, session_id: "extra", question: "Include the appendix", route: "owner_input", status: "done" });
+  const between = live({ id: 13, session_id: "other", question: "Another request", status: "done", text: "Already answered" });
+  const shown = () => [...document.querySelectorAll(".thread .message-text")].map(node => node.textContent);
+  turns = [work, { ...extra, steering: true, queue_seq: 2 }, between];
+  mount(); await flush();
+  const order = [work.question, before.text, between.question, between.text, extra.question];
+  expect(shown()).toEqual(order);
+  const bubble = $('.thread [data-id="12"] .bubble');
+  turns = [work, { ...extra, read_id: 14 }, between];
+  await refresh({ type: "AgentTurn", turn_id: 12, member_id: 0 });
+  expect(shown()).toEqual(order);
+  turns = [{ ...work, task: task(7, { state: "done", finished_at_ms: Date.now() }), messages: [before, after] }, turns[1]!, between];
+  await refresh({ type: "AgentTurn", turn_id: 11, member_id: 0 });
+  expect(shown()).toEqual([...order, after.text]);
+  expect($('.thread [data-id="12"] .bubble')).toBe(bubble);
+  await reopen(Date.now(), turns);
+  expect(shown()).toEqual([...order, after.text]);
+  expect($('.thread [data-id="11"][data-after="12"] .message-text').textContent).toBe(after.text);
+});
 
 test("reload reconstructs committed visible messages", async () => {
   deltaReads();
@@ -850,7 +996,7 @@ test("Stop follows the running worker in its conversation before a newer submiss
   $(".composer").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   await choose(3, 31); expect($(".composer").dataset.taskState).toBe("idle");
   await choose(0, 1); expectStop("running"); press(); await flush();
-  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0);
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
   expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(7);
 });
 
@@ -860,7 +1006,7 @@ test("Stop still ends the worker when stopping its conversation's request fails"
   api.workerCancel.mockResolvedValue({ cancelled: true });
   mount(); await flush(); expectStop("running");
   press(); await flush();
-  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0);
+  expect(api.agentStop).toHaveBeenCalledExactlyOnceWith("reply-11", 0, 11);
   expect(api.workerCancel).toHaveBeenCalledExactlyOnceWith(7);
 });
 
@@ -1041,7 +1187,7 @@ test.each(STATUSES.flatMap(status => STATES.map(state => [status, state] as cons
     expect($(".composer").dataset.taskState !== "idle").toBe(working);
     if (!working) return;
     press(); await flush();
-    expect(api.agentStop).toHaveBeenCalledWith("reply-11", 0);
+    expect(api.agentStop).toHaveBeenCalledWith("reply-11", 0, 11);
     if (state === "queued" || state === "running" || state === "waiting") expect(api.workerCancel).toHaveBeenCalledWith(7);
     else expect(api.workerCancel).not.toHaveBeenCalled();
   });

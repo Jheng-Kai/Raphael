@@ -25,8 +25,8 @@ export function permissionFor(turns: readonly AgentTurn[], id: string): Permissi
 export function permissionStateText(card: PermissionCard): string {
   switch (card.state) {
     case "pending": return card.kind === "tool_descriptor" ? card.summary : isComposioTool(card.service, card.tool) ? composioText(card.summary, card.tool, "tool") : composioText(card.summary);
-    case "allowed": return plain("perm.allowed");
-    case "always": return plain("perm.alwaysDone");
+    case "allowed": return card.save_failed ? t("perm.notSaved") : plain("perm.allowed");
+    case "always": return standingPermission(card) === t("perm.always") ? plain("perm.alwaysDone") : standingPermission(card);
     case "denied": return plain("perm.denied");
     case "expired": return plain("perm.expired");
     default: return plain("perm.cancelled");
@@ -50,17 +50,21 @@ const markOf = (card: PermissionCard): string => {
   return connectionMarkHTML(name);
 };
 
+function standingPermission(card: PermissionCard): string {
+  if (localCard(card)) return t("perm.commandHere");
+  if (card.service === "Raphael" && card.tool === "web_search") return t("perm.searchHere");
+  if (card.service === "Raphael" && card.tool === "web_read") return t("perm.domainHere");
+  if (["computer", "owner_files"].includes(card.service) && ["write_file", "edit_file", "browser_download"].includes(card.tool)) return t("perm.editsHere");
+  return t("perm.always");
+}
+
 function actionHTML(card: PermissionCard, answerable: boolean): string {
   if (!waitsForYes(card)) return "";
   const on = (act: string): string => ` data-act="${act}" data-card="${esc(card.id)}" data-source="${esc(card.source)}"${answerable ? "" : " disabled"}`;
   return btn(esc(t(card.kind === "local_command" ? "local.allow" : "perm.once")), "sm pri", on("perm-once")) +
-    (card.always ? btn(esc(t("perm.always")), "sm", on("perm-always")) : "") +
+    (card.always ? btn(esc(standingPermission(card)), "sm", on("perm-always")) : "") +
+    btn(esc(t(card.kind === "local_access" ? "local.deny" : "perm.deny")), "sm", on("perm-deny")) +
     (card.kind === "local_access" ? btn(esc(t("local.never")), "sm card-quiet", on("perm-never")) : "");
-}
-
-function denyCloseHTML(card: PermissionCard, answerable: boolean): string {
-  const label = t(localCard(card) ? card.kind === "local_access" ? "local.deny" : "local.skip" : "perm.deny");
-  return waitingCloseHTML(` data-act="perm-deny" data-card="${esc(card.id)}" data-source="${esc(card.source)}"${answerable ? "" : " disabled"}`, label);
 }
 
 export function permissionCardHTML(card: PermissionCard, answerable = true, memberName?: string, stopped = false): string {
@@ -69,10 +73,12 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
   const waiting = waitsForYes(card);
   const actor = memberName || (localCard(card) ? nameOf(card) : raphaelName());
   const payment = card.kind === "tool" && card.tool === "fill_card";
-  const explained = card.kind === "local_command" && !!card.explain;
-  const body = waiting ? descriptor ? [card.reason, card.summary].filter(Boolean).join("\n") : payment ? card.summary : localCard(card) ? explained ? card.explain : t(card.kind === "local_access" ? "local.consent" : "cards.localReview") : card.reason || undefined : undefined;
+  const [own = "", ...rule] = descriptor ? [] : (card.explain ?? "").split("\n");
+  const reason = localCard(card) ? rule.join("\n") : card.reason;
+  const body = waiting && (descriptor || payment) ? card.summary : waiting && (card.kind === "local_access" || localCard(card) && !own) ? t(card.kind === "local_access" ? "local.consent" : "cards.localReview") : undefined;
   let title = t("cards.useApp", { p0: actor, p1: nameOf(card) });
-  if (descriptor) title = t("cards.reviewTool", { p0: nameOf(card), p1: card.tool });
+  if (own) title = actor + (/^(zh|ja)/.test(getLocale()) ? "：" : ": ") + own;
+  else if (descriptor) title = t("cards.reviewTool", { p0: nameOf(card), p1: card.tool });
   else if (localCard(card)) title = t("cards.localCommand", { p0: actor });
   else if (card.message) title = /^GMAIL_/i.test(card.tool) || /gmail/i.test(card.service)
     ? t("cards.sendEmail", { p0: actor }) : t("cards.sendAppMessage", { p0: actor, p1: nameOf(card) });
@@ -83,15 +89,15 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
   }).join("") + `<p class="card-body">${linkedText(card.message.body)}</p>` : "";
   const quiet = stopped && card.state === "cancelled";
   const outcome = !waiting && !quiet ? `<p class="card-body">${esc(permissionStateText(card))}</p>` : "";
-  const details = `<div class="card-well">${outcome}${card.message ? message : localCard(card) ? `${card.explain && !explained ? `<p class="card-body">${esc(card.explain)}</p>` : ""}<pre class="local-command">${esc(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
+  const details = `<div class="card-well">${outcome}${card.message ? message : localCard(card) ? `<pre class="local-command">${esc(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
   return cardHTML({
-    title, mark: markOf(card),
+    title, markdownTitle: !!own, mark: markOf(card),
     status: waiting ? "waiting" : card.state === "allowed" || card.state === "always" ? "done" : "ready",
-    statusText: waiting ? cardPromptText("permission") : t(({ allowed: "cards.allowed", always: "cards.always", denied: "cards.denied", expired: "cards.expired", cancelled: "cards.cancelled", pending: "cards.waiting" } as const)[card.state]),
+    statusText: waiting ? cardPromptText("permission") : card.save_failed ? t("perm.notSaved") : t(({ allowed: "cards.allowed", always: "cards.always", denied: "cards.denied", expired: "cards.expired", cancelled: "cards.cancelled", pending: "cards.waiting" } as const)[card.state]),
+    lead: waiting && reason ? `<p class="card-body cc-state">${esc(reason)}</p>` : "",
     body,
-    content: waiting && localCard(card) && !explained ? details : !waiting || card.message || !body?.includes(card.summary) ? cardDisclosureHTML(card.id, details) : "",
+    content: waiting && !descriptor && !payment && (card.message || card.kind === "local_access" || !own) ? details : !waiting || card.message || !(descriptor || payment) ? cardDisclosureHTML(card.id, details) : "",
     actions: actionHTML(card, answerable), cls: "permission-card", ...(quiet ? { hideStatus: true } : {}),
-    ...(waiting ? { close: denyCloseHTML(card, answerable), statusInHeading: true } : {}),
     attrs: ` data-permission-card="${esc(card.id)}" data-card-state="${esc(card.state)}" data-source="${esc(card.source)}" data-kind="${esc(card.kind)}" data-digest="${esc(card.digest)}"`,
   });
 }

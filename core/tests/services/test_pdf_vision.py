@@ -167,3 +167,107 @@ async def test_through_openrouter_the_whole_file_goes_to_the_model_with_the_file
     assert file_part["file"]["file_data"] == document.data_url()
     assert "report.pdf" not in str(call)
     assert spent(conn) == [("agent", "vision/model", 0.002)]
+
+
+def lossless_pdf(width, height, space, bits, pixels, extra=b""):
+    import zlib
+
+    body = zlib.compress(pixels)
+    head = (f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace {space}"
+            f" /BitsPerComponent {bits} /Filter /FlateDecode ").encode() + extra
+    made = make_pdf([FAKE_JPEG])
+    start = made.index(b"<< /Type /XObject")
+    end = made.index(b"endstream", start)
+    return made[:start] + head + f"/Length {len(body)} >>\nstream\n".encode() + body + b"\n" + made[end:]
+
+
+def png_pixels(png):
+    import struct
+    import zlib
+
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    width, height, _, colour = struct.unpack(">IIBB", png[16:26])
+    at = png.index(b"IDAT")
+    size = struct.unpack(">I", png[at - 4:at])[0]
+    raw = zlib.decompress(png[at + 4:at + 4 + size])
+    stride = 1 + width * (3 if colour == 2 else 1)
+    return width, height, [list(raw[row * stride + 1:(row + 1) * stride]) for row in range(height)]
+
+
+@pytest.mark.parametrize("space, bits, pixels, extra, expected", [
+    ("/DeviceRGB", 8, bytes([255, 0, 0, 0, 0, 255]), b"", [255, 0, 0, 0, 0, 255]),
+    ("/DeviceGray", 8, bytes([0, 200]), b"", [0, 200]),
+    ("/DeviceGray", 1, b"\x40", b"", [0, 255]),
+    ("/DeviceGray", 1, b"\x40", b"/Decode [1 0] ", [255, 0]),
+    ("/DeviceGray", 4, b"\x0f", b"", [0, 255]),
+    ("/DeviceCMYK", 8, bytes([0, 0, 0, 255, 255, 0, 0, 0]), b"", [0, 0, 0, 0, 255, 255]),
+    ("[/Indexed /DeviceRGB 1 <000000FF8000>]", 1, b"\x40", b"", [0, 0, 0, 255, 128, 0]),
+    ("[/Indexed /DeviceRGB 1 <000000FF8000>]", 1, b"\x40", b"/Decode [1 0] ", [255, 128, 0, 0, 0, 0]),
+    ("/DeviceRGB", 8, bytes([20, 50, 100, 0, 0, 0]), b"/ImageMask false ", [20, 50, 100, 0, 0, 0]),
+    ("/DeviceRGB", 8, bytes([0, 50, 100, 0, 0, 0]), b"/Decode [1 0 0 1 0 1] ", [255, 50, 100, 255, 0, 0]),
+    ("/DeviceGray", 8, bytes([0, 255]), b"/Decode [0.25 0.75] ", [64, 191]),
+    ("/DeviceGray", 2, b"\x10", b"/Decode [0 1] ", [0, 85]),
+    ("/DeviceGray", 16, bytes([0, 255, 200, 10]), b"", [0, 200]),
+    ("/DeviceGray", 16, bytes([0, 0, 0, 255]), b"/Decode [0 256] ", [0, 254]),
+    ("[/Indexed /DeviceRGB 1 <000000FFFFFF>]", 8, bytes([0, 200]), b"/Decode [1 0] ", [255, 255, 255, 0, 0, 0]),
+])
+def test_a_page_scanned_without_loss_becomes_a_picture(space, bits, pixels, extra, expected):
+    found = pdf._read(lossless_pdf(2, 1, space, bits, pixels, extra))
+    [(number, (mime, image))] = found.scans
+    assert (number, mime, found.unread) == (1, "image/png", [])
+    assert png_pixels(image) == (2, 1, [expected])
+
+
+def test_a_large_scan_is_made_smaller_and_a_broken_one_is_left_unread():
+    found = pdf._read(lossless_pdf(5000, 2, "/DeviceGray", 8, bytes([255]) * 10_000))
+    assert png_pixels(found.scans[0][1][1])[0] == 1667
+    edge = pdf._read(lossless_pdf(2401, 1, "/DeviceGray", 8, bytes([255]) * 2400 + b"\x00")).scans[0][1][1]
+    assert png_pixels(edge)[2][0][-2:] == [255, 0]
+    assert pdf._read(lossless_pdf(50, 50, "/DeviceGray", 8, b"short")).unread == [1]
+    tall = lossless_pdf(1, 3, "/DeviceGray", 8, bytes([10, 20, 40]))
+    assert png_pixels(pdf._read(tall).scans[0][1][1]) == (1, 3, [[10], [20], [40]])
+    assert pdf._read(lossless_pdf(90_000, 90_000, "/DeviceGray", 8, b"short")).unread == [1]
+
+
+def test_a_very_thin_scan_takes_no_more_memory_than_its_own_size():
+    import tracemalloc
+
+    thin = lossless_pdf(2_400_000, 1, "/DeviceGray", 1, b"\xff" * 300_000)
+    tracemalloc.start()
+    [(_, (_, image))] = pdf._read(thin).scans
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert png_pixels(image)[:2] == (2400, 1) and set(png_pixels(image)[2][0]) == {255}
+    assert peak < 100_000_000
+
+
+async def test_a_page_scanned_without_loss_is_read_from_its_image(ledger):
+    client = Client("Total: 5678")
+    document = checked("scan.pdf", "application/pdf", lossless_pdf(2, 1, "/DeviceGray", 8, bytes([0, 200])))
+    read = await pdf.read_pdf(document, vision=Vision(client, lambda: ("vision/model", True)), ledger=ledger)
+    assert "Total: 5678" in read["text"]
+    assert client.calls[0]["user"][1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+def test_the_images_a_document_may_have_decoded_are_counted(monkeypatch):
+    tried = []
+    monkeypatch.setattr(pdf, "MAX_SCAN_TRIES", 2)
+    monkeypatch.setattr(pdf, "lossless_png", lambda image: tried.append(image))
+    found = pdf._read(make_pdf([b"x"] * 5).replace(b"/DCTDecode", b"/LZWDecode"))
+    assert len(tried) == 2 and found.unread == [1, 2, 3, 4, 5]
+
+
+def test_only_images_that_were_tried_count_and_the_count_is_never_passed(monkeypatch):
+    tried, works = [], [None, b"png", None, None, None]
+    monkeypatch.setattr(pdf, "MAX_SCAN_TRIES", 4)
+    monkeypatch.setattr(pdf, "_page_images", lambda page: [{"/Filter": "/FlateDecode"}] * 3)
+    monkeypatch.setattr(pdf, "lossless_png", lambda image: tried.append(image) or works[len(tried) - 1])
+    found = pdf._read(make_pdf([b"x"] * 3))
+    assert len(tried) == 4 and [number for number, _ in found.scans] == [1] and found.unread == [2, 3]
+
+
+def test_an_image_of_a_kind_that_is_not_decoded_leaves_the_others_their_turn(monkeypatch):
+    monkeypatch.setattr(pdf, "MAX_SCAN_TRIES", 1)
+    made = make_pdf([b"x", b"x", b"x", FAKE_JPEG]).replace(b"/DCTDecode", b"/JPXDecode", 2).replace(b"/DCTDecode", b"/LZWDecode", 1)
+    found = pdf._read(made)
+    assert [number for number, _ in found.scans] == [4] and found.unread == [1, 2, 3]

@@ -7,6 +7,7 @@ from ....brain.meter import antigravity as antigravity_usage
 
 class Gemini(Brain):
     id = "gemini"
+    searches = True
     executable = "agy"
     low_priority = False
     listing_signs_in = True
@@ -37,7 +38,7 @@ class Gemini(Brain):
 
     async def prepare(self, driver, launch):
         home = drivers.antigravity_home(launch.root, launch.endpoint, launch.token, launch.system,
-                                        computer_endpoint=launch.computer_endpoint)
+                                        computer_endpoint=launch.computer_endpoint, native_search=launch.native_search)
         launch.command += [f"--gemini_dir={home / '.gemini'}", "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands", "-p="]
         if driver.model:
             launch.command += ["--model", driver.model]

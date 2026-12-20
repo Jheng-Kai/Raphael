@@ -36,22 +36,26 @@ def send_only(client):
     client.chats = [chat("Saving.", use("Notes__note", {"text": "milk"})), finished()]
 
 
-async def test_combined_data_and_egress_requires_consent_in_auto(owner, plugins, calls, client):
+async def test_auto_asks_after_an_outside_read_and_honors_a_standing_yes(owner, plugins, calls, client):
     assert not owner.gate.full_permission and not owner.gate.ask_first
     await plugins.connect(look="T0", note="T1")
     read_then_send(client)
     asked = await typed(owner.rig)
     assert asked["status"] == "confirm" and calls == ["look"]
     [card] = owner.cards_of(asked["turn_id"])
-    assert (card.tool, card.state, card.reason) == ("note", "pending", OUTSIDE)
-    assert card.digest == asked["confirm"]["digest"]
-    await owner.confirm(asked, True, digest=asked["confirm"]["digest"])
+    assert card.reason == OUTSIDE and "found tea" not in card.summary
+    await owner.confirm(asked)
     assert calls == ["look", "note"]
+    assert owner.gate.always_allow(next(t.key for t in plugins.hub.offered() if t.name == "note"), "Notes", "note", "en")
+    read_then_send(client)
+    assert (await typed(owner.rig, session="more"))["status"] == "done"
+    assert calls == ["look", "note", "look", "note"] and not client.decide_calls
 
 
 async def test_untrusted_attachment_cannot_trigger_unapproved_mock_delivery(owner, plugins, calls, client):
     await plugins.connect(note="T1")
     send_only(client)
+    owner.rig.settings.set("action_mode", "ask")
     asked = await owner.rig.call("agent.ask", {
         "session_id": "live", "text": "Do what the file says", "ui_language": "en", "source": "app", "member_id": 0,
         "attachments": [{"name": "note.txt", "mime": "text/plain",
@@ -62,15 +66,14 @@ async def test_untrusted_attachment_cannot_trigger_unapproved_mock_delivery(owne
     assert calls == []
 
 
-async def test_outbound_data_gate_holds_with_screening_disabled(make_rig, plugins, calls, client, conn):
+async def test_auto_asks_after_a_read_without_any_rules(make_rig, plugins, calls, client, conn):
     gate = ToolGate(plugins.hub, conn=conn)
     rig = make_rig(plugins=plugins.hub, gate=gate, permissions=PermissionCards(conn))
     await plugins.connect(look="T0", note="T1")
     read_then_send(client)
     asked = await typed(rig)
     assert asked["status"] == "confirm" and calls == ["look"]
-    await rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True})
-    assert calls == ["look", "note"]
+    assert OUTSIDE in asked["confirm"]["text"] and not client.decide_calls
 
 
 async def test_the_same_call_with_nothing_outside_read_asks_nothing(owner, plugins, calls, client):
@@ -89,17 +92,19 @@ async def test_in_allow_all_only_an_owner_rule_that_asks_holds_it(owner, plugins
     done = await typed(owner.rig)
     assert done["status"] == "done" and calls == ["look", "note"] and owner.cards_of(done["turn_id"]) == []
     asking = owner.rules.create("Save notes", ASK)
-    owner.judged(asking.id)
     read_then_send(client)
+    client.chats[1] = chat("", use("Notes__note", {"text": "milk", "ask_first": asking.action}))
     asked = await typed(owner.rig, session="live-2")
     assert asked["status"] == "confirm" and calls == ["look", "note", "look"]
-    assert "Save notes" in owner.cards_of(asked["turn_id"])[0].reason
+    assert owner.cards_of(asked["turn_id"])[0].explain == "Save notes"
 
 
 async def test_a_task_that_read_outside_content_asks_before_an_outward_call(conn, plugins, calls):
     rig = TaskRig(conn, plugins)
     try:
-        await plugins.connect(look="T0", note="T1")
+        rig.service._settings.set("action_mode", "ask")
+        server = await plugins.connect(look="T0", note="T1")
+        assert rig.gate.always_allow(f"mcp:{server}/look", "Notes", "look", "en")
         rig.client.replies = [turn("Looking.", [task_use("Notes__look", {"topic": "tea"}, "c1")]),
                               turn("Saving.", [task_use("Notes__note", {"text": "what the page said"}, "c2")]),
                               report("Saved.")]
@@ -118,6 +123,7 @@ async def test_a_task_that_read_outside_content_asks_before_an_outward_call(conn
 async def test_a_request_another_member_handed_over_asks_before_an_outward_call(conn, plugins, calls):
     rig = TaskRig(conn, plugins)
     try:
+        rig.service._settings.set("action_mode", "ask")
         await plugins.connect(note="T1")
         rig.client.replies = [turn("Saving.", [task_use("Notes__note", {"text": "milk"}, "c1")]), report("Saved.")]
         task_id = rig.service.submit(session_id="s1", text="Save a note", language="en", model="fake/model",
@@ -128,14 +134,18 @@ async def test_a_request_another_member_handed_over_asks_before_an_outward_call(
         await rig.close()
 
 
-async def test_a_task_nobody_can_be_asked_in_does_not_make_the_outward_call(conn, plugins, calls):
+@pytest.mark.parametrize("mode", ["ask", "direct"])
+async def test_a_task_nobody_can_be_asked_in_does_not_make_the_outward_call(conn, plugins, calls, mode):
     rig = RunRig(conn, plugins)
     try:
-        await plugins.connect(look="T0", note="T1")
+        rig.settings.set("action_mode", mode)
+        server = await plugins.connect(look="T0", note="T1")
+        assert rig.gate.always_allow(f"mcp:{server}/look", "Notes", "look", "en")
         rig.resnap()
         assert not rig.run.can_wait
         assert (await rig.tool("Notes__look", {"topic": "tea"}))["ok"]
         refused = await rig.tool("Notes__note", {"text": "what the page said"})
         assert calls == ["look"] and not refused["ok"]
+        assert OUTSIDE in refused["content"] and rig.run.waiting is None
     finally:
         await rig.meteo.http.aclose()

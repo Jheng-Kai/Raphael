@@ -87,26 +87,28 @@ async def test_searches_share_a_provider_queue_across_clients_and_successive_cal
 
 
 async def test_a_search_rechecks_the_cooldown_after_an_early_timer_wakeup(fast_search, monkeypatch):
-    starts, early = [], False
+    starts, waits = [], []
+    loop = asyncio.get_running_loop()
+    now = loop.time()
     sleep = asyncio.sleep
 
     async def wake_early(delay):
-        nonlocal early
-        if delay > 0 and not early:
-            early = True
-            return
-        await sleep(delay)
+        nonlocal now
+        waits.append(delay)
+        now += delay / 2 if len(waits) == 1 else delay
+        await sleep(0)
 
     def answer(request):
-        starts.append(time.monotonic())
+        starts.append(loop.time())
         return httpx.Response(200, json={"web": {"results": []}})
 
-    monkeypatch.setattr(web.asyncio, "sleep", wake_early)
+    monkeypatch.setattr(loop, "time", lambda: now)
+    monkeypatch.setattr(asyncio, "sleep", wake_early)
     async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
         await web.search("brave", "first", http=http, key=KEY)
         await web.search("brave", "second", http=http, key=KEY)
-    assert early and len(starts) == 2
-    assert starts[1] - starts[0] >= .025
+    assert len(waits) > 1 and len(starts) == 2
+    assert starts[1] - starts[0] == pytest.approx(web.SEARCH_INTERVAL_S)
 
 
 @pytest.mark.parametrize("retry_after", ["0.06", "date", "invalid", None])
@@ -461,3 +463,23 @@ async def test_no_reader_takes_an_address_that_is_not_http(service):
     )  # fmt: skip
     assert await kind_of(found) == "bad_url"
     assert api.requests == []
+
+
+@pytest.mark.parametrize("service, host, body", [
+    ("brave", "api.search.brave.com", {"error": "unavailable"}), ("brave", "api.search.brave.com", {"web": {"results": "invalid"}}),
+    ("tavily", "api.tavily.com", {"error": "unavailable"}), ("exa", "api.exa.ai", {"error": "unavailable"}),
+    ("searxng", "search.example", {"error": "unavailable"})])
+async def test_an_answer_that_is_no_list_of_results_is_a_failure(service, host, body):
+    api = Api({host: httpx.Response(200, json=body)})
+    with pytest.raises(ServiceError) as failed:
+        await web.search(service, "q", http=api.http, key=KEY, searxng_url="https://search.example")
+    assert failed.value.kind == "bad_response"
+
+
+async def test_the_built_in_reader_takes_a_check_for_a_human_as_a_refusal_not_a_page():
+    from raphael_core.services.web import is_search_challenge
+
+    words = "Unfortunately, bots use DuckDuckGo too. Please complete the following challenge."
+    assert is_search_challenge("https://html.duckduckgo.com/html/?q=tea", words)
+    assert not is_search_challenge("https://news.example/duckduckgo", words)
+    assert not is_search_challenge("https://html.duckduckgo.com/html/?q=tea", "Tea results")

@@ -1,7 +1,6 @@
 # Adapted from NousResearch/hermes-agent (MIT).
 
 from raphael_core.ui_words import ui_word, with_ui_words
-import difflib
 import hashlib
 import logging
 import re
@@ -21,7 +20,6 @@ MAX_FAILURES_PER_TURN = 3
 NEAR = 0.85
 _MIN_MARKS = 6
 _MIN_PARTS = 4
-_NEGATIONS = frozenset(("不", "沒", "未", "無", "非", "別", "not", "no", "never"))
 _UNATTENDED_KEEPS = 0.5
 
 _BLANK_LINE = re.compile(r"\n[ \t]*(?:\n[ \t]*)+")
@@ -42,49 +40,16 @@ def without_mark(entry: str) -> str:
     return entry
 
 
-def owner_stated(content: str, owner_text: str) -> bool:
-    def clause(text):
-        text = text.casefold().strip()
-        text = re.sub(r"^(?:please\s+)?remember(?:\s+that)?\s+|^(?:請)?(?:記住|記得)", "", text)
-        text = re.sub(r"^(?:the (?:owner|user)|i|my)\b\s*|^(?:使用者|主人|我)(?:的)?", "", text)
-        text = re.sub(r"\b(prefers|likes|lives|uses)\b", lambda match: match[0][:-1], text)
-        return " ".join(text.split()).strip(" .!?。！？")
-
-    note = clause(_TOLD.sub("", without_mark(content)))
-    return bool(note and owner_text and any(note == clause(part) for part in re.split(r"[.!?;。！？；\n]+", owner_text)))
-
-
-def owner_asks_removal(owner_text: str) -> bool:
-    text = re.sub(r"(?:不[要用](?!記)|(?<![分特個个])[別别]|不必|不准|不能|勿|\b(?:don['’]t|not|never)\b)[^,，.!?;。！？；\n]*|"
-                  r"削除しない|消さない|忘れない",
-                  " ", owner_text or "", flags=re.I)
-    return bool(re.search(r"刪|删|移除|拿掉|去掉|忘掉|忘記|忘记|不要記|不用記|\b(?:remove|delete|forget|drop|erase)\b|削除|消して|忘れて",
-                          text, re.I))
-
-
-def owner_replaced(old_text: str, content: str, owner_text: str) -> bool:
-    said = " ".join(owner_text.casefold().split())
-    if not said or not old_text.strip() or not content.strip():
-        return False
-    old_text, content = old_text.casefold(), content.casefold()
-
-    def stood(span: str, before: str, after: str) -> bool:
-        if not span.strip():
-            return True
-        return any(len((variant := before[len(before) - k:] + span if side == "before" else span + after[:k]).strip()) >= 2
-                   and variant in said for k in (1, 2) for side in ("before", "after"))
-
-    matcher = difflib.SequenceMatcher(None, old_text, content, autojunk=False)
-    changed = False
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-        if tag == "equal":
-            continue
-        changed = True
-        if j2 > j1 and not stood(content[j1:j2], content[:j1], content[j2:]):
-            return False
-        if j2 == j1 and not stood(old_text[i1:i2], old_text[:i1], old_text[i2:]):
-            return False
-    return changed
+def owner_quote(op: dict, owner_text: str | Sequence[str], *, outside: bool) -> bool:
+    messages = (owner_text,) if isinstance(owner_text, str) else owner_text
+    said = op.get("said")
+    if isinstance(said, str) and said.strip():
+        quote = " ".join(normalized(said).split())
+        return any(quote in " ".join(normalized(message).split()) for message in messages)
+    if not outside and op.get("action") == "add" and isinstance(op.get("content"), str):
+        note = " ".join(normalized(op["content"]).split())
+        return bool(note) and any(note == " ".join(normalized(message).split()) for message in messages)
+    return False
 
 
 def told_stamp(name: str, day: str) -> str:
@@ -97,9 +62,7 @@ def _fold(entry: str) -> str:
 
 def _holds(longer: Sequence[str], shorter: Sequence[str]) -> bool:
     size = len(shorter)
-    return size >= _MIN_PARTS and any(
-        list(longer[start:start + size]) == list(shorter) and (start == 0 or longer[start - 1] not in _NEGATIONS)
-        for start in range(len(longer) - size + 1))
+    return size >= _MIN_PARTS and longer[:size] == shorter
 
 
 def relation(new: str, old: str, near: float = NEAR) -> str | None:
@@ -290,7 +253,7 @@ class MemoryFile:
                 "as it is and continue with your reply. The fact can be saved in a later turn.")}
         return {"success": False, "kind": kind, "error": message}
 
-    def apply(self, operations: Sequence[dict], *, shared_sources: Sequence[str] = (), mark: str = "", told: str = "", unattended: bool = False, owner_text: str = "") -> dict:
+    def apply(self, operations: Sequence[dict], *, shared_sources: Sequence[str] = (), mark: str = "", told: str = "", unattended: bool = False, owner_text: str | Sequence[str] = "") -> dict:
         ops = [dict(op) if isinstance(op, dict) else {} for op in operations]
         if self.metadata is not None:
             from .entry_metadata import checked_until
@@ -330,8 +293,8 @@ class MemoryFile:
                     if len(matches) != 1:
                         return self._failed('ambiguous', 'Expiry must identify one complete entry; use its full content.')
                     entry = matches[0]
-                    if mark and not is_unconfirmed(entry) and not owner_stated(str(op['content']), owner_text):
-                        return self._failed('unconfirmed_only', 'Outside content cannot change a confirmed entry expiry. Nothing was changed.')
+                    if mark and not is_unconfirmed(entry) and not owner_quote(op, owner_text, outside=True):
+                        return self._failed('unconfirmed_only', "To change a confirmed expiry, copy the owner's words into said. Nothing was changed.")
                     expiry.append((entry, op['until']))
                 changed = working != before
                 if changed:
@@ -350,22 +313,22 @@ class MemoryFile:
         return {"success": True, "done": True, "target": self.target,
                 "marked": any(is_unconfirmed(entry) and entry not in before for entry in working),
                 "changed": changed, "usage": self._usage(len(ENTRY_DELIMITER.join(working))), "entry_count": len(working),
-                "message": f"Applied {len(ops)} operation(s)." if changed else "Entry already exists (no duplicate added).",
+                "message": f"Applied {len(ops)} operation(s) to {self.name}." if changed else f"Entry already exists in {self.name} (no duplicate added).",
                 "note": "Write saved. This update is complete: do not repeat it."}
 
-    def _walk(self, entries: Sequence[str], ops: Sequence[dict], *, shared_sources: Sequence[str] = (), mark: str, told: str, owner_text: str = "") -> list[str]:
+    def _walk(self, entries: Sequence[str], ops: Sequence[dict], *, shared_sources: Sequence[str] = (), mark: str, told: str, owner_text: str | Sequence[str] = "") -> list[str]:
         working = list(entries)
         for number, op in enumerate(ops, 1):
             action = op.get("action")
             content = str(op.get("content") or op.get("new_text") or "")
             old_text = str(op.get("old_text") or "")
             where = f"Operation {number} ({action or 'unknown'})"
+            confirmed = owner_quote(op, owner_text, outside=bool(mark))
             if action == "add":
                 inherited = next((value for value in _UNCONFIRMED_MARKS if content.startswith(value)), "")
                 if not inherited:
                     inherited = next((value for entry in entries if is_unconfirmed(entry) and relation(content, entry)
                                       in ("same", "inside", "wider", "near") for value in _UNCONFIRMED_MARKS if entry.startswith(value)), "")
-                confirmed = owner_stated(content, owner_text)
                 note_mark = "" if confirmed else mark or inherited
                 self._add(working, clean_entry(content), where, mark=note_mark, told=told,
                           alone=len(ops) == 1, confirmed=confirmed)
@@ -380,12 +343,8 @@ class MemoryFile:
                         copied = True
                         index = len(working)
                         working.append(shared_sources[source])
-                patched = working[index].replace(old_text, content, 1) if index is not None and not ambiguous else ""
-                confirmed = action == "replace" and owner_stated(patched, owner_text)
-                owner_edit = (action == "remove" and owner_asks_removal(owner_text)) or (
-                    action == "replace" and not confirmed and bool(patched) and owner_replaced(working[index], patched, owner_text))
                 self._edit(working, action, old_text, content, where, mark="" if confirmed else mark,
-                           told=told, alone=len(ops) == 1, confirmed=confirmed, owner_edit=owner_edit)
+                           told=told, alone=len(ops) == 1, confirmed=confirmed)
                 if copied and index < len(working):
                     working[index] = _TOLD.sub("", working[index])
             else:
@@ -417,7 +376,7 @@ class MemoryFile:
         working.append(fresh)
 
     def _edit(self, working: list[str], action: str, old_text: str, content: str, where: str, *, mark: str, told: str, alone: bool,
-              confirmed: bool = False, owner_edit: bool = False) -> None:
+              confirmed: bool = False) -> None:
         if not old_text.strip():
             raise Refused("missing_old_text", (
                 f"{where}: old_text is required: a short unique part of the entry. Retry with old_text set "
@@ -431,12 +390,10 @@ class MemoryFile:
                 f"{where}: no entry matched '{old_text}'. Retry with old_text copied verbatim from the entry "
                 "you mean; old_text comes from ONE entry." + _listed("current_entries" if alone else "closest_entries", near)))
         entry = working[index]
-        if mark and not is_unconfirmed(entry) and not owner_edit:
+        if mark and not is_unconfirmed(entry):
             raise Refused("unconfirmed_only", (
-                f"{where}: this turn read outside content, so it may add entries and edit the ones marked as "
-                "unconfirmed, and never changes what the owner has confirmed, unless the owner's own message in this "
-                "private conversation says the change or asks to remove it (then retry with old_text and content as the owner put it). Nothing "
-                "was changed; add it as a new entry if it is worth keeping, and the owner can confirm it."))
+                f"{where}: this turn read outside content. To change a confirmed entry, copy the owner's words "
+                "from this turn into said. Nothing was changed."))
         if action == "remove":
             del working[index]
             return
@@ -458,7 +415,7 @@ class MemoryFile:
             raise Refused("no_change", f"{where}: this leaves the entry as it is.")
         if refused := _refusal(patched):
             raise Refused(refused[0], f"{where}: {refused[1]}")
-        if mark and not owner_edit and not is_unconfirmed(patched):
+        if mark and not is_unconfirmed(patched):
             patched = mark + patched
         if told:
             patched = _TOLD.sub("", patched) + told

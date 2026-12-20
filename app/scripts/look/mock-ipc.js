@@ -1998,16 +1998,19 @@ export function installMock(fixture, config = {}, target = window) {
       case "agent.history.stop": {
         pendingReplies.get(p.session_id)?.();
         pendingReplies.delete(p.session_id);
-        const origin = data.turns.find(turn => turn.session_id === p.session_id && turn.member_id === (p.member_id ?? 0));
+        const matches = turn => turn.session_id === p.session_id && turn.member_id === (p.member_id ?? 0) && (p.turn_id == null || turn.id === p.turn_id);
+        const origin = data.turns.find(matches);
         const queued = origin ? data.turns.filter(turn => turn.member_id === origin.member_id && turn.conversation_id === origin.conversation_id && turn.status === "queued") : [];
-        const returned = queued.map(turn => ({session_id:turn.session_id,text:turn.question,attachments:turn.attachments,quote:turn.quote}));
+        const draft = turn => ({turn_id:turn.id,session_id:turn.session_id,text:turn.question,attachments:turn.attachments,quote:turn.quote});
+        const returned = queued.map(draft);
         data.turns = data.turns.filter(turn => !queued.includes(turn));
-        const cards = ["drafts", "permissions", "owner_questions", "connectors", "secrets", "pages", "computers", "handoffs", "delegates", "templates", "pairings", "connection_proposals"];
+        const cards = ["drafts", "pages", "templates"];
         const taken = [];
-        for (const turn of data.turns.filter(item => item.session_id === p.session_id && item.member_id === (p.member_id ?? 0) && ["running", "confirm"].includes(item.status))) {
-          if (!answeredTurn(turn) && !cards.some(key => turn[key]?.length) && !turn.task) {
+        for (const turn of data.turns.filter(item => matches(item) && (["running", "confirm"].includes(item.status) || ["queued", "running", "waiting"].includes(item.task?.state)))) {
+          const answered = turn.owner_questions?.some(item => item.kind === "ask_owner" && item.state === "answered" && item.result?.by_member == null);
+          if (!answeredTurn(turn) && !cards.some(key => turn[key]?.length) && !answered) {
             data.turns = data.turns.filter(item => item !== turn);
-            taken.push({session_id:turn.session_id,text:turn.question,attachments:turn.attachments,quote:turn.quote});
+            taken.push(draft(turn));
           } else {
             for (const card of turn.permissions ?? []) if (card.state === "pending") card.state = "cancelled";
             const replies = (turn.messages ?? []).filter(message => message.kind === "reply");
@@ -2031,6 +2034,7 @@ export function installMock(fixture, config = {}, target = window) {
           }
           notify("AgentTurn", { turn_id: turn.id, member_id: turn.member_id });
         }
+        target.read_id = Math.max(...data.turns.map(turn => turn.read_id ?? turn.id)) + 1;
         Object.assign(target, variant.sendNowAnswer
           ? { status: "done", text: variant.sendNowAnswer }
           : { status: "running" });

@@ -578,8 +578,8 @@ npm run look -- stop-after-thinking stop-after-words-esc stop-after-step stop-cl
 
 These scenes open member 1's conversation with its message 8201 still being worked on (`ownerThinking`), and the mock's `stopShown` says what the member has shown of its reply:
 a thinking line (`stop-after-thinking`), words (`stop-after-words-esc`), a step (`stop-after-step`) or nothing (`stop-before-anything`, `stop-before-anything-esc`).
-The mock's `agent.history.stop` settles the turn as the core does: with no real bubble (words or a picture) and no card, the turn is taken back and its words
-are returned, so a thinking line or a step alone does not keep it; with one, it is closed `cancelled` with the words it had and nothing added. `stop-before`
+The mock's `agent.history.stop` settles the turn as the core does: with no real bubble (words or a picture), draft, page, template or answered question, the turn is taken back and its words
+are returned, so a thinking line, a step or a waiting card alone does not keep it; with one, it is closed `cancelled` with the words it had and nothing added. `stop-before`
 (a step) records the owner's bubble (its words and box) and what was shown (the thinking block, the words, the step line). `stop-keeps-reply` asserts, after the
 composer's Stop (a press) or Escape twice: one `agent.history.stop` and no `agent_retract`, the owner's bubble in the thread with its words and its box as
 before, what was shown there as it was, the member no longer at work, no cancel word anywhere in the thread (`ownerQuestion.cancelled`, `agent.reason.cancelled`, `handoff.cancelled`, cancel, stopped), no toast or
@@ -588,8 +588,8 @@ failure card, no failure styling or Run again, and the composer empty and idle. 
 is the separate action (`chat.edit` in the menu, the editor in the bubble);
 `composer-queued-stop` and `esc-main-armed` are the existing Stop consumers, and `owner-sendnow-order` keeps the wording of a card closed by a newer message (the turn is superseded, not stopped).
 `stop-closes-card` (`stopShown: 'card'`) presses Escape twice at a permission
-question: the card is `cancelled` in the core and leaves the thread, as every permission card that no longer waits does (R-CARD-PERM-01;
-`card-permission-once`, `-always`, `-deny` and `card-message-*` wait for the answered card to go), and the message stays; `stopped-cards.test.ts` holds that a connection, key,
+question: the message was not answered, so its turn leaves the thread with the card and its words are in the composer (a permission card that no longer waits leaves in every other case too, R-CARD-PERM-01;
+`card-permission-once`, `-always`, `-deny` and `card-message-*` wait for the answered card to go); `stopped-cards.test.ts` holds that a connection, key,
 question, proposal or draft card closed by the stop keeps its action, with no status, buttons or ×. The group chat's scene is `room-stop-after-reply` in `team-and-rooms.md`. The card of a background task (`taskCardHTML`, `timeline.ts`) is drawn nowhere in the
 app's thread today (only tests call `stepsHTML`), so no scene can show it: a task the owner stopped keeps its count with no `agent.reason.cancelled` and no empty `.task-mark` slot in `timeline.test.ts`.
 
@@ -1223,7 +1223,9 @@ Long work owes the owner a word (R-PROGRESS-01; a hand-off task of
 works (a turn of the owner's own conversation, a task in a member's private conversation; any brain) keeps one
 `agent/progress_updates.py` `ProgressUpdates`: the time of its last bubble (the opening counts, progress does not).
 Past 120 s with no bubble, or 300 s since the last, the next tool result carries one line asking for a two-sentence
-update (what is done, what is next), after the result and outside its untrusted wrapper; a reminder nobody answered
+update (what is done, what is next), after the result, outside its untrusted wrapper and inside a `<progress_reminder>`
+mark that the progress rules name as Raphael's, so a member writes the update and never speaks of the line; a tool result
+cannot bring that mark itself (`guards.neutralize`). A reminder nobody answered
 comes again only 300 s later. Stored tool events, CLI receipts and the CLI's tool conversation keep the real result.
 While a run is past that time, what it says next is a bubble: a CLI's held or plain speech between steps
 (`_release_held`, `_progress`), a background API task's words with its calls (`TaskRun._chat`); an API conversation
@@ -1486,6 +1488,17 @@ whole line: `chat.modeAsk` ("Manual"), `chat.modePlan` ("Plan"), `chat.modeDirec
 app's red delete dialog, which says plainly that members then ask before no action (deleting, sending, writing outside the
 project folder) and that this raises the risk of data loss or leaks; only its red button saves the mode. Scenes: `mode`,
 `mode-bypass-confirm`.
+
+Each mode has one fixed behavior (R-PERM-MODES-02). Manual asks before every change and its
+cards offer a standing yes for their own scope only: `perm.commandHere` (that command in this project), `perm.domainHere`,
+`perm.searchHere` and `perm.editsHere` (edits for the rest of this private conversation). No standing yes covers a T3
+call or a protected path (version control, editor and tool configuration, shell profiles), and an NTFS stream is never
+written. Plan asks as Manual does. Auto runs ordinary work and asks with a card before a deletion of the
+team's things, a write outside the work folder or on a protected path, a command that runs what it downloaded or destroys
+existing work, and, once outside content was read, a connection's change, an upload or a command whose program cannot be
+named; the member may ask about anything else with a short reason, which the card shows (R-AG-SAFETY-01). A routine, an event run and a colleague asked from one
+never wait: a call that needs a yes is skipped and said. A private card at this computer, a desktop step's included,
+waits with no deadline.
 
 ## Driving it with look
 
@@ -1787,11 +1800,15 @@ smokes: type a test key into the card, read the connection's result, and sign in
 
 **The permission card.** When the gate says an action needs the owner's yes (a connection's tool that changes something
 while `chat.modeAsk` is on or a rule of theirs says to ask first, the first use of an app on the computer, a step on it that sends,
-deletes or buys), a private chat typed at this computer shows a card in that turn as well as the overlay's question: the
-service (its own mark, or the computer's), the exact action in plain words as the question asks it, which of the owner's
-rules had it asked, and `perm.deny` ("Deny"), `perm.always` ("Always allow") and the primary `perm.once` ("Allow once"). It is a connector card with a second row for its answers.
+deletes or buys), a private chat typed at this computer shows a card in that turn as well as the overlay's question. Its
+title is the member's name and its own sentence for what it is about to do (`ask_first`, a command's description, or the
+line it said right before the call), so the owner knows what they answer without opening anything; with no such sentence
+the title names the service. Under it stand the safety rule behind the question, a message's recipient, subject and
+body (open while it waits), any other exact action behind `cards.show` ("Show details"), and `perm.deny` ("Deny"), `perm.always` ("Always allow") and the primary `perm.once` ("Allow once"). It is a connector card with a second row for its answers.
 The question is the one `agent.confirm` has always answered (the shell holds it); the card follows it
-(`agent.permissions`) and the gold card stays away while a card waits on that question, so it is answered once. A
+(`agent.permissions`) and the gold card stays away while a card waits on that question, so it is answered once: a question
+whose card has not been read yet draws nothing, so no card flashes before the one that stays. The step that waits is one
+step: paused, then done with its outcome, or ended as refused after a no. A
 call that cannot be undone (T3) keeps the gold card, whose lines stand open; one press of its yes answers (it is not held for a long press, in the app and in the overlay), and the changes of one
 turn that cannot be undone are one card with a line each, one yes and one no (`management_batch`).
 Scenes: admin-delete-approval (words, no JSON, no ID), admin-delete-approved (one press settles), admin-delete-many (one card,
@@ -1803,19 +1820,22 @@ a card of another action, a restart and time never use an old approval. A questi
 yes or no, the attended run on the desktop, the card of a connection's tool); the card of an administrative change asked in
 the owner's conversation has no timer (R-AG-MGMT-04); the question of a task that waits unattended (the run that carries on
 after the owner gave the computer back, a background task) lives thirty minutes, and the former answers through `integrations.card_allow`, `card_always` and `card_deny`
-with the card's digest. A no is for the whole request: the tool is not tried again, no other tool of a connection that
-changes something is tried in its place, and the computer and the CLI's own permission question are refused after it,
+with the card's digest. A yes is told to the member with the result, so it never has to guess which button was pressed. A
+no is for the whole request: the tool is not tried again, no other tool of a connection that changes something is tried in
+its place (reading through that connection goes on), and the computer and the CLI's own permission question are refused after it,
 on the API loop, on the CLI brain's MCP path, on the computer run and in the background worker alike (Guardian
 `S15.permission`). Rooms, exchanges between members, quick questions, spoken requests and messages from a phone get no card.
 
 **The email card.** A member that writes an email does not send it: `email_draft` puts a draft in the owner's chat with
-`mail.from` ("From"; a dropdown of the connections that send mail), `mail.to` ("To"), `mail.cc` ("Cc"), `mail.subject` ("Subject") and the body, all editable, and `mail.discard` ("Discard") and the
+`mail.from` ("From"; a dropdown of the connections that send mail, the mailboxes connected through Connected Apps included,
+one entry per mailbox; the first is chosen while the draft has none), `mail.to` ("To"), `mail.cc` ("Cc"), `mail.subject` ("Subject") and the body, all editable, and `mail.discard` ("Discard") and the
 primary `mail.send` ("Send"). Every edit is saved as a new version with a new digest on top of the digest the card holds
 (`integrations.draft_save`, in order, each on the digest the one before came back with); `mail.send` first saves what is
 typed, then sends the digest of that version and nothing else (`integrations.draft_send`): once (a single conditional
 claim), through the one gate with the owner's click as the yes, a rule of the owner's that is Never still refusing
 it; an old digest, a replay and a double click send nothing, and a send that failed is not tried again by itself (an
-edit makes a version that can go). `mail.discard` touches nothing outside. A member can offer the draft to a colleague with a
+edit makes a version that can go). With no mailbox connected the member shows the connect card beside the draft, and the
+same draft can be sent once it is connected. `mail.discard` touches nothing outside. A member can offer the draft to a colleague with a
 choice card (`mail.handover`, "Can {name} send this reply?", with `mail.handoverNo` "No" or `mail.handoverYes` "Yes"); on yes the first chat keeps one centred line
 (`handoff.forwarded` ◎ {name}) and the same version, with its digest, is an editable card in the colleague's private chat
 (a `draft` turn that shows no words of its own; the card says whose draft it is); handing over never sends. A member's
@@ -2619,34 +2639,40 @@ inbox inside the worker process, through internal task.steer admission; a typed 
 turn id goes with it as its ticket, and the message is settled when the task's model reads
 it, or comes back as a turn of its own when the task stops running first (R-QUEUE-11).
 Accepted owner-only history rows use owner_input and render no empty member reply.
-Such a row stands where it was sent, inside the line of the work it joined (R-QUEUE-09,
-conversation.ts threadItems): the work's line breaks at the row's arrival id into stretches
+Such a row stands where the work read it, inside the line of the work it joined (R-QUEUE-09,
+conversation.ts threadItems): the work's line breaks at the row's `read_id` into stretches
 (`TurnPart`), what the work said before it above and what it made or said after it,
 the reply included, below; the turn's question opens its first stretch and only the last
 holds its cards, work, slime and after-lines. Each stretch is a `.tn` with the turn's
 `data-id`, the later ones with `data-after` naming the owner row and standing under it at
 the turn's inner spacing, as a reply under its question. A row the running work has shown
-nothing after yet (no reply or file; its steps alone do not count), and queued words, stay
+nothing after yet (no reply or file; its steps alone do not count) stays
 below the whole line, so the
 owner's mid-work message (read by Claude Code at its next tool result) does not stand last, under
 the reply that answered it. `owner-addition-answered` checks the finished order.
-The work that took the message is the newest owner's work before it that has shown something
-since (`joinedWork`): usually the turn just before, but the core also hands it to older work
-still under way, a background task, with other turns between. Each message and the stretch
-after it stand in the message's stored arrival position, so that work's answer stands under the
+A message already read divides every earlier work of its conversation that has shown
+something since (`joinedWork`), oldest first: usually the turn just before, but also older work
+still under way, a background task, with other turns between. Each message and the stretches
+after it stand in the message's stored arrival position, so what such work says later stands under the
 message, below the turns between, never up in the work's first line (issue 231).
 `owner-addition-older-work` checks that order.
 What the member reads back in later turns keeps the same order: `AgentHistory` gives each turn the
-messages that joined it (`Turn.added`, from inbox rows settled `steered` into it) and leaves a joined message
-out as a turn of its own (`Turn.joined`), so `turn_text` and `owner_lines` show it under the turn's request,
-before its answer (core/tests/agent/test_steering.py::test_a_steered_message_is_read_back_inside_the_turn_it_joined_before_its_answer).
+messages that joined it (`Turn.additions`, from inbox rows settled `steered` into it, each with the number of
+replies the member had given when it read the message) and leaves a joined message out as a turn of its own
+(`Turn.joined`), so `turn_text` shows it after those replies and before the rest of the answer
+(core/tests/agent/test_steering.py::test_a_steered_message_is_read_back_inside_the_turn_it_joined_before_its_answer,
+`test_history_places_steered_words_after_what_the_member_said_before_reading_them`).
 A colleague's exchange that comes while the work goes on breaks its line the same way, in the same list of the work's
 stretches (see Where an exchange stands in work that goes on, R-EXCHANGE-01).
 R-MSG-ORDER-01 uses stored arrival ids for private and room bubbles, including late Telegram inputs
 and room reports. The same order drives the transcript window, search and quote jumps. Loaded older
 pages prepend history. Overlapping refreshes preserve the order of existing bubbles. An owner message
-waiting for its own turn stands after the running reply and holds its place when it starts.
-`owner-sendnow-order` checks that place and the absence of a cancellation line or stopped styling.
+not read yet (`waitingTurn`: queued or steering) stays last, below the live line, by its place in the queue
+(`queue_seq`). `AgentInbox.claim` and `settle_steer` store the next id of `agent_turn_sequence` in its payload as
+`read_id`, the same counter replies and files take their `after_turn_id` from, so the bubble is fixed there and
+what comes later stands below it; a requeued message loses it. A message sent with nothing ahead of it is drawn
+as started at once (`startedTurns`), so it never shows as waiting for a moment.
+`owner-sendnow-order` checks the place and the absence of a cancellation line or stopped styling.
 `exchange-mid-work` and `exchange-mid-work-answered` exercise the live line and the stored output
 that follows a newer arrival. Room replies take a publication position when they finish.
 Room coverage uses `room-text`, `room-thread-open`, and `conversation-room-up`.
@@ -2741,7 +2767,7 @@ consent and live model choice remain unverified; fixtures use fake transports.
 
 Routine event lines distinguish once, weekdays, daily, weekly and every in zh-TW,
 ja and en, including start_date, until and max_runs. Evidence:
-core/tests/agent/test_routine_event.py and core/tests/members/test_harness.py.
+core/tests/agent/test_event_receipts.py and core/tests/members/test_harness.py.
 
 ## Local paths in messages
 
@@ -3110,7 +3136,7 @@ and the stretch after it (`data-after` naming the exchange: later replies and fi
 its work and its answer) comes below, so the live line is the thread's last. The work it joins is the newest of the member's
 own work before it (never an exchange or an owner_input row) that is still at work (running, at a card, a task under way or
 waiting) or has shown something since the exchange came: still-running work takes it before saying anything more, since
-nothing waits on the work reading it; work over before it came, or behind queued words, takes nothing. Exchanges with the
+nothing waits on the work reading it; work over before it came takes nothing. Exchanges with the
 same colleague in a row are still one line while the stretch of work between them shows nothing (no reply, file, event line
 or settled question; for the work's first stretch also no question, brief, hand-off or card): the quiet stretch goes on
 under the one line instead. Group rooms draw their own messages (room-thread.ts, group-chats.ts) and are not affected.
@@ -3363,7 +3389,9 @@ every step they take is a call to Raphael's own tools: a message said meanwhile
 (no files, nothing queued before it) rides on the result of the next such call under
 one label, `OWNER_NOW` ("read this before continuing; decide whether it
 changes what you are doing"), so the model reads it and decides what to do with its
-work. It is read once (marked steered, kept in the turn's
+work. The label and the words sit in `<owner_message code="…">` (`CliLoop._said_meanwhile`), and `sent_system` tells the
+code (`owner_code`, one per member while the app runs), because the prompt calls tool results data: a page that
+imitates the mark lacks the code. A note from the app sits in `<app_note>`. It is read once (marked steered, kept in the turn's
 records), and withdrawing it first removes it from the pending note. A turn that
 makes no further call before it ends leaves the message unread; it then starts the
 next turn in FIFO order, as before.
@@ -3491,7 +3519,7 @@ could not take waits until the task ends (R-QUEUE-14); once the conversation is 
 `AgentInbox.claim(aside=words_held())` passes over them.
 `chat.sendNow` takes them back only if the worker releases them, and ends the task (R-QUEUE-05). If the worker already took them for a request, the action returns `sent: false` and the worker keeps them. A retract or Stop
 drops them unwaited (`drop_words`). Stop also takes back a native steer still in flight on a background task
-(`BackgroundService.unacknowledged_steers`) and returns its words to the composer, so nothing starts after Stop. Words taken back from a task are remembered until the task ends (`BackgroundService._withdrawn`) and the host
+(`BackgroundService.unacknowledged_steers`) and returns its words to the composer, so nothing starts after Stop. Words the stopped work had read come back too when it gave nothing after them (`_unanswered`). A message taken back leaves the CLI session as it was before it: `Sessions.invalidate(stopped_turn=)` keeps the session with `rewind_at`, which the next launch passes on (`--resume-session-at`, `thread/revert`), and any doubt about the point starts a new session. Words taken back from a task are remembered until the task ends (`BackgroundService._withdrawn`) and the host
 removes them from every model request of that task. Stop marks the running turn's inbox row `stopping` and the session's queued, running or waiting
 tasks (`BackgroundService.mark_stopping`) before it cancels; `AgentInbox.recover` ends such a turn as cancelled and a restart
 ends such tasks without starting them. While the core closes, a task keeps what it holds, and the
@@ -4311,6 +4339,13 @@ from 24 kHz mono PCM. The other providers produce MP3. The attachment media rout
 The member tool makes an audio file of the conversation (R-FILE-07), which the member takes onto its computer
 with `attachment_to_computer` (R-COMP-FILE-03).
 
+Settings > Tools > Services > Web search: Automatic is the first row, then the services; below them, "What each member uses" lists
+every visible member with its real route (`SearchRoutes`, `services.status`) and a Test button (`services.test_search`), which runs
+one real search, on the member's own subscription when that is its route. Check a member on Claude Code, one on Codex, one on
+Antigravity and one on an API model: the row names the search, the test passes, and a question that needs the web shows a search
+step and opens what it found without the computer's browser. Choose Brave without a key: the row says Brave, the test says why it
+failed and who answered. Cursor and GitHub Copilot use Raphael's own search (R-SEARCH-01 to R-SEARCH-03).
+
 Compare the Speech output row with Web search in Tools, its chooser with the onboarding ability
 chooser, and the OpenAI key entry with a keyed search provider: the same card, the same row height, the
 labels on one left edge and the controls on one right edge. The `service-alignment` check reads that from
@@ -4346,7 +4381,9 @@ quotes or code stays plain.
 `.mention-at` is an inline block 20 px wide, the face's own place: the composer's `.mention-slot` face moves 2 px into it and the bubble's ends 2 px before the @'s end, so however narrow the font draws the @ the face never covers the character before it or the caret beside it (R-UI-57).
 
 The body uses `user-select: none`. Fields, readable conversation text and the other surfaces listed in
-`ui-rules.test.ts` allow selection. Card controls keep their labels unselected (R-FORM-06, R-UI-195). A member's page covers the conversation and the details panel
+`ui-rules.test.ts` allow selection: one list in `styles.css` opens a report, a routine's details, a skill's, plugin's or
+app's page, a template under review, a dialog's paragraphs, the member panel's body and a card above the message box, and the rule after it closes
+their buttons, tabs and charts (`selection.test.ts` renders each). Card controls keep their labels unselected (R-FORM-06, R-UI-195). A member's page covers the conversation and the details panel
 (`position: absolute; inset: 0`, out of the page's grid, so the hidden panel keeps its own cell instead of
 falling into a second row that squeezed the page; the panel is `visibility: hidden` under it) and leaves the panel as it
 was. A computer that starts working while the page is open does not open the panel (the viewer's `openPanel` in agent.ts

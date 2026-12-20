@@ -14,13 +14,15 @@ from jsonschema import Draft202012Validator
 from ..agent.plugins import PluginResult, PluginTool, tool_key
 from ..agent.permissions import owner_screen as reaches_owner_screen, qualifies
 from ..agent.policy import UNATTENDED_WAIT_S, Tier
-from ..agent.data_floor import DataFloor, WRITE_REFUSAL
+from ..agent.data_floor import DataFloor, WRITE_REFUSAL, native_call
 from ..brain.settings import SettingsStore
 from ..folders import work_folder
 from ..integrations.audit import AuditLog
 from .. import work_area
 from . import shell_writes
+from .write_floor import WriteFloor
 from .local_host import LocalHost, Output
+from .vault_entries import KEYS_SCHEMA, missing_key_text
 from .local_patterns import DANGEROUS_PATTERNS, MAC_DANGEROUS_PATTERNS
 from .file_tools import VmError
 from .on_screen import launches_on_screen, on_screen_fragment
@@ -67,20 +69,27 @@ def safety_patterns(platform):
 _DANGEROUS, _SECRET, _OPAQUE = safety_patterns(sys.platform)
 
 EXEC_DESCRIPTION = (
-    ("Run hidden zsh on the owner's Mac" if sys.platform == "darwin" else "Run a hidden command on the owner's Windows PC")
-    + " first for CPU, memory, disks, processes, network, files, apps and logs. For Raphael use self_check first. "
-    "Approval is required. If off, the owner can ask to enable commands. No interactive apps or visible launches outside quick questions. "
-    "600 s default, 3600 max; at 120 s it moves to background (local_job). claude -p/codex exec bill the owner's plan."
+    ("Run hidden zsh on the owner's Mac" if sys.platform == "darwin" else "Run hidden PowerShell on the owner's PC")
+    + " first for system checks, files, apps and logs. For Raphael use self_check first. "
+    "Approval is required unless granted. Allow all covers other projects. If off, ask to enable. "
+    "No windows outside quick questions. 600 s default, 3600 max, local_job at 120 s. "
+    "claude -p/codex exec bill the owner's plan. "
+    "keys: request_secret names become env vars, hidden in output."
 )
 EXEC_SCHEMA = {"type": "object", "properties": {
     "command": {"type": "string", "minLength": 1, "maxLength": 16000},
     "description": {"type": "string", "maxLength": 500,
                     "description": "One plain sentence in the owner's language: what this does and why. The approval card shows it."},
-    "cwd": {"type": "string", "minLength": 1, "description": "Working folder; defaults to the owner's home."},
+    "cwd": {"type": "string", "minLength": 1, "description": "Working folder. Defaults to the chosen project or your workspace."},
     "timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": MAX_TIMEOUT_S},
     "background": {"type": "boolean", "description": "Return a job ID for a long command; local_job reads output or stops it."},
+    "keys": KEYS_SCHEMA,
 }, "required": ["command"], "additionalProperties": False}
 JOB_SCHEMA = {"type": "object", "properties": {"job_id": {"type": "string"}, "stop": {"type": "boolean"}}, "required": ["job_id"], "additionalProperties": False}
+
+
+def secret_command(arguments):
+    return _SECRET.search(arguments["command"]) or _SECRET.search(arguments.get("cwd", ""))
 
 
 def is_local(key):
@@ -136,8 +145,39 @@ def command_folder(settings, member_id, folders=None):
 def requires_command_approval(settings, command, *, external):
     if settings.get("action_mode") == "bypass":
         return False
-    return (settings.get("local_commands_mode") != "always" or external
-            or any(p.search(command) for p in _DANGEROUS) or bool(_OPAQUE.search(command)))
+    return (settings.get("action_mode") == "plan" or unsafe_command(command, external)
+            or not DataFloor._read_command(command))
+
+
+def unsafe_command(command, external):
+    return external or any(p.search(command) for p in _DANGEROUS) or bool(_OPAQUE.search(command))
+
+
+def command_prefixes(arguments, *, restrictions=False):
+    command = arguments.get("command", "")
+    if not isinstance(command, str):
+        return []
+    if not restrictions and (unsafe_command(command, _CONTEXT.get()[1])
+            or re.search(r"[`$(){}<>#^]|(?:^|[^&])&(?!&)", command)):
+        return []
+    pieces = shell_writes.split(command, windows=os.name == "nt")
+    if not restrictions and not 1 <= len(pieces) <= 5:
+        return []
+    prefixes = []
+    for tokens in pieces:
+        program = tokens[0].text
+        if (not re.fullmatch(r"[a-zA-Z0-9_-]+", program)
+                or program.lower() in shell_writes.SHELLS | shell_writes.PREFIXES | shell_writes.CHANGE_DIRECTORY
+                or any(token.redirect or token.dynamic for token in tokens)):
+            return []
+        prefix = program
+        if len(tokens) > 1 and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_-]*", tokens[1].text):
+            prefix += " " + tokens[1].text
+        elif program.lower() in ("git", "npm", "pnpm", "yarn", "cargo", "docker", "gh") and len(tokens) > 1:
+            return []
+        if prefix not in prefixes:
+            prefixes.append(prefix)
+    return prefixes
 
 
 def ask_context(ask, results=()):
@@ -145,12 +185,16 @@ def ask_context(ask, results=()):
                     or any(s.tool in ("web_search", "web_read", "read_attachment") or s.server not in (None, "Raphael", "local") for s in ask.steps))
     return (("chat", ask.speaker.id, ask.conversation_id), external,
             qualifies(source=ask.source, quick=ask.quick, nested=ask.nested, scope=ask.scope), ask.session_id,
-            reaches_owner_screen(source=ask.source, quick=ask.quick, nested=ask.nested), ask.speaker.id)
+            reaches_owner_screen(source=ask.source, quick=ask.quick, nested=ask.nested), ask.speaker.id, getattr(ask, "turn_id", None))
 
 
 def run_context(run):
     task = run._store.get(run.task_id)
     return (("task", run.task_id), bool(run._memory_untrusted or run.attachments), True, "", False, task.member_id if task else 0)
+
+
+def member_context(member_id):
+    return (("member", member_id), False, True, "", True, member_id)
 
 
 def shows_on_screen(key, arguments):
@@ -192,6 +236,12 @@ class LocalTools:
 
     def own_place(self, path):
         return self.owner_files.shared_path(path, _CONTEXT.get()[5])
+
+    def _prepared_logins(self):
+        logins = getattr(self, "logins", None)
+        if hasattr(logins, "prepare_credential_redaction"):
+            logins.prepare_credential_redaction()
+        return logins
 
     def __getattr__(self, name):
         return getattr(self.delegate, name)
@@ -255,10 +305,10 @@ class LocalTools:
         firm = getattr(self.delegate, "firm_for_call", None)
         return callable(firm) and firm(key, arguments) is True
 
-    def shell_reach(self, arguments):
-        if not isinstance(arguments.get("command"), str):
-            return [], []
-        member, home = _CONTEXT.get()[5], owner_module._home()
+    def permission_folder(self):
+        return work_folder(self.settings, _CONTEXT.get()[5], self.owner_files.member_folders)
+
+    def shell_start(self, arguments, member, home):
         cwd = arguments.get("cwd")
         try:
             if cwd is None:
@@ -267,9 +317,25 @@ class LocalTools:
                 start = work_area.resolved(cwd, None, home) if isinstance(cwd, str) and (os.path.isabs(cwd) or cwd.startswith("~")) else None
         except work_area.PathRefused:
             start = None
+        return start
+
+    def shell_reach(self, arguments):
+        if not isinstance(arguments.get("command"), str):
+            return [], []
+        member, home = _CONTEXT.get()[5], owner_module._home()
+        start = self.shell_start(arguments, member, home)
         return shell_writes.classify(arguments["command"], start,
                                      lambda path: work_area.reach(self.settings, member, path, self.owner_files.member_folders),
                                      home=home)
+
+    def shell_refusal(self, arguments):
+        member, home = _CONTEXT.get()[5], owner_module._home()
+        start = self.shell_start(arguments, member, home)
+        if words := shell_writes.refusal(arguments["command"], start, WriteFloor(home)):
+            return words
+        if not self._full_permission() and self.shell_reach(arguments)[0]:
+            return work_area.UNCHOSEN_WORDS
+        return None
 
     def cli_reach(self, arguments):
         if not (command := command_of(arguments)):
@@ -283,13 +349,28 @@ class LocalTools:
             schema = OWNER_FILE_DEFINITIONS[name]["parameters"]
             if name in OWNER_FILE_READS or not Draft202012Validator(schema).is_valid(arguments):
                 return None
-            return work_area.UNCHOSEN_WORDS if self.owner_files.reach(arguments, member) == work_area.PROJECT else None
+            return self.owner_files.refusal(arguments, member)
         if key == tool_key("local", "local_exec"):
             if not Draft202012Validator(EXEC_SCHEMA).is_valid(arguments):
                 return None
-            return work_area.UNCHOSEN_WORDS if self.shell_reach(arguments)[0] else None
+            return self.shell_refusal(arguments)
         if key == "cli_permission":
-            return work_area.UNCHOSEN_WORDS if self.cli_reach(arguments)[0] else None
+            tool, native = native_call(arguments)
+            command = command_of(arguments) or native.get("command")
+            if isinstance(command, str) and command:
+                return self.shell_refusal({"command": command, "cwd": native.get("cwd") or arguments.get("cwd")})
+            if tool.casefold() not in {"read", "read_file", "grep", "glob"}:
+                floor = WriteFloor(owner_module._home())
+                changes = native.get("fileChanges")
+                paths = dict(changes) if isinstance(changes, dict) else {}
+                for field in ("path", "file_path"):
+                    if isinstance(path := native.get(field), str):
+                        paths.setdefault(path, {"type": tool})
+                for path, change in paths.items():
+                    remove = isinstance(change, dict) and str(change.get("type")).casefold() in {"delete", "remove"}
+                    if isinstance(path, str) and (words := floor.refusal(path, native.get("cwd"), delete=remove, recursive=remove)):
+                        return words
+            return None
         if is_local(key):
             return None
         refuse = getattr(self.delegate, "refused_for_call", None)
@@ -323,7 +404,7 @@ class LocalTools:
         outcome = "blocked"
         background = False
         try:
-            owner, external, present, session, _screen, member = _CONTEXT.get()
+            owner, external, present, session, _screen, member, *turn = _CONTEXT.get()
             schema = JOB_SCHEMA if key.endswith("/local_job") else EXEC_SCHEMA
             if key not in (tool_key("local", "local_exec"), tool_key("local", "local_job")) or not Draft202012Validator(schema).is_valid(arguments):
                 return PluginResult(False, "bad_arguments")
@@ -332,8 +413,8 @@ class LocalTools:
             access = self.data_floor.access(key, arguments)
             if access == "write":
                 return PluginResult(False, "protected_data", WRITE_REFUSAL)
-            if key.endswith("/local_exec") and self.shell_reach(arguments)[0]:
-                return PluginResult(False, "forbidden", work_area.UNCHOSEN_WORDS)
+            if key.endswith("/local_exec") and (words := self.shell_refusal(arguments)):
+                return PluginResult(False, "forbidden", words)
             if (not present and not self._full_permission()) or owner is None:
                 return PluginResult(False, "presence_required", NO_CARD)
             if key.endswith("/local_job"):
@@ -350,7 +431,7 @@ class LocalTools:
                 return result
             if self.settings.get("local_commands_mode") == "never":
                 return PluginResult(False, "disabled", "Local commands are off. The owner can ask Raphael to turn them back on.")
-            if access is None and (_SECRET.search(arguments["command"]) or _SECRET.search(arguments.get("cwd", ""))):
+            if access is None and secret_command(arguments):
                 return PluginResult(False, "secret_store", "Reading secret stores is refused.")
             if not self.enabled:
                 return PluginResult(False, "disabled", "Local commands are disabled in this test environment.")
@@ -366,7 +447,14 @@ class LocalTools:
                         del self.jobs[old]
             if arguments.get("background") and len(self.jobs) >= 64:
                 return PluginResult(False, "job_limit")
-            job_id, output, errors = uuid.uuid4().hex, Output(), Output()
+            logins = self._prepared_logins()
+            if names := arguments.get("keys"):
+                keys, missing = logins.key_values(member, names) if hasattr(logins, "key_values") else ({}, names)
+                if missing:
+                    return PluginResult(False, "key_not_saved", missing_key_text(missing))
+                params["keys"] = keys
+            values = getattr(logins, "credential_values", ())
+            job_id, output, errors = uuid.uuid4().hex, Output(values=values), Output(values=values)
             audit_id = self.audit.add(server="local", tool="local_exec", tier="T2", approver=approver, outcome="ok", task_id=task_id)
             background = True
             task = asyncio.create_task(self._execute(arguments["command"], output=output, errors=errors, audit=audit_id, **params))
@@ -388,7 +476,8 @@ class LocalTools:
                 running |= {"stdout": output.text(), "stderr": errors.text(), "message": (
                     f"Still running after {FOREGROUND_S} s, so it moved to the background and keeps running. "
                     "Do not run it again: read its output or stop it with local_job.")}
-            self.jobs[job_id] = {"task": task, "owner": owner, "session": session, "output": output, "errors": errors}
+            self.jobs[job_id] = {"task": task, "owner": owner, "session": session, "turn_id": turn[0] if turn else None,
+                                 "output": output, "errors": errors}
             return PluginResult(True, text=json.dumps(running))
         except asyncio.CancelledError:
             outcome = "denied"
@@ -402,8 +491,11 @@ class LocalTools:
         if not Draft202012Validator(OWNER_FILE_DEFINITIONS[name]["parameters"]).is_valid(arguments):
             return PluginResult(False, "bad_arguments")
         owner = _CONTEXT.get()[0]
+        redact = getattr(self._prepared_logins(), "redact_credentials", None)
         result = await self.owner_files.call(name, arguments, approver=approver, run=owner or ("task", task_id),
-                                             member_id=_CONTEXT.get()[5])
+                                             member_id=_CONTEXT.get()[5], redact=redact)
+        if redact:
+            result.text = redact(result.text)
         self.audit.add(server=OWNER_FILES, tool=name, tier=self.tier_of(key).name, approver=approver,
                        outcome="ok" if result.ok else "blocked" if result.kind in ("kept", "approval_required",
                                                                                      "protected_data", "forbidden") else "error", task_id=task_id)
@@ -413,6 +505,10 @@ class LocalTools:
         outcome = "denied"
         try:
             result = await self.host.execute(command, **params)
+            if logins := getattr(self, "logins", None):
+                for field in ("stdout", "stderr"):
+                    if field in result:
+                        result[field] = logins.redact_credentials(result[field])
             outcome = "timeout" if result.get("timed_out") else "error" if result.get("error") else "ok"
             return result
         except OSError as error:
@@ -422,9 +518,9 @@ class LocalTools:
             if audit is not None:
                 self.audit.settle(audit, outcome)
 
-    def stop_session(self, session):
+    def stop_session(self, session, *, turn_id=None):
         for job in self.jobs.values():
-            if job["session"] == session:
+            if job["session"] == session and (turn_id is None or job["turn_id"] == turn_id):
                 job["task"].cancel()
 
     async def stop_task(self, task_id):

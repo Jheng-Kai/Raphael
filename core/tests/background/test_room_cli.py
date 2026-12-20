@@ -126,6 +126,29 @@ async def test_cli_speech_never_opens_an_approval_or_calls_a_plugin(make_rig, mo
     assert AgentHistory(rig.conn).get(turn).status=='done'
 
 
+async def test_cancellation_before_the_watcher_starts_never_creates_a_cli_turn(make_rig, monkeypatch):
+    from raphael_core.background.run import TaskRun
+
+    rig = make_rig()
+    created = []
+    original = TaskRun._guarded
+    start = CliLoop.run
+
+    async def cancel_before_start(run, work):
+        asyncio.get_running_loop().call_soon(run.cancel)
+        return await original(run, work)
+
+    def record(loop):
+        created.append(loop)
+        return start(loop)
+
+    monkeypatch.setattr(TaskRun, "_guarded", cancel_before_start)
+    monkeypatch.setattr(CliLoop, "run", record)
+    task, _ = submit_room(rig)
+    await until(lambda: rig.task(task).state == "cancelled")
+    assert not created and not rig.service._cli_loops and not rig.service.waiting_questions()
+
+
 async def test_cli_room_timeout_and_cancel_are_worker_terminal_states(make_rig, monkeypatch):
     rig = make_rig(limits=RunLimits(seconds=.05))
     async def work(loop):
@@ -315,6 +338,7 @@ async def test_cli_room_turn_reports_a_rate_limit_it_cannot_wait_out(make_rig, m
 async def test_background_cli_recovers_from_receipt_without_reopening_card(make_rig, monkeypatch, tmp_path, calls, failure):
     from members.test_cli_brains import recovering_mcp
     rig = make_rig()
+    rig.service._settings.set("action_mode", "ask")
     await rig.plugins.connect(look="T2")
     monkeypatch.setattr("raphael_core.agent.cli.loop.ROOM_RATE_LIMIT_WAITS_S", (0.0,))
     record = recovering_mcp(rig, tmp_path, [("use_tool", {"name": "Notes__look", "arguments": {"topic": "draft"}})], failure=failure)
@@ -416,6 +440,7 @@ async def test_room_cli_board_and_permission_callback_share_the_actual_mcp_surfa
 @pytest.mark.parametrize('approved', [True, False])
 async def test_background_claude_mcp_permission_still_uses_the_tool_owner_card(make_rig, monkeypatch, tmp_path, calls, approved):
     rig = make_rig()
+    rig.service._settings.set("action_mode", "ask")
     await rig.plugins.connect(look='T2')
     rig.service.use_cli(Brains(tmp_path))
     decisions = []

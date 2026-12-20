@@ -3,7 +3,6 @@ from __future__ import annotations
 from contextlib import nullcontext
 
 import json
-import re
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -56,11 +55,16 @@ class Turn:
     card_outcomes: list[str] = field(default_factory=list)
     failure: dict | None = None
     colleague_answers: list[Turn] = field(default_factory=list, repr=False)
-    admitted: bool = False
     steering: bool = False
-    added: list[str] = field(default_factory=list)
+    queue_seq: int | None = None
+    read_id: int | None = None
+    additions: list[tuple[int, str]] = field(default_factory=list)
     joined: int | None = None
     skills: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def added(self) -> list[str]:
+        return [words for _, words in self.additions]
 
 
 def is_unfinished(turn: Turn) -> bool:
@@ -71,28 +75,14 @@ def is_unfinished(turn: Turn) -> bool:
     )
 
 
-_COULD_NOT = re.compile(
-    r"無法|无法|沒辦法|没办法|沒法|没法|不能|做不到|未能|讀不到|读不到|打不開|打不开|拿不到|取得不了|失敗|失败"
-    r"|できません|できなかった|読めません|読めなかった|開けません|失敗しました"
-    r"|\bcould(?:n['’]t| not)\b|\bcan(?:['’]t|not)\b|\bunable to\b|\bwas(?:n['’]t| not) able\b|\bfailed to\b",
-    re.IGNORECASE,
-)
-GAVE_UP_CHARS = 800
 STOPPED_CHARS = 200
 _DECIDED = frozenset(("denied", "declined", "forbidden", "cancelled", "presence_required", "private_chat_only"))
-
-
-def gave_up_words(turn: Turn) -> bool:
-    said = "\n".join(turn.messages) if turn.messages else (turn.text or "")
-    return (turn.status == "done" and turn.route != "exchange" and len(said) <= GAVE_UP_CHARS
-            and bool(_COULD_NOT.search(said)))
-
 
 COMPACT_ROUTE = "compact"
 
 
 def is_readable(turn: Turn) -> bool:
-    return turn.joined is None and turn.route != COMPACT_ROUTE and (turn.status == "done" or is_unfinished(turn) or bool(turn.card_outcomes))
+    return not turn.steering and turn.joined is None and turn.route != COMPACT_ROUTE and (turn.status == "done" or is_unfinished(turn) or bool(turn.card_outcomes))
 
 
 _COLUMNS = (
@@ -106,10 +96,13 @@ _VERSION_COLUMNS = (
 )
 _VERSION_KINDS = ("reply", "media", "event")
 _STOPPED_BY_EDIT = ("running", "confirm", "queued")
-_ADMITTED_COLUMN = ("EXISTS (SELECT 1 FROM agent_inbox WHERE turn_id = {0}.id) AS admitted,"
-                    " EXISTS (SELECT 1 FROM agent_inbox WHERE turn_id = {0}.id AND state = 'steering') AS steering")
-_TURN_COLUMNS = ", ".join(f"t.{name.strip()}" for name in _COLUMNS.split(",")) + ", " + _ADMITTED_COLUMN.format("t")
-_COLUMNS += ", " + _ADMITTED_COLUMN.format("agent_turns")
+_INBOX_COLUMNS = (
+    "(SELECT state = 'steering' FROM agent_inbox WHERE turn_id = {0}.id) AS steering,"
+    " (SELECT seq FROM agent_inbox WHERE turn_id = {0}.id AND state IN ('queued','steering')) AS queue_seq,"
+    " (SELECT json_extract(payload_json,'$.read_id') FROM agent_inbox WHERE turn_id = {0}.id) AS read_id"
+)
+_TURN_COLUMNS = ", ".join(f"t.{name.strip()}" for name in _COLUMNS.split(",")) + ", " + _INBOX_COLUMNS.format("t")
+_COLUMNS += ", " + _INBOX_COLUMNS.format("agent_turns")
 SEARCH_MAX = 10
 
 
@@ -141,9 +134,8 @@ def _failure_json(value, status):
 
 def _to_turn(row: sqlite3.Row) -> Turn:
     data = dict(row)
-    for flag in ("admitted", "steering"):
-        if flag in data:
-            data[flag] = bool(data[flag])
+    if "steering" in data:
+        data["steering"] = bool(data["steering"])
     data["closed"] = data["status"] == "expired" and data.get("failure") == CLOSED
     data["attachments"] = _attachments(data.get("attachments"))
     try:
@@ -187,7 +179,11 @@ def _filters(
     conversation_id: int | None = None,
 ) -> tuple[str, list[object]]:
     scopes = "t.scope = 'private'" if member_id is None else "t.scope IN ('private', 'exchange')"
-    where, params = (f" AND {scopes} AND t.status != 'withdrawn'", [])
+    where = (f" AND {scopes} AND t.status != 'withdrawn' AND ({readable_sql('t.')} OR "
+             "(t.scope='private' AND t.route='routine' AND t.source='routine' AND t.text<>''"
+             " AND t.status IN ('error','denied','expired','cancelled')"
+             " AND NOT EXISTS (SELECT 1 FROM routine_runs r WHERE r.turn_id=t.id)))")
+    params = []
     if member_id is not None:
         where += " AND t.member_id = ?"
         params.append(member_id)
@@ -432,26 +428,35 @@ class AgentHistory:
                 turn.question = ""
             turn.card_outcomes = outcomes.get(turn.id, [])
             turn.reactions = private_reactions(self._conn, turn.id)
-            turn.messages = [event_text(m["text"]) if m["kind"] == "event" else m["text"] for m in saved.get(turn.id, []) if not (m["kind"] == "event" and is_action(m["text"]))]
+            lines = [m for m in saved.get(turn.id, []) if not (m["kind"] == "event" and is_action(m["text"]))]
+            turn.messages = [event_text(m["text"]) if m["kind"] == "event" else m["text"] for m in lines]
             turn.colleague_answers = [exchange for exchange in asked.get(turn.id, []) if exchange.status == "done"]
-            turn.added = added.get(turn.id, [])
+            for read_id, words in added.get(turn.id, []):
+                after = max((n for n, m in enumerate(lines, 1) if m["kind"] in ("reply", "media")
+                             and m.get("after_turn_id", turn.id) < read_id), default=0)
+                turn.additions.append((after, words))
             turn.joined = joined.get(turn.id)
         return turns
 
-    def _steered_words(self, turn_ids: Iterable[int]) -> tuple[dict[int, list[str]], dict[int, int]]:
-        added: dict[int, list[str]] = {}
+    def added_messages(self, turn_id: int) -> list[str]:
+        added, _ = self._steered_words([turn_id])
+        return [words for _, words in added.get(turn_id, [])]
+
+    def _steered_words(self, turn_ids: Iterable[int]) -> tuple[dict[int, list[tuple[int, str]]], dict[int, int]]:
+        added: dict[int, list[tuple[int, str]]] = {}
         joined: dict[int, int] = {}
         ids = sorted(set(turn_ids))
         for start in range(0, len(ids), 400):
             chunk = ids[start : start + 400]
             marks = ",".join("?" * len(chunk))
             for row in self._conn.execute(
-                "SELECT i.turn_id, i.steered_into, t.question FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
+                "SELECT i.turn_id, i.steered_into, t.question, json_extract(i.payload_json,'$.read_id') AS read_id"
+                " FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
                 f" WHERE i.outcome='steered' AND i.steered_into IS NOT NULL AND (i.turn_id IN ({marks}) OR i.steered_into IN ({marks}))"
-                " ORDER BY i.seq", (*chunk, *chunk),
+                " ORDER BY read_id, i.seq", (*chunk, *chunk),
             ):
                 if row["turn_id"] not in joined and row["question"].strip():
-                    added.setdefault(row["steered_into"], []).append(row["question"])
+                    added.setdefault(row["steered_into"], []).append((row["read_id"] or 0, row["question"]))
                 joined[row["turn_id"]] = row["steered_into"]
         return added, joined
 
@@ -609,12 +614,12 @@ class AgentHistory:
 
     def with_work(self, turns: list[Turn], changes: Callable[[Step], bool] | None = None) -> list[Turn]:
         waiting = [turn for turn in turns if turn.id is not None and is_unfinished(turn)]
-        gave_up = [turn for turn in turns if turn.id is not None and gave_up_words(turn)]
-        if waiting or gave_up:
-            steps = self.steps(turn.id for turn in waiting + gave_up)
+        finished = [turn for turn in turns if turn.id is not None and turn.status == "done" and turn.route != "exchange"]
+        if waiting or finished:
+            steps = self.steps(turn.id for turn in waiting + finished)
             for turn in waiting:
                 turn.work = work_summary(steps.get(turn.id, []), changes or _anything)
-            for turn in gave_up:
+            for turn in finished:
                 calls = [step for step in steps.get(turn.id, []) if step.kind != "model"]
                 decided = any(step.reason in _DECIDED or step.outcome == "cancelled" for step in calls)
                 if calls and calls[-1].outcome != "ok" and not decided:
@@ -705,7 +710,7 @@ class AgentHistory:
         rows = self._conn.execute(
             f"SELECT {_TURN_COLUMNS} FROM agent_turns_fts JOIN agent_turns t"
             " ON t.id = agent_turns_fts.rowid"
-            f" WHERE agent_turns_fts MATCH ? AND {readable_sql('t.')}{where}"
+            f" WHERE agent_turns_fts MATCH ?{where}"
             " ORDER BY bm25(agent_turns_fts), t.id DESC LIMIT ?",
             [match, *params, limit],
         ).fetchall()
@@ -733,7 +738,7 @@ class AgentHistory:
                 terms.append(f"% {' '.join(word.pairs)} %")
         rows = self._conn.execute(
             f"SELECT {_TURN_COLUMNS} FROM agent_turns_fts f JOIN agent_turns t ON t.id = f.rowid"
-            f" WHERE ({' OR '.join(conditions)}) AND {readable_sql('t.')}{where}"
+            f" WHERE ({' OR '.join(conditions)}){where}"
             " ORDER BY t.id DESC LIMIT ?",
             [*terms, *params, limit],
         ).fetchall()
@@ -782,24 +787,27 @@ class AgentHistory:
         return self._conn.execute("SELECT 1 FROM agent_messages WHERE turn_id=? AND kind IN ('reply','media','progress','thinking','event')"
                                   " AND trim(text)<>'' AND (? IS NULL OR rowid<=?) LIMIT 1", (turn_id, line, line)).fetchone() is not None
 
-    def answered(self, turn_id: int, before: int | None = None) -> bool:
-        row = self._conn.execute(
-            "SELECT status, route, text FROM agent_turns WHERE id = ?", (turn_id,)
-        ).fetchone()
-        if row is None:
-            return False
+    def answered(self, turn_id: int) -> bool:
+        return bool(self.answer_through(turn_id))
+
+    def answer_through(self, turn_id: int, *, placeholder: str | None = None) -> int:
         messages = self._conn.execute(
-            "SELECT kind, text FROM agent_messages WHERE turn_id = ? AND kind IN ('reply', 'media')"
-            " AND (? IS NULL OR rowid <= ?)",
-            (turn_id, before, before),
+            "SELECT kind, text, after_turn_id FROM agent_messages WHERE turn_id = ? AND kind IN ('reply', 'media')",
+            (turn_id,),
         )
+        through = 0
         has_reply = False
-        for kind, text in messages:
-            if text.strip():
-                return True
+        for kind, text, after in messages:
             if kind == "reply":
                 has_reply = True
-        return before is None and not has_reply and row["status"] != "confirm" and row["route"] != "draft" and (row["text"] or "").strip() != ""
+                if text == placeholder:
+                    continue
+            if text.strip():
+                through = max(through, turn_id, after or 0)
+        if not has_reply and placeholder is None and (turn := self.get(turn_id)):
+            if turn.status != "confirm" and turn.route != "draft" and turn.text.strip():
+                return max(through, turn_id)
+        return through
 
     def versions(self, turn_id: int) -> list[dict]:
         rows = self._conn.execute(
@@ -842,13 +850,16 @@ class AgentHistory:
                  kept.get("detail"), kept["status"], kept.get("model"), kept.get("failure"), kept.get("messages") or "[]"),
             )
 
-    def restore_previous(self, turn_id: int) -> bool:
+    def restore_previous(self, turn_id: int, *, take_back: bool = False) -> bool:
         with self._conn:
             if not self._conn.in_transaction:
                 self._conn.execute("BEGIN IMMEDIATE")
+            if take_back:
+                from ..background.tasks import forget_request
+                forget_request(self._conn, turn_id)
             versions = self.versions(turn_id)
             if not versions:
-                return False
+                return take_back and self._delete(turn_id)
             last = versions.pop()
             turn = self.get(turn_id)
             self._delete(turn_id)

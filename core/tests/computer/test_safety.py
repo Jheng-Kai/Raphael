@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from raphael_core.computer import safety
-from raphael_core.computer.safety import CONFIRM, HANDOFF, REFUSE, KeysRefused, judge, parse_chord
+from raphael_core.computer.safety import CONFIRM, HANDOFF, KeysRefused, judge, parse_chord
 
 
 @pytest.mark.parametrize(
@@ -84,13 +84,15 @@ def test_a_chord_is_written_the_way_the_owner_reads_it():
     assert safety.chord_text(("enter",)) == "Enter"
 
 
-@pytest.mark.parametrize(
-    "name",
-    ["Send", "傳送", "送出", "刪除", "削除", "Buy now", "購買", "注文する", "Publish", "回覆全部",
-     "Delete permanently", "ＳＥＮＤ", "Place order", "Uninstall", "Submit form"],
-)  # fmt: skip
-def test_a_button_that_sends_deletes_or_buys_asks_first(name):
-    assert judge(action="click", declared_final=False, name=name, role="Button") == CONFIRM
+@pytest.mark.parametrize("name", ["Send", "傳送", "发送", "보내기", "Delete", "Buy now", "Submit", "Message", "Close", "關閉", "七", "Postcode"])
+@pytest.mark.parametrize("role", ["Button", "Edit"])
+def test_a_name_alone_neither_asks_nor_refuses_nor_gives_a_kind(name, role):
+    target = {"name": name, "role": role}
+    for step in ({"action": "click", **target}, {"action": "keys", "chord": ("enter",), **target},
+                 {"action": "keys", "chord": ("space",), "focused_name": name, "focused_role": role}):
+        assert judge(declared_final=False, **step) is None
+        assert judge(declared_final=True, **step) == CONFIRM
+        assert safety.step_kinds(step) == set()
 
 
 @pytest.mark.parametrize(
@@ -117,11 +119,6 @@ def test_the_shell_checks_the_live_focus_against_the_same_hand_off_words():
     assert rust_list("HANDOFF_CJK") == safety._HANDOFF_CJK
 
 
-@pytest.mark.parametrize("name", ["七", "Seven", "Sender list", "Paypal", "Postcode", "清除", "Open"])
-def test_an_ordinary_button_runs(name):
-    assert judge(action="click", declared_final=False, name=name, role="Button") is None
-
-
 def test_a_password_field_is_the_owners_whatever_it_is_called():
     assert judge(action="type", declared_final=False, name="Box", role="Edit", password=True) == HANDOFF
     assert judge(action="click", declared_final=True, name="x", role="Edit", password=True) == HANDOFF
@@ -138,17 +135,6 @@ def test_keys_that_send_or_delete_for_good_ask_first():
     assert judge(action="keys", declared_final=False, chord=("ctrl", "enter")) == CONFIRM
     assert judge(action="keys", declared_final=False, chord=("shift", "delete")) == CONFIRM
     assert judge(action="keys", declared_final=False, chord=("ctrl", "s")) is None
-
-
-def test_enter_in_a_message_box_sends_and_asks_first():
-    assert (
-        judge(action="keys", declared_final=False, chord=("enter",), focused_name="輸入訊息",
-              focused_role="Edit")  # fmt: skip
-        == CONFIRM
-    )
-    assert judge(action="keys", declared_final=False, chord=("enter",), name="Message", role="Edit") == CONFIRM
-    assert judge(action="keys", declared_final=False, chord=("enter",), focused_name="檔名", focused_role="Edit") is None
-    assert judge(action="keys", declared_final=False, chord=("enter",), focused_name="Message", focused_role="Button") is None
 
 
 @pytest.mark.parametrize("text", ["hi\nthere", "hi\r\n", "line\rline", "a b", "a b", "end\x0b", "a\x85b"])
@@ -177,14 +163,6 @@ def test_typing_into_the_focused_payment_field_or_code_is_the_owners(name):
 @pytest.mark.parametrize("chord", [("tab",), ("shift", "tab"), ("escape",)])
 def test_keys_that_only_move_away_from_a_sign_in_run(chord):
     assert judge(action="keys", declared_final=False, chord=chord, focused_name="Sign in", focused_role="Button") is None
-
-
-@pytest.mark.parametrize("chord", [("enter",), ("space",)])
-@pytest.mark.parametrize("name", ["Send", "傳送", "Delete", "Buy now", "購入"])
-def test_enter_or_space_on_the_focused_button_that_sends_deletes_or_buys_asks_first(chord, name):
-    assert judge(action="keys", declared_final=False, chord=chord, focused_name=name, focused_role="Button") == CONFIRM
-    assert judge(action="keys", declared_final=False, chord=chord, name=name, role="Button") == CONFIRM
-    assert judge(action="keys", declared_final=False, chord=("tab",), focused_name=name, focused_role="Button") is None
 
 
 DELETING = [("delete",), ("ctrl", "delete"), ("shift", "delete"), ("ctrl", "shift", "delete"), ("backspace",),
@@ -256,52 +234,13 @@ def test_an_element_named_without_a_name_is_still_the_target():
                  focused_name="Search", focused_role="Edit", focused_actions=EDITABLE) == CONFIRM  # fmt: skip
 
 
-def test_the_shell_judges_the_live_focus_by_the_same_send_words():
-    policy = Path(__file__).resolve().parents[3] / "app" / "src-tauri" / "src" / "computer" / "policy.rs"
-    source = policy.read_text(encoding="utf-8")
-
-    def rust_list(name):
-        body = re.search(rf"const {name}: &\[&str\] = &\[(.*?)\];", source, re.S)
-        assert body, name
-        return tuple(re.findall(r'"([^"]*)"', body.group(1)))
-
-    assert rust_list("CONFIRM_EN") == safety._CONFIRM_EN
-    assert rust_list("CONFIRM_CJK") == safety._CONFIRM_CJK
-    assert rust_list("MESSAGE_EN") == safety._MESSAGE_EN
-    assert rust_list("MESSAGE_CJK") == safety._MESSAGE_CJK
-    assert rust_list("CLOSE_EN") == safety._CLOSE_EN
-    assert rust_list("CLOSE_CJK") == safety._CLOSE_CJK
-
-
 PRESSES = [("shift", "enter"), ("shift", "space"), ("alt", "enter"), ("ctrl", "space"), ("ctrl", "shift", "space")]
 
 
 @pytest.mark.parametrize("chord", PRESSES)
-def test_enter_or_space_with_modifiers_on_a_send_button_asks_first(chord):
-    assert judge(action="keys", declared_final=False, chord=chord, focused_name="Send", focused_role="Button") == CONFIRM
-    assert judge(action="keys", declared_final=False, chord=chord, name="Delete", role="Button") == CONFIRM
+def test_enter_or_space_with_modifiers_and_no_known_focus_asks_first(chord):
     assert judge(action="keys", declared_final=False, chord=chord) == CONFIRM
     assert judge(action="keys", declared_final=False, chord=chord, focused_name="七", focused_role="Button") is None
-
-
-def test_shift_enter_in_a_message_box_asks_first_too():
-    assert judge(action="keys", declared_final=False, chord=("shift", "enter"), focused_name="Type a message",
-                 focused_role="Edit", focused_actions=EDITABLE) == CONFIRM  # fmt: skip
-
-
-@pytest.mark.parametrize("name", ["Close", "Close tab", "CLOSE_WINDOW", "Exit", "Quit", "關閉", "关闭", "閉じる"])
-def test_a_button_that_closes_a_window_a_tab_or_the_app_is_never_pressed(name):
-    assert judge(action="click", declared_final=False, name=name, role="Button") == REFUSE
-    assert judge(action="click", declared_final=True, name=name, role="Button") == REFUSE
-    for chord in [("enter",), ("space",), ("shift", "enter")]:
-        assert judge(action="keys", declared_final=False, chord=chord, focused_name=name, focused_role="Button") == REFUSE
-    assert judge(action="keys", declared_final=False, chord=("tab",), focused_name=name, focused_role="Button") is None
-
-
-@pytest.mark.parametrize("name", ["Closed captions", "Enclosed", "Exits list", "七", "Closest store"])
-def test_names_that_only_look_like_closing_are_not_refused(name):
-    verdict = judge(action="click", declared_final=False, name=name, role="Button")
-    assert verdict != REFUSE, name
 
 
 def test_the_owner_reads_a_chord_as_the_mac_presses_it_and_the_shell_always_gets_windows_names():
@@ -348,8 +287,8 @@ async def test_a_password_field_or_a_text_too_long_to_read_is_the_owners_without
     assert await safety.settle(long, "App", look) == (HANDOFF, False)
 
 
-async def test_a_cleared_step_still_asks_first_when_it_sends_or_buys():
-    step = {"action": "click", "declared_final": False, "name": "Pay and place order", "role": "Button"}
+async def test_a_cleared_step_still_asks_first_when_the_member_calls_it_final():
+    step = {"action": "click", "declared_final": True, "name": "Pay and place order", "role": "Button"}
     assert await safety.settle(step, "Shop", looking(False)) == (CONFIRM, True)
 
 
@@ -360,14 +299,6 @@ async def test_a_step_with_no_hand_off_words_is_never_looked_at():
     assert await safety.settle({"action": "click", "declared_final": False, "name": "七"}, "Calculator", look) == (None, False)
 
 
-@pytest.mark.parametrize("name, asks", [
-    ("Sign in", False), ("SIGN_IN", False), ("Sign-in", False), ("Sign in with Google", False),
-    ("Sign", True), ("Adopt and Sign", True), ("Sign in to sign the form", True), ("Sign input", True),
-])  # fmt: skip
-def test_a_sign_in_control_is_no_signature_to_ask_about(name, asks):
-    assert safety.confirm_by_name(name) is asks
-
-
 def test_the_look_reads_the_focused_field_its_text_its_keys_and_the_button_a_key_sends():
     step = {"action": "keys", "declared_final": False, "chord": ("enter",), "text": "",
             "focused_name": "Coupon", "focused_role": "Edit", "targeted": False}
@@ -376,3 +307,13 @@ def test_the_look_reads_the_focused_field_its_text_its_keys_and_the_button_a_key
     typed = {"action": "type", "declared_final": False, "text": "hello", "focused_name": "Search payments"}
     assert safety.step_view("App", typed)["text"] == "hello"
     assert safety.step_view("App", typed)["target"] == "Search payments"
+
+
+def test_only_keys_give_a_step_its_kind():
+    text = {"action": "keys", "focused_name": "Message", "focused_role": "Edit", "focused_actions": EDITABLE}
+    for chord in (("ctrl", "enter"), ("ctrl", "shift", "enter"), ("alt", "s")):
+        assert safety.step_kinds({**text, "chord": chord}) == {"send"}
+    for chord in DELETING:
+        assert safety.step_kinds({**text, "chord": chord}) == set()
+        assert safety.step_kinds({**text, "chord": chord, "role": "ListItem", "actions": SELECTED}) == {"delete"}
+    assert safety.step_kinds({"action": "type", "name": "Search", "text": "Send"}) == set()

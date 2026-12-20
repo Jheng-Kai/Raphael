@@ -21,13 +21,13 @@ const turn = (over: Partial<AgentTurn>): AgentTurn => ({ id: 1, ...over }) as Ag
 beforeEach(() => { document.body.innerHTML = ""; vi.clearAllMocks(); api.openLink.mockResolvedValue(undefined); });
 
 describe("cards a member shows in its conversation for the panel's buttons", () => {
-  test("a pairing request shows its code with Allow first, and answers through the core", async () => {
+  test("a pairing request shows its code with Allow first and Deny beside it, and answers through the core", async () => {
     const host = dom(chatCardsHTML(turn({ pairings: [pairing()] })));
     expect(host.querySelector(".code")!.textContent).toBe("SL7Q2K");
     const buttons = [...host.querySelectorAll<HTMLButtonElement>(".card-actions button")];
-    expect(buttons.map((button) => button.dataset.act)).toEqual(["pairing-allow"]);
+    expect(buttons.map((button) => button.dataset.act)).toEqual(["pairing-allow", "pairing-deny"]);
     expect(buttons[0].classList.contains("pri")).toBe(true);
-    expect(host.querySelector<HTMLButtonElement>(".card-head .card-close")!.dataset.act).toBe("pairing-deny");
+    expect(host.querySelector(".card-close")).toBeNull();
     api.core.mockResolvedValue({ card: pairing({ state: "approved" }) });
     expect(chatCardAction(buttons[0])).toBe(true);
     await Promise.resolve();

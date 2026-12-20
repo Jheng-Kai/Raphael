@@ -14,14 +14,15 @@ from .. import work_area
 from ..protocol import RpcError
 from .attachment_transfer import ATTACH, ATTACHMENT_TO_COMPUTER, attach_local, place_attachment
 from ..services.attachment_store import active_scope
-from . import host_page
+from . import host_page, vault_fill
 from .browser_tabs import BROWSER_TABS
 from .file_tools import Refused, _refusal
 from .host_browser import BrowserError, HostBrowser
-from .owner_files import OwnerFiles, OwnerFileTools, READS, WRITES, DEFINITIONS, kept_place, place
+from .owner_files import OwnerFiles, OwnerFileTools, READS, WRITES, DEFINITIONS, kept_place, place, write_refusal
 from .takeover import REASONS, TAKEOVER, TAKEOVER_REASON_REQUIRED, owner_waiting_result, takeover_detail
 from .vm import VmError
 from .vm_catalog import offline_catalog
+from .vm_tools import VAULT_TOOLS
 
 
 BROWSER_TOOLS = {
@@ -102,6 +103,7 @@ WORDS = {
     "bad_path": "The requested work file path is invalid.",
     "browser_navigation_waiting": "Chrome is still waiting for this page. If it asks for a client certificate, use request_takeover with reason: certificate; Chrome then chooses the certificate by itself, and only if it cannot opens a window on the owner's screen to choose it.",
     "browser_owner_approval_required": "The owner must approve the exact outward action before it can run.",
+    "owner_payment_required": vault_fill.PAYMENT,
     "browser_handback_stopped": "The owner stopped the handback. End this task without retrying the action.",
     "browser_handback_expired": "The owner did not return this tab in time. End this task without retrying the action.",
     "private_conversation_required": "Ask the owner to continue in the private conversation at this computer to take over the tab.",
@@ -109,7 +111,7 @@ WORDS = {
     "browser_dom_input_required": "Use screenshot coordinates for native page input or omit input_route for a ref click.",
     "browser_coordinates": "Use x and y inside the current 1280 × 900 tab screenshot.",
     "browser_background_only": "Raphael Chrome works in the background; leave delivery_mode out.",
-    "host_tool_unavailable": "This tool requires the isolated Docker computer. Use the browser or work folder on this computer.",
+    "host_tool_unavailable": "Use local_exec, the owner's file tools or Raphael Chrome on this PC.",
 }
 
 
@@ -120,6 +122,7 @@ class HostComputerTools:
         self.browser = HostBrowser(vm.machine / "browser")
         self.browser.download_to = self.download_folder
         self.cards = None
+        self.payment_tabs = {}
         self.catalog, self.routes = {}, {}
         self.active = Counter()
         self.files = OwnerFileTools(vm.settings, DataFloor(conn))
@@ -151,6 +154,7 @@ class HostComputerTools:
                 "additionalProperties": False,
             }}
         self.definitions.update({
+            **VAULT_TOOLS,
             "browser_open": {**open_definition, "description": "Open an HTTP or HTTPS URL in your own background Chrome tab. "
                              "Always answer in your reply. Only when the owner asked to see a page, open it for them. "
                              "Check browser_tabs first. Reject non-essential cookies. An expressly requested consent step already has the owner's yes. Use new_tab to keep the current page. " + HOST_CONTRACT},
@@ -185,6 +189,8 @@ class HostComputerTools:
 
     @staticmethod
     def base_tier(name):
+        if name == "fill_card":
+            return Tier.T3
         return Tier.T2 if name in WRITES or name in INPUT_ACTIONS else Tier.T0
 
     def local_target(self, member):
@@ -297,7 +303,9 @@ class HostComputerTools:
         member = route[0]
         try:
             path = self.path(member, arguments.get("path", ""))
-            if self.private_path(path, member) or kept_place(str(path)):
+            if words := write_refusal(str(path)):
+                return words
+            if self.vm.full_permission() or self.private_path(path, member) or kept_place(str(path)):
                 return None
             return work_area.UNCHOSEN_WORDS if self.write_reach(path, member) == work_area.PROJECT else None
         except (VmError, OSError, AttributeError, ValueError):
@@ -314,11 +322,13 @@ class HostComputerTools:
         inside = self.inside_work(path, member)
         if self.private_path(path, member) or not inside and (self.files.guard() if name in WRITES else self.files.secrets())(str(path)):
             return PluginResult(False, "protected_data", WRITE_REFUSAL)
+        if name in WRITES and (words := write_refusal(str(path))):
+            return PluginResult(False, "kept", words)
         if kept_place(str(path)):
             return PluginResult(False, "kept", "This private system folder is unavailable.")
         if name in WRITES:
             reach = self.write_reach(path, member)
-            if reach == work_area.PROJECT:
+            if reach == work_area.PROJECT and not self.vm.full_permission():
                 return PluginResult(False, "forbidden", work_area.UNCHOSEN_WORDS)
             if approver == "none" or reach == work_area.OUTSIDE and approver != "user":
                 return PluginResult(False, "approval_required", "This write requires the owner's approval.")
@@ -338,7 +348,8 @@ class HostComputerTools:
         files = OwnerFiles(self.files.reads, scope)
         return await getattr(files, name)(args)
 
-    async def call(self, key, arguments, *, member, scope, turn_id, conversation_id, private, approver, language, announce):
+    async def call(self, key, arguments, *, member, scope, turn_id, conversation_id, private, approver, language, announce,
+                   logins=None, payment_holds=None):
         owner, tool = self.routes[key]
         if owner != member or scope is None:
             return PluginResult(False, "computer_changed")
@@ -350,8 +361,19 @@ class HostComputerTools:
             return PluginResult(False, "bad_arguments")
         if name == "request_takeover" and takeover_detail(arguments) is None:
             return PluginResult(False, "takeover_reason_required", TAKEOVER_REASON_REQUIRED)
-        if approver == "none":
+        if approver == "none" or name == "fill_card" and approver != "user":
             return PluginResult(False, "approval_required")
+        if name == "vault_entries":
+            return vault_fill.choices(logins)
+        target = f"host-{member}"
+        payment = payment_holds is not None and target in payment_holds
+        if payment:
+            if name == "request_takeover" and arguments["reason"] == "payment":
+                pending = self.payment_tabs.get(member)
+                if pending and self.browser.live(pending):
+                    arguments = {**arguments, "target_id": pending.id, "tab_id": pending.id}
+            elif name not in READS | {"get_browser_state", "get_desktop_state", "browser_tabs"} or "close" in arguments:
+                return PluginResult(False, "owner_payment_required", vault_fill.PAYMENT)
         if name == "attachment_to_computer":
             return await place_attachment(self.attachments, arguments, self.folders(member)[1],
                                           reach=lambda folder: self.write_reach(folder, member))
@@ -370,6 +392,28 @@ class HostComputerTools:
                 return await self.file_call(member, name, arguments, approver, scope)
             work = (scope, turn_id)
             browser = self.browser
+            if name in VAULT_TOOLS:
+                if member in browser.held:
+                    return owner_waiting_result()
+                tab = browser.tab(member, arguments["target_id"])
+                async with browser.action_lock(tab):
+                    if member in browser.held or browser.member_blocked(tab):
+                        return owner_waiting_result()
+                    if payment_holds is not None and target in payment_holds:
+                        return PluginResult(False, "owner_payment_required", vault_fill.PAYMENT)
+                    tab.work, tab.turn_id, tab.conversation, tab.finished = work, turn_id, conversation_id, False
+
+                    def hold():
+                        if target in payment_holds and self.payment_tabs.get(member) is not tab:
+                            raise ValueError()
+                        payment_holds.add(target)
+                        self.payment_tabs[member] = tab
+
+                    async def write(fields, check_page, *, skip_empty):
+                        await host_page.type_saved_fields(browser, tab, fields, check_page, skip_empty=skip_empty)
+
+                    return await vault_fill.fill(logins, member, arguments, name.removeprefix("fill_"), write, hold,
+                                                 failure_hint=vault_fill.CHANGED)
             can_hand_back = private and turn_id and conversation_id is not None and self.cards is not None
             data, blocks, tab, reason = await self.browser_call(
                 name, arguments, approver, member, work, conversation_id, announce, can_hand_back=can_hand_back)
@@ -388,6 +432,9 @@ class HostComputerTools:
                     else:
                         await self.cards.wait_for_browser(turn_id=turn_id, member_id=member, conversation_id=conversation_id,
                                                           language=language, reason=reason, tab=tab, detail=detail, browser=browser)
+                        if payment and reason == "payment":
+                            payment_holds.discard(target)
+                            self.payment_tabs.pop(member, None)
                         await browser.wait_popups(member)
                         returned = browser.handback_tab(tab)
                     if returned is None:
@@ -450,7 +497,9 @@ class HostComputerTools:
                             raise BrowserError("owner_holds_control")
                         browser.select(tab)
             current = browser.selected(member)
-            tabs = [{"tab_id": tab.id, "title": tab.title, "url": tab.url, "shown": tab is current}
+            tabs = [{"tab_id": tab.id, "shown": tab is current, **(
+                        {"url": host_page.frame_origin(tab.url)} if host_page.protected(browser, tab)
+                        else {"title": tab.title, "url": tab.url})}
                     for tab in browser.member_tabs(member) if browser.live(tab)]
             if current is not None:
                 browser.owner_closed_current.pop(member, None)
@@ -475,6 +524,9 @@ class HostComputerTools:
         async with browser.action_lock(tab):
             if member in browser.held or browser.member_blocked(tab):
                 raise BrowserError("owner_holds_control")
+            if member in self.payment_tabs and name not in (
+                    "get_browser_state", "get_desktop_state", "request_takeover"):
+                raise BrowserError("owner_payment_required")
             if name == "browser_open" and tab.work != work and announce:
                 announce()
             tab.work, tab.turn_id, tab.conversation, tab.finished = work, turn_id, conversation, False
@@ -621,7 +673,7 @@ class HostComputerTools:
 
 DEFINITION_WORDS = {
     "read_file": "Read a file. Relative paths start in your work folder; team:/ selects the team folder. Read before overwriting.",
-    "write_file": "Write a file in your work folder. Other writes require approval." + work_area.TEAM_FILE_GUIDANCE,
+    "write_file": "Write a file in your work folder by default. Allow all also permits other projects." + work_area.TEAM_FILE_GUIDANCE,
     "edit_file": "Edit a file you read in this turn. Relative paths start in your work folder; team:/ selects the team folder." + work_area.TEAM_FILE_GUIDANCE,
     "glob": "List files under a folder by glob pattern. The default is your work folder; team:/ selects the team folder.",
     "grep": "Search files by regular expression. The default is your work folder; team:/ selects the team folder.",

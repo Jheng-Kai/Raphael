@@ -40,7 +40,7 @@ from .skill_references import named_files
 from . import skill_git
 from .skill_paths import as_local
 from . import skill_sources
-from .schedule import Schedule, first_eligible_slot, next_run
+from .schedule import Schedule, first_eligible_slot, next_run, once_time
 from .covers import Covers, selection as cover_selection
 from .store import (
     notification_enabled,
@@ -59,6 +59,7 @@ logger = logging.getLogger(__name__)
 
 TICK_S = 30.0
 CATCH_UP_MS = ROUTINE_CATCH_UP_MS
+ONCE_GRACE_MS = 120_000
 ROUTINE_HOURLY_TOTAL = 300
 ROUTINE_HOURLY_MEMBER = 200
 OWNER_ABSENCE_MS = 30 * 24 * 3_600_000
@@ -80,7 +81,6 @@ _TEMPLATE_PROMPT = with_ui_words({
 })
 _SOURCE_LABEL = {"github": "GitHub", "notion": "Notion"}
 _COLON = with_ui_words({"zh-TW": "：", "en": ": ", "ja": "："})
-_ASCII_WORD = re.compile(r"[A-Za-z0-9 ._-]+")
 
 ROSTER_ACTIVITY_FIELDS = (
     "waiting", "waiting_cards", "unfinished", "unread", "unread_from", "unread_kind", "unread_threads",
@@ -243,6 +243,7 @@ class MembersService:
         self._history = AgentHistory(conn, now_ms)
         self._settings = SettingsStore(conn)
         self._default_answer_model = default_answer_model
+        self.cli_brains = None
         from .activity import Activity
         self.activity = getattr(background, "activity", None) or Activity(notify)
         self.activity.owner_waiting = self.waiting_members
@@ -416,21 +417,6 @@ class MembersService:
             return self.speaker(0)
         member = self.store.by_name(name)
         return None if member is None else self.speaker(member.id)
-
-    def named_in(self, text: str) -> list[Speaker]:
-        folded = (text or "").casefold()
-        if not folded:
-            return []
-        found = []
-        for member_id, name in [(member.id, member.name) for member in self.store.members()]:
-            name = name.casefold()
-            if _ASCII_WORD.fullmatch(name):
-                hit = re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", folded)
-            else:
-                hit = len(name) >= 2 and name in folded
-            if hit:
-                found.append(self.speaker(member_id))
-        return found
 
     def has_members(self) -> bool:
         return self._conn.execute("SELECT 1 FROM members LIMIT 1").fetchone() is not None
@@ -1792,6 +1778,13 @@ class MembersService:
         return {**value, **({"timezone": zone} if zone else {})}
 
     def _next(self, schedule: Schedule) -> int | None:
+        if schedule.kind == "once":
+            due = once_time(schedule, tz=self._tz)
+            if due is None:
+                raise MemberError("schedule", "That time does not exist in this time zone. Pick a future date and time.")
+            if due < self._now_ms() - ONCE_GRACE_MS:
+                raise MemberError("schedule", "That time has passed. Pick a future date and time.")
+            return due
         return next_run(schedule, self._now_ms(), tz=self._tz)
 
     def _routine_member(self, params: dict) -> int:
@@ -1861,11 +1854,14 @@ class MembersService:
         if name in ("member_create", "create_member", "member_update"):
             current = self.store.member(identifier) if name == "member_update" and type(identifier) is int else None
             group = self.store.group(current.group_id) if current and current.group_id else None
-            arguments = {"name": current.name if current else "", "role": current.role if current else "",
+            if name == "member_update" and identifier == 0:
+                target = RAPHAEL_NAMES[language]
+            arguments = {"name": current.name if current else target, "role": current.role if current else "",
                          "blurb": current.blurb if current else "", "group": group.name if group else "", **arguments}
         text = confirmation(name, arguments, language, target, question=False)
         original_fields = {"id", "name", "role", "blurb", "personality", "instructions", "group", "avatar_preset", "source", "member_id", "description", "template"}
-        text += "".join("\n" + line for line in self.readable_values({key: value for key, value in arguments.items() if key not in original_fields}, language))
+        extra = {key: value for key, value in arguments.items() if key not in original_fields}
+        text += "".join("\n" + line for line in self.readable_values(extra, language, member_id=identifier if name == "member_update" else None))
         return text + ("\n" + asked(language, several=False) if question else "")
 
     TRADITIONAL = frozenset({"member_create", "member_update", "member_delete", "group_create", "group_rename",
@@ -1879,7 +1875,34 @@ class MembersService:
             return "manage_connection"
         return action.name
 
-    def readable_values(self, values: dict, language: str) -> list[str]:
+    def _model_label(self, reference: str) -> str:
+        from ..brain.model_ref import short_name
+        from ..brain.windows import catalog
+
+        if not reference:
+            return "—"
+        if reference.startswith("cli:"):
+            row = self.cli_brains.model_row(reference) if self.cli_brains else None
+            name = row.get("name") if row else None
+        else:
+            model = reference.removeprefix("@openrouter:").removeprefix("openrouter:")
+            name = next((entry.name for entry in catalog() if entry.id == model), None)
+        short = short_name(reference)
+        if name and name not in (reference, short) and not name.endswith("/" + short):
+            return name
+        words = []
+        for part in short.replace("_", "-").split("-"):
+            if not part or part.isdigit() and len(part) == 8:
+                continue
+            if words and part.isdigit() and words[-1].isdigit() and max(len(part), len(words[-1])) <= 2:
+                words[-1] += "." + part
+            else:
+                words.append(part.upper() if part.lower() in ("gpt", "llm", "ai", "pdf", "tts", "stt") else part[:1].upper() + part[1:])
+        if len(words) > 1 and words[0] == "GPT" and words[1][0].isdigit():
+            words[:2] = ["-".join(words[:2])]
+        return " ".join(words) or "—"
+
+    def readable_values(self, values: dict, language: str, *, member_id: int | None = None) -> list[str]:
         from ..agent.team_admin import confirmation
         from ..management_words import joined, say
 
@@ -1889,10 +1912,18 @@ class MembersService:
         if type(values.get("enabled")) is bool:
             switch = say(language, "On", "開啟", "オン") if values["enabled"] else say(language, "Off", "關閉", "オフ")
             lines.extend(confirmation("-", {"enabled": switch}, language, question=False).split("\n")[1:])
-        extra = {"model": ("Model", "模型", "モデル"), "effort": ("Effort", "思考強度", "思考の強さ")}
-        for key, words in extra.items():
-            if isinstance(values.get(key), str) and values[key]:
-                lines.append(joined(say(language, *words), values[key], language))
+        if "model" in values or "effort" in values:
+            member = self.speaker(member_id) if type(member_id) is int else None
+            current = (member.model if member else "") or self._starting_model()
+            model, _, effort = current.partition("?effort=")
+            chosen = values.get("model", current)
+            if isinstance(chosen, str):
+                selected, _, level = (chosen or self._starting_model()).partition("?effort=")
+                level = values.get("effort", level)
+                if "model" in values:
+                    lines.append(joined(say(language, "Model", "模型", "モデル"), f"{self._model_label(model)} → {self._model_label(selected)}", language))
+                if "effort" in values or effort != level:
+                    lines.append(joined(say(language, "Effort", "思考強度", "思考の強さ"), f"{effort or '—'} → {level or '—'}", language))
         if isinstance(values.get("tools"), list) and values["tools"]:
             lines.append(joined(say(language, "Tools", "工具", "ツール"), "、".join(str(tool) for tool in values["tools"]) if language in ("zh-TW", "zh-CN", "ja") else ", ".join(str(tool) for tool in values["tools"]), language))
         return lines
@@ -1920,7 +1951,15 @@ class MembersService:
             from ..management_words import quoted
             if name == "member_skill_import" and isinstance(arguments.get("source"), str):
                 target = " ".join(filter(None, [target, arguments["source"]]))
-            return joined(title_of(name, language), quoted(target, language) if target else "", language)
+            if name in ("member_create", "create_member"):
+                target = arguments.get("name", "")
+            elif name == "member_update" and identifier == 0:
+                target = RAPHAEL_NAMES[language]
+            line = joined(title_of(name, language), quoted(target, language) if target else "", language)
+            if name in ("member_create", "create_member", "member_update"):
+                changes = {key: arguments[key] for key in ("model", "effort") if key in arguments}
+                return " ".join([line, *self.readable_values(changes, language, member_id=identifier)])
+            return line
         detail, notes = self.management_target(name, arguments, language)
         return joined(effect(self.management_effect(action, values), language), " ".join([detail, *notes]).strip(), language)
 
@@ -1934,7 +1973,7 @@ class MembersService:
         return batch([self.admin_line(op["name"], op["arguments"], language) for op in operations], language, asker=asker)
 
     def management_target(self, name: str, arguments: dict, language: str) -> tuple[str, list[str]]:
-        from ..management import resolve
+        from ..management import MODEL_SETTINGS, resolve
         from ..management_words import joined, listed, say
 
         item, arguments = resolve(name, arguments)
@@ -2037,6 +2076,18 @@ class MembersService:
                 return say(language, "forever", "永久保留", "無期限") if days is None or days < 0 else say(language, "{days} days", "{days} 天", "{days} 日").format(days=days)
             return f"{span(self._settings.get(item.setting))} → {span(arguments.get('value'))}", notes
         value = arguments.get("value")
+        if item.setting in MODEL_SETTINGS and isinstance(value, str):
+            previous = self._settings.get(item.setting)
+            if item.setting != "quick_effort":
+                previous, _, effort = previous.partition("?effort=")
+                value, _, level = value.partition("?effort=")
+                previous, value = self._model_label(previous), self._model_label(value)
+                if effort != level:
+                    notes.append(joined(say(language, "Effort", "思考強度", "思考の強さ"), f"{effort or '—'} → {level or '—'}", language))
+            transition = f"{previous or '—'} → {value or '—'}"
+            if item.setting == "agent_model":
+                transition = joined(RAPHAEL_NAMES[language], transition, language)
+            return transition, notes
         if item.setting and isinstance(value, (str, int)) and not isinstance(value, bool) and str(value).strip():
             return listed([str(value).strip()[:120]], language), notes
         if item.rpc in ("integrations.disconnect", "integrations.set_icon", "connectors.disconnect") or name == "manage_connection":
@@ -2046,7 +2097,7 @@ class MembersService:
             names = [who]
         return listed(names, language) if names else "", notes
 
-    async def admin_drafts(self, operations: list[dict]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    async def admin_drafts(self, operations: list[dict], language: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         from ..agent.team_admin import GroupDraft, MemberDraft
 
         existing_groups = {group.name.casefold() for group in self.store.groups()}
@@ -2083,7 +2134,11 @@ class MembersService:
                     avatar_preset=avatar_preset,
                     member_id=target_id if is_update and type(target_id) is int else None,
                 )
-                drafts.append(draft.to_json())
+                item = draft.to_json()
+                changes = {key: arguments[key] for key in ("model", "effort") if key in arguments}
+                if changes:
+                    item["model_changes"] = self.readable_values(changes, language, member_id=target_id)
+                drafts.append(item)
                 if group_name and group_name.casefold() not in existing_groups and group_name.casefold() not in seen_groups:
                     seen_groups.add(group_name.casefold())
                     groups.append(GroupDraft(id=f"group-{len(groups) + 1}", name=group_name).to_json())
@@ -2158,25 +2213,30 @@ class MembersService:
             )
             if creates > 10:
                 raise invalid_params("member_create_limit")
+            members = [op for op in operations if op["name"] in ("member_create", "create_member", "member_update")]
+            originals = {f"draft-{i}": op for i, op in enumerate(members, 1)}
+            locked = any({"model", "effort"} & op["arguments"].keys() for op in members)
             for item in drafts:
                 if not isinstance(item, dict):
                     raise invalid_params("invalid member draft")
+                if "model" in item or "effort" in item:
+                    raise invalid_params("Model and effort are not editable draft fields")
                 raw = dict(item)
-                raw_id = raw.pop("id", None)
-                target_id = raw.pop("member_id", raw_id if type(raw_id) is int else None)
-                if target_id is not None:
-                    original = next((op["arguments"] for op in operations
-                                     if op["name"] == "member_update" and op["arguments"].get("id") == target_id), {})
-                    raw = {**original, **raw}
-                    raw["id"] = target_id
-                    planned.append({"name": "member_update", "arguments": raw})
-                else:
-                    index = sum(op["name"] == "member_create" for op in planned)
-                    originals = [op["arguments"] for op in operations if op["name"] in ("member_create", "create_member")]
-                    if index < len(originals):
-                        raw = {**originals[index], **raw}
-                    raw.setdefault("role", "")
-                    planned.append({"name": "member_create", "arguments": raw})
+                draft_id = raw.pop("id", None)
+                raw.pop("model_changes", None)
+                target_id = raw.pop("member_id", draft_id if type(draft_id) is int else None)
+                if not locked and (draft_id is None or type(draft_id) is int):
+                    draft_id = next((key for key, op in originals.items() if op["arguments"].get("id") == target_id), None)
+                original = originals.pop(draft_id, None) if isinstance(draft_id, str) else None
+                if original is None or (original["name"] == "member_update") != (target_id is not None):
+                    raise invalid_params("invalid member draft")
+                arguments = original["arguments"]
+                if target_id is not None and (type(target_id) is not int or target_id != arguments.get("id")):
+                    raise invalid_params("invalid member draft target")
+                if target_id is None:
+                    raw.setdefault("role", arguments.get("role", ""))
+                planned.append({"name": "member_update" if target_id is not None else "member_create",
+                                "arguments": {**arguments, **raw}})
         else:
             planned.extend(
                 op for op in operations if op["name"] in ("member_create", "create_member", "member_update")
@@ -2425,7 +2485,7 @@ class MembersService:
             elif newest and turn.status == "done":
                 self._conn.execute("UPDATE routines SET last_error='' WHERE id=?", (run["routine_id"],))
         routine = self.store.routine(run["routine_id"])
-        if routine is not None:
+        if routine is not None and not self._retire_once(routine, self._now_ms()):
             self._changed("routines.changed", routine.member_id)
 
     async def _routine_run(self, params: dict) -> dict:
@@ -2437,7 +2497,10 @@ class MembersService:
         self._run(routine, test_run=True)
         row = self._conn.execute("SELECT id,turn_id FROM routine_runs WHERE id>? AND routine_id=?", (before, routine.id)).fetchone()
         if row is None:
-            reason = self.store.routine(routine.id).last_error or self._guard_reason("member")
+            current = self.store.routine(routine.id)
+            if current is None:
+                raise invalid_params("no such routine")
+            reason = current.last_error or self._guard_reason("member")
             return {"status": "refused", "reason": reason}
         self._finish_run(row["turn_id"])
         self._changed("routines.changed", routine.member_id)
@@ -2551,14 +2614,78 @@ class MembersService:
     async def _routine_delete(self, params: dict) -> dict:
         routine = self.store.routine(self._routine_id(params))
         assert routine is not None
-        deleted = self.store.delete_routine(routine.id)
+        deleted = self._delete_routine(routine)
         if deleted:
-            if routine.when == {"webhook": True}:
-                self.webhooks.vault.delete(self.webhooks.key(routine.id))
-            self.webhooks.last_fire.pop(routine.id, None)
             await self.webhooks.sync()
-            self._changed("routines.changed", routine.member_id)
         return {"deleted": deleted}
+
+    def _delete_routine(self, routine: Routine, notice: str | None = None) -> bool:
+        from collections import Counter
+
+        with self.store.transaction():
+            window = self._run_window()
+            recent = self._conn.execute(
+                "SELECT r.member_id, rr.started FROM routine_runs rr JOIN routines r ON r.id=rr.routine_id WHERE rr.started>?",
+                (self._now_ms() - 3_600_000,),
+            )
+            missing = Counter(map(tuple, recent)) - Counter(map(tuple, window))
+            if missing:
+                self._settings.set("routine_run_window", [*window, *missing.elements()], in_transaction=True)
+            if not self.store.delete_routine(routine.id):
+                return False
+            if notice:
+                from .events import add_routine_notice
+                turn = add_routine_notice(self._history, routine.id, routine.member_id, routine.title, notice, in_transaction=True)
+        if routine.when == {"webhook": True}:
+            self.webhooks.vault.delete(self.webhooks.key(routine.id))
+        self.webhooks.last_fire.pop(routine.id, None)
+        self._changed("routines.changed", routine.member_id)
+        if notice:
+            self.routine_turn_arrived(routine.member_id, turn)
+        return True
+
+    def _retire_once(self, routine: Routine, now: int) -> bool:
+        if not routine.schedule or routine.schedule.kind != "once":
+            return False
+        due = once_time(routine.schedule, tz=self._tz)
+        if due is None or due > now:
+            return False
+        slot = self._conn.execute(
+            "SELECT run_id, skipped_at, reason FROM routine_slots WHERE routine_id=? AND scheduled=?",
+            (routine.id, due),
+        ).fetchone()
+        reason = None
+        if slot is None:
+            if routine.next_run_ms is not None:
+                return False
+            if routine.last_run_ms is None or routine.last_run_ms < due:
+                if not routine.enabled or due >= now - CATCH_UP_MS:
+                    return False
+                reason = "outside_window"
+        elif slot["run_id"] is None:
+            reason = slot["reason"]
+            if slot["skipped_at"] is None or reason in ("paused", "routine_changed"):
+                return False
+        if self.routine_busy(routine.id) or self._conn.execute(
+            "SELECT 1 FROM routine_runs r JOIN agent_turns t ON t.id=r.turn_id"
+            " WHERE r.routine_id=? AND r.finished IS NULL AND t.status IN ('queued','running','confirm') LIMIT 1",
+            (routine.id,),
+        ).fetchone():
+            return False
+        notice = None
+        if reason and not self._conn.execute(
+            "SELECT 1 FROM agent_turns WHERE member_id=? AND session_id=? AND route='routine' AND status='error'"
+            " AND created_at_ms>=? AND text<>'' LIMIT 1", (routine.member_id, f"routine:{routine.id}", slot["skipped_at"] if slot else due),
+        ).fetchone():
+            notice = self._skip_reason(reason)
+        return self._delete_routine(routine, notice)
+
+    def _skip_reason(self, reason: str) -> str:
+        from .events import LIMITED_ONCE, MISSED_ONCE, SKIPPED_ONCE
+        language = normalize_language(self._language())
+        if reason in ("worker_busy", "worker_disabled", "budget"):
+            return phrase(language, reason)
+        return {"outside_window": MISSED_ONCE, "refused": LIMITED_ONCE}.get(reason, SKIPPED_ONCE)[language]
 
     async def _routine_template(self, params: dict) -> dict:
         member_id = self._routine_member(params)
@@ -2621,6 +2748,8 @@ class MembersService:
         ran: list[int] = []
         handled = set()
         for routine in self.store.routines():
+            if self._retire_once(routine, now):
+                continue
             if (routine.enabled and routine.schedule is not None and routine.next_run_ms is None
                     and not self._run_limit_reached(routine)
                     and (due := next_run(routine.schedule, now, tz=self._tz)) is not None):
@@ -2649,13 +2778,13 @@ class MembersService:
             elif self.routine_busy(routine.id):
                 reason = "busy"
             elif not self.admit_routine(routine):
-                following = now + 60_000
+                following = None if routine.schedule.kind == "once" else now + 60_000
                 reason = "refused"
             scheduled = slot if slot is not None and slot <= now else routine.next_run_ms
             claim_id = self.store.claim_slot(
                 routine, scheduled, following, skipped_at=now if reason else None, reason=reason,
             )
-            if claim_id is None:
+            if claim_id is None or (reason and self._retire_once(routine, now)):
                 continue
             self._changed("routines.changed", routine.member_id)
             if reason is None and self._handle_slot(routine, claim_id, scheduled, now):
@@ -2663,7 +2792,8 @@ class MembersService:
         return ran
 
     def _skip_slot(self, routine: Routine, claim_id: int, reason: str) -> None:
-        if self.store.skip_slot(claim_id, self._now_ms(), reason):
+        now = self._now_ms()
+        if self.store.skip_slot(claim_id, now, reason) and not self._retire_once(routine, now):
             self._changed("routines.changed", routine.member_id)
 
     def _run_limit_reached(self, routine: Routine) -> bool:
@@ -2671,12 +2801,12 @@ class MembersService:
         return limit is not None and self.store.run_count(routine.id) >= limit
 
     def _handle_slot(self, routine: Routine, claim_id: int, scheduled: int, now: int) -> bool:
-        if scheduled < now - CATCH_UP_MS:
-            self._skip_slot(routine, claim_id, "outside_window")
+        if routine.schedule is None or (routine.schedule.kind == "once" and once_time(routine.schedule, tz=self._tz) != scheduled):
+            self._skip_slot(routine, claim_id, "routine_changed")
         elif not routine.enabled:
             self._skip_slot(routine, claim_id, "paused")
-        elif routine.schedule is None:
-            self._skip_slot(routine, claim_id, "routine_changed")
+        elif scheduled < now - CATCH_UP_MS:
+            self._skip_slot(routine, claim_id, "outside_window")
         elif self.routine_busy(routine.id):
             self._skip_slot(routine, claim_id, "busy")
         elif self._run_limit_reached(routine):
@@ -2722,7 +2852,8 @@ class MembersService:
         current = self.store.routine(routine.id)
         if current is None:
             return
-        if not current.enabled or current.schedule is None or current.precheck != routine.precheck:
+        if (not current.enabled or current.schedule is None or current.precheck != routine.precheck
+                or (routine.schedule.kind == "once" and current.schedule != routine.schedule)):
             self._skip_slot(routine, claim_id, "routine_changed")
             return
         if self.routine_busy(routine.id):
@@ -2854,15 +2985,20 @@ class MembersService:
                     prepare_turn(status="error", report=report)
             else:
                 self._skip_slot(routine, claim_id, refused.kind)
+                if routine.schedule.kind == "once":
+                    return None
                 turn_id = add_turn(status="error", report=report)
             logger.info("A routine could not run: %s", refused.kind)
         else:
             logger.info("A routine runs: %d (task %d)", routine.id, task_id)
         assert turn_id is not None
+        self.routine_turn_arrived(routine.member_id, turn_id)
+        return task_id
+
+    def routine_turn_arrived(self, member_id: int, turn_id: int) -> None:
         self.turn_arrived(turn_id)
         if self._notify is not None:
-            self._notify("agent.turn", {"turn_id": turn_id, "member_id": routine.member_id})
-        return task_id
+            self._notify("agent.turn", {"turn_id": turn_id, "member_id": member_id})
 
     async def aclose(self) -> None:
         self._homes_stopping = True

@@ -1,10 +1,10 @@
 import pytest
 
 from raphael_core.agent.gate import ToolGate
-from raphael_core.agent.safety import ALLOW, ASK, DENY, SafetyGuard, SafetyJudge, SafetyRules
-from raphael_core.brain.openrouter import Decision
+from raphael_core.agent.safety import ALLOW, ASK, DENY, SafetyGuard, SafetyRules
+from harness_kit import scoped_rule
 
-from .conftest import decision, noul, tool_plan
+from .conftest import decision, tool_plan
 from .test_plugins import Plugins, calls, plugins  # noqa: F401
 from .test_service import make_rig, spoken  # noqa: F401
 
@@ -16,13 +16,8 @@ def rules(conn):
 
 @pytest.fixture
 def guarded(make_rig, plugins, rules, conn, client):
-    gate = ToolGate(plugins.hub, conn=conn, safety=SafetyGuard(rules, SafetyJudge(client)))
+    gate = ToolGate(plugins.hub, conn=conn, safety=SafetyGuard(rules))
     return make_rig(plugins=plugins.hub, gate=gate)
-
-
-def judged(*matches, among=(1,)):
-    answers = {f"rule_{rule_id}": noul(0.95 if rule_id in matches else 0.05) for rule_id in among}
-    return Decision(answers=answers, cost_usd=0.00004, latency_ms=500)
 
 
 @pytest.mark.parametrize("verdict", [DENY, ASK, ALLOW])
@@ -46,18 +41,18 @@ async def test_reading_raphaels_own_help_and_health_is_never_judged(guarded, rul
 
 async def test_a_tool_a_rule_forbids_is_not_called(guarded, rules, plugins, client, calls):
     await plugins.connect(note="T1")
-    rules.create("寫筆記", DENY)
-    client.decisions += [decision("answer"), judged(1)]
+    scoped_rule(rules, plugins.hub.offered()[0].key, DENY, "寫筆記")
+    client.decisions += [decision("answer")]
     client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
     reply = await guarded.ask("幫我記一下")
     assert reply["text"] == "安全規則「寫筆記」不准此操作。未執行。" and calls == []
-    assert client.decide_calls[1]["state"]["action"]["tool"] == "Notes / note"
+    assert len(client.decide_calls) == 1
 
 
 async def test_a_tool_a_rule_asks_about_waits_for_the_yes(guarded, rules, plugins, client, calls):
     await plugins.connect(note="T1")
-    rules.create("寫筆記", ASK)
-    client.decisions += [decision("answer"), judged(1)]
+    scoped_rule(rules, plugins.hub.offered()[0].key, ASK, "寫筆記")
+    client.decisions += [decision("answer")]
     client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
     asked = await guarded.ask("幫我記一下")
     assert asked["status"] == "confirm" and calls == []
@@ -70,8 +65,8 @@ async def test_a_tool_a_rule_asks_about_waits_for_the_yes(guarded, rules, plugin
 async def test_in_allow_all_a_tool_a_rule_asks_about_still_waits_for_the_yes(guarded, rules, plugins, client, calls):
     guarded.settings.set("action_mode", "bypass")
     await plugins.connect(note="T2")
-    rules.create("寫筆記", ASK)
-    client.decisions += [decision("answer"), judged(1)]
+    scoped_rule(rules, plugins.hub.offered()[0].key, ASK, "寫筆記")
+    client.decisions += [decision("answer")]
     client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
     asked = await guarded.ask("幫我記一下")
     assert asked["status"] == "confirm" and calls == []
@@ -85,7 +80,7 @@ async def test_in_allow_all_a_tool_no_rule_matches_goes_straight_on(guarded, rul
     guarded.settings.set("action_mode", "bypass")
     await plugins.connect(note="T2")
     rules.create("寫筆記", ASK)
-    client.decisions += [decision("answer"), judged()]
+    client.decisions += [decision("answer")]
     client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
     client.replies.append(spoken("答", "記好了。"))
     done = await guarded.ask("幫我記一下")
@@ -96,8 +91,9 @@ async def test_allow_never_waives_the_question_of_a_tool_that_needs_a_yes(
     guarded, rules, plugins, client, calls
 ):
     await plugins.connect(note="T2")
+    guarded.settings.set("action_mode", "ask")
     rules.create("寫筆記", ALLOW)
-    client.decisions += [decision("answer"), judged(1)]
+    client.decisions += [decision("answer")]
     client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
     asked = await guarded.ask("幫我記一下")
     assert asked["status"] == "confirm" and calls == []
@@ -114,39 +110,7 @@ async def test_a_tool_that_only_reads_is_never_judged(guarded, rules, plugins, c
     assert calls == ["look"] and len(client.decide_calls) == 1
 
 
-async def test_a_judge_that_fails_has_the_tool_asked_about(guarded, rules, plugins, client, calls):
-    await plugins.connect(note="T1")
-    rules.create("付款", ALLOW)
-    client.decisions += [decision("answer"), Decision(answers={}, cost_usd=0.0, latency_ms=1)]
-    client.plans.append(tool_plan(("Notes__note", {"text": "x"})))
-    asked = await guarded.ask("幫我記一下")
-    assert asked["status"] == "confirm" and calls == []
-    assert asked["confirm"]["text"].startswith("無法比對安全規則。")
-
-async def test_a_screened_call_carries_its_whole_arguments_and_only_this_turns_request(make_rig, plugins, rules, conn, client, calls):
-    seen = []
-
-    class Seeing(SafetyGuard):
-        async def screen(self, proposed, **kwargs):
-            seen.append(proposed)
-            return await super().screen(proposed, **kwargs)
-
-    rig = make_rig(plugins=plugins.hub, gate=ToolGate(plugins.hub, conn=conn, safety=Seeing(rules, SafetyJudge(client))))
-    await plugins.connect(note="T1")
-    rules.create("付款結帳", ASK)
-    client.decisions += [decision("answer"), judged()]
-    client.plans.append(tool_plan(("Notes__note", {"text": "first"})))
-    client.replies.append(spoken("答", "好。"))
-    await rig.ask("先把整套畫面換成新配色")
-    client.decisions += [decision("answer"), judged()]
-    client.plans.append(tool_plan(("Notes__note", {"text": "x" * 900})))
-    client.replies.append(spoken("答", "記好了。"))
-    await rig.ask("好 繼續")
-    assert seen[-1].request == "好 繼續"
-    assert len(seen[-1].summary) == 400 and len(seen[-1].detail) > 900
-    assert calls == ["note", "note"]
-
-def test_the_second_look_reads_only_the_owners_own_words_for_this_turn_before_any_skill(make_rig):
+def test_memory_reads_only_the_owners_own_words_for_this_turn_before_any_skill(make_rig):
     from types import SimpleNamespace
 
     rig = make_rig()
@@ -172,6 +136,7 @@ async def test_a_turns_computer_step_is_looked_at_by_its_gate_with_the_turns_led
             return False
 
     rig = make_rig(plugins=plugins.hub, gate=Looking(plugins.hub, conn=conn))
+    rig.settings.set("action_mode", "bypass")
     await plugins.connect(note="T1")
     call = plugins.hub.call
 

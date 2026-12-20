@@ -79,9 +79,10 @@ def delete_a_member(rig, team, client, monkeypatch, brain, mode):
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
-async def test_allow_all_deletes_a_member_with_no_card(setup, client, monkeypatch, brain):
+@pytest.mark.parametrize("mode", ["bypass"])
+async def test_an_allowed_member_deletion_needs_no_card(setup, client, monkeypatch, brain, mode):
     rig, team = setup
-    actor, target = delete_a_member(rig, team, client, monkeypatch, brain, "bypass")
+    actor, target = delete_a_member(rig, team, client, monkeypatch, brain, mode)
     result = await typed(rig, "Delete the member Remove me", actor.id, language="en")
     assert result["status"] == "done" and team.members.store.member(target.id) is None
 
@@ -103,7 +104,7 @@ async def test_colleague_exchange_has_no_management_catalog_and_cannot_create_ev
     rig, team = setup
     actor = team.members.store.create_member(name="Writer", role="Write")
     asked = team.members.speaker(actor.id).asked_by(RAPHAEL)
-    tools = team_tools_for(team, asked, always=True)
+    tools = team_tools_for(team, asked)
     snapshot = take_snapshot(None, speaker=asked, team=tools, interactive=True, owner_management=False)
     assert not snapshot.management and not snapshot.refs.keys() & MANAGEMENT_TOOLS
     assert not snapshot.find("CreateAgent")[0]
@@ -122,7 +123,7 @@ async def test_allow_all_lets_the_legacy_creation_alias_set_tools_with_no_yes(se
     assert made.ok and team.members.store.by_name(args["name"]).tools == ("gmail",)
 
 
-@pytest.mark.parametrize("mode", ["ask", "plan", "direct"])
+@pytest.mark.parametrize("mode", ["ask", "plan"])
 async def test_legacy_creation_alias_keeps_permission_changes_behind_exact_yes(setup, mode):
     from raphael_core.agent.policy import Action, Confirmations, Tier
     rig, team = setup

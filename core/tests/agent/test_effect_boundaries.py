@@ -90,11 +90,13 @@ async def test_a_delegated_desktop_receipt_completes_after_confirmation(conn, cl
     )
     monkeypatch.setattr(client, "chat_tools", model.chat_tools)
     rig = make_rig(computer=ComputerRuns(shell.bridge))
+    rig.settings.set("action_mode", "ask")
     asked = await rig.call("agent.ask", {"session_id": "desktop", "source": "overlay", "destination": "quick",
                                        "ui_language": "en", "text": "Press the calculator button on this desktop."})
     assert asked["status"] == "confirm"
     assert not tool_events.read(conn, asked["turn_id"])
-    await rig.confirm(asked["confirm"]["id"])
+    step = await rig.confirm(asked["confirm"]["id"])
+    await rig.confirm(step["confirm"]["id"])
     assert shell.ops().count("act") == 1
     [event] = tool_events.read(conn, asked["turn_id"])
     assert event["outcome"] == "ok"
@@ -119,6 +121,7 @@ async def test_desktop_confirmation_exit_settles_effect(conn, client, make_rig, 
     )
     monkeypatch.setattr(client, "chat_tools", model.chat_tools)
     rig = make_rig(computer=runs)
+    rig.settings.set("action_mode", "ask")
     asked = await rig.call("agent.ask", {"session_id": "desktop", "source": "overlay", "destination": "quick",
                                        "ui_language": "en", "text": "Press the calculator button on this desktop."})
     assert asked["status"] == "confirm"
@@ -162,6 +165,8 @@ async def test_desktop_handback_keeps_the_effect_pending(conn, client, make_rig,
     )
     monkeypatch.setattr(client, "chat_tools", model.chat_tools)
     rig = make_rig(computer=runs, handbacks=cards)
+    if confirm_first:
+        rig.settings.set("action_mode", "ask")
     try:
         asked = await rig.call("agent.ask", {"session_id": "desktop", "source": "overlay", "destination": "quick",
                                            "ui_language": "en", "text": "Open the studio on this desktop."})
@@ -356,7 +361,7 @@ async def test_foreground_tool_deadlines_follow_the_tool_name(conn, client, plug
 
     async def colleague(*args, **kwargs):
         await asyncio.sleep(0.06)
-        return True, "The requested answer."
+        return True, "The requested answer.", ""
 
     async def desktop(**kwargs):
         await asyncio.sleep(0.06)

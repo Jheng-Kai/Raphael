@@ -41,8 +41,7 @@ GATED = {
     "drafts": {("agent/drafts.py", "EmailDrafts._send")},
     "connected app events": {("members/events.py", "EventPoller.read.checked_read")},
     "native journeys": {
-        ("native_journeys.py", "vm_smoke"), ("native_journeys.py", "vm_smoke.FakeBrain.tool"),
-        ("native_journeys.py", "_page_tools.use"), ("native_journeys.py", "computer_speed.use"),
+        ("native_journeys.py", "vm_smoke.perform"), ("native_journeys.py", "computer_speed.use"),
         ("native_journeys.py", "vm_timezone_smoke")},
 }
 HUBS = {
@@ -62,9 +61,18 @@ CLI_PERMISSION = {
     ("background/run.py", "TaskRun._lookup"): {"check_for"},
     ("agent/gate.py", "ToolGate.refused_for_call"): {"refused_for_call"},
     ("agent/gate.py", "ToolGate.outside_work_folder"): {"firm_for_call"},
+    ("agent/gate.py", "ToolGate.command_facts"): {"native_call", "action_facts", "protected_edit"},
 }
 CONTROLS = {
-    ("agent/service.py", "AgentService._cli_permission"): {"refused_for_call", "screen", "waived"},
+    ("native_journeys.py", "vm_smoke"): {"perform", "_page_tools"},
+    ("native_journeys.py", "vm_smoke.FakeBrain.tool"): {"perform"},
+    ("native_journeys.py", "_page_tools.use"): {"perform"},
+    ("native_journeys.py", "vm_smoke.perform"): {"screen_action", "authorization", "call_plugin"},
+    ("agent/service.py", "AgentService._cli_permission"): {"refused_for_call", "screen_action"},
+    ("agent/service.py", "AgentService._screen_call"): {"refused_for_call", "screen_action"},
+    ("background/run.py", "TaskRun._screen"): {"screen_action"},
+    ("agent/gate.py", "ToolGate.screen_action"): {"screen", "permission", "command_facts"},
+    ("agent/gate.py", "ToolGate.permission"): {"refused_for_call", "waived", "mode_asks"},
     ("agent/pages.py", "Pages.call"): {"mcp", "tool_call"},
     ("agent/service.py", "AgentService._page_tool_call"): {"_carry_out"},
     ("agent/mcp_server.py", "RaphaelMcp._connection"): {"compare_digest", "_dispatch"},
@@ -361,12 +369,13 @@ MEMBER_COMPUTER = {
 RAPHAEL_CHROME = {
     Tier.T0: {
         "attach_file", "attachment_to_computer", "browser_navigate", "browser_open", "browser_tabs", "get_browser_state", "get_desktop_state", "glob", "grep",
-        "read_file", "request_takeover",
+        "fill_contact", "fill_login", "read_file", "request_takeover", "vault_entries",
     },
     Tier.T2: {
         "browser_click", "browser_dialog", "browser_select", "browser_type", "browser_upload", "click", "double_click",
         "drag", "edit_file", "press_key", "scroll", "type_text", "write_file",
     },
+    Tier.T3: {"fill_card"},
 }
 
 

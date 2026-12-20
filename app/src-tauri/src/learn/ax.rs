@@ -2,7 +2,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::apps::{AppKind, classify, editor_id};
-use super::{FieldProbe, LimitReason, Snapshot, WatchScope, WatchedField, report_limited};
+use super::{
+    FieldId, FieldProbe, Focus, LimitReason, Snapshot, WatchScope, WatchedField, held_read,
+    report_limited,
+};
 use crate::macos::{ax, workspace};
 use crate::paste::Target;
 
@@ -132,18 +135,40 @@ struct AxField {
     pid: i32,
 }
 
+impl AxField {
+    fn held_focus(&self) -> Focus {
+        if workspace::frontmost_pid() != Some(self.pid) || self.element.is_secure() {
+            return Focus::Away;
+        }
+        let Some(focused) = self.app.element("AXFocusedUIElement") else {
+            return Focus::Away;
+        };
+        if focused == self.element {
+            Focus::Field
+        } else if focused
+            .window()
+            .is_some_and(|window| Some(window) == self.element.window())
+        {
+            Focus::SameWindow
+        } else {
+            Focus::Away
+        }
+    }
+}
+
 impl WatchedField for AxField {
+    fn identity(&self) -> Option<FieldId> {
+        Some(FieldId::Element(self.element.clone()))
+    }
+
     fn read(&mut self) -> Snapshot {
-        if workspace::frontmost_pid() != Some(self.pid) {
-            return Snapshot::Left;
-        }
-        let focused = self.app.element("AXFocusedUIElement");
-        if focused.as_ref() != Some(&self.element) {
-            return Snapshot::Left;
-        }
-        match self.element.text() {
-            Some(text) if text.chars().count() <= MAX_CHARS => Snapshot::Text(text),
-            _ => Snapshot::Left,
-        }
+        held_read(
+            || self.held_focus(),
+            || {
+                self.element
+                    .text()
+                    .filter(|text| text.chars().count() <= MAX_CHARS)
+            },
+        )
     }
 }

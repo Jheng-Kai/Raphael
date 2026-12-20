@@ -8,9 +8,8 @@ from ..clock import wall_clock_ms
 from ..protocol import RpcError
 from ..worker.loop import WRAP_UP, Stop, ToolOutcome
 from ..computer.local_tools import command_of, command_scope, is_local, on_screen_refusal, run_context, BACKGROUND_WAIT_S
+from .run import CEILING_PATIENCE
 from .snapshot import USE_TOOL
-
-CEILING_PATIENCE = 3
 
 
 def room_conversation(room_id, thread_id):
@@ -101,12 +100,11 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
                 return ToolOutcome(False, "forbidden", instruction=words)
             if refusal := on_screen_refusal(command_of(arguments)):
                 return ToolOutcome(False, "shows_on_screen", instruction=refusal)
-            if access == "read":
-                from .snapshot import BUILTIN, ToolRef
-                from ..agent.policy import Tier
-                run.snapshot.refs[name] = ToolRef(BUILTIN, name, "Raphael", name, Tier.T3)
-            else:
-                return ToolOutcome(True, None) if getattr(run._gate, "full_permission", False) else ToolOutcome(False, "use_mcp_tools")
+            if access != "read" and not getattr(run._gate, "full_permission", False):
+                return ToolOutcome(False, "use_mcp_tools")
+            from .snapshot import BUILTIN, ToolRef
+            from ..agent.policy import Tier
+            run.snapshot.refs[name] = ToolRef(BUILTIN, name, "Raphael", name, Tier.T3 if access == "read" else Tier.T2)
         try:
             result = await run.tool({"call_id":call_id, "name":name, "arguments":arguments})
         except RpcError as error:
@@ -126,7 +124,7 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
         outcome = tool_outcome(result)
         if outcome.stop_after:
             run.ceiling = outcome.stop_after
-            outcome.note = WRAP_UP
+            outcome.note = "\n\n".join(filter(None, (outcome.note, WRAP_UP)))
         if outcome.replace_tools:
             listed()
             outcome.tools = list(loop.tools)
@@ -158,13 +156,14 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
         return listed()
     if task.scope == 'room':
         loop.speech_only = True
+    loop.snapshot = run.snapshot
     loop.refresh_tools = refresh_tools
     return loop
 
 
 def tool_outcome(result):
     return ToolOutcome(bool(result.get("ok")), result.get("kind"), result.get("content", ""),
-                       instruction=result.get("instruction") or "", blocks=result.get("blocks") or [],
+                       instruction=result.get("instruction") or "", blocks=result.get("blocks") or [], note=result.get("note") or "",
                        tools=result.get("tools") or [], replace_tools=result.get("replace_tools") is True,
                        result_class=result.get("result_class"), effect_tool=result.get("effect_tool", ""),
                        stop_after=result.get("stop_after"), context_limit=result.get("context_limit"),

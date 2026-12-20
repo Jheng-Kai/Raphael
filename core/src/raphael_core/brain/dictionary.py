@@ -154,25 +154,31 @@ class DictionaryStore:
     def delete(self, id: int) -> bool:
         with self._conn:
             row = self._conn.execute(
-                "SELECT word, source FROM dictionary WHERE id = ?", (id,)
+                "SELECT word, source, misheard FROM dictionary WHERE id = ?", (id,)
             ).fetchone()
             cursor = self._conn.execute("DELETE FROM dictionary WHERE id = ?", (id,))
-            if row is not None:
+            if row is not None and row["source"] == "learned":
+                key = replacement_key(row["word"])
+                self._conn.execute(
+                    "UPDATE dictionary_evidence SET status = ?, updated_at_ms = ? WHERE word_key = ?",
+                    (_BLOCKED, self._now_ms(), key),
+                )
+                for form in json.loads(row["misheard"]):
+                    if self._evidence(key, replacement_key(form)) is None:
+                        self._set_evidence(key, replacement_key(form), form, 1, _BLOCKED)
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO dismissed_suggestions (word) VALUES (?)", (row["word"],)
+                )
+            elif row is not None:
                 self._conn.execute(
                     "DELETE FROM dictionary_evidence WHERE word_key = ? AND status != ?",
                     (replacement_key(row["word"]), _BLOCKED),
                 )
-            if row is not None and row["source"] == "learned":
-                self._conn.execute(
-                    "INSERT OR IGNORE INTO dismissed_suggestions (word) VALUES (?)", (row["word"],)
-                )
         return cursor.rowcount > 0
 
-    def learn_pair(self, word: str, misheard: str) -> Learned:
+    def learn_pair(self, word: str, misheard: str, *, before: dict[str, dict] | None = None) -> Learned:
         word, misheard = word.strip(), misheard.strip()
         if not word or not misheard or word.casefold() == misheard.casefold():
-            return Learned.NOTHING
-        if word.casefold() in {w.casefold() for w in self.dismissed()}:
             return Learned.NOTHING
         entries = self.list()
         word_key, form_key = replacement_key(word), replacement_key(misheard)
@@ -189,7 +195,10 @@ class DictionaryStore:
         own = self._evidence(word_key, form_key)
         if own is not None and own["status"] == _BLOCKED:
             return Learned.NOTHING
-        if form_key in by_key:
+        withdrawn = by_key.get(form_key)
+        if withdrawn is not None and any(
+            entry.source != "learned" for entry in entries if replacement_key(entry.word) == form_key
+        ):
             return Learned.NOTHING
         owners = self._form_owners(entries)
         if word_key in owners or owners.get(form_key, word_key) != word_key:
@@ -200,15 +209,28 @@ class DictionaryStore:
 
         spelled = word if known is None else known.word
         form = misheard if own is None else own["form"]
+        if withdrawn is not None:
+            entries.remove(withdrawn)
         sightings = (0 if own is None else own["count"]) + 1
         rule = (
             sightings >= RULE_AFTER_SIGHTINGS
             and may_become_rule(spelled, form)
             and _keeps_replacements_working(entries, known, spelled, form)
         )
+        if before is not None:
+            if word_key not in before:
+                before[word_key] = self.learning_snapshot(spelled)
+            if withdrawn is not None and form_key not in before:
+                before[form_key] = self.learning_snapshot(withdrawn.word)
         with self._conn:
             self._put(spelled, [form] if rule else [], "learned")
             self._set_evidence(word_key, form_key, form, sightings, _RULE if rule else _PENDING)
+            if withdrawn is not None:
+                self._conn.execute("DELETE FROM dictionary WHERE id = ?", (withdrawn.id,))
+                self._conn.execute(
+                    "DELETE FROM dictionary_evidence WHERE word_key = ? AND status != ?", (form_key, _BLOCKED)
+                )
+            self._conn.execute("DELETE FROM dismissed_suggestions WHERE word = ? COLLATE NOCASE", (spelled,))
         if rule:
             return Learned.RULE
         return Learned.TERM if known is None else Learned.PENDING
@@ -218,7 +240,13 @@ class DictionaryStore:
         row = next((row for row in self._conn.execute("SELECT * FROM dictionary")
                     if replacement_key(row["word"]) == key), None)
         evidence = self._conn.execute("SELECT * FROM dictionary_evidence WHERE word_key = ?", (key,)).fetchall()
-        return {"word": row["word"] if row else word, "row": dict(row) if row else None, "evidence": [dict(e) for e in evidence]}
+        dismissed = self._conn.execute(
+            "SELECT word FROM dismissed_suggestions WHERE word = ? COLLATE NOCASE ORDER BY word", (word,)
+        )
+        return {
+            "word": row["word"] if row else word, "row": dict(row) if row else None,
+            "evidence": [dict(e) for e in evidence], "dismissed": [dict(d) for d in dismissed],
+        }
 
     def remember_learning(self, before: list[dict], *, hold: bool = False) -> str:
         token = secrets.token_urlsafe(24)
@@ -244,22 +272,31 @@ class DictionaryStore:
             if batch is None or time.monotonic() - batch[0] >= 600:
                 return False
             changes = batch[1]
-        changed = False
+        restorable = [item for item in changes if self.learning_snapshot(item["after"]["word"]) == item["after"]]
+        if len(restorable) != len(changes) and any(item["after"]["row"] is None for item in changes):
+            return False
         with self._conn:
-            for item in changes:
-                before, after = item["before"], item["after"]
-                if self.learning_snapshot(after["word"]) != after:
-                    continue
+            for item in restorable:
+                after = item["after"]
                 key = replacement_key(after["word"])
                 self._conn.execute("DELETE FROM dictionary WHERE word = ?", (after["word"],))
                 self._conn.execute("DELETE FROM dictionary_evidence WHERE word_key = ?", (key,))
-                for table, rows in (("dictionary", [before["row"]] if before["row"] else []), ("dictionary_evidence", before["evidence"])):
+                self._conn.execute("DELETE FROM dismissed_suggestions WHERE word = ? COLLATE NOCASE", (after["word"],))
+            for item in restorable:
+                before = item["before"]
+                entry = before["row"]
+                if entry and self._conn.execute("SELECT 1 FROM dictionary WHERE id = ?", (entry["id"],)).fetchone():
+                    entry = {**entry, "id": None}
+                for table, rows in (
+                    ("dictionary", [entry] if entry else []),
+                    ("dictionary_evidence", before["evidence"]),
+                    ("dismissed_suggestions", before["dismissed"]),
+                ):
                     for row in rows:
                         columns = ",".join(row)
                         placeholders = ",".join("?" for _ in row)
                         self._conn.execute(f"INSERT INTO {table} ({columns}) VALUES ({placeholders})", tuple(row.values()))
-                changed = True
-        return changed
+        return bool(restorable)
 
     def _evidence(self, word_key: str, form_key: str) -> sqlite3.Row | None:
         return self._conn.execute(

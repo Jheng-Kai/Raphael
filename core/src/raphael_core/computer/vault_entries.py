@@ -17,6 +17,7 @@ FIELDS = {"login": ("username", "password"), "contact": ("name", "address", "pho
 logger = logging.getLogger(__name__)
 
 KEY_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+KEYS_SCHEMA = {"type": "array", "items": {"type": "string", "pattern": f"^{KEY_NAME.pattern}$"}, "maxItems": 8}
 KEY_REFUSED = frozenset(("PATH", "HOME", "USER", "LOGNAME", "SHELL", "SH", "PWD", "OLDPWD", "TZ", "LANG", "TERM", "IFS", "ENV",
                          "PS1", "PS4", "DISPLAY", "XAUTHORITY", "TMPDIR"))
 KEY_REFUSED_PREFIXES = ("LD_", "DYLD_", "BASH", "VNC_", "RAPHAEL_", "CUA_")
@@ -29,6 +30,11 @@ NOT_SECRET_WORDS = frozenset(("USER", "USERNAME", "LOGIN", "EMAIL", "MAIL", "ACC
 
 def no_secret_name(name):
     return isinstance(name, str) and name.upper().rsplit("_", 1)[-1] in NOT_SECRET_WORDS
+
+
+def missing_key_text(names):
+    return (f"No saved key named {', '.join(names)}. Call request_secret with key and purpose, then end the turn. "
+            "Once saved, retry with keys in local_exec (vm_exec only on the Docker computer).")
 
 
 def key_name_ok(name):

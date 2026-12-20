@@ -267,8 +267,12 @@ the model names the misheard terms in any language; rewording is never learned, 
 the model. Learning waits for the send (R-LEARN-SEND-01): the composer compares only the dictated text as pasted with the
 same stretch as sent and gives the core that one pair (no state typed on the way, nothing during an input method's
 composition, nothing for a message never sent); another application's field is learned from only when it lost the pasted
-text (the send), by the last text two reads in a row agreed on, and a focus move, the end of the watch or a new dictation
-learns nothing. The field is read every 500 ms and every 100 ms while its text changes, so a fix sent a moment after it
+text (the send), by the last text two reads in a row agreed on. Focus going to another window pauses the watch and
+coming back resumes it; the field emptied while focus is on a send button of the same window is the send; focus that never
+comes back, the end of the watch or a new dictation into another field learns nothing, and a new dictation into the same
+field keeps both stretches watched. The composer keeps its evidence as long as the watch (three minutes). A correction away
+from a word learning added by itself withdraws it, and a deleted learned word comes back only with a new form
+(R-LEARN-FORM-02). The field is read every 500 ms and every 100 ms while its text changes, so a fix sent a moment after it
 was typed is still read twice; the watch lasts three minutes from the paste (a keyboard source or terminal keeps its
 observer's minute). A keyboard source or terminal learns after its own Enter. The case of 珠蔡 saved on the way to
 朱菜, is proved by the composer's input-method test and the Rust watch tests, not by a real input method in the app.

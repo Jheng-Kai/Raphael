@@ -37,15 +37,6 @@ MAX_MESSAGE = 10000
 ROOM_POSTS_PER_MINUTE = 12
 MEMBER_POSTS_PER_MINUTE = 4
 ROOM_THREAD_ROWS = 300
-_ROLE_WORDS = (('moderator', re.compile(r'主持|主席|司會|司会|議長|\b(?:moderat\w*|chair\w*|host|facilitat\w*)\b', re.I)),
-               ('con', re.compile(r'反方|反對|反対|\b(?:con|against|oppos\w*)\b', re.I)),
-               ('pro', re.compile(r'正方|贊成|賛成|\b(?:pro|affirmative|proponent)\b|^\s*for\b', re.I)))
-
-
-def _role_part(role):
-    return next((part for part, words in _ROLE_WORDS if isinstance(role, str) and words.search(role)), 'participant')
-
-
 _OWNER_STOPS = ('owner', 'interjection')
 _UNFINISHED = {'no_model':'no_model', 'rate_limit':'rate_limit', 'rate_limited':'rate_limit', 'usage_limit':'quota', 'quota':'quota', 'credits':'credits',
                'context_overflow':'context_overflow', 'safety_filter':'safety_filter', 'cost':'budget', 'reply_budget':'reply_cap', 'revoked':'removed', 'restart':'restart',
@@ -314,14 +305,14 @@ class RoomsService:
             return roles
         names = {(s.name or '').casefold(): s.id for s in self._members.roster(with_raphael=True) if s.id in ids and s.name}
         names.update({'raphael': 0, '拉斐爾': 0, 'ラファエル': 0})
-        return {str(names.get(str(key).strip().casefold(), key)): _role_part(role) for key, role in roles.items()}
+        return {str(names.get(str(key).strip().casefold(), key)): role for key, role in roles.items()}
 
     @staticmethod
     def _roles(roles, ids):
         if (not isinstance(roles, dict) or any(str(i) not in {str(n) for n in ids} or role not in
                 ('moderator', 'pro', 'con', 'participant') for i, role in roles.items()) or
                 list(roles.values()).count('moderator') > 1):
-            raise invalid_params('roles must name room members and at most one moderator')
+            raise invalid_params('roles must name room members and at most one moderator. Choose moderator, pro, con, participant')
         return roles
 
     def member_rooms(self, member_id):

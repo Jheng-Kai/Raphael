@@ -113,9 +113,7 @@ class ConnectionProposals:
     async def _screen(self, row, operation):
         if self.gate is None:
             return
-        fields = json.loads(row["fields"])
-        screening = await self.gate.screen(Proposed("add_mcp_server", "Test or enable a custom MCP server",
-            json.dumps({"operation": operation, **fields}), "add_mcp_server"), language=row["language"], ledger=self.ledger())
+        screening = await self.gate.screen(Proposed("add_mcp_server", "add_mcp_server"), language=row["language"], ledger=self.ledger())
         if screening.verdict == DENY:
             raise invalid_params("An owner rule forbids this connection")
 
@@ -175,11 +173,11 @@ class ConnectionProposals:
                         return {"proposal": self.view(self._row(identifier))}
                     if requires_command_approval(self.settings, command, external=bool(row["external"])):
                         choice = params.get("local_choice")
-                        if row["state"] != "approval" or choice not in ("once", "always", "never", "deny"):
+                        if row["state"] != "approval" or choice not in ("once", "never", "deny"):
                             self._move(row, "approval")
                             return {"proposal": self.view(self._row(identifier))}
                         self.settings.set("local_commands_seen", True)
-                        if choice in ("always", "never"):
+                        if choice == "never":
                             self.settings.set("local_commands_mode", choice)
                         if choice in ("never", "deny"):
                             self._move(row, "draft", error="declined")

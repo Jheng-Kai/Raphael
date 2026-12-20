@@ -187,10 +187,11 @@ page, RPC, schema or stored member data (routines, skills, instructions, memory)
   failure. `OWNER_DENIED` stops it; `NOT_MADE` kinds never start it. Background tests that script a run ending on a
   failed call give the model one more reply for it (`test_handoff`, `test_routine_health`).
 - Guards: `worker/stall_guards._INTENT` (announced steps) and `ToolGuardrails._across` (failures of different tools).
-- Replayed turns: `AgentHistory.with_work` sets `Turn.stopped` for a short "could not" reply whose last step failed
-  (`history.gave_up_words`); `memory.conversation.turn_text` and `attribution.unfinished_note` read it. The fold's
+- Replayed turns: `AgentHistory.with_work` sets `Turn.stopped` for an answered turn whose last step failed, whatever its
+  reply says; `memory.conversation.turn_text` and `attribution.py` keep the answer and write the failed calls beside it. The fold's
   instructions (`_SUMMARY_SYSTEM`) and `SUMMARY_HEADER` (API `build_user_message`, CLI `fresh_user` / `resumed_user`).
 - What a web search and a page read give the model (R-TOOL-14, R-TOOL-15): a search asks one page of `SEARCH_RESULTS` (10) hits and gives the list once (no `sources` copy; the work receipt reads the same list); `services/web.window` gives a page in `PAGE_CHARS` (12,000) windows with `next_offset`, and `web_read` takes `offset` (`read_offset` refuses anything but a whole number of 0 or more). `core/tests/services/test_web.py`, `core/tests/agent/test_web_read_hint.py`, `core/tests/background/test_web_tools.py`.
+- Who searches: `Tools.searches_itself` (the brain's `searches`, the choice `auto`) and `ToolGate.search_permission` switch on the CLI's own search (`CliLoop.search_itself`, `Launch.native_search`, `agent/cli/native_search.py`); `AgentService._own_search` and `TaskRun.own_search` record it. Raphael's own goes through `ServiceHub.search_order` (R-SEARCH-01, R-SEARCH-02). `core/tests/agent/test_native_search.py`, `core/tests/agent/test_search_fallback.py`, `core/tests/members/test_own_search.py`, `core/tests/background/test_own_search.py`.
 - Reading: `ServiceHub.read` / `backup_reader` (`WHOLE_READ_FAILURES`), `tools.web_read` (`BROWSER_MAY_READ`,
   `READ_CAUSES`), `services/web.needs_rendered_read` (consent and terms words).
 - `self_check.own_connections` adds `your_connections` to the snapshot.
@@ -214,8 +215,7 @@ Open-Meteo answers a second try when it hangs; the log line names the request, t
 
 - `background/service.py::_record_artifacts` records as evidence the files found in the member's folders (its own, then its team's):
   the paths the condition or the report names inside the computer (`outcomes.computer_files`: `/home/cua/workspace/...`,
-  `/home/cua/team/...`), the files the condition names (`tasks.FILE_NAMES`, documents, pictures, audio, video and archives
-  included), else the newest. Each folder has its own scan budget (`ARTIFACT_SCAN`); `ARTIFACT_SKIP` holds a browser's profile;
+  `/home/cua/team/...`), the files named in the handoff's `deliverables` (`Task.deliverables`), else the newest. Each folder has its own scan budget (`ARTIFACT_SCAN`); `ARTIFACT_SKIP` holds a browser's profile;
   a file this PC cannot read takes none of the `ARTIFACT_KEEP` places.
 - `computer/vm.py::bound_folder`: on Windows a folder made with mode `0o700` takes a closed access list (SYSTEM, Administrators, owner)
   that the container's files inherit, as another account's: the app then cannot read what a member made. The folders a computer binds
@@ -320,7 +320,7 @@ desktop yes inside its `try`. `ComputerRun._open` asks `computer_confirm_open` w
 the approval to `AgentService._open_for_run`, which checks it with `check_for`; with no approval it passes the gate's
 `check`. A CLI brain drives the desktop itself: in a quick question `take_snapshot(desktop=True)` offers it
 the presence tools, and `AgentService._drive` feeds each call into one `ComputerRun(driven=True)` per turn (`drive`,
-`_driven`), which runs the same gate, app question, safety judge and owner rules as a run with its own model and hands each
+`_driven`), which runs the same gate, app question, owner-step look and owner rules as a run with its own model and hands each
 result back (`Stepped`). A desktop question parks the CLI turn (`Stop(WAITING)`), `_resume_computer` carries the answer
 into the same CLI call, and `_end_desk` ends the run with the turn; `_settle_unheard` cancels a loop that was waiting on a
 stopped desktop question and restarts the conversation's drain. `_history_stop` collects the withdrawn queued messages first; the steps after it are best-effort

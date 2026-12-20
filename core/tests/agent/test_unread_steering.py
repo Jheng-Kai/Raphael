@@ -141,6 +141,7 @@ async def test_a_quick_question_that_joins_running_work_is_ticketed_and_becomes_
 async def test_unread_words_become_their_own_turn_when_the_owner_says_no_to_the_card_the_work_waits_on(make_rig, plugins, calls, client):
     await plugins.connect(note="T2")
     rig = make_rig(plugins=plugins.hub)
+    rig.settings.set("action_mode", "ask")
     asking, release = asyncio.Event(), asyncio.Event()
 
     async def save(**kwargs):
@@ -168,6 +169,7 @@ async def test_unread_words_become_their_own_turn_when_the_owner_says_no_to_the_
 async def test_a_message_typed_while_a_card_waits_says_no_to_it_and_the_work_goes_on_with_the_message(make_rig, plugins, calls, client):
     await plugins.connect(note="T2")
     rig = make_rig(plugins=plugins.hub)
+    rig.settings.set("action_mode", "ask")
     client.chats = [chat("I will save the example.", use("Notes__note", {"text": "example"})),
                     answer("Nothing saved; I will use the other notebook")]
     asked = await typed(rig, "Save an example")
@@ -189,6 +191,7 @@ async def test_a_message_typed_while_a_card_waits_says_no_to_it_and_the_work_goe
 async def test_a_message_typed_while_a_cli_card_waits_says_no_to_it_and_reaches_the_model_with_the_refusal(make_rig, plugins, calls, monkeypatch, tmp_path, brain):
     await plugins.connect(note="T2")
     rig = make_rig(plugins=plugins.hub)
+    rig.settings.set("action_mode", "ask")
     results, sent, waiting = [], [], asyncio.Event()
 
     class Driver:
@@ -229,7 +232,7 @@ async def test_a_message_typed_while_a_cli_card_waits_says_no_to_it_and_reaches_
     if brain == "codex":
         assert sent == ["Use the other notebook instead"] and cli.OWNER_NOW not in result.content
     else:
-        assert sent == [] and result.content.endswith(f"{cli.OWNER_NOW}\nUse the other notebook instead")
+        assert sent == [] and result.content.endswith(f"{cli.OWNER_NOW}\nUse the other notebook instead\n</owner_message>")
     assert rig.service._inbox.get(said["turn_id"])["outcome"] == "steered"
 
 

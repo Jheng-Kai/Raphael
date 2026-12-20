@@ -272,7 +272,7 @@ async def test_failed_task_retains_specific_failure_kind(make_rig, kind):
     rig = make_rig()
     task_id = rig.service._store.create(session_id="synthetic", language="en", text="Review")
     rig.service._store.start(task_id)
-    run = SimpleNamespace(tool_calls=2, model_calls=1, cancelled=False, timed_out=False, generation=0,
+    run = SimpleNamespace(tool_calls=2, model_calls=1, cancelled=False, timed_out=False, generation=0, denials=[],
                           ledger=SimpleNamespace(total=0, calls=[], model=None), model_failure=None)
     rig.service._conclude_run(rig.task(task_id), run, {"status": "stopped", "kind": "failed", "detail": kind})
     assert rig.task(task_id).reason == kind
@@ -323,13 +323,13 @@ async def test_work_file_named_by_its_computer_path_counts_when_the_browser_prof
         _fresh(rig, folder / "benchmark-report.md")
         return report("Report is in /home/cua/team/projects/research/benchmark-report.md")
     rig.client.replies.append(saved)
-    task = await _finish(rig, target, source, done_when="benchmark-report.md exists with sources")
+    task = await _finish(rig, target, source, deliverables=["benchmark-report.md"], done_when="benchmark-report.md exists with sources")
     assert (task.state, task.reason) == ("done", None)
     assert [item["uri"] for item in rig.service._store.evidence(task.id) if item["kind"] == "artifact"] == [
         "projects/research/benchmark-report.md"]
 
 
-async def test_work_file_named_in_the_condition_fails_when_only_other_files_are_new(make_rig, tmp_path):
+async def test_declared_output_fails_when_only_other_files_are_new(make_rig, tmp_path):
     rig = make_rig()
     target, source = setup(rig)
     workspace, team = _team_rig(rig, tmp_path)
@@ -338,7 +338,7 @@ async def test_work_file_named_in_the_condition_fails_when_only_other_files_are_
         _fresh(rig, team / "notes.txt")
         return report("Done.")
     rig.client.replies.append(saved)
-    task = await _finish(rig, target, source, done_when="plan.md exists")
+    task = await _finish(rig, target, source, deliverables=["plan.md"], done_when="plan.md exists")
     assert (task.state, task.reason) == ("failed", "missing_artifact")
 
 
@@ -358,7 +358,7 @@ async def test_the_team_folder_is_searched_even_when_the_member_folder_is_large(
         _fresh(rig, team / "projects" / "plan.txt")
         return report("Done.")
     rig.client.replies.append(saved)
-    task = await _finish(rig, target, source, done_when="plan.txt exists")
+    task = await _finish(rig, target, source, deliverables=["plan.txt"], done_when="plan.txt exists")
     assert (task.state, task.reason) == ("done", None)
 
 
@@ -399,7 +399,7 @@ async def test_a_folder_in_the_place_of_the_named_file_is_there_but_unreadable_n
         output.mkdir()
         return report(f'Saved "{output}"')
     rig.client.replies.append(saved)
-    receipt = rig.service.handoff(RAPHAEL, args(target, done_when=f'Save "{output}"', requires_artifact=True),
+    receipt = rig.service.handoff(RAPHAEL, args(target, done_when=f'Save "{output}"', deliverables=[output.name], requires_artifact=True),
                                   source_turn_id=source.id, language=language)
     task_id = receipt.data["task_id"]
     await until(lambda: rig.task(task_id).state in ("done", "failed"))
@@ -417,7 +417,7 @@ async def test_a_file_another_program_holds_is_there_but_unreadable_not_missing(
         lock_file(output)
         return report(f'Saved "{output}"')
     rig.client.replies.append(saved)
-    task = await _finish(rig, target, source, done_when=f'Save "{output}"')
+    task = await _finish(rig, target, source, deliverables=[output.name], done_when=f'Save "{output}"')
     assert (task.state, task.reason) == ("failed", "artifact_unreadable")
     evidence = rig.service._store.evidence(task.id)
     assert not [item for item in evidence if item["kind"] == "artifact"]
@@ -434,7 +434,7 @@ async def test_a_file_of_the_members_folder_that_cannot_be_read_is_not_missing(m
         lock_file(team / "plan.md")
         return report("Done.")
     rig.client.replies.append(saved)
-    task = await _finish(rig, target, source, done_when="plan.md exists")
+    task = await _finish(rig, target, source, deliverables=["plan.md"], done_when="plan.md exists")
     assert (task.state, task.reason) == ("failed", "artifact_unreadable")
 
 
@@ -446,7 +446,7 @@ async def test_a_folder_of_the_named_files_name_in_the_members_folder_is_unreada
         (workspace / "out" / "plan.md").mkdir(parents=True)
         return report("Done.")
     rig.client.replies.append(saved)
-    task = await _finish(rig, target, source, done_when="plan.md exists")
+    task = await _finish(rig, target, source, deliverables=["plan.md"], done_when="plan.md exists")
     assert (task.state, task.reason) == ("failed", "artifact_unreadable")
 
 
@@ -455,7 +455,7 @@ async def test_a_file_that_was_never_made_is_still_missing(make_rig, tmp_path):
     target, source = setup(rig)
     workspace, team = _team_rig(rig, tmp_path)
     rig.client.replies.append(report("Done."))
-    task = await _finish(rig, target, source, done_when="plan.md exists")
+    task = await _finish(rig, target, source, deliverables=["plan.md"], done_when="plan.md exists")
     assert (task.state, task.reason) == ("failed", "missing_artifact")
 
 
@@ -465,7 +465,7 @@ async def test_a_folder_that_is_no_file_the_condition_names_is_never_taken_for_i
     folder = tmp_path / "My Documents"
     folder.mkdir()
     rig.client.replies.append(report("Done."))
-    task = await _finish(rig, target, source, done_when=f'Save report.md in "{folder}" folder')
+    task = await _finish(rig, target, source, deliverables=["report.md"], done_when=f'Save report.md in "{folder}" folder')
     assert (task.state, task.reason) == ("failed", "missing_artifact")
 
 
@@ -473,7 +473,7 @@ async def test_a_file_that_was_held_a_moment_ago_and_is_free_now_counts(make_rig
     rig = make_rig()
     target, source = setup(rig)
     output = tmp_path / "report.md"
-    receipt = rig.service.handoff(RAPHAEL, args(target, done_when=f'Save "{output}"', requires_artifact=True),
+    receipt = rig.service.handoff(RAPHAEL, args(target, done_when=f'Save "{output}"', deliverables=[output.name], requires_artifact=True),
                                   source_turn_id=source.id, language="en")
     task = rig.task(receipt.data["task_id"])
     store = rig.service._store
@@ -488,7 +488,7 @@ async def test_a_receipt_whose_file_cannot_be_read_when_the_work_is_judged_is_un
     rig = make_rig()
     target, source = setup(rig)
     output = tmp_path / "report.md"
-    receipt = rig.service.handoff(RAPHAEL, args(target, done_when=f'Save "{output}"', requires_artifact=True),
+    receipt = rig.service.handoff(RAPHAEL, args(target, done_when=f'Save "{output}"', deliverables=[output.name], requires_artifact=True),
                                   source_turn_id=source.id, language="en")
     task = rig.task(receipt.data["task_id"])
     output.write_text("The finished report", encoding="utf8")
@@ -503,7 +503,7 @@ async def test_a_receipt_whose_file_is_gone_when_the_work_is_judged_is_missing(m
     rig = make_rig()
     target, source = setup(rig)
     output = tmp_path / "report.md"
-    receipt = rig.service.handoff(RAPHAEL, args(target, done_when=f'Save "{output}"', requires_artifact=True),
+    receipt = rig.service.handoff(RAPHAEL, args(target, done_when=f'Save "{output}"', deliverables=[output.name], requires_artifact=True),
                                   source_turn_id=source.id, language="en")
     task = rig.task(receipt.data["task_id"])
     output.write_text("The finished report", encoding="utf8")
@@ -520,3 +520,24 @@ def test_what_a_read_failure_says_of_the_file():
     assert not exists_unreadable(here.parent / "gone.md", FileNotFoundError())
     assert not exists_unreadable(here, ValueError("artifact_size")), "too large is no read failure"
     assert not exists_unreadable(here.parent / "gone.md", PermissionError()), "nothing is there to be unreadable"
+
+
+@pytest.mark.parametrize("names", ["out", [1], [""], ["  "], ["../out"], ["a/b"], ["a\\b"]])
+async def test_deliverables_are_file_names(make_rig, names):
+    rig = make_rig()
+    target, source = setup(rig)
+    result = rig.service.handoff(RAPHAEL, args(target, deliverables=names), source_turn_id=source.id, language="en")
+    assert result.error == "bad_arguments"
+
+
+async def test_file_names_survive_a_retry_and_identify_the_stage(make_rig):
+    rig = make_rig()
+    target, source = setup(rig)
+    def handoff(names):
+        return rig.service.handoff(RAPHAEL, args(target, deliverables=names), source_turn_id=source.id, language="en")
+    first = handoff(["one.md", "two.md"])
+    assert first.ok and handoff(["one.md", "two.md"]).data["duplicate"]
+    assert handoff(["one.md"]).error == "stage_conflict"
+    store = rig.service._store
+    task = store.get(store.create(session_id="retry", language="en", text="Finish", rerun_of=first.data["task_id"]))
+    assert task.requires_artifact and task.deliverables == ["one.md", "two.md"]

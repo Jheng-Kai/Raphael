@@ -332,7 +332,7 @@ async def test_the_primary_members_deletion_through_its_tools_removes_the_comput
     vm = new_vm(rig.conn, engine, tmp_path / "data")
     team.members.computer_data = vm.data
     target = has_computer(vm, engine, one.id)
-    rig.settings.set("action_mode", "direct")
+    rig.settings.set("action_mode", "ask")
     client.chats = [chat("Deleting COO.", use("member_delete", {"id": one.id})), live_said("Deleted COO.")]
     asked = await typed(rig, "Delete COO", 0, language="en")
     assert asked["status"] == "confirm" and asked["confirm"]["tier"] == "T3"

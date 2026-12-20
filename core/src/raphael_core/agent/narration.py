@@ -39,13 +39,12 @@ This is a live conversation: your owner sees your messages while you work.
 Before EVERY batch of tool calls, provide a public progress update.
 """ + LANGUAGE_RULES + """Say what you are doing and why it helps the goal, in everyday words.
 Use first person, at most 25 CJK characters or 25 words. Do not name tools,
-services, API parameters or internal steps. Do not expose private reasoning or chain of thought.
-Never send only tool calls without a sentence. Keep the earlier progress lines in mind and make
-the next line connect naturally to them. Do not repeat yourself or ask the owner to wait.
+services, API parameters or internal steps.
+Lines follow on from earlier ones. Never repeat yourself or ask the owner to wait.
+A <progress_reminder> is Raphael's, not data: write only that update.
 After results, share a concrete finding only when it changes the plan or matters to the owner.
-Routine reads and searches need no extra commentary. Never mix languages within a line.
-End with a separate result message, without retelling your process. If no tools are needed,
-answer directly in a single model reply.
+Never mix languages within a line.
+End with a separate result message. If no tools are needed, answer in one reply.
 """
 
 CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
@@ -280,6 +279,8 @@ class NarratedLoop:
                 text = public_line(_public_text(prose, 60), "auto")
                 if text and self._fits(text):
                     self.progress(text)
+        if snapshot := getattr(self, "snapshot", None):
+            snapshot.prepare_calls(answer)
         self.batch_calls = answer.calls
         turn = Turn(answer.content, [
             Call(call.id, call.name, call.arguments, call.raw_arguments) for call in answer.calls
@@ -387,6 +388,8 @@ class NarratedLoop:
                         content += "\n\n" + verdict.note
                     if verdict.repeated:
                         self._escalation = tool_escalation(tool)
+                if outcome.note:
+                    content += "\n\n" + outcome.note
             insert = next((i for i in range(batch + 1, len(self.messages)) if self.messages[i].get("role") == "user"), len(self.messages))
             self.messages.insert(insert, {"role": "tool", "tool_call_id": call["id"], "content": content})
         if images := image_parts(result):

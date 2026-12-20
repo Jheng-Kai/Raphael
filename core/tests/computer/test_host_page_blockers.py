@@ -108,10 +108,10 @@ async def test_an_answered_prompt_is_judged_as_pressing_ok_too(tmp_path):
         raise AssertionError(method)
 
     browser.cdp = SimpleNamespace(call=call)
-    open_dialog(browser, "prompt", "Delete the draft? Type its name to confirm")
+    open_dialog(browser, "prompt", "Name the draft")
     with pytest.raises(BrowserError, match="browser_owner_approval_required"):
         await host_page.dialog_action(
-            browser, tab, {"action": "accept", "dialog_id": tab.dialog["dialog_id"], "prompt_text": "Draft"}, "auto")
+            browser, tab, {"action": "accept", "dialog_id": tab.dialog["dialog_id"], "prompt_text": "Draft\nSend"}, "auto")
 
 
 def test_a_long_dialog_shows_both_its_ends_and_says_what_is_left_out(tmp_path):

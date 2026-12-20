@@ -4,7 +4,7 @@ import pytest
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.plugins import tool_key
 from raphael_core.agent.policy import Action
-from raphael_core.agent.safety import SafetyGuard, SafetyJudge, SafetyRules
+from raphael_core.agent.safety import SafetyGuard, SafetyRules
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.connectors.service import COMPOSIO_SERVER, META_EXECUTE, ConnectorsService
 from raphael_core.integrations.client import CallOutcome
@@ -17,14 +17,10 @@ from .test_inventory import toolkit
 from .test_service import add
 
 
-class NoJudge:
-    pass
-
-
 def owner_gate(hub, conn, *, ask_first=True):
     if ask_first:
         SettingsStore(conn).set("action_mode", "ask")
-    return ToolGate(hub, conn=conn, safety=SafetyGuard(SafetyRules(conn), SafetyJudge(NoJudge())))
+    return ToolGate(hub, conn=conn, safety=SafetyGuard(SafetyRules(conn)))
 
 
 def offered(hub):

@@ -62,6 +62,7 @@ import { guardImeKeys } from "../shared/ime";
 import { setVideoBase } from "./timeline";
 import { sizeFieldsByScript } from "../shared/field-sizing";
 import { installWindowZoom } from "./window-zoom";
+import { setPageZoom } from "./frame-zoom";
 import { stopOffscreenSlimes } from "./slime-offscreen";
 import { watchChipRows } from "./chip-scroll";
 import type { PageArgument, AppContext, DeviceSettings, MainEvent, MainPageId, Page, PageId } from "./types";
@@ -144,7 +145,7 @@ function mountWindowChrome(): void {
   try {
     const webview = getCurrentWebview();
     installWindowZoom(window, (factor) => {
-      if (IS_MAC) document.documentElement.style.setProperty("--frame-zoom", String(factor));
+      if (IS_MAC) setPageZoom(factor);
       return webview.setZoom(factor);
     });
   } catch (error) {
@@ -432,8 +433,8 @@ watchChipRows(document.body);
     if (event.type === "SetupMissing") showCoreDown(event.missing);
     followDeviceLogin(event);
     if (event.type === "Dictation") followDictation(event.phase, event.agent);
-    if (event.type === "DictationPasted" && dictationEnabled && document.activeElement instanceof HTMLTextAreaElement) {
-      document.activeElement.dispatchEvent(new CustomEvent("dictation-pasted", { detail: event.text }));
+    if (event.type === "DictationPasted" && dictationEnabled) {
+      document.activeElement?.dispatchEvent(new CustomEvent("dictation-pasted", { detail: event.text, bubbles: true }));
     }
     listeners.forEach((handler) => handler(event));
   }).catch((err) => {

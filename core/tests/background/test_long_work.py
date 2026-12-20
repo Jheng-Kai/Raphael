@@ -96,7 +96,7 @@ async def test_the_money_cap_stops_a_paid_task_and_leaves_room_for_the_summary(c
     await rig.meteo.http.aclose()
 
 
-async def test_the_money_cap_also_holds_the_second_look_at_a_safety_rule(conn, plugins):
+async def test_the_money_cap_also_holds_the_owner_step_check(conn, plugins):
     rig = RunRig(conn, plugins, cost_cap=lambda: 0.2)
     rig.client.replies = [turn("a", cost=0.15)]
     await rig.chat()
@@ -108,7 +108,7 @@ async def test_the_money_cap_also_holds_the_second_look_at_a_safety_rule(conn, p
     await rig.meteo.http.aclose()
 
 
-async def test_the_second_look_is_not_paid_past_the_time_or_the_rooms_monthly_limit(conn, plugins):
+async def test_an_owner_step_check_stays_within_the_time_and_room_budget(conn, plugins):
     from types import SimpleNamespace
 
     rig = RunRig(conn, plugins)
@@ -123,13 +123,13 @@ async def test_the_second_look_is_not_paid_past_the_time_or_the_rooms_monthly_li
     await rig.meteo.http.aclose()
 
 
-async def test_a_safety_look_that_spends_past_the_cap_stops_the_task_before_the_tool_runs(conn, plugins, monkeypatch):
+async def test_crossing_the_budget_before_dispatch_stops_the_task(conn, plugins, monkeypatch):
     from raphael_core.agent.safety import PASS
     from raphael_core.agent.team import CREATE_MEMBER
     from raphael_core.background.snapshot import BUILTIN, ToolRef
 
-    async def screen(proposed, *, language, ledger, descriptor=None):
-        ledger.add(model="judge", cost_usd=0.06, ms=1, job="safety")
+    async def screen(proposed, *, language, ledger, descriptor=None, **options):
+        ledger.add(model="member", cost_usd=0.06, ms=1)
         return PASS
 
     rig = RunRig(conn, plugins, cost_cap=lambda: 0.2)
@@ -305,7 +305,8 @@ def workspace_writing(rig, monkeypatch, directory, *, writes=True):
 async def make_office(rig, source, target, done_when="office.html exists in the workspace and opens", *, requires_artifact=True):
     await rig.plugins.connect(look="T1")
     rig.client.replies.extend([turn(calls=[use("Notes__look", {"topic": "office"})]), report("office.html is written")])
-    receipt = rig.service.handoff(RAPHAEL, args(target, request="Build office.html", done_when=done_when, requires_artifact=requires_artifact),
+    receipt = rig.service.handoff(RAPHAEL, args(target, request="Build office.html", done_when=done_when, requires_artifact=requires_artifact,
+                                                        **({"deliverables": ["office.html"]} if requires_artifact else {})),
                                   source_turn_id=source.id, language="en")
     task_id = receipt.data["task_id"]
     await until(lambda: rig.task(task_id).state in ("done", "failed"), timeout=10)

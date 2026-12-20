@@ -35,11 +35,11 @@ async def test_dataset_obeys_forbidden_rules_in_allow_all(tmp_path, conn):
     await hub.prepare(0)
     tool = next(t for t in hub.offered_for(0) if t.name == 'dataset')
     rules = SafetyRules(conn)
-    rules.create('Do not work on datasets', DENY)
-    judge = SimpleNamespace(matching=AsyncMock(return_value=frozenset({1})))
-    gate = ToolGate(hub, conn=conn, safety=SafetyGuard(rules, judge))
+    from harness_kit import scoped_rule
+    rule = scoped_rule(rules, tool.key, DENY, "Do not work on datasets")
+    gate = ToolGate(hub, conn=conn, safety=SafetyGuard(rules))
     assert not gate.is_vm_tool(tool.key), 'Dataset work must reach the ordinary safety screen'
-    screened = await gate.screen(Proposed('computer / dataset', tool.description), language='en', ledger=Ledger(SpendTracker(conn)))
+    screened = await gate.screen(Proposed(tool.key, rule.scope), language='en', ledger=Ledger(SpendTracker(conn)))
     assert screened.verdict == DENY
 
 

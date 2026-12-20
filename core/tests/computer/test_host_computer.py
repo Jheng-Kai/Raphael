@@ -72,6 +72,12 @@ async def test_both_catalogs_are_available_regardless_of_last_use(tmp_path, conn
         missing = await tools.call(docker["vm_exec"].key, {"command": "pwd"}, approver="auto")
     assert not missing.ok and missing.kind == "docker_missing"
     assert tools.computer_mode(member) == last_used
+    assert tools.active_transport(member, 1) == "host"
+    vm.desktop.installed = lambda: True
+    vm._installed = None
+    await tools.prepare(member)
+    assert tools.active_transport(member, 1) == last_used
+    assert tools.computer_mode(member) == last_used
 
 
 @pytest.mark.parametrize("enabled,installed,running", [(False, False, False), (True, False, False),
@@ -128,7 +134,7 @@ async def test_the_panel_follows_each_members_last_computer_call(tmp_path, conn,
     member = conn.execute("INSERT INTO members (name, role, position, created_at_ms) VALUES ('M','R',0,1)").lastrowid
     await tools.prepare(member)
     offered = tools.offered_for(member)
-    entries = next(tool for tool in offered if tool.name == "vault_entries")
+    entries = next(tool for tool in offered if tool.name == "vault_entries" and tool.key in tools.routes)
     tabs = next(tool for tool in offered if tool.name == "browser_tabs" and tool.key in tools.host_computer.routes)
     save = Mock(wraps=tools.set_computer_mode)
     monkeypatch.setattr(tools, "set_computer_mode", save)
@@ -141,6 +147,32 @@ async def test_the_panel_follows_each_members_last_computer_call(tmp_path, conn,
             save.reset_mock()
             assert (await tools.call(tool.key, {}, approver="auto")).ok
             save.assert_not_called()
+
+
+async def test_docker_is_only_suggested_as_optional_isolation(tmp_path, conn):
+    import re
+    from raphael_core.agent import intents, persona, self_check
+    from raphael_core.computer.host_computer import WORDS
+    from raphael_core.computer.local_tools import LocalTools
+    from raphael_core.computer.vm_tools import ENGINE_FAILURES
+    from .test_vm import EmptyHub
+
+    vm = LocalVm(tmp_path, settings=SettingsStore(conn))
+    vm.desktop = SimpleNamespace(installed=lambda: False)
+    hub = VmTools(EmptyHub(), vm, attachments=None, conn=conn)
+    hub.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
+    await hub.prepare()
+    prompts = [persona.system_prompt("answer"), persona.cli_system_prompt(),
+               persona.worker_system_prompt(model_calls=5, tool_calls=10)]
+    setup = intents.instruction("setup-docker")
+    words = [*prompts, self_check.ABOUT, setup, hub.sandbox_guidance, *WORDS.values(), *ENGINE_FAILURES.values(),
+             *(tool.description for tool in LocalTools(hub, conn).offered())]
+    for text in words:
+        assert not re.search(r"\b(?:needs?|requires?|must (?:install|use)) (?:the |an? )?(?:isolated )?Docker\b"
+                             r"|Docker (?:Desktop )?is (?:required|necessary)|there is no computer", text, re.I)
+    assert all("Docker" in text and "optional" in text.lower() for text in (setup, self_check.ABOUT, hub.sandbox_guidance))
+    assert "official download link" in setup and "open it once" in setup
+    assert all("no Docker" in text and "this PC" in text for text in prompts)
 
 
 def test_raphaels_last_computer_is_saved_once_in_its_existing_setting(tmp_path, conn):
@@ -680,7 +712,7 @@ async def test_changed_click_ref_retries_only_one_matching_role_and_name(tmp_pat
     ({"name": "Project name", "role": "Edit", "editable": True}, "", ""),
     ({"name": "Card number", "role": "Edit", "editable": True}, "payment", ""),
     ({"reason": "two_factor"}, "two_factor", ""),
-    ({"name": "Send message", "role": "button"}, "", "browser_owner_approval_required"),
+    ({"name": "Send message", "role": "Edit", "editable": True}, "", ""),
     ({"opaque": True}, "", "browser_action_refused"),
 ])
 async def test_viewport_click_and_typing_check_the_page_before_dispatch(tmp_path, monkeypatch, target, owner_needed, error):

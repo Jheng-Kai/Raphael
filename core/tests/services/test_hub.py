@@ -61,7 +61,8 @@ async def test_the_status_says_what_is_chosen_and_what_each_service_needs(rig):
     assert status == {
         "search": {
             "enabled": True,
-            "service": "none",
+            "service": "exa-free",
+            "choice": "auto",
             "options": [
                 {"id": "openrouter", "needs_key": False, "has_key": False, "key_optional": False},
                 {"id": "brave", "needs_key": True, "has_key": False, "key_optional": False},
@@ -104,7 +105,7 @@ async def test_with_no_choice_the_search_is_the_first_service_that_is_set_up(con
     rig.hub._openrouter_ready = lambda: bool(ready)
     status = await rig.call("services.status")
     assert rig.settings.get("web_search_service") == "auto"
-    assert status["search"]["service"] == "none"
+    assert status["search"]["service"] == "exa-free"
     ready.append(True)
     assert (await rig.call("services.status"))["search"]["service"] == "openrouter"
     rig.settings.set("searxng_url", "http://192.168.1.20:8080")
@@ -118,23 +119,74 @@ async def test_with_no_choice_the_search_is_the_first_service_that_is_set_up(con
     assert (await rig.call("services.status"))["search"]["service"] == "openrouter"
 
 
-async def test_a_search_with_no_service_set_up_says_so_and_calls_no_one(conn):
-    from raphael_core.services.common import ServiceError
+def test_the_order_is_the_owners_choice_then_what_is_set_up_then_the_free_ones(rig):
+    assert rig.hub.search_order() == ("exa-free", "parallel-free")
+    rig.keys.set("tavily", KEY)
+    assert rig.hub.search_order() == ("tavily", "exa-free", "parallel-free")
+    rig.settings.set("web_search_service", "brave")
+    assert rig.hub.search_order() == ("brave", "tavily", "exa-free", "parallel-free")
 
-    rig = Rig(conn, models=lambda: parse_catalog(RECORDED))
-    with pytest.raises(ServiceError) as raised:
-        await rig.hub.search("anything")
-    assert raised.value.kind == "not_configured"
+
+def test_a_failed_search_never_moves_to_a_bill_on_openrouter(rig):
+    rig.hub._openrouter_ready = lambda: True
+    assert rig.hub.search_order() == ("openrouter", "exa-free", "parallel-free")
+    assert rig.hub.search_order(api=False) == ("exa-free", "parallel-free")
+    rig.keys.set("tavily", KEY)
+    assert "openrouter" not in rig.hub.search_order()
+    rig.settings.set("web_search_service", "brave")
+    assert "openrouter" not in rig.hub.search_order()
 
 
-async def test_a_search_without_a_configured_service_points_to_a_results_page(conn):
+def test_the_owners_own_search_server_is_never_left_for_another_service(rig):
+    rig.keys.set("brave", KEY)
+    rig.settings.set("searxng_url", "http://192.168.1.20:8080")
+    rig.settings.set("web_search_service", "searxng")
+    assert rig.hub.search_order() == ("searxng",)
+
+
+async def test_a_search_link_of_google_leads_to_the_page_it_stands_for(rig):
+    import httpx
+
+    from raphael_core.services.fetch import PageFetcher
+    from raphael_core.services.hub import SEARCH_REDIRECT
+
+    def answer(request):
+        if request.url.path.endswith("/lost"):
+            return httpx.Response(404)
+        if request.url.path.endswith("/inside"):
+            return httpx.Response(302, headers={"location": "http://router.example/private"})
+        return httpx.Response(302, headers={"location": "https://www.example.com/page"})
+
+    async def resolve(host, port):
+        return ["192.168.1.1" if host == "router.example" else "93.184.216.34"]
+
+    rig.hub.fetcher = PageFetcher(resolver=resolve, transport=httpx.MockTransport(answer))
+    pages = [{"title": "a", "url": SEARCH_REDIRECT + "one"}, {"title": "b", "url": SEARCH_REDIRECT + "lost"}, {"title": "c", "url": "https://c.example/"},
+             {"title": "d", "url": SEARCH_REDIRECT + "inside"}]
+    assert [page["url"] for page in await rig.hub.landings(pages)] == [
+        "https://www.example.com/page", SEARCH_REDIRECT + "lost", "https://c.example/", SEARCH_REDIRECT + "inside"]
+
+
+async def test_a_failed_search_on_the_owners_own_server_sends_the_words_nowhere_else(rig):
+    from raphael_core.agent.tools import Tools
+
+    rig.settings.set("searxng_url", "http://192.168.1.20:8080")
+    rig.settings.set("web_search_service", "searxng")
+    result = await Tools(object(), services=rig.hub).web_search("private phrase", "fake", None)
+    assert not result.ok and list(result.data["tried"]) == ["searxng"] and "search_url" not in result.data
+    assert "duckduckgo" not in result.instruction.lower() and "do not search anywhere else" in result.instruction
+
+
+async def test_a_search_that_no_service_answers_points_to_a_results_page_and_says_why(conn):
     from raphael_core.agent.tools import Tools
 
     rig = Rig(conn, models=lambda: parse_catalog(RECORDED))
     result = await Tools(object(), services=rig.hub).web_search("anything", "fake", None)
-    assert not result.ok and result.error == "not_configured"
+    assert not result.ok and result.error == "network"
     assert "web_read" in result.instruction and "browser_open" in result.instruction
-    assert result.data == {"search_url": "https://html.duckduckgo.com/html/?q=anything"}
+    assert "Exa (free): it could not be reached" in result.instruction
+    assert result.data == {"search_url": "https://html.duckduckgo.com/html/?q=anything",
+                           "tried": {"exa-free": "network", "parallel-free": "network"}}
 
 
 async def test_the_status_follows_the_settings(rig, conn):

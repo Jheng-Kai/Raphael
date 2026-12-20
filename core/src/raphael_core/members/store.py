@@ -41,14 +41,13 @@ def run_triggers(conn, turn_ids):
     result = {}
     for row in conn.execute(
         f"SELECT runs.turn_id,runs.trigger_json,r.id,r.member_id,r.schedule,r.when_json,r.app_name FROM routine_runs runs"
-        f" LEFT JOIN routines r ON r.id=runs.routine_id WHERE runs.turn_id IN ({','.join('?' for _ in turn_ids)})", turn_ids
+        f" JOIN routines r ON r.id=runs.routine_id WHERE runs.turn_id IN ({','.join('?' for _ in turn_ids)})", turn_ids
     ):
         snapshot = json.loads(row["trigger_json"])
-        if not snapshot and row["id"] is not None:
+        if not snapshot:
             snapshot = {"id":row["id"], "member_id":row["member_id"], "schedule":json.loads(row["schedule"]),
                         "when":json.loads(row["when_json"]) if row["when_json"] else None, "app_name":row["app_name"]}
-        if snapshot:
-            result[row["turn_id"]] = snapshot
+        result[row["turn_id"]] = snapshot
     return result
 
 _GITHUB_REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
@@ -740,7 +739,11 @@ class MemberStore:
             changes["enabled"] = int(on)
             if on:
                 changes["last_error"] = ""
-        if not on:
+        if plan and plan.kind == "once":
+            if schedule is not None or enabled is not None:
+                due = next_run(plan) if schedule is not None or on else None
+                changes["next_run_ms"] = due if on else None
+        elif not on:
             changes["next_run_ms"] = None
         elif schedule is not None or when is not None or not routine.enabled or routine.next_run_ms is None:
             changes["next_run_ms"] = next_run(plan) if plan else self._now_ms()
@@ -760,7 +763,7 @@ class MemberStore:
         return updated
 
     def delete_routine(self, routine_id: int) -> bool:
-        with self._conn:
+        with self.transaction():
             self._conn.execute("DELETE FROM routine_slots WHERE routine_id = ?", (routine_id,))
             self._conn.execute("DELETE FROM routine_runs WHERE routine_id = ?", (routine_id,))
             cursor = self._conn.execute("DELETE FROM routines WHERE id = ?", (routine_id,))

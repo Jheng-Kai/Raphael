@@ -6,7 +6,7 @@ import math
 import re
 import threading
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -18,6 +18,7 @@ from .. import __version__
 from ..answer_forms import MAP_KINDS, _words, map_url
 from ..brain.openrouter import OpenRouterError
 from ..brain.providers.base import ModelProvider
+from ..brain.settings import api_model
 from ..services.attachments import Attachment
 from ..services.file_reader import read_lines
 from ..services.video import is_video
@@ -62,6 +63,7 @@ SEARCH_TIMEOUT_S = 125.0
 SEARCH_MAX_TOKENS = 500
 SEARCH_PLUGINS = [{"id": "web"}]
 READ_TIMEOUT_S = 125.0
+ELSEWHERE_TIMEOUT_S = 30.0
 BROWSER_MAY_READ = HELPER_FAILURES | {"bad_response", "redirects", "not_found"}
 HELPER_CANNOT = "Tell the owner in one plain sentence that you could not do this."
 SHOWN = "The pictures themselves are attached to this result."
@@ -76,6 +78,7 @@ READ_WITHOUT_BROWSER = (
 )
 OPEN_IN_BROWSER = "call browser_open with its address"
 SEARCH_PAGE = "https://html.duckduckgo.com/html/?"
+SEARCH_SETTINGS = "Settings > Tools > Services > Web search"
 READ_NEEDS_BROWSER = (
     "This page needs a real browser: its text stops short, asks for a consent or a click, or needs scripts. Your computer "
     f"is asleep and reading a page does not wake it. If you need this page, {OPEN_IN_BROWSER} yourself: "
@@ -159,6 +162,7 @@ class ToolResult:
     result_class: str | None = None
     context_limit: int | None = None
     file_preview: tuple[str, str] | None = None
+    note: str = ""
 
     @property
     def shown(self) -> dict | None:
@@ -303,6 +307,30 @@ def map_card(title: str, points: list[dict]) -> str | None:
     form = {"title": title, "points": shown, "source": "OpenStreetMap"}
     card = "```map\n" + json.dumps(form, ensure_ascii=False, separators=(",", ":")) + "\n```"
     return card if forms_plain_text(card) != card else None
+
+
+SEARCH_NAMES = {"openrouter": "OpenRouter", "brave": "Brave", "tavily": "Tavily", "exa": "Exa", "searxng": "SearXNG",
+                "exa-free": "Exa (free)", "parallel-free": "Parallel (free)"}
+SEARCH_CAUSES = {
+    "auth": "its key was refused", "credits": "its account is out of credit", "missing_secret": "it has no key",
+    "no_key": "it has no key", "not_configured": "it is not set up", "rate_limit": "it is over its limit",
+    "unsupported": "it needs a member that runs on an OpenRouter model",
+    "timeout": "it did not answer in time", "network": "it could not be reached",
+}
+
+
+def _reasons(tried: Sequence[tuple[str, str]]) -> str:
+    return "; ".join(f"{SEARCH_NAMES.get(service, service)}: {SEARCH_CAUSES.get(kind, kind)}" for service, kind in tried)
+
+
+def _switched(failed: Sequence[tuple[str, str]], service: str) -> str:
+    words = f"{SEARCH_NAMES.get(service, service)} answered instead of the first choice ({_reasons(failed)})."
+    chosen = [(name, kind) for name, kind in failed if not name.endswith("-free")]
+    return words + (f" Tell the owner so once, in one short sentence; {SEARCH_SETTINGS} is where to fix it." if chosen else "")
+
+
+def searching_model(model: str) -> str:
+    return api_model(model)
 
 
 class Tools:
@@ -570,30 +598,66 @@ class Tools:
     async def web_search(self, question: str, model: str, ledger: Ledger) -> ToolResult:
         if self.services is not None and not self.services.enabled("search"):
             return self._failed("web_search", DISABLED)
-        service = "openrouter" if self.services is None else self.services.search_service()
-        if service != "openrouter":
-            if service == "none":
-                return self._search_page(question, "not_configured")
-            return await self._search_with(service, question)
+        model = searching_model(model)
+        order = ("openrouter",) if self.services is None else self.services.search_order(api=bool(model))
+        failed: list[tuple[str, str]] = []
+        deadline = asyncio.get_running_loop().time() + SEARCH_TIMEOUT_S
+        for service in order:
+            try:
+                async with asyncio.timeout_at(deadline):
+                    if service == "openrouter":
+                        data, untrusted = await self._model_search(question, model, ledger), False
+                    else:
+                        assert self.services is not None
+                        data, untrusted = (await self.services.search(question, service))[1], True
+            except TimeoutError:
+                failed.append((service, "timeout"))
+            except (ServiceError, OpenRouterError) as error:
+                failed.append((service, error.kind))
+            else:
+                if failed:
+                    data = {**data, "switched": _switched(failed, service), "tried": dict(failed)}
+                return ToolResult("web_search", True, data, untrusted=untrusted, detail=service)
+        return self._own_server_failed(failed) if order == ("searxng",) else self._search_page(question, failed)
+
+    def searches_itself(self, model: str) -> bool:
+        from .cli.brains import BRAINS
+        from .cli.discovery import brain_ref
+
+        ref = brain_ref(model)
+        return bool(ref and BRAINS[ref[0]].searches and self.services is not None and self.services.enabled("search")
+                    and self.services.search_choice() == "auto")
+
+    @staticmethod
+    def own_search(found: dict, model: str) -> tuple[dict, ToolResult]:
+        ok, detail = found["ok"], ":".join(model.split(":")[:2])
+        error = None if ok else "error"
+        if "url" in found:
+            return {"url": found["url"]}, ToolResult("web_read", ok, {}, error, untrusted=True, detail=detail)
+        return {"query": found["query"]}, ToolResult("web_search", ok, {"results": found["results"]}, error, untrusted=True, detail=detail)
+
+    async def land(self, result: ToolResult) -> bool:
+        pages = (result.data or {}).get("results")
+        landed = await self.services.landings(pages) if self.services is not None and pages else pages
+        if landed == pages:
+            return False
+        from .cli.native_search import fitting
+
+        result.data = {**(result.data or {}), "results": fitting(landed)}
+        return True
+
+    async def _model_search(self, question: str, model: str, ledger: Ledger) -> dict:
         if not model:
-            return self._search_page(question, "unsupported", "openrouter")
-        try:
-            found = await asyncio.wait_for(
-                self._client.chat_text(
-                    model=model,
-                    system=_SEARCH_SYSTEM,
-                    user=question,
-                    plugins=SEARCH_PLUGINS,
-                    reasoning_effort="none",
-                    timeout_s=SEARCH_TIMEOUT_S,
-                    max_tokens=SEARCH_MAX_TOKENS,
-                ),
-                SEARCH_TIMEOUT_S,
-            )
-        except TimeoutError:
-            return self._search_page(question, "timeout", "openrouter")
-        except OpenRouterError as error:
-            return self._search_page(question, error.kind, "openrouter")
+            raise ServiceError("unsupported", service="openrouter")
+        found = await self._client.chat_text(
+            model=model,
+            system=_SEARCH_SYSTEM,
+            user=question,
+            plugins=SEARCH_PLUGINS,
+            reasoning_effort="none",
+            timeout_s=SEARCH_TIMEOUT_S,
+            max_tokens=SEARCH_MAX_TOKENS,
+        )
         ledger.add(
             model=found.model,
             cost_usd=found.cost_usd,
@@ -603,26 +667,26 @@ class Tools:
             job="web_search",
             prompt=text_parts(_SEARCH_SYSTEM, question),
         )
-        data = {"answer": found.text, "sources": found.sources}
-        return ToolResult("web_search", True, data, detail="openrouter")
+        return {"answer": found.text, "sources": found.sources}
 
-    async def _search_with(self, service: str, question: str) -> ToolResult:
-        assert self.services is not None
-        try:
-            service, found = await asyncio.wait_for(self.services.search(question), SEARCH_TIMEOUT_S)
-        except TimeoutError:
-            return self._search_page(question, "timeout", service)
-        except ServiceError as error:
-            return self._search_page(question, error.kind, service)
-        return ToolResult("web_search", True, found, untrusted=True, detail=service)
+    def _own_server_failed(self, tried: Sequence[tuple[str, str]]) -> ToolResult:
+        failed = self._failed("web_search", tried[0][1], tried[0][0])
+        failed.data = {**(failed.data or {}), "tried": dict(tried)}
+        failed.instruction = (f"The search server the owner chose did not answer ({_reasons(tried)}). Searches stay on that server: do not "
+                              "search anywhere else, in a browser either. Tell the owner in one plain sentence that the search failed and "
+                              f"that {SEARCH_SETTINGS} shows why and offers a test.")
+        return failed
 
-    def _search_page(self, question: str, kind: str, service: str | None = None) -> ToolResult:
+    def _search_page(self, question: str, tried: Sequence[tuple[str, str]]) -> ToolResult:
+        service, kind = tried[0]
         url = SEARCH_PAGE + urlencode({"q": question})
         failed = self._failed("web_search", kind, service)
-        failed.data = {**(failed.data or {}), "search_url": url}
-        failed.instruction = (f"Use web_read on this search-results page: {url}\n"
+        failed.data = {**(failed.data or {}), "search_url": url, "tried": dict(tried)}
+        failed.instruction = (f"No search service answered ({_reasons(tried)}). As a last resort, use web_read on this "
+                              f"search-results page: {url}\n"
                               f"If your computer is awake, you can also {OPEN_IN_BROWSER}. "
-                              "If you still cannot get search results, say so to the owner in one plain sentence.")
+                              "If you still cannot get search results, tell the owner in one plain sentence that the search "
+                              f"failed and that {SEARCH_SETTINGS} shows why and offers a test.")
         return failed
 
     async def show(self, url: str) -> ToolResult:
@@ -636,8 +700,22 @@ class Tools:
             return self._failed("show", error.kind)
         return ToolResult("show", True, data, untrusted=True)
 
-    async def web_read(self, url: str, offset: int = 0) -> ToolResult:
+    async def _read_elsewhere(self, url: str, offset: int, than: str = "") -> ToolResult | None:
+        from ..services.hub import FREE_READ
         from ..services.web import window
+
+        assert self.services is not None
+        try:
+            service, page = await asyncio.wait_for(self.services.read(url, FREE_READ), ELSEWHERE_TIMEOUT_S)
+        except (TimeoutError, ServiceError) as error:
+            logger.info("The free reader did not read a page: %s", getattr(error, "kind", "timeout"))
+            return None
+        if len(page.get("text", "").strip()) <= len(than.strip()):
+            return None
+        return ToolResult("web_read", True, window({"url": url, **page}, offset), untrusted=True, detail=service)
+
+    async def web_read(self, url: str, offset: int = 0, *, searched: bool = False) -> ToolResult:
+        from ..services.web import is_search_challenge, window
 
         if self.services is None:
             return self._failed("web_read", "unavailable")
@@ -648,9 +726,11 @@ class Tools:
             service, page = await asyncio.wait_for(self.services.read(url), READ_TIMEOUT_S)
         except (TimeoutError, ServiceError) as error:
             kind = error.kind if isinstance(error, ServiceError) else "timeout"
+            if searched and service == "builtin" and kind in BROWSER_MAY_READ and (found := await self._read_elsewhere(url, offset)):
+                return found
             if kind in BROWSER_MAY_READ and self.rendered_read:
                 rendered = await self.rendered_read(url)
-                if rendered.ok:
+                if rendered.ok and not is_search_challenge(url, rendered.text):
                     return ToolResult("web_read", True, window({"url": url, "text": rendered.text, "rendered": True,
                         "cookie_policy": "reject_nonessential", "truncated": rendered.truncated}, offset), untrusted=True, detail="member_browser")
                 if rendered.kind == "computer_asleep":
@@ -662,8 +742,13 @@ class Tools:
             return failed
         from ..services.web import needs_rendered_read
         asleep = False
+        if (searched and service == "builtin" and needs_rendered_read(page)
+                and (found := await self._read_elsewhere(url, offset, page.get("text", "")))):
+            return found
         if needs_rendered_read(page) and self.rendered_read:
             rendered = await self.rendered_read(url)
+            if rendered.ok and is_search_challenge(url, rendered.text):
+                return self._failed("web_read", "rate_limit", service)
             if rendered.ok:
                 return ToolResult("web_read", True, window({"url": url, "text": rendered.text, "rendered": True,
                     "cookie_policy": "reject_nonessential", "truncated": rendered.truncated}, offset), untrusted=True, detail="member_browser")

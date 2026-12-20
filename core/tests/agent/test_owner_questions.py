@@ -35,8 +35,8 @@ async def test_background_discovers_app_then_owner_signs_in_and_same_task_resume
     await connector.configure()
     agent.service._cards = connector.cards
     connector.cards.resume = agent.service.resume_turn
-    from raphael_core.agent.gate import ToolGate
-    background.gate = ToolGate(connector.hub, conn=agent.conn, now_ms=background.wall)
+    from harness_kit import offline_gate
+    background.gate = offline_gate(agent.conn, connector.hub, now_ms=background.wall)
     agent.service._gate = background.service._gate = background.gate
     room_id = None
     if scope == "room":
@@ -149,8 +149,11 @@ else:
     urllib.request.urlopen(urllib.request.Request(config["url"],data=json.dumps(prior).encode(),headers={**config["headers"],"Content-Type":"application/json"}),timeout=15).read()
     packet={"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ask_owner","arguments":{"question":"Which day?","options":["Tuesday"]}}}
     call=urllib.request.Request(config["url"],data=json.dumps(packet).encode(),headers={**config["headers"],"Content-Type":"application/json"})
-    urllib.request.urlopen(call,timeout=15).read()
-''')
+    result=json.loads(urllib.request.urlopen(call,timeout=15).read())
+    if IS_ROUTINE:
+        assert result["result"]["isError"] and "approval" in str(result)
+        print(json.dumps({"type":"result","subtype":"success","result":"Continued without a date."}),flush=True)
+'''.replace("IS_ROUTINE", repr(path == "routine")))
     background.service.use_cli(agent.service._cli_brains)
     if path == "conversation":
         await typed(agent, "Arrange a visit")
@@ -160,6 +163,13 @@ else:
             conversation_id=agent.service.conversations.main())
         task_id = background.service.submit(session_id="cli-job", text="Arrange a visit", language="en", model="cli:claude", routine_id=1 if path == "routine" else None)
         background.service.attach_turn(task_id, origin)
+        if path == "routine":
+            await until(lambda: background.task(task_id).state not in ("running", "queued"), timeout=CLI_RUN_S)
+            assert not background.service.owner_questions.for_turn(origin)
+            assert "Continued without a date." in background.task(task_id).full_report
+            assert "ask_owner" in background.task(task_id).full_report
+            await connector.cards.aclose()
+            return
         await until(lambda: background.task(task_id).state == "waiting", timeout=CLI_RUN_S)
         await until(lambda: task_id not in background.service._active, timeout=CLI_RUN_S)
         assert task_id not in background.service._cli_loops
@@ -224,6 +234,13 @@ async def asked_and_answered(agent, background, tmp_path, path, calls, answers=(
             prefix="", text="", status="running", source="app", conversation_id=agent.service.conversations.main())
         task_id = background.service.submit(session_id="cli-continuation", text="Arrange a visit", language="en", model="cli:claude")
         background.service.attach_turn(task_id, origin)
+        if path == "routine":
+            await until(lambda: background.task(task_id).state not in ("running", "queued"), timeout=CLI_RUN_S)
+            assert not background.service.owner_questions.for_turn(origin)
+            assert "Continued without a date." in background.task(task_id).full_report
+            assert "ask_owner" in background.task(task_id).full_report
+            await connector.cards.aclose()
+            return
         await until(lambda: background.task(task_id).state == "waiting", timeout=CLI_RUN_S)
     [turn] = [item for item in await agent.turns() if item.get("owner_questions")]
     def questions():
@@ -260,6 +277,30 @@ async def test_a_second_answer_over_budget_keeps_the_first(wired, tmp_path):
                                         answers=("Wednesday after lunch", "Room 3"))
     assert "Previous tool conversation" not in last["user"]
     assert "Wednesday after lunch" in last["user"] and "Room 3" in last["user"]
+
+
+async def test_a_found_page_is_still_known_as_found_after_a_question_to_the_owner(wired, monkeypatch):
+    from raphael_core.agent.cli.loop import CliLoop
+    from raphael_core.worker.loop import Outcome, Stop
+
+    agent, background = wired
+    agent.settings.set("agent_model", "cli:codex:fake")
+    monkeypatch.setattr(agent.service._cli_brains, "command", lambda name: ["fake"])
+    monkeypatch.setattr(agent.service._cli_brains, "available", lambda *args, **kwargs: True)
+    page = "https://found.example/article"
+
+    async def work(loop):
+        await loop.searched({"id": "s", "ok": True, "query": "found", "began": 0.0,
+                             "results": [{"title": "Found", "url": page, "snippet": "See https://named.example/"}]})
+        with pytest.raises(Stop) as stopped:
+            await loop._execute("q", "ask_owner", {"question": "Which day?", "options": ["Monday", "Tuesday"]})
+        loop._queue.put_nowait(Outcome("stopped", stopped.value.kind))
+
+    monkeypatch.setattr(CliLoop, "_work", work)
+    await typed(agent, "Arrange a visit")
+    [row] = agent.conn.execute("SELECT continuation FROM worker_tasks WHERE state='waiting'").fetchall()
+    state = json.loads(row[0])["run_state"]
+    assert page in state["seen_urls"] and state["searched_urls"] == [page]
 
 
 @pytest.mark.parametrize("path", ["conversation", "background"])

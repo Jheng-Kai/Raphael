@@ -21,7 +21,7 @@ import keyring
 from . import __version__, keychain, paths
 from .agent.device import DeviceActions, NullActions, system_actions
 from .agent.gate import ToolGate
-from .agent.safety import BrainDecisions, SafetyGuard, SafetyJudge, SafetyRules
+from .agent.safety import SafetyGuard, SafetyJudge, SafetyRules
 from .agent.service import AgentService
 from .agent.tools import Tools
 from .background.service import BackgroundService
@@ -186,10 +186,6 @@ class EchoClient:
         )
 
     async def decide(self, **kwargs: Any) -> Decision:
-        questions = kwargs.get("questions")
-        if isinstance(questions, dict) and questions and all(k.startswith("rule_") for k in questions):
-            rules = {name: {"type": "noul", "noul": 0.0} for name in questions}
-            return Decision(answers=rules, cost_usd=0.0, latency_ms=0)
         state = kwargs.get("state")
         spoken = state.get("utterance", "") if isinstance(state, dict) else ""
         route = "delegate" if _scripted_delegate(spoken) else "chat"
@@ -818,7 +814,7 @@ class App(Router):
         self.gate = ToolGate(
             self.tool_hub,
             conn=self._conn,
-            safety=SafetyGuard(self.safety_rules, SafetyJudge(self.client, brain=BrainDecisions(lambda: self.memory))),
+            safety=SafetyGuard(self.safety_rules, SafetyJudge(lambda: self.memory)),
         )
         def shared_work_file(key, arguments):
             host = self.vm_tools.host_computer
@@ -870,7 +866,7 @@ class App(Router):
         if self.vm_tools.host_computer is not None:
             self.vm_tools.host_computer.cards = self.handbacks
             host = self.vm_tools.host_computer
-            self.desktop_viewer.active_transport = lambda member, _: self.vm_tools.computer_mode(member)
+            self.desktop_viewer.active_transport = self.vm_tools.active_transport
             self.desktop_viewer.host_browser = host.browser
             self.desktop_viewer.handbacks = self.handbacks
             self.handbacks.release_browser = self.desktop_viewer.finish_browser_card
@@ -912,6 +908,10 @@ class App(Router):
             owner_language=lambda: configured_language(data_dir),
         )
         self.agent.register(self)
+        from .agent.search_routes import SearchRoutes
+        self.search_routes = SearchRoutes(self.agent, self.members)
+        self.search_routes.register(self)
+        self.services.search_members = self.search_routes.members
         self.desktop_viewer.problem_note = self.agent.computer_view_problem
         self.register("integrations.card_close", self.agent.close_waiting_card)
         self.rooms.turn_view = lambda turn: self.agent._turn_views([turn])[0]
@@ -924,6 +924,7 @@ class App(Router):
         brains = self.agent._cli_brains
         brains.members = self.memory.homes.root / "members"
         self.providers.cli_brains = brains
+        self.members.cli_brains = brains
         self.cli_records = None if fake_llm else CliRecords(self._conn, brains.home, data_dir, members=brains.members,
                                                             claude_folder=brains._claude_folder())
         if self.cli_records is not None:

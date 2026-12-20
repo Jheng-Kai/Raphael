@@ -68,6 +68,17 @@ async def test_read_write_mixed_disabled_and_draft_policy_match_the_page(tmp_pat
     assert service.tier(COMPOSIO_SERVER, META_EXECUTE, envelope()) is None
 
 
+@pytest.mark.parametrize("tags", [[], ["readOnlyHint", "destructiveHint"], ["readOnlyHint", "createHint"],
+                                  ["readOnlyHint", "updateHint"]])
+async def test_a_read_sounding_slug_needs_unambiguous_provider_metadata(tmp_path, conn, tags):
+    _, service, hub, _, _ = await connected(tmp_path, conn)
+    service._tool_catalog["composio:gmail"] = [{"slug": READ, "tags": tags}]
+    assert hub.tier_for_call(tool_key(COMPOSIO_SERVER, META_EXECUTE), envelope()) == Tier.T2
+    assert not service.allow_call(COMPOSIO_SERVER, META_EXECUTE, envelope(), "auto")
+    service._tool_catalog["composio:gmail"].insert(0, {"slug": READ, "tags": ["readOnlyHint"]})
+    assert hub.tier_for_call(tool_key(COMPOSIO_SERVER, META_EXECUTE), envelope()) == Tier.T2
+
+
 class FakeComposioMcp(Platform):
     def __init__(self):
         super().__init__(["ACTIVE"])
@@ -99,6 +110,58 @@ class FakeComposioMcp(Platform):
         return super().__call__(request)
 
 
+@pytest.fixture
+async def guarded_composio(make_rig, tmp_path, conn):
+    from raphael_core.agent.gate import ToolGate
+    from raphael_core.agent.permissions import PermissionCards
+    from raphael_core.agent.safety import SafetyGuard, SafetyRules
+
+    fake = FakeComposioMcp()
+
+    def respond(request):
+        if request.url.path.endswith("/toolkits/gmail"):
+            return httpx.Response(200, json={**fake(request).json(), "name": "Gmail"})
+        if request.url.path.endswith("/tools"):
+            return httpx.Response(200, json={"items": [
+                {"slug": READ, "name": "Find mail", "tags": ["readOnlyHint"]},
+                {"slug": WRITE, "name": "Send email", "tags": ["createHint"]}]})
+        return fake(request)
+
+    _, service, hub, _, _ = await connected(tmp_path, conn, respond)
+    service._tool_catalog.clear()
+    gate = ToolGate(hub, conn=conn, safety=SafetyGuard(SafetyRules(conn)))
+    rig = make_rig(plugins=hub, gate=gate, permissions=PermissionCards(conn))
+    return rig, fake, service
+
+
+@pytest.mark.parametrize("available", [True, False])
+async def test_allow_all_uses_only_confirmed_composio_reads_in_chat(guarded_composio, client, available):
+    rig, fake, service = guarded_composio
+    if not available:
+        service.composio.http.transport = httpx.MockTransport(lambda request: httpx.Response(503))
+    rig.settings.set("action_mode", "bypass")
+    args = envelope(session_id="sample")
+    client.chats = [chat("Checking.", ("Composio__" + META_EXECUTE, args)), chat('{"messages":["Done."]}')]
+    result = await typed(rig)
+    assert client.decide_calls == [] and result["status"] == "done" and "confirm" not in result
+    assert [call["arguments"] for call in fake.called] == [args]
+
+
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
+async def test_seeded_composio_send_names_the_action_and_waits_in_every_mode(guarded_composio, client, mode):
+    rig, fake, _ = guarded_composio
+    rig.settings.set("action_mode", mode)
+    args = envelope(WRITE, current_step="private step")
+    client.chats = [chat("Ready.", ("Composio__" + META_EXECUTE, args))]
+    result = await typed(rig)
+    assert not client.decide_calls and not fake.called
+    assert result["status"] == "confirm"
+    [card] = (await rig.turns())[0]["permissions"]
+    assert card["summary"] == "Allow Gmail to run Send email?"
+    assert card["reason"] == "This falls under the safety rule 「Send an email or a message to someone else」."
+    assert result["confirm"]["text"] == card["reason"] + " " + card["summary"]
+
+
 @pytest.mark.parametrize("slug", [READ, WRITE])
 async def test_agent_search_execute_answer_and_permission_card(make_rig, client, tmp_path, conn, slug):
     fake = FakeComposioMcp()
@@ -106,6 +169,10 @@ async def test_agent_search_execute_answer_and_permission_card(make_rig, client,
     if slug == READ:
         await router.call("connectors.set_tools", {"id": "composio:gmail", "disabled_tools": [WRITE, "GMAIL_DELETE_MESSAGE"]})
     rig = make_rig(plugins=hub)
+    if slug == WRITE:
+        rig.settings.set("action_mode", "ask")
+        assert rig.service._gate.always_allow(tool_key(COMPOSIO_SERVER, "COMPOSIO_SEARCH_TOOLS"),
+                                               "Composio", "COMPOSIO_SEARCH_TOOLS", "en")
     aliases = {tool.name: alias for alias, tool in make_offer(hub.offered()).by_alias.items()}
     args = envelope(slug, current_step="Fetch latest email", sync_response_to_workbench=False)
 

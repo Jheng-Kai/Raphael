@@ -10,7 +10,7 @@ from ..protocol import BUSY, RpcError
 TOOL_STATES = (
     ("computer", ("computer__", "mcp:computer-", "mcp__computer__"), ("computer",)),
     ("searching", (), ("web_search", "web_read", "read_attachment",
-                       "history_search", "search_query", "webSearch", "WebSearch",
+                       "history_search", "search_query", "webSearch", "WebSearch", "search_web",
                        "WebFetch", "Read", "read_file", "read_document")),
 )
 PRIORITY = ("blocked", "computer", "searching", "working", "thinking", "waiting")

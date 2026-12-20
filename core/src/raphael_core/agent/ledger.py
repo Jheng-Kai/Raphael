@@ -132,7 +132,7 @@ class Ledger:
                                "reasoning": split.reasoning, "cost_usd": cost_usd, "outcome": outcome})
             if billing_source == "subscription":
                 self.calls[-1].update(cost_usd=None, billing_source="subscription")
-            if model:
+            if model and job != "safety":
                 self.model = model
         if not self._store:
             return

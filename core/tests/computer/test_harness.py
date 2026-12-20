@@ -22,7 +22,8 @@ async def test_a_cli_quick_brain_drives_the_owner_desktop_itself_and_the_app_que
     fake_mcp(operating, tmp_path, PRESS_SEVEN_CALLS)
     asked = await quick(operating, session_id="cli-computer", text="Press seven")
     assert asked["status"] == "confirm" and "Calculator" in asked["confirm"]["text"] and "always" in asked["confirm"]
-    done = await operating.confirm(asked["confirm"]["id"])
+    step = await operating.confirm(asked["confirm"]["id"])
+    done = await operating.confirm(step["confirm"]["id"])
     assert done["status"] == "done" and done["text"] == "Finished."
     assert not client.chat_calls
     assert [operation for operation, _ in shell.requests if operation in ("apps", "look", "act")] == ["apps", "look", "act", "look"]
@@ -82,12 +83,15 @@ async def test_desktop_permission_resumes_the_same_harness_turn(operating, clien
     client.chats = [chat('先用計算機確認結果。', use('computer', {'request': '在小算盤按七'})), *PRESS_SEVEN, chat('{"text":"已按下七。","detail":""}')]
     asked = await quick(operating, session_id='live', text='在小算盤按七', ui_language='zh-TW')
     assert asked['status'] == 'confirm'
-    done = await operating.confirm(asked['confirm']['id'])
+    step = await operating.confirm(asked['confirm']['id'])
+    done = await operating.confirm(step['confirm']['id'])
     assert done['status'] == 'done' and done['turn_id'] == asked['turn_id']
     assert done['text'] == '已按下七。'
     [turn] = await operating.turns()
-    assert [m['kind'] for m in turn['messages']] == ['progress', 'event', 'event', 'reply']
-    assert all(json.loads(m['text'])['type'] == 'action' for m in turn['messages'] if m['kind'] == 'event')
+    assert [m['kind'] for m in turn['messages']] == ['progress', 'event', 'event', 'event', 'reply']
+    steps = [json.loads(m['text']) for m in turn['messages'] if m['kind'] == 'event']
+    assert all(step['type'] == 'action' for step in steps) and len({step['id'] for step in steps}) == 1
+    assert [step['state'] for step in steps] == ['running', 'paused', 'done'] and steps[-1]['outcome'] == 'ok'
     assert any(op == 'act' for op, args in shell.requests)
     assert client.chat_calls[-1]['messages'][-1]['role'] == 'tool'
 
@@ -102,7 +106,8 @@ async def test_a_failure_while_a_desktop_yes_resumes_ends_the_turn_instead_of_le
         raise sqlite3.OperationalError("disk I/O error")
 
     monkeypatch.setattr(operating.service, "_settle_computer_effect", unwritable)
-    done = await operating.confirm(asked['confirm']['id'])
+    step = await operating.confirm(asked['confirm']['id'])
+    done = await operating.confirm(step['confirm']['id'])
     assert done['status'] == 'done' and done['turn_id'] == asked['turn_id']
     [turn] = await operating.turns()
     assert turn['status'] == 'error'

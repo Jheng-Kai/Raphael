@@ -1,5 +1,5 @@
 import asyncio
-from ..computer.local_tools import command_context, run_context, is_local
+from ..computer.local_tools import command_context, run_context
 import hashlib
 import json
 import logging
@@ -13,21 +13,21 @@ from http import HTTPStatus
 from typing import Any, Protocol, TypeVar
 from uuid import uuid4
 
+from ..agent.drafts import DRAFT_FIRST_NOTE, sends_message
 from ..agent.effects import Effect, EffectReceipts, builtin_writes, call_event_id, tool_deadline
 from ..agent.failure import failure_kind
 from ..failures import Failure
-from ..agent.gate import ToolGate
-from ..agent.harness_tools import DEFINITIONS as HARNESS_DEFINITIONS
+from ..agent.gate import BUILTIN_SERVER, ToolGate, WEB_ACTIONS
 from ..agent.ledger import Ledger
+from ..agent.permissions import refusal_key
 from ..agent.plugins import SAID_WHOLE, PluginResult
 from ..agent.progress_updates import ProgressUpdates
 from ..worker.guards import argument_refusal, neutralize, schema_of
 from ..brain.prompt_cache import cache_options
 from ..agent.steps import reason_of
 from ..agent.policy import Action, Approval, NotApproved, Tier, UnknownTool
-from ..agent.safety import ASK, DENY, PASS, Screening, narrow_scope, needs_yes, proposed_call
-from ..agent.team import ASK_MEMBER, CREATE_MEMBER, TEAM_TOOLS
-from ..agent.team import description as team_description
+from ..agent.safety import ASK, DENY, PASS, Screening, rule_lead
+from ..agent.team import ASK_MEMBER, TEAM_TOOLS
 from ..agent.card_tools import CARD_TOOLS, data_card
 from ..agent.tools import ToolResult, Tools
 from ..agent.trip import show_trip
@@ -51,7 +51,7 @@ from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.urls import SeenUrls
 from ..brain.windows import remember
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
-from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, ToolOutcome, preserve_result, result_text
+from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, Stop, ToolOutcome, preserve_result, result_text
 from ..worker.makeup import prompt_parts, text_parts
 from ..worker.stall_guards import LENGTH, PAUSE
 from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
@@ -72,6 +72,7 @@ _PAID_TOOLS = ("web_search", "read_attachment", ASK_MEMBER)
 
 UNKNOWN_COST_FLOOR_USD = 0.02
 _CHARS_PER_TOKEN = 3.0
+CEILING_PATIENCE = 3
 
 
 def task_cache_session(task) -> str | None:
@@ -186,6 +187,8 @@ class Waiting:
     call_id: str
     tier: Tier
     screening: Screening
+    scopes: list | None = None
+    directory: str = ""
     owner_card: str | None = None
     effect_id: str | None = None
     owner_step: dict | None = None
@@ -272,7 +275,6 @@ class TaskRun:
         self.tool_calls = 0
         self.acted = False
         self.succeeded: set[str] = set()
-        self.written: set[str] = set()
         self.files_changed: list[str] = []
         self.attachment_outputs: dict[str, dict] = {}
         self._failed_calls: dict[tuple[str, str], tuple[str, int]] = {}
@@ -287,8 +289,13 @@ class TaskRun:
         self._store = store
         self._effects = EffectReceipts(store._conn)
         initial = store.get(task_id)
-        self._memory_owner_text = request if (initial and initial.scope == "private" and
+        owner_text = request if (initial and initial.scope == "private" and initial.dispatch_policy != "alarm" and
             initial.routine_id is None and initial.from_member_id is None and initial.parent_task_id is None) else ""
+        self.origin_routine_id = store.origin_routine_id(initial)
+        self.from_routine = self.origin_routine_id is not None
+        self.can_wait = self.can_wait and not self.from_routine
+        self.denials = []
+        self.memory_messages = [owner_text] if owner_text and not self.from_routine else []
         self.generation = initial.generation if initial else 0
         self._spend = spend
         self._monthly_limit = monthly_limit
@@ -373,8 +380,8 @@ class TaskRun:
     def touch(self, waiting: float = 0.0) -> None:
         self.deadline = self._clock() + self.limits.seconds + waiting
 
-    async def watch(self, work: Awaitable[T], *, extra: float = 0.0, stalled: Callable[[], Any] | None = None) -> T:
-        task = asyncio.ensure_future(work)
+    async def watch(self, start: Callable[[], Awaitable[T]], *, extra: float = 0.0, stalled: Callable[[], Any] | None = None) -> T:
+        task = asyncio.ensure_future(start())
         try:
             while True:
                 wait = self.deadline + extra - self._clock()
@@ -632,6 +639,7 @@ class TaskRun:
                                                             if ref.kind == MCP}),
         )
         self._step(kind="model", outcome="ok", cost_usd=cost, ms=_ms(began))
+        self.snapshot.prepare_calls(turn)
         if turn.calls and turn.content.strip():
             from ..agent.answers import public_reply
             authored = public_reply(turn.content, self.language, plain=True, explicit=True)
@@ -664,6 +672,10 @@ class TaskRun:
         }
 
     async def tool(self, params: dict) -> dict:
+        if reason := self.snapshot.extract(params.get("name"), params.get("arguments")):
+            if not isinstance(params.get("call_id"), str) or not params["call_id"]:
+                params = {**params, "call_id": uuid4().hex}
+            self.snapshot.reasons[params["call_id"]] = reason
         if params.get("name") == USE_TOOL:
             task = self._store.get(self.task_id)
             self.snapshot.refresh_plugins(self._gate.plugins, task.member_id if task else 0)
@@ -675,7 +687,7 @@ class TaskRun:
     def reminded(self, reply: dict) -> dict:
         if self._reply is None or self.updates is None or not (reminder := self.updates.reminder()):
             return reply
-        return {**reply, "note": reminder}
+        return {**reply, "note": "\n\n".join(filter(None, (reply.get("note"), reminder)))}
 
     @tool_step(lambda self, params: params.get("name", ""), scope=lambda self, params: self.activity)
     @command_context(lambda self, *args, **kwargs: run_context(self))
@@ -728,6 +740,37 @@ class TaskRun:
             finally:
                 self.touch()
 
+    async def own_search(self, found: dict) -> None:
+        arguments, result = self._tools.own_search(found, self.model)
+        outcome = "ok" if result.ok else "error"
+        self._memory_untrusted = True
+        self.tool_calls += 1
+        self.seen_urls.add_searched(result.data)
+        if result.ok:
+            self.succeeded.add(result.name)
+        self._step(kind="tool", tool=result.name, server=BUILTIN_SERVER, tier=Tier.T0.name, outcome=outcome,
+                   ms=_ms(found["began"]), reason=reason_of(outcome, result.error), detail=result.detail)
+        self._gate.record_builtin(result.name, outcome=outcome, task_id=self.task_id)
+        event_id = call_event_id(self.task_id, uuid4().hex)
+
+        def keep():
+            from ..memory.tool_events import record
+            if (task := self._store.get(self.task_id)) and task.turn_id:
+                record(self._store._conn, task.turn_id, event_id, result.name, arguments,
+                       json.dumps(result.data, ensure_ascii=False), ok=result.ok, kind=result.error, external=True)
+
+        keep()
+        async with self.action(result.name, arguments) as status:
+            if status is not None:
+                status.update(outcome=outcome, reason=reason_of(outcome, result.error))
+        if await self._tools.land(result):
+            self.seen_urls.add_searched(result.data)
+            keep()
+        if self.tool_calls > self.limits.tool_calls:
+            self.ceiling = self.ceiling or "limit_tool"
+        if self.tool_calls >= self.limits.tool_calls + CEILING_PATIENCE:
+            raise Stop("limit_tool")
+
     def _result_window(self):
         return None if self.model.startswith("cli:") else self.context_window
 
@@ -773,8 +816,12 @@ class TaskRun:
             reply, outcome, tier = self._find(arguments)
         elif ref.kind == USE:
             reply, outcome, tier = self._refused_use(arguments)
+            if reply["kind"] == "owner_private_chat_only":
+                detail = reply["kind"]
         else:
             reply, outcome, tier, detail, sent = await self._builtin(ref, arguments, name, call_id, effect=effect)
+        if (self.from_routine or reply.get("reason")) and reply.get("kind") in ("blocked", "forbidden", "approval_required", "protected_data"):
+            self.denials.append((ref.name, reply["kind"], reply.pop("reason", "")))
         self._note_result(ref, reply)
         made = bool(reply.get("ok")) or reply.get("result_class") == ResultClass.DONE_READBACK_FAILED
         self._note_action(ref, arguments, made)
@@ -817,6 +864,8 @@ class TaskRun:
             missing = missing_for(reply.get("kind"), ref.name)
             if missing:
                 self._artifact({"missing": missing.wire()})
+        if reply.get("kind") == "approval_required":
+            return {**reply, "kind": "not_made"}
         return reply
 
     def _call_writes(self, name, arguments):
@@ -887,7 +936,7 @@ class TaskRun:
                                result_class=terminal, effect_tool=f"{ref.server}/{ref.name}",
                                context_limit=result.context_limit, file_preview=result.file_preview)
         text = json.dumps(result.shown, ensure_ascii=False) if result.ok else ""
-        return ToolOutcome(result.ok, result.error, text, instruction=result.instruction or "",
+        return ToolOutcome(result.ok, result.error, text, instruction=result.instruction or "", note=result.note,
                            result_class=terminal, effect_tool=ref.name, file_preview=result.file_preview)
 
     def _publish_effect(self, effect, ref, alias, arguments, outcome):
@@ -948,8 +997,6 @@ class TaskRun:
             return
         if self._writes(ref, arguments):
             self.acted = True
-            if ref.kind == MCP:
-                self.written.add(ref.name)
 
     def _note_file(self, ref: ToolRef, arguments: dict, ok: bool) -> None:
         path = arguments.get("path") if ok and ref.name in ("write_file", "edit_file") else None
@@ -957,57 +1004,49 @@ class TaskRun:
             self.files_changed.append(path)
 
     def continuation_state(self):
-        return {"declined": sorted(self._declined), "unanswered": sorted(self._unanswered), "seen_urls": self.seen_urls.snapshot(), "acted": self.acted,
+        return {"declined": sorted(self._declined), "unanswered": sorted(self._unanswered), "seen_urls": self.seen_urls.snapshot(),
+                "searched_urls": self.seen_urls.searched_snapshot(), "acted": self.acted,
                 "untrusted": self._memory_untrusted, "handoff_receipts": self.handoff_receipts,
                 "conversation_cost": getattr(self, "conversation_cost", 0.0),
-                "succeeded": sorted(self.succeeded), "written": sorted(self.written), "last_refused": list(self.last_refused) if self.last_refused else None}
+                "succeeded": sorted(self.succeeded), "last_refused": list(self.last_refused) if self.last_refused else None}
 
     def restore_continuation(self, state):
         self.succeeded.update(name for name in state.get("succeeded", []) if isinstance(name, str))
-        self.written.update(name for name in state.get("written", []) if isinstance(name, str))
         refused = state.get("last_refused")
         self.last_refused = (refused[0], refused[1]) if isinstance(refused, list) and len(refused) == 2 else None
         self._declined.update(state.get("declined", []))
         self._unanswered.update(state.get("unanswered", []))
         for url in state.get("seen_urls", []):
             self.seen_urls.add(url)
+        self.seen_urls.add_searched({"results": [{"url": url} for url in state.get("searched_urls", [])]})
         self._memory_untrusted = self._memory_untrusted or state.get("untrusted", False)
         if isinstance(state.get("acted"), bool):
             self.acted = state["acted"]
         self.handoff_receipts = state.get("handoff_receipts", [])
         self.conversation_cost = state.get("conversation_cost", 0.0)
 
-    async def _screen(self, ref: ToolRef, arguments: dict) -> Screening:
-        if self._gate.is_vm_tool(ref.key) or is_local(ref.key):
-            return PASS
+    async def _screen(self, ref: ToolRef, arguments: dict, call_id="") -> Screening:
         descriptor = None
-        if ref.kind == BUILTIN:
-            if ref.name == "manage_connection":
-                self._check(paid=True)
-                proposed = proposed_call(ref.name, HARNESS_DEFINITIONS[ref.name]["description"], arguments, narrow_scope(ref.name))
-            elif ref.name != CREATE_MEMBER:
-                return PASS
-            else:
-                self._check(paid=True)
-                proposed = proposed_call(CREATE_MEMBER, team_description(CREATE_MEMBER), arguments)
-        else:
+        if ref.kind == MCP:
             descriptor = await self._guarded(self._gate.descriptor_change(ref.key, pool=self.pool, keep=True))
-            if descriptor is None and self._gate.reads_only(ref.server, ref.name, arguments):
-                return PASS
-            self._check(paid=True)
-            description = ""
-            pool = self.snapshot.pool
-            if pool is not None:
-                tool = next((t for t in pool.by_alias.values() if t.key == ref.key), None)
-                description = "" if tool is None else tool.description
-            proposed = proposed_call(f"{ref.server} / {ref.name}", description, arguments, narrow_scope(ref.key))
-        screening = await self._guarded(
-            self._gate.screen(proposed, language=self.language, ledger=self.ledger, descriptor=descriptor)
-        )
+        read = bool(self.attachments) or self.outside_request or self._gate.read_outside(self._store.steps(self.task_id))
+        self._check(paid=True)
+        screening = await self._guarded(self._gate.screen_action(ref.key, arguments, language=self.language,
+            ledger=self.ledger, server=ref.server, descriptor=descriptor, read_outside=read,
+            reason=self.snapshot.reasons.pop(call_id, ""), attended=self.can_wait))
         if screening.verdict != DENY:
             self._check(paid=True)
-        return self._gate.mark_outside(screening, ref.key, ref.server, ref.name, arguments,
-                                       read=bool(self.attachments) or self.outside_request or self._gate.read_outside(self._store.steps(self.task_id)))
+        return screening
+
+    def _unattended(self, screening=PASS):
+        why = rule_lead(self.language, screening)
+        return {**_refused(), "kind": "approval_required" if self.from_routine or screening.reason else "blocked", "reason": why,
+                "content": (why + " " if why else "") + "This action needs owner approval. Nobody can answer now. "
+                           "Continue the other work and report what was skipped and why."}
+
+    def _draft_asks(self, ref, arguments, alias):
+        tool = self.snapshot.pool.by_alias.get(alias) if self.snapshot.draft_first and self.snapshot.pool else None
+        return tool is not None and bool(sends_message(tool, arguments))
 
     async def _plugin(
         self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = "", *, effect=None, receipt_id=None
@@ -1020,18 +1059,27 @@ class TaskRun:
         if words := self._gate.refused_for_call(ref.key, arguments):
             self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
             return {"ok": False, "kind": "forbidden", "content": words, "truncated": False}, "blocked", None, None
+        if managed := getattr(self._gate.plugins, "managed", None):
+            await self._guarded(managed.ensure_execution_tools(ref.key, arguments))
         now = self._gate.tier_now(ref.key, arguments)
         if ref.key in self._unanswered and not self._gate.reads_only(ref.server, ref.name, arguments):
             self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
             reply = {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}
             return reply, "blocked", None if now is None else now.name, None
-        if self._declined and (ref.key in self._declined or not self._gate.reads_only(ref.server, ref.name, arguments)):
+        if self._declined and (refusal_key(ref, arguments) in self._declined or not self._gate.reads_only(ref.server, ref.name, arguments)):
             self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
             reply = {"ok": False, "kind": "declined", "content": OWNER_SAID_NO_BEFORE, "truncated": False}
             return reply, "blocked", None if now is None else now.name, None
         descriptor = None
+        screening = PASS
         if now is not None:
-            screening = await self._screen(ref, arguments)
+            screening = await self._screen(ref, arguments, call_id)
+            if screening.approval_required:
+                self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
+                if screening.descriptor is not None and not (self.from_routine or screening.reason):
+                    return {"ok": False, "kind": "descriptor_changed", "content": HELD_DESCRIPTOR,
+                            "truncated": False}, "blocked", now.name, None
+                return self._unattended(screening), "blocked", now.name, None
             descriptor = screening.descriptor
             if descriptor is not None and effect is None:
                 effect = self.effect_for(ref, arguments, receipt_id or call_id, descriptor.tool)
@@ -1044,19 +1092,13 @@ class TaskRun:
                 }
                 self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
                 return reply, "blocked", now.name, None
-            if (descriptor is not None and screening.verdict == ASK) or needs_yes((now >= Tier.T2 or self._gate.mode_asks(ref.key, arguments) or screening.outside) and (not self._gate.full_permission or self._gate.firm_confirmation(ref.key, arguments)),
-                         screening, firm=now >= Tier.T3):
-                if self.can_wait:
-                    self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, now, screening,
-                                           effect_id=effect.call_id if effect else None)
-                    raise stopped(WAITING)
-                if descriptor is not None:
+            if screening.verdict == ASK:
+                if self._draft_asks(ref, arguments, alias):
                     self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
-                    return {"ok": False, "kind": "descriptor_changed", "content": HELD_DESCRIPTOR,
-                            "truncated": False}, "blocked", now.name, None
-                if screening.verdict != PASS.verdict or screening.outside:
-                    self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
-                    return _refused(), "blocked", now.name, None
+                    return {"ok": False, "kind": "draft_required", "content": DRAFT_FIRST_NOTE, "truncated": False}, "blocked", now.name, None
+                self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, now, screening,
+                                       effect_id=effect.call_id if effect else None)
+                raise stopped(WAITING)
         self._in_plugin_call = True
         began = time.perf_counter()
         sent = self._step(
@@ -1070,9 +1112,10 @@ class TaskRun:
         try:
             with self.scope():
                 action = (Action(ref.key, arguments, descriptor.fingerprint, descriptor_shape=descriptor.shape)
-                          if descriptor is not None else None)
+                          if descriptor is not None else Action(ref.key, arguments))
+                approval = self._gate.authorization(action, screening) if now is not None else None
                 result, terminal = await self._dispatch_tool(ref, arguments, lambda: self._guarded(
-                    self._gate.call_plugin(ref.key, arguments, action=action, task_id=self.task_id, pool=self.pool)
+                    self._gate.call_plugin(ref.key, arguments, action=action, approval=approval, task_id=self.task_id, pool=self.pool)
                 ), effect=effect, plugin=True, alias=alias, live=None if descriptor is None else descriptor.tool)
         except (RpcError, asyncio.CancelledError):
             self._end_step(
@@ -1132,7 +1175,7 @@ class TaskRun:
                 self._unanswered.add(ref.key)
             else:
                 if ref.kind == MCP:
-                    self._declined.add(ref.key)
+                    self._declined.add(refusal_key(ref, waiting.arguments))
                 self._denied.add(Action(ref.key, waiting.arguments).digest)
                 self._gate.record_unrun(ref.key, outcome="denied", task_id=self.task_id)
             self._step(
@@ -1268,19 +1311,22 @@ class TaskRun:
     ) -> tuple[dict, str, str | None, str | None, int | None]:
         gate = self._gate
         tier = gate.tier_now(ref.key, arguments)
-        firm = gate.firm_confirmation(ref.key, arguments)
         from ..agent.harness_tools import CONNECTION_TOOLS
-        mode_asks = gate.mode_asks(ref.key, arguments)
-        judged = (firm or mode_asks or gate.destructive_change(ref.key, arguments) or ref.name == CREATE_MEMBER
-                  or ref.name == "manage_connection")
-        try:
-            if not judged:
-                gate.check(Action(ref.key, arguments), None, worker=True)
-        except (UnknownTool, NotApproved):
+        from ..agent.owner_questions import OWNER_CARDS
+        if self.from_routine and (ref.name in (OWNER_CARDS - {"show_page"}) | {"add_mcp_server"} or
+                             ref.name == "manage_connection" and arguments.get("operation") == "reconnect"):
             gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
-            return _refused(), "blocked", None if tier is None else tier.name, None, None
-        if judged and tier is not None:
-            screening = await self._screen(ref, arguments)
+            reason = self.snapshot.reasons.pop(call_id, "")
+            return self._unattended(Screening(ASK, reason=reason)), "blocked", None if tier is None else tier.name, None, None
+        screening = PASS
+        if tier is None:
+            gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
+            return _refused(), "blocked", None, None, None
+        if tier > Tier.T0 or ref.name in WEB_ACTIONS or call_id in self.snapshot.reasons:
+            screening = await self._screen(ref, arguments, call_id)
+            if screening.approval_required:
+                gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
+                return self._unattended(screening), "blocked", tier.name, None, None
             if screening.verdict == DENY:
                 gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
                 reply = {
@@ -1290,19 +1336,24 @@ class TaskRun:
                     "truncated": False,
                 }
                 return reply, "blocked", tier.name, None, None
-            if needs_yes((tier >= Tier.T2 or mode_asks) and (firm or not gate.full_permission), screening, firm=firm):
+            if screening.verdict == ASK:
                 if ref.key in self._unanswered:
                     gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
                     return {"ok": False, "kind": "unanswered", "content": NO_ANSWER_BEFORE, "truncated": False}, "blocked", tier.name, None, None
                 if Action(ref.key, arguments).digest in self._denied:
                     gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
                     return {"ok": False, "kind": "declined", "content": OWNER_SAID_NO_BEFORE, "truncated": False}, "blocked", tier.name, None, None
-                if self.can_wait:
-                    self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier, screening,
-                                           effect_id=effect.call_id if effect else None)
-                    raise stopped(WAITING)
-                gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
-                return _refused(), "blocked", tier.name, None, None
+                self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, tier, screening,
+                                       effect_id=effect.call_id if effect else None)
+                raise stopped(WAITING)
+        action = Action(ref.key, arguments)
+        approval = gate.authorization(action, screening)
+        try:
+            if approval is None or ref.name in WEB_ACTIONS:
+                gate.check(action, approval, worker=True)
+        except (UnknownTool, NotApproved):
+            gate.record_builtin(ref.name, outcome="blocked", task_id=self.task_id)
+            return _refused(), "blocked", tier.name, None, None
         from ..agent.owner_questions import BACKGROUND_TOOLS
         from ..agent.harness_tools import ROUTINE_TOOLS
         from ..agent.team_admin import TEAM_READS
@@ -1310,6 +1361,8 @@ class TaskRun:
                       or ref.name == "proposal_create")
 
         async def work():
+            if approval is not None and ref.name not in WEB_ACTIONS:
+                return await self._lookup(ref.name, arguments, approval=approval, action=action)
             if owner_tool:
                 return (await self._owner_tool(ref.name, arguments) if self._owner_tool else
                         ToolResult(ref.name, False, None, "unavailable"))
@@ -1326,10 +1379,12 @@ class TaskRun:
                 self._end_step(sent, outcome="cancelled", reason="cancelled", ms=_ms(began), **step)
             raise
         if owner_tool and result.ok and isinstance(result.data, dict) and result.data.get("owner_wait"):
+            if self.from_routine:
+                return self._unattended(), "blocked", tier_name, None, sent
             self._wait_for_owner_card(alias, ref, arguments, call_id, tier or Tier.T0,
                                       result.data["owner_wait"], sent, began)
         self._memory_untrusted = self._memory_untrusted or result.untrusted
-        if result.error == "url_not_seen":
+        if result.error in ("url_not_seen", "approval_required"):
             outcome = "blocked"
         else:
             outcome = "ok" if result.ok else ("timeout" if result.error == "timeout" else "error")
@@ -1339,6 +1394,8 @@ class TaskRun:
                  "content": shown.content, "truncated": shown.truncated}
         if shown.file_preview is not None:
             reply["file_preview"] = shown.file_preview
+        if shown.note:
+            reply["note"] = shown.note
         if shown.instruction and not shown.ok:
             reply["instruction"] = shown.instruction
         if terminal:
@@ -1348,8 +1405,10 @@ class TaskRun:
 
     async def _lookup(self, name: str, arguments: dict, *, approval: Approval | None = None, action: Action | None = None) -> ToolResult:
         try:
-            if name == "cli_permission":
+            if name in WEB_ACTIONS and approval is not None:
                 self._gate.check_for(action, name, arguments, approval)
+            if name == "cli_permission":
+                self._gate.check_for(action or Action(name, arguments), name, arguments, approval)
                 return ToolResult(name, True, {"approved": True})
             from ..agent.harness_tools import CONNECTION_TOOLS, ROUTINE_TOOLS
             from ..agent.team_admin import TEAM_READS
@@ -1362,7 +1421,7 @@ class TaskRun:
                 if self._memory is None or not hasattr(self._memory, "growth"):
                     return ToolResult(name, False, None, "blocked")
                 result = self._memory.growth(name, arguments, untrusted=self._memory_untrusted,
-                    **({"owner_text": self._memory_owner_text} if self._memory_owner_text else {}))
+                    **({"owner_text": self.memory_messages} if self.memory_messages else {}))
                 self._memory_untrusted = self._memory_untrusted or result.untrusted
                 return result
             if name in ("web_search", "web_read", "read_attachment", "ask_member", "stock_quote", "sports_scores"):
@@ -1395,6 +1454,7 @@ class TaskRun:
                 result = await self._guarded(
                     self._tools.web_search(query.strip(), self.model, self.ledger)
                 )
+                self.seen_urls.add_searched(result.data)
                 if not result.ok and (url := (result.data or {}).get("search_url")):
                     self.seen_urls.add(url)
                 return result
@@ -1407,7 +1467,10 @@ class TaskRun:
             if name in TEAM_TOOLS:
                 if self._team is None:
                     return ToolResult(name, False, None, "blocked")
-                return await self._guarded(self._team(name, arguments, **({"approval": approval, "action": action} if approval is not None else {})))
+                consent = {"approval": approval, "action": action} if approval is not None else {}
+                if name == ASK_MEMBER and self.from_routine:
+                    consent["routine_id"] = self.origin_routine_id
+                return await self._guarded(self._team(name, arguments, **consent))
             return self._tools.local_time()
         except RpcError:
             raise
@@ -1429,7 +1492,7 @@ class TaskRun:
         offset = read_offset(arguments)
         if offset is None:
             return ToolResult("web_read", False, None, "bad_arguments", instruction=OFFSET_REFUSAL)
-        result = await self._guarded(self._tools.web_read(url, offset))
+        result = await self._guarded(self._tools.web_read(url, offset, searched=self.seen_urls.searched(url)))
         if result.ok:
             self.seen_urls.add(url)
         return result

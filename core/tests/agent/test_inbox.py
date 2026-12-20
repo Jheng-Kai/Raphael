@@ -9,8 +9,10 @@ from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.brain.settings import SettingsStore
 
-from .test_service import make_rig, until  # noqa: F401
+from .test_service import claude_child, make_rig, until
 from .test_narration import chat, typed
+from .test_owner_questions import wired
+from background.conftest import plugins
 
 QUEUED_ANSWER_S = 10
 
@@ -94,13 +96,19 @@ async def test_cli_busy_input_is_admitted_immediately_and_starts_the_next_turn_t
         b = await asyncio.wait_for(typed(rig, "Request B"), QUEUED_ANSWER_S)
         c = await asyncio.wait_for(typed(rig, "Request C"), QUEUED_ANSWER_S)
         assert b["status"] == c["status"] == "queued"
-        assert [t["question"] for t in reversed(await rig.turns())] == ["Request A", "Request B", "Request C"]
+        queued = list(reversed(await rig.turns()))
+        assert [t["question"] for t in queued] == ["Request A", "Request B", "Request C"]
+        assert queued[1]["queue_seq"] < queued[2]["queue_seq"]
+        assert "read_id" not in queued[1] and "read_id" not in queued[2]
         release.set()
         assert (await first)["text"] == "Answer 1"
         await until(lambda: len(calls) == 2 and not rig.service._drains)
         assert rig.service.turn(b["turn_id"]).text == "Answer 2"
         assert calls[1]["user"].index("Request B") < calls[1]["user"].index("Request C")
         assert rig.service._inbox.get(c["turn_id"])["outcome"] == "steered"
+        a, b, c = reversed(await rig.turns())
+        assert a["read_id"] < c["id"] < b["read_id"] < c["read_id"]
+        assert "queue_seq" not in b and "queue_seq" not in c
     finally:
         release.set()
         await asyncio.gather(first, return_exceptions=True)
@@ -448,8 +456,9 @@ async def test_stop_returns_formal_voice_transcript(make_rig, client):
                                                    conversation_id=rig.service.conversations.main(0)))
     try:
         await asyncio.wait_for(entered.wait(), 5)
+        [turn] = rig.history.for_session("spoken")
         stopped = await rig.call("agent.history.stop", dict(session_id="spoken"))
-        assert stopped["returned"] == [dict(session_id="spoken", text="My transcript", attachments=[], quote=quote)]
+        assert stopped["returned"] == [dict(turn_id=turn.id, session_id="spoken", text="My transcript", attachments=[], quote=quote)]
         assert not rig.history.for_session("spoken")
     finally:
         request.cancel()
@@ -476,3 +485,429 @@ async def test_platform_words_unread_by_cli_start_the_next_turn_together_and_rep
     finally:
         release.set()
         await asyncio.gather(first, return_exceptions=True)
+
+
+@pytest.mark.parametrize("kind", ["permission", "allowed", "connection", "key", "computer", "draft", "template"])
+async def test_stop_only_keeps_cards_made_for_the_owner(make_rig, monkeypatch, tmp_path, kind):
+    from raphael_core.agent.drafts import EmailDrafts
+    from raphael_core.agent.permissions import PermissionCards
+    from raphael_core.computer.handback import HandbackCards
+    from raphael_core.connectors.cards import ConnectorCards
+    from raphael_core.connectors.secret_cards import SecretCards
+    from raphael_core.members.template_cards import TemplateCards
+
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
+    service = rig.service
+    [turn] = rig.history.for_session("live")
+    fields = dict(turn_id=turn.id, member_id=0, conversation_id=turn.conversation_id, language="en")
+    try:
+        if kind in ("permission", "allowed"):
+            service._permissions = PermissionCards(rig.conn)
+            service._permissions.show(**fields, card_id="check", source="ask", kind="tool", service="Notes",
+                                      tool="write", summary="Write notes", reason="", digest="a" * 64, always=False, wait_ms=0)
+            if kind == "allowed":
+                service._permissions.answered("check", "allowed")
+        elif kind == "connection":
+            service._cards = ConnectorCards(rig.conn, rig.rpc, None)
+            service._cards.store.open(**fields, app="notes", reconnect=False)
+        elif kind == "key":
+            service._secret_cards = SecretCards(rig.conn, None)
+            service._secret_cards.store.open(**fields, server_id="notes", kind="key", secret="key", name="Write notes")
+        elif kind == "computer":
+            service._handbacks = HandbackCards(rig.conn, None)
+            service._handbacks.store.open(**fields, run_id="run", reason="sign_in", app="Notes")
+        elif kind == "draft":
+            service._drafts = EmailDrafts(rig.conn, None, service._gate)
+            service._drafts.write(author_id=0, turn_id=turn.id, conversation_id=turn.conversation_id, language="en",
+                                  to="", cc="", subject="Notes", body="Here are the notes.", via=None, hand_to=None, revise=False)
+        else:
+            service._team = SimpleNamespace(template_cards=TemplateCards(service))
+            template = {"name": "Writer", "skills": [], "routines": [], "connections": []}
+            with rig.conn:
+                rig.conn.execute("INSERT INTO member_template_cards (id,turn_id,member_id,template,findings,avatar,state)"
+                                 " VALUES ('writer',?,0,?,'[]','','draft')", (turn.id, json.dumps(template)))
+        stopped = await rig.call("agent.history.stop", {"session_id": "live"})
+        if kind in ("draft", "template"):
+            assert "returned" not in stopped
+            assert rig.history.get(turn.id).question == "Request A"
+        else:
+            assert [item["text"] for item in stopped.get("returned", [])] == ["Request A"]
+            assert rig.history.get(turn.id) is None
+            for table in ("permission_cards", "connect_cards", "secret_cards", "handback_cards"):
+                assert not rig.conn.execute(f"SELECT 1 FROM {table} WHERE turn_id=?", (turn.id,)).fetchone()
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+
+
+@pytest.mark.parametrize("kind", ["consult", "answered", "work", "delegate", "background", "question", "replied"])
+async def test_stop_after_work_was_started(wired, monkeypatch, tmp_path, kind):
+    from raphael_core.agent.ledger import Ledger
+    from raphael_core.agent.owner_questions import ASK_OWNER, OWNER
+    from raphael_core.agent.speaker import RAPHAEL, Speaker
+    from raphael_core.members.store import MemberStore
+    from background.test_handoff import team_of
+
+    agent, background = wired
+    worker = background.service
+    monkeypatch.setattr(worker, "_ensure_pump", lambda: None)
+    rig, first, release, calls = await blocked_cli(lambda: agent, monkeypatch, tmp_path)
+    [turn] = rig.history.for_session("live")
+    task_id = exchange = None
+    try:
+        if kind in ("consult", "work", "answered"):
+            member = MemberStore(rig.conn).create_member(name="Writer", role="Writer")
+            target = Speaker(id=member.id, name=member.name, model="fake/model")
+            team = team_of(target)
+            team.find = lambda name: target
+            rig.service._team = team
+            worker.use_team(team, rig.service.team_tool)
+            args = {"request": "Review the outline"}
+            if kind == "answered":
+                rig.client.chats = [chat("The outline is complete.")]
+                args.update(member=target.name)
+            else:
+                args.update(member_id=target.id, mode=kind, stage_id="review", done_when="Return the review")
+            result = await rig.service.team_tool(RAPHAEL, "ask_member" if kind == "answered" else "handoff",
+                                                 args, language="en", ledger=Ledger(rig.spend), session_id="live",
+                                                 source_turn_id=turn.id, conversation_id=turn.conversation_id)
+            assert result.ok
+            task_id = result.data.get("task_id")
+            exchange = rig.history.asked_from([turn.id])[turn.id][0]
+        elif kind == "delegate":
+            [task_id] = worker._store.accept_delegates(source=turn, parent=None, member_id=0, language="en",
+                                                        pieces=[("Review the outline", "", "fake/model")])
+            worker._queue.append(task_id)
+        else:
+            task_id = background.submit(text=turn.question, session="live")
+            worker.attach_turn(task_id, turn.id)
+            rig.service._inbox.settle(turn.id, "completed")
+            if kind != "background":
+                question = worker.owner_questions.open(background.task(task_id), ASK_OWNER, {"question": "Which day?"})
+                if kind == "replied":
+                    worker.owner_questions.settle(question["id"], {"answer": "Monday"}, answerer=OWNER)
+        stopped = await rig.call("agent.history.stop", {"session_id": "live"})
+        if task_id:
+            assert background.task(task_id).state == "cancelled"
+            await background.rpc.call("worker.cancel", {"task_id": task_id})
+            assert background.task(task_id).state == "cancelled"
+            assert not background.reports()
+        if kind == "replied":
+            assert "returned" not in stopped
+            assert worker.owner_questions.get(question["id"])["result"] == {"answer": "Monday"}
+            return
+        assert [item["text"] for item in stopped.get("returned", [])] == ["Request A"]
+        assert rig.history.get(turn.id) is None
+        assert not worker.owner_questions.for_turn(turn.id)
+        assert not rig.conn.execute("SELECT 1 FROM worker_tasks WHERE turn_id=? OR source_turn_id=?", (turn.id, turn.id)).fetchone()
+        assert not rig.conn.execute("SELECT 1 FROM task_outbox WHERE destination_turn_id=?", (turn.id,)).fetchone()
+        assert not rig.conn.execute("SELECT 1 FROM task_inbox WHERE event_id NOT IN (SELECT event_id FROM task_outbox)").fetchone()
+        if exchange:
+            kept = rig.history.get(exchange.id)
+            assert kept.source_turn_id is None and kept.question == exchange.question
+            assert kept.text == exchange.text and kept.status in ("cancelled", "done")
+        worker._deliver_handoffs()
+        assert not await rig.turns()
+        rig.service._team = None
+        await typed(rig, "Next question")
+        assert len(calls) == 2 and "Request A" not in calls[-1]["user"] and "Review the outline" not in calls[-1]["user"]
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+
+
+async def test_stop_returns_words_read_after_a_reply_even_when_sent_before_it(make_rig, monkeypatch, tmp_path):
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path, brain="claude")
+    try:
+        [turn] = rig.history.for_session("live")
+        loop = rig.service._owner_loops[(0, turn.conversation_id)]
+        for words in ("Check the date", "Check the time"):
+            assert (await typed(rig, words))["steered"]
+        rig.history.add_message(turn.id, "reply", "The report is ready.")
+        assert len(loop.owner_input.drain()) == 2
+        await typed(rig, "Last")
+        stopped = await rig.call("agent.history.stop", {"session_id": "live"})
+        assert [item["text"] for item in stopped.get("returned", [])] == ["Check the date", "Check the time", "Last"]
+        assert [t["question"] for t in await rig.turns()] == ["Request A"]
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+
+
+@pytest.mark.parametrize("answer", [None, "reply", "media"])
+async def test_stop_returns_read_words_only_after_the_last_answer(make_rig, monkeypatch, tmp_path, answer):
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
+    [turn] = rig.history.for_session("live")
+    loop = rig.service._owner_loops[(0, turn.conversation_id)]
+
+    async def read(text):
+        return True
+
+    loop.driver.steer = read
+    try:
+        rig.history.add_message(turn.id, "reply", "I started.")
+        one = await typed(rig, "Check the date")
+        if answer:
+            rig.history.add_message(turn.id, answer, "Monday" if answer == "reply" else json.dumps({"attachment": {"name": "date.png"}}))
+        two = await typed(rig, "Check the time")
+        assert all(rig.service._inbox.get(item["turn_id"])["outcome"] == "steered" for item in (one, two))
+        del loop.driver.steer
+        await typed(rig, "Last")
+        stopped = await rig.call("agent.history.stop", {"session_id": "live"})
+        wanted = ["Check the time"] if answer else ["Check the date", "Check the time"]
+        assert [item["text"] for item in stopped.get("returned", [])] == [*wanted, "Last"]
+        assert rig.history.get(turn.id).question == "Request A"
+        assert (rig.history.get(one["turn_id"]) is not None) == bool(answer)
+        assert rig.history.get(two["turn_id"]) is None
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+
+
+@pytest.mark.parametrize("brain", ["claude", "codex"])
+@pytest.mark.parametrize("case", ["twice", "failed", "first", "other", "missing", "compacted", "steered"])
+async def test_stop_rewinds_only_the_stopped_native_turn(make_rig, monkeypatch, tmp_path, claude_child, brain, case):
+    from raphael_core.agent.cli import drivers
+    from .test_unread_steering import use_fake_cli
+
+    rig = make_rig()
+    use_fake_cli(rig, monkeypatch, tmp_path)
+    model = f"cli:{brain}:fake"
+    rig.settings.set("agent_model", model)
+    rig.settings.set("next_message_prediction", False)
+    monkeypatch.setattr(rig.service._cli_brains, "environ", {})
+    calls, reverts, threads = [], [], []
+    ready = asyncio.Event()
+    packet = claude_child.packet
+
+    async def send(child, msg):
+        method = msg.get("method")
+        if method == "initialize":
+            packet(id=msg["id"], result={})
+        elif method == "turn/steer":
+            packet(id=msg["id"], result={"turnId": msg["params"]["expectedTurnId"]})
+        elif method in ("thread/start", "thread/resume"):
+            threads.append(msg["params"].get("threadId"))
+            packet(id=msg["id"], result={"thread": {"id": "native"}})
+        elif method == "thread/revert":
+            reverts.append(msg["params"])
+            if case == "failed":
+                packet(id=msg["id"], error={"message": "Unknown turn"})
+            else:
+                packet(id=msg["id"], result={"thread": {"id": "native"}})
+        elif msg.get("type") == "control_request":
+            packet(type="control_response", response={"subtype": "error", "request_id": msg["request_id"]})
+        elif method == "turn/start" or msg.get("type") == "user":
+            command = claude_child.commands[-1]
+            if brain == "claude" and "--resume-session-at" in command and case == "failed":
+                packet(type="result", subtype="error", is_error=True, result="Unknown message UUID")
+                return
+            user = msg["params"]["input"][0]["text"] if method else msg["message"]["content"]
+            calls.append(user)
+            number = len(calls)
+            if method:
+                packet(id=msg["id"], result={"turn": {"id": f"native-{number}"}})
+            else:
+                packet(type="system", subtype="init", session_id="native")
+            if "Discard" in user or "Keep this request" in user and "Continue" not in user:
+                if case == "compacted":
+                    if method:
+                        packet(method="item/completed", params={"item": {"type": "contextCompaction"}})
+                    else:
+                        packet(type="system", subtype="compact_boundary")
+                packet(method="waiting")
+                return
+            if method:
+                packet(method="item/completed", params={"item": {"type": "agentMessage", "text": "Ready."}})
+                packet(method="turn/completed", params={"turn": {"status": "completed"}})
+            else:
+                packet(type="assistant", uuid=f"assistant-{number}", message={"content": [{"type": "text", "text": "Ready."}]})
+                packet(type="result", subtype="success", result="Ready.", session_id="native")
+
+    read = drivers.Driver._read
+
+    async def read_packet(driver):
+        value = await read(driver)
+        if value.get("method") == "waiting":
+            ready.set()
+        return value
+
+    monkeypatch.setattr(drivers.Child, "cwd", str(tmp_path), raising=False)
+    monkeypatch.setattr(drivers.Child, "send", send)
+    monkeypatch.setattr(drivers.Driver, "_read", read_packet)
+    if case != "first":
+        assert (await typed(rig, "Prior record"))["text"] == "Ready."
+    for _ in range(2 if case == "twice" else 1):
+        ready.clear()
+        work = asyncio.create_task(typed(rig, "Keep this request" if case == "steered" else "Discard"))
+        try:
+            await asyncio.wait_for(ready.wait(), 5)
+            [turn] = [row for row in await rig.turns() if row["status"] == "running"]
+            if case in ("other", "missing"):
+                store = rig.service._cli_sessions
+                session = store.get(0, model)
+                state = store.get_context(0, model, session)
+                if case == "other":
+                    state["checkpoint"]["turn"] = 999
+                else:
+                    del state["checkpoint"]["marker"]
+                store.put_context(0, model, session, state)
+            if case == "steered":
+                rig.history.add_message(turn["id"], "reply", "Here is the outline.")
+                extra = await typed(rig, "Discard")
+                loop = rig.service._owner_loops[(0, turn["conversation_id"])]
+                loop.owner_input.drain()
+                assert rig.service._inbox.get(extra["turn_id"])["outcome"] == "steered"
+            stopped = await rig.call("agent.history.stop", {"session_id": turn["session_id"]})
+            assert [draft["text"] for draft in stopped["returned"]] == ["Discard"]
+        finally:
+            work.cancel()
+            await asyncio.gather(work, return_exceptions=True)
+    assert (await typed(rig, "Continue"))["text"] == "Ready."
+    assert "Discard" not in calls[-1]
+    if case in ("twice", "steered"):
+        assert "Prior record" not in calls[-1]
+        if case == "steered":
+            assert "Here is the outline." in calls[-1]
+        if brain == "claude":
+            for command in claude_child.commands[2:]:
+                start = command.index("--resume")
+                assert command[start:start + 4] == ["--resume", "native", "--resume-session-at", "assistant-1"]
+        else:
+            assert threads == [None] + ["native"] * (len(calls) - 1)
+            assert reverts == [{"threadId": "native", "beforeTurnId": f"native-{n}"} for n in range(2, len(calls))]
+        assert (await typed(rig, "Again"))["text"] == "Ready."
+        assert "--resume-session-at" not in claude_child.commands[-1]
+        assert "--resume" in claude_child.commands[-1] if brain == "claude" else threads[-1] == "native"
+        assert len(reverts) == (len(calls) - 3 if brain == "codex" else 0)
+        assert "Prior record" not in calls[-1] and "Continue" not in calls[-1]
+    else:
+        if case == "failed":
+            assert reverts or "--resume-session-at" in claude_child.commands[-2]
+        assert "--resume" not in claude_child.commands[-1]
+        assert not threads or threads[-1] is None
+        if case != "first":
+            assert "Prior record" in calls[-1]
+
+
+@pytest.mark.parametrize("covered", [True, False])
+async def test_stop_clears_only_a_summary_that_includes_the_returned_message(make_rig, monkeypatch, tmp_path, covered):
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path, brain="gemini")
+    [turn] = rig.history.for_session("live")
+    conversation = rig.service._conversation_of(0)
+    try:
+        conversation._save("Earlier notes", turn.id if covered else turn.id - 1)
+        store = rig.service._cli_sessions
+        store.put(0, "cli:gemini:fake", "native")
+        store.put_context(0, "cli:gemini:fake", "native", {"turn": turn.id})
+        stopped = await rig.call("agent.history.stop", {"session_id": "live"})
+        assert [draft["text"] for draft in stopped["returned"]] == ["Request A"]
+        assert conversation.summary().text == ("" if covered else "Earlier notes")
+        await typed(rig, "Continue")
+        assert calls[-1]["session"] is None
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+
+
+async def test_stop_leaves_another_work_item_and_receipt_in_a_shared_session(wired, monkeypatch, tmp_path):
+    agent, background = wired
+    monkeypatch.setattr(background.service, "_ensure_pump", lambda: None)
+    rig, first, release, calls = await blocked_cli(lambda: agent, monkeypatch, tmp_path)
+    [turn] = rig.history.for_session("live")
+    earlier = rig.history.add(session_id="live", question="Earlier request", route="answer", prefix="", text="Kept",
+                              status="done", source="app", conversation_id=turn.conversation_id)
+    task = background.submit(session="live")
+    background.service.attach_turn(task, earlier)
+    receipts = rig.service._inbox.receipts
+    with rig.conn:
+        receipts.claim("earlier", earlier)
+        receipts.claim("stopped", turn.id)
+    try:
+        stopped = await rig.call("agent.history.stop", {"session_id": "live", "turn_id": turn.id})
+        assert [item["turn_id"] for item in stopped["returned"]] == [turn.id]
+        assert rig.history.get(earlier).text == "Kept"
+        assert background.task(task).state == "queued" and background.task(task).reason is None
+        assert receipts.of_turn(turn.id) is None and receipts.of_turn(earlier)["channel_key"] == "earlier"
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+
+
+async def test_stop_returns_the_request_parked_at_the_owners_question(wired, client):
+    rig, background = wired
+    client.chats = [chat("", ("ask_owner", {"question": "Which day?", "options": ["Monday", "Tuesday"]}))]
+    await typed(rig, "Arrange a visit")
+    [turn] = await rig.turns()
+    assert turn["owner_questions"][0]["state"] == "asked"
+    stopped = await rig.call("agent.history.stop", {"session_id": "live"})
+    await background.rpc.call("worker.cancel", {"task_id": turn["task"]["id"]})
+    assert [draft["text"] for draft in stopped.get("returned", [])] == ["Arrange a visit"]
+    assert not await rig.turns() and not background.service.owner_questions.pending()
+
+
+async def test_stop_returns_the_request_at_a_live_permission(make_rig, plugins, client, conn):
+    from .test_permission_cards import Owner, use
+
+    owner = Owner(conn, plugins, make_rig)
+    owner.rig.settings.set("action_mode", "ask")
+    await plugins.connect(note="T2")
+    client.chats = [chat("", use("Notes__note", {"text": "Outline"}))]
+    asked = await typed(owner.rig, "Save the outline")
+    [card] = owner.cards_of(asked["turn_id"])
+    assert card.state == "pending"
+    stopped = await owner.rig.call("agent.history.stop", {"session_id": "live"})
+    assert [draft["text"] for draft in stopped.get("returned", [])] == ["Save the outline"]
+    assert not owner.cards_of(asked["turn_id"]) and not await owner.rig.turns()
+
+
+async def test_manual_compaction_does_not_read_the_discarded_native_turn(make_rig, monkeypatch):
+    from .test_compact_command import cli as select_cli, compact
+
+    rig = make_rig()
+    model = "cli:claude:fake"
+    select_cli(rig, monkeypatch, model, "native")
+    store = rig.service._cli_sessions
+    store.put_context(0, model, "native", {"turn": 1, "rewind_at": "assistant-1"})
+    calls = []
+
+    async def run(driver, **kwargs):
+        calls.append(kwargs["user"])
+        yield Event("compacted", data={"post_tokens": 100})
+
+    monkeypatch.setattr(cli.Driver, "run", run)
+    await compact(rig)
+    assert not calls
+    assert store.get(0, model) is None
+
+
+async def test_stop_drops_a_checkpoint_if_the_cli_resets_during_the_turn(make_rig, monkeypatch, tmp_path):
+    from .test_unread_steering import use_fake_cli
+
+    rig = make_rig()
+    use_fake_cli(rig, monkeypatch, tmp_path)
+    calls = []
+    reset = asyncio.Event()
+
+    async def run(driver, **kwargs):
+        calls.append(kwargs["session"])
+        yield Event("session", "native")
+        if len(calls) == 2:
+            yield Event("context_reset")
+            reset.set()
+            await asyncio.Event().wait()
+        yield Event("assistant", "marker")
+        yield Event("final", "Ready.")
+
+    monkeypatch.setattr(cli.Driver, "run", run)
+    await typed(rig, "First request")
+    work = asyncio.create_task(typed(rig, "Discard"))
+    try:
+        await asyncio.wait_for(reset.wait(), 5)
+        stopped = await rig.call("agent.history.stop", {"session_id": "live-2"})
+        assert [item["text"] for item in stopped["returned"]] == ["Discard"]
+        await typed(rig, "Next request")
+        assert calls == [None, "native", None]
+    finally:
+        work.cancel()
+        await asyncio.gather(work, return_exceptions=True)

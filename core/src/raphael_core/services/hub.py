@@ -2,7 +2,7 @@ import asyncio
 import logging
 import sqlite3
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -52,6 +52,11 @@ READ_OPTIONS = (
     *(Option(row.id, bool(row.key_service), row.key_optional) for row in backends.READ if row.id != "firecrawl"),
 )
 PDF_OPTIONS = (Option("builtin"), Option("openrouter"))
+FREE_SEARCH = ("exa-free", "parallel-free")
+FREE_READ = "exa-free"
+SEARCH_TRY_S = 40.0
+SEARCH_REDIRECT = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/"
+LANDING_S = 5.0
 
 CAPABILITIES = {
     "search": "web_search_enabled",
@@ -86,6 +91,7 @@ class ServiceHub:
     ) -> None:
         self._transcribe = transcribe
         self._speech_output = speech_output
+        self.search_members: Callable[[], Awaitable[list[dict]]] | None = None
         self._openrouter_ready = openrouter_ready or (lambda: False)
         self._settings = SettingsStore(conn)
         self._keys = keys
@@ -119,22 +125,30 @@ class ServiceHub:
             self._http = httpx.AsyncClient(transport=self._transport, trust_env=False)
         return self._http
 
-    def search_service(self) -> str:
-        chosen = _setting(self._settings, "web_search_service", SEARCH_OPTIONS)
-        return self.auto_search() if chosen == "auto" else chosen
+    def search_choice(self) -> str:
+        return _setting(self._settings, "web_search_service", (Option("auto"), *SEARCH_OPTIONS))
 
-    def auto_search(self) -> str:
-        for service in ("brave", "tavily", "exa"):
-            if self._keys.has(service):
-                return service
+    def search_service(self) -> str:
+        return self.search_order()[0]
+
+    def search_order(self, *, api: bool = True) -> tuple[str, ...]:
+        chosen = self.search_choice()
+        if chosen == "searxng":
+            return (chosen,)
+        ready = [service for service in ("brave", "tavily", "exa") if self._keys.has(service)]
         if self._text("searxng_url"):
-            return "searxng"
+            ready.append("searxng")
+        if api and chosen == "auto" and not ready and self._has_openrouter():
+            ready.append("openrouter")
+        first = () if chosen == "auto" else (chosen,)
+        return tuple(dict.fromkeys((*first, *ready, *FREE_SEARCH)))
+
+    def _has_openrouter(self) -> bool:
         try:
-            ready = self._openrouter_ready()
+            return bool(self._openrouter_ready())
         except Exception as exc:
             logger.warning("Could not tell whether an OpenRouter key is stored: %s", type(exc).__name__)
-            ready = False
-        return "openrouter" if ready else "none"
+            return False
 
     def read_service(self) -> str:
         return _setting(self._settings, "web_read_service", READ_OPTIONS)
@@ -157,11 +171,7 @@ class ServiceHub:
 
     def _lacks_key(self, options: tuple[Option, ...], service: str) -> bool:
         if service == "openrouter":
-            try:
-                return not self._openrouter_ready()
-            except Exception as exc:
-                logger.warning("Could not tell whether an OpenRouter key is stored: %s", type(exc).__name__)
-                return True
+            return not self._has_openrouter()
         option = next((entry for entry in options if entry.id == service), None)
         return (option is not None and option.needs_key and not option.key_optional
                 and service in KEYED_SERVICES and not self._keys.has(service))
@@ -210,24 +220,41 @@ class ServiceHub:
         entry = None if not entries else find(entries, LLM, model)
         return None if entry is None else capability in entry.capabilities
 
-    async def search(self, query: str) -> tuple[str, dict]:
-        service = self.search_service()
-        if service == "none":
-            raise ServiceError("not_configured", service="search")
+    async def search(self, query: str, service: str | None = None) -> tuple[str, dict]:
+        service = service or self.search_service()
         key = self._keys.get(service) if service in KEYED_SERVICES else None
-        found = await web.search(
-            service, query, http=self._client(), key=key, searxng_url=self._text("searxng_url"),
-            firecrawl_url=self._optional_text("firecrawl_url"),
-        )
+        try:
+            async with asyncio.timeout(SEARCH_TRY_S):
+                found = await web.search(
+                    service, query, http=self._client(), key=key, searxng_url=self._text("searxng_url"),
+                    firecrawl_url=self._optional_text("firecrawl_url"),
+                )
+        except TimeoutError:
+            raise ServiceError("timeout", service=service) from None
         return service, found
 
-    async def read(self, url: str) -> tuple[str, dict]:
-        service = self.read_service()
+    async def landings(self, pages: Sequence[dict]) -> list[dict]:
+        async def landing(page: dict) -> dict:
+            if not page["url"].startswith(SEARCH_REDIRECT):
+                return page
+            try:
+                async with asyncio.timeout(LANDING_S):
+                    return {**page, "url": await self.fetcher.public_url(await self.fetcher.destination(page["url"]))}
+            except (TimeoutError, ServiceError):
+                return page
+
+        return list(await asyncio.gather(*(landing(page) for page in pages)))
+
+    async def read(self, url: str, service: str | None = None) -> tuple[str, dict]:
+        service = service or self.read_service()
         key = self._keys.get(service) if service in KEYED_SERVICES else None
-        return service, await web.read(
+        page = await web.read(
             service, url, http=self._client(), fetcher=self.fetcher, read_pdf=pdf.read_pdf, key=key,
             firecrawl_url=self._optional_text("firecrawl_url"),
         )
+        if web.is_search_challenge(url, page["text"]):
+            raise ServiceError("rate_limit", service=service)
+        return service, page
 
     async def read_attachment(
         self, attachment: Attachment, question: str, ledger: Ledger, *,
@@ -362,6 +389,7 @@ class ServiceHub:
             "search": {
                 "enabled": self.enabled("search"),
                 "service": self.search_service(),
+                "choice": self.search_choice(),
                 "options": self._options(SEARCH_OPTIONS if include_backends else SEARCH_OPTIONS[:5]),
             },
             "read": {
@@ -440,6 +468,8 @@ class ServiceHub:
         result = self.status(include_backends=params.get("include_backends", False))
         if self._speech_output is not None:
             result["speech"] = self._speech_output.status()
+        if self.search_members is not None:
+            result["search"]["members"] = await self.search_members()
         return result
 
     @staticmethod

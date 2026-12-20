@@ -17,6 +17,63 @@ BURST = 5
 MAX_ITEMS = 1000
 MAX_ITEM_CHARS = 32_000
 _PATH = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
+MISSED_ONCE = {
+    "zh-TW": "已超過預定時間 12 小時，這次單次任務已略過。",
+    "en": "This one-time routine was skipped because it was more than 12 hours overdue.",
+    "ja": "予定時刻から12時間を超えていたため、今回限りのタスクをスキップしました。",
+    "zh-CN": "已超过预定时间 12 小时，已跳过这次单次任务。",
+    "ko": "예정된 시간이 12시간 넘게 지나 일회성 작업을 건너뛰었습니다.",
+    "es": "Se omitió la tarea única porque habían pasado más de 12 horas desde la hora prevista.",
+    "fr": "Cette tâche ponctuelle a été ignorée car l’heure prévue était dépassée de plus de 12 heures.",
+    "de": "Diese einmalige Aufgabe wurde übersprungen, weil sie mehr als 12 Stunden überfällig war.",
+    "pt-BR": "Esta tarefa única foi ignorada porque estava mais de 12 horas atrasada.",
+    "it": "Questa attività una tantum è stata saltata perché erano passate più di 12 ore dall’orario previsto.",
+    "ru": "Разовая задача пропущена, так как с назначенного времени прошло более 12 часов.",
+    "vi": "Đã bỏ qua tác vụ một lần này vì đã quá giờ hẹn hơn 12 tiếng.",
+    "th": "ข้ามงานครั้งเดียวนี้เนื่องจากเลยเวลาที่กำหนดมานานกว่า 12 ชั่วโมงแล้ว",
+    "id": "Tugas satu kali ini dilewati karena sudah lebih dari 12 jam sejak waktu yang dijadwalkan.",
+    "tr": "Planlanan saatin üzerinden 12 saatten fazla geçtiği için bu tek seferlik görev atlandı.",
+}
+
+LIMITED_ONCE = {
+    "zh-TW": "最近一小時執行的任務太多，這次單次任務已略過。",
+    "en": "This one-time routine was skipped because too many routines ran in the last hour.",
+    "ja": "過去1時間に実行したタスクが多すぎたため、今回限りのタスクをスキップしました。",
+    "zh-CN": "最近一小时运行的任务太多，已跳过这次单次任务。",
+    "ko": "지난 1시간 동안 실행한 작업이 너무 많아 일회성 작업을 건너뛰었습니다.",
+    "es": "Se omitió la tarea única porque se ejecutaron demasiadas tareas en la última hora.",
+    "fr": "Cette tâche ponctuelle a été ignorée car trop de tâches ont été exécutées au cours de la dernière heure.",
+    "de": "Diese einmalige Aufgabe wurde übersprungen, weil in der letzten Stunde zu viele Aufgaben ausgeführt wurden.",
+    "pt-BR": "Esta tarefa única foi ignorada porque muitas tarefas foram executadas na última hora.",
+    "it": "Questa attività una tantum è stata saltata perché nell’ultima ora sono state eseguite troppe attività.",
+    "ru": "Разовая задача пропущена, так как за последний час было запущено слишком много задач.",
+    "vi": "Đã bỏ qua tác vụ một lần này vì có quá nhiều tác vụ đã chạy trong một giờ qua.",
+    "th": "ข้ามงานครั้งเดียวนี้เนื่องจากมีงานทำงานมากเกินไปในชั่วโมงที่ผ่านมา",
+    "id": "Tugas satu kali ini dilewati karena terlalu banyak tugas berjalan dalam satu jam terakhir.",
+    "tr": "Son bir saatte çok fazla görev çalıştığı için bu tek seferlik görev atlandı.",
+}
+SKIPPED_ONCE = {
+    "zh-TW": "這次單次任務沒有執行。需要的話，請再設定一次。",
+    "en": "This one-time routine did not run. Set it again if you still need it.",
+    "ja": "今回限りのタスクは実行されませんでした。必要な場合は、もう一度設定してください。",
+    "zh-CN": "这次单次任务没有运行。如有需要，请重新设置。",
+    "ko": "일회성 작업이 실행되지 않았습니다. 필요하면 다시 설정하세요.",
+    "es": "La tarea única no se ejecutó. Vuelve a programarla si todavía la necesitas.",
+    "fr": "Cette tâche ponctuelle n’a pas été exécutée. Programmez-la à nouveau si vous en avez encore besoin.",
+    "de": "Diese einmalige Aufgabe wurde nicht ausgeführt. Richten Sie sie neu ein, falls Sie sie noch brauchen.",
+    "pt-BR": "Esta tarefa única não foi executada. Configure-a de novo se ainda precisar dela.",
+    "it": "Questa attività una tantum non è stata eseguita. Impostala di nuovo se ti serve ancora.",
+    "ru": "Разовая задача не была выполнена. Настройте её ещё раз, если она по-прежнему нужна.",
+    "vi": "Tác vụ một lần này chưa được chạy. Hãy đặt lại nếu bạn vẫn cần.",
+    "th": "งานครั้งเดียวนี้ไม่ได้ทำงาน หากยังต้องการ โปรดตั้งค่าอีกครั้ง",
+    "id": "Tugas satu kali ini tidak dijalankan. Atur lagi jika Anda masih memerlukannya.",
+    "tr": "Bu tek seferlik görev çalışmadı. Hâlâ gerekiyorsa yeniden ayarlayın.",
+}
+
+
+def add_routine_notice(history, routine_id, member_id, title, message, *, in_transaction=False):
+    return history.add(session_id=f"routine:{routine_id}", question=title, route="routine", prefix="", text=message,
+                       status="error", source="routine", member_id=member_id, in_transaction=in_transaction)
 
 
 def field(value, path):
@@ -153,11 +210,8 @@ class EventPoller:
 
     def _tell(self, routine, message):
         service = self.service
-        turn = service._history.add(session_id=f"routine:{routine.id}", question=routine.title, route="routine", prefix="", text=message,
-                                    status="error", source="routine", member_id=routine.member_id)
-        service.turn_arrived(turn)
-        if service._notify:
-            service._notify("agent.turn", {"turn_id": turn, "member_id": routine.member_id})
+        turn = add_routine_notice(service._history, routine.id, routine.member_id, routine.title, message)
+        service.routine_turn_arrived(routine.member_id, turn)
 
     def _held_words(self, routine, arguments=None):
         tool = self._tool(routine, arguments)

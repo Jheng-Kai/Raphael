@@ -1,3 +1,7 @@
+import asyncio
+
+import pytest
+
 from raphael_core.agent.gate import ToolGate
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.safety import ALLOW, ASK, DENY, SafetyGuard, SafetyRules
@@ -5,21 +9,11 @@ from raphael_core.brain.settings import SettingsStore
 from raphael_core.brain.spend import SpendTracker
 from raphael_core.computer.run import ComputerRun
 
-from .conftest import FakeModel, call, drive, reply
+from .conftest import FakeModel, calculator, call, drive, element, reply
 from .test_run import answering
 
 
-class ScriptedJudge:
-    def __init__(self, matches):
-        self.matches = matches
-        self.shown = []
-
-    async def matching(self, proposed, rules, ledger):
-        self.shown.append(proposed)
-        return None if self.matches is None else frozenset(self.matches)
-
-
-def a_run(conn, shell, model, rules, judge):
+def a_run(conn, shell, model, rules):
     async def no_app(name, approval=None):
         return None
 
@@ -30,32 +24,52 @@ def a_run(conn, shell, model, rules, judge):
         model="openai/gpt-6-luna",
         client=model,
         bridge=shell.bridge,
-        gate=ToolGate(None, conn=conn, safety=SafetyGuard(rules, judge)),
+        gate=ToolGate(None, conn=conn, safety=SafetyGuard(rules)),
         ledger=Ledger(SpendTracker(conn, now_ms=lambda: 1_000)),
         over_budget=lambda: False,
         open_app=no_app,
     )
 
 
-def press_seven(final=False):
+def click_button(final=False, **extra):
     return FakeModel(
         reply(call("computer_apps")),
         reply(call("computer_look", window=7)),
-        reply(call("computer_act", window=7, element=3, action="click", final=final)),
+        reply(call("computer_act", window=7, element=3, action="click", final=final, **extra)),
         reply(content="好了。"),
     )
+
+
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
+@pytest.mark.parametrize("name", ["Send", "傳送", "보내기"])
+async def test_a_desktop_send_waits_once_when_the_member_asks_in_every_mode(conn, shell, mode, name):
+    SettingsStore(conn).set("action_mode", mode)
+    answering(shell, always=True, look=calculator(elements=[element(3, "Button", name)]))
+    rules = SafetyRules(conn)
+    rules.ensure_seeded("zh-TW")
+    model = click_button(ask_first="把草稿寄給王小姐")
+    asked, final = await drive(a_run(conn, shell, model, rules), [(True, False)])
+    assert "Ask first: 付款結帳\nAsk first: 刪除檔案\nAsk first: 寄信或傳訊息給別人" in model.calls[0]["messages"][0]["content"]
+    assert [q.text for q in asked] == [f"成員想先問你。 把草稿寄給王小姐\n是否點擊「{name}」？"]
+    assert asked[0].explain == "把草稿寄給王小姐"
+    assert final.status == "done" and shell.ops().count("act") == 1
+
+    asked, final = await drive(a_run(conn, shell, click_button(), rules), [(True, False)])
+    assert [q.text for q in asked] == ([f"是否點擊「{name}」？"] if mode in ("ask", "plan") else [])
+    assert final.status == "done" and shell.ops().count("act") == 2
 
 
 async def test_a_step_a_rule_forbids_is_not_taken_and_the_model_is_told(conn, shell):
     answering(shell, always=True)
     rules = SafetyRules(conn)
-    rules.create("按計算機", DENY)
-    model = press_seven()
-    run = a_run(conn, shell, model, rules, ScriptedJudge({1}))
+    from harness_kit import scoped_rule
+    scoped_rule(rules, "computer_act", DENY, "Press a key")
+    model = click_button()
+    run = a_run(conn, shell, model, rules)
     asked, final = await drive(run)
     assert asked == [] and "act" not in shell.ops()
     told = next(m for m in model.calls[3]["messages"] if m["role"] == "tool" and "computer_act" in m["content"])
-    assert "「按計算機」 forbids this step" in told["content"]
+    assert "「Press a key」 forbids this step" in told["content"]
     assert [(s.tool, s.outcome, s.reason) for s in run.take_steps() if s.tool == "click"] == [
         ("click", "blocked", "forbidden")
     ]
@@ -66,13 +80,13 @@ async def test_a_step_a_rule_asks_about_waits_for_the_yes_and_is_not_confirmed(c
     answering(shell, always=True)
     rules = SafetyRules(conn)
     rules.create("按計算機", ASK)
-    judge = ScriptedJudge({1})
-    run = a_run(conn, shell, press_seven(), rules, judge)
+    model = click_button(ask_first="Check the number.")
+    run = a_run(conn, shell, model, rules)
     asked, final = await drive(run, [(True, False)])
-    assert [q.text for q in asked] == ["此操作符合安全規則「按計算機」。是否點擊「七」？"]
+    assert [q.text for q in asked] == ["成員想先問你。 Check the number.\n是否點擊「七」？"]
     act = dict(shell.requests)["act"]
     assert act == {"window": 7, "element": 3, "action": "click"}
-    assert judge.shown[0].tool == "computer_act" and '"element":"七"' in judge.shown[0].summary
+    assert "Check the number." not in str(model.calls[3]["messages"])
     assert final.status == "done"
 
 
@@ -81,9 +95,9 @@ async def test_in_allow_all_a_step_a_rule_asks_about_still_waits_for_the_yes(con
     answering(shell, always=True)
     rules = SafetyRules(conn)
     rules.create("按計算機", ASK)
-    run = a_run(conn, shell, press_seven(), rules, ScriptedJudge({1}))
+    run = a_run(conn, shell, click_button(ask_first="Check the number."), rules)
     asked, final = await drive(run, [(True, False)])
-    assert [q.text for q in asked] == ["此操作符合安全規則「按計算機」。是否點擊「七」？"]
+    assert [q.text for q in asked] == ["成員想先問你。 Check the number.\n是否點擊「七」？"]
     assert final.status == "done"
 
 
@@ -92,7 +106,7 @@ async def test_in_allow_all_a_step_that_sends_is_not_asked_about_without_a_rule(
     answering(shell, always=True)
     rules = SafetyRules(conn)
     rules.create("付款", ASK)
-    run = a_run(conn, shell, press_seven(final=True), rules, ScriptedJudge(set()))
+    run = a_run(conn, shell, click_button(final=True), rules)
     asked, final = await drive(run, [])
     assert asked == [] and final.status == "done"
 
@@ -101,26 +115,52 @@ async def test_no_to_a_step_a_rule_asked_about_ends_the_run(conn, shell):
     answering(shell, always=True)
     rules = SafetyRules(conn)
     rules.create("按計算機", ASK)
-    run = a_run(conn, shell, press_seven(), rules, ScriptedJudge({1}))
+    run = a_run(conn, shell, click_button(ask_first="Check the number."), rules)
     asked, final = await drive(run, [(False, False)])
     assert len(asked) == 1 and final.status == "denied" and "act" not in shell.ops()
 
 
 async def test_allow_never_waives_the_question_of_a_step_that_sends(conn, shell):
+    SettingsStore(conn).set("action_mode", "ask")
     answering(shell, always=True)
     rules = SafetyRules(conn)
     rules.create("按計算機", ALLOW)
-    run = a_run(conn, shell, press_seven(final=True), rules, ScriptedJudge({1}))
+    run = a_run(conn, shell, click_button(final=True), rules)
     asked, final = await drive(run, [(True, False)])
     assert [q.text for q in asked] == ["是否點擊「七」？"]
     assert dict(shell.requests)["act"]["confirmed"] is True
     assert final.status == "done"
 
 
-async def test_a_judge_that_fails_has_the_step_asked_about(conn, shell):
+async def test_auto_ordinary_desktop_click_runs_with_only_the_members_calls(conn, shell):
     answering(shell, always=True)
-    rules = SafetyRules(conn)
-    rules.create("付款", ALLOW)
-    run = a_run(conn, shell, press_seven(), rules, ScriptedJudge(None))
-    asked, _ = await drive(run, [(True, False)])
-    assert [q.text for q in asked] == ["無法比對安全規則。是否點擊「七」？"]
+    model = click_button()
+    run = a_run(conn, shell, model, SafetyRules(conn))
+    asked, final = await drive(run)
+    assert not asked and final.status == "done" and "act" in shell.ops()
+    assert len(model.calls) == 4
+
+
+@pytest.mark.parametrize("scope", ["room", "background", "handback", "quick", "remote", "unknown"])
+async def test_only_private_desktop_questions_can_wait_without_a_deadline(conn, shell, scope):
+    from raphael_core.agent.policy import Action, CONFIRM_TIMEOUT_S, UNATTENDED_WAIT_S
+    from raphael_core.agent.service import _Ask
+    from raphael_core.computer.tools import USE_APP
+
+    run = a_run(conn, shell, click_button(), SafetyRules(conn))
+    if scope != "unknown":
+        run.context = _Ask("s", "Operate", "en", scope="room" if scope == "room" else "private",
+                           source="telegram" if scope == "remote" else "app", quick=scope == "quick",
+                           background_owner=scope == "background")
+    run.unattended = scope == "handback"
+    waiting = asyncio.create_task(run._ask(Action(USE_APP, {"app": "test"}), "Open?", "Open?"))
+    try:
+        question = await asyncio.wait_for(run.next_event(), 2)
+        expected = UNATTENDED_WAIT_S if scope == "handback" else CONFIRM_TIMEOUT_S
+        assert question.timeout_ms == expected * 1000
+        assert run._confirmations._pending[question.id].wait_s == expected
+        assert run.answer(question.id, True)
+        await waiting
+    finally:
+        waiting.cancel()
+        await asyncio.gather(waiting, return_exceptions=True)

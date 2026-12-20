@@ -35,14 +35,15 @@ def brain(request, setup, client, tmp_path, monkeypatch):
                 yield Event("final", prepare.then)
                 return
             before = await rig.call("members.list", {})
-            proposing = rig.settings.get("action_mode") != "direct"
+            proposing = rig.settings.get("action_mode") != "direct" or any("ask_first" in args for _, args in operations)
             async with httpx.AsyncClient(headers={"Authorization": "Bearer " + kwargs["token"]}, trust_env=False) as http:
                 for index, (name, args) in enumerate(operations):
                     response = await http.post(kwargs["endpoint"], json={"jsonrpc": "2.0", "id": index,
                         "method": "tools/call", "params": {"name": "use_tool", "arguments": {"name": name, "arguments": args}}})
                     result = response.json()["result"]
                     assert not result["isError"]
-                    assert ("pending_approval" in str(result)) == proposing
+                    immediate_read = rig.settings.get("action_mode") == "ask" and args.get("action", name) == "member_read"
+                    assert ("pending_approval" in str(result)) == (proposing and not immediate_read)
                     assert (await rig.call("members.list", {}) == before) == proposing
             yield Event("session", "codex-thread-1")
             yield Event("final", "草稿已準備好，等待確認。" if proposing else prepare.then)
@@ -130,22 +131,24 @@ async def test_in_automatic_mode_the_members_exist_at_once_and_the_model_sees_th
 
 
 async def test_a_safety_rule_that_asks_still_gets_the_owners_yes_in_automatic_mode(setup, brain):
-    from types import SimpleNamespace
-
-    from raphael_core.agent.safety import ASK, Screening
-
-    if brain.cli:
-        pytest.skip("the api variant covers the rule")
     rig, team = setup
     rig.settings.set("action_mode", "direct")
-
-    async def asking(proposed, **kwargs):
-        return Screening(ASK)
-
-    rig.service._gate._safety = SimpleNamespace(screen=asking)
-    brain(("member_create", {"name": "Research", "role": "Research"}))
+    brain(("member_create", {"name": "Research", "role": "Research", "ask_first": "This adds a member."}))
     asked = await typed(rig, "Create member Research", 0)
     assert asked["status"] == "confirm" and len((await rig.call("members.list", {}))["members"]) == 1
+
+
+async def test_a_batch_keeps_each_member_reason_out_of_the_approved_arguments(setup, brain):
+    rig, team = setup
+    rig.settings.set("action_mode", "direct")
+    reasons = ["This creates a new role.", "This also creates a second role."]
+    brain(*[("member_create", {"name": name, "role": name, "ask_first": reason})
+            for name, reason in zip(("Planning", "Editing"), reasons)])
+    asked = await typed(rig, "Review the roles", 0)
+    assert asked["status"] == "confirm"
+    assert all(reason in asked["confirm"]["text"] for reason in reasons)
+    assert "ask_first" not in str(asked["confirm"]["drafts"])
+    assert not team.members.store.by_name("Planning") and not team.members.store.by_name("Editing")
 
 
 async def test_every_brain_collects_edits_and_applies_once(setup, brain):
@@ -307,10 +310,22 @@ async def test_a_card_answered_after_five_minutes_still_applies(setup, brain):
     assert [m["name"] for m in (await rig.call("members.list", {}))["members"][1:]] == ["Research"]
 
 
-async def test_fourteen_readings_of_one_turn_are_one_card_and_the_yes_brings_their_results(setup, brain):
+async def test_manual_management_reads_return_results_without_a_batch_card(setup, client):
+    from raphael_core.management import publish
+    rig, team = setup
+    reader = member(team, name="Reader")
+    client.chats = [chat("Reading.", use(*publish("member_skills_list", {"member_id": reader.id}))), live_said("Checked.")]
+    result = await typed(rig, "Check the member's skills", 0)
+    assert result["status"] == "done" and not rig.service._confirmations.waiting
+    messages = client.chat_calls[-1]["messages"]
+    assert any(message["role"] == "tool" and 'status="ok"' in str(message["content"]) for message in messages)
+
+
+async def test_plan_batches_fourteen_readings_and_the_yes_brings_their_results(setup, brain):
     from raphael_core.management import publish
 
     rig, team = setup
+    rig.settings.set("action_mode", "plan")
     members = [member(team, name=f"Member{n}") for n in range(14)]
     brain(*[publish("member_skills_list", {"member_id": one.id}) for one in members], then="Checked all fourteen.")
     asked = await typed(rig, "Check every member", 0)
@@ -338,14 +353,14 @@ async def test_several_changes_of_one_turn_are_one_card_and_one_yes_makes_them_i
     asked = await typed(rig, "Set the routines", 0)
     assert rig.service._confirmations.waiting == 1
     lines = asked["confirm"]["text"].split("\n")
-    assert lines == ["有 3 項變更需要你同意", "建立例行任務：「Ada」", "建立例行任務：「Bo」", "將對話標為已讀：「Bo」", "允許以上所有變更嗎？"]
+    assert lines == ["有 2 項變更需要你同意", "建立例行任務：「Ada」", "建立例行任務：「Bo」", "允許以上所有變更嗎？"]
     assert (await rig.call("routines.list", {"member_id": one.id}))["routines"] == []
     done = await rig.confirm(asked["confirm"]["id"])
     assert done["status"] == "done"
     assert len((await rig.call("routines.list", {"member_id": one.id}))["routines"]) == 1
     assert len((await rig.call("routines.list", {"member_id": other.id}))["routines"]) == 1
     said = [m["text"] for m in rig.service._history.messages([asked["turn_id"]])[asked["turn_id"]] if m["kind"] == "event"]
-    assert said[-1].split("\n") == ["已完成：建立例行任務：「Ada」", "已完成：建立例行任務：「Bo」", "已完成：將對話標為已讀：「Bo」"]
+    assert said[-1].split("\n") == ["已完成：建立例行任務：「Ada」", "已完成：建立例行任務：「Bo」"]
 
 
 async def test_the_card_names_the_member_that_asks(setup, brain):
@@ -356,7 +371,7 @@ async def test_the_card_names_the_member_that_asks(setup, brain):
     rig, team = setup
     asker = member(team, name="Ada")
     others = [member(team, name=f"Member{n}") for n in range(2)]
-    brain(*[publish("member_skills_list", {"member_id": one.id}) for one in others])
+    brain(*[publish("member_delete", {"id": one.id}) for one in others])
     asked = await typed(rig, "Check the others", asker.id)
     assert asked["confirm"]["text"].split("\n")[0] == "「Ada」：有 2 項變更需要你同意"
 

@@ -74,8 +74,9 @@ class AssistantRig:
     def __init__(self, conn, client, computer=None):
         keys = MemoryKeyStore()
         keys.set("sk-or-v1-test")
+        from harness_kit import offline_gate
         self.service = AgentService(
-            conn, client, keys, actions=NullActions(), background=_Background(), computer=computer,
+            conn, client, keys, actions=NullActions(), background=_Background(), computer=computer, gate=offline_gate(conn),
             decider=Decider(client, jev_total_s=1.0, jev_first_s=0.6, luna_s=1.0),
         )  # fmt: skip
         self.service._settings.set("agent_model", "fake/model")

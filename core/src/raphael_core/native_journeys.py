@@ -17,7 +17,8 @@ async def vm_smoke(directory):
     from .brain.db import connect
     from .brain.settings import SettingsStore
     from .agent.gate import ToolGate
-    from .agent.policy import Tier
+    from .agent.policy import Action, Tier
+    from .agent.safety import SafetyGuard, SafetyRules
     from .background.snapshot import take_snapshot
     from .computer.vm import LocalVm, VmError
     from .computer.vm_tools import VmTools
@@ -63,7 +64,7 @@ async def vm_smoke(directory):
         shot = "computer__get_desktop_state"
         if snapshot.ref(shot) is None:
             raise VmError("Desktop tool discovery failed: " + str(hub.problem or "unavailable"))
-        gate, completed = ToolGate(hub, conn=conn), []
+        completed = []
         calls = [(shot, {}), ("computer__click", {"x": 640, "y": 480, "scope": "desktop"}), (shot, {}),
                  ("computer__vm_exec", {"command": "printf 'Raphael VM smoke\\n' > raphael-smoke.txt; cat raphael-smoke.txt"}),
                  ("computer__attach_file", {"path": "/home/cua/workspace/raphael-smoke.txt"})]
@@ -82,7 +83,7 @@ async def vm_smoke(directory):
                     name, arguments = snapshot.use(arguments)
                 ref = snapshot.ref(name)
                 assert gate.tier(ref.key) == Tier.T0 and not gate.needs_confirmation(ref.key)
-                result = await gate.call_plugin(ref.key, arguments)
+                result = await perform(ref.key, arguments)
                 assert result.ok, f"{name}: {result.kind}"
                 if name == shot:
                     image = next(block for block in result.blocks if block["type"] == "image")
@@ -102,9 +103,24 @@ async def vm_smoke(directory):
                 return ToolOutcome(True, content=result.text, blocks=result.blocks,
                                    tools=list(snapshot.definitions) if changed else [], replace_tools=changed)
 
-        outcome = await run_task(FakeBrain(), system="Deterministic fake brain; use only the specified test tools.", user="Test the optional desktop", tools=snapshot.definitions)
+        async def perform(key, arguments):
+            action = Action(key, arguments)
+            screening = await gate.screen_action(key, arguments, language="en", ledger=None)
+            assert screening.automatic, key
+            approval = gate.authorization(action, screening)
+            if gate.needs_confirmation(key, arguments):
+                assert gate.tier(key, arguments) == Tier.T2 and approval is not None and approval.automatic
+            if key == snapshot.ref("computer__vm_exec").key:
+                assert arguments in scripted_commands
+            return await gate.call_plugin(key, arguments, action=action, approval=approval)
+
+        brain = FakeBrain()
+        gate = ToolGate(hub, conn=conn, safety=SafetyGuard(SafetyRules(conn), brain))
+        scripted_commands = [args for name, args in calls if name == "computer__vm_exec"]
+        scripted_commands.append({"command": _page_command()})
+        outcome = await run_task(brain, system="Deterministic fake brain; use only the specified test tools.", user="Test the optional desktop", tools=snapshot.definitions)
         assert outcome.status == "done" and completed == [name for name, _ in calls]
-        page_tools = await _page_tools(snapshot, gate)
+        page_tools = await _page_tools(snapshot, perform)
         before = len(docker_commands)
         await hub.prepare()
         assert len(docker_commands) == before, "The next turn must reuse the catalog without Docker"
@@ -113,7 +129,7 @@ async def vm_smoke(directory):
         vm.hold(target, True)
         refused = []
         for name, arguments in calls:
-            result = await gate.call_plugin(snapshot.ref(name).key, arguments)
+            result = await perform(snapshot.ref(name).key, arguments)
             assert result.ok and result.kind == "waiting_for_owner", name
             assert json.loads(result.text)["status"] == "waiting_for_owner", name
             refused.append(name)
@@ -131,13 +147,17 @@ async def vm_smoke(directory):
         conn.close()
 
 
-async def _page_tools(snapshot, gate):
+def _page_command():
     page = ("<!doctype html><title>page</title><canvas id=c width=800 height=400 style='display:block'></canvas><script>"
             "let d=0,m=0;c.onpointerdown=e=>{d=1;c.setPointerCapture(e.pointerId)};c.onpointermove=e=>{if(d)m++};"
             "c.onpointerup=()=>{d=0;document.title='dragged '+m}</script>")
 
+    return f"mkdir -p page && cat > page/index.html <<'EOF'\n{page}\nEOF\ncd page && (nohup python3 -m http.server 8766 >/dev/null 2>&1 &)"
+
+
+async def _page_tools(snapshot, perform):
     async def use(name, **arguments):
-        result = await gate.call_plugin(snapshot.ref("computer__" + name).key, arguments)
+        result = await perform(snapshot.ref("computer__" + name).key, arguments)
         assert result.ok, f"{name}: {result.kind} {str(result.text)[:300]}"
         return result.text
 
@@ -147,7 +167,7 @@ async def _page_tools(snapshot, gate):
     async def chromium():
         return re.search(r'window_id=(\d+) pid=(\d+) "([^"]*)"[^\n]*app=Chromium', await use("list_windows"))
 
-    await use("vm_exec", command=f"mkdir -p page && cat > page/index.html <<'EOF'\n{page}\nEOF\ncd page && (nohup python3 -m http.server 8766 >/dev/null 2>&1 &)")
+    await use("vm_exec", command=_page_command())
     prepared = await use("browser_prepare", allow_launch=True, profile={"mode": "isolated_named", "name": "main"})
     assert "endpoint available" in prepared, prepared[:300]
     await asyncio.sleep(3)

@@ -3,6 +3,7 @@ from types import MethodType, SimpleNamespace
 
 import pytest
 
+from harness_kit import stored_command_mode
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.plugins import PluginTool
 from raphael_core.agent.policy import Tier
@@ -377,7 +378,7 @@ async def asyncio_sleep_for_resume(rig):
         await asyncio.wait_for(asyncio.gather(*list(tasks)), timeout=5)
 
 
-@pytest.mark.parametrize("operation,mode", [("disable", "bypass"), ("tool_disable", "bypass"), ("disconnect", "bypass"), ("disconnect", "direct")])
+@pytest.mark.parametrize("operation,mode", [("disable", "bypass"), ("tool_disable", "bypass"), ("disconnect", "bypass"), ("disconnect", "ask"), ("disconnect", "direct")])
 async def test_chat_revocation_changes_next_model_offer_and_refuses_an_old_alias(chat_rig, client, operation, mode):
     rig, hub, keys = chat_rig
     await hub._add({"name": "Sample", "transport": "http", "url": "https://example.invalid/mcp"})
@@ -583,15 +584,17 @@ async def test_stop_while_testing_rejects_a_late_discovery(chat_rig):
 
 
 @pytest.mark.parametrize("external", [False, True])
-async def test_stdio_reuses_always_allowed_commands_but_external_content_still_asks(chat_rig, external):
+async def test_scoped_stdio_never_reuses_the_old_global_command_setting(chat_rig, external):
     rig, hub, keys = chat_rig
-    rig.settings.set("local_commands_mode", "always")
+    stored_command_mode(rig.settings, "always")
     turn = rig.history.add(session_id="always", question="Connect", route="answer", prefix="", text="", status="done", source="app")
     proposals = rig.service._connection_proposals
     card = await proposals.propose(turn_id=turn, member_id=0, conversation_id=None, language="en", external=external,
         fields={"name": "Sample", "transport": "stdio", "command": "sample-mcp"})
     tested = (await proposals.act({"id": card["id"], "revision": 1, "operation": "test"}))["proposal"]
-    assert tested["state"] == ("approval" if external else "tested")
+    assert tested["state"] == "approval"
+    await proposals.act({"id": card["id"], "revision": 1, "operation": "test", "local_choice": "always"})
+    assert proposals.views([turn])[turn][0]["state"] == "approval"
 
 
 async def test_chat_reconnect_of_a_local_server_waits_before_launching_it(chat_rig, client, servers):

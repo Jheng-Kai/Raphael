@@ -156,6 +156,12 @@ def _js_day(moment: datetime) -> int:
     return (moment.weekday() + 1) % 7
 
 
+def once_time(schedule: Schedule, *, tz: tzinfo | None = None) -> int | None:
+    zone = ZoneInfo(schedule.timezone) if schedule.timezone else tz
+    moment = datetime.fromisoformat(f"{schedule.start_date}T{schedule.time}").replace(tzinfo=zone)
+    return _ms(moment) if _exists(moment) else None
+
+
 def next_run(schedule: Schedule, after_ms: int, *, tz: tzinfo | None = None) -> int | None:
     if schedule.timezone:
         tz = ZoneInfo(schedule.timezone)
@@ -176,6 +182,9 @@ def first_eligible_slot(schedule: Schedule, pending_ms: int, cutoff_ms: int, *, 
 
 
 def _next(schedule: Schedule, after_ms: int, *, tz: tzinfo | None = None) -> int | None:
+    if schedule.kind == "once":
+        due = once_time(schedule, tz=tz)
+        return due if due is not None and due > after_ms else None
     if schedule.kind == "every" and schedule.from_time:
         start = _local(after_ms, tz)
         if schedule.start_date:
@@ -197,9 +206,6 @@ def _next(schedule: Schedule, after_ms: int, *, tz: tzinfo | None = None) -> int
         anchor = datetime.fromisoformat(schedule.start_date + "T" + (schedule.time or "00:00"))
         if tz is not None:
             anchor = anchor.replace(tzinfo=tz)
-    if schedule.kind == "once":
-        assert anchor is not None
-        return _ms(anchor) if _exists(anchor) and _ms(anchor) > after_ms else None
     if schedule.kind == "every":
         step = schedule.interval_minutes * 60_000
         return after_ms + step if anchor is None else (

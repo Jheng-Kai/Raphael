@@ -351,6 +351,7 @@ async def test_a_search_for_every_match_reaches_the_model_cut_to_its_result_limi
 
 async def test_the_card_for_a_write_names_the_file_that_will_be_written(make_rig, client, conn, home):
     rig = rig_with_files(make_rig, conn)
+    rig.settings.set("action_mode", "ask")
     rig.settings.set("project_folders", [str(home / "Documents")])
     rig.settings.set("member_work_folder", {"0": str(home / "Documents")})
     _link_folder(home / "Desk", home / "Documents")

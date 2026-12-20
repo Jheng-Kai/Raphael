@@ -80,6 +80,7 @@ async def test_resuming_after_restart_reuses_a_completed_write(owner, plugins, c
     await owner.rig.aclose()
 
     plugins.hub.strict.pop("note")
+    owner.rig.settings.set("action_mode", "direct")
     fresh = chat("", use("Notes__note", {"text": "changed" if replay == "changed" else "sample"}),
                  call_id="toolu_fresh")
     resumed = ScriptedModel(fresh, *([fresh] if replay == "additional" else []), finished("Checked."))
@@ -122,6 +123,7 @@ async def test_resume_matches_each_occurrence_of_the_same_write(owner, plugins, 
         return [chat("", use("Notes__note", {} if text is None else {"text": text}), call_id=f"{prefix}_{i}")
                 for i, text in enumerate(texts)]
 
+    owner.rig.settings.set("action_mode", "direct")
     server_id = await plugins.connect(note="T0")
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
     initial = ScriptedModel(*proposals(original, "initial"), finished("Saved."))
@@ -163,6 +165,7 @@ async def test_two_resumes_keep_the_original_write_receipt(owner, plugins, clien
     def proposals(texts, prefix):
         return [chat("", use("Notes__note", {"text": text}), call_id=f"{prefix}_{text}") for text in texts]
 
+    owner.rig.settings.set("action_mode", "direct")
     await plugins.connect(note="T0")
     monkeypatch.setattr(plugins.hub._connector, "call_tool", backend)
     initial = ScriptedModel(*proposals(("A", "B"), "initial"), finished("Saved."))

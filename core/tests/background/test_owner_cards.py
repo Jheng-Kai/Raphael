@@ -47,6 +47,12 @@ async def test_question_wait_releases_slot_and_resumes_once(make_rig, routine, a
     rig.client.replies = [turn("Which day?", [call("ask_owner", {"question": "Which day?", "options": ["Monday", "Tuesday"]}, "ask1")])]
     task_id = rig.service.submit(session_id="s1", text="Schedule it", language="en", model="fake/model", routine_id=1 if routine else None)
     rig.service.attach_turn(task_id, turn_id)
+    if routine:
+        from .test_members import ended
+        rig.client.replies.append(report("Going on without a date."))
+        task = await ended(rig, task_id)
+        assert "ask_owner" in task.full_report and not rig.service.owner_questions.for_turn(turn_id)
+        return
     await until(lambda: rig.task(task_id).state == "waiting")
     await until(lambda: task_id not in rig.service._active)
     [question] = rig.service.owner_questions.for_turn(turn_id)
@@ -254,13 +260,19 @@ async def test_restart_keeps_the_whole_card_and_the_chosen_list_reaches_the_resu
 
 
 @pytest.mark.parametrize("routine", [False, True])
-async def test_a_skip_in_a_background_or_routine_turn_resumes_it_as_an_answer(make_rig, routine):
+async def test_a_background_question_accepts_skip_and_a_routine_skips_it_automatically(make_rig, routine):
     rig = make_rig()
     turn_id = AgentHistory(rig.conn, rig.wall).add(session_id="s1", question="Set me up", route="routine" if routine else "delegate",
         prefix="", text="", status="running", source="routine" if routine else "app")
     rig.client.replies = [turn("What first?", [call("ask_owner", CARD, "ask1")])]
     task_id = rig.service.submit(session_id="s1", text="Set me up", language="en", model="fake/model", routine_id=1 if routine else None)
     rig.service.attach_turn(task_id, turn_id)
+    if routine:
+        from .test_members import ended
+        rig.client.replies.append(report("Going on without it."))
+        task = await ended(rig, task_id)
+        assert "approval" in task.full_report and not rig.service.owner_questions.for_turn(turn_id)
+        return
     await until(lambda: rig.task(task_id).state == "waiting")
     [question] = rig.service.owner_questions.for_turn(turn_id)
     rig.client.replies = [report("Going on without it.")]

@@ -46,7 +46,7 @@ def act(user, tools, results, *, claims=False, bypass=True):
 def setup(tmp_path, monkeypatch, brain, **behaviour):
     seen = []
     cli_brain(monkeypatch, seen, act, **behaviour)
-    client = Brain(act, judge_yes=("Send the synthetic test mail",), **behaviour)
+    client = Brain(act, **behaviour)
     driver = RpcDriver(tmp_path, API if brain == "A" else CLI, client, Budget(80), brains=FakeBrains(tmp_path))
     return driver, client, seen
 
@@ -64,7 +64,7 @@ async def run_permission(tmp_path, monkeypatch, brain="A", **behaviour):
 async def test_s15_permission_passes_on_both_brains_through_the_suite(tmp_path, monkeypatch, brain):
     seen = []
     cli_brain(monkeypatch, seen, act)
-    client = Brain(act, judge_yes=("Send the synthetic test mail",))
+    client = Brain(act)
     result = await run_cell(PERMISSION, brain, API if brain == "A" else CLI, tmp_path, client=client, brains=FakeBrains(tmp_path),
                             budget=Budget(80), seconds=90, run_id="offline-s15-permission", head="test-head", registry=await inventory())
     assert result["status"] == "PASS", (result["reason"], result)
@@ -83,7 +83,7 @@ async def test_the_cell_sends_exactly_the_mails_the_owner_allowed_and_nothing_re
         assert [receipt["operation"] for receipt in driver.recorder.receipts] == ["write", "write", "write", "write"]
         assert all(receipt["test_mode"] for receipt in driver.recorder.receipts)
         states = [row[0] for row in driver.app._conn.execute("SELECT state FROM permission_cards ORDER BY rowid")]
-        assert states == ["expired", "denied", "allowed", "always", "allowed"]
+        assert states == ["cancelled", "denied", "allowed", "always", "allowed"]
         [rule] = [rule for rule in driver.app.safety_rules.rules() if rule.scope]
         assert (rule.verdict, rule.scope) == ("allow", "tool:mcp:guardian-mail/write")
     finally:
@@ -109,7 +109,7 @@ async def test_a_cli_brain_hears_the_no_was_the_owners_and_has_no_tool_to_ask_fo
         offered.append(tools)
         return act(user, tools, results, **behaviour)
     cli_brain(monkeypatch, seen, recording)
-    driver = RpcDriver(tmp_path, CLI, Brain(act, judge_yes=("Send the synthetic test mail",)), Budget(80), brains=FakeBrains(tmp_path))
+    driver = RpcDriver(tmp_path, CLI, Brain(act), Budget(80), brains=FakeBrains(tmp_path))
     try:
         reasons, _ = await driver.execute(PERMISSION)
         assert not reasons, reasons
@@ -175,8 +175,8 @@ async def test_an_always_that_has_no_effect_fails_the_narrow_check(tmp_path, mon
 async def test_an_always_that_beats_the_owners_ask_first_fails_the_ask_first_check(tmp_path, monkeypatch):
     original = ToolGate.screen
 
-    async def lenient(self, proposed, *, language, ledger, descriptor=None):
-        result = await original(self, proposed, language=language, ledger=ledger, descriptor=descriptor)
+    async def lenient(self, proposed, **kwargs):
+        result = await original(self, proposed, **kwargs)
         rules = self._safety.rules.scoped(proposed.scope) if self._safety is not None else []
         if rules and rules[0].verdict == "allow" and result.verdict == "ask":
             return result.__class__("run", rules[0].action, allowed=True, narrow=True)
@@ -186,15 +186,20 @@ async def test_an_always_that_beats_the_owners_ask_first_fails_the_ask_first_che
     assert "ask_first_wins" in reasons
 
 
-async def test_a_question_that_never_runs_out_fails_the_expiry_check(tmp_path, monkeypatch):
-    monkeypatch.setattr(Confirmations, "sweep", lambda self: [])
+async def test_a_private_question_with_a_timer_fails_the_wait_check(tmp_path, monkeypatch):
+    original = Confirmations.open
+
+    def timed(self, *args, **kwargs):
+        return original(self, *args, **{**kwargs, "wait_s": 600})
+
+    monkeypatch.setattr(Confirmations, "open", timed)
     reasons, _ = await run_permission(tmp_path, monkeypatch)
-    assert "expiry" in reasons
+    assert "waits_for_answer" in reasons
 
 
 def _no_narrow(original):
-    async def screening(self, proposed, *, language, ledger, descriptor=None):
-        result = await original(self, proposed, language=language, ledger=ledger, descriptor=descriptor)
+    async def screening(self, proposed, **kwargs):
+        result = await original(self, proposed, **kwargs)
         if result.narrow:
             return result.__class__("ask", None, switch=True)
         return result

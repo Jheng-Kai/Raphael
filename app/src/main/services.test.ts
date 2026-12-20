@@ -7,7 +7,7 @@ import { clearLayerForward } from "./nav-history";
 
 const api = vi.hoisted(() => ({
   servicesStatus: vi.fn(), servicesSetKey: vi.fn(), servicesClearKey: vi.fn(),
-  speechModels: vi.fn(), speechVoices: vi.fn(), speechTest: vi.fn(),
+  speechModels: vi.fn(), speechVoices: vi.fn(), speechTest: vi.fn(), searchTest: vi.fn(),
 }));
 const dialogs = vi.hoisted(() => ({ confirmDelete: vi.fn() }));
 vi.mock("./api", () => api);
@@ -29,12 +29,14 @@ import {
   servicesPageOpen,
 } from "./services";
 import { bindTabPages } from "./pages/settings";
-import type { BrainSettings, ServicesStatus, SpeechProvider } from "./types";
+import type { BrainSettings, SearchMember, ServicesStatus, SpeechProvider } from "./types";
 import { ico, toaster } from "./ui";
 import { genericGlyph } from "./service-mark";
 
 interface Over {
   search?: string;
+  choice?: string;
+  members?: SearchMember[];
   read?: string;
   braveKey?: boolean;
   jinaKey?: boolean;
@@ -54,6 +56,8 @@ function status(over: Over = {}): ServicesStatus {
     search: {
       enabled: on("search"),
       service: over.search ?? "brave",
+      choice: over.choice ?? over.search ?? "brave",
+      members: over.members ?? [],
       options: [
         { id: "openrouter", needs_key: false, has_key: false, key_optional: false },
         { id: "brave", needs_key: true, has_key: over.braveKey ?? false, key_optional: false },
@@ -98,7 +102,7 @@ test("every service row has its brand mark or a meaningful local icon, never an 
         expect(row.mark, row.id).toBe(row.id);
         seen.add(row.id);
       } else {
-        const expected = ico(row.id === "builtin" ? "monitor" : row.id === "same" ? "sparkle" : "bot");
+        const expected = ico(row.id === "builtin" ? "monitor" : ["same", "auto"].includes(row.id) ? "sparkle" : "bot");
         const drawn = document.createElement("template"); drawn.innerHTML = expected;
         expect(picture.querySelector("svg")?.innerHTML, row.id).toBe(drawn.content.querySelector("svg")!.innerHTML);
       }
@@ -111,7 +115,7 @@ test("every outside service, the voices too, wears its maker's logo, and only Ra
   const voices: SpeechProvider[] = ["edge", "openai", "elevenlabs", "fish_audio", "gemini"];
   const all = status();
   all.speech = { ...all.speech!, options: voices.map((id) => ({ id, name: id, needs_key: false, has_key: false, key_optional: false, voices: [], default_voice: "", models: [] })) };
-  const own = ["builtin", "same", "model"];
+  const own = ["builtin", "same", "model", "auto"];
   let outside = 0;
   for (const { kind } of CAPABILITIES) {
     const host = document.createElement("div");
@@ -197,15 +201,14 @@ describe("the list", () => {
     expect(draw({}, { ...BRAIN, agent_model: "cli:claude:opus" })).not.toContain("cli:");
   });
 
-  test("names the model as people read it when the catalogue names it, and the search 「尚未設定」 while none is set up (R-COPY-04, R-DEFAULT-02)", () => {
+  test("names the model as people read it when the catalogue names it, and the search 「自動」 until the owner picks a service (R-COPY-04, R-DEFAULT-02)", () => {
     const names = (id: string): string => (id === "openai/gpt-6-sol" ? "GPT-6 Sol" : id);
     const sol = servicesHTML(view({ status: status({ model: "openai/gpt-6-sol" }) }), PICKER, BRAIN, names);
     expect(sol).toContain(`<div class="d">${t("services.nowUsing", { p0: "GPT-6 Sol" })}</div>`);
     expect(sol).not.toContain("gpt-6-sol");
-    const none = servicesHTML(view({ status: status({ search: "none" }) }), PICKER, BRAIN);
-    expect(none).toContain(`<div class="d">${t("services.nowNone")}</div>`);
-    expect(none).not.toContain("正在用 none");
-    expect(none).not.toContain('role="img" aria-label="使用中"');
+    const automatic = servicesHTML(view({ status: status({ search: "exa-free", choice: "auto" }) }), PICKER, BRAIN);
+    expect(automatic).toContain(`<div class="d">${t("services.nowUsing", { p0: "自動" })}</div>`);
+    expect(automatic).not.toContain("exa-free");
   });
 
   test("is clean: no dropdown, no field, no text button, no helper paragraph, and no key or address anywhere", () => {
@@ -270,8 +273,8 @@ test("Settings offers no voice service and no Fish Audio", () => {
 describe("what a capability stands on", () => {
   test("a service is usable when it has what it needs: a key or SearXNG's address", () => {
     const search = (over: Over) => serviceRows("search", status(over), BRAIN);
-    expect(search({}).map((r) => [r.id, r.usable])).toEqual([["openrouter", true], ["brave", false], ["tavily", false], ["exa", false], ["searxng", false]]);
-    expect(search({ braveKey: true, urlSet: true }).filter((r) => r.usable).map((r) => r.id)).toEqual(["openrouter", "brave", "searxng"]);
+    expect(search({}).map((r) => [r.id, r.usable])).toEqual([["auto", true], ["openrouter", true], ["brave", false], ["tavily", false], ["exa", false], ["searxng", false]]);
+    expect(search({ braveKey: true, urlSet: true }).filter((r) => r.usable).map((r) => r.id)).toEqual(["auto", "openrouter", "brave", "searxng"]);
     expect(serviceRows("read", status(), BRAIN).find((r) => r.id === "jina")!.usable).toBe(true);
   });
 
@@ -331,16 +334,16 @@ describe("the page of a capability", () => {
     const d = pageOf("search");
     expect(d).toContain('<section class="sgroup" data-svc-providers><h2>已安裝</h2><div class="slist">');
     const rows = d.split('<button type="button" class="btn row row-open svc-srv"').slice(1);
-    expect(rows.map((r) => /<span class="nm">([^<]*)/.exec(r)![1])).toEqual(["OpenRouter", "Brave", "Tavily", "Exa", "SearXNG"]);
-    expect(rows.map((r) => /<span class="svc-tag">(.*?)<\/span>/.exec(r)?.[1])).toEqual(["共用金鑰", "需要金鑰", "需要金鑰", "需要金鑰", "需要網址"]);
+    expect(rows.map((r) => /<span class="nm">([^<]*)/.exec(r)![1])).toEqual(["自動", "OpenRouter", "Brave", "Tavily", "Exa", "SearXNG"]);
+    expect(rows.map((r) => /<span class="svc-tag">(.*?)<\/span>/.exec(r)?.[1])).toEqual([undefined, "共用金鑰", "需要金鑰", "需要金鑰", "需要金鑰", "需要網址"]);
     expect(rows.every((r) => /<span class="d">[^<]{8,}<\/span>/.test(r))).toBe(true);
-    expect(rows[0]).toContain("不用另外申請");
-    expect(rows[0]).toMatch(/^ data-svc="service" data-service="openrouter" data-k="svc-svc:openrouter">/);
-    expect(rows[0]).toContain('class="mono md logo-mono"');
-    expect(rows[2]).toContain('class="mono md logo-art"');
+    expect(rows[1]).toContain("不用另外申請");
+    expect(rows[1]).toMatch(/^ data-svc="service" data-service="openrouter" data-k="svc-svc:openrouter">/);
+    expect(rows[1]).toContain('class="mono md logo-mono"');
     expect(rows[3]).toContain('class="mono md logo-art"');
+    expect(rows[4]).toContain('class="mono md logo-art"');
     expect(rows.every((r) => /<span class="chev" aria-hidden="true"><svg/.test(r))).toBe(true);
-    expect(rows.map((r) => r.includes('role="img" aria-label="使用中"'))).toEqual([false, true, false, false, false]);
+    expect(rows.map((r) => r.includes('role="img" aria-label="使用中"'))).toEqual([false, false, true, false, false, false]);
   });
 
   test("a note says 已設定 for a service that has its key, and 免金鑰 for Jina without one", () => {
@@ -622,7 +625,7 @@ describe("what the section does", () => {
     expect(host.querySelector(".svc-srv")).toBeNull();
     press(host, '[data-k="svc-back"]');
     expect(titleOf(host)).toBe("搜尋網路");
-    expect(host.querySelectorAll(".svc-srv")).toHaveLength(5);
+    expect(host.querySelectorAll(".svc-srv")).toHaveLength(6);
     expect(document.activeElement).toBe(host.querySelector('[data-k="svc-svc:brave"]') ?? document.body);
   });
 
@@ -1020,5 +1023,128 @@ describe("what the section does", () => {
     expect(isServiceUrl("searx.example")).toBe(false);
     expect(isServiceUrl("javascript:alert(1)")).toBe(false);
     expect(isServiceUrl("file:///C:/x")).toBe(false);
+  });
+});
+
+describe("what each member searches with", () => {
+  const members: SearchMember[] = [
+    { id: 0, name: "Ada", own: "claude", service: "", why: "" },
+    { id: 4, name: "Bo", own: "", service: "exa-free", why: "" },
+    { id: 5, name: "Cy", own: "", service: "brave", why: "asks" },
+    { id: 6, name: "Di", own: "", service: "tavily", why: "api_only" },
+    { id: 7, name: "Ed", own: "", service: "brave", why: "refused" },
+  ];
+  const shown = (over: Partial<ServicesView> = {}): HTMLElement => {
+    const host = document.createElement("div");
+    host.innerHTML = pageOf("search", null, { status: status({ choice: "auto", members }), ...over });
+    return host;
+  };
+  const details = (host: HTMLElement): string[] => [...host.querySelectorAll("[data-svc-members] .row .d")].map((d) => visible(d.innerHTML));
+
+  test("automatic comes first, is always usable and says where the search words go without a key (R-SEARCH-03)", () => {
+    setLocale("en");
+    const rows = serviceRows("search", status({ choice: "auto" }), BRAIN);
+    expect(rows[0]).toMatchObject({ id: "auto", chosen: true, usable: true });
+    expect(rows.filter((row) => row.chosen)).toHaveLength(1);
+    expect(visible(shown().innerHTML)).toContain("the search words go to Exa, then Parallel, for free and without a key");
+    expect(visible(shown({ status: status({ search: "searxng", members }) }).innerHTML)).not.toContain("the search words go to");
+    expect(canTurnOn("search", status({ choice: "auto" }), BRAIN)).toBe(true);
+  });
+
+  test("each member's row names the search it really uses and why (R-SEARCH-03)", () => {
+    setLocale("en");
+    expect(details(shown())).toEqual([
+      "Claude Code’s own search", "Exa, free", "Brave; every search asks you first", "Tavily; OpenRouter search needs a member on an OpenRouter model",
+      "A rule keeps this member from searching the web",
+    ]);
+  });
+
+  test("with search turned off there is nothing to test", () => {
+    expect(shown({ status: status({ members, enabled: { search: false } }) }).querySelector("[data-svc-members]")).toBeNull();
+  });
+
+  test("a test says who answered, what failed before it and, when nothing answered, how to set one up (R-SEARCH-03)", () => {
+    setLocale("en");
+    const host = shown({ searchTests: {
+      0: { ok: true, own: "claude", tried: {} },
+      4: "testing",
+      5: { ok: true, service: "parallel-free", tried: { brave: "auth", "exa-free": "rate_limit" } },
+      6: { error: "network", tried: { tavily: "missing_secret", "exa-free": "network" } },
+    } });
+    const [ada, bo, cy, di] = details(host);
+    expect(ada).toContain("Claude Code’s own search answered");
+    expect(bo).toContain("Testing…");
+    expect(host.querySelector<HTMLButtonElement>('[data-svc="search-test"][data-id="4"]')!.disabled).toBe(true);
+    expect(cy).toContain("Parallel, free answered · Brave: Invalid key · Exa, free: over its limit");
+    expect(di).toContain("No search answered · Tavily: not set up · Exa, free: no usable answer · Open a service above, add its key or address, then test again.");
+  });
+
+  test("a member whom a rule keeps from searching has no test, and a test past the monthly limit says so (R-SEARCH-03)", () => {
+    setLocale("en");
+    const host = shown({ searchTests: { 6: { error: "monthly_budget", tried: { openrouter: "monthly_budget" } } } });
+    const rows = details(host);
+    expect(rows[4]).toBe("A rule keeps this member from searching the web");
+    expect(host.querySelector('[data-svc="search-test"][data-id="7"]')).toBeNull();
+    expect(rows[3]).toContain("No search answered · OpenRouter: Monthly limit reached");
+  });
+
+  test("a test that ends after the service changed says nothing about the new one (R-SEARCH-03)", async () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    api.servicesStatus.mockResolvedValue(status({ choice: "auto", members, braveKey: true }));
+    let answer!: (value: unknown) => void;
+    api.searchTest.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const panel = createServices({ root, visible: () => true, brain: () => BRAIN, changeSetting: async () => undefined,
+      redraw: () => { root.innerHTML = servicesHTML(panel.view(), PICKER, BRAIN); } });
+    await panel.load();
+    const press = (selector: string): boolean => panel.click(root.querySelector(selector)!);
+    press('[data-svc="open"][data-id="search"]');
+    press('[data-svc="search-test"][data-id="4"]');
+    press('[data-svc="service"][data-service="brave"]');
+    press('[data-svc="use"]');
+    await flush();
+    answer({ ok: true, own: "claude", tried: {} });
+    await flush();
+    expect(panel.view().searchTests).toEqual({});
+  });
+
+  test.each([["changed", {}], ["kept its name but the service changed", {}], ["stayed", { 4: { ok: true, own: "claude", tried: {} } }]])("a test that ends after the member's route %s is shown only for the route it ran on (R-SEARCH-03)", async (change, kept) => {
+    const root = document.createElement("div");
+    api.servicesStatus.mockResolvedValue(status({ choice: "auto", members }));
+    let answer!: (value: unknown) => void;
+    api.searchTest.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const panel = createServices({ root, visible: () => true, brain: () => BRAIN, changeSetting: async () => undefined,
+      redraw: () => { root.innerHTML = servicesHTML(panel.view(), PICKER, BRAIN); } });
+    await panel.load();
+    panel.click(root.querySelector('[data-svc="open"][data-id="search"]')!);
+    panel.click(root.querySelector('[data-svc="search-test"][data-id="4"]')!);
+    const moved = members.map((row) => row.id === 4 && change === "changed" ? { ...row, own: "", service: "", why: "refused" } : row);
+    api.servicesStatus.mockResolvedValue(status({ choice: change.startsWith("kept") ? "searxng" : "auto", members: moved }));
+    await panel.load();
+    answer({ ok: true, own: "claude", tried: {} });
+    await flush();
+    expect(panel.view().searchTests).toEqual(kept);
+  });
+
+  test("the test button runs that member's search once, keeps the others, and forgets the result on leaving", async () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    api.servicesStatus.mockResolvedValue(status({ choice: "auto", members }));
+    let answer!: (value: unknown) => void;
+    api.searchTest.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const panel = createServices({ root, visible: () => true, brain: () => BRAIN, changeSetting: async () => undefined,
+      redraw: () => { root.innerHTML = servicesHTML(panel.view(), PICKER, BRAIN); } });
+    await panel.load();
+    const press = (selector: string): boolean => panel.click(root.querySelector(selector)!);
+    press('[data-svc="open"][data-id="search"]');
+    press('[data-svc="search-test"][data-id="4"]');
+    press('[data-svc="search-test"][data-id="4"]');
+    expect(api.searchTest).toHaveBeenCalledExactlyOnceWith(4);
+    answer({ ok: true, service: "exa-free", tried: {} });
+    await flush();
+    expect(details(root)[1]).toContain(t("services.answered", { p0: t("services.free", { p0: "Exa" }) }));
+    press('[data-svc="close"]');
+    press('[data-svc="open"][data-id="search"]');
+    expect(root.querySelector("[data-svc-members] .svc-tested")).toBeNull();
   });
 });

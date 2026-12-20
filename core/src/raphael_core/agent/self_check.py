@@ -78,9 +78,10 @@ setup, say in one sentence what is missing and why it matters, and offer the one
 (open a page with the open command once they say yes; run an install command with your local command tool, which asks
 them first); the owner only clicks what only they can (an installer, a system prompt, a sign-in). Never send them to a
 page they would have to find. Check setup again afterwards and continue the original request.
-- The optional sandbox runs in Docker. setup.computer.state docker_missing: Docker Desktop is not installed; offer to open
-  setup.computer.download, and say that once it is installed and opened once (on Windows it may ask to turn on WSL 2 and
-  restart), the sandbox starts on its next use. docker_stopped: a Docker tool starts
+- The optional sandbox runs in Docker. Suggest it only to isolate untrusted downloads or programs of unknown origin.
+  For setup.computer.state docker_missing, continue on this PC with local_exec, the owner's files and Raphael Chrome.
+  If the owner asks to install Docker Desktop, offer to open setup.computer.download and have them open it once
+  (on Windows it may ask to turn on WSL 2 and restart). docker_stopped: a Docker tool starts
   Docker Desktop and waits; if it does not start, ask the owner to open Docker Desktop once and answer its first-run
   question. The first start builds the computer (a few GB, several minutes, internet and free disk space needed).
   unreachable: the remote computer host does not answer; the owner checks that machine is on and reachable.
@@ -115,17 +116,6 @@ REFERENCES = {
 PANES = ("general", "dictation", "tools", "safety", "models", "about", "connections")
 SAFE_SETTINGS = ("agent_model", "quick_model", "action_mode", "monthly_limit_usd", "stt_engine",
                  "web_search_enabled", "web_read_enabled", "vision_enabled", "pdf_enabled")
-
-
-def requested(text):
-    text = text.strip()
-    if re.search(r"CPU|memory usage|disk usage|\u96fb\u8166|\u7535\u8111|\u30d1\u30bd\u30b3\u30f3", text, re.I):
-        return False
-    issue = re.search(r"what (?:happened|went wrong)|\u767c\u751f[\u4ec0\u751a]\u9ebc\u4e8b|\u53d1\u751f\u4ec0\u4e48\u4e8b|\u4f55\u304c\u8d77\u304d", text, re.I)
-    named = re.search(r"Raphael|\u62c9\u6590\u723e|\u30e9\u30d5\u30a1\u30a8\u30eb", text, re.I)
-    generic = re.fullmatch(r"(?:what (?:happened|went wrong)(?: here)?|(?:\u53ef\u4ee5)?(?:\u5e6b\u6211\u67e5\u4e00\u4e0b(?:\u662f)?)?\u767c\u751f[\u4ec0\u751a]\u9ebc\u4e8b(?:\u60c5)?(?:\u4e86)?(?:\u55ce)?)[?\uff1f\u3002!\s]*", text, re.I)
-    help_request = re.search(r"help me check|\u5e6b\u6211\u67e5\u4e00\u4e0b|\u5e2e\u6211\u67e5\u4e00\u4e0b", text, re.I)
-    return bool(generic or named and (issue or help_request))
 
 
 def log_diagnostics(service):

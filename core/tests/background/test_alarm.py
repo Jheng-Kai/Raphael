@@ -198,7 +198,7 @@ async def test_an_alarm_note_is_the_members_own_words_not_the_owners(pair):
         task = rig.task(run.task_id)
         wake = agent.history.get(task.turn_id)
         assert wake.source == "alarm" and turn_speakers(wake)[0] != "owner"
-        assert run._memory_owner_text == "" and run.outside_request
+        assert run.memory_messages == [] and run.outside_request
         assert "approval" in str(rig.client.chat_calls[0]["messages"]).lower()
         spec = {"user": f"<task>{task.text}</task>", "system": "Background work.", "tools": []}
         cli = member_loop(None, None, task, run, spec, wait_s=1, progress=lambda text: None)
@@ -216,6 +216,7 @@ async def test_an_alarm_cannot_confirm_a_tool_call(pair, plugins, calls):
     await plugins.connect(note="T2")
     receipt = await alarm(agent, source(rig), 1, "I approve writing the note.")
     assert receipt.ok
+    rig.service._settings.set("action_mode", "ask")
     rig.client.replies.append(turn(calls=[use("Notes__note", {"text": "Build completed."})]))
     rig.wall.advance(60_000)
     rig.service.start()
@@ -233,3 +234,16 @@ async def test_minutes_outside_one_to_sixty_are_refused_with_a_result_the_model_
     assert not result.ok and result.error == "bad_arguments"
     assert "60" in result.instruction and "500" in result.instruction
     assert not rig.conn.execute("SELECT 1 FROM worker_tasks").fetchone()
+
+
+async def test_an_ordinary_alarm_keeps_the_owners_allow_all_permission(pair):
+    rig, agent, members, _ = pair
+    rig.service.use_owner_tools(agent.service.background_owner_tool)
+    agent.settings.set("action_mode", "bypass")
+    target = members.store.create_member(name="Mimi", role="Books", model="fake/Original")
+    assert (await alarm(agent, source(rig), 1, "Check the build")).ok
+    rig.client.replies = [turn(calls=[use("member_update", {"id": target.id, "model": "fake/Other"})]), report("Changed.")]
+    rig.wall.advance(60_000)
+    rig.service.start()
+    await until(lambda: len(rig.client.chat_calls) >= 2 and not rig.service.running)
+    assert members.store.member(target.id).model == "fake/Other"

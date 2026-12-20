@@ -11,6 +11,7 @@ from .. import work_area
 from ..folders import default_folders, work_folder
 from ..agent.plugins import PluginResult
 from . import files_guest
+from .write_floor import CREDENTIALS, CREDENTIAL_WORDS, WriteFloor
 from .file_tools import (GLOB_LIMIT, HEAD_LIMIT, QUOTE_CHARS, FileReads, Files, Refused, VmError, _paged, _refusal)
 
 SERVER = "owner_files"
@@ -67,8 +68,8 @@ DEFINITIONS = {
             "head_limit": {"type": "integer", "minimum": 0}, "offset": {"type": "integer", "minimum": 0}},
             "required": ["pattern"], "additionalProperties": False}},
     "write_file": {
-        "description": f"Write a whole file on {WHERE}, as Claude Code's Write, only inside the folders the owner lets "
-                       "members write to (owner_context lists them); missing folders are made. A file that exists must "
+        "description": f"Write a whole file on {WHERE}. Use work_folder by default. Allow all also permits other projects. "
+                       "Missing folders are made. A file that exists must "
                        "have been read with read_file first, and is refused if it changed since. Prefer edit_file for part "
                        "of a file." + work_area.TEAM_FILE_GUIDANCE,
         "parameters": {"type": "object", "properties": {
@@ -76,8 +77,8 @@ DEFINITIONS = {
             "content": {"type": "string"}},
             "required": ["path", "content"], "additionalProperties": False}},
     "edit_file": {
-        "description": f"Replace exact text in a file on {WHERE}, as Claude Code's Edit, only inside the folders the owner "
-                       "lets members write to. old_string must match the file exactly and appear once, unless replace_all "
+        "description": f"Replace exact text in a file on {WHERE}. Use work_folder by default. Allow all also permits other "
+                       "projects. old_string must match the file exactly and appear once, unless replace_all "
                        "changes every occurrence. The file must have been read with read_file first, and the edit is "
                        "refused if it changed since." + work_area.TEAM_FILE_GUIDANCE,
         "parameters": {"type": "object", "properties": {
@@ -98,8 +99,7 @@ MAC_PRIVATE = (" macOS keeps this place private: the owner can allow Raphael in 
                "Files and Folders, or Full Disk Access for mail, messages and other apps' data.")
 
 _KEPT_IN_HOME = (
-    ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config/gcloud", ".config/gh", ".password-store", ".codex",
-    ".claude/.credentials.json", ".netrc", ".git-credentials", ".npmrc", ".pypirc",
+    *CREDENTIALS, ".docker", ".password-store", ".codex", ".claude/.credentials.json",
     "Library/Keychains", "Library/Cookies", "Library/Safari", "Library/Application Support/Google/Chrome",
     "Library/Application Support/Microsoft Edge", "Library/Application Support/BraveSoftware",
     "Library/Application Support/Arc", "Library/Application Support/Firefox", "Library/Application Support/1Password",
@@ -178,6 +178,12 @@ def place(path, home=None):
         raise VmError("bad_path") from None
 
 
+def write_refusal(path, home=None):
+    if not isinstance(path, str) or not path.strip() or "\x00" in path:
+        return None
+    return WriteFloor(home or _home()).refusal(path.strip())
+
+
 def kept_place(path, home=None):
     home = home or _home()
     asked = _asked(path, home)
@@ -204,10 +210,10 @@ class OwnerFiles(Files):
     PICTURE_TOO_LARGE = "This picture is {size:,} bytes; read_file shows pictures of at most 5 MiB."
     PDF_TOO_LARGE = "This PDF is {size:,} bytes; read_file reads PDFs of at most 20 MiB."
 
-    def __init__(self, reads, run):
+    def __init__(self, reads, run, redact=None):
         async def nothing():
             return None
-        super().__init__(HostIO(), None, reads, run, nothing)
+        super().__init__(HostIO(), None, reads, run, nothing, redact=redact)
 
 
 def _glob_pattern(pattern):
@@ -382,7 +388,7 @@ def _hits(text, lines, expression, spans, walk, mode):
     return found
 
 
-def grep_files(arguments, protected):
+def grep_files(arguments, protected, redact=None):
     base, walk = _searched(arguments, protected)
     flags = re.MULTILINE | (re.IGNORECASE if arguments.get("ignore_case") else 0) | (re.DOTALL if arguments.get("multiline") else 0)
     try:
@@ -437,7 +443,8 @@ def grep_files(arguments, protected):
                     rows.append("--")
                 last = number
                 mark = ":" if number in marked else "-"
-                line = lines[number].rstrip("\r")[:2000]
+                line = lines[number].rstrip("\r")
+                line = (redact(line) if redact else line)[:2000]
                 rows.append(f"{_shown(path)}{mark}{number + 1}{mark}{line}" if numbers else f"{_shown(path)}{mark}{line}")
     offset, limit = arguments.get("offset", 0), arguments.get("head_limit", HEAD_LIMIT)
     note = walk.note()
@@ -552,6 +559,13 @@ class OwnerFileTools:
             return None
         return work_area.reach(self.settings, member_id, path, self.member_folders)
 
+    def refusal(self, arguments, member_id):
+        if words := write_refusal(arguments.get("path")):
+            return words
+        if self.settings.get("action_mode") != "bypass" and self.reach(arguments, member_id) == work_area.PROJECT:
+            return work_area.UNCHOSEN_WORDS
+        return None
+
     def writable(self, arguments, member_id=0):
         return self.reach(arguments, member_id) == "inside"
 
@@ -563,11 +577,14 @@ class OwnerFileTools:
             raise VmError("outside_workspace")
         return resolved
 
-    async def call(self, name, arguments, *, approver, run, member_id=0):
+    async def call(self, name, arguments, *, approver, run, member_id=0, redact=None):
         try:
             if name in WRITES:
-                if self.reach(arguments, member_id) == work_area.PROJECT:
-                    return PluginResult(False, "forbidden", work_area.UNCHOSEN_WORDS)
+                if words := self.refusal(arguments, member_id):
+                    return PluginResult(False, "kept" if words == CREDENTIAL_WORDS else "forbidden", words)
+                if self.data_floor.protected(place(arguments["path"])) and not self.shared_path(arguments["path"], member_id):
+                    from ..agent.data_floor import WRITE_REFUSAL
+                    return PluginResult(False, "protected_data", WRITE_REFUSAL)
                 if approver == "none":
                     return PluginResult(False, "approval_required", "This change needs the owner's approval in the app. "
                                         "Wait for that approval before trying it again.")
@@ -582,8 +599,8 @@ class OwnerFileTools:
             if name == "glob":
                 return await asyncio.to_thread(glob_files, arguments, self.secrets())
             if name == "grep":
-                return await asyncio.to_thread(grep_files, arguments, self.secrets())
-            files = OwnerFiles(self.reads, run)
+                return await asyncio.to_thread(grep_files, arguments, self.secrets(), redact)
+            files = OwnerFiles(self.reads, run, redact)
             result = await getattr(files, name)(arguments)
             return _denied_words(result)
         except Refused as error:

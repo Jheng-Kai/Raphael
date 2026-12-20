@@ -8,8 +8,8 @@ from raphael_core.brain.settings import api_model, hosted_providers
 
 SOURCE = Path(raphael_core.__file__).parent
 MAY_LEAVE = {
-    ("agent/service.py", "search_model = api_model(settings.model)"): "OpenRouter's search takes only an OpenRouter model",
-    ("agent/service.py", "ask, self._tools.web_search(ask.text, api_model(settings.model), ledger)"): "the same search",
+    ("agent/service.py", "self._tools.web_search(query, api_model(self._ask_settings(ask).model), ledger)"): "OpenRouter's search takes only an OpenRouter model",
+    ("agent/tools.py", "return api_model(model)"): "OpenRouter's search takes only an OpenRouter model",
 }
 
 

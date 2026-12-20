@@ -60,7 +60,7 @@ _MINT = object()
 
 
 class Approval:
-    __slots__ = ("action", "digest", "pending_id", "spent")
+    __slots__ = ("action", "digest", "pending_id", "spent", "automatic")
 
     def __init__(self, mint: object, pending_id: str, action: Action, digest: str) -> None:
         if mint is not _MINT:
@@ -69,6 +69,7 @@ class Approval:
         self.action = action
         self.digest = digest
         self.spent = False
+        self.automatic = False
 
     def covering(self, index: int) -> "Approval":
         operations = self.action.args.get("operations")
@@ -84,7 +85,7 @@ class ToolRegistry:
         tiers: Mapping[str, Tier] | None = None,
         *,
         plugin_tier: Callable[[str], Tier | None] | None = None,
-        ask_first: Callable[[str, Tier], bool] | None = None,
+        ask_first: Callable[[str, Tier, Mapping[str, Any]], bool] | None = None,
         plugin_action_tier: Callable[[str, Mapping[str, Any]], Tier | None] | None = None,
         full_permission: Callable[[], bool] | None = None,
         firm_confirmation: Callable[[str, Mapping[str, Any]], bool] | None = None,
@@ -125,7 +126,7 @@ class ToolRegistry:
             return True
         if self._full_permission and self._full_permission():
             return False
-        return tier >= Tier.T2 or bool(self._ask_first and self._ask_first(name, tier))
+        return tier >= Tier.T2 or bool(self._ask_first and self._ask_first(name, tier, arguments or {}))
 
     def check(self, action: Action, approval: Approval | None) -> None:
         if not self.needs_confirmation(action.tool, action.args) and not action.descriptor_approval:

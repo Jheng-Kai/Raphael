@@ -21,7 +21,7 @@ from raphael_core.worker.channel import Peer
 from raphael_core.worker.runner import Worker
 
 from integrations import fake_server  # isort: skip
-from harness_kit import Clock, ScriptedModel
+from harness_kit import Clock, ScriptedModel, offline_gate
 
 NOW_MS = int(datetime(2026, 10, 21, 6, 5, tzinfo=timezone.utc).timestamp() * 1000)
 LOCAL_NOW = datetime(2026, 10, 21, 14, 5, 9, tzinfo=timezone(timedelta(hours=8)))
@@ -229,7 +229,8 @@ class Rig:
         self.meteo = Meteo()
         self.notifications: list[tuple[str, dict]] = []
         self.links = links if links is not None else Links()
-        self.gate = ToolGate(plugins.hub, conn=conn, now_ms=self.wall, safety=safety)
+        self.gate = (ToolGate(plugins.hub, conn=conn, now_ms=self.wall, safety=safety) if safety is not None
+                     else offline_gate(conn, plugins.hub, now_ms=self.wall))
         self.tools = Tools(self.client, http=self.meteo.http, now=lambda: LOCAL_NOW)
         self.host = host if host is not None else WorkerHost(connect=self.links, grace_s=0.3)
         self.service = BackgroundService(

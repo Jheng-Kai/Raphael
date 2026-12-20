@@ -31,9 +31,6 @@ def test_every_owner_private_speaker_has_the_same_management_and_work_tools():
     from raphael_core.management import MANAGEMENT_TOOLS
 
     class Team:
-        def named_in(self, text):
-            return []
-
         def has_members(self):
             return True
 
@@ -48,8 +45,8 @@ def test_every_owner_private_speaker_has_the_same_management_and_work_tools():
                 assert (name in tools) == (identifier > 0)
             assert "member_id" not in tools["routine_create"]["parameters"]["properties"]
             offered[(identifier, chief)] = ({name: item["parameters"] for name, item in tools.items() if name not in MANAGEMENT_TOOLS | MEMBER_ONLY_TOOLS.keys()},
-                                            sorted(set(team_tools_for(Team(), speaker, always=True)) - COORDINATION_TOOLS.keys() - MANAGEMENT_TOOLS))
-            assert "room_meeting" in team_tools_for(Team(), speaker, always=True)
+                                            sorted(set(team_tools_for(Team(), speaker)) - COORDINATION_TOOLS.keys() - MANAGEMENT_TOOLS))
+            assert "room_meeting" in team_tools_for(Team(), speaker)
     assert len({repr(value) for value in offered.values()}) == 1
     assert "ask_member" in set(next(iter(offered.values()))[1])
 

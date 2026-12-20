@@ -6,11 +6,11 @@ from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.team_admin import TEAM_READS
 from raphael_core.agent.tools import ToolResult
-from raphael_core.background.routine_outcome import REFUSED_KINDS, expected, failure
+from raphael_core.background.routine_outcome import REFUSED_KINDS, failure
 from raphael_core.background.snapshot import _native_tool, take_snapshot
 from raphael_core.management import READS
 
-from .conftest import call, report, turn, until, use
+from .conftest import call, report, turn, use
 from .test_members import Team, ended
 
 
@@ -68,32 +68,36 @@ async def test_a_tool_that_does_not_exist_is_told_with_the_nearest_real_ones(mak
     assert "team_overview" in told and "nearest tools" in told
 
 
-@pytest.mark.parametrize("prompt, made", [
-    ("Make a web page of today's news and show it with show_page.", "page"),
-    ("Create a page that summarises the day", "page"),
-    ("每天早上製作今日新聞的網頁", "page"),
-    ("把日本語のニュースをまとめてページを作成する", "page"),
-    ("Write an email draft to the client about the delay", "draft"),
-    ("每天早上先擬好給客戶的郵件草稿", "draft"),
-    ("把 Slack 的回覆先寫成草稿", "draft"),
-    ("取引先へのメールの下書きを作って", "draft"),
-    ("提醒我記錄今天的進度，並幫我先擬好貼文草稿，讓我 3 分鐘內就能發出去", None),
-    ("ブログ記事の下書きを書いて", None),
-    ("Check the app's health with self_check and report what is wrong", None),
-    ("Do not make a page; only tell me in the conversation", None),
-    ("不要做網頁，直接回報", None),
+@pytest.mark.parametrize("prompt", [
+    "\u505a\u4e00\u500b\u7db2\u9801", "Make a web page", "\u30da\u30fc\u30b8\u3092\u4f5c\u6210\u3057\u3066", "Crea una p\xe1gina", "\ud398\uc774\uc9c0\ub97c \ub9cc\ub4e4\uc5b4 \uc918",
 ])
-def test_what_a_routine_is_set_to_make_is_read_from_its_instructions(prompt, made):
-    assert expected(prompt) == made
+@pytest.mark.parametrize("result,reason", [("ok", None), ("refused", "routine_refused"), ("failed", "routine_nothing")])
+async def test_only_the_calls_decide_a_routine_run(make_rig, conn, prompt, result, reason):
+    rig = make_rig()
+
+    async def owner_tools(task, name, arguments, **kwargs):
+        return ToolResult(name, result == "ok", {}, None if result == "ok" else "tool_error")
+
+    rig.service.use_owner_tools(owner_tools)
+    steps = [call("team_overview", {}, "c1")]
+    if result == "refused":
+        steps = [call("local_time", {}, "c1"), use("nothing_like_it", {}, "c2")]
+    rig.service.use_team(Team(), Team().tool)
+    rig.client.replies = [turn("", steps), report("Made it."), report("Made it.")]
+    task_id = routine_run(rig, prompt)
+    rig.service.attach_turn(task_id, AgentHistory(conn).add(session_id="routine:1", question="News", route="routine",
+                                                            prefix="", text="", status="running", source="routine"))
+    task = await ended(rig, task_id)
+    assert (task.state, task.reason) == ("failed" if reason else "done", reason)
 
 
 def test_a_run_is_done_only_when_it_did_its_work():
-    assert failure("Check", {"self_check"}, None, 1) is None
-    assert failure("Check", set(), None, 0) is None, "a run that needed no tool is not failed for making none"
-    assert failure("Check", {"self_check"}, ("local_exec", "protected_data"), 3) == "routine_refused"
-    assert failure("Make a page", {"web_read"}, None, 2) == "routine_nothing"
-    assert failure("Make a page", {"web_read", "show_page"}, None, 3) is None
-    assert failure("Check", set(), None, 2) == "routine_nothing", "every tool it called failed"
+    assert failure({"self_check"}, None, 1) is None
+    assert failure(set(), None, 0) is None, "a run that needed no tool is not failed for making none"
+    assert failure({"self_check"}, ("local_exec", "protected_data"), 3) == "routine_refused"
+    assert failure({"web_read"}, None, 2) is None
+    assert failure({"web_read", "show_page"}, None, 3) is None
+    assert failure(set(), None, 2) == "routine_nothing", "every tool it called failed"
     assert {"protected_data", "unknown_tool", "forbidden"} <= REFUSED_KINDS
 
 
@@ -115,7 +119,7 @@ async def test_a_run_that_went_on_after_a_refusal_with_a_tool_that_works_is_done
     assert task.state == "done" and task.reason is None
 
 
-async def test_a_run_set_to_make_a_page_is_done_only_when_the_page_exists(make_rig, conn):
+async def test_a_page_in_the_prompt_does_not_require_a_page_call(make_rig, conn):
     rig = make_rig()
     pages = []
 
@@ -131,8 +135,8 @@ async def test_a_run_set_to_make_a_page_is_done_only_when_the_page_exists(make_r
     rig.service.attach_turn(first, history.add(session_id="routine:1", question="News", route="routine", prefix="", text="",
                                                status="running", source="routine"))
     task = await ended(rig, first)
-    assert (task.state, task.reason) == ("failed", "routine_nothing") and pages == []
-    assert history.get(task.turn_id).status == "error" and history.get(task.turn_id).failure is None
+    assert (task.state, task.reason) == ("done", None) and pages == []
+    assert history.get(task.turn_id).status == "done" and history.get(task.turn_id).failure is None
     rig.client.replies = [turn("", [call("show_page", {"title": "News", "html": "<p>News</p>"}, "c1")]), report("Made the page.")]
     second = routine_run(rig, prompt)
     rig.service.attach_turn(second, history.add(session_id="routine:1", question="News", route="routine", prefix="", text="",
@@ -177,6 +181,71 @@ async def test_a_routines_first_run_is_told_it_has_no_run_before(make_rig, conn)
     task_id = routine_run(rig, "Check", routine_id=99)
     assert json.loads(rig.service._last_run(rig.task(task_id)).split("<routine_last_run>")[1].split("</routine_last_run>")[0])["last_run"] is None
     await rig.service._cancel({"task_id": task_id})
+
+
+@pytest.mark.parametrize("ending", ["done", "failed", "cancelled"])
+async def test_a_once_run_leaves_its_words_and_usage_after_the_schedule_is_gone(make_rig, conn, tmp_path, ending):
+    from raphael_core.brain.runs import RunAnalytics
+    from raphael_core.members.service import MembersService
+
+    rig = make_rig()
+    team = MembersService(conn, tmp_path, background=rig.service, language=lambda: "en", now_ms=rig.wall,
+                          notify=lambda method, params: rig.notifications.append((method, params)))
+    team.register(rig.rpc)
+    rig.service.use_team(team, None)
+    team._settings.set("raphael_notify", True)
+    history = AgentHistory(conn, rig.wall)
+    try:
+        routine = (await rig.rpc.call("routines.create", {
+            "member_id": 0, "title": "Check reminder", "prompt": "Check the local time",
+            "schedule": {"kind": "once", "start_date": "2026-10-21", "time": "06:10", "timezone": "UTC"},
+        }))["routine"]
+        rig.wall.now = routine["next_run"]
+        if ending == "failed":
+            rig.client.replies = [turn("", [use("nothing_like_it", {}, "c1")]), report("Check failed."), report("Check failed.")]
+        else:
+            rig.client.replies = [turn("", [call("local_time", {}, "c2")]), report("Time checked.")]
+        assert team.tick() == [routine["id"]]
+        [started] = history.list(member_id=0)
+        task = rig.changes()[0]["task_id"]
+        if ending == "cancelled":
+            assert history.add_message(started.id, "reply", "Checked the first item.")
+            assert (await rig.rpc.call("worker.cancel", {"task_id": task}))["cancelled"]
+        ended_task = await ended(rig, task)
+        assert ended_task.state == ending
+        rig.notifications.clear()
+        team.turn_arrived(started.id)
+        assert (await rig.rpc.call("routines.list", {}))["routines"] == []
+        team.turn_arrived(started.id)
+        assert rig.notifications.count(("routines.changed", {"member_id": 0})) == 1
+        notices = [params["kind"] for method, params in rig.notifications if method == "member.notice"]
+        assert notices == (["finished"] if ending == "done" else [])
+        [saved] = history.list(member_id=0)
+        assert saved.id == started.id and saved.text
+        if ending == "cancelled":
+            assert saved.text == "Checked the first item." and ended_task.report_text == ""
+        else:
+            assert saved.text == ended_task.report_text
+        assert saved.status == ("error" if ending == "failed" else ending)
+        if ending == "done":
+            assert "Time checked." in saved.text
+        usage = RunAnalytics(conn, rig.wall)
+        assert (await usage.read({}))["total"] == 1
+        exported = (await usage.export({}))["csv"]
+        assert "Check reminder" in exported and "Check the local time" not in exported
+        if ending == "failed":
+            assert ended_task.reason == "routine_refused" and "refused" in saved.text
+            rig.client.replies = [turn("", [call("local_time", {}, "c3")]), report("Checked again.")]
+            retry = (await rig.rpc.call("worker.rerun", {"task_id": task}))["task_id"]
+            retried = await ended(rig, retry)
+            assert retried.state == "done" and retried.routine_id == routine["id"]
+            answer = history.get(retried.turn_id)
+            assert answer.route == "routine" and answer.question == "Check reminder" and "Checked again." in answer.text
+            assert (await rig.rpc.call("routines.list", {}))["routines"] == []
+            exported = (await usage.export({}))["csv"]
+            assert "Check the local time" not in exported
+    finally:
+        await team.aclose()
 
 
 async def test_a_routine_run_again_is_still_the_routines_and_never_the_owners_message(make_rig, conn):
@@ -308,7 +377,7 @@ async def test_a_newer_run_refused_before_a_worker_took_it_still_keeps_its_error
     assert conn.execute("SELECT last_error FROM routines WHERE id=?", (routine_id,)).fetchone()[0] == said
 
 
-async def test_a_page_the_run_waited_at_still_counts_as_made_when_the_run_goes_on(make_rig, conn):
+async def test_a_routine_reports_a_page_that_needed_an_owner_response_without_waiting(make_rig, conn):
     rig = make_rig()
     history = AgentHistory(conn)
 
@@ -318,11 +387,10 @@ async def test_a_page_the_run_waited_at_still_counts_as_made_when_the_run_goes_o
     rig.service.use_owner_tools(owner_tools)
     shown = history.add(session_id="routine:1", question="News", route="routine", prefix="", text="", status="running", source="routine")
     rig.client.replies = [turn("", [call("show_page", {"title": "News", "html": "<button>Pick</button>"}, "c1")])]
+    rig.client.replies.append(report("The page needs approval."))
     task_id = routine_run(rig, "Make a web page of today's news.")
     rig.service.attach_turn(task_id, shown)
-    await until(lambda: rig.task(task_id).state == "waiting")
-    [question] = rig.service.owner_questions.for_turn(shown)
-    rig.client.replies = [report("The page is shown.")]
-    await rig.rpc.call("owner_questions.answer", {"id": question["id"], "answer": "ok"})
     task = await ended(rig, task_id)
-    assert (task.state, task.reason) == ("done", None)
+    assert (task.state, task.reason) == ("failed", "routine_refused")
+    assert not rig.service.owner_questions.for_turn(shown)
+    assert "show_page" in task.full_report and "approval" in task.full_report

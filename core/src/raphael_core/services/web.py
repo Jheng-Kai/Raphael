@@ -97,6 +97,13 @@ def _plain(value: Any, limit: int) -> str:
     return f"{head}… [{len(words) - len(head):,} characters omitted]"
 
 
+def _listed(body: Any) -> list:
+    items = body.get("results") if isinstance(body, dict) else None
+    if not isinstance(items, list):
+        raise ServiceError("bad_response")
+    return items
+
+
 def _results(items: Any, title: str, url: str, snippet: Callable[[dict], Any]) -> list[dict]:
     found: list[dict] = []
     seen = set()
@@ -201,8 +208,9 @@ async def _search(service: str, query: str, *, http: httpx.AsyncClient, key: str
         )
         if not isinstance(body, dict):
             raise ServiceError("bad_response")
-        web = body.get("web")
-        results = _results(web.get("results") if isinstance(web, dict) else None, "title", "url", lambda item: item.get("description"))
+        if body and "web" not in body and body.get("type") != "search":
+            raise ServiceError("bad_response")
+        results = _results(_listed(body["web"]) if body.get("web") is not None else [], "title", "url", lambda item: item.get("description"))
         answer = None
     elif service == "tavily":
         body = await _search_call(
@@ -210,7 +218,7 @@ async def _search(service: str, query: str, *, http: httpx.AsyncClient, key: str
             json={"query": query, "include_answer": True, "max_results": SEARCH_RESULTS},
             headers={"Authorization": f"Bearer {_need(key)}"},
         )  # fmt: skip
-        items = body.get("results") if isinstance(body, dict) else None
+        items = _listed(body)
         results = _results(items, "title", "url", lambda item: item.get("content"))
         answer = body.get("answer") if isinstance(body, dict) else None
     elif service == "exa":
@@ -223,7 +231,7 @@ async def _search(service: str, query: str, *, http: httpx.AsyncClient, key: str
             },
             headers={"x-api-key": _need(key)},
         )  # fmt: skip
-        items = body.get("results") if isinstance(body, dict) else None
+        items = _listed(body)
 
         def exa_snippet(item: dict) -> Any:
             highlights = item.get("highlights")
@@ -238,7 +246,7 @@ async def _search(service: str, query: str, *, http: httpx.AsyncClient, key: str
             raise ServiceError("not_configured")
         base = searxng_url.rstrip("/")
         body = await _search_call(service, http, "GET", f"{base}/search", deadline=deadline, params={"q": query, "format": "json"})
-        items = body.get("results") if isinstance(body, dict) else None
+        items = _listed(body)
         results = _results(items, "title", "url", lambda item: item.get("content"))
         answer = None
     else:
@@ -269,6 +277,15 @@ def needs_rendered_read(page):
     short = len(text.strip())
     return (short < 600 or any(marker in lower for marker in _GATE_WORDS)
             or short < _GATE_PAGE_CHARS and any(title in lower for title in _GATE_TITLES))
+
+
+_SEARCH_CHALLENGE = ("bots use duckduckgo too", "confirm this search was made by a human")
+
+
+def is_search_challenge(url: str, text: str) -> bool:
+    host = httpx.URL(url).host.lower()
+    return (host == "duckduckgo.com" or host.endswith(".duckduckgo.com")) and any(
+        words in text.lower() for words in _SEARCH_CHALLENGE)
 
 
 OFFSET_REFUSAL = "offset must be a whole number of 0 or more (a character of the page), as next_offset gave it; leave it out to read from the start."
@@ -328,6 +345,8 @@ async def read(
             title, text = html_to_text(text)
         else:
             title = ""
+        if is_search_challenge(fetched.url, text):
+            raise ServiceError("rate_limit")
         return _page(title, text)
     if service == "jina":
         headers = {"Accept": "application/json"}
