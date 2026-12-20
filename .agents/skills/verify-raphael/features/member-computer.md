@@ -165,6 +165,13 @@ preview grows down and scrolls within the panel when needed. The Docker setup
 note and contextual page or action feedback can appear below it as needed.
 The larger view keeps its own fitted frame.
 
+On a Mac the window's page zoom (Command with +, - and 0) changes the frame with the rest of the window
+(R-COMP-FRAME-03). The window sends `{type:'raphael-desktop-measure'}` to the viewer when it connects, when its frame
+changes size or comes back into view, and on each resize of the window; the Chrome page and the virtual machine's page
+answer `{type:'raphael-desktop-size', pixels}`, also when their own size changes. `frame-zoom.ts` compares that with
+the frame's width and resizes the frame only where the zoom did not reach the viewer. Check the right and bottom edges
+of the picture at 70 %, 100 % and 130 %, in the panel, the larger view and a takeover card.
+
 `computer-canvas-place` first measures the real Library filter row, then measures
 the top, left and right edges of the Chrome and virtual machine cards against it,
 within 1 px. `computer-panel-layout` and the host browser frame checks also use
