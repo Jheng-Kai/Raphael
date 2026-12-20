@@ -13,6 +13,7 @@ from http import HTTPStatus
 from typing import Any, Protocol, TypeVar
 from uuid import uuid4
 
+from ..agent.drafts import DRAFT_FIRST_NOTE, sends_message
 from ..agent.effects import Effect, EffectReceipts, builtin_writes, call_event_id, tool_deadline
 from ..agent.failure import failure_kind
 from ..failures import Failure
@@ -1009,6 +1010,10 @@ class TaskRun:
                 "content": (why + " " if why else "") + "This action needs owner approval. Nobody can answer now. "
                            "Continue the other work and report what was skipped and why."}
 
+    def _draft_asks(self, ref, arguments, alias):
+        tool = self.snapshot.pool.by_alias.get(alias) if self.snapshot.draft_first and self.snapshot.pool else None
+        return tool is not None and bool(sends_message(tool, arguments))
+
     async def _plugin(
         self, ref: ToolRef, arguments: dict, alias: str = "", call_id: str = "", *, effect=None, receipt_id=None
     ) -> tuple[dict, str, str | None, int | None]:
@@ -1054,6 +1059,9 @@ class TaskRun:
                 self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
                 return reply, "blocked", now.name, None
             if screening.verdict == ASK:
+                if self._draft_asks(ref, arguments, alias):
+                    self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
+                    return {"ok": False, "kind": "draft_required", "content": DRAFT_FIRST_NOTE, "truncated": False}, "blocked", now.name, None
                 self.waiting = Waiting(alias or ref.name, ref, dict(arguments), call_id, now, screening,
                                        effect_id=effect.call_id if effect else None)
                 raise stopped(WAITING)

@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from types import SimpleNamespace
 
 import pytest
 
@@ -432,22 +433,23 @@ async def test_existing_seeds_hold_in_full_permission_until_reworded(conn, rules
 
     SettingsStore(conn).set("action_mode", "bypass")
     rules.ensure_seeded(language)
-    names = ["chargeCard", "remove_files", "createComment", "list_sent_mail", "search_send", "create_draft_post"]
-    hub = FakeHub(**dict.fromkeys(names, "T2"))
-    gate = ToolGate(hub, conn=conn, safety=SafetyGuard(rules))
+    names = ["GMAIL_SEND_EMAIL", "chargeCard", "remove_files", "createComment", "list_sent_mail"]
+    gate = ToolGate(FakeHub(**dict.fromkeys(names, "T2")), conn=conn, safety=SafetyGuard(rules))
 
     async def check(name):
-        key = "mcp:s/" + name
-        return await gate.screen_action(key, {"query": "send"}, language="en", ledger=ledger)
+        return await gate.screen_action("mcp:s/" + name, {"query": "send"}, language="en", ledger=ledger)
 
-    for name, action in zip(names, SEEDS[language]):
-        result = await check(name)
-        assert result.verdict == ASK and result.rule == action
-    for name in names[3:]:
+    pay, delete, send = SEEDS[language]
+    assert gate.instructions(language).endswith(f":\nAsk first: {pay}\nAsk first: {delete}\nAsk first: {send}")
+    result = await check("GMAIL_SEND_EMAIL")
+    assert result.verdict == ASK and result.rule == send
+    for name in names[1:]:
         assert (await check(name)).verdict == RUN
     rules.update(rules.rules()[2].id, action="Send only the final report", verdict=DENY)
-    assert (await check("createComment")).verdict == RUN
-    assert "Send only the final report" in gate.instructions("en")
+    assert (await check("GMAIL_SEND_EMAIL")).verdict == RUN
+    told = gate.instructions("en")
+    assert told.endswith(f"\nAsk first: {delete}\nNever, refuse and say so: Send only the final report")
+    assert "under a Never rule" in told
     assert ledger.calls == []
 
 
@@ -587,19 +589,26 @@ def test_command_facts_follow_the_program_and_its_input(windows, cases):
     assert {cmd: action_facts(cmd, windows=windows, protected=protected_edit) for cmd in cases} == cases
 
 
-@pytest.mark.parametrize("name, tag, expected", [
-    ("searchSendMessage", "", set()), ("listPosts", "", set()), ("createDraftMail", "", set()),
-    ("get_file_payment", "", set()), ("sendMessage", "read", set()), ("delete_file", "update", set()),
-    ("createComment", "create", {"send"}), ("remove_item", "delete", {"delete"}),
-    ("payInvoice", "update", {"pay"}), ("listFiles", "delete", {"delete"}),
-    ("publishPost", "", {"send"}), ("shareFile", "", {"send"}), ("inviteUser", "", {"send"}),
-    ("post_reply", "", {"send"}), ("create_invoice", "", {"send"}), ("trashFolder", "", {"delete"}),
-    ("refundCharge", "", {"pay"}), ("transfer", "", {"pay"}), ("delete_event", "", set()),
+@pytest.mark.parametrize("name, tag, kinds", [
+    ("remove_item", "delete", {"delete"}), ("listFiles", "delete", {"delete"}), ("delete_file", "update", set()),
+    ("GMAIL_SEND_EMAIL", "", {"send"}), ("SLACK_SEND_MESSAGE", "create", {"send"}), ("sendMessage", "create", set()),
+    ("payInvoice", "update", set()), ("GMAIL_CREATE_EMAIL_DRAFT", "", set()),
 ])
-def test_connection_tags_precede_words_and_only_actions_count(name, tag, expected):
-    from raphael_core.agent.safety import connection_kinds
+async def test_a_connections_call_is_judged_by_its_tag_and_exact_name_never_by_words(conn, rules, ledger, name, tag, kinds):
+    from .test_gate import FakeHub
 
-    assert connection_kinds(name, tag) == expected
+    hub = FakeHub(**{name: "T2"})
+    hub.managed = SimpleNamespace(action_tags=lambda key, args: [(name, tag)])
+    rules.ensure_seeded("en")
+    seen = []
+
+    class Guard(SafetyGuard):
+        async def screen(self, proposed, **kwargs):
+            seen.append(set(proposed.kinds))
+            return await super().screen(proposed, **kwargs)
+
+    await ToolGate(hub, conn=conn, safety=Guard(rules)).screen_action("mcp:s/" + name, {}, language="en", ledger=ledger)
+    assert seen == [kinds]
 
 
 @pytest.mark.parametrize("slugs,asked", [
@@ -619,7 +628,7 @@ async def test_a_router_added_by_hand_is_judged_by_the_actions_it_is_given(conn,
 
 
 @pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
-def test_only_worded_rules_and_auto_change_the_cached_offer(conn, rules, mode):
+def test_every_rule_reaches_the_member_in_every_mode(conn, rules, mode):
     from raphael_core.background.snapshot import take_snapshot
     from raphael_core.brain.settings import SettingsStore
 
@@ -638,13 +647,17 @@ def test_only_worded_rules_and_auto_change_the_cached_offer(conn, rules, mode):
         return system.encode()
 
     original = offer()
-    assert bool(original) == (mode == "direct")
+    assert b"Ask first: Pay or check out\nAsk first: Delete files\nAsk first: Send an email or" in original
+    assert (b"In Auto, only what" in original) == (mode == "direct") and b"Never rule" not in original
     row = rules.rules()[0]
     rules.update(row.id, action="Pay an invoice", verdict=DENY)
     rewritten = offer()
     assert b"Never, refuse and say so: Pay an invoice" in rewritten and rewritten == offer() != original
     rules.update(row.id, action=row.action)
-    assert offer() == original
+    assert offer() != rewritten
+    for item in rules.rules():
+        rules.delete(item.id)
+    assert bool(offer()) == (mode == "direct")
 
 
 @pytest.mark.parametrize("schema", [

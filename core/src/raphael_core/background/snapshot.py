@@ -218,6 +218,7 @@ class Snapshot:
     tool_allowed: Any = field(default=lambda _key: True, repr=False)
     work: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
     owner_screen: bool = False
+    draft_first: bool = False
     gate: ToolGate | None = field(default=None, repr=False)
     reasons: dict[str, str] = field(default_factory=dict, repr=False)
 
@@ -235,8 +236,7 @@ class Snapshot:
         if self.pool and (tool := self.pool.by_alias.get(name)):
             if self.gate.reads_only(tool.server, tool.name):
                 return item
-        elif name not in (*WEB_ACTIONS, USE_TOOL, "computer", "computer_open", "computer_act", "show_page", "update_page",
-                           "email_draft", "slack_draft", "connect_app", "connect_messaging", "share_template", "set_my_job") and (
+        elif name not in (*WEB_ACTIONS, USE_TOOL, "computer", "computer_open", "computer_act", "show_page", "update_page", "set_my_job") and (
                 name in (FIND_TOOLS, "ask_owner", NEXT_STEP) or ordinary_read(name, {}) or self.gate.tier_now(name) == Tier.T0):
             return item
         return with_question(item)
@@ -442,7 +442,8 @@ def take_snapshot(
     next_step: bool = False,
     desktop: bool = False,
 ) -> Snapshot:
-    snapshot = Snapshot({}, [], max_tier=max_tier, tool_allowed=speaker.uses_plugin, owner_screen=owner_screen)
+    snapshot = Snapshot({}, [], max_tier=max_tier, tool_allowed=speaker.uses_plugin, owner_screen=owner_screen,
+                        draft_first=speaker.draft_first and not child)
 
     def own(name: str, tier: Tier, item: dict[str, Any], kind: str = BUILTIN) -> None:
         snapshot.refs[name] = ToolRef(kind, name, BUILTIN_SERVER, name, tier)

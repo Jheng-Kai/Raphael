@@ -71,7 +71,7 @@ CONTROLS = {
     ("agent/service.py", "AgentService._cli_permission"): {"refused_for_call", "screen_action"},
     ("agent/service.py", "AgentService._screen_call"): {"refused_for_call", "screen_action"},
     ("background/run.py", "TaskRun._screen"): {"screen_action"},
-    ("agent/gate.py", "ToolGate.screen_action"): {"screen", "permission", "command_facts", "connection_kinds"},
+    ("agent/gate.py", "ToolGate.screen_action"): {"screen", "permission", "command_facts"},
     ("agent/gate.py", "ToolGate.permission"): {"refused_for_call", "waived", "mode_asks"},
     ("agent/pages.py", "Pages.call"): {"mcp", "tool_call"},
     ("agent/service.py", "AgentService._page_tool_call"): {"_carry_out"},

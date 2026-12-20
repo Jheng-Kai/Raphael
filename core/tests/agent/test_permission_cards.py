@@ -753,8 +753,7 @@ async def test_plain_calls_have_no_review_request(owner, plugins, calls, client,
     assert calls == ["note"] and not client.calls
     assert not conn.execute("SELECT 1 FROM spend WHERE job = 'safety'").fetchone()
     first = client.chat_calls[0]
-    assert ("ask_first" in str(first["tools"])) == (mode == "direct")
-    assert ("ask_first" in first["messages"][0]["content"]) == (mode == "direct")
+    assert "ask_first" in str(first["tools"]) and "ask_first" in first["messages"][0]["content"]
 
 
 async def test_a_connections_own_ask_first_is_delivered_unchanged(owner, plugins, client, monkeypatch):

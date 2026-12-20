@@ -40,10 +40,17 @@ _COLUMNS = ("kind, id, author_id, holder_id, conversation_id, turn_id, origin_tu
             " updated_at_ms, sent_at_ms")
 
 
+DRAFT_FIRST_NOTE = (
+    "Do not send this mail yourself. Write it with email_draft (mail) or slack_draft (Slack): the owner reviews it in this chat, edits it and sends it "
+    "from the card, with the account you chose named in via. Then end your turn with one short sentence, and never say it was sent."
+)
+
+
 class DraftError(Exception):
-    def __init__(self, kind: str) -> None:
+    def __init__(self, kind: str, names: Iterable[str] = ()) -> None:
         super().__init__(kind)
         self.kind = kind
+        self.names = list(names)
 
 
 def is_mail_sender(tool: PluginTool) -> bool:
@@ -75,11 +82,13 @@ class Sender:
     account: str = ""
 
 
-def sends_message(tool: PluginTool, arguments: dict) -> bool:
+def sends_message(tool: PluginTool, arguments: dict) -> str:
     call = single_composio_call(tool, arguments)
     if call is not None:
-        return call[0] in CONNECTED_SENDERS and not call[1].get("attachment")
-    return is_mail_sender(tool) or is_slack_sender(tool)
+        return "" if call[1].get("attachment") else CONNECTED_SENDERS.get(call[0], "")
+    if arguments.get("attachment") or arguments.get("attachments"):
+        return ""
+    return "email" if is_mail_sender(tool) else "slack" if is_slack_sender(tool) else ""
 
 
 def slack_arguments(tool, to, body):
@@ -381,9 +390,12 @@ class EmailDrafts:
             wanted = via.strip().casefold()
             named = [sender for sender in found
                      if wanted in (sender.key.casefold(), sender.name.casefold(), sender.tool.server.casefold(), sender.tool.name.casefold())
-                     or sender.key.casefold().startswith(f"mcp:{wanted}/") or sender.name.casefold().startswith(f"{wanted} (")]
-            if named:
-                return named[0].key
+                     or sender.key.casefold().startswith(f"mcp:{wanted}/") or sender.name.casefold().startswith(f"{wanted} (")
+                     or sender.account and (wanted == sender.account.casefold() or f"({wanted})" in sender.name.casefold())]
+            found = named or found
+        if found and found[0].account and len(found) > 1:
+            names = [sender.name for sender in found]
+            raise DraftError("several_accounts", [name if names.count(name) == 1 else sender.account for name, sender in zip(names, found)])
         return found[0].key if found else ""
 
     def write(self, *, author_id: int, turn_id: int, conversation_id: int | None, language: str, to: str, cc: str, subject: str,
@@ -396,7 +408,6 @@ class EmailDrafts:
             offer = self.colleague(hand_to)
             if offer is None or offer == author_id:
                 raise DraftError("unknown_member")
-        send_via = self.choose_sender(via, kind)
         existing = None
         if revise:
             origin = self._history.get(turn_id)
@@ -404,7 +415,11 @@ class EmailDrafts:
                         if origin is not None and origin.scope == "room"
                         else self.store.open_in_chat(author_id, conversation_id, kind))
         draft = None
-        if existing is not None and existing.author_id == author_id and existing.kind == kind:
+        if existing is not None and (existing.author_id != author_id or existing.kind != kind):
+            existing = None
+        kept = existing is not None and not via and self.sender(existing.send_via, kind) is not None
+        send_via = existing.send_via if kept else self.choose_sender(via, kind)
+        if existing is not None:
             draft = self.store.revise(existing, send_via=send_via or existing.send_via, to=to, cc=cc, subject=subject, body=body,
                                       by_owner=False, turn_id=turn_id)
         if draft is None:

@@ -712,7 +712,7 @@ async def test_changed_click_ref_retries_only_one_matching_role_and_name(tmp_pat
     ({"name": "Project name", "role": "Edit", "editable": True}, "", ""),
     ({"name": "Card number", "role": "Edit", "editable": True}, "payment", ""),
     ({"reason": "two_factor"}, "two_factor", ""),
-    ({"name": "Send message", "role": "button"}, "", "browser_owner_approval_required"),
+    ({"name": "Send message", "role": "Edit", "editable": True}, "", ""),
     ({"opaque": True}, "", "browser_action_refused"),
 ])
 async def test_viewport_click_and_typing_check_the_page_before_dispatch(tmp_path, monkeypatch, target, owner_needed, error):

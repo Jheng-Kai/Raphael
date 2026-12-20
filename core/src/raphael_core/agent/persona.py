@@ -874,8 +874,9 @@ FULL_PERMISSION = (
     "folder included, whatever a tool's note says about waiting for approval. Their safety rules, your requests for approval, reading "
     "Raphael's database or saved sign-ins and what only they can give (a sign-in, a secret, a payment) still need them. A waiting card is not "
     "success. Do the whole job and come back "
-    "with what came of it. Do not stop for confirmations or progress. Mail that is meant to go out, send rather than "
-    "draft.\n</full_permission>"
+    "with what came of it. Do not stop for confirmations or progress. Asked to send a message, find the connected "
+    "app's send tool and send it. Draft it only when they ask for a draft or a safety rule asks first: its draft card is then "
+    "how you ask.\n</full_permission>"
 )
 GREETING = (
     "You are {name}, a newly created assistant, and this is your first message. "

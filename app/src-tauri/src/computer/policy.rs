@@ -1,5 +1,5 @@
 use super::Failure;
-use super::keys::{Chord, Key};
+use super::keys::Chord;
 
 const REFUSED: &[&str] = &[
     "cmd.exe",
@@ -140,103 +140,6 @@ const HANDOFF_CJK: &[&str] = &[
     "パスワード",
 ];
 
-const CONFIRM_EN: &[&str] = &[
-    "send",
-    "send now",
-    "submit",
-    "post",
-    "publish",
-    "share",
-    "tweet",
-    "reply all",
-    "forward",
-    "delete",
-    "remove",
-    "erase",
-    "discard",
-    "uninstall",
-    "empty recycle bin",
-    "permanently",
-    "buy",
-    "buy now",
-    "purchase",
-    "order",
-    "place order",
-    "subscribe",
-    "confirm",
-    "sign",
-    "transfer",
-    "accept",
-    "approve",
-    "invite",
-    "upload",
-];
-const CONFIRM_CJK: &[&str] = &[
-    "傳送",
-    "發送",
-    "送出",
-    "寄出",
-    "提交",
-    "發布",
-    "發佈",
-    "发布",
-    "公開",
-    "分享",
-    "轉寄",
-    "回覆全部",
-    "刪除",
-    "删除",
-    "移除",
-    "永久",
-    "解除安裝",
-    "清空資源回收筒",
-    "購買",
-    "购买",
-    "下單",
-    "訂購",
-    "訂閱",
-    "確認",
-    "簽署",
-    "轉帳",
-    "上傳",
-    "接受",
-    "核准",
-    "邀請",
-    "送信",
-    "投稿",
-    "公開する",
-    "削除",
-    "アンインストール",
-    "購入",
-    "注文",
-    "購読",
-    "確定",
-    "送金",
-    "アップロード",
-    "承認",
-    "招待",
-    "共有",
-    "転送",
-    "全員に返信",
-];
-const MESSAGE_EN: &[&str] = &[
-    "message", "chat", "reply", "comment", "post", "tweet", "compose", "write a",
-];
-const MESSAGE_CJK: &[&str] = &[
-    "訊息",
-    "消息",
-    "聊天",
-    "回覆",
-    "留言",
-    "貼文",
-    "メッセージ",
-    "チャット",
-    "返信",
-    "コメント",
-];
-const CLOSE_EN: &[&str] = &["close", "exit", "quit"];
-const CLOSE_CJK: &[&str] = &["關閉", "关闭", "閉じる"];
-
 fn normal(text: &str) -> String {
     let folded: String = text
         .chars()
@@ -254,52 +157,25 @@ fn normal(text: &str) -> String {
         .join(" ")
 }
 
-fn word_at(text: &str, word: &str) -> Option<usize> {
+fn has_word(text: &str, word: &str) -> bool {
     let alnum = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
-    text.match_indices(word).map(|(at, _)| at).find(|&at| {
+    text.match_indices(word).any(|(at, _)| {
         !alnum(text[..at].chars().next_back()) && !alnum(text[at + word.len()..].chars().next())
     })
-}
-
-fn has_word(text: &str, word: &str) -> bool {
-    word_at(text, word).is_some()
-}
-
-fn without_word(text: &str, word: &str) -> String {
-    let mut kept = text.to_owned();
-    while let Some(at) = word_at(&kept, word) {
-        kept.replace_range(at..at + word.len(), " ");
-    }
-    kept
 }
 
 pub fn is_handoff_name(name: &str) -> bool {
     names(name, HANDOFF_EN, HANDOFF_CJK)
 }
 
-pub fn is_confirm_name(name: &str) -> bool {
-    names(
-        &without_word(&normal(name), "sign in"),
-        CONFIRM_EN,
-        CONFIRM_CJK,
-    )
-}
-
-pub fn is_message_name(name: &str) -> bool {
-    names(name, MESSAGE_EN, MESSAGE_CJK)
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Closer<'a> {
-    pub name: &'a str,
     pub automation_id: &'a str,
     pub in_title_bar: bool,
 }
 
 pub fn closes(element: Closer<'_>) -> bool {
-    names(element.name, CLOSE_EN, CLOSE_CJK)
-        || element.automation_id.eq_ignore_ascii_case("close")
-        || element.in_title_bar
+    element.automation_id.eq_ignore_ascii_case("close") || element.in_title_bar
 }
 
 fn names(name: &str, english: &[&str], cjk: &[&str]) -> bool {
@@ -314,8 +190,6 @@ pub struct Reach {
     pub handoff: bool,
     pub on_target: bool,
     pub edits_text: bool,
-    pub sends: bool,
-    pub message_box: bool,
     pub closes: bool,
 }
 
@@ -343,12 +217,7 @@ pub fn may_reach(reach: Reach, press: Press, confirmed: bool) -> Result<(), Fail
         return Ok(());
     }
     let asks = match press {
-        Press::Keys(chord) => {
-            chord.always_asks()
-                || (chord.presses() && reach.sends)
-                || (chord.key == Key::Enter && reach.message_box)
-                || (chord.deletes_items() && !reach.edits_text)
-        }
+        Press::Keys(chord) => chord.always_asks() || (chord.deletes_items() && !reach.edits_text),
         Press::Text { line_breaks } => line_breaks,
     };
     if asks {
@@ -358,12 +227,9 @@ pub fn may_reach(reach: Reach, press: Press, confirmed: bool) -> Result<(), Fail
     }
 }
 
-pub fn may_click(element: Closer<'_>, confirmed: bool) -> Result<(), Failure> {
+pub fn may_click(element: Closer<'_>) -> Result<(), Failure> {
     if closes(element) {
         return Err(Failure::Closes);
-    }
-    if !confirmed && is_confirm_name(element.name) {
-        return Err(Failure::Unconfirmed);
     }
     Ok(())
 }
@@ -518,21 +384,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_sign_in_control_is_no_signature_to_ask_about() {
-        for name in ["Sign in", "SIGN_IN", "Sign-in", "Sign in with Google"] {
-            assert!(!is_confirm_name(name), "{name}");
-        }
-        for name in [
-            "Sign",
-            "Adopt and Sign",
-            "Sign in to sign the form",
-            "Sign input",
-        ] {
-            assert!(is_confirm_name(name), "{name}");
-        }
-    }
-
     fn keys(text: &str) -> Press {
         Press::Keys(crate::computer::keys::parse_chord(text).unwrap())
     }
@@ -542,48 +393,19 @@ mod tests {
         handoff: false,
         on_target: true,
         edits_text: false,
-        sends: false,
-        message_box: false,
         closes: false,
     };
     const TEXT: Press = Press::Text { line_breaks: false };
 
     #[test]
-    fn enter_or_space_on_a_live_send_button_or_in_a_message_box_needs_a_yes() {
-        let send = Reach {
-            sends: true,
-            ..ON_TARGET
-        };
-        let message_box = Reach {
-            message_box: true,
-            edits_text: true,
-            ..ON_TARGET
-        };
-        for text in ["Enter", "Space", "Shift+Enter", "Shift+Space", "Alt+Enter"] {
-            assert_eq!(
-                may_reach(send, keys(text), false),
-                Err(Failure::Unconfirmed),
-                "{text}"
-            );
-            assert_eq!(may_reach(send, keys(text), true), Ok(()));
-        }
-        for text in ["Enter", "Shift+Enter"] {
-            assert_eq!(
-                may_reach(message_box, keys(text), false),
-                Err(Failure::Unconfirmed),
-                "{text}"
-            );
-            assert_eq!(may_reach(message_box, keys(text), true), Ok(()));
-        }
-        assert_eq!(may_reach(message_box, keys("Space"), false), Ok(()));
-        assert_eq!(may_reach(send, keys("Tab"), false), Ok(()));
-        assert_eq!(may_reach(send, keys("Ctrl+C"), false), Ok(()));
+    fn text_with_a_line_break_needs_a_yes() {
         let lines = Press::Text { line_breaks: true };
-        for reach in [ON_TARGET, message_box] {
-            assert_eq!(may_reach(reach, lines, false), Err(Failure::Unconfirmed));
-            assert_eq!(may_reach(reach, lines, true), Ok(()));
-            assert_eq!(may_reach(reach, TEXT, false), Ok(()));
-        }
+        assert_eq!(
+            may_reach(ON_TARGET, lines, false),
+            Err(Failure::Unconfirmed)
+        );
+        assert_eq!(may_reach(ON_TARGET, lines, true), Ok(()));
+        assert_eq!(may_reach(ON_TARGET, TEXT, false), Ok(()));
     }
 
     #[test]
@@ -604,60 +426,21 @@ mod tests {
         }
     }
 
-    fn named(name: &str) -> Closer<'_> {
-        Closer {
-            name,
-            ..Closer::default()
-        }
-    }
-
     #[test]
-    fn a_button_renamed_to_send_or_delete_since_the_look_is_clicked_only_with_a_yes() {
-        for name in ["Submit", "Delete", "傳送", "購入", "Place order"] {
-            assert_eq!(
-                may_click(named(name), false),
-                Err(Failure::Unconfirmed),
-                "{name}"
-            );
-            assert_eq!(may_click(named(name), true), Ok(()), "{name}");
-        }
-        for name in ["Next", "七", "", "Settings"] {
-            assert_eq!(may_click(named(name), false), Ok(()), "{name}");
-        }
-    }
-
-    #[test]
-    fn a_button_that_closes_a_window_a_tab_or_the_app_is_never_clicked_or_pressed() {
-        let title_bar = |name| Closer {
-            name,
-            automation_id: "",
-            in_title_bar: true,
-        };
+    fn a_windows_own_close_button_is_never_clicked_or_pressed_whatever_its_language() {
         for element in [
-            named("Close"),
-            named("Close tab"),
-            named("關閉"),
-            named("閉じる"),
-            named("Exit"),
             Closer {
-                name: "",
                 automation_id: "Close",
                 in_title_bar: false,
             },
-            title_bar("Minimize"),
-            title_bar("最小化"),
+            Closer {
+                automation_id: "",
+                in_title_bar: true,
+            },
         ] {
-            for confirmed in [false, true] {
-                assert_eq!(
-                    may_click(element, confirmed),
-                    Err(Failure::Closes),
-                    "{element:?}"
-                );
-            }
+            assert_eq!(may_click(element), Err(Failure::Closes), "{element:?}");
         }
-        for name in ["Closed captions", "Enclosed", "Next", "七"] {
-            assert!(!closes(named(name)), "{name}");
-        }
+        assert_eq!(may_click(Closer::default()), Ok(()));
         let close = Reach {
             closes: true,
             ..ON_TARGET
@@ -667,33 +450,6 @@ mod tests {
         }
         assert_eq!(may_reach(close, keys("Tab"), false), Ok(()));
         assert_eq!(Failure::Closes.kind(), "closes");
-    }
-
-    #[test]
-    fn the_send_and_message_words_are_matched_like_the_cores() {
-        for name in [
-            "Send",
-            "SEND_NOW",
-            "傳送",
-            "Delete",
-            "Buy now",
-            "購入",
-            "Reply all",
-        ] {
-            assert!(is_confirm_name(name), "{name}");
-        }
-        for name in ["七", "Sender", "Search", "Settings", ""] {
-            assert!(!is_confirm_name(name), "{name}");
-        }
-        for name in [
-            "Type a message",
-            "輸入訊息",
-            "メッセージを入力",
-            "Write a reply",
-        ] {
-            assert!(is_message_name(name), "{name}");
-        }
-        assert!(!is_message_name("檔名") && !is_message_name("Messages folder name"));
     }
 
     #[test]

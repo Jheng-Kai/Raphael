@@ -94,7 +94,7 @@ from .ledger import Ledger
 from .reactions import private_reactions_for_turns
 from ..background.final import is_pass
 from ..background.outcomes import worker_trace
-from .drafts import DraftError, clean_field, sends_message
+from .drafts import DRAFT_FIRST_NOTE, DraftError, clean_field, sends_message
 from .card_context import viewing_text
 from .pages import Pages, PageError, checked_text, is_report
 from .report_page import checked_report, report_fallback, report_html
@@ -151,7 +151,7 @@ from .routing import OpenAnswer, RouteDecision, Router
 from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
 from .permissions import AT_A_CHAT, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, plugin_question, qualifies as permission_cards_for, refusal_key
-from .safety import ASK, DENY, PASS, Screening, asked_batch, asked_with, card_words, forbidden, needs_yes, take_question
+from .safety import ALLOW, ASK, DENY, PASS, RUN, Screening, asked_batch, asked_with, card_words, forbidden, needs_yes, take_question
 from .steps import Step, reason_of, step_view as _step_view
 from .owner_questions import SYSTEM
 from .targets import OpenTargets
@@ -534,10 +534,6 @@ GREETING_WORDS_FIRST = (
     "Your greeting is missing: nothing was written before this call, and a card alone is no first message. Write your "
     "greeting now as plain text (who you are, at most two sentences, no question in it), then call ask_owner again "
     "with the same card in the same turn."
-)
-DRAFT_FIRST_NOTE = (
-    "Do not send this mail yourself. Write it with email_draft (mail) or slack_draft (Slack): the owner reviews it in this chat, edits it and sends it "
-    "from the card. Then end your turn with one short sentence, and never say it was sent."
 )
 FLOOR_REFUSALS = 3
 FLOOR_AGAIN = (" This is the second refusal: do not try another command or path. Answer the owner now, in their language, "
@@ -3744,18 +3740,6 @@ class AgentService:
                 screenings = [screenings[index] for index in kept]
             if not calls:
                 return results
-        if self._drafts is not None and ask.speaker.draft_first and not self._gate.full_permission:
-            sends = [call for call in calls if call.tool.key.startswith(PLUGIN_PREFIX) and sends_message(call.tool, call.arguments)]
-            if sends:
-                for call in sends:
-                    ask.steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "draft_required"))
-                    results.append(ToolResult(_label(call), False, None, "draft_required", instruction=DRAFT_FIRST_NOTE))
-                kept = [index for index, call in enumerate(calls) if call not in sends]
-                calls = [calls[index] for index in kept]
-                if screenings is not None:
-                    screenings = [screenings[index] for index in kept]
-                if not calls:
-                    return results
         if ask.declined:
             refused_keys = {key for key, _ in ask.declined}
             refused = [index for index, call in enumerate(calls)
@@ -3774,6 +3758,16 @@ class AgentService:
             screenings = await asyncio.gather(*(self._screen_call(ask, c, ledger) for c in calls))
         if any(item.approval_required for item in screenings):
             return [*results, *[_unmade(call) for call in calls]]
+        if drafts := [index for index, (call, screening) in enumerate(zip(calls, screenings)) if self._draft_asks(ask, call, screening)]:
+            for index in drafts:
+                call = calls[index]
+                ask.steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "draft_required"))
+                results.append(ToolResult(_label(call), False, None, "draft_required", instruction=DRAFT_FIRST_NOTE))
+            kept = [index for index in range(len(calls)) if index not in drafts]
+            calls = [calls[index] for index in kept]
+            screenings = [screenings[index] for index in kept]
+            if not calls:
+                return results
         if ask.floor_refusals < FLOOR_REFUSALS and any(s.verdict == DENY and s.protected for s in screenings):
             blocked = [i for i, s in enumerate(screenings) if s.verdict == DENY and s.protected]
             ask.floor_refusals += 1
@@ -3849,6 +3843,18 @@ class AgentService:
         ask.steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "declined"))
         return ToolResult(_label(call), False, None, "declined", instruction=DECLINED_NOTE)
 
+    def _draft_asks(self, ask, call, screening):
+        if (self._drafts is None or not ask.speaker.draft_first or screening.verdict == DENY
+                or not call.tool.key.startswith(PLUGIN_PREFIX)):
+            return False
+        kind = sends_message(call.tool, call.arguments)
+        return bool(kind) and (not self._gate.full_permission or screening.verdict == ASK and self._shows_drafts(ask, kind))
+
+    @staticmethod
+    def _shows_drafts(ask, kind):
+        return (kind != "slack" or ask.scope == "private") and (ask.background_owner or not (
+            ask.nested or ask.quick or ask.scope != "private" or ask.source not in AT_A_CHAT))
+
     async def _screen_call(self, ask: _Ask, call: PlannedCall, ledger: Ledger, reason="") -> Screening:
         tool = call.tool
         from .data_floor import WRITE_REFUSAL
@@ -3861,10 +3867,15 @@ class AgentService:
             if self._gate.refused_for_call(tool.key, call.arguments) or self._tier_now(call) is None:
                 return PASS
             descriptor = await self._gate.descriptor_change(tool.key, pool=self._pool, page=bool(ask.page_call))
-            return await self._gate.screen_action(tool.key, call.arguments, language=ask.language, ledger=ledger,
+            screening = await self._gate.screen_action(tool.key, call.arguments, language=ask.language, ledger=ledger,
                 descriptor=descriptor, server=tool.server, conversation=self._edit_conversation(ask),
                 read_outside=bool(ask.attachments or ask.nested) or self._gate.read_outside(ask.steps),
                 reason=reason or getattr(call, "reason", ""), attended=ask.source not in _NO_OWNER_WORDS)
+            if (ask.page_call and screening.verdict == RUN and self._planned_writes(call)
+                    and not self._gate.waived(Action(tool.key, call.arguments))
+                    and any(rule.verdict != ALLOW for rule in self._gate.told_rules(ask.language))):
+                return Screening(ASK, switch=True)
+            return screening
 
     @staticmethod
     def _web_call(name, arguments):
@@ -4218,8 +4229,8 @@ class AgentService:
             terminal = ResultClass.REFUSED if error.kind in ("private_only", "secret") else ResultClass.NOT_SENT
             result = ToolResult(name, False, None, error.kind, instruction=str(error), result_class=terminal)
         except HarnessToolError as error:
-            kind = str(error)
-            instruction = _HARNESS_NOTES.get(kind)
+            kind, *said = error.args
+            instruction = said[0] if said else _HARNESS_NOTES.get(kind)
             if kind == "owner_private_chat_only" and ask.nested and name in MANAGEMENT_TOOLS and not only_reads(name, args):
                 instruction = DELEGATED_MANAGEMENT_GUIDANCE
                 ask.management_refused = True
@@ -4627,7 +4638,7 @@ class AgentService:
     def _show_draft(self, ask: _Ask, args: Mapping[str, Any], *, kind="email") -> dict:
         if self._drafts is None or not ask.turn_id:
             raise HarnessToolError("unavailable")
-        if (kind == "slack" and ask.scope != "private") or (not ask.background_owner and (ask.nested or ask.quick or ask.scope != "private" or ask.source not in AT_A_CHAT)):
+        if not self._shows_drafts(ask, kind):
             raise HarnessToolError("private_chat_only")
         try:
             fields = {name: clean_field(name, args.get(name) or "") for name in ("to", "cc", "subject", "body")}
@@ -4643,7 +4654,11 @@ class AgentService:
             draft, offered = self._drafts.write(
                 author_id=ask.speaker.id, turn_id=ask.turn_id, conversation_id=ask.conversation_id, language=ask.language,
                 kind=kind, via=text("via"), hand_to=None if ask.scope == "room" or kind == "slack" else text("hand_to"), revise=args.get("revise") is True, **fields)
-        except DraftError:
+        except DraftError as error:
+            if error.names:
+                raise HarnessToolError("bad_arguments", "Nothing was written yet. Several accounts can send this. Write it again with via as the "
+                                       f"one the owner means, exactly as written here: {json.dumps(error.names, ensure_ascii=False)}. The card lets "
+                                       "them change it, so choose the likelier one when they did not say.") from None
             raise HarnessToolError("unknown_member") from None
         self._turn_changed(ask.turn_id, ask.speaker.id)
         note = ("The draft is shown to the owner in this chat as an editable card. The owner edits it and sends it from the "

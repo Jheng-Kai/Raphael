@@ -374,8 +374,6 @@ class VmTools:
         self.tab_names = {}
         self.page_tabs = {}
         self.page_refs = {}
-        self.page_controls = {}
-        self.window_controls = {}
         self.payment_holds = vault_fill.PaymentHolds(conn)
         self.checkpointed, self.checkpoint_locks = set(), {}
         self.file_reads = FileReads()
@@ -723,37 +721,6 @@ class VmTools:
 
     def is_computer_tool(self, key):
         return key in self.tools
-
-    async def action_kinds(self, key, arguments):
-        from . import host_page
-        if self.host_computer and key in self.host_computer.routes:
-            member, tool = self.host_computer.routes[key]
-            if member not in self.host_computer.payment_tabs:
-                try:
-                    async with asyncio.timeout(0.5):
-                        return await host_page.action_kinds(self.host_computer.browser, member, tool.name, arguments)
-                except Exception:
-                    return set()
-        if key not in self.routes:
-            return set()
-        target, name = self.routes[key], self.tools[key].name
-        if name == "browser_click" and arguments.get("ref"):
-            identifier = (target.key, arguments.get("target_id"))
-            tab = arguments.get("tab_id") or self.page_tabs.get(identifier)
-            return step_safety.control_kinds(self.page_controls.get((*identifier, tab), {}).get(arguments["ref"]))
-        window = (target.key, arguments.get("pid"), arguments.get("window_id"))
-        controls = self.window_controls.get(window, {})
-        token = arguments.get("element_token")
-        if name in ("click", "double_click") and token:
-            return step_safety.control_kinds(controls.get(token))
-        if name in ("press_key", "hotkey") and controls and "x" not in arguments:
-            try:
-                keys = arguments.get("keys") or [*arguments.get("modifiers", []), arguments["key"]]
-                chord = step_safety.parse_chord("+".join(keys))
-            except (KeyError, TypeError, step_safety.KeysRefused):
-                return set()
-            return step_safety.control_kinds(controls.get(token), chord)
-        return set()
 
     def tier_of(self, key):
         if key == COMPUTER_STATUS_KEY:
@@ -1202,10 +1169,7 @@ class VmTools:
     def _remember_page_refs(self, target, page):
         tab_id = page.get("tab_id") or next((tab.get("tab_id") for tab in page.get("tabs", []) if tab.get("active") is True), None)
         if page.get("target_id") and tab_id and ("refs" in page or "snapshot" in page):
-            key = target.key, page["target_id"], tab_id
-            self.page_refs[key] = vault_fill.meanings(page.get("refs", []))
-            self.page_controls[key] = {row["ref"]: {"role": row.get("role"), "name": row.get("name")} for row in page.get("refs", [])
-                                       if isinstance(row, dict) and isinstance(row.get("ref"), str)}
+            self.page_refs[target.key, page["target_id"], tab_id] = vault_fill.meanings(page.get("refs", []))
 
     @staticmethod
     def _has_private_refs(value, refs):
@@ -1928,7 +1892,6 @@ class VmTools:
                 if owner is not None:
                     self.stale.add((target.key, owner))
                 self.page_refs.pop((target.key, identifier, tab_id), None)
-                self.page_controls.pop((target.key, identifier, tab_id), None)
             client, session = connection
             state = await self._driver_call(target, client, "get_browser_state", {
                 "target_id": identifier, "tab_id": tab_id, "session": session,
@@ -1981,19 +1944,6 @@ class VmTools:
             reply = await self._seat_driver_call(target, client, name, arguments, own=own)
         if not reply.get("isError"):
             self._observe_page(target, reply.get("structuredContent") or {}, remember=remember)
-            window = (target.key, arguments.get("pid"), arguments.get("window_id"))
-            if remember and name == "get_window_state":
-                controls = self.window_controls[window] = {}
-                for row in (self._reply_state(reply) or {}).get("elements") or []:
-                    if not isinstance(row, dict):
-                        continue
-                    control = {"name": row.get("label") or row.get("name", ""), "role": row.get("role", "")}
-                    if isinstance(row.get("element_token"), str):
-                        controls[row["element_token"]] = control
-                    if row.get("focused") is True:
-                        controls[None] = control
-            elif name in NATIVE_INPUT_TOOLS:
-                self.window_controls.get(window, {}).pop(None, None)
         return reply
 
     @asynccontextmanager
@@ -2400,7 +2350,7 @@ class VmTools:
         return self.connections[target.key]
 
     async def _disconnect(self, key):
-        for remembered in (self.page_windows, self.page_tabs, self.page_refs, self.page_controls, self.window_controls):
+        for remembered in (self.page_windows, self.page_tabs, self.page_refs):
             for binding in list(remembered):
                 if binding[0] == key:
                     remembered.pop(binding, None)

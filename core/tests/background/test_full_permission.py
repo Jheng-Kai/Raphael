@@ -11,7 +11,7 @@ from raphael_core.brain.settings import SettingsStore
 from raphael_core.protocol import RpcError
 from raphael_core.worker import loop as worker_loop
 
-from .conftest import report, turn, until, use
+from .conftest import call, report, turn, until, use
 from .test_questions import note_rule, note_then_report, questions
 
 
@@ -25,6 +25,54 @@ async def test_a_task_that_would_have_asked_goes_straight_on(make_rig, plugins, 
     await rig.wait_for_reports()
     assert questions(rig) == []
     assert calls, "the call was made"
+
+
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
+@pytest.mark.parametrize("carries", ["words", "a file"])
+async def test_a_handed_over_mail_that_a_rule_asks_about_waits_as_its_draft(make_rig, plugins, conn, tmp_path, mode, carries):
+    import json
+
+    import httpx
+
+    from raphael_core.agent.history import AgentHistory
+    from raphael_core.agent.tools import ToolResult
+    from test_connectors import Platform, connected
+
+    platform, sent, shown = Platform(["ACTIVE"]), [], []
+
+    def respond(request):
+        if request.url.path.endswith("/toolkits/gmail"):
+            return httpx.Response(200, json={**platform(request).json(), "name": "Gmail"})
+        if request.url.path.endswith("/tools"):
+            return httpx.Response(200, json={"items": [{"slug": "GMAIL_SEND_EMAIL", "name": "Send email", "tags": ["createHint"]}]})
+        if request.url.host == "app.composio.dev" and request.method == "POST" and json.loads(request.content).get("method") == "tools/call":
+            sent.append(request)
+        return platform(request)
+
+    _, _, plugins.hub, _, _ = await connected(tmp_path, conn, respond)
+    SettingsStore(conn).set("action_mode", mode)
+    rig = make_rig(safety=SafetyGuard(SafetyRules(conn)))
+
+    async def owner_tool(task, tool, args, **kwargs):
+        shown.append(tool)
+        return ToolResult(tool, True, {"owner_card": {"kind": tool, "id": "draft-card"}})
+
+    rig.service.use_owner_tools(owner_tool)
+    mail = {"recipient_email": "a@b.co", "subject": "Lunch", "body": "Thursday works."}
+    args = {"tools": [{"tool_slug": "GMAIL_SEND_EMAIL", "arguments": {**mail, **({"attachment": {"name": "a.pdf"}} if carries == "a file" else {})}}],
+            "session_id": "sample"}
+    rig.client.replies = [turn("Sending.", [use("Composio__COMPOSIO_MULTI_EXECUTE_TOOL", args, "c1")]),
+                          turn("Here it is.", [call("email_draft", {"to": "a@b.co", "subject": "Lunch", "body": "Thursday works."}, "c2")])]
+    origin = AgentHistory(rig.conn, rig.wall).add(session_id="s1", question="Send it", route="delegate", prefix="", text="", status="running")
+    task = rig.submit()
+    rig.service.attach_turn(task, origin)
+    await until(lambda: rig.task(task).state == "waiting")
+    assert not sent
+    if carries == "words":
+        assert shown == ["email_draft"] and questions(rig) == []
+        assert "email_draft" in rig.client.chat_calls[1]["messages"][-1]["content"]
+    else:
+        assert shown == [] and len(questions(rig)) == 1
 
 
 @pytest.mark.parametrize("hint", ["readOnlyHint", "destructiveHint"])

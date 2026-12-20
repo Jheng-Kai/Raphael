@@ -87,26 +87,28 @@ async def test_searches_share_a_provider_queue_across_clients_and_successive_cal
 
 
 async def test_a_search_rechecks_the_cooldown_after_an_early_timer_wakeup(fast_search, monkeypatch):
-    starts, early = [], False
+    starts, waits = [], []
+    loop = asyncio.get_running_loop()
+    now = loop.time()
     sleep = asyncio.sleep
 
     async def wake_early(delay):
-        nonlocal early
-        if delay > 0 and not early:
-            early = True
-            return
-        await sleep(delay)
+        nonlocal now
+        waits.append(delay)
+        now += delay / 2 if len(waits) == 1 else delay
+        await sleep(0)
 
     def answer(request):
-        starts.append(time.monotonic())
+        starts.append(loop.time())
         return httpx.Response(200, json={"web": {"results": []}})
 
-    monkeypatch.setattr(web.asyncio, "sleep", wake_early)
+    monkeypatch.setattr(loop, "time", lambda: now)
+    monkeypatch.setattr(asyncio, "sleep", wake_early)
     async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
         await web.search("brave", "first", http=http, key=KEY)
         await web.search("brave", "second", http=http, key=KEY)
-    assert early and len(starts) == 2
-    assert starts[1] - starts[0] >= .025
+    assert len(waits) > 1 and len(starts) == 2
+    assert starts[1] - starts[0] == pytest.approx(web.SEARCH_INTERVAL_S)
 
 
 @pytest.mark.parametrize("retry_after", ["0.06", "date", "invalid", None])

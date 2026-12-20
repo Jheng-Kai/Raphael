@@ -2,7 +2,6 @@ from raphael_core.ui_words import with_ui_words
 import asyncio
 import json
 import logging
-import re
 import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -37,25 +36,6 @@ SEEDS: dict[str, tuple[str, ...]] = with_ui_words({
 })
 _SEEDED = "seeded"
 _KINDS = {text: kind for seeds in SEEDS.values() for text, kind in zip(seeds, ("pay", "delete", "send"))}
-
-
-def connection_kinds(name, tag=""):
-    words = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)
-    words = re.findall("[a-z]+", re.sub(r"([A-Z])([A-Z][a-z])", r"\1 \2", words).lower())
-    if not words or tag == "read" or not tag and words[0] in (
-            "get", "list", "read", "search", "find", "fetch", "show", "check", "view", "lookup", "preview", "describe"):
-        return set()
-    terms = set(words)
-    kinds = set()
-    if tag == "delete" or not tag and terms & {"delete", "remove", "trash", "purge"} and terms & {
-            "file", "files", "folder", "folders", "directory", "directories"}:
-        kinds.add("delete")
-    if terms & {"pay", "charge", "refund", "transfer", "buy", "purchase"}:
-        kinds.add("pay")
-    if not terms & {"draft", "drafts"} and (terms & {"send", "reply", "post", "publish", "share", "invite"}
-            or "create" in terms and terms & {"message", "mail", "email", "comment", "invoice"}):
-        kinds.add("send")
-    return kinds
 
 
 @dataclass(frozen=True)

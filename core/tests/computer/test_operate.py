@@ -107,11 +107,10 @@ async def test_one_turn_can_ask_twice_in_a_row(operating, client, shell):
     first = await operating.ask("在小算盤按傳送")
     second = await operating.confirm(first["confirm"]["id"])
     assert second["status"] == "confirm" and second["turn_id"] == first["turn_id"]
-    lead = "此操作符合安全規則「寄信或傳訊息給別人」。"
-    assert second["confirm"]["text"] == lead + "是否點擊「傳送」？"
+    assert second["confirm"]["text"] == "是否點擊「傳送」？"
     assert "always" not in second["confirm"]
     (turn,) = await operating.turns()
-    assert (turn["status"], turn["text"]) == ("confirm", lead + "是否執行這一步？")
+    assert (turn["status"], turn["text"]) == ("confirm", "是否執行這一步？")
     done = await operating.confirm(second["confirm"]["id"])
     assert done["text"] == "已傳送。"
     (turn,) = await operating.turns()

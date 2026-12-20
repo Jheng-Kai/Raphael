@@ -8,7 +8,6 @@ from ..system_words import MAC
 
 HANDOFF = "handoff"
 CONFIRM = "confirm"
-REFUSE = "refuse"
 LOOK_CHARS = 20000
 
 Look = Callable[[dict], Awaitable[bool]]
@@ -31,34 +30,7 @@ _HANDOFF_CJK = (
     "驗證碼", "验证码", "認証コード", "確認コード", "密碼", "パスワード",
 )  # fmt: skip
 
-_KINDS_EN = {
-    "send": "send", "send now": "send", "submit": None, "post": "send", "publish": "send", "share": None,
-    "tweet": "send", "reply all": "send", "forward": "send",
-    "delete": "delete", "remove": None, "erase": "delete", "discard": None, "uninstall": None,
-    "empty recycle bin": "delete", "permanently": "delete",
-    **dict.fromkeys(("buy", "buy now", "purchase", "order", "place order"), "pay"),
-    **dict.fromkeys(("subscribe", "confirm", "sign")),
-    "transfer": "pay", "accept": None, "approve": None, "invite": "send", "upload": None,
-}
-_KINDS_CJK = {
-    "傳送": "send", "發送": "send", "送出": "send", "寄出": "send", "提交": None, "發布": "send", "發佈": "send",
-    "发布": "send", "公開": None, "分享": None, "轉寄": "send", "回覆全部": "send",
-    "刪除": "delete", "删除": "delete", "移除": None, "永久": "delete", "解除安裝": None, "清空資源回收筒": "delete",
-    **dict.fromkeys(("購買", "购买", "下單", "訂購"), "pay"),
-    "訂閱": None, "確認": None, "簽署": None, "轉帳": "pay", "上傳": None, "接受": None, "核准": None, "邀請": "send",
-    "送信": "send", "投稿": "send", "公開する": None, "削除": "delete", "アンインストール": None,
-    "購入": "pay", "注文": "pay", "購読": None, "確定": None, "送金": "pay", "アップロード": None, "承認": None,
-    "招待": "send", "共有": None, "転送": "send", "全員に返信": "send",
-}
-_CONFIRM_EN = tuple(_KINDS_EN)
-_CONFIRM_CJK = tuple(_KINDS_CJK)
-
-_MESSAGE_EN = ("message", "chat", "reply", "comment", "post", "tweet", "compose", "write a")
-_MESSAGE_CJK = ("訊息", "消息", "聊天", "回覆", "留言", "貼文", "メッセージ", "チャット", "返信", "コメント")
 _TEXT_ROLES = frozenset({"Edit", "Document"})
-
-_CLOSE_EN = ("close", "exit", "quit")
-_CLOSE_CJK = ("關閉", "关闭", "閉じる")
 
 
 def _normal(text: str) -> str:
@@ -74,10 +46,6 @@ def _english(words: Iterable[str]) -> re.Pattern[str]:
 
 _HANDOFF_WORDS = _english(_HANDOFF_EN)
 _PAYMENT_WORDS = _english(_PAYMENT_EN)
-_CONFIRM_WORDS = _english(_CONFIRM_EN)
-_MESSAGE_WORDS = _english(_MESSAGE_EN)
-_CLOSE_WORDS = _english(_CLOSE_EN)
-_SIGN_IN = _english(("sign in",))
 
 
 def _names(name: str, words: re.Pattern[str], cjk: Iterable[str]) -> bool:
@@ -87,10 +55,6 @@ def _names(name: str, words: re.Pattern[str], cjk: Iterable[str]) -> bool:
 
 def handoff_by_name(name: str) -> bool:
     return _names(name, _HANDOFF_WORDS, _HANDOFF_CJK)
-
-
-def confirm_by_name(name: str) -> bool:
-    return _names(_SIGN_IN.sub(" ", _normal(name)), _CONFIRM_WORDS, _CONFIRM_CJK)
 
 
 def handoff_reason(element: object | None, focused: object | None = None) -> str:
@@ -113,14 +77,6 @@ def blocks(elements: Iterable[object]) -> bool:
                 and handoff_by_name(getattr(element, "name", ""))):
             return True
     return False
-
-
-def closes_by_name(name: str) -> bool:
-    return _names(name, _CLOSE_WORDS, _CLOSE_CJK)
-
-
-def is_message_box(name: str, role: str) -> bool:
-    return role in _TEXT_ROLES and _names(name, _MESSAGE_WORDS, _MESSAGE_CJK)
 
 
 def edits_text(role: str, actions: Iterable[str]) -> bool:
@@ -262,24 +218,14 @@ def judge(
         return HANDOFF
     if words and action == "keys" and chord not in _MOVE_AWAY and target_name and handoff_by_name(target_name):
         return HANDOFF
-    if action == "click" and name and closes_by_name(name):
-        return REFUSE
-    if action == "keys" and chord is not None and presses(chord) and target_name and closes_by_name(target_name):
-        return REFUSE
     if declared_final:
-        return CONFIRM
-    if action == "click" and name and confirm_by_name(name):
         return CONFIRM
     if action == "type" and breaks_lines(text):
         return CONFIRM
     if action == "keys" and chord is not None:
         if confirm_by_keys(chord):
             return CONFIRM
-        if presses(chord) and target_name and confirm_by_name(target_name):
-            return CONFIRM
         if presses(chord) and not targeted and not focused_role:
-            return CONFIRM
-        if chord[-1] == "enter" and is_message_box(target_name, target_role):
             return CONFIRM
         if deletes_items(chord) and not edits_text(target_role, target_actions):
             return CONFIRM
@@ -287,49 +233,17 @@ def judge(
 
 
 def step_kinds(step: Mapping[str, Any]) -> set[str]:
+    chord = step.get("chord") if step["action"] == "keys" else None
+    if not chord:
+        return set()
     targeted = step.get("targeted")
     if targeted is None:
         targeted = bool(step.get("name") or step.get("role"))
     prefix = "" if targeted else "focused_"
-    name = step.get(prefix + "name", "")
-    role = step.get(prefix + "role", "")
-    action = step["action"]
-    chord = step.get("chord") if action == "keys" else None
-    kinds = set()
-    if action == "click" or chord and presses(chord):
-        text = _SIGN_IN.sub(" ", _normal(name))
-        kinds.update(_KINDS_EN[match[0]] for match in _CONFIRM_WORDS.finditer(text))
-        kinds.update(kind for word, kind in _KINDS_CJK.items() if word in text)
-        kinds.discard(None)
-    if (action in ("click", "type") or chord and chord not in _MOVE_AWAY) and _names(name, _PAYMENT_WORDS, _PAYMENT_CJK):
-        kinds.add("pay")
-    if chord:
-        if chord in _SEND_CHORDS or chord[-1] == "enter" and is_message_box(name, role):
-            kinds.add("send")
-        if deletes_items(chord) and not edits_text(role, step.get(prefix + "actions", ())):
-            kinds.add("delete")
+    kinds = {"send"} if chord in _SEND_CHORDS else set()
+    if deletes_items(chord) and not edits_text(step.get(prefix + "role", ""), step.get(prefix + "actions", ())):
+        kinds.add("delete")
     return kinds
-
-
-def control_kinds(target, chord=None, *, typing=False):
-    if not target or target.get("opaque") or target.get("file") or target.get("reason"):
-        return set()
-    role = (target.get("role") or "").casefold()
-    if target.get("search") or role == "searchbox":
-        return set()
-    name = target.get("name") or target.get("label") or ""
-    if target.get("editable") or role in ("edit", "document", "textbox", "textarea", "entry"):
-        if (typing or chord and (chord[-1] == "enter" or chord in _SEND_CHORDS)) and is_message_box(name, "Edit"):
-            return {"send"}
-        if not (chord and chord[-1] == "enter" and target.get("submits") and target.get("submitName")):
-            return set()
-        return step_kinds({"action": "click", "name": target["submitName"]}) & {"pay"}
-    if role not in ("button", "push button", "menuitem", "menu item", "submit") and not (
-            role == "input" and (target.get("button") or target.get("submits"))):
-        return set()
-    if typing or chord and not presses(chord):
-        return set()
-    return step_kinds({"action": "click", "name": name}) & {"send", "pay"}
 
 
 def step_view(where: str, step: Mapping[str, Any], submits: str = "", does: str = "") -> dict:

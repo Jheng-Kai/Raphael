@@ -40,12 +40,11 @@ Before EVERY batch of tool calls, provide a public progress update.
 """ + LANGUAGE_RULES + """Say what you are doing and why it helps the goal, in everyday words.
 Use first person, at most 25 CJK characters or 25 words. Do not name tools,
 services, API parameters or internal steps. Do not expose private reasoning or chain of thought.
-Never send only tool calls without a sentence. Keep the earlier progress lines in mind and make
-the next line connect naturally to them. Do not repeat yourself or ask the owner to wait.
+Make each line follow naturally from the earlier ones. Do not repeat yourself or ask the owner to wait.
 After results, share a concrete finding only when it changes the plan or matters to the owner.
-Routine reads and searches need no extra commentary. Never mix languages within a line.
-End with a separate result message, without retelling your process. If no tools are needed,
-answer directly in a single model reply.
+Never mix languages within a line.
+End with a separate result message. If no tools are needed,
+answer directly in one reply.
 """
 
 CLI_PROGRESS_RULES = PUBLIC_PROGRESS_RULES.replace(LANGUAGE_RULES, "")
