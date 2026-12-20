@@ -232,7 +232,7 @@ async def test_a_message_typed_while_a_cli_card_waits_says_no_to_it_and_reaches_
     if brain == "codex":
         assert sent == ["Use the other notebook instead"] and cli.OWNER_NOW not in result.content
     else:
-        assert sent == [] and result.content.endswith(f"{cli.OWNER_NOW}\nUse the other notebook instead")
+        assert sent == [] and result.content.endswith(f"{cli.OWNER_NOW}\nUse the other notebook instead\n</owner_message>")
     assert rig.service._inbox.get(said["turn_id"])["outcome"] == "steered"
 
 

@@ -77,6 +77,8 @@ async def test_an_api_task_is_asked_for_a_word_and_its_update_reaches_the_owner(
         return
     assert [ASKED in text for text in told] == [False, False, True, False, False, False, True]
     assert minutes(told[2]) == 2 and minutes(told[6]) == 5
+    assert told[2].index("</tool_result>") < told[2].index("<progress_reminder>") < told[2].index(ASKED)
+    assert "A <progress_reminder> is Raphael's" in rig.client.chat_calls[0]["messages"][0]["content"]
     assert bodies(rig, turn_id) == [UPDATE, "The comparison is done."]
     assert any("first note" in line for line in progress(rig)) and any("Still comparing" in line for line in progress(rig))
     assert not any("compare them" in line for line in progress(rig))
@@ -120,6 +122,7 @@ async def test_a_cli_task_is_asked_for_a_word_and_its_update_reaches_reply(make_
         await until(lambda: rig.task(task["id"]).state in ("done", "failed"), timeout=15)
         assert rig.task(task["id"]).state == "done"
         assert [ASKED in text for text in results] == [False, True, False]
+        assert results[1].index("</tool_result>") < results[1].index("<progress_reminder>") < results[1].index(ASKED)
         assert bodies(rig, turn_id) == [UPDATE, "The comparison is done."]
         assert any("first note" in line for line in progress(rig))
         assert not any("compare them" in line for line in progress(rig))

@@ -1223,7 +1223,9 @@ Long work owes the owner a word (R-PROGRESS-01; a hand-off task of
 works (a turn of the owner's own conversation, a task in a member's private conversation; any brain) keeps one
 `agent/progress_updates.py` `ProgressUpdates`: the time of its last bubble (the opening counts, progress does not).
 Past 120 s with no bubble, or 300 s since the last, the next tool result carries one line asking for a two-sentence
-update (what is done, what is next), after the result and outside its untrusted wrapper; a reminder nobody answered
+update (what is done, what is next), after the result, outside its untrusted wrapper and inside a `<progress_reminder>`
+mark that the progress rules name as Raphael's, so a member writes the update and never speaks of the line; a tool result
+cannot bring that mark itself (`guards.neutralize`). A reminder nobody answered
 comes again only 300 s later. Stored tool events, CLI receipts and the CLI's tool conversation keep the real result.
 While a run is past that time, what it says next is a bubble: a CLI's held or plain speech between steps
 (`_release_held`, `_progress`), a background API task's words with its calls (`TaskRun._chat`); an API conversation
@@ -3387,7 +3389,9 @@ every step they take is a call to Raphael's own tools: a message said meanwhile
 (no files, nothing queued before it) rides on the result of the next such call under
 one label, `OWNER_NOW` ("read this before continuing; decide whether it
 changes what you are doing"), so the model reads it and decides what to do with its
-work. It is read once (marked steered, kept in the turn's
+work. The label and the words sit in `<owner_message code="…">` (`CliLoop._said_meanwhile`), and `sent_system` tells the
+code (`owner_code`, one per member while the app runs), because the prompt calls tool results data: a page that
+imitates the mark lacks the code. A note from the app sits in `<app_note>`. It is read once (marked steered, kept in the turn's
 records), and withdrawing it first removes it from the pending note. A turn that
 makes no further call before it ends leaves the message unread; it then starts the
 next turn in FIFO order, as before.

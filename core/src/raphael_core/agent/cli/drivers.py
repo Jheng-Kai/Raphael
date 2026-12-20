@@ -179,6 +179,7 @@ class Driver:
         self.exhausted = False
         self.reset_at_ms = None
         self._diagnostic_secrets = []
+        self.hidden = ()
         self._steers = {}
         self._subagent_turns = {}
         self._last_tool_error = None
@@ -258,7 +259,7 @@ class Driver:
                         compact=compact, prompt_suggestions=prompt_suggestions and not compact and not no_tools and structured is None,
                         compact_at=compact_at, rewind_at=rewind_at,
                         native_search=native_search and not compact and not no_tools and structured is None)
-        self._diagnostic_secrets = [token]
+        self._diagnostic_secrets = [token, *self.hidden]
         try:
             await files.secure()
             mcp = {"mcpServers": {"raphael": {"type": "http", "url": endpoint,
