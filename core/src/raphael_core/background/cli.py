@@ -8,9 +8,8 @@ from ..clock import wall_clock_ms
 from ..protocol import RpcError
 from ..worker.loop import WRAP_UP, Stop, ToolOutcome
 from ..computer.local_tools import command_of, command_scope, is_local, on_screen_refusal, run_context, BACKGROUND_WAIT_S
+from .run import CEILING_PATIENCE
 from .snapshot import USE_TOOL
-
-CEILING_PATIENCE = 3
 
 
 def room_conversation(room_id, thread_id):

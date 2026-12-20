@@ -9,7 +9,8 @@ import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
 import type { ServiceIconId } from "./service-icons";
 import { speechFailure } from "./reply-speech";
-import type { BrainSettings, ServiceOption, ServicesStatus, SpeechOption, SpeechVoice } from "./types";
+import type { BrainSettings, SearchMember, SearchStatus, SearchTest, ServiceOption, ServicesStatus, SpeechOption, SpeechVoice } from "./types";
+import { CLIS } from "./cli-list";
 import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, row, sel, settingsSection, st, tg, toaster } from "./ui";
 
 export const CAPABILITIES = [
@@ -45,7 +46,11 @@ const NAMES: Record<string, string> = {
   searxng: "SearXNG",
   jina: "Jina",
   firecrawl: "Firecrawl",
+  "exa-free": "Exa",
+  "parallel-free": "Parallel",
 };
+
+export const SEARCH_AUTO = "auto";
 
 const MARKS: Record<string, ServiceIconId> = {
   openrouter: "openrouter", brave: "brave", tavily: "tavily", exa: "exa",
@@ -54,7 +59,7 @@ const MARKS: Record<string, ServiceIconId> = {
 };
 
 const LOCAL_ICONS: Record<string, IconName> = {
-  builtin: "monitor", same: "sparkle", model: "bot",
+  builtin: "monitor", same: "sparkle", model: "bot", [SEARCH_AUTO]: "sparkle",
 };
 
 function serviceMark(id: string, name: string): string {
@@ -63,7 +68,7 @@ function serviceMark(id: string, name: string): string {
 }
 
 const WHY: Record<string, MessageKey> = {
-  "search.openrouter": "services.why.searchOpenrouter", "search.brave": "services.why.searchBrave", "search.tavily": "services.why.searchTavily",
+  "search.auto": "services.why.searchAuto", "search.openrouter": "services.why.searchOpenrouter", "search.brave": "services.why.searchBrave", "search.tavily": "services.why.searchTavily",
   "search.exa": "services.why.searchExa", "search.searxng": "services.why.searchSearxng",
   "read.builtin": "services.why.readBuiltin", "read.jina": "services.why.readJina", "read.firecrawl": "services.why.readFirecrawl", "read.tavily": "services.why.readTavily",
   "pdf.builtin": "services.why.pdfBuiltin", "pdf.openrouter": "services.why.pdfOpenrouter",
@@ -72,7 +77,8 @@ const WHY: Record<string, MessageKey> = {
 const tr = t as unknown as (key: MessageKey) => string;
 const whyOf = (kind: Capability, id: string): string => (WHY[`${kind}.${id}`] ? tr(WHY[`${kind}.${id}`]!) : "");
 
-export const serviceName = (id: string): string => (id === "builtin" ? t("services.builtin") : (NAMES[id] ?? id));
+export const serviceName = (id: string): string =>
+  id === "builtin" ? t("services.builtin") : id === SEARCH_AUTO ? t("services.automatic") : (NAMES[id] ?? id);
 
 export const VISION_SAME = "same";
 export const VISION_MODEL = "model";
@@ -86,6 +92,7 @@ export interface ServicesView {
   speechVoices?: { voices?: SpeechVoice[]; error?: string } | null;
   speechModels?: SpeechVoice[] | null;
   speechTest?: { ok?: boolean; error?: string } | null;
+  searchTests?: Record<number, SearchTest | "testing">;
 }
 
 export const emptyServicesView = (): ServicesView => ({ status: "loading", busy: null, open: null, slide: null });
@@ -119,6 +126,7 @@ export function isOn(kind: Capability, status: ServicesStatus | null, brain: Bra
 export function chosenOf(kind: Capability, status: ServicesStatus | null, brain: BrainSettings | null): string {
   if (kind === "vision") return (status?.vision.model ?? brain?.vision_model ?? "") === "" ? VISION_SAME : VISION_MODEL;
   const entry = capability(kind)!;
+  if (kind === "search" && status?.search.choice) return status.search.choice;
   return status?.[kind]?.service ?? String(brain?.[entry.setting] ?? (kind === "speech" ? "edge" : ""));
 }
 
@@ -160,22 +168,23 @@ export function serviceRows(kind: Capability, status: ServicesStatus | null, bra
     ];
   }
   const options: (ServiceOption | SpeechOption)[] = status[kind]?.options ?? [];
-  return options.map((option) => ({
+  const automatic: ServiceRow[] = kind !== "search" ? [] :
+    [{ id: SEARCH_AUTO, name: serviceName(SEARCH_AUTO), note: "", chosen: chosen === SEARCH_AUTO, usable: true, mark: null }];
+  return automatic.concat(options.map((option) => ({
     id: option.id,
     name: "name" in option ? option.name : serviceName(option.id),
     note: noteOf(option),
     chosen: option.id === chosen,
     usable: usableOption(option),
     mark: MARKS[option.id] ?? null,
-  }));
+  })));
 }
 
 function nowLabel(kind: Capability, status: ServicesStatus | null, brain: BrainSettings | null, names: ModelNames): string {
   const chosen = chosenOf(kind, status, brain);
   if (kind === "vision") return t("services.nowUsing", { p0: names(status?.vision.resolved_model || status?.vision.model || brain?.vision_model || "") || t("services.sameAsAnswer") });
-  if (chosen === "none") return t("services.nowNone");
   const name = kind === "speech" ? status?.speech?.options.find(option => option.id === chosen)?.name : undefined;
-  return chosen === "" || chosen === "auto" ? "" : t("services.nowUsing", { p0: name ?? serviceName(chosen) });
+  return chosen === "" ? "" : t("services.nowUsing", { p0: name ?? serviceName(chosen) });
 }
 
 export function canTurnOn(kind: Capability, status: ServicesStatus | null, brain: BrainSettings | null): boolean {
@@ -276,7 +285,53 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
       "row row-open svc-srv", ` data-svc="service" data-service="${esc(option.id)}" data-k="svc-svc:${esc(option.id)}"`,
     );
   });
-  return head + settingsSection(t("services.installed"), rows, "", " data-svc-providers");
+  return head + settingsSection(t("services.installed"), rows, "", " data-svc-providers") +
+    (entry.kind === "search" && on ? searchMembersHTML(status.search, v) : "");
+}
+
+const cliName = (id: string): string => CLIS.find((cli) => cli.id === id)?.name ?? id;
+
+const searchName = (id: string): string =>
+  id.endsWith("-free") ? t("services.free", { p0: serviceName(id) }) : CLIS.some((cli) => cli.id === id) ? t("services.ownSearch", { p0: cliName(id) }) : serviceName(id);
+
+function searchRoute(member: SearchMember): string {
+  if (member.why === "refused") return t("services.refused");
+  const name = searchName(member.own || member.service);
+  if (member.why === "asks") return t("services.asksFirst", { p0: name });
+  return member.why === "api_only" ? t("services.apiOnly", { p0: name }) : name;
+}
+
+function searchCause(kind: string): string {
+  if (kind === "auth") return t("providers.auth");
+  if (kind === "credits") return t("agent.reason.credits");
+  if (kind === "monthly_budget") return t("agent.reason.budget");
+  if (["rate_limit", "usage_limit", "quota", "rate_limited"].includes(kind)) return t("services.cause.limit");
+  if (["auth_expired", "login"].includes(kind)) return t("brains.signedOut");
+  return t(["missing_secret", "no_key", "not_configured", "unsupported", "missing"].includes(kind) ? "services.cause.unset" : "services.cause.failed");
+}
+
+function searchTestHTML(test: SearchTest | "testing" | undefined): string {
+  if (!test) return "";
+  if (test === "testing") return `<span class="svc-tested testing" role="status">${esc(t("mcp.testing"))}</span>`;
+  const tried = Object.entries(test.tried ?? {}).map(([id, kind]) => `${searchName(id)}: ${searchCause(kind)}`);
+  if (test.ok) {
+    const said = [t("services.answered", { p0: searchName(test.own || test.service || "") }), ...tried].join(" · ");
+    return `<span class="svc-tested ok" role="status">${ico("check")}<span>${esc(said)}</span></span>`;
+  }
+  return `<span class="svc-tested err" role="status">${esc([t("services.noAnswer"), ...tried, t("services.setUp")].join(" · "))}</span>`;
+}
+
+function searchMembersHTML(search: SearchStatus, v: ServicesView): string {
+  const members = search.members ?? [];
+  if (!members.length) return "";
+  const rows = members.map((member) => {
+    const test = v.searchTests?.[member.id];
+    return row(esc(member.name), esc(searchRoute(member)) + searchTestHTML(test), member.why === "refused" ? "" :
+      btn(esc(t("services.test")), "", ` data-svc="search-test" data-id="${member.id}" data-k="svc-search-test:${member.id}"` +
+        ` aria-label="${esc(t("services.testMember", { p0: member.name }))}"${test === "testing" ? " disabled" : ""}`));
+  });
+  const foot = search.choice === "searxng" ? "" : esc(t("services.freeNote"));
+  return settingsSection(t("services.members"), rows, foot, " data-svc-members");
 }
 
 function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
@@ -423,11 +478,13 @@ export function createServices(host: ServicesHost): ServicesPanel {
   let speechVoices: ServicesView["speechVoices"] = null;
   let speechModels: ServicesView["speechModels"] = null;
   let speechTest: ServicesView["speechTest"] = null;
+  let searchTests: NonNullable<ServicesView["searchTests"]> = {};
+  let searchRound = 0;
 
   const redraw = (): void => {
     if (host.visible()) host.redraw();
   };
-  const view = (): ServicesView => ({ status, busy, open, slide, replaceKey, speechVoices, speechModels, speechTest });
+  const view = (): ServicesView => ({ status, busy, open, slide, replaceKey, speechVoices, speechModels, speechTest, searchTests });
   const current = (): ServicesStatus | null => (typeof status === "object" ? status : null);
 
   function move(direction: "in" | "out"): void {
@@ -441,6 +498,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     try {
       const next = await api.servicesStatus();
       if (mine !== loads) return;
+      if (JSON.stringify(current()?.search) !== JSON.stringify(next.search)) forgetSearchTests();
       status = next;
     } catch {
       if (mine !== loads) return;
@@ -450,6 +508,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
   }
 
   async function set(key: keyof BrainSettings, value: string | boolean): Promise<void> {
+    forgetSearchTests();
     await host.changeSetting(key, value);
     await load();
   }
@@ -457,8 +516,14 @@ export function createServices(host: ServicesHost): ServicesPanel {
   const speechOption = (): SpeechOption | undefined =>
     open?.kind === "speech" ? current()?.speech?.options.find(option => option.id === open?.service) : undefined;
 
+  function forgetSearchTests(): void {
+    searchRound++;
+    searchTests = Object.fromEntries(Object.entries(searchTests).filter(([, test]) => test === "testing"));
+  }
+
   function clearDetails(): void {
     voiceLoads++;
+    forgetSearchTests();
     replaceKey = speechVoices = speechModels = speechTest = null;
   }
 
@@ -486,6 +551,17 @@ export function createServices(host: ServicesHost): ServicesPanel {
     const result = await api.speechTest(option.id).catch(() => ({ error: "network" }));
     if (busy === "speech-test") busy = null;
     if (open === page) speechTest = result;
+    redraw();
+  }
+
+  async function testSearch(member: number): Promise<void> {
+    if (searchTests[member] === "testing") return;
+    const round = searchRound;
+    searchTests = { ...searchTests, [member]: "testing" };
+    redraw();
+    const result = await api.searchTest(member).catch((): SearchTest => ({ error: "network" }));
+    const { [member]: _, ...others } = searchTests;
+    searchTests = round === searchRound ? { ...others, [member]: result } : others;
     redraw();
   }
 
@@ -584,6 +660,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     const row = serviceRows(kind, now, brain).find((r) => r.id === service);
     if (!row?.usable || (row.chosen && isOn(kind, now, brain))) return;
     busy = "switch";
+    forgetSearchTests();
     redraw();
     if (kind === "vision") {
       if (service === VISION_SAME) await host.changeSetting("vision_model", "");
@@ -652,6 +729,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
       return;
     }
     busy = "searxng";
+    forgetSearchTests();
     redraw();
     await host.changeSetting("searxng_url", url);
     busy = null;
@@ -676,6 +754,9 @@ export function createServices(host: ServicesHost): ServicesPanel {
       }
       case "speech-save-voice":
         void saveVoiceId();
+        return true;
+      case "search-test":
+        void testSearch(Number(id));
         return true;
       case "replace": {
         const at = open?.service;

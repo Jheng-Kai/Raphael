@@ -1223,7 +1223,9 @@ Long work owes the owner a word (R-PROGRESS-01; a hand-off task of
 works (a turn of the owner's own conversation, a task in a member's private conversation; any brain) keeps one
 `agent/progress_updates.py` `ProgressUpdates`: the time of its last bubble (the opening counts, progress does not).
 Past 120 s with no bubble, or 300 s since the last, the next tool result carries one line asking for a two-sentence
-update (what is done, what is next), after the result and outside its untrusted wrapper; a reminder nobody answered
+update (what is done, what is next), after the result, outside its untrusted wrapper and inside a `<progress_reminder>`
+mark that the progress rules name as Raphael's, so a member writes the update and never speaks of the line; a tool result
+cannot bring that mark itself (`guards.neutralize`). A reminder nobody answered
 comes again only 300 s later. Stored tool events, CLI receipts and the CLI's tool conversation keep the real result.
 While a run is past that time, what it says next is a bubble: a CLI's held or plain speech between steps
 (`_release_held`, `_progress`), a background API task's words with its calls (`TaskRun._chat`); an API conversation
@@ -3387,7 +3389,9 @@ every step they take is a call to Raphael's own tools: a message said meanwhile
 (no files, nothing queued before it) rides on the result of the next such call under
 one label, `OWNER_NOW` ("read this before continuing; decide whether it
 changes what you are doing"), so the model reads it and decides what to do with its
-work. It is read once (marked steered, kept in the turn's
+work. The label and the words sit in `<owner_message code="…">` (`CliLoop._said_meanwhile`), and `sent_system` tells the
+code (`owner_code`, one per member while the app runs), because the prompt calls tool results data: a page that
+imitates the mark lacks the code. A note from the app sits in `<app_note>`. It is read once (marked steered, kept in the turn's
 records), and withdrawing it first removes it from the pending note. A turn that
 makes no further call before it ends leaves the message unread; it then starts the
 next turn in FIFO order, as before.
@@ -4334,6 +4338,13 @@ empty lets the provider select the voice. Google Gemini uses a prebuilt voice an
 from 24 kHz mono PCM. The other providers produce MP3. The attachment media route serves both formats.
 The member tool makes an audio file of the conversation (R-FILE-07), which the member takes onto its computer
 with `attachment_to_computer` (R-COMP-FILE-03).
+
+Settings > Tools > Services > Web search: Automatic is the first row, then the services; below them, "What each member uses" lists
+every visible member with its real route (`SearchRoutes`, `services.status`) and a Test button (`services.test_search`), which runs
+one real search, on the member's own subscription when that is its route. Check a member on Claude Code, one on Codex, one on
+Antigravity and one on an API model: the row names the search, the test passes, and a question that needs the web shows a search
+step and opens what it found without the computer's browser. Choose Brave without a key: the row says Brave, the test says why it
+failed and who answered. Cursor and GitHub Copilot use Raphael's own search (R-SEARCH-01 to R-SEARCH-03).
 
 Compare the Speech output row with Web search in Tools, its chooser with the onboarding ability
 chooser, and the OpenAI key entry with a keyed search provider: the same card, the same row height, the

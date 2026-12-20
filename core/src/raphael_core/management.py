@@ -359,6 +359,7 @@ INTERACTION_RPCS = {
     "speech.voices": "The owner opens the speech provider page to see the voices available to their key.",
     "speech.models": "The owner opens the speech provider page to see the speech models the provider lists for their key.",
     "speech.test": "The owner explicitly tests speech synthesis with a configured provider.",
+    "services.test_search": "The owner explicitly tests the web search one member really uses.",
     **dict.fromkeys(("agent.react", "rooms.react", "rooms.thread_open"),
                    "Owner-authored message metadata and room thread navigation; never approval or model administration."),
     **dict.fromkeys(("attachments.info", "attachments.upload"),

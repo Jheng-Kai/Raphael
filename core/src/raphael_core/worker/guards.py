@@ -63,7 +63,7 @@ def argument_refusal(name: object, arguments: Mapping[str, Any], schema: object 
     return (f"The arguments of {name} are {size:,} characters (limit: {limit:,}). Call it again with less: "
             "write a large file in several parts, one call for each.")
 
-_TAGS = re.compile(r"<(/?)\s*(tool_result|task|question|conversation|previous_attempt|background_tasks|context_summary|checkpoint_so_far|rounds)\b", re.IGNORECASE)
+_TAGS = re.compile(r"<(/?)\s*(tool_result|task|question|conversation|previous_attempt|background_tasks|context_summary|checkpoint_so_far|rounds|progress_reminder|owner_message|app_note)\b", re.IGNORECASE)
 
 
 def neutralize(text: str) -> str:

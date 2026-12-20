@@ -15,6 +15,7 @@ AUTO_COMPACT_FLOOR = 100_000
 
 class Claude(Brain):
     id = "claude"
+    searches = True
     executable = "claude"
     login = ("auth", "login")
 
@@ -57,11 +58,12 @@ class Claude(Brain):
 
     async def prepare(self, driver, launch):
         tools = "mcp__raphael__*,mcp__computer__*" if launch.computer_endpoint else "mcp__raphael__*"
+        native = "WebSearch" if launch.native_search else ""
         launch.command += ["-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
                            "--setting-sources", "",
                            "--include-partial-messages", "--append-system-prompt-file", launch.prompt_file,
-                           "--mcp-config", launch.config, "--strict-mcp-config", "--tools", "",
-                           "--allowedTools", tools, "--settings", json.dumps(
+                           "--mcp-config", launch.config, "--strict-mcp-config", "--tools", native,
+                           "--allowedTools", ",".join(filter(None, (tools, native))), "--settings", json.dumps(
                                {"disableAllHooks": True, "autoCompactEnabled": True, **({"fastMode": True} if driver.fast else {})},
                                separators=(",", ":"))]
         launch.environ["MCP_TOOL_TIMEOUT"] = launch.environ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"] = str(MCP_TOOL_S * 1000)

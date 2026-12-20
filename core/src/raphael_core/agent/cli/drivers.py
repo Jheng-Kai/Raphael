@@ -13,6 +13,7 @@ from pathlib import Path
 from .models import FAST_TIER
 from .process import Child, PrivateFiles, secure_directory
 from .native_diagnostics import capture as native_capture, enabled as native_enabled
+from .native_search import antigravity_hooks, antigravity_pages, claude_pages, codex_search
 from ..quota import parse_quota
 from ...brain.meter import antigravity as antigravity_usage, codex as codex_usage, delta as usage_delta
 from ...failures import classify, redact, sign_in_cause
@@ -61,6 +62,8 @@ CODEX_ISOLATION = {
     "mcp_servers.raphael.tool_timeout_sec": MCP_TOOL_S,
 }
 
+CODEX_SEARCH = {"web_search": "cached", "features.code_mode_host": True}
+
 
 @dataclass(frozen=True)
 class Event:
@@ -89,6 +92,7 @@ class Launch:
     prompt_suggestions: bool = False
     compact_at: int | None = None
     rewind_at: str | None = None
+    native_search: bool = False
     command: list = field(default_factory=list)
     environ: dict = field(default_factory=dict)
     cwd: str = ""
@@ -116,7 +120,7 @@ def assistant_error(packet, *, fallback=ASSISTANT_ERROR):
     return None
 
 
-def _antigravity_step_error(gemini_dir, home, session, step_index):
+def _antigravity_step(gemini_dir, home, session, step_index, field):
     if not isinstance(session, str) or not re.fullmatch(r"[\w-]+", session, re.ASCII) or type(step_index) is not int:
         return None
     roots = [gemini_dir]
@@ -136,9 +140,9 @@ def _antigravity_step_error(gemini_dir, home, session, step_index):
                     except (ValueError, RecursionError):
                         continue
                     if isinstance(row, dict) and row.get("step_index") == step_index:
-                        error = row.get("error")
-                        if isinstance(error, str) and error.strip():
-                            return error
+                        value = row.get(field)
+                        if isinstance(value, str) and value.strip():
+                            return value
         except OSError:
             continue
     return None
@@ -175,6 +179,7 @@ class Driver:
         self.exhausted = False
         self.reset_at_ms = None
         self._diagnostic_secrets = []
+        self.hidden = ()
         self._steers = {}
         self._subagent_turns = {}
         self._last_tool_error = None
@@ -246,14 +251,15 @@ class Driver:
             await self.child.kill()
         self._close_steers()
 
-    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False, prompt_suggestions=False, compact_at=None, rewind_at=None):
+    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False, prompt_suggestions=False, compact_at=None, rewind_at=None, native_search=False):
         files = PrivateFiles()
         launch = Launch(files=files, root=cwd or str(files.path), work=project or None, user=user, system=system,
                         endpoint=endpoint, token=token, session=session, permission=permission, images=images,
                         computer_endpoint=computer_endpoint, structured=structured, no_tools=no_tools, fresh_context=fresh_context,
                         compact=compact, prompt_suggestions=prompt_suggestions and not compact and not no_tools and structured is None,
-                        compact_at=compact_at, rewind_at=rewind_at)
-        self._diagnostic_secrets = [token]
+                        compact_at=compact_at, rewind_at=rewind_at,
+                        native_search=native_search and not compact and not no_tools and structured is None)
+        self._diagnostic_secrets = [token, *self.hidden]
         try:
             await files.secure()
             mcp = {"mcpServers": {"raphael": {"type": "http", "url": endpoint,
@@ -331,7 +337,7 @@ class Driver:
 
     async def _claude(self, *, prompt_suggestions=False, context=False):
         partial, text, completed = False, "", 0
-        current = {}
+        current, searches, told = {}, {}, set()
         asked, answered = False, not context
         while True:
             packet = await self._read()
@@ -386,6 +392,8 @@ class Driver:
                         else:
                             yield Event("message", block.get("text", ""))
                     elif block.get("type") == "tool_use":
+                        if block.get("name") == "WebSearch" and block.get("id") not in told:
+                            searches[block.get("id")] = str((block.get("input") or {}).get("query") or "")
                         yield Event("tool_start", data={"id": block.get("id"), "name": block.get("name", "tool")})
                 if packet.get("message", {}).get("stop_reason") == "end_turn":
                     answer = "\n\n".join(block.get("text", "") for block in packet["message"].get("content", []) if block.get("type") == "text")
@@ -396,7 +404,13 @@ class Driver:
                 for block in packet.get("message", {}).get("content", []):
                     if isinstance(block, dict) and block.get("type") == "tool_result":
                         self._last_tool_error = redact(block.get('content') or 'CLI tool failed', secrets=self._diagnostic_secrets, limit=1800) if block.get('is_error') else None
-                        yield Event("tool_end", data={"id": block.get("tool_use_id"), "ok": not block.get("is_error", False)})
+                        key, ok = block.get("tool_use_id"), not block.get("is_error", False)
+                        if key in searches:
+                            query = searches.pop(key)
+                            told.add(key)
+                            yield Event("searched", data={"id": key, "ok": ok, "query": query,
+                                                          "results": claude_pages(block.get("content"), query) if ok else []})
+                        yield Event("tool_end", data={"id": key, "ok": ok})
             elif kind == "result":
                 if packet.get("session_id"):
                     self.session = packet["session_id"]
@@ -480,7 +494,7 @@ class Driver:
 
     async def _antigravity(self, gemini_dir=None, session=None):
         text = ""
-        responses, answer, last = [], [], None
+        responses, answer, last, told = [], [], None, set()
         while True:
             packet = await self._read()
             kind = packet.get("event")
@@ -493,7 +507,7 @@ class Driver:
                     error = assistant_error(step, fallback="")
                     if error is not None:
                         if not error and step.get("state") == "ERROR":
-                            error = await asyncio.to_thread(_antigravity_step_error, gemini_dir, self.home, session, step.get("step_index"))
+                            error = await asyncio.to_thread(_antigravity_step, gemini_dir, self.home, session, step.get("step_index"), "error")
                         if isinstance(error, str) and _ANTIGRAVITY_SAFETY.search(error):
                             error = {"kind": "safety_filter", "message": error}
                         yield self._event("error", error or ASSISTANT_ERROR)
@@ -513,14 +527,23 @@ class Driver:
                         text = ""
                 elif step.get("step_type") == "tool":
                     name = step.get("tool_name") or "tool"
+                    key = {"id": f"{name}:{step.get('step_index')}"} if name == "search_web" else {}
                     if step.get("state") == "ACTIVE":
                         if text:
                             responses.append(text)
                         text, answer = "", []
-                        yield Event("tool_start", data={"name": name})
+                        yield Event("tool_start", data={"name": name, **key})
                     elif step.get("state") in ("DONE", "ERROR"):
                         self._last_tool_error = redact(step.get('error') or step.get('text') or 'CLI tool failed', secrets=self._diagnostic_secrets, limit=1800) if step.get('state') == 'ERROR' else None
-                        yield Event("tool_end", data={"name": name, "ok": step.get("state") == "DONE"})
+                        if name == "search_web" and key["id"] not in told:
+                            told.add(key["id"])
+                            ok = step.get("state") == "DONE"
+                            said = await asyncio.to_thread(_antigravity_step, gemini_dir, self.home, session,
+                                                           step.get("step_index"), "content") if ok else ""
+                            asked = (step.get("tool_info") or {}).get("parameters") or {}
+                            yield Event("searched", data={**key, "ok": ok, "query": str(asked.get("query") or ""),
+                                                          "results": antigravity_pages(said)})
+                        yield Event("tool_end", data={"name": name, **key, "ok": step.get("state") == "DONE"})
             elif kind == "result":
                 result = packet.get("result") or {}
                 if result.get("conversation_id"):
@@ -536,7 +559,7 @@ class Driver:
 
     async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=(), compact=False, rewind_at=None):
         pending = {}
-        subagent_models = {}
+        subagent_models, searches = {}, set()
         sequence = 0
 
         async def request(method, params, label):
@@ -643,6 +666,11 @@ class Driver:
                     self._subagent_turns[thread] = params["turn"].get("id")
                 elif method == "turn/completed":
                     self._subagent_turns.pop(thread, None)
+                elif (method == "item/completed" and thread in subagent_models
+                      and self._subagent_turns.get(thread) == params.get("turnId") and (item := params.get("item") or {}).get("type") == "webSearch"
+                      and item.get("id") not in searches and (searched := codex_search(item))):
+                    searches.add(item.get("id"))
+                    yield Event("searched", data={"id": item.get("id"), "ok": item.get("status", "completed") == "completed", **searched})
                 elif (method == "thread/tokenUsage/updated" and thread in subagent_models
                       and self._subagent_turns.get(thread) == params.get("turnId")):
                     usage = params.get("tokenUsage") or {}
@@ -677,10 +705,14 @@ class Driver:
                         self._last_tool_error = redact(item.get('error') or 'CLI tool failed', secrets=self._diagnostic_secrets, limit=1800) if item.get('status') == 'failed' else None
                     if method == "item/started":
                         final_text = ""
+                    native = item["type"] == "webSearch"
+                    ok = item.get("status", "completed" if native else None) == "completed"
+                    if native and method == "item/completed" and item.get("id") not in searches and (searched := codex_search(item)):
+                        searches.add(item.get("id"))
+                        yield Event("searched", data={"id": item.get("id"), "ok": ok, **searched})
                     yield Event("tool_start" if method.endswith("started") else "tool_end", data={
                         "id": item.get("id"), "server": item.get("server"),
-                        "name": item.get("tool", item["type"]), "effect": item["type"] == "fileChange",
-                        "ok": item.get("status") == "completed"})
+                        "name": item.get("tool", item["type"]), "effect": item["type"] == "fileChange", "ok": ok})
             elif method == "thread/tokenUsage/updated":
                 usage = params.get("tokenUsage") or {}
                 if not self._turn_live:
@@ -752,7 +784,7 @@ def antigravity_gemini_dir(workspace):
     return Path(workspace) / "home" / ".gemini"
 
 
-def antigravity_home(workspace, endpoint, token, system, *, computer_endpoint=None):
+def antigravity_home(workspace, endpoint, token, system, *, computer_endpoint=None, native_search=False):
     gemini = antigravity_gemini_dir(workspace)
     (gemini / "config").mkdir(parents=True, exist_ok=True)
     (gemini / "antigravity-cli").mkdir(parents=True, exist_ok=True)
@@ -765,6 +797,7 @@ def antigravity_home(workspace, endpoint, token, system, *, computer_endpoint=No
     (gemini / "antigravity-cli" / "settings.json").write_text(
         json.dumps({"permissions": {"allow": ["mcp(raphael/*)", *(["mcp(computer/*)"] if computer_endpoint else [])],
                                     "deny": ["read_file(*)", "write_file(*)", "command(*)"]}}), encoding="utf-8")
+    antigravity_hooks(gemini / "config", native=native_search)
     (gemini / "GEMINI.md").write_text(system, encoding="utf-8")
     return gemini.parent
 

@@ -950,7 +950,7 @@ class BackgroundService:
                 (task.room_id, task.thread_id, task.member_id, self._now_ms(), task.turn_id, request_id or f"handoff-{task.id}"))
         self._notify("rooms.changed", {"room_id": task.room_id})
 
-    def park_owner_turn(self, ask, model, loop, call_id, arguments, seen_urls=()):
+    def park_owner_turn(self, ask, model, loop, call_id, arguments, seen_urls=None):
         from ..agent.owner_questions import question_input
         payload = question_input(arguments)
         task_id = self.submit(session_id=ask.session_id, text=ask.text, language=ask.language,
@@ -971,7 +971,8 @@ class BackgroundService:
         ]
         self._store.pause_for_children(task_id, {"owner_wait": question["id"], "call_id": call_id,
             "messages": messages, "run_state": {"declined": [key for key, _ in ask.declined],
-                "seen_urls": list(seen_urls), "untrusted": ask.memory_untrusted, "conversation_cost": loop.ledger.total,
+                "seen_urls": seen_urls.snapshot() if seen_urls else [],
+                "searched_urls": seen_urls.searched_snapshot() if seen_urls else [], "untrusted": ask.memory_untrusted, "conversation_cost": loop.ledger.total,
                 "acted": bool(ask.made)},
             "spec": {"task_id": task_id, "system": loop.system, "user": loop.user}})
         if ask.source == "greeting":
@@ -2588,6 +2589,15 @@ class BackgroundService:
         try:
             if self._stopped_while_starting(task, run):
                 return
+
+            async def search_allowed():
+                return (run.snapshot.ref("web_search") is not None and self._tools.searches_itself(run.model)
+                        and run.tool_calls < run.limits.tool_calls
+                        and await self._gate.search_permission(run_context(run), language=run.language, ledger=run.ledger,
+                                                               attended=False) == "runs")
+
+            if task.scope != "room":
+                loop.search_itself(run.own_search, search_allowed)
             outcome = await run._guarded(run.watch(loop.run))
             if self._model_observer is not None and loop.actual_model:
                 self._model_observer(loop.actual_model)

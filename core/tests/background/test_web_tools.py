@@ -159,7 +159,7 @@ async def test_background_search_can_read_its_fallback_results_page(web_rig):
     search = await rig.tool("web_search", {"query": "tea"})
     assert not search["ok"] and url in search["instruction"]
     assert (await rig.tool("web_read", {"url": url}))["ok"]
-    assert rig.web.hosts() == ["html.duckduckgo.com"]
+    assert rig.web.hosts() == ["mcp.exa.ai", "search.parallel.ai", "html.duckduckgo.com"]
 
 
 async def test_a_task_handed_over_with_files_is_told_of_them_and_offered_the_tool(make_rig):
