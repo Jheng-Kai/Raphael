@@ -716,3 +716,38 @@ def test_what_counts_as_shown_after_an_edit_is_never_more_than_what_was_shown():
         after = part.edited(changed, file_tools.edited_spans(text, old, new, every), None)
         for number in seen_by_brute_force(text, shown, hidden, old, new, every):
             assert not after.showed(number), (text, shown, hidden, old, new, every, number)
+
+
+async def test_an_edit_that_breaks_the_code_says_so_in_its_own_result_and_is_still_made(computer):
+    hub, runtime = computer
+    path = await written(hub, runtime, "app.py", "def total(items):\n    return sum(items)\n")
+    result = await use(hub, "edit_file", path="app.py", old_string="sum(items)", new_string="sum(items")
+    assert result.ok and path.read_text(encoding="utf-8") == "def total(items):\n    return sum(items\n"
+    assert result.text.splitlines()[-1] == ("Syntax check (Python 3.12): the file now has an error at line 2: '(' was never "
+                                            "closed. It had none before this change; fix it before you go on.")
+    fixed = await use(hub, "edit_file", path="app.py", old_string="sum(items", new_string="sum(items)")
+    assert fixed.ok and "Syntax check" not in fixed.text
+
+
+async def test_a_whole_write_is_checked_against_the_file_it_replaces_and_reads_it_only_then(computer):
+    hub, runtime = computer
+    await written(hub, runtime, "app.js", "function f() {\n  return 1;\n}\n")
+    reads = len(helper_calls(runtime, "read"))
+    assert "Syntax check" not in (await use(hub, "write_file", path="app.js", content="function f() {\n  return 2;\n}\n")).text
+    assert len(helper_calls(runtime, "read")) == reads + 1
+    broken = await use(hub, "write_file", path="app.js", content="function f() {\n  return 3;\n")
+    assert broken.ok and workspace(runtime, "app.js").read_text(encoding="utf-8") == "function f() {\n  return 3;\n"
+    assert broken.text.endswith("Syntax check (brackets, strings and comments only): the file now has an error at line 1: "
+                                "the '{' here is never closed. It had none before this change; fix it before you go on.")
+    assert len(helper_calls(runtime, "read")) == reads + 3
+
+
+async def test_an_error_the_file_already_had_and_a_document_are_not_told(computer):
+    hub, runtime = computer
+    new = await use(hub, "write_file", path="old.py", content="x = (\n")
+    assert new.text.endswith("Syntax check (Python 3.12): the file has an error at line 1: '(' was never closed. "
+                             "Fix it before you go on.")
+    assert "Syntax check" not in (await use(hub, "write_file", path="old.py", content="y = (\n")).text
+    assert "Syntax check" not in (await use(hub, "edit_file", path="old.py", old_string="y", new_string="z")).text
+    for name in ("notes.md", "plan.txt"):
+        assert "Syntax check" not in (await use(hub, "write_file", path=name, content="(unfinished { thought\n")).text
