@@ -128,20 +128,20 @@ async def test_no_to_the_app_ends_the_run_before_it_reads_the_window(make_run, s
     assert shell.ops() == ["apps"]
 
 
-async def test_a_button_that_sends_asks_every_time_and_the_history_keeps_no_name(make_run, shell, conn):
+async def test_a_chord_that_sends_asks_every_time_and_the_history_keeps_no_name(make_run, shell, conn):
     SettingsStore(conn).set("action_mode", "ask")
     answering(shell, always=True)
     model = FakeModel(
         reply(call("computer_apps")),
         reply(call("computer_look", window=7)),
-        reply(call("computer_act", window=7, element=4, action="click", final=False)),
-        reply(call("computer_act", window=7, element=4, action="click", final=False)),
+        reply(call("computer_act", window=7, element=4, action="keys", keys="Ctrl+Enter", final=False)),
+        reply(call("computer_act", window=7, element=4, action="keys", keys="Ctrl+Enter", final=False)),
         reply(content="已送出。"),
     )
     run = make_run(model)
     asked, final = await drive(run, [(True, False), (True, False)])
     lead = "此操作符合安全規則「寄信或傳訊息給別人」。"
-    assert [q.text for q in asked] == [lead + "是否點擊「傳送」？"] * 2
+    assert [q.text for q in asked] == [lead + "是否按下 Ctrl+Enter？"] * 2
     assert {q.stored for q in asked} == {lead + "是否執行這一步？"}
     assert not any(q.always for q in asked)
     assert shell.ops().count("act") == 2
@@ -563,7 +563,7 @@ async def test_a_step_the_owners_only_by_its_words_is_looked_at_again_and_the_sh
     if owners:
         assert not asked and final.kind == "handoff" and acts == []
     else:
-        assert [q.text for q in asked] == ["此操作符合安全規則「付款結帳」。是否點擊「付款方式」？"]
+        assert not asked
         assert acts == [{"window": 7, "element": 2, "action": "click", "cleared": ["付款方式"]}]
 
 
@@ -848,21 +848,6 @@ async def test_a_button_renamed_since_the_look_is_asked_about_again(make_run, sh
     )
     _, final = await drive(make_run(model))
     assert "needs the owner's yes" in everything_the_model_saw(model)
-    assert final.status == "done"
-
-
-async def test_a_close_button_is_never_clicked_and_the_model_is_told(make_run, shell):
-    rows = [element(1, "Window", "Notes", depth=0, actions=[]), element(2, "Button", "Close")]
-    answering(shell, always=True, look=calculator(elements=rows))
-    model = FakeModel(
-        reply(call("computer_apps")),
-        reply(call("computer_look", window=7)),
-        reply(call("computer_act", window=7, element=2, action="click", final=True)),
-        reply(content="無法關閉。"),
-    )
-    asked, final = await drive(make_run(model))
-    assert asked == [] and "act" not in shell.ops()
-    assert "never closes a window, a tab or an app" in everything_the_model_saw(model)
     assert final.status == "done"
 
 

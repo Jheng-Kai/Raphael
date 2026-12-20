@@ -424,8 +424,8 @@ impl State {
         bring_to_front(pid, step.window, &window, ticket)?;
         match (&step.action, element) {
             (Action::Click, Some(element)) => {
-                let (name, identifier) = (name_of(&element), identifier_of(&element));
-                policy::may_click(closer(&element, &name, &identifier), step.confirmed)?;
+                let identifier = identifier_of(&element);
+                policy::may_click(closer(&element, &identifier))?;
                 click(&element, step.window, ticket)
             }
             (Action::Focus, Some(element)) => {
@@ -626,9 +626,8 @@ fn identifier_of(element: &ax::Element) -> String {
     element.string("AXIdentifier").unwrap_or_default()
 }
 
-fn closer<'a>(element: &ax::Element, name: &'a str, identifier: &'a str) -> policy::Closer<'a> {
+fn closer<'a>(element: &ax::Element, identifier: &'a str) -> policy::Closer<'a> {
     policy::Closer {
-        name,
         automation_id: identifier,
         in_title_bar: in_title_bar(&element.subrole()),
     }
@@ -1087,9 +1086,7 @@ fn check_focus(
         handoff: step.hands_over(&name),
         on_target: target.is_none_or(|target| holds_focus(target, &focused)),
         edits_text: text_role && focused.is_settable("AXValue"),
-        sends: policy::is_confirm_name(&name),
-        message_box: text_role && policy::is_message_name(&name),
-        closes: policy::closes(closer(&focused, &name, &identifier)),
+        closes: policy::closes(closer(&focused, &identifier)),
     };
     policy::may_reach(reach, press, step.confirmed)
 }

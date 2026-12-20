@@ -1003,9 +1003,6 @@ class ComputerRun:
         if verdict == safety.HANDOFF:
             self._step(action, window.app, "blocked", time.perf_counter(), "handoff")
             raise self._hand_off(safety.handoff_reason(element, focused), window, name)
-        if verdict == safety.REFUSE:
-            self._step(action, window.app, "blocked", time.perf_counter(), CLOSES)
-            return wrap_untrusted(name, NEVER_CLOSES, ok=False)
         if self.actions >= self.limits.actions:
             raise _Stopped("limit_actions")
         self._check_looks()

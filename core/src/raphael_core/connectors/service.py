@@ -1320,7 +1320,7 @@ class ConnectorsService:
     def action_tags(self, key, args):
         if key != f"mcp:{COMPOSIO_SERVER}/{META_EXECUTE}" or self._execution(args) is None:
             return None
-        return [(slug.removeprefix(entry.id.split(":")[-1].upper() + "_"), _tag(self._execution_tool(entry, slug)))
+        return [(slug, _tag(self._execution_tool(entry, slug)))
                 for call in args["tools"] for slug in (call["tool_slug"],) for entry in self._ready_entries(slug)]
 
     def execution_names(self, slug):

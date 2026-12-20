@@ -349,14 +349,8 @@ impl State {
         unsafe {
             match (&step.action, element) {
                 (Action::Click, Some(element)) => {
-                    let (name, automation_id) = (
-                        text_of(element.CurrentName()),
-                        text_of(element.CurrentAutomationId()),
-                    );
-                    policy::may_click(
-                        self.closer(&element, &name, &automation_id),
-                        step.confirmed,
-                    )?;
+                    let automation_id = text_of(element.CurrentAutomationId());
+                    policy::may_click(self.closer(&element, &automation_id))?;
                     click(&element, hwnd, ticket)
                 }
                 (Action::Focus, Some(element)) => {
@@ -405,16 +399,12 @@ impl State {
                 .as_bool();
             let name = text_of(focused.CurrentName());
             let automation_id = text_of(focused.CurrentAutomationId());
-            let role = focused.CurrentControlType().map(|c| c.0).unwrap_or(0);
-            let text_role = role == UIA_EditControlTypeId.0 || role == UIA_DocumentControlTypeId.0;
             Reach {
                 password,
                 handoff: step.hands_over(&name),
                 on_target: target.is_none_or(|target| self.holds_focus(target, &focused)),
                 edits_text: edits_text(&focused),
-                sends: policy::is_confirm_name(&name),
-                message_box: text_role && policy::is_message_name(&name),
-                closes: policy::closes(self.closer(&focused, &name, &automation_id)),
+                closes: policy::closes(self.closer(&focused, &automation_id)),
             }
         };
         policy::may_reach(reach, press, step.confirmed)
@@ -423,7 +413,6 @@ impl State {
     fn closer<'a>(
         &self,
         element: &IUIAutomationElement,
-        name: &'a str,
         automation_id: &'a str,
     ) -> policy::Closer<'a> {
         let in_title_bar = unsafe {
@@ -434,7 +423,6 @@ impl State {
                 .is_ok_and(|role| role == UIA_TitleBarControlTypeId)
         };
         policy::Closer {
-            name,
             automation_id,
             in_title_bar,
         }

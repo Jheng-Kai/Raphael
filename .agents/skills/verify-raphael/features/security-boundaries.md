@@ -33,15 +33,15 @@ outward, and a CLI's own native actions keep their own card, which already asks 
 
 Who decides whether a call asks first (R-AG-SAFETY-01, R-AG-SAFETY-02). Code decides what the call shows, in one place
 (`ToolGate.screen_action`, then `ToolGate.permission`): the tool's tier, its paths, what its command does
-(`computer/shell_writes.py` `action_facts`), the tag a connection gives the tool or the tool's name (`agent/safety.py`
-`connection_kinds`) and whether outside content was read. The three first-run rules have a fixed kind while they keep the
-app's own words (`Rule.kind`), so code applies them in every mode. The member's own model decides the rest: in Auto, or while
-the owner has a rule in their own words, `ToolGate.instructions` adds the rules and the `ask_first` field
+(`computer/shell_writes.py` `action_facts`), the tag a connection gives the tool, an exact known mail or message action
+(`drafts.CONNECTED_SENDERS`) and whether outside content was read. No name is compared with a list of words. The three
+first-run rules have a fixed kind while they keep the app's own words (`Rule.kind`), so code applies them to those facts in
+every mode. The member's own model decides the rest: in Auto, or while the owner has a rule not limited to a tool, the
+first-run ones included, `ToolGate.instructions` adds the rules and the `ask_first` field
 (`Snapshot.prepare`, `Planner`, `ComputerRun`), and `take_question` / `questions_in` take the reason off the call before it is
 checked, approved, run, stored or sent back. No separate model request is made for a call. In the member's own computer a T0
-command counts only mail and uploads. A desktop step gives its own kinds (`computer/safety.py` `step_kinds`); a control in Raphael
-Chrome is read before the gate answers (`host_page.action_kinds`), one in the member's own computer is taken from the window state
-it sent (`VmTools.action_kinds`), both through `control_kinds` and only while a rule of that kind holds. A task that cannot wait refuses the call, goes on and names it in its report
+command counts only mail and uploads. A desktop step gives the kind of its keys (`computer/safety.py` `step_kinds`); what a
+button or a link does is the member's to judge. A task that cannot wait refuses the call, goes on and names it in its report
 (`skipped_actions`).
 Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_action_mode.py`, `core/tests/agent/test_permission_cards.py`,
 `core/tests/agent/test_outward_after_untrusted.py`, `core/tests/background/test_unattended_matrix.py`,
@@ -59,8 +59,7 @@ at once with its button, a select is shown as a select, every ref step is checke
 (`FIELD_REASON`) whatever its name, and a cleared ref again just before it acts; a cleared step is refused with
 `browser_page_changed` when the document or the address changed by the last check before it acts, or, for a point, the element
 under it (its name, link and document, `INPUT_TARGET`) or a private form changed. A drag is not looked at. A password field, a one-time-code, CAPTCHA
-or card field and anything but a plain false keep the hand-over. A Sign in
-control no longer counts as a Sign button (`confirm_by_name`, `policy::is_confirm_name`). Core and Rust only:
+or card field and anything but a plain false keep the hand-over. Core and Rust only:
 `core/tests/computer/test_safety.py`, `core/tests/computer/test_run.py`, `core/tests/computer/test_host_computer.py`,
 `core/tests/agent/test_safety.py`, `core/tests/agent/test_safety_turns.py`, `core/tests/background/test_long_work.py`,
 `app/src-tauri/src/computer/mod.rs`, `app/src-tauri/src/computer/policy.rs`.

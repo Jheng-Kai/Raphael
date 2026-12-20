@@ -41,30 +41,21 @@ def click_button(final=False, **extra):
 
 
 @pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
-@pytest.mark.parametrize("name", ["Send", "傳送"])
-async def test_desktop_send_obeys_the_seed_once_in_every_mode(conn, shell, mode, name):
+@pytest.mark.parametrize("name", ["Send", "傳送", "보내기"])
+async def test_a_desktop_send_waits_once_when_the_member_asks_in_every_mode(conn, shell, mode, name):
     SettingsStore(conn).set("action_mode", mode)
     answering(shell, always=True, look=calculator(elements=[element(3, "Button", name)]))
     rules = SafetyRules(conn)
     rules.ensure_seeded("zh-TW")
-    send = rules.rules()[2]
-    lead = f"此操作符合安全規則「{send.action}」。"
-    question = f"是否點擊「{name}」？"
-    asked, final = await drive(a_run(conn, shell, click_button(), rules), [(True, False)])
-    assert [q.text for q in asked] == [lead + question]
-    assert asked[0].stored == lead + "是否執行這一步？" and not asked[0].always
+    model = click_button(ask_first="把草稿寄給王小姐")
+    asked, final = await drive(a_run(conn, shell, model, rules), [(True, False)])
+    assert "Ask first: 付款結帳\nAsk first: 刪除檔案\nAsk first: 寄信或傳訊息給別人" in model.calls[0]["messages"][0]["content"]
+    assert [q.text for q in asked] == [f"成員想先問你。 把草稿寄給王小姐\n是否點擊「{name}」？"]
+    assert asked[0].explain == "把草稿寄給王小姐"
     assert final.status == "done" and shell.ops().count("act") == 1
-    assert dict(shell.requests)["act"] == {"window": 7, "element": 3, "action": "click", "confirmed": True}
 
-    rules.update(send.id, verdict=DENY)
-    model = click_button()
-    asked, final = await drive(a_run(conn, shell, model, rules))
-    assert not asked and shell.ops().count("act") == 1
-    assert send.action in model.calls[-1]["messages"][-1]["content"]
-
-    assert rules.delete(send.id)
     asked, final = await drive(a_run(conn, shell, click_button(), rules), [(True, False)])
-    assert [q.text for q in asked] == ([question] if mode in ("ask", "plan") else [])
+    assert [q.text for q in asked] == ([f"是否點擊「{name}」？"] if mode in ("ask", "plan") else [])
     assert final.status == "done" and shell.ops().count("act") == 2
 
 
