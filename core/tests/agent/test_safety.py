@@ -756,3 +756,47 @@ def test_a_name_git_checks_out_is_a_file_or_a_branch_by_what_the_folder_holds(tm
     for name in ("Makefile", "notes.txt"):
         (tmp_path / name).write_text("x", encoding="utf-8")
     assert ("destructive" in shell_writes.action_facts(command, windows=False, cwd=str(tmp_path))) is expected
+
+
+@pytest.mark.parametrize("command, destructive", [
+    ("git push -- origin :topic", True), ("git push origin -- +main", True), ("git push origin -- main", False),
+    ("git reset --h", True), ("git reset --ha HEAD~1", True), ("git reset --hard --no-hard", False),
+    ("git restore --staged --w -- file", True), ("git restore --stag file", False), ("git restore --staged --no-staged file", True),
+    ("git rm -f --cached --no-cached file", True), ("git rm --cach -f file", False),
+    ("git clean -f -n --no-dry-run", True), ("git clean --excl --dry-run -f", True), ("git clean -f --dry-r", False),
+    ("git clean -fe -n", True), ("git checkout --orph new", False), ("git switch --disc main", True),
+    ("git branch --del --forc topic", True), ("git branch -d topic", False), ("git push --force-w origin main", True),
+    ("git stash -m drop", False), ("git worktree remove --forc copy", True),
+    ("git --config-env user.name=USER reset --hard", True), ("git --config-env=user.name=USER reset --hard", True),
+    ("git --config-env user.name=USER status", False), ("git --attr-source HEAD clean -f", True),
+    ("git --git-dir=/repo/.git --work-tree=/repo checkout AGENTS", True), ("git --work-tree /repo checkout AGENTS", True),
+    ("git -c core.worktree=/repo checkout AGENTS", True), ("GIT_WORK_TREE=/repo git checkout AGENTS", True),
+    ("git --git-dir=/repo/.git status", False), ("git --work-tree=/repo checkout -b topic", False),
+])
+def test_a_git_command_is_judged_by_gits_own_reading_of_its_options(command, destructive):
+    from raphael_core.computer import shell_writes
+
+    for windows in (False, True):
+        assert ("destructive" in shell_writes.action_facts(command, windows=windows)) is destructive
+
+
+@pytest.mark.parametrize("command", ["git -c alias.undo='reset --hard' undo", "git --config-env alias.undo=WORDS undo",
+                                     "git -c include.path=/tmp/other undo"])
+def test_a_git_verb_named_by_the_command_itself_is_not_known(command):
+    from raphael_core.computer import shell_writes
+
+    assert "unknown" in shell_writes.action_facts(command, windows=False)
+
+
+@pytest.mark.parametrize("command, destructive", [
+    (["git", "-C", "core", "reset", "--hard"], True), (["git", "-c", "color.ui=always", "clean", "-fd"], True),
+    (["bash", "-lc", "git reset --hard"], True), (["/bin/sh", "-c", "git reset --hard"], True),
+    (["git", "commit", "-m", "git reset --hard"], False), (["git", "-C", "core", "status"], False),
+    (["git", "commit", "-m", "x;git reset --hard"], False),
+])
+def test_a_command_given_as_a_list_is_unwrapped_only_for_a_shell(command, destructive):
+    from raphael_core.agent.data_floor import native_call
+    from raphael_core.computer import shell_writes
+
+    _, native = native_call({"command": command})
+    assert ("destructive" in shell_writes.action_facts(native["command"], windows=False)) is destructive

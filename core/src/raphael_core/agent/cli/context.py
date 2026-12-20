@@ -18,6 +18,7 @@ def line_hashes(text):
 
 
 PROJECT_RULES = "Project rules"
+PROJECT_RULES_ENDED = f"{PROJECT_RULES}: none now. The ones you were given earlier no longer apply."
 
 
 def section_delta(name, text, previous):
@@ -39,7 +40,7 @@ def changed_sections(sections, previous):
     known = previous.get("sections", {})
     parts = [delta for name, text in sections.items() if (delta := section_delta(name, text, known.get(name)))]
     if known.get(PROJECT_RULES) and PROJECT_RULES not in sections:
-        parts.append(f"{PROJECT_RULES}: none now. The ones you were given earlier no longer apply.")
+        parts.append(PROJECT_RULES_ENDED)
     return parts
 
 

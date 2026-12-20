@@ -2672,7 +2672,7 @@ class AgentService:
                     for n, a in enumerate(ask.attachments, 1)
                 ], ensure_ascii=False)
                 user += video_notes(ask.attachments, brain_ref(settings.model))
-                user += text_context(ask.attachments, {a.stored_id: found["path"] for a in ask.attachments
+                user += text_context(self._tools.masked(ask.attachments), {a.stored_id: found["path"] for a in ask.attachments
                                                        if a.stored_id and (found := self._stored_path(a.stored_id, ask))})
                 user += "\nUse read_attachment by index for PDFs, images not included natively, and other files."
                 if any(a.is_image for a in ask.attachments) and brain_ref(settings.model) and CLI[brain_ref(settings.model)[0]].images:

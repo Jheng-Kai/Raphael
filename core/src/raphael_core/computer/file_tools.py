@@ -1,6 +1,8 @@
 import base64
+import bisect
 from datetime import datetime, timezone
 import hashlib
+import itertools
 import json
 import posixpath
 import re
@@ -11,7 +13,7 @@ from dataclasses import dataclass
 from ..agent.plugins import PluginResult
 from ..services.attachments import Attachment, sniff_ok
 from ..services.file_reader import decoded as decoded_text
-from ..services.lines import LINE_CHARS, read_lines
+from ..services.lines import read_lines
 from ..worker.guards import result_limit
 from ..work_area import TEAM_FILE_GUIDANCE, UNCHOSEN_WORDS
 from .vm import GUEST, VmError, exec_args
@@ -109,6 +111,15 @@ OVER_OTHER = ("This file is not text: write_file would put text in place of the 
 NOT_READ = "File has not been read yet. Read it first before writing to it."
 OTHERS_WORKED = ("Nothing was restored: someone else, or other work of yours, was also changing files on this computer then, so "
                  "some of these files may be theirs. List, then restore only the files this work changed, with paths.")
+NO_WAY_BACK = "Nothing was restored: the files could not be kept first, so this undo could not be undone. Try again."
+LOOK_FIRST = ("Nothing shows that this work alone wrote the files marked others_may_have_changed. Look at each with show, then restore "
+              "those whose difference is only this work's, by paths.")
+SHOWN_DOUBTFUL = ("Others may have changed this file too. Restore it only if this difference is all this work's; if you cannot tell, ask "
+                  "the owner.")
+NOT_KEPT = ("The files marked no_way_back were left as they are: their present version could not be kept, so undoing them could not be "
+            "undone. Tell the owner if they must go back.")
+CHANGED_LATER = "This file was changed again after this work ended, so it is not restored."
+NOT_COVERED = 20
 CHANGED = ("File has been modified since read, either by another member, a program or the owner. Read it again before "
            "attempting to write it.")
 PARTLY_READ = ("Only a part of this file has been read: line {line:,} of {total:,} has not been shown. Read the rest first (read_file, "
@@ -168,7 +179,11 @@ class Part:
                 rows[-1] = (rows[-1][0], max(rows[-1][1], last))
             elif first <= last:
                 rows.append((first, last))
-        return Part(self.total, tuple(rows), self.hidden | other.hidden, self.other or other.other)
+        return Part(self.total, tuple(rows), frozenset((*(line for line in self.hidden if not other.showed(line)),
+                                                        *(line for line in other.hidden if not self.showed(line)))), self.other or other.other)
+
+    def showed(self, line):
+        return line not in self.hidden and any(first <= line <= last for first, last in self.shown)
 
     def unread(self):
         if self.other:
@@ -182,19 +197,45 @@ class Part:
             return line, PARTLY_READ
         return (min(self.hidden), NOT_SHOWN) if self.hidden else None
 
-    def edited(self, text, first, last, grown, previewed):
+    def edited(self, text, spans, previewed):
         total = text.count("\n") + (not text.endswith("\n") and bool(text))
         if self.unread() is None:
             return Part(total, ((1, total),) if total else ())
-        before = tuple((start, min(end, first - 1)) for start, end in self.shown if start < first)
-        after = () if grown is None else tuple((max(start, last - grown + 1) + grown, end + grown)
-                                               for start, end in self.shown if end > last - grown)
-        hidden = frozenset(line if line < first else line + grown for line in self.hidden
-                           if line < first or grown is not None and line > last - grown)
-        if any(first <= line <= (first if grown is None else last - grown) for line in self.hidden):
-            hidden |= frozenset(range(first, last + 1))
-        around = ((max(1, first - 4), min(text.count("\n") + 1, last + 4)),) if previewed else ()
-        return Part(total, hidden=hidden).joined(Part(total, (*before, *around, *after)))
+        ends, shifts = [end for _, end, _ in spans], [0, *itertools.accumulate(grown for _, _, grown in spans)]
+        shown, hidden = [], set()
+        for first, last in self.shown:
+            at = bisect.bisect_left(ends, first)
+            if at < len(spans) and spans[at][0] < first:
+                first = ends[at] + 1
+            at = bisect.bisect_left(ends, last)
+            if at < len(spans) and spans[at][0] <= last < ends[at]:
+                last = spans[at][0] - 1
+            if first <= last:
+                shown.append((first + shifts[bisect.bisect_left(ends, first)], last + shifts[bisect.bisect_right(ends, last)]))
+        for line in self.hidden:
+            at = bisect.bisect_left(ends, line)
+            if at < len(spans) and spans[at][0] <= line:
+                hidden.update(range(spans[at][0] + shifts[at], ends[at] + shifts[at + 1] + 1))
+            else:
+                hidden.add(line + shifts[at])
+        return Part(total, (previewed,) if previewed else ()).joined(Part(total, tuple(shown), frozenset(hidden)))
+
+
+def edited_spans(text, old, new, every):
+    spans, line, at, found = [], 1, 0, text.find(old)
+    tail = old.endswith("\n") and new.endswith("\n")
+    grown = new.count("\n") - old.count("\n")
+    total = text.count("\n") + (not text.endswith("\n"))
+    while found != -1:
+        first = line + text.count("\n", at, found)
+        line, at = first + old.count("\n"), found + len(old)
+        last = max(first, min(line - tail, total))
+        if spans and first <= spans[-1][1]:
+            spans[-1] = (spans[-1][0], max(last, spans[-1][1]), spans[-1][2] + grown)
+        else:
+            spans.append((first, last, grown))
+        found = text.find(old, at) if every else -1
+    return spans
 
 
 class FileReads:
@@ -257,22 +298,25 @@ class Refused(Exception):
         self.kind, self.words = kind, words
 
 
+def _windows(text):
+    return text.replace("\r\n", "\n").replace("\n", "\r\n")
+
+
 def replaced(text, old, new, replace_all):
     windows = "\r\n" in text
-    if windows and not _BARE_LINE_END.search(text):
-        old, new = (value.replace("\r\n", "\n").replace("\n", "\r\n") for value in (old, new))
+    if old == new:
+        raise Refused("no_change", SAME)
+    given = old
+    if windows and (not _BARE_LINE_END.search(text) or "\n" in old and old not in text):
+        old, new = _windows(old), _windows(new)
     if old == new:
         raise Refused("no_change", SAME)
     count = text.count(old)
-    if not count and windows and "\n" in old:
-        old = old.replace("\r\n", "\n").replace("\n", "\r\n")
-        count = text.count(old)
     if not count:
-        raise Refused("string_not_found", NOT_FOUND.format(old=quoted(old)))
+        raise Refused("string_not_found", NOT_FOUND.format(old=quoted(given)))
     if count > 1 and not replace_all:
-        raise Refused("string_not_unique", NOT_UNIQUE.format(count=count, old=quoted(old)))
-    start = text.index(old)
-    return text.replace(old, new) if replace_all else text.replace(old, new, 1), count if replace_all else 1, start, new
+        raise Refused("string_not_unique", NOT_UNIQUE.format(count=count, old=quoted(given)))
+    return text.replace(old, new) if replace_all else text.replace(old, new, 1), count if replace_all else 1, old, new
 
 
 def _refusal(error):
@@ -355,16 +399,18 @@ class Files:
         real, shown = found[0].split("\n"), text.split("\n")
         hidden = frozenset(number for number in range(offset, offset + lines["lines"])
                            if len(real) != len(shown) or real[number - first] != shown[number - first]
-                           or len(real[number - first].removesuffix("\r")) > LINE_CHARS)
+                           or number in lines.get("cut_lines", ()))
+        body = "\n".join(part for part in (lines["text"], lines.get("note")) if part)
+        if self.redact:
+            rows, body = body.split("\n"), self.redact(body)
+            kept = body.split("\n")
+            hidden |= {offset + index for index in range(lines["lines"]) if len(kept) != len(rows) or kept[index] != rows[index]}
         part = Part(lines["total_lines"], ((offset, offset + lines["lines"] - 1),) if lines["lines"] else (), hidden)
-        body = lines["text"]
-        if lines.get("note"):
-            body = (body + "\n" if body else "") + lines["note"]
         return PluginResult(True, text=body), part
 
-    def _whole(self, preview):
-        return (len(json.dumps(preview, ensure_ascii=False)) <= result_limit("edit_file", WINDOW.get()) - ENVELOPE_CHARS
-                and (self.redact is None or self.redact(preview) == preview))
+    def _whole(self, reply):
+        return (len(json.dumps(reply, ensure_ascii=False)) <= result_limit("edit_file", WINDOW.get()) - ENVELOPE_CHARS
+                and (self.redact is None or self.redact(reply) == reply))
 
     async def _picture(self, path, mime, data, answer):
         if answer["size"] > IMAGE_BYTES:
@@ -482,6 +528,9 @@ class Files:
             if answer["size"] > MAX_EDIT_BYTES:
                 raise Refused("too_large", self.TOO_LARGE.format(size=answer["size"]))
             self.current(path, answer)
+            part = self.reads.part(self.run, path)
+            if part is not None and part.other:
+                raise Refused("not_text", self.NOT_TEXT)
             data = base64.b64decode(answer["data"], validate=True)
             if hashlib.sha256(data).hexdigest() != answer["sha256"]:
                 raise Refused("changed_since_read", CHANGED)
@@ -492,23 +541,21 @@ class Files:
             if not old:
                 if text:
                     raise Refused("file_exists", EXISTS)
-                changed, count, start, inserted = new, 1, 0, new
+                changed, count, matched, inserted = new, 1, "", new
             else:
-                changed, count, start, inserted = replaced(text, old, new, replace_all)
-            first = changed.count("\n", 0, start) + 1
-            last = first + inserted.count("\n")
-            preview = numbered(changed, first - 4, last + 4)
-            if (part := self.reads.part(self.run, path)) is not None:
-                grown = changed.count("\n") - text.count("\n")
-                part = part.edited(changed, first, last, None if count > 1 and grown else grown, self._whole(preview))
+                changed, count, matched, inserted = replaced(text, old, new, replace_all)
+            first = text.count("\n", 0, text.index(matched)) + 1
+            around = max(1, first - 4), min(changed.count("\n") + 1, first + inserted.count("\n") + 4)
+            what = f"{count} occurrences were replaced" if count > 1 else "Here is the edited part"
+            reply = (f"The file {path} has been updated. {what}; `cat -n` of the lines around the first "
+                     f"edit:\n{numbered(changed, *around)}")
+            if part is not None:
+                part = part.edited(changed, edited_spans(text, matched, inserted, replace_all) if matched else [],
+                                   around if self._whole(reply) else None)
             written, failed = await self.put(path, encoded(changed, form), answer["sha256"], part)
         except Refused as error:
             return _refusal(error)
-        if failed:
-            return _guest_failure(failed)
-        what = f"{count} occurrences were replaced" if count > 1 else "Here is the edited part"
-        return PluginResult(True, text=f"The file {path} has been updated. {what}; `cat -n` of the lines around the first "
-                                       f"edit:\n{preview}")
+        return _guest_failure(failed) if failed else PluginResult(True, text=reply)
 
     async def file_history(self, arguments):
         action = arguments["action"]
@@ -521,9 +568,11 @@ class Files:
             if "paths" in arguments:
                 metadata["paths"] = [guest_path(path) for path in arguments["paths"]]
             try:
-                await self.checkpoint()
+                await self.checkpoint(arguments["checkpoint"])
             except VmError as error:
-                return PluginResult(False, str(error))
+                return PluginResult(False, str(error), NO_WAY_BACK if str(error) == "checkpoint_unavailable" else "")
+            metadata["shown"] = {path: self.reads.seen(self.run, (arguments["checkpoint"], path)) for path in metadata.get("paths", ())
+                                 if (arguments["checkpoint"], path) in self.reads.runs.get(self.run, {})}
         try:
             result = (await self.history(action, metadata) if self.history else
                       await self.vm.checkpoint(self.target, action, **metadata))
@@ -531,12 +580,25 @@ class Files:
             return PluginResult(False, "checkpoint_unavailable", "File history is unavailable right now.")
         if isinstance(result, dict) and result.get("refused") == "others_worked":
             return PluginResult(False, "others_worked", OTHERS_WORKED)
+        if action == "show" and isinstance(result, dict) and "now" in result:
+            self.reads.saw(self.run, (arguments["checkpoint"], metadata["path"]), result.pop("now"))
+        if action in ("show", "restore") and isinstance(result, dict):
+            doubtful = result.pop("unsure", False) or "others_may_have_changed" in result.get("reasons", {}).values()
+            if result.pop("later", False):
+                result["note"] = CHANGED_LATER
+            elif doubtful:
+                result["note"] = SHOWN_DOUBTFUL if action == "show" else LOOK_FIRST
+            elif "no_way_back" in result.get("reasons", {}).values():
+                result["note"] = NOT_KEPT
         if action == "list":
             result = [{"id": item["id"], "turn": item["turn"],
                        "when": datetime.fromtimestamp(item["created"] / 1000, timezone.utc).isoformat(),
                        "restored": item["state"] == "restored",
                        **({"others_worked_meanwhile": True} if item.get("others") else {}),
-                       "files": [{key: file[key] for key in ("path", "change", "added", "removed")}
+                       **({"not_covered": item["uncovered"][:NOT_COVERED]} if item.get("partial") and item.get("uncovered") else {}),
+                       "files": [{**{key: file[key] for key in ("path", "change", "added", "removed")},
+                                  **({"changed_again_later": True} if file.get("later") else {}),
+                                  **({"others_may_have_changed": True} if file.get("unsure") else {})}
                                  for file in item["files"]]}
                       for item in result]
         return PluginResult(True, text=json.dumps(result, ensure_ascii=False))

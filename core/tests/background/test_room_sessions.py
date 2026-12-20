@@ -159,3 +159,28 @@ async def test_a_room_session_saved_for_one_effort_is_found_for_another_and_then
     assert [tuple(row) for row in rows] == [("cli:claude:model", "low")]
     store.forget(alice.id, high, key)
     assert store.get(alice.id, high, key) is None
+
+
+async def test_a_resumed_room_session_is_told_project_rules_once_when_they_change_and_when_they_end(meeting, monkeypatch, tmp_path):
+    rig, members, rooms, room, alice = meeting
+    members.store.update_member(alice.id, model="cli:claude")
+    rig.service.use_cli(Brains(tmp_path))
+    project = tmp_path / "project"
+    (project / ".git").mkdir(parents=True)
+    rules = project / "AGENTS.md"
+    rules.write_text("Use tabs.", encoding="utf-8")
+    settings = members.capabilities.settings
+    settings.set("project_folders", [str(project)])
+    settings.set("member_work_folder", {str(alice.id): str(project)})
+    calls = []
+    play(monkeypatch, calls)
+    await ask(rooms, room, "@Alice FIRST-QUESTION", "one")
+    await ask(rooms, room, "@Alice SECOND-QUESTION", "two")
+    rules.write_text("Use spaces.", encoding="utf-8")
+    await ask(rooms, room, "@Alice THIRD-QUESTION", "three")
+    rules.unlink()
+    await ask(rooms, room, "@Alice FOURTH-QUESTION", "four")
+    first, second, third, fourth = (call["user"] for call in calls)
+    assert first.count("Use tabs.") == 1 and "Project rules" not in second
+    assert third.count("Use spaces.") == 1 and "replaces any earlier copy" in third and "Use tabs." not in third
+    assert "Project rules: none now." in fourth and "Use spaces." not in fourth

@@ -2,11 +2,14 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
+import threading
 import time
 from pathlib import Path
 
 import pytest
 
+from raphael_core.computer import job_log
 from raphael_core.computer import vm as module
 from raphael_core.computer.vm import (GUEST, LABEL, Result, compatible, exec_args, known_previous, limits_match, run_args,
                                       scratch_args, sized)
@@ -247,6 +250,7 @@ async def test_detached_output_is_capped_without_changing_the_job_exit_code(desk
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     monkeypatch.setattr(module, "GUEST", "./workspace")
+    monkeypatch.setattr(module, "GUEST_PYTHON", sys.executable)
 
     async def run(args, **kwargs):
         assert "-d" in args
@@ -260,7 +264,6 @@ async def test_detached_output_is_capped_without_changing_the_job_exit_code(desk
     log = (tmp_path / job["log"]).read_bytes()
     assert log.startswith(b"outerr" + bytes(module.JOB_LOG_MAX - module.JOB_LOG_END - 6) + b"\n[... from here on, only the last 65536 bytes")
     assert log.endswith(b"\0failed at the end\n") and len(log) < module.JOB_LOG_MAX + 200
-    assert [path.name for path in (tmp_path / job["log"]).parent.iterdir() if path.suffix == ".end"] == []
     assert (tmp_path / job["exit_file"]).read_text().strip() == "37"
 
 
@@ -538,3 +541,54 @@ def test_trusting_folders_changes_neither_the_container_shape_nor_what_an_existi
     vm, target, runtime = desktop
     assert not any("GIT_CONFIG" in arg or "safe.directory" in arg for arg in run_args(target, vm.owner, "private"))
     assert compatible(runtime.raw, target, vm.owner, runtime.raw["Image"])
+
+
+def kept_log(tmp_path, pieces, *, head=200, tail=120, values=()):
+    reading, writing = os.pipe()
+    path = tmp_path / "job.log"
+    states = []
+
+    def feed():
+        for piece in pieces:
+            os.write(writing, piece)
+            time.sleep(0.05)
+            states.append(path.read_bytes())
+        os.close(writing)
+
+    feeding = threading.Thread(target=feed)
+    with open(path, "wb", 0) as log:
+        feeding.start()
+        job_log.keep(reading, log, head, tail, b"[gap]", values)
+    feeding.join()
+    os.close(reading)
+    return path.read_bytes(), states
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the log is kept inside the Linux computer")
+def test_a_jobs_log_is_cut_between_lines_and_shows_its_end_while_it_still_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr(job_log, "SHOWN_EVERY", 0.01)
+    lines = [b"line %03d of it\n" % number for number in range(100)]
+    log, states = kept_log(tmp_path, [b"".join(lines[start:start + 10]) for start in range(0, 100, 10)])
+    first, last = log.split(b"[gap]\n")
+    assert b"".join(lines).startswith(first) and b"".join(lines).endswith(last) and first.endswith(b"\n") and last.startswith(b"line ")
+    assert 180 < len(first) <= 200 and 100 < len(last) <= 120
+    assert states[4].endswith(lines[49]) and b"[gap]" in states[4]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the log is kept inside the Linux computer")
+def test_a_jobs_log_that_fits_is_kept_whole_and_one_long_line_is_cut_where_it_must(tmp_path, monkeypatch):
+    monkeypatch.setattr(job_log, "SHOWN_EVERY", 0.01)
+    assert kept_log(tmp_path, [b"x" * 200, b"y" * 119 + b"\n"])[0] == b"x" * 200 + b"y" * 119 + b"\n"
+    assert kept_log(tmp_path, [b"x" * 300, b"z" * 300])[0] == b"x" * 200 + b"\n[gap]\n" + b"z" * 120
+    assert kept_log(tmp_path, [b"words and " * 30, b"more words " * 30])[0].split(b"\n[gap]\n")[0].endswith(b" ")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the log is kept inside the Linux computer")
+def test_a_jobs_log_never_keeps_a_key_the_job_was_given_however_its_output_arrives(tmp_path, monkeypatch):
+    monkeypatch.setattr(job_log, "SHOWN_EVERY", 0.01)
+    key = b"ABCDEFGHabcdefgh"
+    for at in range(1, len(key)):
+        log, states = kept_log(tmp_path, [b"the key is " + key[:at], key[at:] + b" and it ends ABCD"], values=[key])
+        assert log == b"the key is [withheld] and it ends ABCD" and not any(b"ABCDEFGH"[:at] in state for state in states[:1])
+    assert key not in kept_log(tmp_path, [b"x\n" * 300, key + b"\n"], values=[key])[0]
+    assert kept_log(tmp_path, [b"a short one: abc"], values=[b"abc"])[0] == b"a short one: abc"

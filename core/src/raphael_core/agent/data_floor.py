@@ -108,8 +108,10 @@ def native_call(arguments):
     native = dict(native)
     command = native.get("command")
     if isinstance(command, list):
-        start = next((i + 1 for i, arg in enumerate(command) if str(arg).lower() in {"-command", "-c", "/c"}), 0)
-        parts = list(map(str, command[start:]))
+        from ..computer.shell_writes import SHELLS, name_of
+        parts = list(map(str, command))
+        if parts and name_of(parts[0]) in SHELLS:
+            parts = parts[next((i + 1 for i, arg in enumerate(parts) if arg.lower() in {"-command", "-c", "/c"}), 0):]
         native["command"] = " ".join(f'"{part}"' if len(parts) > 1 and " " in part else part for part in parts)
     name = arguments.get("tool_name") or call.get("kind") or arguments.get("method") or "native_file_action"
     return name, native

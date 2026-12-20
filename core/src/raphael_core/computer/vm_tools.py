@@ -126,6 +126,9 @@ def _size_words(kib):
 
 
 CHECKPOINT_WAIT_S = checkpoint_store.GUEST_SECONDS + 3
+RUNS_TIMED = 256
+RUN_SPANS = 20
+SPAN_GAP_S = 1.0
 
 COMPUTER_FAULT = "computer_fault"
 COMPUTER_FAULT_NOTE = ("Raphael's own computer layer failed on this call ({kind}), not the computer or the page; whether "
@@ -377,7 +380,8 @@ class VmTools:
         self.page_tabs = {}
         self.page_refs = {}
         self.payment_holds = vault_fill.PaymentHolds(conn)
-        self.checkpointed, self.checkpoint_locks, self.changing, self.detached_runs = set(), {}, {}, {}
+        self.checkpointed, self.checkpoint_locks, self.changing, self.run_parts, self.worked = {}, {}, {}, {}, {}
+        self.with_jobs, self.unrecorded_beside, self.saved_loaded = {}, {}, set()
         self.file_reads = FileReads()
         self.refreshes = {}
         self.step_gate = None
@@ -547,17 +551,26 @@ class VmTools:
             self.local_fallback.add(member_id)
             return
         self.local_fallback.discard(member_id)
-        if self.logins:
-            try:
-                if hasattr(self.logins, "preload"):
-                    self.logins.preload(member_id)
-                for row in self.logins.references(None if target.container == "shared" else member_id):
-                    try:
-                        self.logins.load(row["member_id"], row["origin"], row["reference"])
-                    except Exception as error:
-                        logger.warning("Login vault read failed: %s", type(error).__name__)
-            except Exception as error:
-                logger.warning("Login registry read failed: %s", type(error).__name__)
+        self._load_saved(target, member_id)
+
+    def _load_saved(self, target, member):
+        if not self.logins:
+            return
+        loaded = True
+        try:
+            if hasattr(self.logins, "preload"):
+                self.logins.preload(member)
+                loaded = member in self.logins.loaded
+            for row in self.logins.references(None if target.container == "shared" else member):
+                try:
+                    self.logins.load(row["member_id"], row["origin"], row["reference"])
+                except Exception as error:
+                    loaded = loaded and isinstance(error, ValueError)
+                    logger.warning("Login vault read failed: %s", type(error).__name__)
+        except Exception as error:
+            loaded = False
+            logger.warning("Login registry read failed: %s", type(error).__name__)
+        (self.saved_loaded.add if loaded else self.saved_loaded.discard)(member)
 
     def _catalog(self, target, definitions):
         definitions.update(vm_exec=EXEC, attach_file=ATTACH, copy_from_owner=COPY_FROM_OWNER, request_takeover=TAKEOVER,
@@ -1051,6 +1064,8 @@ class VmTools:
                             return self._busy(self.routes[key], None, 0, note="every screen of the computer is in use")
                         return PluginResult(False, str(error), "The Docker computer could not reserve a screen.")
         picture_target = self.routes.get(key, self.vm.target(member))
+        if member not in self.saved_loaded:
+            self._load_saved(picture_target, member)
         private_before = picture_target.key in self.payment_holds or any(
             page[0] == picture_target.key for page in self.private_pages)
         if key in self.tools and picture_target.key not in self.vm.held:
@@ -1133,39 +1148,68 @@ class VmTools:
     def _file_run(self, target, member, owner, turn):
         return (target.key, member, owner[:2] if owner and owner[0] == "task" else turn[0] or owner)
 
-    @staticmethod
-    def _run_name(turn, owner):
-        return f"task-{owner[1]}" if owner and owner[0] == "task" else f"turn-{turn}" if turn else None
+    def _run_name(self, target, turn, owner):
+        name = (f"task-{owner[1]}" if owner and owner[0] == "task" else f"turn-{turn}" if turn
+                else "call-" + "-".join(str(part if isinstance(part, (str, int)) else id(part)) for part in owner or ()))
+        part = self.run_parts.get((target.state_key, name), 1)
+        return name if part == 1 else f"{name}.{part}"
 
-    def _job_runs(self, target):
-        now = time.monotonic()
-        jobs = [job for job in self.detached_runs.get(target.state_key, ())
-                if job[1] > now and (job[2] is None or not job[2].is_file())]
-        self.detached_runs[target.state_key] = jobs
-        return {name for name, _, _ in jobs}
+    def _next_part(self, target, turn, owner):
+        name = self._run_name(target, turn, owner).partition(".")[0]
+        self.run_parts[target.state_key, name] = self.run_parts.get((target.state_key, name), 1) + 1
+        return self._run_name(target, turn, owner)
 
-    async def _checkpoint(self, target, member, turn, owner, command):
+    def _used(self, target, run, since):
+        times, spans = self.worked.setdefault(target.state_key, {}), []
+        for start, end in sorted([*times.pop(run, ()), (since, time.time())]):
+            if spans and start - spans[-1][1] <= SPAN_GAP_S:
+                start, end = spans[-1][0], max(end, spans.pop()[1])
+            spans.append((start, end))
+        while len(spans) > RUN_SPANS:
+            at = min(range(1, len(spans)), key=lambda index: spans[index][0] - spans[index - 1][1])
+            spans[at - 1:at + 1] = [(spans[at - 1][0], spans[at][1])]
+        times[run] = spans
+        while len(times) > RUNS_TIMED:
+            del times[next(iter(times))]
+
+    def _run_facts(self, target):
+        now, times = time.time(), self.worked.get(target.state_key, {})
+        named = {name: sorted(runs.get(target.state_key, ())) for name, runs in (("jobs", self.with_jobs), ("mixed", self.unrecorded_beside))}
+        return {**({"ago": {run: [[round(max(0.0, now - at), 3) for at in span] for span in spans] for run, spans in times.items()}} if times else {}),
+                **{name: runs for name, runs in named.items() if runs}}
+
+    async def _checkpoint(self, target, member, turn, owner, command, *, keep=None):
         if command is not None and plain_read(command):
-            return
+            return None
         task = owner and owner[0] == "task"
         ticket = (target.key, member, owner[:2] if task else turn or owner)
         async with self.checkpoint_locks.setdefault(target.state_key, asyncio.Lock()):
+            run, changing = self._run_name(target, turn, owner), self.changing.get(target.state_key, {})
             if ticket in self.checkpointed:
-                return
-            self.checkpointed.add(ticket)
+                if run in changing and keep is None:
+                    return run
+                if run not in changing or self.checkpointed[ticket]:
+                    run = self._next_part(target, turn, owner)
             began = time.monotonic()
-            run = self._run_name(turn, owner)
-            jobs = self._job_runs(target)
-            working = {name: scope for name, scope in self.changing.get(target.state_key, {}).items()
-                       if name != run and (name in jobs or scope != owner and self.scope_busy(scope))}
-            self.changing[target.state_key] = {**working, **({run: owner} if run and owner else {})}
-            known = {**({"run": run} if run else {}), **({"others": list(working)} if working else {})}
+            working = {name: scope for name, scope in changing.items() if name != run and scope != owner and self.scope_busy(scope)}
+            known = {**({"others": list(working)} if working else {}), **self._run_facts(target), **({"keep": keep} if keep else {})}
+            self.checkpointed[ticket] = False
+            failed = None
             try:
-                await asyncio.wait_for(self.vm.checkpoint(target, "begin", member=member, turn=turn, **known), CHECKPOINT_WAIT_S)
+                async with asyncio.timeout(CHECKPOINT_WAIT_S):
+                    while isinstance(made := await self.vm.checkpoint(target, "begin", member=member, turn=turn, run=run, **known),
+                                     dict) and "exists" in made:
+                        run = self._next_part(target, turn, owner)
+                self.checkpointed[ticket] = True
             except Exception as error:
-                kind = str(error) if isinstance(error, VmError) else type(error).__name__
-                logger.warning("File checkpoint skipped: %s after %.1f s (%s)", kind, time.monotonic() - began,
+                failed = str(error) if isinstance(error, VmError) else type(error).__name__
+                logger.warning("File checkpoint skipped: %s after %.1f s (%s)", failed, time.monotonic() - began,
                                "a command" if command is not None else "a file tool")
+                self.unrecorded_beside.setdefault(target.state_key, set()).update(working)
+            self.changing[target.state_key] = {**working, run: owner}
+            if failed and keep is not None:
+                raise VmError("checkpoint_unavailable")
+            return run
 
     def _observe_page(self, target, page, *, remember=True):
         from urllib.parse import urlsplit
@@ -1281,7 +1325,7 @@ class VmTools:
                 return await self.call(tool_key(f"computer-{target.key}", name), args, approver=approver, task_id=task_id, pool=pool)
             return await run_dataset(arguments, execute, self.attachments,
                                      **({"member_key": target.key} if target.container == "shared" else {}))
-        result = PluginResult(False, "blocked")
+        result, owner, changing, since = PluginResult(False, "blocked"), None, None, 0.0
         try:
             scope = _SCOPE.get()
             member = scope[1] if scope and scope[0] == "turn" else 0
@@ -1326,8 +1370,8 @@ class VmTools:
                 if missing:
                     result = PluginResult(False, "key_not_saved", missing_key_text(missing))
                     return result
-            owner = _SCOPE.get() or ("async", asyncio.current_task())
             turn = _TURN.get()
+            owner = _SCOPE.get() or ("async", asyncio.current_task())
             if task_id and self.conn is not None:
                 origin = self.private_task_origin(task_id)
                 if origin:
@@ -1401,12 +1445,12 @@ class VmTools:
                 if tool.name == "vm_exec":
                     background = arguments.get("background", False)
                     wait = arguments.get("timeout_seconds", 3600 if background else 60)
-                    await self._checkpoint(target, member, turn[0], owner, arguments["command"])
+                    changing, since = await self._checkpoint(target, member, turn[0], owner, arguments["command"]), time.time()
                     if target != self.vm.target(member):
                         return PluginResult(False, "computer_changed")
                     if target.key in self.vm.held:
                         raise VmError("owner_holds_control")
-                    carried = {}
+                    carried = {"redact": withheld} if (withheld := self._redactor(target, member)) else {}
                     if names:
                         keys, missing = self.logins.key_values(member, names) if self.logins and hasattr(self.logins, "key_values") else ({}, names)
                         if missing:
@@ -1419,17 +1463,20 @@ class VmTools:
                     if work_folder:
                         carried["work_folder"] = work_folder
                     if background:
+                        if changing:
+                            self.with_jobs.setdefault(target.state_key, set()).add(changing)
+                            carried["run"] = changing
                         data = await self.vm.execute(target, arguments["command"], wait, background=True, **carried)
                         folder = self.vm.member_workspace(target) if member_workspace else target.workspace
                         receipt = None if target.remote else folder / ".raphael-jobs" / f"{data['job']}.exit"
                         self.detached_commands.setdefault(target.key, []).append((time.monotonic() + wait + 5, receipt))
-                        self.detached_runs.setdefault(target.state_key, []).append((self._run_name(turn[0], owner), time.monotonic() + wait + 5, receipt))
                     else:
                         data = await self.vm.execute(target, arguments["command"], wait, **carried)
                     result = PluginResult(True, None, json.dumps(data), data.get("truncated", False))
                 elif tool.name in FILE_TOOLS:
-                    async def checkpoint():
-                        await self._checkpoint(target, member, turn[0], owner, None)
+                    async def checkpoint(keep=None):
+                        nonlocal changing, since
+                        changing, since = await self._checkpoint(target, member, turn[0], owner, None, keep=keep), time.time()
                         if target != self.vm.target(member):
                             raise VmError("computer_changed")
                         if target.key in self.vm.held:
@@ -1440,7 +1487,11 @@ class VmTools:
                                 raise VmError("computer_changed")
                             if target.key in self.vm.held:
                                 raise VmError("owner_holds_control")
-                            result = await self.vm.checkpoint(target, action, **metadata)
+                            apart = {"apart": [SHARED]} if target.shared and target.container != "shared" else {}
+                            by = {"by": changing} if action == "restore" else {}
+                            result = await self.vm.checkpoint(target, action, **metadata, **by, **self._run_facts(target), **apart)
+                            if by and isinstance(result, dict) and result.get("restored"):
+                                self.changing.get(target.state_key, {}).pop(changing, None)
                             if target != self.vm.target(member):
                                 raise VmError("computer_changed")
                             if target.key in self.vm.held:
@@ -1645,6 +1696,8 @@ class VmTools:
             result = PluginResult(False, COMPUTER_FAULT, COMPUTER_FAULT_NOTE.format(kind=type(error).__name__))
             return result
         finally:
+            if changing:
+                self._used(target, changing, since)
             if self.logins and result.kind:
                 for identifier in self.logins.values:
                     result.kind = self.logins.redact(identifier, result.kind)

@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -23,7 +24,7 @@ from raphael_core.worker.guards import FILE_ARGUMENT_CHARS, MAX_ARGUMENT_CHARS, 
 from raphael_core.worker.loop import ToolOutcome, result_text
 
 from .test_login_vault import Vault
-from .test_vm import CHECKPOINT, HELPER, Bridge, EmptyHub, Runtime, container
+from .test_vm import HELPER, Bridge, EmptyHub, Runtime, container
 
 
 class GuestRuntime(Runtime):
@@ -88,7 +89,7 @@ def helper_calls(runtime, action=None):
 
 
 def checkpoints(runtime):
-    return [args for args, _ in runtime.calls if any(str(arg).startswith(CHECKPOINT) for arg in args)]
+    return [kwargs for _, kwargs in runtime.calls if kwargs.get("input") and json.loads(kwargs["input"])["action"] == "checkpoint"]
 
 
 async def test_write_file_makes_the_file_and_its_folders_and_sends_the_text_over_stdin(computer):
@@ -233,9 +234,7 @@ async def test_each_change_takes_the_runs_checkpoint_before_it_writes(computer):
     hub, runtime = computer
     await written(hub, runtime, "a.txt", "one\n")
     assert (await use(hub, "edit_file", path="a.txt", old_string="one", new_string="two")).ok
-    order = [("checkpoint" if any(str(arg).startswith(CHECKPOINT) for arg in args) else json.loads(kwargs["input"])["action"])
-             for args, kwargs in runtime.calls
-             if any(str(arg).startswith((CHECKPOINT, HELPER)) for arg in args)]
+    order = [json.loads(kwargs["input"])["action"] for _, kwargs in runtime.calls if kwargs.get("input")]
     assert order == ["read", "checkpoint", "write", "read", "write"]
 
 
@@ -594,3 +593,124 @@ async def test_an_edit_that_names_a_bare_line_end_keeps_the_files_crlf(computer)
     assert path.read_bytes() == b"a\r\nc"
     same = await use(hub, "edit_file", path="windows.txt", old_string="a\nc", new_string="a\r\nc")
     assert not same.ok and path.read_bytes() == b"a\r\nc"
+
+
+async def test_a_first_line_too_long_for_the_reply_is_cut_and_counts_as_not_shown(computer):
+    hub, runtime = computer
+    path = workspace(runtime, "odd.txt")
+    path.write_text("\x01" * 1992 + "NEVERSAW\n" + ("x" * 99 + "\n") * 1150, encoding="utf-8")
+    tool = next(tool for tool in hub.offered() if tool.name == "read_file")
+    with vm_scope(("turn", 0, 1), turn_id=7, window=16_000):
+        for arguments in ({"limit": 1}, *({"offset": offset, "limit": 50} for offset in range(2, 1152, 50))):
+            read = await hub.call(tool.key, {"path": "odd.txt", **arguments}, approver="auto")
+            assert read.ok and "NEVERSAW" not in read.text
+            assert len(json.dumps(read.text, ensure_ascii=False)) < result_limit("read_file", 16_000)
+    refused = await use(hub, "write_file", path="odd.txt", content="short\n")
+    assert refused.kind == "partly_read" and "line 1 of this file whole" in refused.text
+
+
+async def test_lines_an_edits_reply_had_no_room_for_do_not_count_as_shown(computer):
+    hub, runtime = computer
+    path = "dir/" * 180 + "f"
+    file = workspace(runtime, path)
+    file.parent.mkdir(parents=True)
+    file.write_text("a\n" + ("y" * 2150 + "\n") * 3 + "SENTINEL\n", encoding="utf-8")
+    edit = next(tool for tool in hub.offered() if tool.name == "edit_file")
+    assert (await use(hub, "read_file", path=path, limit=1)).ok
+    with vm_scope(("turn", 0, 1), turn_id=7, window=16_000):
+        assert (await hub.call(edit.key, {"path": path, "old_string": "a", "new_string": "A"}, approver="auto")).ok
+    assert (await use(hub, "write_file", path=path, content="short\n")).kind == "partly_read"
+
+
+async def test_a_piece_of_a_saved_key_withheld_at_the_end_of_a_read_counts_as_not_shown(computer):
+    hub, runtime = computer
+    hub.logins = LoginVault(Vault())
+    hub.logins.values[0] = {"ABCDEFGH" + "abcdefgh"}
+    path = workspace(runtime, "settings.ini")
+    path.write_text("key=ABCDEFGH\n", encoding="utf-8")
+    read = await use(hub, "read_file", path="settings.ini")
+    assert "[private]" in read.text
+    assert (await use(hub, "write_file", path="settings.ini", content="key=[private]\n")).kind == "partly_read"
+    assert path.read_text(encoding="utf-8") == "key=ABCDEFGH\n"
+
+
+async def test_a_pdf_made_of_plain_letters_is_not_edited_as_text(computer, monkeypatch):
+    from raphael_core.services import pdf
+    hub, runtime = computer
+    path = workspace(runtime, "report.pdf")
+    path.write_bytes(b"%PDF-1.7\r% ABCD\r")
+    monkeypatch.setattr(pdf, "page_texts", lambda data: (2, [(1, "one"), (2, "two")], []))
+    await use(hub, "read_file", path="report.pdf", pages="99")
+    assert (await use(hub, "edit_file", path="report.pdf", old_string="ABCD", new_string="EFGH")).kind == "not_text"
+    assert (await use(hub, "write_file", path="report.pdf", content="cut")).kind == "not_text"
+    assert path.read_bytes() == b"%PDF-1.7\r% ABCD\r"
+
+
+async def test_an_edit_across_lines_of_a_mixed_file_keeps_the_line_ends_it_matched(computer):
+    hub, runtime = computer
+    path = await written(hub, runtime, "mixed.txt", "a\r\nb\nc")
+    same = await use(hub, "edit_file", path="mixed.txt", old_string="a\nb", new_string="a\r\nb")
+    assert same.kind == "no_change"
+    assert (await use(hub, "edit_file", path="mixed.txt", old_string="a\nb", new_string="A\nB")).ok
+    assert path.read_bytes() == b"A\r\nB\nc"
+
+
+async def test_many_replacements_move_what_was_shown_and_a_later_read_fills_the_rest(computer):
+    hub, runtime = computer
+    path = workspace(runtime, "small.txt")
+    path.write_text("".join(f"line {number}\n" for number in range(1, 10)), encoding="utf-8")
+    assert (await use(hub, "read_file", path="small.txt", limit=8)).ok
+    assert (await use(hub, "edit_file", path="small.txt", old_string="line ", new_string="new\nline ", replace_all=True)).ok
+    refused = await use(hub, "write_file", path="small.txt", content="short\n")
+    assert refused.kind == "partly_read" and "line 17 of 18" in refused.text
+    assert (await use(hub, "read_file", path="small.txt", offset=17)).ok
+    assert (await use(hub, "write_file", path="small.txt", content="short\n")).ok
+
+
+async def test_a_long_line_made_short_is_seen_once_the_file_is_read_again(computer):
+    hub, runtime = computer
+    path = workspace(runtime, "notes.md")
+    path.write_text("start\n" + "a" * 2500 + "\nend\n", encoding="utf-8")
+    assert (await use(hub, "read_file", path="notes.md")).ok
+    assert (await use(hub, "edit_file", path="notes.md", old_string="a" * 2500, new_string="short")).ok
+    assert (await use(hub, "read_file", path="notes.md")).ok
+    assert (await use(hub, "write_file", path="notes.md", content="start\n")).ok
+
+
+def seen_by_brute_force(text, shown, hidden, old, new, every):
+    marks, at, output = [], 0, []
+    for number, line in enumerate(text.splitlines(keepends=True), 1):
+        marks += [number in shown and number not in hidden] * len(line)
+    while (found := text.find(old, at)) != -1:
+        output += [(character, seen) for character, seen in zip(text[at:found], marks[at:found])] + [(character, True) for character in new]
+        at = found + len(old)
+        if not every:
+            break
+    output += list(zip(text[at:], marks[at:]))
+    lines, whole = [], True
+    for character, seen in output:
+        whole = whole and seen
+        if character == "\n":
+            lines.append(whole)
+            whole = True
+    return [number for number, seen in enumerate(lines, 1) if not seen]
+
+
+def test_what_counts_as_shown_after_an_edit_is_never_more_than_what_was_shown():
+    chance = random.Random(7)
+    for _ in range(3_000):
+        total = chance.randint(1, 12)
+        text = "".join(chance.choice(("ab", "a", "b", "ba", "")) + "\n" for _ in range(total))
+        old, new = (chance.choice(("a", "b", "ab", "a\n", "\n", "b\na", "\n\n")) for _ in range(2))
+        if old == new or old not in text:
+            continue
+        every = chance.random() < 0.5
+        shown = {number for number in range(1, total + 1) if chance.random() < 0.7}
+        hidden = {number for number in shown if chance.random() < 0.1}
+        part = file_tools.Part(total).joined(file_tools.Part(total, tuple((number, number) for number in sorted(shown)), frozenset(hidden)))
+        changed = text.replace(old, new) if every else text.replace(old, new, 1)
+        if not changed.endswith("\n"):
+            continue
+        after = part.edited(changed, file_tools.edited_spans(text, old, new, every), None)
+        for number in seen_by_brute_force(text, shown, hidden, old, new, every):
+            assert not after.showed(number), (text, shown, hidden, old, new, every, number)

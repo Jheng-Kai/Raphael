@@ -9,6 +9,7 @@ import os
 import secrets
 import stat
 import sys
+import tempfile
 import threading
 import time
 
@@ -16,28 +17,47 @@ CHUNK = 1 << 20
 SAFE = hasattr(os, "O_NOFOLLOW") and os.open in os.supports_dir_fd
 WRITING = [threading.Lock() for _ in range(64)]
 ALONE_SECONDS = 5
+LOCKS = 64
 NO_LOCKS = {getattr(errno, name, None) for name in ("EOPNOTSUPP", "ENOTSUP", "ENOSYS", "EINVAL", "ENOLCK")}
+
+
+def locked(descriptor, until):
+    import fcntl
+    while True:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            if time.monotonic() >= until:
+                raise
+            time.sleep(0.02)
+        except OSError as error:
+            if error.errno in NO_LOCKS:
+                return False
+            raise
+
+
+def common_lock(descriptor):
+    path = os.path.join(tempfile.gettempdir(), f".raphael-writing-{os.fstat(descriptor).st_ino % LOCKS}.lock")
+    return os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
 
 
 @contextlib.contextmanager
 def alone(folder, path):
-    with WRITING[hash(os.path.normcase(os.path.realpath(path))) % len(WRITING)]:
+    until, stripe, other = time.monotonic() + ALONE_SECONDS, WRITING[hash(os.path.normcase(os.path.realpath(path))) % len(WRITING)], None
+    if not stripe.acquire(timeout=ALONE_SECONDS):
+        raise BlockingIOError(errno.EAGAIN, "busy")
+    try:
         if SAFE:
-            import fcntl
-            until = time.monotonic() + ALONE_SECONDS
-            while True:
-                try:
-                    fcntl.flock(folder.ref, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    if time.monotonic() >= until:
-                        raise
-                    time.sleep(0.02)
-                    continue
-                except OSError as error:
-                    if error.errno not in NO_LOCKS:
-                        raise
-                break
+            other = common_lock(folder.ref)
+            if not locked(other, until):
+                raise BlockingIOError(errno.EAGAIN, "no lock")
+            locked(folder.ref, until)
         yield
+    finally:
+        if other is not None:
+            os.close(other)
+        stripe.release()
 
 
 def linked(path):

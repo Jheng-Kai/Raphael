@@ -715,7 +715,7 @@ class MembersService:
     async def enabled_skill_summaries_async(self, member_id: int) -> list[dict]:
         return await self.capabilities.enabled_skill_summaries_async(member_id)
 
-    async def project_rules(self, member_id: int, limit: int, tokens: int) -> list[tuple[str, str, bool]]:
+    async def project_rules(self, member_id: int, limit: int, tokens: int) -> list[str]:
         return await self.capabilities.project_rules(member_id, limit, tokens)
 
     def skill_uses(self, member_id: int) -> dict[str, int]:

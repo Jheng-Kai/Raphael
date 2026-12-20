@@ -349,13 +349,22 @@ PROJECT_RULES_HEAD = ("\n\nProject rules: what the AGENTS.md and CLAUDE.md files
                       "AGENTS.md or CLAUDE.md: read it before you change files there.\n")
 
 
-def project_rules_text(rules: list[tuple[str, str, bool]]) -> str:
+def project_rules_text(rules: list[str]) -> str:
+    return PROJECT_RULES_HEAD + "\n".join(rules) if rules else ""
+
+
+def changed_project_rules(messages: Sequence[dict], rules: str) -> str:
+    from .cli.context import PROJECT_RULES, PROJECT_RULES_ENDED, section_delta
+    rules, given = rules.strip(), None
+    for message in messages:
+        content = message.get("content")
+        text = content if isinstance(content, str) else "\n".join(
+            part["text"] for part in content or () if isinstance(part, dict) and isinstance(part.get("text"), str))
+        if message.get("role") == "user" and (PROJECT_RULES_HEAD.strip() in text or text == PROJECT_RULES_ENDED):
+            given = text
     if not rules:
-        return ""
-    parts = [f"<project_rules file={json.dumps(path, ensure_ascii=False)}>\n{neutralize(text)}"
-             + ("\n[... not all of this file is here; read the rest of it before you rely on it ...]" if cut else "") + "\n</project_rules>"
-             for path, text, cut in rules]
-    return PROJECT_RULES_HEAD + "\n".join(parts)
+        return PROJECT_RULES_ENDED if given not in (None, PROJECT_RULES_ENDED) else ""
+    return "" if given and rules in given else section_delta(PROJECT_RULES, rules, None)
 
 
 async def project_rules_prompt(team: Team | None, member_id: int, window: int | None) -> str:
@@ -363,7 +372,7 @@ async def project_rules_prompt(team: Team | None, member_id: int, window: int | 
     if load is None:
         return ""
     room = int((window or DEFAULT_WINDOW) * PROJECT_RULES_SHARE) - estimate_tokens(PROJECT_RULES_HEAD)
-    return project_rules_text(await load(member_id, PROJECT_RULES_CHARS, room))
+    return project_rules_text(await load(member_id, PROJECT_RULES_CHARS - len(PROJECT_RULES_HEAD), room))
 
 
 async def roster_prompt_async(team: Team | None, speaker: Speaker, language: str, *, project: bool = False, **options) -> str:

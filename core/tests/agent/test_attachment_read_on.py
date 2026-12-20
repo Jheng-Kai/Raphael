@@ -156,3 +156,22 @@ async def test_a_member_reads_on_with_offset_and_limit_through_the_tool_call(mak
     given = str(client.chat_calls[1]["messages"])
     assert ".card-0{font-family" in given and ".card-1{font-family" in given and ".card-2{" not in given
     assert "Lines 2-3 of 3003 are shown. Read on with read_attachment (index 1, offset 4)" in given
+
+
+async def test_a_saved_key_in_a_text_file_is_withheld_wherever_the_reading_starts(conn, tmp_path):
+    from raphael_core.agent.attachment_inputs import text_context
+    from raphael_core.computer.vault_entries import VaultEntries
+    from raphael_core.integrations.vault import MemoryVault
+
+    key = "ABCDEFGH" + "abcdefgh"
+    entries = VaultEntries(MemoryVault(), conn=conn)
+    entries.put_key(1, "API_KEY", "deploying", key)
+    tools = Tools(object())
+    tools.withholding = entries.withholding
+    log = checked("job.log", "text/plain", ("x\n" * 3000 + "the key is " + key + "\n").encode())
+    read = await tools.read_attachment(log, "", Ledger(SpendTracker(conn)), number=1, offset=3001)
+    assert read.ok and "the key is [private]" in read.data["text"]
+    small = checked("small.log", "text/plain", ("the key is " + key).encode())
+    assert key not in text_context(tools.masked([small])) and "the key is [private]" in text_context(tools.masked([small]))
+    plain_file = checked("plain.txt", "text/plain", b"nothing to hide")
+    assert tools.masked([plain_file]) == [plain_file]

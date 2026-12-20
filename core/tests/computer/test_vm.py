@@ -29,6 +29,11 @@ CHECKPOINT = Path(checkpoints.__file__).read_text(encoding="utf-8")
 HELPER = Path(files_guest.__file__).read_text(encoding="utf-8")
 
 
+def checkpoint_action(kwargs):
+    given = json.loads(kwargs["input"]) if kwargs.get("input") else {}
+    return given["arguments"][0] if given.get("source") == CHECKPOINT else None
+
+
 class Runtime:
     def __init__(self):
         self.calls, self.raw, self.image_id = [], None, "sha256:test-image"
@@ -68,8 +73,8 @@ class Runtime:
             return Result(0, "")
         if "health_report" in args:
             return Result(0, '{"schema_version":"1","overall":"ok","checks":[]}')
-        if CHECKPOINT in args:
-            return Result(0, json.dumps("0" * 32 if args[-2] == "begin" else [] if args[-2] == "list" else None))
+        if action := checkpoint_action(kwargs):
+            return Result(0, json.dumps({"begin": "0" * 32, "list": []}.get(action)))
         if "base64" in " ".join(args):
             return Result(0, base64.b64encode(b"hello").decode())
         return Result(0, "ok")

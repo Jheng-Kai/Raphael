@@ -376,13 +376,32 @@ def test_project_rules_stay_within_their_room_and_say_what_is_missing(tmp_path):
     rules(tmp_path, "AGENTS.md", "first rule\n" + "x" * 50 + "\nlast rule")
     rules(tmp_path / "app", "AGENTS.md", "The same words.")
     rules(tmp_path / "app", "CLAUDE.md", "The same words.")
-    found = project_skills.project_rules(tmp_path / "app", (), 40, 4_000)
-    assert [(Path(path).parent.name, text, cut) for path, text, cut in found] == [
-        (tmp_path.name, "first rule", True), ("app", "The same words.", False)]
-    words = team.project_rules_text(found)
-    assert words.count("not all of this file is here") == 1
+    frames = sum(len(project_skills.rule_block(str(folder / "AGENTS.md"), "", True)) + 1 for folder in (tmp_path, tmp_path / "app"))
+    limit = frames + len(project_skills.RULES_LEFT_OUT) + 40
+    first, second = project_skills.project_rules(tmp_path / "app", (), limit, 4_000)
+    assert "first rule" in first and "xxx" not in first and project_skills.RULES_CUT in first
+    assert "The same words." in second and project_skills.RULES_CUT not in second
+    assert team.project_rules_text([first, second]).count("not all of this file is here") == 1
     rules(tmp_path / "app", "AGENTS.md", "y" * (project_skills.MAX_RULE_BYTES + 1))
-    assert project_skills.project_rules(tmp_path / "app", (), 40, 4_000)[1][1:] == ("", True)
+    assert "yyy" not in (second := project_skills.project_rules(tmp_path / "app", (), limit, 4_000)[1]) and project_skills.RULES_CUT in second
+
+
+async def test_project_rules_stay_within_their_share_whatever_their_paths_and_number(tmp_path):
+    (tmp_path / ".git").mkdir()
+    chosen = tmp_path / "packages" / "interface"
+    for folder in (tmp_path, chosen.parent, chosen):
+        for name in project_skills.RULE_FILES:
+            rules(folder, name, f"Rule of {folder.name} in {name}.")
+
+    class Members:
+        async def project_rules(self, member_id, limit, tokens):
+            return project_skills.project_rules(chosen, (), limit, tokens)
+
+    few = await team.project_rules_prompt(Members(), 3, 8_000)
+    assert estimate_tokens(few) <= 8_000 * team.PROJECT_RULES_SHARE and "more rule files of this project are not here" in few
+    assert "not here" not in await team.project_rules_prompt(Members(), 3, None)
+    rules(tmp_path, "AGENTS.md", "x" * 99 + "\n" + ("y" * 99 + "\n") * 400)
+    assert len(await team.project_rules_prompt(Members(), 3, None)) <= team.PROJECT_RULES_CHARS
 
 
 @pytest.mark.parametrize("line", ["Run the tests with make check before every push.\n", "每次推送之前都要先跑完測試，不可以跳過。\n"])
@@ -399,7 +418,7 @@ async def test_project_rules_take_a_small_share_of_the_models_window(tmp_path, w
     words = await team.project_rules_prompt(Members(), 3, window)
     assert line.strip() in words and words.count("not all of this file is here") == 2
     assert estimate_tokens(words) <= (window or team.DEFAULT_WINDOW) * team.PROJECT_RULES_SHARE
-    assert len(words) < team.PROJECT_RULES_CHARS + 3_000
+    assert len(words) <= team.PROJECT_RULES_CHARS
 
 
 async def test_a_resumed_cli_member_is_told_changed_project_rules_whole_and_when_they_end(make_rig, tmp_path, project, monkeypatch):
@@ -437,3 +456,23 @@ async def test_a_resumed_cli_member_is_told_changed_project_rules_whole_and_when
     assert "Project rules (current snapshot, replaces any earlier copy):" in changed
     assert "Keep the API stable.\nUse spaces." in changed
     assert "The ones you were given earlier no longer apply." in gone and "Use spaces." not in gone
+
+
+async def test_a_saved_key_in_the_projects_own_files_never_reaches_a_member(make_rig, client, tmp_path, project):
+    from raphael_core.computer.vault_entries import VaultEntries
+    from raphael_core.integrations.vault import MemoryVault
+
+    key = "ABCDEFGH" + "abcdefgh"
+    rig = make_rig()
+    members = await members_for(rig, tmp_path / "state")
+    entries = VaultEntries(MemoryVault(), conn=rig.conn)
+    entries.put_key(1, "API_KEY", "deploying", key)
+    members.capabilities.withholding = entries.withholding
+    chosen, _, other = project
+    rules(chosen, "AGENTS.md", f"Deploy with API_KEY={key} set.")
+    skill(chosen, ".agents", "deploy-notes", f"Deploys with {key}", f"Use {key} here.")
+    choose(rig, chosen, other)
+    client.chats = [answer("Done.")]
+    await typed(rig, "Fix the release.")
+    prompt = sent(client)
+    assert key not in prompt and "Deploy with API_KEY=[private] set." in prompt

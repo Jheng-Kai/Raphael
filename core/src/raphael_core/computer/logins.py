@@ -11,6 +11,7 @@ from .vm import JOB_LOG_GAP
 
 PLACEHOLDER = "[private]"
 EDGE_VALUE, EDGE_PART = 12, 6
+GAP_PART = 2
 PROGRAM_KEY_REDACT_MIN = 4
 ANYWHERE_MIN = 6
 CREDENTIAL_FIELDS = frozenset({"password", "value", "number", "cvc"})
@@ -53,30 +54,47 @@ def redaction_boundary(values, text):
 _JOB_LOG_GAP = re.compile(r"(?:\\n|\n)(?: *\d+(?:\\t|\t))?" + re.escape(JOB_LOG_GAP).replace(r"\{size\}", r"\d+") + r"(?:\\n|\n)(?: *\d+(?:\\t|\t))?")
 
 
-def redact_values(values, text, *, edges=True):
-    if edges and (gap := _JOB_LOG_GAP.search(text)):
-        return redact_values(values, text[:gap.start()]) + gap.group() + redact_values(values, text[gap.end():])
-    for value in sorted(values, key=len, reverse=True):
+def _begun(representation, text, least):
+    start = text.find(representation[:least], max(0, len(text) - len(representation) + 1))
+    while start != -1:
+        if representation.startswith(text[start:]):
+            return len(text) - start
+        start = text.find(representation[:least], start + 1)
+    return 0
+
+
+def _ended(representation, text, least):
+    start = representation.find(text[:least], 1)
+    while 0 < start <= len(representation) - least:
+        if text.startswith(representation[start:]):
+            return len(representation) - start
+        start = representation.find(text[:least], start + 1)
+    return 0
+
+
+def _redacted(values, text, before, after):
+    for value in values:
         for representation in _representations(value):
             if len(value) >= ANYWHERE_MIN:
                 text = text.replace(representation, PLACEHOLDER)
             else:
                 text = _standing_alone(representation).sub(PLACEHOLDER, text)
-            if not edges or len(value) < EDGE_VALUE or len(text) < EDGE_PART:
-                continue
-            start = text.find(representation[:EDGE_PART], max(0, len(text) - len(representation) + 1))
-            while start != -1:
-                if representation.startswith(text[start:]):
-                    text = text[:start] + PLACEHOLDER
-                    break
-                start = text.find(representation[:EDGE_PART], start + 1)
-            start = representation.find(text[:EDGE_PART], 1)
-            while 0 < start <= len(representation) - EDGE_PART:
-                if text.startswith(representation[start:]):
-                    text = PLACEHOLDER + text[len(representation) - start:]
-                    break
-                start = representation.find(text[:EDGE_PART], start + 1)
+            if (least := after(value)) and len(text) >= least and (size := _begun(representation, text, least)):
+                text = text[:-size] + PLACEHOLDER
+            if (least := before(value)) and len(text) >= least and (size := _ended(representation, text, least)):
+                text = PLACEHOLDER + text[size:]
     return text
+
+
+def redact_values(values, text, *, edges=True):
+    values = sorted(values, key=len, reverse=True)
+    cut = (lambda value: EDGE_PART if len(value) >= EDGE_VALUE else 0) if edges else lambda value: 0
+    gap = lambda value: GAP_PART
+    output, start, before = [], 0, cut
+    for found in _JOB_LOG_GAP.finditer(text) if edges else ():
+        output += [_redacted(values, text[start:found.start()], before, gap), found.group()]
+        start, before = found.end(), gap
+    return "".join([*output, _redacted(values, text[start:], before, cut)])
 
 
 def origin(site):

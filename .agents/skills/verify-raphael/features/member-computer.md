@@ -2133,7 +2133,7 @@ its own description. The offered descriptions also explain how to target, inspec
 `vm_exec` defaults to 60 seconds, caps at 1800 seconds and 50,000 combined output
 characters (the beginning and the end, R-COMP-OUTPUT-01), and times out in the guest as well as the host. With `background` it starts
 detached and returns a job, its log and its `.exit` file under `.raphael-jobs/` in the
-workspace (at most six hours); the log keeps the first 192 KiB of combined output and, once the job ended, the last 64 KiB. The member reads the log and actual job exit code with later commands. `attach_file` only
+workspace (at most six hours); the log keeps the first 192 KiB of combined output and the last 64 KiB, the end also while the job runs (`computer/job_log.py`). The member reads the log and actual job exit code with later commands. `attach_file` only
 copies regular files under `/home/cua/workspace` into the existing attachment
 store. Guest directory traversal and symlinks are refused with openat/no-follow.
 Screenshot blocks reach CLI and API brains, are treated as untrusted screen
@@ -2376,14 +2376,19 @@ Discord uses the bounded TLS gateway and direct-message intent.
 
 Before a turn's first non-read vm_exec, the computer takes one independent bounded
 snapshot. Commands retain their original bytes and executor; gestures take none.
-The pure Python guest archive stores SHA256 objects and manifests; unchanged size
-and mtime avoid rereading a file, and identical manifests add no checkpoint.
+The pure Python guest archive stores SHA256 objects and manifests; unchanged size,
+mtime and ctime avoid rereading a file, and identical manifests add no checkpoint.
 Failures/timeouts never fail the command. Files above 20 MiB and partial walks are
 named as uncovered when the member lists a turn's changes. The archive retains 20 checkpoints per member
 within approximately 500 MiB of objects per computer, pruning unreferenced objects.
 Changes are compared on request against the next manifest or live folder. Restore is
-the member's tool `file_history` (R-COMP-UNDO-01): it takes the run's own checkpoint first, names later
-edits it leaves alone and asks the owner for nothing. There is no pending/finish state;
+the member's tool `file_history` (R-COMP-UNDO-01): it takes a checkpoint of its own first, names later
+edits it leaves alone and asks the owner for nothing. The hub tells the store when each run was changing files
+(`ago`, spans in seconds before now), which runs left a job running (`jobs`) and which went on beside one that has no
+checkpoint (`mixed`); the file times decide whether a change is the run's, later, or uncertain.
+`tests/computer/test_checkpoint_model.py` plays random histories of members, jobs, the owner, restarts, failed and partial
+checkpoints and a full archive against the real hub and store: no undo may take away another's words or leave itself without
+a way back. `SEEDS=500` in the environment plays more of them. There is no pending/finish state;
 grants/revocation still apply. Caches, repositories and browser profiles are excluded.
 The existing panel uses relative folder words, compact time and signed added/removed
 lines without diff headers; incomplete coverage never promises a complete restore.
