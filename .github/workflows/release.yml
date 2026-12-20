@@ -39,7 +39,7 @@ jobs:
           gated() {
             [ "$(gh api "repos/$GH_REPO/actions/runs/$1/jobs?per_page=100" --jq '
               [.jobs[] | select(.conclusion == "success") | .name] as $passed
-              | ["Frontend tests and build", "Windows Rust and Tauri shell", "macOS Rust and Tauri shell"] + [range(1; 13) | "Python tests (\(.) of 12)"]
+              | ["Frontend tests and build", "Linux computer program tests", "Windows Rust and Tauri shell", "macOS Rust and Tauri shell"] + [range(1; 13) | "Python tests (\(.) of 12)"]
               | all(.[]; . as $name | any($passed[]; . == $name))')" = "true" ]
           }
           green='.workflow_runs[] | select(.status == "completed" and .conclusion == "success" and .event != "push")'
@@ -54,7 +54,7 @@ jobs:
               exit 0
             fi
           done
-          echo "::error::No CI run passed every layer (frontend, all twelve Python shares, both Rust jobs) on commit $COMMIT or on any commit with the same files. A pull request's own run skips the layers its files do not reach. Run the CI workflow by hand on this commit first (Actions > CI > Run workflow, on this branch or tag), wait for it to pass, then start the release again."
+          echo "::error::No CI run passed every layer (frontend, all twelve Python shares, the Linux computer program tests, both Rust jobs) on commit $COMMIT or on any commit with the same files. A pull request's own run skips the layers its files do not reach. Run the CI workflow by hand on this commit first (Actions > CI > Run workflow, on this branch or tag), wait for it to pass, then start the release again."
           exit 1
 
   windows-release:
