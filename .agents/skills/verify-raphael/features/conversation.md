@@ -4381,7 +4381,9 @@ quotes or code stays plain.
 `.mention-at` is an inline block 20 px wide, the face's own place: the composer's `.mention-slot` face moves 2 px into it and the bubble's ends 2 px before the @'s end, so however narrow the font draws the @ the face never covers the character before it or the caret beside it (R-UI-57).
 
 The body uses `user-select: none`. Fields, readable conversation text and the other surfaces listed in
-`ui-rules.test.ts` allow selection. Card controls keep their labels unselected (R-FORM-06, R-UI-195). A member's page covers the conversation and the details panel
+`ui-rules.test.ts` allow selection: one list in `styles.css` opens a report, a routine's details, a skill's, plugin's or
+app's page, a template under review, a dialog's paragraphs, the member panel's body and a card above the message box, and the rule after it closes
+their buttons, tabs and charts (`selection.test.ts` renders each). Card controls keep their labels unselected (R-FORM-06, R-UI-195). A member's page covers the conversation and the details panel
 (`position: absolute; inset: 0`, out of the page's grid, so the hidden panel keeps its own cell instead of
 falling into a second row that squeezed the page; the panel is `visibility: hidden` under it) and leaves the panel as it
 was. A computer that starts working while the page is open does not open the panel (the viewer's `openPanel` in agent.ts
