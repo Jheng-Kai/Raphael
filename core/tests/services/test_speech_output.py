@@ -245,6 +245,14 @@ async def test_http_speech_requests(tmp_path, provider, host, path, header, payl
         assert await service.say({"text": "Different text"}) == {"error": "rate_limit"}
 
 
+async def test_a_wrong_gemini_key_is_named_as_the_key(tmp_path):
+    refusal = {"error": {"code": 400, "status": "INVALID_ARGUMENT", "details": [{"reason": "API_KEY_INVALID"}]}}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(400, json=refusal))) as http:
+        service = SpeechOutput(AttachmentStore(tmp_path), {**DEFAULTS, "speech_provider": "gemini"}, lambda: "en",
+                               key=lambda _: "wrong", http=lambda: http)
+        assert await service.test_provider({"provider": "gemini"}) == {"error": "auth"}
+
+
 async def test_elevenlabs_voice_cache_and_http_failures(tmp_path):
     calls = []
     key = "initial-key"

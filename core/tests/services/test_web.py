@@ -367,6 +367,14 @@ async def test_a_service_that_refuses_is_a_failure_of_a_kind(status, kind):
     assert await kind_of(web.search("brave", "q", http=api.http, key=KEY)) == kind
 
 
+async def test_a_wrong_key_is_named_whatever_status_the_service_sends_it_with():
+    wrong = {"error": {"code": "SUBSCRIPTION_TOKEN_INVALID", "status": 422}, "type": "ErrorResponse"}
+    api = Api({"api.search.brave.com": httpx.Response(422, json=wrong)})
+    assert await kind_of(web.search("brave", "q", http=api.http, key=KEY)) == "auth"
+    other = Api({"api.search.brave.com": httpx.Response(422, json={"error": {"code": "VALIDATION", "status": 422}})})
+    assert await kind_of(web.search("brave", "q", http=other.http, key=KEY)) == "http_error"
+
+
 async def test_a_service_that_cannot_be_reached_or_answers_nonsense_is_a_failure():
     def down(request):
         raise httpx.ConnectError("down", request=request)
