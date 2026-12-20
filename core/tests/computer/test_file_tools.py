@@ -293,8 +293,9 @@ async def test_file_history_lists_shows_and_restores_with_an_undo_checkpoint(com
 
     async def checkpoint(target, action, **metadata):
         calls.append(action)
+        store.ago, store.ended = {"turn-1": [[3600.0, 0.0]], **metadata.get("ago", {})}, None
         if action == "begin":
-            return store.begin(member=metadata["member"], turn=metadata["turn"])
+            return store.begin(member=metadata["member"], turn=metadata["turn"], run=metadata["run"])
         if action == "list":
             result = store.list(member=metadata["member"])
             for item in result:
@@ -314,7 +315,7 @@ async def test_file_history_lists_shows_and_restores_with_an_undo_checkpoint(com
         raise AssertionError(action)
 
     hub.vm.checkpoint = checkpoint
-    original = store.begin(member=0, turn=1)
+    original = store.begin(member=0, turn=1, run="turn-1")
     file.write_text("changed\n")
     store.list(member=0)
     list_result = await use(hub, "file_history", turn=7, action="list")

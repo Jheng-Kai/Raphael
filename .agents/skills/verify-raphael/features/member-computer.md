@@ -2384,7 +2384,7 @@ within approximately 500 MiB of objects per computer, pruning unreferenced objec
 Changes are compared on request against the next manifest or live folder. Restore is
 the member's tool `file_history` (R-COMP-UNDO-01): it takes a checkpoint of its own first, names later
 edits it leaves alone and asks the owner for nothing. The hub tells the store when each run was changing files
-(`ago`, spans in seconds before now), which runs left a job running (`jobs`) and which went on beside one that has no
+(`ago`, spans in seconds before it asked, and `asked`, what the computer's clock read then), which runs left a job running (`jobs`) and which went on beside one that has no
 checkpoint (`mixed`); the file times decide whether a change is the run's, later, or uncertain.
 `tests/computer/test_checkpoint_model.py` plays random histories of members, jobs, the owner, restarts, failed and partial
 checkpoints and a full archive against the real hub and store: no undo may take away another's words or leave itself without

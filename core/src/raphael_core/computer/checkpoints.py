@@ -49,6 +49,7 @@ JOB_MARK = "raphael-run="
 REVIEWED = 2
 END_DRIFT = 1_000_000_000
 START_SLACK = 2_000_000_000
+END_SLACK = 100_000_000
 LOCKS = 64
 PROCESSES = Path("/proc")
 UNKNOWN = {"digest": None, "mode": None, "size": 0}
@@ -169,20 +170,25 @@ def profile_roots(paths):
 
 
 class CheckpointStore:
-    def __init__(self, archive, roots, *, ago=None, jobs=(), mixed=(), apart=()):
+    def __init__(self, archive, roots, *, ago=None, asked=None, jobs=(), mixed=(), apart=()):
         self.archive = Path(archive)
         self.roots = [Path(root).absolute() for root in roots]
         self.ago, self.apart, self.ended = ago or {}, [Path(root).absolute() for root in apart], None
-        self.jobs, self.mixed, self.moved = set(jobs), set(mixed), set()
+        self.asked, self.jobs, self.mixed, self.moved = asked, set(jobs), set(mixed), set()
+
+    def now(self):
+        self._ensure()
+        temporary = self._staged(self.archive / "now", b"")
+        try:
+            return temporary.stat().st_mtime_ns
+        finally:
+            temporary.unlink()
 
     def _ends(self, data):
         if self.ago and self.ended is None:
-            self._ensure()
-            temporary = self._staged(self.archive / "now", b"")
-            try:
-                now = temporary.stat().st_mtime_ns
-            finally:
-                temporary.unlink()
+            now = self.now()
+            if self.asked is not None and 0 < now - int(self.asked * 1e9) < GUEST_SECONDS * 1e9:
+                now = int(self.asked * 1e9)
             self.ended = {run: [[now - int(max(0, seconds) * 1e9) for seconds in span] for span in spans] for run, spans in self.ago.items()}
         run, spans = data.get("run"), (self.ended or {}).get(data.get("run"))
         told = {**({"job": True} if run in self.jobs else {}), **({"overlapped": True} if run in self.mixed else {})}
@@ -228,6 +234,10 @@ class CheckpointStore:
         if path.is_symlink():
             raise ValueError("symlink")
         return path
+
+    def _holds(self, entry):
+        path = self._object(entry["digest"])
+        return path.is_file() and path.stat().st_size == entry["size"]
 
     def _read(self, path, deadline):
         path = self._safe(path)
@@ -300,13 +310,13 @@ class CheckpointStore:
                             raise ValueError("uncovered_file")
                         old = previous.get(key)
                         if (old and old.get("digest") and all(old.get(name) == value[name] for name in ("size", "mtime", "ctime"))
-                                and self._object(old["digest"]).is_file()):
+                                and self._holds(old)):
                             files[key] = {**value, "digest": old["digest"]}
                             continue
                         value, content = self._read(path, deadline)
                         if store:
                             obj = self._object(value["digest"])
-                            if not obj.exists():
+                            if not self._holds(value):
                                 if total + len(content) > MAX_ARCHIVE_BYTES:
                                     pinned = {item["digest"] for item in files.values() if item.get("digest")}
                                     total = self._make_room(len(content), pinned, deadline, keep)
@@ -598,10 +608,10 @@ class CheckpointStore:
         after, run, spans = file["after"], data.get("run"), data.get("spans", [])
         changed = (after or {}).get("mtime", 0)
         placed = (after or {}).get("ctime", changed)
-        if run in self.ago and spans and not data.get("job") and spans[-1][1] < min(changed, placed) and changed <= now:
+        if run in self.ago and spans and not data.get("job") and spans[-1][1] + END_SLACK < min(changed, placed) and changed <= now:
             return {"later": True}
-        during = any(start - START_SLACK <= placed <= end for start, end in spans) if after else spans
-        if not sure or run and not during or any(Path(file["path"]).is_relative_to(root) for root in self.apart):
+        during = any(start - START_SLACK <= placed <= end + END_SLACK for start, end in spans) if after else spans
+        if not sure or not during or any(Path(file["path"]).is_relative_to(root) for root in self.apart):
             return {"unsure": True}
         return {}
 
@@ -697,7 +707,12 @@ class CheckpointStore:
         entry = saved["manifest"].get(file["path"])
         if mark(entry) != mark(file["after"]):
             return False
-        return self._object(entry["digest"]).is_file() if entry else not self._unseen(saved, file["path"])
+        if not entry:
+            return not self._unseen(saved, file["path"])
+        try:
+            return self._bytes(entry) is not None
+        except (ValueError, OSError):
+            return False
 
     def restore(self, identifier, *, member, review_token=None, paths=None, shown=None, by=None):
         data = self._get(identifier)
@@ -774,7 +789,7 @@ class CheckpointStore:
 def main():
     action, metadata = sys.argv[1], json.loads(sys.argv[2])
     store = CheckpointStore("/home/cua/workspace/.raphael-checkpoints", ["/home/cua/workspace", "/home/cua/team"],
-                            ago=metadata.get("ago"), jobs=metadata.get("jobs", []), mixed=metadata.get("mixed", []),
+                            ago=metadata.get("ago"), asked=metadata.get("asked"), jobs=metadata.get("jobs", []), mixed=metadata.get("mixed", []),
                             apart=metadata.get("apart", []))
     if action == "begin":
         others = {*metadata.get("others", []), *running_jobs()} - {metadata.get("run")}
@@ -789,7 +804,11 @@ def main():
                                paths=metadata.get("paths"), shown=metadata.get("shown"), by=metadata["by"])
     else:
         raise ValueError("unknown_action")
-    print(json.dumps(result))
+    try:
+        clock = store.now() / 1e9
+    except OSError:
+        clock = None
+    print(json.dumps({"result": result, "clock": clock}))
 
 
 if __name__ == "__main__":

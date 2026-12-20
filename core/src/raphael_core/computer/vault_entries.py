@@ -281,7 +281,8 @@ class VaultEntries(LoginVault):
             self.preload(None)
 
     def withholding(self):
-        self.prepare_credential_redaction()
+        for _ in range(2):
+            self.prepare_credential_redaction()
         values = frozenset(self.credential_values)
         return lambda text: redact_values(values, text) if values else text
 

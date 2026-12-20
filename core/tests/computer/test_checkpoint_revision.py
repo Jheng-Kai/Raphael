@@ -9,6 +9,7 @@ from raphael_core.computer.checkpoints import CheckpointStore
 from raphael_core.computer.vm import VmError
 from raphael_core.computer.vm_tools import VmTools, vm_scope
 from raphael_core.services.attachment_store import AttachmentStore
+from .test_checkpoints import ended
 from .test_vm import desktop, Bridge, EmptyHub
 
 
@@ -101,13 +102,15 @@ def test_restore_keeps_later_edits_and_pruning_preserves_referenced_objects(tmp_
     file = root / "a"; file.write_text("original")
     store = CheckpointStore(tmp_path / "archive", [root])
     for turn in range(8):
-        store.begin(member=2, turn=turn)
+        store.begin(member=2, turn=turn, run=f"turn-{turn}")
         file.write_text(str(turn))
+    store = ended(store, "turn-7")
     views = store.list(member=2)
     assert len(list(store.archive.glob("*.json"))) == 3
     file.write_text("owner later")
     assert store.restore(views[0]["id"], member=2)["skipped"] == [str(file)]
     file.write_text("7")
+    store = ended(store, "turn-7")
     result = store.restore(views[0]["id"], member=2)
     assert result["restored"] == [str(file)] and file.read_text() == "6"
     digests = {entry["digest"] for path in store.archive.glob("*.json")
@@ -136,8 +139,9 @@ def test_budget_evicts_old_objects_instead_of_permanently_disabling_new_backups(
     store = CheckpointStore(tmp_path / "archive", [root])
     store.begin(member=2, turn=7)
     file.write_bytes(b"b" * 60)
-    latest = store.begin(member=2, turn=8)
+    latest = store.begin(member=2, turn=8, run="turn-8")
     file.write_bytes(b"c" * 60)
+    store = ended(store, "turn-8")
     assert store.list(member=2)[0]["id"] == latest
     assert store.restore(latest, member=2)["restored"] == [str(file)]
     assert file.read_bytes() == b"b" * 60
@@ -181,12 +185,14 @@ def test_reusing_a_restored_baseline_tracks_new_work_instead_of_remaining_restor
     root = tmp_path / "work"; root.mkdir()
     file = root / "a"; file.write_text("before")
     store = CheckpointStore(tmp_path / "archive", [root])
-    first = store.begin(member=2, turn=7)
+    first = store.begin(member=2, turn=7, run="turn-7")
     file.write_text("first")
+    store = ended(store, "turn-7")
     store.list(member=2)
     assert store.restore(first, member=2)["restored"] == [str(file)]
-    assert store.begin(member=2, turn=8) is None
+    assert store.begin(member=2, turn=8, run="turn-8") is None
     file.write_text("second")
+    store = ended(store, "turn-7", "turn-8")
     view = store.list(member=2)[0]
     assert view["state"] == "ready" and "second" in view["files"][0]["diff"]
     assert store.restore(view["id"], member=2, review_token=view["review_token"])["restored"] == [str(file)]
@@ -458,7 +464,7 @@ async def test_only_what_may_change_files_counts_as_the_works_time(desktop, tmp_
     assert calls[-1][1]["ago"] == {"turn-7": [[90.0, 90.0], [30.0, 30.0]]}
 
 
-async def test_the_times_kept_for_one_work_stay_few_and_lose_only_the_shortest_pauses(desktop, tmp_path, monkeypatch):
+async def test_the_times_kept_for_one_work_stay_few_and_never_join_over_a_pause(desktop, tmp_path, monkeypatch):
     from raphael_core.computer import vm_tools
     hub, calls, _, use = await hub_with(desktop, tmp_path, lambda action, given: [] if action == "list" else None)
     monkeypatch.setattr(vm_tools, "RUN_SPANS", 3)
@@ -468,7 +474,7 @@ async def test_the_times_kept_for_one_work_stay_few_and_lose_only_the_shortest_p
         now[0] = at
         await use(("turn", 0, 7), 7)
     await use(("turn", 0, 7), 7, "file_history", action="list")
-    assert calls[-1][1]["ago"] == {"turn-7": [[305.0, 305.0], [205.0, 195.0], [5.0, 0.0]]}
+    assert calls[-1][1]["ago"] == {"turn-7": [[195.0, 195.0], [5.0, 5.0], [0.0, 0.0]]}
 
 
 async def test_work_beside_one_whose_files_could_not_be_kept_is_told_to_the_store(desktop, tmp_path):
@@ -498,3 +504,44 @@ async def test_an_undo_that_leaves_a_file_no_copy_was_kept_of_says_why(desktop, 
     _, _, _, use = await hub_with(desktop, tmp_path, store)
     result = json.loads((await use(("turn", 0, 7), 7, "file_history", action="restore", checkpoint="0" * 32)).text)
     assert "could not be kept" in result["note"]
+
+
+async def test_a_works_time_ends_when_its_command_did_not_when_its_result_was_ready(desktop, tmp_path, monkeypatch):
+    from raphael_core.computer import vm, vm_tools
+    hub, calls, _, use = await hub_with(desktop, tmp_path, lambda action, given: [] if action == "list" else None)
+    now = [1_000.0]
+    monkeypatch.setattr(vm_tools.time, "time", lambda: now[0])
+
+    async def execute(*_args, **_options):
+        now[0] += 10
+        vm.note_end()
+        now[0] += 5
+        return {"exit_code": 0, "output": "", "truncated": False}
+
+    hub.vm.execute = execute
+    await use(("turn", 0, 7), 7)
+    await use(("turn", 0, 7), 7, "file_history", action="list")
+    assert calls[-1][1]["ago"] == {"turn-7": [[15.0, 5.0]]} and calls[-1][1]["asked"] == 1_015.0
+
+
+async def test_the_store_is_told_what_its_clock_read_when_it_was_asked(monkeypatch):
+    from types import SimpleNamespace
+    from raphael_core.computer import vm
+
+    now, sent = [1_000.0], []
+    monkeypatch.setattr(vm.time, "time", lambda: now[0])
+    computer = vm.LocalVm.__new__(vm.LocalVm)
+    computer.clocks = {}
+
+    async def run_for(target, args, *, input, **_options):
+        sent.append(json.loads(json.loads(input)["arguments"][1]))
+        now[0] += 3
+        clock = now[0] + 60
+        now[0] += 0.25
+        return SimpleNamespace(code=0, truncated=False, stdout=json.dumps({"result": "made", "clock": clock}))
+
+    computer.run_for = run_for
+    target = SimpleNamespace(name="box", container="", state_key="box", remote="")
+    for _ in range(2):
+        assert await computer.checkpoint(target, "begin", asked=now[0], member=1) == "made"
+    assert sent == [{"member": 1}, {"member": 1, "asked": 1_003.25 + 59.75}]

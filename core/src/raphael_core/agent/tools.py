@@ -7,7 +7,7 @@ import re
 import threading
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
@@ -21,7 +21,7 @@ from ..brain.providers.base import ModelProvider
 from ..brain.settings import api_model
 from ..failures import redact_text_fields
 from ..services.attachments import Attachment
-from ..services.file_reader import masked, read_lines
+from ..services.file_reader import read_lines
 from ..services.video import is_video
 from ..services.common import HELPER_FAILURES, ServiceError
 from ..worker.makeup import text_parts
@@ -357,8 +357,8 @@ class Tools:
         self.withholding: Callable[[], Callable[[str], str]] | None = None
 
     def masked(self, attachments: Sequence[Attachment]) -> list[Attachment]:
-        withhold = self.withholding() if attachments and self.withholding else None
-        return [masked(attachment, withhold) for attachment in attachments]
+        withhold = self.withholding() if attachments and self.withholding else str
+        return [replace(attachment, withhold=withhold) for attachment in attachments]
 
     def _http_client(self) -> httpx.AsyncClient:
         if self._http is not None:
@@ -769,7 +769,7 @@ class Tools:
         model: str = "", language: str = "en",
     ) -> ToolResult:
         withhold = self.withholding() if self.withholding else str
-        attachment, video = masked(attachment, withhold), is_video(attachment)
+        attachment, video = replace(attachment, withhold=withhold), is_video(attachment)
         kind = "pdf" if attachment.is_pdf else "image" if attachment.is_image else "video" if video else "file"
         if (found := read_lines(attachment, number=number, offset=offset, limit=limit)) is not None:
             return ToolResult("read_attachment", True, {"file": number, "kind": "text", **found}, untrusted=True, detail="text")

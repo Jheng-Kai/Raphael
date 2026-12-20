@@ -157,6 +157,7 @@ async def test_an_undo_never_takes_away_what_another_wrote_nor_leaves_itself_wit
         monkeypatch.setattr(checkpoints, name, getattr(checkpoints, name))
     monkeypatch.setattr(checkpoints, "MAX_CHECKPOINTS", 6)
     monkeypatch.setattr(checkpoints, "START_SLACK", 0)
+    monkeypatch.setattr(checkpoints, "END_SLACK", 0)
     monkeypatch.setattr(vm_tools, "SPAN_GAP_S", 0)
     computer = Computer(desktop[0], tmp_path, seed)
     try:

@@ -793,6 +793,10 @@ def test_a_git_verb_named_by_the_command_itself_is_not_known(command):
     (["bash", "-lc", "git reset --hard"], True), (["/bin/sh", "-c", "git reset --hard"], True),
     (["git", "commit", "-m", "git reset --hard"], False), (["git", "-C", "core", "status"], False),
     (["git", "commit", "-m", "x;git reset --hard"], False),
+    (["/usr/bin/env", "bash", "-c", "git clean -fd"], True), (["env", "-i", "sh", "-c", "git clean -fd"], True),
+    (["env", "-u", "HOME", "A=1", "bash", "-lc", "git clean -fd"], True), (["env", "-S", "git clean", "-fd"], True),
+    (["sudo", "-u", "git", "git", "clean", "-fd"], True), (["timeout", "-k", "5", "60", "sh", "-c", "git reset --hard"], True),
+    (["/usr/bin/env", "git", "status"], False), (["timeout", "60", "git", "log", "clean", "-fd"], False),
 ])
 def test_a_command_given_as_a_list_is_unwrapped_only_for_a_shell(command, destructive):
     from raphael_core.agent.data_floor import native_call
@@ -800,3 +804,26 @@ def test_a_command_given_as_a_list_is_unwrapped_only_for_a_shell(command, destru
 
     _, native = native_call({"command": command})
     assert ("destructive" in shell_writes.action_facts(native["command"], windows=False)) is destructive
+
+
+@pytest.mark.parametrize("command, fact", [
+    ("/usr/bin/env git clean -fd", "destructive"), ("env -i PATH=/bin git clean -fd", "destructive"),
+    ("env -C /work -u HOME git reset --hard", "destructive"), ("env --chdir=/work git reset --hard", "destructive"),
+    ("env -S 'git clean -fd'", "destructive"), ("env --split-string='git clean' -fd", "destructive"),
+    ("env -iS 'git clean -fd'", "destructive"), ("sudo -nu root git clean -fd", "destructive"),
+    ("sudo -- rm -rf build", "delete"), ("nice -n 10 rm -rf build", "delete"), ("nice -10 rm -rf build", "delete"),
+    ("timeout 60 rm -rf build", "delete"), ("timeout --signal=KILL 60 rm -rf build", "delete"),
+    ("nohup stdbuf -oL rm -rf build", "delete"), ("exec -a name rm -rf build", "delete"), ("command -p rm -rf build", "delete"),
+])
+def test_what_a_wrapper_starts_is_judged_as_the_command_it_is(command, fact):
+    from raphael_core.computer import shell_writes
+
+    assert fact in shell_writes.action_facts(command, windows=False)
+
+
+@pytest.mark.parametrize("command", ["command -v rm", "command -V rm", "env", "env -u rm", "timeout 60 git status", "sudo -u rm git status",
+                                     "env --unset rm printenv", "exec -a rm git log"])
+def test_a_name_a_wrapper_only_mentions_is_not_run(command):
+    from raphael_core.computer import shell_writes
+
+    assert not shell_writes.action_facts(command, windows=False)

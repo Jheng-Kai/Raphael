@@ -3,6 +3,7 @@ import ntpath
 import os
 import posixpath
 import re
+import shlex
 
 from ..agent.data_floor import expand_variables
 from ..work_area import PROJECT, PathRefused, inside, resolved
@@ -32,7 +33,20 @@ SHELL_FLAGS = {"-c", "-command", "/c", "/k", "-lc", "-ic"}
 CHANGE_DIRECTORY = {"cd", "chdir", "set-location", "sl", "pushd", "push-location"}
 SLASH_SWITCHES = {"/mir", "/purge", "/move", "/mov", "/xo", "/np", "/ndl", "/njh", "/njs", "/nfl", "/is", "/it", "/copy",
                   "/dcopy", "/mt", "/e", "/s", "/z", "/b", "/r", "/w", "/l"}
-PREFIXES = {"sudo", "nohup", "time", "exec", "command", "call", "env", "start", "nice", "builtin"}
+PREFIXES = {"call", "start"}
+WRAPPERS = {
+    "sudo": ("CDghpRrTtUu", {"--chdir", "--chroot", "--close-from", "--command-timeout", "--group", "--host", "--other-user",
+                             "--prompt", "--role", "--type", "--user"}, 0),
+    "doas": ("aCu", set(), 0),
+    "env": ("CPSu", {"--chdir", "--split-string", "--unset"}, 0),
+    "nice": ("n", {"--adjustment"}, 0),
+    "ionice": ("cn", {"--class", "--classdata"}, 0),
+    "time": ("fo", {"--format", "--output"}, 0),
+    "timeout": ("ks", {"--kill-after", "--signal"}, 1),
+    "stdbuf": ("eio", {"--error", "--input", "--output"}, 0),
+    "exec": ("a", set(), 0),
+    "command": ("", set(), 0), "builtin": ("", set(), 0), "nohup": ("", set(), 0), "setsid": ("", set(), 0),
+}
 KEYWORDS = {"if", "then", "elif", "else", "while", "until", "do", "!"}
 NOTHING = {"nul", "$null", "/dev/null", "null"}
 DEPTH = 3
@@ -482,6 +496,40 @@ def _file(value, windows):
     return ntpath.normcase(ntpath.normpath(value)) if windows else posixpath.normpath(value)
 
 
+def _wrapped(words):
+    name = name_of(words[0].text)
+    short, long, before = WRAPPERS[name]
+    words = words[1:]
+    while words and len(arg := words[0].text) > 1 and arg[0] == "-":
+        words = words[1:]
+        if arg == "--":
+            break
+        if name == "command" and arg[1] != "-" and {"v", "V"} & set(arg):
+            return [], None
+        option, equals, value = arg.partition("=") if arg.startswith("--") else (arg, "", "")
+        at = next((index for index, letter in enumerate(arg) if letter in short), 0) if arg[1] != "-" else 0
+        if at:
+            option, equals, value = arg[at], arg[at + 1:], arg[at + 1:]
+        if (at or option in long) and not equals:
+            value, words = words[0].text if words else "", words[1:]
+        if name == "env" and option in ("S", "--split-string"):
+            return words, value
+    return words[before:], None
+
+
+def program_words(words):
+    while words:
+        if name_of(words[0].text) in WRAPPERS:
+            words, line = _wrapped(words)
+            if line is not None:
+                return words, line
+        elif re.fullmatch(r"[A-Za-z_]\w*=.*", words[0].text, re.S):
+            words = words[1:]
+        else:
+            break
+    return words, None
+
+
 def _commands(command, here, windows, home, depth, floor=None, facts=None):
     pipes = set() if facts is not None else None
     inputs = {} if facts is not None else None
@@ -507,8 +555,18 @@ def _commands(command, here, windows, home, depth, floor=None, facts=None):
                     bindings[key] = "" if words[0].dynamic else value
         if facts is not None and _deletes_inside(words):
             facts.add("delete")
-        while words and (words[0].text.lower() in PREFIXES or facts is not None and words[0].text in KEYWORDS or re.fullmatch(r"[A-Za-z_]\w*=.*", words[0].text)
-                         or words[0].text in ("&", ".")):
+        while words:
+            words, line = program_words(words)
+            if line is not None:
+                if depth < DEPTH:
+                    line = " ".join([line, *(shlex.quote(item.text) for item in words)])
+                    yield from _commands(line, here, windows, home, depth + 1, floor, facts)
+                elif facts is not None:
+                    facts.add("unknown")
+                words = []
+            if not words or not (words[0].text.lower() in PREFIXES or facts is not None and words[0].text in KEYWORDS
+                                 or words[0].text in ("&", ".")):
+                break
             words = words[1:]
         if not words:
             continue

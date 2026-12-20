@@ -16,6 +16,7 @@ import shlex
 import sqlite3
 import stat
 import time
+from collections import deque
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -70,6 +71,8 @@ JOB_LOG_GAP = "[... from here on, only the last {size} bytes of this output ...]
 GUEST_PYTHON = "/opt/venv/bin/python"
 GUEST_START = ('import json, sys; given = json.load(sys.stdin); sys.argv[1:] = given["arguments"]; '
                'exec(compile(given["source"], "raphael", "exec"), {"__name__": "__main__"})')
+CLOCKS_KEPT = 8
+ENDED = ContextVar("computer_command_ended", default=None)
 MIDDLE_LEFT_OUT = "\n[... the middle of this output was left out ...]\n"
 OWNER_IDLE_S = 300
 MOUNTS_RETRY_S = 3
@@ -106,6 +109,11 @@ def engine_start_allowed():
         yield
     finally:
         _MAY_START_ENGINE.reset(token)
+
+
+def note_end():
+    if (ended := ENDED.get()) is not None:
+        ended[:] = [time.time()]
 
 
 def both_ends(text, limit):
@@ -499,6 +507,7 @@ class LocalVm:
         self.enabled = enabled
         self.settings, self.run, self.clock = settings, runner or Docker(), clock
         self.last_activity, self.active, self.held = {}, {}, set()
+        self.clocks = {}
         self.held_since = {}
         self.locks, self.targets = {}, {}
         self.task = None
@@ -1977,18 +1986,26 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
                 f"again later: it comes back at their press or after {OWNER_IDLE_S // 60} minutes without input. "
                 "Do not guess another cause.")
 
-    async def checkpoint(self, target, action, **metadata):
+    async def checkpoint(self, target, action, *, asked=None, **metadata):
         from . import checkpoints
+        clocks = self.clocks.setdefault(target.state_key, deque(maxlen=CLOCKS_KEPT))
+        if asked is not None and clocks:
+            metadata["asked"] = asked + max(clocks)
         source = inspect.getsource(checkpoints)
         limit = checkpoints.GUEST_SECONDS
         args = exec_args(target, ["timeout", "--signal=TERM", "--kill-after=1", f"{limit:g}", GUEST_PYTHON, "-c", GUEST_START], interactive=True)
         given = json.dumps({"action": "checkpoint", "source": source, "arguments": [action, json.dumps(metadata)]}).encode("utf-8")
         result = await self.run_for(target, args, timeout=limit + 2, limit=2_000_000, input=given)
+        note_end()
+        answered = time.time()
         if result.code or result.truncated:
             raise VmError("checkpoint_timeout" if result.code == 124 else "checkpoint_unavailable")
         try:
-            return json.loads(result.stdout)
-        except ValueError:
+            answer = json.loads(result.stdout)
+            if answer["clock"] is not None:
+                clocks.append(answer["clock"] - answered)
+            return answer["result"]
+        except (ValueError, TypeError, KeyError):
             raise VmError("checkpoint_unavailable") from None
 
     def member_workspace(self, target):
@@ -2025,6 +2042,7 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
         args = exec_args(target, ["sh", "-c", script, "sh", pidfile, str(timeout), *shell, in_workspace], env=tuple(keys or ()))
         try:
             result = await self.run_for(target, args, timeout=timeout + 5, ends=True, **carried)
+            note_end()
             cut = len(result.stdout) + len(result.stderr) > MAX_OUTPUT
             errors = both_ends(result.stderr, max(MAX_OUTPUT // 2, MAX_OUTPUT - len(result.stdout))) if cut else result.stderr
             output = both_ends(result.stdout, MAX_OUTPUT - len(errors)) + errors
@@ -2146,6 +2164,7 @@ print("!file_too_large" if len(data) > limit else base64.b64encode(data).decode(
         args = exec_args(target, ["timeout", "--signal=TERM", "--kill-after=1", "55", "/opt/venv/bin/python", "-c", source],
                          interactive=True)
         result = await self.run_for(target, args, timeout=60, limit=answer_bytes * 4 // 3 + 65_536, input=payload)
+        note_end()
         if result.code or result.truncated:
             raise VmError("file_unavailable")
         try:

@@ -1,4 +1,5 @@
 import errno
+import hashlib
 import json
 import os
 import stat
@@ -11,6 +12,11 @@ import pytest
 from raphael_core.computer import checkpoints, files_guest
 from raphael_core.computer.checkpoints import CheckpointStore
 from .test_vm import desktop, Bridge, EmptyHub
+
+
+@pytest.fixture(autouse=True)
+def exact_ends(monkeypatch):
+    monkeypatch.setattr(checkpoints, "END_SLACK", 0)
 
 
 async def test_workspace_commands_take_the_guest_checkpoint_path(desktop, tmp_path):
@@ -45,11 +51,12 @@ def test_a_read_only_operation_leaves_no_checkpoint_and_changes_can_be_reviewed_
     file = work / "report.txt"
     file.write_text("before")
     store = CheckpointStore(archive, [work, team])
-    ticket = store.begin(member=2, turn=7)
+    ticket = store.begin(member=2, turn=7, run="turn-7")
     assert store.list(member=2) == []
     file.write_text("after")
     (team / "new.txt").write_text("new")
     checkpoint = ticket
+    store = ended(store, "turn-7")
     view = store.list(member=2)[0]
     assert view["id"] == checkpoint and len(view["files"]) == 2 and "before" in view["files"][0]["diff"]
     result = store.restore(checkpoint, member=2)
@@ -147,9 +154,10 @@ def test_restore_can_select_paths_and_leave_the_rest_for_a_later_restore(tmp_pat
     first.write_text("first before")
     second.write_text("second before")
     store = CheckpointStore(tmp_path / "archive", [root])
-    ticket = store.begin(member=2, turn=7)
+    ticket = store.begin(member=2, turn=7, run="turn-7")
     first.write_text("first after")
     second.write_text("second after")
+    store = ended(store, "turn-7")
     store.list(member=2)
     result = store.restore(ticket, member=2, paths=[str(first)])
     assert result["restored"] == [str(first)] and first.read_text() == "first before"
@@ -165,8 +173,9 @@ def test_a_later_file_change_is_reported_and_kept_during_partial_restore(tmp_pat
     root = tmp_path / "workspace"; root.mkdir()
     file = root / "document.txt"; file.write_text("before")
     store = CheckpointStore(tmp_path / "archive", [root])
-    ticket = store.begin(member=2, turn=7)
+    ticket = store.begin(member=2, turn=7, run="turn-7")
     file.write_text("turn change")
+    store = ended(store, "turn-7")
     store.list(member=2)
     file.write_text("later change")
     result = store.restore(ticket, member=2)
@@ -212,7 +221,7 @@ def test_a_forged_restore_path_cannot_change_anything_outside_the_workspace(tmp_
     file = root / "a"; file.write_text("before")
     outside = tmp_path / "owner.txt"; outside.write_text("owner")
     store = CheckpointStore(tmp_path / "archive", [root])
-    ticket = store.begin(member=2, turn=7); file.write_text("after"); store.list(member=2)
+    ticket = store.begin(member=2, turn=7, run="turn-7"); file.write_text("after"); store = ended(store, "turn-7"); store.list(member=2)
     path = store.archive / (ticket + ".json")
     data = json.loads(path.read_text()); data["review"][0]["path"] = str(outside); path.write_text(json.dumps(data))
     assert store.restore(ticket, member=2)["skipped"] == [str(outside)]
@@ -285,10 +294,11 @@ def test_undoing_the_changes_leaves_the_browsers_profile_alone_even_in_a_review_
     root = tmp_path / "workspace"; root.mkdir()
     (root / "a.txt").write_text("before")
     store = CheckpointStore(tmp_path / "archive", [root])
-    ticket = store.begin(member=2, turn=7)
+    ticket = store.begin(member=2, turn=7, run="turn-7")
     (root / "a.txt").write_text("after")
     (root / "new.txt").write_text("new")
     chrome_profile(root / "profile")
+    store = ended(store, "turn-7")
     store.list(member=2)
     path = store.archive / (ticket + ".json")
     data = json.loads(path.read_text())
@@ -463,10 +473,11 @@ def test_undoing_the_changes_leaves_what_tools_left_alone_even_in_a_review_kept_
     root = tmp_path / "workspace"; root.mkdir()
     (root / "a.txt").write_text("before")
     store = CheckpointStore(tmp_path / "archive", [root])
-    ticket = store.begin(member=2, turn=7)
+    ticket = store.begin(member=2, turn=7, run="turn-7")
     (root / "a.txt").write_text("after")
     (root / "new.txt").write_text("new")
     leftovers = tool_leftovers(root)
+    store = ended(store, "turn-7")
     store.list(member=2)
     path = store.archive / (ticket + ".json")
     data = json.loads(path.read_text())
@@ -606,8 +617,9 @@ def test_an_undo_waits_for_no_write_in_progress_and_keeps_a_save_made_while_it_p
     file = root / "a.txt"
     file.write_text("before")
     store = CheckpointStore(tmp_path / "archive", [root])
-    first = store.begin(member=1, turn=10)
+    first = store.begin(member=1, turn=10, run="turn-10")
     file.write_text("after")
+    store = ended(store, "turn-10")
     monkeypatch.setattr(checkpoints, "ALONE_SECONDS", 0.1)
     if checkpoints.fcntl is not None:
         with checkpoints.alone(root):
@@ -982,3 +994,85 @@ def test_a_folder_lock_one_writer_is_refused_does_not_let_another_in(tmp_path, m
     finally:
         place.close()
     assert refused
+
+
+def test_a_slow_start_of_the_store_never_makes_a_later_save_the_works_own(tmp_path):
+    root = tmp_path / "workspace"; root.mkdir()
+    for name in ("a", "b"):
+        (root / name).write_text("before")
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10, run="turn-10")
+    (root / "a").write_text("by the work")
+    over = time.time()
+    time.sleep(0.25)
+    (root / "b").write_text("by the owner")
+    time.sleep(0.5)
+    store = CheckpointStore(store.archive, [root], ago={"turn-10": [[60.0, 0.0]]}, asked=over)
+    store.begin(member=1, turn=11, run="turn-11", keep=first)
+    result = store.restore(first, member=1, by="turn-11")
+    assert result["restored"] == [str(root / "a")]
+    assert result["reasons"] == {str(root / "b"): "changed_since_checkpoint"}
+
+
+def test_a_clock_that_jumped_is_not_trusted_for_the_end_of_the_work(tmp_path):
+    root = tmp_path / "workspace"; root.mkdir()
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10, run="turn-10")
+    (root / "a").write_text("by the work")
+    for asked in (time.time() - 3_600, time.time() + 3_600):
+        store = CheckpointStore(store.archive, [root], ago={"turn-10": [[60.0, 0.0]]}, asked=asked)
+        [file] = store.list(member=1)[0]["files"]
+        assert not file.get("later") and not file.get("unsure")
+    assert first
+
+
+@pytest.mark.parametrize("damage", [b"", b"damaged...."])
+def test_an_undo_writes_over_nothing_whose_kept_copy_is_damaged(tmp_path, monkeypatch, damage):
+    root = tmp_path / "workspace"; root.mkdir()
+    (root / "a").write_text("base")
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10, run="turn-10")
+    (root / "a").write_text("replacement")
+    store = ended(store, "turn-10")
+    store.begin(member=1, turn=11, run="turn-11", keep=first)
+    copy = store.archive / "objects" / hashlib.sha256(b"replacement").hexdigest()
+    copy.write_bytes(damage)
+    result = store.restore(first, member=1, by="turn-11")
+    assert result["reasons"] == {str(root / "a"): "no_way_back"} and (root / "a").read_text() == "replacement"
+
+
+def test_a_kept_copy_that_lost_its_content_is_kept_again(tmp_path):
+    root = tmp_path / "workspace"; root.mkdir()
+    (root / "a").write_text("words")
+    store = CheckpointStore(tmp_path / "archive", [root])
+    store.begin(member=1, turn=10, run="turn-10")
+    copy = store.archive / "objects" / hashlib.sha256(b"words").hexdigest()
+    copy.write_bytes(b"")
+    (root / "b").write_text("new")
+    store.begin(member=1, turn=11, run="turn-11")
+    assert copy.read_bytes() == b"words"
+
+
+def test_a_checkpoint_of_an_earlier_version_that_names_no_work_is_uncertain(tmp_path):
+    root = tmp_path / "workspace"; root.mkdir()
+    (root / "a").write_text("before")
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10)
+    (root / "a").write_text("by the owner")
+    (root / "owner.md").write_text("mine")
+    store = ended(store, "turn-11")
+    store.begin(member=1, turn=11, run="turn-11", keep=first)
+    result = store.restore(first, member=1, by="turn-11")
+    assert result["restored"] == [] and set(result["reasons"].values()) == {"others_may_have_changed"}
+    assert (root / "owner.md").read_text() == "mine" and (root / "a").read_text() == "by the owner"
+
+
+def test_a_file_written_as_the_work_ends_is_its_own_though_the_clocks_differ_a_little(tmp_path, monkeypatch):
+    monkeypatch.undo()
+    root = tmp_path / "workspace"; root.mkdir()
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10, run="turn-10")
+    (root / "a").write_text("by the work")
+    store = CheckpointStore(store.archive, [root], ago={"turn-10": [[60.0, 0.0]]}, asked=(root / "a").stat().st_mtime - 0.05)
+    store.begin(member=1, turn=11, run="turn-11", keep=first)
+    assert store.restore(first, member=1, by="turn-11")["restored"] == [str(root / "a")]
