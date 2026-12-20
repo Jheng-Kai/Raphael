@@ -58,7 +58,7 @@ class Running:
             return
         member_id = step.member_id
         if member_id is None or self._members.speaker(member_id) is None:
-            member_id = self.pick(step, set())
+            member_id = self.stand_in()
         self.dispatch(job, step, member_id)
 
     def reports(self, name: str, steps: list[Step]) -> str:
@@ -173,7 +173,7 @@ class Running:
     def failed(self, job: Job, step: Step, reason: str) -> None:
         language = self._lang()
         allowed = step.attempts < STEP_ATTEMPTS
-        candidate = self.pick(step, set(step.tried)) if allowed else None
+        candidate = self.stand_in(step.tried) if allowed else None
         if candidate is None:
             self.stuck(job, step, reason)
             return

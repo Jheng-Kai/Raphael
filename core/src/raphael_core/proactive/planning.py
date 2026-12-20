@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from ..protocol import INVALID_PARAMS, RpcError, invalid_params
@@ -56,7 +55,6 @@ HOURLY_PROPOSALS = 3
 STEP_ATTEMPTS = 2
 SUGGESTION_QUIET_MS = 30 * 86_400_000
 CHECKIN_QUIET_MS = 3 * 3_600_000
-_WORD = re.compile(r"[a-z0-9]{2,}")
 
 
 def refused(kind: str, message: str) -> RpcError:
@@ -74,14 +72,6 @@ def line(value: Any, name: str, limit: int, *, required: bool = True) -> str:
     if len(text) > limit:
         raise invalid_params(f"{name} must be at most {limit} characters")
     return text
-
-
-def terms(text: str) -> set[str]:
-    folded = text.casefold()
-    found = set(_WORD.findall(folded))
-    wide = [char for char in folded if ord(char) > 0x2E7F and not char.isspace()]
-    found.update(a + b for a, b in zip(wide, wide[1:]))
-    return found
 
 
 class Planning:
@@ -159,18 +149,6 @@ class Planning:
         return {"member_id": member_id, "title": title, "prompt": prompt, "schedule": value["schedule"],
                 "note": line(value.get("note"), "note", NOTE_MAX, required=False)}
 
-    def pick(self, step, exclude: set[int]) -> int | None:
-        everyone = self._members.roster()
-        roster = [speaker for speaker in everyone if speaker.id not in exclude]
-        if not roster:
-            return 0 if not everyone and 0 not in exclude else None
-        wanted = terms(f"{step.goal} {step.note}")
-        best, score = None, 0
-        for speaker in roster:
-            found = len(wanted & terms(f"{speaker.name} {speaker.role} {speaker.blurb}"))
-            if found > score:
-                best, score = speaker, found
-        if best is not None:
-            return best.id
-        chief = next((speaker for speaker in roster if speaker.is_chief), None)
-        return (chief or roster[0]).id
+    def stand_in(self, tried: tuple[int, ...] = ()) -> int | None:
+        chiefs = [speaker.id for speaker in self._members.roster() if speaker.is_chief]
+        return next((member_id for member_id in (*chiefs, 0) if member_id not in tried), None)

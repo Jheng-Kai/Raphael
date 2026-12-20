@@ -230,15 +230,14 @@ async def test_a_plan_names_real_members_and_keeps_within_its_limits(desk):
     assert [step["kind"] for step in shared] == ["create_member", "work", "work"]
 
 
-async def test_a_dismissed_app_suggestion_stays_quiet_for_thirty_days_unless_the_owner_names_the_app(desk):
-    assert desk.service.may_suggest("sample_app", False)
+async def test_a_dismissed_app_suggestion_stays_quiet_for_thirty_days(desk):
+    assert desk.service.may_suggest("sample_app")
     desk.service.suggestion_dismissed("sample_app")
-    assert not desk.service.may_suggest("sample_app", False)
-    assert desk.service.may_suggest("sample_app", True) and desk.service.may_suggest("other_app", False)
+    assert not desk.service.may_suggest("sample_app") and desk.service.may_suggest("other_app")
     desk.rig.wall.now += SUGGESTION_QUIET_MS - 1
-    assert not desk.service.may_suggest("sample_app", False)
+    assert not desk.service.may_suggest("sample_app")
     desk.rig.wall.now += 1
-    assert desk.service.may_suggest("sample_app", False) and SUGGESTION_QUIET_MS == 30 * 86_400_000
+    assert desk.service.may_suggest("sample_app") and SUGGESTION_QUIET_MS == 30 * 86_400_000
 
 
 def test_every_fixed_word_is_written_in_every_language_and_every_method_is_classified():

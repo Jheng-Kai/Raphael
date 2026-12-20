@@ -565,8 +565,8 @@ _HARNESS_NOTES = {
         "private chat with the owner."
     ),
     "one_suggestion": "One suggested app a reply. Finish the answer; leave the other suggestion for another time.",
-    "suggestion_dismissed": ("The owner closed this suggestion not long ago. Do not show or mention it again until they bring "
-                             "the app up themselves; finish the answer without it."),
+    "suggestion_dismissed": ("The owner closed this suggestion not long ago. Finish the answer without it and do not mention it. "
+                             "Only when they bring the app up themselves, show its card without suggest."),
     "bad_guide": ("guide takes steps, 1 to 8 short lines in the owner's language, and source, the https page you read them on "
                   "in this conversation. Leave guide out when you have not confirmed the steps on such a page."),
 }
@@ -4583,9 +4583,7 @@ class AgentService:
                 raise HarnessToolError("private_chat_only")
             if any(card.suggested for card in self._cards.cards_of(ask.turn_id)):
                 raise HarnessToolError("one_suggestion")
-            said = ask.text.casefold()
-            if self.proactive is not None and not self.proactive.may_suggest(
-                    app.id, app.name.casefold() in said or app.id.casefold() in said):
+            if self.proactive is not None and not self.proactive.may_suggest(app.id):
                 raise HarnessToolError("suggestion_dismissed")
         guide = await self._cards.setup_guide(app)
         card = self._cards.show(turn_id=ask.turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
@@ -4611,7 +4609,7 @@ class AgentService:
             "in the owner's language, in plain words with no unexplained terms, one step at a time. Say where to find a value "
             "only as the setup guide or a page you read says it; when neither does, offer to look it up, never guess. "
             "The card shows the catalog's guide link and only the steps you passed as guide. "
-            "Answer follow-up questions in this conversation. All values belong only in the card, "
+            "Answer follow-up questions in this conversation, never send the owner to Settings. All values belong only in the card, "
             "never ask for them in chat. Then end this turn. This request resumes by itself, once, after the owner "
             "connects; never claim its data now.")}
 

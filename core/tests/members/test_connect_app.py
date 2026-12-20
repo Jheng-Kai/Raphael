@@ -67,8 +67,8 @@ async def test_a_suggested_app_is_one_card_a_reply_that_the_answer_does_not_wait
             return Card
 
     class Proactive:
-        def may_suggest(self, app, mentioned):
-            return mentioned or app not in closed
+        def may_suggest(self, app):
+            return app not in closed
 
         def task_note(self, conversation_id):
             return ""
@@ -92,6 +92,6 @@ async def test_a_suggested_app_is_one_card_a_reply_that_the_answer_does_not_wait
     assert (await typed(rig, "再整理一次", secretary.id))["status"] == "done"
     assert shown == [("gmail", True)]
     assert told("closed this suggestion not long ago", before) and not told("not waiting for it", before)
-    client.chats = [chat("", gmail), live_said("好。")]
+    client.chats = [chat("", gmail), chat("", ("connect_app", {"app": "gmail"})), live_said("好。")]
     await typed(rig, "Gmail 可以幫我做什麼", secretary.id)
-    assert shown == [("gmail", True), ("gmail", True)]
+    assert shown == [("gmail", True), ("gmail", False)] and told("show its card without suggest", before)

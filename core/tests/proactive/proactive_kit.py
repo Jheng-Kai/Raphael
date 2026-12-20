@@ -5,7 +5,7 @@ from raphael_core.agent.history import AgentHistory
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.proactive.service import ProactiveService
 
-STEPS = [{"goal": "Collect the three sample price lists", "note": "market research"},
+STEPS = [{"goal": "Collect the three sample price lists", "note": "market research", "member": "Sample Researcher"},
          {"goal": "Write the comparison copy", "member": "Sample Writer"}]
 
 

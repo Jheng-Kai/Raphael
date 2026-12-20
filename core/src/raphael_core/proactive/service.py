@@ -449,11 +449,9 @@ class ProactiveService(Planning, Views, Running):
         routine_id = row[0] if row else None
         return next((BUILTIN[key]["source"] for key, value in saved.items() if value == routine_id and key in BUILTIN), "chat")
 
-    def may_suggest(self, app: str, mentioned: bool) -> bool:
+    def may_suggest(self, app: str) -> bool:
         dismissed = self.store.suggestion_dismissed_at(app)
-        if dismissed is None or mentioned:
-            return True
-        return self._now_ms() - dismissed >= SUGGESTION_QUIET_MS
+        return dismissed is None or self._now_ms() - dismissed >= SUGGESTION_QUIET_MS
 
     def suggestion_dismissed(self, app: str) -> None:
         with self._conn:

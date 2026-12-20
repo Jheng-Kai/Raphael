@@ -23,7 +23,7 @@ async def test_a_proposal_waits_as_a_card_until_the_owner_starts_it_and_then_run
     overview = await desk.rig.call("proactive.overview")
     assert [(item["title"], item["liked"]) for item in overview["proposals"]] == [("Compare sample prices", False)]
     assert [(step["goal"], step["member_name"]) for step in overview["proposals"][0]["steps"]] == [
-        ("Collect the three sample price lists", ""), ("Write the comparison copy", "Sample Writer")]
+        ("Collect the three sample price lists", "Sample Researcher"), ("Write the comparison copy", "Sample Writer")]
     assert overview["counts"] == {"proposals": 1, "active": 0, "waiting": 0}
     assert [turn["id"] for turn in desk.turns(main)] == [patrol]
     assert desk.events(patrol) == [{"type": "proposal_card", "proposal_id": proposal.id, "title": "Compare sample prices",
@@ -172,15 +172,23 @@ async def test_the_plan_travels_with_its_turns_so_the_checklist_ticks_live(desk)
     assert ("proactive.changed", {"task_id": task["id"], "conversation_id": task["conversation_id"]}) in desk.notes
 
 
-async def test_a_failed_step_goes_to_the_next_suited_member(desk):
-    researcher, writer = desk.team()
-    task = await desk.task()
+async def test_a_step_that_names_nobody_is_the_chiefs_whatever_its_words(desk):
+    chief, writer = desk.team()
+    await desk.task([{"goal": "Write the comparison copy", "note": "copy and wording"}])
+    assert [item["member_id"] for item in desk.work()] == [chief]
+
+
+@pytest.mark.parametrize(("failing", "next_name"), [("Sample Writer", "Sample Researcher"), ("Sample Researcher", "Raphael")])
+async def test_a_failed_step_goes_to_the_chief_and_the_chiefs_own_to_raphael(desk, failing, next_name):
+    chief, writer = desk.team()
+    first, second = (writer, chief) if failing == "Sample Writer" else (chief, 0)
+    task = await desk.task([{"goal": "Collect the three sample price lists", "member": failing}])
     desk.end(desk.worker(task, 1), "failed", text="The source was unreachable.")
     task = await desk.view(task)
     step = task["steps"][0]
-    assert (step["state"], step["member_id"], step["attempts"]) == ("running", writer, 2)
-    assert step["result"] == "Sample Researcher could not finish it, so Sample Writer takes over"
-    assert [item["member_id"] for item in desk.work()] == [researcher, writer]
+    assert (step["state"], step["member_id"], step["attempts"]) == ("running", second, 2)
+    assert step["result"] == f"{failing} could not finish it, so {next_name} takes over"
+    assert [item["member_id"] for item in desk.work()] == [first, second]
     assert task["state"] == "running"
     desk.end(desk.worker(task, 1))
     assert (await desk.view(task))["steps"][0]["state"] == "done"
@@ -188,13 +196,13 @@ async def test_a_failed_step_goes_to_the_next_suited_member(desk):
 
 @pytest.mark.parametrize(("outcomes", "moved_on"), [(["error"], True), (["error", "ok"], False), (["ok", "error"], False), ([], False)])
 async def test_a_step_whose_every_call_failed_goes_to_the_next_member_whatever_its_words(desk, outcomes, moved_on):
-    researcher, writer = desk.team()
+    researcher, _ = desk.team()
     task = await desk.task()
     worker = desk.worker(task, 1)
     for outcome in outcomes:
         desk.rig.background.store.add_step(worker, kind="tool", tool="web_read", outcome=outcome)
     desk.end(worker, text="I could not open one list, the other two are here.")
-    assert (await desk.view(task))["steps"][0]["member_id"] == (writer if moved_on else researcher)
+    assert (await desk.view(task))["steps"][0]["member_id"] == (0 if moved_on else researcher)
 
 
 async def test_a_step_the_owner_refused_permission_waits_for_them_and_asks_nobody_else(desk):
@@ -217,7 +225,7 @@ async def test_when_nobody_is_left_the_task_waits_for_the_owner_who_picks_who_tr
     task = await desk.view(task)
     assert task["state"] == "needs" and task["steps"][0]["state"] == "fail"
     assert task["waiting"]["kind"] == "stuck" and "it hit a usage limit" in task["waiting"]["text"]
-    assert [(item["id"], item["tried"]) for item in task["waiting"]["candidates"]] == [(researcher, True), (writer, True)]
+    assert [(item["id"], item["tried"]) for item in task["waiting"]["candidates"]] == [(researcher, True), (writer, False)]
     assert desk.turns(main)[-1]["text"] == "Waiting for you: Compare sample prices"
     assert desk.service.waiting_cards() == [(0, f"proactive:{task['id']}", task["conversation_id"])]
     assert (await desk.rig.call("proactive.overview"))["counts"]["waiting"] == 1
