@@ -447,7 +447,6 @@ const ALLOWED_METHODS: &[&str] = &[
     "attachments.info",
     "services.set_key",
     "services.clear_key",
-    "services.test_search",
     "members.list",
     "conversations.list",
     "conversations.clear",
@@ -3063,12 +3062,7 @@ mod tests {
 
     #[test]
     fn the_main_window_reads_and_sets_the_services_by_their_names_only() {
-        for method in [
-            "services.status",
-            "services.set_key",
-            "services.clear_key",
-            "services.test_search",
-        ] {
+        for method in ["services.status", "services.set_key", "services.clear_key"] {
             assert!(is_allowed_method(method), "{method}");
         }
         for method in [
@@ -3748,7 +3742,6 @@ mod tests {
             "services.status",
             "services.set_key",
             "services.clear_key",
-            "services.test_search",
             "speech.say",
             "speech.voices",
             "speech.models",

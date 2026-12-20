@@ -668,25 +668,8 @@ export interface ServiceChoice {
   options: ServiceOption[];
 }
 
-export interface SearchMember {
-  id: number;
-  name: string;
-  own: string;
-  service: string;
-  why: string;
-}
-
 export interface SearchStatus extends ServiceChoice {
   choice?: string;
-  members?: SearchMember[];
-}
-
-export interface SearchTest {
-  ok?: boolean;
-  error?: string;
-  own?: string;
-  service?: string;
-  tried?: Record<string, string>;
 }
 
 export type SpeechProvider = "edge" | "openai" | "elevenlabs" | "fish_audio" | "gemini";

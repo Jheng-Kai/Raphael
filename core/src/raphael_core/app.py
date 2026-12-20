@@ -908,10 +908,6 @@ class App(Router):
             owner_language=lambda: configured_language(data_dir),
         )
         self.agent.register(self)
-        from .agent.search_routes import SearchRoutes
-        self.search_routes = SearchRoutes(self.agent, self.members)
-        self.search_routes.register(self)
-        self.services.search_members = self.search_routes.members
         self.desktop_viewer.problem_note = self.agent.computer_view_problem
         self.register("integrations.card_close", self.agent.close_waiting_card)
         self.rooms.turn_view = lambda turn: self.agent._turn_views([turn])[0]

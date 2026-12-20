@@ -121,7 +121,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       providers: providers.view().providers,
       loading: catalog === "loading",
       favorites: brain?.model_favorites?.answer ?? [],
-      lead: { id: "", name: t("services.sameAsAnswer") },
+      lead: { id: "", name: t("services.sameAsAnswer"), source: "" },
       showPrice: false,
       disabled: brain === null,
     };

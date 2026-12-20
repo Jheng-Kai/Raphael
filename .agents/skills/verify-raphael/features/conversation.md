@@ -4339,12 +4339,10 @@ from 24 kHz mono PCM. The other providers produce MP3. The attachment media rout
 The member tool makes an audio file of the conversation (R-FILE-07), which the member takes onto its computer
 with `attachment_to_computer` (R-COMP-FILE-03).
 
-Settings > Tools > Services > Web search: Automatic is the first row, then the services; below them, "What each member uses" lists
-every visible member with its real route (`SearchRoutes`, `services.status`) and a Test button (`services.test_search`), which runs
-one real search, on the member's own subscription when that is its route. Check a member on Claude Code, one on Codex, one on
-Antigravity and one on an API model: the row names the search, the test passes, and a question that needs the web shows a search
-step and opens what it found without the computer's browser. Choose Brave without a key: the row says Brave, the test says why it
-failed and who answered. Cursor and GitHub Copilot use Raphael's own search (R-SEARCH-01 to R-SEARCH-03).
+Settings > Tools > Services > Web search: Automatic is the first row, then the services, and nothing else but the line that says
+where the search words go. Ask a member on Claude Code, one on Codex, one on Antigravity and one on an API model a question that
+needs the web: each shows a search step and opens what it found without the computer's browser. Choose Brave with a wrong key: the
+reply says once why it failed and who answered. Cursor and GitHub Copilot use Raphael's own search (R-SEARCH-01 to R-SEARCH-03).
 
 Compare the Speech output row with Web search in Tools, its chooser with the onboarding ability
 chooser, and the OpenAI key entry with a keyed search provider: the same card, the same row height, the

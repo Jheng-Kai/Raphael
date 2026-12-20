@@ -2,7 +2,7 @@ import asyncio
 import logging
 import sqlite3
 import subprocess
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -91,7 +91,6 @@ class ServiceHub:
     ) -> None:
         self._transcribe = transcribe
         self._speech_output = speech_output
-        self.search_members: Callable[[], Awaitable[list[dict]]] | None = None
         self._openrouter_ready = openrouter_ready or (lambda: False)
         self._settings = SettingsStore(conn)
         self._keys = keys
@@ -468,8 +467,6 @@ class ServiceHub:
         result = self.status(include_backends=params.get("include_backends", False))
         if self._speech_output is not None:
             result["speech"] = self._speech_output.status()
-        if self.search_members is not None:
-            result["search"]["members"] = await self.search_members()
         return result
 
     @staticmethod

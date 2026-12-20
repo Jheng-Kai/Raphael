@@ -314,7 +314,6 @@ export const speechModels = (provider: string): Promise<{ models?: import("./typ
   core("speech.models", { provider });
 export const speechTest = (provider: string): Promise<{ ok?: boolean; error?: string }> =>
   core("speech.test", { provider });
-export const searchTest = (member: number): Promise<import("./types").SearchTest> => core("services.test_search", { member_id: member });
 export const servicesSetKey = (service: string, key: string): Promise<{ ok: boolean }> => core("services.set_key", { service, key });
 export const servicesClearKey = (service: string): Promise<{ ok: boolean }> => core("services.clear_key", { service });
 

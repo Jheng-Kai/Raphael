@@ -155,7 +155,7 @@ export default [
     ...settings("tools"), click('[data-k="svc-open:read"]'), wait('[data-k="svc-svc:jina"]'), click('[data-k="svc-svc:jina"]'), wait("#svc-key-jina"), check("service-alignment"),
   ], { servicePages: "empty" }),
   scene("tools-vision-provider", "The image model page: the model picker is a row of one card, then the one primary action", [
-    ...settings("tools"), click('[data-k="svc-open:vision"]'), wait('[data-k="svc-svc:model"]'), click('[data-k="svc-svc:model"]'), wait(".svc-card .svc-pick"), check("service-alignment"),
+    ...settings("tools"), click('[data-k="svc-open:vision"]'), wait('[data-k="svc-svc:model"]'), click('[data-k="svc-svc:model"]'), wait(".svc-card .mp-slot"), check("service-alignment"),
   ]),
   scene("tools-forward", "A step back from a provider's page to the list and out of the capability, then forward twice, reopens the list and then the provider", [
     ...settings("tools"), click('[data-k="svc-open:search"]'), wait('[data-k="svc-svc:brave"]'), click('[data-k="svc-svc:brave"]'), wait("#svc-key-brave"),

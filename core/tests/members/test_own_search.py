@@ -7,11 +7,8 @@ import httpx
 import pytest
 
 from raphael_core.agent.cli.loop import CliLoop
-from raphael_core.agent.search_routes import SearchRoutes
 from raphael_core.computer.local_tools import member_context
 from raphael_core.memory import tool_events
-from raphael_core.protocol import RpcError
-from raphael_core.router import Router
 from raphael_core.services.hub import ServiceHub
 from raphael_core.services.keys import memory_keys
 from raphael_core.worker.loop import Outcome
@@ -199,8 +196,6 @@ async def test_a_rule_for_one_members_project_holds_for_that_member_only(web, mo
         [(scope, label)] = gate.scopes("web_search", {}, restrictions=True)
     rules = gate._safety.rules
     rules.update(rules.always(scope, label, "en").id, verdict=DENY)
-    routes = {row["id"]: (row["own"], row["why"]) for row in await SearchRoutes(rig.service, team.members).members()}
-    assert routes == {0: ("claude", ""), ada.id: ("", "refused"), bo.id: ("claude", "")}
     allowed = []
 
     async def work(loop):
@@ -209,29 +204,10 @@ async def test_a_rule_for_one_members_project_holds_for_that_member_only(web, mo
     for person in (ada, bo):
         await scripted(rig, monkeypatch, "What is new?", person.id, work)
     assert allowed == [False, True]
-    assert await SearchRoutes(rig.service, team.members).test({"member_id": ada.id}) == {"error": "refused", "tried": {}}
 
 
-async def test_a_test_asks_again_whether_the_member_may_search(web, monkeypatch):
-    rig, team = web
-    teacher, asked = member(team, model="cli:claude"), []
-    answers = ["runs", "runs", "refused", "refused"]
-
-    async def permission(*args, **kwargs):
-        return answers.pop(0)
-
-    async def work(loop):
-        asked.extend([await loop.search_allowed(), await loop.search_allowed()])
-        loop._queue.put_nowait(Outcome("done", final="done"))
-
-    monkeypatch.setattr(rig.service._gate, "search_permission", permission)
-    monkeypatch.setattr(CliLoop, "_work", work)
-    assert await SearchRoutes(rig.service, team.members).test({"member_id": teacher.id}) == {"error": "refused", "tried": {}}
-    assert asked == [True, False] and rig.asked == []
-
-
-@pytest.mark.parametrize("key, value, said", [("web_search_service", "searxng", None), ("web_search_enabled", False, {"error": "off"})])
-async def test_a_test_searches_no_more_once_the_choice_changed(web, monkeypatch, key, value, said):
+@pytest.mark.parametrize("key, value", [("web_search_service", "searxng"), ("web_search_enabled", False), ("action_mode", "ask")])
+async def test_a_member_searches_no_more_once_the_choice_changed(web, monkeypatch, key, value):
     rig, team = web
     teacher, asked = member(team, model="cli:claude"), []
 
@@ -239,11 +215,9 @@ async def test_a_test_searches_no_more_once_the_choice_changed(web, monkeypatch,
         asked.append(await loop.search_allowed())
         rig.settings.set(key, value)
         asked.append(await loop.search_allowed())
-        loop._queue.put_nowait(Outcome("done", final="done"))
 
-    monkeypatch.setattr(CliLoop, "_work", work)
-    result = await SearchRoutes(rig.service, team.members).test({"member_id": teacher.id})
-    assert asked == [True, False] and rig.asked == [] and (said is None or result == said)
+    await scripted(rig, monkeypatch, "What is new?", teacher.id, work)
+    assert asked == [True, False]
 
 
 async def test_an_address_found_by_the_landing_replaces_the_redirect_in_the_record(web, monkeypatch, conn):
@@ -261,16 +235,6 @@ async def test_an_address_found_by_the_landing_replaces_the_redirect_in_the_reco
     await scripted(rig, monkeypatch, "What is new?", teacher.id, work)
     [row] = conn.execute("SELECT redacted_result FROM turn_tool_events WHERE tool='web_search' AND external=1").fetchall()
     assert "https://landed.example/" in row[0]
-
-
-async def test_the_test_button_spends_nothing_past_the_monthly_limit(web, monkeypatch):
-    rig, team = web
-    rig.settings.set("agent_model", "openai/gpt-6-luna")
-    rig.settings.set("web_search_service", "openrouter")
-    monkeypatch.setattr(rig.service._spend, "is_over", lambda limit: True)
-    assert await SearchRoutes(rig.service, team.members).test({"member_id": 0}) == {
-        "error": "monthly_budget", "tried": {"openrouter": "monthly_budget"}}
-    assert rig.client.text_calls == []
 
 
 async def test_an_address_the_cli_opens_by_itself_does_not_become_one_to_read(web, monkeypatch):
@@ -313,49 +277,3 @@ async def test_the_own_search_is_off_when_the_owner_picked_a_service_or_wants_to
         rules = rig.service._gate._safety.rules
         rules.update(rules.always(narrow_scope("web_search"), "Search the web", "en").id, verdict=DENY)
     assert await rig.service._gate.search_permission(member_context(0), language="en", ledger=None) != "runs"
-
-
-async def test_the_route_of_each_member_is_the_one_it_really_takes(web):
-    rig, team = web
-    people = [member(team, name="Ada", model="cli:claude")]
-    routes = SearchRoutes(rig.service, team.members)
-
-    async def shown():
-        return {row["id"]: (row["own"], row["service"], row["why"]) for row in await routes.members()}
-
-    assert await shown() == {0: ("claude", "", ""), people[0].id: ("claude", "", "")}
-    rig.settings.set("agent_model", "cli:cursor")
-    assert (await shown())[0] == ("", "exa-free", "")
-    rig.settings.set("agent_model", "cli:codex")
-    rig.settings.set("action_mode", "ask")
-    assert (await shown())[0] == ("", "exa-free", "asks")
-    rig.settings.set("web_search_service", "openrouter")
-    assert (await shown())[0] == ("", "exa-free", "api_only")
-    rig.settings.set("agent_model", "openai/gpt-6-luna")
-    assert (await shown())[0] == ("", "openrouter", "")
-    rig.settings.set("web_search_service", "auto")
-    rig.hub._openrouter_ready = lambda: True
-    assert (await shown())[0] == ("", "openrouter", "")
-    rig.settings.set("agent_model", "@chatgpt:answer")
-    assert (await shown())[0] == ("", "exa-free", "")
-
-
-async def test_the_test_button_runs_the_members_own_search_and_says_what_answered_when_it_cannot(web, tmp_path):
-    rig, team = web
-    teacher = member(team, model="cli:claude")
-    fake_brain(rig, tmp_path, SEARCHER)
-    rpc = Router()
-    SearchRoutes(rig.service, team.members).register(rpc)
-    assert await rpc.call("services.test_search", {"member_id": teacher.id}) == {"ok": True, "own": "claude", "service": "", "tried": {}}
-    (tmp_path / "fake.py").write_text('import json, sys\njson.loads(sys.stdin.readline())\nprint(json.dumps({"type": "result", "subtype": "success", "result": "done"}), flush=True)\n', encoding="utf-8")
-    rig.service_keys.set("brave", "k")
-    assert await rpc.call("services.test_search", {"member_id": teacher.id}) == {
-        "ok": True, "own": "", "service": "brave", "tried": {"claude": "unavailable"}}
-    rig.service_keys.clear("brave")
-    failed = await rpc.call("services.test_search", {"member_id": teacher.id})
-    assert "ok" not in failed and set(failed["tried"]) == {"claude", "exa-free", "parallel-free"}
-    rig.settings.set("web_search_enabled", False)
-    assert await rpc.call("services.test_search", {"member_id": teacher.id}) == {"error": "off"}
-    for bad in ({}, {"member_id": "1"}, {"member_id": 999}, {"member_id": True}):
-        with pytest.raises(RpcError):
-            await rpc.call("services.test_search", bad)
