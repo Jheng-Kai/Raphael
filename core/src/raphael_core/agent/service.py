@@ -56,6 +56,7 @@ from ..services.attachments import MAX_ATTACHMENTS, Attachment, AttachmentError,
 from ..services.file_reader import index_refusal, read_window, window_refusal
 from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.video import video_notes
+from ..memory import tool_events
 from ..services.urls import urls_in
 from ..services.urls import SeenUrls
 from ..messaging.words import compose
@@ -69,7 +70,7 @@ from .narration import NarratedLoop
 from .progress_updates import ProgressUpdates
 from ..members.activity import Activity, member_turn, step as activity_step, tool_step
 from ..members.store import MemberError
-from .actions import action_call, end_waiting_step, said_before
+from .actions import action_call, end_waiting_step, observed_action, said_before
 from .cli.compact import COMMAND as COMPACT_COMMAND, compact_session
 from .cli.discovery import CliBrains, brain_ref
 from .cli.loop import CLI_SILENCE_S, CLI_TOOL_S, COMPUTER_CHANGED, CliLoop, Sessions as CliSessions
@@ -420,6 +421,7 @@ class _Ask:
     declined: list[tuple[str, str | None]] = field(default_factory=list)
     floor_refusals: int = 0
     silent: bool = False
+    seen_urls: SeenUrls | None = None
 
     @property
     def resume_turn_id(self):
@@ -2556,13 +2558,14 @@ class AgentService:
                 await prepare(ask.speaker.id)
             context = self._memory_context(ask.speaker, ask.conversation_id, quick=ask.quick)
             previous = []
+            resumed = set()
             interrupted_model = None
             if ask.resume_turn_id is not None:
                 chain = interruption.attempts(self._history, self._history.get(ask.resume_turn_id))
                 interrupted_model = chain[-1].model
                 previous = interruption.transcript(self._conn, chain)
-                ids = {t.id for t in chain}
-                context = replace(context, turns=[t for t in context.turns if t.id not in ids])
+                resumed = {t.id for t in chain}
+                context = replace(context, turns=[t for t in context.turns if t.id not in resumed])
             native = brain_ref(settings.model)
             visible = () if native and context.summary else context.turns
             skills = await attach_skills(self._team, ask.speaker.id, context.skill_loads, visible)
@@ -2680,6 +2683,11 @@ class AgentService:
                 "\n".join([turn.question, turn.text, turn.detail or "", *turn.messages])
                 for turn in context.turns
             ]])
+            for turn_id in [*(turn.id for turn in context.turns if turn.id), *resumed]:
+                for event in tool_events.read(self._conn, turn_id):
+                    if event["tool"] == "web_search" and event["outcome"] == "ok":
+                        urls.add_found(event["redacted_result"])
+            ask.seen_urls = urls
             checked_batch = None
             screenings: dict[str, Screening] = {}
 
@@ -2835,8 +2843,10 @@ class AgentService:
                             raise Stop(WAITING)
                         raise Stop("finished")
                     result = outcome[-1]
-                    if name == "web_search" and not result.ok and (url := (result.data or {}).get("search_url")):
-                        urls.add(url)
+                    if name == "web_search":
+                        urls.add_searched(result.data)
+                        if not result.ok and (url := (result.data or {}).get("search_url")):
+                            urls.add(url)
                 else:
                     self._gate.check(Action(ref.key, args), None)
                     if name == "local_time":
@@ -3086,6 +3096,13 @@ class AgentService:
                 self._cli_loops.add(loop)
                 loop.on_done = self._cli_loops.discard
                 loop.connected = connected
+
+                async def search_allowed():
+                    return (snapshot.ref("web_search") is not None and self._tools.searches_itself(settings.model)
+                            and await self._gate.search_permission(ask_context(ask), language=ask.language, ledger=ledger,
+                                                                   attended=ask.source not in _NO_OWNER_WORDS) == "runs")
+
+                loop.search_itself(lambda found: self._own_search(ask, loop, settings.model, found), search_allowed)
             else:
                 loop = NarratedLoop(client=self._client, reasoning_effort=self._effort(settings), owner_language=self._words_language(ask),
                                     context_window=known_window(settings.model), **common)
@@ -3140,6 +3157,28 @@ class AgentService:
                 await asyncio.gather(loop.prediction, return_exceptions=True)
                 loop.prediction = None
 
+    async def _own_search(self, ask, loop, model, found):
+        args, result = self._tools.own_search(found, model)
+        outcome = "ok" if result.ok else "error"
+        ask.memory_untrusted = True
+        ask.seen_urls.add_searched(result.data)
+        ask.steps.append(self._step("tool", result.name, BUILTIN_SERVER, outcome, found["began"], result.error, result.detail))
+        loop.seen.append(result)
+        self._gate.record_builtin(result.name, outcome=outcome)
+        async with observed_action(self._history, ask.turn_id, ask.language, result.name, args, server=BUILTIN_SERVER,
+                                   changed=lambda: self._action_changed(ask)) as status:
+            status.update(outcome=outcome, reason=reason_of(outcome, result.error))
+        call_id = uuid.uuid4().hex
+
+        async def keep():
+            await tool_events.record_async(self._conn, ask.turn_id, call_id, result.name, args,
+                                           json.dumps(result.data, ensure_ascii=False), ok=result.ok, kind=result.error, external=True)
+
+        await keep()
+        if await self._tools.land(result):
+            ask.seen_urls.add_searched(result.data)
+            await keep()
+
     async def _run_narrated(self, ask, settings, ledger, loop):
         scope = (ask.speaker.id, ask.conversation_id)
         owned = not ask.nested and ask.source not in _NO_OWNER_WORDS
@@ -3186,7 +3225,7 @@ class AgentService:
                 self._message(ask, "reply", said)
                 ask.replies = [said]
             self._background.park_owner_turn(ask, settings.model, loop, call_id, arguments,
-                                             () if greeting else loop.owner_seen_urls.snapshot())
+                                             None if greeting else loop.owner_seen_urls)
             ask.owner_question = None
             if isinstance(loop, CliLoop):
                 await loop.aclose()
@@ -4031,7 +4070,8 @@ class AgentService:
                 offset = read_offset(args)
                 if offset is None:
                     return ToolResult(key, False, None, "bad_arguments", instruction=OFFSET_REFUSAL)
-                job = self._tools.web_read(args["url"], offset)
+                searched = ask.seen_urls is not None and ask.seen_urls.searched(args["url"])
+                job = self._tools.web_read(args["url"], offset, searched=searched)
             return await self._tool(ask, job, key)
         if call.tool.key == "cli_permission":
             began = time.perf_counter()
@@ -5529,6 +5569,8 @@ class AgentService:
         if followup.loop is not None:
             loop = followup.loop
             loop.seen.append(result)
+            if result.name == "web_search" and followup.ask.seen_urls is not None:
+                followup.ask.seen_urls.add_searched(result.data)
             if result.ok and call.tool.key == CREATE_MEMBER:
                 self._message(followup.ask, "event", phrase(
                     language, "member_created", member=str((result.data or {}).get("created", ""))

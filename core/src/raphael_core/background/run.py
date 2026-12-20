@@ -17,7 +17,7 @@ from ..agent.drafts import DRAFT_FIRST_NOTE, sends_message
 from ..agent.effects import Effect, EffectReceipts, builtin_writes, call_event_id, tool_deadline
 from ..agent.failure import failure_kind
 from ..failures import Failure
-from ..agent.gate import ToolGate, WEB_ACTIONS
+from ..agent.gate import BUILTIN_SERVER, ToolGate, WEB_ACTIONS
 from ..agent.ledger import Ledger
 from ..agent.permissions import refusal_key
 from ..agent.plugins import SAID_WHOLE, PluginResult
@@ -51,7 +51,7 @@ from ..services.web import OFFSET_REFUSAL, read_offset
 from ..services.urls import SeenUrls
 from ..brain.windows import remember
 from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
-from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, ToolOutcome, preserve_result, result_text
+from ..worker.loop import MORE_ROOM, REPLY_TOKENS, WAITING, WRAP_UP, FINAL_REPORT, Stop, ToolOutcome, preserve_result, result_text
 from ..worker.makeup import prompt_parts, text_parts
 from ..worker.stall_guards import LENGTH, PAUSE
 from ..worker.tool_results import CHECK_EXISTING_EFFECT, ResultClass
@@ -72,6 +72,7 @@ _PAID_TOOLS = ("web_search", "read_attachment", ASK_MEMBER)
 
 UNKNOWN_COST_FLOOR_USD = 0.02
 _CHARS_PER_TOKEN = 3.0
+CEILING_PATIENCE = 3
 
 
 def task_cache_session(task) -> str | None:
@@ -739,6 +740,37 @@ class TaskRun:
             finally:
                 self.touch()
 
+    async def own_search(self, found: dict) -> None:
+        arguments, result = self._tools.own_search(found, self.model)
+        outcome = "ok" if result.ok else "error"
+        self._memory_untrusted = True
+        self.tool_calls += 1
+        self.seen_urls.add_searched(result.data)
+        if result.ok:
+            self.succeeded.add(result.name)
+        self._step(kind="tool", tool=result.name, server=BUILTIN_SERVER, tier=Tier.T0.name, outcome=outcome,
+                   ms=_ms(found["began"]), reason=reason_of(outcome, result.error), detail=result.detail)
+        self._gate.record_builtin(result.name, outcome=outcome, task_id=self.task_id)
+        async with self.action(result.name, arguments) as status:
+            if status is not None:
+                status.update(outcome=outcome, reason=reason_of(outcome, result.error))
+        event_id = call_event_id(self.task_id, uuid4().hex)
+
+        async def keep():
+            from ..memory.tool_events import record_async
+            if (task := self._store.get(self.task_id)) and task.turn_id:
+                await record_async(self._store._conn, task.turn_id, event_id, result.name, arguments,
+                                   json.dumps(result.data, ensure_ascii=False), ok=result.ok, kind=result.error, external=True)
+
+        await keep()
+        if await self._tools.land(result):
+            self.seen_urls.add_searched(result.data)
+            await keep()
+        if self.tool_calls > self.limits.tool_calls:
+            self.ceiling = self.ceiling or "limit_tool"
+        if self.tool_calls >= self.limits.tool_calls + CEILING_PATIENCE:
+            raise Stop("limit_tool")
+
     def _result_window(self):
         return None if self.model.startswith("cli:") else self.context_window
 
@@ -972,7 +1004,8 @@ class TaskRun:
             self.files_changed.append(path)
 
     def continuation_state(self):
-        return {"declined": sorted(self._declined), "unanswered": sorted(self._unanswered), "seen_urls": self.seen_urls.snapshot(), "acted": self.acted,
+        return {"declined": sorted(self._declined), "unanswered": sorted(self._unanswered), "seen_urls": self.seen_urls.snapshot(),
+                "searched_urls": self.seen_urls.searched_snapshot(), "acted": self.acted,
                 "untrusted": self._memory_untrusted, "handoff_receipts": self.handoff_receipts,
                 "conversation_cost": getattr(self, "conversation_cost", 0.0),
                 "succeeded": sorted(self.succeeded), "last_refused": list(self.last_refused) if self.last_refused else None}
@@ -985,6 +1018,7 @@ class TaskRun:
         self._unanswered.update(state.get("unanswered", []))
         for url in state.get("seen_urls", []):
             self.seen_urls.add(url)
+        self.seen_urls.add_searched({"results": [{"url": url} for url in state.get("searched_urls", [])]})
         self._memory_untrusted = self._memory_untrusted or state.get("untrusted", False)
         if isinstance(state.get("acted"), bool):
             self.acted = state["acted"]
@@ -1419,6 +1453,7 @@ class TaskRun:
                 result = await self._guarded(
                     self._tools.web_search(query.strip(), self.model, self.ledger)
                 )
+                self.seen_urls.add_searched(result.data)
                 if not result.ok and (url := (result.data or {}).get("search_url")):
                     self.seen_urls.add(url)
                 return result
@@ -1456,7 +1491,7 @@ class TaskRun:
         offset = read_offset(arguments)
         if offset is None:
             return ToolResult("web_read", False, None, "bad_arguments", instruction=OFFSET_REFUSAL)
-        result = await self._guarded(self._tools.web_read(url, offset))
+        result = await self._guarded(self._tools.web_read(url, offset, searched=self.seen_urls.searched(url)))
         if result.ok:
             self.seen_urls.add(url)
         return result

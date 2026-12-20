@@ -11,7 +11,7 @@ from .common import ServiceError
 MAX_REDIRECTS = 5
 MAX_SECONDS = 60.0
 MAX_BYTES = 3 * 1024 * 1024
-PAGE_TYPES = ("text/html", "text/plain")
+PAGE_TYPES = ("text/html", "text/plain", "text/markdown")
 PDF_TYPE = "application/pdf"
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _HEADERS = {
@@ -102,6 +102,17 @@ class PageFetcher:
         except TimeoutError:
             raise ServiceError("timeout") from None
         return str(parsed)
+
+    async def destination(self, url: str) -> str:
+        parsed = checked_url(url)
+        try:
+            async with asyncio.timeout(self._max_seconds), httpx.AsyncClient(
+                transport=self._transport, follow_redirects=False, trust_env=False, timeout=self._max_seconds,
+            ) as client:
+                _, location = await self._hop(client, parsed)
+        except TimeoutError:
+            raise ServiceError("timeout") from None
+        return str(checked_url(str(parsed.join(location)))) if location else str(parsed)
 
     async def post_probe(self, url: str, body: bytes, headers: dict[str, str]) -> int:
         parsed = checked_url(url)

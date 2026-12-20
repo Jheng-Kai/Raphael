@@ -330,7 +330,7 @@ async def test_search_failure_offers_a_search_page_without_a_missing_card(servic
     assert not result.ok
     assert result.data["search_url"] == "https://html.duckduckgo.com/html/?q=tea+%26+cakes"
     assert "web_read" in result.instruction and "browser_open" in result.instruction
-    assert "awake" in result.instruction and "Settings" not in result.instruction
+    assert "awake" in result.instruction and "Settings > Tools > Services > Web search" in result.instruction
     if service == "auto":
         assert "missing" not in result.data
     else:

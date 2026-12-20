@@ -361,6 +361,24 @@ async def test_command_scope_is_per_project_and_command_and_dangerous_commands_o
     assert "always" not in dangerous["confirm"]
 
 
+async def test_a_page_found_by_a_search_the_owner_allowed_counts_as_found(conn, make_rig, client):
+    from unittest.mock import AsyncMock
+    from raphael_core.agent.permissions import PermissionCards
+    from raphael_core.agent.tools import ToolResult
+
+    page = "https://found.example/article"
+    rig = make_rig(gate=guarded_gate(conn, None, client), permissions=PermissionCards(conn))
+    rig.settings.set("action_mode", "ask")
+    rig.service._tools.web_search = AsyncMock(return_value=ToolResult("web_search", True, {"results": [{"title": "Found", "url": page, "snippet": ""}]}))
+    rig.service._tools.web_read = AsyncMock(return_value=ToolResult("web_read", True, {"url": page, "text": "Article"}))
+    client.chats = [chat("Searching.", ("web_search", {"query": "tea"})), chat("Opening.", ("web_read", {"url": page})), chat("Ready.")]
+    asked = await typed(rig, "Look it up")
+    asked = await rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True})
+    if asked["status"] == "confirm":
+        await rig.call("agent.confirm", {"id": asked["confirm"]["id"], "approved": True})
+    assert rig.service._tools.web_read.await_args.kwargs["searched"] is True
+
+
 async def test_web_always_covers_only_search_or_the_same_domain_in_this_project(conn, make_rig, client):
     from unittest.mock import AsyncMock
     from raphael_core.agent.permissions import PermissionCards

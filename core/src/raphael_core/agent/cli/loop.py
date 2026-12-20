@@ -68,7 +68,10 @@ ROOM_RATE_LIMIT_WAITS_S = (30.0, 60.0, 120.0, 240.0)
 CLI_SILENCE_S = MODEL_SILENCE_S
 CLI_TOOL_S = 7200.0
 NATIVE_READS = frozenset(("Read", "Glob", "Grep", "LS", "ToolSearch", "WebSearch", "WebFetch", "TodoWrite",
-                          "webSearch"))
+                          "webSearch", "search_web"))
+OWN_SEARCH = ("Search the web with your own built-in web search: it is the one action you take without a Raphael tool. Use "
+              "Raphael's web_search only when yours fails, finds nothing useful, or the search needs ask_first. "
+              "Read the pages you find with Raphael's web_read. ")
 RECOVERY_RECORD_CHARS = 2000
 RECOVERY_BLOCK_CHARS = 40000
 
@@ -305,6 +308,8 @@ class CliLoop:
                  escalate_repetition=True, refold=None):
         self.brains, self.sessions, self.member_id, self.model = brains, sessions, member_id, model
         self.refold = refold
+        self.searched = self.search_allowed = None
+        self._searches_itself = False
         self.owner_language = owner_language
         self.updates = updates
         self.alive = alive
@@ -424,6 +429,13 @@ class CliLoop:
         self.expire = expire
         self.wait_timeout_s = CONFIRM_TIMEOUT_S if wait_timeout_s is None else wait_timeout_s
         self.approval_wait_s = None
+
+    def search_itself(self, searched, allowed):
+        self.searched, self.search_allowed = searched, allowed
+
+    @property
+    def sent_system(self):
+        return self.system + " " + OWN_SEARCH.strip() if self._searches_itself else self.system
 
     @property
     def effort(self):
@@ -1218,7 +1230,7 @@ class CliLoop:
 
     def _parts(self):
         earlier = self._context_state.get("estimated_tokens") if self._session else 0
-        sent = [{"role": "system", "content": self.system}, {"role": "user", "content": self._submitted_user},
+        sent = [{"role": "system", "content": self.sent_system}, {"role": "user", "content": self._submitted_user},
                 *(message for message in self.tool_messages if message.get("role") in ("assistant", "tool"))]
         return prompt_parts(sent, self.tools, sections={"memory": self.context_sections.get("Memory", "")},
                             connected=self.connected(), harness=True, earlier=earlier if type(earlier) is int else 0)
@@ -1337,13 +1349,16 @@ class CliLoop:
                              fast=getattr(self.brains, "fast_for", lambda member, reference: False)(self.member_id, self.model))
         if name == "codex" and model and hasattr(self.brains, "model_ids"):
             self.driver.model_aliases = self.brains.model_ids(self.model)
-        stream_records = {}
+        stream_records, began = {}, {}
+        self._searches_itself = bool(self.search_allowed is not None and not self.no_tools and self.structured is None
+                                     and not getattr(self, "speech_only", False) and await self.search_allowed())
         suggest = self.prompt_suggestions and name == "claude" and not self.no_tools and self.structured is None
         stream = self.driver.run(
-            user=user, system=self.system, endpoint=server.url, fresh_context=self._fresh_user,
+            user=user, system=self.sent_system, endpoint=server.url, fresh_context=self._fresh_user,
             **({"prompt_suggestions": True} if suggest else {}),
             **({"structured": self.structured} if self.structured is not None else {}),
             **({"no_tools": True} if self.no_tools else {}),
+            **({"native_search": True} if self._searches_itself else {}),
             **({"compact_at": threshold_tokens(self._context_window)} if self._context_window else {}),
             token=server.token, session=session, permission=self._native_permission,
             **({"rewind_at": self._rewind_at} if self._rewind_at else {}),
@@ -1427,6 +1442,7 @@ class CliLoop:
                     if event.kind == "tool_start":
                         steps.start(event.data)
                         key = event.data.get("id") or event.data.get("name")
+                        began.setdefault(key, time.perf_counter())
                         self._open_calls.add(key)
                         if key not in stream_records:
                             tool_name = event.data.get("name", "tool")
@@ -1463,6 +1479,16 @@ class CliLoop:
                     remember(self.model, event.data.get("context_window") if isinstance(event.data, dict) else None)
                     if isinstance(event.data, dict):
                         self._cli_request(event.data)
+                elif event.kind == "searched":
+                    if record := stream_records.get(event.data.get("id")):
+                        record.update(arguments={key: event.data[key] for key in ("query", "url") if key in event.data},
+                                      result=json.dumps(event.data["results"], ensure_ascii=False))
+                    if self.searched is not None:
+                        try:
+                            await self.searched({**event.data, "began": began.pop(event.data.get("id"), time.perf_counter())})
+                        except Stop as stop:
+                            self._queue.put_nowait(Outcome("stopped", kind=stop.kind))
+                            return None
                 elif event.kind == "tool_end":
                     steps.end(event.data)
                     key = event.data.get("id") or event.data.get("name")

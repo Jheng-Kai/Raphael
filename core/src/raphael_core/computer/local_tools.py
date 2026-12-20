@@ -193,6 +193,10 @@ def run_context(run):
     return (("task", run.task_id), bool(run._memory_untrusted or run.attachments), True, "", False, task.member_id if task else 0)
 
 
+def member_context(member_id):
+    return (("member", member_id), False, True, "", True, member_id)
+
+
 def shows_on_screen(key, arguments):
     return (key == tool_key("local", "local_exec") and isinstance(arguments, dict) and isinstance(arguments.get("command"), str)
             and not _CONTEXT.get()[4] and launches_on_screen(arguments["command"]))

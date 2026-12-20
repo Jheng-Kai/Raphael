@@ -353,6 +353,13 @@ class ToolGate:
         digest = action_digest(name, arguments) if self.needs_confirmation(name, arguments) else ""
         return replace(result, automatic=True, approved_digest=digest, approved_mode=mode)
 
+    async def search_permission(self, context, *, language, ledger, attended=True):
+        from ..computer.local_tools import command_scope
+
+        with command_scope(context):
+            screening = await self.screen_action("web_search", {}, language=language, ledger=ledger, attended=attended)
+        return "runs" if screening.automatic else "refused" if screening.verdict == DENY else "asks"
+
     def chat_edit(self, name, arguments):
         return (self.ask_first and not self.plan_first and self._ordinary_edit(name, arguments)
                 and not self.firm_confirmation(name, arguments))

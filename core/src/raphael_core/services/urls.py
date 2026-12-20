@@ -1,3 +1,4 @@
+import json
 import re
 from collections.abc import Iterable
 
@@ -49,6 +50,7 @@ class SeenUrls:
     def __init__(self, texts: Iterable[str] = ()) -> None:
         self._exact: set[str] = set()
         self._pages: set[str] = set()
+        self._searched: set[str] = set()
         for text in texts:
             self.add_from(text)
 
@@ -58,6 +60,22 @@ class SeenUrls:
             return
         self._exact.add(url.strip())
         self._pages.add(key)
+
+    def add_searched(self, data: dict | None) -> None:
+        for item in (data or {}).get("results") or (data or {}).get("sources") or []:
+            if isinstance(item, dict) and isinstance(url := item.get("url"), str):
+                self.add(url)
+                self._searched.add(url.strip())
+
+    def add_found(self, text: str) -> None:
+        self.add_from(text)
+        try:
+            self.add_searched(json.JSONDecoder().raw_decode(text, max(text.find("{"), 0))[0])
+        except (ValueError, RecursionError, AttributeError):
+            return
+
+    def searched(self, url: str) -> bool:
+        return url.strip() in self._searched
 
     def add_from(self, text: str) -> None:
         for url in urls_in(text):
@@ -71,6 +89,9 @@ class SeenUrls:
 
     def __len__(self) -> int:
         return len(self._exact)
+
+    def searched_snapshot(self) -> list[str]:
+        return sorted(self._searched)
 
     def snapshot(self) -> list[str]:
         return sorted(self._exact)

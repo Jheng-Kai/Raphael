@@ -279,6 +279,30 @@ async def test_a_second_answer_over_budget_keeps_the_first(wired, tmp_path):
     assert "Wednesday after lunch" in last["user"] and "Room 3" in last["user"]
 
 
+async def test_a_found_page_is_still_known_as_found_after_a_question_to_the_owner(wired, monkeypatch):
+    from raphael_core.agent.cli.loop import CliLoop
+    from raphael_core.worker.loop import Outcome, Stop
+
+    agent, background = wired
+    agent.settings.set("agent_model", "cli:codex:fake")
+    monkeypatch.setattr(agent.service._cli_brains, "command", lambda name: ["fake"])
+    monkeypatch.setattr(agent.service._cli_brains, "available", lambda *args, **kwargs: True)
+    page = "https://found.example/article"
+
+    async def work(loop):
+        await loop.searched({"id": "s", "ok": True, "query": "found", "began": 0.0,
+                             "results": [{"title": "Found", "url": page, "snippet": "See https://named.example/"}]})
+        with pytest.raises(Stop) as stopped:
+            await loop._execute("q", "ask_owner", {"question": "Which day?", "options": ["Monday", "Tuesday"]})
+        loop._queue.put_nowait(Outcome("stopped", stopped.value.kind))
+
+    monkeypatch.setattr(CliLoop, "_work", work)
+    await typed(agent, "Arrange a visit")
+    [row] = agent.conn.execute("SELECT continuation FROM worker_tasks WHERE state='waiting'").fetchall()
+    state = json.loads(row[0])["run_state"]
+    assert page in state["seen_urls"] and state["searched_urls"] == [page]
+
+
 @pytest.mark.parametrize("path", ["conversation", "background"])
 async def test_a_continued_cli_task_states_its_rules_and_system_prompt_once(wired, tmp_path, path):
     from raphael_core.agent.narration import CLI_PROGRESS_RULES

@@ -8,6 +8,7 @@ class Brain:
     low_priority = True
     sandbox = None
     listing_signs_in = False
+    searches = False
     purge = None
     rewind_marker = None
 
