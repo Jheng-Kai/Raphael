@@ -779,7 +779,7 @@ export const id = {
   "chat.modeAsk": "Manual",
   "chat.modeAskHint": "Bertanya sebelum mengedit atau menggunakan web dan aplikasi terhubung",
   "chat.modeDirect": "Otomatis",
-  "chat.modeDirectHint": "Memeriksa tindakan dan memblokir yang berisiko",
+  "chat.modeDirectHint": "Anggota bertanya sebelum melakukan tindakan berisiko",
   "chat.modePlan": "Rencana",
   "chat.modePlanHint": "Menunjukkan rencana dulu dan bertindak setelah Anda setuju",
   "chat.modeBypass": "Izinkan semua",

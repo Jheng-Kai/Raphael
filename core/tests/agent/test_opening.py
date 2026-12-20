@@ -4,6 +4,7 @@ from raphael_core.agent.opening import (
     SETTINGS_PAGES,
     SETTINGS_URIS,
     clean_target,
+    domain_in,
     match_settings,
     parse_domain,
     validate_url,
@@ -124,16 +125,13 @@ def test_what_is_no_public_domain_is_not_one(spoken):
 @pytest.mark.parametrize(
     ("raw", "clean"),
     [
-        ("YouTube please", "youtube"),
-        ("the Calculator", "calculator"),
-        ("my   github   notifications", "github notifications"),
-        ("youtube一下", "youtube"),
-        ("藍牙設定吧", "藍牙設定"),
+        ("The Archive", "the archive"),
+        ("  My   Notes", "my notes"),
         ("Ｇｍａｉｌ", "gmail"),
         ("  reddit.com ", "reddit.com"),
     ],
 )
-def test_the_polite_words_around_a_target_are_taken_off(raw, clean):
+def test_the_whole_target_name_is_normalized(raw, clean):
     assert clean_target(raw) == clean
 
 
@@ -226,3 +224,10 @@ def test_the_word_for_settings_alone_is_no_page_but_the_settings_app():
 def test_a_name_without_the_word_for_settings_waits_for_the_last_stage():
     assert match_settings("bluetooth", bare=False) is None
     assert match_settings("camera settings", bare=False) is None
+
+
+def test_only_an_unambiguous_domain_is_used_without_a_structured_target():
+    assert domain_in("open example.org/docs") == "https://example.org/docs"
+    assert domain_in("example.org or example.com") is None
+    assert domain_in("open setup.exe") is None
+    assert domain_in("\u6253\u958bexample.org") is None

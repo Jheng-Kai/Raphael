@@ -161,7 +161,6 @@ class Pending:
     created_at: float
     digest: str = ""
     wait_s: float = CONFIRM_TIMEOUT_S
-    fallback: tuple | None = None
 
 
 @dataclass

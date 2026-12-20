@@ -1798,6 +1798,7 @@ export function installMock(fixture, config = {}, target = window) {
           }
           notify("AgentTurn", { turn_id: turn.id, member_id: turn.member_id });
         }
+        target.read_id = Math.max(...data.turns.map(turn => turn.read_id ?? turn.id)) + 1;
         Object.assign(target, variant.sendNowAnswer
           ? { status: "done", text: variant.sendNowAnswer }
           : { status: "running" });

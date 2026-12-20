@@ -61,6 +61,7 @@ CLI_PERMISSION = {
     ("background/run.py", "TaskRun._lookup"): {"check_for"},
     ("agent/gate.py", "ToolGate.refused_for_call"): {"refused_for_call"},
     ("agent/gate.py", "ToolGate.outside_work_folder"): {"firm_for_call"},
+    ("agent/gate.py", "ToolGate.command_facts"): {"native_call", "action_facts", "protected_edit"},
 }
 CONTROLS = {
     ("native_journeys.py", "vm_smoke"): {"perform", "_page_tools"},
@@ -70,8 +71,7 @@ CONTROLS = {
     ("agent/service.py", "AgentService._cli_permission"): {"refused_for_call", "screen_action"},
     ("agent/service.py", "AgentService._screen_call"): {"refused_for_call", "screen_action"},
     ("background/run.py", "TaskRun._screen"): {"screen_action"},
-    ("agent/gate.py", "ToolGate.screen_action"): {"screen", "review"},
-    ("agent/gate.py", "ToolGate.review"): {"permission", "classify"},
+    ("agent/gate.py", "ToolGate.screen_action"): {"screen", "permission", "command_facts", "connection_kinds"},
     ("agent/gate.py", "ToolGate.permission"): {"refused_for_call", "waived", "mode_asks"},
     ("agent/pages.py", "Pages.call"): {"mcp", "tool_call"},
     ("agent/service.py", "AgentService._page_tool_call"): {"_carry_out"},

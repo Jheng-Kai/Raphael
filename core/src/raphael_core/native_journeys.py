@@ -18,7 +18,7 @@ async def vm_smoke(directory):
     from .brain.settings import SettingsStore
     from .agent.gate import ToolGate
     from .agent.policy import Action, Tier
-    from .agent.safety import AutoContext, SafetyGuard, SafetyRules
+    from .agent.safety import SafetyGuard, SafetyRules
     from .background.snapshot import take_snapshot
     from .computer.vm import LocalVm, VmError
     from .computer.vm_tools import VmTools
@@ -70,11 +70,6 @@ async def vm_smoke(directory):
                  ("computer__attach_file", {"path": "/home/cua/workspace/raphael-smoke.txt"})]
 
         class FakeBrain:
-            async def classify(self, context, name, arguments, ledger):
-                if name == snapshot.ref("computer__vm_exec").key and arguments in scripted_commands:
-                    return None
-                return "Unscripted action"
-
             async def chat(self, messages, tools):
                 if len(completed) == len(calls):
                     return Turn("Done")
@@ -110,17 +105,17 @@ async def vm_smoke(directory):
 
         async def perform(key, arguments):
             action = Action(key, arguments)
-            screening = await gate.screen_action(key, arguments, None, context, language="en", ledger=None)
-            assert screening.automatic and not screening.blocked, key
+            screening = await gate.screen_action(key, arguments, language="en", ledger=None)
+            assert screening.automatic, key
             approval = gate.authorization(action, screening)
             if gate.needs_confirmation(key, arguments):
                 assert gate.tier(key, arguments) == Tier.T2 and approval is not None and approval.automatic
-            context.call(key, arguments)
+            if key == snapshot.ref("computer__vm_exec").key:
+                assert arguments in scripted_commands
             return await gate.call_plugin(key, arguments, action=action, approval=approval)
 
         brain = FakeBrain()
         gate = ToolGate(hub, conn=conn, safety=SafetyGuard(SafetyRules(conn), brain))
-        context = AutoContext(("native", 0), ["Test the optional desktop"])
         scripted_commands = [args for name, args in calls if name == "computer__vm_exec"]
         scripted_commands.append({"command": _page_command()})
         outcome = await run_task(brain, system="Deterministic fake brain; use only the specified test tools.", user="Test the optional desktop", tools=snapshot.definitions)

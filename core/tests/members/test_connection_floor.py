@@ -116,7 +116,7 @@ async def test_native_cli_read_still_opens_a_card_in_allow_all(setup, client, mo
     assert len(cards) == 3
 
 
-@pytest.mark.parametrize("mode", ["bypass", "direct"])
+@pytest.mark.parametrize("mode", ["bypass"])
 async def test_an_allowed_member_connection_change_needs_no_card(setup, client, mode):
     from agent.test_narration import chat, use
     rig, team = setup
@@ -128,8 +128,8 @@ async def test_an_allowed_member_connection_change_needs_no_card(setup, client, 
     assert result["status"] == "done" and team.members.store.member(member.id).tools == ("gmail", "notion")
 
 
-@pytest.mark.parametrize("mode", ["ask", "plan"])
-async def test_manual_and_plan_require_approval_to_change_a_member_connection_list(setup, client, mode):
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct"])
+async def test_changing_a_member_connection_list_requires_approval_outside_full_permission(setup, client, mode):
     from agent.test_narration import chat, use
     rig, team = setup
     team.members.register(rig.rpc)

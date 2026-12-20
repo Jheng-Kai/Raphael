@@ -88,8 +88,10 @@ async def test_desktop_permission_resumes_the_same_harness_turn(operating, clien
     assert done['status'] == 'done' and done['turn_id'] == asked['turn_id']
     assert done['text'] == '已按下七。'
     [turn] = await operating.turns()
-    assert [m['kind'] for m in turn['messages']] == ['progress', 'event', 'event', 'reply']
-    assert all(json.loads(m['text'])['type'] == 'action' for m in turn['messages'] if m['kind'] == 'event')
+    assert [m['kind'] for m in turn['messages']] == ['progress', 'event', 'event', 'event', 'reply']
+    steps = [json.loads(m['text']) for m in turn['messages'] if m['kind'] == 'event']
+    assert all(step['type'] == 'action' for step in steps) and len({step['id'] for step in steps}) == 1
+    assert [step['state'] for step in steps] == ['running', 'paused', 'done'] and steps[-1]['outcome'] == 'ok'
     assert any(op == 'act' for op, args in shell.requests)
     assert client.chat_calls[-1]['messages'][-1]['role'] == 'tool'
 

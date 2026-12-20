@@ -79,7 +79,7 @@ def delete_a_member(rig, team, client, monkeypatch, brain, mode):
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
-@pytest.mark.parametrize("mode", ["direct", "bypass"])
+@pytest.mark.parametrize("mode", ["bypass"])
 async def test_an_allowed_member_deletion_needs_no_card(setup, client, monkeypatch, brain, mode):
     rig, team = setup
     actor, target = delete_a_member(rig, team, client, monkeypatch, brain, mode)
@@ -88,7 +88,7 @@ async def test_an_allowed_member_deletion_needs_no_card(setup, client, monkeypat
 
 
 @pytest.mark.parametrize("brain", ["api", "cli"])
-@pytest.mark.parametrize("mode", ["ask", "plan"])
+@pytest.mark.parametrize("mode", ["ask", "plan", "direct"])
 @pytest.mark.parametrize("approved", [False, True])
 async def test_nonprimary_delete_waits_for_exact_owner_yes(setup, client, monkeypatch, brain, mode, approved):
     rig, team = setup
@@ -104,7 +104,7 @@ async def test_colleague_exchange_has_no_management_catalog_and_cannot_create_ev
     rig, team = setup
     actor = team.members.store.create_member(name="Writer", role="Write")
     asked = team.members.speaker(actor.id).asked_by(RAPHAEL)
-    tools = team_tools_for(team, asked, always=True)
+    tools = team_tools_for(team, asked)
     snapshot = take_snapshot(None, speaker=asked, team=tools, interactive=True, owner_management=False)
     assert not snapshot.management and not snapshot.refs.keys() & MANAGEMENT_TOOLS
     assert not snapshot.find("CreateAgent")[0]

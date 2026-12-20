@@ -220,8 +220,11 @@ async def test_allow_all_tools_keep_rules_and_the_selected_brain(tmp_path, monke
         monkeypatch.setattr(app.generation, '_image', image)
         monkeypatch.setattr(app.generation, '_video', video)
         if forbidden:
-            app.safety_rules.create('Do not make media or work on datasets', DENY)
-            monkeypatch.setattr(app.gate.safety.judge, 'matching', AsyncMock(return_value=frozenset({1})))
+            from harness_kit import scoped_rule
+            if tool == "dataset":
+                await app.vm_tools.prepare(member)
+            key = next(item.key for item in app.gate.plugins.offered_for(member) if item.name == tool)
+            scoped_rule(app.safety_rules, key, DENY, "Do not run this tool")
         if tool != 'video_generate':
             await owner.driver.ask('Make it', member=member, session='bypass-work')
         routine = (await app.call('routines.create', {'member_id': member, 'title': 'Make it', 'prompt': 'Make it',

@@ -779,7 +779,7 @@ export const tr = {
   "chat.modeAsk": "Elle",
   "chat.modeAskHint": "Düzenlemeden, web ve bağlı uygulamaları kullanmadan önce sorar",
   "chat.modeDirect": "Otomatik",
-  "chat.modeDirectHint": "İşlemleri denetler ve riskli olanları engeller",
+  "chat.modeDirectHint": "Üye riskli işlemlerden önce sorar",
   "chat.modePlan": "Plan",
   "chat.modePlanHint": "Önce bir plan gösterir, onaylayınca uygular",
   "chat.modeBypass": "Tümüne izin ver",

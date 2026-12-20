@@ -441,7 +441,7 @@ test("an old turn without messages still renders its answer once", () => {
 describe("an owner message with its own answer during earlier work", () => {
   const say = (seq: number, text: string, seconds: number) => ({ seq, kind: "reply" as const, text, at_ms: T0 + seconds * 1000 });
   const work = turn(2072, { source: "app", question: "Test every page", status: "superseded", text: "", steps: [step()],
-    messages: [say(1, "I opened the site.", 10), say(2, "I will test the whole page.", 133)] });
+    messages: [say(1, "I opened the site.", 10), { ...say(2, "I will test the whole page.", 133), after_turn_id: 2073 }] });
   const answer = turn(2073, { source: "app", question: "Also test mobile", created_at_ms: T0 + 76_000, text: "",
     messages: [say(1, "The mobile checks passed.", 145)] });
   const render = (...turns: AgentTurn[]) => {
@@ -453,30 +453,41 @@ describe("an owner message with its own answer during earlier work", () => {
   const messages = (list: HTMLElement) => [...list.querySelectorAll(".owner-message, .chat-message[data-reply], .exchange-event")];
   const words = (list: HTMLElement) => messages(list).map(message => message.querySelector(".message-text")?.textContent?.trim() ?? message.textContent?.trim());
 
-  test("send now keeps the earlier words and steps without a stopped appearance", () => {
+  test("send now keeps earlier replies above the owner bubble and shows the work once without a stopped appearance", () => {
     const permissions: AgentTurn["permissions"] = [{ id: "unapproved", source: "ask", kind: "tool", service: "Sample",
       tool: "send", summary: "Send a review", reason: null, digest: "digest", always: false, state: "cancelled", expires_at_ms: 0 }];
-    const list = render({ ...work, permissions }, answer);
+    const pending = render({ ...work, status: "confirm", permissions: [{ ...permissions[0]!, state: "pending" }] },
+      { ...answer, status: "queued", messages: [] });
+    expect(pending.querySelectorAll("[data-permission-card]")).toHaveLength(1);
+    expect(pending.querySelector('[data-id="2072"]:not([data-after]) [data-permission-card="unapproved"]')).not.toBeNull();
+    const list = render({ ...work, permissions }, { ...answer, read_id: 2074 });
     expect(words(list)).toEqual(["Test every page", "I opened the site.", "I will test the whole page.", "Also test mobile", "The mobile checks passed."]);
+    expect(list.querySelectorAll('[data-id="2072"] .work-section')).toHaveLength(1);
     expect(list.querySelector('[data-id="2072"] .work-sentences li')?.textContent).toBeTruthy();
     expect(list.querySelector('[data-status="cancelled"], .is-latest-failure')).toBeNull();
     expect(list.querySelector(".permission-card")).toBeNull();
     expect(render({ ...work, status: "cancelled", permissions }, answer).querySelector(".permission-card")).toBeNull();
   });
 
-  test("an answer for a message sent after work ended stays with its own bubble", () => {
+  test("stored arrival places later replies below the owner bubble even when the clock says otherwise", () => {
     const list = render({ ...work, status: "done" }, { ...answer, created_at_ms: T0 + 140_000 });
-    expect(words(list)).toEqual(["Test every page", "I opened the site.", "I will test the whole page.", "Also test mobile", "The mobile checks passed."]);
-    expect(list.querySelectorAll('[data-id="2073"]')).toHaveLength(1);
+    expect(words(list)).toEqual(["Test every page", "I opened the site.", "Also test mobile", "I will test the whole page.", "The mobile checks passed."]);
+    expect(list.querySelectorAll('[data-id="2073"]')).toHaveLength(2);
+    expect(list.querySelectorAll('[data-id="2073"] .owner-message')).toHaveLength(1);
+    const ended = render({ ...work, status: "done", messages: [work.messages![0]!, say(2, "I will test the whole page.", 133)] }, { ...answer, created_at_ms: T0 + 140_000 });
+    expect(words(ended)).toEqual(["Test every page", "I opened the site.", "I will test the whole page.", "Also test mobile", "The mobile checks passed."]);
+    expect(ended.querySelectorAll('[data-id="2073"]')).toHaveLength(1);
     const waited = render({ ...work, status: "done", messages: work.messages?.slice(0, 1) }, answer);
     expect(words(waited)).toEqual(["Test every page", "I opened the site.", "Also test mobile", "The mobile checks passed."]);
     expect(waited.querySelectorAll('[data-id="2073"]')).toHaveLength(1);
   });
 
-  test("a still-queued owner bubble stays below the earlier work with its action", () => {
+  test("a queued owner bubble keeps its actions below later replies and the live line", () => {
     const list = render({ ...work, status: "running" }, { ...answer, status: "queued", messages: [] });
     expect(words(list)).toEqual(["Test every page", "I opened the site.", "I will test the whole page.", "Also test mobile"]);
-    expect(list.lastElementChild?.querySelector(".queued-send-now")).not.toBeNull();
+    expect(list.querySelector('[data-id="2073"] .bubble + .queued-actions .queued-send-now')).not.toBeNull();
+    expect(list.querySelectorAll(".live-presence")).toHaveLength(1);
+    expect(list.lastElementChild?.previousElementSibling?.querySelector(".live-presence")).not.toBeNull();
     expect(list.querySelectorAll('[data-id="2073"]')).toHaveLength(1);
   });
 

@@ -21,7 +21,7 @@ import keyring
 from . import __version__, keychain, paths
 from .agent.device import DeviceActions, NullActions, system_actions
 from .agent.gate import ToolGate
-from .agent.safety import AUTO_QUESTIONS, BrainDecisions, SafetyGuard, SafetyJudge, SafetyRules
+from .agent.safety import SafetyGuard, SafetyJudge, SafetyRules
 from .agent.service import AgentService
 from .agent.tools import Tools
 from .background.service import BackgroundService
@@ -186,10 +186,6 @@ class EchoClient:
         )
 
     async def decide(self, **kwargs: Any) -> Decision:
-        questions = kwargs.get("questions")
-        if isinstance(questions, dict) and questions and (questions == AUTO_QUESTIONS or all(k.startswith("rule_") for k in questions)):
-            rules = {name: {"type": "noul", "noul": float(name == "allow")} for name in questions}
-            return Decision(answers=rules, cost_usd=0.0, latency_ms=0)
         state = kwargs.get("state")
         spoken = state.get("utterance", "") if isinstance(state, dict) else ""
         route = "delegate" if _scripted_delegate(spoken) else "chat"
@@ -818,7 +814,7 @@ class App(Router):
         self.gate = ToolGate(
             self.tool_hub,
             conn=self._conn,
-            safety=SafetyGuard(self.safety_rules, SafetyJudge(self.client, brain=BrainDecisions(lambda: self.memory))),
+            safety=SafetyGuard(self.safety_rules, SafetyJudge(lambda: self.memory)),
         )
         def shared_work_file(key, arguments):
             host = self.vm_tools.host_computer
@@ -924,6 +920,7 @@ class App(Router):
         brains = self.agent._cli_brains
         brains.members = self.memory.homes.root / "members"
         self.providers.cli_brains = brains
+        self.members.cli_brains = brains
         self.cli_records = None if fake_llm else CliRecords(self._conn, brains.home, data_dir, members=brains.members,
                                                             claude_folder=brains._claude_folder())
         if self.cli_records is not None:

@@ -544,6 +544,8 @@ class CliLoop:
                 return ToolOutcome(False, 'waiting_for_handoff')
             self._calls += 1
             self._progress(card=_is_card(name))
+            if (snapshot := getattr(self, "snapshot", None)) and (reason := snapshot.extract(name, args)):
+                snapshot.reasons[identifier] = reason
             receipt = {"attempt": self._attempts, "name": name, "arguments": args, "status": "unknown"}
             self._receipts.append(receipt)
             if name == "approve":
@@ -562,7 +564,11 @@ class CliLoop:
                 receipt.update(status="answered", result=json.dumps(answer))
                 return ToolOutcome(True, content=json.dumps(answer))
             previous_tools = list(self.tools)
-            result = await self._execute(identifier, name, args)
+            try:
+                result = await self._execute(identifier, name, args)
+            finally:
+                if snapshot:
+                    snapshot.reasons.pop(identifier, None)
             tool, arguments = called(name, args)
             self._computer_check.after(tool, arguments, result.ok, result.kind)
             refresh = getattr(self, "refresh_tools", None)

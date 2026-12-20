@@ -126,8 +126,10 @@ test("a question card belongs to Raphael's one conversation: another conversatio
   const page = createAgent({ go() {}, device: () => ({}), onEvent(handler: typeof emit) { emit = handler; return () => {}; }, undo: { begin() {} }, cleared: new Cleared() } as unknown as AppContext);
   document.body.append(page.el); page.show(); await flush();
   emit({ type: "AgentQuestion", id: "q-9", member_id: 0, conversation_id: 9, text: "儲存摘要 9？", prefix: "問", tier: "T2", timeout_ms: 60_000 });
+  await flush();
   expect(page.el.querySelector<HTMLElement>(".ask-card-host")!.hidden).toBe(true);
   emit({ type: "AgentQuestion", id: "q-1", member_id: 0, conversation_id: 1, text: "儲存摘要 1？", prefix: "問", tier: "T2", timeout_ms: 60_000 });
+  await flush();
   expect(page.el.querySelector<HTMLElement>(".ask-card-host")!.dataset.id).toBe("q-1");
   emit({ type: "AgentQuestionClosed", id: "q-1" });
   expect(page.el.querySelector<HTMLElement>(".ask-card-host")!.hidden).toBe(true);

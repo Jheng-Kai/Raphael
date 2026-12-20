@@ -14,6 +14,7 @@
 .owner-question > .card-head { align-items: start; }
 .owner-question > .card-head > .card-heading { min-height: 36px; }
 .owner-question > .question-text { max-height: 40vh; overflow-x: hidden; overflow-y: auto; }
+.permission-card:not(.owner-question) > .card-well { max-height: 40vh; overflow-x: hidden; overflow-y: auto; }
 .card-heading { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .card-heading > .mono { width: 22px; height: 22px; flex: 0 0 22px; }
 .card-title { font-size: var(--fs-sm); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
@@ -27,6 +28,8 @@
 .card-well { min-width: 0; border-radius: var(--r-sm); background: var(--surface-2); overflow: clip; }
 :root[data-theme="dark"] .card-well { background: var(--content); }
 .card-well > :not(:last-child) { border-bottom: 1px solid var(--edge); }
+.card-well.card-body, .card-well > :is(.card-body, .local-command) { margin: 0; padding: 10px 12px; }
+.card-well > .local-command + .card-body { color: var(--text-3); font: var(--fs-xs)/1.6 var(--mono); overflow-wrap: anywhere; }
 .conversation-card .card-actions { display: flex; flex-direction: row-reverse; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; grid-column: auto; }
 .conversation-card .btn { transform: none; }
 .conversation-card .card-actions .pri, .conversation-card .sc-form .pri, .conversation-card .question-submit .pri { background: var(--card-primary); color: var(--card-primary-ink); border: 1px solid var(--card-primary-edge); }
@@ -42,9 +45,9 @@
 .card-detail { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .card-detail[hidden] { display: none; }
 .card-detail pre { white-space: pre-wrap; overflow: visible; margin: 0; padding: 12px; }
-.card-detail .card-field { display: flex; gap: 12px; padding: 10px 12px; }
-.card-detail .card-field > span:first-child { color: var(--text-3); flex: 0 0 auto; align-self: flex-start; white-space: nowrap; }
-.card-detail .card-field > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.card-well > .card-field { display: flex; gap: 12px; padding: 10px 12px; }
+.card-field > span:first-child { color: var(--text-3); flex: 0 0 auto; align-self: flex-start; white-space: nowrap; }
+.card-field > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .card-failure { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .card-failure p { margin: 0; color: var(--text-2); }
 .conversation-card input, .conversation-card textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }

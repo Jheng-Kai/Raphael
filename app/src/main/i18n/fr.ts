@@ -779,7 +779,7 @@ export const fr = {
   "chat.modeAsk": "Manuel",
   "chat.modeAskHint": "Demande avant de modifier des fichiers ou d’utiliser le Web et les applis connectées",
   "chat.modeDirect": "Automatique",
-  "chat.modeDirectHint": "Vérifie les actions et bloque les plus risquées",
+  "chat.modeDirectHint": "Le membre demande votre accord avant les actions risquées",
   "chat.modePlan": "Plan",
   "chat.modePlanHint": "Vous montre d'abord un plan et agit une fois que vous acceptez",
   "chat.modeBypass": "Tout autoriser",

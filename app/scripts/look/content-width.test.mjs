@@ -85,6 +85,57 @@ it("rejects the judge's 720 thread inset on 2d5e3cf8: the column starts and ends
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
+it.each([
+  ["conversation", 176, 768],
+  ["Raphael", 32, 656],
+  ["room", 48, 624],
+  ["side thread", 744, 392],
+  ["page", 24, 660],
+])("starts every background question at the %s composer's left edge and keeps it inside", (place, left, width) => {
+  const browser = new Window(), doc = browser.document;
+  const side = place === "side thread";
+  const cards = '<div class="bgq-list"><div class="conversation-card bgq-card"></div><div data-bgq-card><div class="conversation-card permission-card"></div></div></div>';
+  doc.body.innerHTML = `<section class="page-agent" ${place === "Raphael" ? "data-raphael" : ""}><div class="${place === "room" ? "au-room-pane" : "mb-chat"}">
+    <div class="${side ? "room-side-thread" : "ra-stage"} ${place === "page" ? "is-page" : ""}">
+      <div class="${side ? "room-thread-dock" : "ra-dock"}">${side ? cards : `<div class="ra-bgq">${cards}</div>`}<form class="composer"></form></div>
+    </div></div></section>`;
+  const measure = (element, x, w) => { element.getBoundingClientRect = () => ({ left: x, right: x + w, width: w, height: 40 }); };
+  for (const element of doc.querySelectorAll("div, form")) measure(element, left, width);
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", browser.getComputedStyle.bind(browser));
+  try {
+    const check = () => checkRendered("thread-edges");
+    for (const card of doc.querySelectorAll(".conversation-card")) {
+      measure(card, left - 16, 300);
+      expect(check).toThrow(/starts at the composer's left edge/);
+      measure(card, left, width + 16);
+      expect(check).toThrow(/ends inside it/);
+      measure(card, left, 300);
+    }
+    expect(check().edges.map(edge => [edge.left, edge.right])).toEqual([[left, left + 300], [left, left + 300]]);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("holds a background question to the size of every other card, at its composer's left edge", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.documentElement.style.setProperty("--sp-6", "32px");
+  doc.documentElement.style.setProperty("--sp-5", "24px");
+  doc.body.innerHTML = '<div class="ra-dock"><div class="ra-bgq"><div class="bgq-list"><section class="conversation-card bgq-card" style="padding:0;border:0 solid"><span class="card-status">Waiting</span><p class="card-body">Question</p></section></div></div><form class="composer"></form></div>';
+  const card = doc.querySelector("section");
+  const measure = (element, width) => { element.getBoundingClientRect = () => ({ left: 16, right: 16 + width, width, height: 48 }); };
+  for (const element of doc.querySelectorAll("*")) measure(element, 768);
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", browser.getComputedStyle.bind(browser));
+  try {
+    expect(() => checkRendered("card-shell")).toThrow(/at most 480px/);
+    for (const element of [card, ...card.children]) measure(element, 480);
+    expect(checkRendered("card-shell").cards).toBe(1);
+    expect(() => checkRendered("content-width")).not.toThrow();
+    measure(doc.querySelector("form"), 460);
+    expect(() => checkRendered("card-shell")).toThrow(/composer's left edge/);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
 it("rejects a wrapped reply off the bubble edge and a date narrower than the column", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = '<section class="mb-chat"><div class="ra-stage"><div class="ra-scroll"><div class="ra-col"><ol class="thread">' +

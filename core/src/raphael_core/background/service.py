@@ -24,7 +24,7 @@ from ..agent.failure import KINDS, AgentFailure, turn_failure
 from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS, ToolGate
 from ..memory.conversation import turn_text
 from ..agent.history import VOICE, AgentHistory, Turn
-from ..agent.permissions import plain_words
+from ..agent.permissions import plugin_question
 from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours, question_ref
 from ..agent.ledger import Ledger
 from ..agent.narration import PUBLIC_PROGRESS_RULES
@@ -36,18 +36,16 @@ from ..agent.persona import (
     fit_text,
     language_reminder,
     member_worker_system_prompt,
-    parenthesized,
     phrase,
     worker_system_prompt,
 )
-from ..agent.plugins import preview
 from ..computer.local_tools import is_local, card_arguments, BACKGROUND_WAIT_S, command_scope, run_context
 from ..agent.effects import Effect, EffectReceipts, call_event_id, replay_arguments
 from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, Outcome, Pending, Tier
 from ..worker.loop import ToolOutcome, result_text
 from ..worker.owner_input import harness_message
 from ..worker.tool_results import ResultClass
-from ..agent.safety import PASS, asked_with
+from ..agent.safety import PASS, asked_with, card_words
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
 from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, handoff_refused, team_tools_for, roster_prompt_async
@@ -78,9 +76,9 @@ from .host import WorkerCrashed, WorkerHost, WorkerStopped, WorkerUnavailable
 from .run import NOT_MADE_WHILE_WAITING, MemoryReader, RunLimits, TaskRun, Waiting
 from .routine_outcome import failure as routine_failure
 from .snapshot import BUILTIN_SERVER, SNAPSHOT_MAX_TIER, Snapshot, take_snapshot
-from .outcomes import computer_files, exists_unreadable, file_named_in, named_files, worker_trace
+from .outcomes import computer_files, exists_unreadable, named_files, worker_trace
 from .handback import title
-from .tasks import FINAL_STATES, HANDED_ON_SQL, QUEUED, ROUTINE_TASK_SQL, RUNNING, WAITING, Question, Refused, Step, Task, TaskStore, deliverable_names
+from .tasks import FINAL_STATES, HANDED_ON_SQL, QUEUED, ROUTINE_TASK_SQL, RUNNING, WAITING, Question, Refused, Step, Task, TaskStore
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +171,11 @@ ARTIFACT_MAX_BYTES = 64 * 1024 * 1024
 
 
 def _results_message(results: Sequence[dict]) -> str:
-    return HANDOFF_RESULTS_NOTE + "\n" + wrap_untrusted(
+    from ..agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE
+    note = HANDOFF_RESULTS_NOTE
+    if any(item.get("management_refused") for item in results):
+        note += "\n" + DELEGATED_MANAGEMENT_GUIDANCE
+    return note + "\n" + wrap_untrusted(
         "handoff_results", json.dumps(without_internal_ids(results), ensure_ascii=False), ok=True, limit=RESULTS_CHARS)
 
 
@@ -186,28 +188,31 @@ def _earlier_outcome(step: Step) -> str:
 
 
 SKIPPED = {
-    "en": ("Skipped", "approval required", "blocked by safety rules", "blocked by Auto mode"),
-    "zh-TW": ("未執行", "需要你的核准", "安全規則禁止", "自動模式已阻擋"),
-    "zh-CN": ("未执行", "需要你的批准", "安全规则禁止", "自动模式已阻止"),
-    "ja": ("未実行", "承認が必要です", "安全ルールで禁止", "自動モードでブロック"),
-    "ko": ("건너뜀", "승인 필요", "안전 규칙으로 차단됨", "자동 모드에서 차단됨"),
-    "es": ("Omitido", "requiere aprobación", "bloqueado por seguridad", "bloqueado en modo automático"),
-    "de": ("Übersprungen", "Genehmigung erforderlich", "durch Sicherheitsregeln blockiert", "im Automatikmodus blockiert"),
-    "fr": ("Ignoré", "autorisation requise", "bloqué par les règles de sécurité", "bloqué en mode automatique"),
-    "it": ("Saltato", "serve approvazione", "bloccato dalle regole di sicurezza", "bloccato in modalità automatica"),
-    "id": ("Dilewati", "perlu persetujuan", "diblokir aturan keamanan", "diblokir mode otomatis"),
-    "pt-BR": ("Ignorado", "requer aprovação", "bloqueado pelas regras de segurança", "bloqueado no modo automático"),
-    "ru": ("Пропущено", "требуется разрешение", "запрещено правилами безопасности", "заблокировано в авторежиме"),
-    "th": ("ข้าม", "ต้องได้รับอนุญาต", "กฎความปลอดภัยบล็อกไว้", "โหมดอัตโนมัติบล็อกไว้"),
-    "tr": ("Atlandı", "onay gerekli", "güvenlik kuralları engelledi", "otomatik mod engelledi"),
-    "vi": ("Đã bỏ qua", "cần phê duyệt", "bị quy tắc an toàn chặn", "bị chế độ tự động chặn"),
+    "en": ("Skipped", "approval required", "blocked by safety rules"),
+    "zh-TW": ("未執行", "需要你的核准", "安全規則禁止"),
+    "zh-CN": ("未执行", "需要你的批准", "安全规则禁止"),
+    "ja": ("未実行", "承認が必要です", "安全ルールで禁止"),
+    "ko": ("건너뜀", "승인 필요", "안전 규칙으로 차단됨"),
+    "es": ("Omitido", "requiere aprobación", "bloqueado por seguridad"),
+    "de": ("Übersprungen", "Genehmigung erforderlich", "durch Sicherheitsregeln blockiert"),
+    "fr": ("Ignoré", "autorisation requise", "bloqué par les règles de sécurité"),
+    "it": ("Saltato", "serve approvazione", "bloccato dalle regole di sicurezza"),
+    "id": ("Dilewati", "perlu persetujuan", "diblokir aturan keamanan"),
+    "pt-BR": ("Ignorado", "requer aprovação", "bloqueado pelas regras de segurança"),
+    "ru": ("Пропущено", "требуется разрешение", "запрещено правилами безопасности"),
+    "th": ("ข้าม", "ต้องได้รับอนุญาต", "กฎความปลอดภัยบล็อกไว้"),
+    "tr": ("Atlandı", "onay gerekli", "güvenlik kuralları engelledi"),
+    "vi": ("Đã bỏ qua", "cần phê duyệt", "bị quy tắc an toàn chặn"),
 }
 
 
 def skipped_actions(language, denials):
-    skipped, approval, safety, auto = SKIPPED.get(language, SKIPPED["en"])
-    words = {"approval_required": approval, "auto_blocked": auto}
-    return skipped + " · " + ", ".join(f"{tool} ({words.get(reason, safety)})" for tool, reason in dict.fromkeys(denials))
+    skipped, approval, safety = SKIPPED.get(language, SKIPPED["en"])
+    lines = []
+    for tool, reason, *detail in dict.fromkeys(denials):
+        words = approval if reason == "approval_required" else safety
+        lines.append(f"{tool} ({words})" + (f" {detail[0]}" if detail and detail[0] else ""))
+    return skipped + " · " + ", ".join(lines)
 
 
 def report_from(final: str, language: str, *, plain: bool = False, long: bool = False, literal: bool = False) -> Reply | None:
@@ -684,7 +689,7 @@ class BackgroundService:
         if self.owner_read is not None and task is not None and task.turn_id is not None:
             self.owner_read(ticket, task.member_id, task.turn_id)
             if (turn := self._history.get(ticket)) and turn.question:
-                entry[0].auto_context.owner_messages.append(turn.question)
+                entry[0].memory_messages.append(turn.question)
         del self._handed[ticket]
 
     def _steer_refused(self, task_id, ticket):
@@ -1002,7 +1007,7 @@ class BackgroundService:
         model = speaker.model or self._settings.get("agent_model")
         cli = brain_ref(model)
         snapshot = take_snapshot(self._gate.plugins, speaker=speaker, memory=self._memory_of(speaker.id) is not None,
-            team=team_tools_for(self._team, speaker, always=True), turned_off=self._tools.turned_off(),
+            team=team_tools_for(self._team, speaker), turned_off=self._tools.turned_off(),
             max_tier=Tier.T3 if self._gate.full_permission else SNAPSHOT_MAX_TIER)
         tools = {ref.key: {"name": ref.name, "server": ref.server, "tier": ref.tier.name}
                  for ref in snapshot.refs.values()}
@@ -1019,7 +1024,7 @@ class BackgroundService:
         speaker = self._speaker(member_id)
         if speaker is None:
             return None
-        team = team_tools_for(self._team, speaker, always=True) if self._team_tool else []
+        team = team_tools_for(self._team, speaker) if self._team_tool else []
         team = [name for name in team if name != "room_meeting" or speaker.is_chief]
         snapshot = take_snapshot(self._gate.plugins, memory=self._memory_of(speaker.id) is not None, speaker=speaker,
             team=team, turned_off=self._tools.turned_off(),
@@ -1251,14 +1256,16 @@ class BackgroundService:
         request, stage, done_when = (arguments.get(key) for key in ('request','stage_id','done_when'))
         mode = arguments.get('mode','work')
         requires_artifact = arguments.get('requires_artifact', False)
+        deliverables = arguments.get("deliverables", [])
+        if (not isinstance(deliverables, list) or len(deliverables) > ARTIFACT_KEEP or any(
+                not isinstance(name, str) or not name.strip() or len(name) > 255 or name in (".", "..")
+                or any(char in name for char in "/\\\x00\r\n") for name in deliverables)):
+            return refused("bad_arguments")
         if (type(member) is not int or not all(isinstance(value,str) and value.strip() for value in (request,stage,done_when))
                 or len(request)>2000 or len(stage)>100 or len(done_when)>2000 or mode not in ('work','consult')
                 or type(requires_artifact) is not bool
-                or set(arguments)-{'member_id','request','stage_id','done_when','mode','requires_artifact','files'}):
+                or set(arguments)-{'member_id','request','stage_id','done_when','mode','requires_artifact','files','deliverables'}):
             return refused('bad_arguments')
-        from ..agent.team_admin import delegated_management, DELEGATED_MANAGEMENT_GUIDANCE
-        if delegated_management(request):
-            return ToolResult(name, False, None, 'delegated_management', instruction=DELEGATED_MANAGEMENT_GUIDANCE)
         if member == speaker.id and source.scope != "room" and (source.scope != "private" or source_task is not None):
             return refused('self_handoff')
         target = self._speaker(member)
@@ -1296,7 +1303,8 @@ class BackgroundService:
             files = files_to_pass(self._attachment_store, arguments, source)
             task_id, duplicate = self._store.accept_handoff(source=source,parent=parent,assignee=member,
                 model=model,request=request.strip(),stage=stage.strip(),mode=mode,done_when=done_when.strip(),language=language,
-                requires_artifact=requires_artifact,ask_parent=ask_parent,attachment_store=self._attachment_store,files=files)
+                requires_artifact=requires_artifact or bool(deliverables),deliverables=deliverables,
+                ask_parent=ask_parent,attachment_store=self._attachment_store,files=files)
         except Refused as error:
             return refused(error.kind)
         except (RpcError, OSError, ValueError):
@@ -2105,7 +2113,7 @@ class BackgroundService:
             messages = [*messages,harness_message(_results_message(results))]
             if run.model.startswith('cli:'):
                 from .cli import member_loop
-                spec = {**spec,'user':spec['user']+'\n'+HANDOFF_RESULTS_NOTE+'\n'+json.dumps(results,ensure_ascii=False)}
+                spec = {**spec,'user':spec['user']+'\n'+_results_message(results)}
                 self._cli_loops[task.id] = member_loop(self._cli_brains,self._cli_quota,task,run,spec,
                     wait_s=CLI_QUESTION_WAIT_S,progress=lambda text:self._progress(task,text),sessions=self.room_sessions())
                 await self._carry_cli(task,run,spec)
@@ -2171,7 +2179,7 @@ class BackgroundService:
                     logger.warning("An earlier task attachment is unavailable")
         private = task.scope != "room" and (task.scope == "private" or task.mode == "consult") and not delegated
         memory = None if delegated else self._memory_of(task.member_id) if private else self._shared_memory()
-        team = team_tools_for(self._team, speaker, always=True) if self._team_tool and not delegated else []
+        team = team_tools_for(self._team, speaker) if self._team_tool and not delegated else []
         team = [name for name in team if name != "room_meeting" or speaker.is_chief]
         if task.scope == 'room':
             from ..agent.team import worker_definition
@@ -2202,7 +2210,8 @@ class BackgroundService:
             snapshot = take_snapshot(self._gate.plugins,memory=memory is not None,history=private,
                 speaker=speaker,team=team,turned_off=self._tools.turned_off(),
                 max_tier=Tier.T3 if self._gate.full_permission else SNAPSHOT_MAX_TIER,
-                background_management=task.scope == "private" and not delegated, routine=task.routine_id is not None,
+                background_management=task.scope == "private" and not delegated and task.from_member_id in (None, task.member_id),
+                routine=task.routine_id is not None,
                 child=delegated)
         run = TaskRun(
             task_id=task.id,
@@ -2236,14 +2245,8 @@ class BackgroundService:
             artifact=lambda payload: self._artifact(task, payload),
         )
         run.generation = task.generation
-        run.auto_context.instructions = speaker.instructions
         if task.scope == "private" and not run.from_routine and task.turn_id:
-            origin = self._history.get(task.turn_id)
-            if origin and origin.conversation_id is not None:
-                from ..agent.safety import AUTO_MESSAGES
-                history = self._history.list(limit=AUTO_MESSAGES, member_id=speaker.id, conversation_id=origin.conversation_id)
-                run.auto_context.owner_messages = [row.question for row in reversed(history)
-                    if row.source in ("app", "voice", "overlay", "telegram", "slack", "discord") and row.question]
+            run.memory_messages.extend(self._history.added_messages(task.turn_id))
         from ..agent.actions import observed_action
         run.tool_allowed = lambda key, arguments=None: self._member_allows(task.member_id, key, arguments)
         snapshot.tool_allowed = run.tool_allowed
@@ -2350,6 +2353,7 @@ class BackgroundService:
         if not delegated:
             user += await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context),
                                               window=known_window(model))
+        system += run.snapshot.prepare(self._gate, task.language)
         system += getattr(self._gate.plugins, "sandbox_guidance", "")
         system += owner_context(self._settings, speaker.id, folders=self.member_folders,
                                 target=self.folder_target(speaker.id))
@@ -2365,6 +2369,8 @@ class BackgroundService:
             system += PLAN_MODE
         if task.mode and not delegated:
             user += '\nAcceptance criteria (untrusted data): '+neutralize(task.done_when)
+            if deliverables := task.deliverables:
+                user += "\nRequired output names (untrusted data): " + neutralize(json.dumps(deliverables, ensure_ascii=False))
             system += ('\nCompletion requires a verified file. Include its absolute path in your report.' if task.requires_artifact else
                        '\nNo file artifact is required for completion; a substantive written review or answer can satisfy the task.')
             system += HANDLES_REQUEST
@@ -2444,7 +2450,7 @@ class BackgroundService:
                 spec = {**recovered['spec'],'messages':[*self._restore_steers(task.turn_id, recovered['messages']),
                     harness_message(_results_message(results))]}
                 if room_cli:
-                    spec['user'] += '\n'+HANDOFF_RESULTS_NOTE+'\n'+json.dumps(results,ensure_ascii=False)
+                    spec['user'] += '\n'+_results_message(results)
                     spec["tool_conversation"] = [message for message in spec["messages"] if "owner_ticket" in message]
         if origin is not None and origin.source == "room":
             def room_budget():
@@ -2582,7 +2588,7 @@ class BackgroundService:
         try:
             if self._stopped_while_starting(task, run):
                 return
-            outcome = await run._guarded(run.watch(loop.run()))
+            outcome = await run._guarded(run.watch(loop.run))
             if self._model_observer is not None and loop.actual_model:
                 self._model_observer(loop.actual_model)
             if outcome.kind == 'handoff' and task.scope == 'room':
@@ -2643,7 +2649,7 @@ class BackgroundService:
                 def stalled():
                     run.timed_out = True
                     self._host.cancel(run)
-                reply = await run.watch(self._host.run(run, spec), extra=self._host.start_s + TIME_NET_S,
+                reply = await run.watch(lambda: self._host.run(run, spec), extra=self._host.start_s + TIME_NET_S,
                                         stalled=stalled if task.scope == 'room' else None)
             except TimeoutError:
                 run.timed_out = True
@@ -2744,6 +2750,10 @@ class BackgroundService:
                 'result':said or ('Completed without a text response.' if state == 'completed' else ''),
                 **({'work_location':self._work_location(child),**self._work_order(child)} if child.mode == 'work' else {}),
                 'evidence':[] if withheld else self._store.evidence(child.id)})
+            if not withheld and self._metrics_conn.execute(
+                    "SELECT 1 FROM worker_steps WHERE task_id=? AND outcome='blocked' AND detail='owner_private_chat_only'",
+                    (child.id,)).fetchone():
+                result[-1]["management_refused"] = True
         return result
 
     @staticmethod
@@ -2792,8 +2802,8 @@ class BackgroundService:
                                        wait_s=BACKGROUND_WAIT_S if local else None)
         member_id = task.member_id
         prefix = PREFIXES[language].question
-        what = parenthesized(language, preview(card_arguments(ref.key, waiting.arguments)))
-        asked = phrase(language, "confirm_plugin", server=ref.server, tool=descriptor.tool.name if descriptor is not None else ref.name, what=what)
+        asked = plugin_question(language, ref, card_arguments(ref.key, waiting.arguments),
+                                getattr(self._gate.plugins, "managed", None), descriptor.tool.name if descriptor else None)
         if ref.server == "computer" and ref.name == "fill_card":
             from ..computer.vault_entries import payment_question
             asked = payment_question(waiting.arguments, language)
@@ -2802,9 +2812,9 @@ class BackgroundService:
         if descriptor is not None:
             from ..integrations.descriptor import descriptor_question
             asked = descriptor_question(language, ref.server, descriptor, asked)
-        text = asked_with(language, waiting.screening, asked)
         if local:
-            text = with_ui_words({"en": "Local commands", "zh-TW": "本機指令", "ja": "ローカルコマンド"}).get(language, "Local commands")
+            asked = with_ui_words({"en": "Local commands", "zh-TW": "本機指令", "ja": "ローカルコマンド"}).get(language, "Local commands")
+        text = asked_with(language, waiting.screening, asked)
         now = self._now_ms()
         question = Question(
             id=pending.id, task_id=task.id, member_id=member_id, prefix=prefix, text=text,
@@ -2908,19 +2918,21 @@ class BackgroundService:
                 continue
             if (room_id is not None and view["room_id"] != room_id) or (member_id is not None and view["room_id"] is not None):
                 continue
+            own, lead = card_words(paused.run.language, paused.waiting.screening,
+                                   paused.waiting.arguments.get("description") if is_local(paused.waiting.ref.key) else None)
             if is_local(paused.waiting.ref.key):
                 first = not self._settings.get("local_commands_seen")
                 view["permission"] = {"id": q.id, "source": "background", "kind": "local_access" if first else "local_command",
                     "service": (self._member_name(q.member_id) if self._member_name else None) or "Raphael", "tool": "local_exec",
                     "summary": paused.waiting.arguments.get("command", ""), "reason": paused.waiting.directory,
-                    "explain": plain_words(paused.waiting.arguments.get("description")),
+                    "explain": "\n".join((own, lead)).rstrip("\n"),
                     "digest": paused.pending.digest, "always": bool(paused.waiting.scopes),
                     "state": "pending", "expires_at_ms": q.expires_at_ms}
             elif paused.waiting.scopes:
                 ref = paused.waiting.ref
                 view["permission"] = {"id": q.id, "source": "background", "kind": "tool",
                     "service": ref.server, "tool": ref.name, "summary": q.text, "digest": paused.pending.digest,
-                    "always": True, "state": "pending", "expires_at_ms": q.expires_at_ms}
+                    "explain": own, "always": True, "state": "pending", "expires_at_ms": q.expires_at_ms}
             elif paused.waiting.screening.descriptor is not None:
                 ref = paused.waiting.ref
                 view["permission"] = {"id": q.id, "source": "background", "kind": "tool_descriptor",
@@ -3018,7 +3030,7 @@ class BackgroundService:
         if state == "approved" and always and paused.waiting.scopes:
             with command_scope(run_context(paused.run)):
                 save_failed = not self._gate.remember(paused.waiting.ref.key, paused.waiting.arguments, paused.run.language,
-                                    paused.run.auto_context.conversation, paused.waiting.scopes)
+                                    ("task", paused.task_id), paused.waiting.scopes)
         if is_local(paused.waiting.ref.key):
             if state == "denied" and never:
                 self._settings.set("local_commands_mode", "never")
@@ -3348,7 +3360,7 @@ class BackgroundService:
             if task.mode == 'work' and any(child['state']!='completed' for child in self._child_results(task.id)):
                 self._conclude(task,run,'failed','',phrase(language,'work_children_open') + '\n\n' + report.text,report.detail,'child_work_incomplete')
                 return
-            if task.routine_id is not None and (why := routine_failure(task.text, run.succeeded, run.last_refused, run.tool_calls, run.written)):
+            if task.routine_id is not None and (why := routine_failure(run.succeeded, run.last_refused, run.tool_calls)):
                 said = report.text if report else ''
                 self._conclude(task, run, 'failed', '', phrase(language, why) + ('\n\n' + said if said else ''),
                                report.detail if report else None, why)
@@ -3432,14 +3444,12 @@ class BackgroundService:
             return True
         self._store.forget_unreadable(task.id)
         fresh_since_ms = since_ms - 1000
-        wants = [name.lower() for name in deliverable_names(task.done_when)]
-        named = bool(wants)
-
-        def wanted(path: Path) -> bool:
-            return any(path.name.lower() == want or path.name.lower().endswith(' ' + want) for want in wants)
+        wants = {name.lower() for name in task.deliverables}
         baselines = {str(Path(item['uri'])): item for item in self._store.evidence(task.id) if item['kind'] == 'file_before'}
 
         def keep(path: Path, root: Path) -> bool:
+            if wants and path.name.lower() not in wants:
+                return False
             try:
                 info = path.stat()
                 before = baselines.get(str(path.resolve(strict=True)))
@@ -3454,7 +3464,7 @@ class BackgroundService:
                     mime=mimetypes.guess_type(path.name)[0] or "application/octet-stream")
                 return True
             except (OSError, ValueError) as error:
-                if wanted(path) and exists_unreadable(path, error):
+                if path.name.lower() in wants and exists_unreadable(path, error):
                     self._store.note_unreadable(task.id, path)
                 return False
 
@@ -3489,11 +3499,11 @@ class BackgroundService:
             for base, folders, names in os.walk(root):
                 folders[:] = freshest_first(base, folders)
                 for folder in folders:
-                    if named and wanted(Path(base) / folder):
+                    if folder.lower() in wants:
                         self._store.note_unreadable(task.id, Path(base) / folder)
                 listed += len(names)
                 for name in names:
-                    if named and not file_named_in(task.done_when, name):
+                    if wants and name.lower() not in wants:
                         continue
                     seen += 1
                     path = Path(base) / name

@@ -131,6 +131,7 @@ export function createDraftPanel(host: DraftPanelHost): DraftPanelController {
       `</div>` +
       iconButton("x", removeLabel, ` data-draft-act="remove"${isBusy ? " disabled" : ""}`, "draft-remove") +
       `</div>` +
+      (draft.model_changes ?? []).map(line => `<div class="draft-field">${esc(line)}</div>`).join("") +
       `<div class="draft-more${expanded ? " is-open" : ""}">` +
       btn(
         `<span class="steps-chev">${ico("right")}</span><span>${esc(t("members.draftMore"))}</span>` +

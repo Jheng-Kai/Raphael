@@ -1758,6 +1758,7 @@ describe("a member's thread", () => {
     $<HTMLFormElement>(".composer").requestSubmit();
     await flush();
     send({ type: "AgentQuestion", id: "c-1", prefix: "問", text: "寄出這封信？", tier: "T2", timeout_ms: 60_000 });
+    await flush();
     expect($(".ask-card-host").hidden).toBe(false);
     expect($(".ask-q").textContent).toBe("寄出這封信？");
     await pick(4);
@@ -1793,6 +1794,7 @@ describe("a member's thread", () => {
     const agent = mount(); await flush();
     send({ type: "AgentQuestion", id: "raphael", member_id: 0, prefix: "問", text: "儲存摘要？", tier: "T2", timeout_ms: 60_000 });
     send({ type: "AgentQuestion", id: "teacher", member_id: 3, prefix: "問", text: "開始練習？", tier: "T2", timeout_ms: 60_000 });
+    await flush();
     expect($(".ask-q").textContent).toContain("儲存摘要？");
     await pick(3);
     expect($(".ask-q").textContent).toBe("開始練習？");
@@ -2106,10 +2108,10 @@ test.each(['room','hidden'])("opening member details in a %s page never polls or
 test("an approval retry never answers a replacement question", async () => {
  mount(); await flush();
  const ask=(id:string)=>({type:"AgentQuestion",id,prefix:"",text:"Review the sample note?",tier:"T2",timeout_ms:30000} as const);
- send(ask("old")); api.agentQuestionAnswer.mockRejectedValueOnce(new Error("synthetic failure"));
+ send(ask("old")); await flush(); api.agentQuestionAnswer.mockRejectedValueOnce(new Error("synthetic failure"));
  $(".ask-yes").click(); await flush();
  const retry=document.querySelector<HTMLButtonElement>('[data-card-retry]')!;expect(retry).not.toBeNull();
- send({type:"AgentQuestionClosed",id:"old"}); send(ask("replacement"));
+ send({type:"AgentQuestionClosed",id:"old"}); send(ask("replacement")); await flush();
  retry.click(); await flush();
  expect(api.agentQuestionAnswer).toHaveBeenCalledTimes(1);
  expect(document.querySelector('.ask-card-host [data-card-retry]')).toBeNull();

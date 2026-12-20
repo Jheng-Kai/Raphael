@@ -1,7 +1,12 @@
+from contextlib import closing
+
 import pytest
 
 from raphael_core.agent.history import AgentHistory, Turn
+from raphael_core.agent.inbox import AgentInbox
 from raphael_core.agent.steps import Step
+from raphael_core.brain.db import connect
+from raphael_core.memory.conversation import Conversation
 
 
 class Clock:
@@ -133,6 +138,70 @@ def test_arrival_ids_survive_clock_rollback_and_deletion_of_the_latest_turn(hist
     latest = add(history, clock, "New Telegram turn", advance=-500, source="telegram")
     assert latest > telegram
     assert [t.id for t in history.after(telegram)] == [latest]
+
+
+def test_read_positions_survive_restart_and_clock_rollback_without_moving_old_turns(tmp_path, clock):
+    path = tmp_path / "history.sqlite3"
+    with closing(connect(path)) as conn:
+        history = AgentHistory(conn, clock)
+        inbox = AgentInbox(conn, history, clock)
+        work = add(history, clock, "Work", admission="{}")
+        inbox.settle(work, "completed")
+        waiting = add(history, clock, "Next", status="queued", admission="{}", session_id="next")
+        assert history.add_message(work, "reply", "Before")
+        clock.now_ms -= 500
+        assert inbox.claim((0, 1))["turn_id"] == waiting
+        assert history.resolve(waiting, prefix="", text="Started", status="done")
+        inbox.settle(waiting, "completed")
+        extra = add(history, clock, "Extra", status="queued", admission="{}", session_id="extra")
+        assert inbox.transfer(extra)
+        assert history.add_message(work, "media", "File")
+        clock.now_ms -= 400
+        assert inbox.settle_steer(extra, waiting)
+        assert history.add_message(work, "reply", "After")
+        read = history.get(waiting).read_id
+        joined = history.get(extra).read_id
+        assert not inbox.settle_steer(extra, work)
+    with closing(connect(path)) as conn:
+        history = AgentHistory(conn, clock)
+        AgentInbox(conn, history, clock).recover()
+        assert [turn.read_id for turn in history.list()] == [joined, read, None]
+        before, file, after = history.messages([work])[work]
+        assert before["after_turn_id"] < read < extra <= file["after_turn_id"] < joined <= after["after_turn_id"]
+        assert add(history, clock) > joined
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_requeued_message_loses_its_read_position_until_claimed_again(conn, history, clock, restart):
+    inbox = AgentInbox(conn, history, clock)
+    work = add(history, clock, status="running")
+    extra = add(history, clock, status="queued", admission="{}")
+    assert inbox.transfer(extra)
+    assert inbox.settle_steer(extra, work)
+    first = history.get(extra).read_id
+    if restart:
+        inbox = AgentInbox(conn, history, clock)
+        inbox.recover()
+    else:
+        inbox.refused_steer(extra)
+    waiting = history.get(extra)
+    assert waiting.status == "queued" and waiting.read_id is None
+    assert history.add_message(work, "reply", "While waiting")
+    assert inbox.claim((0, 1))["turn_id"] == extra
+    assert first <= history.messages([work])[work][0]["after_turn_id"] < history.get(extra).read_id
+
+
+def test_the_model_reads_promoted_messages_in_claim_order(conn, history, clock, client):
+    inbox = AgentInbox(conn, history, clock)
+    first = add(history, clock, "First", status="queued", admission="{}")
+    second = add(history, clock, "Second", status="queued", admission="{}", session_id="next")
+    assert inbox.promote(second)
+    assert history.get(second).queue_seq < history.get(first).queue_seq
+    for turn_id in (second, first):
+        assert inbox.claim((0, 1))["turn_id"] == turn_id
+        assert history.resolve(turn_id, prefix="", text="Answered", status="done")
+        inbox.settle(turn_id, "completed")
+    assert [turn.id for turn in Conversation(conn, client).context().turns] == [second, first]
 
 
 def test_list_pages_by_the_id_of_the_last_turn_seen(history, clock):

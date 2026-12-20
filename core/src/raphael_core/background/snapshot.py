@@ -7,16 +7,17 @@ from typing import Any
 
 from ..agent.card_tools import CARD_TOOLS
 from ..agent.commands import COMMANDS
-from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_TOOLS
+from ..agent.gate import ATTACHMENT_TOOLS, MEMORY_READ_TOOLS, WEB_ACTIONS, WEB_TOOLS, ToolGate, ordinary_read
 from ..agent.plugins import Offer, PluginHub, PluginTool, make_offer
 from ..agent.policy import Tier
+from ..agent.safety import questions_in, take_question, with_question
 from ..agent.speaker import RAPHAEL, Speaker
-from ..agent.team import FOUND_TEAM_TOOLS, TEAM_TIER, TEAM_TOOLS, team_tool, worker_definition
+from ..agent.team import FOUND_TEAM_TOOLS, TEAM_MESSAGES, TEAM_TIER, TEAM_TOOLS, team_tool, worker_definition
 from ..agent.harness_tools import REMOVE_KEY, DEFINITIONS as HARNESS_DEFINITIONS, definitions_for, tool as harness_tool
 from ..memory.growth import DEFINITIONS as MEMORY_DEFINITIONS
 from ..agent.owner_questions import BACKGROUND_TOOLS
 from ..agent.harness_tools import NEXT_STEP, ROUTINE_TOOLS
-from ..agent.team_admin import TEAM_READS
+from ..agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE, TEAM_READS
 from ..answer_forms import MAP_KINDS, MAP_URL
 from ..computer.tools import PRESENCE_TOOLS, TOOLS as DESKTOP_TOOLS
 from ..services.attachment_store import TRANSFER_NOTE
@@ -136,21 +137,18 @@ _DEFINITIONS: dict[str, dict[str, Any]] = {
         "parameters": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "What you want a tool to do."}
+                "query": {"type": "string", "description": "What you want a tool to do, in English."}
             },
             "required": ["query"],
         },
     },
     USE_TOOL: {
-        "description": (
-            "Call a tool that find_tools found: its exact name, and arguments that fit the input schema "
-            "find_tools returned. It runs exactly as a direct call would, with the same approvals and limits."
-        ),
+        "description": "Use the exact name and input schema from find_tools. Same approvals and limits.",
         "parameters": {
             "type": "object",
             "properties": {
-                "name": {"type": "string", "description": "The tool's exact name."},
-                "arguments": {"type": "object", "description": "The tool's arguments, as its input schema says."},
+                "name": {"type": "string"},
+                "arguments": {"type": "object"},
             },
             "required": ["name", "arguments"],
         },
@@ -181,6 +179,7 @@ FOUND = ("Found these tools. Call one with use_tool, its name and arguments that
          '{"name": "<name>", "arguments": {...}}.')
 NOTHING_FITS = "No tool fits those words."
 USE_REFUSALS = {
+    "owner_private_chat_only": DELEGATED_MANAGEMENT_GUIDANCE,
     "bad_arguments": 'Give use_tool the tool\'s exact name and its arguments as an object: {"name": "<name>", "arguments": {...}}.',
     "unknown_tool": ("That is not a tool of this task. Find the tool with find_tools and give its exact name; "
                      "a tool the owner turned off or disconnected cannot be called."),
@@ -219,6 +218,44 @@ class Snapshot:
     tool_allowed: Any = field(default=lambda _key: True, repr=False)
     work: dict[str, dict[str, Any]] = field(default_factory=dict, repr=False)
     owner_screen: bool = False
+    gate: ToolGate | None = field(default=None, repr=False)
+    reasons: dict[str, str] = field(default_factory=dict, repr=False)
+
+    def prepare(self, gate, language):
+        instructions = gate.instructions(language)
+        if instructions:
+            self.gate = gate
+            self.definitions[:] = [self._offer(item) for item in self.definitions]
+        return instructions
+
+    def _offer(self, item):
+        name = item["function"]["name"]
+        if not self.gate or name in TEAM_MESSAGES or name in ("cli_permission", "approve"):
+            return item
+        if self.pool and (tool := self.pool.by_alias.get(name)):
+            if self.gate.reads_only(tool.server, tool.name):
+                return item
+        elif name not in (*WEB_ACTIONS, USE_TOOL, "computer", "computer_open", "computer_act", "show_page", "update_page",
+                           "email_draft", "slack_draft", "connect_app", "connect_messaging", "share_template", "set_my_job") and (
+                name in (FIND_TOOLS, "ask_owner", NEXT_STEP) or ordinary_read(name, {}) or self.gate.tier_now(name) == Tier.T0):
+            return item
+        return with_question(item)
+
+    def extract(self, name, args):
+        if name in ("cli_permission", "approve") or not isinstance(args, dict):
+            return ""
+        if name == USE_TOOL:
+            outer = take_question(args)
+            name, args = args.get("name"), args.get("arguments")
+            if not isinstance(name, str):
+                return outer
+        else:
+            outer = ""
+        tool = self.pool.by_alias.get(name) if self.pool else None
+        return take_question(args, tool.schema if tool else None) or outer
+
+    def prepare_calls(self, turn):
+        self.reasons = questions_in(turn, self.extract)
 
     def listed(self) -> set[str]:
         return {item["function"]["name"] for item in self.definitions}
@@ -240,17 +277,17 @@ class Snapshot:
             if tool is None or alias in listed:
                 continue
             self.refs[alias] = ToolRef(MCP, tool.key, tool.server, tool.name, tool.tier)
-            self.definitions.append(self.pool.definition(alias))
+            self.definitions.append(self._offer(self.pool.definition(alias)))
             listed.add(alias)
 
     def catalog(self) -> dict[str, dict[str, Any]]:
         found = {item["function"]["name"]: item for item in self.definitions}
         for source in (self.management, self.work):
             for name, item in source.items():
-                found.setdefault(name, {"type": "function", "function": {"name": name, **item}})
+                found.setdefault(name, self._offer({"type": "function", "function": {"name": name, **item}}))
         if self.pool is not None and not self.sealed:
             for alias in self.pool.by_alias:
-                found.setdefault(alias, self.pool.definition(alias))
+                found.setdefault(alias, self._offer(self.pool.definition(alias)))
         return found
 
     def hidden(self) -> list[str]:
@@ -296,6 +333,9 @@ class Snapshot:
         if not isinstance(given, dict):
             return "bad_arguments"
         if self.reveal(arguments["name"]) is None:
+            from ..management import MANAGEMENT_TOOLS, only_reads
+            if not self.management and arguments["name"] in MANAGEMENT_TOOLS and not only_reads(arguments["name"], given):
+                return "owner_private_chat_only"
             return "unavailable" if arguments["name"] in self._aliases else "unknown_tool"
         return arguments["name"], given
 
@@ -359,20 +399,21 @@ class Snapshot:
             return [], [f"{query} is in your list already: call it directly."]
         hidden = {name: item for name, item in self.catalog().items() if name not in listed}
         lines = []
-        from ..management import MANAGEMENT_TOOLS, tools_for_request
-        matching = tools_for_request(query)
-        if (matching or query in MANAGEMENT_TOOLS) and not self.management:
-            lines.append("member management is not offered in this chat")
+        from ..management import DEFINITIONS, MANAGEMENT_TOOLS
+        best = 0
         if query in hidden:
             chosen = [query]
         else:
-            tools = {name: _native_tool(name) for name in hidden if name in self.work
-                     or name in self.management and (not matching or name in matching)}
+            tools = {name: _native_tool(name) for name in hidden if name in self.work or name in self.management}
             tools.update({alias: self.pool.by_alias[alias] for alias in (self.pool.by_alias if self.pool else ())
                           if alias in hidden})
             name_of = {id(tool): name for name, tool in tools.items()}
-            chosen = [name_of[id(tool)] for score, tool in scored(list(tools.values()), query)
-                      if score > 0 or name_of[id(tool)] in matching][:FIND_MAX]
+            ranked = scored(list(tools.values()), query)
+            best = ranked[0][0] if ranked else 0
+            chosen = [name_of[id(tool)] for score, tool in ranked if score > 0][:FIND_MAX]
+        if not self.management and (query in MANAGEMENT_TOOLS
+                                    or scored([_native_tool(name) for name in DEFINITIONS], query)[0][0] > max(best, 2)):
+            lines.append("member management is not offered in this chat")
         found = [hidden[name] for name in chosen]
         if found:
             lines += [FOUND, *(json.dumps(item["function"], ensure_ascii=False) for item in found)]

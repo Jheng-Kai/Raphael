@@ -145,7 +145,7 @@ def test_raphael_has_a_tool_for_each_step_of_the_hand_off():
     assert management.GROUPED_NAMES["member_library_import"] in management.DEFINITIONS
     assert management.REGISTRY["member_library_import"].destructive and management.TIERS["member_library_import"] == Tier.T3
     assert "Git address" in management.REGISTRY["member_library_import"].description
-    assert "skills" in management._AREA_WORDS["members"]
+    assert "member_library_import" in management.DEFINITIONS[management.GROUPED_NAMES["member_library_import"]]["parameters"]["properties"]["action"]["enum"]
 
 
 @pytest.mark.parametrize("intent,member", [

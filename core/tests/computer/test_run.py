@@ -140,8 +140,9 @@ async def test_a_button_that_sends_asks_every_time_and_the_history_keeps_no_name
     )
     run = make_run(model)
     asked, final = await drive(run, [(True, False), (True, False)])
-    assert [q.text for q in asked] == ["是否點擊「傳送」？", "是否點擊「傳送」？"]
-    assert {q.stored for q in asked} == {"是否執行這一步？"}
+    lead = "此操作符合安全規則「寄信或傳訊息給別人」。"
+    assert [q.text for q in asked] == [lead + "是否點擊「傳送」？"] * 2
+    assert {q.stored for q in asked} == {lead + "是否執行這一步？"}
     assert not any(q.always for q in asked)
     assert shell.ops().count("act") == 2
     assert final.status == "done"
@@ -556,12 +557,13 @@ async def test_a_step_the_owners_only_by_its_words_is_looked_at_again_and_the_sh
         return owners
 
     run._gate.owner_step = owner_step
-    _, final = await drive(run)
+    asked, final = await drive(run, [(True, False)])
     assert looked == [({"where": "Calculator", "does": "click", "target": "付款方式", "role": "Hyperlink"}, run.ledger)]
     acts = [args for op, args in shell.requests if op == "act"]
     if owners:
-        assert final.kind == "handoff" and acts == []
+        assert not asked and final.kind == "handoff" and acts == []
     else:
+        assert [q.text for q in asked] == ["此操作符合安全規則「付款結帳」。是否點擊「付款方式」？"]
         assert acts == [{"window": 7, "element": 2, "action": "click", "cleared": ["付款方式"]}]
 
 
@@ -576,7 +578,7 @@ async def test_a_look_that_runs_past_the_runs_time_sends_nothing(make_run, shell
         reply(call("computer_act", window=7, element=2, action="click", final=False)),
     )
     run = make_run(model, clock=clock, limits=RunLimits(seconds=60))
-    screen = run._screen_step
+    screen = run._screen
 
     async def owner_step(shown, ledger):
         clock.now += looking
@@ -587,9 +589,9 @@ async def test_a_look_that_runs_past_the_runs_time_sends_nothing(make_run, shell
         return await screen(*args)
 
     run._gate.owner_step = owner_step
-    run._screen_step = screen_step
-    _, final = await drive(run)
-    assert final.kind == "limit" and "act" not in shell.ops()
+    run._screen = screen_step
+    asked, final = await drive(run)
+    assert not asked and final.kind == "limit" and "act" not in shell.ops()
 
 
 async def test_a_password_field_is_handed_over_without_a_look(make_run, shell):
@@ -665,7 +667,11 @@ async def test_delete_in_allow_all_is_sent_confirmed_without_a_question(make_run
         reply(call("computer_act", window=7, action="keys", keys="delete", final=False)),
         reply(content="已刪除。"),
     )
-    asked, final = await drive(make_run(model), [])
+    run = make_run(model)
+    rules = run._gate.safety.rules
+    rules.ensure_seeded("en")
+    assert rules.delete(next(rule.id for rule in rules.rules() if rule.kind == "delete"))
+    asked, final = await drive(run, [])
     assert asked == []
     assert [args for op, args in shell.requests if op == "act"] == [
         {"window": 7, "element": None, "action": "keys", "keys": "Delete", "confirmed": True}]
@@ -682,7 +688,7 @@ async def test_delete_on_a_selected_file_asks_first(make_run, shell, approved, c
         reply(content="已刪除。"),
     )
     asked, final = await drive(make_run(model), [(approved, False)])
-    assert [q.text for q in asked] == ["是否按下 Delete？"]
+    assert [q.text for q in asked] == ["此操作符合安全規則「刪除檔案」。是否按下 Delete？"]
     acts = [args for op, args in shell.requests if op == "act"]
     if approved:
         assert acts == [{"window": 7, "element": None, "action": "keys", "keys": "Delete", "confirmed": True}]

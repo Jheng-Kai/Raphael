@@ -18,21 +18,6 @@ def named_files(text):
                 yield path
 
 
-def file_named_in(text, name):
-    text, name = text.lower(), name.lower()
-    start = text.find(name) if name else -1
-    while start != -1:
-        before = text[start - 1] if start else " "
-        after = text[start + len(name):start + len(name) + 2] + "  "
-        longer = ((before.isascii() and (before.isalnum() or before in "_-."))
-                  or (after[0].isascii() and (after[0].isalnum() or after[0] == "_"))
-                  or (after[0] == "." and after[1].isascii() and after[1].isalnum()))
-        if not longer:
-            return True
-        start = text.find(name, start + 1)
-    return False
-
-
 def exists_unreadable(path, error):
     if isinstance(error, (FileNotFoundError, NotADirectoryError)):
         return False

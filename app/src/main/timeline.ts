@@ -98,6 +98,7 @@ const REASONS: Record<string, MessageKey> = {
   auth: "agent.reason.auth",
   missing_secret: "agent.reason.missing_secret",
   denied: "agent.reason.denied",
+  declined: "cards.denied",
   timeout: "agent.reason.timeout",
   network: "agent.reason.network",
   cli_stopped: "agent.reason.cliStopped",

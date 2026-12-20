@@ -21,9 +21,6 @@ class Team:
     def find(self, name):
         return RAPHAEL if name == "拉斐爾" else None
 
-    def named_in(self, text):
-        return []
-
     def has_members(self):
         return True
 

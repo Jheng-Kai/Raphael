@@ -90,14 +90,13 @@ async def test_allow_all_lets_a_background_run_change_the_team_with_no_question(
 async def test_background_profile_update_obeys_the_mode_and_never_pauses_a_routine(make_rig, tmp_path, routine, mode):
     rig = make_rig()
     members, target, arguments, writes, task_id = profile_update_task(rig, tmp_path, mode, routine, [])
-    if routine or mode == "direct":
+    if routine:
         from .test_members import ended
         rig.client.replies.append(report("Finished."))
         task = await ended(rig, task_id)
-        assert (members.store.member(target.id).personality == arguments["personality"]) == (mode == "direct")
+        assert not writes and members.store.member(target.id).personality != arguments["personality"]
         assert task.state != "waiting" and not rig.service.waiting_questions()
-        if mode != "direct":
-            assert "approval" in task.full_report
+        assert "approval" in task.full_report
         return
     await until(lambda: rig.task(task_id).state == "waiting")
     assert not writes and members.store.member(target.id).personality != arguments["personality"]

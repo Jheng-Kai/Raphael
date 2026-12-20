@@ -16,14 +16,10 @@ from raphael_core.protocol import INVALID_PARAMS, RpcError
 from .conftest import ARGUMENT, TASK_TEXT, Clock, call, report, turn, until, use
 
 
-class ScriptedJudge:
-    def __init__(self, matches=()):
-        self.matches = frozenset(matches)
-        self.shown = []
+def note_rule(rules, plugins, verdict):
+    from harness_kit import scoped_rule
 
-    async def matching(self, proposed, rules, ledger):
-        self.shown.append(proposed)
-        return self.matches
+    scoped_rule(rules, next(tool.key for tool in plugins.hub.offered() if tool.name == "note"), verdict, "Save notes")
 
 
 class OneMember:
@@ -451,32 +447,31 @@ async def test_clearing_the_history_takes_a_waiting_task_and_its_question(make_r
 
 async def test_a_rule_that_asks_pauses_a_call_that_would_run_at_once(make_rig, plugins, calls, clock, conn):
     rules = SafetyRules(conn)
-    rules.create("寫筆記", ASK)
-    judge = ScriptedJudge({1})
-    rig = make_rig(clock=clock, safety=SafetyGuard(rules, judge))
+    rig = make_rig(clock=clock, safety=SafetyGuard(rules))
     await plugins.connect(note="T1")
+    note_rule(rules, plugins, ASK)
     note_then_report(rig)
     task_id = rig.submit()
     asked = await paused(rig, task_id)
-    assert asked["text"].startswith("This falls under the safety rule 「寫筆記」. Allow Notes to run note")
-    assert judge.shown[0].tool == "Notes / note" and ARGUMENT in judge.shown[0].summary
+    assert asked["text"].startswith("This falls under the safety rule 「Save notes」. Allow Notes to run note")
+    assert ARGUMENT in asked["text"]
     answer = {"task_id": task_id, "question_id": asked["question_id"], "approved": True}
     await rig.rpc.call("background.answer", answer)
     await rig.wait_for_reports()
-    assert calls == ["note"] and len(judge.shown) == 1
+    assert calls == ["note"] and len(rig.client.chat_calls) == 2
 
 
 async def test_a_rule_that_forbids_refuses_the_call_and_the_task_goes_on(make_rig, plugins, calls, clock, conn):
     rules = SafetyRules(conn)
-    rules.create("寫筆記", DENY)
-    rig = make_rig(clock=clock, safety=SafetyGuard(rules, ScriptedJudge({1})))
+    rig = make_rig(clock=clock, safety=SafetyGuard(rules))
     await plugins.connect(note="T1")
+    note_rule(rules, plugins, DENY)
     note_then_report(rig, "Could not note it.")
     task_id = rig.submit()
     [done] = await rig.wait_for_reports()
     assert done["text"] == "Could not note it." and calls == [] and questions(rig) == []
     told = rig.client.chat_calls[1]["messages"][-1]["content"]
-    assert "The call was refused" in told and "「寫筆記」 forbids this call" in told
+    assert "The call was refused" in told and "「Save notes」 forbids this call" in told
     steps = [(s.tool, s.outcome, s.reason) for s in rig.steps(task_id) if s.kind == "tool"]
     assert steps == [("note", "blocked", "forbidden")]
 
@@ -484,7 +479,7 @@ async def test_a_rule_that_forbids_refuses_the_call_and_the_task_goes_on(make_ri
 async def test_allow_never_waives_the_question_of_a_tool_at_t2(make_rig, plugins, calls, clock, conn):
     rules = SafetyRules(conn)
     rules.create("寫筆記", ALLOW)
-    rig = make_rig(clock=clock, safety=SafetyGuard(rules, ScriptedJudge({1})))
+    rig = make_rig(clock=clock, safety=SafetyGuard(rules))
     rig.service._settings.set("action_mode", "ask")
     await plugins.connect(note="T2")
     note_then_report(rig)
@@ -496,13 +491,12 @@ async def test_allow_never_waives_the_question_of_a_tool_at_t2(make_rig, plugins
 async def test_a_tool_that_only_reads_is_not_judged_in_the_background(make_rig, plugins, calls, clock, conn):
     rules = SafetyRules(conn)
     rules.create("查資料", DENY)
-    judge = ScriptedJudge({1})
-    rig = make_rig(clock=clock, safety=SafetyGuard(rules, judge))
+    rig = make_rig(clock=clock, safety=SafetyGuard(rules))
     await plugins.connect(look="T0")
     rig.client.replies = [turn("", [use("Notes__look", {"topic": "x"}, "c1")]), report("Found.")]
     rig.submit()
     await rig.wait_for_reports()
-    assert calls == ["look"] and judge.shown == []
+    assert calls == ["look"] and not questions(rig)
 
 
 async def test_neither_the_logs_nor_the_tasks_hold_the_arguments(make_rig, plugins, clock, caplog, conn):
@@ -582,8 +576,7 @@ def create_then_report(rig):
 async def test_background_cannot_offer_or_create_members_even_with_a_primary_and_safety_rule(make_rig, clock, conn, verdict):
     rules = SafetyRules(conn)
     rules.create("新增成員", verdict)
-    judge = ScriptedJudge({1})
-    rig = make_rig(clock=clock, safety=SafetyGuard(rules, judge))
+    rig = make_rig(clock=clock, safety=SafetyGuard(rules))
     team = Creating()
     rig.service.use_team(team, team.tool)
     create_then_report(rig)
@@ -591,7 +584,7 @@ async def test_background_cannot_offer_or_create_members_even_with_a_primary_and
     [done] = await rig.wait_for_reports()
     assert done["text"] == "Creation is unavailable here."
     assert team.created == [] and questions(rig) == []
-    assert judge.shown == []
+    assert not questions(rig)
     offered = {tool["function"]["name"] for tool in rig.client.chat_calls[0]["tools"]}
     assert not {"create_member", "member_create", "member_delete"} & offered
     assert not [step for step in rig.steps(task_id) if step.kind == "tool"]
@@ -614,10 +607,10 @@ async def test_a_background_task_asks_another_member_at_once_and_passes_its_file
             self.contacts.append((speaker.id, name))
             source = history.get(kwargs["source_turn_id"])
             files = files_to_pass(store, arguments, source)
-            ok, answer = await recipient.service.answer_for(
+            ok, answer, note = await recipient.service.answer_for(
                 Speaker(), arguments["request"], kwargs["language"], asker=speaker, ledger=kwargs["ledger"],
                 session_id=kwargs["session_id"], source_turn_id=source.id, files=files)
-            return ToolResult(name, ok, {"answer": answer})
+            return ToolResult(name, ok, {"answer": answer}, note=note)
 
     rig = make_rig()
     team = Contacting()

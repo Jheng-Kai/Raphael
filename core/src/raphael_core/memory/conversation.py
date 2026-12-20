@@ -1,9 +1,8 @@
 import asyncio
 import logging
-import re
 import sqlite3
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from ..agent.attribution import labelled_lines, turn_speakers, unfinished_note
@@ -39,20 +38,6 @@ OVERFLOW_SHARES = (.5, .25, .1)
 FOLD_FALLBACK_AFTER = len(FOLD_PAUSES_S)
 LEFT_OUT = "Earlier turns were left out of this summary"
 
-_CORRECTION = re.compile(
-    r"不對|不是這樣|不是啦|錯了|搞錯|我是說|我的意思是|不要再|別再|以後不要|請改|叫我|"
-    r"違う|そうじゃない|間違|じゃなくて|"
-    r"(?i:\bthat'?s (?:not|wrong)\b|\bno,|\bi meant\b|\bwrong\b|\bdon'?t call me\b|\bcall me\b|"
-    r"\bstop (?:saying|calling|doing)\b)"
-)
-
-_REMEMBER = re.compile(
-    r"記住|記得|記下|记住|记下|別忘|别忘|不要忘|忘掉|忘記這|忘了這|刪掉這條記憶|"
-    r"覚えて|覚えといて|忘れないで|忘れて|"
-    r"(?i:\bremember\b|\bdon'?t forget\b|\bforget (?:that|about|my|it)\b|\bkeep in mind\b|"
-    r"\bmake a note\b)"
-)
-
 _SUMMARY_SYSTEM = """\
 You keep the running summary of one conversation between a user and the selected \
 assistant. You are given the summary so far and the turns that come after it. Return the summary \
@@ -68,9 +53,10 @@ never from today. Under "Context" write one short paragraph. Leave a heading out
 nothing under it.
 
 A turn marked "[This request did not finish" was asked and not completed (it failed, was refused or \
-stopped, or nobody answered it, or it stopped after a failed call and said it could not): keep it under \
+stopped, or nobody answered it): keep it under \
 "Ongoing:" as a request still open, with the changes it already made so that they are not made twice, \
-until a later turn finishes it or the user drops it.
+until a later turn finishes it or the user drops it. A reply can deliver the work another way, so \
+a failed last call alone does not mean the request is unfinished.
 
 A failure goes only under "Blocked:", as what happened: its date, the tool or source, and the exact \
 cause (for example "2026-11-14 reading the article page: a consent page, lead paragraph only"). Drop it \
@@ -95,29 +81,31 @@ _SUMMARY_SCHEMA = {
 }
 
 
-def asks_to_remember(text: str) -> bool:
-    return bool(_REMEMBER.search(text or ""))
-
-
-def is_correction(text: str) -> bool:
-    return bool(_CORRECTION.search(text or ""))
-
-
 def turn_time(ms: int) -> str:
     return time.strftime("%Y-%m-%d %a %H:%M", time.localtime(ms / 1000))
 
 
 def turn_text(turn: Turn, *, detail: bool, untrusted: bool = False) -> str:
     said = turn.text or turn.prefix
+    replies = []
     if turn.messages and turn.route != "exchange":
         from ..messaging.words import plain_replies
-        said = "\n".join(plain_replies(turn.messages))
-    unfinished = is_unfinished(turn) or bool(turn.stopped)
+        replies = plain_replies(turn.messages)
+        said = "\n".join(replies)
+    unfinished = is_unfinished(turn)
     if unfinished:
         said = unfinished_note(turn)
     requester, speaker = turn_speakers(turn)
     heading = "(Between assistants)\n" if turn.route == "exchange" else "(Routine)\n" if turn.route == "routine" else ""
-    lines = heading + labelled_lines(requester, "\n".join([turn.question, *turn.added])) + "\n" + labelled_lines(speaker, said)
+    if turn.additions and replies and not unfinished:
+        dialogue = [labelled_lines(speaker, reply) for reply in replies]
+        for index, words in reversed(turn.additions):
+            dialogue.insert(index, labelled_lines("owner", words))
+        lines = heading + "\n".join([labelled_lines(requester, turn.question), *dialogue])
+    else:
+        lines = heading + labelled_lines(requester, "\n".join([turn.question, *turn.added])) + "\n" + labelled_lines(speaker, said)
+    if turn.stopped:
+        lines += f"\n[Tool work stopped after calls that failed ({turn.stopped}). Other ways were not ruled out. {turn.work}]"
     if untrusted:
         from ..worker.guards import neutralize
         lines = neutralize(lines)
@@ -227,7 +215,7 @@ class Conversation:
         *,
         now_ms: Callable[[], int] = wall_clock_ms,
         clock: Callable[[], float] = time.monotonic,
-        reflected_through: Callable[[], int] = lambda: 0,
+        before_fold: Callable[[int, list[Turn]], Awaitable[None]] | None = None,
         member_id: int = 0,
         conversation_id: int | None = None,
         on_change: Callable[[], None] | None = None,
@@ -240,7 +228,7 @@ class Conversation:
         self._now_ms = now_ms
         self._clock = clock
         self._history = AgentHistory(conn, now_ms)
-        self._reflected_through = reflected_through
+        self._before_fold = before_fold
         self._folding: asyncio.Task[None] | None = None
         self._failures = 0
         self._paused_until = 0.0
@@ -345,14 +333,14 @@ class Conversation:
             tail_messages += message_count(turn)
         shown_ids = {turn.id for turn in shown}
         shown.extend(turn for turn in tail if turn.id in protected and turn.id not in shown_ids)
-        shown.sort(key=lambda turn: turn.id or 0, reverse=True)
-        shown.reverse()
+        shown.extend(start)
+        shown.sort(key=lambda turn: turn.read_id or turn.id or 0)
         from ..agent.card_context import outcomes_text
-        visible = {turn.id for turn in start + shown}
+        visible = {turn.id for turn in shown}
         folded = [f"Turn {turn.id}: {fact}" for turn in answered if turn.id not in visible for fact in turn.card_outcomes]
         ids = {turn.id for turn in answered}
         loads = tuple(load for load in skill_loads(self._conn, self.member_id) if load.turn_id in ids)
-        return Context(summary.text + outcomes_text(folded), start + shown, summary.through_turn_id, loads)
+        return Context(summary.text + outcomes_text(folded), shown, summary.through_turn_id, loads)
 
     def _fragment_key(self):
         return f'summary_fragment:{self.member_id}:{self._conversation_id() or 0}'
@@ -376,15 +364,7 @@ class Conversation:
         )
 
     def protected(self, turns: Sequence[Turn]) -> set[int]:
-        ids: set[int] = set()
-        reflected = self._reflected_through()
-        for turn in turns:
-            if turn.id is None:
-                continue
-            if turn.status in ("confirm", "running", "pending"):
-                ids.add(turn.id)
-            elif turn.id > reflected and is_correction(turn.question):
-                ids.add(turn.id)
+        ids = {turn.id for turn in turns if turn.id is not None and turn.status in ("confirm", "running", "pending")}
         ids |= self._unreported(turns)
         return ids
 
@@ -559,20 +539,32 @@ class Conversation:
             )
         if self._clears != clears or self.summary() != summary:
             return False
+        fallback = None
         if completion is None:
             assert error is not None
             if is_context_overflow(error):
-                return self._fall_back(summary, all_due, through, "context_overflow", source_from)
-            self._failed(getattr(error, "kind", None) or type(error).__name__,
-                         seconds=time.monotonic() - began, tokens=tokens)
-            if self._failures >= FOLD_FALLBACK_AFTER:
-                return self._fall_back(summary, all_due, through, f"failed {self._failures} times", source_from)
-            return False
-        data = completion.data
-        text = data.get("summary") if isinstance(data, dict) else None
-        if not isinstance(text, str) or not text.strip():
-            self._failed("empty")
-            return False
+                fallback = "context_overflow"
+            else:
+                self._failed(getattr(error, "kind", None) or type(error).__name__,
+                             seconds=time.monotonic() - began, tokens=tokens)
+                if self._failures < FOLD_FALLBACK_AFTER:
+                    return False
+                fallback = f"failed {self._failures} times"
+        else:
+            data = completion.data
+            text = data.get("summary") if isinstance(data, dict) else None
+            if not isinstance(text, str) or not text.strip():
+                self._failed("empty")
+                return False
+        if self._before_fold and (fallback or completed):
+            try:
+                await self._before_fold(self.member_id, all_due if fallback else completed)
+            except Exception as exc:
+                logger.warning("Memory review before folding failed: %s", type(exc).__name__)
+            if self._clears != clears or self.summary() != summary:
+                return False
+        if fallback:
+            return self._fall_back(summary, all_due, through, fallback, source_from)
         self._save(cap_summary(text, budget), batch_through, source_from=source_from, progress=progress)
         self._failures = 0
         logger.info("The conversation was folded: %d turns in %.1f s", len(folded), time.monotonic() - began)

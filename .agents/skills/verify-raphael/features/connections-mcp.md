@@ -34,8 +34,9 @@ Check the foreground and background permission journeys and the fifteen card loc
 R-CARD-CLOSE-01, R-CARD-CLOSE-02 and R-CARD-SKIP-01. The owner's close RPC dismisses a waiting connect, credential or computer
 handback card and settles a linked background question with a null answer. A new message leaves those cards waiting, and the
 member reads in its context that they still wait. The core checks use the production RPC
-and capture the actual next-turn prompt with a fake model. In the window every waiting card's way out is the × at its top right
-(card.ts `waitingCloseHTML`, `cardCloseHTML`), and no decline button stands in a footer. Scenes: `local-permission-card`,
+and capture the actual next-turn prompt with a fake model. In the window a card that asks a yes or no (a permission,
+a background question, a mail hand-over, a pairing) shows both as buttons and no ×; every other waiting card's way out is the × at
+its top right (card.ts `waitingCloseHTML`, `cardCloseHTML`), with no decline button in its footer. Scenes: `local-permission-card`,
 `card-permission-waiting`, `card-permission-deny`, `connector-authorizing`, `connector-server`, `chat-connect-gmail`,
 `connector-google-authorizing`, `chat-handback`, `member-draft`, `email-draft-handed-off`, `chat-setup-cards`,
 `chat-pairing-allowed`, `computer-key-card-work`, `room-question-card` and `card-message-deny`.
@@ -312,7 +313,8 @@ that the requested app is unavailable. The execute envelope accepts the document
 optional string fields thought/current_step/current_step_metric/session_id and a
 boolean sync_response_to_workbench that must stay false. Unknown fields, malformed
 per-call objects, disabled slugs and draft-only violations are blocked. The actual
-contained slugs use the same read/write classifier as Connections: all enabled
+contained slugs use the same read/write classifier as Connections (the provider's tag in
+the toolkit's catalogue, loaded before screening after a restart too; no tag is a write): all enabled
 reads are T1 and run without a permission card; any write is T2 and requires one.
 Production agent/gate/MCP flow is exercised with a fake MCP and synthetic email.
 

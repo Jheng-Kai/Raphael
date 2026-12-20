@@ -100,7 +100,7 @@ async def test_relaying_a_lesson_preserves_the_owner_as_the_japanese_quotes_spea
         target_prompt = client.chat_calls[-2]["messages"][-1]["content"]
         tool = next(m["content"] for m in client.chat_calls[-1]["messages"] if m["role"] == "tool")
     else:
-        client.decisions.append(decision("chat"))
+        client.decisions.append(decision("command"))
         client.plans.append(tool_plan(("Raphael__ask_member", arguments)))
         client.chats = [live_said(answer)]
         client.replies = [raphael_said(final)]

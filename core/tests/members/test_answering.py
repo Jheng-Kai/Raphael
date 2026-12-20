@@ -309,7 +309,7 @@ async def test_a_member_task_stays_in_the_live_conversation(setup, client):
 async def test_raphael_asks_a_member_and_exchange_is_audit_only(setup, client, conn):
     rig, team = setup
     one = member(team)
-    client.decisions.append(decision("answer"))
+    client.decisions.append(decision("command"))
     client.plans.append(tool_plan(("Raphael__ask_member", {"member": "小行程", "request": "主人明天有什麼行程？"})))
     client.decisions.append(decision("answer"))
     client.chats.append(live_said("明天九點開會。"))
@@ -476,13 +476,27 @@ async def test_deleting_a_member_removes_main_conversation_context(setup, conn):
     assert conn.execute("SELECT COUNT(*) FROM conversation_context_summaries WHERE conversation_id = ?", (id,)).fetchone()[0] == 0
 
 
-async def test_a_question_about_something_else_offers_no_team_tool(setup, client):
+async def test_the_planner_can_leave_every_team_tool_unused(setup, client):
     rig, team = setup
     member(team)
-    client.decisions.append(decision("answer"))
-    client.replies.append(raphael_said("現在是下午兩點。"))
-    await rig.ask("現在幾點")
-    assert client.plan_calls == []
+    client.decisions.append(decision("command"))
+    client.plans.append(tool_plan())
+    client.replies.append(raphael_said("No changes."))
+    result = await rig.ask("Ask the team.")
+    [plan] = client.plan_calls
+    offered = {tool["function"]["name"].split("__")[-1] for tool in plan["tools"]}
+    assert set(team_tools_for(team.members, team.members.speaker(0))) == offered
+    assert result["text"] == "No changes." and not client.chat_calls
+
+
+async def test_a_plain_answer_needs_no_extra_model_call_with_a_team(setup, client):
+    rig, team = setup
+    member(team)
+    client.decisions.append(decision("answer", time=1))
+    client.replies.append(raphael_said("Two."))
+    result = await rig.ask("What time is it?")
+    assert result["text"] == "Two." and not client.plan_calls and not client.chat_calls
+    assert len(client.decide_calls) == len(client.json_calls) == 1
 
 
 async def test_raphael_adds_a_member_when_the_owner_asks(setup, client):
@@ -602,17 +616,46 @@ async def test_a_consultation_is_kept_on_the_respondents_page_and_in_its_search(
     assert [turn["turn"] for turn in recalled.data["turns"]] == [exchange["id"]]
 
 
-@pytest.mark.parametrize('management_request', ['Update member 2 instructions.', '請修改成員的模型。'])
-async def test_management_consultation_is_refused_before_answering_for_a_colleague(setup, management_request, monkeypatch):
+@pytest.mark.parametrize('management_request', ['Please rename the Marketing member to Ada', '請把行銷成員改名為 Ada。', 'Call her Ada.'])
+async def test_a_delegated_rename_is_refused_at_execution_and_guides_the_asker(setup, client, management_request):
+    from agent.test_narration import use
+    from raphael_core.agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE
+
     rig, team = setup
-    a, b = (member(team, name=n).speaker() for n in ('Manager', 'Writer'))
-    async def forbidden(*args, **kwargs):
-        pytest.fail('a management consultation must not start another member turn')
-    monkeypatch.setattr(rig.service, 'answer_for', forbidden)
-    result = await rig.service.team_tool(a, 'ask_member', {'member':b.name, 'request':management_request},
-                                         language='en', ledger=None, session_id='s')
-    assert not result.ok and result.error == 'delegated_management'
-    assert "yourself" in result.instruction and "private chat" in result.instruction
+    rig.settings.set("action_mode", "bypass")
+    a, b = (member(team, name=n).speaker() for n in ('Manager', 'Marketing'))
+    client.chats = [chat("", use("member_update", {"id": b.id, "name": "Ada"})),
+                    live_said("The name is still Marketing."), live_said("Only the requesting member can do this in the owner's chat.")]
+    result = await rig.service.team_tool(a, 'ask_member', {'member': b.name, 'request': management_request},
+                                         language='en', ledger=Ledger(rig.service._spend), session_id='s')
+    assert result.ok and result.untrusted and DELEGATED_MANAGEMENT_GUIDANCE not in result.data["answer"]
+    assert result.note == DELEGATED_MANAGEMENT_GUIDANCE
+    refused = next(m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool")
+    assert DELEGATED_MANAGEMENT_GUIDANCE in refused
+    assert team.members.store.member(b.id).name == "Marketing"
+
+
+@pytest.mark.parametrize("tool", ["member_update", "member_read", "member_manage", "settings_read"])
+async def test_only_a_refused_change_guides_the_asker_outside_the_colleague_answer(setup, client, tool):
+    from agent.test_narration import use
+    from raphael_core.agent.team_admin import DELEGATED_MANAGEMENT_GUIDANCE
+
+    rig, team = setup
+    rig.settings.set("action_mode", "bypass")
+    target = member(team, name="Marketing")
+    args = {"member_update": {"id": target.id, "name": "Ada"}, "member_read": {"id": target.id},
+            "member_manage": {"action": "member_read", "arguments": {"id": target.id}}, "settings_read": {}}[tool]
+    client.chats = [chat("", ("ask_member", {"member": target.name, "request": "Check the profile."})),
+                    chat("", use(tool, args)), live_said("No change."), live_said("No change."), live_said("Checked.")]
+    assert (await typed(rig, "Ask Marketing to check the profile.", 0, language="en"))["status"] == "done"
+    [answer] = [m["content"] for m in client.chat_calls[-1]["messages"] if m["role"] == "tool"]
+    data, end, trusted = answer.partition("</tool_result>")
+    assert end and '<tool_result untrusted="true" tool="ask_member"' in data
+    assert "No change." in data and DELEGATED_MANAGEMENT_GUIDANCE not in data
+    assert (DELEGATED_MANAGEMENT_GUIDANCE in trusted) == (tool == "member_update")
+    refused = next(m["content"] for m in client.chat_calls[2]["messages"] if m["role"] == "tool")
+    assert (DELEGATED_MANAGEMENT_GUIDANCE in refused) == (tool == "member_update")
+    assert team.members.store.member(target.id).name == "Marketing"
 
 
 async def test_a_chain_is_at_most_two_deep_and_never_comes_back(setup):
@@ -659,20 +702,14 @@ async def test_a_chain_is_at_most_two_deep_and_never_comes_back(setup):
 async def test_the_fast_tier_separates_durable_handoffs_from_bounded_consultation(setup):
     rig, team = setup
     a, b = (member(team, name=n).speaker() for n in ("小財務", "小研究"))
-    assert team_tools_for(team.members, a, "問小研究") == ["handoff", "ask_member"]
-    assert team_tools_for(team.members, a, "問小財務") == []
-    assert team_tools_for(team.members, b.asked_by(a), "問小財務") == ["handoff"]
-    assert team_tools_for(team.members, a, "今天天氣") == []
-    assert team_tools_for(team.members, a, always=True) == ["skill_read", "skills_list", "skill_manage", "handoff", "delegate_task", "set_alarm", "answer_work", "room_list", "room_post", "ask_member", "create_member", "room_meeting"]
-    assert team_tools_for(team.members, b.asked_by(a), always=True) == ["skill_read", "skills_list", "skill_manage", "handoff", "set_alarm", "answer_work", "room_list", "room_post", "ask_member"]
+    assert team_tools_for(team.members, a) == ["skill_read", "skills_list", "skill_manage", "handoff", "delegate_task", "set_alarm", "answer_work", "room_list", "room_post", "ask_member", "create_member", "room_meeting"]
+    assert team_tools_for(team.members, b.asked_by(a)) == ["skill_read", "skills_list", "skill_manage", "handoff", "set_alarm", "answer_work", "room_list", "room_post", "ask_member"]
 
 
-@pytest.mark.parametrize("text", ["幫我找行銷跟 PM 開個會議", "大家一起商量上架的事", "schedule a meeting about launch"])
-async def test_raphael_is_offered_the_meeting_tool_when_asked_for_one(setup, text):
+async def test_the_meeting_tool_is_offered_at_the_top_level(setup):
     _, team = setup
     member(team)
-    assert "room_meeting" in team_tools_for(team.members, team.members.speaker(0), text)
-    assert "room_meeting" not in team_tools_for(team.members, team.members.speaker(0), "現在幾點")
+    assert "room_meeting" in team_tools_for(team.members, team.members.speaker(0))
 
 
 async def test_raphael_asked_for_the_desktop_says_the_owner_must_ask_it(setup, client, conn):
@@ -695,7 +732,7 @@ async def test_a_decision_in_one_members_thread_never_reaches_another(setup, cli
     b = member(team, name="小研究")
     client.decisions.append(decision("chat"))
     client.chats.extend([
-        chat("I will save the decision.", ("memory_update", {"target": "user", "operations": [
+        chat("I will save the decision.", ("memory_update", {"target": "memory", "operations": [
             {"action": "add", "content": "我們決定預算是三萬元。"}]})),
         live_said("已記下。"),
     ])

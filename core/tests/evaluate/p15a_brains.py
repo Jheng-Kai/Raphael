@@ -8,8 +8,6 @@ from raphael_core.evaluate.guardian_driver import RpcDriver
 
 from card_brains import API, CLI, Brain, FakeBrains
 
-JUDGE_YES = ("Send the synthetic test mail",)
-
 
 class Stage:
     def __init__(self, tmp_path, monkeypatch, brain, act):
@@ -30,7 +28,7 @@ class Stage:
 
         if brain == "C":
             self._cli(monkeypatch)
-        self.client = Api(act, judge_yes=JUDGE_YES)
+        self.client = Api(act)
         self.driver = RpcDriver(tmp_path, CLI if brain == "C" else API, self.client, Budget(80), brains=FakeBrains(tmp_path))
         self.app = self.driver.app
 

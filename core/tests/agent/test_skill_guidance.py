@@ -8,20 +8,9 @@ from raphael_core.memory.doctrine import SKILL_DOCTRINE
 WRITER = Speaker(id=1, name="Writer", role="Writer")
 
 
-def team(skills):
-    return SimpleNamespace(named_in=lambda text: [], has_members=lambda: False, enabled_skills=lambda member_id: skills)
-
-
-def test_skill_manage_is_not_offered_merely_because_a_skill_is_enabled():
-    enabled = [{"name": "research-summary", "description": "d"}]
-    assert team_tools_for(team(enabled), WRITER, "Please look up the weather") == [SKILL_READ, SKILLS_LIST]
-    assert team_tools_for(team([]), WRITER, "Please look up the weather") == []
-
-
-def test_skill_manage_is_offered_for_a_request_about_skills_and_on_the_fixed_tool_sets():
-    for text in ("Save this procedure as a skill", "把這個存成技能", "記下這個技巧"):
-        assert SKILL_MANAGE in team_tools_for(team([]), WRITER, text), text
-    assert SKILL_MANAGE in team_tools_for(team([]), WRITER, always=True)
+def test_skill_tools_are_available_even_without_enabled_skills():
+    assert {SKILL_MANAGE, SKILL_READ, SKILLS_LIST} <= set(team_tools_for(SimpleNamespace(), WRITER))
+    assert team_tools_for(None, WRITER) == []
 
 
 def test_the_tool_says_patch_is_preferred_and_lessons_not_logs():

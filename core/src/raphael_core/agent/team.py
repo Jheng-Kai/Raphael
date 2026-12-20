@@ -1,5 +1,4 @@
 import json
-import re
 from collections.abc import Sequence
 from typing import Any, Protocol
 
@@ -23,40 +22,19 @@ SKILLS_LIST = "skills_list"
 SKILL_MANAGE = "skill_manage"
 SKILL_TOOLS = (SKILL_READ, SKILLS_LIST, SKILL_MANAGE)
 ROOM_MEETING = "room_meeting"
-ROOM_TOOLS = ("room_list", "room_post")
+ROOM_POST = "room_post"
+ROOM_TOOLS = ("room_list", ROOM_POST)
 HANDOFF = "handoff"
 STOP_WORK = "stop_work"
 SET_ALARM = "set_alarm"
 ANSWER_WORK = "answer_work"
-_ANSWER_VERB = re.compile(r"answer|respond|reply|回答|回覆|回复|答え|返答", re.I)
-_ANSWER_ABOUT = re.compile(r"question|waiting for|問題|问题|提問|提问|質問", re.I)
-_ANSWER_WHO = re.compile(r"colleague|teammate|handed|delegat|同事|交辦|交办|交給|交给|仲間", re.I)
-_STOP_WORK = re.compile(r"stop|cancel|abort|kill|halt|停|取消|中止|終止|终止|中斷|中断|止め|キャンセル", re.I)
-_MEETING = re.compile(r"meeting|discuss|brainstorm|開會|會議|会议|会議|討論|讨论|商量", re.I)
-_SKILLS = re.compile(r"skill|procedure|學會|技能|技巧|スキル|手順", re.I)
 TEAM_TOOLS = (ASK_MEMBER, CREATE_MEMBER, *SKILL_TOOLS, ROOM_MEETING, *ROOM_TOOLS, HANDOFF, "work_status", STOP_WORK, SET_ALARM, ANSWER_WORK, DELEGATE_TASK)
+TEAM_MESSAGES = (ASK_MEMBER, HANDOFF, ROOM_POST, ROOM_MEETING, ANSWER_WORK, DELEGATE_TASK)
 FOUND_TEAM_TOOLS = (STOP_WORK, SET_ALARM, ANSWER_WORK, DELEGATE_TASK)
 TEAM_SERVER = "Raphael"
 TEAM_TIER = Tier.T1
 REQUEST_MAX_CHARS = 2000
 ANSWER_MAX_CHARS = 200_000
-
-_CREATE = re.compile(
-    r"(?:加|新增|增加|建立|建一個|做一個|開一個|招|找).{0,12}(?:成員|助手|隊員|同事)|"
-    r"(?:成員|助手).{0,4}(?:加|新增|建立)|"
-    r"メンバー.{0,8}(?:追加|作|加え|増や)|(?:追加|作).{0,8}メンバー|"
-    r"(?i:\b(?:add|create|make|new|set up)\b.{0,30}\b(?:member|assistant|teammate|bot)\b)"
-)
-
-
-def asks_to_create_member(text: str) -> bool:
-    return bool(_CREATE.search(text or "") or re.search(r"\bCreateAgent\b", text or "", re.I))
-
-
-def names_raphael(text: str) -> bool:
-    folded = (text or "").casefold()
-    return any(name.casefold() in folded for name in RAPHAEL_NAMES.values())
-
 
 CONSULTED = (
     "Answer it from what you know: what the owner told you in your own conversation (shown here, "
@@ -123,12 +101,14 @@ def _definition(name: str) -> dict[str, Any]:
                     "stage_id":{"type":"string","maxLength":100},
                     "mode":{"type":"string","enum":["work","consult"]},
                     "requires_artifact":{"type":"boolean","default":False,"description":"True only when completion requires a file; false for read-only reviews and written answers."},
+                    "deliverables":{"type":"array","items":{"type":"string","minLength":1,"maxLength":255},"maxItems":20,
+                                    "description":"Required output file names without paths. Omit if any new file will do."},
                     "done_when":{"type":"string","maxLength":2000}, "files": FILES_PROPERTY},
                     "required":["member_id","request","stage_id","done_when"], "additionalProperties":False}}
     if name == "room_list":
         return {"description": "List existing rooms you belong to, with their real IDs, names and member IDs. Read this before proposing another room.",
                 "parameters": {"type": "object", "properties": {}, "additionalProperties": False}}
-    if name == "room_post":
+    if name == ROOM_POST:
         return {"description": "Post as yourself into an existing room you belong to. Use room_list to find its ID; reuse it for review results instead of creating another room.",
                 "parameters": {"type": "object", "properties": {"room_id": {"type": "integer"}, "text": {"type": "string", "maxLength": 10000},
                                "kind":{"type":"string","enum":["message","decision"],"description":"Only the chief may pin a decision."},
@@ -219,9 +199,6 @@ class Team(Protocol):
         ...
 
     def find(self, name: str) -> Speaker | None:
-        ...
-
-    def named_in(self, text: str) -> Sequence[Speaker]:
         ...
 
     def has_members(self) -> bool:
@@ -416,47 +393,17 @@ def roster_prompt(team: Team | None, speaker: Speaker, language: str, *, window:
     return prompt
 
 
-async def team_tools_for_async(team: Team | None, speaker: Speaker, text: str) -> list[str]:
-    skills = [] if _SKILLS.search(text) else await _enabled_skill_summaries_async(team, speaker.id)
-    return team_tools_for(team, speaker, text, skills=skills)
-
-
-def team_tools_for(
-    team: Team | None, speaker: Speaker, text: str = "", *, always: bool = False, skills: list[dict] | None = None
-) -> list[str]:
-    tools = []
-    if team is not None:
-        if always or _SKILLS.search(text):
-            tools = list(SKILL_TOOLS)
-        else:
-            if skills is None:
-                skills = _enabled_skill_summaries(team, speaker.id)
-            if skills:
-                tools = [SKILL_READ, SKILLS_LIST]
-    if team is not None and (always or any(other.id != speaker.id for other in team.named_in(text))):
-        tools.append(HANDOFF)
-    if team is not None and always and speaker.depth == 0:
+def team_tools_for(team: Team | None, speaker: Speaker) -> list[str]:
+    if team is None:
+        return []
+    tools = [*SKILL_TOOLS, HANDOFF]
+    if speaker.depth == 0:
         tools.append(DELEGATE_TASK)
-    if team is not None and (always or re.search(r"alarm|check back|remind yourself|鬧鐘|闹钟|アラーム", text, re.I)):
-        tools.append(SET_ALARM)
-    if team is not None and not always and _STOP_WORK.search(text):
-        tools.append(STOP_WORK)
-    if team is not None and (always or (_ANSWER_VERB.search(text) and _ANSWER_ABOUT.search(text) and _ANSWER_WHO.search(text))):
-        tools.append(ANSWER_WORK)
-    if team is not None and (always or _MEETING.search(text)):
-        tools.extend(ROOM_TOOLS)
-    if team is None or not speaker.may_ask:
+    tools.extend((SET_ALARM, ANSWER_WORK, *ROOM_TOOLS))
+    if not speaker.may_ask:
         return tools
-    if always:
-        anyone = not speaker.is_raphael or team.has_members()
-    else:
-        named = [other for other in team.named_in(text) if speaker.can_ask(other)]
-        raphael = not speaker.is_raphael and names_raphael(text) and 0 not in speaker.chain
-        anyone = bool(named) or raphael
-    if anyone:
+    if not speaker.is_raphael or team.has_members():
         tools.append(ASK_MEMBER)
-    if speaker.depth == 0 and (always or asks_to_create_member(text)):
-        tools.append(CREATE_MEMBER)
-    if speaker.depth == 0 and (always or _MEETING.search(text)):
-        tools.extend(COORDINATION_TOOLS)
+    if speaker.depth == 0:
+        tools.extend((CREATE_MEMBER, *COORDINATION_TOOLS))
     return tools

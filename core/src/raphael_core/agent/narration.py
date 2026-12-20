@@ -280,6 +280,8 @@ class NarratedLoop:
                 text = public_line(_public_text(prose, 60), "auto")
                 if text and self._fits(text):
                     self.progress(text)
+        if snapshot := getattr(self, "snapshot", None):
+            snapshot.prepare_calls(answer)
         self.batch_calls = answer.calls
         turn = Turn(answer.content, [
             Call(call.id, call.name, call.arguments, call.raw_arguments) for call in answer.calls
@@ -387,6 +389,8 @@ class NarratedLoop:
                         content += "\n\n" + verdict.note
                     if verdict.repeated:
                         self._escalation = tool_escalation(tool)
+                if outcome.note:
+                    content += "\n\n" + outcome.note
             insert = next((i for i in range(batch + 1, len(self.messages)) if self.messages[i].get("role") == "user"), len(self.messages))
             self.messages.insert(insert, {"role": "tool", "tool_call_id": call["id"], "content": content})
         if images := image_parts(result):
