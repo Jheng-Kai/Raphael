@@ -610,6 +610,7 @@ async def test_a_first_line_too_long_for_the_reply_is_cut_and_counts_as_not_show
     assert refused.kind == "partly_read" and "line 1 of this file whole" in refused.text
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a path this long is one of the Linux computer")
 async def test_lines_an_edits_reply_had_no_room_for_do_not_count_as_shown(computer):
     hub, runtime = computer
     path = "dir/" * 180 + "f"

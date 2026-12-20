@@ -14,6 +14,9 @@ from raphael_core.computer.checkpoints import CheckpointStore
 from .test_vm import desktop, Bridge, EmptyHub
 
 
+in_the_computer = pytest.mark.skipif(os.name == "nt", reason="the store runs in the Linux computer; Windows keeps no time a file was put in place")
+
+
 @pytest.fixture(autouse=True)
 def exact_ends(monkeypatch):
     monkeypatch.setattr(checkpoints, "END_SLACK", 0)
@@ -730,6 +733,7 @@ def test_what_the_owner_saved_or_added_after_the_work_was_over_is_kept(tmp_path)
     first = store.begin(member=1, turn=10, run="turn-10")
     for name in ("a", "b"):
         (root / name).write_text("by the member")
+    time.sleep(0.05)
     over = time.time()
     time.sleep(0.05)
     (root / "b").write_text("saved by the owner")
@@ -870,12 +874,12 @@ def test_what_the_owner_saved_between_two_commands_of_the_work_is_not_taken_for_
     first = store.begin(member=1, turn=10, run="turn-10")
     spans = []
     for name in ("first", "theirs", "second"):
-        time.sleep(0.02)
+        time.sleep(0.2)
         began = time.time()
         (root / name).write_text(name)
-        time.sleep(0.02)
+        time.sleep(0.2)
         if name != "theirs":
-            spans.append([began - 0.01, time.time()])
+            spans.append([began - 0.1, time.time()])
     now = time.time()
     later = CheckpointStore(store.archive, [root], ago={"turn-10": [[now - at for at in span] for span in spans]})
     result = later.restore(first, member=1)
@@ -883,6 +887,7 @@ def test_what_the_owner_saved_between_two_commands_of_the_work_is_not_taken_for_
     assert result["reasons"] == {str(root / "theirs"): "others_may_have_changed"} and (root / "theirs").exists()
 
 
+@in_the_computer
 def test_a_file_replaced_by_an_older_copy_after_the_work_is_kept(tmp_path):
     root = tmp_path / "workspace"; root.mkdir()
     report, copy = root / "report.md", tmp_path / "copy"
@@ -890,6 +895,7 @@ def test_a_file_replaced_by_an_older_copy_after_the_work_is_kept(tmp_path):
     store = CheckpointStore(tmp_path / "archive", [root])
     first = store.begin(member=1, turn=10, run="turn-10")
     report.write_text("by the member")
+    time.sleep(0.05)
     over = time.time()
     time.sleep(0.05)
     copy.write_text("the owner's older copy")
@@ -904,6 +910,7 @@ def test_what_changed_after_work_that_left_a_job_running_is_uncertain_not_later(
     root = tmp_path / "workspace"; root.mkdir()
     store = CheckpointStore(tmp_path / "archive", [root])
     first = store.begin(member=1, turn=10, run="turn-10")
+    time.sleep(0.05)
     over = time.time()
     time.sleep(0.05)
     built = root / "built"
@@ -1003,6 +1010,7 @@ def test_a_slow_start_of_the_store_never_makes_a_later_save_the_works_own(tmp_pa
     store = CheckpointStore(tmp_path / "archive", [root])
     first = store.begin(member=1, turn=10, run="turn-10")
     (root / "a").write_text("by the work")
+    time.sleep(0.05)
     over = time.time()
     time.sleep(0.25)
     (root / "b").write_text("by the owner")

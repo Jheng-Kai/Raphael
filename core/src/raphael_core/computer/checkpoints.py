@@ -607,8 +607,8 @@ class CheckpointStore:
     def _doubts(self, data, file, sure, now):
         after, run, spans = file["after"], data.get("run"), data.get("spans", [])
         changed = (after or {}).get("mtime", 0)
-        placed = (after or {}).get("ctime", changed)
-        if run in self.ago and spans and not data.get("job") and spans[-1][1] + END_SLACK < min(changed, placed) and changed <= now:
+        placed = max(changed, (after or {}).get("ctime", changed))
+        if run in self.ago and spans and not data.get("job") and spans[-1][1] + END_SLACK < changed <= now:
             return {"later": True}
         during = any(start - START_SLACK <= placed <= end + END_SLACK for start, end in spans) if after else spans
         if not sure or not during or any(Path(file["path"]).is_relative_to(root) for root in self.apart):
