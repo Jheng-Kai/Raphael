@@ -29,6 +29,7 @@ from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours, question
 from ..agent.ledger import Ledger
 from ..agent.narration import PUBLIC_PROGRESS_RULES
 from ..agent.progress_updates import ProgressUpdates
+from ..agent.quotes import quoted_words
 from ..agent.persona import (
     FULL_PERMISSION,
     PLAN_MODE,
@@ -704,8 +705,8 @@ class BackgroundService:
             "SELECT turn_id,payload_json FROM agent_inbox WHERE steered_into=? ORDER BY seq", (turn_id,),
         )
         return [*messages, *(
-            {"role": "user", "content": json.loads(row["payload_json"])["text"], "owner_ticket": row["turn_id"]}
-            for row in steers if row["turn_id"] not in included
+            {"role": "user", "content": quoted_words(said.get("quote"), said["text"]), "owner_ticket": row["turn_id"]}
+            for row in steers if row["turn_id"] not in included and (said := json.loads(row["payload_json"]))
         )]
 
     def _give_back(self, run):
@@ -720,13 +721,18 @@ class BackgroundService:
     def _unread_words(self, run) -> list[dict]:
         return [{"text": text, "ticket": ticket} for ticket, (held, text) in self._handed.items() if held is run]
 
+    async def cli_gives_back(self, ticket) -> bool:
+        entry = self._handed.get(ticket)
+        loop = self._cli_loops.get(entry[0].task_id) if entry is not None else None
+        return loop is None or await loop.take_back(ticket)
+
     async def take_back_words(self, ticket) -> bool:
         entry = self._handed.get(ticket)
         if entry is None:
             return False
         run = entry[0]
         if (loop := self._cli_loops.get(run.task_id)) is not None:
-            withdrawn = loop.owner_input.withdraw(ticket)
+            withdrawn = await loop.take_back(ticket)
         elif run.task_id in self._paused:
             withdrawn = True
         else:
@@ -2114,7 +2120,8 @@ class BackgroundService:
             messages = [*messages,harness_message(_results_message(results))]
             if run.model.startswith('cli:'):
                 from .cli import member_loop
-                spec = {**spec,'user':spec['user']+'\n'+_results_message(results)}
+                spec = {**spec,'user':spec['user']+'\n'+_results_message(results),'results':_results_message(results),
+                        'tool_conversation':self._restore_steers(task.turn_id,[])}
                 self._cli_loops[task.id] = member_loop(self._cli_brains,self._cli_quota,task,run,spec,
                     wait_s=CLI_QUESTION_WAIT_S,progress=lambda text:self._progress(task,text),sessions=self.room_sessions())
                 await self._carry_cli(task,run,spec)
@@ -2442,6 +2449,7 @@ class BackgroundService:
             if answering:
                 told = origin.text.strip() if origin is not None else ''
                 spec['user'] += ('\nWhat you told the owner as you handed it on: ' + neutralize(told) if told else '') + '\n' + _results_message(results)
+                spec['results'] = _results_message(results)
                 steers = self._restore_steers(task.turn_id, [])
                 if steers:
                     spec["messages"] = [{"role": "system", "content": spec["system"]},
@@ -2453,6 +2461,7 @@ class BackgroundService:
                     harness_message(_results_message(results))]}
                 if room_cli:
                     spec['user'] += '\n'+_results_message(results)
+                    spec['results'] = _results_message(results)
                     spec["tool_conversation"] = [message for message in spec["messages"] if "owner_ticket" in message]
         if origin is not None and origin.source == "room":
             def room_budget():
@@ -2501,7 +2510,7 @@ class BackgroundService:
                 approval = self._questions.restore_approval(question.id, action, saved["digest"])
                 content = await run.answer_call(waiting, approval, action)
             self._store.clear_tool_approval(task.id)
-            return [
+            return self._restore_steers(task.turn_id, [
                 {"role": "system", "content": spec["system"]},
                 {"role": "user", "content": spec["user"]},
                 {"role": "assistant", "content": None, "tool_calls": [
@@ -2509,7 +2518,7 @@ class BackgroundService:
                      "function": {"name": waiting.alias, "arguments": json.dumps(waiting.arguments)}},
                 ]},
                 {"role": "tool", "tool_call_id": waiting.call_id, "content": content},
-            ]
+            ])
 
         if run.model.startswith("cli:"):
             if self._cli_brains is None:
@@ -2585,6 +2594,7 @@ class BackgroundService:
     async def _carry_cli(self, task, run, spec=None):
         run.activity = current()
         loop = self._cli_loops[task.id]
+        spec = spec or loop.spec
         self._runs[task.id] = run
         self._changed(task.id, RUNNING)
         try:
@@ -2605,7 +2615,7 @@ class BackgroundService:
             if outcome.kind == 'handoff' and task.scope == 'room':
                 self._speech_handed_off(task,run,loop.tool_messages,loop._buffer)
             elif outcome.kind == 'handoff':
-                self._wait_for_handoffs(task,run,spec or {'user':task.text,'system':''},[])
+                self._wait_for_handoffs(task,run,spec,[])
             elif outcome.kind == PAUSED_KIND and run.waiting:
                 waiting = run.waiting
                 messages = [{"role":"system","content":loop.system}, {"role":"user","content":loop.user}]

@@ -116,6 +116,16 @@ def brain_effort(value):
     return value.partition("?effort=")[2] or None if brain_ref(value) else None
 
 
+def session_brain(value):
+    ref = brain_ref(value)
+    return value.partition("?effort=")[0] if ref and brain(ref[0]).one_session_at_any_effort else value
+
+
+def older_session_brains(value):
+    ref = brain_ref(value)
+    return session_brain(value) + "?effort=" if ref and brain(ref[0]).one_session_at_any_effort else None
+
+
 def cli_available(installed, logged_in, disconnected=False):
     return bool(installed) and logged_in is True and not bool(disconnected)
 

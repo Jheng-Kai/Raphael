@@ -1,3 +1,4 @@
+import asyncio
 import json
 import sys
 from types import SimpleNamespace
@@ -5,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from raphael_core.agent.cli import compact as compacting
+from raphael_core.agent.cli import drivers
 from raphael_core.agent.cli import loop as cli_loop
 from raphael_core.agent.cli.context import (OWNER_WORDS_TOKENS, context_tokens, fresh_user, line_hashes, resumed_user,
                                             section_delta, should_compact)
@@ -664,3 +666,240 @@ async def test_other_native_drivers_filter_error_assistant_packets(monkeypatch, 
     events = [event async for event in stream]
     assert [event.kind for event in events] == ["error"]
     assert events[0].text == "context_overflow"
+
+
+INSTRUCTED_CODEX = '''import json, sys
+def send(value): print(json.dumps(value), flush=True)
+heard = []
+for line in sys.stdin:
+    packet = json.loads(line)
+    method = packet.get("method")
+    if method in ("thread/start", "thread/resume", "thread/inject_items", "turn/start"): heard.append([method, packet["params"]])
+    if method == "initialize": send({"id": packet["id"], "result": {}})
+    elif method in ("thread/start", "thread/resume"): send({"id": packet["id"], "result": {"thread": {"id": "kept"}}})
+    elif method == "thread/inject_items":
+        send({"id": packet["id"], **({"result": {}} if sys.argv[1] == "knows" else {"error": {"code": -32601, "message": "Unknown method"}})})
+    elif method == "turn/start":
+        send({"id": packet["id"], "result": {"turn": {"id": "t"}}})
+        send({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": json.dumps(heard)}}})
+        send({"method": "turn/completed", "params": {"turn": {"status": "completed"}}})
+        break
+'''
+
+
+@pytest.mark.parametrize("codex", ["knows", "older"])
+@pytest.mark.parametrize("renewed", [True, False])
+async def test_a_resumed_codex_thread_is_told_the_instructions_that_changed_before_its_turn(tmp_path, codex, renewed):
+    script = tmp_path / "codex.py"
+    script.write_text(INSTRUCTED_CODEX, encoding="utf-8")
+    events = [event async for event in Driver("codex", [sys.executable, str(script), codex]).run(
+        user="Go on", system="Ask before you pay.", endpoint="http://127.0.0.1:1/mcp", token="fake", permission=None,
+        session="raphael-codex-v1:kept", new_instructions=renewed)]
+    heard = json.loads(next(event.text for event in events if event.kind == "final"))
+    words = heard[-1][1]["input"][0]["text"]
+    assert [event.kind for event in events].count("instructions") == 1
+    assert [method for method, _ in heard] == ["thread/resume", *(["thread/inject_items"] if renewed else []), "turn/start"]
+    if renewed:
+        [item] = heard[1][1]["items"]
+        assert item["role"] == "developer" and item["content"][0]["text"].endswith("Ask before you pay.")
+    assert words == "Go on" if codex == "knows" or not renewed else words.endswith("Ask before you pay.\n\nGo on")
+
+
+async def test_codex_is_told_its_instructions_again_when_they_change_or_its_thread_was_summarized(monkeypatch, tmp_path):
+    async def play(loop, attempt):
+        yield Event("session", "raphael-codex-v1:kept")
+        yield Event("instructions")
+        yield Event("turn", "t")
+        yield Event("final", "Done.")
+
+    async def summarized(*args):
+        return {}
+
+    monkeypatch.setattr(compacting, "_native", summarized)
+    sessions, told = RoomCliSessions(), []
+
+    async def turn(number, rules=""):
+        rig = recovery_rig(monkeypatch, tmp_path, play, sessions=sessions, owner_text="Go on.", resume_user="Go on.", turn_id=number)
+        rig.loop.system += rules
+        assert (await rig.loop.run()).final == "Done."
+        told.append(rig.calls[0].get("new_instructions", False))
+
+    await turn(1)
+    await turn(2)
+    await turn(3, " Ask before you pay.")
+    await turn(4, " Ask before you pay.")
+    assert await compacting.summarize_session(None, sessions, None, 5, "cli:codex:fake", 7, "raphael-codex-v1:kept")
+    await turn(5, " Ask before you pay.")
+    assert told == [False, False, True, False, True]
+
+
+RESUMED_CODEX = '''import json, sys
+def send(value): print(json.dumps(value), flush=True)
+errors, heard = json.loads(sys.argv[1]), []
+for line in sys.stdin:
+    packet = json.loads(line)
+    method = packet.get("method")
+    if method in ("thread/start", "thread/resume", "thread/revert", "thread/inject_items", "turn/start"): heard.append([method, packet["params"]])
+    if method == "initialize": send({"id": packet["id"], "result": {}})
+    elif errors.get(method): send({"id": packet["id"], "error": errors[method].pop(0)})
+    elif method in ("thread/start", "thread/resume"): send({"id": packet["id"], "result": {"thread": {"id": "kept" if method == "thread/resume" else "new"}}})
+    elif method == "thread/inject_items": send({"id": packet["id"], "result": {}})
+    elif method == "thread/revert": send({"id": packet["id"], "result": {"thread": {"id": "kept"}}})
+    elif method == "turn/start":
+        send({"id": packet["id"], "result": {"turn": {"id": "t"}}})
+        send({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": json.dumps(heard)}}})
+        send({"method": "turn/completed", "params": {"turn": {"status": "completed"}}})
+        break
+'''
+
+
+async def resumed_codex(tmp_path, errors, **options):
+    script = tmp_path / "codex.py"
+    script.write_text(RESUMED_CODEX, encoding="utf-8")
+    return [event async for event in Driver("codex", [sys.executable, str(script), json.dumps(errors)]).run(
+        user="Go on", system="Ask before you pay.", endpoint="http://127.0.0.1:1/mcp", token="fake", permission=None,
+        session="raphael-codex-v1:kept", fresh_context=lambda: "The whole request", **options)]
+
+
+def heard_of(events):
+    return json.loads(next(event.text for event in events if event.kind == "final"))
+
+
+async def test_a_resumed_codex_thread_does_not_send_its_whole_history_back(tmp_path):
+    [(method, params), *_] = heard_of(await resumed_codex(tmp_path, {}))
+    assert method == "thread/resume" and params["excludeTurns"] is True
+
+
+@pytest.mark.parametrize("message", ["connection reset by peer", "Internal error"])
+@pytest.mark.parametrize("failures, kept", [(1, True), (2, True), (3, False)])
+async def test_a_passing_failure_to_resume_keeps_the_codex_thread(monkeypatch, tmp_path, failures, kept, message):
+    monkeypatch.setattr(drivers, "RESUME_WAITS_S", (0, 0))
+    passing = {"code": -32603, "message": message}
+    events = await resumed_codex(tmp_path, {"thread/resume": [passing] * failures})
+    heard = heard_of(events)
+    assert ("thread/start" not in [method for method, _ in heard]) is kept
+    assert heard[-1][1]["input"][0]["text"] == ("Go on" if kept else "The whole request")
+    assert any(event.kind == "context_reset" for event in events) is not kept
+
+
+async def test_a_passing_failure_to_go_back_before_a_stop_keeps_the_codex_thread(monkeypatch, tmp_path):
+    monkeypatch.setattr(drivers, "RESUME_WAITS_S", (0, 0))
+    heard = heard_of(await resumed_codex(tmp_path, {"thread/revert": [{"code": -32603, "message": "Internal error"}]}, rewind_at="t-2"))
+    assert [method for method, _ in heard] == ["thread/resume", "thread/revert", "thread/revert", "turn/start"]
+    assert heard[2][1] == {"threadId": "kept", "beforeTurnId": "t-2"}
+
+
+@pytest.mark.parametrize("message, kind", [("Unauthorized: token expired", "auth_expired"),
+                                           ("You've hit your usage limit", "usage_limit")])
+async def test_a_sign_in_or_a_limit_met_while_resuming_keeps_the_codex_thread_for_later(tmp_path, message, kind):
+    events = await resumed_codex(tmp_path, {"thread/resume": [{"code": -32600, "message": message}]})
+    assert (events[-1].kind, events[-1].text) == ("error", kind)
+    assert not any(event.kind == "context_reset" for event in events)
+
+
+async def test_instructions_codex_could_not_be_told_do_not_count_until_its_turn_starts(tmp_path):
+    refused = {"code": -32601, "message": "Unknown method"}
+    events = await resumed_codex(tmp_path, {"thread/inject_items": [refused], "turn/start": [{"code": -32603, "message": "overloaded"}]},
+                                 new_instructions=True)
+    assert events[-1].kind == "error" and not any(event.kind == "instructions" for event in events)
+    events = await resumed_codex(tmp_path, {"thread/inject_items": [refused]}, new_instructions=True)
+    assert [event.kind for event in events].count("instructions") == 1
+    assert heard_of(events)[-1][1]["input"][0]["text"].endswith("Ask before you pay.\n\nGo on")
+
+
+async def test_a_codex_thread_whose_instructions_are_not_known_is_told_them(monkeypatch, tmp_path):
+    async def play(loop, attempt):
+        yield Event("final", "Done.")
+
+    sessions = RoomCliSessions()
+    sessions.put(5, "cli:codex:fake", "raphael-codex-v1:kept", 7)
+    rig = recovery_rig(monkeypatch, tmp_path, play, sessions=sessions, owner_text="Go on.", interrupted_turn=3,
+                       tool_conversation=[{"role": "user", "content": "Earlier"}], turn_id=4)
+    assert (await rig.loop.run()).final == "Done."
+    assert rig.calls[0]["session"] == "raphael-codex-v1:kept" and rig.calls[0]["new_instructions"] is True
+
+
+@pytest.mark.parametrize("ending, kept", [("final", True), ("error", False)])
+async def test_a_summary_that_ends_in_an_error_is_no_summary(monkeypatch, tmp_path, ending, kept):
+    async def run(self, **kwargs):
+        yield Event("compacted", data={"post_tokens": 900})
+        yield Event(ending, "overloaded")
+
+    monkeypatch.setattr(compacting.Driver, "run", run)
+    brains = CliBrains(home=tmp_path)
+    monkeypatch.setattr(brains, "command", lambda name: ["fake"])
+    monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
+    summary = await compacting._native(brains, None, 5, "cli:claude:fake", 7, "kept")
+    assert summary == ({"post_tokens": 900} if kept else None)
+
+
+async def test_a_summary_that_says_nothing_is_given_up(monkeypatch, tmp_path):
+    async def run(self, **kwargs):
+        await asyncio.Event().wait()
+        yield
+
+    monkeypatch.setattr(compacting, "SUMMARY_SILENCE_S", 0.05)
+    monkeypatch.setattr(compacting.Driver, "run", run)
+    brains = CliBrains(home=tmp_path)
+    monkeypatch.setattr(brains, "command", lambda name: ["fake"])
+    monkeypatch.setattr(brains, "available", lambda *args, **kwargs: True)
+    assert await asyncio.wait_for(compacting._native(brains, None, 5, "cli:claude:fake", 7, "kept"), 5) is None
+
+
+@pytest.mark.parametrize("brain, one", [("claude", True), ("codex", True), ("gemini", False)])
+@pytest.mark.parametrize("store", ["conversation", "task"])
+def test_a_change_of_effort_goes_on_in_the_same_cli_session(conn, brain, one, store):
+    sessions, conversation = (Sessions(conn), None) if store == "conversation" else (RoomCliSessions(), 7)
+    low, high = f"cli:{brain}:model?effort=low", f"cli:{brain}:model?effort=high"
+    sessions.put(0, low, "kept", conversation)
+    sessions.put_context(0, low, "kept", {"turn": 3}, conversation)
+    assert sessions.get(0, high, conversation) == ("kept" if one else None)
+    assert sessions.get_context(0, high, "kept", conversation) == ({"turn": 3} if one else None)
+    assert sessions.get(0, f"cli:{brain}:other?effort=low", conversation) is None
+    sessions.forget(0, high, conversation)
+    assert sessions.get(0, low, conversation) == (None if one else "kept")
+
+
+def test_a_session_saved_for_one_effort_is_found_and_then_kept_for_all(conn):
+    sessions = Sessions(conn)
+    conversation = sessions.conversations.main(0)
+    low, high = "cli:claude:model?effort=low", "cli:claude:model?effort=high"
+    for brain, session in ((low, "older"), (high, "latest")):
+        conn.execute("INSERT INTO agent_conversation_cli_sessions VALUES (?, ?, ?)", (conversation, brain, session))
+        conn.execute("INSERT INTO agent_conversation_cli_contexts VALUES (?, ?, ?, ?)", (conversation, brain, session, '{"turn": 5}'))
+    assert sessions.get(0, high) == "latest" and sessions.get_context(0, high, "latest") == {"turn": 5}
+    sessions.put(0, high, "latest")
+    assert sessions.get(0, low) == "latest" and sessions.get_context(0, low, "latest") == {"turn": 5}
+    rows = conn.execute("SELECT brain, session_id FROM agent_conversation_cli_sessions").fetchall()
+    assert [tuple(row) for row in rows] == [("cli:claude:model", "latest")]
+
+
+async def test_instructions_told_before_a_turn_that_never_started_are_remembered(monkeypatch, tmp_path):
+    async def play(loop, attempt):
+        yield Event("session", "raphael-codex-v1:kept")
+        yield Event("instructions")
+        yield Event("error", "auth_expired") if starts is False else Event("final", "Done.")
+
+    sessions, told = RoomCliSessions(), []
+    for number, rules, starts in ((1, "", True), (2, " Ask before you pay.", False), (3, "", True)):
+        rig = recovery_rig(monkeypatch, tmp_path, play, sessions=sessions, owner_text="Go on.", resume_user="Go on.", turn_id=number)
+        rig.loop.system += rules
+        await rig.loop.run()
+        told.append(rig.calls[0].get("new_instructions", False))
+    assert told == [False, True, True]
+    assert sessions.get_context(5, "cli:codex:fake", "raphael-codex-v1:kept", 7)["turn"] == 3
+
+
+def test_a_session_saved_for_another_effort_is_found_with_its_context(conn):
+    sessions = Sessions(conn)
+    conversation = sessions.conversations.main(0)
+    for effort, turn in (("low", 9), ("medium", 5)):
+        brain = f"cli:claude:model?effort={effort}"
+        conn.execute("INSERT INTO agent_conversation_cli_sessions VALUES (?, ?, ?)", (conversation, brain, effort))
+        conn.execute("INSERT INTO agent_conversation_cli_contexts VALUES (?, ?, ?, ?)", (conversation, brain, effort, json.dumps({"turn": turn})))
+    high = "cli:claude:model?effort=high"
+    assert sessions.get(0, high) == "low" and sessions.get_context(0, high, "low") == {"turn": 9}
+    sessions.put(0, high, "low")
+    assert sessions.get_context(0, high, "low") == {"turn": 9}
+    rows = conn.execute("SELECT brain, session_id FROM agent_conversation_cli_sessions").fetchall()
+    assert [tuple(row) for row in rows] == [("cli:claude:model", "low")]

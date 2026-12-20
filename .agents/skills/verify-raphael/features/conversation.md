@@ -2632,8 +2632,8 @@ said while the turn is still starting (`AgentService._narrated` registers the lo
 `_take_queued`) is part of its first request. An API brain whose final reply came back with words
 waiting shows that reply first (`NarratedLoop.answered`, the worker's `host.answered`) and goes on.
 Codex takes the addition natively (turn/steer) once its turn has started (the driver's `turn` event;
-words said before it wait in the loop); Claude Code and Antigravity read it with the result of their next
-call to Raphael's tools, or, when no call follows, in the next turn that resumes the
+words said before it wait in the loop); Claude Code reads it on its own input as a call to Raphael's tools ends,
+and Antigravity with the result of its next call, or, when no call follows, in the next turn that resumes the
 existing native session (see Durable owner inbox). Background tasks use the same
 inbox inside the worker process, through internal task.steer admission; a typed message's
 turn id goes with it as its ticket, and the message is settled when the task's model reads
@@ -3383,10 +3383,14 @@ Compare queued withdraw/action rows with owner-addition and the existing pending
 Stop scenes at matching dimensions. See core/tests/agent/test_inbox*.py,
 test_steering.py, test_cli_steering.py and app/src/main/pages/agent-stop.test.ts.
 Codex takes input during a turn through turn/steer after all open tools return.
-Claude Code and Antigravity
-cannot (their stream-json input is one message), but their built-in tools are off, so
-every step they take is a call to Raphael's own tools: a message said meanwhile
-(no files, nothing queued before it) rides on the result of the next such call under
+The built-in tools of Claude Code and Antigravity are off, except Claude Code's own web search where it is on, so every
+other step they take is a call to Raphael's own tools. As such a call ends (or while that search runs, `_queue_soon`), a message said meanwhile (no files,
+nothing queued before it) goes to Claude Code on its own input (`CliLoop._queue_words`,
+`Driver._steer_claude`): the result is given back once Claude Code has the message, which
+it says by answering a `cancel_async_message` request sent after it, and the message is
+read when a `status` event names its id (`user_message_uuids`). `CliLoop.take_back` asks for it back with the same
+request when the owner withdraws it or presses Send now; a message already read stays with the turn, and the page keeps its bubble (`agent.history.retract` answers `deleted: 0`). Antigravity, Cursor and
+Copilot take no input once started: there it rides on the result of the next such call under
 one label, `OWNER_NOW` ("read this before continuing; decide whether it
 changes what you are doing"), so the model reads it and decides what to do with its
 work. The label and the words sit in `<owner_message code="…">` (`CliLoop._said_meanwhile`), and `sent_system` tells the
@@ -3410,9 +3414,9 @@ core/tests/agent/test_inbox_recovery.py::test_attachment_and_text_behind_it_keep
 R-QUEUE-13: a message typed while the work waits on a permission card is "no, do this instead". After `_hand_words`
 gives the loop the words, `_replace_cards` answers each card that loop waits on no through
 `Confirmations.resolve` (shown `denied`) and continues it with `REPLACED_NOTE` (`_confirm_plugin(replaced=True)`):
-an API loop reads the refusal and then the message; a CLI tool call returns the refusal, and Claude Code or
-Antigravity find the message under it (`OWNER_NOW`), as Codex gets it by turn/steer; a native approval
-(`approve`) carries it in its deny message. A background task waiting on a card holds the words
+an API loop reads the refusal and then the message; a CLI tool call returns the refusal, and Antigravity finds the
+message under it (`OWNER_NOW`), as Claude Code gets it on its input and Codex by turn/steer; a native approval
+(`approve`) does the same. A background task waiting on a card holds the words
 (`BackgroundService._hold`, or its CLI loop's steer) and is answered no (`BackgroundService.answer`), so it goes on
 with them as `owner_input`. Only a ticket does this: a harness note leaves the card waiting.
 

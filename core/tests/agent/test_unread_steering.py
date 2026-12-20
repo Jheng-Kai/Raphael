@@ -201,8 +201,10 @@ async def test_a_message_typed_while_a_cli_card_waits_says_no_to_it_and_reaches_
         async def interrupt(self):
             pass
 
-        async def steer(self, text):
+        async def steer(self, text, *, queued=None, identifier=None):
             sent.append(text)
+            if queued is not None:
+                queued.set_result(None)
             return True
 
         async def run(self, **kwargs):
@@ -229,7 +231,7 @@ async def test_a_message_typed_while_a_cli_card_waits_says_no_to_it_and_reaches_
     assert rig.service._confirmation_cards.get(asked["confirm"]["id"]).state == "denied"
     [result] = results
     assert not result.ok and "new message" in result.content
-    if brain == "codex":
+    if brain in ("claude", "codex"):
         assert sent == ["Use the other notebook instead"] and cli.OWNER_NOW not in result.content
     else:
         assert sent == [] and result.content.endswith(f"{cli.OWNER_NOW}\nUse the other notebook instead\n</owner_message>")
@@ -239,7 +241,7 @@ async def test_a_message_typed_while_a_cli_card_waits_says_no_to_it_and_reaches_
 async def test_read_words_are_settled_as_they_are_read_and_a_restart_runs_only_the_unread_ones_once(make_rig, monkeypatch, tmp_path):
     rig = make_rig()
     state = SimpleNamespace(calls=[], started=asyncio.Event(), read=asyncio.Event(), was_read=asyncio.Event(),
-                            release=asyncio.Event(), results=[])
+                            release=asyncio.Event(), sent=[])
 
     class Driver:
         def __init__(self, *args, **kwargs):
@@ -247,6 +249,12 @@ async def test_read_words_are_settled_as_they_are_read_and_a_restart_runs_only_t
 
         async def interrupt(self):
             pass
+
+        async def steer(self, text, *, queued=None, identifier=None):
+            state.sent.append(text)
+            if queued is not None:
+                queued.set_result(None)
+            return True
 
         async def run(self, **kwargs):
             state.calls.append(kwargs)
@@ -260,7 +268,8 @@ async def test_read_words_are_settled_as_they_are_read_and_a_restart_runs_only_t
             loop.execute = execute
             state.started.set()
             await state.read.wait()
-            state.results.append(await loop._tool("t1", "local_time", {}))
+            await loop._tool("t1", "local_time", {})
+            await loop.finish_steering()
             state.was_read.set()
             await state.release.wait()
             yield Event("final", "Answer 1")
@@ -273,7 +282,7 @@ async def test_read_words_are_settled_as_they_are_read_and_a_restart_runs_only_t
         read = await asyncio.wait_for(typed(rig, "Request R"), .5)
         state.read.set()
         await asyncio.wait_for(state.was_read.wait(), 2)
-        assert "Request R" in state.results[0].content
+        assert state.sent == ["Request R"]
         assert "steering" not in await listed(rig, read["turn_id"])
         assert (rig.service._inbox.get(read["turn_id"])["state"], rig.service._inbox.get(read["turn_id"])["outcome"]) == ("terminal", "steered")
         unread = await asyncio.wait_for(typed(rig, "Request U"), .5)

@@ -20,7 +20,7 @@ FILE = {"name": "example.txt", "mime": "text/plain", "data": base64.b64encode(b"
 
 def cli_rig(make_rig, monkeypatch, tmp_path, brain, *, reads=False, block=1):
     rig = make_rig()
-    state = SimpleNamespace(rig=rig, calls=[], results=[], interrupted=[], started=asyncio.Event(), release=asyncio.Event())
+    state = SimpleNamespace(rig=rig, calls=[], results=[], sent=[], interrupted=[], started=asyncio.Event(), release=asyncio.Event())
 
     class Driver:
         def __init__(self, *args, **kwargs):
@@ -28,6 +28,12 @@ def cli_rig(make_rig, monkeypatch, tmp_path, brain, *, reads=False, block=1):
 
         async def interrupt(self):
             state.interrupted.append(True)
+
+        async def steer(self, text, *, queued=None, identifier=None):
+            state.sent.append(text)
+            if queued is not None:
+                queued.set_result(None)
+            return True
 
         async def run(self, **kwargs):
             state.calls.append(kwargs)
@@ -78,8 +84,11 @@ async def test_a_message_said_mid_turn_reaches_the_model_with_its_next_tool_resu
     assert (await first)["text"] == "Answer 1"
     await until(lambda: not rig.service._drains)
     [result] = state.results
-    assert cli.OWNER_NOW in result.content and "Request B, I also want to sign in" in result.content
-    assert result.content.index("12:00") < result.content.index(cli.OWNER_NOW)
+    if brain == "claude":
+        assert state.sent == ["Request B, I also want to sign in"] and cli.OWNER_NOW not in result.content
+    else:
+        assert cli.OWNER_NOW in result.content and "Request B, I also want to sign in" in result.content
+        assert result.content.index("12:00") < result.content.index(cli.OWNER_NOW)
     assert len(state.calls) == 1
     row = rig.service._inbox.get(said["turn_id"])
     assert (row["state"], row["outcome"]) == ("terminal", "steered")
@@ -232,6 +241,105 @@ async def test_send_now_takes_back_a_message_the_model_has_not_read(make_rig, mo
     await until(lambda: len(state.calls) == 2 and not rig.service._drains)
     assert state.results == []
     assert "Request B" in state.calls[1]["user"]
+
+
+def hold_words(monkeypatch, *, read):
+    waiting = {}
+
+    async def steer(self, text, *, queued=None, identifier=None):
+        waiting[identifier] = asyncio.get_running_loop().create_future()
+        queued.set_result(None)
+        return await waiting[identifier]
+
+    async def unsteer(self, identifier):
+        if not waiting[identifier].done():
+            waiting[identifier].set_result(read)
+
+    monkeypatch.setattr(cli.Driver, "steer", steer)
+    monkeypatch.setattr(cli.Driver, "unsteer", unsteer, raising=False)
+    return waiting
+
+
+async def handed_over(make_rig, monkeypatch, tmp_path, *, read):
+    rig, state = cli_rig(make_rig, monkeypatch, tmp_path, "claude")
+    waiting = hold_words(monkeypatch, read=read)
+    first = asyncio.create_task(typed(rig, "Request A"))
+    await asyncio.wait_for(state.started.wait(), 2)
+    said = await asyncio.wait_for(typed(rig, "Request B"), .5)
+    loop = next(iter(rig.service._owner_loops.values()))
+    await loop._tool("t1", "local_time", {})
+    assert len(waiting) == 1 and rig.service._inbox.get(said["turn_id"])["state"] == "steering"
+    return rig, state, first, said
+
+
+@pytest.mark.parametrize("read", [False, True])
+async def test_a_message_claude_holds_but_has_not_read_can_still_be_withdrawn(make_rig, monkeypatch, tmp_path, read):
+    rig, state, first, said = await handed_over(make_rig, monkeypatch, tmp_path, read=read)
+    turn = rig.service.turn(said["turn_id"])
+    answer = await rig.call("agent.history.retract", {"session_id": turn.session_id, "turn_id": turn.id})
+    assert answer == {"deleted": 0 if read else 1}
+    state.release.set()
+    await asyncio.gather(first, return_exceptions=True)
+    await until(lambda: not rig.service._drains)
+    assert len(state.calls) == 1
+    assert rig.service._inbox.get(said["turn_id"])["outcome"] == ("steered" if read else "cancelled")
+    assert (rig.service.turn(said["turn_id"]).status == "withdrawn") is not read
+
+
+@pytest.mark.parametrize("read", [False, True])
+async def test_cancelling_a_message_claude_holds_asks_for_it_back_first(make_rig, monkeypatch, tmp_path, read):
+    rig, state, first, said = await handed_over(make_rig, monkeypatch, tmp_path, read=read)
+    loop = next(iter(rig.service._owner_loops.values()))
+    await rig.call("agent.cancel", {"session_id": rig.service.turn(said["turn_id"]).session_id})
+    assert rig.service._inbox.get(said["turn_id"])["outcome"] == ("steered" if read else "cancelled")
+    assert [message["content"] for message in loop.tool_messages if message["role"] == "user"] == (["Request B"] if read else [])
+    state.release.set()
+    await asyncio.gather(first, return_exceptions=True)
+    await until(lambda: not rig.service._drains)
+    assert len(state.calls) == 1
+
+
+async def test_send_now_stops_nothing_for_a_message_withdrawn_meanwhile(make_rig, monkeypatch, tmp_path):
+    rig, state, first, said = await handed_over(make_rig, monkeypatch, tmp_path, read=False)
+    loop = next(iter(rig.service._owner_loops.values()))
+    take_back = loop.take_back
+
+    async def withdrawn_meanwhile(ticket):
+        taken = await take_back(ticket)
+        rig.service._inbox.settle(ticket, "cancelled")
+        return taken
+
+    loop.take_back = withdrawn_meanwhile
+    assert await send_now(rig, said, "live-2") == {"sent": False}
+    assert not first.done()
+    state.release.set()
+    assert (await first)["status"] == "done" and len(state.calls) == 1
+
+
+async def test_a_message_claude_holds_is_not_given_to_another_turn_while_this_one_ends(make_rig, monkeypatch, tmp_path):
+    rig, state, first, said = await handed_over(make_rig, monkeypatch, tmp_path, read=True)
+    [(scope, loop)] = rig.service._owner_loops.items()
+    loop.owner_input.closed = True
+    rig.service._release_steering(scope)
+    assert rig.service._inbox.get(said["turn_id"])["state"] == "steering"
+    await loop.finish_steering()
+    assert rig.service._inbox.get(said["turn_id"])["outcome"] == "steered"
+    state.release.set()
+    await asyncio.gather(first, return_exceptions=True)
+    await until(lambda: not rig.service._drains)
+    assert len(state.calls) == 1
+
+
+@pytest.mark.parametrize("read", [False, True])
+async def test_send_now_takes_back_a_message_claude_holds_only_when_it_was_not_read(make_rig, monkeypatch, tmp_path, read):
+    rig, state, first, said = await handed_over(make_rig, monkeypatch, tmp_path, read=read)
+    assert (await send_now(rig, said, "live-2"))["sent"] is not read
+    state.release.set()
+    await asyncio.gather(first, return_exceptions=True)
+    await until(lambda: not rig.service._drains)
+    assert len(state.calls) == (1 if read else 2)
+    if not read:
+        assert "Request B" in state.calls[1]["user"]
 
 
 async def test_send_now_after_the_message_started_or_was_read_does_nothing(make_rig, monkeypatch, tmp_path):
