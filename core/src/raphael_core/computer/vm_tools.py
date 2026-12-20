@@ -225,8 +225,9 @@ def page_dialog(state, window_id):
 
 @contextmanager
 def vm_scope(owner, *, turn_id=0, private=False, task=None, progress=None, notice=None, woke=None, language="en", see=None,
-             look=None):
+             look=None, window=None):
     token = _SCOPE.set(owner)
+    reading = file_tools.WINDOW.set(window)
     seeing = file_tools.SEE.set(see)
     looking = step_safety.LOOK.set(look)
     turn = _TURN.set((turn_id, private, task))
@@ -242,6 +243,7 @@ def vm_scope(owner, *, turn_id=0, private=False, task=None, progress=None, notic
         _NOTICE.reset(public_notice)
         _WOKE.reset(public_woke)
         file_tools.SEE.reset(seeing)
+        file_tools.WINDOW.reset(reading)
         step_safety.LOOK.reset(looking)
 
 
@@ -375,7 +377,7 @@ class VmTools:
         self.page_tabs = {}
         self.page_refs = {}
         self.payment_holds = vault_fill.PaymentHolds(conn)
-        self.checkpointed, self.checkpoint_locks = set(), {}
+        self.checkpointed, self.checkpoint_locks, self.changing, self.detached_runs = set(), {}, {}, {}
         self.file_reads = FileReads()
         self.refreshes = {}
         self.step_gate = None
@@ -1081,12 +1083,11 @@ class VmTools:
                 result.text = (prefix + "\n" if prefix else "") + json.dumps(data, ensure_ascii=False)
             else:
                 result.text = (result.text + f"\nElapsed: {elapsed:.2f} seconds.").strip()
-        private_members = list(self.logins.values) if self.logins and picture_target.container == "shared" else [member]
-        if self.logins and any(self.logins.values.get(identifier) for identifier in private_members):
-            for identifier in private_members:
-                result.text = self.logins.redact(identifier, result.text)
-                if result.kind:
-                    result.kind = self.logins.redact(identifier, result.kind)
+        private_members = self._private_members(picture_target, member)
+        if (withheld := self._redactor(picture_target, member)) is not None:
+            result.text = withheld(result.text)
+            if result.kind:
+                result.kind = withheld(result.kind)
         screen_picture = bool(result.blocks) and not (key in self.tools and self.tools[key].name in FILE_TOOLS)
         if (reading and result.ok and result.kind not in NOTICES) or screen_picture:
             if picture_target != self.vm.target(member):
@@ -1115,20 +1116,52 @@ class VmTools:
             result.text = ENGINE_FAILURES["absent"]
         return result
 
+    def _private_members(self, target, member):
+        return list(self.logins.values) if self.logins and target.container == "shared" else [member]
+
+    def _redactor(self, target, member):
+        if not self.logins or not any(self.logins.values.get(identifier) for identifier in self._private_members(target, member)):
+            return None
+
+        def withheld(text):
+            for identifier in self._private_members(target, member):
+                text = self.logins.redact(identifier, text)
+            return text
+
+        return withheld
+
     def _file_run(self, target, member, owner, turn):
         return (target.key, member, owner[:2] if owner and owner[0] == "task" else turn[0] or owner)
+
+    @staticmethod
+    def _run_name(turn, owner):
+        return f"task-{owner[1]}" if owner and owner[0] == "task" else f"turn-{turn}" if turn else None
+
+    def _job_runs(self, target):
+        now = time.monotonic()
+        jobs = [job for job in self.detached_runs.get(target.state_key, ())
+                if job[1] > now and (job[2] is None or not job[2].is_file())]
+        self.detached_runs[target.state_key] = jobs
+        return {name for name, _, _ in jobs}
 
     async def _checkpoint(self, target, member, turn, owner, command):
         if command is not None and plain_read(command):
             return
-        ticket = (target.key, member, turn or owner)
+        task = owner and owner[0] == "task"
+        ticket = (target.key, member, owner[:2] if task else turn or owner)
         async with self.checkpoint_locks.setdefault(target.state_key, asyncio.Lock()):
             if ticket in self.checkpointed:
                 return
             self.checkpointed.add(ticket)
             began = time.monotonic()
+            run = self._run_name(turn, owner)
+            jobs = self._job_runs(target)
+            working = {name: scope for name, scope in self.changing.get(target.state_key, {}).items()
+                       if name != run and (name in jobs or scope != owner and self.scope_busy(scope))}
+            self.changing[target.state_key] = {**working, **({run: owner} if run and owner else {})}
+            known = {**({"run": run} if run else {}), **({"others": list(working)} if working else {})}
             try:
-                await asyncio.wait_for(self.vm.checkpoint(target, "begin", member=member, turn=turn), CHECKPOINT_WAIT_S)
+                await asyncio.wait_for(self.vm.checkpoint(target, "begin", member=member, turn=turn, **known), CHECKPOINT_WAIT_S)
             except Exception as error:
                 kind = str(error) if isinstance(error, VmError) else type(error).__name__
                 logger.warning("File checkpoint skipped: %s after %.1f s (%s)", kind, time.monotonic() - began,
@@ -1390,6 +1423,7 @@ class VmTools:
                         folder = self.vm.member_workspace(target) if member_workspace else target.workspace
                         receipt = None if target.remote else folder / ".raphael-jobs" / f"{data['job']}.exit"
                         self.detached_commands.setdefault(target.key, []).append((time.monotonic() + wait + 5, receipt))
+                        self.detached_runs.setdefault(target.state_key, []).append((self._run_name(turn[0], owner), time.monotonic() + wait + 5, receipt))
                     else:
                         data = await self.vm.execute(target, arguments["command"], wait, **carried)
                     result = PluginResult(True, None, json.dumps(data), data.get("truncated", False))
@@ -1427,7 +1461,8 @@ class VmTools:
                     result = await file_tools.call(self.vm, target, tool.name, arguments, self.file_reads,
                                                    self._file_run(target, member, owner, turn), checkpoint,
                                                    history if tool.name == "file_history" else None,
-                                                   guard=guard if tool.name in GUEST_WRITES else None)
+                                                   guard=guard if tool.name in GUEST_WRITES else None,
+                                                   redact=self._redactor(target, member))
                 elif tool.name == "attach_file":
                     path = arguments["path"]
                     if self.host_computer is not None and target.container or target.projects:

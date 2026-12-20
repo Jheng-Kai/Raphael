@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 from ..failures import redact_text_fields
+from .vm import JOB_LOG_GAP
 
 
 PLACEHOLDER = "[private]"
@@ -49,7 +50,12 @@ def redaction_boundary(values, text):
     return end
 
 
+_JOB_LOG_GAP = re.compile(r"(?:\\n|\n)(?: *\d+(?:\\t|\t))?" + re.escape(JOB_LOG_GAP).replace(r"\{size\}", r"\d+") + r"(?:\\n|\n)(?: *\d+(?:\\t|\t))?")
+
+
 def redact_values(values, text, *, edges=True):
+    if edges and (gap := _JOB_LOG_GAP.search(text)):
+        return redact_values(values, text[:gap.start()]) + gap.group() + redact_values(values, text[gap.end():])
     for value in sorted(values, key=len, reverse=True):
         for representation in _representations(value):
             if len(value) >= ANYWHERE_MIN:

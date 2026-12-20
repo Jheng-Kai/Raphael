@@ -72,6 +72,7 @@ from ..members.activity import Activity, member_turn, step as activity_step, too
 from ..members.store import MemberError
 from .actions import action_call, end_waiting_step, observed_action, said_before
 from .cli.compact import COMMAND as COMPACT_COMMAND, compact_session
+from .cli.context import PROJECT_RULES
 from .cli.discovery import CliBrains, brain_ref
 from .cli.loop import CLI_SILENCE_S, CLI_TOOL_S, COMPUTER_CHANGED, CliLoop, Sessions as CliSessions
 from .persona import cli_system_prompt, memory_files
@@ -170,6 +171,7 @@ from .team import (
     SKILL_TOOLS,
     Team,
     handoff_refused,
+    project_rules_prompt,
     roster_prompt_async,
     skills_text,
     team_tool,
@@ -2592,7 +2594,8 @@ class AgentService:
             if native:
                 system += permission
             standing = [] if native else [
-                (await roster_prompt_async(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model))).strip(),
+                (await roster_prompt_async(self._team, ask.speaker, self._chat_language(ask), project=True,
+                                           window=known_window(settings.model))).strip(),
                 memory_files(memory) if memory is not None else "", permission.strip()]
             leadership = self._management_chat(ask)
             if leadership and not ask.setup and not self._carries_setup(ask):
@@ -2646,6 +2649,8 @@ class AgentService:
                     user += SETUP_AFTER_CONNECT
             if brain_ref(settings.model):
                 native_sections["Team"] = await roster_prompt_async(self._team, ask.speaker, self._chat_language(ask), window=known_window(settings.model))
+                if rules := (await project_rules_prompt(self._team, ask.speaker.id, known_window(settings.model))).strip():
+                    native_sections[PROJECT_RULES] = rules
                 native_sections["Memory"] = str(memory) if memory is not None else "No memory files."
             earlier = self._earlier_files(context.turns, ask)
             ask.attachment_indexes = (*[a.stored_id for a in ask.attachments], *[f["id"] for f in earlier])
@@ -3946,7 +3951,7 @@ class AgentService:
         with attachment_access(turn_scope(ask), ask.turn_id, ask.attachment_indexes,
                                store=self._attachment_store if not ask.page_call else None), vm_scope(("turn", ask.speaker.id, ask.conversation_id), turn_id=ask.turn_id,
                       private=ask.scope == "private" and not ask.nested and not ask.quick and ask.source in _AT_THIS_COMPUTER,
-                      task=self._inflight.get(ask.session_id), language=ask.language,
+                      task=self._inflight.get(ask.session_id), language=ask.language, window=known_window(self._ask_settings(ask).model),
                       notice=lambda text: self._message(ask, "reply", text),
                       woke=lambda text: self._message(ask, "event", json.dumps({"type": "computer_woke", "text": text}, ensure_ascii=False)),
                       progress=lambda text: self._message(ask, "progress", text, PREFIXES[ask.language].notice),

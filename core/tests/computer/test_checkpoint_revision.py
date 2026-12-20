@@ -51,7 +51,7 @@ async def test_one_bounded_snapshot_per_turn_and_no_gesture_snapshot(desktop, tm
         assert (await hub.call(screen.key, {}, approver="auto")).ok
         click = next(item for item in hub.offered() if item.name == "click")
         assert (await hub.call(click.key, {"pid": 1, "window_id": 1, "x": 1, "y": 1}, approver="auto")).ok
-    assert len(calls) == 1 and calls[0][1] == {"member": 0, "turn": 7}
+    assert len(calls) == 1 and calls[0][1] == {"member": 0, "turn": 7, "run": "turn-7"}
     with vm_scope(("turn", 0, 8), turn_id=8):
         assert (await hub.call(command.key, {"command": "echo next > a"}, approver="auto")).ok
     assert len(calls) == 2
@@ -233,3 +233,74 @@ async def test_lazy_archive_status_never_fails_a_rebound_computer(desktop, tmp_p
     with vm_scope(("turn", 0, 7), turn_id=7):
         assert (await hub.call(command.key, {"command": "echo one > a"}, approver="auto")).ok
 
+
+async def test_a_checkpoint_names_the_other_work_still_going_on_in_the_same_computer(desktop, tmp_path):
+    vm, _, _ = desktop
+    calls, busy = [], {("turn", 0, 7), ("task", 3)}
+
+    async def checkpoint(target, action, **kwargs):
+        calls.append(kwargs)
+
+    vm.checkpoint = checkpoint
+    hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
+    hub.scope_busy = lambda scope: scope in busy
+    await hub.prepare()
+    command = next(item for item in hub.offered() if item.name == "vm_exec")
+
+    async def change(owner, turn):
+        with vm_scope(owner, turn_id=turn):
+            assert (await hub.call(command.key, {"command": "echo one > a"}, approver="auto")).ok
+
+    await change(("turn", 0, 7), 71)
+    await change(("task", 3), 0)
+    busy.discard(("turn", 0, 7))
+    await change(("task", 4), 0)
+    await change(("turn", 0, 7), 72)
+    assert [(call["run"], call.get("others")) for call in calls] == [
+        ("turn-71", None), ("task-3", ["turn-71"]), ("task-4", ["task-3"]), ("turn-72", ["task-3"])]
+
+
+async def test_a_task_that_grew_out_of_a_turn_gets_a_checkpoint_of_its_own(desktop, tmp_path):
+    vm, _, _ = desktop
+    calls = []
+
+    async def checkpoint(target, action, **kwargs):
+        calls.append(kwargs)
+
+    vm.checkpoint = checkpoint
+    hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
+    await hub.prepare()
+    command = next(item for item in hub.offered() if item.name == "vm_exec")
+    for owner, turn in ((("turn", 0, 7), 7), (("task", 3), 7), (("task", 3), 7), (("task", 4), 7)):
+        with vm_scope(owner, turn_id=turn):
+            assert (await hub.call(command.key, {"command": "echo one > a"}, approver="auto")).ok
+    assert [call["run"] for call in calls] == ["turn-7", "task-3", "task-4"]
+
+
+async def test_a_command_left_running_still_counts_as_work_going_on_after_its_turn(desktop, tmp_path):
+    vm, _, _ = desktop
+    calls = []
+
+    async def checkpoint(target, action, **kwargs):
+        calls.append(kwargs)
+
+    vm.checkpoint = checkpoint
+    hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
+    busy = set()
+    hub.scope_busy = lambda scope: scope in busy
+    await hub.prepare()
+    command = next(item for item in hub.offered() if item.name == "vm_exec")
+
+    async def change(owner, turn, **options):
+        busy.add(owner)
+        with vm_scope(owner, turn_id=turn):
+            assert (await hub.call(command.key, {"command": "echo one > a", **options}, approver="auto")).ok
+        busy.discard(owner)
+
+    await change(("turn", 0, 7), 71, background=True, timeout_s=60)
+    await change(("task", 3), 0)
+    [(target_key, jobs)] = hub.detached_runs.items()
+    hub.detached_runs[target_key] = [(name, 0, receipt) for name, _, receipt in jobs]
+    await change(("task", 4), 0)
+    assert [(call["run"], call.get("others")) for call in calls] == [
+        ("turn-71", None), ("task-3", ["turn-71"]), ("task-4", None)]

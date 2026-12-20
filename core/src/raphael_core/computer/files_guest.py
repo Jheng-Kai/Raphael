@@ -1,4 +1,6 @@
 import base64
+import codecs
+import contextlib
 import difflib
 import errno
 import hashlib
@@ -7,9 +9,35 @@ import os
 import secrets
 import stat
 import sys
+import threading
+import time
 
 CHUNK = 1 << 20
 SAFE = hasattr(os, "O_NOFOLLOW") and os.open in os.supports_dir_fd
+WRITING = [threading.Lock() for _ in range(64)]
+ALONE_SECONDS = 5
+NO_LOCKS = {getattr(errno, name, None) for name in ("EOPNOTSUPP", "ENOTSUP", "ENOSYS", "EINVAL", "ENOLCK")}
+
+
+@contextlib.contextmanager
+def alone(folder, path):
+    with WRITING[hash(os.path.normcase(os.path.realpath(path))) % len(WRITING)]:
+        if SAFE:
+            import fcntl
+            until = time.monotonic() + ALONE_SECONDS
+            while True:
+                try:
+                    fcntl.flock(folder.ref, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    if time.monotonic() >= until:
+                        raise
+                    time.sleep(0.02)
+                    continue
+                except OSError as error:
+                    if error.errno not in NO_LOCKS:
+                        raise
+                break
+        yield
 
 
 def linked(path):
@@ -117,15 +145,18 @@ def digest_of(folder, name, limit):
     return digest.hexdigest(), bytes(head)
 
 
-def scan(folder, name, limit, line):
+def scan(folder, name, limit, line, text=False):
     fd = folder.open(name, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
     digest, head, newlines, last, seen, cut, wide = hashlib.sha256(), bytearray(), 0, b"", 1, False, None
     with os.fdopen(fd, "rb") as stream:
         while chunk := stream.read(CHUNK):
+            digest.update(chunk)
             if wide is None:
                 wide = chunk.startswith((b"\xff\xfe", b"\xfe\xff"))
-                line = 1 if wide else line
-            digest.update(chunk)
+                decode = codecs.getincrementaldecoder("utf-16")().decode if wide and text else None
+                line = 1 if wide and not text else line
+            if decode:
+                chunk = decode(chunk).encode("utf-8", "surrogatepass")
             start, position = 0, -1
             while seen < line:
                 position = chunk.find(b"\n", position + 1)
@@ -140,7 +171,10 @@ def scan(folder, name, limit, line):
                 head.extend(piece[:room])
                 cut = cut or len(piece) > room
             newlines += chunk.count(b"\n")
-            last = chunk[-1:]
+            last = chunk[-1:] or last
+    if wide and text:
+        decode(b"", True)
+        wide = False
     return {"sha256": digest.hexdigest(), "data": base64.b64encode(head).decode(), "cut": cut,
             "start_line": line if seen >= line else None,
             "total_lines": None if wide else newlines + (1 if last and last != b"\n" else 0)}
@@ -165,7 +199,11 @@ def read(request):
         if kind == "directory":
             answer["names"] = sorted(os.listdir(request["path"]))[:50]
         if kind == "file":
-            answer.update(scan(folder, name, int(request.get("limit", 0)), max(1, int(request.get("line", 1)))))
+            limit, line = int(request.get("limit", 0)), max(1, int(request.get("line", 1)))
+            try:
+                answer.update(scan(folder, name, limit, line, request.get("text", False)))
+            except UnicodeDecodeError:
+                answer.update(scan(folder, name, limit, line))
         return answer
     finally:
         folder.close()
@@ -193,6 +231,21 @@ def confined(request):
     return True
 
 
+def replaceable(folder, name, request):
+    try:
+        info = folder.stat(name)
+    except FileNotFoundError:
+        return None, None if request["expected"] == "absent" else {"error": "changed", "sha256": None}
+    if request.get("refuse_links") and (kind_of(info.st_mode) == "link" or not SAFE and linked(os.path.join(folder.ref, name))):
+        return info, {"error": "ELOOP"}
+    if request["expected"] == "absent":
+        return info, {"error": "changed"}
+    if kind_of(info.st_mode) != "file":
+        return info, {"error": "not_a_file", "kind": kind_of(info.st_mode)}
+    current = digest_of(folder, name, 0)[0]
+    return info, None if current == request["expected"] else {"error": "changed", "sha256": current}
+
+
 def write(request):
     data = base64.b64decode(request["data"], validate=True)
     if refusing(request):
@@ -200,38 +253,33 @@ def write(request):
     if not confined(request):
         return {"error": "outside"}
     folder, name = locate(request["path"], request["roots"], create=True)
+    temporary = f".raphael-{secrets.token_hex(6)}.tmp"
     try:
-        try:
-            info = folder.stat(name)
-        except FileNotFoundError:
-            info, current = None, None
-        else:
-            if request.get("refuse_links") and (kind_of(info.st_mode) == "link" or not SAFE and linked(os.path.join(folder.ref, name))):
-                return {"error": "ELOOP"}
-            if request["expected"] == "absent":
-                return {"error": "changed"}
-            if kind_of(info.st_mode) != "file":
-                return {"error": "not_a_file", "kind": kind_of(info.st_mode)}
-            current = digest_of(folder, name, 0)[0]
-        if (current or "absent") != request["expected"]:
-            return {"error": "changed", "sha256": current}
-        mode = stat.S_IMODE(info.st_mode) if info else 0o644
-        temporary = f".raphael-{secrets.token_hex(6)}.tmp"
-        fd = folder.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+        info, refused = replaceable(folder, name, request)
+        if refused:
+            return refused
+        fd = folder.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, stat.S_IMODE(info.st_mode) if info else 0o644)
         try:
             with os.fdopen(fd, "wb") as stream:
                 stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
-            if info and hasattr(os, "chmod") and SAFE:
-                os.chmod(temporary, mode, dir_fd=folder.ref)
-            if info is None:
-                try:
-                    folder.link(temporary, name)
-                except FileExistsError:
-                    return {"error": "changed"}
-            else:
-                folder.replace(temporary, name)
+            try:
+                with alone(folder, request["path"]):
+                    info, refused = replaceable(folder, name, request)
+                    if refused:
+                        return refused
+                    if info and hasattr(os, "chmod") and SAFE:
+                        os.chmod(temporary, stat.S_IMODE(info.st_mode), dir_fd=folder.ref)
+                    if info is None:
+                        try:
+                            folder.link(temporary, name)
+                        except FileExistsError:
+                            return {"error": "changed"}
+                    else:
+                        folder.replace(temporary, name)
+            except BlockingIOError:
+                return {"error": "busy"}
         finally:
             try:
                 folder.remove(temporary)

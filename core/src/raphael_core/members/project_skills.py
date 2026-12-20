@@ -6,9 +6,13 @@ from pathlib import Path, PureWindowsPath
 
 from ..agent.data_floor import DataFloor
 from ..bots.homes import redact_secrets
+from ..memory.terms import estimate_tokens
 from .skill_library import MAX_DISCOVERY_ENTRIES
 from .store import MemberError
 
+RULE_FILES = ("AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md")
+MAX_RULE_BYTES = 256 * 1024
+FILE_HEAD_TOKENS = 50
 SECRET_FILE = re.compile(r"secret|credential|passw|token|vault|\.env|id_rsa|\.pem$|\.key$|\.db(?:-|$)|\.sqlite", re.I)
 
 
@@ -49,6 +53,46 @@ def project_directories(project, other_projects):
         return []
     return [folder for folder in parents[:parents.index(root) + 1]
             if folder == start or not any(folder.is_relative_to(other) for other in excluded)]
+
+
+def whole_lines(text, limit, tokens):
+    if len(text) <= limit and estimate_tokens(text) <= tokens:
+        return text
+    kept = 0
+    for line in text.splitlines(keepends=True):
+        limit, tokens = limit - len(line), tokens - estimate_tokens(line)
+        if limit < 0 or tokens < 0:
+            break
+        kept += len(line)
+    return text[:kept].rstrip("\n")
+
+
+def project_rules(project, other_projects, limit, tokens):
+    files, seen = [], set()
+    for folder in reversed(project_directories(project, other_projects)):
+        for name in RULE_FILES:
+            path = folder / name
+            try:
+                text = read_project_text(path, folder, MAX_RULE_BYTES)
+                if path.resolve(strict=True).name != path.name:
+                    continue
+            except (OSError, UnicodeError):
+                continue
+            except MemberError:
+                files.append((str(path), None))
+                continue
+            text = "\n".join(line for line in text.strip().split("\n") if line.strip() not in ("@AGENTS.md", "@../AGENTS.md"))
+            if not text.strip() or text in seen:
+                continue
+            seen.add(text)
+            files.append((str(path), text))
+    tokens -= sum(estimate_tokens(path) + FILE_HEAD_TOKENS for path, _ in files)
+    found = []
+    for path, text in files:
+        kept = whole_lines(text or "", limit, tokens)
+        limit, tokens = limit - len(kept), tokens - estimate_tokens(kept)
+        found.append((path, kept, kept != text))
+    return found
 
 
 def project_documents(project, other_projects, taken):

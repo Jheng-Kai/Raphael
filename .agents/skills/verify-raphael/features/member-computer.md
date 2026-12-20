@@ -494,7 +494,7 @@ offers file tools beside `vm_exec`, with the parameters and words of the familia
 | --- | --- | --- |
 | `read_file {path, offset?, limit?, pages?}` | Read | `cat -n` lines, 2000 from `offset`, a line over 2000 characters cut, 60,000 characters a read, the offset to go on from; a picture as an image (or what the owner's vision service sees in it, for a model that reads no pictures); a PDF as the text of its pages, 20 a call |
 | `edit_file {path, old_string, new_string, replace_all?}` | Edit | exact text, unique unless `replace_all`; read in this run first, refused if changed since; keeps BOM and CRLF; returns the edited lines numbered |
-| `write_file {path, content}` | Write | a whole file; over an existing one only after a read in this run and if unchanged since; folders made |
+| `write_file {path, content}` | Write | a whole file; over an existing one only after all of it was read in this run and if unchanged since; folders made |
 | `glob {pattern, path?}` | Glob | `rg --files`, newest first, 100 at most |
 | `grep {pattern, path?, glob?, type?, output_mode?, ignore_case, line_numbers, after, before, context, multiline, head_limit, offset}` | Grep | ripgrep; files_with_matches (default, newest first), content or count; 250 entries a page by default |
 
@@ -2130,10 +2130,10 @@ or expired, it must stop without acting. Sandbox success is never outward approv
 The shared contract states the approval principle once. Each driver or shell tool gives its outward-action rule after
 its own description. The offered descriptions also explain how to target, inspect and verify the computer used for the task. Contract tests check the actual snapshot and every CLI/API/worker persona.
 
-`vm_exec` defaults to 60 seconds, caps at 1800 seconds and 20,000 combined output
-characters, and times out in the guest as well as the host. With `background` it starts
+`vm_exec` defaults to 60 seconds, caps at 1800 seconds and 50,000 combined output
+characters (the beginning and the end, R-COMP-OUTPUT-01), and times out in the guest as well as the host. With `background` it starts
 detached and returns a job, its log and its `.exit` file under `.raphael-jobs/` in the
-workspace (at most six hours); the log keeps the first 256 KiB of combined output. The member reads the log and actual job exit code with later commands. `attach_file` only
+workspace (at most six hours); the log keeps the first 192 KiB of combined output and, once the job ended, the last 64 KiB. The member reads the log and actual job exit code with later commands. `attach_file` only
 copies regular files under `/home/cua/workspace` into the existing attachment
 store. Guest directory traversal and symlinks are refused with openat/no-follow.
 Screenshot blocks reach CLI and API brains, are treated as untrusted screen

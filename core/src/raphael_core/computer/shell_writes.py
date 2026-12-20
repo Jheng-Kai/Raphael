@@ -527,7 +527,7 @@ def _commands(command, here, windows, home, depth, floor=None, facts=None):
                 continue
             if files and _file(program, windows) in files:
                 facts.add("execute")
-            downloaded = _action(name, rest, facts, piped, files, windows, depth)
+            downloaded = _action(name, rest, facts, piped, files, windows, depth, here)
             if downloaded:
                 outputs = [segment[i + 1] for i in redirect if i + 1 < len(segment)] + _targets(name, rest)
                 for item in outputs:
@@ -643,14 +643,66 @@ _ACTIONS = {
     "transfer": {"scp", "rsync", "sftp"},
     "infrastructure": {"terraform", "terragrunt", "pulumi", "cdk", "tofu"},
     "git": {
-        "push": lambda args: any(a in ("--force", "--mirror") or a.startswith(("--force-with-lease", "+")) or re.fullmatch("-[a-z]*f[a-z]*", a) for a in args),
-        "reset": lambda args: "--hard" in args,
-        "checkout": lambda args: "--" in args and "." in args[args.index("--") + 1:],
-        "restore": lambda args: "." in args,
-        "clean": lambda args: any(a == "--force" or re.fullmatch("-[dfiqxX]*f[dfiqxX]*", a) for a in args),
-        "stash": lambda args: args[:1] in (["drop"], ["clear"]),
+        "push": lambda git: git.has("-f", "-d", "--force", "--force-with-lease", "--delete", "--mirror", "--prune") or any(
+            name.startswith(("+", ":")) for name in git.named),
+        "reset": lambda git: git.has("--hard", "--merge"),
+        "checkout": lambda git: git.has("-f", "--force") or git.checks_out_files(),
+        "switch": lambda git: git.has("-f", "--force", "--discard-changes"),
+        "restore": lambda git: git.has("-W", "--worktree") or not git.has("-S", "--staged", exact=True),
+        "branch": lambda git: git.has("-D") or git.has("-d", "--delete") and git.has("-f", "--force"),
+        "worktree": lambda git: git.named[:1] == ["remove"] and git.has("-f", "--force"),
+        "rm": lambda git: git.has("-f", "--force") and not git.has("--cached", exact=True),
+        "clean": lambda git: git.has("-f", "--force") and not git.has("-n", "--dry-run", exact=True),
+        "stash": lambda git: git.named[:1] in (["drop"], ["clear"]),
     },
 }
+
+
+_GIT_VALUES = {"checkout": "bB", "switch": "cC", "restore": "s", "push": "o", "branch": "u", "clean": "e", "stash": "m"}
+_GIT_LONG_VALUES = {"--orphan", "--conflict", "--create", "--force-create", "--source", "--push-option", "--repo", "--receive-pack",
+                    "--exec", "--exclude", "--message", "--pathspec-from-file", "--unified", "--inter-hunk-context"}
+
+
+class GitCall:
+    def __init__(self, verb, args, here):
+        self.verb, self.here = verb, here
+        self.flags, self.named, self.paths = [], [], None
+        index = 0
+        while index < len(args):
+            arg = args[index]
+            index += 1
+            if arg == "--":
+                self.paths = args[index:]
+                break
+            if arg.startswith("--"):
+                name, given, _ = arg.partition("=")
+                self.flags.append(name)
+                index += not given and name in _GIT_LONG_VALUES
+            elif arg.startswith("-") and arg != "-":
+                for position, letter in enumerate(arg[1:], 2):
+                    self.flags.append("-" + letter)
+                    if letter in _GIT_VALUES.get(verb, ""):
+                        index += position == len(arg)
+                        break
+            else:
+                self.named.append(arg)
+
+    def has(self, *names, exact=False):
+        return any(flag == name or not exact and len(flag) > 3 and name.startswith(flag) for flag in self.flags for name in names)
+
+    def checks_out_files(self):
+        if self.paths is not None:
+            return bool(self.paths)
+        if self.has("-b", "-B", "--orphan", "--detach", "--track", "-t", exact=True):
+            return False
+        return len(self.named) > 1 or self.has("--pathspec-from-file") or bool(self.named and self._names_files(self.named[0]))
+
+    def _names_files(self, name):
+        if re.search(r"^[.:]|[*?\[]|/$", name):
+            return True
+        if self.here and os.path.isdir(self.here):
+            return os.path.lexists(os.path.join(self.here, name))
+        return bool(re.search(r"\.[A-Za-z]\w{0,7}$", name))
 
 
 def _deletes_inside(words):
@@ -677,7 +729,7 @@ def _script(name, rest):
     return "-", None
 
 
-def _action(name, rest, facts, piped, files, windows, depth):
+def _action(name, rest, facts, piped, files, windows, depth, here=None):
     args = [item.text for item in rest]
     if name in SHELLS:
         encoded = name in ("powershell", "pwsh") and any(arg.lower() in ("-enc", "-encodedcommand", "-e") for arg in args)
@@ -695,11 +747,16 @@ def _action(name, rest, facts, piped, files, windows, depth):
     if name == "git":
         index = 0
         while index < len(args) and args[index].startswith("-"):
+            if args[index] == "-C" and here and index + 1 < len(args):
+                here = os.path.join(here, os.path.expanduser(args[index + 1]))
             index += 2 if args[index] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
         if index < len(args):
             if args[index] == "send-email":
                 facts.add("send")
-            if (test := _ACTIONS["git"].get(args[index])) and test(args[index + 1:]):
+            git = GitCall(args[index], args[index + 1:], here)
+            if git.verb == "rm" and not git.has("--cached", exact=True):
+                facts.add("delete")
+            if (test := _ACTIONS["git"].get(git.verb)) and test(git):
                 facts.add("destructive")
     if name in _ACTIONS["infrastructure"] and ("destroy" in args or "apply" in args and "-destroy" in args):
         facts.add("destructive")
@@ -746,9 +803,9 @@ def _content_targets(name, rest):
     return [Token(part.strip()) for path in paths for part in path.text.split(",") if part.strip()]
 
 
-def action_facts(command, *, windows, protected=None):
+def action_facts(command, *, windows, protected=None, cwd=None):
     facts = set()
-    for name, rest, _ in _commands(command, None, windows, None, 0, facts=facts):
+    for name, rest, _ in _commands(command, cwd, windows, os.path.expanduser("~"), 0, facts=facts):
         if name == "icacls":
             targets = rest[:1]
         elif name == "robocopy":

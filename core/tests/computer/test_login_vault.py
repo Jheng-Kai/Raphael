@@ -384,3 +384,18 @@ async def test_saved_fill_matches_fresh_semantics_and_requires_exact_delivery(de
         assert not typed
     assert all(value not in repr(result) for value in values.values() if value)
     await hub.aclose()
+
+
+@pytest.mark.parametrize("numbered", [False, True])
+def test_a_saved_key_cut_in_two_by_the_gap_of_a_jobs_log_is_withheld_on_both_sides(numbered):
+    from raphael_core.computer.logins import redact_values
+    from raphael_core.computer.vm import JOB_LOG_GAP
+
+    value = "ABCDEFGH" + "abcdefgh"
+    rows = ["built", "key " + value[:8], JOB_LOG_GAP.format(size=65536), value[8:], "FAILED"]
+    text = "".join(f"{number:6}\t{row}\n" for number, row in enumerate(rows, 1)) if numbered else "\n".join(rows)
+    for given in (text, json.dumps({"output": text})):
+        shown = redact_values([value], given)
+        assert value[:8] not in shown and value[8:] not in shown and shown.count("[private]") == 2
+        assert "built" in shown and "FAILED" in shown and "only the last 65536 bytes" in shown
+    assert redact_values(["something-else-entirely"], text) == text

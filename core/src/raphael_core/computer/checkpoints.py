@@ -1,6 +1,8 @@
 # Adapted from NousResearch/hermes-agent (MIT).
 
+import contextlib
 import difflib
+import errno
 import hashlib
 import json
 import os
@@ -10,6 +12,11 @@ import secrets
 import stat
 import sys
 import time
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 EXCLUDED = {".raphael-checkpoints", ".browser-profiles", ".raphael-jobs", ".git", "node_modules", ".venv", "__pycache__", ".cache"}
 PROGRAM_FOLDERS = {".config", ".local", ".mozilla", ".pki", ".npm", ".tmp", ".thumbnails", ".dbus",
@@ -36,6 +43,45 @@ TEXT_DIFF_BYTES = 1024 * 1024
 SNIFF_BYTES = 8192
 DIFF_FILES = 20
 DIFF_SECONDS = 3.0
+ALONE_SECONDS = 5.0
+NO_LOCKS = {getattr(errno, name, None) for name in ("EOPNOTSUPP", "ENOTSUP", "ENOSYS", "EINVAL", "ENOLCK")}
+
+
+@contextlib.contextmanager
+def alone(folder):
+    if fcntl is None:
+        yield
+        return
+    descriptor, until = os.open(folder, os.O_RDONLY), time.monotonic() + ALONE_SECONDS
+    try:
+        while True:
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if time.monotonic() >= until:
+                    raise
+                time.sleep(0.02)
+                continue
+            except OSError as error:
+                if error.errno not in NO_LOCKS:
+                    raise
+            break
+        yield
+    finally:
+        os.close(descriptor)
+
+
+def mark(entry):
+    return entry and (entry["digest"], entry["mode"])
+
+
+def digests(record):
+    entries = [*record["manifest"].values(), *record.get("mids", {}).values(), *record.get("closed", {}).get("changes", {}).values()]
+    return {entry["digest"] for entry in entries if entry and entry.get("digest")}
+
+
+def patched(manifest, changes):
+    return {path: entry for path, entry in {**manifest, **changes}.items() if entry}
 
 
 def text_content(content):
@@ -211,7 +257,7 @@ class CheckpointStore:
         while records and time.monotonic() < deadline:
             oldest = records.pop(0)
             (self.archive / (oldest["id"] + ".json")).unlink()
-            used = pinned | {value["digest"] for record in records for value in record["manifest"].values() if value.get("digest")}
+            used = pinned.union(*(digests(record) for record in records))
             total = 0
             for path in (self.archive / "objects").iterdir():
                 if path.is_symlink():
@@ -225,12 +271,48 @@ class CheckpointStore:
         return sum(path.stat().st_size for path in (self.archive / "objects").iterdir() if not path.is_symlink())
 
     def _atomic(self, path, content):
-        temporary = path.with_name(secrets.token_hex(16) + ".tmp")
+        temporary = self._staged(path, content)
         try:
-            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    @staticmethod
+    def _staged(path, content):
+        temporary = path.with_name(secrets.token_hex(16) + ".tmp")
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
             with os.fdopen(descriptor, "wb") as stream:
                 stream.write(content)
-            os.replace(temporary, path)
+        except OSError:
+            temporary.unlink(missing_ok=True)
+            raise
+        return temporary
+
+    def _unchanged(self, path, expected, deadline):
+        try:
+            current = self._read(path, deadline)[0]
+        except FileNotFoundError:
+            current = None
+        if mark(current) != mark(expected):
+            raise ValueError("later_change")
+
+    def _put_back(self, path, original, expected, deadline):
+        self._unchanged(path, expected, deadline)
+        if original is None:
+            with alone(path.parent):
+                self._unchanged(path, expected, deadline)
+                path.unlink()
+            return
+        content = self._bytes(original)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._safe(path)
+        temporary = self._staged(path, content)
+        try:
+            temporary.chmod(original["mode"])
+            with alone(path.parent):
+                self._unchanged(path, expected, deadline)
+                os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -251,9 +333,9 @@ class CheckpointStore:
         return {path: (entry.get("digest"), entry["mode"], entry["size"]) for path, entry in left.items()} == {
             path: (entry.get("digest"), entry["mode"], entry["size"]) for path, entry in right.items()}
 
-    def begin(self, *, member, turn):
+    def begin(self, *, member, turn, run=None, others=()):
         records = self._records()
-        if any(item["member"] == member and item["turn"] == turn for item in records):
+        if any(item.get("run") == run if run else item["member"] == member and item["turn"] == turn for item in records):
             return None
         previous = records[-1]["manifest"] if records else {}
         deadline = time.monotonic() + WALK_SECONDS
@@ -262,20 +344,24 @@ class CheckpointStore:
         if deadline <= time.monotonic():
             raise TimeoutError("no time left to walk the workspace")
         manifest, uncovered, partial = self._capture(previous, deadline, store=True)
-        if records and self._same(manifest, previous) and uncovered == records[-1].get("uncovered", []) and partial == records[-1].get("partial", False):
-            latest = records[-1]
-            if latest["member"] != member or manifest != previous or "review" in latest or latest["state"] == "restored":
-                latest.update(member=member, turn=turn, manifest=manifest, state="ready",
+        latest = records[-1] if records else None
+        if (latest and latest["member"] == member and latest.get("run") not in others and self._same(manifest, previous)
+                and uncovered == latest.get("uncovered", []) and partial == latest.get("partial", False)):
+            if (manifest != previous or "review" in latest or latest["state"] == "restored"
+                    or (latest.get("run"), latest.get("others", [])) != (run, list(others))):
+                latest.update(turn=turn, run=run, others=list(others), manifest=manifest, state="ready",
                               created=time.time_ns() // 1_000_000, order=time.time_ns())
                 latest.pop("review", None)
                 latest.pop("reviews", None)
                 latest.pop("history", None)
-                latest.pop("restore_remaining", None)
+                for name in ("restore_remaining", "mids", "closed", "overlapped"):
+                    latest.pop(name, None)
                 self._write(latest["id"], latest)
                 self._prune()
             return None
         identifier = secrets.token_hex(16)
-        self._write(identifier, {"id": identifier, "member": member, "turn": turn, "created": time.time_ns() // 1_000_000,
+        self._write(identifier, {"id": identifier, "member": member, "turn": turn, "run": run, "others": list(others),
+                                 "created": time.time_ns() // 1_000_000,
                                  "order": time.time_ns(), "state": "ready", "manifest": manifest,
                                  "uncovered": uncovered, "partial": partial})
         self._prune()
@@ -283,15 +369,18 @@ class CheckpointStore:
 
     def _prune(self):
         records = self._records()
-        counts, retained = {}, []
+        counts, dropped = {}, set()
         for record in reversed(records):
             member = record["member"]
             counts[member] = counts.get(member, 0) + 1
             if counts[member] > MAX_CHECKPOINTS:
-                (self.archive / (record["id"] + ".json")).unlink()
-            else:
-                retained.append(record)
-        used = {value["digest"] for record in retained for value in record["manifest"].values() if value.get("digest")}
+                dropped.add(record["id"])
+        for index, record in enumerate(records):
+            if dropped and record["id"] not in dropped:
+                self._keep_bounds(records, index, dropped)
+        for identifier in dropped:
+            (self.archive / (identifier + ".json")).unlink()
+        used = set().union(*(digests(record) for record in records if record["id"] not in dropped))
         for path in (self.archive / "objects").iterdir():
             if path.name not in used and not path.is_symlink():
                 path.unlink()
@@ -371,6 +460,46 @@ class CheckpointStore:
         change = "added" if not file.get("before") else "removed" if not file.get("after") else "changed"
         return {"path": file["path"], "diff": file["diff"], "change": change, "added": file.get("added"), "removed": file.get("removed")}
 
+    @staticmethod
+    def _span(records, index):
+        run, end = records[index].get("run"), index + 1
+        while run and end < len(records) and run in records[end].get("others", []):
+            end += 1
+        return records[index + 1:end], records[end] if end < len(records) else None
+
+    @staticmethod
+    def _diverged(mids, before, record):
+        after = record["manifest"]
+        for path in before.keys() | after.keys():
+            old, new = before.get(path), after.get(path)
+            if path in mids or old and not old.get("digest") or new and not new.get("digest") or not new and record["partial"]:
+                continue
+            if mark(old) != mark(new):
+                mids[path] = new
+
+    def _bounds(self, records, index):
+        data = records[index]
+        mids, overlapped = dict(data.get("mids", {})), bool(data.get("others") or data.get("overlapped"))
+        if closed := data.get("closed"):
+            return {**closed, "manifest": patched(data["manifest"], closed["changes"])}, mids, overlapped
+        meanwhile, following = self._span(records, index)
+        for record in meanwhile:
+            self._diverged(mids, data["manifest"], record)
+        return following, mids, overlapped or bool(meanwhile)
+
+    def _keep_bounds(self, records, index, dropped):
+        data = records[index]
+        meanwhile, following = self._span(records, index)
+        ends = following is not None and following["id"] in dropped
+        if data.get("closed") or not ends and not any(record["id"] in dropped for record in meanwhile):
+            return
+        following, data["mids"], data["overlapped"] = self._bounds(records, index)
+        if ends:
+            before, after = data["manifest"], following["manifest"]
+            data["closed"] = {"id": following["id"], "uncovered": following["uncovered"], "partial": following["partial"],
+                              "changes": {path: after.get(path) for path in before.keys() | after.keys() if before.get(path) != after.get(path)}}
+        self._write(data["id"], data)
+
     def list(self, *, member, compact=False):
         records = self._records()
         if not records:
@@ -381,12 +510,13 @@ class CheckpointStore:
         for index, data in enumerate(records):
             if data["member"] != member:
                 continue
-            following = records[index + 1] if index + 1 < len(records) else None
+            following, mids, others = self._bounds(records, index)
             incomplete = data["partial"] or (following["partial"] if following else partial)
             omitted = sorted(set(data["uncovered"] + (following["uncovered"] if following else uncovered)))
             after = following["manifest"] if following else live
             if incomplete:
                 after = {**{path: value for path, value in data["manifest"].items() if path not in after}, **after}
+            after = patched(after, mids)
             window = following["id"] if following else None
             if data["state"] == "restored":
                 files = data.get("review", [])
@@ -416,7 +546,7 @@ class CheckpointStore:
                 if not known:
                     self._write(data["id"], data)
             output.append({key: data[key] for key in ("id", "member", "turn", "created", "state")} | {
-                "partial": incomplete, "uncovered": omitted, "review_token": token,
+                "partial": incomplete, "uncovered": omitted, "review_token": token, "others": others,
                 "files": [{key: value for key, value in self._view(file).items() if key != "diff"}
                           if compact else self._view(file) for file in data["history"]]})
         return list(reversed(output))[:MAX_CHECKPOINTS]
@@ -454,6 +584,11 @@ class CheckpointStore:
         if "review" not in data:
             self.list(member=member)
             data = self._get(identifier)
+        if paths is None and review_token is None:
+            records = self._records()
+            index = next((index for index, item in enumerate(records) if item["id"] == identifier), None)
+            if index is not None and self._bounds(records, index)[2]:
+                return {"refused": "others_worked"}
         restored, skipped, reasons = [], [], {}
         deadline = time.monotonic() + WALK_SECONDS
         if review_token is not None and review_token not in data.get("reviews", {}):
@@ -481,22 +616,7 @@ class CheckpointStore:
                 continue
             try:
                 path = self._safe(file["path"])
-                try:
-                    current = self._read(path, deadline)[0]
-                except FileNotFoundError:
-                    current = None
-                expected = file["after"]
-                if (current and (current["digest"], current["mode"])) != (expected and (expected["digest"], expected["mode"])):
-                    raise ValueError("later_change")
-                original = file["before"]
-                if original is None:
-                    path.unlink()
-                else:
-                    content = self._bytes(original)
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    self._safe(path)
-                    self._atomic(path, content)
-                    path.chmod(original["mode"])
+                self._put_back(path, file["before"], file["after"], deadline)
                 restored.append(str(path))
             except ValueError as error:
                 skipped.append(file["path"])
@@ -521,7 +641,8 @@ def main():
     action, metadata = sys.argv[1], json.loads(sys.argv[2])
     store = CheckpointStore("/home/cua/workspace/.raphael-checkpoints", ["/home/cua/workspace", "/home/cua/team"])
     if action == "begin":
-        result = store.begin(member=metadata["member"], turn=metadata["turn"])
+        result = store.begin(member=metadata["member"], turn=metadata["turn"], run=metadata.get("run"),
+                             others=metadata.get("others", []))
     elif action == "list":
         result = store.list(member=metadata["member"], compact=True)
     elif action == "show":

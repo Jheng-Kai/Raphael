@@ -256,8 +256,11 @@ async def test_detached_output_is_capped_without_changing_the_job_exit_code(desk
         return Result(completed.returncode, completed.stdout, completed.stderr)
 
     monkeypatch.setattr(vm, "run", run)
-    job = await vm.execute(target, "printf out; printf err >&2; head -c 1048576 /dev/zero; exit 37", 10, background=True)
-    assert (tmp_path / job["log"]).read_bytes() == b"outerr" + bytes(module.JOB_LOG_MAX - 6)
+    job = await vm.execute(target, "printf out; printf err >&2; head -c 1048576 /dev/zero; echo failed at the end; exit 37", 10, background=True)
+    log = (tmp_path / job["log"]).read_bytes()
+    assert log.startswith(b"outerr" + bytes(module.JOB_LOG_MAX - module.JOB_LOG_END - 6) + b"\n[... from here on, only the last 65536 bytes")
+    assert log.endswith(b"\0failed at the end\n") and len(log) < module.JOB_LOG_MAX + 200
+    assert [path.name for path in (tmp_path / job["log"]).parent.iterdir() if path.suffix == ".end"] == []
     assert (tmp_path / job["exit_file"]).read_text().strip() == "37"
 
 

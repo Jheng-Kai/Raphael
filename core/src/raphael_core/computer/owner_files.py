@@ -404,14 +404,17 @@ def grep_files(arguments, protected, redact=None):
     before = arguments["before"] if arguments.get("before") is not None else context or 0
     after = arguments["after"] if arguments.get("after") is not None else context or 0
     files, rows, counts = [], [], []
-    larger = 0
+    larger, huge = 0, 0
     for path in walk.files():
         relative = os.path.relpath(path, base).replace("\\", "/") if path != base else os.path.basename(path)
         if chosen and not chosen.fullmatch(relative) or typed and not typed.fullmatch(os.path.basename(path)):
             continue
         try:
             info = os.stat(path)
-            if not stat.S_ISREG(info.st_mode) or info.st_size > GREP_FILE_BYTES:
+            if not stat.S_ISREG(info.st_mode):
+                continue
+            if info.st_size > GREP_FILE_BYTES:
+                huge += 1
                 continue
             if spans and info.st_size > WHOLE_FILE_BYTES:
                 larger += 1
@@ -448,6 +451,9 @@ def grep_files(arguments, protected, redact=None):
                 rows.append(f"{_shown(path)}{mark}{number + 1}{mark}{line}" if numbers else f"{_shown(path)}{mark}{line}")
     offset, limit = arguments.get("offset", 0), arguments.get("head_limit", HEAD_LIMIT)
     note = walk.note()
+    if huge:
+        size = f"{GREP_FILE_BYTES / 1048576:g} MiB" if GREP_FILE_BYTES >= 1048576 else f"{GREP_FILE_BYTES:,} bytes"
+        note = "\n".join(filter(None, [note, f"({huge:,} file{' was' if huge == 1 else 's were'} larger than {size} and not searched.)"]))
     if larger:
         size = f"{WHOLE_FILE_BYTES / 1048576:g} MiB" if WHOLE_FILE_BYTES >= 1048576 else f"{WHOLE_FILE_BYTES:,} bytes"
         note = "\n".join(filter(None, [note, f"({larger:,} file{' was' if larger == 1 else 's were'} larger than {size} "

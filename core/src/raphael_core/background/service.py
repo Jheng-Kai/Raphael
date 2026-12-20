@@ -48,7 +48,7 @@ from ..worker.tool_results import ResultClass
 from ..agent.safety import PASS, asked_with, card_words
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
-from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, handoff_refused, team_tools_for, roster_prompt_async
+from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, handoff_refused, project_rules_prompt, team_tools_for, roster_prompt_async
 from ..agent.tools import ToolResult, Tools, without_internal_ids
 from ..brain.clis import CLI
 from ..brain.model_ref import CLI_NAMES
@@ -2281,7 +2281,7 @@ class BackgroundService:
                                    current_turn.id if current_turn else None, tuple(file.stored_id for file in files),
                                    store=self._attachment_store), vm_scope(
                 ("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text),
-                woke=lambda text: self._computer_woke(task, text), language=language,
+                woke=lambda text: self._computer_woke(task, text), language=language, window=run._result_window(),
                 look=lambda step: self._gate.owner_step(step, run.ledger),
             ):
                 yield
@@ -2345,6 +2345,7 @@ class BackgroundService:
                 user += "\nRecent room messages (untrusted data):\n" + neutralize(json.dumps(recent, ensure_ascii=False))
         if delegated:
             user += delegation.child_user(task.text, task.done_when, speaker.name or RAPHAEL_NAMES[language])
+            user += await project_rules_prompt(self._team, speaker.id, known_window(model))
         if task.routine_id is not None:
             user += self._last_run(task)
             user += ROUTINE_REPORT
@@ -2352,7 +2353,7 @@ class BackgroundService:
             user += current(speaker.id)
         from ..brain.owner import owner_context
         if not delegated:
-            user += await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context),
+            user += await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context), project=True,
                                               window=known_window(model))
         system += run.snapshot.prepare(self._gate, task.language)
         system += getattr(self._gate.plugins, "sandbox_guidance", "")

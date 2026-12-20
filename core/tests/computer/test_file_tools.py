@@ -1,5 +1,13 @@
+import asyncio
+import base64
+import contextlib
+import hashlib
 import json
 import os
+import re
+import subprocess
+import sys
+import threading
 
 import httpx
 import pytest
@@ -7,12 +15,14 @@ import pytest
 from raphael_core.agent.mcp_server import RaphaelMcp
 from raphael_core.brain.settings import SettingsStore
 from raphael_core.computer import file_tools, files_guest
+from raphael_core.computer.logins import LoginVault
 from raphael_core.computer.vm import GUEST, SHARED, LocalVm, Result
 from raphael_core.computer.vm_tools import VmTools, vm_scope
-from raphael_core.services.attachment_store import AttachmentStore
-from raphael_core.worker.guards import FILE_ARGUMENT_CHARS, MAX_ARGUMENT_CHARS, argument_refusal
-from raphael_core.worker.loop import ToolOutcome
+from raphael_core.services.attachment_store import AttachmentStore, attachment_access
+from raphael_core.worker.guards import FILE_ARGUMENT_CHARS, MAX_ARGUMENT_CHARS, argument_refusal, result_limit
+from raphael_core.worker.loop import ToolOutcome, result_text
 
+from .test_login_vault import Vault
 from .test_vm import CHECKPOINT, HELPER, Bridge, EmptyHub, Runtime, container
 
 
@@ -211,7 +221,6 @@ async def test_a_file_that_is_not_text_or_is_too_large_is_left_to_vm_exec(comput
     hub, runtime = computer
     await written(hub, runtime, "data.bin", "seed")
     workspace(runtime, "data.bin").write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe\x00")
-    import hashlib
     run = next(iter(hub.file_reads.runs))
     hub.file_reads.saw(run, f"{GUEST}/data.bin", hashlib.sha256(workspace(runtime, "data.bin").read_bytes()).hexdigest())
     assert (await use(hub, "edit_file", path="data.bin", old_string="PNG", new_string="JPG")).kind == "not_text"
@@ -325,6 +334,20 @@ async def test_file_history_lists_shows_and_restores_with_an_undo_checkpoint(com
     assert file.read_text().replace("\r\n", "\n") == "changed\n"
 
 
+async def test_undoing_all_of_a_time_others_worked_in_asks_for_the_files_by_name(computer):
+    hub, _ = computer
+
+    async def checkpoint(target, action, **metadata):
+        if action == "list":
+            return [{"id": "0" * 32, "turn": 7, "created": 0, "state": "ready", "others": True, "files": []}]
+        return {"refused": "others_worked"} if action == "restore" else None
+
+    hub.vm.checkpoint = checkpoint
+    assert json.loads((await use(hub, "file_history", action="list")).text)[0]["others_worked_meanwhile"] is True
+    refused = await use(hub, "file_history", action="restore", checkpoint="0" * 32)
+    assert not refused.ok and refused.kind == "others_worked" and "with paths" in refused.text
+
+
 async def test_file_history_refuses_while_the_owner_holds_control(computer):
     hub, _ = computer
     target = hub.vm.target(0)
@@ -359,3 +382,215 @@ async def test_a_cli_brain_sends_a_whole_file_through_the_computer_server():
             answer = (await client.post(server.computer_url, headers=headers, json=packet)).json()
             assert answer["result"]["isError"] is False
     assert called == [("computer__write_file", 60_000), ("computer__vm_exec", 60_000)], "the host judges the size"
+
+
+async def test_a_file_read_in_part_is_not_written_whole_until_the_rest_was_shown(computer):
+    hub, runtime = computer
+    path = workspace(runtime, "big.py")
+    path.write_text("".join(f"line {number}\n" for number in range(1, 5001)), encoding="utf-8")
+    before = path.read_bytes()
+    assert (await use(hub, "read_file", path="big.py", limit=10)).ok
+    refused = await use(hub, "write_file", path="big.py", content="line 1\n")
+    assert refused.kind == "partly_read" and "line 11 of 5,000" in refused.text and "offset 11" in refused.text
+    assert (await use(hub, "read_file", path="big.py", offset=9000)).ok
+    assert (await use(hub, "write_file", path="big.py", content="line 1\n")).kind == "partly_read"
+    for offset in (4001, 11, 2011):
+        assert path.read_bytes() == before and not helper_calls(runtime, "write") and not checkpoints(runtime)
+        assert (await use(hub, "read_file", path="big.py", offset=offset)).ok
+    assert (await use(hub, "write_file", path="big.py", content="line 1\n")).ok
+    assert path.read_text(encoding="utf-8") == "line 1\n"
+
+
+async def test_an_edit_after_a_read_in_part_does_not_stand_for_a_read_of_the_whole(computer):
+    hub, runtime = computer
+    path = workspace(runtime, "big.py")
+    path.write_text("".join(f"line {number}\n" for number in range(1, 101)), encoding="utf-8")
+    assert (await use(hub, "read_file", path="big.py", limit=10)).ok
+    assert (await use(hub, "edit_file", path="big.py", old_string="line 5\n", new_string="line 5\nadded\nadded too\n")).ok
+    refused = await use(hub, "write_file", path="big.py", content="line 1\n")
+    assert refused.kind == "partly_read" and "line 13 of 102" in refused.text
+    assert (await use(hub, "read_file", path="big.py", offset=13)).ok
+    assert (await use(hub, "write_file", path="big.py", content="line 1\n")).ok
+
+
+@pytest.mark.parametrize("old, new, replace_all, unread", [
+    ("line 3\n", "line 3 changed\n", False, None), ("line 2\nline 3\n", "", False, None),
+    ("line", "row", True, None), ("line ", "new\nline ", True, None)])
+async def test_lines_already_shown_stay_shown_where_an_edit_moves_them(computer, old, new, replace_all, unread):
+    hub, runtime = computer
+    workspace(runtime, "small.txt").write_text("".join(f"line {number}\n" for number in range(1, 10)), encoding="utf-8")
+    assert (await use(hub, "read_file", path="small.txt", limit=5)).ok
+    assert (await use(hub, "read_file", path="small.txt", offset=6)).ok
+    assert (await use(hub, "edit_file", path="small.txt", old_string=old, new_string=new, replace_all=replace_all)).ok
+    written_again = await use(hub, "write_file", path="small.txt", content="all of it\n")
+    assert written_again.ok is (unread is None), written_again.text
+
+
+async def test_a_line_that_a_read_cut_short_is_not_lost_to_a_whole_write(computer):
+    hub, runtime = computer
+    path = workspace(runtime, "notes.md")
+    path.write_text("title\n" + "x" * 2500 + "\nend\n", encoding="utf-8")
+    assert (await use(hub, "read_file", path="notes.md")).ok
+    refused = await use(hub, "write_file", path="notes.md", content="title\n" + "x" * 2000 + "\nend\n")
+    assert refused.kind == "partly_read" and "line 2 of this file whole" in refused.text and "edit_file" in refused.text
+    assert (await use(hub, "edit_file", path="notes.md", old_string="end", new_string="the end")).ok
+    path.unlink()
+    assert (await use(hub, "write_file", path="notes.md", content="title\n")).ok
+
+
+def test_a_line_with_something_withheld_counts_as_not_shown():
+    files = file_tools.Files(None, None, file_tools.FileReads(), None, None, redact=lambda text: text.replace("abc123", "[private]"))
+    _, part = files._text(b"one\nkey = abc123\nthree\n", {"size": 23, "total_lines": 3}, 1, None)
+    assert part.unread() == (2, file_tools.NOT_SHOWN)
+
+
+async def test_two_writes_from_the_same_read_never_both_land(tmp_path, monkeypatch):
+    path = tmp_path / "shared.py"
+    path.write_text("one\ntwo\n", encoding="utf-8")
+    seen = hashlib.sha256(path.read_bytes()).hexdigest()
+    digest_of, gate = files_guest.digest_of, threading.Barrier(2)
+
+    def slow(*arguments):
+        with contextlib.suppress(threading.BrokenBarrierError):
+            gate.wait(0.5)
+        return digest_of(*arguments)
+
+    monkeypatch.setattr(files_guest, "digest_of", slow)
+    answers = await asyncio.gather(*(asyncio.to_thread(files_guest.handle, {
+        "action": "write", "path": str(path), "roots": [str(tmp_path)], "expected": seen,
+        "data": base64.b64encode(text).decode()}) for text in (b"ONE\ntwo\n", b"one\nTWO\n")))
+    assert sorted(answer.get("error", "") for answer in answers) == ["", "changed"]
+
+
+@pytest.mark.skipif(not files_guest.SAFE, reason="the computer's own helper runs on Linux")
+def test_the_write_lock_is_the_folders_and_ends_with_the_write(tmp_path):
+    folder, _ = files_guest.locate(str(tmp_path / "a.txt"), [str(tmp_path)])
+    other, _ = files_guest.locate(str(tmp_path / "a.txt"), [str(tmp_path)])
+    import fcntl
+    try:
+        with files_guest.alone(folder, str(tmp_path / "a.txt")):
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(other.ref, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        folder.close()
+        with files_guest.alone(other, str(tmp_path / "a.txt")):
+            pass
+    finally:
+        folder.close()
+        other.close()
+
+
+HELD = '''
+import fcntl, os, sys, time
+folder = os.open(sys.argv[1], os.O_RDONLY)
+fcntl.flock(folder, fcntl.LOCK_EX)
+print("held", flush=True)
+time.sleep(60)
+'''
+
+
+@pytest.mark.skipif(not files_guest.SAFE, reason="the computer's own helper runs on Linux")
+def test_a_file_another_helper_is_writing_is_refused_and_left_as_it_is(tmp_path, monkeypatch):
+    path = tmp_path / "shared.py"
+    path.write_text("one\n", encoding="utf-8")
+    monkeypatch.setattr(files_guest, "ALONE_SECONDS", 0.1)
+    request = {"action": "write", "path": str(path), "roots": [str(tmp_path)], "data": base64.b64encode(b"two\n").decode(),
+               "expected": hashlib.sha256(path.read_bytes()).hexdigest()}
+    with subprocess.Popen([sys.executable, "-c", HELD, str(tmp_path)], stdout=subprocess.PIPE, text=True) as other:
+        try:
+            assert other.stdout.readline() == "held\n"
+            assert files_guest.handle(request)["error"] == "busy"
+            assert path.read_text(encoding="utf-8") == "one\n" and os.listdir(tmp_path) == ["shared.py"]
+        finally:
+            other.kill()
+    assert "error" not in files_guest.handle(request) and path.read_text(encoding="utf-8") == "two\n"
+
+
+def test_a_save_made_while_the_new_content_was_being_written_is_kept(tmp_path, monkeypatch):
+    path = tmp_path / "notes.txt"
+    path.write_text("read\n", encoding="utf-8")
+    seen, fsync = hashlib.sha256(path.read_bytes()).hexdigest(), os.fsync
+
+    def saved_meanwhile(descriptor):
+        fsync(descriptor)
+        path.write_text("the owner's\n", encoding="utf-8")
+
+    monkeypatch.setattr(files_guest.os, "fsync", saved_meanwhile)
+    answer = files_guest.handle({"action": "write", "path": str(path), "roots": [str(tmp_path)], "expected": seen,
+                                 "data": base64.b64encode(b"the member's\n").decode()})
+    assert answer["error"] == "changed" and path.read_text(encoding="utf-8") == "the owner's\n"
+    assert os.listdir(tmp_path) == ["notes.txt"]
+
+
+async def test_an_edit_of_one_line_into_several_keeps_the_files_crlf(computer):
+    hub, runtime = computer
+    path = await written(hub, runtime, "windows.txt", "one\r\ntwo\r\n")
+    assert (await use(hub, "edit_file", path="windows.txt", old_string="one", new_string="one\ninserted")).ok
+    assert path.read_bytes() == b"one\r\ninserted\r\ntwo\r\n"
+    mixed = await written(hub, runtime, "mixed.txt", "one\r\ntwo\nthree\n")
+    assert (await use(hub, "edit_file", path="mixed.txt", old_string="three", new_string="three\nfour")).ok
+    assert mixed.read_bytes() == b"one\r\ntwo\nthree\nfour\n"
+
+
+async def test_only_the_lines_that_reach_the_member_count_as_read(computer, conn, tmp_path):
+    hub, runtime = computer
+    store = AttachmentStore(tmp_path / "kept", conn)
+    path = workspace(runtime, "long.txt")
+    path.write_text("a long but ordinary line here\n" * 1510 + "END-SENTINEL\n", encoding="utf-8")
+    read = await use(hub, "read_file", path="long.txt")
+    with attachment_access("conversation:1", 12, store=store):
+        shown = result_text("read_file", ToolOutcome(True, content=read.text, effect_tool="read_file"), call_id="call")
+    assert "END-SENTINEL" not in shown and "Full result in attachment" not in shown and "cut_short" not in shown
+    refused = await use(hub, "write_file", path="long.txt", content="short\n")
+    assert refused.kind == "partly_read"
+    [offset] = re.findall(r"offset (\d+)", refused.text)
+    assert f"offset {offset}" in read.text
+    rest = await use(hub, "read_file", path="long.txt", offset=int(offset))
+    assert "END-SENTINEL" in rest.text
+    assert (await use(hub, "write_file", path="long.txt", content="short\n")).ok
+
+
+async def test_a_small_models_read_is_cut_at_whole_lines_to_what_its_window_takes(computer):
+    hub, runtime = computer
+    workspace(runtime, "long.txt").write_text("".join(f"line {number} of the file\n" for number in range(1, 1501)), encoding="utf-8")
+    tool = next(tool for tool in hub.offered() if tool.name == "read_file")
+    with vm_scope(("turn", 0, 1), turn_id=7, window=16_000):
+        read = await hub.call(tool.key, {"path": "long.txt"}, approver="auto")
+    assert len(read.text) < result_limit("read_file", 16_000) < len(workspace(runtime, "long.txt").read_text(encoding="utf-8"))
+    assert (await use(hub, "write_file", path="long.txt", content="short\n")).kind == "partly_read"
+
+
+async def test_a_line_whose_saved_key_was_withheld_is_not_lost_to_a_whole_write(computer):
+    hub, runtime = computer
+    value = "-".join(("made", "up", "value", "2468"))
+    hub.logins = LoginVault(Vault())
+    hub.logins.values[0] = {value}
+    path = workspace(runtime, "settings.ini")
+    path.write_text(f"one\nkey = {value}\nthree\n", encoding="utf-8")
+    read = await use(hub, "read_file", path="settings.ini")
+    assert read.ok and value not in read.text and "key = [private]" in read.text
+    refused = await use(hub, "write_file", path="settings.ini", content="one\nkey = [private]\nthree\n")
+    assert refused.kind == "partly_read" and value in path.read_text(encoding="utf-8")
+    assert (await use(hub, "edit_file", path="settings.ini", old_string="three", new_string="four")).ok
+    assert path.read_text(encoding="utf-8") == f"one\nkey = {value}\nfour\n"
+
+
+async def test_a_pdf_or_a_picture_that_was_looked_at_is_not_replaced_by_text(computer, monkeypatch):
+    from raphael_core.services import pdf
+    hub, runtime = computer
+    path = workspace(runtime, "report.pdf")
+    path.write_bytes(b"%PDF-1.7\n" + b"x" * 64)
+    monkeypatch.setattr(pdf, "page_texts", lambda data: (2, [(1, "one"), (2, "two")], []))
+    for pages in ("99", "1", "1-2"):
+        await use(hub, "read_file", path="report.pdf", pages=pages)
+        refused = await use(hub, "write_file", path="report.pdf", content="cut")
+        assert not refused.ok and refused.kind == "not_text", pages
+    assert path.read_bytes().startswith(b"%PDF-1.7")
+
+
+async def test_an_edit_that_names_a_bare_line_end_keeps_the_files_crlf(computer):
+    hub, runtime = computer
+    path = await written(hub, runtime, "windows.txt", "a\r\nb")
+    assert (await use(hub, "edit_file", path="windows.txt", old_string="\nb", new_string="\nc")).ok
+    assert path.read_bytes() == b"a\r\nc"
+    same = await use(hub, "edit_file", path="windows.txt", old_string="a\nc", new_string="a\r\nc")
+    assert not same.ok and path.read_bytes() == b"a\r\nc"

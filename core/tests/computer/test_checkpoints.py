@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from raphael_core.computer import checkpoints
 from raphael_core.computer.checkpoints import CheckpointStore
 from .test_vm import desktop, Bridge, EmptyHub
 
@@ -489,3 +490,122 @@ def test_a_review_kept_before_lists_none_of_what_tools_left_once_read_again(tmp_
     views = store.list(member=2)
     assert [Path(file["path"]).name for file in views[1]["files"]] == ["a.txt"]
     assert views[1]["review_token"] in json.loads(path.read_text())["reviews"]
+
+
+def test_work_that_overlapped_keeps_its_own_checkpoint_and_undoes_only_the_files_it_names(tmp_path):
+    root = tmp_path / "shared-workspace"; root.mkdir()
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10, run="turn-10")
+    second = store.begin(member=2, turn=20, run="turn-20", others=["turn-10"])
+    assert first and second
+    (root / "one.txt").write_text("one")
+    (root / "two.txt").write_text("two")
+    for member, checkpoint in ((1, first), (2, second)):
+        [item] = store.list(member=member)
+        assert item["id"] == checkpoint and item["others"] is True
+        assert {Path(file["path"]).name for file in item["files"]} == {"one.txt", "two.txt"}
+        assert store.restore(checkpoint, member=member) == {"refused": "others_worked"}
+    assert store.restore(second, member=2, paths=[str(root / "two.txt")])["restored"] == [str(root / "two.txt")]
+    assert (root / "one.txt").read_text() == "one" and not (root / "two.txt").exists()
+
+
+def test_work_that_was_over_before_the_next_began_ends_where_the_next_begins(tmp_path):
+    root = tmp_path / "shared-workspace"; root.mkdir()
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10, run="turn-10")
+    (root / "one.txt").write_text("one")
+    store.begin(member=2, turn=20, run="turn-20")
+    (root / "two.txt").write_text("two")
+    [item] = store.list(member=1)
+    assert item["others"] is False and [Path(file["path"]).name for file in item["files"]] == ["one.txt"]
+    assert store.restore(first, member=1)["restored"] == [str(root / "one.txt")] and (root / "two.txt").exists()
+
+
+def test_each_background_job_has_its_own_checkpoint_though_none_has_a_turn(tmp_path):
+    root = tmp_path / "workspace"; root.mkdir()
+    store = CheckpointStore(tmp_path / "archive", [root])
+    assert store.begin(member=2, turn=0, run="task-1")
+    (root / "one.txt").write_text("one")
+    second = store.begin(member=2, turn=0, run="task-2")
+    (root / "two.txt").write_text("two")
+    assert second and store.begin(member=2, turn=0, run="task-2") is None
+    assert [Path(file["path"]).name for file in store.list(member=2)[0]["files"]] == ["two.txt"]
+    assert store.restore(second, member=2)["restored"] == [str(root / "two.txt")] and (root / "one.txt").exists()
+
+
+def test_undoing_a_named_file_keeps_what_another_member_wrote_into_it_afterwards(tmp_path):
+    root = tmp_path / "shared-workspace"; root.mkdir()
+    report = root / "report.md"
+    report.write_text("original")
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10, run="turn-10")
+    report.write_text("by the first")
+    (root / "own.txt").write_text("own")
+    second = store.begin(member=2, turn=20, run="turn-20", others=["turn-10"])
+    report.write_text("by the second")
+    [item] = store.list(member=1)
+    assert {Path(file["path"]).name for file in item["files"]} == {"report.md", "own.txt"}
+    assert "by the second" not in next(file["diff"] for file in item["files"] if file["path"].endswith("report.md"))
+    result = store.restore(first, member=1, paths=[str(report), str(root / "own.txt")])
+    assert result["reasons"] == {str(report): "changed_since_checkpoint"} and result["restored"] == [str(root / "own.txt")]
+    assert report.read_text() == "by the second"
+    assert store.restore(second, member=2, paths=[str(report)])["restored"] == [str(report)]
+    assert report.read_text() == "by the first"
+
+
+def test_a_members_undo_stays_its_own_after_the_checkpoints_it_was_compared_with_are_dropped(tmp_path):
+    root = tmp_path / "shared-workspace"; root.mkdir()
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10, run="turn-10")
+    (root / "one.txt").write_text("one")
+    second = store.begin(member=2, turn=20, run="turn-20", others=["turn-10"])
+    (root / "one.txt").write_text("changed by the second")
+    (root / "two.txt").write_text("two")
+    for number in range(30, 30 + 21):
+        assert store.begin(member=2, turn=number, run=f"turn-{number}")
+        (root / f"{number}.txt").write_text(str(number))
+    assert not (store.archive / (second + ".json")).exists()
+    [item] = store.list(member=1)
+    assert item["others"] is True and {Path(file["path"]).name for file in item["files"]} == {"one.txt", "two.txt"}
+    assert store.restore(first, member=1) == {"refused": "others_worked"}
+    assert store.restore(first, member=1, paths=[str(root / "one.txt")])["reasons"] == {str(root / "one.txt"): "changed_since_checkpoint"}
+    assert (root / "one.txt").read_text() == "changed by the second"
+
+
+def test_work_compared_with_a_dropped_checkpoint_still_ends_where_that_one_began(tmp_path):
+    root = tmp_path / "shared-workspace"; root.mkdir()
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10, run="turn-10")
+    (root / "one.txt").write_text("one")
+    for number in range(20, 20 + 22):
+        assert store.begin(member=2, turn=number, run=f"turn-{number}")
+        (root / f"{number}.txt").write_text(str(number))
+    [item] = store.list(member=1)
+    assert item["others"] is False and [Path(file["path"]).name for file in item["files"]] == ["one.txt"]
+    assert store.show(first, member=1, path=str(root / "one.txt"))["is_text"]
+    assert store.restore(first, member=1)["restored"] == [str(root / "one.txt")] and (root / "20.txt").exists()
+
+
+def test_an_undo_waits_for_no_write_in_progress_and_keeps_a_save_made_while_it_prepared(tmp_path, monkeypatch):
+    root = tmp_path / "workspace"; root.mkdir()
+    file = root / "a.txt"
+    file.write_text("before")
+    store = CheckpointStore(tmp_path / "archive", [root])
+    first = store.begin(member=1, turn=10)
+    file.write_text("after")
+    monkeypatch.setattr(checkpoints, "ALONE_SECONDS", 0.1)
+    if checkpoints.fcntl is not None:
+        with checkpoints.alone(root):
+            assert store.restore(first, member=1)["reasons"] == {str(file): "file_unavailable"}
+        assert file.read_text() == "after"
+    staged = store._staged
+
+    def saved_meanwhile(path, content):
+        temporary = staged(path, content)
+        if path == file:
+            file.write_text("the owner's")
+        return temporary
+
+    monkeypatch.setattr(store, "_staged", saved_meanwhile)
+    assert store.restore(first, member=1)["reasons"] == {str(file): "changed_since_checkpoint"}
+    assert file.read_text() == "the owner's" and [entry.name for entry in root.iterdir()] == ["a.txt"]

@@ -9,7 +9,7 @@ from ..brain.settings import SettingsStore
 from ..folders import choice, path_key
 from .store import MemberError, MemberStore, _text
 from ..bots.homes import HomeError, digest, redact_secrets
-from .project_skills import SECRET_FILE, project_documents, read_project_text, safe_project_path
+from .project_skills import SECRET_FILE, project_documents, project_rules, read_project_text, safe_project_path
 from .skill_library import SHARED, SkillHomes, SkillLibrary
 from .skill_plugins import PluginSets
 from .skill_references import SHARED_FOLDER
@@ -284,6 +284,10 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
             return None, ()
         others = [folder for folder in self.settings.get("project_folders") if path_key(folder) != path_key(project)]
         return project, others
+
+    async def project_rules(self, member_id, limit, tokens):
+        project, others = self._project_scope(member_id)
+        return await asyncio.to_thread(project_rules, project, others, limit, tokens) if project is not None else []
 
     @staticmethod
     def _project_skill_inputs(skills, scope):
