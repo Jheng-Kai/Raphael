@@ -175,3 +175,34 @@ async def test_a_saved_key_in_a_text_file_is_withheld_wherever_the_reading_start
     assert key not in text_context(tools.masked([small])) and "the key is [private]" in text_context(tools.masked([small]))
     plain_file = checked("plain.txt", "text/plain", b"nothing to hide")
     assert tools.masked([plain_file]) == [plain_file]
+
+
+async def test_a_saved_key_is_withheld_from_a_file_whose_end_cannot_be_read_as_text(conn):
+    from raphael_core.agent.attachment_inputs import text_context
+    from raphael_core.computer.vault_entries import VaultEntries
+    from raphael_core.integrations.vault import MemoryVault
+    from raphael_core.services import file_reader
+
+    key = "ABCDEFGH" + "abcdefgh"
+    entries = VaultEntries(MemoryVault(), conn=conn)
+    entries.put_key(1, "API_KEY", "deploying", key)
+    tools = Tools(object())
+    tools.withholding = entries.withholding
+    start = (key + "\n").encode()
+    log = checked("build.log", "text/plain", start + b"x" * (file_reader.MAX_EXTRACT_BYTES - len(start)) + b"\x81")
+    read = await tools.read_attachment(log, "", Ledger(SpendTracker(conn)), number=1, offset=1, limit=1)
+    assert read.ok and key not in read.data["text"] and "[private]" in read.data["text"]
+    assert key not in text_context(tools.masked([log]))
+    start = file_reader.read_text(tools.masked([log])[0], budget=1_000)["text"]
+    assert key not in start and start.startswith("[private]")
+
+
+def test_a_file_shown_whole_with_a_value_withheld_is_not_called_cut_short():
+    from dataclasses import replace
+    from raphael_core.services.file_reader import read_text
+
+    file = checked("small.log", "text/plain", b"the key is SECRETVALUE, the end")
+    found = read_text(replace(file, withhold=lambda text: text.replace("SECRETVALUE", "[private]")))
+    assert found["text"] == "the key is [private], the end" and not found["truncated"] and "cut_bytes" not in found
+    found = read_text(replace(file, withhold=lambda text: text.replace("SECRETVALUE", "[private]")), budget=15)
+    assert found["text"] == "the key is [pri" and found["truncated"] and found["cut_bytes"] > 0

@@ -4,6 +4,7 @@ import csv
 import json
 import os
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -74,7 +75,7 @@ class Runtime:
         if "health_report" in args:
             return Result(0, '{"schema_version":"1","overall":"ok","checks":[]}')
         if action := checkpoint_action(kwargs):
-            return Result(0, json.dumps({"begin": "0" * 32, "list": []}.get(action)))
+            return Result(0, json.dumps({"result": {"begin": "0" * 32, "list": []}.get(action), "clock": time.time()}))
         if "base64" in " ".join(args):
             return Result(0, base64.b64encode(b"hello").decode())
         return Result(0, "ok")
