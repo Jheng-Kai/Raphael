@@ -554,13 +554,47 @@ async def test_two_connected_mailboxes_are_two_senders_and_the_draft_goes_from_t
     desk = connected_desk
     entry = desk.service.store.connectors["composio:gmail"]
     entry.accounts.append({"id": "ca_work", "status": "ACTIVE", "label": "work@b.co"})
-    draft, _, turn = desk.write()
-    [card] = desk.drafts.views([turn])[turn]
-    assert len(card["senders"]) == 2
     work = next(sender for sender in desk.drafts.senders("email") if sender.account == "ca_work")
     assert work.name == "Gmail (work@b.co)"
-    arguments = send_arguments(work, draft)
-    assert arguments["tools"][0]["account"] == "ca_work"
+    for via in ("Gmail (work@b.co)", "work@b.co", "ca_work", work.key):
+        draft, _, turn = desk.write(via=via)
+        [card] = desk.drafts.views([turn])[turn]
+        assert len(card["senders"]) == 2 and card["from"]["key"] == work.key
+        assert send_arguments(work, draft)["tools"][0]["account"] == "ca_work"
+
+
+@pytest.mark.parametrize("via", [None, "Gmail", "Outlook"])
+async def test_a_draft_never_guesses_which_of_several_accounts_sends_it(connected_desk, conn, via):
+    entry = connected_desk.service.store.connectors["composio:gmail"]
+    entry.accounts[0]["label"] = "a@b.co"
+    entry.accounts.append({"id": "ca_work", "status": "ACTIVE", "label": "work@b.co"})
+    with pytest.raises(DraftError) as refused:
+        connected_desk.write(via=via)
+    assert refused.value.names == ["Gmail (a@b.co)", "Gmail (work@b.co)"]
+    assert conn.execute("SELECT count(*) FROM email_drafts").fetchone()[0] == 0
+
+
+async def test_two_accounts_of_one_name_are_told_apart_by_their_ids(connected_desk):
+    entry = connected_desk.service.store.connectors["composio:gmail"]
+    entry.accounts[0].update(label="", display_name="Sam")
+    entry.accounts.append({"id": "ca_work", "status": "ACTIVE", "display_name": "Sam"})
+    with pytest.raises(DraftError) as refused:
+        connected_desk.write(via="Gmail (Sam)")
+    assert refused.value.names == [entry.accounts[0]["id"], "ca_work"]
+    draft, _, _ = connected_desk.write(via="ca_work")
+    assert draft.send_via.endswith("@ca_work")
+
+
+async def test_a_revised_draft_keeps_the_account_it_was_going_from(connected_desk):
+    entry = connected_desk.service.store.connectors["composio:gmail"]
+    entry.accounts[0]["label"] = "a@b.co"
+    entry.accounts.append({"id": "ca_work", "status": "ACTIVE", "label": "work@b.co"})
+    first, _, _ = connected_desk.write(via="work@b.co")
+    again, _, _ = connected_desk.write(body="Shorter.", revise=True)
+    assert again.id == first.id and again.body == "Shorter." and again.send_via == first.send_via
+    entry.accounts = [account for account in entry.accounts if account["id"] != "ca_work"]
+    left, _, _ = connected_desk.write(body="Shorter still.", revise=True)
+    assert left.id == first.id and left.send_via == connected_desk.drafts.senders()[0].key
 
 
 @pytest.mark.parametrize("lost", ["tool", "app", "account", "draft_only"])

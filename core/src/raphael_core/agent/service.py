@@ -4229,8 +4229,8 @@ class AgentService:
             terminal = ResultClass.REFUSED if error.kind in ("private_only", "secret") else ResultClass.NOT_SENT
             result = ToolResult(name, False, None, error.kind, instruction=str(error), result_class=terminal)
         except HarnessToolError as error:
-            kind = str(error)
-            instruction = _HARNESS_NOTES.get(kind)
+            kind, *said = error.args
+            instruction = said[0] if said else _HARNESS_NOTES.get(kind)
             if kind == "owner_private_chat_only" and ask.nested and name in MANAGEMENT_TOOLS and not only_reads(name, args):
                 instruction = DELEGATED_MANAGEMENT_GUIDANCE
                 ask.management_refused = True
@@ -4654,7 +4654,11 @@ class AgentService:
             draft, offered = self._drafts.write(
                 author_id=ask.speaker.id, turn_id=ask.turn_id, conversation_id=ask.conversation_id, language=ask.language,
                 kind=kind, via=text("via"), hand_to=None if ask.scope == "room" or kind == "slack" else text("hand_to"), revise=args.get("revise") is True, **fields)
-        except DraftError:
+        except DraftError as error:
+            if error.names:
+                raise HarnessToolError("bad_arguments", "Nothing was written yet. Several accounts can send this. Write it again with via as the "
+                                       f"one the owner means, exactly as written here: {json.dumps(error.names, ensure_ascii=False)}. The card lets "
+                                       "them change it, so choose the likelier one when they did not say.") from None
             raise HarnessToolError("unknown_member") from None
         self._turn_changed(ask.turn_id, ask.speaker.id)
         note = ("The draft is shown to the owner in this chat as an editable card. The owner edits it and sends it from the "

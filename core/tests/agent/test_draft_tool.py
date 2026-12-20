@@ -133,6 +133,21 @@ async def test_a_mail_under_a_never_rule_is_refused_and_not_drafted(office, clie
     assert len(client.chat_calls) == 1 and not (await office.turn()).get("drafts")
 
 
+async def test_a_member_told_of_several_accounts_names_one_and_writes_one_draft(office, client, monkeypatch):
+    from raphael_core.agent.drafts import Sender
+
+    [plain] = office.drafts.senders("email")
+    both = [Sender(f"{plain.key}#GMAIL_SEND_EMAIL@{ident}", f"Gmail ({ident}@b.co)", "email", plain.tool, "GMAIL_SEND_EMAIL", ident) for ident in ("home", "work")]
+    monkeypatch.setattr(office.drafts, "senders", lambda kind=None: both)
+    client.decisions.append(decision("answer"))
+    client.chats = [chat("Here it is.", ("email_draft", MAIL)), chat("Again.", ("email_draft", {**MAIL, "via": "Gmail (work@b.co)"})), finished()]
+    assert (await typed(office.rig))["status"] == "done"
+    told = [m["content"] for m in client.chat_calls[1]["messages"] if m["role"] == "tool"][-1]
+    assert "Gmail (home@b.co)" in told and "Gmail (work@b.co)" in told
+    [card] = (await office.turn())["drafts"]
+    assert card["from"]["key"] == both[1].key and SENT == []
+
+
 @pytest.mark.parametrize("where, email, slack", [
     ({}, True, True), ({"source": "telegram"}, False, False), ({"peer": 1}, False, False), ({"quick": True}, False, False),
     ({"scope": "room"}, False, False), ({"scope": "room", "background_owner": True}, True, False),

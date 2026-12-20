@@ -51,8 +51,9 @@ verdict after the screening, so a never rule refuses first; the send is not made
 `DRAFT_FIRST_NOTE`. `AgentService._shows_drafts` is the one test of where a draft card can stand, for the draft tools and for
 this; elsewhere the permission card stays. In handed-over work `TaskRun._plugin` answers the same way in place of a
 `Waiting`, when the snapshot's member drafts first (`Snapshot.draft_first`; off for a colleague's share of a job, which has no
-draft tool). In Allow all a message nothing asks about goes out; a small model may still write its draft first.
-Core only: `core/tests/agent/test_draft_tool.py`, `core/tests/background/test_full_permission.py`.
+draft tool). `EmailDrafts.choose_sender` refuses a draft when the sending app has several accounts and `via` names none of
+them, as the direct send does (`ConnectorsService.account_refusal`); the refusal lists their names. In Allow all a message nothing asks about goes out; a small model may still write its draft first.
+Core only: `core/tests/agent/test_draft_tool.py`, `core/tests/agent/test_drafts.py`, `core/tests/background/test_full_permission.py`.
 
 Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_action_mode.py`, `core/tests/agent/test_permission_cards.py`,
 `core/tests/agent/test_outward_after_untrusted.py`, `core/tests/background/test_unattended_matrix.py`,

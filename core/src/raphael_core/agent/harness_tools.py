@@ -178,7 +178,7 @@ DEFINITIONS = {
         {"to": {"type": "string", "description": "Recipient addresses, separated by commas."},
          "cc": {"type": "string", "description": "Copied addresses, separated by commas."},
          "subject": {"type": "string"}, "body": {"type": "string"},
-         "via": {"type": "string", "description": "The connected mail app that sends it, as the TeamContextSnapshot lists it."},
+         "via": {"type": "string", "description": "The connected mail app that sends it, with the account when it has several."},
          "hand_to": {"type": "string", "description": "The name of the colleague who may send it."},
          "revise": {"type": "boolean"}},
         ["to", "subject", "body"]),
