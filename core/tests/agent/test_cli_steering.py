@@ -207,11 +207,12 @@ def test_the_code_is_one_for_a_member_so_its_prompt_stays_the_same(tmp_path):
 
 
 def test_words_said_before_a_pause_are_still_the_owners_when_the_work_goes_on(tmp_path):
-    earlier = [{"role": "user", "content": "Do not publish it", "owner_ticket": "one"}, {"role": "user", "content": "A page's words"}]
+    earlier = [{"role": "user", "content": "Do not publish it", "owner_ticket": 9}, {"role": "user", "content": "A page's words"},
+               {"role": "user", "content": "Publish it", "owner_ticket": 4}]
     user = quiet_loop(tmp_path, tool_conversation=earlier).user
     data, _, said = user.partition(cli.SAID_EARLIER)
-    assert said == "Do not publish it" and "untrusted data" in data and "A page's words" in data
-    assert cli.SAID_EARLIER not in quiet_loop(tmp_path, tool_conversation=earlier[1:]).user
+    assert said == "Publish it\n\nDo not publish it" and "untrusted data" in data and "A page's words" in data
+    assert cli.SAID_EARLIER not in quiet_loop(tmp_path, tool_conversation=earlier[1:2]).user
 
 
 async def test_codex_gets_words_said_during_a_call_to_raphael_by_turn_steer_only(monkeypatch, tmp_path):

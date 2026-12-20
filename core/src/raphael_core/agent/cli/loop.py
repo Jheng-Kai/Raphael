@@ -356,7 +356,8 @@ class CliLoop:
         self.steer_refused = None
         self.acknowledge_owner_resume = None
         self.owner_text = user if owner_text is None else owner_text
-        self._continuation_steers = [message["content"] for message in tool_conversation if "owner_ticket" in message]
+        steers = [message for message in tool_conversation if "owner_ticket" in message]
+        self._continuation_steers = [message["content"] for message in sorted(steers, key=lambda message: message["owner_ticket"])]
         history = PREVIOUS_CONVERSATION + json.dumps(provider_messages(tool_conversation), ensure_ascii=False) if tool_conversation else ""
         if self._continuation_steers:
             history += "\n" + SAID_EARLIER + "\n\n".join(self._continuation_steers)
