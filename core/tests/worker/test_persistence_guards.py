@@ -1,6 +1,6 @@
 import pytest
 
-from raphael_core.worker.loop import ToolOutcome, Turn
+from raphael_core.worker.loop import Call, ToolOutcome, Turn
 from raphael_core.worker.stall_guards import trailing_continue_intent
 from raphael_core.worker.tool_guardrails import STREAK, ToolGuardrails
 
@@ -69,3 +69,31 @@ async def test_a_reply_that_ends_on_a_step_it_announces_is_asked_to_go_on(reply)
 ])
 def test_an_answer_that_only_mentions_a_step_is_not_taken_for_an_intent(reply):
     assert not trailing_continue_intent(reply)
+
+
+REFUSED_ROUNDS = {
+    "unknown tool": lambda n: Turn("", [ask("Notes__write", {"line": n}, f"c{n}")]),
+    "arguments that are not an object": lambda n: Turn("", [Call(f"c{n}", "Notes__look", None, "[" * (n + 1))]),
+    "still cut off": lambda n: Turn("", [Call(f"c{n}", "Notes__look", None, '{"topic": "x')], finish_reason="length"),
+    "two refused calls by turns": lambda n: Turn("", [ask("Notes__write", {"line": n}, f"c{n}"), ask("Notes__drop", {}, f"d{n}")]),
+}
+
+
+@pytest.mark.parametrize("escalates", [True, False])
+@pytest.mark.parametrize("refused", REFUSED_ROUNDS)
+async def test_the_same_refused_call_again_and_again_ends_like_the_same_call_again_and_again(refused, escalates):
+    host = FakeHost([REFUSED_ROUNDS[refused](n) for n in range(40)])
+    outcome = await run(host, guardrails=ToolGuardrails(hard_stop=not escalates, escalates=escalates), escalate_repetition=escalates)
+    assert (outcome.status, outcome.kind, outcome.detail) == ("stopped", "escalation" if escalates else "failed", "tool_loop")
+    assert outcome.model_calls == 5 * (2 if refused == "still cut off" else 1)
+    told = "The last 4 rounds repeated" if "turns" in refused else "in a row to Notes__"
+    assert host.tool_calls == [] and (told if not escalates else told.replace("4", "3")) in str(host.conversations[-1])
+
+
+@pytest.mark.parametrize("escalates", [True, False])
+async def test_refused_calls_of_one_batch_count_once_and_a_made_call_starts_the_count_again(escalates):
+    batch = Turn("", [ask("Notes__write", {"line": n}, f"w{n}") for n in range(8)])
+    work = [Turn("", [ask("Notes__look", {"topic": str(n)}, f"l{n}")]) for n in range(2)]
+    host = FakeHost([*[batch] * 4, work[0], *[batch] * 4, work[1], report()])
+    outcome = await run(host, guardrails=ToolGuardrails(hard_stop=not escalates, escalates=escalates), escalate_repetition=escalates)
+    assert outcome.status == "done" and len(host.tool_calls) == 2

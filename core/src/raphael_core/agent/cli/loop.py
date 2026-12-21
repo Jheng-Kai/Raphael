@@ -367,6 +367,7 @@ class CliLoop:
             self.system = system + "\nThis is a tool-less structured turn. Return only JSON matching this schema:\n" + json.dumps(structured)
         if no_tools and structured is None:
             self.system = system + MESSAGE_RULES
+        from ...worker.context import NATIVE_OUTPUT
         from ...worker.owner_input import OwnerInput, provider_messages
         self.owner_input = OwnerInput(record_tickets=True)
         self._steering = {}
@@ -383,7 +384,7 @@ class CliLoop:
         steers = [message for message in tool_conversation if "owner_ticket" in message]
         self._continuation_steers = [message["content"] for message in sorted(steers, key=lambda message: message["owner_ticket"])]
         earlier = [message for message in tool_conversation if "owner_ticket" not in message]
-        history = PREVIOUS_CONVERSATION + json.dumps(provider_messages(earlier), ensure_ascii=False) if earlier else ""
+        history = PREVIOUS_CONVERSATION + json.dumps(provider_messages(earlier, without=NATIVE_OUTPUT), ensure_ascii=False) if earlier else ""
         if self._continuation_steers:
             history += "\n" + SAID_EARLIER + "\n\n".join(self._continuation_steers)
         user += history

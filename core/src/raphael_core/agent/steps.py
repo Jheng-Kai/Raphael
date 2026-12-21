@@ -1,6 +1,7 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from ..failures import KINDS, missing_for
+from ..worker.tool_guardrails import COMMANDS
 
 SERVICE_REASONS = frozenset(("provider_missing", "provider_broken", "provider_off", "chatgpt_scope", "chatgpt_plan_unavailable", "disabled", "unavailable", "not_configured", "vision_unsupported", "encrypted", "bad_pdf", "no_text", "bad_url", "blocked_address", "redirects", "unsupported_type", "too_large"))
 
@@ -111,10 +112,12 @@ def work_summary(steps: Sequence[Step], changes: Callable[[Step], bool]) -> str:
     if not steps:
         return "No tool calls were recorded."
     done: dict[tuple[str, str | None], int] = {}
-    unsure = reads = 0
+    unsure = reads = ran = 0
     for step in steps:
         if not changes(step):
             reads += step.outcome == "ok"
+        elif step.outcome == "ok" and step.tool in COMMANDS:
+            ran += 1
         elif step.outcome == "ok":
             key = (step.tool, step.server)
             done[key] = done.get(key, 0) + 1
@@ -129,17 +132,19 @@ def work_summary(steps: Sequence[Step], changes: Callable[[Step], bool]) -> str:
     ]
     if len(named) > WORK_NAMED:
         shown.append(f"and {len(named) - WORK_NAMED} more")
-    parts = ["It had changed: " + ", ".join(shown)] if done else [
+    parts = ["It had changed: " + ", ".join(shown)] if done else [] if ran else [
         "It changed nothing for certain" if unsure else "It changed nothing"
     ]
+    if ran:
+        parts.append(f"{ran} {'command' if ran == 1 else 'commands'} ended and may have failed or changed things")
     if unsure:
         parts.append(
-            f"{unsure}{' more' if done else ''} {'call that changes' if unsure == 1 else 'calls that change'} "
+            f"{unsure}{' more' if done or ran else ''} {'call that changes' if unsure == 1 else 'calls that change'} "
             "things did not end cleanly and may have taken effect"
         )
     if reads:
         parts.append(f"{reads} {'call' if reads == 1 else 'calls'} only read")
     text = "; ".join(parts) + "."
-    if done or unsure:
+    if done or unsure or ran:
         text += " Changes already made should not be made twice."
     return text if len(text) <= WORK_CHARS else text[: WORK_CHARS - 1].rstrip() + "…"

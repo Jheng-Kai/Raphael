@@ -364,7 +364,7 @@ class WorkerHost:
         return await self._run_for(params).summarize(params)
 
     async def _answered(self, params: dict) -> dict:
-        self._run_for(params).answered(params.get("text"))
+        self._run_for(params).answered(params.get("text"), incomplete=params.get("incomplete") is True)
         return {}
 
     async def _read(self, params: dict) -> None:

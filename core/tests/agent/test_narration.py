@@ -173,7 +173,7 @@ async def test_tool_narration_is_progress_and_only_final_is_a_reply(make_rig, cl
     assert len({data["turn_id"] for method, data in notes if method == "agent.turn"}) == 1
     assert turn["cost_usd"] == pytest.approx(0.9)
     events = rig.conn.execute('SELECT turn_id,tool,outcome FROM turn_tool_events ORDER BY id').fetchall()
-    assert [tuple(event) for event in events] == [(turn['id'], 'local_time', 'ok')]
+    assert [tuple(event) for event in events] == [(turn['id'], 'local_time', 'ok')] * 2
 
 
 async def test_a_call_past_its_argument_limit_is_refused_with_its_size_and_recorded(make_rig, client):
@@ -288,6 +288,26 @@ async def test_a_permission_pauses_the_sequence_and_yes_continues_the_same_turn(
     assert [m["kind"] for m in turn["messages"] if not is_action(m["text"])] == ["progress", "progress", "reply"]
     assert turn["cost_usd"] == pytest.approx(0.9)
     assert [m["role"] for m in client.chat_calls[1]["messages"]][-2:] == ["tool", "tool"]
+
+
+async def test_two_calls_with_one_provider_id_wait_for_their_own_yes_and_keep_their_own_results(make_rig, plugins, calls, client):
+    await plugins.connect(note="T2", look="T1")
+    rig = make_rig(plugins=plugins.hub)
+    rig.settings.set("action_mode", "ask")
+    client.decisions.append(decision("answer"))
+    client.chats = [chat("I will check the time.", ("local_time", {}), call_id="call_1"),
+                    chat("I will save your examples.", ("local_time", {"zone": "UTC"}), use("Notes__note", {"text": "example"}), call_id="call_1"),
+                    chat(json.dumps({"prefix": "Answer", "text": "Saved.", "detail": ""}))]
+    asked = await typed(rig, "Save an example")
+    assert asked["status"] == "confirm" and calls == []
+    done = await rig.confirm(asked["confirm"]["id"])
+    assert done["text"] == "Saved." and calls == ["note"]
+    told = client.chat_calls[-1]["messages"]
+    ids = [call["id"] for message in told for call in message.get("tool_calls") or ()]
+    assert len(ids) == len(set(ids)) == 3
+    assert [message["tool_call_id"] for message in told if message["role"] == "tool"] == ids
+    rows = [row[0] for row in rig.conn.execute("SELECT call_id FROM turn_tool_events ORDER BY id")]
+    assert rows == ids
 
 
 async def test_a_no_finishes_the_sequence_without_making_the_tool_call(make_rig, plugins, calls, client):

@@ -1,14 +1,16 @@
 import asyncio
 import json
 import math
+import re
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 from uuid import uuid4
-from ..failures import CORRECTIVE_NOTE, SIGN_IN_FAILED, failed_kind, failure_ledger, signed_out, tool_failure, redact
+from ..failures import CORRECTIVE_NOTE, SIGN_IN_FAILED, failed_kind, failure_ledger, signed_out, tool_failure, redact, scrub
 
-from .context import CONTEXT_OVERFLOW, MIN_OUTPUT, REPLY_TOKENS, ContextKeeper, request_output_limit
+from .context import CONTEXT_OVERFLOW, MIN_OUTPUT, REPLY_TOKENS, ContextKeeper, failed_commands, request_output_limit
+from .fit import clean_result, fit
 from .guards import (
     head_tail_split,
     result_limit,
@@ -33,7 +35,7 @@ from .stall_guards import (
     stalled,
 )
 from .owner_input import harness_message
-from .tool_guardrails import READ_ONLY, ToolGuardrails
+from .tool_guardrails import COMMANDS, READ_ONLY, ToolGuardrails, Verdict, command_failure, failed
 from .tool_results import CHECK_EXISTING_EFFECT, ResultClass
 
 MORE_ROOM = 2
@@ -61,6 +63,7 @@ OWNER_DENIED = frozenset(("denied", "declined", "cancelled", "owner_denied", "fo
 REFUSED = OWNER_DENIED | {"protected_data", "tool_disabled"}
 NOT_MADE = frozenset(("expired", "unanswered", "not_made", "tools_disabled", "waiting_for_handoff", "stopped", "limit",
                       "already_done", "waiting_for_connection", "computer_busy", "owner_holds_control", "descriptor_changed"))
+USE_REFUSED = frozenset(("bad_arguments", "unknown_tool", "unavailable", "owner_private_chat_only"))
 FAILURE_CHARS = 2000
 OTHER_WAYS = "Another way may still work."
 
@@ -123,6 +126,7 @@ class Turn:
     prompt_tokens: int = 0
     tools: list[dict] | None = None
     anthropic_output: list[dict] = field(default_factory=list, repr=False)
+    reasoning_output: dict = field(default_factory=dict, repr=False)
 
 
 @dataclass
@@ -163,6 +167,7 @@ class Outcome:
 
 
 ESCALATION = "escalation"
+INCOMPLETE = "reply_incomplete"
 
 
 def tool_escalation(tool: str, *, model_calls: int = 0, tool_calls: int = 0) -> Outcome:
@@ -200,6 +205,8 @@ def assistant_message(turn: Turn) -> dict[str, Any]:
         message["responses_output"] = turn.responses_output
     if turn.anthropic_output:
         message["anthropic_output"] = turn.anthropic_output
+    if turn.reasoning_output:
+        message["reasoning_output"] = turn.reasoning_output
     if turn.calls:
         message["tool_calls"] = [
             {
@@ -213,6 +220,39 @@ def assistant_message(turn: Turn) -> dict[str, Any]:
             for call in turn.calls
         ]
     return message
+
+
+_URL_LOGIN = re.compile(r"(?<=://)[^\s/@]+@")
+_UNNAMED = re.compile(r"unnamed_call_\d+")
+NATIVE_CALLS = (("responses_output", "function_call", "call_id"), ("anthropic_output", "tool_use", "id"))
+
+
+def name_calls(turn, messages: Sequence[dict], used: set[str]) -> None:
+    used.update(call.get("id") for message in messages for call in message.get("tool_calls") or ())
+    given, names = [call.id for call in turn.calls], []
+    for name in given:
+        if not name or name in used or _UNNAMED.fullmatch(name):
+            name = f"call_{uuid4().hex}"
+        used.add(name)
+        names.append(name)
+    if names == given:
+        return
+    for kind, shape, key in NATIVE_CALLS:
+        items = [item for item in getattr(turn, kind, None) or () if item.get("type") == shape]
+        if [item.get(key) for item in items] == given:
+            for item, name in zip(items, names):
+                item[key] = name
+        elif items:
+            setattr(turn, kind, [])
+    renamed = dict(zip(given, names))
+    if linked := [detail for detail in (getattr(turn, "reasoning_output", None) or {}).get("reasoning_details", ())
+                  if str(detail.get("id")) in renamed]:
+        if len(renamed) < len(given):
+            turn.reasoning_output = {}
+        for detail in linked:
+            detail["id"] = renamed[detail["id"]]
+    for call, name in zip(turn.calls, names):
+        call.id = name
 
 
 async def run_task(*args, owner_input=None, **kwargs):
@@ -256,12 +296,13 @@ async def _run_task(
     computer_check.restore(messages)
     corrective = sum(is_harness_user_message(message) and str(message.get("content")).startswith(CORRECTIVE_NOTE)
                      for message in messages)
-    failed_calls: list[tuple[str, str]] = []
+    failed_calls = failed_commands(messages)
     tried: set[str] = set()
     nudged = sum(is_harness_user_message(message) and message.get("content") == CONTINUE_NOW for message in messages)
     pieces: list[str] = []
+    call_ids: set[str] = set()
     loops = paused = 0
-    last_failed = owner_denied = False
+    last_failed, owner_denied = bool(failed_calls), False
     model_calls = tool_calls = 0
     keeper = ContextKeeper(getattr(host, "summarize", None), window=context_window, clock=clock)
 
@@ -314,11 +355,15 @@ async def _run_task(
             try:
                 turn = await ask()
                 if turn.finish_reason == LENGTH and turn.calls:
+                    pending = owner_input.drain() if owner_input else []
+                    messages.extend(pending)
                     try:
                         turn = await ask(MORE_ROOM)
                     except Stop as stop:
                         if stop.kind != "failed":
                             raise
+                        if pending:
+                            continue
                 if turn.finish_reason == CONTEXT_OVERFLOW:
                     raise Stop("failed", CONTEXT_OVERFLOW)
             except Stop as stop:
@@ -333,10 +378,7 @@ async def _run_task(
                 messages.append({"role": "assistant", "content": REPETITION_LOOP_INTERRUPTED})
                 messages.append(harness_message(LOOPED))
                 continue
-            if any(call.id.startswith("unnamed_call_") for call in turn.calls):
-                batch_id = uuid4().hex
-                turn = replace(turn, calls=[replace(call, id=f"{call.id}_{batch_id}")
-                    if call.id.startswith("unnamed_call_") else call for call in turn.calls])
+            name_calls(turn, messages, call_ids)
             messages.append(assistant_message(turn))
             if not turn.calls:
                 if turn.finish_reason == PAUSE:
@@ -350,6 +392,8 @@ async def _run_task(
                     messages.append(harness_message(CONTINUE_TEXT))
                     continue
                 said = "".join([*pieces, turn.content])
+                pieces.clear()
+                detail = INCOMPLETE if turn.finish_reason == LENGTH else None
                 if check := computer_check.finishing():
                     messages.append(harness_message(check))
                     continue
@@ -366,20 +410,28 @@ async def _run_task(
                 pending = owner_input.drain(finishing=True) if owner_input else []
                 if pending:
                     if (answered := getattr(host, "answered", None)) is not None:
-                        await answered(said)
+                        await answered(said, incomplete=detail == INCOMPLETE)
                     messages.extend(pending)
                     continue
                 if _missing_words(said):
-                    said = await _wrap_up(host, messages, cancelled, clock, keeper=keeper, instruction=FINAL_REPORT)
+                    said, detail = await _wrap_up(host, messages, cancelled, clock, keeper=keeper, instruction=FINAL_REPORT)
                     model_calls += 1
                     if cancelled.is_set():
                         raise Stop("cancelled")
                     if not said:
                         return Outcome("stopped", "", "missing_terminal", "no_answer", model_calls, tool_calls)
-                return Outcome("done", said, None, None, model_calls, tool_calls)
+                return Outcome("done", said, None, detail, model_calls, tool_calls)
             last_failed = False
             dispatched = False
             images = []
+            refused = set()
+
+            def after_refusal(tool: str, reason: str) -> Verdict:
+                if (tool, reason) in refused:
+                    return Verdict()
+                refused.add((tool, reason))
+                return guardrails.after_refusal(tool, reason)
+
             for call in turn.calls:
                 refusal = (WAITING_FOR_WORK if dispatched and call.name != "handoff"
                            else "This tool is no longer enabled or connected. Read connections_list for current access; do not retry its old alias." if call.name in revoked
@@ -413,13 +465,18 @@ async def _run_task(
                     computer_check.after(tool, arguments, outcome.ok, outcome.kind)
                     if parts := image_parts(outcome):
                         images.append((call.id, call.name, parts))
-                    if not outcome.ok:
+                    if failed(tool, outcome, arguments):
                         owner_denied = owner_denied or outcome.kind in OWNER_DENIED
                         if outcome.kind not in NOT_MADE and outcome.result_class not in CHECK_EXISTING_EFFECT:
                             last_failed = True
-                            failed_calls.append((tool, failed_kind(outcome.kind, outcome.content, bool(outcome.instruction))))
+                            failed_calls.append((tool, command_failure(tool, outcome.content) if outcome.ok
+                                                 else failed_kind(outcome.kind, outcome.content, bool(outcome.instruction))))
+                    if not outcome.ok:
                         tool_failure(outcome.kind, outcome.content)
-                    verdict = guardrails.after_call(tool, arguments, outcome)
+                    if call.name == "use_tool" and outcome.kind in USE_REFUSED and not outcome.content:
+                        verdict = after_refusal(tool, f"{outcome.kind}: {outcome.instruction}")
+                    else:
+                        verdict = guardrails.after_call(tool, arguments, outcome)
                     if verdict.note:
                         content += "\n\n" + verdict.note
                     if outcome.note:
@@ -435,12 +492,16 @@ async def _run_task(
                 else:
                     content = wrap_untrusted(call.name, refusal, ok=False)
                     content += "\n" + ResultClass.NOT_SENT.next_step(call.name)
+                    tool = call.name
+                    verdict = Verdict() if refusal == WAITING_FOR_WORK else after_refusal(tool, refusal)
+                    if verdict.note:
+                        content += "\n\n" + verdict.note
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
                 if refusal is None and outcome.stop_after:
                     raise Stop(outcome.stop_after)
-                if refusal is None and verdict.repeated and escalate_repetition:
+                if verdict.repeated and escalate_repetition:
                     return tool_escalation(tool, model_calls=model_calls, tool_calls=tool_calls)
-                if refusal is None and verdict.halt:
+                if verdict.halt:
                     raise Stop("failed", "tool_loop")
                 dispatched = dispatched or (refusal is None and outcome.ok and outcome.kind == 'handoff')
             if images:
@@ -454,10 +515,11 @@ async def _run_task(
         if stop.kind == "cancelled":
             _not_made(messages, STOPPED_NOT_MADE)
             return Outcome("cancelled", "", stop.kind, stop.detail, model_calls, tool_calls, messages=list(messages))
-        summary = ""
+        summary, detail = "", stop.detail
         if stop.kind.startswith("limit_"):
-            summary = await _wrap_up(host, messages, cancelled, clock, keeper=keeper)
-        return Outcome("stopped", summary, stop.kind, stop.detail, model_calls, tool_calls)
+            summary, cut = await _wrap_up(host, messages, cancelled, clock, keeper=keeper)
+            detail = cut or detail
+        return Outcome("stopped", summary, stop.kind, detail, model_calls, tool_calls)
 
 
 def _unfinished(call: Call, kind: str, said: str = "") -> ToolOutcome:
@@ -517,13 +579,13 @@ def _missing_words(text):
 async def _wrap_up(
     host: Host, messages: Sequence[dict], cancelled: asyncio.Event, clock: Callable[[], float],
     *, keeper: ContextKeeper, instruction: str = WRAP_UP,
-) -> str:
+) -> tuple[str, str | None]:
     if cancelled.is_set():
-        return ""
+        return "", None
     asked = [*_settled(messages), harness_message(instruction)]
     max_tokens = keeper.output_room(asked)
     if max_tokens is not None and max_tokens < MIN_OUTPUT:
-        return ""
+        return "", None
     needs_room = max_tokens is not None and (
         getattr(host, "reasoning_effort", "none") != "none"
         or min(max_tokens, request_output_limit(keeper.known_window, REPLY_TOKENS, asked, ())) < REPLY_TOKENS
@@ -532,8 +594,8 @@ async def _wrap_up(
     try:
         turn = await _until(host.chat(asked, [], **options), cancelled, clock() + WRAP_UP_S, clock)
     except Exception:
-        return ""
-    return turn.content.strip()
+        return "", None
+    return turn.content.strip(), INCOMPLETE if turn.finish_reason == LENGTH else None
 
 
 def _looped(turn: Turn) -> bool:
@@ -651,7 +713,7 @@ def result_text(name: str, outcome: ToolOutcome, window: int | None = None, *, c
             if preview is not None:
                 shown += "\nThe full result could not be saved as a conversation file."
     else:
-        shown = wrap_untrusted(name, failure_text(outcome), ok=False)
+        shown = wrap_untrusted(name, failure_text(outcome, _timed_out_command(name, outcome, window)), ok=False)
     outcome_class = ResultClass(outcome.result_class) if outcome.result_class else None
     if outcome_class is None and not outcome.ok:
         if outcome.kind in REFUSED:
@@ -665,14 +727,27 @@ def result_text(name: str, outcome: ToolOutcome, window: int | None = None, *, c
     return shown
 
 
-def failure_text(outcome: ToolOutcome) -> str:
+def _timed_out_command(name: str, outcome: ToolOutcome, window: int | None) -> str | None:
+    tool = outcome.effect_tool.rsplit("/", 1)[-1] or name.rsplit("__", 1)[-1]
+    if outcome.kind != "timeout" or tool not in COMMANDS or not outcome.content.startswith("{"):
+        return None
+    said = clean_result(outcome.content, lambda key: _without_logins(f"{key}=x") != f"{key}=x", _without_logins)
+    return fit(said, _outcome_limit(name, outcome, window), cut=lambda text, limit: head_tail_split(text, limit)[0])[0]
+
+
+def _without_logins(text: str) -> str:
+    return _URL_LOGIN.sub("[redacted]@", scrub(text))
+
+
+def failure_text(outcome: ToolOutcome, words: str | None = None) -> str:
+    words = redact(outcome.content, limit=FAILURE_CHARS) if words is None else words
     if outcome.result_class in CHECK_EXISTING_EFFECT:
-        return redact(outcome.content, limit=FAILURE_CHARS) if outcome.content else ""
+        return words
     if outcome.instruction:
         head, said = "", outcome.instruction
     else:
         kind = redact(outcome.kind, limit=80) if outcome.kind else tool_failure(outcome.kind, outcome.content, record=False).kind
-        head, said = f" ({kind})", redact(outcome.content, limit=FAILURE_CHARS)
+        head, said = f" ({kind})", words
     said = f"\n{said}" if said else ""
     if outcome.kind in REFUSED:
         return f"The call was refused{head}.{said}"

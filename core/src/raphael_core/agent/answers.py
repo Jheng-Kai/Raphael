@@ -560,8 +560,10 @@ def _single_or_run(objects: list[dict], strict: bool) -> dict | None:
 
 
 def _exact_envelope(obj: Any) -> bool:
-    if not (isinstance(obj, dict) and ("text" in obj or "messages" in obj) and obj.keys() <= _KNOWN_KEYS):
-        return False
+    return isinstance(obj, dict) and ("text" in obj or "messages" in obj) and obj.keys() <= _KNOWN_KEYS and _typed(obj)
+
+
+def _typed(obj: dict) -> bool:
     return all(
         isinstance(item, list) and all(isinstance(part, str) for part in item) if key == "messages" else
         isinstance(item, list) if key == "memory" else
@@ -734,6 +736,55 @@ def parse_reply(data: Any, language: str, *, plain: bool = False, long: bool = F
         messages=messages,
         explicit_messages=explicit_messages,
     )
+
+
+_OPEN_FENCE = re.compile(r"\s*```(?:json)?\s*(?=[{\[])")
+_CUT_FIELD = re.compile(r',?\s*"(?:[^"\\]|\\.)*"?\s*(?::\s*[\w.+-]*)?\Z', re.S)
+
+
+def _closed(body: str) -> str:
+    ends, quoted, escaped = [], False, False
+    for mark in body:
+        if escaped:
+            escaped = False
+        elif quoted and mark == "\\":
+            escaped = True
+        elif mark == '"':
+            quoted = not quoted
+        elif not quoted and mark in "{[":
+            ends.append("}" if mark == "{" else "]")
+        elif not quoted and mark in "}]" and ends:
+            ends.pop()
+    return (body[:-1] if escaped else body) + '"' * quoted + "".join(reversed(ends))
+
+
+def _cut_input(text: str, default_prefix: str | None) -> str | dict:
+    fence = _OPEN_FENCE.match(text)
+    body = text[fence.end():] if fence else text.lstrip()
+    if not body.startswith(("{", "[")):
+        return text
+    literal = {"text": text, "prefix": default_prefix}
+    if not _OBJECT_OPEN.match(body):
+        return literal
+    for closed in (_closed(body), _closed(_CUT_FIELD.sub("", body))):
+        try:
+            obj = _LENIENT.decode(closed)
+        except ValueError:
+            continue
+        known = _typed({key: item for key, item in obj.items() if key in _KNOWN_KEYS})
+        return closed if known and (not fence or _exact_envelope(obj) or obj.keys() & _STRONG_KEYS) else literal
+    return _closed(body)
+
+
+def incomplete_reply(text: str, language: str, *, plain: bool = False, long: bool = False,
+                     default_prefix: str | None = None) -> Reply:
+    data = _cut_input(text, default_prefix)
+    reply = parse_reply(data, language, plain=plain, long=long, default_prefix=default_prefix, literal=isinstance(data, dict))
+    said = reply.messages or [reply.text] if reply.text else []
+    if said and sum(line.lstrip().startswith("```") for line in said[-1].splitlines()) % 2:
+        said = [*said[:-1], said[-1] + "\n```"]
+    said = [*said, phrase(language, "reply_incomplete")]
+    return replace(reply, text="\n\n".join(said), messages=said, memory=[], search="")
 
 
 def public_reply(content: str, language: str, *, plain: bool = False, explicit: bool = False) -> Reply | None:

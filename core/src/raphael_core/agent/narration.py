@@ -13,12 +13,12 @@ from ..brain.textnorm import public_line
 from ..brain.windows import remember
 from ..conversation_language import in_language
 from ..background.run import estimate_cost, summary_reply
-from ..worker.context import CONTEXT_OVERFLOW, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens
+from ..worker.context import CONTEXT_OVERFLOW, MIN_OUTPUT, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens, total_tokens
 from ..worker.makeup import prompt_parts
-from ..worker.loop import ESCALATION, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, assistant_message, run_task, tool_escalation
+from ..worker.loop import ESCALATION, INCOMPLETE, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, assistant_message, name_calls, run_task, tool_escalation
 from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
-from .answers import MESSAGE_RULES, Reply, loose_reply, parse_reply, public_reply
+from .answers import MESSAGE_RULES, Reply, incomplete_reply, loose_reply, parse_reply, public_reply
 from .failure import AgentFailure, failure_kind
 from .harness_tools import NEXT_STEP
 from .ledger import Ledger
@@ -143,6 +143,7 @@ class NarratedLoop:
         self.response: dict | None = None
         self.seen: list[ToolResult] = []
         self.batch_calls = []
+        self.call_ids: set[str] = set()
         self.guardrails = ToolGuardrails(escalates=True)
         self._escalation: Outcome | None = None
         self.last_failure = None
@@ -172,7 +173,15 @@ class NarratedLoop:
             previous_tools = tool_tokens(tools) if max_tokens is not None else 0
             retry_cap = retry_of = None
             output_hints = 0
+            retrying = False
             while True:
+                if retrying and tools and (said := self.owner_input.drain()):
+                    messages.extend(said)  # type: ignore[attr-defined]
+                    if max_tokens is not None:
+                        max_tokens -= total_tokens(said)
+                    if retry_cap is not None:
+                        retry_cap = max(MIN_OUTPUT, retry_cap - total_tokens(said))
+                retrying = True
                 cap = reply_reserve(self.context_window) if self.context_window else self.max_tokens
                 output = min(self.max_tokens, cap) * room
                 try:
@@ -279,13 +288,15 @@ class NarratedLoop:
                 text = public_line(_public_text(prose, 60), "auto")
                 if text and self._fits(text):
                     self.progress(text)
+        name_calls(answer, messages, self.call_ids)
         if snapshot := getattr(self, "snapshot", None):
             snapshot.prepare_calls(answer)
         self.batch_calls = answer.calls
         turn = Turn(answer.content, [
             Call(call.id, call.name, call.arguments, call.raw_arguments) for call in answer.calls
         ], responses_output=getattr(answer, "responses_output", []), finish_reason=getattr(answer, "finish_reason", ""),
-            prompt_tokens=answer.prompt_tokens, tools=list(tools), anthropic_output=getattr(answer, "anthropic_output", []))
+            prompt_tokens=answer.prompt_tokens, tools=list(tools), anthropic_output=getattr(answer, "anthropic_output", []),
+            reasoning_output=getattr(answer, "reasoning_output", {}))
 
         if not turn.calls and (usage := getattr(answer, "usage", None)) and usage.cache_read:
             self.cached_request = (answer.model, [*sent, assistant_message(turn)], sent_tools, options)
@@ -318,11 +329,12 @@ class NarratedLoop:
     def _fits(self, text: str) -> bool:
         return in_language(text, self.owner_language)
 
-    async def answered(self, text: str) -> None:
+    async def answered(self, text: str, *, incomplete: bool = False) -> None:
         if not text.strip() or self.publish_reply is None:
             return
         try:
-            self.publish_reply(parse_reply(text, self.language, plain=self.plain, long=True))
+            read = incomplete_reply if incomplete else parse_reply
+            self.publish_reply(read(text, self.language, plain=self.plain, long=True))
         except AgentFailure:
             return
         if self.updates is not None:
@@ -408,4 +420,5 @@ class NarratedLoop:
             raise AgentFailure(outcome.detail or "error")
         if not outcome.final.strip():
             raise AgentFailure("no_answer")
-        return parse_reply(outcome.final, self.language, plain=self.plain, long=True)
+        read = incomplete_reply if outcome.detail == INCOMPLETE else parse_reply
+        return read(outcome.final, self.language, plain=self.plain, long=True)

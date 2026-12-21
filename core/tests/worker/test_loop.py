@@ -9,7 +9,9 @@ from raphael_core.services.attachment_store import AttachmentStore, attachment_a
 from raphael_core.worker.guards import MAX_RESULT_CHARS, MAX_SKILL_RESULT_CHARS, neutralize
 from raphael_core.worker.loop import (
     BAD_ARGUMENTS,
+    CORRECTIVE_NOTE,
     FINAL_REPORT,
+    INCOMPLETE,
     UNKNOWN_TOOL,
     Call,
     Limits,
@@ -20,6 +22,7 @@ from raphael_core.worker.loop import (
     result_text,
     run_task,
 )
+from raphael_core.worker.tool_guardrails import ToolGuardrails
 
 TOOLS = [
     {
@@ -583,8 +586,6 @@ async def test_a_turn_with_the_owner_in_it_is_never_stopped_by_failures_however_
 
 
 async def test_a_task_nobody_is_in_stops_when_it_repeats_the_same_call_with_the_same_result():
-    from raphael_core.worker.tool_guardrails import ToolGuardrails
-
     turns = [Turn("", [ask("Notes__look", {"topic": "tea"}, f"c{n}")]) for n in range(10)]
     host = FakeHost(turns)
     outcome = await run(host, guardrails=ToolGuardrails(hard_stop=True))
@@ -593,8 +594,6 @@ async def test_a_task_nobody_is_in_stops_when_it_repeats_the_same_call_with_the_
 
 
 async def test_a_task_nobody_is_in_stops_when_one_tool_fails_again_and_again_but_not_a_command():
-    from raphael_core.worker.tool_guardrails import ToolGuardrails
-
     failing = lambda name, arguments: ToolOutcome(False, "tool_error", "boom")  # noqa: E731
     turns = [Turn("", [ask("Notes__look", {"topic": f"t{n}"}, f"c{n}")]) for n in range(12)]
     outcome = await run(FakeHost(turns, answer=failing), guardrails=ToolGuardrails(hard_stop=True))
@@ -609,3 +608,141 @@ async def test_a_task_nobody_is_in_stops_when_one_tool_fails_again_and_again_but
                         guardrails=ToolGuardrails(hard_stop=True))
     assert (outcome.status, outcome.kind, outcome.detail) == ("stopped", "failed", "tool_loop")
     assert outcome.tool_calls == 5
+
+
+@pytest.mark.parametrize("kind,shape,key", [("responses_output", "function_call", "call_id"), ("anthropic_output", "tool_use", "id")])
+async def test_calls_that_share_a_provider_id_are_told_apart_in_every_record_of_the_turn(kind, shape, key):
+    def batch(*topics, id="call_1"):
+        return Turn("", [Call(id, "Notes__look", {"topic": topic}, json.dumps({"topic": topic})) for topic in topics],
+                    **{kind: [{"type": "text", "text": "Look."}, *({"type": shape, key: id, "name": topic} for topic in topics)]})
+
+    host = FakeHost([batch("a", "b"), batch("c"), batch("d", id="call_2"), batch("e", "f", id=""), report()],
+                    lambda name, arguments: ToolOutcome(True, None, f"found {arguments['topic']}"))
+    assert (await run(host)).status == "done"
+    made = {id: arguments["topic"] for id, _, arguments in host.tool_calls}
+    assert sorted(made.values()) == list("abcdef") and "" not in made
+    assert made["call_1"] == "a" and made["call_2"] == "d"
+    for message in host.conversations[-1]:
+        if message["role"] == "tool":
+            assert f"found {made.pop(message['tool_call_id'])}" in message["content"]
+    assert made == {}
+    for asked in host.conversations[1:]:
+        [latest] = [m for m in asked if m["role"] == "assistant"][-1:]
+        native = [item for item in latest[kind] if item["type"] == shape]
+        assert [item[key] for item in native] == [call["id"] for call in latest["tool_calls"]]
+
+
+@pytest.mark.parametrize("ids,kept", [(("call_1", "call_2"), True), (("call_1", "call_1"), False)])
+async def test_reasoning_stays_with_the_call_it_belongs_to_when_the_call_gets_another_id(ids, kept):
+    def batch():
+        return Turn("", [Call(id, "Notes__look", {"topic": str(n)}, "{}") for n, id in enumerate(ids)],
+                    reasoning_output={"route": "thinker", "reasoning_details": [{"type": "reasoning.encrypted", "data": id, "id": id} for id in ids]})
+
+    host = FakeHost([Turn("", [ask("Notes__look", {"topic": "first"}, "call_1"), ask("Notes__look", {"topic": "second"}, "call_2")]),
+                     batch(), report()])
+    assert (await run(host)).status == "done"
+    latest = [m for m in host.conversations[-1] if m["role"] == "assistant"][-1]
+    names = [call["id"] for call in latest["tool_calls"]]
+    assert len({*names, "call_1", "call_2"}) == 4
+    assert [detail["id"] for detail in latest.get("reasoning_output", {}).get("reasoning_details", ())] == (names if kept else [])
+
+
+async def test_native_calls_that_cannot_be_matched_to_the_renamed_calls_are_left_out():
+    calls = [ask("Notes__look", {"topic": topic}, "call_1") for topic in "ab"]
+    host = FakeHost([Turn("", calls, responses_output=[{"type": "function_call", "call_id": "call_1"}]), report()])
+    assert (await run(host)).status == "done"
+    [assistant] = [m for m in host.conversations[1] if m["role"] == "assistant"]
+    assert "responses_output" not in assistant and len({call["id"] for call in assistant["tool_calls"]}) == 2
+
+
+@pytest.mark.parametrize("carried", [lambda text: text, lambda text: json.dumps({"content": text, "cut_short": False})],
+                         ids=["background", "conversation"])
+def test_the_output_of_a_command_that_timed_out_shows_no_credential(carried):
+    said = {"exit_code": None, "stdout": "GET https://models.test/v1\nDB_PASSWORD=plain-words", "timed_out": True, "api_key": "held-value",
+            "stderr": 'Authorization: Bearer sample-credential "x"\ncloning https://robot:sample-login@git.test/a.git into /home/cua/workspace/db.sock'}
+    shown = result_text("local__local_exec", ToolOutcome(False, "timeout", carried(json.dumps(said))))
+    for secret in ("sample-credential", "sample-login", "plain-words", "held-value"):
+        assert secret not in shown
+    for kept in ("https://models.test/v1", "git.test/a.git", "/home/cua/workspace/db.sock", "timed_out"):
+        assert kept in shown
+
+
+def corrected(host):
+    return [m["content"] for m in host.conversations[-1] if m["role"] == "user" and str(m["content"]).startswith(CORRECTIVE_NOTE)]
+
+
+@pytest.mark.parametrize("escalates", [True, False])
+@pytest.mark.parametrize("kind", ["unknown_tool", "unavailable", "bad_arguments", "owner_private_chat_only"])
+async def test_a_refused_use_tool_call_counts_by_its_reason_and_once_for_each_batch(kind, escalates):
+    offered = [*TOOLS, {"type": "function", "function": {"name": "use_tool", "description": "Use.", "parameters": {"type": "object"}}}]
+
+    def batch(n):
+        return Turn("", [ask("use_tool", {"name": "Notes__send", "arguments": {"line": f"{n}-{m}"}}, f"c{n}-{m}") for m in range(6)])
+
+    host = FakeHost([batch(n) for n in range(20)], lambda name, arguments: ToolOutcome(False, kind, instruction="Not possible here."))
+    outcome = await run(host, tools=offered, guardrails=ToolGuardrails(hard_stop=not escalates, escalates=escalates),
+                        escalate_repetition=escalates)
+    assert (outcome.status, outcome.kind, outcome.detail) == ("stopped", "escalation" if escalates else "failed", "tool_loop")
+    assert outcome.model_calls == 5
+    assert "refused for the same reason" in str(host.conversations[3])
+
+
+async def test_refused_use_tool_calls_for_different_reasons_or_tools_go_on():
+    offered = [*TOOLS, {"type": "function", "function": {"name": "use_tool", "description": "Use.", "parameters": {"type": "object"}}}]
+    turns = [Turn("", [ask("use_tool", {"name": f"Notes__send{n}", "arguments": {}}, f"c{n}")]) for n in range(12)]
+    host = FakeHost([*turns, report()], lambda name, arguments: ToolOutcome(False, "bad_arguments", instruction=f"Missing {arguments['name']}."))
+    outcome = await run(host, tools=offered, guardrails=ToolGuardrails(hard_stop=True))
+    assert outcome.status == "done" and outcome.tool_calls == 12
+
+
+async def test_a_command_that_exited_nonzero_before_the_answer_is_named_once_to_the_member():
+    host = FakeHost([Turn("", [command("make", "c1")]), report("Built."), report("It did not build.")], lambda name, arguments: ran(2, "error"))
+    outcome = await run(host, corrective_rounds=1)
+    assert json.loads(outcome.final)["text"] == "It did not build."
+    assert ["vm_exec (exit 2)" in note for note in corrected(host)] == [True]
+
+
+async def test_a_job_that_still_runs_is_not_a_failed_command():
+    poll = "tail -n 5 .raphael-jobs/0a1b2c3d4e5f.log; cat .raphael-jobs/0a1b2c3d4e5f.exit"
+    host = FakeHost([Turn("", [command(poll, "c1")]), report("It still builds.")], lambda name, arguments: ran(1, "compiling"))
+    assert (await run(host, corrective_rounds=1)).model_calls == 2
+
+
+@pytest.mark.parametrize("code,asked", [(2, True), (0, False)])
+async def test_work_that_goes_on_after_an_approved_command_knows_that_the_command_failed(code, asked):
+    call = {"id": "c1", "type": "function", "function": {"name": "vm_exec", "arguments": json.dumps({"command": "make"})}}
+    earlier = [{"role": "system", "content": "SYSTEM"}, {"role": "user", "content": "USER"},
+               {"role": "assistant", "content": None, "tool_calls": [call]},
+               {"role": "tool", "tool_call_id": "c1", "content": result_text("vm_exec", ran(code, "error"))}]
+    host = FakeHost([report("Built."), report("It did not build.")])
+    await run(host, messages=earlier, corrective_rounds=1)
+    assert ["vm_exec (exit 2)" in note for note in corrected(host)] == [True] * asked
+
+
+async def test_words_that_were_already_shown_are_not_part_of_the_next_answer():
+    from raphael_core.worker.owner_input import OwnerInput
+
+    inbox, shown = OwnerInput(), []
+
+    class Host(FakeHost):
+        async def answered(self, text, *, incomplete=False):
+            shown.append((text, incomplete))
+
+    async def last():
+        inbox.add("And the garden?", ticket=1)
+        return Turn("part five, and", finish_reason="length")
+
+    host = Host([*(Turn(f"part {n} ", finish_reason="length") for n in range(4)), last, Turn("The garden is green.")])
+    outcome = await run(host, owner_input=inbox)
+    assert shown == [("part 0 part 1 part 2 part 3 part five, and", True)]
+    assert (outcome.final, outcome.detail) == ("The garden is green.", None)
+
+
+@pytest.mark.parametrize("finish,detail", [("length", INCOMPLETE), ("stop", None)])
+async def test_a_last_report_that_was_cut_off_says_so(finish, detail):
+    host = FakeHost([Turn(""), Turn("Half of the rep", finish_reason=finish)])
+    outcome = await run(host)
+    assert (outcome.status, outcome.final, outcome.detail) == ("done", "Half of the rep", detail)
+    host = FakeHost([Turn("", [ask("Notes__look", {})]), Turn("Half of the rep", finish_reason=finish)])
+    outcome = await run(host, limits=Limits(model_calls=1))
+    assert (outcome.kind, outcome.final, outcome.detail) == ("limit_model", "Half of the rep", detail)
