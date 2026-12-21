@@ -39,6 +39,22 @@ async def test_routine_timeout_is_a_failed_step_in_task_and_conversation_history
     assert host.execute.await_count == 1
 
 
+async def test_a_background_member_reads_the_partial_output_of_a_command_that_timed_out(make_rig, plugins, conn):
+    waiting = "Waiting for the database at /home/cua/workspace/db.sock"
+    with_local_tools(plugins, conn, exit_code=None, stdout="first line\n" + "test line passed\n" * 400 + "last line",
+                     stderr=waiting, timed_out=True, truncated=False)
+    stored_command_mode(plugins.hub.settings, "always")
+    plugins.hub.settings.set("local_commands_seen", True)
+    rig = make_rig()
+    rig.client.replies = [turn("Testing.", [call("local__local_exec", {"command": "Get-Process"}, "tests")]), report("No database.")]
+    rig.submit("Run the tests")
+    await rig.wait_for_reports()
+    told = rig.client.chat_calls[-1]["messages"][-1]["content"]
+    assert 'status="error"' in told
+    for said in ("first line", "last line", waiting, "timed out and was stopped", "Use background:true for long commands"):
+        assert said in told, said
+
+
 async def test_event_routine_skips_a_command_that_requires_confirmation(make_rig, plugins, conn):
     host = with_local_tools(plugins, conn)
     stored_command_mode(plugins.hub.settings, "always")
@@ -117,3 +133,36 @@ async def test_a_cli_tasks_own_command_that_would_open_something_is_refused_unde
     hidden = await loop.execute("read", "cli_permission", {"command": "Get-Process"})
     assert not refused.ok and refused.kind == "shows_on_screen" and "your own computer" in refused.instruction
     assert hidden.ok
+
+
+@pytest.mark.parametrize("approved", [False, True])
+@pytest.mark.parametrize("code,reason", [(0, None), (1, None), (127, "routine_nothing")])
+async def test_a_routine_that_ran_its_command_did_its_work_whatever_the_command_found_but_not_when_it_never_ran(make_rig, plugins, conn, code, reason, approved):
+    from raphael_core.background.routine_outcome import failure
+
+    with_local_tools(plugins, conn, exit_code=code, stdout="built", stderr="", truncated=False)
+    if approved:
+        plugins.hub.settings.set("action_mode", "ask")
+    else:
+        stored_command_mode(plugins.hub.settings, "always")
+        plugins.hub.settings.set("local_commands_seen", True)
+    rig = make_rig()
+    runs, start = [], rig.host.run
+
+    async def watched(run, *args, **kwargs):
+        runs.append(run)
+        return await start(run, *args, **kwargs)
+
+    rig.host.run = watched
+    rig.client.replies = [turn("Building.", [call("local__local_exec", {"command": "Get-Process"}, "build")])] + [report("Built.")] * 3
+    task_id = rig.submit("Build it")
+    if approved:
+        await until(lambda: rig.task(task_id).state == "waiting")
+        [card] = rig.service.waiting_questions()
+        rig.service.answer(task_id, card["id"], True, digest=card["permission"]["digest"], answerer=OWNER)
+    await rig.wait_for_reports()
+    [step] = [step for step in rig.steps(task_id) if step.tool == "local_exec"]
+    assert step.outcome == "ok" and runs[-1].acted
+    assert failure(runs[-1].succeeded, runs[-1].last_refused, 1) == reason
+    ledgers = [m for m in rig.client.chat_calls[-1]["messages"] if m["role"] == "user" and f"local_exec (exit {code})" in str(m["content"])]
+    assert bool(ledgers) is bool(code)

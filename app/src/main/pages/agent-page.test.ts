@@ -168,6 +168,43 @@ test.each(["closed", "connection", "service"] as const)("only the latest unfinis
   agent.hide(); setLocale("zh-TW");
 });
 
+test("a message read during the failed turn keeps its card, and one still waiting does not", async () => {
+  setLocale("en");
+  const failed = turn(1, { question: "Check the parcel", text: "Failure detail", status: "error", unfinished_cause: "connection", messages: [
+    { seq: 1, kind: "reply", text: "I checked the depot.", at_ms: Date.parse("2026-10-20T10:01:00Z"), after_turn_id: 1 },
+    { seq: 2, kind: "reply", text: "Failure detail", at_ms: Date.parse("2026-10-20T10:03:00Z"), after_turn_id: 3 },
+  ] });
+  const read = turn(2, { question: "Only the first one", text: "", route: "owner_input", read_id: 3 });
+  api.agentHistoryList.mockResolvedValue({ turns: [read, failed] });
+  api.agentAskText.mockResolvedValue(undefined);
+  const agent = mount(); await flush();
+  const cards = agent.el.querySelectorAll<HTMLElement>(".tn .conversation-card");
+  expect(cards).toHaveLength(1);
+  expect(cards[0].closest("[data-id]")?.getAttribute("data-id")).toBe("1");
+  expect(cards[0].textContent).toContain("connection");
+  expect(agent.el.textContent).toContain("Only the first one");
+  expect([...agent.el.querySelectorAll(".tn")].pop()?.contains(cards[0])).toBe(true);
+  cards[0].querySelector("button")!.click(); await flush();
+  expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith("", [], 0, expect.objectContaining({ resumeTurnId: 1 }));
+  api.agentHistoryList.mockResolvedValue({ turns: [{ ...read, route: "answer", status: "queued", read_id: undefined, queue_seq: 2 }, failed] });
+  agent.hide(); agent.show(); await flush();
+  expect(agent.el.querySelector('[data-act="continue-turn"]')).toBeNull();
+  agent.hide(); setLocale("zh-TW");
+});
+
+test("the request read last owns the unfinished card, whichever was typed first", async () => {
+  const first = (more: Partial<AgentTurn> = {}) => turn(1, { question: "Read the report", read_id: 4, ...more });
+  const second = (more: Partial<AgentTurn> = {}) => turn(2, { question: "Book the room", read_id: 3, ...more });
+  const broke = { text: "", status: "error", unfinished_cause: "connection" } as const;
+  api.agentHistoryList.mockResolvedValue({ turns: [first(broke), second()] });
+  const agent = mount(); await flush();
+  expect(agent.el.querySelector('[data-act="continue-turn"]')?.closest("[data-id]")?.getAttribute("data-id")).toBe("1");
+  api.agentHistoryList.mockResolvedValue({ turns: [first(), second(broke)] });
+  agent.hide(); agent.show(); await flush();
+  expect(agent.el.querySelector('[data-act="continue-turn"]')).toBeNull();
+  agent.hide();
+});
+
 test("sending another message immediately removes the unfinished card", async () => {
   const old = turn(1, { text: "", status: "expired", unfinished_cause: "closed" });
   api.agentHistoryList.mockResolvedValue({ turns: [old] });

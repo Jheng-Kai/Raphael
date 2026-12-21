@@ -380,7 +380,7 @@ centering, inner margins, labels, keyboard focus and close contrast without clos
 Its `hoverOnly` option preserves an open settings modal for the resulting screenshot.
 
 Verify always runs TypeScript and Vitest; its default also runs contrast. `--quick`
-excludes contrast; `--contract` adds the core's scenario drivers and the default prompt's size budget; `--core` adds
+excludes contrast; `--contract` adds the core's scenario drivers, the default prompt's size budget and the prompt snapshots; `--core` adds
 the whole offline pytest suite with warnings as errors (CI runs it when a change reaches the core); `--rust` adds what CI's Windows shell
 job checks: `cargo fmt --check`, offline locked cargo tests for the app and the vendored
 listener, and Clippy with warnings denied. Optional checks use the existing environment/cache and fail if unavailable.

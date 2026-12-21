@@ -7,7 +7,7 @@ import re
 import threading
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
@@ -19,6 +19,7 @@ from ..answer_forms import MAP_KINDS, _words, map_url
 from ..brain.openrouter import OpenRouterError
 from ..brain.providers.base import ModelProvider
 from ..brain.settings import api_model
+from ..failures import redact_text_fields
 from ..services.attachments import Attachment
 from ..services.file_reader import read_lines
 from ..services.video import is_video
@@ -353,6 +354,11 @@ class Tools:
         self._clock = clock
         self._sleep = sleep
         self.rendered_read = rendered_read
+        self.withholding: Callable[[], Callable[[str], str]] | None = None
+
+    def masked(self, attachments: Sequence[Attachment]) -> list[Attachment]:
+        withhold = self.withholding() if attachments and self.withholding else str
+        return [replace(attachment, withhold=withhold) for attachment in attachments]
 
     def _http_client(self) -> httpx.AsyncClient:
         if self._http is not None:
@@ -667,6 +673,8 @@ class Tools:
             job="web_search",
             prompt=text_parts(_SEARCH_SYSTEM, question),
         )
+        if not found.text:
+            raise ServiceError("bad_response", service="openrouter")
         return {"answer": found.text, "sources": found.sources}
 
     def _own_server_failed(self, tried: Sequence[tuple[str, str]]) -> ToolResult:
@@ -762,7 +770,8 @@ class Tools:
         offset: int | None = None, limit: int | None = None, start: float | None = None, end: float | None = None,
         model: str = "", language: str = "en",
     ) -> ToolResult:
-        video = is_video(attachment)
+        withhold = self.withholding() if self.withholding else str
+        attachment, video = replace(attachment, withhold=withhold), is_video(attachment)
         kind = "pdf" if attachment.is_pdf else "image" if attachment.is_image else "video" if video else "file"
         if (found := read_lines(attachment, number=number, offset=offset, limit=limit)) is not None:
             return ToolResult("read_attachment", True, {"file": number, "kind": "text", **found}, untrusted=True, detail="text")
@@ -789,6 +798,7 @@ class Tools:
         except ServiceError as error:
             return self._failed("read_attachment", error.kind, kind)
         pictures = found.pop("pictures", [])
+        found = redact_text_fields(found, withhold)
         data = {"file": number, "kind": kind, **found, **({"shown": SHOWN} if pictures else {})}
         detail = found.get("limitation_kind", kind)
         if kind == "audio" and detail != kind:

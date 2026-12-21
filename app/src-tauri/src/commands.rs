@@ -1055,10 +1055,14 @@ pub async fn agent_ask_text(
             quick,
         })
         .map_err(|_| "拉斐爾正在忙，請稍後再問".to_owned())?;
-    if let Err(err) = turn.await {
-        log::warn!("a typed question's task ended badly: {err}");
+    match turn.await {
+        Ok(Some(refused)) => Err(refused.to_string()),
+        Ok(None) => Ok(()),
+        Err(err) => {
+            log::warn!("a typed question's task ended badly: {err}");
+            Ok(())
+        }
     }
-    Ok(())
 }
 
 #[tauri::command]

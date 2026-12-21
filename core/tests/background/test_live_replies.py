@@ -172,3 +172,21 @@ async def test_five_tool_narrations_stay_progress_before_explicit_background_mes
     assert rig.task(task_id).state == "done"
     assert bodies(rig, turn_id) == ["The deadline is confirmed.", "The result is ready."]
     assert any(method == "worker.progress" for method, data in rig.notifications)
+
+
+@pytest.mark.parametrize("first", ["Part one. ", '```json\n{"text": "Part one. '])
+async def test_a_background_report_still_cut_off_after_the_last_continuation_is_kept_and_says_that_it_is_incomplete(make_rig, first):
+    from raphael_core.agent.persona import phrase
+
+    def cut(text):
+        part = turn(text)
+        part.finish_reason = "length"
+        return part
+
+    rig = make_rig()
+    rig.client.replies = [cut(first), *(cut(f"Part {n}. ") for n in ("two", "three", "four")), cut("Part five, and")]
+    task_id = rig.service.submit(session_id="long", language="en", text="Explain it", model="fake/model")
+    await rig.wait_for_reports(timeout=15)
+    task = rig.task(task_id)
+    assert task.state == "done"
+    assert task.report_text == "Part one. Part two. Part three. Part four. Part five, and\n\n" + phrase("en", "reply_incomplete")

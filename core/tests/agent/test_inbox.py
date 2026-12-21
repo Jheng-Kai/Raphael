@@ -17,7 +17,7 @@ from background.conftest import plugins
 QUEUED_ANSWER_S = 10
 
 
-async def blocked_cli(make_rig, monkeypatch, tmp_path, brain="codex"):
+async def blocked_cli(make_rig, monkeypatch, tmp_path, brain="codex", **parts):
     started, release = asyncio.Event(), asyncio.Event()
     calls = []
     active = 0
@@ -44,7 +44,7 @@ async def blocked_cli(make_rig, monkeypatch, tmp_path, brain="codex"):
                 active -= 1
 
     monkeypatch.setattr(cli, "Driver", Driver)
-    rig = make_rig()
+    rig = make_rig(**parts)
     rig.service._cli_brains.home = tmp_path
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["fake"])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *a, **k: True)
@@ -248,6 +248,57 @@ async def test_codex_steer_uses_the_active_ids_and_refusal_does_not_fail_the_tur
         await asyncio.gather(task, return_exceptions=True)
 
 
+@pytest.mark.parametrize("answered", [True, False])
+async def test_codex_steer_waits_for_codex_or_the_end_of_its_turn_never_a_clock(answered):
+    from raphael_core.agent.cli.drivers import Driver
+    driver = Driver("codex", ["fake"])
+    packets, steers = asyncio.Queue(), []
+    ready = asyncio.Event()
+
+    async def send(packet):
+        method = packet.get("method")
+        if method == "initialize":
+            await packets.put({"id": packet["id"], "result": {}})
+        elif method == "thread/start":
+            await packets.put({"id": packet["id"], "result": {"thread": {"id": "thread-one"}}})
+        elif method == "turn/start":
+            await packets.put({"id": packet["id"], "result": {"turn": {"id": "turn-one"}}})
+            await packets.put({"method": "item/started", "params": {"item": {"type": "mcpToolCall", "id": "tool", "tool": "local_time"}}})
+        elif method == "turn/steer":
+            steers.append(packet)
+
+    driver.child = SimpleNamespace(send=send, cwd=".")
+    driver._read = packets.get
+
+    async def consume():
+        async for event in driver._rpc("Original", "Persona", "", "", None, None):
+            if event.kind == "tool_start":
+                ready.set()
+
+    task = asyncio.create_task(consume())
+    try:
+        await asyncio.wait_for(ready.wait(), 2)
+        steering = asyncio.create_task(driver.steer("New condition"))
+        while not steers:
+            await asyncio.sleep(0)
+        loop = asyncio.get_running_loop()
+        clock = loop.time
+        loop.time = lambda: clock() + 3600
+        try:
+            await asyncio.sleep(0.05)
+        finally:
+            loop.time = clock
+        assert not steering.done()
+        if answered:
+            await packets.put({"id": steers[0]["id"], "result": {"turnId": "turn-one"}})
+        else:
+            await packets.put({"method": "turn/completed", "params": {"turn": {"status": "completed"}}})
+        assert await asyncio.wait_for(steering, 2) is answered
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 @pytest.mark.parametrize('accepted', [True, False])
 async def test_codex_receipt_at_completion_consumes_once_or_queues_for_next_turn(make_rig, monkeypatch, tmp_path, accepted):
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path, brain='codex')
@@ -442,6 +493,203 @@ async def test_stop_during_attachment_storage_returns_the_request(make_rig, tmp_
     finally:
         release.set()
         await asyncio.gather(request, return_exceptions=True)
+
+
+def slow_skill(conn, tmp_path, monkeypatch):
+    from raphael_core.members.service import MembersService
+
+    members = MembersService(conn, tmp_path, background=SimpleNamespace())
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def resolve(member_id, text, *, on_failure=None):
+        if not text.startswith("/review"):
+            return text, False
+        entered.set()
+        await release.wait()
+        return text + "\n\nSKILL DOCUMENT", True
+
+    monkeypatch.setattr(members, "resolve_slash_async", resolve)
+    return members, entered, release
+
+
+@pytest.mark.parametrize("busy", [True, False])
+async def test_stop_returns_a_request_whose_skill_is_still_loading(make_rig, conn, monkeypatch, tmp_path, busy):
+    members, entered, loaded = slow_skill(conn, tmp_path, monkeypatch)
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path, team=members)
+    if not busy:
+        release.set()
+        await first
+        await until(lambda: not rig.service._drains)
+    asked = len(calls)
+    review = asyncio.create_task(rig.call("agent.ask", {
+        "session_id": "review", "source": "app", "text": "/review the patch", "ui_language": "en",
+        "quote": {"text": "Earlier", "author": "owner"}}))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        stopped = await rig.call("agent.history.stop", {"session_id": "live" if busy else "review"})
+        assert stopped["returned"][-1] == dict(session_id="review", text="/review the patch", attachments=[],
+                                               quote={"text": "Earlier", "author": "owner"})
+        release.set()
+        loaded.set()
+        assert (await review)["turn_id"] == 0
+        await asyncio.gather(first, return_exceptions=True)
+        await until(lambda: not rig.service._drains)
+        assert len(calls) == asked
+        assert not rig.history.for_session("review")
+    finally:
+        release.set()
+        loaded.set()
+        await asyncio.gather(first, review, return_exceptions=True)
+        await members.aclose()
+
+
+async def test_stop_does_not_wait_for_the_skill_of_a_request_in_front_of_a_file(make_rig, conn, monkeypatch, tmp_path):
+    from raphael_core.services.attachment_store import AttachmentStore
+
+    members, entered, loaded = slow_skill(conn, tmp_path, monkeypatch)
+    store = AttachmentStore(tmp_path / "files")
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path, team=members, attachment_store=store)
+    file = {"name": "note.txt", "mime": "text/plain", "data": base64.b64encode(b"note").decode()}
+
+    def say(session, text, **more):
+        return rig.call("agent.ask", {"session_id": session, "source": "app", "text": text, "ui_language": "en", **more})
+
+    review = asyncio.create_task(say("review", "/review the patch"))
+    later = []
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        entered.clear()
+        later = [asyncio.create_task(say("upload", "/review this file", attachments=[file]))]
+        await until(lambda: len(rig.service._admitting) == 2)
+        stopped = await asyncio.wait_for(rig.call("agent.history.stop", {"session_id": "live"}), 5)
+        drafts = stopped["returned"][-2:]
+        assert [draft["text"] for draft in drafts] == ["/review the patch", "/review this file"]
+        assert store.path(drafts[1]["attachments"][0]["id"]).read_bytes() == b"note"
+        assert [(await asyncio.wait_for(task, 5))["turn_id"] for task in (review, *later)] == [0, 0]
+        later.append(asyncio.create_task(say("next", "Then write the summary")))
+        assert (await asyncio.wait_for(later[1], 5))["turn_id"]
+        assert not entered.is_set() and not loaded.is_set()
+        assert not rig.history.for_session("review") and not rig.history.for_session("upload")
+    finally:
+        release.set()
+        loaded.set()
+        await asyncio.gather(first, review, *later, return_exceptions=True)
+        await members.aclose()
+
+
+async def test_cancel_lets_go_of_a_request_whose_skill_is_still_loading(make_rig, conn, monkeypatch, tmp_path):
+    members, entered, loaded = slow_skill(conn, tmp_path, monkeypatch)
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path, team=members)
+    review = asyncio.create_task(rig.call("agent.ask", {
+        "session_id": "review", "source": "app", "text": "/review the patch", "ui_language": "en"}))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        assert await rig.call("agent.history.retract", {"session_id": "review"}) == {"deleted": 0}
+        assert (await asyncio.wait_for(review, 5))["turn_id"] == 0
+        assert not rig.history.for_session("review")
+    finally:
+        release.set()
+        loaded.set()
+        await asyncio.gather(first, review, return_exceptions=True)
+        await members.aclose()
+
+
+async def test_a_later_message_does_not_overtake_a_request_whose_skill_is_still_loading(make_rig, conn, monkeypatch, tmp_path):
+    members, entered, loaded = slow_skill(conn, tmp_path, monkeypatch)
+    rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path, team=members)
+    review = asyncio.create_task(typed(rig, "/review the patch"))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        later = asyncio.create_task(typed(rig, "Then write the summary"))
+        await asyncio.sleep(0.05)
+        loaded.set()
+        earlier, later = await asyncio.gather(review, later)
+        rows = [rig.service._inbox.get(answer["turn_id"]) for answer in (earlier, later)]
+        assert rows[0]["seq"] < rows[1]["seq"]
+        assert json.loads(rows[0]["payload_json"])["draft_text"] == "/review the patch"
+        release.set()
+        await first
+        await until(lambda: len(calls) == 2 and not rig.service._drains)
+        assert calls[1]["user"].index("SKILL DOCUMENT") < calls[1]["user"].index("Then write the summary")
+    finally:
+        release.set()
+        loaded.set()
+        await asyncio.gather(first, review, return_exceptions=True)
+        await members.aclose()
+
+
+@pytest.mark.parametrize("cause", ["file", "storage"])
+async def test_a_message_refused_before_it_has_a_turn_says_it_was_not_taken(make_rig, tmp_path, monkeypatch, cause):
+    from raphael_core.protocol import RpcError
+    from raphael_core.services.attachment_store import AttachmentStore
+
+    store = AttachmentStore(tmp_path)
+    rig = make_rig(attachment_store=store)
+    if cause == "file":
+        file = {"name": "note.txt", "mime": "text/plain", "data": "", "stored_id": "0" * 32 + ".txt"}
+    else:
+        file = {"name": "note.txt", "mime": "text/plain", "data": base64.b64encode(b"note").decode()}
+
+        async def full(*args):
+            raise OSError("disk is full")
+        monkeypatch.setattr(store, "stage_input", full)
+    with pytest.raises(RpcError) as refused:
+        await rig.call("agent.ask", {"session_id": "refused", "source": "app", "text": "Read this", "ui_language": "en", "attachments": [file]})
+    assert refused.value.data["admitted"] is False
+    assert refused.value.message == ("Invalid params: attachment is unavailable" if cause == "file" else "the message could not be saved")
+    assert not rig.history.for_session("refused")
+
+
+async def test_a_message_stop_took_back_is_not_refused_as_well_when_its_file_cannot_be_saved(make_rig, tmp_path, monkeypatch):
+    from raphael_core.services.attachment_store import AttachmentStore
+
+    store = AttachmentStore(tmp_path)
+    rig = make_rig(attachment_store=store)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def full(*args):
+        entered.set()
+        await release.wait()
+        raise OSError("disk is full")
+    monkeypatch.setattr(store, "stage_input", full)
+    file = {"name": "note.txt", "mime": "text/plain", "data": base64.b64encode(b"note").decode()}
+    request = asyncio.create_task(rig.call("agent.ask", {
+        "session_id": "upload", "source": "app", "text": "Read this", "ui_language": "en", "attachments": [file]}))
+    await asyncio.wait_for(entered.wait(), 5)
+    stop = asyncio.create_task(rig.call("agent.history.stop", {"session_id": "upload"}))
+    await until(lambda: rig.service._admitting[0].admission_stopped)
+    release.set()
+    [draft] = (await stop)["returned"]
+    assert (draft["session_id"], draft["text"]) == ("upload", "Read this")
+    assert (await request)["turn_id"] == 0
+    assert not rig.history.for_session("upload")
+
+
+async def test_a_refused_message_that_reuses_the_id_of_a_finished_one_says_it_was_not_taken(make_rig, client):
+    from raphael_core.protocol import RpcError
+
+    rig = make_rig()
+    client.chats = [chat("Finished.")]
+    assert (await typed(rig, "First"))["text"] == "Finished."
+    await until(lambda: not rig.service._drains)
+    with pytest.raises(RpcError) as refused:
+        await rig.call("agent.ask", {"session_id": "live", "source": "app", "text": "Read this", "ui_language": "en",
+                                     "attachments": [{"name": "note.txt", "mime": "text/plain", "data": "!!!!"}]})
+    assert refused.value.data == {"kind": "data", "admitted": False}
+
+
+async def test_a_message_that_failed_after_it_had_a_turn_never_says_it_was_not_taken(make_rig, monkeypatch):
+    from raphael_core.protocol import RpcError
+
+    rig = make_rig()
+
+    async def broken(ask):
+        raise RpcError(-32603, "synthetic failure")
+    monkeypatch.setattr(rig.service, "_run_ask", broken)
+    with pytest.raises(RpcError) as failed:
+        await typed(rig, "Check this")
+    assert failed.value.data is None
+    assert [turn.status for turn in rig.history.for_session("live")] == ["error"]
 
 
 async def test_stop_returns_formal_voice_transcript(make_rig, client):

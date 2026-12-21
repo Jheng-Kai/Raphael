@@ -9,11 +9,12 @@ from raphael_core.agent.cli.drivers import Driver
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.narration import NarratedLoop
 from raphael_core.brain.meter import Usage
-from raphael_core.brain.openrouter import OpenRouterClient
+from raphael_core.brain.openrouter import OpenRouterClient, OpenRouterError
 from raphael_core.brain.providers.bedrock import BedrockProvider
 from raphael_core.brain.providers.clients import AnthropicProvider, CompatibleProvider
 from raphael_core.brain.providers.vertex import VertexProvider
 from raphael_core.brain.spend import SpendTracker
+from raphael_core.worker.context import SummaryCut
 from raphael_core.worker.loop import ToolOutcome
 
 from agent.test_cli_recovery import recovery_rig
@@ -378,3 +379,198 @@ async def test_every_adapter_tells_a_call_its_result_and_an_answer_the_same_way(
 async def test_every_adapter_counts_the_same_fresh_cached_and_written_input_and_output(conn, monkeypatch, tmp_path, kind):
     _, usage = await told(conn, monkeypatch, tmp_path, kind)
     assert usage == TOTAL
+
+
+def cut_reply(kind, said=SAID):
+    usage = {"prompt_tokens": 10, "completion_tokens": 5}
+    if kind == "anthropic":
+        return httpx.Response(200, json={"stop_reason": "max_tokens", "content": [{"type": "text", "text": said}] if said else [],
+                                         "usage": {"input_tokens": 10, "output_tokens": 5}})
+    if kind == "bedrock":
+        return httpx.Response(200, json={"stopReason": "max_tokens", "output": {"message": {"role": "assistant", "content": [{"text": said}] if said else []}},
+                                         "usage": {"inputTokens": 10, "outputTokens": 5, "totalTokens": 15}})
+    if kind == "plan":
+        item = {"type": "message", "id": "m", "role": "assistant", "status": "incomplete", "content": [{"type": "output_text", "text": said}]}
+        return event_stream([data_line({"type": "response.output_item.done", "item": item}),
+                             data_line({"type": "response.incomplete", "response": {
+                                 "status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "model": "plan-model",
+                                 "output": [], "usage": {"input_tokens": 10, "output_tokens": 5}}})])
+    return httpx.Response(200, json={"choices": [{"finish_reason": "length", "message": {"content": said or None}}], "usage": usage})
+
+
+@pytest.mark.parametrize("said", [SAID, ""], ids=["words", "nothing"])
+@pytest.mark.parametrize("kind", API)
+async def test_every_adapter_says_that_a_text_was_cut_off_by_the_output_limit(conn, monkeypatch, kind, said):
+    told = Told(conn, kind)
+    monkeypatch.setitem(WIRE, kind, lambda number: cut_reply(kind, said))
+    reply = await told.loop.client.chat_text(model=told.loop.model, system="Summarise.", user="The rounds.", timeout_s=5, max_tokens=20)
+    with pytest.raises(SummaryCut):
+        await told.loop.summarize("Summarise.", "The rounds.", 20)
+    await told.http.aclose()
+    assert (reply.text, reply.finish_reason, reply.completion_tokens) == (said, "length", 5)
+    assert [row[0] for row in conn.execute("SELECT completion_tokens FROM spend")] == [5]
+
+
+async def test_a_text_that_ends_without_words_is_still_no_answer(conn):
+    body = {"choices": [{"finish_reason": "stop", "message": {"content": None}}]}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200, json=body))) as http:
+        with pytest.raises(OpenRouterError) as failure:
+            await OpenRouterClient(lambda: "key", http=http).chat_text(model="vendor/model", system="S", user="U", timeout_s=5, max_tokens=20)
+    assert failure.value.kind == "bad_response"
+
+
+async def test_an_empty_answer_to_a_picture_or_a_search_is_paid_and_told_as_a_failure(conn):
+    from raphael_core.agent.tools import Tools
+    from raphael_core.services.common import ServiceError
+    from raphael_core.services.vision import Vision
+
+    body = {"usage": {"cost": 0.01, "prompt_tokens": 10, "completion_tokens": 5}, "choices": [{"finish_reason": "length", "message": {"content": ""}}]}
+    ledger = Ledger(SpendTracker(conn))
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200, json=body))) as http:
+        client = OpenRouterClient(lambda: "key", http=http)
+        with pytest.raises(ServiceError):
+            await Vision(client, lambda: ("vendor/eyes", True)).look(["data:image/png;base64,YQ=="], "describe", ledger)
+        found = await Tools(client).web_search("tea", "vendor/model", ledger)
+    assert not found.ok and ledger.total == pytest.approx(0.02)
+
+
+THOUGHTS = [
+    {"type": "reasoning.text", "text": "Read the calendar first.", "format": "vendor-v1", "index": 0, "signature": "sig-1"},
+    {"type": "reasoning.encrypted", "data": "opaque-1", "id": "call_1", "format": "vendor-v1", "index": 1},
+    {"type": "reasoning.encrypted", "data": "opaque-2", "id": "call_1", "format": "vendor-v1", "index": 1},
+]
+THOUGHT_PARTS = [
+    {"reasoning": "Read the ", "reasoning_details": [{**THOUGHTS[0], "text": "Read the ", "signature": None}]},
+    {"reasoning": "calendar first.", "reasoning_details": [{**THOUGHTS[0], "text": "calendar first.", "signature": None}]},
+    {"reasoning_details": [{key: value for key, value in THOUGHTS[0].items() if key != "text"}]},
+    {"reasoning_details": THOUGHTS[1:]},
+]
+THOUGHT = "Read the calendar first."
+
+
+def thinking_client(http, kind):
+    if kind == "openrouter":
+        return OpenRouterClient(lambda: "key", http=http)
+    return CompatibleProvider(kind, "https://models.test/v1", lambda: "key", http=http)
+
+
+def thinking_round(kind, streamed):
+    call = {"id": "call_1", "type": "function", "function": {"name": "calendar_read", "arguments": json.dumps(ARGUMENTS)}}
+    if streamed:
+        parts = THOUGHT_PARTS if kind == "openrouter" else [{"reasoning_content": THOUGHT[:8]}, {"reasoning_content": THOUGHT[8:]}]
+        events = [*map(chunk, parts), chunk({"tool_calls": [{"index": 0, **call}]}), chunk({}, "tool_calls")]
+        return event_stream([data_line(event) for event in events] + [b"data: [DONE]\n\n"])
+    thought = {"reasoning": THOUGHT, "reasoning_details": THOUGHTS} if kind == "openrouter" else {"reasoning_content": THOUGHT}
+    return httpx.Response(200, json={"choices": [{"finish_reason": "tool_calls", "message": {"content": None, "tool_calls": [call], **thought}}]})
+
+
+@pytest.mark.parametrize("kind,streamed,carried", [
+    ("openrouter", True, {"reasoning_details": THOUGHTS}), ("openrouter", False, {"reasoning_details": THOUGHTS}),
+    ("deepseek", True, {"reasoning_content": THOUGHT}), ("moonshot", False, {"reasoning_content": THOUGHT}),
+    ("groq", True, {}), ("openai_compatible", True, {}),
+])
+async def test_reasoning_goes_back_with_its_call_to_the_route_it_came_from_and_nowhere_else(conn, caplog, kind, streamed, carried):
+    requests, shown = [], []
+
+    def answer(request):
+        requests.append(json.loads(request.content))
+        return thinking_round(kind, streamed) if len(requests) == 1 else whole_round(2)
+
+    async def execute(call_id, name, arguments):
+        return ToolOutcome(True, content=RESULT)
+
+    def loop(client, model):
+        return NarratedLoop(client=client, model=model, ledger=Ledger(SpendTracker(conn)), language="en", plain=True,
+                            system="Answer safely.", user="Check my calendar.", tools=TOOLS, progress=shown.append,
+                            execute=execute, thinking=lambda text: None, reply=lambda reply: shown.append(reply.text))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
+        first = loop(thinking_client(http, kind), "vendor/thinker")
+        with caplog.at_level("DEBUG"):
+            outcome = await first.run()
+        for client, model in ((first.client, "vendor/other"), (thinking_client(http, "openrouter" if kind != "openrouter" else "deepseek"),
+                                                               "vendor/thinker")):
+            later = loop(client, model)
+            later.messages = [*first.live, {"role": "user", "content": "And tomorrow?"}]
+            await later.run()
+    [asked] = [message for message in requests[1]["messages"] if message.get("tool_calls")]
+    assert {key: value for key, value in asked.items() if key not in ("role", "content", "tool_calls")} == carried
+    for request in requests[2:]:
+        assert THOUGHT not in json.dumps(request) and "opaque-1" not in json.dumps(request) and "reasoning_output" not in json.dumps(request)
+    for text in (outcome.final, json.dumps(shown), caplog.text):
+        assert THOUGHT not in text and "opaque-1" not in text
+
+
+@pytest.mark.parametrize("held", ["words", 7, {"type": "reasoning.text"}, ["words"], [None]])
+async def test_reasoning_in_a_shape_no_route_sends_is_left_out(held):
+    call = {"id": "call_1", "type": "function", "function": {"name": "calendar_read", "arguments": "{}"}}
+    body = {"choices": [{"finish_reason": "tool_calls", "message": {"content": None, "tool_calls": [call], "reasoning_details": held}}]}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200, json=body))) as http:
+        turn = await thinking_client(http, "openrouter").chat_tools(
+            model="vendor/thinker", fallbacks=[], messages=[{"role": "user", "content": "Hello"}], tools=TOOLS, timeout_s=5, max_tokens=20)
+    assert turn.reasoning_output == {} and [call.id for call in turn.calls] == ["call_1"]
+
+
+@pytest.mark.parametrize("kind, carried", [("deepseek", " "), ("moonshot", " "), ("openrouter", None), ("groq", None)])
+async def test_a_reply_whose_reasoning_is_gone_still_satisfies_a_route_that_asks_for_it(kind, carried):
+    requests = []
+
+    def answer(request):
+        requests.append(json.loads(request.content))
+        return whole_round(2)
+
+    call = {"id": "call_1", "type": "function", "function": {"name": "calendar_read", "arguments": "{}"}}
+    messages = [{"role": "user", "content": "Check my calendar."}, {"role": "assistant", "content": None, "tool_calls": [call]},
+                {"role": "tool", "tool_call_id": "call_1", "content": RESULT}, {"role": "assistant", "content": "All free."},
+                {"role": "user", "content": "And tomorrow?"}]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
+        await thinking_client(http, kind).chat_tools(model="vendor/thinker", fallbacks=[], messages=messages, tools=TOOLS,
+                                                     timeout_s=5, max_tokens=20)
+    sent = requests[0]["messages"]
+    assert [message.get("reasoning_content") for message in sent] == [None, carried, None, carried, None]
+
+
+@pytest.mark.parametrize("kind,streamed", [("deepseek", True), ("moonshot", False)])
+async def test_the_reasoning_of_a_reply_without_a_call_goes_back_when_the_reply_is_continued(conn, kind, streamed):
+    requests = []
+
+    def answer(request):
+        requests.append(json.loads(request.content))
+        if len(requests) > 1:
+            return whole_round(2)
+        if streamed:
+            return event_stream([data_line(event) for event in (
+                chunk({"reasoning_content": THOUGHT}), chunk({"content": "Half of "}), chunk({}, "length"))] + [b"data: [DONE]\n\n"])
+        return httpx.Response(200, json={"choices": [{"finish_reason": "length", "message": {"content": "Half of ", "reasoning_content": THOUGHT}}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
+        loop = NarratedLoop(client=thinking_client(http, kind), model="vendor/thinker", ledger=Ledger(SpendTracker(conn)), language="en", plain=True,
+                            system="Answer safely.", user="Explain.", tools=TOOLS, progress=lambda text: None, execute=None)
+        outcome = await loop.run()
+    [earlier] = [message for message in requests[1]["messages"] if message["role"] == "assistant"]
+    assert earlier == {"role": "assistant", "content": "Half of ", "reasoning_content": THOUGHT}
+    assert THOUGHT not in outcome.final
+
+
+SIGNED = {"type": "reasoning.text", "format": "vendor-v1"}
+
+
+@pytest.mark.parametrize("parts,whole", [
+    pytest.param([{**SIGNED, "id": "a", "text": "One"}, {**SIGNED, "id": "b", "text": "Two"}],
+                 [{**SIGNED, "id": "a", "text": "One"}, {**SIGNED, "id": "b", "text": "Two"}], id="two ids"),
+    pytest.param([{**SIGNED, "text": "One", "signature": "s1"}, {**SIGNED, "text": "Two", "signature": "s2"}],
+                 [{**SIGNED, "text": "One", "signature": "s1"}, {**SIGNED, "text": "Two", "signature": "s2"}], id="two signatures"),
+    pytest.param([{**SIGNED, "text": "One"}, {**SIGNED, "signature": "s1"}, {**SIGNED, "text": "Two"}, {**SIGNED, "signature": "s2"}],
+                 [{**SIGNED, "text": "One", "signature": "s1"}, {**SIGNED, "text": "Two", "signature": "s2"}], id="words after a signature"),
+    pytest.param([{**SIGNED, "id": "a", "index": 0, "text": "On"}, {**SIGNED, "id": None, "index": 0, "text": "e"},
+                  {**SIGNED, "id": "a", "index": 0, "signature": "s1"}],
+                 [{**SIGNED, "id": "a", "index": 0, "text": "One", "signature": "s1"}], id="one block in parts"),
+])
+async def test_streamed_reasoning_blocks_of_their_own_are_never_joined(parts, whole):
+    call = {"index": 0, "id": "call_1", "type": "function", "function": {"name": "calendar_read", "arguments": "{}"}}
+    events = [*(chunk({"reasoning_details": [part]}) for part in parts), chunk({"tool_calls": [call]}), chunk({}, "tool_calls")]
+    stream = [data_line(event) for event in events] + [b"data: [DONE]\n\n"]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: event_stream(stream))) as http:
+        turn = await thinking_client(http, "openrouter").chat_tools(
+            model="vendor/thinker", fallbacks=[], messages=[{"role": "user", "content": "Hello"}], tools=TOOLS, timeout_s=5, max_tokens=20)
+    assert turn.reasoning_output["reasoning_details"] == whole

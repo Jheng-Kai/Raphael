@@ -11,6 +11,7 @@ class Brain:
     searches = False
     purge = None
     rewind_marker = None
+    one_session_at_any_effort = False
 
     @property
     def login_command(self):

@@ -1,13 +1,14 @@
 import asyncio
+import json
 
 import pytest
 
-from raphael_core.background.run import estimate_cost
+from raphael_core.background.run import RunLimits, estimate_cost
 from raphael_core.brain.openrouter import OpenRouterError
 from raphael_core.protocol import WORKER_STOPPED, RpcError
 
 from .test_run import rig, stop_of  # noqa: F401
-from .conftest import turn
+from .conftest import call, turn, use
 
 
 async def test_parallel_model_calls_are_all_accounted_for_without_a_cost_cap(rig):
@@ -98,6 +99,16 @@ async def test_a_reply_too_long_for_the_model_is_asked_for_again_with_less(rig):
     assert rig.client.chat_calls[-1]["max_tokens"] == 1024 - 64
 
 
+async def test_calls_that_share_a_provider_id_keep_their_own_ids_and_reasons_in_a_background_task(rig):
+    def saving(*reasons):
+        return turn("Saving.", [use("Notes__note", {"text": reason, "ask_first": reason}, "c1") for reason in reasons])
+
+    rig.client.replies = [saving("First."), saving("Second.", "Third.")]
+    first, *later = [call["id"] for _ in range(2) for call in (await rig.chat())["calls"]]
+    assert len({first, *later}) == 3
+    assert rig.run.snapshot.reasons == dict(zip(later, ("Second.", "Third.")))
+
+
 async def test_successive_lower_output_hints_are_bounded_in_a_background_task(make_rig):
     def less(**kwargs):
         asked = kwargs["max_tokens"]
@@ -121,6 +132,25 @@ async def test_a_summary_is_written_by_the_tasks_own_model_and_paid_into_its_led
     assert call["reasoning_effort"] == "none" and call["timeout_s"] > 30
     assert rig.run.ledger.total > 0
     assert rig.run.model_calls == 0
+
+
+async def test_a_worker_is_told_that_the_output_limit_cut_its_summary_off(rig):
+    from raphael_core.brain.openrouter import TextCompletion
+    from raphael_core.worker.context import SummaryCut
+    from raphael_core.worker.runner import CoreHost
+
+    class Peer:
+        async def request(self, method, params):
+            assert method == "host.summarize"
+            return await rig.run.summarize(params)
+
+    async def cut(**kwargs):
+        return TextCompletion("## Goal\nThe check", "fake/model", 0.02, 10, 2000, 1, [], finish_reason="length")
+
+    rig.client.chat_text = cut
+    with pytest.raises(SummaryCut):
+        await CoreHost(Peer(), rig.task_id).summarize("SUMMARISE", "ROUNDS", 2000)
+    assert rig.run.ledger.total == 0.02
 
 
 async def test_a_summary_of_a_task_that_was_stopped_is_not_written(rig):
@@ -170,3 +200,58 @@ async def test_a_call_that_timed_out_or_was_cancelled_is_charged_its_estimate(ri
     rig.run.cancel()
     await stop_of(waiting)
     assert rig.run.ledger.total >= before + 0.02
+
+
+async def test_a_background_task_that_keeps_asking_for_a_tool_that_does_not_exist_stops(make_rig):
+    rig = make_rig()
+    rig.client.replies = [turn("", [use("nothing_like_it", {"try": n}, f"c{n}")]) for n in range(40)]
+    task_id = rig.submit()
+    await rig.wait_for_reports()
+    assert len(rig.client.chat_calls) == 5 and rig.task(task_id).state == "failed"
+
+
+async def test_a_task_that_goes_on_after_a_pause_never_gives_an_earlier_call_id_to_another_call(rig):
+    await rig.plugins.connect(look="T0")
+    rig.resnap()
+
+    def looking():
+        return turn("Looking.", [call("Notes__look", {"topic": "tea"}, "c1")])
+
+    rig.client.replies = [looking()]
+    [first] = (await rig.chat())["calls"]
+    state = json.loads(json.dumps(rig.run.continuation_state()))
+    rig.run.call_ids.clear()
+    rig.run.restore_continuation(state)
+    rig.client.replies = [looking()]
+    [second] = (await rig.chat())["calls"]
+    assert first["id"] == "c1" and second["id"] != "c1"
+    for made in (first, second):
+        assert (await rig.tool("Notes__look", made["arguments"], call_id=made["id"]))["ok"]
+    assert [item["tool_call_id"] for item in rig.store.evidence(rig.task_id)] == [first["id"], second["id"]]
+
+
+@pytest.mark.parametrize("text", ["The garden is green, and", '{"text": "The garden is green, and'])
+async def test_words_shown_before_a_message_is_read_say_when_they_were_cut_off(rig, text):
+    from raphael_core.agent.persona import phrase
+
+    shown = []
+    rig.run._reply = shown.append
+    for incomplete in (True, False):
+        rig.run.answered(text, incomplete=incomplete)
+    assert shown[0].messages == ["The garden is green, and", phrase("en", "reply_incomplete")]
+    assert phrase("en", "reply_incomplete") not in shown[1].messages
+
+
+@pytest.mark.parametrize("finish,cut", [("length", True), ("stop", False)])
+async def test_a_last_report_at_a_limit_says_when_it_was_cut_off(make_rig, finish, cut):
+    from raphael_core.agent.persona import phrase
+
+    rig = make_rig(limits=RunLimits(model_calls=1))
+    last = turn('{"text": "Two of the five pages are done, and')
+    last.finish_reason = finish
+    rig.client.replies = [turn("", [call("local_time", {}, "c1")]), last]
+    task_id = rig.submit()
+    await rig.wait_for_reports()
+    said = " ".join(rig.service.final_words(task_id))
+    assert "Two of the five pages are done, and" in said
+    assert (phrase("en", "reply_incomplete") in said) is cut

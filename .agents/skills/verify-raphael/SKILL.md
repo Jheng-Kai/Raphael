@@ -67,13 +67,13 @@ npm run look -- <affected scenes> --theme both --width 1120,720,1920x1080
 
 `--changed` reads the change from git (everything that differs from where the branch left `origin/main`,
 committed or not) and runs `tsc`, the Vitest tests related to the changed frontend files, the repository's
-rule tests, the test folders of changed core packages, the tool schema check for any Python source change
-under `core/src/raphael_core/`, and contrast or Rust formatting only when CSS or Rust changed.
+rule tests, the test folders of changed core packages, the tool schema check and the prompt snapshots for any
+Python source change under `core/src/raphael_core/`, and contrast or Rust formatting only when CSS or Rust changed.
 It prints the changed files and each check's targets first. Copy them into the pull
 request. Add `--contract`, `--rust`, judge, `--live` or `--computer` only when AGENTS.md's table asks for
 them. Do not run the whole `npm run verify`, `--core` or `look -- --all` for a local change: CI runs the
-suites of the layers a pull request reaches (the frontend suite and the rule tests always, the core suite and
-the Rust jobs when the change can affect them).
+suites of the layers a pull request reaches (the frontend suite and the rule tests always, the core suite, the
+Linux computer program tests and the Rust jobs when the change can affect them).
 
 Use the selected feature matrix for a local UI handoff. Reserve the full matrix for
 integration/release acceptance, CI, explicit requests or genuinely app-wide changes
@@ -203,10 +203,17 @@ PR, the pytest tests when the change reaches the core.
 From app/, the complete integration offline check is `npm run verify -- --contract --rust` together with CI's result
 on the exact commit: CI runs the whole core suite over twelve machines (about a quarter of an hour) when the change
 touches `core/` or a file a core test reads, so `--core`, the same suite on a developer's machine, is for when CI
-cannot be used. `--changed` runs the affected core test folders and also checks tool schemas for any
-Python source change under `core/src/raphael_core/`. A change to the core loop, a prompt, the tool list or
-`core/tests/evaluate` also runs `--contract` (the scenario drivers, the default prompt's size budget and every
-tool's risk class) before it is handed back: those are the places where units that each passed alone broke together.
+cannot be used. `--changed` runs the affected core test folders and also checks tool schemas and the prompt
+snapshots for any Python source change under `core/src/raphael_core/`. A change to the core loop, a prompt, the tool
+list or `core/tests/evaluate` also runs `--contract` (the scenario drivers, the default prompt's size budget, every
+tool's risk class and the prompt snapshots) before it is handed back: those are the places where units that each
+passed alone broke together.
+
+The text Raphael sends to models is kept as checked files in `core/tests/fixtures/prompt-snapshots/`
+(R-TOOL-21): a change to a prompt, a tool description or a note the loop adds changes its snapshot in the same pull
+request, so a reviewer reads the new text in the diff. From `core/`, `uv run python tests/prompt_snapshots.py`
+writes them again; read the diff it makes before committing it. The surfaces are listed in
+[Speaker capability parity](features/speaker-parity.md).
 Local changes use the affected frontend/core/Rust boundaries described above.
 
 CI deals the Python test files among twelve machines by the seconds recorded in
@@ -214,6 +221,11 @@ CI deals the Python test files among twelve machines by the seconds recorded in
 refresh the record as the header of `core/tests/shard_durations.py` describes: merge the
 `python-durations-*` artifacts of one green CI run. A pull request that touches `core/packaging`,
 `core/pyproject.toml` or `core/uv.lock` also runs the frozen-core smoke test (not a required gate).
+The programs that run inside the member's Linux computer (`vm.GUEST_PROGRAMS`) have tests that Windows skips,
+because file times, folder locks and pipes differ there. A pull request that touches `core/` also runs those
+test files on Ubuntu with warnings denied ("Linux computer program tests"), and the job fails when any test in
+them is skipped. `ci-layers.test.mjs` fails when a test file of such a program holds a test Windows skips and the job does
+not list it, and when one of the listed files reads a file outside `core/`.
 `app/scripts/ci-layers.mjs` chooses the layers of a pull request from its files: a file a core test reads is
 listed in `READ_BY_CORE_TESTS` (`verify-checks.mjs`), a file the Rust tests or the Tauri build read in
 `READ_BY_RUST_TESTS` (`ci-layers.mjs`), and `ci-layers.test.mjs` fails when a test reads a file that neither

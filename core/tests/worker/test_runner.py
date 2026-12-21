@@ -25,10 +25,11 @@ async def core():
     wire.tools = []
     wire.chat_requests = []
     wire.tool_requests = []
-    wire.answered = []
+    wire.answered, wire.cut_off = [], []
 
     async def answered(params):
         wire.answered.append(params["text"])
+        wire.cut_off.append(params.get("incomplete", False))
         return {}
 
     async def chat(params):
@@ -107,14 +108,17 @@ async def test_a_task_is_carried_out_by_asking_the_core_for_every_model_reply_an
     assert sent_back["role"] == "tool" and "green" in sent_back["content"]
 
 
-async def test_responses_continuation_survives_the_worker_ipc_boundary(core):
-    continuation = [{"type": "reasoning", "id": "rs", "encrypted_content": "opaque-reasoning"}]
-    core.chats = [{**calling(), "responses_output": continuation}, final()]
+@pytest.mark.parametrize("field,continuation", [
+    ("responses_output", [{"type": "reasoning", "id": "rs", "encrypted_content": "opaque-reasoning"}]),
+    ("reasoning_output", {"route": "https://models.test/v1 thinker", "reasoning_content": "opaque-reasoning"}),
+])
+async def test_responses_continuation_survives_the_worker_ipc_boundary(core, field, continuation):
+    core.chats = [{**calling(), field: continuation}, final()]
     core.tools = [{"ok": True, "content": "green"}]
     result = await core.a.request("task.run", spec())
     assert result["status"] == "done"
     assistant = next(message for message in core.chat_requests[1]["messages"] if message["role"] == "assistant")
-    assert assistant["responses_output"] == continuation
+    assert assistant[field] == continuation
     assert "opaque-reasoning" not in result["final"]
 
 

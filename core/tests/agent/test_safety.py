@@ -475,6 +475,77 @@ async def test_existing_seeds_hold_in_full_permission_until_reworded(conn, rules
     (False, "git clean -xdf", "destructive"),
     (False, "git stash clear", "destructive"),
     (False, "git stash drop", "destructive"),
+    (False, "git restore -- src/a.py", "destructive"),
+    (False, "git restore src/a.py", "destructive"),
+    (False, "git restore -SW a", "destructive"),
+    (False, "git restore --staged --worktree a", "destructive"),
+    (False, "git restore -s HEAD~1 a", "destructive"),
+    (False, "git checkout -- src/a.py", "destructive"),
+    (False, "git checkout HEAD -- src/a.py", "destructive"),
+    (False, "git checkout HEAD src/a", "destructive"),
+    (False, "git checkout .", "destructive"),
+    (False, "git checkout HEAD .", "destructive"),
+    (False, "git checkout src/a.py", "destructive"),
+    (False, "git checkout src/", "destructive"),
+    (False, "git checkout '*.py'", "destructive"),
+    (False, "git checkout -f main", "destructive"),
+    (False, "git checkout -qf main", "destructive"),
+    (False, "git switch --discard-changes main", "destructive"),
+    (False, "git switch -f main", "destructive"),
+    (False, "git branch -D topic", "destructive"),
+    (False, "git branch -d -f topic", "destructive"),
+    (False, "git worktree remove --force ../x", "destructive"),
+    (False, "git rm -rf src", "destructive"),
+    (False, "git push origin --delete topic", "destructive"),
+    (False, "git push -d origin topic", "destructive"),
+    (False, "git push origin :topic", "destructive"),
+    (False, "git push origin +main", "destructive"),
+    (False, "git push -uf origin x", "destructive"),
+    (False, "git -C repo restore a.py", "destructive"),
+    (False, "cd x && git checkout -- a", "destructive"),
+    (False, "git reset --merge", "destructive"),
+    (False, "git restore -sSTABLE -- file", "destructive"),
+    (False, "git restore --source=main file", "destructive"),
+    (False, "git restore --source --staged file", "destructive"),
+    (False, "git rm -f -- --cached normal.txt", "destructive"),
+    (False, "git push --forc origin main", "destructive"),
+    (False, "git clean -fdn", ""),
+    (False, "git restore --staged a.py", ""),
+    (False, "git restore -S .", ""),
+    (False, "git checkout main", ""),
+    (False, "git checkout -b fix/a.py", ""),
+    (False, "git checkout -b new origin/main", ""),
+    (False, "git checkout -B new", ""),
+    (False, "git checkout v2.28.4", ""),
+    (False, "git checkout release/2.28", ""),
+    (False, "git checkout feat/member-web-search", ""),
+    (False, "git checkout -", ""),
+    (False, "git checkout --track origin/x", ""),
+    (False, "git checkout --detach HEAD", ""),
+    (False, "git switch main", ""),
+    (False, "git switch -c new", ""),
+    (False, "git switch -C new", ""),
+    (False, "git branch -d topic", ""),
+    (False, "git branch topic", ""),
+    (False, "git branch -f topic HEAD", ""),
+    (False, "git worktree remove ../x", ""),
+    (False, "git worktree add ../x", ""),
+    (False, "git rm --cached a", ""),
+    (False, "git push origin main", ""),
+    (False, "git push -u origin fix/d", ""),
+    (False, "git push --follow-tags", ""),
+    (False, "git reset HEAD a", ""),
+    (False, "git reset --soft HEAD~1", ""),
+    (False, "git status", ""),
+    (False, "git diff -- src/a.py", ""),
+    (False, "git log --oneline", ""),
+    (False, "git commit -m 'git restore a.py'", ""),
+    (False, "git clean -n", ""),
+    (False, "git stash", ""),
+    (False, "git stash pop", ""),
+    (False, "git merge --ff-only x", ""),
+    (False, "git fetch --prune", ""),
+    (False, "git rm src/a.py", "delete"),
     (True, "terraform destroy", "destructive"),
     (False, "pulumi destroy", "destructive"),
     (False, "rm -rf docs", "delete"),
@@ -672,3 +743,127 @@ def test_an_existing_connection_property_stays_with_the_tool(schema):
     assert with_question(definition) == definition
     arguments = {"ask_first": False}
     assert not take_question(arguments, schema) and arguments == {"ask_first": False}
+
+
+@pytest.mark.parametrize("command, expected", [
+    ("git checkout Makefile", True), ("git checkout src", True), ("git checkout feature/foo.js", False), ("git checkout main", False),
+    ("git checkout notes.txt", True), ('git checkout "notes\\.txt"', True), ("git checkout gone.txt", False), ("cd src && git checkout app", True),
+    ("cd src && git checkout Makefile", False), ("git -C src checkout app", True), ("git checkout main src", True)])
+def test_a_name_git_checks_out_is_a_file_or_a_branch_by_what_the_folder_holds(tmp_path, command, expected):
+    from raphael_core.computer import shell_writes
+
+    (tmp_path / "src" / "app").mkdir(parents=True)
+    for name in ("Makefile", "notes.txt"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    assert ("destructive" in shell_writes.action_facts(command, windows=False, cwd=str(tmp_path))) is expected
+
+
+@pytest.mark.parametrize("command, destructive", [
+    ("git push -- origin :topic", True), ("git push origin -- +main", True), ("git push origin -- main", False),
+    ("git reset --h", True), ("git reset --ha HEAD~1", True), ("git reset --hard --no-hard", False),
+    ("git restore --staged --w -- file", True), ("git restore --stag file", False), ("git restore --staged --no-staged file", True),
+    ("git rm -f --cached --no-cached file", True), ("git rm --cach -f file", False),
+    ("git clean -f -n --no-dry-run", True), ("git clean --excl --dry-run -f", True), ("git clean -f --dry-r", False),
+    ("git clean -fe -n", True), ("git checkout --orph new", False), ("git switch --disc main", True),
+    ("git branch --del --forc topic", True), ("git branch -d topic", False), ("git push --force-w origin main", True),
+    ("git stash -m drop", False), ("git worktree remove --forc copy", True),
+    ("git --config-env user.name=USER reset --hard", True), ("git --config-env=user.name=USER reset --hard", True),
+    ("git --config-env user.name=USER status", False), ("git --attr-source HEAD clean -f", True),
+    ("git --git-dir=/repo/.git --work-tree=/repo checkout AGENTS", True), ("git --work-tree /repo checkout AGENTS", True),
+    ("git -c core.worktree=/repo checkout AGENTS", True), ("GIT_WORK_TREE=/repo git checkout AGENTS", True),
+    ("git --git-dir=/repo/.git status", False), ("git --work-tree=/repo checkout -b topic", False),
+])
+def test_a_git_command_is_judged_by_gits_own_reading_of_its_options(command, destructive):
+    from raphael_core.computer import shell_writes
+
+    for windows in (False, True):
+        assert ("destructive" in shell_writes.action_facts(command, windows=windows)) is destructive
+
+
+@pytest.mark.parametrize("command", ["git -c alias.undo='reset --hard' undo", "git --config-env alias.undo=WORDS undo",
+                                     "git -c include.path=/tmp/other undo"])
+def test_a_git_verb_named_by_the_command_itself_is_not_known(command):
+    from raphael_core.computer import shell_writes
+
+    assert "unknown" in shell_writes.action_facts(command, windows=False)
+
+
+@pytest.mark.parametrize("command, destructive", [
+    (["git", "-C", "core", "reset", "--hard"], True), (["git", "-c", "color.ui=always", "clean", "-fd"], True),
+    (["bash", "-lc", "git reset --hard"], True), (["/bin/sh", "-c", "git reset --hard"], True),
+    (["git", "commit", "-m", "git reset --hard"], False), (["git", "-C", "core", "status"], False),
+    (["git", "commit", "-m", "x;git reset --hard"], False),
+    (["/usr/bin/env", "bash", "-c", "git clean -fd"], True), (["env", "-i", "sh", "-c", "git clean -fd"], True),
+    (["env", "-u", "HOME", "A=1", "bash", "-lc", "git clean -fd"], True), (["env", "-S", "git clean", "-fd"], True),
+    (["sudo", "-u", "git", "git", "clean", "-fd"], True), (["timeout", "-k", "5", "60", "sh", "-c", "git reset --hard"], True),
+    (["/usr/bin/env", "git", "status"], False), (["timeout", "60", "git", "log", "clean", "-fd"], False),
+])
+def test_a_command_given_as_a_list_is_unwrapped_only_for_a_shell(command, destructive):
+    from raphael_core.agent.data_floor import native_call
+    from raphael_core.computer import shell_writes
+
+    _, native = native_call({"command": command})
+    assert ("destructive" in shell_writes.action_facts(native["command"], windows=False)) is destructive
+
+
+@pytest.mark.parametrize("command, fact", [
+    ("/usr/bin/env git clean -fd", "destructive"), ("env -i PATH=/bin git clean -fd", "destructive"),
+    ("env -C /work -u HOME git reset --hard", "destructive"), ("env --chdir=/work git reset --hard", "destructive"),
+    ("env -S 'git clean -fd'", "destructive"), ("env --split-string='git clean' -fd", "destructive"),
+    ("env -iS 'git clean -fd'", "destructive"), ("sudo -nu root git clean -fd", "destructive"),
+    ("sudo -- rm -rf build", "delete"), ("nice -n 10 rm -rf build", "delete"), ("nice -10 rm -rf build", "delete"),
+    ("timeout 60 rm -rf build", "delete"), ("timeout --signal=KILL 60 rm -rf build", "delete"),
+    ("nohup stdbuf -oL rm -rf build", "delete"), ("exec -a name rm -rf build", "delete"), ("command -p rm -rf build", "delete"),
+])
+def test_what_a_wrapper_starts_is_judged_as_the_command_it_is(command, fact):
+    from raphael_core.computer import shell_writes
+
+    assert fact in shell_writes.action_facts(command, windows=False)
+
+
+@pytest.mark.parametrize("command", [
+    "env TIMEOUT=/usr/bin/timeout git clean -fd", "TIMEOUT=/usr/bin/timeout git clean -fd", "env tool.path=/usr/bin/timeout git clean -fd",
+    "sudo my-tool=/usr/bin/nice git clean -fd", "PATH+=:/usr/bin/env git clean -fd", "nohup env A=/bin/nice B=2 git clean -fd"])
+def test_a_value_set_for_a_command_is_never_taken_for_the_command(command):
+    from raphael_core.agent.data_floor import native_call
+    from raphael_core.computer import shell_writes
+
+    _, native = native_call({"command": command.split()})
+    for given in (command, native["command"]):
+        assert "destructive" in shell_writes.action_facts(given, windows=False)
+
+
+@pytest.mark.parametrize("command, destructive", [
+    (["env", "sh", "-c", "'C:/Program Files/Git/cmd/git.exe' clean -fd"], True),
+    (["bash", "-c", "'C:/Program Files/Git/cmd/git.exe' clean -fd"], True),
+    (["bash", "-lc", "'C:/Program Files/Git/cmd/git.exe' clean -fd"], True),
+    (["bash", "-c", 'command "C:\\Program Files\\Git\\cmd\\git.exe" clean -fd'], True),
+    (["powershell", "-Command", "& 'C:/Program Files/Git/cmd/git.exe' clean -fd"], True),
+    (["powershell", "-Command", "'C:/Program Files/Git/cmd/git.exe' clean -fd"], False),
+    (["sh", "-c", "git status"], False)])
+def test_a_script_is_read_by_the_rules_of_the_shell_it_was_given_to(conn, monkeypatch, command, destructive):
+    from types import SimpleNamespace
+    from raphael_core.agent import gate as gates
+
+    gate = gates.ToolGate.__new__(gates.ToolGate)
+    gate._plugins = None
+    monkeypatch.setattr(gates, "os", SimpleNamespace(name="nt", path=gates.os.path))
+    for given in ({"command": command}, {"command": command, "inner_shell": "powershell"}):
+        assert ("destructive" in gate.command_facts("cli_permission", given)) is destructive
+
+
+@pytest.mark.parametrize("command, windows", [
+    ("git \\\nclean -fd", False), ("git \\\n  clean \\\n  -fd", False), ("echo ok \\\r\ngit clean -fd", False), ('git "cle\\\nan" -fd', False),
+    ("git `\r\n  clean -fd", True)])
+def test_a_command_that_goes_on_in_the_next_line_is_read_as_one(command, windows):
+    from raphael_core.computer import shell_writes
+
+    assert "destructive" in shell_writes.action_facts(command, windows=windows)
+
+
+@pytest.mark.parametrize("command", ["command -v rm", "command -V rm", "env", "env -u rm", "timeout 60 git status", "sudo -u rm git status",
+                                     "env --unset rm printenv", "exec -a rm git log"])
+def test_a_name_a_wrapper_only_mentions_is_not_run(command):
+    from raphael_core.computer import shell_writes
+
+    assert not shell_writes.action_facts(command, windows=False)

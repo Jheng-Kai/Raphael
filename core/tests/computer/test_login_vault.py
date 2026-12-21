@@ -384,3 +384,109 @@ async def test_saved_fill_matches_fresh_semantics_and_requires_exact_delivery(de
         assert not typed
     assert all(value not in repr(result) for value in values.values() if value)
     await hub.aclose()
+
+
+@pytest.mark.parametrize("numbered", [False, True])
+def test_a_saved_key_cut_in_two_by_the_gap_of_a_jobs_log_is_withheld_on_both_sides(numbered):
+    from raphael_core.computer.logins import redact_values
+    from raphael_core.computer.vm import JOB_LOG_GAP
+
+    value = "ABCDEFGH" + "abcdefgh"
+    rows = ["built", "key " + value[:8], JOB_LOG_GAP.format(size=65536), value[8:], "FAILED"]
+    text = "".join(f"{number:6}\t{row}\n" for number, row in enumerate(rows, 1)) if numbered else "\n".join(rows)
+    for given in (text, json.dumps({"output": text})):
+        shown = redact_values([value], given)
+        assert value[:8] not in shown and value[8:] not in shown and shown.count("[private]") == 2
+        assert "built" in shown and "FAILED" in shown and "only the last 65536 bytes" in shown
+    assert redact_values(["something-else-entirely"], text) == text
+
+
+def test_a_short_saved_key_is_withheld_at_the_gap_too_and_many_gaps_are_no_trouble():
+    from raphael_core.computer.logins import redact_values
+    from raphael_core.computer.vm import JOB_LOG_GAP
+
+    gap = "\n" + JOB_LOG_GAP.format(size=65536) + "\n"
+    assert redact_values(["ABCDabcd"], "x ABCD" + gap + "abcd end") == "x [private]" + gap + "[private] end"
+    uneven = redact_values(["ABCDEFGHabcdefgh"], "x ABCDE" + gap + "FGHabcdefgh end")
+    assert uneven == "x [private]" + gap + "[private] end"
+    assert redact_values(["ABCDabcd"], "x ABCD") == "x ABCD"
+    assert redact_values(["ABCDabcd"], gap * 3_000) == gap * 3_000
+
+
+async def test_every_command_withholds_saved_values_before_its_output_is_cut(desktop, tmp_path, conn):
+    from raphael_core.computer.vm_tools import VmTools, vm_scope
+    from raphael_core.services.attachment_store import AttachmentStore
+    from .test_vm import Bridge, EmptyHub
+
+    vm, _, _ = desktop
+    value = "ABCDEFGH" + "abcdefgh"
+    vault = LoginVault(Vault(), conn=conn)
+    vault.values[0] = {value}
+    hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
+    hub.logins = vault
+    given = {}
+
+    async def execute(target, command, timeout, **options):
+        given.update(options)
+        return {"exit_code": 0, "output": "", "truncated": False}
+
+    vm.execute = execute
+    await hub.prepare()
+    command = next(item for item in hub.offered() if item.name == "vm_exec")
+    with vm_scope(("turn", 0, 7), turn_id=7):
+        assert (await hub.call(command.key, {"command": "cat build.log"}, approver="auto")).ok
+    assert given["redact"]("a " + value + " b") == "a [private] b"
+
+
+class FailingOnce(Vault):
+    def __init__(self):
+        super().__init__()
+        self.failures = 0
+
+    def get(self, name):
+        if self.failures:
+            self.failures -= 1
+            raise OSError("the key store is busy")
+        return super().get(name)
+
+
+async def test_saved_values_that_could_not_be_read_at_first_are_read_again_before_the_next_command(desktop, tmp_path, conn):
+    from raphael_core.computer.vault_entries import VaultEntries
+    from raphael_core.computer.vm_tools import VmTools, vm_scope
+    from raphael_core.services.attachment_store import AttachmentStore
+    from .test_vm import Bridge
+
+    vm, _, _ = desktop
+    value, vault = "ABCDEFGH" + "abcdefgh", FailingOnce()
+    VaultEntries(vault, conn=conn).put_key(1, "API_KEY", "deploying", value)
+    hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
+    hub.logins = VaultEntries(vault, conn=conn)
+
+    async def execute(*_args, **options):
+        return {"exit_code": 0, "output": options.get("redact", str)("the key is " + value), "truncated": False}
+
+    vm.execute, vault.failures = execute, 1
+    await hub.prepare()
+    command = next(item for item in hub.offered() if item.name == "vm_exec")
+    with vm_scope(("turn", 0, 7), turn_id=7):
+        shown = await hub.call(command.key, {"command": "cat notes"}, approver="auto")
+    assert shown.ok and value not in shown.text and "[private]" in shown.text
+
+
+async def test_a_key_saved_after_a_member_began_is_withheld_from_it_too(conn):
+    from raphael_core.computer.vault_entries import VaultEntries
+
+    entries = VaultEntries(Vault(), conn=conn)
+    entries.preload(5)
+    entries.put_key(1, "API_KEY", "deploying", "ABCDEFGHabcdefgh")
+    assert entries.redact(5, "x ABCDEFGHabcdefgh") == "x [private]"
+
+
+def test_a_key_that_could_not_be_read_at_first_is_withheld_from_the_first_attached_text(conn):
+    from raphael_core.computer.vault_entries import VaultEntries
+
+    vault, values = FailingOnce(), ("ABCDEFGH" + "abcdefgh", "IJKLMNOP" + "ijklmnop")
+    for number, value in enumerate(values):
+        VaultEntries(vault, conn=conn).put_key(1, f"KEY_{number}", "deploying", value)
+    entries, vault.failures = VaultEntries(vault, conn=conn), 1
+    assert entries.withholding()(" and ".join(values)) == "[private] and [private]"

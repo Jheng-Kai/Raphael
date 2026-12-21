@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from ..agent.interruption import RESUME_NOTE
-from ..agent.answers import Reply, owner_script, parse_reply, pending_replies
+from ..agent.answers import Reply, incomplete_reply, owner_script, parse_reply, pending_replies
 from ..agent import delegate as delegation
 from ..brain.textnorm import authored_chinese
 from ..languages import chinese_variant
@@ -29,6 +29,7 @@ from ..agent.owner_questions import OWNER, SYSTEM, Answerer, not_yours, question
 from ..agent.ledger import Ledger
 from ..agent.narration import PUBLIC_PROGRESS_RULES
 from ..agent.progress_updates import ProgressUpdates
+from ..agent.quotes import quoted_words
 from ..agent.persona import (
     FULL_PERMISSION,
     PLAN_MODE,
@@ -42,13 +43,13 @@ from ..agent.persona import (
 from ..computer.local_tools import is_local, card_arguments, BACKGROUND_WAIT_S, command_scope, run_context
 from ..agent.effects import Effect, EffectReceipts, call_event_id, replay_arguments
 from ..agent.policy import UNATTENDED_WAIT_S, Action, Approval, Confirmations, Outcome, Pending, Tier
-from ..worker.loop import ToolOutcome, result_text
+from ..worker.loop import INCOMPLETE, ToolOutcome, result_text
 from ..worker.owner_input import harness_message
 from ..worker.tool_results import ResultClass
 from ..agent.safety import PASS, asked_with, card_words
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
-from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, handoff_refused, team_tools_for, roster_prompt_async
+from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, changed_project_rules, handoff_refused, project_rules_prompt, team_tools_for, roster_prompt_async
 from ..agent.tools import ToolResult, Tools, without_internal_ids
 from ..brain.clis import CLI
 from ..brain.model_ref import CLI_NAMES
@@ -215,8 +216,11 @@ def skipped_actions(language, denials):
     return skipped + " · " + ", ".join(lines)
 
 
-def report_from(final: str, language: str, *, plain: bool = False, long: bool = False, literal: bool = False) -> Reply | None:
+def report_from(final: str, language: str, *, plain: bool = False, long: bool = False, literal: bool = False,
+                cut: bool = False) -> Reply | None:
     try:
+        if cut:
+            return incomplete_reply(final, language, plain=plain, long=long, default_prefix=PREFIXES[language].notice)
         return parse_reply(final, language, plain=plain, long=long, default_prefix=PREFIXES[language].notice, literal=literal)
     except AgentFailure:
         return None
@@ -704,8 +708,8 @@ class BackgroundService:
             "SELECT turn_id,payload_json FROM agent_inbox WHERE steered_into=? ORDER BY seq", (turn_id,),
         )
         return [*messages, *(
-            {"role": "user", "content": json.loads(row["payload_json"])["text"], "owner_ticket": row["turn_id"]}
-            for row in steers if row["turn_id"] not in included
+            {"role": "user", "content": quoted_words(said.get("quote"), said["text"]), "owner_ticket": row["turn_id"]}
+            for row in steers if row["turn_id"] not in included and (said := json.loads(row["payload_json"]))
         )]
 
     def _give_back(self, run):
@@ -720,13 +724,18 @@ class BackgroundService:
     def _unread_words(self, run) -> list[dict]:
         return [{"text": text, "ticket": ticket} for ticket, (held, text) in self._handed.items() if held is run]
 
+    async def cli_gives_back(self, ticket) -> bool:
+        entry = self._handed.get(ticket)
+        loop = self._cli_loops.get(entry[0].task_id) if entry is not None else None
+        return loop is None or await loop.take_back(ticket)
+
     async def take_back_words(self, ticket) -> bool:
         entry = self._handed.get(ticket)
         if entry is None:
             return False
         run = entry[0]
         if (loop := self._cli_loops.get(run.task_id)) is not None:
-            withdrawn = loop.owner_input.withdraw(ticket)
+            withdrawn = await loop.take_back(ticket)
         elif run.task_id in self._paused:
             withdrawn = True
         else:
@@ -2114,7 +2123,8 @@ class BackgroundService:
             messages = [*messages,harness_message(_results_message(results))]
             if run.model.startswith('cli:'):
                 from .cli import member_loop
-                spec = {**spec,'user':spec['user']+'\n'+_results_message(results)}
+                spec = {**spec,'user':spec['user']+'\n'+_results_message(results),'results':_results_message(results),
+                        'tool_conversation':self._restore_steers(task.turn_id,[])}
                 self._cli_loops[task.id] = member_loop(self._cli_brains,self._cli_quota,task,run,spec,
                     wait_s=CLI_QUESTION_WAIT_S,progress=lambda text:self._progress(task,text),sessions=self.room_sessions())
                 await self._carry_cli(task,run,spec)
@@ -2281,7 +2291,7 @@ class BackgroundService:
                                    current_turn.id if current_turn else None, tuple(file.stored_id for file in files),
                                    store=self._attachment_store), vm_scope(
                 ("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text),
-                woke=lambda text: self._computer_woke(task, text), language=language,
+                woke=lambda text: self._computer_woke(task, text), language=language, window=run._result_window(),
                 look=lambda step: self._gate.owner_step(step, run.ledger),
             ):
                 yield
@@ -2326,7 +2336,7 @@ class BackgroundService:
             limits,
             self._earlier_attempt(task),
             memory_snapshot=None if memory is None else await memory.snapshot_async(),
-            attachments=files,
+            attachments=self._tools.masked(files),
             speaker=Speaker(id=-1, name="a sub-worker", instructions=delegation.brief(speaker.name or RAPHAEL_NAMES[language])) if delegated else speaker,
             cli=room_cli,
             paths=self._stored_paths(files),
@@ -2352,8 +2362,8 @@ class BackgroundService:
             user += current(speaker.id)
         from ..brain.owner import owner_context
         if not delegated:
-            user += await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context),
-                                              window=known_window(model))
+            user += await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context), window=known_window(model))
+        rules = await project_rules_prompt(self._team, speaker.id, known_window(model))
         system += run.snapshot.prepare(self._gate, task.language)
         system += getattr(self._gate.plugins, "sandbox_guidance", "")
         system += owner_context(self._settings, speaker.id, folders=self.member_folders,
@@ -2401,7 +2411,14 @@ class BackgroundService:
         }
         if room_cli and task.scope == "room" and (given := self._room_context.pop(task.id, None)):
             if request and request in user:
-                spec["room"] = {**given, "user": user.replace(request, given["user"], 1)}
+                from ..agent.cli.context import PROJECT_RULES
+                spec["room"] = {**given, "user": user.replace(request, given["user"], 1),
+                                "sections": {**given["sections"], **({PROJECT_RULES: rules.strip()} if rules else {})}}
+        if "room" not in spec:
+            spec["user"] += rules
+        def with_current_rules(messages):
+            changed = "" if room_cli else changed_project_rules(messages, rules)
+            return [*messages, harness_message(changed)] if changed else messages
         if recovered is not None and recovered.get("tool_approval"):
             await self._resume_tool_approval(task, run, spec, recovered)
             return
@@ -2422,7 +2439,7 @@ class BackgroundService:
                                   run.context_window, call_id=call_event_id(task.id, recovered["call_id"]))
             messages = continued([message for message in recovered["messages"] if not (
                 message.get("role") == "tool" and message.get("tool_call_id") == recovered["call_id"])], recovered["call_id"], content)
-            messages = self._restore_steers(task.turn_id, messages)
+            messages = with_current_rules(self._restore_steers(task.turn_id, messages))
             spec = {**spec, "messages": messages}
             if room_cli:
                 spec["tool_conversation"] = [message for message in messages if message.get("role") != "system"]
@@ -2441,6 +2458,7 @@ class BackgroundService:
             if answering:
                 told = origin.text.strip() if origin is not None else ''
                 spec['user'] += ('\nWhat you told the owner as you handed it on: ' + neutralize(told) if told else '') + '\n' + _results_message(results)
+                spec['results'] = _results_message(results)
                 steers = self._restore_steers(task.turn_id, [])
                 if steers:
                     spec["messages"] = [{"role": "system", "content": spec["system"]},
@@ -2448,10 +2466,13 @@ class BackgroundService:
                     if room_cli:
                         spec["tool_conversation"] = steers
             else:
-                spec = {**recovered['spec'],'messages':[*self._restore_steers(task.turn_id, recovered['messages']),
-                    harness_message(_results_message(results))]}
+                spec = {**recovered['spec'],'messages':with_current_rules([*self._restore_steers(task.turn_id, recovered['messages']),
+                    harness_message(_results_message(results))])}
                 if room_cli:
+                    if changed := changed_project_rules([{"role": "user", "content": spec["user"]}], rules):
+                        spec["user"] += "\n\n" + changed
                     spec['user'] += '\n'+_results_message(results)
+                    spec['results'] = _results_message(results)
                     spec["tool_conversation"] = [message for message in spec["messages"] if "owner_ticket" in message]
         if origin is not None and origin.source == "room":
             def room_budget():
@@ -2500,7 +2521,7 @@ class BackgroundService:
                 approval = self._questions.restore_approval(question.id, action, saved["digest"])
                 content = await run.answer_call(waiting, approval, action)
             self._store.clear_tool_approval(task.id)
-            return [
+            return self._restore_steers(task.turn_id, [
                 {"role": "system", "content": spec["system"]},
                 {"role": "user", "content": spec["user"]},
                 {"role": "assistant", "content": None, "tool_calls": [
@@ -2508,7 +2529,7 @@ class BackgroundService:
                      "function": {"name": waiting.alias, "arguments": json.dumps(waiting.arguments)}},
                 ]},
                 {"role": "tool", "tool_call_id": waiting.call_id, "content": content},
-            ]
+            ])
 
         if run.model.startswith("cli:"):
             if self._cli_brains is None:
@@ -2584,6 +2605,7 @@ class BackgroundService:
     async def _carry_cli(self, task, run, spec=None):
         run.activity = current()
         loop = self._cli_loops[task.id]
+        spec = spec or loop.spec
         self._runs[task.id] = run
         self._changed(task.id, RUNNING)
         try:
@@ -2604,7 +2626,7 @@ class BackgroundService:
             if outcome.kind == 'handoff' and task.scope == 'room':
                 self._speech_handed_off(task,run,loop.tool_messages,loop._buffer)
             elif outcome.kind == 'handoff':
-                self._wait_for_handoffs(task,run,spec or {'user':task.text,'system':''},[])
+                self._wait_for_handoffs(task,run,spec,[])
             elif outcome.kind == PAUSED_KIND and run.waiting:
                 waiting = run.waiting
                 messages = [{"role":"system","content":loop.system}, {"role":"user","content":loop.user}]
@@ -3233,13 +3255,12 @@ class BackgroundService:
                 origin = self._history.get(task.turn_id) if task.turn_id else None
                 if origin is not None and origin.scope != "private":
                     return []
-            turns = self._history.recent(
-                CONTEXT_TURNS + 1, member_id=task.member_id, unfinished=True, changes=self._gate.step_changes,
+            return self._history.recent(
+                CONTEXT_TURNS, member_id=task.member_id, unfinished=True, changes=self._gate.step_changes, without=task.turn_id,
                 conversation_id=origin.conversation_id if task.mode != "consult" and origin is not None else None,
             )
         except sqlite3.Error:
             return []
-        return [turn for turn in turns if turn.id != task.turn_id][-CONTEXT_TURNS:]
 
     def _text_setting(self, key: str) -> str:
         value = self._settings.get(key)
@@ -3351,7 +3372,7 @@ class BackgroundService:
                 wrapup=task.mode is not None or bool(message and message['kind']=='wrapup')
             plain = task.member_id!=0 or task.room_id is not None or task.mode == 'delegate'
             report = report_from(str(reply.get('final') or ''),language,plain=plain,long=not plain,
-                                 literal=run.model.startswith('cli:'))
+                                 literal=run.model.startswith('cli:'), cut=reply.get('detail') == INCOMPLETE)
             if report:
                 report = owner_script(report, chinese_variant(self._settings.get("languages")))
                 clean = lambda value: validate_terminal(value,names=names,wrapup=wrapup).text if value else value
@@ -3401,6 +3422,8 @@ class BackgroundService:
                 self._conclude(task, run, "limit", notice, phrase(language, f"worker_{kind}", steps=steps), None, kind)
             else:
                 from ..agent.answers import split_messages
+                if reply.get("detail") == INCOMPLETE and (report := report_from(said, language, plain=True, long=True, cut=True)):
+                    said = report.text
                 self._conclude(task, run, "limit", notice, said, None, kind, replies=split_messages(said))
         elif status == "stopped" and kind == "missing_terminal":
             self._conclude(task, run, "failed", negative, phrase(language, "no_answer"), None, "missing_terminal")

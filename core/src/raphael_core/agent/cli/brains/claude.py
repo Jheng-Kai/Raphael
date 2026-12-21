@@ -6,11 +6,13 @@ from pathlib import Path
 from .. import discovery
 from ..drivers import MCP_TOOL_S
 from ..models import claude_models
+from ..process import Child
 from ..records import workspace_root
 from .base import Brain
 from ....services.video import Frame
 
 AUTO_COMPACT_FLOOR = 100_000
+FRESH_PROMPT = ("--system-prompt-snapshot", "off")
 
 
 class Claude(Brain):
@@ -18,6 +20,8 @@ class Claude(Brain):
     searches = True
     executable = "claude"
     login = ("auth", "login")
+
+    one_session_at_any_effort = True
 
     def rewind_marker(self, previous, event):
         return previous.get("assistant") if event.kind == "session" else None
@@ -61,7 +65,7 @@ class Claude(Brain):
         native = "WebSearch" if launch.native_search else ""
         launch.command += ["-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
                            "--setting-sources", "",
-                           "--include-partial-messages", "--append-system-prompt-file", launch.prompt_file,
+                           "--include-partial-messages", "--append-system-prompt-file", launch.prompt_file, *FRESH_PROMPT,
                            "--mcp-config", launch.config, "--strict-mcp-config", "--tools", native,
                            "--allowedTools", ",".join(filter(None, (tools, native))), "--settings", json.dumps(
                                {"disableAllHooks": True, "autoCompactEnabled": True, **({"fastMode": True} if driver.fast else {})},
@@ -92,6 +96,23 @@ class Claude(Brain):
         return ()
 
     async def stream(self, driver, launch):
+        heard = False
+        try:
+            async for event in self._turn(driver, launch):
+                heard = True
+                yield event
+        except (EOFError, OSError):
+            await driver.child.kill()
+            if heard or f"unknown option '{FRESH_PROMPT[0]}'".encode() not in (driver.child.stderr_tail or b""):
+                raise
+            at = launch.command.index(FRESH_PROMPT[0])
+            del launch.command[at:at + len(FRESH_PROMPT)]
+            driver.child = Child(launch.command, environ=launch.environ, cwd=launch.cwd, low_priority=self.low_priority)
+            await driver.child.start()
+            async for event in self._turn(driver, launch):
+                yield event
+
+    async def _turn(self, driver, launch):
         content = ([{"type": "text", "text": launch.user}] + [
             block for image in launch.images for block in (
                 ([{"type": "text", "text": image.label + ":"}] if isinstance(image, Frame) else []) +

@@ -438,6 +438,7 @@ export function createAgent(app: AppContext, places?: {
         const transient = composerKey === `${member}:main` && chosen === undefined ? restored.get(composerKey) : undefined;
         if (transient && !restored.has(draftKey()) && !readDraftWords(`member:${draftKey()}`)) {
           restored.set(draftKey(), transient);
+          setNotSent(draftKey(), notSent.get(composerKey));
           discardComposerDraft(composerKey);
           writeDraftWords(`member:${draftKey()}`, { text: wholeLinks(transient.text), quote: transient.quote });
         }
@@ -717,6 +718,7 @@ export function createAgent(app: AppContext, places?: {
   let composerQuote: MessageQuote | undefined;
   const drafts = new Map<string, ComposerDraft>();
   const restored = new Map<string, ComposerDraft>();
+  const notSent = new Map<string, { reason: string | null; retry: () => void }>();
   const draftKey = (member = memberId(), conversation = conversationId()): string => `${member}:${conversation ?? "main"}`;
   let composerKey = draftKey();
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
@@ -730,17 +732,36 @@ export function createAgent(app: AppContext, places?: {
     else restored.delete(key);
     writeDraftWords(`member:${key}`, draft ? { text: wholeLinks(draft.text), quote: draft.quote, pageId: draft.pageId } : undefined);
   }
+  function savedDraft(key: string): ComposerDraft | undefined {
+    const words = restored.has(key) ? undefined : readDraftWords<MessageQuote>(`member:${key}`);
+    return words ? { files: [], missing: [], ...words } : restored.get(key);
+  }
   function loadComposerDraft(): void {
     composerKey = draftKey();
     input.dispatchEvent(new Event("composer-draft-restored"));
-    const saved = restored.get(composerKey) ?? readDraftWords<MessageQuote>(`member:${composerKey}`);
+    const saved = savedDraft(composerKey);
     if (saved) {
-      restoreDraft({ files: [], missing: [], ...saved }, false);
+      restoreDraft(saved, false);
       input.setSelectionRange(input.value.length, input.value.length);
     }
+    drawNotSent();
   }
   function discardComposerDraft(key: string): void {
     restored.delete(key); writeDraftWords(`member:${key}`);
+    setNotSent(key);
+  }
+  function setNotSent(key: string, failure?: { reason: string | null; retry: () => void }): void {
+    if (failure) notSent.set(key, failure); else notSent.delete(key);
+    if (key === composerKey) drawNotSent();
+  }
+  function drawNotSent(): void {
+    composer.querySelector(".composer-failure")?.remove();
+    const key = composerKey, failure = notSent.get(key);
+    if (!failure) return;
+    const failed = document.createElement("div"); failed.className = "composer-failure"; failed.setAttribute("role", "alert");
+    failed.innerHTML = cardHTML({ title: t("cards.yourMessage"), status: "failed", statusText: t("cards.sendFailed") });
+    composer.prepend(failed);
+    cardFailure(failed.firstElementChild, () => { setNotSent(key); failure.retry(); }, () => setNotSent(key), failure.reason);
   }
   window.addEventListener("pagehide", saveComposerDraft);
   const retracting = new Set<string>();
@@ -793,7 +814,7 @@ export function createAgent(app: AppContext, places?: {
   const look = (): TurnLook => {
     const latest = latestAnsweredId();
     const busy = pacing.active || regenerating.size > 0 || outgoing.some(belongs) || own().some(turn => turn.status === "running" || isLive(turn.task));
-    const last = turns.reduce<AgentTurn | undefined>((tail, turn) => !tail || turn.id > tail.id ? turn : tail, undefined);
+    const last = newestMatch(turns, turn => turn.route !== "owner_input" || !!turn.steering);
     const unfinishedTurnId = last?.unfinished_cause && !regenerating.has(last.id) && !outgoing.some(belongs) ? last.id : undefined;
     const shared = { unfinishedTurnId, unfinishedError: unfinishedError && unfinishedError.id === unfinishedTurnId ? unfinishedError.text : undefined, regenerateTurnId: busy ? undefined : latest, revealing: (id: number) => pacing.waiting(id), waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), memberAccent: members.accentOf, mentions: members.mentionTargets(),
       skills: new Map(slashMenu.skills().filter(skill => skill.enabled).map(skill => [(skill.slash_name ?? skill.name).toLowerCase(), skill.id])),
@@ -1617,14 +1638,14 @@ export function createAgent(app: AppContext, places?: {
     prediction.clear();
     reportSlot.replaceChildren();
     proactive.leavePane();
-    if (nextStep === undefined && pageDraft.pageId && !files.length && !composerQuote && answerOwnerPage(thread, pageDraft.pageId, text, () => { void load(false); })) {
+    if (nextStep === undefined && !command && pageDraft.pageId && !files.length && !composerQuote && answerOwnerPage(thread, pageDraft.pageId, text, () => { void load(false); })) {
       clearTimeout(draftTimer); discardComposerDraft(composerKey);
       input.value = "";
       input.dispatchEvent(new Event("composer-draft-restored"));
       fit();
       return;
     }
-    composer.querySelector(".composer-failure")?.remove();
+    setNotSent(composerKey);
     const pageTold = pagesHost.sent();
     if (libraryReturn && pagesHost.shown()) {
       libraryReturn.spoke = true;
@@ -1662,17 +1683,11 @@ export function createAgent(app: AppContext, places?: {
     } catch (err) {
       if (retracted.has(requestId)) return;
       if (askingMember === member) askingMember = null;
+      if (!outgoing.includes(mine)) return;
       outgoing = outgoing.filter((item) => item !== mine);
-      if (nextStep === undefined) {
-        if (memberId() === member && conversationId() === sentConversation && input.value === "" && !files.length) restoreDraft(draft);
-        else restored.set(draftKey(member, sentConversation), draft);
-      }
-      if (memberId() === member && conversationId() === sentConversation) {
-        const failed = document.createElement("div"); failed.className = "composer-failure"; failed.setAttribute("role", "alert");
-        failed.innerHTML = cardHTML({ title: t("cards.yourMessage"), status: "failed", statusText: t("cards.sendFailed") });
-        composer.querySelector(".composer-failure")?.remove(); composer.prepend(failed);
-        cardFailure(failed.firstElementChild, () => { failed.remove(); void send(nextStep); }, () => failed.remove(), null);
-      }
+      if (nextStep === undefined) giveBack(draft, member, sentConversation);
+      const reason = describeError(err);
+      setNotSent(draftKey(member, sentConversation), { reason: reason === t("missing.unknown") ? null : reason, retry: () => void send(nextStep) });
       render();
       return;
     }
@@ -1825,8 +1840,7 @@ export function createAgent(app: AppContext, places?: {
     const back = voiceDraft;
     voiceDraft = null;
     if (!back) return;
-    if (memberId() === back.member && conversationId() === back.conversation && input.value === "" && !files.length && !composerQuote) restoreDraft(back.draft, false);
-    else restored.set(draftKey(back.member, back.conversation), back.draft);
+    giveBack(back.draft, back.member, back.conversation, false);
   }
 
   let taskStopPressed=false;
@@ -2339,7 +2353,7 @@ export function createAgent(app: AppContext, places?: {
     correctionLearning.restore(draft.dictation);
     input.value = draft.text;
     pageDraft.restore(draft.pageId);
-    attachmentEpoch++;
+    if (!draft.files.some(file => file.pending)) attachmentEpoch++;
     files = [...draft.files];
     missingFiles = draft.missing.map(file => ({ ...file }));
     composerQuote = draft.quote;
@@ -2355,19 +2369,22 @@ export function createAgent(app: AppContext, places?: {
 
   function heldDraft(): ComposerDraft | undefined {
     if (!input.value && !files.length && !missingFiles.length && !composerQuote) return undefined;
-    return { text: input.value, files: files.filter(file => !file.pending), missing: missingFiles.map(file => ({ ...file })), quote: composerQuote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId };
+    return { text: input.value, files, missing: missingFiles.map(file => ({ ...file })), quote: composerQuote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId };
   }
 
   function mergeDrafts(first: ComposerDraft | undefined, second: ComposerDraft | undefined): ComposerDraft | undefined {
     if (!first || !second) return first ?? second;
+    const apart = first.quote && second.quote && first.quote.text !== second.quote.text ? second.quote.text.replace(/^/gm, "> ") : "";
     return {
-      text: [first.text, second.text].filter(Boolean).join("\n\n"), files: [...first.files, ...second.files], missing: [...first.missing, ...second.missing],
+      text: [first.text, apart, second.text].filter(Boolean).join("\n\n"), files: [...first.files, ...second.files], missing: [...first.missing, ...second.missing],
       quote: first.quote ?? second.quote, dictation: first.dictation, pageId: first.pageId,
     };
   }
 
-  function giveBack(draft: ComposerDraft): void {
-    restoreDraft(mergeDrafts(heldDraft(), draft)!);
+  function giveBack(draft: ComposerDraft, member = memberId(), conversation = conversationId(), focus = true): void {
+    if (memberId() === member && conversationId() === conversation) { restoreDraft(mergeDrafts(heldDraft(), draft)!, focus); return; }
+    const key = draftKey(member, conversation);
+    keepDraft(key, mergeDrafts(savedDraft(key), draft));
   }
 
   const editSendable = (text: string, draft: ComposerDraft): boolean => draft.missing.length === 0 && typedQuestion(text, draft.files.length > 0) !== null;
@@ -2517,17 +2534,14 @@ export function createAgent(app: AppContext, places?: {
       const result = await task.stop() as Awaited<ReturnType<typeof api.agentStop>> | undefined;
       declineLeftQuestion(asked);
       if (result?.returned?.length) {
-        const returned: ComposerDraft[] = [];
-        for (const item of result.returned) returned.push(await draftFor({session_id: item.session_id, question: item.text, attachments: item.attachments, quote: item.quote}));
-        const current = member === memberId() && conversation === conversationId();
-        const before = current ? {text: input.value, files, missing: missingFiles, quote: composerQuote} : restored.get(draftKey(member, conversation)) ?? {text: "", files: [], missing: []};
-        const combined: ComposerDraft = {text: [before.text, ...returned.map(draft => draft.text)].filter(Boolean).join("\n\n"), files: [...before.files, ...returned.flatMap(draft => draft.files)], missing: [...before.missing, ...returned.flatMap(draft => draft.missing)], quote: before.quote ?? returned.find(draft => draft.quote)?.quote};
+        let returned: ComposerDraft | undefined;
+        for (const item of result.returned) returned = mergeDrafts(returned, await draftFor({session_id: item.session_id, question: item.text, attachments: item.attachments, quote: item.quote}));
         const sessions = new Set(result.returned.map(item => item.session_id));
         outgoing = outgoing.filter(item => item.member !== member || item.conversationId !== conversation || !sessions.has(item.requestId));
         const ids = new Set(result.returned.map(item => item.turn_id));
         turns = turns.filter(item => !ids.has(item.id));
-        if (!current) restored.set(draftKey(member, conversation), combined);
-        else { render(); restoreDraft(combined); }
+        if (member === memberId() && conversation === conversationId()) render();
+        giveBack(returned!, member, conversation);
       }
     }
     finally { stoppingComposerTasks.delete(task.key); drawComposerTask(); }
@@ -2545,7 +2559,10 @@ export function createAgent(app: AppContext, places?: {
     const member = memberId(), sentConversation = conversationId();
     retracting.add(session);
     try {
-      await api.agentRetract(session, member, turn?.id);
+      if ((await api.agentRetract(session, member, turn?.id))?.deleted === 0) {
+        if (visible && memberId() === member) await load(false); else members.changed();
+        return;
+      }
       const draft = await draftFor(pending ? { session_id: session, question: pending.text, attachments: pending.files, quote: pending.quote } : turn!);
       const shared = turn?.id !== undefined && turns.some(item => item.session_id === session && item.id !== turn.id);
       if (!shared) retracted.add(session);
@@ -2553,8 +2570,8 @@ export function createAgent(app: AppContext, places?: {
       turns = turns.filter(item => item.id !== turn?.id && (shared || item.session_id !== session));
       if (questionOwner === member && (turn?.status === "confirm" || pending)) setQuestion(null);
       if (askingMember === member) askingMember = null;
-      if (memberId() === member && conversationId() === sentConversation) { render(); giveBack(draft); }
-      else restored.set(draftKey(member, sentConversation), mergeDrafts(restored.get(draftKey(member, sentConversation)), draft)!);
+      if (memberId() === member && conversationId() === sentConversation) render();
+      giveBack(draft, member, sentConversation);
       members.changed();
     } catch (err) { toaster.info(describeError(err)); }
     finally { retracting.delete(session); }

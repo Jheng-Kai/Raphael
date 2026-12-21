@@ -28,6 +28,52 @@ async def test_owner_input_reaches_the_next_step_without_cancelling_the_tool(mak
                for m in client.chat_calls[-1]["messages"])
 
 
+async def test_words_said_while_a_failed_model_call_waits_are_read_by_the_next_try(make_rig, client, monkeypatch):
+    from raphael_core.agent import narration
+    from raphael_core.brain.openrouter import OpenRouterError
+
+    monkeypatch.setattr(narration, "RETRY_WAITS", (0.2,))
+    monkeypatch.setattr(narration, "PATIENT_WAITS", (0.2,))
+    rig = make_rig()
+    failing = asyncio.Event()
+
+    async def down(**kwargs):
+        failing.set()
+        raise OpenRouterError(503, "server", "down")
+
+    client.chats = [chat("Checking", ("local_time", {})), down, chat("Done with the extra condition")]
+    first = asyncio.create_task(typed(rig, "Start the work"))
+    await asyncio.wait_for(failing.wait(), 2)
+    assert (await typed(rig, "Also include the extra condition"))["steered"]
+    assert (await first)["text"] == "Done with the extra condition"
+    words = {"role": "user", "content": "Also include the extra condition"}
+    assert len(client.chat_calls) == 3
+    assert words not in client.chat_calls[1]["messages"] and client.chat_calls[2]["messages"][-1] == words
+
+
+async def test_words_said_before_the_provider_names_a_smaller_output_are_read_by_the_next_try(make_rig, client):
+    from raphael_core.brain.openrouter import OpenRouterError
+
+    rig = make_rig()
+    asking, release = asyncio.Event(), asyncio.Event()
+
+    async def too_much(**kwargs):
+        asking.set()
+        await release.wait()
+        raise OpenRouterError(400, "bad_request", f"max_tokens: {kwargs['max_tokens']} > 4000, which is the maximum allowed number of output tokens")
+
+    client.chats = [chat("Checking", ("local_time", {})), too_much, chat("Done with the extra condition")]
+    first = asyncio.create_task(typed(rig, "Start the work"))
+    await asyncio.wait_for(asking.wait(), 2)
+    assert (await typed(rig, "Also include the extra condition"))["steered"]
+    release.set()
+    assert (await first)["text"] == "Done with the extra condition"
+    words = {"role": "user", "content": "Also include the extra condition"}
+    assert len(client.chat_calls) == 3
+    assert words not in client.chat_calls[1]["messages"] and client.chat_calls[2]["messages"][-1] == words
+    assert 3800 < client.chat_calls[2]["max_tokens"] < 4000 - 64
+
+
 async def test_messages_said_while_the_turn_starts_reach_its_first_model_call(make_rig, client, monkeypatch):
     rig = make_rig()
     starting, release = asyncio.Event(), asyncio.Event()
@@ -75,7 +121,7 @@ async def test_a_steered_message_is_read_back_inside_the_turn_it_joined_before_i
     await typed(rig, "What comes next?")
     [prompt] = [m["content"] for m in client.chat_calls[-1]["messages"]
                 if m["role"] == "user" and "Write the report" in str(m["content"])]
-    assert "owner: Write the report\nowner: Use the 2026 numbers\nRaphael: " in prompt
+    assert "owner: Write the report\nRaphael: Checking\nowner: Use the 2026 numbers\nRaphael: Report for 2026" in prompt
     assert prompt.count("Use the 2026 numbers") == 1
 
 
@@ -109,6 +155,32 @@ async def test_history_places_steered_words_after_what_the_member_said_before_re
     assert read.route == "owner_input"
     replies = [m for m in rig.history.messages([work["id"]])[work["id"]] if m["kind"] == "reply"]
     assert replies[0]["after_turn_id"] < read.read_id <= replies[1]["after_turn_id"]
+
+
+async def test_history_places_steered_words_after_the_progress_they_answered_and_leaves_thinking_out(make_rig, client):
+    rig = make_rig()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(**kwargs):
+        started.set()
+        await release.wait()
+        return chat('{"thinking":"The old module looks weak.","progress":"I will replace the module."}', ("local_time", {}))
+
+    client.chats = [slow, chat('{"progress":"Checking the rest."}', ("local_time", {})), chat("Kept the module"), chat("Next answer")]
+    first = asyncio.create_task(typed(rig, "Review the project"))
+    await asyncio.wait_for(started.wait(), 2)
+    await typed(rig, "Keep that module unchanged")
+    release.set()
+    result = await first
+    kinds = [m["kind"] for m in rig.history.messages([result["turn_id"]])[result["turn_id"]] if m["kind"] != "event"]
+    assert kinds == ["thinking", "progress", "progress", "reply"]
+    await typed(rig, "What comes next?")
+    [prompt] = [m["content"] for m in client.chat_calls[-1]["messages"]
+                if m["role"] == "user" and "Review the project" in str(m["content"])]
+    order = ["owner: Review the project", "Raphael: I will replace the module.", "owner: Keep that module unchanged",
+             "Raphael: Checking the rest.", "Raphael: Kept the module"]
+    assert [prompt.index(line) for line in order] == sorted(prompt.index(line) for line in order)
+    assert "The old module looks weak" not in prompt
 
 
 async def test_a_file_waits_for_its_own_turn_and_words_typed_behind_it_join_that_turn_at_its_first_step(make_rig, client):

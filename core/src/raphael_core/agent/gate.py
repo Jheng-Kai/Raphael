@@ -227,12 +227,18 @@ class ToolGate:
         if name not in ("mcp:local/local_exec", "cli_permission") and not name.endswith("/vm_exec"):
             return set()
         from ..computer.local_tools import command_of
-        from ..computer.shell_writes import action_facts
+        from ..computer.shell_writes import POSIX_SHELLS, action_facts
         if name == "cli_permission":
             from .data_floor import native_call
             operation, arguments = native_call(arguments)
         command = command_of(arguments)
-        facts = action_facts(command, windows=os.name == "nt" and not name.endswith("/vm_exec"), protected=protected_edit)
+        folder = None
+        if not name.endswith("/vm_exec"):
+            chosen = getattr(self._plugins, "permission_folder", None)
+            folder = arguments.get("cwd") or (chosen() if chosen else None)
+        windows = os.name == "nt" and not name.endswith("/vm_exec") and arguments.get("inner_shell") not in POSIX_SHELLS
+        facts = action_facts(command, windows=windows, protected=protected_edit,
+                             cwd=str(folder) if folder and os.path.isabs(str(folder)) else None)
         if protected_edit(arguments.get("cwd", "")):
             facts.add("protected")
         if name.endswith("/vm_exec") and self.is_vm_tool(name) and self.tier_now(name, arguments) == Tier.T0:

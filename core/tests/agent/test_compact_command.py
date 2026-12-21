@@ -1,4 +1,6 @@
+import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -6,12 +8,15 @@ from raphael_core.agent.cli import compact as compacting
 from raphael_core.agent.cli import loop as loop_module
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.history import is_readable
+from raphael_core.agent.policy import CONFIRM_TIMEOUT_S, Action, Tier
 from raphael_core.agent.public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT
 from raphael_core.brain.openrouter import Completion
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.memory.service import MemoryService
 
-from .test_service import make_rig  # noqa: F401
+from .test_narration import chat, typed, use
+from .test_plugins import plugins, calls  # noqa: F401
+from .test_service import make_rig, until  # noqa: F401
 
 
 def events(rig, turn_id):
@@ -63,6 +68,125 @@ async def test_words_beside_compact_are_an_ordinary_message(make_rig):
     rig = make_rig()
     assert not rig.service._compacts(type("Ask", (), {"original_text": None, "text": "/compact now", "attachments": (),
                                                       "nested": False, "source": "app"})())
+
+
+async def test_compact_typed_while_the_member_works_waits_for_the_turn_to_end_and_never_reaches_its_model(make_rig, client):
+    rig = make_rig()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(**kwargs):
+        started.set()
+        await release.wait()
+        return chat("Checking", ("local_time", {}))
+
+    client.chats = [slow, chat("Report with shipping")]
+    work = asyncio.create_task(typed(rig, "Write the report"))
+    await asyncio.wait_for(started.wait(), 2)
+    command = await rig.call("agent.ask", {"session_id": "compact", "text": " /compact ", "ui_language": "en", "source": "app"})
+    assert command == {"status": "queued", "turn_id": command["turn_id"]}
+    assert (await typed(rig, "Include shipping"))["steered"]
+    assert rig.history.get(command["turn_id"]).status == "queued"
+    release.set()
+    assert (await work)["text"] == "Report with shipping"
+    await until(lambda: not rig.service._drains)
+    assert "Include shipping" in str(client.chat_calls[-1]["messages"])
+    assert len(client.chat_calls) == 2 and "/compact" not in str(client.chat_calls)
+    turn = rig.history.get(command["turn_id"])
+    assert (turn.route, turn.status) == ("compact", "done") and events(rig, turn.id) == [NOTHING_COMPACTED_EVENT]
+
+
+@pytest.mark.parametrize("approved", [True, False])
+async def test_compact_typed_while_a_card_waits_says_no_to_nothing_and_runs_once_the_turn_ends(make_rig, plugins, calls, client, approved):
+    await plugins.connect(note="T2")
+    rig = make_rig(plugins=plugins.hub)
+    rig.settings.set("action_mode", "ask")
+    client.chats = [chat("I will save the example.", use("Notes__note", {"text": "example"})), chat("The notebook is up to date.")]
+    asked = await typed(rig, "Save an example")
+    card = asked["confirm"]["id"]
+    command = await rig.call("agent.ask", {"session_id": "compact", "text": "/compact", "ui_language": "en", "source": "app"})
+    await until(lambda: not rig.service._drains)
+    assert command["status"] == "queued" and rig.history.get(command["turn_id"]).status == "queued"
+    assert rig.service._confirmation_cards.get(card).state == "pending"
+    assert rig.history.get(asked["turn_id"]).status == "confirm"
+    await rig.call("agent.confirm", {"id": card, "approved": approved})
+    await until(lambda: rig.history.get(command["turn_id"]).status == "done")
+    assert len(calls) == approved and rig.history.get(asked["turn_id"]).status == ("done" if approved else "denied")
+    assert rig.history.get(command["turn_id"]).route == "compact"
+    assert "/compact" not in str(client.chat_calls)
+
+
+def command_waiting_for_a_yes(rig):
+    asked = rig.seed("Lock the screen", "", status="confirm")
+    return asked, rig.service._confirmations.open("voice", asked, Action("lock_screen", {}), Tier.T2, "en")
+
+
+@pytest.mark.parametrize("end", ["allowed", "denied", "expired"])
+async def test_compact_typed_while_a_command_waits_for_a_yes_runs_once_the_yes_is_settled(make_rig, end):
+    rig = make_rig()
+    asked, pending = command_waiting_for_a_yes(rig)
+    command = await rig.call("agent.ask", {"session_id": "compact", "text": "/compact", "ui_language": "en", "source": "app"})
+    await until(lambda: not rig.service._drains)
+    assert command["status"] == "queued" and rig.history.get(command["turn_id"]).status == "queued"
+    assert rig.history.get(asked).status == "confirm"
+    if end == "expired":
+        rig.clock.now += CONFIRM_TIMEOUT_S + 1
+        await rig.call("agent.history.list", {"limit": 5})
+    else:
+        await rig.call("agent.confirm", {"id": pending.id, "approved": end == "allowed"})
+    await until(lambda: rig.history.get(command["turn_id"]).status == "done")
+    assert rig.history.get(command["turn_id"]).route == "compact"
+    assert rig.history.get(asked).status == ("done" if end == "allowed" else end)
+
+
+async def test_a_message_typed_after_a_waiting_compact_is_not_held_back_by_the_yes_it_waits_for(make_rig, client):
+    rig = make_rig()
+    asked, _ = command_waiting_for_a_yes(rig)
+    client.chats = [chat("It is noon.")]
+    command = await rig.call("agent.ask", {"session_id": "compact", "text": "/compact", "ui_language": "en", "source": "app"})
+    answer = await typed(rig, "What time is it?")
+    assert answer["text"] == "It is noon." and rig.history.get(asked).status == "cancelled"
+    await until(lambda: rig.history.get(command["turn_id"]).status == "done")
+    assert rig.history.get(command["turn_id"]).read_id > rig.history.get(answer["turn_id"]).read_id
+
+
+async def test_a_finished_compact_answers_the_app_without_words_to_say(make_rig):
+    rig = make_rig()
+    result = await rig.call("agent.ask", {"session_id": "compact", "text": "/compact", "ui_language": "en", "source": "app"})
+    assert (result["status"], result["text"], result["silent"]) == ("done", "", True)
+
+
+async def test_compact_waiting_behind_a_file_is_not_handed_to_the_turn_that_starts(make_rig, client):
+    from raphael_core.services.attachments import Attachment
+
+    rig = make_rig()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(**kwargs):
+        started.set()
+        await release.wait()
+        return chat("First done")
+
+    client.chats = [slow, chat("File read"), chat("Never asked")]
+    work = asyncio.create_task(typed(rig, "First"))
+    await asyncio.wait_for(started.wait(), 2)
+    await rig.service.ask("file", "Read this", "en", "app", attachments=[Attachment("sample.txt", "text/plain", b"example")])
+    command = await rig.call("agent.ask", {"session_id": "compact", "text": "/compact", "ui_language": "en", "source": "app"})
+    release.set()
+    await work
+    await until(lambda: rig.history.get(command["turn_id"]).status == "done")
+    assert rig.history.get(command["turn_id"]).route == "compact"
+    assert len(client.chat_calls) == 2 and "/compact" not in str(client.chat_calls)
+
+
+async def test_compact_answers_no_question_the_member_asked(make_rig):
+    rig = make_rig()
+    said = []
+    rig.service._background = SimpleNamespace(owner_questions=SimpleNamespace(
+        close_for_message=lambda **fields: said.append(fields["said"]), for_turns=lambda ids: {}))
+    for text in ("/compact", "Monday"):
+        rig.service._close_waiting_question(SimpleNamespace(original_text=None, text=text, attachments=[], nested=False, source="app",
+                                                            conversation_id=1, speaker=SimpleNamespace(id=0)))
+    assert said == ["Monday"]
 
 
 async def test_compact_starts_a_cli_whose_summaries_are_not_read_afresh_and_says_so(make_rig, monkeypatch):

@@ -863,6 +863,7 @@ class App(Router):
         )
         self.vm.library = self.members.capabilities.library_folder()
         self.members.capabilities.guest_library = self.vm_tools.library_path
+        self.members.capabilities.withholding = self.login_vault.withholding
         if self.vm_tools.host_computer is not None:
             self.vm_tools.host_computer.cards = self.handbacks
             host = self.vm_tools.host_computer
@@ -907,6 +908,8 @@ class App(Router):
             drafts=self.drafts,
             owner_language=lambda: configured_language(data_dir),
         )
+        for tools in (self.agent._tools, self.background._tools):
+            tools.withholding = self.login_vault.withholding
         self.agent.register(self)
         self.desktop_viewer.problem_note = self.agent.computer_view_problem
         self.register("integrations.card_close", self.agent.close_waiting_card)

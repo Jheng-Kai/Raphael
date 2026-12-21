@@ -11,6 +11,27 @@ A tool carries its own operating instructions. The approval gate, permission car
 the action boundaries. The persona tests measure all four default prompts and compare their words with the offered
 tool catalogs. The management discovery test measures the full default API and CLI requests, including their tools.
 
+## Prompt snapshots (R-TOOL-21)
+
+`core/tests/fixtures/prompt-snapshots/` keeps the text Raphael sends to models as checked files, each rendered
+through the production path with a fixed member, question, date, language and data folder, and no network:
+
+- `owner-turn-api-raphael.prompt`, `owner-turn-api-member.prompt`: the system and user messages of an owner turn on
+  an API model, captured from the model request.
+- `tools-api-member.json`: the tools an API member is offered on that turn, with their descriptions.
+- `task-api-raphael.prompt`, `task-api-member.prompt`: the messages of a background task on an API model.
+- `owner-turn-<brain>-member.prompt` for Claude Code, Codex, Antigravity, Cursor and GitHub Copilot, and
+  `owner-turn-claude-code-raphael.prompt`: the instructions and the first message each CLI brain is started with.
+- `loop-notes.prompt`: the notes the loop adds (repeated and failing calls, refusals, cut-off and looping replies,
+  the failure ledger, the computer check, wrap-up, screenshots, progress reminders, resume and CLI recovery).
+
+Machine paths become `<data>` and the per-process owner code `<owner-code>`; the files keep LF line endings on every
+system. `core/tests/test_prompt_snapshots.py` fails with a diff when the rendered text differs and names the
+command that writes them again: from `core/`, `uv run python tests/prompt_snapshots.py`. Not covered: background
+tasks on a CLI brain, the routing, summary, greeting and reaction prompts, Cursor's and Copilot's project section,
+and provider-specific changes made after the request is built. Wording chosen by the operating system is not
+present in these surfaces today; a surface that gains it renders its own system's words.
+
 ## Offline evidence
 
 - core/tests/agent/test_speaker_parity.py builds all three speaker offers with either

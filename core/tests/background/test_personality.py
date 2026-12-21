@@ -88,3 +88,24 @@ def test_background_briefs_are_scoped_before_limiting_to_the_latest_tasks(make_r
     store.create(session_id="core", language="zh-TW", text="CORE-ONLY", member_id=0)
     assert [b.text for b in rig.service.brief_for_assistant()] == ["CORE-ONLY"]
     assert [b.id for b in rig.service.brief_for_assistant(member_id=1)] == [own]
+
+
+async def test_a_background_task_is_given_the_rules_of_the_members_chosen_project(make_rig, conn, tmp_path):
+    rig = make_rig()
+    members = MembersService(conn, tmp_path / "state", background=rig.service, now_ms=rig.wall, tz=timezone.utc)
+
+    async def unused(*args, **kwargs):
+        pytest.fail("No team tool is needed")
+
+    rig.service.use_team(members, unused)
+    project = tmp_path / "project"
+    (project / ".git").mkdir(parents=True)
+    (project / "AGENTS.md").write_text("Name every branch after its ticket.", encoding="utf-8")
+    coach = members.store.create_member(name="Coach")
+    settings = members.capabilities.settings
+    settings.set("project_folders", [str(project)])
+    settings.set("member_work_folder", {str(coach.id): str(project)})
+    rig.client.replies.append(turn(json.dumps({"prefix": "Done", "text": "Ready.", "detail": ""})))
+    task_id = rig.service.submit(session_id="task", text="Fix it.", language="en", model="fake/model", member_id=coach.id)
+    await until(lambda: rig.task(task_id).state not in ("queued", "running"))
+    assert "Name every branch after its ticket." in json.dumps(rig.client.chat_calls[0]["messages"])

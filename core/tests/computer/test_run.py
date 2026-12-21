@@ -105,6 +105,20 @@ async def test_what_the_screen_shows_is_untrusted_data_and_a_password_is_never_s
     assert model.calls[0]["messages"][1]["content"] == "<task>\n在小算盤按七\n</task>"
 
 
+async def test_steps_whose_provider_repeats_a_call_id_keep_their_own_results(make_run, shell):
+    answering(shell, always=True)
+    repeated = [call(name, **arguments) for name, arguments in (
+        ("computer_apps", {}), ("computer_look", {"window": 7}), ("computer_look", {"window": 7}))]
+    for made in repeated:
+        made.id = "unnamed_call_0"
+    model = FakeModel(*(reply(made) for made in repeated), reply(content="Done."))
+    _, final = await drive(make_run(model))
+    assert final.status == "done"
+    told = model.calls[-1]["messages"]
+    ids = [made["id"] for message in told for made in message.get("tool_calls") or ()]
+    assert len(set(ids)) == 3 and [message["tool_call_id"] for message in told if message["role"] == "tool"] == ids
+
+
 async def test_always_allow_keeps_the_app_in_the_shells_list(make_run, shell, conn):
     SettingsStore(conn).set("action_mode", "ask")
     answering(shell)

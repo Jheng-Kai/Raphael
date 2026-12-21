@@ -91,6 +91,24 @@ async def test_a_members_task_runs_as_the_member_and_asks_raphael_with_the_team_
     assert (resolved.prefix, resolved.text, resolved.member_id) == ("", "資料都整理好了。\n共三筆。", MEMBER.id)
 
 
+async def test_a_colleague_that_failed_tells_the_background_task_that_asked_what_went_wrong(make_rig):
+    rig = make_rig()
+    team = Team()
+
+    async def failed(speaker, name, arguments, **kwargs):
+        return ToolResult(name, False, {"member": "拉斐爾", "answer": "Raphael: The connection broke."}, "error", untrusted=True)
+
+    rig.service.use_team(team, failed)
+    rig.client.replies += [
+        turn(calls=[call("ask_member", {"member": "拉斐爾", "request": "Check the patch"}, id="c1")]),
+        *[plain_report("Raphael could not check it.")] * 2,
+    ]
+    task_id = rig.service.submit(session_id="s1", text="Review the patch", language="en", model="fake/model", member_id=MEMBER.id)
+    assert (await ended(rig, task_id)).state == "done"
+    [told] = [m["content"] for m in rig.client.chat_calls[1]["messages"] if m["role"] == "tool"]
+    assert 'status="error"' in told and "Raphael: The connection broke." in told
+
+
 async def test_a_routines_run_of_raphaels_is_quiet_too(make_rig, conn):
     rig = make_rig()
     rig.client.replies.append(turn(json.dumps({"prefix": "告", "text": "今天沒有新進度。", "detail": ""})))

@@ -442,6 +442,21 @@ async def test_a_value_the_limit_would_cut_is_withheld_before_the_cut(monkeypatc
     assert value[:6] not in result.stdout and result.stdout == "x" * 20 + "[private]"
 
 
+async def test_a_command_whose_output_is_cut_keeps_its_end_and_a_value_across_the_cut_stays_withheld(monkeypatch):
+    value = make_key()
+
+    async def spawn(*argv, **kwargs):
+        return Process([b"first line\n" + (b"x" * 999 + b"\n") * 100, value[:5].encode(), value[5:].encode() + b" failed here"])
+    monkeypatch.setattr(vm_module.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(vm_module, "docker_cli", lambda: "docker")
+    result = await Docker()(["exec"], limit=1000, ends=True, redact=lambda text: redact_values([value], text))
+    assert len(result.stdout) == 1000 and result.truncated
+    assert result.stdout.startswith("first line\n") and result.stdout.endswith("[private] failed here")
+    assert vm_module.MIDDLE_LEFT_OUT in result.stdout and value[:6] not in result.stdout
+    short = await Docker()(["exec"], limit=200_000, ends=True)
+    assert vm_module.MIDDLE_LEFT_OUT not in short.stdout and not short.truncated
+
+
 async def test_a_docker_call_without_keys_leaves_the_environment_alone(monkeypatch):
     seen = {}
 

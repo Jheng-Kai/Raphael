@@ -7,8 +7,11 @@ import pytest
 from raphael_core.agent import narration
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
+from raphael_core.agent.ledger import Ledger
+from raphael_core.agent.persona import phrase
 from raphael_core.background.run import estimate_cost
 from raphael_core.brain.openrouter import ChatToolCall, ChatTurn, OpenRouterError
+from raphael_core.brain.spend import SpendTracker
 from .conftest import decision
 from .test_service import make_rig  # noqa: F401
 from .test_narration import chat, typed
@@ -260,3 +263,80 @@ async def test_a_call_cut_off_by_the_output_limit_is_asked_again_with_more_room(
     first, second, third = (sent["max_tokens"] for sent in client.chat_calls)
     assert first == 8192 and second == 2 * first and third == first
     assert "not a JSON object" not in json.dumps(client.chat_calls[2]["messages"])
+
+
+def narrated(client, conn, *, plain=False):
+    return narration.NarratedLoop(
+        client=client, model="fake/model", ledger=Ledger(SpendTracker(conn)), language="en", plain=plain, system="Answer.", user="Explain.",
+        tools=[], progress=lambda text: None, execute=None)
+
+
+@pytest.mark.parametrize("plain", [False, True])
+@pytest.mark.parametrize("parts,kept", [
+    pytest.param(["First. ", "Second. ", "Third. ", "Fourth. ", "Fifth, and"], ["First. Second. Third. Fourth. Fifth, and"], id="words"),
+    pytest.param(['{"text": "First. ', "Second. ", "Third. ", "Fourth. ", "Fifth, and\\"], ["First. Second. Third. Fourth. Fifth, and"], id="envelope"),
+    pytest.param(['```json\n{"text": "First. ', "Second. ", "Third. ", "Fourth. ", "Fifth, and"], ["First. Second. Third. Fourth. Fifth, and"],
+                 id="fenced envelope"),
+    pytest.param(['{"messages": ["First.", ', '"Second. ', "Third. ", "Fourth. ", "Fifth, and"], ["First.", "Second. Third. Fourth. Fifth, and"],
+                 id="messages"),
+    pytest.param(["See:\n```py\na = 1\n", "b = 2\n", "c = 3\n", "d = 4\n", "e = 5"], ["See:\n```py\na = 1\nb = 2\nc = 3\nd = 4\ne = 5\n```"], id="code"),
+])
+async def test_an_answer_still_cut_off_after_the_last_continuation_is_kept_and_says_that_it_is_incomplete(client, conn, plain, parts, kept):
+    client.chats = [ChatTurn(part, [], "fake/model", 0.3, 10, 10, 1, finish_reason="length") for part in parts]
+    loop = narrated(client, conn, plain=plain)
+    outcome = await loop.run()
+    reply = loop.reply(outcome)
+    assert reply.messages == [*kept, phrase("en", "reply_incomplete")]
+    assert reply.text == "\n\n".join(reply.messages)
+
+
+async def test_a_memory_or_a_search_that_was_cut_off_with_the_answer_is_not_taken(client, conn):
+    parts = ['{"text": "Noted.", "need": {"search": "the door co', "de of", '"}, "memory": [{"action": "add", "target": "user", ', '"content": "The door code', " is 12"]
+    client.chats = [ChatTurn(part, [], "fake/model", 0.3, 10, 10, 1, finish_reason="length") for part in parts]
+    loop = narrated(client, conn)
+    reply = loop.reply(await loop.run())
+    assert (reply.memory, reply.search) == ([], "") and reply.messages[0] == "Noted."
+
+
+@pytest.mark.parametrize("plain", [False, True])
+@pytest.mark.parametrize("text", [
+    '{"project":"alpha","count":3', '{"project":"alpha","na', '[{"a": 1}, {"b', '{"memory": 512, "cp', '{"search": "query", "detail": 3, "x',
+    '{"messages":[{"role":"user","content":"Hi"', '```json\n{"project":"alpha","count":3', '```json\n{"text": "Hi", "project": "x',
+    '```json\n{"messages":[{"role":"user","content":"Hi"', '```python\ndata = {"a": 1,', 'See:\n```json\n{"a": 1,',
+])
+def test_json_the_owner_asked_for_is_kept_as_it_was_when_it_is_cut_off(plain, text):
+    from raphael_core.agent.answers import incomplete_reply
+
+    reply = incomplete_reply(text, "en", plain=plain, long=True)
+    assert reply.messages == [text + "\n```" * ("```" in text), phrase("en", "reply_incomplete")]
+
+
+@pytest.mark.parametrize("plain", [False, True])
+@pytest.mark.parametrize("text,kept", [
+    ('{"text": "First. Se', ["First. Se"]), ('{"text": "First", "me', ["First"]), ('{"text": "First", "memory": tr', ["First"]),
+    ('```json\n{"prefix": "Answer", "text": "First', ["First"]), ('{"messages": ["One.", "Two', ["One.", "Two"]),
+])
+def test_an_envelope_that_was_cut_off_gives_its_words(text, kept, plain):
+    from raphael_core.agent.answers import incomplete_reply
+
+    assert incomplete_reply(text, "en", plain=plain, long=True).messages == [*kept, phrase("en", "reply_incomplete")]
+
+
+@pytest.mark.parametrize("plain", [False, True])
+@pytest.mark.parametrize("text", ['{"thinking": "I should look first", "te', '```json\n{"thinking": "I should look'])
+def test_an_envelope_that_was_cut_off_before_its_words_is_no_answer_and_never_shows_its_thinking(text, plain):
+    from raphael_core.agent.answers import incomplete_reply
+    from raphael_core.agent.failure import AgentFailure
+
+    with pytest.raises(AgentFailure) as failure:
+        incomplete_reply(text, "en", plain=plain, long=True)
+    assert "look" not in str(failure.value)
+
+
+@pytest.mark.parametrize("incomplete", [False, True])
+async def test_words_shown_before_the_owners_next_message_is_read_say_when_they_were_cut_off(client, conn, incomplete):
+    shown = []
+    loop = narrated(client, conn)
+    loop.publish_reply = shown.append
+    await loop.answered("The garden is green, and", incomplete=incomplete)
+    assert shown[0].messages == ["The garden is green, and", *[phrase("en", "reply_incomplete")] * incomplete]

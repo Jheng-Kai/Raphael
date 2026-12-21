@@ -72,6 +72,20 @@ class Event:
     data: dict = field(default_factory=dict)
 
 
+STOP_WAIT_S = 1
+RESUME_WAITS_S = (1, 3)
+RESUME_AGAIN = frozenset(("server", "network", "timeout"))
+KEEPS_SESSION = frozenset(("auth_expired", "usage_limit", "credits", "rate_limit", "overloaded"))
+INTERNAL_ERROR = -32603
+
+
+def resume_failure(error, **options):
+    kind = classify(error, record=False, **options).kind
+    internal = isinstance(error, dict) and error.get("code") == INTERNAL_ERROR
+    return "server" if kind == "unknown" and internal else kind
+NEW_INSTRUCTIONS = "Raphael's current instructions for you. They replace every earlier version:\n"
+
+
 @dataclass
 class Launch:
     files: PrivateFiles
@@ -93,6 +107,7 @@ class Launch:
     compact_at: int | None = None
     rewind_at: str | None = None
     native_search: bool = False
+    new_instructions: bool = False
     command: list = field(default_factory=list)
     environ: dict = field(default_factory=dict)
     cwd: str = ""
@@ -181,13 +196,18 @@ class Driver:
         self._diagnostic_secrets = []
         self.hidden = ()
         self._steers = {}
+        self._queued = {}
+        self._accepted = set()
+        self._cancels = {}
         self._subagent_turns = {}
         self._last_tool_error = None
         self._held_suggestion = None
         self._turn_base = None
         self._turn_live = False
 
-    async def steer(self, text):
+    async def steer(self, text, *, queued=None, identifier=None):
+        if self.name == "claude":
+            return await self._steer_claude(text, queued, identifier or str(uuid.uuid4()))
         if self.name != "codex" or not self.child or not self.session or not self.turn or not text.strip():
             return False
         thread, turn = self.session, self.turn
@@ -197,17 +217,70 @@ class Driver:
         try:
             await self.child.send({"jsonrpc": "2.0", "id": identifier, "method": "turn/steer",
                                    "params": {"threadId": thread, "input": [{"type": "text", "text": text}], "expectedTurnId": turn}})
-            return await asyncio.wait_for(future, 60)
-        except (OSError, TimeoutError, RuntimeError):
+            return await future
+        except (OSError, RuntimeError):
             return False
         finally:
             self._steers.pop(identifier, None)
 
-    def _close_steers(self):
+    async def unsteer(self, identifier):
+        if identifier not in self._steers:
+            return
+        asked = "unsteer:" + uuid.uuid4().hex
+        self._cancels[asked] = identifier
+        await self._cancel_message(asked, identifier)
+
+    async def _cancel_message(self, asked, identifier):
+        await self.child.send({"type": "control_request", "request_id": asked,
+                               "request": {"subtype": "cancel_async_message", "message_uuid": identifier}})
+
+    async def _steer_claude(self, text, queued, identifier):
+        if not self.child or not text.strip():
+            return False
+        asked = "queued:" + uuid.uuid4().hex
+        read = asyncio.get_running_loop().create_future()
+        self._steers[identifier] = (read, None)
+        self._queued[asked] = (queued, identifier)
+        try:
+            await self.child.send({"type": "user", "message": {"role": "user", "content": text}, "uuid": identifier})
+            await self._cancel_message(asked, str(uuid.uuid4()))
+            return await read
+        except (OSError, RuntimeError):
+            return read.done() and read.result()
+        finally:
+            self._steers.pop(identifier, None)
+            self._accepted.discard(identifier)
+            self._was_queued(asked)
+
+    def _was_queued(self, asked):
+        queued, _ = self._queued.pop(asked, (None, None))
+        if queued is not None and not queued.done():
+            queued.set_result(None)
+
+    def _settle_steer(self, identifier, read):
+        future, _ = self._steers.get(identifier, (None, None))
+        if future is not None and not future.done():
+            future.set_result(read)
+
+    def _control_answer(self, packet):
+        answer = packet.get("response")
+        asked = answer.get("request_id") if isinstance(answer, dict) else None
+        if asked in self._queued:
+            if answer.get("subtype") != "error":
+                self._accepted.add(self._queued[asked][1])
+            self._was_queued(asked)
+            return True
+        if asked not in self._cancels:
+            return False
+        identifier, told = self._cancels.pop(asked), answer.get("response")
+        if isinstance(told, dict) and told.get("cancelled") is True:
+            self._settle_steer(identifier, False)
+        return True
+
+    def _close_steers(self, waiting=None):
         self.turn = None
-        for future, _ in self._steers.values():
-            if not future.done():
-                future.set_result(False)
+        for identifier in tuple(self._steers):
+            self._settle_steer(identifier, waiting == 0 and identifier in self._accepted)
 
     def native_diagnostic(self, stage, value):
         native_capture(stage, value, self._diagnostic_secrets)
@@ -244,20 +317,22 @@ class Driver:
     async def interrupt(self):
         if self.child and self.child.process and self.child.process.returncode is None:
             try:
-                await self.brain.stop(self)
+                await asyncio.wait_for(self.brain.stop(self), STOP_WAIT_S)
             except (OSError, TimeoutError, RuntimeError):
                 pass
-        if self.child:
-            await self.child.kill()
-        self._close_steers()
+        try:
+            if self.child:
+                await self.child.kill()
+        finally:
+            self._close_steers()
 
-    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False, prompt_suggestions=False, compact_at=None, rewind_at=None, native_search=False):
+    async def run(self, *, user, system, endpoint, token, session=None, permission, cwd=None, project=None, images=(), computer_endpoint=None, structured=None, no_tools=False, fresh_context=None, compact=False, prompt_suggestions=False, compact_at=None, rewind_at=None, native_search=False, new_instructions=False):
         files = PrivateFiles()
         launch = Launch(files=files, root=cwd or str(files.path), work=project or None, user=user, system=system,
                         endpoint=endpoint, token=token, session=session, permission=permission, images=images,
                         computer_endpoint=computer_endpoint, structured=structured, no_tools=no_tools, fresh_context=fresh_context,
                         compact=compact, prompt_suggestions=prompt_suggestions and not compact and not no_tools and structured is None,
-                        compact_at=compact_at, rewind_at=rewind_at,
+                        compact_at=compact_at, rewind_at=rewind_at, new_instructions=new_instructions,
                         native_search=native_search and not compact and not no_tools and structured is None)
         self._diagnostic_secrets = [token, *self.hidden]
         try:
@@ -347,6 +422,8 @@ class Driver:
                 if packet.get("session_id"):
                     self.session = packet["session_id"]
                     yield Event("session", self.session)
+                for identifier in packet.get("user_message_uuids") or ():
+                    self._settle_steer(identifier, True)
                 if packet.get("subtype") == "compact_boundary" and not parent:
                     yield Event("compacted", data=packet.get("compact_metadata") or {})
                 if packet.get("subtype") == "init" and self.fast:
@@ -429,6 +506,7 @@ class Driver:
                     yield self._event("error", {"error": packet.get("result") or packet.get("errors") or "CLI failed",
                                                 "status": packet.get("api_error_status")})
                 else:
+                    self._close_steers(waiting=packet.get("queued_turn_count"))
                     if not answered and (asked or await self._ask_context()) and (measured := await self._claude_context()):
                         yield Event("context", data=measured)
                     output = packet.get("structured_output")
@@ -438,6 +516,8 @@ class Driver:
                 if context:
                     self._close_input()
                 return
+            elif kind == "control_response" and self._control_answer(packet):
+                continue
             elif kind == "control_response" and (measured := self._context_answer(packet)) is not None:
                 answered = True
                 if measured:
@@ -557,7 +637,7 @@ class Driver:
                     yield self._event("final", _antigravity_final(result.get("response") or "", responses, answer, text))
                 return
 
-    async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=(), compact=False, rewind_at=None):
+    async def _rpc(self, user, system, endpoint, token, session, permission, image_paths=(), *, fresh_context=None, image_labels=(), compact=False, rewind_at=None, new_instructions=False):
         pending = {}
         subagent_models, searches = {}, set()
         sequence = 0
@@ -573,7 +653,7 @@ class Driver:
                                    **({"error": error} if error else {"result": result})})
 
         await request("initialize", {"clientInfo": {"name": "raphael", "version": "0.2.0"}, "capabilities": {}}, "initialize")
-        final_text = ""
+        final_text, told, again = "", True, iter(RESUME_WAITS_S)
         while True:
             packet = await self._read()
             method, params = packet.get("method", ""), packet.get("params", {})
@@ -588,6 +668,15 @@ class Driver:
                 label = pending.pop(packet["id"])
                 if "error" in packet:
                     if label in ("session", "revert") and session and not compact:
+                        kind = resume_failure(packet.get("error"), secrets=self._diagnostic_secrets)
+                        if kind in KEEPS_SESSION:
+                            yield self._event("error", packet.get("error"))
+                            return
+                        if kind in RESUME_AGAIN and (wait := next(again, None)) is not None:
+                            await asyncio.sleep(wait)
+                            await request(*(("thread/resume", {**arguments, "excludeTurns": True}, label) if label == "session" else
+                                            ("thread/revert", {"threadId": self.session, "beforeTurnId": rewind_at}, label)))
+                            continue
                         rewind_at = None
                         session = None
                         if fresh_context is not None:
@@ -596,8 +685,10 @@ class Driver:
                         arguments.pop("threadId", None)
                         await request("thread/start", arguments, "session")
                         continue
-                    yield self._event("error", packet.get("error") or "CLI request failed")
-                    return
+                    if label != "instructions":
+                        yield self._event("error", packet.get("error") or "CLI request failed")
+                        return
+                    user, told = NEW_INSTRUCTIONS + system + "\n\n" + user, False
                 result = packet.get("result") or {}
                 if label == "initialize":
                     await self.child.send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
@@ -609,7 +700,8 @@ class Driver:
                     arguments["serviceTier"] = FAST_TIER if self.fast else "default"
                     if session:
                         arguments["threadId"] = session
-                    await request("thread/resume" if session else "thread/start", arguments, "session")
+                    await request(*(("thread/resume", {**arguments, "excludeTurns": True}) if session else
+                                    ("thread/start", arguments)), "session")
                 elif label == "session":
                     self.session = (result.get("thread") or {}).get("id")
                     if self.fast and not compact:
@@ -635,6 +727,14 @@ class Driver:
                     if compact:
                         await request("thread/compact/start", {"threadId": self.session}, "compact")
                         continue
+                    if session and new_instructions:
+                        await request("thread/inject_items", {"threadId": self.session, "items": [
+                            {"type": "message", "role": "developer",
+                             "content": [{"type": "input_text", "text": NEW_INSTRUCTIONS + system}]}]}, "instructions")
+                        continue
+                if label in ("session", "revert", "instructions"):
+                    if told:
+                        yield Event("instructions")
                     labels = list(image_labels) + [None] * (len(image_paths) - len(image_labels))
                     inputs = [{"type": "text", "text": user}] + [
                         item for path, label in zip(image_paths, labels)
@@ -643,6 +743,8 @@ class Driver:
                                   **({"effort": self.effort} if self.effort else {})}, "turn")
                 elif label == "turn":
                     self.turn = (result.get("turn") or {}).get("id")
+                    if not told:
+                        yield Event("instructions")
                     if self.turn:
                         yield Event("turn", self.turn)
             elif "id" in packet and method:

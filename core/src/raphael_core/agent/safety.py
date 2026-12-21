@@ -6,7 +6,6 @@ import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
-from uuid import uuid4
 
 from ..protocol import INVALID_PARAMS, NOT_FOUND, RpcError, invalid_params
 from ..system_words import for_this_system
@@ -119,8 +118,6 @@ def questions_in(turn, extract):
         for item in getattr(turn, "anthropic_output", ()):
             if item.get("id") == call.id and item.get("type") == "tool_use":
                 item["input"] = call.arguments
-        if call.id.startswith("unnamed_call_"):
-            call.id = uuid4().hex
         if reason:
             reasons[call.id] = reason
     return reasons

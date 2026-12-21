@@ -52,6 +52,9 @@ async def secure_directory(path):
     owner_only_directory(path)
 
 
+KILL_WAIT_S = 2
+
+
 class _WindowsJob:
     def __init__(self, pid):
         import ctypes as c
@@ -173,6 +176,24 @@ class Child:
             await self._kill()
             self._closed = True
 
+    async def _discard(self):
+        try:
+            while await self.process.stdout.read(65536):
+                pass
+        except (OSError, RuntimeError):
+            pass
+
+    async def _ended(self):
+        discarding = asyncio.create_task(self._discard())
+        try:
+            await asyncio.wait_for(self.process.wait(), KILL_WAIT_S)
+        except TimeoutError:
+            if (transport := getattr(self.process, "_transport", None)) is not None:
+                transport.close()
+        finally:
+            discarding.cancel()
+            await asyncio.gather(discarding, return_exceptions=True)
+
     async def _kill(self):
         if self.process is None:
             return
@@ -196,7 +217,7 @@ class Child:
                 pass
         if self.process.returncode is None:
             self.process.kill()
-        await self.process.wait()
+        await self._ended()
         if self._stderr:
             try:
                 await asyncio.wait_for(asyncio.shield(self._stderr), .25)

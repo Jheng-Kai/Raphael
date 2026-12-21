@@ -9,19 +9,22 @@ _UNCLOSED = re.compile(rf"\s*<({_TAGS})>(.*)\Z", re.S | re.I)
 _STRAY_CLOSE = re.compile(r"(.*?)</think(?:ing)?>", re.S | re.I)
 _OPENING = re.compile(rf"<(?:{_TAGS})>", re.I)
 
-_HARMONY = re.compile(r"<\|channel\|>\s*(\w+)[^<]*?<\|message\|>(.*?)(?=<\|end\|>|<\|return\|>|<\|call\|>|<\|start\|>|<\|channel\|>|\Z)", re.S)
-_HARMONY_TOKENS = re.compile(r"<\|(?:start|end|return|call|channel|message|constrain)\|>")
+_FENCE = r"```[^\n`]*\n.*?\n[ \t]*```"
+_HARMONY = re.compile(r"<\|channel\|>\s*(?:(final)|(\w+))[^<]*?<\|message\|>"
+                      rf"((?:(?(1){_FENCE}|(?!))|(?!<\|(?:end|return|call|start|channel)\|>).)*)", re.S)
+_HARMONY_LEADS = re.compile(r"\s*<\|(?:start|channel)\|>")
+_HARMONY_TOKENS = re.compile(rf"({_FENCE})|<\|(?:start|end|return|call|channel|message|constrain)\|>", re.S)
 
 
 def split_reasoning(text: str) -> tuple[str, str]:
     if not text:
         return text, ""
-    if "<|channel|>" in text:
+    if _HARMONY_LEADS.match(text):
         found = _HARMONY.findall(text)
         if found:
-            answer = "".join(body for channel, body in found if channel == "final")
-            thought = "\n".join(body.strip() for channel, body in found if channel != "final")
-            return _HARMONY_TOKENS.sub("", answer).strip(), thought.strip()
+            answer = "".join(body for final, _, body in found if final)
+            thought = "\n".join(body.strip() for final, _, body in found if not final)
+            return _HARMONY_TOKENS.sub(lambda mark: mark[1] or "", answer).strip(), thought.strip()
     thoughts, rest = [], text
     while match := _LEADING.match(rest):
         thoughts.append(match.group(2).strip())
@@ -43,8 +46,12 @@ _FRAME_OPEN = re.compile(r"\s*《[^》\n。.：:]{1,12}[。.：:]\s*")
 _RUN_ON = re.compile(r"((?<=[.!?:)\]])[ \t]*(?=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]))")
 _PLANNING = re.compile(
     r"\b(?:I (?:should|need to|must|will|want to) (?:respond|reply|answer|explain|confirm|ask|check|compute|calculate|say|tell|mention|"
-    r"give|offer|keep|avoid|first|also|then|not)\b|(?:the|this) (?:user|owner)\b|"
+    r"give|offer|keep|avoid|first|also|then|not)\b|(?:the|this) (?:user|owner)\b(?! must (?!be (?:told|asked)\b))|"
     r"(?:he|she|they) (?:says?|said|wants?|asked|answered|is asking|mentioned)\b|plan\s*:|next,? I\b)", re.I)
+_OWNER_MUST = re.compile(r"\b(?:the|this) (?:user|owner) must\b", re.I)
+_OWN_STEP = re.compile(
+    r"(?:^|[.,;:!?()]\s*|\n\s*|\b(?i:so|and|or|but|then|before|after|when|while|until|if|because|since|that|once|which|what|how|as|"
+    r"first|now|maybe|perhaps|though|therefore)\s+)I(?=['\u2019]|\s+[a-z])")
 _NOTE_WORDS = 8
 
 
@@ -67,7 +74,7 @@ def split_notes(text: str, language: str) -> tuple[str, str]:
             continue
         break
     note = body[:taken]
-    if (not note.strip() or len(re.findall(r"[A-Za-z]{2,}", note)) < _NOTE_WORDS or not _PLANNING.search(note)
-            or len(_OWNER_SCRIPT.findall(body[taken:])) < 2):
+    if (not note.strip() or len(re.findall(r"[A-Za-z]{2,}", note)) < _NOTE_WORDS
+            or not (_PLANNING.search(note) or _OWNER_MUST.search(note) and _OWN_STEP.search(note)) or len(_OWNER_SCRIPT.findall(body[taken:])) < 2):
         return text, ""
     return (text[:frame.end()] if frame else "") + body[taken:].lstrip(), note.strip()
