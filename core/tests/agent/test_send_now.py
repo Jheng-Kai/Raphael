@@ -277,7 +277,7 @@ async def test_a_message_claude_holds_but_has_not_read_can_still_be_withdrawn(ma
     rig, state, first, said = await handed_over(make_rig, monkeypatch, tmp_path, read=read)
     turn = rig.service.turn(said["turn_id"])
     answer = await rig.call("agent.history.retract", {"session_id": turn.session_id, "turn_id": turn.id})
-    assert answer == {"deleted": 0 if read else 1}
+    assert answer == ({"deleted": 0, "read": True} if read else {"deleted": 1})
     state.release.set()
     await asyncio.gather(first, return_exceptions=True)
     await until(lambda: not rig.service._drains)

@@ -763,7 +763,7 @@ test("an editor still loading its files does not open once Go back starts", asyn
   agent.hide();
 });
 
-test("a message read after a full page of later ones leaves the thread when going back to it", async () => {
+test.each(["shown", "hidden"])("a message read after a full page of later ones leaves the thread when going back to it %s", async page => {
   const kept = Array.from({ length: 50 }, (_, index) => turn(51 - index));
   const agent = mount([turn(53, { rewind_candidate: true, read_id: 53 }), turn(1, { rewind_candidate: true, read_id: 52 }), ...kept]);
   await flush(); await pickMember(3);
@@ -771,10 +771,12 @@ test("a message read after a full page of later ones leaves the thread when goin
   api.core.mockImplementation(async (method, params) => {
     if (method !== "agent.history.rewind") return original(method, params);
     rows = kept;
+    if (page === "hidden") agent.hide();
     return { draft: { text: "問題 1", attachments: [], quote: null } };
   });
   (await rewindMenu(1))!.click(); await flush();
   $('[data-dlg="delete"]').click(); await flush();
+  if (page === "hidden") { agent.show(); await flush(); }
   expect(document.querySelector('.tn[data-id="1"]')).toBeNull();
   expect(document.querySelector('.tn[data-id="53"]')).toBeNull();
   expect(document.querySelector('.tn[data-id="51"]')).not.toBeNull();
@@ -802,9 +804,19 @@ test("a refused cancellation says the member already read the message, before an
   const agent = mount([asked(7), turn(8, { status: "queued", text: "" })]);
   await flush(); await pickMember(3);
   const notice = vi.spyOn(toaster, "info");
-  api.agentRetract.mockResolvedValue({ deleted: 0 });
+  api.agentRetract.mockResolvedValue({ deleted: 0, read: true });
   $('.tn[data-id="8"] .queued-actions [data-act="cancel-message"]').click(); await flush();
   const name = LIST.members[1]!.name;
   expect(notice).toHaveBeenCalledWith(t("agent.readCannotCancel", { name }));
+  agent.hide();
+});
+
+test("a cancellation refused for another reason does not say the message was read", async () => {
+  const agent = mount([asked(7), turn(8, { status: "queued", text: "" })]);
+  await flush(); await pickMember(3);
+  const notice = vi.spyOn(toaster, "info");
+  api.agentRetract.mockResolvedValue({ deleted: 0 });
+  $('.tn[data-id="8"] .queued-actions [data-act="cancel-message"]').click(); await flush();
+  expect(notice).not.toHaveBeenCalledWith(t("agent.readCannotCancel", { name: LIST.members[1]!.name }));
   agent.hide();
 });

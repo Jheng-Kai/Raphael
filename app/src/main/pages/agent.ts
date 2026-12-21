@@ -1805,6 +1805,7 @@ export function createAgent(app: AppContext, places?: {
 
   let taskStopPressed=false;
   function voiceDown(member = memberId(), conversation = conversationId()): void {
+    if (rewinding) return;
     const here = member === memberId() && conversation === conversationId();
     if(here && !(listening && voiceMember === memberId()) && composer.dataset.taskState && composer.dataset.taskState!=="idle"){taskStopPressed=true;void stopComposerTask().catch(error=>toaster.info(describeError(error)));return;}
     if (here && question) return;
@@ -2179,7 +2180,7 @@ export function createAgent(app: AppContext, places?: {
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
     const member = memberId(), conversation = conversationId(), last = turns[turns.length - 1];
-    const working = (): boolean => outgoing.some(belongs) || listening || hearingBelongs() || voiceDraft !== null || turns.some(item => item.status === "running"
+    const working = (): boolean => outgoing.some(belongs) || listening || hearingBelongs() || voiceDraft !== null || voiceHandOver !== undefined || turns.some(item => item.status === "running"
       || item.status === "confirm" || isLive(item.task) || item.task?.state === "waiting" || waitingTurn(item) || !!item.handoffs?.some(handoff => OPEN_HANDOFF.has(handoff.state)));
     if (owner && source && last && !state.bubbleEditing && !rewinding && earlierMessage(source.turn, turns)) items.push(rewindItem(working()));
     if (ownerAct === "cancel") items.push({ id: "cancel", label: t("common.cancel"), icon: "x" });
@@ -2200,7 +2201,12 @@ export function createAgent(app: AppContext, places?: {
         rewinding = true; rewinds++;
         const from = source.turn.read_id ?? source.turn.id, here = (): boolean => visible && memberId() === member && conversationId() === conversation;
         void rewindMessage(source.turn, last).then(async returned => {
-          if (here()) turns = turns.filter(item => (item.read_id ?? item.id) < from);
+          if (searching && here()) closeSearch(false);
+          if (memberId() === member && conversationId() === conversation) {
+            const gone = new Set(turns.filter(item => (item.read_id ?? item.id) >= from).map(item => item.id));
+            turns = turns.filter(item => !gone.has(item.id));
+            if (unreadFrom !== null && gone.has(unreadFrom)) unreadFrom = null;
+          }
           giveBack(await draftFor(returned, true), member, conversation);
         }).catch(error => toaster.info(rewindRefusal(error) ?? describeError(error)))
           .then(() => here() ? readPage(false) : undefined).finally(() => { rewinding = false; });
@@ -2519,9 +2525,10 @@ export function createAgent(app: AppContext, places?: {
     const member = memberId(), sentConversation = conversationId();
     retracting.add(session);
     try {
-      if ((await api.agentRetract(session, member, turn?.id))?.deleted === 0) {
+      const answer = await api.agentRetract(session, member, turn?.id);
+      if (answer?.deleted === 0) {
         if (visible && memberId() === member) await load(false); else members.changed();
-        if (turn && waitingTurn(turn)) showReadNotice(members.nameOf(member) || raphaelName());
+        if (answer.read) showReadNotice(members.nameOf(member) || raphaelName());
         return;
       }
       const draft = await draftFor(pending ? { session_id: session, question: pending.text, attachments: pending.files, quote: pending.quote } : turn!);

@@ -117,7 +117,7 @@ async def test_after_restart_the_next_request_has_only_kept_history(make_rig, cl
     ("received", "shared"), ("reminder", "reminder"), ("receipt", "shared"), ("telegram", "shared"),
     ("consulted", "shared"), ("consulted-task", "shared"), ("outgoing", "shared"), ("exchanged", "shared"), ("template", "shared"),
     ("room-message", "shared"), ("routine", "shared"), ("pairing", "card"), ("proposal", "card"), ("sending", "card"), ("outbox", "card"),
-    ("member-task", "shared"), ("revised", "shared"), ("offer", "card"), ("folding", "running"),
+    ("member-task", "shared"), ("revised", "shared"), ("offer", "card"), ("folding", "running"), ("retrying", "card"), ("effect", "card"),
 ])
 async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, case, reason):
     rig = make_rig()
@@ -214,6 +214,11 @@ async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, cas
                              (f"alarm:0:conversation:{cid}", json.dumps({"conversation_id": cid}), task))
         if case == "receipt":
             rig.service.channel_receipts.claim("sent", last)
+        if case == "retrying":
+            rig.service.channel_receipts.claim("retry", before)
+        if case == "effect":
+            conn.execute("INSERT INTO tool_effects(turn_key,call_id,turn_id,tool,digest,state) VALUES ('turn','call',?,'notes','d','started')",
+                         (before,))
         if case == "telegram":
             conn.execute("UPDATE agent_turns SET source='telegram' WHERE id=?", (last,))
     changes = conn.total_changes
@@ -334,5 +339,5 @@ async def test_cancelling_a_message_the_member_already_read_keeps_it(make_rig, c
     with conn:
         conn.execute("INSERT INTO agent_inbox(turn_id,request_id,member_id,conversation_id,seq,state,outcome,steered_into,payload_json,"
                      "created_at_ms) VALUES (?,'steer',0,?,1,'terminal','steered',?,'{}',0)", (steer, rig.service.conversations.main(), host))
-    assert await rig.call("agent.history.retract", {"member_id": 0, "session_id": "steer", "turn_id": steer}) == {"deleted": 0}
+    assert await rig.call("agent.history.retract", {"member_id": 0, "session_id": "steer", "turn_id": steer}) == {"deleted": 0, "read": True}
     assert rig.history.get(steer) and rig.history.get(host)

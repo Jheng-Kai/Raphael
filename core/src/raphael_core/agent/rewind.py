@@ -64,7 +64,9 @@ def rewind_blocker(service, turn, rows):
             " UNION ALL SELECT 1 FROM connection_proposals WHERE turn_id IN here AND state NOT IN ('enabled','cancelled')"
             " UNION ALL SELECT 1 FROM email_drafts WHERE (origin_turn_id IN here OR turn_id IN here)"
             " AND (state='sending' OR state='draft' AND offer_state='pending')"
-            " UNION ALL SELECT 1 FROM task_outbox WHERE destination_turn_id IN here AND delivered_at_ms IS NULL",
+            " UNION ALL SELECT 1 FROM task_outbox WHERE destination_turn_id IN here AND delivered_at_ms IS NULL"
+            " UNION ALL SELECT 1 FROM channel_receipts WHERE turn_id IN here AND state='pending'"
+            " UNION ALL SELECT 1 FROM tool_effects WHERE turn_id IN here AND state IN ('approved','started')",
             (conversation,) * 7).fetchone()):
         return "card"
     if service._background_busy(scope) or conn.execute(

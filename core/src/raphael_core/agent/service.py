@@ -6694,7 +6694,7 @@ class AgentService:
         admission = self._inbox.get(admitted_id) if admitted_id is not None else None
         if admission is not None and (admission['outcome'] == 'steered' or admission['state'] == 'steering'
                                       and not await self._taken_back(admitted_id, (member, admission['conversation_id']))):
-            return {"deleted": 0}
+            return {"deleted": 0, "read": True}
         if admission is not None and admission['state'] in ('queued', 'steering'):
             self._inbox.settle(admitted_id, 'cancelled')
             self._withdraw_admission(admitted_id, (member, admission['conversation_id']))
