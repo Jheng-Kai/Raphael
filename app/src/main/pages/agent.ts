@@ -50,7 +50,7 @@ import type { BackgroundQuestions } from "../background-questions";
 import { RAPHAEL_ID, faceHTML, memberPlaceholder, unreadFromIn } from "../members";
 import { createMembers } from "../members-shell";
 import { createProactive } from "../proactive";
-import { planHTML } from "../proactive-cards";
+import { livePlan, planHTML } from "../proactive-cards";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
 import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn, waitingTurn } from "../conversation";
@@ -1078,7 +1078,8 @@ export function createAgent(app: AppContext, places?: {
     const last = newestMatch(items, item => item.kind === "turn" && !waitingTurn(item.turn));
     const standing = standingPresence(chronological, shape);
     const standingWants = standing ? presenceWant(standing, shape) : null;
-    const plan = searching || mounted[mounted.length - 1] !== chronological[chronological.length - 1] ? undefined : proactive.planOf(conversationId());
+    const kept = searching || mounted[mounted.length - 1] !== chronological[chronological.length - 1] ? undefined : proactive.planOf(conversationId());
+    const plan = kept && livePlan(kept) ? kept : undefined;
     const additions = sentHere.length > 1 || active && sentHere.length > 0 || !!plan && (sentHere.length > 0 || hearingHere);
     const tailPresence = additions || !!standing && (!!plan || !sentHere.length && !hearingHere && last?.kind === "turn" && last.turn.id !== standing.id &&
       standingWants === "words" && mounted.some(turn => turn.id === standing.id));

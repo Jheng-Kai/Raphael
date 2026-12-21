@@ -113,8 +113,10 @@ export function entryLine(overview: ProactiveOverview | null): { text: string; w
   return { text, wait: waiting > 0 };
 }
 
-export function entryState(overview: ProactiveOverview | null, inRaphael: boolean, feedUnread: boolean): { light: "" | "wait" | "unread"; words: string } {
-  const waiting = overview?.counts.waiting ?? 0, ideas = overview?.counts.proposals ?? 0;
+export const newestIdea = (overview: ProactiveOverview | null): number => Math.max(0, ...(overview?.proposals ?? []).map(item => item.created_at_ms));
+
+export function entryState(overview: ProactiveOverview | null, inRaphael: boolean, feedUnread: boolean, seenAt = 0): { light: "" | "wait" | "unread"; words: string } {
+  const waiting = overview?.counts.waiting ?? 0, ideas = (overview?.proposals ?? []).filter(item => item.created_at_ms > seenAt).length;
   const light = waiting ? "wait" : !inRaphael && (ideas > 0 || feedUnread) ? "unread" : "";
   const name = raphaelName();
   return { light, words: waiting ? t("proactive.entryNeeds", { p0: name, p1: waiting }) : light && ideas ? t("proactive.entryIdeas", { p0: name, p1: ideas }) : name };

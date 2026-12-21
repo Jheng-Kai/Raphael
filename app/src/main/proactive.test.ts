@@ -50,7 +50,7 @@ function mount(options: { raphael?: boolean; conversation?: number; ready?: bool
   return { proactive, host, state, press };
 }
 
-beforeEach(() => {
+beforeEach(() => { localStorage.clear();
   setLocale("zh-TW");
   for (const fn of Object.values(api)) fn.mockReset();
   answers = { "proactive.overview": () => overview() };
@@ -81,6 +81,26 @@ describe("Raphael's entry at the top of the sidebar", () => {
     state.raphael = true;
     proactive.draw();
     expect(entry.getAttribute("aria-current")).toBe("true");
+  });
+});
+
+describe("Raphael's entry once the owner has been in", () => {
+  test("its dot for proposals goes out once the owner has been in Raphael's conversation, after a restart too, and comes back only for a newer one", async () => {
+    let proposals = [idea(1, { created_at_ms: 100 })];
+    answers["proactive.overview"] = () => overview({ proposals, counts: { proposals: proposals.length, active: 0, waiting: 0 } });
+    const { proactive, state } = mount({ raphael: false });
+    await proactive.load();
+    const entry = $<HTMLButtonElement>("#side > .rz-entry");
+    expect(entry.dataset.light).toBe("unread");
+    state.raphael = true; proactive.draw();
+    state.raphael = false; proactive.draw();
+    expect(entry.dataset.light).toBe("");
+    const again = mount({ raphael: false });
+    await again.proactive.load();
+    expect($<HTMLButtonElement>("#side > .rz-entry").dataset.light).toBe("");
+    proposals = [...proposals, idea(2, { created_at_ms: 200 })];
+    await again.proactive.load();
+    expect($<HTMLButtonElement>("#side > .rz-entry").dataset.light).toBe("unread");
   });
 });
 
@@ -278,6 +298,28 @@ describe("Raphael's conversation", () => {
     $("#column").innerHTML = '<button data-rz="open-ideas" data-proposal="1"></button>';
     press('[data-rz="open-ideas"]');
     expect(host.openConversation).toHaveBeenLastCalledWith(70);
+  });
+
+  test("once every step is done the checklist folds into the task's pill, which opens it beneath the header", async () => {
+    const steps = (state: "done" | "running") => [{ id: 1, position: 1, goal: "Step 1", note: "", kind: "work", state: "done", result: "", member_id: 3, member_name: "小晴", attempts: 1 },
+      { id: 2, position: 2, goal: "Step 2", note: "", kind: "work", state, result: "", member_id: 3, member_name: "小晴", attempts: 1 }] as ProactiveTask["steps"];
+    answers["proactive.overview"] = () => overview({ active: [task(7, "running", { conversation_id: 70 })], counts: { proposals: 0, active: 1, waiting: 0 } });
+    const { proactive, press } = mount({ conversation: 70 });
+    await proactive.load();
+    proactive.keepPlan(70, task(7, "running", { conversation_id: 70, steps: steps("running") }));
+    proactive.draw();
+    $("#column").insertAdjacentHTML("beforeend", '<ul class="thread"><li class="tn tn-plan"><section data-rz-steps="7" class="rz-steps"></section></li></ul>');
+    const pill = $<HTMLButtonElement>(".rz-task-pill");
+    expect([pill.hidden, pill.dataset.rz, pill.getAttribute("aria-expanded")]).toEqual([false, "plan", "false"]);
+    proactive.keepPlan(70, task(7, "review", { conversation_id: 70, steps: steps("done") }));
+    expect(document.querySelector("body > .rz-plan-ghost.rz-steps")).not.toBeNull();
+    expect(pill.classList.contains("is-took")).toBe(true);
+    press(".rz-task-pill");
+    const pop = $(".rz-plan-pop");
+    expect([pill.getAttribute("aria-expanded"), pop.getAttribute("role")]).toEqual(["true", "dialog"]);
+    expect([...pop.querySelectorAll<HTMLElement>(".message-task")].map(row => row.dataset.state)).toEqual(["done", "done"]);
+    press(".rz-task-pill");
+    expect(document.querySelector(".rz-plan-pop")).toBeNull();
   });
 
   test("a task the overview no longer lists is known from its own conversation", async () => {

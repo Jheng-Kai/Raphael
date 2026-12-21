@@ -133,12 +133,14 @@ describe("Raphael's entry in the sidebar", () => {
       .toEqual({ text: t("proactive.lineNeeds", { p0: 1 }), wait: true });
   });
 
-  test("lights for a task that waits wherever the owner is, and for proposals or an unread feed only while they are elsewhere", () => {
+  test("lights for a task that waits wherever the owner is, and for proposals not yet seen or an unread feed only while they are elsewhere", () => {
     const name = raphaelName();
-    const ideas = overview({ counts: { proposals: 2, active: 0, waiting: 0 } });
+    const ideas = overview({ proposals: [idea(1, { created_at_ms: 100 }), idea(2, { created_at_ms: 200 })], counts: { proposals: 2, active: 0, waiting: 0 } });
     expect(entryState(null, false, false)).toEqual({ light: "", words: name });
     expect(entryState(ideas, false, false)).toEqual({ light: "unread", words: t("proactive.entryIdeas", { p0: name, p1: 2 }) });
     expect(entryState(ideas, true, false)).toEqual({ light: "", words: name });
+    expect(entryState(ideas, false, false, 100)).toEqual({ light: "unread", words: t("proactive.entryIdeas", { p0: name, p1: 1 }) });
+    expect(entryState(ideas, false, false, 200)).toEqual({ light: "", words: name });
     expect(entryState(overview(), false, true)).toEqual({ light: "unread", words: name });
     expect(entryState(overview({ counts: { proposals: 2, active: 1, waiting: 1 } }), true, true))
       .toEqual({ light: "wait", words: t("proactive.entryNeeds", { p0: name, p1: 1 }) });

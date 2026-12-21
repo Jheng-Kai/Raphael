@@ -45,6 +45,8 @@ function stepNote(step: ProactiveStep): string {
   return plainLine(step.result) || step.note;
 }
 
+export const livePlan = (plan: ProactiveTask): boolean => plan.state === "running" || plan.state === "needs";
+
 export function stepsHTML(plan: ProactiveTask, look: PlanLook): string {
   const steps = plan.steps ?? [];
   if (!steps.length) return "";

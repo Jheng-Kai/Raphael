@@ -1262,7 +1262,7 @@ const plan = (over: Partial<ProactiveTask> = {}): ProactiveTask => ({ id: 5, tit
   steps: ["done", "running"].map((state, index) => ({ id: index + 1, position: index + 1, goal: `Step ${index + 1}`, note: "", kind: "work", state, result: "", member_id: 3, member_name: "Sample", attempts: 1 }) as ProactiveStep), ...over });
 const shownLines = () => [...document.querySelectorAll<HTMLElement>(".thread > li.tn")].map(line => line.dataset.id ?? (line.querySelector("[data-rz-steps]") ? "plan" : line.querySelector(".live-presence") ? "face" : "sent"));
 
-test("a task's checklist is the last thing in its conversation, under every later message and over the working face", async () => {
+test("a task's checklist is the last thing in its conversation while it works, under every later message and over the working face, and leaves the thread once every step is done", async () => {
   turns = [at(31, { status: "done", text: "Started", messages: reply("Started") })];
   api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan() }));
   mount(); await flush();
@@ -1274,12 +1274,12 @@ test("a task's checklist is the last thing in its conversation, under every late
   turns = [turns[0]!, at(32, { status: "done", text: "Answered", messages: reply("Answered") })];
   api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan({ state: "done", done: 2, steps: plan().steps!.map(step => ({ ...step, state: "done" })) }) }));
   await refresh({ type: "AgentTurn", turn_id: 32, member_id: 0 });
-  expect(shownLines()).toEqual(["31", "32", "plan"]);
-  expect(document.querySelectorAll(".tn-plan .message-task[data-state='done']")).toHaveLength(2);
+  expect(shownLines()).toEqual(["31", "32"]);
+  expect(document.querySelector(".tn-plan")).toBeNull();
   api.agentAskText.mockReturnValue(new Promise(() => {}));
   $<HTMLTextAreaElement>(".cmp-input").value = "One more thing";
   $(".composer").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await flush();
-  expect(shownLines()).toEqual(["31", "32", "sent", "plan", "face"]);
+  expect(shownLines()).toEqual(["31", "32", "face"]);
   expect(presences()).toHaveLength(1);
 });
 
