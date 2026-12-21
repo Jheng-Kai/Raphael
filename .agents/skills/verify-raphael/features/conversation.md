@@ -271,7 +271,7 @@ covered offline: what another program makes of the pasted HTML.
   Evidence: `core/tests/agent/test_owner_questions.py` (the page tests).
 - **A note to itself is no reply (R-TEXT-05).** In a Chinese, Japanese or Korean conversation, English planning that leads a reply
   (`brain/reasoning.py::split_notes`) is taken off in the CLI loop (`_publish`, `_unthought`) and where every reply is stored
-  (`AgentService._message`). Tests: `core/tests/agent/test_output_hygiene.py`.
+  (`AgentService._message`). "The user must …" with no step of its own beside it (`_OWN_STEP`) is a statement and stays. Tests: `core/tests/agent/test_output_hygiene.py`.
 - **No reply fields in the words (R-TEXT-09).** A reply whose words end with the rest of its own object (`","messages":[…],"memory":[],"need":""}`), as a ChatGPT
   sign-in model has written, is shown without it; authored JSON stays. Core-only: `core/tests/agent/test_reply_envelopes.py`.
 - **The outermost frame wins (R-TEXT-06).** `parse_reply` takes the 《答。…》 frame off the whole authored message before it is cut into
@@ -958,8 +958,10 @@ have a muted, clickable routine name inside their first reply, including a failu
 without an ordinary reply. An unfinished conversation turn follows R-RESUME-01 through
 R-RESUME-04. Only the last turn shows a card explaining that Raphael closed, the model
 connection broke, or the model service returned an error. Try again continues from the
-saved replies and tool results. Sending a new message or starting the continuation
-removes the card. A manual stop stays quiet, and sign-in and usage failures keep their
+saved replies and tool results and from the messages the turn read while it worked
+(`interruption.transcript`). Such a message (route `owner_input`) leaves the card in place:
+`AgentHistory.latest_request` and the page's `look()` pass over it, and both take the last request by the order the messages were read. Sending a new message or
+starting the continuation removes the card. A manual stop stays quiet, and sign-in and usage failures keep their
 own actions. Check the card, its single button, the retained reply and sending another
 message in `app/src/main/pages/agent-page.test.ts`. Other terminal failures keep the
 rerun action beside reply/copy, visible for the latest failed turn and on hover
@@ -2145,7 +2147,10 @@ The saved summary and its source range commit with the fragment watermark. A
 restart resumes from the committed offset and the original turns remain available
 in history. Deleting a conversation removes its saved summary progress and
 source-range keys. Reapplying the cleanup migration leaves exactly one trigger
-(R-CONTEXT-05).
+(R-CONTEXT-05). The summarizer is given each batch in the order the messages were read
+(`read_order`), and `whole_cut` moves a boundary back rather than part turns that were
+read in another order than they were sent; the fold waits while such a group reaches the kept
+turns, and `_batch` covers one that outgrows a batch by position, without moving the watermark.
 Searches of past turns read the same turns as the context (R-CONTEXT-06): `AgentHistory.search` (history_search,
 the app's conversation and cross-conversation search) and `recall_index` (session_search, session_read, automatic
 recall) filter with `readable_sql`, so the owner's own request that did not finish is found and told as one that did
@@ -2664,10 +2669,11 @@ message, below the turns between, never up in the work's first line (issue 231).
 `owner-addition-older-work` checks that order.
 What the member reads back in later turns keeps the same order: `AgentHistory` gives each turn the
 messages that joined it (`Turn.additions`, from inbox rows settled `steered` into it, each with the number of
-replies the member had given when it read the message) and leaves a joined message out as a turn of its own
-(`Turn.joined`), so `turn_text` shows it after those replies and before the rest of the answer
+lines, progress included, the member had written when it read the message; its thinking is left out of `Turn.messages`) and leaves a joined message out as a turn of its own
+(`Turn.joined`), so `turn_text` shows it after those lines and before the rest of the answer
 (core/tests/agent/test_steering.py::test_a_steered_message_is_read_back_inside_the_turn_it_joined_before_its_answer,
-`test_history_places_steered_words_after_what_the_member_said_before_reading_them`).
+`test_history_places_steered_words_after_what_the_member_said_before_reading_them`,
+`test_history_places_steered_words_after_the_progress_they_answered_and_leaves_thinking_out`).
 A colleague's exchange that comes while the work goes on breaks its line the same way, in the same list of the work's
 stretches (see Where an exchange stands in work that goes on, R-EXCHANGE-01).
 R-MSG-ORDER-01 uses stored arrival ids for private and room bubbles, including late Telegram inputs
@@ -3375,7 +3381,13 @@ Opening places the thread once (Raphael's conversation does not open and then ju
 R-QUEUE-01 through R-QUEUE-06 refine R-BATCH-01 and R-UI-08. Typed private input
 uses migration 58's agent_inbox and existing agent_turns bubbles. No navigation,
 settings, queue panel or queue limit is added. Withdraw is the existing retract
-action. Stop appends unread queued words and files after the current draft.
+action. Stop appends unread queued words and files after the current draft; a file still
+being read goes on being read there. A skill is loaded inside the admission
+(`AgentService._load_words`), so its request already has its place in the queue and Stop
+gives it back. A message refused before it has a turn (`_take_message` marks the error
+`admitted: false`, as the shell does when nothing was sent) goes back into the composer of
+its own conversation (`giveBack`) with the reason on the failure card kept for that
+conversation (`notSent`, R-QUEUE-15); `mergeDrafts` keeps a second quote as a quoted passage.
 CLI acceptance is separate from an answer: queued/steered ends the typed session
 silently; a malformed answer still fails. Fast voice, room routing and messaging
 remain on their existing paths. Computer replacement is scoped to its owner.
@@ -3424,7 +3436,8 @@ an API loop reads the refusal and then the message; a CLI tool call returns the 
 message under it (`OWNER_NOW`), as Claude Code gets it on its input and Codex by turn/steer; a native approval
 (`approve`) does the same. A background task waiting on a card holds the words
 (`BackgroundService._hold`, or its CLI loop's steer) and is answered no (`BackgroundService.answer`), so it goes on
-with them as `owner_input`. Only a ticket does this: a harness note leaves the card waiting.
+with them as `owner_input`. Only a ticket does this: a harness note leaves the card waiting, and /compact waits in the
+queue until the turn ends (R-SLASH-APP-02, `AgentService._card_waits`).
 
 R-QUEUE-10: words handed to running work that its model never read are never left behind, however the work ends:
 answered, failed, stopped, its CLI gone, handed off to a colleague (a Claude Code turn that hands off sets them aside
@@ -4098,7 +4111,8 @@ reaches the owner, parent, task storage, follow-up, platform chat and voice tran
 Long replies split at paragraph boundaries. A heading or a paragraph ending in a colon stays
 with what it introduces, even if the combined block exceeds the size limit. Code blocks stay whole.
 Only a whole JSON object, or one whole fenced object, is a reply envelope; quoted JSON
-inside prose stays authored content. Detail holds receipts only. Room cards retain their
+inside prose stays authored content, and so does a written CLI turn that is one fenced object
+with nothing but `text` (R-TEXT-12). Detail holds receipts only. Room cards retain their
 600-character boundary (R-ROOM-07/R-AG-02); the closed colleague line remains R-UI-72.
 Written CLI turns use the same strict boundary in private, room and background storage:
 only a whole object with text/messages and no keys beyond text, detail, prefix and messages

@@ -609,7 +609,7 @@ def _reply_input(value: str, default_prefix: str | None = None, *, literal: bool
     if fenced and (isinstance(obj, list) or isinstance(obj, dict) and not (_exact_envelope(obj) or obj.keys() & _STRONG_KEYS)):
         return {"text": value, "prefix": default_prefix}
     if literal:
-        if _exact_envelope(obj):
+        if _exact_envelope(obj) and not (fenced and obj.keys() == {"text"}):
             return _normalize_envelope({key: item for key, item in obj.items() if key not in ("memory", "need")})
         if isinstance(read := _read_envelope(envelope, edges=False, strict=True), dict):
             return {key: item for key, item in read.items() if key not in ("memory", "need")}

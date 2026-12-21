@@ -11,7 +11,9 @@ from .test_service import make_rig  # noqa: F401
 
 @pytest.mark.parametrize("brain", ["codex", "claude", "gemini"])
 @pytest.mark.parametrize("text,expected", [
-    ('{"text":"x"}', 'x'), ('```json\n{"text":"x"}\n```', 'x'),
+    ('{"text":"x"}', 'x'), ('```json\n{"text":"x","detail":""}\n```', 'x'),
+    ('```json\n{"text":"x"}\n```', None),
+    ('A reply is framed like this:\n\n```\n<|channel|>analysis<|message|>weigh<|end|><|start|>assistant<|channel|>final<|message|>OK<|end|>\n```\n\nOnly the last part is shown.', None),
     ('```json\n{"text":"The selected file was updated.","messages":["Example sentence."]}\n```', 'Example sentence.'),
     ('{"text":"x","kind":"example"}', None),
     ('```json\n{"text":"x","kind":"example"}\n```', None),

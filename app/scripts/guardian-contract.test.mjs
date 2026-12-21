@@ -14,13 +14,13 @@ it("CI enforces the offline layers a PR reaches, and the rendered matrix stays l
   for (const command of ["npm run verify", "pytest -q", "cargo test --locked", "actions/upload-artifact", "merge_group:", "Guardian required gates"])
     expect(ci).toContain(command);
   expect(ci).not.toContain("paths-ignore:");
-  expect(ci).toContain("out true true true");
+  expect(ci).toContain("out true true true true");
   expect(ci).toContain("node app/scripts/ci-layers.mjs");
   expect(ci).not.toContain("schedule:");
   expect(ci).not.toContain("npm run look");
   expect(ci).not.toContain("npm run judge");
   expect(ci).not.toContain("secrets.OPENROUTER_API_KEY");
-  expect(ci).toContain("needs: [changes, frontend, python, windows-shell, macos-shell]");
+  expect(ci).toContain("needs: [changes, frontend, python, linux-computer, windows-shell, macos-shell]");
   const live = read(".github/workflows/guardian-live.yml");
   expect(live).toContain("--api-only");
   expect(live).toContain("--max-turns 120");
@@ -31,8 +31,26 @@ it("no workflow starts on a schedule, and the required gate accepts only a layer
   for (const name of ["ci", "guardian-live", "publish", "release"]) expect(read(`.github/workflows/${name}.yml`)).not.toMatch(/^\s*schedule:/m);
   expect(read(".github/workflows/guardian-live.yml")).toContain("workflow_dispatch:");
   const ci = read(".github/workflows/ci.yml");
-  for (const chosen of ["CHOSEN_FRONTEND", "CHOSEN_PYTHON", "CHOSEN_RUST", "needs.changes.result"]) expect(ci).toContain(chosen);
+  for (const chosen of ["CHOSEN_FRONTEND", "CHOSEN_PYTHON", "CHOSEN_RUST", "CHOSEN_LINUX", "needs.changes.result"]) expect(ci).toContain(chosen);
+  expect(ci).toContain("CHOSEN_LINUX: ${{ needs.changes.outputs.linux }}");
+  expect(ci).toContain("LINUX: ${{ needs.linux-computer.result }}");
+  expect(ci).toContain('layer "The Linux computer\'s program tests" "$LINUX" "$CHOSEN_LINUX"');
   expect(ci).toContain("was chosen and did not run");
+});
+
+it("CI runs the tests of the Linux computer's programs on Linux, with warnings denied and none skipped, when the core changes", () => {
+  const ci = read(".github/workflows/ci.yml");
+  const job = ci.split(/^  (?=[\w-]+:$)/m).find(block => block.startsWith("linux-computer:"));
+  expect(job).toContain("name: Linux computer program tests");
+  expect(job).toContain("if: needs.changes.outputs.linux == 'true'");
+  expect(job).toMatch(/runs-on: ubuntu-\d/);
+  expect(job).toContain("shell: bash");
+  expect(job).toContain("uv sync --locked --dev");
+  expect(job).toContain("pytest -q -ra -W error");
+  expect(job).toMatch(/if grep -q '\^SKIPPED' pytest\.log; then echo "::error::[^"]+"; exit 1; fi/);
+  expect(job).not.toContain("RAPHAEL_TEST_SHARE");
+  expect(ci).toContain("linux: ${{ steps.pick.outputs.linux }}");
+  expect(ci).toContain("out false false true false");
 });
 
 it("a release asks CI for a run on its commit in which every layer passed, and does not repeat the suites", () => {
@@ -40,10 +58,10 @@ it("a release asks CI for a run on its commit in which every layer passed, and d
   expect(release).toContain("ci-gate:");
   expect(release).toContain("needs: ci-gate");
   expect(release).toContain("actions: read");
-  for (const job of ["Frontend tests and build", "Windows Rust and Tauri shell", "macOS Rust and Tauri shell", "Python tests (\\(.) of 12)", "range(1; 13)"]) expect(release).toContain(job);
+  for (const job of ["Frontend tests and build", "Linux computer program tests", "Windows Rust and Tauri shell", "macOS Rust and Tauri shell", "Python tests (\\(.) of 12)", "range(1; 13)"]) expect(release).toContain(job);
   expect(release).not.toContain('.name == "Guardian required gates"');
   const ci = read(".github/workflows/ci.yml");
-  for (const job of ["Frontend tests and build", "Windows Rust and Tauri shell", "macOS Rust and Tauri shell", "Python tests (${{ matrix.share }} of 12)", "share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]"]) expect(ci).toContain(job);
+  for (const job of ["Frontend tests and build", "Linux computer program tests", "Windows Rust and Tauri shell", "macOS Rust and Tauri shell", "Python tests (${{ matrix.share }} of 12)", "share: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]"]) expect(ci).toContain(job);
   expect(release).toContain('.event != "push"');
   for (const repeated of ["npm test", "pytest", "cargo test", "cargo clippy"]) expect(release).not.toContain(repeated);
   expect(release.match(/^ {4}timeout-minutes:/gm)).toHaveLength(5);
@@ -56,7 +74,7 @@ it("CI deals the Python shards by recorded seconds and runs the packaging smoke 
   expect(existsSync(located("core/tests/shard-durations.json"))).toBe(true);
   expect(ci).toContain("packaging: ${{ steps.packaging.outputs.packaging }}");
   expect(ci).toContain("needs.changes.outputs.packaging == 'true'");
-  expect(ci).toContain("needs: [changes, frontend, python, windows-shell, macos-shell]");
+  expect(ci).toContain("needs: [changes, frontend, python, linux-computer, windows-shell, macos-shell]");
   expect(ci).not.toMatch(/needs: [[^]]*packaging/);
 });
 

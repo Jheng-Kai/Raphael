@@ -101,6 +101,7 @@ _INBOX_COLUMNS = (
     " (SELECT seq FROM agent_inbox WHERE turn_id = {0}.id AND state IN ('queued','steering')) AS queue_seq,"
     " (SELECT json_extract(payload_json,'$.read_id') FROM agent_inbox WHERE turn_id = {0}.id) AS read_id"
 )
+_READ_ORDER = "COALESCE(read_id, agent_turns.id)"
 _TURN_COLUMNS = ", ".join(f"t.{name.strip()}" for name in _COLUMNS.split(",")) + ", " + _INBOX_COLUMNS.format("t")
 _COLUMNS += ", " + _INBOX_COLUMNS.format("agent_turns")
 SEARCH_MAX = 10
@@ -428,12 +429,11 @@ class AgentHistory:
                 turn.question = ""
             turn.card_outcomes = outcomes.get(turn.id, [])
             turn.reactions = private_reactions(self._conn, turn.id)
-            lines = [m for m in saved.get(turn.id, []) if not (m["kind"] == "event" and is_action(m["text"]))]
+            lines = [m for m in saved.get(turn.id, []) if m["kind"] != "thinking" and not (m["kind"] == "event" and is_action(m["text"]))]
             turn.messages = [event_text(m["text"]) if m["kind"] == "event" else m["text"] for m in lines]
             turn.colleague_answers = [exchange for exchange in asked.get(turn.id, []) if exchange.status == "done"]
             for read_id, words in added.get(turn.id, []):
-                after = max((n for n, m in enumerate(lines, 1) if m["kind"] in ("reply", "media")
-                             and m.get("after_turn_id", turn.id) < read_id), default=0)
+                after = max((n for n, m in enumerate(lines, 1) if m.get("after_turn_id", turn.id) < read_id), default=0)
                 turn.additions.append((after, words))
             turn.joined = joined.get(turn.id)
         return turns
@@ -564,6 +564,14 @@ class AgentHistory:
         )
         return [_to_turn(row) for row in rows]
 
+    def latest_request(self, member_id: int, conversation_id: int) -> Turn | None:
+        where, params = _thread(member_id, conversation_id, True)
+        row = self._conn.execute(
+            f"SELECT {_COLUMNS} FROM agent_turns WHERE {where} AND (route <> 'owner_input' OR queue_seq IS NOT NULL)"
+            f" ORDER BY queue_seq IS NULL, queue_seq DESC, {_READ_ORDER} DESC LIMIT 1", params,
+        ).fetchone()
+        return None if row is None else _to_turn(row)
+
     def sent(self, limit: int, *, member_id: int | None = None, room_id: int | None = None) -> list[str]:
         typed = ("SELECT created_at_ms AS at, question AS text FROM agent_turns WHERE scope = 'private' AND source = 'app'"
                  " AND status != 'withdrawn' AND route <> 'draft' AND trim(question) <> ''")
@@ -596,7 +604,7 @@ class AgentHistory:
 
     def recent(
         self, count: int, *, member_id: int = 0, conversation_id: int | None = None,
-        unfinished: bool = False, changes: Callable[[Step], bool] | None = None,
+        unfinished: bool = False, changes: Callable[[Step], bool] | None = None, without: int | None = None,
     ) -> list[Turn]:
         if count <= 0:
             return []
@@ -606,8 +614,10 @@ class AgentHistory:
         said = f"({said} OR id IN ({CARD_TURNS_SQL}))"
         rows = self._conn.execute(
             f"SELECT {_COLUMNS} FROM agent_turns WHERE scope IN ('private', 'exchange') AND {said} AND member_id = ?"
-            + condition + " ORDER BY id DESC LIMIT ?",
-            [member_id, *([] if conversation_id is None else [conversation_id]), count],
+            + condition + " AND id IS NOT ? AND NOT EXISTS (SELECT 1 FROM agent_inbox i WHERE i.turn_id = agent_turns.id"
+            " AND (i.state = 'steering' OR i.steered_into IS NOT NULL AND i.steered_into IS NOT ?))"
+            f" ORDER BY {_READ_ORDER} DESC LIMIT ?",
+            [member_id, *([] if conversation_id is None else [conversation_id]), without, without, count],
         )
         turns = self._with_messages([_to_turn(row) for row in reversed(rows.fetchall())])
         return self.with_work(turns, changes) if unfinished else turns
@@ -661,12 +671,13 @@ class AgentHistory:
 
     def unfinished(self) -> list[Turn]:
         rows = self._conn.execute(
-            f"SELECT {_COLUMNS} FROM agent_turns WHERE id IN"
-            " (SELECT MAX(id) FROM agent_turns WHERE scope != 'room' GROUP BY member_id, conversation_id)"
-            " AND status IN ('expired', 'interrupted', 'error')"
+            f"SELECT {_COLUMNS} FROM agent_turns WHERE scope = 'private' AND status IN ('expired', 'interrupted', 'error')"
             " AND NOT EXISTS (SELECT 1 FROM worker_tasks w WHERE w.turn_id = agent_turns.id)"
+            " AND NOT EXISTS (SELECT 1 FROM agent_turns later WHERE later.conversation_id = agent_turns.conversation_id"
+            f" AND later.id > {_READ_ORDER} AND later.scope = 'private' AND later.status != 'withdrawn' AND later.route <> 'owner_input')"
         ).fetchall()
-        return [turn for turn in map(_to_turn, rows) if unfinished_cause(turn)]
+        return [turn for turn in map(_to_turn, rows) if unfinished_cause(turn)
+                and self.latest_request(turn.member_id, turn.conversation_id).id == turn.id]
 
     def search(
         self,

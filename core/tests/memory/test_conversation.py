@@ -8,6 +8,7 @@ import pytest
 from raphael_core.agent.answers import build_user_message
 from raphael_core.agent.conversations import Conversations
 from raphael_core.agent.history import AgentHistory, Turn
+from raphael_core.agent.inbox import AgentInbox
 from raphael_core.agent.ledger import Ledger
 from raphael_core.agent.steps import Step
 from raphael_core.brain import db as brain_db
@@ -304,6 +305,22 @@ def test_a_request_the_owner_stopped_or_nobody_answered_is_part_of_the_conversat
     assert "Okay, I will not." not in shown
 
 
+def test_a_failed_request_keeps_the_words_a_message_read_during_it_answered(conversation, history, conn, clock):
+    inbox = AgentInbox(conn, history, clock.ms)
+    work = add_unfinished(history, "Review the project", "The connection broke.")
+    history.add_message(work, "progress", "I will replace the module.")
+    [read] = queue(history, "Keep that module unchanged")
+    assert inbox.transfer(read) and inbox.settle_steer(read, work)
+    history.add_message(work, "progress", "Keeping it.")
+    history.add_message(work, "reply", "The connection broke.")
+    shown = prompt_of(conversation)
+    said = ["owner: Review the project", "Raphael: I will replace the module.", "owner: Keep that module unchanged",
+            "Raphael: Keeping it.", 'Raphael: [This request did not finish: it failed ("The connection broke.")']
+    assert [shown.count(line) for line in said] == [1] * len(said)
+    assert [shown.index(line) for line in said] == sorted(shown.index(line) for line in said)
+    assert "Raphael: The connection broke." not in shown
+
+
 def test_a_request_still_running_or_waiting_for_a_yes_is_not_shown_yet(conversation, history):
     add_turn(history, "Water the plants", "Done.")
     add_unfinished(history, "Book the dentist", status="running")
@@ -562,6 +579,118 @@ async def test_a_long_backlog_covers_only_its_oldest_read_batch(conversation, hi
     assert "turn0 " in user
     assert estimate_tokens(user) < 20_000
     assert 2 < conversation.summary().through_turn_id < 300 - KEEP_TURNS
+
+
+def queue(history, *questions):
+    return [history.add(session_id=question, question=question, route="chat", prefix="", text="", status="queued", admission="{}")
+            for question in questions]
+
+
+def work_off(conn, history, clock, *turn_ids):
+    inbox = AgentInbox(conn, history, clock.ms)
+    for turn_id in turn_ids:
+        assert inbox.promote(turn_id) and inbox.claim((0, 1))["turn_id"] == turn_id
+        assert history.resolve(turn_id, prefix="", text="好。", status="done")
+        inbox.settle(turn_id, "completed")
+
+
+def folded_text(call):
+    return call["user"].split("Verbatim conversation start", 1)[0]
+
+
+async def test_a_fold_reads_turns_in_the_order_their_messages_were_read(conversation, history, conn, clock):
+    opening = queue(history, "use the blue cover", "use the red cover")
+    work_off(conn, history, clock, *reversed(opening))
+    changed = queue(history, "send it on Friday", "send it on Monday")
+    work_off(conn, history, clock, *reversed(changed))
+    seed(history, KEEP_TURNS)
+    conversation._client.replies.append({"summary": "Ongoing:\n- sending"})
+    assert await conversation.fold("m", Ledger(SpendTracker(conn, clock.ms)), force=True) is True
+    [call] = conversation._client.calls
+    middle, start = call["user"].split("Verbatim conversation start", 1)
+    assert middle.index("send it on Monday") < middle.index("send it on Friday")
+    assert start.index("use the red cover") < start.index("use the blue cover")
+    assert conversation.summary().through_turn_id == max(changed)
+
+
+async def test_a_fold_never_parts_turns_that_were_read_in_another_order_than_they_were_sent(conversation, history, conn, clock):
+    earlier = seed(history, 5)
+    changed = queue(history, "send it on Friday", "send it on Monday")
+    work_off(conn, history, clock, *reversed(changed))
+    seed(history, KEEP_TURNS - 1)
+    conversation._client.replies.append({"summary": "Ongoing:\n- sending"})
+    assert await conversation.fold("m", Ledger(SpendTracker(conn, clock.ms)), force=True) is True
+    assert conversation.summary().through_turn_id == earlier[-1]
+    assert "send it on" not in conversation._client.calls[0]["user"]
+    kept = [turn.question for turn in conversation.context().turns]
+    assert kept.index("send it on Monday") == kept.index("send it on Friday") - 1
+
+
+async def test_a_batch_never_parts_turns_that_were_read_in_another_order_than_they_were_sent(conversation, history, conn, clock, monkeypatch):
+    earlier = seed(history, 5)
+    changed = queue(history, "send it on Friday " + "x" * 400, "send it on Monday " + "x" * 400)
+    work_off(conn, history, clock, *reversed(changed))
+    seed(history, KEEP_TURNS)
+    monkeypatch.setattr(conversation_module, "FOLD_INPUT_TOKENS", 245)
+    conversation._client.replies.extend([{"summary": "Context:\nfirst"}, {"summary": "Context:\nsecond"}])
+    ledger = Ledger(SpendTracker(conn, clock.ms))
+    assert await conversation.fold("m", ledger, force=True) is True
+    assert conversation.summary().through_turn_id == earlier[-1]
+    assert await conversation.fold("m", ledger, force=True) is True
+    first, second = map(folded_text, conversation._client.calls)
+    assert "send it on" not in first and second.index("send it on Monday") < second.index("send it on Friday")
+    assert conversation.summary().through_turn_id == max(changed)
+
+
+async def test_a_fold_waits_when_only_one_of_the_turns_read_in_another_order_would_be_covered(conversation, history, conn, clock):
+    opening = seed(history, 2)
+    changed = queue(history, "send it on Friday", "send it on Monday")
+    work_off(conn, history, clock, *reversed(changed))
+    seed(history, KEEP_TURNS - 1)
+    ledger = Ledger(SpendTracker(conn, clock.ms))
+    assert await conversation.fold_all("m", lambda: ledger) is False
+    assert conversation._client.calls == [] and conversation.summary().through_turn_id == 0
+    assert ids(conversation.context().turns)[:4] == [*opening, *reversed(changed)]
+    seed(history, 1)
+    conversation._client.replies.append({"summary": "Ongoing:\n- sending"})
+    assert await conversation.fold("m", ledger, force=True) is True
+    covered = folded_text(conversation._client.calls[0])
+    assert covered.index("send it on Monday") < covered.index("send it on Friday")
+    assert conversation.summary().through_turn_id == max(changed)
+
+
+async def test_turns_read_in_another_order_that_outgrow_one_batch_are_covered_in_the_order_they_were_read(conversation, history, conn, clock, monkeypatch):
+    earlier = seed(history, 5)
+    changed = queue(history, *(f"send it on {day} " + " ".join(f"{day}{n}" for n in range(60)) for day in ("Friday", "Monday", "Tuesday")))
+    friday, monday, tuesday = changed
+    work_off(conn, history, clock, monday, tuesday, friday)
+    seed(history, KEEP_TURNS)
+    monkeypatch.setattr(conversation_module, "FOLD_INPUT_TOKENS", 200)
+    conversation.context_window = None
+    conversation._client.replies.extend([{"summary": "Context:\nso far"}] * 12)
+    ledger, positions = Ledger(SpendTracker(conn, clock.ms)), []
+    while await conversation.fold("m", ledger, force=True):
+        summary = conversation.summary()
+        positions.append((summary.through_turn_id, summary.fragment_turn_id))
+        if summary.through_turn_id < max(changed):
+            assert [turn for turn in ids(conversation.context().turns) if turn in changed] == [monday, tuesday, friday]
+    given = "".join(map(folded_text, conversation._client.calls))
+    said = [given.index(f"send it on {day}") for day in ("Monday", "Tuesday", "Friday")]
+    assert said == sorted(said)
+    assert all(given.count(f"{day}{n} ") == 1 for day in ("Monday", "Tuesday", "Friday") for n in range(59))
+    assert positions[0] == (earlier[-1], 0) and positions[-1] == (max(changed), 0)
+    assert {through for through, _ in positions} == {earlier[-1], max(changed)}
+
+
+async def test_a_message_still_waiting_is_not_covered_by_a_summary_made_before_it_was_read(conversation, history, conn, clock):
+    seed(history, 4)
+    [waiting] = queue(history, "then book the hall")
+    seed(history, KEEP_TURNS + 1)
+    conversation._client.replies.append({"summary": "Context:\nearlier"})
+    assert await conversation.fold("m", Ledger(SpendTracker(conn, clock.ms)), force=True) is True
+    work_off(conn, history, clock, waiting)
+    assert conversation.summary().through_turn_id < waiting
+    assert conversation.context().turns[-1].question == "then book the hall"
 
 
 async def test_a_fold_that_was_waiting_when_the_conversation_was_cleared_writes_nothing(conversation, history, conn, clock):

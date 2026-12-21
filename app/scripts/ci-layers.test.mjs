@@ -6,8 +6,8 @@ import { chooseLayers, layersOf, READ_BY_RUST_TESTS } from "./ci-layers.mjs";
 import { READ_BY_CORE_TESTS } from "./verify-checks.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
-const everything = { frontend: true, python: true, rust: true };
-const only = (python, rust) => ({ frontend: true, python, rust });
+const everything = { frontend: true, python: true, rust: true, linux: true };
+const only = (python, rust, linux) => ({ frontend: true, python, rust, linux });
 
 function filesUnder(folder, extension) {
   const found = [];
@@ -20,43 +20,74 @@ function filesUnder(folder, extension) {
   return found;
 }
 
+function linuxComputerTests(workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")) {
+  const job = workflow.split(/^  (?=[\w-]+:$)/m).find(block => block.startsWith("linux-computer:"));
+  return [...(job ?? "").matchAll(/^\s+(tests\/[\w/]+\.py)(?= \\$| \| tee )/gm)].map(([, path]) => `core/${path}`);
+}
+
+const WINDOWS_SKIP = String.raw`skipif\(\s*(?:os\.name\s*==\s*["']nt["']|sys\.platform\s*==\s*["']win32["']|[\w.]*\bfcntl is None|not [\w.]*\bSAFE\b)`;
+
+function computerModulesImported(source) {
+  const found = new Set();
+  for (const [, module, names] of source.matchAll(/^\s*from raphael_core\.computer(?:\.(\w+))? import (\([^)]*\)|[^\n]+)/gm))
+    for (const name of module ? [module] : names.match(/\w+/g) ?? []) found.add(name);
+  for (const [, module] of source.matchAll(/^\s*import raphael_core\.computer\.(\w+)/gm)) found.add(module);
+  return found;
+}
+
+function windowsSkipMarkers(sources) {
+  return new Set(sources.flatMap(source => [...source.matchAll(new RegExp(String.raw`^(\w+) = pytest\.mark\.${WINDOWS_SKIP}`, "gm"))].map(([, name]) => name)));
+}
+
+function holdsTestWindowsSkips(source, markers) {
+  return new RegExp(`@pytest\\.mark\\.${WINDOWS_SKIP}`).test(source) || [...markers].some(marker => new RegExp(String.raw`^\s*@${marker}\b`, "m").test(source));
+}
+
 describe("the layers a pull request runs", () => {
   it("runs only the frontend suite for a change inside the app's own sources and scripts", () => {
-    expect(chooseLayers(["app/src/main/agent.css", "app/scripts/verify.mjs"])).toEqual(only(false, false));
+    expect(chooseLayers(["app/src/main/agent.css", "app/scripts/verify.mjs"])).toEqual(only(false, false, false));
   });
-  it("adds the Python suite for a core change and nothing else", () => {
-    expect(chooseLayers(["core/src/raphael_core/app.py", "core/tests/test_app.py"])).toEqual(only(true, false));
+  it("adds the Python suite and the Linux computer's program tests for a core change and nothing else", () => {
+    expect(chooseLayers(["core/src/raphael_core/app.py", "core/tests/test_app.py"])).toEqual(only(true, false, true));
+    expect(chooseLayers(["core/src/raphael_core/computer/checkpoints.py"])).toEqual(only(true, false, true));
+    expect(chooseLayers(["core/uv.lock"])).toEqual(only(true, false, true));
+  });
+  it("runs the Linux computer's program tests only for a change inside the core", () => {
+    expect(chooseLayers(["app/src/main/api.ts"]).linux).toBe(false);
+    expect(chooseLayers(["app/src-tauri/src/commands.rs"]).linux).toBe(false);
+    expect(chooseLayers(["app/scripts/pytest-shards.mjs"]).linux).toBe(false);
+    expect(chooseLayers(["app/src/main/agent.css", "core/tests/computer/test_checkpoints.py"]).linux).toBe(true);
   });
   it("adds the Rust jobs for a change in the shell and nothing else", () => {
-    expect(chooseLayers(["app/src-tauri/src/avatar.rs", "app/src-tauri/Cargo.toml"])).toEqual(only(false, true));
+    expect(chooseLayers(["app/src-tauri/src/avatar.rs", "app/src-tauri/Cargo.toml"])).toEqual(only(false, true, false));
   });
   it("runs only the frontend suite for documentation, however many files", () => {
-    expect(chooseLayers(["README.md", "AGENTS.md", ".agents/product/RULES.md", ".agents/skills/open-pr/SKILL.md", ".agents/product/rules/interface.md"])).toEqual(only(false, false));
-    expect(chooseLayers(["elsewhere/notes.md"])).toEqual(only(false, false));
+    expect(chooseLayers(["README.md", "AGENTS.md", ".agents/product/RULES.md", ".agents/skills/open-pr/SKILL.md", ".agents/product/rules/interface.md"])).toEqual(only(false, false, false));
+    expect(chooseLayers(["elsewhere/notes.md"])).toEqual(only(false, false, false));
   });
   it("runs every layer a mixed change reaches", () => {
-    expect(chooseLayers(["app/src/main/agent.css", "core/src/raphael_core/app.py"])).toEqual(only(true, false));
+    expect(chooseLayers(["app/src/main/agent.css", "core/src/raphael_core/app.py"])).toEqual(only(true, false, true));
     expect(chooseLayers(["app/src/main/agent.css", "core/src/raphael_core/app.py", "app/src-tauri/src/avatar.rs"])).toEqual(everything);
   });
   it("runs every layer when the CI workflow or the classifier changes, and no layer for another workflow", () => {
     expect(chooseLayers([".github/workflows/ci.yml"])).toEqual(everything);
     expect(chooseLayers(["app/scripts/ci-layers.mjs"])).toEqual(everything);
-    expect(chooseLayers([".github/workflows/release.yml", ".github/workflows/publish.yml", ".github/pull_request_template.md"])).toEqual(only(false, false));
+    expect(chooseLayers([".github/workflows/release.yml", ".github/workflows/publish.yml", ".github/pull_request_template.md"])).toEqual(only(false, false, false));
   });
   it("runs the Python suite for a file a core test reads, and the Rust jobs when the shell reads it too", () => {
-    expect(chooseLayers(["app/src/main/api.ts"])).toEqual(only(true, false));
-    expect(chooseLayers(["app/src/main/service-logos/example.svg"])).toEqual(only(true, false));
-    expect(chooseLayers(["app/public/wallpapers/day.jpg"])).toEqual(only(true, false));
-    expect(chooseLayers(["catalog-template/member.schema.json"])).toEqual(only(true, false));
-    expect(chooseLayers(["catalog-template/scan.mjs"])).toEqual(only(false, false));
-    expect(chooseLayers(["app/src-tauri/src/commands.rs"])).toEqual(only(true, true));
-    expect(chooseLayers(["app/scripts/pytest-shards.mjs"])).toEqual(only(true, false));
+    expect(chooseLayers(["app/src/main/api.ts"])).toEqual(only(true, false, false));
+    expect(chooseLayers(["app/src/main/service-logos/example.svg"])).toEqual(only(true, false, false));
+    expect(chooseLayers(["app/public/wallpapers/day.jpg"])).toEqual(only(true, false, false));
+    expect(chooseLayers(["catalog-template/member.schema.json"])).toEqual(only(true, false, false));
+    expect(chooseLayers(["catalog-template/scan.mjs"])).toEqual(only(false, false, false));
+    expect(chooseLayers(["app/src-tauri/src/commands.rs"])).toEqual(only(true, true, false));
+    expect(chooseLayers(["app/scripts/pytest-shards.mjs"])).toEqual(only(true, false, false));
   });
   it("runs the Rust jobs for a file the shell or its build reads", () => {
-    expect(chooseLayers(["app/package-lock.json"])).toEqual(only(false, true));
-    expect(chooseLayers(["app/scripts/tauri.mjs", "app/vite.config.ts"])).toEqual(only(false, true));
-    expect(chooseLayers(["app/scripts/look/native/startup-probe.js"])).toEqual(only(false, true));
-    expect(chooseLayers(["core/pyproject.toml"])).toEqual(only(true, true));
+    expect(chooseLayers(["app/package-lock.json"])).toEqual(only(false, true, false));
+    expect(chooseLayers(["app/scripts/tauri.mjs", "app/vite.config.ts"])).toEqual(only(false, true, false));
+    expect(chooseLayers(["app/scripts/look/native/startup-probe.js"])).toEqual(only(false, true, false));
+    expect(chooseLayers(["core/pyproject.toml"])).toEqual(only(true, true, true));
   });
   it("runs everything for a path that belongs to no layer and is no document, and when no path is known", () => {
     expect(chooseLayers([".gitignore"])).toEqual(everything);
@@ -65,15 +96,15 @@ describe("the layers a pull request runs", () => {
     expect(chooseLayers(["", "  "])).toEqual(everything);
   });
   it("reads a path the way git and Windows spell it", () => {
-    expect(layersOf(".\\core\\src\\raphael_core\\app.py")).toEqual({ python: true, rust: false });
-    expect(layersOf("./app/src/main/agent.css")).toEqual({ python: false, rust: false });
+    expect(layersOf(".\\core\\src\\raphael_core\\app.py")).toEqual({ python: true, rust: false, linux: true });
+    expect(layersOf("./app/src/main/agent.css")).toEqual({ python: false, rust: false, linux: false });
   });
   it("prints one line per layer from the paths on stdin or in the arguments", () => {
     const script = join(import.meta.dirname, "ci-layers.mjs");
     const piped = spawnSync(process.execPath, [script], { input: "core/src/raphael_core/app.py\nREADME.md\n", encoding: "utf8" });
-    expect(piped.stdout).toBe("frontend=true\npython=true\nrust=false\n");
+    expect(piped.stdout).toBe("frontend=true\npython=true\nrust=false\nlinux=true\n");
     const given = spawnSync(process.execPath, [script, "app/src-tauri/src/avatar.rs"], { encoding: "utf8" });
-    expect(given.stdout).toBe("frontend=true\npython=false\nrust=true\n");
+    expect(given.stdout).toBe("frontend=true\npython=false\nrust=true\nlinux=false\n");
   });
 });
 
@@ -111,6 +142,13 @@ describe("the files the tests of another layer read", () => {
       }
     }
     expect(uncovered, "add each to READ_BY_CORE_TESTS in verify-checks.mjs").toEqual([]);
+  });
+  it("leaves the tests of the Linux computer's programs reading nothing outside the core, which alone starts them", () => {
+    const tests = linuxComputerTests();
+    expect(tests.length).toBeGreaterThan(0);
+    for (const file of tests) expect(pythonReads.has(file), `${file} does not exist`).toBe(true);
+    const outside = tests.flatMap(file => pythonReads.get(file).paths.filter(path => !path.startsWith("core/")).map(path => `${file} reads ${path}`));
+    expect(outside, "the Linux job starts only for a change in core/: let ci-layers.mjs send each of these to it").toEqual([]);
   });
   it("finds the reads it is known to find", () => {
     const reads = path => [...pythonReads].filter(([, { paths }]) => paths.includes(path)).map(([file]) => file);
@@ -151,5 +189,41 @@ describe("the files the tests of another layer read", () => {
     expect(outside.map(([, path]) => path)).toEqual(expect.arrayContaining(["app/scripts/look/native/startup-probe.js", "core/pyproject.toml", "app/node_modules/@tauri-apps/cli/tauri.js"]));
     const uncovered = outside.filter(([, path]) => !layersOf(path.includes("/node_modules/") ? "app/package-lock.json" : path).rust).map(([file, path]) => `${file} reads ${path}`);
     expect(uncovered, "add each to READ_BY_RUST_TESTS in ci-layers.mjs").toEqual([]);
+  });
+});
+
+describe("the tests of the programs the member's Linux computer runs", () => {
+  const linux = linuxComputerTests();
+  const vm = readFileSync(join(root, "core/src/raphael_core/computer/vm.py"), "utf8");
+  const programs = /^GUEST_PROGRAMS = \(([^)]*)\)/m.exec(vm)[1].match(/\w+/g);
+  const sources = new Map(filesUnder("core/tests", ".py").map(file => [file, readFileSync(join(root, file), "utf8")]));
+  const markers = windowsSkipMarkers([...sources.values()]);
+
+  it("run on Linux for every test file of such a program that holds a test Windows skips", () => {
+    expect(programs).toEqual(expect.arrayContaining(["checkpoints", "files_guest", "job_log"]));
+    expect(markers).toContain("in_the_computer");
+    const owed = [...sources].filter(([, source]) => [...computerModulesImported(source)].some(name => programs.includes(name)) && holdsTestWindowsSkips(source, markers)).map(([file]) => file);
+    expect(owed).toEqual(expect.arrayContaining(["checkpoints", "checkpoint_model", "file_tools", "housekeeping", "write_boundary_computer"].map(name => `core/tests/computer/test_${name}.py`)));
+    expect(owed.filter(file => !linux.includes(file)), "add each to the linux-computer job in .github/workflows/ci.yml").toEqual([]);
+  });
+  it("cover the store of saved work, the file helper and the job log, each file whole and once", () => {
+    const named = ["checkpoints", "checkpoint_model", "checkpoint_revision", "checkpoint_time", "file_read", "file_search", "file_tools", "housekeeping"];
+    expect(linux).toEqual(expect.arrayContaining(named.map(name => `core/tests/computer/test_${name}.py`)));
+    expect(new Set(linux).size).toBe(linux.length);
+  });
+  it("finds a test Windows skips however it is marked, and a program however it is imported", () => {
+    const none = new Set();
+    for (const condition of ['os.name == "nt"', "sys.platform == 'win32'", "checkpoints.fcntl is None", "not files_guest.SAFE"])
+      expect(holdsTestWindowsSkips(`@pytest.mark.skipif(${condition}, reason="Linux")\ndef test_it():\n    pass\n`, none), condition).toBe(true);
+    expect(holdsTestWindowsSkips('@pytest.mark.skipif(os.name == "posix", reason="Windows")\ndef test_it():\n    pass\n', none)).toBe(false);
+    const shared = windowsSkipMarkers(['linux_only = pytest.mark.skipif(os.name == "nt", reason="Linux")\n']);
+    expect(holdsTestWindowsSkips("from .test_other import linux_only\n\n@linux_only\ndef test_it():\n    pass\n", shared)).toBe(true);
+    expect([...computerModulesImported("from raphael_core.computer import (\n    file_tools,\n    files_guest,\n)\n")]).toEqual(["file_tools", "files_guest"]);
+    expect([...computerModulesImported("def test_it():\n    import raphael_core.computer.job_log as module\n")]).toEqual(["job_log"]);
+    expect([...computerModulesImported("from raphael_core.computer.checkpoints import CheckpointStore\n")]).toEqual(["checkpoints"]);
+  });
+  it("reads only the files the job runs whole", () => {
+    const workflow = "jobs:\n  python:\n    steps:\n      - run: |\n          pytest \\\n            tests/computer/test_a.py \\\n  linux-computer:\n    steps:\n      - run: |\n          pytest -q \\\n            --ignore=tests/computer/test_b.py \\\n            tests/computer/test_c.py::test_one \\\n            tests/computer/test_d.py \\\n            tests/computer/test_e.py | tee pytest.log\n  required:\n    steps:\n      - run: |\n          echo \\\n            tests/computer/test_f.py \\\n";
+    expect(linuxComputerTests(workflow)).toEqual(["core/tests/computer/test_d.py", "core/tests/computer/test_e.py"]);
   });
 });

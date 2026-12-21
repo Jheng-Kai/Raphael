@@ -779,7 +779,7 @@ impl CoreProcess {
                 break;
             }
         }
-        Err(RpcError::new(CORE_EXITED, "the core is not running"))
+        Err(RpcError::unsent("the core is not running"))
     }
 
     pub fn on_exit(&self, hook: impl Fn() + Send + Sync + 'static) {
@@ -821,7 +821,9 @@ impl CoreApi for CoreProcess {
                 .call_for(generation, method, params, timeout)
                 .await
         };
-        if generation == self.shared.rpc.generation() {
+        if generation == self.shared.rpc.generation()
+            || result.as_ref().is_err_and(RpcError::not_admitted)
+        {
             result
         } else {
             Err(RpcError::new(CORE_EXITED, "the core exited"))
@@ -1676,6 +1678,25 @@ mod tests {
             core.call("core.hello", json!({})).await.unwrap()["protocol"],
             1
         );
+    }
+
+    #[tokio::test]
+    async fn a_call_never_sent_because_the_core_was_replaced_says_it_was_not_taken() {
+        let core = CoreProcess::start(fake_core_command("serve")).unwrap();
+        core.call("core.hello", json!({})).await.unwrap();
+        core.shared.rpc.advance_generation();
+        let unsent = core.call("test.echo", json!({})).await.unwrap_err();
+        assert_eq!(unsent.code, CORE_EXITED);
+        assert!(unsent.not_admitted());
+    }
+
+    #[tokio::test]
+    async fn a_call_the_core_may_have_read_before_it_died_never_says_it_was_not_taken() {
+        let core = CoreProcess::start(fake_core_command("serve")).unwrap();
+        core.call("core.hello", json!({})).await.unwrap();
+        let crashed = core.call("test.crash", json!({})).await.unwrap_err();
+        assert_eq!(crashed.code, CORE_EXITED);
+        assert!(!crashed.not_admitted());
     }
 
     #[cfg(windows)]

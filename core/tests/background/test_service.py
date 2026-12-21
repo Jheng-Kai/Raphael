@@ -6,6 +6,7 @@ import pytest
 
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.actions import is_action
+from raphael_core.agent.inbox import AgentInbox
 from raphael_core.agent.persona import PREFIXES, phrase
 from raphael_core.agent.steps import Step
 from raphael_core.background.host import WorkerHost
@@ -253,6 +254,37 @@ async def test_the_context_is_the_last_turns_of_the_conversation_without_the_tas
     user = rig.client.chat_calls[0]["messages"][1]["content"]
     assert "question 2" in user and "question 4" in user and "question 1" not in user
     assert "Handed to the background." not in user
+
+
+async def test_the_context_of_a_task_tells_each_message_once_in_the_order_it_was_read(make_rig, conn):
+    rig = make_rig()
+    history = AgentHistory(conn, rig.wall)
+    inbox = AgentInbox(conn, history, rig.wall)
+
+    def queued(question):
+        return history.add(session_id=question, question=question, route="answer", prefix="", text="", status="queued", admission="{}")
+
+    friday, monday = queued("Send it on Friday"), queued("Send it on Monday")
+    for turn_id in (monday, friday):
+        assert inbox.promote(turn_id) and inbox.claim((0, 1))
+        history.resolve(turn_id, prefix="", text="Noted.", status="done")
+        inbox.settle(turn_id, "completed")
+    work = history.add(session_id="s", question="Tidy the drafts", route="chat", prefix="", text="I kept it.", status="done")
+    history.add_message(work, "reply", "I will delete the draft.")
+    own = history.add(session_id="s", question=TASK_TEXT, route="delegate", prefix="Understood",
+                      text="Handed to the background.", status="done")
+    for question, host, said in (("Keep it", work, "I kept it."), ("Only the short list", own, "Understood.")):
+        read = queued(question)
+        assert inbox.transfer(read) and inbox.settle_steer(read, host)
+        history.add_message(host, "reply", said)
+    rig.client.replies = [report()]
+    rig.service.attach_turn(rig.submit(), own)
+    await rig.wait_for_reports()
+    user = rig.client.chat_calls[0]["messages"][1]["content"]
+    said = ["Send it on Friday", "Raphael: I will delete the draft.", "owner: Keep it", "Raphael: I kept it.", "owner: Only the short list"]
+    assert [user.count(line) for line in said] == [1] * len(said)
+    assert [user.index(line) for line in said] == sorted(user.index(line) for line in said)
+    assert "Send it on Monday" not in user and "Handed to the background." not in user
 
 
 async def test_the_context_of_a_task_holds_the_request_that_failed_just_before(make_rig, conn):
