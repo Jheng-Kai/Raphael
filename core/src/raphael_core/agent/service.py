@@ -876,7 +876,8 @@ class AgentService:
             "agent.history.send_now": self._history_send_now,
             "agent.history.delete": self._history_delete,
             "agent.predict_next": self._predict_next,
-            "conversations.list": self._conversations_list, "quota.list": self._quota_list,
+            "conversations.list": self._conversations_list,
+            "quota.list": self._quota_list,
             "agent.react": self._react,
             "messages.search": self._messages_search,
             "conversations.clear": self._conversations_clear,
@@ -3138,7 +3139,6 @@ class AgentService:
                     ask.steps.append(self._step("tool", name, BUILTIN_SERVER, "ok" if result.ok else "blocked", began, result.kind))
                 return result
 
-            plan_input, user = user, user + rewind.take_note(self._conn, ask.conversation_id)
             common = dict(model=settings.model, ledger=ledger,
                 language=ask.language, plain=not ask.speaker.is_raphael,
                 system=system, user=user, tools=snapshot.definitions,
@@ -3199,7 +3199,7 @@ class AgentService:
                     history = history_blocks(context.summary, context.turns, skills)
                     if cache_format == "chatgpt":
                         history = self._plan_history(context, history, loop, user)
-                        self._write(lambda: self._save_plan_input(ask, plan_input))
+                        self._write(lambda: self._save_plan_input(ask, user))
                     options = ({"_history_blocks": len(history)} if cache_format == "anthropic"
                                else {"_plan_history": True})
                     loop.messages = [
@@ -6692,9 +6692,9 @@ class AgentService:
         active = [turn.id for turn in own if (row := self._inbox.get(turn.id)) is not None and row['state'] != 'terminal']
         admitted_id = turn_id if turn_id is not None else active[0] if len(active) == 1 else own[0].id if len(own) == 1 else None
         admission = self._inbox.get(admitted_id) if admitted_id is not None else None
-        if admission is not None and admission['state'] == 'steering':
-            if not await self._taken_back(admitted_id, (member, admission['conversation_id'])):
-                return {"deleted": 0}
+        if admission is not None and (admission['outcome'] == 'steered' or admission['state'] == 'steering'
+                                      and not await self._taken_back(admitted_id, (member, admission['conversation_id']))):
+            return {"deleted": 0}
         if admission is not None and admission['state'] in ('queued', 'steering'):
             self._inbox.settle(admitted_id, 'cancelled')
             self._withdraw_admission(admitted_id, (member, admission['conversation_id']))

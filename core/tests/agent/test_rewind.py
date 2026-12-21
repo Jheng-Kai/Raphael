@@ -1,8 +1,10 @@
 import asyncio
+import inspect
 import json
 
 import pytest
 
+from raphael_core.agent import rewind as going_back
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import Event
 from raphael_core.agent.drafts import DraftStore
@@ -42,7 +44,6 @@ async def test_rewind_returns_a_readable_draft_and_keeps_spend_and_earlier_work(
         quote=quote, attachments=[dict(name="sample.txt", mime="text/plain", data="YWJj")])))["turn_id"]
     await until(lambda: not rig.service._drains)
     files = rig.history.get(target).attachments
-    exchanged = exchange(rig.history, conversation_id=cid)
     last = rig.seed("Later", "Later reply")
     draft(rig, last)
     rig.service.pages.store.write(turn_id=last, member_id=0, conversation_id=cid, title="Page", html="<p>Example</p>")
@@ -59,7 +60,7 @@ async def test_rewind_returns_a_readable_draft_and_keeps_spend_and_earlier_work(
     result = await rewind(rig, target, last)
     assert result == {"draft": {"text": "Original", "attachments": files, "quote": quote}}
     assert events[-2:] == [("conversations.changed", {"member_id": 0}), ("agent.turn", {"turn_id": 0, "member_id": 0})]
-    assert [turn.id for turn in rig.history.list(limit=10)] == [kept] and not rig.history.get(exchanged)
+    assert [turn.id for turn in rig.history.list(limit=10)] == [kept]
     assert not rig.service._conversation.summary().text and (0, cid) not in rig.service._gate._edits
     for table in ("conversation_context_summaries", "pages", "email_drafts", "email_draft_versions"):
         assert not conn.execute(f"SELECT 1 FROM {table}").fetchone()
@@ -70,7 +71,7 @@ async def test_rewind_returns_a_readable_draft_and_keeps_spend_and_earlier_work(
 
 
 @pytest.mark.parametrize("brain", [None, *CLI_IDS])
-async def test_after_restart_the_next_request_has_only_kept_history_and_one_file_note(make_rig, client, monkeypatch, tmp_path, brain):
+async def test_after_restart_the_next_request_has_only_kept_history(make_rig, client, monkeypatch, tmp_path, brain):
     rig = make_rig()
     rig.seed("Visible question", "Visible answer")
     target = rig.seed("Removed question", "Removed answer")
@@ -104,17 +105,16 @@ async def test_after_restart_the_next_request_has_only_kept_history_and_one_file
     else:
         first, second = [str(call["messages"]) for call in client.chat_calls]
     assert "Visible question" in first and "Visible answer" in first and "Fresh request" in first
-    assert "Removed" not in first and "Discarded" not in first
-    from raphael_core.agent.rewind import FILES_LEFT
-    assert first.count(FILES_LEFT) == 1 and FILES_LEFT not in second
+    assert "Removed" not in first and "Discarded" not in first and "Removed" not in second
 
 
 @pytest.mark.parametrize("case,reason", [
     ("running", "running"), ("prediction", "running"), ("queued", "queued"), ("steering", "queued"),
     ("secret", "card"), ("connect", "card"), ("handback", "card"), ("question", "card"),
-    ("started", "queued"), ("card", "card"), ("handed", "card"), ("background", "background"), ("handoff", "background"), ("exchange", "background"),
-    ("received", "card"), ("reminder", "reminder"), ("receipt", "shared"), ("telegram", "shared"),
-    ("consulted", "shared"), ("consulted-task", "shared"),
+    ("started", "queued"), ("card", "card"), ("handed", "shared"), ("background", "background"), ("handoff", "background"), ("exchange", "shared"),
+    ("received", "shared"), ("reminder", "reminder"), ("receipt", "shared"), ("telegram", "shared"),
+    ("consulted", "shared"), ("consulted-task", "shared"), ("outgoing", "shared"), ("exchanged", "shared"), ("template", "shared"),
+    ("room-message", "shared"), ("pairing", "card"), ("proposal", "card"), ("sending", "card"), ("outbox", "card"),
 ])
 async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, case, reason):
     rig = make_rig()
@@ -143,11 +143,37 @@ async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, cas
     if case == "card":
         rig.service._confirmation_cards.open(card_id="ask", turn_id=last, member_id=0, conversation_id=cid,
             source="run", kind="tool", service="", tool="write", summary="", reason="", digest="", always=False, language="en", wait_ms=10000)
-    if case in ("handed", "received"):
+    if case in ("handed", "received", "sending"):
         draft(rig, last)
+    if case == "exchanged":
+        exchange(rig.history, conversation_id=cid)
     with conn:
         if case == "handed":
             conn.execute("UPDATE email_drafts SET conversation_id=99, holder_id=2, turn_id=99")
+        if case == "sending":
+            conn.execute("UPDATE email_drafts SET state='sending'")
+        if case == "template":
+            conn.execute("INSERT INTO member_template_cards(id,turn_id,member_id,template,findings,avatar,state)"
+                         " VALUES('template',?,0,'{}','[]','','draft')", (last,))
+        if case == "pairing":
+            conn.execute("INSERT INTO messaging_pairing_cards(id,turn_id,account,platform,member_id,code,who,expires_at_ms,state)"
+                         " VALUES('pairing',?,'account','telegram',0,'123','Ann',?,'pending')", (last, rig.wall() + 60000))
+        if case == "proposal":
+            conn.execute("INSERT INTO connection_proposals(id,turn_id,member_id,conversation_id,language,server_id,fields,state)"
+                         " VALUES('proposal',?,0,?,'en','notes','{}','draft')", (last, cid))
+        if case == "outbox":
+            task = TaskStore(conn, rig.wall).create(session_id="done", language="en", text="Work", turn_id=None)
+            conn.execute("UPDATE worker_tasks SET state='done' WHERE id=?", (task,))
+            conn.execute("INSERT INTO task_outbox(event_id,task_id,type,destination_turn_id,created_at_ms) VALUES('event',?,'result',?,0)",
+                         (task, last))
+        if case == "room-message":
+            room = conn.execute("INSERT INTO rooms(name,created) VALUES('Room',1)").lastrowid
+            conn.execute("INSERT INTO room_messages(room_id,member_id,text,created,turn_id) VALUES(?,0,'Hi',1,?)", (room, last))
+        if case == "outgoing":
+            writer = rig.history.add(session_id="writer", question="Write it", prefix="", text="", status="failed", route="answer",
+                                     conversation_id=another_conversation(conn))
+            task = TaskStore(conn, rig.wall).create(session_id="handed", language="en", text="Write it", turn_id=writer)
+            conn.execute("UPDATE worker_tasks SET source_turn_id=?, state='failed' WHERE id=?", (last, task))
         if case in ("received", "consulted", "consulted-task"):
             origin = rig.history.add(session_id="origin", question="Write it", prefix="", text="", status="done", route="answer",
                                      conversation_id=another_conversation(conn))
@@ -207,7 +233,9 @@ async def test_rewind_rejects_ineligible_or_changed_messages(make_rig, conn, cas
             conn.execute("UPDATE agent_turns SET attachments=? WHERE id=?", ('[{"name":"lost","mime":"text/plain"}]', target))
     with pytest.raises(RpcError) as error:
         await rewind(rig, last if case == "last" else target, target if case == "stale" else last, None if case == "stale" else seen)
-    assert error.value.code == INVALID_PARAMS and rig.history.get(target) and rig.history.get(last)
+    changed = case in ("stale", "edited")
+    assert error.value.code == (BUSY if changed else INVALID_PARAMS) and (error.value.message == "changed") == changed
+    assert rig.history.get(target) and rig.history.get(last)
 
 
 async def test_a_busy_conversation_gives_its_reason_even_when_the_app_saw_another_order(make_rig, conn):
@@ -249,3 +277,37 @@ async def test_rewind_rolls_back_the_whole_cut_on_failure(make_rig, conn):
     with pytest.raises(RpcError, match="reset"):
         await rewind(rig, target, last)
     assert rig.history.get(target) and rig.history.get(last) and rig.service._conversation.summary().text == "Remember"
+
+
+async def test_every_column_that_points_at_a_message_is_decided_for_going_back(make_rig, conn):
+    make_rig()
+    checked = {"agent_inbox.turn_id", "agent_turns.source_turn_id", "channel_receipts.turn_id", "connect_cards.turn_id",
+               "connection_proposals.turn_id", "email_drafts.origin_turn_id", "email_drafts.turn_id", "handback_cards.turn_id",
+               "member_template_cards.turn_id", "messaging_pairing_cards.turn_id", "owner_questions.turn_id", "permission_cards.turn_id",
+               "room_exchanges.active_turn", "room_messages.turn_id", "room_reply_intents.turn_id", "secret_cards.turn_id",
+               "task_outbox.destination_turn_id", "worker_tasks.source_turn_id", "worker_tasks.turn_id"}
+    removed_or_kept = {"agent_messages.after_turn_id", "agent_messages.turn_id", "agent_steps.turn_id", "agent_turn_versions.turn_id",
+                       "computer_suggestions.turn_id", "conversation_context_summaries.through_turn_id",
+                       "conversation_summaries.through_turn_id", "message_reactions.turn_id", "messaging_card_accounts.turn_id",
+                       "owner_questions.after_turn_id", "pages.turn_id", "room_exchange_turns.turn_id", "routine_runs.turn_id",
+                       "scope_migrations.turn_id", "spend.turn_id", "tool_effects.turn_id", "turn_tool_events.turn_id",
+                       "voice_call_turns.turn_id", "voice_calls.summary_id"}
+    pointing = set()
+    for (table,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+        refers = {row["from"] for row in conn.execute(f"PRAGMA foreign_key_list('{table}')") if row["table"] == "agent_turns"}
+        pointing |= {f"{table}.{column['name']}" for column in conn.execute(f"PRAGMA table_info('{table}')")
+                     if column["name"] in refers or (column["name"].endswith("turn_id") and table != "agent_turns_fts")}
+    assert pointing == checked | removed_or_kept and not checked & removed_or_kept
+    source = inspect.getsource(going_back)
+    assert [column for column in checked if column.split(".")[0] not in source] == []
+
+
+async def test_cancelling_a_message_the_member_already_read_keeps_it(make_rig, conn):
+    rig = make_rig()
+    host = rig.seed("Working", "Answer")
+    steer = rig.history.add(session_id="steer", question="Also this", prefix="", text="", status="done", route="owner_input", source="app")
+    with conn:
+        conn.execute("INSERT INTO agent_inbox(turn_id,request_id,member_id,conversation_id,seq,state,outcome,steered_into,payload_json,"
+                     "created_at_ms) VALUES (?,'steer',0,?,1,'terminal','steered',?,'{}',0)", (steer, rig.service.conversations.main(), host))
+    assert await rig.call("agent.history.retract", {"member_id": 0, "session_id": "steer", "turn_id": steer}) == {"deleted": 0}
+    assert rig.history.get(steer) and rig.history.get(host)

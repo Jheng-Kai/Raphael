@@ -23,7 +23,7 @@ export const rewindItem = (busy: boolean): ActionItem => ({
 export function rewindRefusal(error: unknown): string | undefined {
   const reason = /^\[1003\] (\w+)/.exec(error instanceof Error ? error.message : String(error))?.[1];
   if (!reason) return undefined;
-  return t(reason === "reminder" ? "chat.rewindReminder" : reason === "shared" ? "chat.rewindShared" : "chat.rewindBusy");
+  return t(reason === "reminder" ? "chat.rewindReminder" : reason === "shared" ? "chat.rewindShared" : reason === "changed" ? "chat.rewindChanged" : "chat.rewindBusy");
 }
 
 export async function rewindMessage(turn: AgentTurn, last: AgentTurn) {

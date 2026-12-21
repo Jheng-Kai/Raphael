@@ -691,7 +691,7 @@ test("going back confirms the visible tail and returns the earlier draft after t
   agent.hide();
 });
 
-test.each([["running", "chat.rewindBusy"], ["reminder", "chat.rewindReminder"], ["shared", "chat.rewindShared"]] as const)(
+test.each([["running", "chat.rewindBusy"], ["reminder", "chat.rewindReminder"], ["shared", "chat.rewindShared"], ["changed", "chat.rewindChanged"]] as const)(
   "a refused rewind says why and keeps the conversation and composer %s", async (reason, words) => {
   const agent = mount([turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
   await flush(); await pickMember(3);
@@ -719,13 +719,31 @@ test("no earlier message offers Go back while a message is being edited in its b
   agent.hide();
 });
 
-test("Go back is disabled with its reason while work runs", async () => {
-  const agent = mount([asked(10), turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+test.each(["turn", "task"])("Go back is disabled with its reason while work the thread shows runs %s", async kind => {
+  const work = kind === "turn" ? asked(10) : turn(10, { route: "delegate", task: { id: 7, state: "running", started_at_ms: 1, finished_at_ms: null } });
+  const agent = mount([work, turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
   await flush(); await pickMember(3);
   const action = await rewindMenu(8);
   expect(action?.disabled).toBe(true);
   expect(action?.textContent).toContain(t("chat.rewindBusy"));
   closeMenu(); agent.hide();
+});
+
+test("no bubble editor opens while a confirmed go back runs", async () => {
+  const agent = mount([turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  await flush(); await pickMember(3);
+  const original = api.core.getMockImplementation()!;
+  let release: (value: unknown) => void = () => {};
+  api.core.mockImplementation(async (method, params) => method === "agent.history.rewind"
+    ? new Promise(resolve => { release = resolve; }) : original(method, params));
+  (await rewindMenu(8))!.click(); await flush();
+  $('[data-dlg="delete"]').click(); await flush();
+  $('[data-id="9"] .owner-message [data-act="edit-message"]').click(); await flush();
+  expect(document.querySelector('[data-act="edit-send"]')).toBeNull();
+  expect(await rewindMenu(8)).toBeNull(); closeMenu();
+  release({ draft: { text: "問題 8", attachments: [], quote: null } }); await flush();
+  expect(box().value).toContain("問題 8");
+  agent.hide();
 });
 
 test("a refused cancellation says the member already read the message, before any refresh shows it", async () => {

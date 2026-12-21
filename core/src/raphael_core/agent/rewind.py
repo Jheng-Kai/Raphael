@@ -6,18 +6,6 @@ from ..services.attachment_store import turn_scope
 from ..services.attachments import AttachmentError
 from .card_context import PLATFORMS
 
-FILES_LEFT = ("Note from Raphael: The owner took this conversation back to an earlier message. "
-              "Files changed by work after it were left as they are.")
-
-
-def take_note(conn, conversation):
-    if not conversation or not conn.execute("SELECT 1 FROM conversation_files_left WHERE conversation_id=?", (conversation,)).fetchone():
-        return ""
-    with conn:
-        removed = conn.execute("DELETE FROM conversation_files_left WHERE conversation_id=?", (conversation,))
-    return "\n\n" + FILES_LEFT if removed.rowcount else ""
-
-
 def candidate(turn):
     return (turn.scope == "private" and turn.source in ("app", "voice")
             and turn.status not in ("queued", "withdrawn") and not turn.steering
@@ -44,38 +32,46 @@ def rewind_blocker(service, turn, rows):
     if conn.execute("SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state!='terminal'", scope).fetchone():
         return "queued"
     ids = json.dumps([row["id"] for row in rows])
+    if any(row["source"] in PLATFORMS or row["scope"] == "exchange" for row in rows) or conn.execute(
+            "WITH cut(id) AS (SELECT value FROM json_each(?))"
+            " SELECT 1 FROM channel_receipts WHERE turn_id IN cut"
+            " UNION ALL SELECT 1 FROM member_template_cards WHERE turn_id IN cut"
+            " UNION ALL SELECT 1 FROM room_messages WHERE turn_id IN cut"
+            " UNION ALL SELECT 1 FROM room_reply_intents WHERE turn_id IN cut"
+            " UNION ALL SELECT 1 FROM room_exchanges WHERE active_turn IN cut"
+            " UNION ALL SELECT 1 FROM agent_turns x JOIN agent_turns s ON s.id=x.source_turn_id"
+            " WHERE (x.id IN cut OR s.id IN cut) AND x.conversation_id IS NOT s.conversation_id"
+            " UNION ALL SELECT 1 FROM worker_tasks w JOIN agent_turns d ON d.id=w.turn_id JOIN agent_turns s ON s.id=w.source_turn_id"
+            " WHERE (d.id IN cut OR s.id IN cut) AND d.conversation_id IS NOT s.conversation_id"
+            " UNION ALL SELECT 1 FROM email_drafts WHERE (origin_turn_id IN cut OR turn_id IN cut)"
+            " AND (conversation_id IS NOT ? OR holder_id<>author_id)",
+            (ids, conversation)).fetchone():
+        return "shared"
     if (service._card_waits(scope) or conn.execute(
-            "SELECT 1 FROM owner_questions q JOIN agent_turns t ON q.turn_id=t.id WHERE t.conversation_id=? AND q.result IS NULL"
+            "WITH cut(id) AS (SELECT value FROM json_each(?))"
+            " SELECT 1 FROM owner_questions q JOIN agent_turns t ON q.turn_id=t.id WHERE t.conversation_id=? AND q.result IS NULL"
             " UNION ALL SELECT 1 FROM worker_questions q JOIN worker_tasks w ON q.task_id=w.id"
             " JOIN agent_turns t ON t.id=w.turn_id WHERE t.conversation_id=? AND q.state='waiting'"
             " UNION ALL SELECT 1 FROM permission_cards WHERE conversation_id=? AND state='pending'"
             " UNION ALL SELECT 1 FROM secret_cards WHERE conversation_id=? AND state IN ('pending','failed','saved','resuming')"
             " UNION ALL SELECT 1 FROM connect_cards WHERE conversation_id=? AND state IN ('pending','authorizing','failed')"
             " UNION ALL SELECT 1 FROM handback_cards WHERE conversation_id=? AND state IN ('control','returning')"
-            " UNION ALL SELECT 1 FROM email_drafts WHERE (origin_turn_id IN (SELECT value FROM json_each(?)) OR turn_id IN (SELECT value FROM json_each(?)))"
-            " AND (conversation_id IS NOT ? OR holder_id<>author_id OR state='sending')",
-            (conversation,) * 6 + (ids, ids, conversation)).fetchone()):
+            " UNION ALL SELECT 1 FROM messaging_pairing_cards WHERE turn_id IN cut AND state='pending'"
+            " UNION ALL SELECT 1 FROM connection_proposals WHERE turn_id IN cut AND state NOT IN ('enabled','cancelled')"
+            " UNION ALL SELECT 1 FROM email_drafts WHERE (origin_turn_id IN cut OR turn_id IN cut) AND state='sending'"
+            " UNION ALL SELECT 1 FROM task_outbox WHERE destination_turn_id IN cut AND delivered_at_ms IS NULL",
+            (ids,) + (conversation,) * 6).fetchone()):
         return "card"
     if service._background_busy(scope) or conn.execute(
             "SELECT 1 FROM worker_tasks w JOIN agent_turns t ON t.id IN (w.turn_id,w.source_turn_id)"
-            f" WHERE t.conversation_id=? AND w.state NOT IN ({','.join('?' * len(FINAL_STATES))})"
-            " UNION ALL SELECT 1 FROM agent_turns x JOIN agent_turns t ON t.id=x.source_turn_id"
-            " WHERE t.conversation_id=? AND x.scope='exchange' AND x.status IN ('running','confirm')",
-            (conversation, *FINAL_STATES, conversation)).fetchone():
+            f" WHERE t.conversation_id=? AND w.state NOT IN ({','.join('?' * len(FINAL_STATES))})",
+            (conversation, *FINAL_STATES)).fetchone():
         return "background"
     if conn.execute("SELECT 1 FROM agent_turns WHERE conversation_id=? AND status='running'", (conversation,)).fetchone():
         return "running"
     if conn.execute("SELECT 1 FROM worker_tasks WHERE dispatch_policy='alarm' AND state='queued' AND idempotency_key=?",
                     (BackgroundService._alarm_key(turn),)).fetchone():
         return "reminder"
-    if any(row["source"] in PLATFORMS for row in rows) or conn.execute(
-            "SELECT 1 FROM channel_receipts WHERE turn_id IN (SELECT value FROM json_each(?))"
-            " UNION ALL SELECT 1 FROM agent_turns x JOIN agent_turns s ON s.id=x.source_turn_id"
-            " WHERE x.id IN (SELECT value FROM json_each(?)) AND s.conversation_id IS NOT ?"
-            " UNION ALL SELECT 1 FROM worker_tasks w JOIN agent_turns s ON s.id=w.source_turn_id"
-            " WHERE w.turn_id IN (SELECT value FROM json_each(?)) AND s.conversation_id IS NOT ?",
-            (ids, ids, conversation, ids, conversation)).fetchone():
-        return "shared"
     return None
 
 
@@ -109,11 +105,13 @@ async def rewind(service, params):
         rows = cut(conn, turn)
         tail = [row for row in rows if row["status"] != "withdrawn" and (row["scope"] == "private" or row["peer_id"] is not None)]
         visible = [row["id"] for row in tail]
-        if reason := rewind_blocker(service, turn, rows):
+        if not any(candidate(service._history.get(key)) for key in reversed(visible[1:])):
+            raise invalid_params("choose an earlier owner message")
+        reason = rewind_blocker(service, turn, rows)
+        if not reason and (visible[-1], tail[-1]["position"]) != (params["expected_last_turn_id"], params["expected_last_position"]):
+            reason = "changed"
+        if reason:
             raise RpcError(BUSY, reason, {"reason": reason})
-        if (visible[-1], tail[-1]["position"]) != (params["expected_last_turn_id"], params["expected_last_position"]) or not any(
-                candidate(service._history.get(key)) for key in reversed(visible[1:])):
-            raise invalid_params("the conversation has changed")
         draft = draft_for(service, turn)
         conn.execute("UPDATE worker_tasks SET text='' WHERE source_turn_id IN (SELECT value FROM json_each(?))",
                      (json.dumps([row["id"] for row in rows]),))
@@ -123,7 +121,6 @@ async def rewind(service, params):
         service._conversation_of(member, conversation).clear_summary(in_transaction=True)
         conn.execute("DELETE FROM conversation_context_summaries WHERE conversation_id=?", (conversation,))
         service._forget_cli_thread(conversation, in_transaction=True)
-        conn.execute("INSERT OR IGNORE INTO conversation_files_left VALUES (?)", (conversation,))
         service._gate.clear_conversation((member, conversation))
     for key in visible:
         service._predictions.pop(key, None)
