@@ -116,7 +116,7 @@
 .tn.is-owner-only > .ra:not(:has(.live-presence, .routine-origin, .conversation-card, .chat-message, .work-section, .turn-question)) { display: none; }
 .tn.is-new { animation: ra-turn-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .me { display: flex; align-items: flex-end; justify-content: flex-end; gap: var(--sp-1); }
-.bubble { max-width: min(var(--pa-bw), 88%, 100% - 82px); padding: var(--pa-bpy) var(--pa-bpx); border-radius: var(--pa-br); background: var(--bubble); color: var(--on-bubble); font: var(--pa-fs-b)/var(--pa-lh-b) var(--voice); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.bubble { max-width: min(var(--pa-bw), 88%, 100% - 82px); padding: var(--pa-bpy) var(--pa-bpx); border-radius: var(--pa-br) var(--pa-br) 0 var(--pa-br); background: var(--bubble); color: var(--on-bubble); font: var(--pa-fs-b)/var(--pa-lh-b) var(--voice); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .ra { display: grid; grid-template-columns: var(--pa-ra-face) minmax(0, 1fr); gap: var(--pa-ra-gap); align-items: start; max-width: 88%; }
 .ra-face { display: block; width: var(--pa-ra-face); height: var(--pa-ra-face); margin-top: var(--sp-1); }
 .ra-face .av { --av: var(--pa-ra-face) !important; }
@@ -671,8 +671,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 }
 
 .mb-chat { background: none; }
-.ra-body > .ans { max-width: 100%; border: 0; border-radius: var(--pa-br); }
-.chat-message > .ans, .ans-line > .ans { border: 0; border-radius: var(--pa-br); }
+.ra-body > .ans { max-width: 100%; border: 0; border-radius: var(--pa-br) var(--pa-br) var(--pa-br) 0; }
+.chat-message > .ans, .ans-line > .ans { border: 0; border-radius: var(--pa-br) var(--pa-br) var(--pa-br) 0; }
 
 .bubble .message-quote, .bubble .quote-author { color: var(--on-bubble); border-color: currentColor; }
 .owner-message .bubble .message-link { color: inherit; }

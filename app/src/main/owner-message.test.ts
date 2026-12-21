@@ -131,6 +131,13 @@ describe("a sent message's words in its bubble (R-COMPOSER-RICH-06; look: compos
     expect(agent).toContain(".message-text li > :is(ul, ol) { margin-block: 0; }");
     expect(agent).toContain(".message-text :is(ul, ol) ul { list-style-type: circle; }");
   });
+  test("the owner's bubble is square at its lower right and a reply at its lower left, the corner toward whoever spoke", () => {
+    const radius = (selector: string): string | undefined => [...agent.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selectors]) => selectors.split(",").map(item => item.trim()).includes(selector))
+      .map(([, , body]) => body.match(/border-radius: ([^;]+);/)?.[1]).filter(Boolean).pop();
+    expect(radius(".bubble")).toBe("var(--pa-br) var(--pa-br) 0 var(--pa-br)");
+    for (const reply of [".chat-message > .ans", ".ans-line > .ans", ".ra-body > .ans"]) expect(radius(reply)).toBe("var(--pa-br) var(--pa-br) var(--pa-br) 0");
+  });
   test("a task's box is drawn in the bubble's colours, and the divider takes them too", () => {
     expect(rich).toMatch(/\.message-task input \{ appearance: none;/);
     expect(rich).toContain(".owner-message .message-task:not(.rich-block *) input:checked::after { border-color: var(--bubble); }");
