@@ -730,7 +730,7 @@ export function createAgent(app: AppContext, places?: {
   }
   window.addEventListener("pagehide", saveComposerDraft);
   const retracting = new Set<string>();
-  let bubbleEdit: { key: string; draft: ComposerDraft } | null = null, rewinding = false;
+  let bubbleEdit: { key: string; draft: ComposerDraft } | null = null, rewinding = false, rewinds = 0;
   const shownVersions = new Map<string, { version: number; versions: number }>();
   const versionTurns = new Map<string, AgentTurn>();
   const versionKey = (turnId: number): string => `${draftKey()}:${turnId}`;
@@ -2179,8 +2179,9 @@ export function createAgent(app: AppContext, places?: {
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
     const member = memberId(), conversation = conversationId(), last = turns[turns.length - 1];
-    if (owner && source && last && !state.bubbleEditing && !rewinding && earlierMessage(source.turn, turns))
-      items.push(rewindItem(outgoing.some(belongs) || turns.some(item => item.status === "running" || item.status === "confirm" || isLive(item.task) || item.task?.state === "waiting" || waitingTurn(item))));
+    const working = (): boolean => outgoing.some(belongs) || listening || hearingBelongs() || voiceDraft !== null || turns.some(item => item.status === "running"
+      || item.status === "confirm" || isLive(item.task) || item.task?.state === "waiting" || waitingTurn(item) || !!item.handoffs?.some(handoff => OPEN_HANDOFF.has(handoff.state)));
+    if (owner && source && last && !state.bubbleEditing && !rewinding && earlierMessage(source.turn, turns)) items.push(rewindItem(working()));
     if (ownerAct === "cancel") items.push({ id: "cancel", label: t("common.cancel"), icon: "x" });
     const reactionKey = owner ? "owner" : source?.key ?? "";
     const reactions = source && !source.file ? ownReaction(source.turn.reactions?.[reactionKey]) : null;
@@ -2194,8 +2195,9 @@ export function createAgent(app: AppContext, places?: {
       else if (pick === "regenerate") void regenerate(control);
       else if (pick === "reply") replyMessage(control);
       else if (pick === "edit") void editMessage(control);
+      else if (pick === "rewind" && working()) toaster.info(t("chat.rewindBusy"));
       else if (pick === "rewind" && source && last && !state.bubbleEditing && !rewinding) {
-        rewinding = true;
+        rewinding = true; rewinds++;
         void rewindMessage(source.turn, last).then(async returned => giveBack(await draftFor(returned, true), member, conversation))
           .catch(error => toaster.info(rewindRefusal(error) ?? describeError(error)))
           .then(() => visible && memberId() === member && conversationId() === conversation ? load(false) : undefined).finally(() => { rewinding = false; });
@@ -2346,9 +2348,9 @@ export function createAgent(app: AppContext, places?: {
 
   async function editInBubble(turn: AgentTurn): Promise<void> {
     if (state.bubbleEditing?.turnId === turn.id) { focusEditor(); return; }
-    const member = memberId(), key = draftKey();
+    const member = memberId(), key = draftKey(), started = rewinds;
     const draft = rewinding ? undefined : await draftFor(turn);
-    if (!draft || rewinding || memberId() !== member || draftKey() !== key || !turns.some(item => item.id === turn.id)) return;
+    if (!draft || rewinding || rewinds !== started || memberId() !== member || draftKey() !== key || !turns.some(item => item.id === turn.id)) return;
     openEditor(turn.id, draft);
   }
 

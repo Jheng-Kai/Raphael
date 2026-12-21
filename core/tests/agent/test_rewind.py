@@ -1,6 +1,7 @@
 import asyncio
 import inspect
 import json
+import re
 
 import pytest
 
@@ -114,11 +115,12 @@ async def test_after_restart_the_next_request_has_only_kept_history(make_rig, cl
     ("started", "queued"), ("card", "card"), ("handed", "shared"), ("background", "background"), ("handoff", "background"), ("exchange", "shared"),
     ("received", "shared"), ("reminder", "reminder"), ("receipt", "shared"), ("telegram", "shared"),
     ("consulted", "shared"), ("consulted-task", "shared"), ("outgoing", "shared"), ("exchanged", "shared"), ("template", "shared"),
-    ("room-message", "shared"), ("pairing", "card"), ("proposal", "card"), ("sending", "card"), ("outbox", "card"),
+    ("room-message", "shared"), ("routine", "shared"), ("pairing", "card"), ("proposal", "card"), ("sending", "card"), ("outbox", "card"),
 ])
 async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, case, reason):
     rig = make_rig()
     cid = rig.service.conversations.main()
+    before = rig.seed("Kept", "Z")
     target = rig.seed("First", "A")
     rig.seed("Another owner message", "Answer")
     last = rig.seed("Last", "B")
@@ -143,8 +145,10 @@ async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, cas
     if case == "card":
         rig.service._confirmation_cards.open(card_id="ask", turn_id=last, member_id=0, conversation_id=cid,
             source="run", kind="tool", service="", tool="write", summary="", reason="", digest="", always=False, language="en", wait_ms=10000)
-    if case in ("handed", "received", "sending"):
+    if case in ("handed", "received"):
         draft(rig, last)
+    if case == "sending":
+        draft(rig, before)
     if case == "exchanged":
         exchange(rig.history, conversation_id=cid)
     with conn:
@@ -157,15 +161,18 @@ async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, cas
                          " VALUES('template',?,0,'{}','[]','','draft')", (last,))
         if case == "pairing":
             conn.execute("INSERT INTO messaging_pairing_cards(id,turn_id,account,platform,member_id,code,who,expires_at_ms,state)"
-                         " VALUES('pairing',?,'account','telegram',0,'123','Ann',?,'pending')", (last, rig.wall() + 60000))
+                         " VALUES('pairing',?,'account','telegram',0,'123','Ann',?,'pending')", (before, rig.wall() + 60000))
         if case == "proposal":
             conn.execute("INSERT INTO connection_proposals(id,turn_id,member_id,conversation_id,language,server_id,fields,state)"
-                         " VALUES('proposal',?,0,?,'en','notes','{}','draft')", (last, cid))
+                         " VALUES('proposal',?,0,?,'en','notes','{}','draft')", (before, cid))
         if case == "outbox":
             task = TaskStore(conn, rig.wall).create(session_id="done", language="en", text="Work", turn_id=None)
             conn.execute("UPDATE worker_tasks SET state='done' WHERE id=?", (task,))
             conn.execute("INSERT INTO task_outbox(event_id,task_id,type,destination_turn_id,created_at_ms) VALUES('event',?,'result',?,0)",
-                         (task, last))
+                         (task, before))
+        if case == "routine":
+            routine = conn.execute("INSERT INTO routines(member_id,title,prompt,schedule,created_at_ms) VALUES(0,'Daily','Check','{}',1)").lastrowid
+            conn.execute("INSERT INTO routine_runs(routine_id,started,status,turn_id) VALUES(?,1,'done',?)", (routine, last))
         if case == "room-message":
             room = conn.execute("INSERT INTO rooms(name,created) VALUES('Room',1)").lastrowid
             conn.execute("INSERT INTO room_messages(room_id,member_id,text,created,turn_id) VALUES(?,0,'Hi',1,?)", (room, last))
@@ -198,21 +205,25 @@ async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, cas
             rig.service.channel_receipts.claim("sent", last)
         if case == "telegram":
             conn.execute("UPDATE agent_turns SET source='telegram' WHERE id=?", (last,))
-    before = conn.total_changes
+    changes = conn.total_changes
     with pytest.raises(RpcError) as error:
         await rewind(rig, target, last)
     assert error.value.code == BUSY and error.value.message == reason == error.value.data["reason"]
-    assert conn.total_changes == before and rig.history.get(target) and rig.history.get(last)
+    assert conn.total_changes == changes and rig.history.get(target) and rig.history.get(last)
     page = await rig.call("agent.history.list", {"around_id": target, "limit": 1})
     assert page["turns"][-1]["rewind_candidate"]
 
 
-@pytest.mark.parametrize("case", ["queued", "steering", "steered", "routine", "room", "page", "setup", "last", "stale", "edited", "missing"])
+@pytest.mark.parametrize("case", ["queued", "steering", "steered", "routine", "room", "page", "setup", "last", "stale", "edited", "gone", "missing"])
 async def test_rewind_rejects_ineligible_or_changed_messages(make_rig, conn, case):
     rig = make_rig()
     target = rig.seed("First", "A")
     last = rig.seed("Last", "B")
     seen = rig.history.get(last).read_id or last
+    if case == "gone":
+        middle, last = last, rig.seed("Third", "C")
+        seen = rig.history.get(last).read_id or last
+        await rewind(rig, middle, last)
     with conn:
         if case == "edited":
             conn.execute("INSERT INTO agent_inbox(turn_id,request_id,member_id,conversation_id,seq,state,payload_json,created_at_ms)"
@@ -233,9 +244,9 @@ async def test_rewind_rejects_ineligible_or_changed_messages(make_rig, conn, cas
             conn.execute("UPDATE agent_turns SET attachments=? WHERE id=?", ('[{"name":"lost","mime":"text/plain"}]', target))
     with pytest.raises(RpcError) as error:
         await rewind(rig, last if case == "last" else target, target if case == "stale" else last, None if case == "stale" else seen)
-    changed = case in ("stale", "edited")
+    changed = case in ("stale", "edited", "gone")
     assert error.value.code == (BUSY if changed else INVALID_PARAMS) and (error.value.message == "changed") == changed
-    assert rig.history.get(target) and rig.history.get(last)
+    assert rig.history.get(target) and (case == "gone" or rig.history.get(last))
 
 
 async def test_a_busy_conversation_gives_its_reason_even_when_the_app_saw_another_order(make_rig, conn):
@@ -281,22 +292,24 @@ async def test_rewind_rolls_back_the_whole_cut_on_failure(make_rig, conn):
 
 async def test_every_column_that_points_at_a_message_is_decided_for_going_back(make_rig, conn):
     make_rig()
-    checked = {"agent_inbox.turn_id", "agent_turns.source_turn_id", "channel_receipts.turn_id", "connect_cards.turn_id",
+    checked = {"agent_inbox.turn_id", "agent_turns.source_turn_id", "routine_runs.turn_id", "channel_receipts.turn_id", "connect_cards.turn_id",
                "connection_proposals.turn_id", "email_drafts.origin_turn_id", "email_drafts.turn_id", "handback_cards.turn_id",
                "member_template_cards.turn_id", "messaging_pairing_cards.turn_id", "owner_questions.turn_id", "permission_cards.turn_id",
                "room_exchanges.active_turn", "room_messages.turn_id", "room_reply_intents.turn_id", "secret_cards.turn_id",
                "task_outbox.destination_turn_id", "worker_tasks.source_turn_id", "worker_tasks.turn_id"}
     removed_or_kept = {"agent_messages.after_turn_id", "agent_messages.turn_id", "agent_steps.turn_id", "agent_turn_versions.turn_id",
-                       "computer_suggestions.turn_id", "conversation_context_summaries.through_turn_id",
+                       "computer_suggestions.turn_id", "conversation_context_summaries.through_turn_id", "agent_inbox.steered_into",
+                       "attachment_owners.source_turn",
                        "conversation_summaries.through_turn_id", "message_reactions.turn_id", "messaging_card_accounts.turn_id",
-                       "owner_questions.after_turn_id", "pages.turn_id", "room_exchange_turns.turn_id", "routine_runs.turn_id",
+                       "owner_questions.after_turn_id", "pages.turn_id", "room_exchange_turns.turn_id",
                        "scope_migrations.turn_id", "spend.turn_id", "tool_effects.turn_id", "turn_tool_events.turn_id",
                        "voice_call_turns.turn_id", "voice_calls.summary_id"}
-    pointing = set()
+    pointing = {"agent_inbox.steered_into"}
     for (table,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table'"):
         refers = {row["from"] for row in conn.execute(f"PRAGMA foreign_key_list('{table}')") if row["table"] == "agent_turns"}
-        pointing |= {f"{table}.{column['name']}" for column in conn.execute(f"PRAGMA table_info('{table}')")
-                     if column["name"] in refers or (column["name"].endswith("turn_id") and table != "agent_turns_fts")}
+        pointing |= {f"{table}.{column['name']}" for column in conn.execute(f"PRAGMA table_info('{table}')") if column["name"] in refers
+                     or (column["type"] == "INTEGER" and re.search(r"turn(_id)?$", column["name"]) and table != "agent_turns_fts")}
+    assert conn.execute("SELECT 1 FROM pragma_table_info('agent_inbox') WHERE name='steered_into'").fetchone()
     assert pointing == checked | removed_or_kept and not checked & removed_or_kept
     source = inspect.getsource(going_back)
     assert [column for column in checked if column.split(".")[0] not in source] == []

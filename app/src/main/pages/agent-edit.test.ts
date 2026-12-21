@@ -719,14 +719,48 @@ test("no earlier message offers Go back while a message is being edited in its b
   agent.hide();
 });
 
-test.each(["turn", "task"])("Go back is disabled with its reason while work the thread shows runs %s", async kind => {
-  const work = kind === "turn" ? asked(10) : turn(10, { route: "delegate", task: { id: 7, state: "running", started_at_ms: 1, finished_at_ms: null } });
+test.each(["turn", "task", "handoff", "recording"])("Go back is disabled with its reason while work the thread shows runs %s", async kind => {
+  const handoff = { task_id: 72, member_id: 2, member_name: "Colleague", state: "running", mode: "work", evidence: [], source_turn_id: 10, work_turn_id: 12,
+    from_member_id: 3, stage_id: "work", reason: null, created_at_ms: 0, ready_at_ms: 0, dispatch_policy: "immediate", result: "" };
+  const work = kind === "turn" ? asked(10) : kind === "handoff" ? turn(10, { handoffs: [handoff] as AgentTurn["handoffs"] })
+    : kind === "task" ? turn(10, { route: "delegate", task: { id: 7, state: "running", started_at_ms: 1, finished_at_ms: null } }) : turn(10);
   const agent = mount([work, turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
   await flush(); await pickMember(3);
+  if (kind === "recording") send({ type: "Dictation", phase: "listening", agent: true, member_id: 3 });
   const action = await rewindMenu(8);
   expect(action?.disabled).toBe(true);
   expect(action?.textContent).toContain(t("chat.rewindBusy"));
   closeMenu(); agent.hide();
+});
+
+test("work that starts before Go back is confirmed refuses it without asking the core", async () => {
+  const agent = mount([turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  await flush(); await pickMember(3);
+  const notice = vi.spyOn(toaster, "info");
+  (await rewindMenu(8))!.click(); await flush();
+  rows = [asked(10), ...rows];
+  send({ type: "AgentTurn", turn_id: 10, member_id: 3 });
+  await new Promise(resolve => setTimeout(resolve, 450)); await flush();
+  $('[data-dlg="delete"]').click(); await flush();
+  expect(notice).toHaveBeenCalledWith(t("chat.rewindBusy"));
+  expect(api.core).not.toHaveBeenCalledWith("agent.history.rewind", expect.anything());
+  agent.hide();
+});
+
+test("an editor still loading its files does not open once Go back starts", async () => {
+  const big = { id: "f9", name: "a.csv", mime: "text/csv", size: 5 * 1024 * 1024 };
+  const agent = mount([turn(9, { rewind_candidate: true, attachments: [big] }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  await flush(); await pickMember(3);
+  const original = api.core.getMockImplementation()!;
+  let loaded: (value: unknown) => void = () => {};
+  api.core.mockImplementation(async (method, params) => method === "attachments.info" ? new Promise(resolve => { loaded = resolve; })
+    : method === "agent.history.rewind" ? { draft: { text: "問題 8", attachments: [], quote: null } } : original(method, params));
+  $('[data-id="9"] .owner-message [data-act="edit-message"]').click(); await flush();
+  (await rewindMenu(8))!.click(); await flush();
+  $('[data-dlg="delete"]').click(); await flush();
+  loaded({ mime: "text/csv", size: big.size }); await flush();
+  expect(document.querySelector('[data-act="edit-send"]')).toBeNull();
+  agent.hide();
 });
 
 test("no bubble editor opens while a confirmed go back runs", async () => {
