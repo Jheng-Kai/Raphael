@@ -519,14 +519,13 @@ in the thread: exactly one, on the line that works with its words, none under th
 npm run look -- slime-one-working composer-stop-background composer-queued composer-send-while-working composer-stop-pending transcript-working running --theme both --width 1120,720,1920x1080
 ```
 
-## `chat.edit` is always in the message's own bubble; only `common.cancel` or Stop takes a message back (R-UI-163, R-UI-190)
+## Editing in the bubble and returning a message to the composer (R-UI-163, R-UI-190, R-REWIND-01)
 
-`chat.edit` never takes a sent message into the composer: a message its member is still thinking about stays in the thread, so the owner can tell it was sent.
-`chat.edit` opens the editor in the message's own bubble in every state of its work (still thinking with no bubble, answering, answered, ended without a
-bubble), as it does for an answered one (the next section). The composer is never touched, and nothing is sent, stopped or removed by opening the editor:
-the work under way goes on.
+`chat.edit` opens the message's own editor while the member thinks, answers or has finished, with or without an answer. Opening it leaves the composer, work and thread intact.
+On an earlier private message the owner typed or spoke to open a turn, the menu offers `chat.rewind`. Work or a scheduled reminder disables it. Confirmation removes that turn and those after it in display order, including their drafts and pages.
+The words, files and quote follow the current draft in the focused composer without sending. Files and memories stay in place. `pages/agent-edit.test.ts` covers the menus, reasons, confirmation and read notices.
 
-**Taking a message back.** Only two actions put a sent message back in the composer, and only while its member has shown no real bubble for it
+**Cancel and Stop.** Two actions put an unanswered message back in the composer
 (`answeredTurn` in `message-edit.ts`, the core's `AgentHistory.answered`: a reply or media line with words, or the answer of a turn without reply lines;
 thinking, progress lines, steps and cards are no answer): `common.cancel` in its menu (`takesBack` in `timeline.ts` gives the line `data-owner-act="cancel"`;
 `agent.history.retract`, the words after what the composer held, R-UI-190) and Stop or Escape twice (`agent.history.stop`, which keeps a turn with a card

@@ -15,6 +15,7 @@ def short_title(question: str) -> str:
 class Conversations:
     def __init__(self, conn: sqlite3.Connection, now_ms: Callable[[], int] = wall_clock_ms):
         self.conn = conn
+        conn.execute("CREATE TABLE IF NOT EXISTS conversation_files_left (conversation_id INTEGER PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE)")
         self.now_ms = now_ms
 
     def get(self, conversation_id: int, member_id: int | None = None) -> dict:

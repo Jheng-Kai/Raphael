@@ -7,6 +7,7 @@ const main = import.meta.dirname;
 
 const failureKeys = [
   "agent.attachTooBig", "agent.attachTooMany", "agent.attachTotal", "agent.attachUnreadable",
+  "agent.readCannotCancel", "agent.readCannotCancelSteered", "chat.rewindBusy",
   "agent.fileUnavailable", "agent.pathUnavailable", "agent.tooLong", "backend.avatarKind", "bgq.gone",
   "card.busy", "cards.failed", "cards.templateLinkFailed",
   "cards.templateUnshareFailed", "chat.microphoneDenied", "chat.reattach", "chat.voiceEmpty",

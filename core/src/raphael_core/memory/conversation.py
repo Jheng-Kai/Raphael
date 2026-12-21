@@ -2,6 +2,7 @@ import asyncio
 import logging
 import sqlite3
 import time
+from contextlib import nullcontext
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
@@ -301,19 +302,19 @@ class Conversation:
         if self._on_change is not None:
             self._on_change()
 
-    def clear_summary(self) -> bool:
+    def clear_summary(self, *, in_transaction=False) -> bool:
         self._clears += 1
         if self.conversation_id is not None:
-            with self._conn:
+            with nullcontext() if in_transaction else self._conn:
                 self._save_fragment(0, 0, source_from=0)
                 cursor = self._conn.execute("DELETE FROM conversation_context_summaries WHERE conversation_id = ?", (self.conversation_id,))
             return cursor.rowcount > 0
-        with self._conn:
+        with nullcontext() if in_transaction else self._conn:
             self._save_fragment(0, 0, source_from=0)
             cursor = self._conn.execute(
                 "DELETE FROM conversation_summaries WHERE member_id = ?", (self.member_id,)
             )
-        if cursor.rowcount > 0 and self._on_change is not None:
+        if not in_transaction and cursor.rowcount > 0 and self._on_change is not None:
             self._on_change()
         return cursor.rowcount > 0
 

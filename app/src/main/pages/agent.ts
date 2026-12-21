@@ -1,7 +1,7 @@
 import { bindNavLayer } from "../nav-layers";
 import type { ChatPlace } from "../place-history";
 import { visibilityGate, windowVisible } from "../window-visibility";
-import { readDraftWords, writeDraftWords } from "../composer-drafts";
+import { mergeDrafts, readDraftWords, writeDraftWords, type ComposerDraft, type ComposerFile } from "../composer-drafts";
 import { cardDisclosureHTML, cardFailure, cardHTML, cardPromptText } from "../card";
 import { patchThread, threadLineIdentity } from "../thread-diff";
 import { sameWire, ThreadRenderCache } from "../thread-render";
@@ -113,7 +113,7 @@ import { mountComposerFolder } from "../composer-folder";
 import { mountComposerPlus } from "../composer-plus";
 import { bindComposerHistory } from "../composer-history";
 import { bindComposerLearning, learnComposerCorrections } from "../composer-learning";
-import type { DictationBaseline } from "../composer-learning";
+import { earlierMessage, rewindAction, rewindMessage, showReadNotice } from "../message-rewind";
 import { mountDesktopViewer } from "../desktop-viewer";
 import "../agent.css";
 import "../members.css";
@@ -154,13 +154,7 @@ export const PDF_TYPE = "application/pdf";
 export const PICKER_ACCEPT = "";
 export const attachmentType = fileMime;
 export const attachLimit = attachmentLimit;
-export interface ComposerFile extends WireAttachment {
-  id: number;
-  size?: number;
-  pending?: boolean;
-  preview?: string;
-}
-
+export type { ComposerFile } from "../composer-drafts";
 export const wireAttachments = (files: readonly ComposerFile[]): WireAttachment[] => files.map(({ name, mime, data, stored_id }) => ({ name, mime, data, ...(stored_id ? { stored_id } : {}) }));
 
 export const sendsOnEnter = (e: Pick<KeyboardEvent, "key" | "shiftKey" | "isComposing" | "keyCode">): boolean =>
@@ -181,15 +175,6 @@ interface Outgoing {
   files: TurnAttachment[];
   quote?: MessageQuote;
   replaces?: AgentTurn;
-}
-
-interface ComposerDraft {
-  dictation?: DictationBaseline;
-  pageId?: string;
-  text: string;
-  files: ComposerFile[];
-  missing: TurnAttachment[];
-  quote?: MessageQuote;
 }
 
 export function createAgent(app: AppContext, places?: {
@@ -2165,7 +2150,7 @@ export function createAgent(app: AppContext, places?: {
     drawQuote(); focusComposer();
   }
 
-  function messageMenu(control: HTMLElement): void {
+  async function messageMenu(control: HTMLElement): Promise<void> {
     const source = messageSource(control);
     const pending = !source && outgoing.some(item => item.requestId === control.closest<HTMLElement>("[data-session]")?.dataset.session);
     if (!source && !pending) return;
@@ -2193,6 +2178,12 @@ export function createAgent(app: AppContext, places?: {
     if (source && !owner && control.dataset.regenerate === "true" && look().regenerateTurnId === source.turn.id && source.turn.route !== "greeting") items.push({ id: "regenerate", label: t("chat.regenerate"), icon: "refresh" });
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
+    const member = memberId(), conversation = conversationId(), last = turns[turns.length - 1]?.id;
+    if (owner && source && last && earlierMessage(source.turn, turns)) {
+      const action = await rewindAction(source.turn, last, outgoing.some(belongs)).catch(() => undefined);
+      if (!control.isConnected || member !== memberId() || conversation !== conversationId()) return;
+      if (action) items.push(action);
+    }
     if (ownerAct === "cancel") items.push({ id: "cancel", label: t("common.cancel"), icon: "x" });
     const reactionKey = owner ? "owner" : source?.key ?? "";
     const reactions = source && !source.file ? ownReaction(source.turn.reactions?.[reactionKey]) : null;
@@ -2206,6 +2197,12 @@ export function createAgent(app: AppContext, places?: {
       else if (pick === "regenerate") void regenerate(control);
       else if (pick === "reply") replyMessage(control);
       else if (pick === "edit") void editMessage(control);
+      else if (pick === "rewind" && source && last) {
+        void rewindMessage(source.turn, last).then(async returned => {
+          giveBack(await draftFor(returned, true), member, conversation);
+          if (visible && memberId() === member && conversationId() === conversation) await load(false);
+        }).catch(error => toaster.info(String(error).includes("[1003]") ? t("chat.rewindBusy") : describeError(error)));
+      }
       else if (pick === "cancel") void cancelMessage(control);
       else if (pick === "copy" && selected) void copyButton(whole, selected);
       else if (pick === "copy" && form) void copyButton(whole, form.dataset.source ?? "").catch(error => toaster.info(describeError(error)));
@@ -2340,15 +2337,6 @@ export function createAgent(app: AppContext, places?: {
   function heldDraft(): ComposerDraft | undefined {
     if (!input.value && !files.length && !missingFiles.length && !composerQuote) return undefined;
     return { text: input.value, files, missing: missingFiles.map(file => ({ ...file })), quote: composerQuote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId };
-  }
-
-  function mergeDrafts(first: ComposerDraft | undefined, second: ComposerDraft | undefined): ComposerDraft | undefined {
-    if (!first || !second) return first ?? second;
-    const apart = first.quote && second.quote && first.quote.text !== second.quote.text ? second.quote.text.replace(/^/gm, "> ") : "";
-    return {
-      text: [first.text, apart, second.text].filter(Boolean).join("\n\n"), files: [...first.files, ...second.files], missing: [...first.missing, ...second.missing],
-      quote: first.quote ?? second.quote, dictation: first.dictation, pageId: first.pageId,
-    };
   }
 
   function giveBack(draft: ComposerDraft, member = memberId(), conversation = conversationId(), focus = true): void {
@@ -2531,6 +2519,8 @@ export function createAgent(app: AppContext, places?: {
     try {
       if ((await api.agentRetract(session, member, turn?.id))?.deleted === 0) {
         if (visible && memberId() === member) await load(false); else members.changed();
+        const read = turns.find(item => item.id === turn?.id && item.session_id === session);
+        if (turn && waitingTurn(turn) && read && !waitingTurn(read)) showReadNotice(read, turns, members.nameOf(member) || raphaelName());
         return;
       }
       const draft = await draftFor(pending ? { session_id: session, question: pending.text, attachments: pending.files, quote: pending.quote } : turn!);
@@ -3082,8 +3072,9 @@ export function createAgent(app: AppContext, places?: {
     if (event.type === "AgentTurn") {
       const member = event.member_id ?? RAPHAEL_ID;
       if (visible && !memberChat.hidden && member === memberId()) {
-        if (predictionTurn && event.turn_id > predictionTurn) { prediction.clear(); predictionTurn = 0; }
-        predictionNotices.set(event.turn_id, { revision: prediction.revision });
+        if (!event.turn_id) predictionNotices.clear();
+        if (!event.turn_id || predictionTurn && event.turn_id > predictionTurn) { prediction.clear(); predictionTurn = 0; }
+        if (event.turn_id) predictionNotices.set(event.turn_id, { revision: prediction.revision });
       }
       conversationsDirty.add(member);
       conversationChange(member);
@@ -3100,7 +3091,7 @@ export function createAgent(app: AppContext, places?: {
         if (!loaded && visible && !roomPane.active && renderedPage!==pageStamp()) render();
         scheduleRefresh(loaded ? 0 : 1000+REFRESH_DELAY_MS);
       }
-      else if (event.type === "AgentTurn" && (event.member_id ?? RAPHAEL_ID) === memberId()) { desktop.refreshStatus(); dirtyTurnIds.add(event.turn_id); scheduleRefresh(); }
+      else if (event.type === "AgentTurn" && (event.member_id ?? RAPHAEL_ID) === memberId()) { desktop.refreshStatus(); if (event.turn_id) dirtyTurnIds.add(event.turn_id); scheduleRefresh(); }
       if (event.type !== "WorkerChanged" || event.state !== "running" || !hasWorkerTask(turns, event.task_id)) members.changed(event.type === "WorkerChanged" ? 1000 : undefined);
     }
     waiting?.follow(event);

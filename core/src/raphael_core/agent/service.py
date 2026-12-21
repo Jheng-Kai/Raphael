@@ -86,7 +86,7 @@ from .device import DeviceActions
 from .failure import AgentFailure, failure_kind, provider_of, skill_failure, skill_instruction, turn_failure
 from ..failures import Failure, Missing, classify
 from .gate import BUILTIN_SERVER, WEB_ACTIONS, ToolGate
-from . import interruption, prediction
+from . import interruption, prediction, rewind
 from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn
 from .receipts import channel_key
 from .conversations import QUICK, Conversations
@@ -870,13 +870,13 @@ class AgentService:
             "agent.history.sent": self._history_sent,
             "agent.history.clear": self._history_clear,
             "agent.history.retract": self._history_retract,
+            "agent.history.rewind": lambda params: rewind.rewind(self, params),
             "agent.history.version": self._history_version,
             "agent.history.stop": self._history_stop,
             "agent.history.send_now": self._history_send_now,
             "agent.history.delete": self._history_delete,
             "agent.predict_next": self._predict_next,
-            "conversations.list": self._conversations_list,
-            "quota.list": self._quota_list,
+            "conversations.list": self._conversations_list, "quota.list": self._quota_list,
             "agent.react": self._react,
             "messages.search": self._messages_search,
             "conversations.clear": self._conversations_clear,
@@ -3138,6 +3138,7 @@ class AgentService:
                     ask.steps.append(self._step("tool", name, BUILTIN_SERVER, "ok" if result.ok else "blocked", began, result.kind))
                 return result
 
+            plan_input, user = user, user + rewind.take_note(self._conn, ask.conversation_id)
             common = dict(model=settings.model, ledger=ledger,
                 language=ask.language, plain=not ask.speaker.is_raphael,
                 system=system, user=user, tools=snapshot.definitions,
@@ -3198,7 +3199,7 @@ class AgentService:
                     history = history_blocks(context.summary, context.turns, skills)
                     if cache_format == "chatgpt":
                         history = self._plan_history(context, history, loop, user)
-                        self._write(lambda: self._save_plan_input(ask, user))
+                        self._write(lambda: self._save_plan_input(ask, plan_input))
                     options = ({"_history_blocks": len(history)} if cache_format == "anthropic"
                                else {"_plan_history": True})
                     loop.messages = [
@@ -6175,8 +6176,8 @@ class AgentService:
         result = {"status": "done", "turn_id": pending.turn_id, "prefix": prefix, "text": text}
         return _Silent(result) if silent else result
 
-    def _forget_cli_thread(self, conversation_id: int | None) -> None:
-        self._cli_sessions.invalidate(conversation_id)
+    def _forget_cli_thread(self, conversation_id: int | None, *, in_transaction=False) -> None:
+        self._cli_sessions.invalidate(conversation_id, in_transaction=in_transaction)
 
     def _deny(self, pendings: list[Pending], *, superseded: bool = False) -> None:
         for pending in pendings:
@@ -6604,6 +6605,7 @@ class AgentService:
     def _conversations_changed(self, member_id: int) -> None:
         if self._notify:
             self._notify("conversations.changed", {"member_id": member_id})
+            self._notify("agent.turn", {"turn_id": 0, "member_id": member_id})
 
     async def _conversations_list(self, params: dict) -> dict:
         member = self._member_param(params)
@@ -6643,8 +6645,6 @@ class AgentService:
         conversation = self.conversations.get(_opt_int(params, "id"))
         await self._clear_conversation(conversation)
         self._conversations_changed(conversation["member_id"])
-        if self._notify:
-            self._notify("agent.turn", {"turn_id": 0, "member_id": conversation["member_id"]})
         return {"cleared": 1}
 
     async def _clear_conversation(self, conversation: dict) -> None:
@@ -6823,7 +6823,6 @@ class AgentService:
         limit = HISTORY_DEFAULT_LIMIT if limit is None else min(max(limit, 1), HISTORY_MAX_LIMIT)
         self._expire(self._confirmations.sweep())
         conversation_id = self.conversations.resolve(member_id, _opt_int(params, "conversation_id"))
-        exchanges = True
         after_id = _opt_int(params, "after_id")
         turn_ids = params.get("turn_ids", [])
         if not isinstance(turn_ids, list) or len(turn_ids) > 50 or any(type(key) is not int or key <= 0 for key in turn_ids):
@@ -6832,21 +6831,21 @@ class AgentService:
             if after_id < 0 or before_id is not None or around_id is not None:
                 raise invalid_params("after_id must be nonnegative and cannot combine with before_id or around_id")
             turns, removed, more, cursor = self._history.changes(after_id, list(dict.fromkeys(turn_ids)), min(limit, 50),
-                member_id=member_id, conversation_id=conversation_id, exchanges=exchanges)
+                member_id=member_id, conversation_id=conversation_id, exchanges=True)
             questions = getattr(self._background, "owner_questions", None)
             return {"turns": self._turn_views(turns), "delta": True, "removed_ids": removed, "has_more": more, "next_after_id": cursor,
                     "pending_questions": questions.in_conversation(conversation_id=conversation_id, member_id=member_id) if questions is not None else []}
         if turn_ids:
             raise invalid_params("turn_ids requires after_id")
         turns = self._history.list(limit=limit, before_id=before_id, member_id=member_id,
-                                   conversation_id=conversation_id, exchanges=exchanges)
+                                   conversation_id=conversation_id, exchanges=True)
         if around_id is not None:
             anchor = self._history.get(around_id)
             if anchor is None or anchor.member_id != member_id or anchor.conversation_id != conversation_id:
                 raise invalid_params("around_id must name a turn in this conversation")
             before = self._history.list(limit=limit, before_id=around_id + 1, member_id=member_id,
-                                        conversation_id=conversation_id, exchanges=exchanges)
-            after = self._history.after(around_id, member_id=member_id, conversation_id=conversation_id, exchanges=exchanges)
+                                        conversation_id=conversation_id, exchanges=True)
+            after = self._history.after(around_id, member_id=member_id, conversation_id=conversation_id, exchanges=True)
             turns = sorted([*before, *after[:limit]], key=lambda turn: turn.id, reverse=True)
         questions = getattr(self._background, "owner_questions", None)
         return {"turns": self._turn_views(turns), "pending_questions": questions.in_conversation(
@@ -6921,6 +6920,7 @@ class AgentService:
                 {
                     "id": turn.id,
                     "created_at_ms": turn.created_at_ms,
+                    **({"rewind_candidate": True} if rewind.candidate(turn) else {}),
                     **({"steering": True} if turn.steering else {}),
                     **({"queue_seq": turn.queue_seq} if turn.queue_seq is not None else {}),
                     **({"read_id": turn.read_id} if turn.read_id is not None else {}),

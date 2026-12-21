@@ -117,7 +117,7 @@ export interface MemberColumn {
   menu(id: number, anchor: HTMLElement): void;
 }
 
-export interface ActionItem { id: string; label: string; icon?: Parameters<typeof ico>[0]; submenu?: boolean; ask?: ConfirmWords; danger?: boolean }
+export interface ActionItem { disabled?: string; id: string; label: string; icon?: Parameters<typeof ico>[0]; submenu?: boolean; ask?: ConfirmWords; danger?: boolean }
 export const SEP = "-";
 
 export function openActions(anchor: HTMLElement, items: readonly (ActionItem | typeof SEP)[], onPick: (id: string, row: HTMLElement) => void,
@@ -127,8 +127,10 @@ export function openActions(anchor: HTMLElement, items: readonly (ActionItem | t
     (lead?.html ?? "") + items
       .map(
         (item) => item === SEP ? `<div class="menu-sep" role="separator"></div>` :
-          `<button type="button" role="menuitem"${item.danger ? ' class="danger"' : ""} tabindex="-1" data-pick="${esc(item.id)}"${item.ask ? " data-confirm" : ""}${item.submenu ? ' aria-haspopup="menu" aria-expanded="false"' : ""}>` +
-          `<span class="ck">${item.icon ? ico(item.icon) : ""}</span><span class="mt">${esc(item.label)}</span>${item.submenu ? ico("right") : ""}</button>`,
+          `<button type="button" role="menuitem"${item.danger ? ' class="danger"' : ""} tabindex="-1" data-pick="${esc(item.id)}"${item.disabled ? ' disabled aria-disabled="true"' : ""}${item.ask ? " data-confirm" : ""}${item.submenu ? ' aria-haspopup="menu" aria-expanded="false"' : ""}>` +
+          `<span class="ck">${item.icon ? ico(item.icon) : ""}</span>` +
+          (item.disabled ? `<span class="mtd"><span class="mt">${esc(item.label)}</span><span class="mdesc">${esc(item.disabled)}</span></span>`
+            : `<span class="mt">${esc(item.label)}</span>`) + (item.submenu ? ico("right") : "") + "</button>",
       )
       .join(""),
     { className: "menu mb-menu", role: "menu", label: anchor.getAttribute("aria-label") ?? undefined,
@@ -138,7 +140,7 @@ export function openActions(anchor: HTMLElement, items: readonly (ActionItem | t
     const led = lead && (e.target as Element).closest<HTMLElement>("[data-lead]");
     if (led) { closeMenu(); anchor.focus({ preventScroll: true }); lead.onPick(led.dataset.lead ?? ""); return; }
     const pick = (e.target as Element).closest<HTMLElement>("[data-pick]");
-    if (!pick) return;
+    if (!pick || pick.hasAttribute("disabled")) return;
     const id = pick.dataset.pick ?? "";
     const words = items.find((item): item is ActionItem => item !== SEP && item.id === id)?.ask;
     if (pick.hasAttribute("data-confirm") && words) {

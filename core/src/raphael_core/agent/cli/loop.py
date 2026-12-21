@@ -188,8 +188,8 @@ class Sessions:
                                 (conversation_id,)).fetchone()
         return row[0] if row else 0
 
-    def invalidate(self, conversation_id, *, stopped_turn=None):
-        with self.conn:
+    def invalidate(self, conversation_id, *, stopped_turn=None, in_transaction=False):
+        with nullcontext() if in_transaction else self.conn:
             self.conn.execute("INSERT INTO agent_cli_generations SELECT id, 1 FROM conversations WHERE id=? "
                               "ON CONFLICT(conversation_id) DO UPDATE SET generation=generation+1", (conversation_id,))
             kept = self._rewind(conversation_id, stopped_turn) if stopped_turn is not None else None

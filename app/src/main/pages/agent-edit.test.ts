@@ -21,7 +21,8 @@ import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
 import { messageActionsHTML } from "../timeline";
 import { installContextMenus } from "../context-menu";
-import { closeMenu } from "../ui";
+import { closeMenu, toaster } from "../ui";
+import { t } from "../i18n";
 
 const member = (id: number, more: Partial<Member> = {}): Member => ({
   id, name: `成員${id}`, role: "", instructions: "", avatar: "", group_id: null, model: "", tools: null, position: id, created: 0, unread: false, waiting: false, preview: "", last_at: null, ...more,
@@ -650,4 +651,74 @@ describe("only the most used actions stand beside a message; the rest wait in it
     const hidden = readFileSync(join(__dirname, "..", "styles.css"), "utf8").split("\n").find(line => /\)\[data-overflow\]:not\(\.modal-scrim \[data-overflow\]\) \{ display: none; \}/.test(line));
     expect(hidden).toContain('[data-act="more-message"]');
   });
+});
+
+const rewindMenu = async (id: number): Promise<HTMLButtonElement | null> => {
+  $(`.tn[data-id="${id}"] .owner-message [data-act="more-message"]`).click();
+  await flush();
+  return document.querySelector('#app-popover [data-pick="rewind"]');
+};
+
+test("going back confirms the visible tail and returns the earlier draft after the typed words without sending", async () => {
+  const earlier = turn(9, { conversation_id: 83, rewind_candidate: true, read_id: 11 });
+  const agent = mount([turn(10, { route: "owner_input" }), earlier, turn(8, { rewind_candidate: true, read_id: 12 })]);
+  await flush(); await pickMember(3);
+  expect(await rewindMenu(8)).toBeNull(); closeMenu();
+  expect(await rewindMenu(10)).toBeNull(); closeMenu();
+  typeInto("In progress");
+  const action = await rewindMenu(9);
+  expect(action?.textContent).toContain(t("chat.rewind"));
+  action!.click(); await flush();
+  expect($(".mb-confirm").textContent).toContain(t("chat.rewindConfirm"));
+  expect(api.core).not.toHaveBeenCalledWith("agent.history.rewind", expect.not.objectContaining({ preview: true }));
+  $('[data-dlg="cancel"]').click(); await flush();
+  expect(box().value).toBe("In progress");
+  (await rewindMenu(9))!.click(); await flush();
+  const original = api.core.getMockImplementation()!;
+  api.core.mockImplementation(async (method, params) => {
+    if (method === "attachments.info") return { mime: "text/csv", size: 6 };
+    if (method !== "agent.history.rewind") return original(method, params);
+    rows = [rows[0]!];
+    return { draft: { text: "Original words", attachments: [{ id: id(4, "csv"), name: "r.csv", mime: "text/csv" }], quote: { author: "Writer", text: "A quote" } } };
+  });
+  $('[data-dlg="delete"]').click(); await flush();
+  expect(api.core).toHaveBeenCalledWith("agent.history.rewind", { member_id: 3, conversation_id: 83, turn_id: 9, expected_last_turn_id: 8 });
+  expect(composerNow()).toEqual({ text: "In progress\n\nOriginal words", chips: ["r.csv"], quote: "A quote" });
+  expect(document.activeElement).toBe(box());
+  expect(lines(9) + lines(8)).toBe(0);
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  agent.hide();
+});
+
+test.each(["running", "reminder", "messaging"])("the earlier message menu reflects the current rewind blocker %s", async reason => {
+  const agent = mount([turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  await flush(); await pickMember(3);
+  const original = api.core.getMockImplementation()!;
+  api.core.mockImplementation(async (method, params) => method === "agent.history.rewind" ? { blocker: reason } : original(method, params));
+  const action = await rewindMenu(8);
+  expect(api.core).toHaveBeenCalledWith("agent.history.rewind", expect.objectContaining({ turn_id: 8, preview: true }));
+  if (reason === "messaging") expect(action).toBeNull();
+  else {
+    expect(action?.disabled).toBe(true);
+    expect(action?.textContent).toContain(t(reason === "reminder" ? "chat.rewindReminder" : "chat.rewindBusy"));
+    action!.click(); await flush();
+    expect(document.querySelector(".mb-confirm")).toBeNull();
+  }
+  closeMenu(); agent.hide();
+});
+
+test.each(["steered", "last", "earlier"])("a refused cancellation explains how to revise a read message %s", async kind => {
+  const agent = mount([asked(7), turn(8, { status: "queued", text: "" })]);
+  await flush(); await pickMember(3);
+  const notice = vi.spyOn(toaster, "info");
+  api.agentRetract.mockImplementation(async () => {
+    rows = [turn(7), turn(8, kind === "steered" ? { route: "owner_input" } : { rewind_candidate: true })];
+    if (kind === "earlier") rows.push(turn(9, { rewind_candidate: true }));
+    return { deleted: 0 };
+  });
+  $('.tn[data-id="8"] .queued-actions [data-act="cancel-message"]').click(); await flush();
+  const name = LIST.members[1]!.name;
+  expect(notice).toHaveBeenCalledWith(kind === "steered" ? t("agent.readCannotCancelSteered", { name })
+    : t("agent.readCannotCancel", { name, action: t(kind === "last" ? "chat.edit" : "chat.rewind") }));
+  agent.hide();
 });

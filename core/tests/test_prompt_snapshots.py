@@ -15,6 +15,7 @@ from prompt_snapshots import COMMAND, SNAPSHOTS, WRITE, writing
 from raphael_core.agent.cli import loop as cli
 from raphael_core.agent.cli.drivers import NEW_INSTRUCTIONS, Event
 from raphael_core.agent.interruption import RESUME_NOTE
+from raphael_core.agent.rewind import FILES_LEFT
 from raphael_core.agent.progress_updates import IN_MESSAGES, ProgressUpdates
 from raphael_core.brain.secrets import MemoryKeyStore
 from raphael_core.failures import failure_ledger
@@ -287,6 +288,7 @@ def loop_notes():
         ("a long silence in an owner turn", reminder(IN_MESSAGES)),
         ("a long silence in a task or a command line turn", reminder()),
         ("a turn continued after an interruption", RESUME_NOTE),
+        ("the next turn after the owner went back to an earlier message", FILES_LEFT),
         ("a command line turn continued after a failure", cli.RECOVER),
         ("a command line turn whose computer tools changed", cli.COMPUTER_CHANGED),
         ("a command line session given new instructions", NEW_INSTRUCTIONS),
