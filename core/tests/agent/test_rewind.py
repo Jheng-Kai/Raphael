@@ -341,3 +341,28 @@ async def test_cancelling_a_message_the_member_already_read_keeps_it(make_rig, c
                      "created_at_ms) VALUES (?,'steer',0,?,1,'terminal','steered',?,'{}',0)", (steer, rig.service.conversations.main(), host))
     assert await rig.call("agent.history.retract", {"member_id": 0, "session_id": "steer", "turn_id": steer}) == {"deleted": 0, "read": True}
     assert rig.history.get(steer) and rig.history.get(host)
+
+
+async def test_expired_cards_do_not_hold_going_back(make_rig, conn):
+    rig = make_rig()
+    cid = rig.service.conversations.main()
+    before = rig.seed("Kept", "Z")
+    target, last = rig.seed("First", "A"), rig.seed("Last", "B")
+    rig.service._cards = CardStore(conn, rig.wall)
+    rig.service._cards.open(turn_id=before, member_id=0, conversation_id=cid, language="en", app="gmail", reconnect=False)
+    with pytest.raises(RpcError) as error:
+        await rewind(rig, target, last)
+    assert error.value.message == "card"
+    rig.wall.now += 26 * 3_600_000
+    await rewind(rig, target, last)
+    assert rig.history.get(before) and not rig.history.get(target)
+
+
+async def test_going_back_to_the_first_message_clears_the_title_made_from_it(make_rig, conn):
+    rig = make_rig()
+    cid = rig.service.conversations.main()
+    first, last = rig.seed("Confidential project Bluejay", "A"), rig.seed("Later", "B")
+    rig.service.conversations.touch(cid, "Confidential project Bluejay")
+    assert rig.service.conversations.get(cid, 0)["title"] == "Confidential project Bluejay"
+    await rewind(rig, first, last)
+    assert rig.service.conversations.get(cid, 0)["title"] == ""

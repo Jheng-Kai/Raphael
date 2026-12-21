@@ -2180,7 +2180,7 @@ export function createAgent(app: AppContext, places?: {
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
     const member = memberId(), conversation = conversationId(), last = turns[turns.length - 1];
-    const working = (): boolean => outgoing.some(belongs) || listening || hearingBelongs() || voiceDraft !== null || voiceHandOver !== undefined || turns.some(item => item.status === "running"
+    const working = (): boolean => outgoing.some(belongs) || listening || hearingBelongs() || voiceDraft !== null || voiceHandOver !== undefined || voiceRequested || turns.some(item => item.status === "running"
       || item.status === "confirm" || isLive(item.task) || item.task?.state === "waiting" || waitingTurn(item) || !!item.handoffs?.some(handoff => OPEN_HANDOFF.has(handoff.state)));
     if (owner && source && last && !state.bubbleEditing && !rewinding && earlierMessage(source.turn, turns)) items.push(rewindItem(working()));
     if (ownerAct === "cancel") items.push({ id: "cancel", label: t("common.cancel"), icon: "x" });

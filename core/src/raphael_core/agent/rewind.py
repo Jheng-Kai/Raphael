@@ -5,6 +5,7 @@ from ..protocol import BUSY, RpcError, invalid_params
 from ..services.attachment_store import turn_scope
 from ..services.attachments import AttachmentError
 from .card_context import PLATFORMS
+from .conversations import short_title
 
 def candidate(turn):
     return (turn.scope == "private" and turn.source in ("app", "voice")
@@ -60,14 +61,14 @@ def rewind_blocker(service, turn, rows):
             " UNION ALL SELECT 1 FROM secret_cards WHERE conversation_id=? AND state IN ('pending','failed','saved','resuming')"
             " UNION ALL SELECT 1 FROM connect_cards WHERE conversation_id=? AND state IN ('pending','authorizing','failed')"
             " UNION ALL SELECT 1 FROM handback_cards WHERE conversation_id=? AND state IN ('control','returning')"
-            " UNION ALL SELECT 1 FROM messaging_pairing_cards WHERE turn_id IN here AND state='pending'"
+            " UNION ALL SELECT 1 FROM messaging_pairing_cards WHERE turn_id IN here AND state='pending' AND expires_at_ms>?"
             " UNION ALL SELECT 1 FROM connection_proposals WHERE turn_id IN here AND state NOT IN ('enabled','cancelled')"
             " UNION ALL SELECT 1 FROM email_drafts WHERE (origin_turn_id IN here OR turn_id IN here)"
             " AND (state='sending' OR state='draft' AND offer_state='pending')"
             " UNION ALL SELECT 1 FROM task_outbox WHERE destination_turn_id IN here AND delivered_at_ms IS NULL"
             " UNION ALL SELECT 1 FROM channel_receipts WHERE turn_id IN here AND state='pending'"
             " UNION ALL SELECT 1 FROM tool_effects WHERE turn_id IN here AND state IN ('approved','started')",
-            (conversation,) * 7).fetchone()):
+            (conversation,) * 7 + (service._now_ms(),)).fetchone()):
         return "card"
     if service._background_busy(scope) or conn.execute(
             "SELECT 1 FROM worker_tasks w JOIN agent_turns t ON t.id IN (w.turn_id,w.source_turn_id)"
@@ -98,6 +99,9 @@ def draft_for(service, turn):
 
 async def rewind(service, params):
     conn = service._conn
+    for cards in (service._cards, service._secret_cards, service._confirmation_cards, service._handbacks):
+        if cards is not None:
+            cards.expire_due()
     with conn:
         if not conn.in_transaction:
             conn.execute("BEGIN IMMEDIATE")
@@ -130,6 +134,8 @@ async def rewind(service, params):
         service._conversation_of(member, conversation).clear_summary(in_transaction=True)
         conn.execute("DELETE FROM conversation_context_summaries WHERE conversation_id=?", (conversation,))
         service._forget_cli_thread(conversation, in_transaction=True)
+        if not conn.execute("SELECT 1 FROM agent_turns WHERE conversation_id=? AND scope IN ('private','exchange')", (conversation,)).fetchone():
+            conn.execute("UPDATE conversations SET title='' WHERE id=? AND title=?", (conversation, short_title(turn.question)))
         service._gate.clear_conversation((member, conversation))
     for key in visible:
         service._predictions.pop(key, None)
