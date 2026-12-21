@@ -1,3 +1,4 @@
+import { rewindTr } from "./rewind-catalogs";
 import { tourTr } from "./tour-catalogs";
 import { analysisTr } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2324,6 +2325,5 @@ export const tr = {
   "report.allWellNoLimit": "《Bildirim. Her şey yolunda.》",
   "usage.weeklyOpus": "Haftalık limit · Opus",
   "usage.weeklySonnet": "Haftalık limit · Sonnet",
-  ...tourTr,
-  ...analysisTr,
+  ...tourTr, ...analysisTr, ...rewindTr,
 } satisfies Messages;

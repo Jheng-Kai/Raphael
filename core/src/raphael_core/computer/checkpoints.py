@@ -443,13 +443,14 @@ class CheckpointStore:
             raise TimeoutError("no time left to walk the workspace")
         manifest, uncovered, stopped = self._capture(previous, deadline, store=True, keep=keep)
         partial = stopped is not None or bool(uncovered)
+        order = max([time.time_ns(), *(item.get("order", 0) + 1 for item in records)])
         latest = records[-1] if records else None
         if (latest and latest["member"] == member and latest["id"] not in keep and latest.get("run") not in others and self._same(manifest, previous)
                 and uncovered == latest.get("uncovered", []) and partial == latest.get("partial", False)):
             if (manifest != previous or "review" in latest or latest["state"] == "restored"
                     or (latest.get("run"), latest.get("others", [])) != (run, list(others))):
                 latest.update(turn=turn, run=run, others=list(others), manifest=manifest, stopped=stopped, state="ready",
-                              created=time.time_ns() // 1_000_000, order=time.time_ns())
+                              created=time.time_ns() // 1_000_000, order=order)
                 for name in ("review", "reviews", "review_after", "history", "restore_remaining", "mids", "owned", "closed",
                              "overlapped", "spans", "job"):
                     latest.pop(name, None)
@@ -459,7 +460,7 @@ class CheckpointStore:
         identifier = secrets.token_hex(16)
         self._write(identifier, {"id": identifier, "member": member, "turn": turn, "run": run, "others": list(others),
                                  "created": time.time_ns() // 1_000_000,
-                                 "order": time.time_ns(), "state": "ready", "manifest": manifest,
+                                 "order": order, "state": "ready", "manifest": manifest,
                                  "uncovered": uncovered, "partial": partial, "stopped": stopped})
         self._prune(keep)
         return identifier

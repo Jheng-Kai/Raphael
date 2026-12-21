@@ -1,3 +1,5 @@
+import type { DictationBaseline } from "./composer-learning";
+import type { MessageQuote, TurnAttachment, WireAttachment } from "./types";
 import { plainWords } from "./composer-rich-markdown";
 
 export const DRAFT_STORAGE_KEY = "raphael.composer.drafts";
@@ -42,4 +44,29 @@ export function unsentWords(scope: "member" | "room", id: number): string {
   if (main) return main;
   for (const [key, text] of read.words) if (key.startsWith(`member:${id}:`)) return text;
   return "";
+}
+
+export interface ComposerFile extends WireAttachment {
+  id: number;
+  size?: number;
+  pending?: boolean;
+  preview?: string;
+}
+
+export interface ComposerDraft {
+  dictation?: DictationBaseline;
+  pageId?: string;
+  text: string;
+  files: ComposerFile[];
+  missing: TurnAttachment[];
+  quote?: MessageQuote;
+}
+
+export function mergeDrafts(first: ComposerDraft | undefined, second: ComposerDraft | undefined): ComposerDraft | undefined {
+  if (!first || !second) return first ?? second;
+  const apart = first.quote && second.quote && first.quote.text !== second.quote.text ? second.quote.text.replace(/^/gm, "> ") : "";
+  return {
+    text: [first.text, apart, second.text].filter(Boolean).join("\n\n"), files: [...first.files, ...second.files], missing: [...first.missing, ...second.missing],
+    quote: first.quote ?? second.quote, dictation: first.dictation, pageId: first.pageId,
+  };
 }
