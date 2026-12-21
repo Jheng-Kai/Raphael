@@ -116,6 +116,20 @@ describe("describeError says what went wrong in words the page can show", () => 
     );
   });
 
+  test.each([
+    ["[-32602] Invalid params: attachments (type)", "附加的檔案無法讀取"],
+    ["[-32602] Invalid params: attachments (data)", "附加的檔案無法讀取"],
+    ["[-32602] Invalid params: attachments (name)", "附加的檔案無法讀取"],
+    ["[-32602] Invalid params: attachments (count)", "附加的檔案太多了"],
+    ["[-32602] Invalid params: attachments (size)", "檔案太大了。"],
+    ["[-32602] Invalid params: attachments are unavailable", "附加的檔案無法讀取"],
+    ["[-32602] Invalid params: the original attachment is unavailable", "附加的檔案無法讀取"],
+    ["[-32603] attachment metadata is unavailable", "附加的檔案無法讀取"],
+    ["[-32603] the message could not be saved", "沒有存成功，請再試一次"],
+  ])("a message that was not taken says why: %s", (error, words) => {
+    expect(describeError(error)).toBe(words);
+  });
+
   test("known command copy stays localized and unknown details stay out of notices", () => {
     expect(describeError("設定已經生效，但無法存檔：disk full")).toBe("設定已經生效，但無法存檔：disk full");
     expect(describeError(new Error("boom"))).toBe(t("missing.unknown"));

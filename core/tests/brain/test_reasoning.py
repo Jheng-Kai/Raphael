@@ -33,6 +33,17 @@ THOUGHT = "The user asks about a ticker, so I should check the price first."
     ("<|channel|>analysis<|message|>weigh it<|end|><|start|>assistant<|channel|>final<|message|>AAPL is 190.",
      "AAPL is 190.", "weigh it"),
     ("<|channel|>analysis<|message|>only weighing", "", "only weighing"),
+    ("<|start|>assistant<|channel|>final<|message|>AAPL is 190.<|return|>", "AAPL is 190.", ""),
+    ("It ends with:\n```\n<|channel|>final<|message|>OK<|end|>\n```\nThe rest is hidden.",
+     "It ends with:\n```\n<|channel|>final<|message|>OK<|end|>\n```\nThe rest is hidden.", ""),
+    ("```\n<|channel|>final<|message|>OK<|end|>\n```", "```\n<|channel|>final<|message|>OK<|end|>\n```", ""),
+    ("<|channel|>analysis<|message|>weigh it<|end|><|start|>assistant<|channel|>final<|message|>It looks like this:\n"
+     "```\n<|channel|>analysis<|message|>weigh<|end|>\n```\nThat part is hidden.<|return|>",
+     "It looks like this:\n```\n<|channel|>analysis<|message|>weigh<|end|>\n```\nThat part is hidden.", "weigh it"),
+    ("<|channel|>analysis<|message|>open with ``` first<|end|><|start|>assistant<|channel|>final<|message|>```\nx = 1\n```",
+     "```\nx = 1\n```", "open with ``` first"),
+    ("<|channel|>final<|message|>Done.<|end|><|start|>assistant<|channel|>analysis<|message|>was that right",
+     "Done.", "was that right"),
 ])
 def test_what_leads_a_reply_as_reasoning_is_told_apart_from_the_answer(text, answer, reasoning):
     assert split_reasoning(text) == (answer, reasoning)

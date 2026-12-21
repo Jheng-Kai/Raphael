@@ -3255,13 +3255,12 @@ class BackgroundService:
                 origin = self._history.get(task.turn_id) if task.turn_id else None
                 if origin is not None and origin.scope != "private":
                     return []
-            turns = self._history.recent(
-                CONTEXT_TURNS + 1, member_id=task.member_id, unfinished=True, changes=self._gate.step_changes,
+            return self._history.recent(
+                CONTEXT_TURNS, member_id=task.member_id, unfinished=True, changes=self._gate.step_changes, without=task.turn_id,
                 conversation_id=origin.conversation_id if task.mode != "consult" and origin is not None else None,
             )
         except sqlite3.Error:
             return []
-        return [turn for turn in turns if turn.id != task.turn_id][-CONTEXT_TURNS:]
 
     def _text_setting(self, key: str) -> str:
         value = self._settings.get(key)

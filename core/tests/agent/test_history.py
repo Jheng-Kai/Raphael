@@ -255,6 +255,68 @@ def test_recent_can_include_the_requests_that_did_not_finish(history, clock):
     assert [t.question for t in history.recent(10)] == ["q0", "q1"]
 
 
+def waiting(history, clock, *questions):
+    return [add(history, clock, question, session_id=question, route="answer", text="", status="queued", admission="{}")
+            for question in questions]
+
+
+def work_off(inbox, history, turn_id, **outcome):
+    assert inbox.promote(turn_id) and inbox.claim((0, 1))["turn_id"] == turn_id
+    history.resolve(turn_id, **{"prefix": "", "text": "好。", "status": "done", **outcome})
+    inbox.settle(turn_id, "failed" if outcome else "completed")
+
+
+BROKE = {"text": "The connection broke.", "status": "error", "failure": {"kind": "network", "provider": "openrouter"}}
+
+
+def test_recent_turns_follow_the_order_they_were_read(conn, history, clock):
+    inbox = AgentInbox(conn, history, clock)
+    friday, monday, tuesday = waiting(history, clock, "Friday", "Monday", "Tuesday")
+    for turn_id in (monday, tuesday, friday):
+        work_off(inbox, history, turn_id)
+    assert [t.question for t in history.recent(3)] == ["Monday", "Tuesday", "Friday"]
+    assert [t.question for t in history.recent(2)] == ["Tuesday", "Friday"]
+
+
+def test_recent_tells_a_message_the_work_read_once_inside_that_work(conn, history, clock):
+    inbox = AgentInbox(conn, history, clock)
+    work = add(history, clock, "Tidy the drafts", text="I kept it.")
+    read, unread = waiting(history, clock, "Keep it", "Then rename it")
+    assert inbox.transfer(read) and inbox.transfer(unread)
+    history.add_message(work, "progress", "I will delete the draft.")
+    assert inbox.settle_steer(read, work)
+    history.add_message(work, "reply", "I kept it.")
+    [turn] = history.recent(1, unfinished=True)
+    assert (turn.id, turn.additions) == (work, [(1, "Keep it")])
+    assert [t.id for t in history.recent(5)] == [work]
+    assert [t.question for t in history.recent(5, without=work)] == ["Keep it"]
+
+
+def test_the_last_request_is_the_one_read_last_or_still_waiting(conn, history, clock):
+    inbox = AgentInbox(conn, history, clock)
+    friday, monday = waiting(history, clock, "Friday", "Monday")
+    work_off(inbox, history, monday)
+    assert history.latest_request(0, 1).id == friday
+    work_off(inbox, history, friday, **BROKE)
+    assert history.latest_request(0, 1).id == friday
+    assert [t.id for t in history.unfinished()] == [friday]
+    [added] = waiting(history, clock, "Only the first one")
+    assert history.latest_request(0, 1).id == added and history.unfinished() == []
+    assert inbox.transfer(added) and history.latest_request(0, 1).id == added
+    assert inbox.settle_steer(added, friday)
+    assert history.latest_request(0, 1).id == friday
+    assert [t.id for t in history.unfinished()] == [friday]
+
+
+def test_a_failure_read_before_the_last_answered_request_is_no_longer_unfinished(conn, history, clock):
+    inbox = AgentInbox(conn, history, clock)
+    friday, monday = waiting(history, clock, "Friday", "Monday")
+    work_off(inbox, history, monday, **BROKE)
+    work_off(inbox, history, friday)
+    assert history.latest_request(0, 1).id == friday
+    assert history.unfinished() == []
+
+
 def test_a_request_that_did_not_finish_is_told_what_it_already_did(history, clock):
     steps = [Step("tool", "update", "Notes", "ok", 3), Step("tool", "look", "Notes", "ok", 3)] * 2
     add(history, clock, "failed", status="error", steps=steps)

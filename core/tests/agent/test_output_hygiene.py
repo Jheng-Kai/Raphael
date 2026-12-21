@@ -38,9 +38,22 @@ def test_a_note_to_itself_before_the_answer_is_taken_out_of_the_reply():
     "The update goes out on Friday and the notes are on the release page for anyone who needs them.\n\n詳情在發布頁。",
     "```\nI should respond to the user with the plan and then ask about the form\n```\n\n這是範例。",
     "- I should respond to the user, explain the plan and ask about the form\n\n這是範例。",
+    "The user must have write access to this repository.\n\n沒有寫入權限就不能推送。",
+    "The user must have access to the I/O port.\n\n沒有權限就不能讀取。",
+    "The user must have finished the Phase I trial and I/O checks before the launch.\n\n完成後才能上線。",
 ])
 def test_an_english_beginning_that_is_the_reply_stays(text):
     assert split_notes(text, "zh-TW") == (text, "")
+
+
+@pytest.mark.parametrize("note", [
+    "The user must confirm the form before I send it to the tax office.",
+    "The owner must be told that the window has passed for the second one.",
+    "I checked the I/O port first. The user must confirm the form before Friday.",
+    "The user must have access to the I/O port, so I'll explain how to open it.",
+])
+def test_a_note_about_what_the_owner_must_do_next_is_still_taken_out(note):
+    assert split_notes(note + "\n\n請先確認表格。", "zh-TW") == ("請先確認表格。", note)
 
 
 def test_other_languages_and_an_english_reply_are_never_cut():

@@ -39,7 +39,7 @@ from ..brain.textnorm import authored_chinese
 from ..languages import chinese_variant
 from ..conversation_language import chat_language, detect_language
 from ..brain.spend import SpendTracker
-from ..protocol import INVALID_PARAMS, RpcError, invalid_params
+from ..protocol import INTERNAL_ERROR, INVALID_PARAMS, RpcError, invalid_params
 from ..router import Router as RpcRouter
 from ..memory.conversation import Conversation
 from ..brain.windows import effective_window, known_window, threshold_tokens
@@ -388,7 +388,9 @@ class _Ask:
     replacing_session: str | None = None
     keep_answer: bool = False
     draft_text: str | None = None
+    words_loaded: bool = False
     admission_stopped: bool = False
+    loading: asyncio.Task | None = field(default=None, compare=False)
     superseded: bool = False
     direct_reply: bool = False
     channel_key: str | None = None
@@ -860,7 +862,7 @@ class AgentService:
 
     def register(self, router: RpcRouter) -> None:
         methods = {
-            "agent.ask": self._ask,
+            "agent.ask": self._take_message,
             "agent.confirm": self._confirm,
             "agent.cancel": self._cancel,
             "agent.history.list": self._history_list,
@@ -1042,6 +1044,26 @@ class AgentService:
         await self._pool.aclose()
         await self._tools.aclose()
 
+    async def _take_message(self, params: dict) -> dict:
+        earlier = self._turns_of(params.get("session_id"))
+        try:
+            return await self._ask(params)
+        except Exception as error:
+            now = self._turns_of(params.get("session_id"))
+            if params.get("source") != TYPED or params.get("destination") == QUICK or now is None or now - (earlier or set()):
+                raise
+            if not isinstance(error, RpcError):
+                logger.exception("A message was not taken")
+                error = RpcError(INTERNAL_ERROR, "the message could not be saved" if isinstance(error, (OSError, sqlite3.Error))
+                                 else str(error) or type(error).__name__)
+            raise RpcError(error.code, error.message, {**(error.data or {}), "admitted": False}) from error
+
+    def _turns_of(self, session) -> set[int] | None:
+        try:
+            return {turn.id for turn in self._history.for_session(session)} if isinstance(session, str) else set()
+        except sqlite3.Error:
+            return None
+
     async def _ask(self, params: dict) -> dict:
         try:
             attachments = from_wire(params.get("attachments"), self._attachment_store.resolve if self._attachment_store else None)
@@ -1122,11 +1144,11 @@ class AgentService:
         )
 
     def _unfinished_turn(self, turn_id, member_id, conversation_id):
-        latest = self._history.list(1, member_id=member_id, conversation_id=conversation_id, exchanges=True)
-        if (not latest or latest[0].id != turn_id or not interruption.can_continue(latest[0])
+        latest = self._history.latest_request(member_id, conversation_id)
+        if (latest is None or latest.id != turn_id or not interruption.can_continue(latest)
                 or self._conn.execute("SELECT 1 FROM worker_tasks WHERE turn_id=?", (turn_id,)).fetchone()):
             raise invalid_params("this turn is no longer the last unfinished reply")
-        return latest[0]
+        return latest
 
     def _destination(self, member_id: int, conversation_id: int | None, *, quick: bool) -> int:
         return self.conversations.destination(member_id, conversation_id, quick=quick)
@@ -1185,27 +1207,6 @@ class AgentService:
             raise invalid_params("there is no such member")
         conversation_id = self._destination(member_id, conversation_id, quick=quick)
         viewing = self.pages.viewed_by(speaker.id, conversation_id) if source == TYPED and not quick else None
-        original_text = None
-        skill_loaded = False
-        skill_notices = []
-        resolve_async = getattr(self._team, "resolve_slash_async", None)
-        resolve = getattr(self._team, "resolve_slash", None)
-        expand = getattr(self._team, "expand_command", None)
-
-        def on_skill_failure(name, error):
-            skill_notices.append(skill_failure(name, error))
-
-        expanded = text
-        if resolve_async is not None:
-            expanded, skill_loaded = await resolve_async(member_id, text, on_failure=on_skill_failure)
-        elif resolve is not None:
-            expanded, skill_loaded = resolve(member_id, text, on_failure=on_skill_failure)
-        elif expand is not None:
-            expanded = expand(member_id, text)
-        if skill_notices:
-            expanded += "\n\n" + skill_instruction(skill_notices)
-        if expanded != text:
-            original_text, text = text, expanded
         from .intents import checked as check_intent
         intent = check_intent(intent, member_id)
         ask = _Ask(
@@ -1213,9 +1214,7 @@ class AgentService:
             session_id=session_id,
             intent=intent,
             started_at_ms=self._now_ms(),
-            original_text=original_text,
-            memory_untrusted=skill_loaded or bool(skill_notices),
-            skill_notices=skill_notices,
+            draft_text=text,
             text=text,
             language=normalize_language(ui_language),
             attachments=list(attachments),
@@ -1248,7 +1247,6 @@ class AgentService:
             ask.channel_key = channel_key(ask.session_id, channel_message)
             if (again := self.redelivered(ask.channel_key)) is not None:
                 return again
-        ask.draft_text = ask.original_text if ask.original_text is not None else ask.text
         if ask.attachments and not ask.text.strip():
             said = owner_words_language(self._history, member_id=speaker.id, conversation_id=conversation_id)
             ask.text = _LOOK_AT_THIS[said or ask.language]
@@ -1259,6 +1257,7 @@ class AgentService:
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         if ask.resume_turn_id is not None or resumption is None and (ask.place or not ask.quick and ask.source in (_OWNER_TEXT_SOURCES | {VOICE})):
             return await self._queue_ask(ask)
+        await self._load_words(ask)
         if self._was_cancelled(ask.session_id):
             return self._done(
                 0, ask.language, "understood", phrase(ask.language, "denied"), silent=True
@@ -1268,6 +1267,47 @@ class AgentService:
         if not ask.attachments and self._joinable((speaker.id, conversation_id)):
             return await self._queue_ask(ask)
         return await self._run_ask(ask)
+
+    async def _load_words(self, ask):
+        if ask.words_loaded:
+            return
+        member_id = ask.speaker.id
+        resolve_async = getattr(self._team, "resolve_slash_async", None)
+        resolve = getattr(self._team, "resolve_slash", None)
+        expand = getattr(self._team, "expand_command", None)
+
+        def on_skill_failure(name, error):
+            ask.skill_notices.append(skill_failure(name, error))
+
+        text, skill_loaded = ask.text, False
+        if resolve_async is not None:
+            text, skill_loaded = await resolve_async(member_id, text, on_failure=on_skill_failure)
+        elif resolve is not None:
+            text, skill_loaded = resolve(member_id, text, on_failure=on_skill_failure)
+        elif expand is not None:
+            text = expand(member_id, text)
+        if ask.skill_notices:
+            text += "\n\n" + skill_instruction(ask.skill_notices)
+        if text != ask.text:
+            ask.original_text, ask.text = ask.text, text
+        ask.memory_untrusted = skill_loaded or bool(ask.skill_notices)
+        ask.words_loaded = True
+
+    async def _load_words_until_stopped(self, ask):
+        task = ask.loading = asyncio.current_task()
+        try:
+            await self._load_words(ask)
+        except asyncio.CancelledError:
+            if ask.loading is not None or task.uncancel():
+                raise
+        finally:
+            ask.loading = None
+
+    @staticmethod
+    def _stop_loading(ask):
+        task, ask.loading = ask.loading, None
+        if task is not None:
+            task.cancel()
 
     @property
     def channel_receipts(self):
@@ -1300,7 +1340,7 @@ class AgentService:
 
     def _close_waiting_question(self, ask) -> bool:
         questions = getattr(self._background, "owner_questions", None)
-        if questions is None or ask.conversation_id is None:
+        if questions is None or ask.conversation_id is None or self._compacts(ask):
             return False
         return questions.close_for_message(said=ask.original_text or ask.text, conversation_id=ask.conversation_id, member_id=ask.speaker.id,
                                            source=None if ask.attachments else ask.source)
@@ -1371,6 +1411,9 @@ class AgentService:
                     if ask.history_generation != self._history_generation:
                         return self._done(0, ask.language, "understood", "", silent=True)
                 await self._stage_inputs(ask)
+                ask.files_ready.set()
+                if not ask.admission_stopped:
+                    await self._load_words_until_stopped(ask)
                 if ask.admission_stopped or self._was_cancelled(ask.session_id):
                     return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
                 if ask.history_generation != self._history_generation:
@@ -1394,6 +1437,11 @@ class AgentService:
                 ask.turn_id = row['turn_id']
                 self._queued_asks[ask.turn_id] = ask
                 self._turn_changed(ask.turn_id, ask.speaker.id)
+        except Exception as error:
+            if not ask.admission_stopped and not self._was_cancelled(ask.session_id):
+                raise
+            logger.warning("A stopped message was not taken: %s", type(error).__name__)
+            return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
         finally:
             ask.files_ready.set()
             self._admitting.remove(ask)
@@ -1403,11 +1451,8 @@ class AgentService:
                 self._owner_loops.pop(scope, None)
             active = None
         self._release_steering(scope)
-        older = self._conn.execute(
-            "SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' AND seq<?",
-            (*scope, row['seq']),
-        ).fetchone()
-        may_steer = ask.resume_turn_id is None and not older and not ask.attachments
+        older = self._next_words(scope, before=row['seq'])
+        may_steer = ask.resume_turn_id is None and not older and not ask.attachments and not self._compacts(ask)
         if active and may_steer and not active.owner_input.closed and await self._hand_words(ask, active):
             self._replace_cards(active)
             return self._steering_receipt(ask)
@@ -1457,11 +1502,21 @@ class AgentService:
             self._card_state(card_id, "denied")
             self._start_narrated(resolution.pending, None, followup, replaced=True)
 
+    def _queued(self, scope):
+        return self._conn.execute(
+            "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' ORDER BY seq", scope,
+        ).fetchall()
+
+    def _next_words(self, scope, *, before=None):
+        return next((row for row in self._queued(scope) if (before is None or row['seq'] < before) and not self._queued_compact(row)), None)
+
+    def _queued_compact(self, row):
+        payload = json.loads(row['payload_json'])
+        return self._says_compact(payload.get('original_text') or payload['text'], payload.get('attachments'))
+
     async def _take_queued(self, scope, loop):
         while not loop.owner_input.closed:
-            row = self._conn.execute(
-                "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' ORDER BY seq LIMIT 1", scope,
-            ).fetchone()
+            row = self._next_words(scope)
             if row is None or json.loads(row['payload_json']).get('attachments'):
                 return
             ask = self._queued_asks.get(row['turn_id'])
@@ -1478,10 +1533,13 @@ class AgentService:
     def start(self):
         if self._effect_recovery is None and (unfinished := self._effects.unfinished()):
             self._effect_recovery = asyncio.create_task(self._recover_effects(unfinished))
-        for scope in self._inbox.scopes():
-            self._start_drain(scope)
+        self._drain_queues()
         if hasattr(self._background, "recover_owner_waits"):
             self._background.recover_owner_waits()
+
+    def _drain_queues(self):
+        for scope in self._inbox.scopes():
+            self._start_drain(scope)
 
     async def _recover_effects(self, unfinished):
         for effect, state, saved in unfinished:
@@ -1664,7 +1722,17 @@ class AgentService:
         self._release_steering(scope)
         if self._background_busy(scope):
             return None
+        queued = self._queued(scope)
+        if queued and self._queued_compact(queued[0]) and self._card_waits(scope):
+            words = self._next_words(scope)
+            if words is None:
+                return None
+            self._inbox.promote(words['turn_id'])
         return self._inbox.claim(scope, aside=self._held_by_background())
+
+    def _card_waits(self, scope):
+        return self._conn.execute("SELECT 1 FROM agent_turns WHERE member_id=? AND conversation_id=? AND scope='private'"
+                                  " AND status='confirm' LIMIT 1", scope).fetchone() is not None
 
     def _held_by_background(self):
         held = getattr(self._background, "words_held", None)
@@ -1765,7 +1833,7 @@ class AgentService:
                                     Ledger(self._spend), status="cancelled")
             return self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
         self._expire(self._confirmations.sweep())
-        if ask.source in _AT_THIS_COMPUTER:
+        if ask.source in _AT_THIS_COMPUTER and not self._compacts(ask):
             self._deny(self._confirmations.cancel_where(
                 lambda pending: (getattr(self.turn(pending.turn_id), "member_id", None),
                                  getattr(self.turn(pending.turn_id), "conversation_id", None)) == (ask.speaker.id, ask.conversation_id)))
@@ -1918,10 +1986,13 @@ class AgentService:
         return result
 
     @staticmethod
-    def _compacts(ask: _Ask) -> bool:
+    def _says_compact(said: str, attachments) -> bool:
+        return said.strip().lower() == COMPACT_COMMAND and not attachments
+
+    @classmethod
+    def _compacts(cls, ask: _Ask) -> bool:
         said = ask.original_text if ask.original_text is not None else ask.text
-        return (said.strip().lower() == COMPACT_COMMAND and not ask.attachments and not ask.nested
-                and ask.source not in _NO_OWNER_WORDS)
+        return cls._says_compact(said, ask.attachments) and not ask.nested and ask.source not in _NO_OWNER_WORDS
 
     async def _fold_all(self, ask: _Ask, model: str, ledger: Ledger):
         member_id = ask.speaker.id
@@ -1944,7 +2015,7 @@ class AgentService:
         reset = bool(brain_ref(model)) and await compact_session(self._cli_brains, self._cli_sessions, ledger, ask.speaker.id,
                                                                   model, ask.conversation_id)
         self._message(ask, "event", COMPACTED_EVENT if folded or reset else NOTHING_COMPACTED_EVENT)
-        return self._finish(ask, COMPACT_ROUTE, "", "", ledger)
+        return _Silent(self._finish(ask, COMPACT_ROUTE, "", "", ledger))
 
     async def _route(
         self, ask: _Ask, decision: RouteDecision, settings: _Settings, ledger: Ledger
@@ -5394,6 +5465,8 @@ class AgentService:
             if not ok:
                 result = self._failed(ask, "exchange", failure or "error", ledger)
             assert result is not None
+            turn = self._history.get(ask.turn_id)
+            ok = ok and (turn is None or turn.status != "error")
             said = ask.exchange_answer or relayed_answer(respondent, result.get("text", ""), sources)
             logger.info("An exchange between members: ok=%s", ok)
             return ok, said, DELEGATED_MANAGEMENT_GUIDANCE if ask.management_refused else ""
@@ -5834,6 +5907,7 @@ class AgentService:
 
     async def _confirm(self, params: dict) -> dict:
         reply = await self._resolve(params)
+        self._drain_queues()
         if reply.get("status") == "done" and isinstance(reply.get("text"), str) and not reply["text"].strip():
             reply["silent"] = True
         return self._traced(reply)
@@ -6137,6 +6211,8 @@ class AgentService:
             self._drop_followup(pending, "expired")
             if self._reply_without_memory(followup) is None:
                 self._outcome(pending, "negative", self._computer_refusal(pending, "expired"), "expired")
+        if pendings:
+            self._drain_queues()
 
     def _reply_without_memory(self, followup: _Followup | None) -> dict | None:
         if followup is None or followup.memory_reply is None or not followup.memory_reply[1].text:
@@ -6186,6 +6262,7 @@ class AgentService:
         for ask in self._admitting:
             if not ask.admission_stopped and (ask.speaker.id, ask.conversation_id) == scope:
                 ask.admission_stopped = True
+                self._stop_loading(ask)
                 preparing.append(ask)
         returned = []
         unanswered = []
@@ -6359,6 +6436,9 @@ class AgentService:
         self._forget_old_cancels()
         if turn_id is None:
             self._cancelled[session_id] = self._clock()
+            for ask in self._admitting:
+                if ask.session_id == session_id:
+                    self._stop_loading(ask)
         for row in self._conn.execute("SELECT turn_id,member_id,conversation_id,state FROM agent_inbox WHERE request_id=? AND state IN ('queued','steering')", (session_id,)).fetchall():
             if turn_id is not None and row['turn_id'] != turn_id:
                 continue

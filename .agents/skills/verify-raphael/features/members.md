@@ -658,7 +658,8 @@ bot-writable homes. The owner's profile is one file, `shared/USER.md`.
 The first move of the folders copies every source and then removes verified sources,
 keeping private/shared placement; conflicts abort without overwriting. Tests use a copied
 synthetic tree, never owner data. Search/read never cross another member's private memory
-or thread; `ask_member` returns the asked member's own answer.
+or thread; `ask_member` returns the asked member's own answer, or a failed result with the
+failure's words when that member's turn ended as an error (R-LOOP-03).
 
 Member details uses the existing model picker once, with inherit-global plus API/CLI
 choices. Empty `members.model` inherits global; otherwise private turns, routines
