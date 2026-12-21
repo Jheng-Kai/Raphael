@@ -2,8 +2,8 @@ import base64
 import binascii
 import mimetypes
 import re
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 from pathlib import Path
 
@@ -44,6 +44,7 @@ class Attachment:
     stored_id: str | None = None
     source_path: Path | None = None
     origin: dict | None = None
+    withhold: Callable[[str], str] = field(default=str, repr=False, compare=False)
 
     def metadata(self) -> dict:
         result = {"name": self.name, "mime": self.mime}

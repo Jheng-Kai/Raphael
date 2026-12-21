@@ -1,7 +1,9 @@
 import base64
 import json
 
-from raphael_core.computer import file_tools
+import pytest
+
+from raphael_core.computer import file_tools, files_guest
 from raphael_core.computer.vm import GUEST
 from raphael_core.services.lines import read_lines
 
@@ -45,6 +47,19 @@ async def test_a_line_over_two_thousand_characters_is_cut_with_a_note(computer):
     lines = (await use(hub, "read_file", path="min.js")).text.splitlines()
     assert lines[1] == "     2\t" + "x" * 2000 + "… [3,000 more characters]"
     assert lines[-1] == "[1 line longer than 2,000 characters was cut where it says so.]"
+
+
+@pytest.mark.parametrize("bom, encoding", [(b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")])
+async def test_a_utf_16_file_is_paged_by_its_own_lines(computer, monkeypatch, bom, encoding):
+    monkeypatch.setattr(file_tools, "READ_BYTES", 40)
+    monkeypatch.setattr(files_guest, "CHUNK", 7)
+    hub, runtime = computer
+    path = workspace(runtime, "export.csv")
+    path.write_bytes(bom + "".join(f"資料列 {number}\r\n" for number in range(1, 9)).encode(encoding))
+    window = await use(hub, "read_file", path="export.csv", offset=7, limit=1)
+    assert window.text.splitlines() == ["     7\t資料列 7", "[Lines 7-7 of 8 are shown. Read on with read_file (offset 8).]"]
+    assert (await use(hub, "edit_file", path="export.csv", old_string="資料列 7", new_string="改過\n兩列")).ok
+    assert path.read_bytes().startswith(bom) and "資料列 6\r\n改過\r\n兩列\r\n資料列 8" in path.read_bytes()[2:].decode(encoding)
 
 
 async def test_an_empty_file_a_folder_a_missing_file_and_a_binary_say_so(computer):

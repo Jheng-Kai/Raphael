@@ -1,20 +1,26 @@
 import base64
+import bisect
 from datetime import datetime, timezone
 import hashlib
+import itertools
 import json
 import posixpath
 import re
 from contextvars import ContextVar
 from collections import OrderedDict
+from dataclasses import dataclass
 
 from ..agent.plugins import PluginResult
 from ..services.attachments import Attachment, sniff_ok
 from ..services.file_reader import decoded as decoded_text
 from ..services.lines import read_lines
+from ..worker.guards import result_limit
 from ..work_area import TEAM_FILE_GUIDANCE, UNCHOSEN_WORDS
 from .vm import GUEST, VmError, exec_args
 
 SEE = ContextVar("computer_file_images", default=None)
+WINDOW = ContextVar("computer_file_window", default=None)
+ENVELOPE_CHARS = 1000
 
 MAX_EDIT_BYTES = 10 * 1024 * 1024
 QUOTE_CHARS = 400
@@ -43,7 +49,7 @@ READ_FILE = {
         "required": ["path"], "additionalProperties": False}}
 WRITE_FILE = {
     "description": "Write a whole file like Claude Code's Write. Paths are absolute or relative to /home/cua/workspace; "
-                   "creates parent folders. For existing files, read_file this turn first; changes since the read are refused. "
+                   "creates parent folders. For existing files, read_file all of it this turn first; changes since the read are refused. "
                    "For partial changes use edit_file. Content can exceed the vm_exec command limit." + TEAM_FILE_GUIDANCE,
     "parameters": {"type": "object", "properties": {
         "path": {"type": "string", "minLength": 1, "maxLength": 4096},
@@ -100,9 +106,26 @@ FILE_READS = frozenset({"read_file", "glob", "grep"})
 FILE_WRITES = frozenset({"write_file", "edit_file", "file_history"})
 FILE_TOOLS = FILE_READS | FILE_WRITES
 
+OVER_OTHER = ("This file is not text: write_file would put text in place of the {what} and lose it. Write to another path, or delete the "
+              "file first if nothing of it should stay.")
 NOT_READ = "File has not been read yet. Read it first before writing to it."
+OTHERS_WORKED = ("Nothing was restored: someone else, or other work of yours, was also changing files on this computer then, so "
+                 "some of these files may be theirs. List, then restore only the files this work changed, with paths.")
+NO_WAY_BACK = "Nothing was restored: the files could not be kept first, so this undo could not be undone. Try again."
+LOOK_FIRST = ("Nothing shows that this work alone wrote the files marked others_may_have_changed. Look at each with show, then restore "
+              "those whose difference is only this work's, by paths.")
+SHOWN_DOUBTFUL = ("Others may have changed this file too. Restore it only if this difference is all this work's; if you cannot tell, ask "
+                  "the owner.")
+NOT_KEPT = ("The files marked no_way_back were left as they are: their present version could not be kept, so undoing them could not be "
+            "undone. Tell the owner if they must go back.")
+CHANGED_LATER = "This file was changed again after this work ended, so it is not restored."
+NOT_COVERED = 20
 CHANGED = ("File has been modified since read, either by another member, a program or the owner. Read it again before "
            "attempting to write it.")
+PARTLY_READ = ("Only a part of this file has been read: line {line:,} of {total:,} has not been shown. Read the rest first (read_file, "
+               "offset {line}), or change only the part you mean with edit_file.")
+NOT_SHOWN = ("read_file does not show line {line:,} of this file whole, so writing the file again would lose what it left out. Change "
+             "only the part you mean with edit_file, or delete the file first if nothing of it should stay.")
 MISSING = "File does not exist."
 NOT_FOUND = "String to replace not found in file.\nString: {old}"
 NOT_UNIQUE = ("Found {count} matches of the string to replace, but replace_all is false. To replace all occurrences, set "
@@ -119,7 +142,7 @@ NOT_A_FILE = {"directory": "This path is a folder, not a file.",
               "link": "This path is a link. Use the path it points to.",
               "other": "This path is not a regular file."}
 GUEST_ERRORS = {"outside": "outside_work_area", "unchosen": "forbidden", "EACCES": "permission_denied", "EPERM": "permission_denied", "ELOOP": "link", "ENOTDIR": "not_a_folder",
-                "EISDIR": "not_a_file", "ENOSPC": "disk_full", "EROFS": "read_only", "EINVAL": "bad_path",
+                "EISDIR": "not_a_file", "ENOSPC": "disk_full", "busy": "busy", "EROFS": "read_only", "EINVAL": "bad_path",
                 "ENAMETOOLONG": "bad_path"}
 GUEST_WORDS = {"outside_work_area": "This path leads out of your work folder onto the owner's PC (a link in the computer does), "
                                      "so it was not written. Write at the path it leads to: the owner is asked about that.",
@@ -128,6 +151,7 @@ GUEST_WORDS = {"outside_work_area": "This path leads out of your work folder ont
                "link": "A folder on this path is a link, which is not followed inside the workspace or the team folder.",
                "not_a_folder": "A part of this path is a file, not a folder.",
                "not_a_file": "This path is a folder, not a file.",
+               "busy": "Another change in this folder was still being written, so nothing was written. Try again.",
                "disk_full": "The disk is full.", "read_only": "This place is read-only.", "bad_path": "This path is not valid."}
 
 
@@ -141,15 +165,94 @@ def guest_path(path):
     return "/" + posixpath.normpath(joined).lstrip("/")
 
 
+@dataclass(frozen=True)
+class Part:
+    total: int
+    shown: tuple = ()
+    hidden: frozenset = frozenset()
+    other: str = ""
+
+    def joined(self, other):
+        rows = []
+        for first, last in sorted((*self.shown, *other.shown)):
+            if rows and first <= rows[-1][1] + 1:
+                rows[-1] = (rows[-1][0], max(rows[-1][1], last))
+            elif first <= last:
+                rows.append((first, last))
+        return Part(self.total, tuple(rows), frozenset((*(line for line in self.hidden if not other.showed(line)),
+                                                        *(line for line in other.hidden if not self.showed(line)))), self.other or other.other)
+
+    def showed(self, line):
+        return line not in self.hidden and any(first <= line <= last for first, last in self.shown)
+
+    def unread(self):
+        if self.other:
+            return 0, OVER_OTHER
+        line = 1
+        for first, last in self.shown:
+            if first > line:
+                break
+            line = max(line, last + 1)
+        if line <= self.total:
+            return line, PARTLY_READ
+        return (min(self.hidden), NOT_SHOWN) if self.hidden else None
+
+    def edited(self, text, spans, previewed):
+        total = text.count("\n") + (not text.endswith("\n") and bool(text))
+        if self.unread() is None:
+            return Part(total, ((1, total),) if total else ())
+        ends, shifts = [end for _, end, _ in spans], [0, *itertools.accumulate(grown for _, _, grown in spans)]
+        shown, hidden = [], set()
+        for first, last in self.shown:
+            at = bisect.bisect_left(ends, first)
+            if at < len(spans) and spans[at][0] < first:
+                first = ends[at] + 1
+            at = bisect.bisect_left(ends, last)
+            if at < len(spans) and spans[at][0] <= last < ends[at]:
+                last = spans[at][0] - 1
+            if first <= last:
+                shown.append((first + shifts[bisect.bisect_left(ends, first)], last + shifts[bisect.bisect_right(ends, last)]))
+        for line in self.hidden:
+            at = bisect.bisect_left(ends, line)
+            if at < len(spans) and spans[at][0] <= line:
+                hidden.update(range(spans[at][0] + shifts[at], ends[at] + shifts[at + 1] + 1))
+            else:
+                hidden.add(line + shifts[at])
+        return Part(total, (previewed,) if previewed else ()).joined(Part(total, tuple(shown), frozenset(hidden)))
+
+
+def edited_spans(text, old, new, every):
+    spans, line, at, found = [], 1, 0, text.find(old)
+    tail = old.endswith("\n") and new.endswith("\n")
+    grown = new.count("\n") - old.count("\n")
+    total = text.count("\n") + (not text.endswith("\n"))
+    while found != -1:
+        first = line + text.count("\n", at, found)
+        line, at = first + old.count("\n"), found + len(old)
+        last = max(first, min(line - tail, total))
+        if spans and first <= spans[-1][1]:
+            spans[-1] = (spans[-1][0], max(last, spans[-1][1]), spans[-1][2] + grown)
+        else:
+            spans.append((first, last, grown))
+        found = text.find(old, at) if every else -1
+    return spans
+
+
 class FileReads:
     def __init__(self, runs=KEPT_RUNS):
         self.runs, self.limit = OrderedDict(), runs
 
     def seen(self, run, path):
-        return self.runs.get(run, {}).get(path)
+        return self.runs.get(run, {}).get(path, (None, None))[0]
 
-    def saw(self, run, path, digest):
-        self.runs.setdefault(run, {})[path] = digest
+    def part(self, run, path):
+        return self.runs.get(run, {}).get(path, (None, None))[1]
+
+    def saw(self, run, path, digest, part=None):
+        kept = self.runs.setdefault(run, {})
+        if path in kept and kept[path][0] == digest and part is not None:
+            part = part.joined(kept[path][1]) if kept[path][1] is not None else None
+        kept[path] = (digest, part)
         self.runs.move_to_end(run)
         while len(self.runs) > self.limit:
             self.runs.popitem(last=False)
@@ -182,6 +285,9 @@ def numbered(text, first, last):
                      for number in range(max(1, first), min(len(lines), last) + 1))
 
 
+_BARE_LINE_END = re.compile(r"(?<!\r)\n")
+
+
 def quoted(text):
     return text if len(text) <= QUOTE_CHARS else text[:QUOTE_CHARS] + f"… ({len(text):,} characters)"
 
@@ -192,19 +298,25 @@ class Refused(Exception):
         self.kind, self.words = kind, words
 
 
+def _windows(text):
+    return text.replace("\r\n", "\n").replace("\n", "\r\n")
+
+
 def replaced(text, old, new, replace_all):
+    windows = "\r\n" in text
+    if old == new:
+        raise Refused("no_change", SAME)
+    given = old
+    if windows and (not _BARE_LINE_END.search(text) or "\n" in old and old not in text):
+        old, new = _windows(old), _windows(new)
     if old == new:
         raise Refused("no_change", SAME)
     count = text.count(old)
-    if not count and "\r\n" in text and "\n" in old:
-        old, new = (value.replace("\r\n", "\n").replace("\n", "\r\n") for value in (old, new))
-        count = text.count(old)
     if not count:
-        raise Refused("string_not_found", NOT_FOUND.format(old=quoted(old)))
+        raise Refused("string_not_found", NOT_FOUND.format(old=quoted(given)))
     if count > 1 and not replace_all:
-        raise Refused("string_not_unique", NOT_UNIQUE.format(count=count, old=quoted(old)))
-    start = text.index(old)
-    return text.replace(old, new) if replace_all else text.replace(old, new, 1), count if replace_all else 1, start, new
+        raise Refused("string_not_unique", NOT_UNIQUE.format(count=count, old=quoted(given)))
+    return text.replace(old, new) if replace_all else text.replace(old, new, 1), count if replace_all else 1, old, new
 
 
 def _refusal(error):
@@ -230,9 +342,9 @@ class Files:
         self.allowed = allowed
         self.refused = refused
 
-    async def look(self, path, limit=0, line=1):
-        return await self.vm.file_request(self.target, {"action": "read", "path": path, "limit": limit, "line": line},
-                                          answer_bytes=limit)
+    async def look(self, path, limit=0, line=1, *, text=False):
+        return await self.vm.file_request(self.target, {"action": "read", "path": path, "limit": limit, "line": line,
+                                                        **({"text": True} if text else {})}, answer_bytes=limit)
 
     def _missing(self, answer):
         near = answer.get("near") or []
@@ -243,7 +355,7 @@ class Files:
         extension = posixpath.splitext(path)[1].lower()
         whole = IMAGE_BYTES if extension in IMAGES else PDF_BYTES if extension == ".pdf" else 0
         offset = arguments.get("offset", 1)
-        answer = await self.look(path, whole or READ_BYTES, 1 if whole else offset)
+        answer = await self.look(path, whole or READ_BYTES, 1 if whole else offset, text=not whole)
         if "error" in answer:
             return _guest_failure(answer)
         if not answer["exists"]:
@@ -264,13 +376,13 @@ class Files:
                     return PluginResult(False, "file_unavailable", "The file changed while it was read. Read it again.")
                 data = base64.b64decode(answer["data"], validate=True)
         if mime and sniff_ok(mime, data):
-            result = await self._picture(path, mime, data, answer)
+            result, part = await self._picture(path, mime, data, answer), Part(0, other="picture")
         elif extension == ".pdf" or data.startswith(b"%PDF-"):
-            result = await self._pdf(path, data, answer, arguments.get("pages"))
+            result, part = await self._pdf(path, data, answer, arguments.get("pages")), Part(0, other="PDF")
         else:
-            result = self._text(data, answer, offset, arguments.get("limit"))
+            result, part = self._text(data, answer, offset, arguments.get("limit"))
         if result.ok:
-            self.reads.saw(self.run, path, answer["sha256"])
+            self.reads.saw(self.run, path, answer["sha256"], part)
         return result
 
     def _text(self, data, answer, offset, limit):
@@ -279,14 +391,26 @@ class Files:
             data = data[:data.rindex(b"\n") + 1]
         found = decoded_text(data, partial=cut)
         if found is None:
-            return PluginResult(False, "not_text", self.BINARY.format(size=answer["size"]))
+            return PluginResult(False, "not_text", self.BINARY.format(size=answer["size"])), None
         text = self.redact(found[0]) if self.redact else found[0]
-        lines = read_lines(text, offset=offset, limit=limit, first=answer.get("start_line") or offset,
-                           total=answer.get("total_lines"), partial=cut)
-        body = lines["text"]
-        if lines.get("note"):
-            body = (body + "\n" if body else "") + lines["note"]
-        return PluginResult(True, text=body)
+        first = answer.get("start_line") or offset
+        lines = read_lines(text, offset=offset, limit=limit, first=first, total=answer.get("total_lines"), partial=cut,
+                           room=result_limit("read_file", WINDOW.get()) - ENVELOPE_CHARS)
+        real, shown = found[0].split("\n"), text.split("\n")
+        hidden = frozenset(number for number in range(offset, offset + lines["lines"])
+                           if len(real) != len(shown) or real[number - first] != shown[number - first]
+                           or number in lines.get("cut_lines", ()))
+        body = "\n".join(part for part in (lines["text"], lines.get("note")) if part)
+        if self.redact:
+            rows, body = body.split("\n"), self.redact(body)
+            kept = body.split("\n")
+            hidden |= {offset + index for index in range(lines["lines"]) if len(kept) != len(rows) or kept[index] != rows[index]}
+        part = Part(lines["total_lines"], ((offset, offset + lines["lines"] - 1),) if lines["lines"] else (), hidden)
+        return PluginResult(True, text=body), part
+
+    def _whole(self, reply):
+        return (len(json.dumps(reply, ensure_ascii=False)) <= result_limit("edit_file", WINDOW.get()) - ENVELOPE_CHARS
+                and (self.redact is None or self.redact(reply) == reply))
 
     async def _picture(self, path, mime, data, answer):
         if answer["size"] > IMAGE_BYTES:
@@ -337,7 +461,7 @@ class Files:
         if seen != answer["sha256"]:
             raise Refused("changed_since_read", CHANGED)
 
-    async def put(self, path, data, expected):
+    async def put(self, path, data, expected, part=None):
         allowed, refused = self.allowed, self.refused
         if self.guard is not None and (verdict := self.guard()[0]) is not None:
             raise Refused(*verdict)
@@ -360,7 +484,7 @@ class Files:
             raise Refused("not_a_file", NOT_A_FILE.get(answer.get("kind"), NOT_A_FILE["other"]))
         if "error" in answer:
             return None, answer
-        self.reads.saw(self.run, path, answer["sha256"])
+        self.reads.saw(self.run, path, answer["sha256"], part)
         return answer, None
 
     async def write_file(self, arguments):
@@ -374,6 +498,9 @@ class Files:
                 if answer["kind"] != "file":
                     raise Refused("not_a_file", NOT_A_FILE.get(answer["kind"], NOT_A_FILE["other"]))
                 self.current(path, answer)
+                part = self.reads.part(self.run, path)
+                if part is not None and (unread := part.unread()):
+                    raise Refused("not_text" if part.other else "partly_read", unread[1].format(line=unread[0], total=part.total, what=part.other))
             written, failed = await self.put(path, data, answer.get("sha256") or "absent")
         except Refused as error:
             return _refusal(error)
@@ -401,6 +528,9 @@ class Files:
             if answer["size"] > MAX_EDIT_BYTES:
                 raise Refused("too_large", self.TOO_LARGE.format(size=answer["size"]))
             self.current(path, answer)
+            part = self.reads.part(self.run, path)
+            if part is not None and part.other:
+                raise Refused("not_text", self.NOT_TEXT)
             data = base64.b64decode(answer["data"], validate=True)
             if hashlib.sha256(data).hexdigest() != answer["sha256"]:
                 raise Refused("changed_since_read", CHANGED)
@@ -411,19 +541,21 @@ class Files:
             if not old:
                 if text:
                     raise Refused("file_exists", EXISTS)
-                changed, count, start, inserted = new, 1, 0, new
+                changed, count, matched, inserted = new, 1, "", new
             else:
-                changed, count, start, inserted = replaced(text, old, new, replace_all)
-            written, failed = await self.put(path, encoded(changed, form), answer["sha256"])
+                changed, count, matched, inserted = replaced(text, old, new, replace_all)
+            first = text.count("\n", 0, text.index(matched)) + 1
+            around = max(1, first - 4), min(changed.count("\n") + 1, first + inserted.count("\n") + 4)
+            what = f"{count} occurrences were replaced" if count > 1 else "Here is the edited part"
+            reply = (f"The file {path} has been updated. {what}; `cat -n` of the lines around the first "
+                     f"edit:\n{numbered(changed, *around)}")
+            if part is not None:
+                part = part.edited(changed, edited_spans(text, matched, inserted, replace_all) if matched else [],
+                                   around if self._whole(reply) else None)
+            written, failed = await self.put(path, encoded(changed, form), answer["sha256"], part)
         except Refused as error:
             return _refusal(error)
-        if failed:
-            return _guest_failure(failed)
-        first = changed.count("\n", 0, start) + 1
-        last = first + inserted.count("\n")
-        what = f"{count} occurrences were replaced" if count > 1 else "Here is the edited part"
-        return PluginResult(True, text=f"The file {path} has been updated. {what}; `cat -n` of the lines around the first "
-                                       f"edit:\n{numbered(changed, first - 4, last + 4)}")
+        return _guest_failure(failed) if failed else PluginResult(True, text=reply)
 
     async def file_history(self, arguments):
         action = arguments["action"]
@@ -436,19 +568,37 @@ class Files:
             if "paths" in arguments:
                 metadata["paths"] = [guest_path(path) for path in arguments["paths"]]
             try:
-                await self.checkpoint()
+                await self.checkpoint(arguments["checkpoint"])
             except VmError as error:
-                return PluginResult(False, str(error))
+                return PluginResult(False, str(error), NO_WAY_BACK if str(error) == "checkpoint_unavailable" else "")
+            metadata["shown"] = {path: self.reads.seen(self.run, (arguments["checkpoint"], path)) for path in metadata.get("paths", ())
+                                 if (arguments["checkpoint"], path) in self.reads.runs.get(self.run, {})}
         try:
             result = (await self.history(action, metadata) if self.history else
                       await self.vm.checkpoint(self.target, action, **metadata))
         except (VmError, OSError, TimeoutError):
             return PluginResult(False, "checkpoint_unavailable", "File history is unavailable right now.")
+        if isinstance(result, dict) and result.get("refused") == "others_worked":
+            return PluginResult(False, "others_worked", OTHERS_WORKED)
+        if action == "show" and isinstance(result, dict) and "now" in result:
+            self.reads.saw(self.run, (arguments["checkpoint"], metadata["path"]), result.pop("now"))
+        if action in ("show", "restore") and isinstance(result, dict):
+            doubtful = result.pop("unsure", False) or "others_may_have_changed" in result.get("reasons", {}).values()
+            if result.pop("later", False):
+                result["note"] = CHANGED_LATER
+            elif doubtful:
+                result["note"] = SHOWN_DOUBTFUL if action == "show" else LOOK_FIRST
+            elif "no_way_back" in result.get("reasons", {}).values():
+                result["note"] = NOT_KEPT
         if action == "list":
             result = [{"id": item["id"], "turn": item["turn"],
                        "when": datetime.fromtimestamp(item["created"] / 1000, timezone.utc).isoformat(),
                        "restored": item["state"] == "restored",
-                       "files": [{key: file[key] for key in ("path", "change", "added", "removed")}
+                       **({"others_worked_meanwhile": True} if item.get("others") else {}),
+                       **({"not_covered": item["uncovered"][:NOT_COVERED]} if item.get("partial") and item.get("uncovered") else {}),
+                       "files": [{**{key: file[key] for key in ("path", "change", "added", "removed")},
+                                  **({"changed_again_later": True} if file.get("later") else {}),
+                                  **({"others_may_have_changed": True} if file.get("unsure") else {})}
                                  for file in item["files"]]}
                       for item in result]
         return PluginResult(True, text=json.dumps(result, ensure_ascii=False))
@@ -586,12 +736,12 @@ async def grep_files(vm, target, arguments):
     return PluginResult(True, text="\n".join([*page, *([note] if note else [])]))
 
 
-async def call(vm, target, name, arguments, reads, run, checkpoint, history=None, allowed=None, refused=None, guard=None):
+async def call(vm, target, name, arguments, reads, run, checkpoint, history=None, allowed=None, refused=None, guard=None, redact=None):
     if name == "glob":
         return await glob_files(vm, target, arguments)
     if name == "grep":
         return await grep_files(vm, target, arguments)
-    files = Files(vm, target, reads, run, checkpoint, history, allowed, refused, guard)
+    files = Files(vm, target, reads, run, checkpoint, history, allowed, refused, guard, redact)
     if name == "file_history":
         return await files.file_history(arguments)
     if name == "read_file":

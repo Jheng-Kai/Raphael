@@ -426,6 +426,13 @@ def test_a_search_across_lines_takes_only_smaller_files_and_says_so(home, monkey
     assert "1 file was larger than" in result.text
 
 
+def test_a_search_says_how_many_files_were_too_large_to_look_in(home, monkeypatch):
+    (home / "Documents" / "long.md").write_bytes(b"ship it\n" + b"x" * 2000)
+    monkeypatch.setattr(owner_files, "GREP_FILE_BYTES", 1000)
+    result = owner_files.grep_files({"pattern": "ship it", "path": "~/Documents"}, lambda path: False)
+    assert "No files found" in result.text and "(1 file was larger than 1,000 bytes and not searched.)" in result.text
+
+
 def test_the_walk_skips_app_data_unless_it_starts_there(home):
     library = home / "Library" / "Containers" / "app"
     library.mkdir(parents=True)

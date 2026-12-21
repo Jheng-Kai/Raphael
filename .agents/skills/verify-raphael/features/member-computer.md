@@ -494,7 +494,7 @@ offers file tools beside `vm_exec`, with the parameters and words of the familia
 | --- | --- | --- |
 | `read_file {path, offset?, limit?, pages?}` | Read | `cat -n` lines, 2000 from `offset`, a line over 2000 characters cut, 60,000 characters a read, the offset to go on from; a picture as an image (or what the owner's vision service sees in it, for a model that reads no pictures); a PDF as the text of its pages, 20 a call |
 | `edit_file {path, old_string, new_string, replace_all?}` | Edit | exact text, unique unless `replace_all`; read in this run first, refused if changed since; keeps BOM and CRLF; returns the edited lines numbered |
-| `write_file {path, content}` | Write | a whole file; over an existing one only after a read in this run and if unchanged since; folders made |
+| `write_file {path, content}` | Write | a whole file; over an existing one only after all of it was read in this run and if unchanged since; folders made |
 | `glob {pattern, path?}` | Glob | `rg --files`, newest first, 100 at most |
 | `grep {pattern, path?, glob?, type?, output_mode?, ignore_case, line_numbers, after, before, context, multiline, head_limit, offset}` | Grep | ripgrep; files_with_matches (default, newest first), content or count; 250 entries a page by default |
 
@@ -2130,10 +2130,10 @@ or expired, it must stop without acting. Sandbox success is never outward approv
 The shared contract states the approval principle once. Each driver or shell tool gives its outward-action rule after
 its own description. The offered descriptions also explain how to target, inspect and verify the computer used for the task. Contract tests check the actual snapshot and every CLI/API/worker persona.
 
-`vm_exec` defaults to 60 seconds, caps at 1800 seconds and 20,000 combined output
-characters, and times out in the guest as well as the host. With `background` it starts
+`vm_exec` defaults to 60 seconds, caps at 1800 seconds and 50,000 combined output
+characters (the beginning and the end, R-COMP-OUTPUT-01), and times out in the guest as well as the host. With `background` it starts
 detached and returns a job, its log and its `.exit` file under `.raphael-jobs/` in the
-workspace (at most six hours); the log keeps the first 256 KiB of combined output. The member reads the log and actual job exit code with later commands. `attach_file` only
+workspace (at most six hours); the log keeps the first 192 KiB of combined output and the last 64 KiB, the end also while the job runs (`computer/job_log.py`). The member reads the log and actual job exit code with later commands. `attach_file` only
 copies regular files under `/home/cua/workspace` into the existing attachment
 store. Guest directory traversal and symlinks are refused with openat/no-follow.
 Screenshot blocks reach CLI and API brains, are treated as untrusted screen
@@ -2376,14 +2376,19 @@ Discord uses the bounded TLS gateway and direct-message intent.
 
 Before a turn's first non-read vm_exec, the computer takes one independent bounded
 snapshot. Commands retain their original bytes and executor; gestures take none.
-The pure Python guest archive stores SHA256 objects and manifests; unchanged size
-and mtime avoid rereading a file, and identical manifests add no checkpoint.
+The pure Python guest archive stores SHA256 objects and manifests; unchanged size,
+mtime and ctime avoid rereading a file, and identical manifests add no checkpoint.
 Failures/timeouts never fail the command. Files above 20 MiB and partial walks are
 named as uncovered when the member lists a turn's changes. The archive retains 20 checkpoints per member
 within approximately 500 MiB of objects per computer, pruning unreferenced objects.
 Changes are compared on request against the next manifest or live folder. Restore is
-the member's tool `file_history` (R-COMP-UNDO-01): it takes the run's own checkpoint first, names later
-edits it leaves alone and asks the owner for nothing. There is no pending/finish state;
+the member's tool `file_history` (R-COMP-UNDO-01): it takes a checkpoint of its own first, names later
+edits it leaves alone and asks the owner for nothing. The hub tells the store when each run was changing files
+(`ago`, spans in seconds before it asked, and `asked`, what the computer's clock read then), which runs left a job running (`jobs`) and which went on beside one that has no
+checkpoint (`mixed`); the file times decide whether a change is the run's, later, or uncertain.
+`tests/computer/test_checkpoint_model.py` plays random histories of members, jobs, the owner, restarts, failed and partial
+checkpoints and a full archive against the real hub and store: no undo may take away another's words or leave itself without
+a way back. `SEEDS=500` in the environment plays more of them. There is no pending/finish state;
 grants/revocation still apply. Caches, repositories and browser profiles are excluded.
 The existing panel uses relative folder words, compact time and signed added/removed
 lines without diff headers; incomplete coverage never promises a complete restore.

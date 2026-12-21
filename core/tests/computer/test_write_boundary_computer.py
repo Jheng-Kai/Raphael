@@ -538,7 +538,7 @@ async def test_a_choice_changed_while_the_computer_starts_decides_the_write_and_
     settings.set("action_mode", mode)
     changed = []
 
-    async def starting(*arguments):
+    async def starting(*arguments, **keywords):
         settings.set("member_work_folder", {"0": str(second)})
         changed.append(True)
 
@@ -562,7 +562,7 @@ async def test_a_choice_changed_while_the_computer_starts_decides_the_write_and_
 async def test_a_choice_changed_while_the_computer_starts_asks_again_when_the_place_is_now_outside(two_projects, monkeypatch):
     hub, runtime, settings, (first, second), (first_guest, second_guest) = two_projects
 
-    async def starting(*arguments):
+    async def starting(*arguments, **keywords):
         settings.set("member_work_folder", {"0": str(second)})
 
     monkeypatch.setattr(hub, "_checkpoint", starting)
@@ -638,7 +638,7 @@ async def test_a_refused_write_makes_no_checkpoint(two_projects, monkeypatch, mo
         settings.set("member_work_folder", {"0": str(second)})
         return await started(*arguments, **keywords)
 
-    async def checkpoint(*arguments):
+    async def checkpoint(*arguments, **keywords):
         checkpoints.append(arguments)
 
     monkeypatch.setattr(hub, "_started", starting)

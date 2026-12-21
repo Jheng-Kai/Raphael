@@ -49,7 +49,7 @@ from ..worker.tool_results import ResultClass
 from ..agent.safety import PASS, asked_with, card_words
 from ..agent.speaker import MAX_DEPTH, RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..agent.steps import REFUSED_REASONS, step_view as _step_view
-from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, handoff_refused, team_tools_for, roster_prompt_async
+from ..agent.team import ANSWER_WORK_REFUSALS, CONSULTED, Team, attach_skills, changed_project_rules, handoff_refused, project_rules_prompt, team_tools_for, roster_prompt_async
 from ..agent.tools import ToolResult, Tools, without_internal_ids
 from ..brain.clis import CLI
 from ..brain.model_ref import CLI_NAMES
@@ -2288,7 +2288,7 @@ class BackgroundService:
                                    current_turn.id if current_turn else None, tuple(file.stored_id for file in files),
                                    store=self._attachment_store), vm_scope(
                 ("task", task.id), progress=lambda text: self._progress(task, text), notice=lambda text: self._computer_notice(task, text),
-                woke=lambda text: self._computer_woke(task, text), language=language,
+                woke=lambda text: self._computer_woke(task, text), language=language, window=run._result_window(),
                 look=lambda step: self._gate.owner_step(step, run.ledger),
             ):
                 yield
@@ -2333,7 +2333,7 @@ class BackgroundService:
             limits,
             self._earlier_attempt(task),
             memory_snapshot=None if memory is None else await memory.snapshot_async(),
-            attachments=files,
+            attachments=self._tools.masked(files),
             speaker=Speaker(id=-1, name="a sub-worker", instructions=delegation.brief(speaker.name or RAPHAEL_NAMES[language])) if delegated else speaker,
             cli=room_cli,
             paths=self._stored_paths(files),
@@ -2359,8 +2359,8 @@ class BackgroundService:
             user += current(speaker.id)
         from ..brain.owner import owner_context
         if not delegated:
-            user += await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context),
-                                              window=known_window(model))
+            user += await roster_prompt_async(self._team, speaker, self._chat_language(task, origin, context), window=known_window(model))
+        rules = await project_rules_prompt(self._team, speaker.id, known_window(model))
         system += run.snapshot.prepare(self._gate, task.language)
         system += getattr(self._gate.plugins, "sandbox_guidance", "")
         system += owner_context(self._settings, speaker.id, folders=self.member_folders,
@@ -2408,7 +2408,14 @@ class BackgroundService:
         }
         if room_cli and task.scope == "room" and (given := self._room_context.pop(task.id, None)):
             if request and request in user:
-                spec["room"] = {**given, "user": user.replace(request, given["user"], 1)}
+                from ..agent.cli.context import PROJECT_RULES
+                spec["room"] = {**given, "user": user.replace(request, given["user"], 1),
+                                "sections": {**given["sections"], **({PROJECT_RULES: rules.strip()} if rules else {})}}
+        if "room" not in spec:
+            spec["user"] += rules
+        def with_current_rules(messages):
+            changed = "" if room_cli else changed_project_rules(messages, rules)
+            return [*messages, harness_message(changed)] if changed else messages
         if recovered is not None and recovered.get("tool_approval"):
             await self._resume_tool_approval(task, run, spec, recovered)
             return
@@ -2429,7 +2436,7 @@ class BackgroundService:
                                   run.context_window, call_id=call_event_id(task.id, recovered["call_id"]))
             messages = continued([message for message in recovered["messages"] if not (
                 message.get("role") == "tool" and message.get("tool_call_id") == recovered["call_id"])], recovered["call_id"], content)
-            messages = self._restore_steers(task.turn_id, messages)
+            messages = with_current_rules(self._restore_steers(task.turn_id, messages))
             spec = {**spec, "messages": messages}
             if room_cli:
                 spec["tool_conversation"] = [message for message in messages if message.get("role") != "system"]
@@ -2456,9 +2463,11 @@ class BackgroundService:
                     if room_cli:
                         spec["tool_conversation"] = steers
             else:
-                spec = {**recovered['spec'],'messages':[*self._restore_steers(task.turn_id, recovered['messages']),
-                    harness_message(_results_message(results))]}
+                spec = {**recovered['spec'],'messages':with_current_rules([*self._restore_steers(task.turn_id, recovered['messages']),
+                    harness_message(_results_message(results))])}
                 if room_cli:
+                    if changed := changed_project_rules([{"role": "user", "content": spec["user"]}], rules):
+                        spec["user"] += "\n\n" + changed
                     spec['user'] += '\n'+_results_message(results)
                     spec['results'] = _results_message(results)
                     spec["tool_conversation"] = [message for message in spec["messages"] if "owner_ticket" in message]

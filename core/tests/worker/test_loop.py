@@ -16,6 +16,7 @@ from raphael_core.worker.loop import (
     Stop,
     ToolOutcome,
     Turn,
+    preserve_result,
     result_text,
     run_task,
 )
@@ -122,6 +123,19 @@ async def test_a_large_result_is_kept_whole_as_a_file_of_the_conversation(conn, 
         assert store.owned_path(key).read_bytes().decode() == neutralize(body)
     with attachment_access("conversation:2", 13), pytest.raises(RpcError):
         store.owned_path(key)
+
+
+@pytest.mark.parametrize("name", ["vm_exec", "mcp:local/local_exec", "mcp:local/local_job"])
+def test_a_long_command_result_shows_how_it_began_and_how_it_ended(conn, tmp_path, name):
+    store = AttachmentStore(tmp_path, conn)
+    body = json.dumps({"exit_code": 1, "output": "start\n" + "a build line\n" * 6000 + "FATAL: last message", "truncated": False})
+    with attachment_access("conversation:1", 12, store=store):
+        outcome = ToolOutcome(True, content=body, effect_tool=name)
+        shown = result_text("use_tool", outcome, call_id="call")
+        outcome.file_preview = preserve_result("use_tool", outcome, call_id="call")
+        assert result_text("use_tool", outcome, call_id="call") == shown
+    assert "start" in shown and "FATAL: last message" in shown and len(shown) < 50_500
+    assert shown.endswith("or attachment_to_computer with id.") and "cut_short=true" in shown
 
 
 def test_a_saved_result_is_read_in_pages_that_are_never_saved_again(conn, tmp_path):

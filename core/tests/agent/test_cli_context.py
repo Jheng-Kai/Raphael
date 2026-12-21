@@ -17,6 +17,7 @@ from raphael_core.memory.terms import estimate_tokens
 from raphael_core.agent.cli.discovery import CliBrains
 from raphael_core.agent.cli.drivers import Driver, Event
 from raphael_core.agent.cli.loop import CliLoop, RECOVER, Sessions
+from raphael_core.agent.interruption import RESUME_NOTE
 from raphael_core.background.cli import RoomCliSessions
 from raphael_core.worker.guards import wrap_untrusted
 
@@ -903,3 +904,26 @@ def test_a_session_saved_for_another_effort_is_found_with_its_context(conn):
     assert sessions.get_context(0, high, "low") == {"turn": 9}
     rows = conn.execute("SELECT brain, session_id FROM agent_conversation_cli_sessions").fetchall()
     assert [tuple(row) for row in rows] == [("cli:claude:model", "low")]
+
+
+@pytest.mark.parametrize("sections, told", [
+    ({"Team": "Nobody", "Project rules": "Keep the API stable.\nUse spaces."}, "replaces any earlier copy):\nKeep the API stable.\nUse spaces."),
+    ({"Team": "Nobody"}, "The ones you were given earlier no longer apply."),
+    ({"Team": "Nobody", "Project rules": "Use tabs."}, "")])
+async def test_a_retried_cli_turn_is_told_the_rules_that_changed_while_it_was_interrupted(monkeypatch, tmp_path, sections, told):
+    async def play(loop, attempt):
+        yield Event("final", "Done.")
+
+    sessions = RoomCliSessions()
+    sessions.put(5, "cli:claude:fake", "kept", 7)
+    sessions.put_context(5, "cli:claude:fake", "kept", {"turn": 3, "sections": {
+        "Team": line_hashes("Nobody"), "Project rules": line_hashes("Use tabs.")}}, 7)
+    rig = recovery_rig(monkeypatch, tmp_path, play, sessions=sessions, brain="claude", owner_text="Go on.", resume_user="Go on.", interrupted_turn=3,
+                       turn_id=4, context_sections=sections)
+    assert (await rig.loop.run()).final == "Done."
+    said = rig.calls[0]["user"]
+    assert rig.calls[0]["session"] == "kept" and RESUME_NOTE in said
+    assert told in said if told else "Project rules" not in said
+    assert "Nobody" not in said
+    saved = sessions.get_context(5, "cli:claude:fake", "kept", 7)["sections"]
+    assert saved == {name: line_hashes(text) for name, text in sections.items()}

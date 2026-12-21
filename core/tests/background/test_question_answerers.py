@@ -424,3 +424,30 @@ async def test_a_member_answer_with_an_option_the_card_does_not_have_does_not_mo
     assert wrong.value.code == INVALID_PARAMS
     assert rig.conn.execute("SELECT turn_id FROM owner_questions WHERE id=?", (asked.question["id"],)).fetchone()[0] == origin.id
     assert row(rig, asked.question["id"]) is None
+
+
+@pytest.mark.parametrize("now", ["Use spaces.", "Use tabs.", None])
+async def test_a_paused_task_goes_on_with_the_project_rules_of_now(make_rig, monkeypatch, now):
+    rules = ["Use tabs."]
+    rig = make_rig()
+    use_team = rig.service.use_team
+
+    def with_rules(team, tool):
+        async def project_rules(member_id, limit, tokens):
+            return [f'<project_rules file="/p/AGENTS.md">\n{text}\n</project_rules>' for text in rules]
+
+        team.project_rules = project_rules
+        use_team(team, tool)
+
+    monkeypatch.setattr(rig.service, "use_team", with_rules)
+    asked = await handed_over_and_asking(rig, by="planner")
+    assert "Use tabs." in json.dumps(rig.client.chat_calls[0]["messages"])
+    rules[:] = [now] if now else []
+    rig.client.replies.extend(goes_on("Booked for Tuesday."))
+    await rig.service.answer_as_member(asked.delegator.id, {"id": asked.question["id"], "answer": "Tuesday"})
+    await until(lambda: rig.task(asked.task_id).state == "done")
+    *_, last = resumed = rig.client.chat_calls[1]["messages"]
+    if now == "Use tabs.":
+        assert json.dumps(resumed).count("Use tabs.") == 1 and "Project rules" not in last["content"]
+    else:
+        assert last["role"] == "user" and (now or "Project rules: none now.") in last["content"]

@@ -46,7 +46,7 @@ from .discovery import NAMES, brain_ref, brain_effort, older_session_brains, ses
 from .drivers import KEEPS_SESSION, RESUME_AGAIN, Driver
 from .brains import BRAINS
 from .compact import summarize_session
-from .context import context_tokens, fresh_user, line_hashes, resumed_user, should_compact
+from .context import changed_sections, context_tokens, fresh_user, line_hashes, resumed_user, should_compact
 from .process import secure_directory
 from .native_diagnostics import capture as native_capture
 from ..interruption import RESUME_NOTE
@@ -1204,7 +1204,7 @@ class CliLoop:
                         self._context_window = self._saved_window = self._context_state.get("window")
                         if self.interrupted_turn and (self._context_state.get("turn") == self.interrupted_turn
                                                       or self.interrupted_history):
-                            self.user = RESUME_NOTE
+                            self.user = "\n\n".join([RESUME_NOTE, *changed_sections(self.context_sections, self._context_state)])
                         elif not self._context_state:
                             self._forget_session()
                             self._session = None

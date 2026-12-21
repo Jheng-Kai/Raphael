@@ -9,7 +9,7 @@ from ..brain.settings import SettingsStore
 from ..folders import choice, path_key
 from .store import MemberError, MemberStore, _text
 from ..bots.homes import HomeError, digest, redact_secrets
-from .project_skills import SECRET_FILE, project_documents, read_project_text, safe_project_path
+from .project_skills import SECRET_FILE, project_documents, project_rules, read_project_text, safe_project_path
 from .skill_library import SHARED, SkillHomes, SkillLibrary
 from .skill_plugins import PluginSets
 from .skill_references import SHARED_FOLDER
@@ -114,6 +114,7 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         self.unify_library()
         self._index_skill_invocation()
         self.guest_library = None
+        self.withholding, self.withhold = None, str
         self._skill_cache = {}
         self._skill_cache_revision = None
         self._skill_detail_reads = {}
@@ -282,16 +283,20 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         project = choice(self.settings, member_id) if member_id != SHARED else None
         if project is None:
             return None, ()
+        self.withhold = self.withholding() if self.withholding else str
         others = [folder for folder in self.settings.get("project_folders") if path_key(folder) != path_key(project)]
         return project, others
 
-    @staticmethod
-    def _project_skill_inputs(skills, scope):
+    async def project_rules(self, member_id, limit, tokens):
+        project, others = self._project_scope(member_id)
+        return await asyncio.to_thread(project_rules, project, others, limit, tokens, self.withhold) if project is not None else []
+
+    def _project_skill_inputs(self, skills, scope):
         project, others = scope
         if project is None:
             return []
         taken = {name.casefold() for skill in skills if skill["enabled"] for name in (skill["name"], skill["slash_name"])}
-        return [(None, skill, path, None) for skill, path in project_documents(project, others, taken)]
+        return [(None, skill, path, None) for skill, path in project_documents(project, others, taken, self.withhold)]
 
     async def turn_skills(self, member_id):
         skills = await self.detailed_skills(member_id)
@@ -549,7 +554,7 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
             raise MemberError("size", "that file is too large to read; it is over 256 KB")
         try:
             if project:
-                return read_project_text(target, folder, MAX_SKILL_FILE_BYTES)
+                return read_project_text(target, folder, MAX_SKILL_FILE_BYTES, self.withhold)
             text = target.read_text(encoding="utf-8")
         except UnicodeError:
             raise MemberError("skill", "that file is not UTF-8 text, so it cannot be read here: a program or a binary is run by its "
@@ -623,7 +628,7 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
         guest = self.guest(member_id) if guest is ... else guest
         owner, skill, path, plugin = inputs
         if owner is None:
-            text = read_project_text(path, path.parent, MAX_SKILL_BYTES)
+            text = read_project_text(path, path.parent, MAX_SKILL_BYTES, self.withhold)
         else:
             path = self.homes.safe(path)
             if path.stat().st_size > MAX_SKILL_BYTES:
