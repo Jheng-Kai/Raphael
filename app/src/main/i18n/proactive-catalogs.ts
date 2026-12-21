@@ -15,7 +15,7 @@ export const proactiveZh = {
   "proactive.stepLine": "來自{p0}的任務", "proactive.idea": "任務提議",
   "proactive.entryNeeds": "{p0} 有 {p1} 件事等你決定", "proactive.entryIdeas": "{p0} 有 {p1} 個提議",
   "proactive.replyTask": "回覆這個任務", "proactive.suggest": "建議", "proactive.notNow": "先不用",
-  "proactive.builtin": "內建例行任務", "proactive.builtinNote": "只讀取與整理，不會代你送出或更改任何東西",
+  "proactive.builtin": "內建例行任務", "proactive.checkinWhen": "你安靜三小時以上再回來時，先說說有什麼需要你", "proactive.builtinNote": "只讀取與整理，不會代你送出或更改任何東西",
 } as const;
 
 type ProactiveWords = Record<keyof typeof proactiveZh, string>;
@@ -37,7 +37,7 @@ export const proactiveEn: ProactiveWords = {
   "proactive.stepLine": "Task from {p0}", "proactive.idea": "Task idea",
   "proactive.entryNeeds": "{p0} has {p1} waiting for your decision", "proactive.entryIdeas": "{p0} has {p1} ideas",
   "proactive.replyTask": "Reply to this task", "proactive.suggest": "Suggested", "proactive.notNow": "Not now",
-  "proactive.builtin": "Built-in routines", "proactive.builtinNote": "Reads and summarises only. Nothing is sent or changed for you",
+  "proactive.builtin": "Built-in routines", "proactive.checkinWhen": "When you come back after three hours away, it first says what needs you", "proactive.builtinNote": "Reads and summarises only. Nothing is sent or changed for you",
 };
 
 export const proactiveJa: ProactiveWords = {
@@ -57,7 +57,7 @@ export const proactiveJa: ProactiveWords = {
   "proactive.stepLine": "{p0} からのタスク", "proactive.idea": "タスクの提案",
   "proactive.entryNeeds": "{p0} に確認待ちが {p1} 件あります", "proactive.entryIdeas": "{p0} から提案が {p1} 件あります",
   "proactive.replyTask": "このタスクに返信", "proactive.suggest": "おすすめ", "proactive.notNow": "今はしない",
-  "proactive.builtin": "組み込みの定期タスク", "proactive.builtinNote": "読み取りと整理だけを行い、送信や変更はしません",
+  "proactive.builtin": "組み込みの定期タスク", "proactive.checkinWhen": "3 時間以上たってから戻ったとき、まずあなたが必要なことを伝えます", "proactive.builtinNote": "読み取りと整理だけを行い、送信や変更はしません",
 };
 
 export const proactiveZhCN: ProactiveWords = {
@@ -77,7 +77,7 @@ export const proactiveZhCN: ProactiveWords = {
   "proactive.stepLine": "来自{p0}的任务", "proactive.idea": "任务提议",
   "proactive.entryNeeds": "{p0} 有 {p1} 件事等你决定", "proactive.entryIdeas": "{p0} 有 {p1} 个提议",
   "proactive.replyTask": "回复这个任务", "proactive.suggest": "建议", "proactive.notNow": "先不用",
-  "proactive.builtin": "内置例行任务", "proactive.builtinNote": "只读取与整理，不会代你发送或更改任何东西",
+  "proactive.builtin": "内置例行任务", "proactive.checkinWhen": "你安静三小时以上再回来时，先说说有什么需要你", "proactive.builtinNote": "只读取与整理，不会代你发送或更改任何东西",
 };
 
 export const proactiveKo: ProactiveWords = {
@@ -97,7 +97,7 @@ export const proactiveKo: ProactiveWords = {
   "proactive.stepLine": "{p0}의 작업", "proactive.idea": "작업 제안",
   "proactive.entryNeeds": "{p0}: 결정을 기다리는 일 {p1}건", "proactive.entryIdeas": "{p0}: 제안 {p1}건",
   "proactive.replyTask": "이 작업에 답장", "proactive.suggest": "추천", "proactive.notNow": "나중에",
-  "proactive.builtin": "기본 정기 작업", "proactive.builtinNote": "읽고 정리하기만 하며, 대신 보내거나 바꾸지 않습니다",
+  "proactive.builtin": "기본 정기 작업", "proactive.checkinWhen": "3시간 이상 조용하다가 돌아오면 먼저 필요한 일을 알려 줍니다", "proactive.builtinNote": "읽고 정리하기만 하며, 대신 보내거나 바꾸지 않습니다",
 };
 
 export const proactiveEs: ProactiveWords = {
@@ -117,7 +117,7 @@ export const proactiveEs: ProactiveWords = {
   "proactive.stepLine": "Tarea de {p0}", "proactive.idea": "Propuesta de tarea",
   "proactive.entryNeeds": "{p0}: {p1} esperan tu decisión", "proactive.entryIdeas": "{p0}: {p1} propuestas",
   "proactive.replyTask": "Responder a esta tarea", "proactive.suggest": "Sugerencia", "proactive.notNow": "Ahora no",
-  "proactive.builtin": "Rutinas integradas", "proactive.builtinNote": "Solo lee y resume. No envía ni cambia nada por ti",
+  "proactive.builtin": "Rutinas integradas", "proactive.checkinWhen": "Cuando vuelves tras tres horas sin actividad, primero te dice qué te necesita", "proactive.builtinNote": "Solo lee y resume. No envía ni cambia nada por ti",
 };
 
 export const proactiveFr: ProactiveWords = {
@@ -137,7 +137,7 @@ export const proactiveFr: ProactiveWords = {
   "proactive.stepLine": "Tâche confiée par {p0}", "proactive.idea": "Proposition de tâche",
   "proactive.entryNeeds": "{p0} : {p1} en attente de votre décision", "proactive.entryIdeas": "{p0} : {p1} propositions",
   "proactive.replyTask": "Répondre à cette tâche", "proactive.suggest": "Suggestion", "proactive.notNow": "Pas maintenant",
-  "proactive.builtin": "Routines intégrées", "proactive.builtinNote": "Lit et résume seulement. Rien n’est envoyé ni modifié à votre place",
+  "proactive.builtin": "Routines intégrées", "proactive.checkinWhen": "Quand vous revenez après trois heures calmes, il dit d’abord ce qui vous attend", "proactive.builtinNote": "Lit et résume seulement. Rien n’est envoyé ni modifié à votre place",
 };
 
 export const proactiveDe: ProactiveWords = {
@@ -157,7 +157,7 @@ export const proactiveDe: ProactiveWords = {
   "proactive.stepLine": "Aufgabe von {p0}", "proactive.idea": "Aufgabenvorschlag",
   "proactive.entryNeeds": "{p0}: {p1} warten auf deine Entscheidung", "proactive.entryIdeas": "{p0}: {p1} Vorschläge",
   "proactive.replyTask": "Auf diese Aufgabe antworten", "proactive.suggest": "Empfohlen", "proactive.notNow": "Jetzt nicht",
-  "proactive.builtin": "Eingebaute Routinen", "proactive.builtinNote": "Liest und fasst nur zusammen. Nichts wird für dich gesendet oder geändert",
+  "proactive.builtin": "Eingebaute Routinen", "proactive.checkinWhen": "Wenn du nach drei ruhigen Stunden zurückkommst, sagt es zuerst, was dich braucht", "proactive.builtinNote": "Liest und fasst nur zusammen. Nichts wird für dich gesendet oder geändert",
 };
 
 export const proactivePtBR: ProactiveWords = {
@@ -177,7 +177,7 @@ export const proactivePtBR: ProactiveWords = {
   "proactive.stepLine": "Tarefa de {p0}", "proactive.idea": "Proposta de tarefa",
   "proactive.entryNeeds": "{p0}: {p1} esperando sua decisão", "proactive.entryIdeas": "{p0}: {p1} propostas",
   "proactive.replyTask": "Responder a esta tarefa", "proactive.suggest": "Sugestão", "proactive.notNow": "Agora não",
-  "proactive.builtin": "Rotinas integradas", "proactive.builtinNote": "Só lê e resume. Nada é enviado nem alterado por você",
+  "proactive.builtin": "Rotinas integradas", "proactive.checkinWhen": "Quando você volta depois de três horas sem atividade, ele diz primeiro o que precisa de você", "proactive.builtinNote": "Só lê e resume. Nada é enviado nem alterado por você",
 };
 
 export const proactiveIt: ProactiveWords = {
@@ -197,7 +197,7 @@ export const proactiveIt: ProactiveWords = {
   "proactive.stepLine": "Attività da {p0}", "proactive.idea": "Proposta di attività",
   "proactive.entryNeeds": "{p0}: {p1} in attesa della tua decisione", "proactive.entryIdeas": "{p0}: {p1} proposte",
   "proactive.replyTask": "Rispondi a questa attività", "proactive.suggest": "Consigliata", "proactive.notNow": "Non ora",
-  "proactive.builtin": "Routine integrate", "proactive.builtinNote": "Legge e riassume soltanto. Nulla viene inviato o modificato al posto tuo",
+  "proactive.builtin": "Routine integrate", "proactive.checkinWhen": "Quando torni dopo tre ore di quiete, ti dice prima cosa ha bisogno di te", "proactive.builtinNote": "Legge e riassume soltanto. Nulla viene inviato o modificato al posto tuo",
 };
 
 export const proactiveRu: ProactiveWords = {
@@ -217,7 +217,7 @@ export const proactiveRu: ProactiveWords = {
   "proactive.stepLine": "Задача от {p0}", "proactive.idea": "Идея задачи",
   "proactive.entryNeeds": "{p0}: ждут вашего решения — {p1}", "proactive.entryIdeas": "{p0}: предложений — {p1}",
   "proactive.replyTask": "Ответить в этой задаче", "proactive.suggest": "Совет", "proactive.notNow": "Не сейчас",
-  "proactive.builtin": "Встроенные регулярные задачи", "proactive.builtinNote": "Только читает и подытоживает. Ничего не отправляет и не меняет за вас",
+  "proactive.builtin": "Встроенные регулярные задачи", "proactive.checkinWhen": "Когда вы возвращаетесь после трёх тихих часов, сначала говорит, что ждёт вас", "proactive.builtinNote": "Только читает и подытоживает. Ничего не отправляет и не меняет за вас",
 };
 
 export const proactiveVi: ProactiveWords = {
@@ -237,7 +237,7 @@ export const proactiveVi: ProactiveWords = {
   "proactive.stepLine": "Nhiệm vụ từ {p0}", "proactive.idea": "Đề xuất nhiệm vụ",
   "proactive.entryNeeds": "{p0}: {p1} việc chờ bạn quyết định", "proactive.entryIdeas": "{p0}: {p1} đề xuất",
   "proactive.replyTask": "Trả lời nhiệm vụ này", "proactive.suggest": "Gợi ý", "proactive.notNow": "Để sau",
-  "proactive.builtin": "Tác vụ định kỳ có sẵn", "proactive.builtinNote": "Chỉ đọc và tóm tắt. Không gửi hay thay đổi gì thay bạn",
+  "proactive.builtin": "Tác vụ định kỳ có sẵn", "proactive.checkinWhen": "Khi bạn quay lại sau ba giờ yên tĩnh, trước tiên cho biết việc gì cần bạn", "proactive.builtinNote": "Chỉ đọc và tóm tắt. Không gửi hay thay đổi gì thay bạn",
 };
 
 export const proactiveTh: ProactiveWords = {
@@ -257,7 +257,7 @@ export const proactiveTh: ProactiveWords = {
   "proactive.stepLine": "งานจาก {p0}", "proactive.idea": "ข้อเสนองาน",
   "proactive.entryNeeds": "{p0} มี {p1} เรื่องรอคุณตัดสินใจ", "proactive.entryIdeas": "{p0} มีข้อเสนอ {p1} รายการ",
   "proactive.replyTask": "ตอบกลับงานนี้", "proactive.suggest": "แนะนำ", "proactive.notNow": "ยังไม่ใช้",
-  "proactive.builtin": "งานประจำในตัว", "proactive.builtinNote": "อ่านและสรุปเท่านั้น ไม่ส่งหรือแก้ไขสิ่งใดแทนคุณ",
+  "proactive.builtin": "งานประจำในตัว", "proactive.checkinWhen": "เมื่อคุณกลับมาหลังเงียบไปสามชั่วโมง จะบอกก่อนว่ามีอะไรรอคุณอยู่", "proactive.builtinNote": "อ่านและสรุปเท่านั้น ไม่ส่งหรือแก้ไขสิ่งใดแทนคุณ",
 };
 
 export const proactiveId: ProactiveWords = {
@@ -277,7 +277,7 @@ export const proactiveId: ProactiveWords = {
   "proactive.stepLine": "Tugas dari {p0}", "proactive.idea": "Usulan tugas",
   "proactive.entryNeeds": "{p0}: {p1} menunggu keputusan Anda", "proactive.entryIdeas": "{p0}: {p1} usulan",
   "proactive.replyTask": "Balas tugas ini", "proactive.suggest": "Saran", "proactive.notNow": "Nanti saja",
-  "proactive.builtin": "Rutinitas bawaan", "proactive.builtinNote": "Hanya membaca dan merangkum. Tidak mengirim atau mengubah apa pun atas nama Anda",
+  "proactive.builtin": "Rutinitas bawaan", "proactive.checkinWhen": "Saat Anda kembali setelah tiga jam sepi, pertama-tama memberi tahu apa yang butuh Anda", "proactive.builtinNote": "Hanya membaca dan merangkum. Tidak mengirim atau mengubah apa pun atas nama Anda",
 };
 
 export const proactiveTr: ProactiveWords = {
@@ -297,5 +297,5 @@ export const proactiveTr: ProactiveWords = {
   "proactive.stepLine": "{p0} tarafından verilen görev", "proactive.idea": "Görev önerisi",
   "proactive.entryNeeds": "{p0}: {p1} iş kararınızı bekliyor", "proactive.entryIdeas": "{p0}: {p1} öneri",
   "proactive.replyTask": "Bu görevi yanıtla", "proactive.suggest": "Öneri", "proactive.notNow": "Şimdi değil",
-  "proactive.builtin": "Yerleşik rutinler", "proactive.builtinNote": "Yalnızca okur ve özetler. Sizin adınıza hiçbir şey gönderilmez veya değiştirilmez",
+  "proactive.builtin": "Yerleşik rutinler", "proactive.checkinWhen": "Üç sessiz saatten sonra döndüğünüzde önce sizi bekleyenleri söyler", "proactive.builtinNote": "Yalnızca okur ve özetler. Sizin adınıza hiçbir şey gönderilmez veya değiştirilmez",
 };

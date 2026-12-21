@@ -17,7 +17,7 @@ def desk(rig, conn):
     return Desk(rig, conn)
 
 
-async def test_an_idea_waits_until_the_owner_starts_it_and_runs_in_its_own_conversation_while_the_feed_quotes_the_start(desk):
+async def test_an_idea_waits_until_the_owner_starts_it_runs_in_its_own_conversation_while_the_feed_quotes_the_start_and_leaves_ideas_when_its_task_ends(desk):
     researcher, writer = desk.team()
     main = desk.conversations.main(0)
     patrol = desk.history.add(session_id="patrol", question="Patrol", route="routine", prefix="", text="", status="running",
@@ -59,6 +59,9 @@ async def test_an_idea_waits_until_the_owner_starts_it_and_runs_in_its_own_conve
     assert [(item["id"], item["task_id"]) for item in overview["started"]] == [(proposal.id, task["id"])]
     again = (await desk.rig.call("proactive.proposal_start", {"id": proposal.id}))["task"]
     assert again["id"] == task["id"] and len(desk.work()) == 1 and len(desk.turns(main)) == 2
+    await desk.rig.call("proactive.task_cancel", {"task_id": task["id"]})
+    ended = await desk.rig.call("proactive.overview")
+    assert ended["started"] == [] and [item["id"] for item in ended["ended"]] == [task["id"]]
 
 
 async def test_started_steps_run_one_after_another_and_raphael_writes_the_result_the_owner_looks_at(desk):

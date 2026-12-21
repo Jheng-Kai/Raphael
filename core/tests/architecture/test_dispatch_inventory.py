@@ -334,7 +334,7 @@ RISK = {
         "settings_cleanup_model", "settings_first_bot_profile",
         "settings_history_retention_days", "settings_image_model", "settings_languages",
         "settings_model_favorites", "settings_owner_about", "settings_owner_name",
-        "settings_pdf_enabled", "settings_pdf_service",
+        "settings_pdf_enabled", "settings_pdf_service", "settings_proactive_checkin",
         "settings_quick_effort", "settings_quick_model", "settings_raphael_draft_first", "settings_read",
         "settings_searxng_url", "settings_stt_cloud_model",
         "settings_update", "settings_video_model", "settings_vision_enabled",

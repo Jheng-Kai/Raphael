@@ -183,6 +183,7 @@ ACTIONS = (
           ("model_favorites", {"type": "object", "properties": {key: STRINGS for key in ("cleanup", "answer", "stt")}, "additionalProperties": False}, "Set starred models only at the owner's request."),
           ("first_bot_profile", obj({key: TEXT for key in ("personality", "instructions")}), "Edit Raphael's personality and instructions."),
           ("raphael_draft_first", BOOL, "Set Raphael's mail draft preference."),
+          ("proactive_checkin", BOOL, "Turn on or off Raphael speaking first when the owner comes back after a quiet while, when the owner asks."),
           *((key, TEXT, "Choose this model only when the owner explicitly requests it; never recover a failure by changing it.")
             for key in ("cleanup_model", "stt_cloud_model", "vision_model")),
           *((key, TEXT, "Choose the service used by this capability.")

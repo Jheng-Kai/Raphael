@@ -252,8 +252,9 @@ class ProactiveService(Planning, Views, Running):
         ended = self.store.jobs(ENDED_STATES, TASKS_LISTED)
         steps = self.store.steps_of([job.id for job in (*active, *ended)])
         proposals = self.store.proposals()
+        underway = {job.id for job in active}
         started = [proposal for proposal in self.store.recent(self._now_ms() - LEDGER_DAYS * _DAY_MS, LEDGER_MAX)
-                   if proposal.state == "accepted" and proposal.task_id is not None]
+                   if proposal.state == "accepted" and proposal.task_id in underway]
         return {
             "proposals": [self.proposal_view(proposal) for proposal in proposals],
             "started": [{**self.proposal_view(proposal), "task_id": proposal.task_id} for proposal in started],
@@ -401,8 +402,12 @@ class ProactiveService(Planning, Views, Running):
 
     async def _builtin_set(self, params: dict) -> dict:
         key, enabled = params.get("key"), params.get("enabled")
-        if key not in BUILTIN or type(enabled) is not bool:
-            raise invalid_params("key is brief or patrol; enabled is true or false")
+        if key not in (*BUILTIN, "checkin") or type(enabled) is not bool:
+            raise invalid_params("key is brief, patrol or checkin; enabled is true or false")
+        if key == "checkin":
+            self._settings.set("proactive_checkin", enabled)
+            self.changed()
+            return {"builtin": self.builtin_views()}
         saved = dict(self._settings.get("proactive_routines"))
         routine = self._members.store.routine(saved[key]) if key in saved else None
         if routine is None and enabled:
@@ -427,7 +432,8 @@ class ProactiveService(Planning, Views, Running):
         speaker = self._members.speaker(0)
         model = (speaker.model or self._settings.get("agent_model")) if speaker is not None else ""
         model = model.strip() if isinstance(model, str) else ""
-        if self._checking_in() or not model or last is None or self._now_ms() - last < CHECKIN_QUIET_MS:
+        if (not self._settings.get("proactive_checkin") or self._checking_in() or not model or last is None
+                or self._now_ms() - last < CHECKIN_QUIET_MS):
             return {"started": False}
         session = f"proactive:checkin:{self._now_ms()}"
         made: list[int] = []

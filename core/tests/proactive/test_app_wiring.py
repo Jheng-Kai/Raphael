@@ -148,9 +148,9 @@ async def test_a_new_install_starts_with_the_brief_and_the_patrol_on_and_nothing
     app.proactive.start_routines()
     await app.proactive._starting
     overview = await app.call("proactive.overview")
-    assert [(item["key"], item["enabled"]) for item in overview["builtin"]] == [("brief", True), ("patrol", True)]
+    assert [(item["key"], item["enabled"]) for item in overview["builtin"]] == [("brief", True), ("patrol", True), ("checkin", True)]
     routines = (await app.call("routines.list", {"member_id": 0}))["routines"]
-    assert sorted(item["id"] for item in routines) == sorted(item["routine_id"] for item in overview["builtin"])
+    assert sorted(item["id"] for item in routines) == sorted(item["routine_id"] for item in overview["builtin"] if item["routine_id"])
     assert all(item["enabled"] and item["next_run"] for item in routines)
     assert overview["proposals"] == [] and overview["active"] == [] and overview["ended"] == []
     assert await app.call("proactive.checkin") == {"started": False}

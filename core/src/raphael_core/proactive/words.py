@@ -125,6 +125,10 @@ _ROWS = {
     "patrol_title": (
         "定時巡查", "Patrol", "定期巡回", "定时巡查", "정기 순찰", "Ronda", "Ronde", "Rundgang", "Ronda", "Ronda", "Обход",
         "Tuần tra định kỳ", "ตรวจตราตามเวลา", "Patroli", "Devriye"),
+    "checkin_title": (
+        "回來時的問候", "Welcome back", "おかえりのあいさつ", "回来时的问候", "돌아왔을 때 인사", "Bienvenida al volver",
+        "Accueil au retour", "Begrüßung bei der Rückkehr", "Boas-vindas ao voltar", "Bentornato", "Приветствие при возвращении",
+        "Chào khi bạn quay lại", "ทักทายเมื่อกลับมา", "Sapaan saat kembali", "Dönüşte karşılama"),
 }
 
 WORDS = {key: dict(zip(_ORDER, row, strict=True)) for key, row in _ROWS.items()}

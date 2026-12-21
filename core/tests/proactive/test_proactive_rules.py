@@ -76,13 +76,14 @@ async def test_a_routine_proposal_only_hands_the_draft_to_the_add_routine_dialog
 async def test_the_brief_and_the_patrol_are_made_switched_on_once_and_the_owners_switch_or_deletion_stays(desk):
     overview = await desk.rig.call("proactive.overview")
     assert [(item["key"], item["title"], item["enabled"], item["routine_id"]) for item in overview["builtin"]] == [
-        ("brief", "Morning brief", False, None), ("patrol", "Patrol", False, None)]
+        ("brief", "Morning brief", False, None), ("patrol", "Patrol", False, None), ("checkin", "Welcome back", True, None)]
     assert "limits" not in overview
     await desk.service.builtin_ready()
     builtin = (await desk.rig.call("proactive.overview"))["builtin"]
     routines = (await desk.rig.call("routines.list", {"member_id": 0}))["routines"]
-    assert [item["enabled"] for item in builtin] == [True, True]
-    assert sorted(item["id"] for item in routines) == sorted(item["routine_id"] for item in builtin)
+    assert [(item["key"], item["enabled"]) for item in builtin] == [("brief", True), ("patrol", True), ("checkin", True)]
+    assert builtin[2] == {"key": "checkin", "title": "Welcome back", "schedule": None, "enabled": True, "routine_id": None}
+    assert sorted(item["id"] for item in routines) == sorted(item["routine_id"] for item in builtin if item["routine_id"])
     patrol = next(item for item in routines if item["id"] == builtin[1]["routine_id"])
     assert patrol["prompt"] == PATROL_PROMPT and patrol["schedule"]["hours"] == 3 and patrol["enabled"] and patrol["next_run"]
     assert builtin[1]["schedule"] == {"kind": "every", "hours": 3, "from": "09:00", "to": "22:00"}
@@ -94,7 +95,7 @@ async def test_the_brief_and_the_patrol_are_made_switched_on_once_and_the_owners
     await desk.rig.call("routines.delete", {"id": builtin[0]["routine_id"]})
     await desk.service.builtin_ready()
     after = (await desk.rig.call("proactive.overview"))["builtin"]
-    assert [(item["enabled"], item["routine_id"]) for item in after] == [(False, None), (False, builtin[1]["routine_id"])]
+    assert [(item["enabled"], item["routine_id"]) for item in after] == [(False, None), (False, builtin[1]["routine_id"]), (True, None)]
     left = (await desk.rig.call("routines.list", {"member_id": 0}))["routines"]
     assert [item["id"] for item in left] == [builtin[1]["routine_id"]] and left[0]["next_run"] is None
     on = (await desk.rig.call("proactive.builtin_set", {"key": "brief", "enabled": True}))["builtin"][0]
@@ -115,6 +116,10 @@ async def test_opening_raphael_after_a_quiet_while_starts_one_read_only_check_in
     desk.rig.wall.now -= 1
     assert await desk.rig.call("proactive.checkin") == {"started": False}
     desk.rig.wall.now += 1
+    off = (await desk.rig.call("proactive.builtin_set", {"key": "checkin", "enabled": False}))["builtin"][2]
+    assert not off["enabled"] and await desk.rig.call("proactive.checkin") == {"started": False} and desk.work() == []
+    assert len((await desk.rig.call("routines.list", {"member_id": 0}))["routines"]) == 0
+    await desk.rig.call("proactive.builtin_set", {"key": "checkin", "enabled": True})
     started = await desk.rig.call("proactive.checkin")
     assert started["started"] and len(desk.work()) == 1
     work = desk.work()[0]
