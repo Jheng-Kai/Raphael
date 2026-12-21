@@ -413,8 +413,11 @@ class Conversation:
         source_from = summary.source_from_turn_id or (foldable[0].id if foldable else 0)
         return due, source_from or 0
 
+    def folding(self) -> bool:
+        return self._folding is not None and not self._folding.done()
+
     def schedule_fold(self, model: str, ledger_for: Callable[[], Ledger]) -> None:
-        if self._folding is not None and not self._folding.done():
+        if self.folding():
             return
         if self._clock() < self._paused_until:
             return
@@ -440,7 +443,7 @@ class Conversation:
             await asyncio.gather(self._folding, return_exceptions=True)
 
     async def aclose(self) -> None:
-        if self._folding is not None and not self._folding.done():
+        if self.folding():
             self._folding.cancel()
             await asyncio.gather(self._folding, return_exceptions=True)
 

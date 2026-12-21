@@ -2198,9 +2198,12 @@ export function createAgent(app: AppContext, places?: {
       else if (pick === "rewind" && working()) toaster.info(t("chat.rewindBusy"));
       else if (pick === "rewind" && source && last && !state.bubbleEditing && !rewinding) {
         rewinding = true; rewinds++;
-        void rewindMessage(source.turn, last).then(async returned => giveBack(await draftFor(returned, true), member, conversation))
-          .catch(error => toaster.info(rewindRefusal(error) ?? describeError(error)))
-          .then(() => visible && memberId() === member && conversationId() === conversation ? load(false) : undefined).finally(() => { rewinding = false; });
+        const from = source.turn.read_id ?? source.turn.id, here = (): boolean => visible && memberId() === member && conversationId() === conversation;
+        void rewindMessage(source.turn, last).then(async returned => {
+          if (here()) turns = turns.filter(item => (item.read_id ?? item.id) < from);
+          giveBack(await draftFor(returned, true), member, conversation);
+        }).catch(error => toaster.info(rewindRefusal(error) ?? describeError(error)))
+          .then(() => here() ? readPage(false) : undefined).finally(() => { rewinding = false; });
       }
       else if (pick === "cancel") void cancelMessage(control);
       else if (pick === "copy" && selected) void copyButton(whole, selected);
@@ -3076,7 +3079,7 @@ export function createAgent(app: AppContext, places?: {
       }
       conversationsDirty.add(member);
       conversationChange(member);
-      if (voiceDraft?.member === member) voiceDraft = null;
+      if (voiceDraft?.member === member && event.turn_id) voiceDraft = null;
     }
     if (event.type === "QuotaChanged") void readQuotas();
     if (event.type === "QuotaWarning") { lows = [...lows.filter(w => w.provider !== event.provider || w.period !== event.period), event]; drawQuotas(); }

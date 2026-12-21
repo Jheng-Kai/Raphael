@@ -54,6 +54,7 @@ async def test_rewind_returns_a_readable_draft_and_keeps_spend_and_earlier_work(
         conn.execute("UPDATE worker_tasks SET state='done',finished_at_ms=?,cost_usd=1 WHERE id=?", (rig.wall(), task))
         conn.execute("UPDATE agent_inbox SET payload_json=json_set(payload_json,'$.draft_text','Original') WHERE turn_id=?", (target,))
         conn.execute("INSERT INTO conversation_context_summaries VALUES (?, 'Old', ?, 0)", (cid, last))
+        conn.execute("INSERT INTO member_unread(member_id,conversation_id,unread_from) VALUES (0,?,?)", (cid, last))
     rig.service._conversation._save("Old summary", last)
     rig.service._gate._edits.add((0, cid))
     spent = rig.spent()
@@ -63,7 +64,7 @@ async def test_rewind_returns_a_readable_draft_and_keeps_spend_and_earlier_work(
     assert events[-2:] == [("conversations.changed", {"member_id": 0}), ("agent.turn", {"turn_id": 0, "member_id": 0})]
     assert [turn.id for turn in rig.history.list(limit=10)] == [kept]
     assert not rig.service._conversation.summary().text and (0, cid) not in rig.service._gate._edits
-    for table in ("conversation_context_summaries", "pages", "email_drafts", "email_draft_versions"):
+    for table in ("conversation_context_summaries", "pages", "email_drafts", "email_draft_versions", "member_unread"):
         assert not conn.execute(f"SELECT 1 FROM {table}").fetchone()
     assert rig.spent() == spent and tasks.get(task).cost_usd == 1 and not tasks.for_brief(0, 5)
     sent = await rig.call("agent.ask", dict(session_id="again", text="Read again", ui_language="en", source="app",
@@ -112,10 +113,11 @@ async def test_after_restart_the_next_request_has_only_kept_history(make_rig, cl
 @pytest.mark.parametrize("case,reason", [
     ("running", "running"), ("prediction", "running"), ("queued", "queued"), ("steering", "queued"),
     ("secret", "card"), ("connect", "card"), ("handback", "card"), ("question", "card"),
-    ("started", "queued"), ("card", "card"), ("handed", "shared"), ("background", "background"), ("handoff", "background"), ("exchange", "shared"),
+    ("started", "queued"), ("card", "card"), ("handed", "shared"), ("background", "background"), ("handoff", "shared"), ("exchange", "shared"),
     ("received", "shared"), ("reminder", "reminder"), ("receipt", "shared"), ("telegram", "shared"),
     ("consulted", "shared"), ("consulted-task", "shared"), ("outgoing", "shared"), ("exchanged", "shared"), ("template", "shared"),
     ("room-message", "shared"), ("routine", "shared"), ("pairing", "card"), ("proposal", "card"), ("sending", "card"), ("outbox", "card"),
+    ("member-task", "shared"), ("revised", "shared"), ("offer", "card"), ("folding", "running"),
 ])
 async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, case, reason):
     rig = make_rig()
@@ -147,8 +149,10 @@ async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, cas
             source="run", kind="tool", service="", tool="write", summary="", reason="", digest="", always=False, language="en", wait_ms=10000)
     if case in ("handed", "received"):
         draft(rig, last)
-    if case == "sending":
+    if case in ("sending", "revised", "offer"):
         draft(rig, before)
+    if case == "folding":
+        rig.service._conversation_of(0, cid)._folding = asyncio.get_running_loop().create_future()
     if case == "exchanged":
         exchange(rig.history, conversation_id=cid)
     with conn:
@@ -156,6 +160,13 @@ async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, cas
             conn.execute("UPDATE email_drafts SET conversation_id=99, holder_id=2, turn_id=99")
         if case == "sending":
             conn.execute("UPDATE email_drafts SET state='sending'")
+        if case == "revised":
+            conn.execute("UPDATE email_drafts SET turn_id=?", (last,))
+        if case == "offer":
+            conn.execute("UPDATE email_drafts SET offer_to=2, offer_state='pending'")
+        if case == "member-task":
+            task = TaskStore(conn, rig.wall).create(session_id="handed", language="en", text="Review the report", turn_id=None)
+            conn.execute("UPDATE worker_tasks SET source_turn_id=?, member_id=2, state='done' WHERE id=?", (last, task))
         if case == "template":
             conn.execute("INSERT INTO member_template_cards(id,turn_id,member_id,template,findings,avatar,state)"
                          " VALUES('template',?,0,'{}','[]','','draft')", (last,))
@@ -299,17 +310,18 @@ async def test_every_column_that_points_at_a_message_is_decided_for_going_back(m
                "task_outbox.destination_turn_id", "worker_tasks.source_turn_id", "worker_tasks.turn_id"}
     removed_or_kept = {"agent_messages.after_turn_id", "agent_messages.turn_id", "agent_steps.turn_id", "agent_turn_versions.turn_id",
                        "computer_suggestions.turn_id", "conversation_context_summaries.through_turn_id", "agent_inbox.steered_into",
-                       "attachment_owners.source_turn",
+                       "attachment_owners.source_turn", "member_unread.unread_from", "run_metrics.run_id",
                        "conversation_summaries.through_turn_id", "message_reactions.turn_id", "messaging_card_accounts.turn_id",
                        "owner_questions.after_turn_id", "pages.turn_id", "room_exchange_turns.turn_id",
                        "scope_migrations.turn_id", "spend.turn_id", "tool_effects.turn_id", "turn_tool_events.turn_id",
                        "voice_call_turns.turn_id", "voice_calls.summary_id"}
-    pointing = {"agent_inbox.steered_into"}
+    pointing = {"agent_inbox.steered_into", "member_unread.unread_from", "run_metrics.run_id"}
     for (table,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table'"):
         refers = {row["from"] for row in conn.execute(f"PRAGMA foreign_key_list('{table}')") if row["table"] == "agent_turns"}
         pointing |= {f"{table}.{column['name']}" for column in conn.execute(f"PRAGMA table_info('{table}')") if column["name"] in refers
                      or (column["type"] == "INTEGER" and re.search(r"turn(_id)?$", column["name"]) and table != "agent_turns_fts")}
-    assert conn.execute("SELECT 1 FROM pragma_table_info('agent_inbox') WHERE name='steered_into'").fetchone()
+    assert all(conn.execute(f"SELECT 1 FROM pragma_table_info('{table}') WHERE name=?", (column,)).fetchone()
+               for table, column in (("agent_inbox", "steered_into"), ("member_unread", "unread_from"), ("run_metrics", "run_id")))
     assert pointing == checked | removed_or_kept and not checked & removed_or_kept
     source = inspect.getsource(going_back)
     assert [column for column in checked if column.split(".")[0] not in source] == []

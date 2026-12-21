@@ -27,7 +27,8 @@ def rewind_blocker(service, turn, rows):
     conn = service._conn
     member, conversation = scope = (turn.member_id, turn.conversation_id)
     if (service._busy_with_owner(scope) or service.computer_scope_busy(*scope)
-            or any(t.conversation_id == conversation and not task.done() for t, task in service._predictions.values())):
+            or any(t.conversation_id == conversation and not task.done() for t, task in service._predictions.values())
+            or service._conversation_of(member, conversation).folding()):
         return "running"
     if conn.execute("SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state!='terminal'", scope).fetchone():
         return "queued"
@@ -37,6 +38,8 @@ def rewind_blocker(service, turn, rows):
             " SELECT 1 FROM channel_receipts WHERE turn_id IN cut"
             " UNION ALL SELECT 1 FROM member_template_cards WHERE turn_id IN cut"
             " UNION ALL SELECT 1 FROM routine_runs WHERE turn_id IN cut"
+            " UNION ALL SELECT 1 FROM worker_tasks WHERE source_turn_id IN cut AND member_id IS NOT ?"
+            " UNION ALL SELECT 1 FROM email_drafts WHERE (origin_turn_id IN cut) <> (turn_id IN cut)"
             " UNION ALL SELECT 1 FROM room_messages WHERE turn_id IN cut"
             " UNION ALL SELECT 1 FROM room_reply_intents WHERE turn_id IN cut"
             " UNION ALL SELECT 1 FROM room_exchanges WHERE active_turn IN cut"
@@ -46,7 +49,7 @@ def rewind_blocker(service, turn, rows):
             " WHERE (d.id IN cut OR s.id IN cut) AND d.conversation_id IS NOT s.conversation_id"
             " UNION ALL SELECT 1 FROM email_drafts WHERE (origin_turn_id IN cut OR turn_id IN cut)"
             " AND (conversation_id IS NOT ? OR holder_id<>author_id)",
-            (ids, conversation)).fetchone():
+            (ids, member, conversation)).fetchone():
         return "shared"
     if (service._card_waits(scope) or conn.execute(
             "WITH here(id) AS (SELECT id FROM agent_turns WHERE conversation_id=?)"
@@ -59,7 +62,8 @@ def rewind_blocker(service, turn, rows):
             " UNION ALL SELECT 1 FROM handback_cards WHERE conversation_id=? AND state IN ('control','returning')"
             " UNION ALL SELECT 1 FROM messaging_pairing_cards WHERE turn_id IN here AND state='pending'"
             " UNION ALL SELECT 1 FROM connection_proposals WHERE turn_id IN here AND state NOT IN ('enabled','cancelled')"
-            " UNION ALL SELECT 1 FROM email_drafts WHERE (origin_turn_id IN here OR turn_id IN here) AND state='sending'"
+            " UNION ALL SELECT 1 FROM email_drafts WHERE (origin_turn_id IN here OR turn_id IN here)"
+            " AND (state='sending' OR state='draft' AND offer_state='pending')"
             " UNION ALL SELECT 1 FROM task_outbox WHERE destination_turn_id IN here AND delivered_at_ms IS NULL",
             (conversation,) * 7).fetchone()):
         return "card"
@@ -114,8 +118,10 @@ async def rewind(service, params):
         if not any(candidate(service._history.get(key)) for key in reversed(visible[1:])):
             raise invalid_params("choose an earlier owner message")
         draft = draft_for(service, turn)
-        conn.execute("UPDATE worker_tasks SET text='' WHERE source_turn_id IN (SELECT value FROM json_each(?))",
-                     (json.dumps([row["id"] for row in rows]),))
+        removed = json.dumps([row["id"] for row in rows])
+        conn.execute("UPDATE worker_tasks SET text='' WHERE source_turn_id IN (SELECT value FROM json_each(?))", (removed,))
+        conn.execute("DELETE FROM member_unread WHERE conversation_id=? AND unread_from IN (SELECT value FROM json_each(?))",
+                     (conversation, removed))
         for row in rows:
             forget_request(conn, row["id"])
             service._history._delete(row["id"])

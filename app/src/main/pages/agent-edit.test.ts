@@ -763,6 +763,24 @@ test("an editor still loading its files does not open once Go back starts", asyn
   agent.hide();
 });
 
+test("a message read after a full page of later ones leaves the thread when going back to it", async () => {
+  const kept = Array.from({ length: 50 }, (_, index) => turn(51 - index));
+  const agent = mount([turn(53, { rewind_candidate: true, read_id: 53 }), turn(1, { rewind_candidate: true, read_id: 52 }), ...kept]);
+  await flush(); await pickMember(3);
+  const original = api.core.getMockImplementation()!;
+  api.core.mockImplementation(async (method, params) => {
+    if (method !== "agent.history.rewind") return original(method, params);
+    rows = kept;
+    return { draft: { text: "問題 1", attachments: [], quote: null } };
+  });
+  (await rewindMenu(1))!.click(); await flush();
+  $('[data-dlg="delete"]').click(); await flush();
+  expect(document.querySelector('.tn[data-id="1"]')).toBeNull();
+  expect(document.querySelector('.tn[data-id="53"]')).toBeNull();
+  expect(document.querySelector('.tn[data-id="51"]')).not.toBeNull();
+  agent.hide();
+});
+
 test("no bubble editor opens while a confirmed go back runs", async () => {
   const agent = mount([turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
   await flush(); await pickMember(3);
