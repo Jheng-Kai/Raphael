@@ -499,8 +499,7 @@ offers file tools beside `vm_exec`, with the parameters and words of the familia
 | `grep {pattern, path?, glob?, type?, output_mode?, ignore_case, line_numbers, after, before, context, multiline, head_limit, offset}` | Grep | ripgrep; files_with_matches (default, newest first), content or count; 250 entries a page by default |
 
 Where they live: `computer/file_tools.py` (definitions, the run's read state `FileReads`, edit and read logic, ripgrep's
-command line and output), `computer/syntax.py` (the check after a change: `ast` for Python, `json`, `tomllib`, and a scan
-of brackets, strings and comments for the C-like languages in `STYLES`; `introduced` compares the text before and after), `computer/files_guest.py` (the guest's reads and compare-and-rename writes, standard library only,
+command line and output), `computer/syntax.py` (the check after a change: `ast` for Python, `json`, `tomllib`, and a scan of brackets, strings and comments for the C-like languages in `STYLES`; `introduced` compares the text before and after), `computer/files_guest.py` (the guest's reads and compare-and-rename writes, standard library only,
 sent like `checkpoints.py`), `services/lines.py` (the line reader, shared), `LocalVm.file_request` and `Docker.__call__`'s
 `input` (the request and the file over `docker exec -i` stdin), `VmTools._call` (dispatch, the checkpoint before a write, not
 screen work), `worker.guards.argument_limit` (200,000 characters for `write_file` and `edit_file`; every other tool 16,000 and what its

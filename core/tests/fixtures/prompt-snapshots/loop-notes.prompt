@@ -79,6 +79,15 @@ Read the cause and fix what you can. A sign-in or an authorization failure is th
 ===== a final reply after computer work that was not checked =====
 Before finishing computer work, check the result with verify_state and an expectation, or read the intended get_window_state/get_browser_state. Do not claim success without that check. If you cannot check it, say plainly what you did and what you could not check, and do not claim it is done.
 
+===== a final reply after code changes with no check since =====
+<harness_note>You changed code in this turn (rates.py, table.py, format.py and 1 more) and no check has run since the last change. Before you finish, run the project's own check: the test, build or lint command that its AGENTS.md, CLAUDE.md or manifest (package.json, pyproject.toml, Cargo.toml, go.mod, Makefile) names, or else run the changed code once. If you cannot, say in your answer that the change was not checked, and do not say that it works.</harness_note>
+
+===== a write that breaks a file that parsed before =====
+Syntax check (JSON): the file now has an error at line 1: Expecting value. It had none before this change; fix it before you go on.
+
+===== a new file written with an error =====
+Syntax check (Python 3.12): the file has an error at line 1: invalid syntax. Fix it before you go on.
+
 ===== a final reply with no words =====
 Write your final report now from the work already done, in the requested reply language. Use no tools and do not repeat actions. Say what was completed, what remains incomplete, and any evidence. Reply once in plain text.
 

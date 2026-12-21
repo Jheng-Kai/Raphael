@@ -17,9 +17,11 @@ from raphael_core.agent.cli.drivers import NEW_INSTRUCTIONS, Event
 from raphael_core.agent.interruption import RESUME_NOTE
 from raphael_core.agent.progress_updates import IN_MESSAGES, ProgressUpdates
 from raphael_core.brain.secrets import MemoryKeyStore
+from raphael_core.computer.syntax import introduced
 from raphael_core.failures import failure_ledger
 from raphael_core.members.service import MembersService
 from raphael_core.memory.service import MemoryService
+from raphael_core.worker.code_check import CodeCheck
 from raphael_core.worker.computer_verification import ComputerVerification
 from raphael_core.worker.loop import (
     FINAL_REPORT,
@@ -247,6 +249,9 @@ def loop_notes():
         {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}])])
     computer = ComputerVerification()
     computer.after("computer__click", {"x": 10, "y": 20}, True)
+    code = CodeCheck()
+    for path in ("src/rates.py", "src/table.py", "src/format.py", "tests/test_rates.py"):
+        code.after("write_file", {"path": path}, True)
     return [
         ("the same call with the same result, again and again", first_note([("web_search", rates, found)] * 10)),
         ("the same calls in a cycle", first_note([("web_search", rates, found),
@@ -280,6 +285,9 @@ def loop_notes():
             [("web_read", "timeout"), ("web_search", "failed")], ["web_search", "web_read", "show_page"])),
         ("a final reply after a failed sign-in", failure_ledger([("gmail__send", "auth_expired")], ["gmail__send", "web_search"])),
         ("a final reply after computer work that was not checked", computer.finishing()),
+        ("a final reply after code changes with no check since", code.finishing()),
+        ("a write that breaks a file that parsed before", introduced("rates.json", '{"rate": 1}', '{"rate": }')),
+        ("a new file written with an error", introduced("rates.py", None, "def rates(:\n    return 1\n")),
         ("a final reply with no words", FINAL_REPORT),
         ("a task at its limit", WRAP_UP),
         ("screenshots from the computer", json.dumps(shots[-1]["content"], ensure_ascii=False, indent=2)),
