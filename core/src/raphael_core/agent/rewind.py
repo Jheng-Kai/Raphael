@@ -28,7 +28,7 @@ def candidate(turn):
 
 def cut(conn, turn):
     return conn.execute(
-        "SELECT t.id,t.session_id,t.source,t.status,t.scope,t.peer_id,COALESCE(json_extract(i.payload_json,'$.read_id'),t.id) AS position"
+        "SELECT t.id,t.source,t.status,t.scope,t.peer_id,COALESCE(json_extract(i.payload_json,'$.read_id'),t.id) AS position"
         " FROM agent_turns t LEFT JOIN agent_inbox i ON i.turn_id=t.id"
         " WHERE t.conversation_id=? AND t.scope IN ('private','exchange') AND position>=? ORDER BY position",
         (turn.conversation_id, turn.read_id or turn.id)).fetchall()
@@ -69,8 +69,13 @@ def rewind_blocker(service, turn, rows):
                     (BackgroundService._alarm_key(turn),)).fetchone():
         return "reminder"
     if any(row["source"] in PLATFORMS for row in rows) or conn.execute(
-            "SELECT 1 FROM channel_receipts WHERE turn_id IN (SELECT value FROM json_each(?))", (ids,)).fetchone():
-        return "messaging"
+            "SELECT 1 FROM channel_receipts WHERE turn_id IN (SELECT value FROM json_each(?))"
+            " UNION ALL SELECT 1 FROM agent_turns x JOIN agent_turns s ON s.id=x.source_turn_id"
+            " WHERE x.id IN (SELECT value FROM json_each(?)) AND s.conversation_id IS NOT ?"
+            " UNION ALL SELECT 1 FROM worker_tasks w JOIN agent_turns s ON s.id=w.source_turn_id"
+            " WHERE w.turn_id IN (SELECT value FROM json_each(?)) AND s.conversation_id IS NOT ?",
+            (ids, ids, conversation, ids, conversation)).fetchone():
+        return "shared"
     return None
 
 
@@ -94,7 +99,7 @@ async def rewind(service, params):
         if not conn.in_transaction:
             conn.execute("BEGIN IMMEDIATE")
         if (any(type(params.get(key)) is not int for key in ("member_id", "conversation_id", "turn_id", "expected_last_turn_id"))
-                or type(params.get("expected_last_session_id")) is not str):
+                or type(params.get("expected_last_position")) is not int):
             raise invalid_params("the conversation and both turns are required")
         member, conversation = params["member_id"], params["conversation_id"]
         service.conversations.get(conversation, member)
@@ -104,16 +109,11 @@ async def rewind(service, params):
         rows = cut(conn, turn)
         tail = [row for row in rows if row["status"] != "withdrawn" and (row["scope"] == "private" or row["peer_id"] is not None)]
         visible = [row["id"] for row in tail]
-        reason = rewind_blocker(service, turn, rows)
-        if params.get("preview") is True and reason:
-            return {"blocker": reason}
-        if reason:
-            raise RpcError(BUSY, "busy", {"reason": reason})
-        if (visible[-1], tail[-1]["session_id"]) != (params["expected_last_turn_id"], params["expected_last_session_id"]) or not any(
+        if reason := rewind_blocker(service, turn, rows):
+            raise RpcError(BUSY, reason, {"reason": reason})
+        if (visible[-1], tail[-1]["position"]) != (params["expected_last_turn_id"], params["expected_last_position"]) or not any(
                 candidate(service._history.get(key)) for key in reversed(visible[1:])):
             raise invalid_params("the conversation has changed")
-        if params.get("preview") is True:
-            return {"blocker": None}
         draft = draft_for(service, turn)
         conn.execute("UPDATE worker_tasks SET text='' WHERE source_turn_id IN (SELECT value FROM json_each(?))",
                      (json.dumps([row["id"] for row in rows]),))

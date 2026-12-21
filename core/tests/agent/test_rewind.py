@@ -19,10 +19,10 @@ from .test_narration import chat, typed
 from .test_service import make_rig, until
 
 
-def rewind(rig, turn, last, session=None, **extra):
-    seen = session if session is not None else rig.history.get(last).session_id
+def rewind(rig, turn, last, position=None):
+    seen = position if position is not None else rig.history.get(last).read_id or last
     return rig.call("agent.history.rewind", dict(member_id=0, conversation_id=rig.service.conversations.main(),
-                                                turn_id=turn, expected_last_turn_id=last, expected_last_session_id=seen, **extra))
+                                                turn_id=turn, expected_last_turn_id=last, expected_last_position=seen))
 
 
 def draft(rig, turn):
@@ -113,7 +113,8 @@ async def test_after_restart_the_next_request_has_only_kept_history_and_one_file
     ("running", "running"), ("prediction", "running"), ("queued", "queued"), ("steering", "queued"),
     ("secret", "card"), ("connect", "card"), ("handback", "card"), ("question", "card"),
     ("started", "queued"), ("card", "card"), ("handed", "card"), ("background", "background"), ("handoff", "background"), ("exchange", "background"),
-    ("received", "card"), ("reminder", "reminder"), ("receipt", "messaging"), ("telegram", "messaging"),
+    ("received", "card"), ("reminder", "reminder"), ("receipt", "shared"), ("telegram", "shared"),
+    ("consulted", "shared"), ("consulted-task", "shared"),
 ])
 async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, case, reason):
     rig = make_rig()
@@ -147,10 +148,16 @@ async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, cas
     with conn:
         if case == "handed":
             conn.execute("UPDATE email_drafts SET conversation_id=99, holder_id=2, turn_id=99")
-        if case == "received":
+        if case in ("received", "consulted", "consulted-task"):
             origin = rig.history.add(session_id="origin", question="Write it", prefix="", text="", status="done", route="answer",
                                      conversation_id=another_conversation(conn))
+        if case == "received":
             conn.execute("UPDATE email_drafts SET author_id=2, origin_turn_id=?", (origin,))
+        if case == "consulted":
+            conn.execute("UPDATE agent_turns SET source_turn_id=? WHERE id=?", (origin, last))
+        if case == "consulted-task":
+            task = TaskStore(conn, rig.wall).create(session_id="asked", language="en", text="Question", turn_id=last)
+            conn.execute("UPDATE worker_tasks SET source_turn_id=?, state='done' WHERE id=?", (origin, task))
         if case in ("queued", "steering", "started"):
             conn.execute("INSERT INTO agent_inbox(turn_id,request_id,member_id,conversation_id,seq,state,payload_json,created_at_ms)"
                          " VALUES (?,'waiting',0,?,1,?,'{}',0)", (last, cid, case))
@@ -168,11 +175,10 @@ async def test_rewind_refuses_unsettled_work_without_changes(make_rig, conn, cas
     before = conn.total_changes
     with pytest.raises(RpcError) as error:
         await rewind(rig, target, last)
-    assert error.value.code == BUSY and error.value.data["reason"] == reason
+    assert error.value.code == BUSY and error.value.message == reason == error.value.data["reason"]
     assert conn.total_changes == before and rig.history.get(target) and rig.history.get(last)
-    preview = await rewind(rig, target, last, preview=True)
     page = await rig.call("agent.history.list", {"around_id": target, "limit": 1})
-    assert preview == {"blocker": reason} and conn.total_changes == before and page["turns"][-1]["rewind_candidate"]
+    assert page["turns"][-1]["rewind_candidate"]
 
 
 @pytest.mark.parametrize("case", ["queued", "steering", "steered", "routine", "room", "page", "setup", "last", "stale", "edited", "missing"])
@@ -180,10 +186,11 @@ async def test_rewind_rejects_ineligible_or_changed_messages(make_rig, conn, cas
     rig = make_rig()
     target = rig.seed("First", "A")
     last = rig.seed("Last", "B")
-    seen = rig.history.get(last).session_id
+    seen = rig.history.get(last).read_id or last
     with conn:
         if case == "edited":
-            conn.execute("UPDATE agent_turns SET session_id='edited' WHERE id=?", (last,))
+            conn.execute("INSERT INTO agent_inbox(turn_id,request_id,member_id,conversation_id,seq,state,payload_json,created_at_ms)"
+                         " VALUES (?,'edit',0,?,1,'terminal',?,0)", (last, rig.service.conversations.main(), json.dumps({"read_id": 99})))
         if case in ("queued", "steering", "steered"):
             conn.execute("UPDATE agent_turns SET status=?,route=? WHERE id=?",
                          ("queued" if case == "queued" else "done", "answer" if case == "queued" else "owner_input", target))
@@ -210,7 +217,9 @@ async def test_a_busy_conversation_gives_its_reason_even_when_the_app_saw_anothe
     with conn:
         conn.execute("INSERT INTO agent_inbox(turn_id,request_id,member_id,conversation_id,seq,state,payload_json,created_at_ms)"
                      " VALUES (?,'waiting',0,?,1,'queued','{}',0)", (last, cid))
-    assert await rewind(rig, target, middle, preview=True) == {"blocker": "queued"}
+    with pytest.raises(RpcError) as error:
+        await rewind(rig, target, middle)
+    assert error.value.code == BUSY and error.value.data["reason"] == "queued"
 
 
 async def test_rewind_follows_send_now_read_order_and_keeps_lines_of_earlier_turns(make_rig, conn):

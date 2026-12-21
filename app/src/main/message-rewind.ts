@@ -12,17 +12,18 @@ export function earlierMessage(turn: AgentTurn, turns: AgentTurn[]): boolean {
 
 const target = (turn: AgentTurn, last: AgentTurn) => ({
   member_id: turn.member_id ?? 0, conversation_id: turn.conversation_id, turn_id: turn.id,
-  expected_last_turn_id: last.id, expected_last_session_id: last.session_id,
+  expected_last_turn_id: last.id, expected_last_position: last.read_id ?? last.id,
 });
 
-export async function rewindAction(turn: AgentTurn, last: AgentTurn, starting: boolean): Promise<ActionItem | undefined> {
-  const { blocker: reason } = await api.core<{ blocker: string | null }>("agent.history.rewind", { ...target(turn, last), preview: true });
-  if (reason === "messaging") return;
-  return {
-    id: "rewind", icon: "arrowLeft", label: t("chat.rewind"), danger: true,
-    disabled: reason === "reminder" ? t("chat.rewindReminder") : starting || reason ? t("chat.rewindBusy") : undefined,
-    ask: { title: t("chat.rewind"), hint: t("chat.rewindConfirm"), action: t("chat.rewindGo") },
-  };
+export const rewindItem = (busy: boolean): ActionItem => ({
+  id: "rewind", icon: "arrowLeft", label: t("chat.rewind"), danger: true, disabled: busy ? t("chat.rewindBusy") : undefined,
+  ask: { title: t("chat.rewind"), hint: t("chat.rewindConfirm"), action: t("chat.rewindGo") },
+});
+
+export function rewindRefusal(error: unknown): string | undefined {
+  const reason = /^\[1003\] (\w+)/.exec(error instanceof Error ? error.message : String(error))?.[1];
+  if (!reason) return undefined;
+  return t(reason === "reminder" ? "chat.rewindReminder" : reason === "shared" ? "chat.rewindShared" : "chat.rewindBusy");
 }
 
 export async function rewindMessage(turn: AgentTurn, last: AgentTurn) {

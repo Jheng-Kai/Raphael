@@ -7,7 +7,7 @@ const main = import.meta.dirname;
 
 const failureKeys = [
   "agent.attachTooBig", "agent.attachTooMany", "agent.attachTotal", "agent.attachUnreadable",
-  "agent.readCannotCancel", "agent.readCannotCancelSteered", "chat.rewindBusy",
+  "agent.readCannotCancel", "chat.rewindBusy", "chat.rewindReminder", "chat.rewindShared",
   "agent.fileUnavailable", "agent.pathUnavailable", "agent.tooLong", "backend.avatarKind", "bgq.gone",
   "card.busy", "cards.failed", "cards.templateLinkFailed",
   "cards.templateUnshareFailed", "chat.microphoneDenied", "chat.reattach", "chat.voiceEmpty",
@@ -65,7 +65,7 @@ const forwarded: Record<string, readonly string[]> = {
   "connections.ts": ["text", "failureText(result.error)"],
   "conversation-card-actions.ts": ["text"],
   "member-templates.ts": ["templateErrorText(error)", 'templateErrorText(error, catalogId ? "store" : "file")'],
-  "pages/agent.ts": ["words"],
+  "pages/agent.ts": ["words", "rewindRefusal(error)"],
   "pages/dictionary.ts": ["importError(err)"],
   "pages/settings.ts": ["message", "result.reason"],
   "skill-library.ts": ["failureText(error)"],
@@ -74,6 +74,7 @@ const forwarded: Record<string, readonly string[]> = {
 const producers: Record<string, readonly string[]> = {
   "composer-folder.ts": ["switchFailure"],
   "languages.ts": ["chooseLanguageVariant", "toggleTranscriptionLanguage"],
+  "message-rewind.ts": ["rewindRefusal"],
   "missing.ts": ["missingText", "missingHTML", "repairButton"],
   "model-picker.ts": ["replacementNotices"],
   "pages/dictionary.ts": ["importError"],

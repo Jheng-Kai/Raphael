@@ -522,7 +522,7 @@ npm run look -- slime-one-working composer-stop-background composer-queued compo
 ## Editing in the bubble and returning a message to the composer (R-UI-163, R-UI-190, R-REWIND-01)
 
 `chat.edit` opens the message's own editor while the member thinks, answers or has finished, with or without an answer. Opening it leaves the composer, work and thread intact.
-On an earlier private message the owner typed or spoke to open a turn, the menu offers `chat.rewind`. Work or a scheduled reminder disables it. Confirmation removes that turn and those after it in display order, including their drafts and pages.
+On an earlier private message the owner typed or spoke to open a turn, the menu offers `chat.rewind` (red, not while a bubble editor is open). Work the thread shows disables it. Confirmation asks the core, which refuses with its reason while anything is unsettled, a reminder is pending, or something after it is shared with a colleague or a messaging app; otherwise it removes that turn and those after it in display order, including their drafts and pages.
 The words, files and quote follow the current draft in the focused composer without sending. Files and memories stay in place. `pages/agent-edit.test.ts` covers the menus, reasons, confirmation and read notices.
 
 **Cancel and Stop.** Two actions put an unanswered message back in the composer

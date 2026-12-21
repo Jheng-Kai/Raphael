@@ -671,7 +671,7 @@ test("going back confirms the visible tail and returns the earlier draft after t
   expect(action?.classList.contains("danger")).toBe(true);
   action!.click(); await flush();
   expect($(".mb-confirm").textContent).toContain(t("chat.rewindConfirm"));
-  expect(api.core).not.toHaveBeenCalledWith("agent.history.rewind", expect.not.objectContaining({ preview: true }));
+  expect(api.core).not.toHaveBeenCalledWith("agent.history.rewind", expect.anything());
   $('[data-dlg="cancel"]').click(); await flush();
   expect(box().value).toBe("In progress");
   (await rewindMenu(9))!.click(); await flush();
@@ -683,7 +683,7 @@ test("going back confirms the visible tail and returns the earlier draft after t
     return { draft: { text: "Original words", attachments: [{ id: id(4, "csv"), name: "r.csv", mime: "text/csv" }], quote: { author: "Writer", text: "A quote" } } };
   });
   $('[data-dlg="delete"]').click(); await flush();
-  expect(api.core).toHaveBeenCalledWith("agent.history.rewind", { member_id: 3, conversation_id: 83, turn_id: 9, expected_last_turn_id: 8, expected_last_session_id: "s8" });
+  expect(api.core).toHaveBeenCalledWith("agent.history.rewind", { member_id: 3, conversation_id: 83, turn_id: 9, expected_last_turn_id: 8, expected_last_position: 12 });
   expect(composerNow()).toEqual({ text: "In progress\n\nOriginal words", chips: ["r.csv"], quote: "A quote" });
   expect(document.activeElement).toBe(box());
   expect(lines(9) + lines(8)).toBe(0);
@@ -691,32 +691,48 @@ test("going back confirms the visible tail and returns the earlier draft after t
   agent.hide();
 });
 
-test.each(["running", "reminder", "messaging"])("the earlier message menu reflects the current rewind blocker %s", async reason => {
+test.each([["running", "chat.rewindBusy"], ["reminder", "chat.rewindReminder"], ["shared", "chat.rewindShared"]] as const)(
+  "a refused rewind says why and keeps the conversation and composer %s", async (reason, words) => {
   const agent = mount([turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
   await flush(); await pickMember(3);
+  const notice = vi.spyOn(toaster, "info");
   const original = api.core.getMockImplementation()!;
-  api.core.mockImplementation(async (method, params) => method === "agent.history.rewind" ? { blocker: reason } : original(method, params));
+  api.core.mockImplementation(async (method, params) => {
+    if (method === "agent.history.rewind") throw new Error(`[1003] ${reason}`);
+    return original(method, params);
+  });
+  typeInto("Kept words");
+  (await rewindMenu(8))!.click(); await flush();
+  $('[data-dlg="delete"]').click(); await flush();
+  expect(notice).toHaveBeenCalledWith(t(words));
+  expect(box().value).toBe("Kept words");
+  expect(lines(8) + lines(9)).toBeGreaterThan(0);
+  agent.hide();
+});
+
+test("no earlier message offers Go back while a message is being edited in its bubble", async () => {
+  const agent = mount([turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  await flush(); await pickMember(3);
+  expect(await rewindMenu(8)).not.toBeNull(); closeMenu();
+  $('[data-id="9"] .owner-message [data-act="edit-message"]').click(); await flush();
+  expect(await rewindMenu(8)).toBeNull(); closeMenu();
+  agent.hide();
+});
+
+test("Go back is disabled with its reason while work runs", async () => {
+  const agent = mount([asked(10), turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  await flush(); await pickMember(3);
   const action = await rewindMenu(8);
-  expect(api.core).toHaveBeenCalledWith("agent.history.rewind", expect.objectContaining({ turn_id: 8, preview: true }));
-  if (reason === "messaging") expect(action).toBeNull();
-  else {
-    expect(action?.disabled).toBe(true);
-    expect(action?.textContent).toContain(t(reason === "reminder" ? "chat.rewindReminder" : "chat.rewindBusy"));
-    action!.click(); await flush();
-    expect(document.querySelector(".mb-confirm")).toBeNull();
-  }
+  expect(action?.disabled).toBe(true);
+  expect(action?.textContent).toContain(t("chat.rewindBusy"));
   closeMenu(); agent.hide();
 });
 
-test.each(["steered", "last", "earlier"])("a refused cancellation says the member already read the message %s", async kind => {
+test("a refused cancellation says the member already read the message, before any refresh shows it", async () => {
   const agent = mount([asked(7), turn(8, { status: "queued", text: "" })]);
   await flush(); await pickMember(3);
   const notice = vi.spyOn(toaster, "info");
-  api.agentRetract.mockImplementation(async () => {
-    rows = [turn(7), turn(8, kind === "steered" ? { route: "owner_input" } : { rewind_candidate: true })];
-    if (kind === "earlier") rows.push(turn(9, { rewind_candidate: true }));
-    return { deleted: 0 };
-  });
+  api.agentRetract.mockResolvedValue({ deleted: 0 });
   $('.tn[data-id="8"] .queued-actions [data-act="cancel-message"]').click(); await flush();
   const name = LIST.members[1]!.name;
   expect(notice).toHaveBeenCalledWith(t("agent.readCannotCancel", { name }));

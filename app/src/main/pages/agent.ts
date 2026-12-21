@@ -113,7 +113,7 @@ import { mountComposerFolder } from "../composer-folder";
 import { mountComposerPlus } from "../composer-plus";
 import { bindComposerHistory } from "../composer-history";
 import { bindComposerLearning, learnComposerCorrections } from "../composer-learning";
-import { earlierMessage, rewindAction, rewindMessage, showReadNotice } from "../message-rewind";
+import { earlierMessage, rewindItem, rewindMessage, rewindRefusal, showReadNotice } from "../message-rewind";
 import { mountDesktopViewer } from "../desktop-viewer";
 import "../agent.css";
 import "../members.css";
@@ -2150,7 +2150,7 @@ export function createAgent(app: AppContext, places?: {
     drawQuote(); focusComposer();
   }
 
-  async function messageMenu(control: HTMLElement): Promise<void> {
+  function messageMenu(control: HTMLElement): void {
     const source = messageSource(control);
     const pending = !source && outgoing.some(item => item.requestId === control.closest<HTMLElement>("[data-session]")?.dataset.session);
     if (!source && !pending) return;
@@ -2179,11 +2179,8 @@ export function createAgent(app: AppContext, places?: {
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
     const member = memberId(), conversation = conversationId(), last = turns[turns.length - 1];
-    if (owner && source && last && earlierMessage(source.turn, turns)) {
-      const action = await rewindAction(source.turn, last, outgoing.some(belongs)).catch(() => undefined);
-      if (!control.isConnected || member !== memberId() || conversation !== conversationId()) return;
-      if (action) items.push(action);
-    }
+    if (owner && source && last && !state.bubbleEditing && earlierMessage(source.turn, turns))
+      items.push(rewindItem(outgoing.some(belongs) || turns.some(item => item.status === "running" || waitingTurn(item))));
     if (ownerAct === "cancel") items.push({ id: "cancel", label: t("common.cancel"), icon: "x" });
     const reactionKey = owner ? "owner" : source?.key ?? "";
     const reactions = source && !source.file ? ownReaction(source.turn.reactions?.[reactionKey]) : null;
@@ -2201,7 +2198,7 @@ export function createAgent(app: AppContext, places?: {
         void rewindMessage(source.turn, last).then(async returned => {
           giveBack(await draftFor(returned, true), member, conversation);
           if (visible && memberId() === member && conversationId() === conversation) await load(false);
-        }).catch(error => toaster.info(String(error).includes("[1003]") ? t("chat.rewindBusy") : describeError(error)));
+        }).catch(error => toaster.info(rewindRefusal(error) ?? describeError(error)));
       }
       else if (pick === "cancel") void cancelMessage(control);
       else if (pick === "copy" && selected) void copyButton(whole, selected);
@@ -2519,8 +2516,7 @@ export function createAgent(app: AppContext, places?: {
     try {
       if ((await api.agentRetract(session, member, turn?.id))?.deleted === 0) {
         if (visible && memberId() === member) await load(false); else members.changed();
-        const read = turns.find(item => item.id === turn?.id && item.session_id === session);
-        if (turn && waitingTurn(turn) && read && !waitingTurn(read)) showReadNotice(members.nameOf(member) || raphaelName());
+        if (turn && waitingTurn(turn)) showReadNotice(members.nameOf(member) || raphaelName());
         return;
       }
       const draft = await draftFor(pending ? { session_id: session, question: pending.text, attachments: pending.files, quote: pending.quote } : turn!);
