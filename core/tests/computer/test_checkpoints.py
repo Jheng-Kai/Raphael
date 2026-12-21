@@ -513,6 +513,20 @@ def test_a_review_kept_before_lists_none_of_what_tools_left_once_read_again(tmp_
     assert views[1]["review_token"] in json.loads(path.read_text())["reviews"]
 
 
+def test_checkpoints_keep_the_order_they_began_in_when_the_clock_does_not_move(tmp_path, monkeypatch):
+    root = tmp_path / "workspace"; root.mkdir()
+    store = CheckpointStore(tmp_path / "archive", [root])
+    monkeypatch.setattr(checkpoints.time, "time_ns", lambda: 1_700_000_000_000_000_000)
+    began = []
+    for turn in range(1, 7):
+        began.append(store.begin(member=turn, turn=turn, run=f"turn-{turn}", others=[f"turn-{turn - 1}"][:turn - 1]))
+        (root / f"{turn}.txt").write_text(str(turn))
+    assert [record["id"] for record in store._records()] == began
+    for member, checkpoint in zip(range(1, 6), began):
+        [item] = store.list(member=member)
+        assert item["id"] == checkpoint and item["others"] is True
+
+
 def test_work_that_overlapped_keeps_its_own_checkpoint_and_undoes_only_the_files_it_names(tmp_path):
     root = tmp_path / "shared-workspace"; root.mkdir()
     store = CheckpointStore(tmp_path / "archive", [root])
