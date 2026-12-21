@@ -248,6 +248,57 @@ async def test_codex_steer_uses_the_active_ids_and_refusal_does_not_fail_the_tur
         await asyncio.gather(task, return_exceptions=True)
 
 
+@pytest.mark.parametrize("answered", [True, False])
+async def test_codex_steer_waits_for_codex_or_the_end_of_its_turn_never_a_clock(answered):
+    from raphael_core.agent.cli.drivers import Driver
+    driver = Driver("codex", ["fake"])
+    packets, steers = asyncio.Queue(), []
+    ready = asyncio.Event()
+
+    async def send(packet):
+        method = packet.get("method")
+        if method == "initialize":
+            await packets.put({"id": packet["id"], "result": {}})
+        elif method == "thread/start":
+            await packets.put({"id": packet["id"], "result": {"thread": {"id": "thread-one"}}})
+        elif method == "turn/start":
+            await packets.put({"id": packet["id"], "result": {"turn": {"id": "turn-one"}}})
+            await packets.put({"method": "item/started", "params": {"item": {"type": "mcpToolCall", "id": "tool", "tool": "local_time"}}})
+        elif method == "turn/steer":
+            steers.append(packet)
+
+    driver.child = SimpleNamespace(send=send, cwd=".")
+    driver._read = packets.get
+
+    async def consume():
+        async for event in driver._rpc("Original", "Persona", "", "", None, None):
+            if event.kind == "tool_start":
+                ready.set()
+
+    task = asyncio.create_task(consume())
+    try:
+        await asyncio.wait_for(ready.wait(), 2)
+        steering = asyncio.create_task(driver.steer("New condition"))
+        while not steers:
+            await asyncio.sleep(0)
+        loop = asyncio.get_running_loop()
+        clock = loop.time
+        loop.time = lambda: clock() + 3600
+        try:
+            await asyncio.sleep(0.05)
+        finally:
+            loop.time = clock
+        assert not steering.done()
+        if answered:
+            await packets.put({"id": steers[0]["id"], "result": {"turnId": "turn-one"}})
+        else:
+            await packets.put({"method": "turn/completed", "params": {"turn": {"status": "completed"}}})
+        assert await asyncio.wait_for(steering, 2) is answered
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 @pytest.mark.parametrize('accepted', [True, False])
 async def test_codex_receipt_at_completion_consumes_once_or_queues_for_next_turn(make_rig, monkeypatch, tmp_path, accepted):
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path, brain='codex')
