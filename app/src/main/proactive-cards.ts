@@ -126,7 +126,7 @@ export type ProposalAway = "asked" | "leaving" | "gone";
 export type ProposalAwayOf = (proposalId: number) => ProposalAway | undefined;
 
 const feedLinkHTML = (attrs: string, icon: "steps" | "sparkle", title: string, kind: string, reason = "", leaving = false): string =>
-  `<button type="button" class="btn attachment-file rz-link${leaving ? " is-away" : ""}"${attrs}><span class="rz-link-mark">${ico(icon)}</span>` +
+  `<button type="button" class="btn attachment-file rz-link${leaving ? " is-away" : ""}"${attrs}>${ico(icon)}` +
   `<span class="attachment-name"><span class="me-file-t">${esc(title)}</span><small class="rz-link-kind">${esc(kind)}</small>${reason ? `<small>${esc(reason)}</small>` : ""}</span></button>`;
 
 export function feedCardHTML(event: FeedEvent, stateOf?: TaskStateOf, awayOf?: ProposalAwayOf): string {

@@ -5,9 +5,11 @@
 R-PROACTIVE-01 to R-PROACTIVE-11 and R-PROACTIVE-UI-01 to R-PROACTIVE-UI-05. Raphael's header is a slime's pill with three
 tabs always shown beneath it (the feed, which is the conversation itself, then proposals and tasks), and Raphael has an
 entry of its own at the top of the sidebar, flat like the slimes' rows and a square on the folded rail; the account menu
-has none. A proposal waits as a card until the owner starts it from its preview, or puts it away there: Skip and Not interested ask first,
-then the proposal slides out of the list and the feed and stays gone. The cards of the feed are tinted with Raphael's blue, with a filled
-mark and a line that says what they are, so they never look like an attached file; a task has a conversation of its own, whose plan is a
+has none. A proposal waits in the proposals tab until the owner starts it from its preview, or puts it away from the preview's ⋯ menu:
+Skip and Not interested slide it out of the list and the feed at once, and it stays gone. Background work leaves no card in the
+conversation; a proposal made while the owner talks stands as a card there too. Start brings the owner back to the feed, where their Start
+quotes the idea and Raphael's reply carries the task's card, and the idea stays in the proposals tab with its task's ring. A card of the
+feed looks like an attached file, with its mark and a line that says what it is; a task has a conversation of its own, whose plan is a
 checklist that stays at the very end of the conversation and ticks as its steps run in the background, one member each; in that
 member's conversation the step is headed as a task of Raphael's, never as a routine, and pressing that line opens the task. What a task waits for is one card under the
 checklist: a new slime to create, a stuck step to hand on, a member's own permission question, or a
@@ -17,7 +19,7 @@ two built-in routines, both made switched on, with a switch each and no number t
 three quiet hours starts one check-in: Raphael speaks first, never at a first meeting.
 
 How to get to it: press Raphael's entry at the top of the sidebar, then a tab; a proposal's
-row or its card in the feed opens its preview, whose Start opens the task; a card in the feed opens its task, whose Cancel, Done and Continue are at the
+row or its card in the feed opens its preview, whose Start returns to the feed; a started idea's row or a card in the feed opens its task, whose Cancel, Done and Continue are at the
 right of its header; the line at the end of the tasks tab opens the ended ones; the face in the header opens the panel.
 
 ```powershell

@@ -573,8 +573,8 @@ export function waitsAtCard(turn: AgentTurn): boolean {
   return !!(turn.permissions?.some(card => card.state === "pending") || turn.secrets?.some(card => card.state === "pending" || card.state === "failed") || turn.connectors?.some(card => !card.suggested && (card.state === "pending" || card.state === "authorizing")) || turn.computers?.some(card => card.state === "control") || turn.owner_questions?.some(question => question.state === "asked"));
 }
 
-function bubbleHTML(words: string, files: readonly TurnAttachment[] | undefined, quote?: MessageQuote | null, expand = "", actions = ""): string {
-  const bubble = words || quote || actions ? `<div class="bubble">${quote ? quoteHTML(quote, true) : ""}${words || quote ? `<div class="message-text">${words}</div>` : ""}${expand}</div>${actions}` : "";
+function bubbleHTML(words: string, files: readonly TurnAttachment[] | undefined, quote?: MessageQuote | null, expand = "", actions = "", jump = true): string {
+  const bubble = words || quote || actions ? `<div class="bubble">${quote ? quoteHTML(quote, jump) : ""}${words || quote ? `<div class="message-text">${words}</div>` : ""}${expand}</div>${actions}` : "";
   return files?.length ? `<div class="owner-content">${filesHTML(files)}${bubble}</div>` : bubble;
 }
 
@@ -1066,7 +1066,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     return `<li class="tn" data-id="${id}" data-status="${esc(turn.status)}"${live ? ' data-live="true"' : ""}>` + receivedLineHTML(turn, look) +
       (cards ? `<div class="ra"><div class="ra-body">${cards}</div></div>` : "") + `</li>`;
   }
-  const regenerate = !turn.unfinished_cause && !live && (said || turn.route === "greeting" || sourceOf(turn) === "continuation" && turn.status === "error") && turn.id === look.regenerateTurnId;
+  const regenerate = !turn.unfinished_cause && !live && sourceOf(turn) !== "proactive" && (said || turn.route === "greeting" || sourceOf(turn) === "continuation" && turn.status === "error") && turn.id === look.regenerateTurnId;
   const unfinished = turn.unfinished_cause && turn.id === look.unfinishedTurnId && !earlierVersion(turn)
     ? cardHTML({ title: t(UNFINISHED_CAUSES[turn.unfinished_cause]), status: "failed", hideStatus: true, close: "", body: look.unfinishedError,
         actions: btn(esc(t("cards.retry")), "sm pri", ' data-act="continue-turn"') }) : "";
@@ -1090,7 +1090,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
       : asked
       ? `<div class="me">` +
         `<div class="chat-message owner-message${state.expandedMessages.has(`${id}:question`) ? " is-expanded" : ""}" data-message="question" data-expandable="true">` +
-        withReactions(bubbleHTML(said ? ownerMessageHTML(turn.question.trim(), query, look.mentions ?? [], look.skills) : "", turn.attachments, turn.quote, messageExpandHTML(turn.question, state.expandedMessages.has(`${id}:question`)), queued ? queuedActionsHTML() : ""), turn.reactions?.owner) +
+        withReactions(bubbleHTML(said ? ownerMessageHTML(turn.question.trim(), query, look.mentions ?? [], look.skills) : "", turn.attachments, turn.quote, messageExpandHTML(turn.question, state.expandedMessages.has(`${id}:question`)), queued ? queuedActionsHTML() : "", sourceOf(turn) !== "proactive"), turn.reactions?.owner) +
         (earlierVersion(turn) ? messageActionsHTML(turn.created_at_ms, false, undefined, false)
           : messageActionsHTML(turn.created_at_ms, false, !queued && !secretCancel && takesBack ? "cancel" : "own", true, "", ownerEditable(turn, true))) +
         versionPagerHTML(turn) + `</div>` +

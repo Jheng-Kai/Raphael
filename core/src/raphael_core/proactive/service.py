@@ -118,10 +118,11 @@ class ProactiveService(Planning, Views, Running):
                 self._notify("agent.turn", {"turn_id": job.run_turn_id, "member_id": 0, "activity_only": True})
 
     def say_turn(self, conversation_id: int, session: str, text: str, *, question: str = "", source: str = PROACTIVE,
-                 events: tuple[dict, ...] = ()) -> int:
+                 events: tuple[dict, ...] = (), quote: dict[str, str] | None = None) -> int:
         turn_id = self._history.add(
             session_id=session, question=question, route=PROACTIVE if source == PROACTIVE else "answer", prefix="", text=text,
-            status="done", source=source, member_id=0, conversation_id=conversation_id, in_transaction=self._conn.in_transaction)
+            status="done", source=source, member_id=0, conversation_id=conversation_id, quote=quote,
+            in_transaction=self._conn.in_transaction)
         if text:
             self._history.add_message(turn_id, "reply", text)
         for event in events:
@@ -133,12 +134,13 @@ class ProactiveService(Planning, Views, Running):
         if self._notify is not None:
             self._notify("agent.turn", {"turn_id": turn_id, "member_id": 0, "activity_only": True})
 
-    def feed(self, job: Job, kind: str, *, notice: bool = True) -> None:
+    def feed(self, job: Job, kind: str, *, notice: bool = True, quote: dict[str, str] | None = None) -> None:
         text = say(self._lang(), f"feed_{kind}", title=job.title)
         turn_id = self.say_turn(
             self._conversations.main(0), f"proactive:{job.id}:feed:{kind}:{self._now_ms()}", text,
             events=({"type": "task_card", "task_id": job.id, "conversation_id": job.conversation_id, "title": job.title,
-                     "state": kind, "text": text},))
+                     "state": kind, "text": text},),
+            **({"question": say(self._lang(), "start"), "quote": quote} if quote else {}))
         self.announce(turn_id, notice=notice)
 
     def propose(self, *, kind: Any, title: Any, reason: Any = "", steps: Any = None, routine: Any = None,
@@ -215,7 +217,7 @@ class ProactiveService(Planning, Views, Running):
                 kind=arguments.get("kind"), title=arguments.get("title"), reason=arguments.get("reason", ""),
                 steps=arguments.get("steps"), routine=arguments.get("routine"), source=source, turn_id=turn_id)
             return {"proposal": {"id": proposal.id, "title": proposal.title, "state": proposal.state}, "created": created,
-                    "note": "It waits as a card for the owner. Nothing runs until they press Start on it; do not start it yourself."}
+                    "note": "It waits among Raphael's ideas for the owner. Nothing runs until they press Start on it; do not start it yourself."}
         if name != "task_plan":
             raise invalid_params("unknown proactive tool")
         if set(arguments) - {"title", "goal", "steps", "start"}:
@@ -250,8 +252,11 @@ class ProactiveService(Planning, Views, Running):
         ended = self.store.jobs(ENDED_STATES, TASKS_LISTED)
         steps = self.store.steps_of([job.id for job in (*active, *ended)])
         proposals = self.store.proposals()
+        started = [proposal for proposal in self.store.recent(self._now_ms() - LEDGER_DAYS * _DAY_MS, LEDGER_MAX)
+                   if proposal.state == "accepted" and proposal.task_id is not None]
         return {
             "proposals": [self.proposal_view(proposal) for proposal in proposals],
+            "started": [{**self.proposal_view(proposal), "task_id": proposal.task_id} for proposal in started],
             "active": [self.job_view(job, steps[job.id], full=False) for job in active],
             "ended": [self.job_view(job, steps[job.id], full=False) for job in ended],
             "counts": {"proposals": len(proposals), "active": len(active),
@@ -293,6 +298,8 @@ class ProactiveService(Planning, Views, Running):
             return {"task": self.job_view(job)}
         job = self.launch(title=proposal.title, goal=proposal.reason, steps=proposal.plan["steps"], proposal_id=proposal.id,
                           cleaned=True, agreed=True)
+        self.feed(job, "running", notice=False, quote={
+            "author": proposal.title, "text": proposal.reason or " · ".join(step["goal"] for step in proposal.plan["steps"])})
         return {"task": self.job_view(job)}
 
     async def _proposal_like(self, params: dict) -> dict:

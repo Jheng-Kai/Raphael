@@ -4795,13 +4795,8 @@ export function checkRendered(name, context = {}) {
       require(steps.length === 4 && who === "小晴,小森,小森,拉斐爾", `four steps, each naming who takes it (${steps.length}: ${who})`);
       for (const row of steps) require(row.scrollWidth <= row.clientWidth + 1 && row.getBoundingClientRect().right <= dialog.getBoundingClientRect().right + 0.5, `each step stays inside the preview (${words(row)})`);
       const actions = [...dialog.querySelectorAll('.mb-dlg-act .btn')].filter(visible);
-      require(actions.map(words).join() === "略過,開始" && actions.map(button => button.dataset.dlg).join() === "skip,start" && actions[1].classList.contains('pri') && !actions[0].classList.contains('pri'), `開始 leads, with 略過 beside it (${actions.map(words).join()})`);
-      const tools = ["like", "dismiss", "close"].map(act => dialog.querySelector(`.mb-dlg-head [data-dlg="${act}"]`));
-      require(tools.every(visible) && tools.slice(0, 2).map(label).join() === "喜歡這類提議,不感興趣" && tools[0].getAttribute('aria-pressed') === "false", `the two ratings of its kind stand in the header, neither pressed (${tools.map(label).join()})`);
-      require(!dialog.querySelector('[data-overflow]'), "with no more menu");
-      const [heart, hidden, close] = tools.map(button => button.getBoundingClientRect());
-      for (const box of [heart, hidden]) require(Math.abs(box.width - close.width) < 0.5 && Math.abs(box.height - close.height) < 0.5 && Math.abs(box.top - close.top) < 0.5, `as large as the close button (${round(box.width)}x${round(box.height)} vs ${round(close.width)}x${round(close.height)})`);
-      require(heart.right <= hidden.left && hidden.right <= close.left, "in a row that ends with the close button");
+      require(actions.map(button => button.dataset.dlg).join() === "more,start" && words(actions[1]) === "開始" && label(actions[0]) === "更多" && actions[1].classList.contains('pri') && !actions[0].classList.contains('pri'), `開始 leads, with the ⋯ menu beside it (${actions.map(words).join()})`);
+      require([...dialog.querySelectorAll('.mb-dlg-head .btn')].filter(visible).map(button => button.dataset.dlg).join() === "close", "the header holds only the close button");
       require(!visible(dialog.querySelector('.rz-preview-new')), "nobody new is needed, so none is named");
       const box = dialog.getBoundingClientRect();
       require(box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight, "the preview fits the window");
@@ -4826,15 +4821,17 @@ export function checkRendered(name, context = {}) {
     }
     if (name === "proactive-idea-liked") {
       require(shown('.rz-preview').length === 1, "the preview stays open");
-      const liked = calls("proactive.proposal_like"), heart = shown('.rz-preview [data-dlg="like"]')[0], proposal = look.proactiveProposals().find(item => item.id === 1);
+      const liked = calls("proactive.proposal_like"), proposal = look.proactiveProposals().find(item => item.id === 1);
       require(liked.length === 1 && liked[0].params.id === 1 && liked[0].params.liked === true && proposal.liked === true, "the kind is remembered as liked, once");
-      const probe = document.createElement('i');
-      probe.style.color = 'var(--raphael-icon)'; document.body.append(probe);
-      const blue = getComputedStyle(probe).color; probe.remove();
-      for (const animation of heart.getAnimations()) animation.finish();
-      const shape = getComputedStyle(heart.querySelector('.i'));
-      require(heart.getAttribute('aria-pressed') === "true" && getComputedStyle(heart).color === blue && shape.fill === blue, `the heart is filled in Raphael's colour (${shape.fill} vs ${blue})`);
-      require(!shown('.mb-menu').length && !calls("proactive.proposal_start").length && !calls("proactive.proposal_dismiss").length && proposal.state === "open", "and nothing started or left the list");
+      require(!shown('.menu').length && !calls("proactive.proposal_start").length && !calls("proactive.proposal_dismiss").length && proposal.state === "open", "and nothing started or left the list");
+      return { check: name };
+    }
+    if (name === "proactive-started-feed") {
+      require(head.dataset.rzMode === "nav" && shown('.rz-tabs .rz-tab[aria-selected="true"]').map(tab => tab.dataset.view).join() === "feed" && !shown('.rz-preview').length, "Start returns to the feed");
+      const quote = shown('.thread .owner-message .message-quote').at(-1), card = shown('.thread .rz-link[data-rz="open-task"]').at(-1);
+      require(quote?.tagName === "SPAN" && words(quote.querySelector('.quote-author')) === TITLE && words(quote.closest('.owner-message')).includes("開始"), "the owner's Start quotes the idea, which has nothing to jump to");
+      require(card && Number(card.dataset.task) === focus()?.id && card.getBoundingClientRect().top >= quote.getBoundingClientRect().bottom, "and Raphael's reply below it carries the task's card");
+      require(look.proactiveProposals().find(item => item.id === 1).state === "accepted" && calls("proactive.proposal_start").length === 1, "the proposal is settled by one call");
       return { check: name };
     }
     if (name === "proactive-started") {

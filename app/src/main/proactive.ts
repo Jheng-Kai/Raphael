@@ -218,7 +218,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     setTimeout(() => { away.set(id, "gone"); void load(); host.reread(); }, reducedMotion() ? 0 : AWAY_MS);
   }
 
-  function openIdea(id: number, origin: ProactiveView): boolean {
+  function openIdea(id: number): boolean {
     const proposal = overview?.proposals.find(item => item.id === id);
     if (!proposal) return false;
     openPreview(proposal, {
@@ -233,7 +233,10 @@ export function createProactive(host: ProactiveHost): Proactive {
           return true;
         }
         const started = await api.core<{ task: ProactiveTask }>("proactive.proposal_start", { id: item.id });
-        openTask(started.task, origin);
+        if (!taskById(started.task.id)) extra.set(started.task.id, started.task);
+        const main = host.mainConversation();
+        if (main !== undefined && host.conversation() !== main) host.openConversation(main);
+        go("feed");
         await settled();
         return true;
       },
@@ -279,15 +282,15 @@ export function createProactive(host: ProactiveHost): Proactive {
     switch (control.dataset.rz) {
       case "view": go(control.dataset.view as ProactiveView); break;
       case "back": go(from); break;
-      case "idea": openIdea(Number(control.dataset.idea), "ideas"); break;
+      case "idea": openIdea(Number(control.dataset.idea)); break;
       case "open-ideas": {
         const id = Number(control.dataset.proposal), started = allTasks().find(task => task.proposal_id === id);
-        if (openIdea(id, "feed")) break;
+        if (openIdea(id)) break;
         if (started) openTask(started, "feed");
         else go("ideas");
         break;
       }
-      case "task": { const task = taskById(taskId); if (task) openTask(task, "tasks"); break; }
+      case "task": { const task = taskById(taskId); if (task) openTask(task, control.closest<HTMLElement>(".rz-pane")?.dataset.view === "ideas" ? "ideas" : "tasks"); break; }
       case "open-task": {
         const known = taskById(taskId), conversation = Number(control.dataset.conversation);
         if (known) openTask(known, "feed");

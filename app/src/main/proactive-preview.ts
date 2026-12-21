@@ -1,10 +1,9 @@
 import { describeError } from "./format";
 import { getLocale, t } from "./i18n";
-import { confirmAsk, openDialog, type Dialog } from "./member-dialogs";
+import { openDialog, type Dialog } from "./member-dialogs";
 import { routineSentenceHTML } from "./members";
-import { raphaelName } from "./raphael";
 import type { ProactiveProposal } from "./types";
-import { btn, esc, ico, iconButton, toaster } from "./ui";
+import { closeMenu, esc, ico, iconButton, openMenu, toaster } from "./ui";
 
 export interface PreviewHooks {
   face(id: number, size: number): string;
@@ -53,27 +52,19 @@ export function openPreview(first: ProactiveProposal, hooks: PreviewHooks): Dial
     title: proposal.title,
     cls: "mb-confirm rz-preview",
     describedByBody: true,
-    tools: iconButton("heart", t("proactive.like"), ` data-dlg="like" aria-pressed="${proposal.liked}"`, "rz-like") +
-      iconButton("eyeOff", t("proactive.dismiss"), ' data-dlg="dismiss"'),
     body: previewBodyHTML(proposal, hooks.face),
     actions: {
-      secondary: btn(esc(t("proactive.skip")), "", ' data-dlg="skip"'),
+      secondary: iconButton("more", t("chat.more"), ' data-dlg="more" aria-haspopup="menu"'),
       primary: { label: esc(t(proposal.kind === "routine" ? "members.offerYes" : "proactive.start")), attrs: ' data-dlg="start"' },
     },
     onAct(act, target, opened) {
+      const pick = (work: () => Promise<boolean>) => () => { closeMenu(); void run(opened, null, work); };
       if (act === "start") void run(opened, target, () => hooks.start(proposal));
-      else if (act === "skip" || act === "dismiss") void run(opened, target, async () => {
-        const sure = await confirmAsk(act === "skip"
-          ? { title: t("proactive.skipAsk"), hint: t("proactive.skipHint"), action: t("proactive.skip") }
-          : { title: t("proactive.dismissAsk"), hint: t("proactive.dismissHint", { p0: raphaelName() }), action: t("proactive.dismiss") });
-        if (sure) await hooks[act](proposal);
-        return sure;
-      });
-      else if (act === "like") void run(opened, null, async () => {
-        proposal = await hooks.like(proposal, !proposal.liked);
-        target.setAttribute("aria-pressed", String(proposal.liked));
-        return false;
-      });
+      else if (act === "more") openMenu(target, [], "", () => {}, undefined, [
+        { label: t("proactive.like"), icon: proposal.liked ? "check" : "heart", run: pick(async () => { proposal = await hooks.like(proposal, !proposal.liked); return false; }) },
+        { label: t("proactive.skip"), icon: "arrowRight", run: pick(async () => { await hooks.skip(proposal); return true; }) },
+        { label: t("proactive.dismiss"), icon: "eyeOff", run: pick(async () => { await hooks.dismiss(proposal); return true; }) },
+      ]);
     },
   });
   return dialog;

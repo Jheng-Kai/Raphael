@@ -5,7 +5,7 @@ import json
 from ..agent.attribution import is_task_step
 from ..agent.history import Turn
 from ..agent.speaker import RAPHAEL_NAMES
-from .planning import BUILTIN, MEMBER_FIELDS
+from .planning import BUILTIN, MEMBER_FIELDS, PROACTIVE
 from .store import Job, Proposal, Step
 from .words import say
 
@@ -93,7 +93,8 @@ class Views:
         return {turn_id: {"task_id": job_id, "conversation_id": conversations[job_id]}
                 for turn_id, job_id in jobs.items() if job_id in conversations}
 
-    def current_cards(self, messages: dict[int, list[dict]]) -> dict[int, list[dict]]:
+    def current_cards(self, messages: dict[int, list[dict]], turns: list[Turn]) -> dict[int, list[dict]]:
+        unasked = {turn.id for turn in turns if turn.source in ("routine", PROACTIVE)}
         cards = {(turn_id, message["seq"]): json.loads(message["text"]) for turn_id, lines in messages.items() for message in lines
                  if message["kind"] == "event" and message["text"].startswith(('{"type": "proposal_card"', '{"type": "task_card"'))}
         if not cards:
@@ -105,7 +106,7 @@ class Views:
             shown[turn_id] = []
             for message in lines:
                 card = cards.get((turn_id, message["seq"]), {})
-                if card.get("proposal_id") in gone:
+                if card.get("proposal_id") in gone or (turn_id in unasked and card.get("type") == "proposal_card"):
                     continue
                 if card.get("task_id") in states:
                     message = {**message, "text": json.dumps({**card, "state": states[card["task_id"]]}, ensure_ascii=False)}

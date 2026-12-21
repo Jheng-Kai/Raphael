@@ -8,6 +8,8 @@ const run = ".thread .rz-steps";
 const at = stage => ({ start: "app", proactive: stage });
 const idea = id => `.rz-pane[data-view="ideas"] [data-rz="idea"][data-idea="${id}"]`;
 const preview = id => [...space, ...tab("ideas"), click(idea(id)), wait(".rz-preview")];
+const more = act => [click('.rz-preview [data-dlg="more"]'), wait(".menu .menu-action"), click(`.menu .menu-action[data-action="${["like", "skip", "dismiss"].indexOf(act)}"]`)];
+const begun = '.thread .rz-link[data-rz="open-task"][data-rz-state="running"]';
 const head = act => `.page-agent .mb-head .rz-acts [data-rz="${act}"]`;
 const fold = '.rz-pane[data-view="tasks"] [data-rz="fold"]';
 
@@ -20,22 +22,23 @@ export default [
     [...chiefOpen, click('.mb-chat:not([hidden]) .cmp-input'), { ...key("b"), ctrl: true }, wait("html[data-sidebar-collapsed]"), wait('.rz-entry[data-light="wait"]'), hover("#nav .rz-entry"), check("proactive-entry-rail")], at("member")),
   scene("proactive-ideas", "The proposals tab lists what waits to be started, each with its reason and who would take it; a row is one press that opens it, and nothing runs from here",
     [...space, ...tab("ideas"), check("proactive-ideas")], at("ideas")),
-  scene("proactive-idea-preview", "Opening a proposal shows a preview over the list: its title, why, what is included with who takes each step, Skip beside Start, and the two ratings of its kind beside the close button; nothing is made or started yet",
+  scene("proactive-idea-preview", "Opening a proposal shows a preview over the list: its title, why, what is included with who takes each step, and a ⋯ menu beside Start; nothing is made or started yet",
     [...preview(1), check("proactive-preview")], at("ideas")),
   scene("proactive-idea-new-member", "A proposal that needs somebody new says in its preview which slime it will create; opening it creates nobody",
     [...preview(3), check("proactive-preview-new")], at("ideas")),
   scene("proactive-idea-new-start", "Start on that preview is the owner's yes: the slime is created at once with no second card, and the task goes on with it",
-    [...preview(3), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), wait(`${run} li[data-step="52"][data-state="running"]`), check("proactive-new-started")], at("ideas")),
+    [...preview(3), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), click(begun), wait(`${run} li[data-step="52"][data-state="running"]`), check("proactive-new-started")], at("ideas")),
   scene("proactive-feed-idea", "A proposal's card in the feed opens the same preview",
     [...space, click('.thread .rz-link[data-rz="open-ideas"][data-proposal="1"]'), wait(".rz-preview"), check("proactive-preview")], at("ideas")),
-  scene("proactive-idea-start", "Start in the preview makes the task and opens its own conversation: the owner's Start, the list at its end with the first step running, and the proposal leaves the list",
-    [...preview(1), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), wait('.conversation-head[data-rz-mode="task"] .rz-task-pill'), wait(`${run} li[data-state="running"]`), check("proactive-started")], at("ideas")),
-  scene("proactive-idea-like", "The preview's heart says the owner likes this kind of proposal: it fills, the preview stays open and nothing starts",
-    [...preview(1), click('.rz-preview [data-dlg="like"]'), waitCall("proactive.proposal_like"), wait('.rz-preview [data-dlg="like"][aria-pressed="true"]'), check("proactive-idea-liked")], at("ideas")),
-  scene("proactive-idea-skip", "Skip asks first with a button that is not red, then the proposal slides out of the list and off the tab's count, says nothing about its kind and starts nothing",
-    [...preview(3), click('.rz-preview [data-dlg="skip"]'), click('.mb-ask [data-dlg="delete"]'), waitGone(".rz-preview"), waitGone(idea(3)), check("proactive-idea-skipped")], at("ideas")),
-  scene("proactive-idea-dismiss", "Not interested, in the preview's header, asks first in the same way, then the proposal slides out of the list and off the tab's count, and starts nothing",
-    [...preview(3), click('.rz-preview [data-dlg="dismiss"]'), click('.mb-ask [data-dlg="delete"]'), waitGone(".rz-preview"), waitGone(idea(3)), check("proactive-idea-dismissed")], at("ideas")),
+  scene("proactive-idea-start", "Start in the preview makes the task and returns to the feed, where the owner's Start quotes the idea and Raphael's reply carries the task's card; the idea stays in Ideas with its task's ring, and the card opens the task's own conversation with the list at its end and the first step running",
+    [...preview(1), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), wait(begun), check("proactive-started-feed"), click(begun),
+      wait('.conversation-head[data-rz-mode="task"] .rz-task-pill'), wait(`${run} li[data-state="running"]`), check("proactive-started")], at("ideas")),
+  scene("proactive-idea-like", "The preview's ⋯ menu says the owner likes this kind of proposal: the menu closes, the preview stays open and nothing starts",
+    [...preview(1), ...more("like"), waitCall("proactive.proposal_like"), waitGone(".menu"), check("proactive-idea-liked")], at("ideas")),
+  scene("proactive-idea-skip", "Skip, in the preview's ⋯ menu, puts the proposal away at once: it slides out of the list and off the tab's count, says nothing about its kind and starts nothing",
+    [...preview(3), ...more("skip"), waitGone(".rz-preview"), waitGone(idea(3)), check("proactive-idea-skipped")], at("ideas")),
+  scene("proactive-idea-dismiss", "Not interested, in the same menu, puts the proposal away in the same way: it slides out of the list and off the tab's count, and starts nothing",
+    [...preview(3), ...more("dismiss"), waitGone(".rz-preview"), waitGone(idea(3)), check("proactive-idea-dismissed")], at("ideas")),
   scene("proactive-running", "A running task ticks its steps in its own conversation: finished steps are checked with their result, one step is running, and the header counts them",
     [...task(1), wait(`${run} li[data-state="running"]`), check("proactive-running")], at("running")),
   scene("proactive-cancel", "Cancel at the top of a running task stops its work at once: nothing runs, what was finished stays ticked, and the one button left takes it up again",

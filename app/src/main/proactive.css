@@ -115,19 +115,12 @@
 .rz-ask .card-well .card-field > span:first-child { flex: 0 0 auto; min-width: 5em; color: var(--text-3); white-space: nowrap; }
 .rz-ask .card-well .card-field > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rz-stuck .card-actions .btn small { margin-left: 6px; font-size: var(--fs-2xs); color: var(--text-3); }
-.btn.attachment-file.rz-link { align-items: flex-start; gap: 12px; padding: 12px; background: color-mix(in srgb, var(--raphael-color) 12%, var(--surface-2)); }
-.btn.attachment-file.rz-link:hover { background: color-mix(in srgb, var(--raphael-color) 20%, var(--surface-2)); }
-.rz-link-mark { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--raphael-icon); color: var(--on-accent); }
-.rz-link .attachment-name .rz-link-kind { font-weight: var(--weight-medium); color: var(--raphael-icon); }
+.rz-link .i { flex: none; }
 .rz-link .attachment-name small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
-.rz-link[data-rz-state="needs"] .attachment-name .rz-link-kind { color: var(--wait); }
-.rz-link[data-rz-state="review"] .attachment-name .rz-link-kind { color: var(--text); }
-.rz-link[data-rz-state="done"] .attachment-name .rz-link-kind { color: var(--ok); }
-.rz-link[data-rz-state="cancelled"] .attachment-name .rz-link-kind { color: var(--text-3); }
+.rz-link[data-rz-state="needs"] .rz-link-kind { color: var(--wait); }
+.rz-link[data-rz-state="review"] .rz-link-kind { color: var(--text); }
 .rz-preview .mb-dlg-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .rz-preview-why { margin: 0; font-size: var(--fs-sm); line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; }
-.mb-dialog.rz-preview .mb-dlg-head .btn.icon.rz-like[aria-pressed="true"]:not(:disabled) { color: var(--raphael-icon); }
-.rz-preview .rz-like[aria-pressed="true"] .i { fill: currentColor; }
 .rz-preview-new { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
 .rz-preview-h { font-size: var(--fs-2xs); line-height: 18px; color: var(--text-3); }
 .rz-preview-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: -6px 0 0; padding: 0; list-style: none; }

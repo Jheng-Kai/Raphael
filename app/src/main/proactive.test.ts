@@ -25,6 +25,10 @@ const overview = (over: Partial<ProactiveOverview> = {}): ProactiveOverview => (
 const flush = async (): Promise<void> => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
 const sent = (method: string): unknown[] => api.core.mock.calls.filter(call => call[0] === method).map(call => call[1]);
+const menu = async (act: "like" | "skip" | "dismiss"): Promise<void> => {
+  $('.rz-preview [data-dlg="more"]').click(); await flush();
+  $(`.menu .menu-action[data-action="${["like", "skip", "dismiss"].indexOf(act)}"]`).click(); await flush();
+};
 
 let answers: Record<string, (params: Record<string, unknown>) => unknown>;
 
@@ -100,12 +104,12 @@ describe("Raphael's conversation", () => {
     expect(press("#column")).toBe(false);
   });
 
-  test("opening a proposal only shows what it would do, Start makes its task and shows that conversation with the task's pill, and Back returns to the proposals", async () => {
+  test("opening a proposal only shows what it would do, Start makes its task and returns to the feed, the idea stays in Ideas with its task's ring and opens the task, and Back returns to Ideas", async () => {
     const made = task(7, "running", { proposal_id: 1 });
     let started = false;
     const steps = [{ goal: "整理訪談", note: "先看逐字稿", kind: "work" as const, member_id: 3, member_name: "小晴" },
       { goal: "追蹤定價", note: "", kind: "create_member" as const, member_id: null, member_name: "市場觀察員" }];
-    answers["proactive.overview"] = () => started ? overview({ active: [made], counts: { proposals: 0, active: 1, waiting: 0 } })
+    answers["proactive.overview"] = () => started ? overview({ started: [{ ...idea(1, { steps }), task_id: 7 }], active: [made], counts: { proposals: 0, active: 1, waiting: 0 } })
       : overview({ proposals: [idea(1, { steps })], counts: { proposals: 1, active: 0, waiting: 0 } });
     answers["proactive.proposal_start"] = () => { started = true; return { task: made }; };
     const { proactive, host, press } = mount();
@@ -127,16 +131,32 @@ describe("Raphael's conversation", () => {
     await flush();
     expect(sent("proactive.proposal_start")).toEqual([{ id: 1 }]);
     expect(document.querySelector(".rz-preview")).toBeNull();
-    expect(host.openConversation).toHaveBeenLastCalledWith(70);
-    expect($("#head").dataset.rzMode).toBe("task");
-    expect([$(".rz-tabs").hidden, $(".rz-task-pill").hidden, $('[data-rz="back"]').hidden]).toEqual([true, false, false]);
-    expect($(".rz-task-pill").textContent).toContain("任務 7");
-    expect($("#head").firstElementChild).toBe($("#trigger"));
+    expect([host.openConversation.mock.calls.length, proactive.view(), $("#head").dataset.rzMode, $(".rz-tabs").hidden]).toEqual([0, "feed", "nav", false]);
     expect(host.refresh).toHaveBeenCalled();
     expect(proactive.taskOf(70)?.id).toBe(7);
+    press('[data-rz="view"][data-view="ideas"]');
+    expect(document.querySelector('[data-rz="idea"]')).toBeNull();
+    expect($('.rz-pane[data-view="ideas"] [data-rz="task"][data-task="7"] .rz-ring').dataset.state).toBe("running");
+    press('[data-rz="task"][data-task="7"]');
+    expect(host.openConversation).toHaveBeenLastCalledWith(70);
+    expect([$("#head").dataset.rzMode, $(".rz-tabs").hidden, $(".rz-task-pill").hidden, $('[data-rz="back"]').hidden]).toEqual(["task", true, false, false]);
+    expect($(".rz-task-pill").textContent).toContain("任務 7");
+    expect($("#head").firstElementChild).toBe($("#trigger"));
     press('[data-rz="back"]');
     expect(host.openConversation).toHaveBeenLastCalledWith(MAIN);
     expect([proactive.view(), $(".rz-tabs").hidden, $(".rz-task-pill").hidden]).toEqual(["ideas", false, true]);
+  });
+
+  test("Start on a proposal's card in a slime's conversation brings the owner to Raphael's feed", async () => {
+    answers["proactive.overview"] = () => overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } });
+    answers["proactive.proposal_start"] = () => ({ task: task(7, "running", { proposal_id: 1 }) });
+    const { proactive, host, press } = mount({ raphael: false, conversation: 99 });
+    await proactive.load();
+    $("#column").innerHTML = '<button data-rz="open-ideas" data-proposal="1"></button>';
+    press('[data-rz="open-ideas"]');
+    $('.rz-preview [data-dlg="start"]').click();
+    await flush();
+    expect([host.openConversation.mock.calls, proactive.view()]).toEqual([[[MAIN]], "feed"]);
   });
 
   test("a routine proposal's preview says when it runs and for whom: closing adds nothing, Add adds it to its member and settles the proposal", async () => {
@@ -164,7 +184,7 @@ describe("Raphael's conversation", () => {
     expect(document.querySelector(".rz-preview")).toBeNull();
   });
 
-  test("the preview rates the kind of proposal in a press, with no menu, and Start is asked once however often it is pressed", async () => {
+  test("the preview's ⋯ menu rates the kind of proposal, and Start is asked once however often it is pressed", async () => {
     let release!: (value: object) => void;
     answers["proactive.overview"] = () => overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } });
     answers["proactive.proposal_like"] = params => ({ proposal: idea(1, { liked: !!params.liked }) });
@@ -173,15 +193,14 @@ describe("Raphael's conversation", () => {
     await proactive.load();
     press('[data-rz="view"][data-view="ideas"]');
     press('[data-rz="idea"][data-idea="1"]');
-    const like = $('.rz-preview [data-dlg="like"]');
-    expect([document.querySelector(".rz-preview [data-overflow]"), document.querySelector(".rz-preview-new")]).toEqual([null, null]);
-    expect([...document.querySelectorAll(".rz-preview .mb-dlg-head .btn")].map(item => item.getAttribute("aria-label")).slice(0, 2)).toEqual([t("proactive.like"), t("proactive.dismiss")]);
-    expect([...document.querySelectorAll(".rz-preview .mb-dlg-act .btn")].map(item => item.textContent)).toEqual([t("proactive.skip"), t("proactive.start")]);
-    for (const pressed of ["true", "false"]) {
-      like.click();
-      await flush();
-      expect(like.getAttribute("aria-pressed")).toBe(pressed);
-    }
+    expect(document.querySelector(".rz-preview-new")).toBeNull();
+    expect([...document.querySelectorAll<HTMLElement>(".rz-preview .mb-dlg-head .btn")].map(item => item.dataset.dlg)).toEqual(["close"]);
+    expect([...document.querySelectorAll(".rz-preview .mb-dlg-act .btn")].map(item => item.getAttribute("aria-label") ?? item.textContent)).toEqual([t("chat.more"), t("proactive.start")]);
+    $('.rz-preview [data-dlg="more"]').click(); await flush();
+    expect([...document.querySelectorAll(".menu .menu-action")].map(item => item.textContent)).toEqual([t("proactive.like"), t("proactive.skip"), t("proactive.dismiss")]);
+    $('.menu .menu-action[data-action="0"]').click(); await flush();
+    expect(document.querySelector(".menu")).toBeNull();
+    await menu("like");
     expect(sent("proactive.proposal_like")).toEqual([{ id: 1, liked: true }, { id: 1, liked: false }]);
     expect(document.querySelector(".rz-preview")).not.toBeNull();
     const start = $<HTMLButtonElement>('.rz-preview [data-dlg="start"]');
@@ -194,8 +213,8 @@ describe("Raphael's conversation", () => {
     expect(sent("proactive.proposal_start")).toEqual([{ id: 1 }]);
   });
 
-  test.each([["skip", "proactive.proposal_skip", "proactive.skipAsk"], ["dismiss", "proactive.proposal_dismiss", "proactive.dismissAsk"]] as const)(
-    "%s asks first with a button that is not red, and only a yes puts the proposal away: it slides out and then is gone from the list and the feed", async (act, method, asked) => {
+  test.each([["skip", "proactive.proposal_skip"], ["dismiss", "proactive.proposal_dismiss"]] as const)(
+    "%s in the preview's ⋯ menu puts the proposal away at once: it slides out and then is gone from the list and the feed", async (act, method) => {
       vi.useFakeTimers();
       let open = [idea(1), idea(2)];
       answers["proactive.overview"] = () => overview({ proposals: open, counts: { proposals: open.length, active: 0, waiting: 0 } });
@@ -207,17 +226,8 @@ describe("Raphael's conversation", () => {
       press('[data-rz="view"][data-view="ideas"]');
       press('[data-rz="idea"][data-idea="1"]');
       const before = proactive.stamp(turn);
-      $(`.rz-preview [data-dlg="${act}"]`).click();
-      await flush();
-      expect($(".mb-ask h2").textContent).toBe(t(asked));
-      $('.mb-ask [data-dlg="cancel"]').click();
-      await flush();
-      expect([sent(method), document.querySelector(".rz-preview") !== null, rows()]).toEqual([[], true, ["1", "2"]]);
-      $(`.rz-preview [data-dlg="${act}"]`).click();
-      await flush();
-      $('.mb-ask [data-dlg="delete"]').click();
-      await flush();
-      expect([sent(method), document.querySelector(".mb-scrim")]).toEqual([[{ id: 1 }], null]);
+      await menu(act);
+      expect([sent(method), document.querySelector(".mb-scrim"), document.querySelector(".mb-ask")]).toEqual([[{ id: 1 }], null, null]);
       await proactive.load();
       expect([rows(), proactive.proposalAway(1), proactive.stamp(turn) !== before]).toEqual([["1 away", "2"], "leaving", true]);
       expect(host.redraw).toHaveBeenCalled();
@@ -235,8 +245,7 @@ describe("Raphael's conversation", () => {
     await proactive.load();
     press('[data-rz="view"][data-view="ideas"]');
     press('[data-rz="idea"][data-idea="1"]');
-    $('.rz-preview [data-dlg="skip"]').click(); await flush();
-    $('.mb-ask [data-dlg="delete"]').click(); await flush();
+    await menu("skip");
     expect([proactive.proposalAway(1), host.reread.mock.calls.length, document.querySelector(".mb-scrim")]).toEqual([undefined, 0, null]);
     $("#column").innerHTML = '<button data-rz="open-ideas" data-proposal="1"></button>';
     press('[data-rz="open-ideas"]');
@@ -258,8 +267,7 @@ describe("Raphael's conversation", () => {
     await proactive.load();
     press('[data-rz="view"][data-view="ideas"]');
     press('[data-rz="idea"][data-idea="1"]');
-    $('.rz-preview [data-dlg="skip"]').click(); await flush();
-    $('.mb-ask [data-dlg="delete"]').click(); await flush();
+    await menu("skip");
     expect([document.querySelectorAll('[data-rz="idea"]:not(.is-away)').length, proactive.proposalAway(1)]).toEqual([1, undefined]);
     expect(document.querySelector(".rz-preview")).not.toBeNull();
   });

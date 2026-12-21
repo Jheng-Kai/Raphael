@@ -97,6 +97,16 @@ _ROWS = {
         "中途被打斷", "it was interrupted", "途中で中断されました", "中途被打断", "도중에 중단되었습니다",
         "se interrumpió", "a été interrompue", "wurde unterbrochen", "foi interrompida", "è stato interrotto",
         "было прервано", "đã bị gián đoạn", "ถูกขัดจังหวะ", "terputus di tengah jalan", "yarıda kesildi"),
+    "feed_running": (
+        "開始了，做好或需要你的時候我會在這裡說", "Started. I will say so here when it is ready or needs you.",
+        "始めました。できたときや確認が必要なときはここでお知らせします", "开始了，做好或需要你的时候我会在这里说",
+        "시작했습니다. 완료되거나 확인이 필요하면 여기서 알려 드릴게요", "En marcha. Te aviso aquí cuando esté listo o te necesite.",
+        "C'est parti. Je vous préviens ici quand ce sera prêt ou que j'aurai besoin de vous.",
+        "Gestartet. Ich sage hier Bescheid, wenn es fertig ist oder ich dich brauche.",
+        "Comecei. Aviso aqui quando estiver pronto ou precisar de você.", "Avviato. Ti avviso qui quando è pronto o ho bisogno di te.",
+        "Начал. Сообщу здесь, когда будет готово или понадобитесь вы.", "Đã bắt đầu. Tôi sẽ báo ở đây khi xong hoặc khi cần bạn.",
+        "เริ่มแล้ว จะบอกตรงนี้เมื่อเสร็จหรือเมื่อต้องการคุณ", "Sudah dimulai. Saya kabari di sini saat selesai atau butuh Anda.",
+        "Başladım. Hazır olduğunda ya da sana ihtiyaç olduğunda burada söylerim."),
     "feed_review": (
         "做好了，等你看結果：{title}", "Ready for you to look at: {title}", "できました。結果を見てください：{title}",
         "做好了，等你看结果：{title}", "완료, 결과를 확인해 주세요: {title}", "Listo para que lo veas: {title}",

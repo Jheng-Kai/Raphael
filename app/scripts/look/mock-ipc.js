@@ -1310,8 +1310,8 @@ export function installMock(fixture, config = {}, target = window) {
       notify("ProactiveChanged", task ? { task_id: task.id, conversation_id: task.conversation_id } : { task_id: 0, conversation_id: 0 });
       if (task) for (const id of [task.plan_turn_id, task.run_turn_id]) if (id) notify("AgentTurn", { turn_id: id, member_id: 0 });
     };
-    const card = (text, at, body) => {
-      const made = turn(nextId(data.turns), main(), text, at);
+    const card = (text, at, body, more = {}) => {
+      const made = turn(nextId(data.turns), main(), text, at, more);
       made.messages.push(event(2, at, { ...body, text }));
       data.turns.push(made);
       return made;
@@ -1365,7 +1365,9 @@ export function installMock(fixture, config = {}, target = window) {
     const overview = () => {
       const ended = kept.tasks.filter(task => ["done", "cancelled"].includes(task.state)).sort((a, b) => (b.finished_at_ms ?? 0) - (a.finished_at_ms ?? 0));
       const active = kept.tasks.filter(task => !ended.includes(task)), open = kept.proposals.filter(item => item.state === "open");
+      const started = kept.proposals.filter(item => item.state === "accepted" && kept.tasks.some(task => task.proposal_id === item.id));
       return { proposals: open.map(({ state, plan, ...shown }) => shown),
+        started: started.map(({ state, plan, ...shown }) => ({ ...shown, task_id: kept.tasks.find(task => task.proposal_id === shown.id).id })),
         active: active.map(task => view(task, false)), ended: ended.map(task => view(task, false)),
         counts: { proposals: open.length, active: active.length, waiting: active.filter(task => task.state === "needs").length },
         builtin: Object.entries(BUILTIN).map(([key, [, schedule]]) => {
@@ -1392,7 +1394,8 @@ export function installMock(fixture, config = {}, target = window) {
       finish(past, data.now - 2 * day + 45 * minute);
       cancel(launch(4, "重新命名共用資料夾", "把共用資料夾改成一致的命名", [step(41, "列出目前的資料夾", "", 2)], data.now - 3 * day), data.now - 3 * day + 5 * minute);
       const idea = kept.proposals.find(item => item.source !== "chat");
-      card("巡查完了，有一件事可以先準備", data.now - 20 * minute, { type: "proposal_card", proposal_id: idea.id, title: idea.title, reason: idea.reason });
+      card("可以先準備這件事", data.now - 20 * minute, { type: "proposal_card", proposal_id: idea.id, title: idea.title, reason: idea.reason },
+        { question: "接下來可以先做什麼？", route: "answer", source: "typed" });
       if (stage !== "ideas") {
         const focus = launch(1, "整理訪談重點，準備週三的原型檢查", "這週有三份訪談摘要還沒併進需求清單", focusSteps(stage === "member"), at + minute);
         const [first, second] = focus.steps;
@@ -1437,7 +1440,9 @@ export function installMock(fixture, config = {}, target = window) {
         if (proposal.state !== "open") return { task: view(need(begun, "This proposal has already been answered")) };
         proposal.state = "accepted";
         const task = launch(nextId(kept.tasks), proposal.title, proposal.reason, structuredClone(proposal.plan), Date.now(), proposal.id, true);
-        notify("ConversationsChanged", { member_id: 0 }); changed(task);
+        const said = card("開始了，做好或需要你的時候我會在這裡說", Date.now(), { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: "running" },
+          { question: "開始", quote: { author: proposal.title, text: proposal.reason } });
+        notify("ConversationsChanged", { member_id: 0 }); changed(task); notify("AgentTurn", { turn_id: said.id, member_id: 0 });
         return { task: view(task) };
       }
       const task = need(kept.tasks.find(item => item.id === p.task_id) ?? kept.tasks.find(item => item.conversation_id === p.conversation_id), "there is no such task");

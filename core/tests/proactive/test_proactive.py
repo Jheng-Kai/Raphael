@@ -17,7 +17,7 @@ def desk(rig, conn):
     return Desk(rig, conn)
 
 
-async def test_a_proposal_waits_as_a_card_until_the_owner_starts_it_and_then_runs_in_its_own_conversation(desk):
+async def test_an_idea_waits_until_the_owner_starts_it_and_runs_in_its_own_conversation_while_the_feed_quotes_the_start(desk):
     researcher, writer = desk.team()
     main = desk.conversations.main(0)
     patrol = desk.history.add(session_id="patrol", question="Patrol", route="routine", prefix="", text="", status="running",
@@ -33,6 +33,7 @@ async def test_a_proposal_waits_as_a_card_until_the_owner_starts_it_and_then_run
     assert [turn["id"] for turn in desk.turns(main)] == [patrol]
     assert desk.events(patrol) == [{"type": "proposal_card", "proposal_id": proposal.id, "title": "Compare sample prices",
                                     "reason": "Two lists changed", "text": "Compare sample prices"}]
+    assert desk.service.current_cards(desk.history.messages([patrol]), [desk.history.get(patrol)]) == {patrol: []}
     assert [row["id"] for row in desk.conversations.list(0, tasks=True)] == [main]
 
     task = (await desk.rig.call("proactive.proposal_start", {"id": proposal.id}))["task"]
@@ -47,10 +48,17 @@ async def test_a_proposal_waits_as_a_card_until_the_owner_starts_it_and_then_run
     assert [(step["goal"], step["state"]) for step in task["steps"]] == [
         ("Collect the three sample price lists", "running"), ("Write the comparison copy", "todo")]
     assert [item["member_id"] for item in desk.work()] == [researcher]
+    said = desk.turns(main)[-1]
+    assert [turn["id"] for turn in desk.turns(main)] == [patrol, said["id"]] and (said["question"], said["text"], said["source"]) == (
+        "Start", "Started. I will say so here when it is ready or needs you.", "proactive")
+    assert desk.history.get(said["id"]).quote == {"author": "Compare sample prices", "text": "Two lists changed"}
+    assert desk.events(said["id"]) == [{"type": "task_card", "task_id": task["id"], "conversation_id": task["conversation_id"],
+                                        "title": "Compare sample prices", "state": "running", "text": said["text"]}]
     overview = await desk.rig.call("proactive.overview")
     assert overview["proposals"] == [] and overview["counts"] == {"proposals": 0, "active": 1, "waiting": 0}
+    assert [(item["id"], item["task_id"]) for item in overview["started"]] == [(proposal.id, task["id"])]
     again = (await desk.rig.call("proactive.proposal_start", {"id": proposal.id}))["task"]
-    assert again["id"] == task["id"] and len(desk.work()) == 1
+    assert again["id"] == task["id"] and len(desk.work()) == 1 and len(desk.turns(main)) == 2
 
 
 async def test_started_steps_run_one_after_another_and_raphael_writes_the_result_the_owner_looks_at(desk):
@@ -102,7 +110,7 @@ async def test_started_steps_run_one_after_another_and_raphael_writes_the_result
     assert overview["counts"] == {"proposals": 0, "active": 1, "waiting": 0} and desk.service.waiting_cards() == []
     feeds = len(desk.turns(main))
     done = (await desk.rig.call("proactive.task_finish", {"task_id": task["id"]}))["task"]
-    cards = desk.service.current_cards(desk.history.messages([feed["id"]]))[feed["id"]]
+    cards = desk.service.current_cards(desk.history.messages([feed["id"]]), [desk.history.get(feed["id"])])[feed["id"]]
     assert [json.loads(line["text"])["state"] for line in cards if line["kind"] == "event"] == ["done"]
     assert done["state"] == "done" and done["finished_at_ms"] and len(desk.turns(main)) == feeds
     overview = await desk.rig.call("proactive.overview")
@@ -165,7 +173,7 @@ async def test_without_slimes_raphael_does_the_steps_in_the_tasks_own_conversati
     desk.end(desk.worker(both, 1))
     desk.end(desk.worker(both, 2))
     assert [item["member_id"] for item in desk.work()] == [0] * 4 and desk.work()[-1]["text"].startswith(REPORT_PROMPT)
-    assert [turn["source"] for turn in desk.turns(main)] == ["proactive"]
+    assert [turn["source"] for turn in desk.turns(main)] == ["proactive"] * 3
 
 
 async def test_a_tasks_plan_comes_with_every_read_of_its_conversation_so_the_checklist_ticks_live(desk):
@@ -324,9 +332,9 @@ async def test_declining_the_new_member_creates_nobody_and_cancels_the_task(desk
 async def test_a_proposal_put_away_leaves_the_feed_for_good_and_every_other_card_stays(desk):
     desk.team()
     main = desk.conversations.main(0)
-    patrol = desk.history.add(session_id="patrol", question="Patrol", route="routine", prefix="", text="Three ideas.", status="done",
-                              source="routine", member_id=0, conversation_id=main)
-    made = [desk.service.propose(kind="task", title=f"Sample idea {number}", reason="", steps=STEPS, source="patrol", turn_id=patrol)[0]
+    patrol = desk.history.add(session_id="chat", question="What next?", route="answer", prefix="", text="Three ideas.", status="done",
+                              source="typed", member_id=0, conversation_id=main)
+    made = [desk.service.propose(kind="task", title=f"Sample idea {number}", reason="", steps=STEPS, source="chat", turn_id=patrol)[0]
             for number in range(1, 4)]
     desk.history.add_message(patrol, "event", '{"type": "action", "action": "open"}')
     assert await desk.rig.call("proactive.proposal_skip", {"id": made[0].id}) == {"skipped": True}
@@ -335,10 +343,10 @@ async def test_a_proposal_put_away_leaves_the_feed_for_good_and_every_other_card
     await desk.rig.call("proactive.proposal_start", {"id": made[2].id})
     assert await desk.rig.call("proactive.proposal_skip", {"id": made[2].id}) == {"skipped": False}
     messages = desk.history.messages([patrol])
-    shown = desk.service.current_cards(messages)
+    shown = desk.service.current_cards(messages, [desk.history.get(patrol)])
     assert [event.get("proposal_id") for event in map(json.loads, (line["text"] for line in shown[patrol] if line["kind"] == "event"))] == [
         made[2].id, None]
-    assert len(messages[patrol]) == len(shown[patrol]) + 2 and desk.service.current_cards({}) == {}
+    assert len(messages[patrol]) == len(shown[patrol]) + 2 and desk.service.current_cards({}, []) == {}
 
 
 async def test_allow_everything_creates_the_member_without_a_card(desk):

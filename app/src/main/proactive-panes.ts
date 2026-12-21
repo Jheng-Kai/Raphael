@@ -3,7 +3,7 @@ import { t } from "./i18n";
 import { RAPHAEL_ID } from "./members";
 import { ringHTML, taskCountText } from "./proactive-cards";
 import { raphaelName } from "./raphael";
-import type { ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
+import type { ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState, StartedIdea } from "./types";
 import { btn, esc, ico } from "./ui";
 
 export type ProactiveView = "feed" | "ideas" | "tasks";
@@ -43,6 +43,12 @@ function ideaHTML(item: ProactiveProposal, data: PaneData): string {
     `<span class="rz-row-who">${who}<span class="rz-row-by">${esc(label)}</span></span></div>`;
 }
 
+function startedHTML(item: StartedIdea, data: PaneData): string {
+  const task = [...(data.overview?.active ?? []), ...(data.overview?.ended ?? [])].find(known => known.id === item.task_id);
+  return `<div class="rz-row" role="button" tabindex="0" data-rz="task" data-task="${item.task_id}">` +
+    `<span class="rz-row-main"><b>${esc(item.title)}</b><span>${esc(item.reason)}</span></span>${task ? ringHTML(task) : ""}</div>`;
+}
+
 const isEnded = (task: ProactiveTask): boolean => task.state === "done" || task.state === "cancelled";
 const toneAttr = (task: ProactiveTask): string => task.state === "needs" ? ' data-tone="wait"' : task.state === "review" ? ' data-tone="look"' : "";
 
@@ -60,9 +66,11 @@ const empty = (text: string): string => `<div class="rz-card"><p class="rz-empty
 export function paneHTML(id: ProactivePane, data: PaneData): string {
   const name = raphaelName(), overview = data.overview;
   if (id === "ideas") {
-    const items = overview?.proposals ?? [];
-    return cap(t("proactive.ideasCap", { p0: name })) +
-      (items.length ? `<div class="rz-card">${items.map(item => ideaHTML(item, data)).join("")}</div>` : empty(t(overview ? "proactive.ideasEmpty" : "common.loading")));
+    const rows = [...(overview?.proposals ?? []).map(item => ({ at: item.created_at_ms, html: ideaHTML(item, data) })),
+      ...(overview?.started ?? []).map(item => ({ at: item.created_at_ms, html: startedHTML(item, data) }))].sort((a, b) => b.at - a.at);
+    return cap(t("proactive.ideasCap", { p0: name })) + (rows.length
+      ? `<div class="rz-card">${rows.map(row => row.html).join("")}</div>`
+      : empty(t(overview ? "proactive.ideasEmpty" : "common.loading")));
   }
   const all = [...(overview?.active ?? []), ...(overview?.ended ?? [])];
   if (!all.length) return cap(t("proactive.tasksCap", { p0: name })) + empty(t(overview ? "proactive.tasksEmpty" : "common.loading"));

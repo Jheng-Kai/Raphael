@@ -69,6 +69,14 @@ test("a connected tool its service will refuse for a while says why and when it 
   expect(reasonText(step({ server: "Notes", outcome: "error", reason: "plan_excluded" }))).toContain("方案不包含");
 });
 
+test("a quote the owner picked jumps to what it quotes, and an idea Raphael quoted for the owner's Start stays still and is not sent again", () => {
+  const quote = { author: "Sample idea", text: "Why it helps" };
+  for (const [source, tag, again] of [["app", "BUTTON", "true"], ["proactive", "SPAN", "false"]] as const) {
+    document.body.innerHTML = turnHTML(turn(93, { source, question: "Start", quote }), emptyTimelineState(), false, { ...LOOK, regenerateTurnId: 93 });
+    expect([document.querySelector(".bubble .message-quote")?.tagName, document.querySelector<HTMLElement>(".ra [data-regenerate]")?.dataset.regenerate]).toEqual([tag, again]);
+  }
+});
+
 test("queued owner bubbles contain withdraw and send now, with no queued words or live presence", () => {
   setLocale("en");
   document.body.innerHTML = turnHTML(turn(91, { status: "queued", text: "", messages: [], model: null }), emptyTimelineState(), false, LOOK);

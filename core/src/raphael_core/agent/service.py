@@ -6825,7 +6825,7 @@ class AgentService:
         delegates_by_turn = getattr(self._background, "delegate_views_for_turns", lambda turn_ids: {})(ids)
         edited = self._history.version_counts(ids)
         steps_of_tasks = self.proactive.step_origins(turns) if self.proactive is not None else {}
-        messages = self.proactive.current_cards(messages) if self.proactive is not None else messages
+        messages = self.proactive.current_cards(messages, turns) if self.proactive is not None else messages
         work_ids = {int(turn.session_id.removeprefix("handoff:")) for turn in turns
                     if turn.scope == "exchange" and turn.session_id.startswith("handoff:")
                     and turn.session_id.removeprefix("handoff:").isdigit()}
