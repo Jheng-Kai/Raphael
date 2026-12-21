@@ -1,4 +1,4 @@
-import { rewind } from "./rewind-catalogs";
+import { rewindJa } from "./rewind-catalogs";
 import { tourJa } from "./tour-catalogs";
 import { analysisJa } from "./analysis-catalogs";
 import { navJa } from "./nav-catalogs";
@@ -2133,5 +2133,5 @@ export const ja = {
   "report.allWellNoLimit": "《告。全システム正常。》",
   "usage.weeklyOpus": "週間枠 · Opus",
   "usage.weeklySonnet": "週間枠 · Sonnet",
-  ...tourJa, ...analysisJa, ...rewind["ja"],
+  ...tourJa, ...analysisJa, ...rewindJa,
 } satisfies Messages;

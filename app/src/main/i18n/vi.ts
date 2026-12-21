@@ -1,4 +1,4 @@
-import { rewind } from "./rewind-catalogs";
+import { rewindVi } from "./rewind-catalogs";
 import { tourVi } from "./tour-catalogs";
 import { analysisVi } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2325,5 +2325,5 @@ export const vi = {
   "report.allWellNoLimit": "《Thông báo. Mọi thứ ổn.》",
   "usage.weeklyOpus": "Hạn mức hằng tuần · Opus",
   "usage.weeklySonnet": "Hạn mức hằng tuần · Sonnet",
-  ...tourVi, ...analysisVi, ...rewind["vi"],
+  ...tourVi, ...analysisVi, ...rewindVi,
 } satisfies Messages;

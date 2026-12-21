@@ -1,4 +1,4 @@
-import { rewind } from "./rewind-catalogs";
+import { rewindFr } from "./rewind-catalogs";
 import { tourFr } from "./tour-catalogs";
 import { analysisFr } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2325,5 +2325,5 @@ export const fr = {
   "report.allWellNoLimit": "《Avis. Tout va bien.》",
   "usage.weeklyOpus": "Limite hebdomadaire · Opus",
   "usage.weeklySonnet": "Limite hebdomadaire · Sonnet",
-  ...tourFr, ...analysisFr, ...rewind["fr"],
+  ...tourFr, ...analysisFr, ...rewindFr,
 } satisfies Messages;

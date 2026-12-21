@@ -1,4 +1,4 @@
-import { rewind } from "./rewind-catalogs";
+import { rewindEs } from "./rewind-catalogs";
 import { tourEs } from "./tour-catalogs";
 import { analysisEs } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2325,5 +2325,5 @@ export const es = {
   "report.allWellNoLimit": "《Aviso. Todo va bien.》",
   "usage.weeklyOpus": "Límite semanal · Opus",
   "usage.weeklySonnet": "Límite semanal · Sonnet",
-  ...tourEs, ...analysisEs, ...rewind["es"],
+  ...tourEs, ...analysisEs, ...rewindEs,
 } satisfies Messages;

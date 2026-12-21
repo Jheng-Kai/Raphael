@@ -1,4 +1,4 @@
-import { rewind } from "./rewind-catalogs";
+import { rewindRu } from "./rewind-catalogs";
 import { tourRu } from "./tour-catalogs";
 import { analysisRu } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2325,5 +2325,5 @@ export const ru = {
   "report.allWellNoLimit": "《Уведомление. Всё в порядке.》",
   "usage.weeklyOpus": "Недельный лимит · Opus",
   "usage.weeklySonnet": "Недельный лимит · Sonnet",
-  ...tourRu, ...analysisRu, ...rewind["ru"],
+  ...tourRu, ...analysisRu, ...rewindRu,
 } satisfies Messages;
