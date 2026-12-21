@@ -13,7 +13,7 @@ export interface PlanLook {
 }
 
 const STATE_WORDS: Record<ProactiveTaskState, MessageKey> = {
-  running: "proactive.busy", needs: "proactive.needs", review: "proactive.review", done: "proactive.done", cancelled: "proactive.cancelled",
+  running: "proactive.busy", needs: "proactive.needs", review: "proactive.review", done: "proactive.done",
 };
 const FIELD_WORDS: Record<string, MessageKey> = {
   name: "proactive.field.name", role: "proactive.field.role", instructions: "proactive.field.instructions", group: "proactive.field.group",
@@ -85,7 +85,7 @@ function stuckCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaiting, {
       ` data-rz="assign" data-member="${person.id}"${ids}${off}`)).join("");
   return cardHTML({
     title: t("proactive.stuckTitle"), status: "waiting", statusText: t("cards.needsYou"), statusInHeading: true, body: waiting.text,
-    actions: people, close: waitingCloseHTML(` data-rz="cancel"${ids}${off}`, t("proactive.cancelTask")),
+    actions: people,
     cls: "permission-card rz-ask rz-stuck", attrs: ` data-rz-waiting="stuck" data-rz-key="${task.id}:${waiting.step_id}"`,
   });
 }
@@ -133,7 +133,7 @@ const feedLinkHTML = (attrs: string, icon: "steps" | "sparkle", title: string, k
 
 export function feedCardHTML(event: FeedEvent, stateOf?: TaskStateOf, awayOf?: ProposalAwayOf): string {
   if (event.type === "task_card") {
-    const told = event.state === "stopped" ? "cancelled" : event.state ?? "";
+    const told = event.state ?? "";
     const state = stateOf?.(event.task_id!) ?? (told in STATE_WORDS ? told as ProactiveTaskState : "running");
     return feedLinkHTML(` data-rz="open-task" data-task="${event.task_id}" data-conversation="${event.conversation_id}" data-rz-state="${state}"`, "steps", event.title!, taskStateText(state));
   }

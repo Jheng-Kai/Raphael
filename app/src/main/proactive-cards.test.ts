@@ -55,7 +55,7 @@ describe("a task's checklist", () => {
     expect(taskCountText({ state: "done", done: 3, total: 3 })).toBe(t("proactive.done"));
     expect(ringHTML({ state: "running", done: 1, total: 3 })).toContain('data-state="running" style="--p:0.333"');
     expect(taskCountText({ state: "review", done: 3, total: 3 })).toBe(t("proactive.review"));
-    expect(ringHTML({ state: "cancelled", done: 0, total: 0 })).toContain('style="--p:0"');
+    expect(ringHTML({ state: "review", done: 0, total: 0 })).toContain('style="--p:0"');
     expect(ringHTML({ state: "done", done: 5, total: 3 })).toContain('style="--p:1"');
   });
 });
@@ -76,7 +76,7 @@ describe("what a task waits for", () => {
     expect(busy.match(/data-step="12" disabled/g)).toHaveLength(2);
   });
 
-  test("a stuck step offers each candidate, marks who has tried, and lets the owner cancel the task", () => {
+  test("a stuck step offers each candidate and marks who has tried, with no button to end the task", () => {
     const waiting = { kind: "stuck" as const, step_id: 12, step_kind: "work" as const, text: "小森試了兩次都沒有完成", candidates: [{ id: 4, name: "小森", tried: true }, { id: 6, name: "小葵", tried: false }] };
     const html = waitingHTML(task({ state: "needs", waiting }), LOOK);
     expect(html).toContain(t("proactive.stuckTitle"));
@@ -84,10 +84,9 @@ describe("what a task waits for", () => {
     expect([...html.matchAll(/data-rz="assign" data-member="(\d+)" data-task="5" data-step="12"/g)].map(match => match[1])).toEqual(["4", "6"]);
     expect(html).toContain(`${t("proactive.assign", { p0: "小森" })}<small>${t("proactive.tried")}</small>`);
     expect(html).toContain(`>${t("proactive.assign", { p0: "小葵" })}</button>`);
-    expect(html).toContain('data-rz="cancel" data-task="5" data-step="12"');
-    expect(html).toContain(`aria-label="${t("proactive.cancelTask")}"`);
+    expect(html).not.toMatch(/data-rz="(cancel|delete)"/);
     const busy = waitingHTML(task({ state: "needs", waiting }), { ...LOOK, answering: key => key === "task:5" });
-    expect(busy.match(/data-step="12" disabled/g)).toHaveLength(3);
+    expect(busy.match(/data-step="12" disabled/g)).toHaveLength(2);
   });
 
   test("a member waiting in its own conversation gets one button that opens it", () => {
@@ -141,7 +140,7 @@ describe("a card in Raphael's feed", () => {
     expect(feedCardHTML(card)).toContain(`data-rz-state="review"><`.slice(0, -1));
     expect(feedCardHTML(card, id => id === 5 ? "done" : undefined)).toContain(`<small class="rz-link-kind">${t("proactive.done")}</small>`);
     expect(feedCardHTML(card, () => undefined)).toContain(`<small class="rz-link-kind">${t("proactive.review")}</small>`);
-    expect(feedCardHTML({ ...card, state: "stopped" })).toContain(`<small class="rz-link-kind">${t("proactive.cancelled")}</small>`);
+    expect(feedCardHTML({ ...card, state: "stopped" })).toContain(`<small class="rz-link-kind">${t("proactive.busy")}</small>`);
   });
 
   test("a proposal put away slides out of the feed and then has no card, and the others stay", () => {
@@ -153,9 +152,9 @@ describe("a card in Raphael's feed", () => {
 
   test("every state of a task has its word in another language too", () => {
     setLocale("en");
-    const every: ProactiveTaskState[] = ["running", "needs", "review", "done", "cancelled"];
+    const every: ProactiveTaskState[] = ["running", "needs", "review", "done"];
     expect(every.map(state => taskCountText({ state, done: 0, total: 2 })))
-      .toEqual(["0/2", t("proactive.needs"), t("proactive.review"), t("proactive.done"), t("proactive.cancelled")]);
+      .toEqual(["0/2", t("proactive.needs"), t("proactive.review"), t("proactive.done")]);
     expect(t("proactive.needs")).toBe("Needs you");
   });
 });

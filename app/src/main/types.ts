@@ -323,7 +323,7 @@ export type ProactiveWaiting =
   | { kind: "question"; step_id: number; member_id: number; member_name: string; question: ProactiveQuestion }
   | { kind: "elsewhere"; step_id: number; member_id: number; member_name: string }
   | { kind: "stuck"; step_id: number; step_kind: "work" | "create_member"; text: string; candidates: { id: number; name: string; tried: boolean }[] };
-export type ProactiveTaskState = "running" | "needs" | "review" | "done" | "cancelled";
+export type ProactiveTaskState = "running" | "needs" | "review" | "done";
 export interface ProactiveTask {
   id: number; title: string; goal: string; state: ProactiveTaskState; conversation_id: number; proposal_id: number | null;
   plan_turn_id: number | null; run_turn_id: number | null;

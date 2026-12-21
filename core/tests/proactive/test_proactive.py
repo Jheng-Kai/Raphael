@@ -59,9 +59,13 @@ async def test_an_idea_waits_until_the_owner_starts_it_runs_in_its_own_conversat
     assert [(item["id"], item["task_id"]) for item in overview["started"]] == [(proposal.id, task["id"])]
     again = (await desk.rig.call("proactive.proposal_start", {"id": proposal.id}))["task"]
     assert again["id"] == task["id"] and len(desk.work()) == 1 and len(desk.turns(main)) == 2
-    await desk.rig.call("proactive.task_cancel", {"task_id": task["id"]})
+    assert await desk.rig.call("proactive.task_delete", {"task_id": task["id"]}) == {"deleted": True}
     ended = await desk.rig.call("proactive.overview")
-    assert ended["started"] == [] and [item["id"] for item in ended["ended"]] == [task["id"]]
+    assert ended["started"] == [] and ended["ended"] == [] and ended["active"] == []
+    assert task["conversation_id"] not in [row["id"] for row in desk.conversations.list(0, tasks=True)]
+    assert desk.turns(task["conversation_id"]) == []
+    shown = desk.service.current_cards(desk.history.messages([said["id"]]), [desk.history.get(said["id"])])[said["id"]]
+    assert [line for line in shown if line["kind"] == "event" and '"task_card"' in line["text"]] == []
 
 
 async def test_started_steps_run_one_after_another_and_raphael_writes_the_result_the_owner_looks_at(desk):
@@ -128,7 +132,7 @@ async def test_the_overview_lists_every_task_without_its_steps_and_the_latest_hu
     ended = [desk.service.store.add_job(title=f"Sample task {number}", goal="", conversation_id=desk.conversations.create_task("Sample"),
                                         proposal_id=None, steps=[]) for number in range(101)]
     for number, job in enumerate(ended):
-        desk.service.store.set_job(job.id, state="done" if number % 2 else "cancelled", finished_at_ms=1000 + number)
+        desk.service.store.set_job(job.id, state="done", finished_at_ms=1000 + number)
     desk.conn.commit()
     overview = await desk.rig.call("proactive.overview")
     assert [item["id"] for item in overview["ended"]] == [job.id for job in reversed(ended[1:])]
@@ -138,12 +142,10 @@ async def test_only_the_owners_press_finishes_a_task_and_only_once_there_is_a_re
     desk.team()
     running = await desk.task()
     assert (await desk.rig.call("proactive.task_finish", {"task_id": running["id"]}))["task"]["state"] == "running"
-    assert (await desk.rig.call("proactive.task_continue", {"task_id": running["id"]}))["task"]["state"] == "running"
     looked = await desk.finished(title="Another sample task")
     assert looked["state"] == "review"
     done = (await desk.rig.call("proactive.task_finish", {"task_id": looked["id"]}))["task"]
-    for method in ("task_cancel", "task_continue", "task_finish"):
-        assert (await desk.rig.call(f"proactive.{method}", {"task_id": done["id"]}))["task"]["state"] == "done"
+    assert (await desk.rig.call("proactive.task_finish", {"task_id": done["id"]}))["task"]["state"] == "done"
 
 
 @pytest.mark.parametrize("ending", ["no model", "refused", "failed"])
@@ -317,19 +319,17 @@ async def test_a_plan_started_in_the_chat_first_asks_to_create_the_member(desk):
     assert (await desk.rig.call("routines.list", {"member_id": made.id}))["routines"] == []
 
 
-async def test_declining_the_new_member_creates_nobody_and_cancels_the_task(desk):
+async def test_declining_the_new_member_creates_nobody_and_the_task_waits_for_the_owner(desk):
     desk.team()
     task = await desk.chat_task(NEW)
     answer = await desk.rig.call("proactive.step_answer", {"task_id": task["id"], "step_id": task["steps"][0]["id"],
                                                            "approved": False})
-    assert answer["status"] == "denied" and answer["task"]["state"] == "cancelled"
+    assert answer["status"] == "denied" and answer["task"]["state"] == "needs" and answer["task"]["waiting"]["kind"] == "stuck"
     assert answer["task"]["steps"][0]["result"] == "You declined" and answer["task"]["steps"][1]["state"] == "todo"
     assert desk.rig.service.find("Sample Counsel") is None and desk.work() == []
     again = await desk.rig.call("proactive.step_answer", {"task_id": task["id"], "step_id": task["steps"][0]["id"],
                                                           "approved": True})
     assert again["status"] == "gone" and desk.rig.service.find("Sample Counsel") is None
-    back = (await desk.rig.call("proactive.task_continue", {"task_id": task["id"]}))["task"]
-    assert back["state"] == "needs" and back["waiting"]["kind"] == "create_member"
 
 
 async def test_a_proposal_put_away_leaves_the_feed_for_good_and_every_other_card_stays(desk):
@@ -372,57 +372,46 @@ async def test_skipping_or_not_interested_runs_nothing_and_only_not_interested_s
     assert desk.service.store.jobs((*ACTIVE_STATES, *ENDED_STATES)) == []
 
 
-async def test_cancelling_stops_the_work_at_once_and_continuing_takes_up_the_unfinished_steps(desk):
-    researcher, writer = desk.team()
+async def test_deleting_stops_the_work_at_once_and_removes_the_task_with_its_steps_and_conversation(desk):
+    desk.team()
     task = await desk.task()
     desk.end(desk.worker(task, 1))
-    turns, worker = len(desk.turns(task["conversation_id"])), desk.worker(task, 2)
-    cancelled = (await desk.rig.call("proactive.task_cancel", {"task_id": task["id"]}))["task"]
-    assert cancelled["state"] == "cancelled" and [step["state"] for step in cancelled["steps"]] == ["done", "todo"]
-    assert desk.rig.background.cancelled == [desk.work()[1]["session_id"]] and cancelled["finished_at_ms"]
-    assert len(desk.turns(task["conversation_id"])) == turns
+    worker = desk.worker(task, 2)
+    assert await desk.rig.call("proactive.task_delete", {"task_id": task["id"]}) == {"deleted": True}
+    assert desk.rig.background.cancelled == [desk.work()[1]["session_id"]]
+    assert desk.turns(task["conversation_id"]) == [] and desk.service.store.steps(task["id"]) == []
     desk.end(worker)
-    assert (await desk.view(task))["state"] == "cancelled" and len(desk.work()) == 2
-    assert [item["id"] for item in (await desk.rig.call("proactive.overview"))["ended"]] == [task["id"]]
-    desk.rig.wall.now += 1
-    back = (await desk.rig.call("proactive.task_continue", {"task_id": task["id"]}))["task"]
-    assert back["state"] == "running" and back["finished_at_ms"] is None
-    assert [(step["state"], step["member_id"], step["attempts"]) for step in back["steps"]] == [
-        ("done", researcher, 1), ("running", writer, 1)]
-    assert len(desk.work()) == 3 and desk.work()[2]["session_id"] != desk.work()[1]["session_id"]
+    overview = await desk.rig.call("proactive.overview")
+    assert overview["active"] == [] and overview["ended"] == [] and len(desk.work()) == 2
+    with pytest.raises(RpcError):
+        await desk.rig.call("proactive.task_finish", {"task_id": task["id"]})
 
 
-async def test_a_waiting_or_finished_task_can_be_cancelled_and_continues_where_it_was(desk):
+async def test_a_waiting_or_finished_task_can_be_deleted_too(desk):
     desk.team()
     main = desk.conversations.main(0)
     stuck = await desk.task()
     for _ in range(2):
         desk.end(desk.worker(stuck, 1), "failed")
     assert (await desk.view(stuck))["state"] == "needs"
-    assert (await desk.rig.call("proactive.task_cancel", {"task_id": stuck["id"]}))["task"]["state"] == "cancelled"
-    back = (await desk.rig.call("proactive.task_continue", {"task_id": stuck["id"]}))["task"]
-    assert back["state"] == "running" and (back["steps"][0]["attempts"], back["steps"][0]["result"]) == (1, "")
     looked = await desk.finished(title="Another sample task")
     work, feeds = len(desk.work()), len(desk.turns(main))
-    assert (await desk.rig.call("proactive.task_cancel", {"task_id": looked["id"]}))["task"]["state"] == "cancelled"
-    assert (await desk.rig.call("proactive.task_continue", {"task_id": looked["id"]}))["task"]["state"] == "review"
+    for task in (stuck, looked):
+        assert await desk.rig.call("proactive.task_delete", {"task_id": task["id"]}) == {"deleted": True}
+    assert (await desk.rig.call("proactive.overview"))["active"] == []
     assert len(desk.work()) == work and len(desk.turns(main)) == feeds
 
 
-async def test_cancelling_while_the_result_is_written_writes_it_again_on_continue(desk):
+async def test_deleting_while_the_result_is_written_stops_the_writer(desk):
     desk.team()
     desk.settings.set("agent_model", "openai/gpt-6-luna")
     task = await desk.task(STEPS[:1])
     desk.end(desk.worker(task, 1))
     writer = desk.reporter(task)
-    assert (await desk.rig.call("proactive.task_cancel", {"task_id": task["id"]}))["task"]["state"] == "cancelled"
+    assert await desk.rig.call("proactive.task_delete", {"task_id": task["id"]}) == {"deleted": True}
     assert desk.rig.background.cancelled == [desk.work()[1]["session_id"]]
     desk.end(writer, "cancelled", text="")
-    assert (await desk.view(task))["state"] == "cancelled"
-    assert (await desk.rig.call("proactive.task_continue", {"task_id": task["id"]}))["task"]["state"] == "running"
-    assert len(desk.work()) == 3 and desk.work()[2]["text"].startswith(REPORT_PROMPT)
-    desk.end(desk.reporter(task), text="The second list is the cheapest.")
-    assert (await desk.view(task))["state"] == "review"
+    assert (await desk.rig.call("proactive.overview"))["active"] == [] and len(desk.work()) == 2
 
 
 async def test_a_step_the_owner_stopped_waits_for_them_instead_of_going_to_somebody_else(desk):
@@ -433,13 +422,13 @@ async def test_a_step_the_owner_stopped_waits_for_them_instead_of_going_to_someb
     assert task["state"] == "needs" and task["waiting"]["kind"] == "stuck" and len(desk.work()) == 1
 
 
-@pytest.mark.parametrize("state", ["done", "review", "cancelled", "needs", "running"])
+@pytest.mark.parametrize("state", ["done", "review", "needs", "running"])
 async def test_saying_more_in_a_tasks_conversation_goes_on_with_the_steps_still_to_do(desk, state):
     desk.team()
-    if state in ("done", "review", "cancelled"):
+    if state in ("done", "review"):
         task = await desk.finished()
-        if state != "review":
-            await desk.rig.call(f"proactive.task_{'finish' if state == 'done' else 'cancel'}", {"task_id": task["id"]})
+        if state == "done":
+            await desk.rig.call("proactive.task_finish", {"task_id": task["id"]})
     else:
         task = await desk.task()
         if state == "needs":
@@ -496,7 +485,7 @@ async def test_a_step_waiting_for_approval_shows_in_the_task_and_resumes(desk):
 async def test_only_an_existing_task_or_proposal_can_be_read_started_or_rated(desk):
     for method, params in (("proactive.task", {"task_id": 99}), ("proactive.proposal_start", {"id": 99}),
                            ("proactive.proposal_like", {"id": 99, "liked": True}), ("proactive.proposal_skip", {"id": 99}),
-                           ("proactive.proposal_dismiss", {"id": 99}), ("proactive.task_cancel", {"task_id": 99}),
-                           ("proactive.task_finish", {"task_id": 99}), ("proactive.task_continue", {"task_id": 99})):
+                           ("proactive.proposal_dismiss", {"id": 99}), ("proactive.task_delete", {"task_id": 99}),
+                           ("proactive.task_finish", {"task_id": 99})):
         with pytest.raises(RpcError):
             await desk.rig.call(method, params)

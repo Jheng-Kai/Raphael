@@ -17,7 +17,7 @@ PROPOSAL_KINDS = ("task", "routine")
 PROPOSAL_SOURCES = ("chat", "patrol", "brief")
 WORKING_STATES = ("running", "needs")
 ACTIVE_STATES = (*WORKING_STATES, "review")
-ENDED_STATES = ("done", "cancelled")
+ENDED_STATES = ("done",)
 
 
 @dataclass(frozen=True)
@@ -200,6 +200,10 @@ class ProactiveStore:
             return
         names = ", ".join(f"{name} = ?" for name in fields)
         self._conn.execute(f"UPDATE proactive_tasks SET {names} WHERE id = ?", (*fields.values(), job_id))
+
+    def delete_job(self, job_id: int) -> None:
+        self._conn.execute("DELETE FROM proactive_steps WHERE task_id = ?", (job_id,))
+        self._conn.execute("DELETE FROM proactive_tasks WHERE id = ?", (job_id,))
 
     def steps(self, job_id: int) -> list[Step]:
         rows = self._conn.execute("SELECT * FROM proactive_steps WHERE task_id = ? ORDER BY position", (job_id,))

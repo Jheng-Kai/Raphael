@@ -108,6 +108,8 @@ class Views:
                 card = cards.get((turn_id, message["seq"]), {})
                 if card.get("proposal_id") in gone or (turn_id in unasked and card.get("type") == "proposal_card"):
                     continue
+                if card.get("type") == "task_card" and card.get("task_id") not in states:
+                    continue
                 if card.get("task_id") in states:
                     message = {**message, "text": json.dumps({**card, "state": states[card["task_id"]]}, ensure_ascii=False)}
                 shown[turn_id].append(message)

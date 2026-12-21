@@ -14,26 +14,26 @@ checklist that stays at the very end of the conversation and ticks as its steps 
 member's conversation the step is headed as a task of Raphael's, never as a routine, and pressing that line opens the task. What a task waits for is one card under the
 checklist: a new slime to create, a stuck step to hand on, a member's own permission question, or a
 member waiting in its own conversation. When every step is done Raphael writes the result as a message in that conversation and the task
-waits for the owner to look: only their Done finishes it. Cancel ends a task at once and Continue takes it up again. The panel lists the
+waits for the owner to look: only their Done finishes it. Delete stops a task at once and removes it with its conversation. The panel lists the
 two built-in routines, both made switched on, with a switch each and no number to tune, and below them the check-in with a
 switch of its own. Coming back to Raphael after three quiet hours starts one check-in: Raphael speaks first, never at a
 first meeting, and never while its switch is off.
 
 How to get to it: press Raphael's entry at the top of the sidebar (the grey line under its name says what it is doing), then a tab; a proposal's
-row or its card in the feed opens its preview, its ⋯ or a right-click on the row starts, rates or puts it away, whose Start returns to the feed; a started idea's row (there until its task is done or cancelled) or a card in the feed opens its task, whose Cancel, Done and Continue are at the
-right of its header; the line at the end of the tasks tab opens the ended ones; the face in the header opens the panel.
+row or its card in the feed opens its preview, its ⋯ or a right-click on the row starts, rates or puts it away, whose Start returns to the feed; a started idea's row (there until its task is done) or a card in the feed opens its task; a task row's ⋯ or a right-click on
+the row offers Done and Delete; the line at the end of the tasks tab opens the done ones; the face in the header opens the panel.
 
 ```powershell
-npm run look -- proactive-feed proactive-entry-away proactive-entry-rail proactive-ideas proactive-idea-preview proactive-feed-idea proactive-idea-new-member proactive-idea-new-start proactive-idea-start proactive-idea-like proactive-idea-skip proactive-idea-dismiss proactive-running proactive-cancel proactive-continue proactive-needs-member proactive-member-create proactive-member-decline proactive-question proactive-question-allow proactive-question-deny proactive-stuck proactive-reassign proactive-elsewhere proactive-review proactive-result proactive-finish proactive-tasks proactive-tasks-look proactive-tasks-ended proactive-page proactive-back proactive-routine proactive-routine-accept proactive-suggest proactive-details proactive-builtin-off proactive-tabs-narrow proactive-slime-unchanged --theme both --width 1120,720,1920x1080
+npm run look -- proactive-feed proactive-entry-away proactive-entry-rail proactive-ideas proactive-idea-preview proactive-feed-idea proactive-idea-new-member proactive-idea-new-start proactive-idea-start proactive-idea-like proactive-idea-skip proactive-idea-dismiss proactive-running proactive-needs-member proactive-member-create proactive-member-decline proactive-question proactive-question-allow proactive-question-deny proactive-stuck proactive-reassign proactive-elsewhere proactive-review proactive-result proactive-finish proactive-delete proactive-tasks proactive-tasks-look proactive-tasks-ended proactive-page proactive-back proactive-routine proactive-routine-accept proactive-suggest proactive-details proactive-builtin-off proactive-tabs-narrow proactive-slime-unchanged --theme both --width 1120,720,1920x1080
 ```
 
 The fixture is the mock IPC's own (`variant.proactive`): made-up proposals, tasks, steps and members, and no core,
 model, scheduler or connected app runs. `proactive-align` measures the waiting card's left edge against the checklist
 above it and against the reply, and fails on any difference of half a pixel or more.
 `proactive-result` drives a running task to its end and checks the header and Raphael's result above the steps;
-`proactive-finish` presses Done. `proactive-page` opens a page inside a task and checks that one back button is left.
+`proactive-finish` presses Done and `proactive-delete` Delete in a task row's ⋯. `proactive-page` opens a page inside a task and checks that one back button is left.
 `proactive-slime-unchanged` checks that a slime's header has no tabs; `proactive-feed` that arriving asks for one
-check-in. Core behaviour (proposal limits, the steps' order, the next member after a failure, approvals, cancelling and continuing, the written result, the built-in
+check-in. Core behaviour (proposal limits, the steps' order, the next member after a failure, approvals, deleting a task, the written result, the built-in
 routines made once and switched on, the check-in's conditions) is in
 `core/tests/proactive/test_proactive.py` and `test_proactive_rules.py`, and `test_app_wiring.py` runs a task through the
 real background engine with the offline model; a PNG cannot prove any of it.

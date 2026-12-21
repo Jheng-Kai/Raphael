@@ -417,7 +417,7 @@ usage.export usage.runs
 OWNER_ONLY["routines.webhook"] = "Webhook addresses and secrets are owner-only."
 OWNER_ONLY.update(dict.fromkeys(
     ("proactive.proposal_start", "proactive.proposal_like", "proactive.proposal_skip", "proactive.proposal_dismiss",
-     "proactive.proposal_settle", "proactive.task_cancel", "proactive.task_finish", "proactive.task_continue",
+     "proactive.proposal_settle", "proactive.task_finish", "proactive.task_delete",
      "proactive.step_answer", "proactive.step_assign", "proactive.builtin_set", "proactive.checkin"),
     "Only the owner's press starts, rates, skips or dismisses a proposal, cancels, finishes or continues a task, answers "
     "its cards and switches the built-in brief and patrol, and only the owner opening Raphael's conversation starts its check-in."))

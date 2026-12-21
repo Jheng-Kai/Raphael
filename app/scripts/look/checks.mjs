@@ -4686,14 +4686,13 @@ export function checkRendered(name, context = {}) {
     const atEnd = () => [...document.querySelectorAll('.thread > li.tn')].filter(line => !line.matches('.tn-presence')).at(-1)?.matches('.tn-plan');
     const none = selector => require(!shown(selector).length, `nothing of ${selector} is shown`);
     const label = element => element?.getAttribute('aria-label') ?? element?.title ?? "";
-    const ENDED = ["done", "cancelled"], ACTS = { running: "取消", needs: "取消", review: "取消,完成", done: "", cancelled: "繼續" };
+    const ENDED = ["done"];
     const acts = () => shown('.page-agent .mb-head .rz-acts .btn').map(words).join();
     const inTask = (title = TITLE) => {
       require(head.dataset.rzMode === "task", "the header is the task's");
       require(!shown('.rz-tabs').length && shown('.rz-back').length === 1, "the tabs give way to a back button");
       require(shown('.page-agent .mb-head .back-button').length === 1 && shown('.rz-back')[0].matches('.back-button[data-nav-back]'), "one back button, the app's own");
-      const state = look.proactiveTasks().find(task => task.title === title)?.state;
-      require(acts() === ACTS[state], `the buttons at its top are the ones its state takes (${state}: ${acts()})`);
+      require(!acts(), `no button is at its top (${acts()})`);
       const slot = document.querySelector('.page-agent .mb-head-l').getBoundingClientRect(), back = shown('.rz-back')[0].getBoundingClientRect();
       require(!shown('.page-agent .mb-head [data-act="status"]').length && Math.abs(back.left - slot.left) <= 1, `the work-status button gives way to the back button, which takes its place (${round(back.left - slot.left)} px)`);
       require(words(document.querySelector('.rz-task-pill .rz-task-t')) === title, `the header names the task (${words(document.querySelector('.rz-task-pill .rz-task-t'))})`);
@@ -4855,15 +4854,6 @@ export function checkRendered(name, context = {}) {
       none('.thread .rz-ask'); none('.thread .rz-question');
       return { check: name, steps: states() };
     }
-    if (name === "proactive-cancelled" || name === "proactive-continued") {
-      inTask(); none('.thread .rz-ask');
-      const again = name === "proactive-continued", list = rows();
-      require(calls("proactive.task_cancel").length === 1 && calls("proactive.task_continue").length === (again ? 1 : 0), "each button is one call");
-      require(states() === (again ? "done,running,todo,todo" : "done,todo,todo,todo") && list[0].checked, again ? `the step it was cancelled in runs again and the finished one is not repeated (${states()})` : `nothing runs and what was finished stays ticked (${states()})`);
-      require(focus().state === (again ? "running" : "cancelled") && count() === (again ? "1/4" : "已取消"), `the header says where it is (${count()})`);
-      require(data.turns.filter(turn => turn.conversation_id === focus().conversation_id).length === 1, "and neither press writes a message");
-      return { check: name };
-    }
     if (name === "proactive-align") {
       const cards = shown('.thread .ra-body > .conversation-card.rz-ask, .thread .ra-body > .rz-question .conversation-card');
       require(cards.length === 1, `one card waits (${cards.length})`);
@@ -4907,11 +4897,11 @@ export function checkRendered(name, context = {}) {
       return { check: name };
     }
     if (name === "proactive-member-declined") {
-      inTask(); none('.thread .rz-ask');
-      require(focus().state === "cancelled" && !data.members.some(member => member.name === "市場觀察員"), "nobody was created and the task is cancelled");
+      inTask(); none('.thread .rz-ask[data-rz-waiting="create_member"]');
+      require(focus().state === "needs" && !data.members.some(member => member.name === "市場觀察員"), "nobody was created and the task waits for the owner");
       const answers = calls("proactive.step_answer"), list = rows();
       require(answers.length === 1 && answers[0].params.approved === false, "one refusal was sent");
-      require(count() === "已取消", `the header says so (${count()})`);
+      require(count() === "等你", `the header says so (${count()})`);
       require(list[1].state === "fail" && list[1].words.includes("你沒有同意") && list.slice(2).every(row => row.state === "todo"), "the step is marked as not agreed and the rest never ran");
       return { check: name };
     }
@@ -4953,6 +4943,13 @@ export function checkRendered(name, context = {}) {
       inTask();
       const card = shown('.thread .rz-ask[data-rz-waiting="elsewhere"]')[0];
       require(words(card).includes("小森") && card.querySelector('[data-rz="open-member"]').dataset.member === "2", "the card names the member and opens its conversation");
+      return { check: name };
+    }
+    if (name === "proactive-finished" || name === "proactive-deleted") {
+      const finished = name === "proactive-finished", task = look.proactiveTasks().find(item => item.title === TITLE);
+      require(calls("proactive.task_finish").length === (finished ? 1 : 0) && calls("proactive.task_delete").length === (finished ? 0 : 1), "one press is one call");
+      require(finished ? task?.state === "done" : !task, finished ? `it is done (${task?.state})` : "the task and its conversation are gone");
+      none('.page-agent .mb-head .rz-acts');
       return { check: name };
     }
     if (name === "proactive-review" || name === "proactive-done") {

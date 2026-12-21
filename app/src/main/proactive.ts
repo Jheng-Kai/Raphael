@@ -5,9 +5,10 @@ import { feedEvents, livePlan, stepsHTML, type ProposalAway } from "./proactive-
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
 import { RAPHAEL_ID } from "./members";
-import { PANES, entryLine, entryState, newestIdea, paneHTML, tabsHTML, taskActsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
+import { PANES, entryLine, entryState, newestIdea, paneHTML, tabsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
 import { ideaActions, openPreview, startLabel, type PreviewHooks } from "./proactive-preview";
 import { raphaelName } from "./raphael";
+import { confirmDelete } from "./member-dialogs";
 import { lightHTML } from "./sidebar-light";
 import type { AgentTurn, MainEvent, ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
 import { backButton as backHTML, closeMenu, esc, openMenu, openPopover, patchHTML, reducedMotion, toaster } from "./ui";
@@ -88,8 +89,6 @@ export function createProactive(host: ProactiveHost): Proactive {
   made.innerHTML = backHTML(t("proactive.back"), ' data-rz="back" hidden', "ra-tool rz-back");
   const backButton = made.content.firstElementChild as HTMLElement;
   host.headLeft.prepend(backButton);
-  const acts = document.createElement("span");
-  acts.className = "rz-acts";
   const panes = Object.fromEntries(PANES.map(id => {
     const pane = document.createElement("div");
     pane.className = "rz-pane"; pane.dataset.view = id; pane.hidden = true;
@@ -191,9 +190,6 @@ export function createProactive(host: ProactiveHost): Proactive {
     const mode = !raphael ? "" : task ? "task" : "nav";
     for (const holder of [host.head, host.el]) if (mode) holder.dataset.rzMode = mode; else delete holder.dataset.rzMode;
     tabs.hidden = mode !== "nav"; pill.hidden = mode !== "task"; backButton.hidden = mode !== "task";
-    const actsHTML = task ? taskActsHTML(task, busy.has(`task:${task.id}`)) : "";
-    patchHTML(acts, actsHTML);
-    if (!actsHTML) acts.remove(); else if (!acts.parentNode) host.headRight.prepend(acts);
     const pane = mode === "nav" && view !== "feed" ? view : null;
     if (pane) host.el.dataset.rzView = pane; else delete host.el.dataset.rzView;
     if (mode === "nav") {
@@ -304,6 +300,23 @@ export function createProactive(host: ProactiveHost): Proactive {
     ]);
   }
 
+  function taskMenu(button: HTMLElement, id: number): void {
+    const task = taskById(id);
+    if (!task) return;
+    const run = (work: () => Promise<void>) => () => { closeMenu(); void work(); };
+    openMenu(button, [], "", () => {}, undefined, [
+      ...(task.state === "review" ? [{ label: t("proactive.finish"), icon: "check" as const,
+        run: run(() => act(`task:${id}`, () => api.core("proactive.task_finish", { task_id: id }))) }] : []),
+      { label: t("members.delete"), icon: "trash" as const, danger: true, run: run(() => removeTask(task)) },
+    ]);
+  }
+
+  async function removeTask(task: ProactiveTask): Promise<void> {
+    if (!(await confirmDelete(task.title))) return;
+    plans.delete(task.conversation_id); extra.delete(task.id);
+    await act(`task:${task.id}`, () => api.core("proactive.task_delete", { task_id: task.id }));
+  }
+
   function answerQuestion(button: HTMLElement, holder: HTMLElement): void {
     const local = button.closest<HTMLElement>(".permission-card [data-act]");
     const task = Number((local ? local.closest<HTMLElement>("[data-task]") : button)?.dataset.task);
@@ -355,9 +368,7 @@ export function createProactive(host: ProactiveHost): Proactive {
       case "approve": step("proactive.step_answer", { step_id: stepId, approved: true }); break;
       case "decline": step("proactive.step_answer", { step_id: stepId, approved: false }); break;
       case "assign": step("proactive.step_assign", { step_id: stepId, member_id: Number(control.dataset.member) }); break;
-      case "cancel": case "finish": case "continue":
-        void act(`task:${taskId}`, () => api.core(`proactive.task_${control.dataset.rz}`, { task_id: taskId }), card);
-        break;
+      case "task-more": taskMenu(control, taskId); break;
       case "fold": endedOpen = !endedOpen; draw(); break;
       case "plan": openPlan(); break;
       default: return false;

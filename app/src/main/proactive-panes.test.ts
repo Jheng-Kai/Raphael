@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
-import { entryLine, entryState, paneHTML, tabsHTML, taskActsHTML, taskPillHTML, type PaneData } from "./proactive-panes";
+import { entryLine, entryState, paneHTML, tabsHTML, taskPillHTML, type PaneData } from "./proactive-panes";
 import { raphaelName } from "./raphael";
 import type { ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
 
@@ -42,17 +42,6 @@ describe("Raphael's tabs", () => {
     expect(taskPillHTML(task(2, "needs"))).toContain(`<small data-tone="wait">${t("proactive.needs")}</small>`);
     expect(taskPillHTML(task(3, "review"))).toContain(`<small data-tone="look">${t("proactive.review")}</small>`);
   });
-
-  test("a task's header offers Cancel until it ends, Done once there is a result, and Continue after a cancel", () => {
-    const acts = (state: ProactiveTaskState): string[] => [...taskActsHTML(task(1, state), false).matchAll(/data-rz="(\w+)" data-task="1">/g)].map(match => match[1]!);
-    expect(acts("running")).toEqual(["cancel"]);
-    expect(acts("needs")).toEqual(["cancel"]);
-    expect(acts("review")).toEqual(["cancel", "finish"]);
-    expect(acts("done")).toEqual([]);
-    expect(acts("cancelled")).toEqual(["continue"]);
-    expect(taskActsHTML(task(1, "review"), true).match(/ disabled/g)).toHaveLength(2);
-    expect(words(taskActsHTML(task(1, "review"), false))).toBe(`${t("common.cancel")} ${t("proactive.finish")}`);
-  });
 });
 
 describe("the proposals", () => {
@@ -81,7 +70,7 @@ describe("the proposals", () => {
 describe("the tasks", () => {
   test("are grouped with what waits for the owner first, a result to look at among them, and each row says how far it is", () => {
     const active = [task(1, "running"), task(2, "needs"), task(3, "review")];
-    const ended = [task(4, "done", { finished_at_ms: NOW - 2 * HOUR }), task(5, "cancelled", { finished_at_ms: NOW - 5 * 60_000 })];
+    const ended = [task(4, "done", { finished_at_ms: NOW - 2 * HOUR }), task(5, "done", { finished_at_ms: NOW - 5 * 60_000 })];
     const html = paneHTML("tasks", data({ overview: overview({ active, ended }), endedOpen: true }));
     expect([...html.matchAll(/data-group="(\w+)"/g)].map(match => match[1])).toEqual(["needs", "running", "ended"]);
     expect([...html.matchAll(/<div class="rz-h">([^<]+)<\/div>/g)].map(match => match[1]))
@@ -91,19 +80,19 @@ describe("the tasks", () => {
     expect(html).toContain(`<span class="rz-row-by" data-tone="wait">${t("proactive.needs")}</span>`);
     expect(html).toContain(`<span class="rz-row-by">${t("conversations.hours", { p0: 2 })}</span>`);
     expect(html).toContain(`<span class="rz-row-by" data-tone="look">${t("proactive.review")}</span>`);
-    expect(html).toContain(`<b>任務 5</b><span>${t("proactive.cancelled")}</span>`);
-    expect(html).not.toContain("目標 5");
+    expect(html).toContain("<b>任務 5</b><span>目標 5</span>");
+    expect([...html.matchAll(/data-rz="task-more" data-task="(\d)"/g)].map(match => match[1])).toEqual(["2", "3", "1", "4", "5"]);
   });
 
   test("the ended ones are folded to a line that counts them until the owner opens it", () => {
-    const list = overview({ active: [task(1, "running")], ended: [task(4, "done"), task(5, "cancelled")] });
+    const list = overview({ active: [task(1, "running")], ended: [task(4, "done"), task(5, "done")] });
     const folded = paneHTML("tasks", data({ overview: list }));
     expect(folded).toMatch(/<button type="button" class="btn rz-h rz-fold" data-rz="fold" aria-expanded="false">/);
     expect(folded).toContain(`${t("proactive.done")}<small>2</small>`);
-    expect([...folded.matchAll(/data-task="(\d)"/g)].map(match => match[1])).toEqual(["1"]);
+    expect([...folded.matchAll(/data-rz="task" data-task="(\d)"/g)].map(match => match[1])).toEqual(["1"]);
     const opened = paneHTML("tasks", data({ overview: list, endedOpen: true }));
     expect(opened).toContain('data-rz="fold" aria-expanded="true"');
-    expect([...opened.matchAll(/data-task="(\d)"/g)].map(match => match[1])).toEqual(["1", "4", "5"]);
+    expect([...opened.matchAll(/data-rz="task" data-task="(\d)"/g)].map(match => match[1])).toEqual(["1", "4", "5"]);
     expect(paneHTML("tasks", data({ overview: overview({ active: [task(1, "running")] }) }))).not.toContain("rz-fold");
   });
 

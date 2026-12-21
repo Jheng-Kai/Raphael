@@ -112,7 +112,7 @@ async def test_a_new_member_is_made_only_on_the_owners_yes_and_then_does_its_ste
     assert waiting["state"] == "needs" and waiting["waiting"]["kind"] == "create_member"
     assert app.members.find("Sample Counsel") is None
     no = await app.call("proactive.step_answer", {"task_id": waiting["id"], "step_id": waiting["steps"][0]["id"], "approved": False})
-    assert no["status"] == "denied" and no["task"]["state"] == "cancelled" and app.members.find("Sample Counsel") is None
+    assert no["status"] == "denied" and no["task"]["state"] == "needs" and app.members.find("Sample Counsel") is None
     assert app._conn.execute("SELECT COUNT(*) FROM worker_tasks").fetchone()[0] == 0
 
     agreed = await in_chat(app, "Review the sample contract again")
@@ -125,10 +125,9 @@ async def test_a_new_member_is_made_only_on_the_owners_yes_and_then_does_its_ste
         (made.id, "done"), (0, "done")]
 
 
-async def test_cancelling_a_started_task_stops_its_work_until_the_owner_continues_it(app):
+async def test_deleting_a_started_task_stops_its_work_and_removes_it(app):
     task = await started(app)
-    cancelled = (await app.call("proactive.task_cancel", {"task_id": task["id"]}))["task"]
-    assert cancelled["state"] == "cancelled"
+    assert await app.call("proactive.task_delete", {"task_id": task["id"]}) == {"deleted": True}
 
     async def ended():
         states = [row[0] for row in app._conn.execute("SELECT state FROM worker_tasks")]
@@ -136,11 +135,9 @@ async def test_cancelling_a_started_task_stops_its_work_until_the_owner_continue
 
     assert len(await until(ended)) == 1
     await asyncio.sleep(0.2)
-    after = (await app.call("proactive.task", {"task_id": task["id"]}))["task"]
-    assert after["state"] == "cancelled" and after["steps"][1]["state"] == "todo"
     assert app._conn.execute("SELECT COUNT(*) FROM worker_tasks").fetchone()[0] == 1
-    await app.call("proactive.task_continue", {"task_id": task["id"]})
-    assert (await settled(app, task))["state"] == "review"
+    assert app._conn.execute("SELECT COUNT(*) FROM proactive_tasks WHERE id = ?", (task["id"],)).fetchone()[0] == 0
+    assert (await app.call("proactive.overview"))["active"] == []
 
 
 async def test_a_new_install_starts_with_the_brief_and_the_patrol_on_and_nothing_proposed(app):

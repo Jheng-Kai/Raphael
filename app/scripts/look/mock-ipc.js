@@ -1295,7 +1295,7 @@ export function installMock(fixture, config = {}, target = window) {
       if (held.state === "wait" && held.kind === "create_member") return { kind: "create_member", step_id: held.id, text: `這件事需要一位新的人選「${held.draft.name}」，要建立嗎？`, fields: held.draft };
       if (held.state === "wait") return kept.question ? { kind: "question", step_id: held.id, member_id: held.member_id, member_name: held.member_name, question: kept.question }
         : { kind: "elsewhere", step_id: held.id, member_id: held.member_id, member_name: held.member_name };
-      return { kind: "stuck", step_id: held.id, step_kind: held.kind, text: `「${held.goal}」沒有完成：${held.result || "執行時出錯"}。請選擇接下來交給誰，或取消這個任務`,
+      return { kind: "stuck", step_id: held.id, step_kind: held.kind, text: `「${held.goal}」沒有完成：${held.result || "執行時出錯"}。請選擇接下來交給誰`,
         candidates: held.kind !== "work" ? [] : data.members.filter(member => member.id !== 0).slice(0, 6).map(member => ({ id: member.id, name: member.name, tried: held.tried.includes(member.id) })) };
     };
     const view = (task, full = true) => {
@@ -1343,17 +1343,10 @@ export function installMock(fixture, config = {}, target = window) {
       kept.tasks.push(task);
       return task;
     };
-    const cancel = (task, at = Date.now()) => {
-      for (const item of task.steps) if (item.state === "running" || item.state === "wait") item.state = "todo";
-      Object.assign(task, { state: "cancelled", finished_at_ms: at });
+    const remove = task => {
+      kept.tasks = kept.tasks.filter(item => item !== task);
+      data.turns = data.turns.filter(turn => turn.conversation_id !== task.conversation_id);
       kept.question = null;
-      return task;
-    };
-    const resume = task => {
-      const left = task.steps.filter(item => item.state !== "done");
-      for (const item of left) Object.assign(item, { state: "todo", attempts: 0, tried: [], result: "" });
-      task.finished_at_ms = null;
-      if (left.length) next(task); else task.state = "review";
     };
     const report = (task, at, text, page = null) => {
       for (const item of task.steps) if (item.state !== "done") Object.assign(item, { state: "done", result: item.result || "已完成", attempts: Math.max(1, item.attempts) });
@@ -1363,7 +1356,7 @@ export function installMock(fixture, config = {}, target = window) {
     const finish = (task, at) => { Object.assign(task, { state: "done", finished_at_ms: at }); };
     const RESULT = "三份訪談有四個共同痛點，其中兩個還沒寫進需求清單，週三先確認這兩個就好";
     const overview = () => {
-      const ended = kept.tasks.filter(task => ["done", "cancelled"].includes(task.state)).sort((a, b) => (b.finished_at_ms ?? 0) - (a.finished_at_ms ?? 0));
+      const ended = kept.tasks.filter(task => task.state === "done").sort((a, b) => (b.finished_at_ms ?? 0) - (a.finished_at_ms ?? 0));
       const active = kept.tasks.filter(task => !ended.includes(task)), open = kept.proposals.filter(item => item.state === "open");
       const started = kept.proposals.filter(item => item.state === "accepted" && kept.tasks.some(task => task.proposal_id === item.id));
       return { proposals: open.map(({ state, plan, ...shown }) => shown),
@@ -1392,7 +1385,6 @@ export function installMock(fixture, config = {}, target = window) {
       const past = launch(3, "上週的研究摘要", "把上週的研究整理成一頁", [step(31, "彙整來源", "", 1), step(32, "寫成摘要", "", 0)], data.now - 2 * day + minute);
       report(past, data.now - 2 * day + 30 * minute, "上週的研究整理成一頁了，點開就能讀", "page-document");
       finish(past, data.now - 2 * day + 45 * minute);
-      cancel(launch(4, "重新命名共用資料夾", "把共用資料夾改成一致的命名", [step(41, "列出目前的資料夾", "", 2)], data.now - 3 * day), data.now - 3 * day + 5 * minute);
       const idea = kept.proposals.find(item => item.source !== "chat");
       card("可以先準備這件事", data.now - 20 * minute, { type: "proposal_card", proposal_id: idea.id, title: idea.title, reason: idea.reason },
         { question: "接下來可以先做什麼？", route: "answer", source: "typed" });
@@ -1447,14 +1439,13 @@ export function installMock(fixture, config = {}, target = window) {
       }
       const task = need(kept.tasks.find(item => item.id === p.task_id) ?? kept.tasks.find(item => item.conversation_id === p.conversation_id), "there is no such task");
       if (method === "proactive.task") return { task: view(task) };
-      if (method === "proactive.task_cancel") { if (!["done", "cancelled"].includes(task.state)) cancel(task); changed(task); return { task: view(task) }; }
       if (method === "proactive.task_finish") { if (task.state === "review") finish(task, Date.now()); changed(task); return { task: view(task) }; }
-      if (method === "proactive.task_continue") { if (task.state === "cancelled") resume(task); changed(task); return { task: view(task) }; }
+      if (method === "proactive.task_delete") { remove(task); notify("ConversationsChanged", { member_id: 0 }); changed(task); return { deleted: true }; }
       const held = need(task.steps.find(item => item.id === p.step_id), "there is no such step in this task");
       if (method === "proactive.step_answer") {
         if (held.kind !== "create_member" || held.state !== "wait" || task.state !== "needs") return { task: view(task), status: "gone" };
         if (p.approved) { create(task, held); next(task); }
-        else { Object.assign(held, { state: "fail", result: "你沒有同意" }); cancel(task); }
+        else { Object.assign(held, { state: "fail", result: "你沒有同意" }); task.state = "needs"; }
         changed(task);
         return { task: view(task), status: p.approved ? "approved" : "denied" };
       }
@@ -2575,7 +2566,7 @@ export function installMock(fixture, config = {}, target = window) {
       case "history.clear": { const deleted=data.history.length; data.history=[]; return {deleted}; }
       case "agent.history.clear": { const before=data.turns.length;data.turns=data.turns.filter(t=>t.member_id!==(p.member_id??0));return {deleted:before-data.turns.length}; }
       case "proactive.overview": case "proactive.task": case "proactive.proposal_start": case "proactive.proposal_like": case "proactive.proposal_skip": case "proactive.proposal_dismiss": case "proactive.proposal_settle":
-      case "proactive.task_cancel": case "proactive.task_finish": case "proactive.task_continue": case "proactive.step_answer": case "proactive.step_assign": case "proactive.builtin_set":
+      case "proactive.task_finish": case "proactive.task_delete": case "proactive.step_answer": case "proactive.step_assign": case "proactive.builtin_set":
       case "proactive.checkin":
         return proactive.call(method, p);
       default: return unsupported(method);

@@ -678,7 +678,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 129
+LATEST = 130
 
 
 def test_v122_forgets_every_saved_cli_window_and_keeps_the_rest_of_each_saved_context(monkeypatch, tmp_path):
@@ -1229,7 +1229,7 @@ SCHEMA_V129 = {**SCHEMA_V128, "proactive_tasks": [
     "state TEXT NOT NULL DEFAULT 'running'", "plan_turn_id INTEGER", "run_turn_id INTEGER", "report_turn_id INTEGER",
     "created_at_ms INTEGER NOT NULL", "started_at_ms INTEGER", "finished_at_ms INTEGER"]}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129)
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130)
 
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):
@@ -2631,8 +2631,11 @@ def test_v129_keeps_every_task_with_its_steps_and_conversation_and_a_stopped_one
                     job = conn.execute("INSERT INTO proactive_tasks(title,conversation_id,state,run_turn_id,page_id,created_at_ms,finished_at_ms)"
                                        " VALUES (?,?,?,7,'page-1',6,8)", (state, conversation, state)).lastrowid
                     conn.execute("INSERT INTO proactive_steps(task_id,position,goal) VALUES (?,1,'Write the copy')", (job,))
-    with closing(db.connect(path)) as upgraded:
-        assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 129)
+        upgraded = db.connect(path)
+    with closing(upgraded):
+        assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 129
         tasks = upgraded.execute("SELECT title,state,run_turn_id,report_turn_id,finished_at_ms FROM proactive_tasks ORDER BY id")
         assert [tuple(row) for row in tasks] == [("running", "running", 7, None, 8), ("needs", "needs", 7, None, 8),
                                                  ("done", "done", 7, None, 8), ("stopped", "cancelled", 7, None, 8)]
@@ -2648,3 +2651,24 @@ def test_v129_keeps_every_task_with_its_steps_and_conversation_and_a_stopped_one
         assert upgraded.execute("SELECT COUNT(*) FROM conversations WHERE task = 1").fetchone()[0] == 3
         with pytest.raises(sqlite3.IntegrityError):
             upgraded.execute("UPDATE proactive_tasks SET state = 'stopped'")
+
+
+def test_v130_a_cancelled_task_waits_for_the_owner_again_with_its_steps_and_conversation(monkeypatch, tmp_path):
+    path = tmp_path / "v129.db"
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 129)
+        with closing(db.connect(path)) as conn:
+            with conn:
+                for state in ("running", "review", "done", "cancelled"):
+                    conversation = conn.execute("INSERT INTO conversations(member_id,title,created_at_ms,updated_at_ms,is_default,task)"
+                                                " VALUES (0,?,5,5,0,1)", (state,)).lastrowid
+                    job = conn.execute("INSERT INTO proactive_tasks(title,conversation_id,state,created_at_ms,finished_at_ms)"
+                                       " VALUES (?,?,?,6,8)", (state, conversation, state)).lastrowid
+                    conn.execute("INSERT INTO proactive_steps(task_id,position,goal) VALUES (?,1,'Write the copy')", (job,))
+    with closing(db.connect(path)) as upgraded:
+        assert upgraded.execute("PRAGMA user_version").fetchone()[0] == LATEST
+        tasks = upgraded.execute("SELECT title,state,finished_at_ms FROM proactive_tasks ORDER BY id")
+        assert [tuple(row) for row in tasks] == [("running", "running", 8), ("review", "review", 8), ("done", "done", 8),
+                                                 ("cancelled", "review", None)]
+        assert upgraded.execute("SELECT COUNT(*) FROM proactive_steps").fetchone()[0] == 4
+        assert upgraded.execute("SELECT COUNT(*) FROM conversations WHERE task = 1").fetchone()[0] == 4

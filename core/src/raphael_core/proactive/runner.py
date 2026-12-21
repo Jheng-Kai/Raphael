@@ -273,38 +273,17 @@ class Running:
         assert found is not None
         self.changed(found)
 
-    async def cancel(self, job: Job) -> Job:
+    async def delete(self, job: Job) -> None:
         workers = [step.worker_task_id for step in self.store.steps(job.id) if step.worker_task_id is not None]
-        writing = self.writing(job)
-        if writing:
+        if self.writing(job):
             workers.append(self.store.report_worker(job))
         with self._conn:
-            for step in self.store.steps(job.id):
-                if step.state in ("running", "wait"):
-                    self.store.set_step(step.id, state="todo", worker_task_id=None)
-            self.store.set_job(job.id, state="cancelled", finished_at_ms=self._now_ms(),
-                               report_turn_id=None if writing else job.report_turn_id)
+            self.store.delete_job(job.id)
         for worker in workers:
             task = self._background.task(worker) if worker is not None else None
             if task is not None:
                 await self._background.cancel_session(task.session_id)
-        found = self.store.job(job.id)
-        assert found is not None
-        self.changed(found)
-        return found
-
-    def resume(self, job: Job) -> Job:
-        unfinished = [step for step in self.store.steps(job.id) if step.state != "done"]
-        looked = not unfinished and job.report_turn_id is not None
-        with self._conn:
-            for step in unfinished:
-                self.store.set_step(step.id, state="todo", attempts=0, tried=(), result="", worker_task_id=None)
-            self.store.set_job(job.id, state="review" if looked else "running", finished_at_ms=None)
-        self.advance(job.id)
-        found = self.store.job(job.id)
-        assert found is not None
-        self.changed(found)
-        return found
+        self.changed()
 
     def replan(self, job: Job, steps: list[dict], turn_id: int | None) -> Job:
         with self._conn:

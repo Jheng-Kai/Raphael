@@ -251,5 +251,5 @@ def test_every_fixed_word_is_written_in_every_language_and_every_method_is_class
     assert {"proactive.overview", "proactive.task"} <= READ_ONLY_RPCS
     assert {name for name in OWNER_ONLY if name.startswith("proactive.")} == {
         "proactive.proposal_start", "proactive.proposal_like", "proactive.proposal_skip", "proactive.proposal_dismiss",
-        "proactive.proposal_settle", "proactive.task_cancel", "proactive.task_finish", "proactive.task_continue",
+        "proactive.proposal_settle", "proactive.task_finish", "proactive.task_delete",
         "proactive.step_answer", "proactive.step_assign", "proactive.builtin_set", "proactive.checkin"}

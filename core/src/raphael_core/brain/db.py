@@ -2784,6 +2784,13 @@ PRAGMA user_version = 129;
 COMMIT;
 """
 
+_MIGRATIONS[130] = """
+BEGIN;
+UPDATE proactive_tasks SET state = 'review', finished_at_ms = NULL WHERE state = 'cancelled';
+PRAGMA user_version = 130;
+COMMIT;
+"""
+
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
 

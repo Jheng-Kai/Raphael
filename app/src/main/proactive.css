@@ -22,8 +22,7 @@
 .page-agent[data-rz-mode="task"] .mb-head [data-act="status"] { display: none; }
 .page-agent[data-rz-mode="nav"] .mb-chat { --row-hang: 44px; }
 .page-agent[data-rz-mode="nav"] .mb-chat .ra-scroll { mask-image: linear-gradient(to bottom, transparent calc(var(--row-lead) - 18px), var(--text) var(--row-lead)); }
-.rz-tabs[hidden], .rz-task-pill[hidden], .rz-back[hidden], .rz-pane[hidden], .mb-chat[data-conversation-page] .mb-head :is(.rz-back, .rz-acts) { display: none; }
-.rz-acts { display: inline-flex; align-items: center; gap: 6px; -webkit-app-region: no-drag; }
+.rz-tabs[hidden], .rz-task-pill[hidden], .rz-back[hidden], .rz-pane[hidden], .mb-chat[data-conversation-page] .mb-head .rz-back { display: none; }
 .rz-tabs { display: flex; justify-content: center; align-items: center; gap: 2px; max-width: 100%; height: 28px; overflow-x: auto; scrollbar-width: none; -webkit-app-region: no-drag; }
 .rz-tab { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-md); background: none; color: var(--text-2); font: inherit; font-size: var(--fs-xs); font-weight: var(--weight-semibold); white-space: nowrap; cursor: pointer; transition: background-color 120ms, color 120ms; }
 .rz-tab:hover { color: var(--text); background: var(--wash); }

@@ -10,7 +10,7 @@ const idea = id => `.rz-pane[data-view="ideas"] [data-rz="idea"][data-idea="${id
 const preview = id => [...space, ...tab("ideas"), click(idea(id)), wait(".rz-preview")];
 const more = act => [click('.rz-preview [data-dlg="more"]'), wait(".menu .menu-action"), click(`.menu .menu-action[data-action="${["like", "skip", "dismiss"].indexOf(act)}"]`)];
 const begun = '.thread .rz-link[data-rz="open-task"][data-rz-state="running"]';
-const head = act => `.page-agent .mb-head .rz-acts [data-rz="${act}"]`;
+const rowMore = id => [click(`.rz-pane[data-view="tasks"] [data-rz="task-more"][data-task="${id}"]`), wait(".menu .menu-action")];
 const fold = '.rz-pane[data-view="tasks"] [data-rz="fold"]';
 
 export default [
@@ -41,16 +41,12 @@ export default [
     [...preview(3), ...more("dismiss"), waitGone(".rz-preview"), waitGone(idea(3)), check("proactive-idea-dismissed")], at("ideas")),
   scene("proactive-running", "A running task ticks its steps in its own conversation: finished steps are checked with their result, one step is running, and the header counts them",
     [...task(1), wait(`${run} li[data-state="running"]`), check("proactive-running")], at("running")),
-  scene("proactive-cancel", "Cancel at the top of a running task stops its work at once: nothing runs, what was finished stays ticked, and the one button left takes it up again",
-    [...task(1), click(head("cancel")), wait(head("continue")), check("proactive-cancelled")], at("running")),
-  scene("proactive-continue", "Continue takes a cancelled task up at the step it was cancelled in, and it can be cancelled again",
-    [...task(1), click(head("cancel")), click(head("continue")), wait(head("cancel")), wait(`${run} li[data-state="running"]`), check("proactive-continued")], at("running")),
   scene("proactive-needs-member", "A step nobody suits asks to create the member first: the card lists the name, role, group, tools and limits, stands on the left edge of the reply above it, and waits for the owner",
     [...task(1), wait('.thread .rz-ask[data-rz-waiting="create_member"]'), check("proactive-member-card"), check("proactive-align")], at("member")),
   scene("proactive-member-create", "Agreeing creates the member, ticks the step and lets the task go on with the new member taking the next step",
     [...task(1), click('.thread .rz-ask [data-rz="approve"]'), waitGone(".thread .rz-ask"), wait(`${run} li[data-step="12"][data-state="done"]`), check("proactive-member-created")], at("member")),
-  scene("proactive-member-decline", "Declining creates nobody and cancels the task, which the owner can still take up again",
-    [...task(1), click('.thread .rz-ask [data-rz="decline"]'), waitGone(".thread .rz-ask"), check("proactive-member-declined")], at("member")),
+  scene("proactive-member-decline", "Declining creates nobody, and the task waits for the owner to choose who tries the step next",
+    [...task(1), click('.thread .rz-ask [data-rz="decline"]'), waitGone('.thread .rz-ask[data-rz-waiting="create_member"]'), wait('.thread .rz-ask[data-rz-waiting="stuck"]'), check("proactive-member-declined")], at("member")),
   scene("proactive-question", "A step that needs the owner's approval shows the worker's own permission card inside the task's conversation, on the left edge of the reply above it",
     [...task(1), wait('.thread .rz-question .conversation-card'), check("proactive-question"), check("proactive-align")], at("question")),
   scene("proactive-question-allow", "Allowing once answers the worker through the existing approval path and the step runs again",
@@ -67,8 +63,10 @@ export default [
     [...task(1), wait(`${run}[data-rz-state="review"]`), check("proactive-review")], at("review")),
   scene("proactive-result", "A task whose last step ends while it is open ticks its steps and gets Raphael's result above them, the list staying at the end, and only the owner's Done is left to finish it",
     [...task(1), wait(`${run} li[data-state="running"]`), lookCall("proactiveFinish", 1), wait(`${run}[data-rz-state="review"]`), check("proactive-review")], at("running")),
-  scene("proactive-finish", "Done, the owner's own press, finishes the task: the header says so, no button is left at its top and the conversation stays open to say more",
-    [...task(1), click(head("finish")), wait(`${run}[data-rz-state="done"]`), waitGone(head("finish")), check("proactive-done")], at("review")),
+  scene("proactive-finish", "Done, in the ⋯ of a task's row, is the owner's own press that finishes it: the row moves to the ended ones and nothing else runs",
+    [...space, ...tab("tasks"), ...rowMore(1), click('.menu .menu-action[data-action="0"]'), waitGone('.rz-pane[data-view="tasks"] [data-group="needs"] [data-task="1"]'), check("proactive-finished")], at("review")),
+  scene("proactive-delete", "Delete, in the same menu, asks first and then removes the task with its conversation",
+    [...space, ...tab("tasks"), ...rowMore(1), click('.menu .menu-action[data-action="1"]'), wait(".mb-delete"), click('.mb-delete [data-dlg="delete"]'), waitGone('.rz-pane[data-view="tasks"] [data-task="1"]'), check("proactive-deleted")], at("review")),
   scene("proactive-tasks", "The tasks tab groups every task by what it needs: waiting for the owner first, then running, each with its progress ring and the faces of who works on it, and the ended ones folded to one line that counts them",
     [...space, ...tab("tasks"), check("proactive-tasks")], at("member")),
   scene("proactive-tasks-look", "A result the owner has not looked at stands among what waits for them, saying so without the orange of a question",

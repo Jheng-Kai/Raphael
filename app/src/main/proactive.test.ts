@@ -325,9 +325,9 @@ describe("Raphael's conversation", () => {
   test("a task the overview no longer lists is known from its own conversation", async () => {
     const { proactive } = mount({ conversation: 70 });
     await proactive.load();
-    proactive.keepPlan(70, task(7, "cancelled"));
+    proactive.keepPlan(70, task(7, "review"));
     proactive.draw();
-    expect([proactive.taskOf(70)?.id, proactive.taskState(7), $("#head").dataset.rzMode]).toEqual([7, "cancelled", "task"]);
+    expect([proactive.taskOf(70)?.id, proactive.taskState(7), $("#head").dataset.rzMode]).toEqual([7, "review", "task"]);
   });
 
   test("a proposal that could not be put away stays, and says why", async () => {
@@ -401,35 +401,39 @@ describe("Raphael's conversation", () => {
 });
 
 describe("a task's conversation", () => {
-  test("the header's buttons cancel the task, take it up again and mark it done, and the owner stays in it", async () => {
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    let state: ProactiveTaskState = "running", release: (() => void) | null = null;
-    answers["proactive.overview"] = () => state === "done" || state === "cancelled" ? overview({ ended: [task(7, state)] })
-      : overview({ active: [task(7, state)], counts: { proposals: 0, active: 1, waiting: 0 } });
-    answers["proactive.task_cancel"] = () => new Promise(resolve => { release = () => { state = "cancelled"; resolve({}); }; });
-    answers["proactive.task_continue"] = () => { state = "review"; return {}; };
+  test("a task row's ⋯, or a right-click on its row, offers Done once there is a result and Delete, which asks first, and the header has no buttons", async () => {
+    let state: ProactiveTaskState = "review", gone = false;
+    answers["proactive.overview"] = () => overview({ active: [...(state === "done" ? [] : [task(7, state)]), ...(gone ? [] : [task(8, "running")])],
+      ended: state === "done" ? [task(7, state)] : [] });
     answers["proactive.task_finish"] = () => { state = "done"; return {}; };
-    const { proactive, host, press } = mount({ conversation: 70 });
+    answers["proactive.task_delete"] = () => { gone = true; return { deleted: true }; };
+    const { proactive, press } = mount();
     await proactive.load();
-    const shown = (): string[] => [...$("#right").querySelectorAll<HTMLElement>(":scope > .rz-acts > .btn")].map(item => item.dataset.rz!);
-    expect(shown()).toEqual(["cancel"]);
-    press('.rz-acts [data-rz="cancel"]'); press('.rz-acts [data-rz="cancel"]');
-    expect($("#right").querySelector<HTMLButtonElement>(".rz-acts .btn")!.disabled).toBe(true);
-    release!();
-    await flush();
-    expect([sent("proactive.task_cancel"), shown()]).toEqual([[{ task_id: 7 }], ["continue"]]);
-    press('.rz-acts [data-rz="continue"]');
-    await flush();
-    expect([sent("proactive.task_continue"), shown()]).toEqual([[{ task_id: 7 }], ["cancel", "finish"]]);
-    press('.rz-acts [data-rz="finish"]');
-    await flush();
-    expect([sent("proactive.task_finish"), $("#right").childElementCount, proactive.taskState(7)]).toEqual([[{ task_id: 7 }], 0, "done"]);
-    expect(host.openConversation).not.toHaveBeenCalled();
-    expect($("#head").dataset.rzMode).toBe("task");
-    press('[data-rz="back"]');
-    expect($(".rz-pane[data-view='tasks'] .rz-fold").getAttribute("aria-expanded")).toBe("false");
-    press(".rz-fold");
-    expect($(".rz-pane[data-view='tasks'] .rz-fold").getAttribute("aria-expanded")).toBe("true");
+    press('[data-rz="view"][data-view="tasks"]');
+    expect(overflowAt($('[data-rz="task"][data-task="8"] .rz-row-main'))?.button.dataset.task).toBe("8");
+    const items = (): (string | null)[] => [...document.querySelectorAll(".menu .menu-action")].map(item => item.textContent);
+    const pick = async (id: number, index: number): Promise<void> => {
+      press(`[data-rz="task-more"][data-task="${id}"]`); await flush();
+      $(`.menu .menu-action[data-action="${index}"]`).click(); await flush();
+    };
+    press('[data-rz="task-more"][data-task="8"]'); await flush();
+    expect(items()).toEqual([t("members.delete")]);
+    $('.menu .menu-action[data-action="0"]').click(); await flush();
+    expect(document.querySelector(".mb-delete")!.textContent).toContain(t("members.deleteConfirm", { p0: "任務 8" }));
+    document.querySelector<HTMLElement>('.mb-delete [data-dlg="cancel"]')!.click(); await flush();
+    expect(sent("proactive.task_delete")).toEqual([]);
+    await pick(8, 0);
+    document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click(); await flush();
+    expect(sent("proactive.task_delete")).toEqual([{ task_id: 8 }]);
+    expect([document.querySelector('[data-rz="task"][data-task="8"]'), proactive.taskState(8)]).toEqual([null, undefined]);
+    press('[data-rz="task-more"][data-task="7"]'); await flush();
+    expect(items()).toEqual([t("proactive.finish"), t("members.delete")]);
+    $('.menu .menu-action[data-action="0"]').click(); await flush();
+    expect([sent("proactive.task_finish"), proactive.taskState(7)]).toEqual([[{ task_id: 7 }], "done"]);
+    const shown = mount({ conversation: 70 });
+    state = "review";
+    await shown.proactive.load();
+    expect([$("#head").dataset.rzMode, $("#right").querySelector(".rz-acts, .btn")]).toEqual(["task", null]);
   });
 
   test("its back button is the app's own, so the owner's back gesture knows it", async () => {
@@ -451,16 +455,15 @@ describe("a task's conversation", () => {
     expect(proactive.stamp(turn)).not.toBe(before);
   });
 
-  test("the cards of a waiting step answer with their task and step: hand on, cancel, create and decline", async () => {
+  test("the cards of a waiting step answer with their task and step: hand on, create and decline", async () => {
     const { proactive, press } = mount({ conversation: 50 });
     await proactive.load();
     $("#column").insertAdjacentHTML("beforeend",
       waitingHTML(task(5, "needs", { waiting: { kind: "stuck", step_id: 12, step_kind: "work", text: "卡住了", candidates: [{ id: 6, name: "小葵", tried: false }] } }), LOOK) +
       waitingHTML(task(5, "needs", { waiting: { kind: "create_member", step_id: 13, text: "要建立嗎", fields: { name: "市場觀察員", role: "追蹤競品" } } }), LOOK) +
       waitingHTML(task(5, "needs", { waiting: { kind: "elsewhere", step_id: 14, member_id: 4, member_name: "小森" } }), LOOK));
-    for (const control of ["assign", "cancel", "approve", "decline"]) { press(`[data-rz="${control}"]`); await flush(); }
+    for (const control of ["assign", "approve", "decline"]) { press(`[data-rz="${control}"]`); await flush(); }
     expect(sent("proactive.step_assign")).toEqual([{ task_id: 5, step_id: 12, member_id: 6 }]);
-    expect(sent("proactive.task_cancel")).toEqual([{ task_id: 5 }]);
     expect(sent("proactive.step_answer")).toEqual([{ task_id: 5, step_id: 13, approved: true }, { task_id: 5, step_id: 13, approved: false }]);
     const { host, press: pressAgain } = mount({ conversation: 50 });
     $("#column").insertAdjacentHTML("beforeend", waitingHTML(task(5, "needs", { waiting: { kind: "elsewhere", step_id: 14, member_id: 4, member_name: "小森" } }), LOOK));
