@@ -30,6 +30,7 @@ jobs:
       frontend: ${{ steps.pick.outputs.frontend }}
       python: ${{ steps.pick.outputs.python }}
       rust: ${{ steps.pick.outputs.rust }}
+      linux: ${{ steps.pick.outputs.linux }}
       packaging: ${{ steps.packaging.outputs.packaging }}
     steps:
       - name: Check out the classifier
@@ -52,10 +53,10 @@ jobs:
           PULL_REQUEST: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          out() { echo "frontend=$1" >> "$GITHUB_OUTPUT"; echo "python=$2" >> "$GITHUB_OUTPUT"; echo "rust=$3" >> "$GITHUB_OUTPUT"; echo "frontend=$1 python=$2 rust=$3"; }
+          out() { printf 'frontend=%s\npython=%s\nrust=%s\nlinux=%s\n' "$@" | tee -a "$GITHUB_OUTPUT"; }
           case "$EVENT" in
-            workflow_dispatch|merge_group) out true true true; exit 0 ;;
-            push) out false false true; exit 0 ;;  # only the Rust dependencies start a push run
+            workflow_dispatch|merge_group) out true true true true; exit 0 ;;
+            push) out false false true false; exit 0 ;;  # only the Rust dependencies start a push run
           esac
           files=$(gh api "repos/$GH_REPO/pulls/$PULL_REQUEST/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')
           printf '%s\n' "$files" | node app/scripts/ci-layers.mjs | tee -a "$GITHUB_OUTPUT"
@@ -179,6 +180,56 @@ jobs:
           path: core/durations-out/share-${{ matrix.share }}.json
           if-no-files-found: warn
           retention-days: 14
+
+  linux-computer:
+    name: Linux computer program tests
+    needs: changes
+    if: needs.changes.outputs.linux == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: core
+    env:
+      RAPHAEL_TEST_MODELS: "0"
+      PYTHON_KEYRING_BACKEND: keyring.backends.fail.Keyring
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.11"
+          working-directory: core
+          enable-cache: true
+          cache-dependency-glob: |
+            uv.lock
+            pyproject.toml
+            .python-version
+
+      - name: Install pinned Python
+        run: uv python install
+
+      - name: Install locked Python dependencies
+        run: uv sync --locked --dev
+
+      - name: Run the tests of the Linux computer's programs with warnings denied and none skipped
+        run: |
+          uv run --locked --no-sync pytest -q -ra -W error \
+            tests/computer/test_checkpoints.py \
+            tests/computer/test_checkpoint_model.py \
+            tests/computer/test_checkpoint_revision.py \
+            tests/computer/test_checkpoint_time.py \
+            tests/computer/test_file_read.py \
+            tests/computer/test_file_search.py \
+            tests/computer/test_file_tools.py \
+            tests/computer/test_housekeeping.py \
+            tests/computer/test_write_boundary_computer.py | tee pytest.log
+          if grep -q '^SKIPPED' pytest.log; then echo "::error::A test of the Linux computer's programs was skipped on Linux."; exit 1; fi
 
   windows-shell:
     name: Windows Rust and Tauri shell
@@ -354,7 +405,7 @@ jobs:
 
   required:
     name: Guardian required gates
-    needs: [changes, frontend, python, windows-shell, macos-shell]
+    needs: [changes, frontend, python, linux-computer, windows-shell, macos-shell]
     if: always() && github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -365,8 +416,10 @@ jobs:
           CHOSEN_FRONTEND: ${{ needs.changes.outputs.frontend }}
           CHOSEN_PYTHON: ${{ needs.changes.outputs.python }}
           CHOSEN_RUST: ${{ needs.changes.outputs.rust }}
+          CHOSEN_LINUX: ${{ needs.changes.outputs.linux }}
           FRONTEND: ${{ needs.frontend.result }}
           PYTHON: ${{ needs.python.result }}
+          LINUX: ${{ needs.linux-computer.result }}
           RUST: ${{ needs.windows-shell.result }}
           MACOS_RUST: ${{ needs.macos-shell.result }}
         run: |
@@ -382,6 +435,7 @@ jobs:
           if [ "$CHANGES" != success ]; then echo "::error::Choosing the layers finished as $CHANGES."; failed=1; fi
           layer "The frontend suite" "$FRONTEND" "$CHOSEN_FRONTEND"
           layer "The Python suite" "$PYTHON" "$CHOSEN_PYTHON"
+          layer "The Linux computer's program tests" "$LINUX" "$CHOSEN_LINUX"
           layer "The Windows Rust job" "$RUST" "$CHOSEN_RUST"
           layer "The macOS Rust job" "$MACOS_RUST" "$CHOSEN_RUST"
           exit "$failed"
