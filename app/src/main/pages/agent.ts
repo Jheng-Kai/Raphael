@@ -2178,7 +2178,7 @@ export function createAgent(app: AppContext, places?: {
     if (source && !owner && control.dataset.regenerate === "true" && look().regenerateTurnId === source.turn.id && source.turn.route !== "greeting") items.push({ id: "regenerate", label: t("chat.regenerate"), icon: "refresh" });
     const ownerAct = pending ? "cancel" : control.dataset.ownerAct;
     if (source && ownerAct && owner && editable(source.turn)) items.push({ id: "edit", label: t("chat.edit"), icon: "pencil" });
-    const member = memberId(), conversation = conversationId(), last = turns[turns.length - 1]?.id;
+    const member = memberId(), conversation = conversationId(), last = turns[turns.length - 1];
     if (owner && source && last && earlierMessage(source.turn, turns)) {
       const action = await rewindAction(source.turn, last, outgoing.some(belongs)).catch(() => undefined);
       if (!control.isConnected || member !== memberId() || conversation !== conversationId()) return;
@@ -2520,7 +2520,7 @@ export function createAgent(app: AppContext, places?: {
       if ((await api.agentRetract(session, member, turn?.id))?.deleted === 0) {
         if (visible && memberId() === member) await load(false); else members.changed();
         const read = turns.find(item => item.id === turn?.id && item.session_id === session);
-        if (turn && waitingTurn(turn) && read && !waitingTurn(read)) showReadNotice(read, turns, members.nameOf(member) || raphaelName());
+        if (turn && waitingTurn(turn) && read && !waitingTurn(read)) showReadNotice(members.nameOf(member) || raphaelName());
         return;
       }
       const draft = await draftFor(pending ? { session_id: session, question: pending.text, attachments: pending.files, quote: pending.quote } : turn!);

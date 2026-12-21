@@ -668,6 +668,7 @@ test("going back confirms the visible tail and returns the earlier draft after t
   typeInto("In progress");
   const action = await rewindMenu(9);
   expect(action?.textContent).toContain(t("chat.rewind"));
+  expect(action?.classList.contains("danger")).toBe(true);
   action!.click(); await flush();
   expect($(".mb-confirm").textContent).toContain(t("chat.rewindConfirm"));
   expect(api.core).not.toHaveBeenCalledWith("agent.history.rewind", expect.not.objectContaining({ preview: true }));
@@ -682,7 +683,7 @@ test("going back confirms the visible tail and returns the earlier draft after t
     return { draft: { text: "Original words", attachments: [{ id: id(4, "csv"), name: "r.csv", mime: "text/csv" }], quote: { author: "Writer", text: "A quote" } } };
   });
   $('[data-dlg="delete"]').click(); await flush();
-  expect(api.core).toHaveBeenCalledWith("agent.history.rewind", { member_id: 3, conversation_id: 83, turn_id: 9, expected_last_turn_id: 8 });
+  expect(api.core).toHaveBeenCalledWith("agent.history.rewind", { member_id: 3, conversation_id: 83, turn_id: 9, expected_last_turn_id: 8, expected_last_session_id: "s8" });
   expect(composerNow()).toEqual({ text: "In progress\n\nOriginal words", chips: ["r.csv"], quote: "A quote" });
   expect(document.activeElement).toBe(box());
   expect(lines(9) + lines(8)).toBe(0);
@@ -707,7 +708,7 @@ test.each(["running", "reminder", "messaging"])("the earlier message menu reflec
   closeMenu(); agent.hide();
 });
 
-test.each(["steered", "last", "earlier"])("a refused cancellation explains how to revise a read message %s", async kind => {
+test.each(["steered", "last", "earlier"])("a refused cancellation says the member already read the message %s", async kind => {
   const agent = mount([asked(7), turn(8, { status: "queued", text: "" })]);
   await flush(); await pickMember(3);
   const notice = vi.spyOn(toaster, "info");
@@ -718,7 +719,6 @@ test.each(["steered", "last", "earlier"])("a refused cancellation explains how t
   });
   $('.tn[data-id="8"] .queued-actions [data-act="cancel-message"]').click(); await flush();
   const name = LIST.members[1]!.name;
-  expect(notice).toHaveBeenCalledWith(kind === "steered" ? t("agent.readCannotCancelSteered", { name })
-    : t("agent.readCannotCancel", { name, action: t(kind === "last" ? "chat.edit" : "chat.rewind") }));
+  expect(notice).toHaveBeenCalledWith(t("agent.readCannotCancel", { name }));
   agent.hide();
 });

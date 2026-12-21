@@ -28,7 +28,7 @@ def candidate(turn):
 
 def cut(conn, turn):
     return conn.execute(
-        "SELECT t.id,t.source,t.status,t.scope,t.peer_id,COALESCE(json_extract(i.payload_json,'$.read_id'),t.id) AS position"
+        "SELECT t.id,t.session_id,t.source,t.status,t.scope,t.peer_id,COALESCE(json_extract(i.payload_json,'$.read_id'),t.id) AS position"
         " FROM agent_turns t LEFT JOIN agent_inbox i ON i.turn_id=t.id"
         " WHERE t.conversation_id=? AND t.scope IN ('private','exchange') AND position>=? ORDER BY position",
         (turn.conversation_id, turn.read_id or turn.id)).fetchall()
@@ -52,9 +52,9 @@ def rewind_blocker(service, turn, rows):
             " UNION ALL SELECT 1 FROM secret_cards WHERE conversation_id=? AND state IN ('pending','failed','saved','resuming')"
             " UNION ALL SELECT 1 FROM connect_cards WHERE conversation_id=? AND state IN ('pending','authorizing','failed')"
             " UNION ALL SELECT 1 FROM handback_cards WHERE conversation_id=? AND state IN ('control','returning')"
-            " UNION ALL SELECT 1 FROM email_drafts WHERE origin_turn_id IN (SELECT value FROM json_each(?))"
+            " UNION ALL SELECT 1 FROM email_drafts WHERE (origin_turn_id IN (SELECT value FROM json_each(?)) OR turn_id IN (SELECT value FROM json_each(?)))"
             " AND (conversation_id IS NOT ? OR holder_id<>author_id OR state='sending')",
-            (conversation,) * 6 + (ids, conversation)).fetchone()):
+            (conversation,) * 6 + (ids, ids, conversation)).fetchone()):
         return "card"
     if service._background_busy(scope) or conn.execute(
             "SELECT 1 FROM worker_tasks w JOIN agent_turns t ON t.id IN (w.turn_id,w.source_turn_id)"
@@ -93,7 +93,8 @@ async def rewind(service, params):
     with conn:
         if not conn.in_transaction:
             conn.execute("BEGIN IMMEDIATE")
-        if any(type(params.get(key)) is not int for key in ("member_id", "conversation_id", "turn_id", "expected_last_turn_id")):
+        if (any(type(params.get(key)) is not int for key in ("member_id", "conversation_id", "turn_id", "expected_last_turn_id"))
+                or type(params.get("expected_last_session_id")) is not str):
             raise invalid_params("the conversation and both turns are required")
         member, conversation = params["member_id"], params["conversation_id"]
         service.conversations.get(conversation, member)
@@ -101,16 +102,18 @@ async def rewind(service, params):
         if not turn or turn.member_id != member or turn.conversation_id != conversation or not candidate(turn):
             raise invalid_params("choose an earlier owner message")
         rows = cut(conn, turn)
-        visible = [row["id"] for row in rows if row["status"] != "withdrawn"
-                   and (row["scope"] == "private" or row["peer_id"] is not None)]
-        if visible[-1] != params["expected_last_turn_id"] or not any(
-                candidate(service._history.get(key)) for key in reversed(visible[1:])):
-            raise invalid_params("the conversation has changed")
+        tail = [row for row in rows if row["status"] != "withdrawn" and (row["scope"] == "private" or row["peer_id"] is not None)]
+        visible = [row["id"] for row in tail]
         reason = rewind_blocker(service, turn, rows)
-        if params.get("preview") is True:
+        if params.get("preview") is True and reason:
             return {"blocker": reason}
         if reason:
             raise RpcError(BUSY, "busy", {"reason": reason})
+        if (visible[-1], tail[-1]["session_id"]) != (params["expected_last_turn_id"], params["expected_last_session_id"]) or not any(
+                candidate(service._history.get(key)) for key in reversed(visible[1:])):
+            raise invalid_params("the conversation has changed")
+        if params.get("preview") is True:
+            return {"blocker": None}
         draft = draft_for(service, turn)
         conn.execute("UPDATE worker_tasks SET text='' WHERE source_turn_id IN (SELECT value FROM json_each(?))",
                      (json.dumps([row["id"] for row in rows]),))
