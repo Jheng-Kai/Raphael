@@ -358,11 +358,25 @@ async def test_expired_cards_do_not_hold_going_back(make_rig, conn):
     assert rig.history.get(before) and not rig.history.get(target)
 
 
-async def test_going_back_to_the_first_message_clears_the_title_made_from_it(make_rig, conn):
+@pytest.mark.parametrize("case", ["first", "edited", "greeting"])
+async def test_going_back_to_the_first_message_clears_the_title_made_from_it(make_rig, conn, case):
     rig = make_rig()
     cid = rig.service.conversations.main()
+    if case == "greeting":
+        rig.seed("", "Hello")
     first, last = rig.seed("Confidential project Bluejay", "A"), rig.seed("Later", "B")
     rig.service.conversations.touch(cid, "Confidential project Bluejay")
-    assert rig.service.conversations.get(cid, 0)["title"] == "Confidential project Bluejay"
+    if case == "edited":
+        conn.execute("UPDATE agent_turns SET question='Revised request' WHERE id=?", (first,))
     await rewind(rig, first, last)
     assert rig.service.conversations.get(cid, 0)["title"] == ""
+
+
+async def test_going_back_to_a_later_message_keeps_the_title(make_rig, conn):
+    rig = make_rig()
+    cid = rig.service.conversations.main()
+    rig.seed("Plan the trip", "A")
+    later, last = rig.seed("Later", "B"), rig.seed("Last", "C")
+    rig.service.conversations.touch(cid, "Plan the trip")
+    await rewind(rig, later, last)
+    assert rig.service.conversations.get(cid, 0)["title"] == "Plan the trip"

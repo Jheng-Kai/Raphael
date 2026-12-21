@@ -5,7 +5,6 @@ from ..protocol import BUSY, RpcError, invalid_params
 from ..services.attachment_store import turn_scope
 from ..services.attachments import AttachmentError
 from .card_context import PLATFORMS
-from .conversations import short_title
 
 def candidate(turn):
     return (turn.scope == "private" and turn.source in ("app", "voice")
@@ -134,8 +133,8 @@ async def rewind(service, params):
         service._conversation_of(member, conversation).clear_summary(in_transaction=True)
         conn.execute("DELETE FROM conversation_context_summaries WHERE conversation_id=?", (conversation,))
         service._forget_cli_thread(conversation, in_transaction=True)
-        if not conn.execute("SELECT 1 FROM agent_turns WHERE conversation_id=? AND scope IN ('private','exchange')", (conversation,)).fetchone():
-            conn.execute("UPDATE conversations SET title='' WHERE id=? AND title=?", (conversation, short_title(turn.question)))
+        if not conn.execute("SELECT 1 FROM agent_turns WHERE conversation_id=? AND trim(question)<>''", (conversation,)).fetchone():
+            conn.execute("UPDATE conversations SET title='' WHERE id=?", (conversation,))
         service._gate.clear_conversation((member, conversation))
     for key in visible:
         service._predictions.pop(key, None)
