@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
-import { entryState, paneHTML, tabsHTML, taskActsHTML, taskPillHTML, type PaneData } from "./proactive-panes";
+import { entryLine, entryState, paneHTML, tabsHTML, taskActsHTML, taskPillHTML, type PaneData } from "./proactive-panes";
 import { raphaelName } from "./raphael";
 import type { ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
 
@@ -67,12 +67,13 @@ describe("the proposals", () => {
       .toEqual([t("proactive.members", { p0: 2 }), t("proactive.routine"), t("proactive.newMember")]);
     expect([...html.matchAll(/data-face="(\d+)" data-size="20"/g)].map(match => match[1])).toEqual(["3", "4", "0"]);
     expect([...html.matchAll(/role="button" tabindex="0" data-rz="idea" data-idea="(\d)"/g)].map(match => match[1])).toEqual(["1", "2", "3"]);
-    expect(html).not.toMatch(/<button|data-rz="dismiss"/);
+    expect([...html.matchAll(/<button[^>]*data-rz="([^"]+)" data-idea="(\d)"/g)].map(match => `${match[1]}:${match[2]}`)).toEqual(["idea-more:1", "idea-more:2", "idea-more:3"]);
+    expect(html).not.toMatch(/data-rz="dismiss"/);
     expect(html).toContain("<b>提議 1</b><span>原因 1</span>");
   });
 
   test("with none it says so, and before the first read it says it is loading", () => {
-    expect(words(paneHTML("ideas", data()))).toBe(`${t("proactive.ideasCap", { p0: raphaelName() })} ${t("proactive.ideasEmpty")}`);
+    expect(words(paneHTML("ideas", data()))).toBe(t("proactive.ideasEmpty"));
     expect(words(paneHTML("ideas", data({ overview: null })))).toContain(t("common.loading"));
   });
 });
@@ -114,12 +115,24 @@ describe("the tasks", () => {
   });
 
   test("with none it says so, and before the first read it says it is loading", () => {
-    expect(words(paneHTML("tasks", data()))).toBe(`${t("proactive.tasksCap", { p0: raphaelName() })} ${t("proactive.tasksEmpty")}`);
+    expect(words(paneHTML("tasks", data()))).toBe(t("proactive.tasksEmpty"));
     expect(words(paneHTML("tasks", data({ overview: null })))).toContain(t("common.loading"));
   });
 });
 
 describe("Raphael's entry in the sidebar", () => {
+  test("says under the name what Raphael is doing: what waits for the owner first, then a result to look at, then work in progress, and nothing when idle", () => {
+    const tasks = (...states: ProactiveTaskState[]): ProactiveTask[] => states.map((state, index) => task(index + 1, state));
+    expect(entryLine(null)).toEqual({ text: "", wait: false });
+    expect(entryLine(overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } }))).toEqual({ text: "", wait: false });
+    expect(entryLine(overview({ active: tasks("running", "running"), counts: { proposals: 0, active: 2, waiting: 0 } })))
+      .toEqual({ text: t("proactive.lineWorking", { p0: 2 }), wait: false });
+    expect(entryLine(overview({ active: tasks("running", "review"), counts: { proposals: 0, active: 2, waiting: 0 } })))
+      .toEqual({ text: t("proactive.lineReview", { p0: 1 }), wait: false });
+    expect(entryLine(overview({ active: tasks("needs", "review", "running"), counts: { proposals: 0, active: 3, waiting: 1 } })))
+      .toEqual({ text: t("proactive.lineNeeds", { p0: 1 }), wait: true });
+  });
+
   test("lights for a task that waits wherever the owner is, and for proposals or an unread feed only while they are elsewhere", () => {
     const name = raphaelName();
     const ideas = overview({ counts: { proposals: 2, active: 0, waiting: 0 } });

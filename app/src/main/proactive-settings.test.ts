@@ -37,10 +37,10 @@ describe("Raphael's own routines", () => {
     const { settings, host } = await mount();
     expect(host.redraw).toHaveBeenCalledTimes(1);
     expect(switches()).toEqual([["brief", "true"], ["patrol", "true"], ["checkin", "true"]]);
-    expect(document.querySelector('[data-k="rz-builtin:checkin"] .mb-rt-main span')?.textContent).toBe(t("proactive.checkinWhen"));
+    expect(document.querySelector('[data-k="rz-builtin:checkin"] .mb-rt-main')?.textContent).toBe("回來時的問候");
     expect(document.querySelector("input, .rz-limit")).toBeNull();
     expect([...document.querySelectorAll(".mb-dh")].map(head => head.textContent)).toEqual([t("proactive.builtin")]);
-    expect(document.querySelector(".rz-builtin > .rz-note")?.textContent).toBe(t("proactive.builtinNote"));
+    expect(document.querySelector(".rz-builtin > p")).toBeNull();
     expect(settings.routineIds()).toEqual([41, 42]);
   });
 

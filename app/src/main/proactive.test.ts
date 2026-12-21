@@ -6,6 +6,7 @@ const api = vi.hoisted(() => ({ core: vi.fn(), routinesCreate: vi.fn() }));
 vi.mock("./api", () => api);
 
 import { setLocale, t } from "./i18n";
+import { overflowAt } from "./context-menu";
 import { createProactive, type ProactiveHost } from "./proactive";
 import { feedCardHTML, waitingHTML, type PlanLook } from "./proactive-cards";
 import { raphaelName } from "./raphael";
@@ -69,7 +70,9 @@ describe("Raphael's entry at the top of the sidebar", () => {
     await proactive.load();
     expect(entry.hidden).toBe(false);
     expect(entry.dataset.light).toBe("wait");
-    expect(entry.getAttribute("aria-label")).toBe(t("proactive.entryNeeds", { p0: raphaelName(), p1: 1 }));
+    expect(entry.querySelector(".rz-entry-main")?.textContent).toBe(`${raphaelName()}${t("proactive.lineNeeds", { p0: 1 })}`);
+    expect(entry.querySelector<HTMLElement>(".rz-entry-main small")?.dataset.tone).toBe("wait");
+    expect([entry.getAttribute("aria-label"), entry.title]).toEqual([null, ""]);
     expect(entry.querySelector<HTMLElement>(".mb-dot.is-wait")?.dataset.light).toBe("waiting");
     expect($(".rz-tabs").hidden).toBe(true);
     expect($("#head").dataset.rzMode).toBeUndefined();
@@ -181,6 +184,31 @@ describe("Raphael's conversation", () => {
     expect(sent("proactive.proposal_settle")).toEqual([{ id: 2 }]);
     expect(sent("proactive.proposal_start")).toEqual([]);
     expect(host.openConversation).not.toHaveBeenCalled();
+    expect(document.querySelector(".rz-preview")).toBeNull();
+  });
+
+  test("an idea's own ⋯ in the list, or a right-click on its row, starts it, rates it or puts it away without opening it, and Start is asked once", async () => {
+    let release!: (value: object) => void;
+    answers["proactive.overview"] = () => overview({ proposals: [idea(1), idea(2)], counts: { proposals: 2, active: 0, waiting: 0 } });
+    answers["proactive.proposal_like"] = params => ({ proposal: idea(1, { liked: !!params.liked }) });
+    answers["proactive.proposal_start"] = () => new Promise<object>(resolve => { release = resolve; });
+    const { proactive, press } = mount();
+    await proactive.load();
+    press('[data-rz="view"][data-view="ideas"]');
+    expect(overflowAt($('[data-rz="idea"][data-idea="2"] .rz-row-main'))?.button.dataset.idea).toBe("2");
+    press('[data-rz="idea-more"][data-idea="1"]'); await flush();
+    expect(document.querySelector(".rz-preview")).toBeNull();
+    expect([...document.querySelectorAll(".menu .menu-action")].map(item => item.textContent))
+      .toEqual([t("proactive.start"), t("proactive.like"), t("proactive.skip"), t("proactive.dismiss")]);
+    $('.menu .menu-action[data-action="1"]').click(); await flush();
+    expect(sent("proactive.proposal_like")).toEqual([{ id: 1, liked: true }]);
+    press('[data-rz="idea-more"][data-idea="1"]'); await flush();
+    $('.menu .menu-action[data-action="0"]').click(); await flush();
+    press('[data-rz="idea-more"][data-idea="2"]'); await flush();
+    $('.menu .menu-action[data-action="0"]').click(); await flush();
+    release({ task: task(7, "running", { proposal_id: 1 }) });
+    await flush();
+    expect(sent("proactive.proposal_start")).toEqual([{ id: 1 }]);
     expect(document.querySelector(".rz-preview")).toBeNull();
   });
 

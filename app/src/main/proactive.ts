@@ -5,12 +5,12 @@ import { feedEvents, type ProposalAway } from "./proactive-cards";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
 import { RAPHAEL_ID } from "./members";
-import { PANES, entryState, paneHTML, tabsHTML, taskActsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
-import { openPreview } from "./proactive-preview";
+import { PANES, entryLine, entryState, paneHTML, tabsHTML, taskActsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
+import { ideaActions, openPreview, startLabel, type PreviewHooks } from "./proactive-preview";
 import { raphaelName } from "./raphael";
 import { lightHTML } from "./sidebar-light";
 import type { AgentTurn, MainEvent, ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
-import { backButton as backHTML, esc, patchHTML, reducedMotion, toaster } from "./ui";
+import { backButton as backHTML, closeMenu, esc, openMenu, patchHTML, reducedMotion, toaster } from "./ui";
 
 export type { ProactiveView } from "./proactive-panes";
 const CHEER_MS = 1900;
@@ -143,9 +143,14 @@ export function createProactive(host: ProactiveHost): Proactive {
   }
 
   function drawEntry(): void {
-    const { light, words } = entryState(overview, host.inRaphael(), host.feedUnread());
-    patchHTML(entry, `${host.face(RAPHAEL_ID, 22)}<b>${esc(raphaelName())}</b>${lightHTML(light === "wait" ? "waiting" : light ? "message" : null)}`);
-    if (entry.title !== words) { entry.title = words; entry.setAttribute("aria-label", words); }
+    const { light, words } = entryState(overview, host.inRaphael(), host.feedUnread()), line = entryLine(overview);
+    patchHTML(entry, `${host.face(RAPHAEL_ID, 22)}<span class="rz-entry-main"><b>${esc(raphaelName())}</b>` +
+      `${line.text ? `<small${line.wait ? ' data-tone="wait"' : ""}>${esc(line.text)}</small>` : ""}</span>${lightHTML(light === "wait" ? "waiting" : light ? "message" : null)}`);
+    const label = line.text ? "" : words;
+    if (entry.title !== label) {
+      entry.title = label;
+      if (label) entry.setAttribute("aria-label", label); else entry.removeAttribute("aria-label");
+    }
     entry.hidden = !host.ready();
     entry.setAttribute("aria-current", String(host.inRaphael() && host.shown()));
     entry.dataset.light = light;
@@ -218,37 +223,55 @@ export function createProactive(host: ProactiveHost): Proactive {
     setTimeout(() => { away.set(id, "gone"); void load(); host.reread(); }, reducedMotion() ? 0 : AWAY_MS);
   }
 
+  const ideaHooks: PreviewHooks = {
+    face: host.face,
+    async start(item) {
+      if (item.kind === "routine") {
+        const routine = item.routine;
+        if (!routine) return false;
+        await api.routinesCreate({ member_id: routine.member_id, title: routine.title, prompt: routine.prompt, schedule: routine.schedule, when: null });
+        await api.core("proactive.proposal_settle", { id: item.id });
+        await settled();
+        return true;
+      }
+      const started = await api.core<{ task: ProactiveTask }>("proactive.proposal_start", { id: item.id });
+      if (!taskById(started.task.id)) extra.set(started.task.id, started.task);
+      const main = host.mainConversation();
+      if (main !== undefined && host.conversation() !== main) host.openConversation(main);
+      go("feed");
+      await settled();
+      return true;
+    },
+    async like(item, liked) {
+      const rated = await api.core<{ proposal: ProactiveProposal }>("proactive.proposal_like", { id: item.id, liked });
+      await settled();
+      return rated.proposal;
+    },
+    skip: item => putAway(item.id, "proactive.proposal_skip"),
+    dismiss: item => putAway(item.id, "proactive.proposal_dismiss"),
+  };
+
   function openIdea(id: number): boolean {
     const proposal = overview?.proposals.find(item => item.id === id);
     if (!proposal) return false;
-    openPreview(proposal, {
-      face: host.face,
-      async start(item) {
-        if (item.kind === "routine") {
-          const routine = item.routine;
-          if (!routine) return false;
-          await api.routinesCreate({ member_id: routine.member_id, title: routine.title, prompt: routine.prompt, schedule: routine.schedule, when: null });
-          await api.core("proactive.proposal_settle", { id: item.id });
-          await settled();
-          return true;
-        }
-        const started = await api.core<{ task: ProactiveTask }>("proactive.proposal_start", { id: item.id });
-        if (!taskById(started.task.id)) extra.set(started.task.id, started.task);
-        const main = host.mainConversation();
-        if (main !== undefined && host.conversation() !== main) host.openConversation(main);
-        go("feed");
-        await settled();
-        return true;
-      },
-      async like(item, liked) {
-        const rated = await api.core<{ proposal: ProactiveProposal }>("proactive.proposal_like", { id: item.id, liked });
-        await settled();
-        return rated.proposal;
-      },
-      skip: item => putAway(item.id, "proactive.proposal_skip"),
-      dismiss: item => putAway(item.id, "proactive.proposal_dismiss"),
-    });
+    openPreview(proposal, ideaHooks);
     return true;
+  }
+
+  let picking = false;
+  function ideaMenu(button: HTMLElement, id: number): void {
+    const proposal = overview?.proposals.find(item => item.id === id);
+    if (!proposal) return;
+    const pick = (work: () => Promise<boolean>) => () => {
+      closeMenu();
+      if (picking) return;
+      picking = true;
+      void work().catch(error => { toaster.info(describeError(error)); }).finally(() => { picking = false; });
+    };
+    openMenu(button, [], "", () => {}, undefined, [
+      { label: startLabel(proposal), icon: "play", run: pick(() => ideaHooks.start(proposal)) },
+      ...ideaActions(proposal, ideaHooks, pick),
+    ]);
   }
 
   function answerQuestion(button: HTMLElement, holder: HTMLElement): void {
@@ -283,6 +306,7 @@ export function createProactive(host: ProactiveHost): Proactive {
       case "view": go(control.dataset.view as ProactiveView); break;
       case "back": go(from); break;
       case "idea": openIdea(Number(control.dataset.idea)); break;
+      case "idea-more": ideaMenu(control, Number(control.dataset.idea)); break;
       case "open-ideas": {
         const id = Number(control.dataset.proposal), started = allTasks().find(task => task.proposal_id === id);
         if (openIdea(id)) break;

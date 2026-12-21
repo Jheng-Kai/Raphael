@@ -19,8 +19,8 @@ two built-in routines, both made switched on, with a switch each and no number t
 switch of its own. Coming back to Raphael after three quiet hours starts one check-in: Raphael speaks first, never at a
 first meeting, and never while its switch is off.
 
-How to get to it: press Raphael's entry at the top of the sidebar, then a tab; a proposal's
-row or its card in the feed opens its preview, whose Start returns to the feed; a started idea's row (there until its task is done or cancelled) or a card in the feed opens its task, whose Cancel, Done and Continue are at the
+How to get to it: press Raphael's entry at the top of the sidebar (the grey line under its name says what it is doing), then a tab; a proposal's
+row or its card in the feed opens its preview, its ⋯ or a right-click on the row starts, rates or puts it away, whose Start returns to the feed; a started idea's row (there until its task is done or cancelled) or a card in the feed opens its task, whose Cancel, Done and Continue are at the
 right of its header; the line at the end of the tasks tab opens the ended ones; the face in the header opens the panel.
 
 ```powershell

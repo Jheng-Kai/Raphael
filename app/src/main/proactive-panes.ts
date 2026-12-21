@@ -4,7 +4,7 @@ import { RAPHAEL_ID } from "./members";
 import { ringHTML, taskCountText } from "./proactive-cards";
 import { raphaelName } from "./raphael";
 import type { ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState, StartedIdea } from "./types";
-import { btn, esc, ico } from "./ui";
+import { btn, esc, ico, iconButton } from "./ui";
 
 export type ProactiveView = "feed" | "ideas" | "tasks";
 export type ProactivePane = Exclude<ProactiveView, "feed">;
@@ -40,7 +40,8 @@ function ideaHTML(item: ProactiveProposal, data: PaneData): string {
   const label = item.kind === "routine" ? t("proactive.routine") : fresh ? t("proactive.newMember") : slimes ? t("proactive.members", { p0: slimes }) : "";
   return `<div class="rz-row${data.away(item.id) ? " is-away" : ""}" role="button" tabindex="0" data-rz="idea" data-idea="${item.id}">` +
     `<span class="rz-row-main"><b>${esc(item.title)}</b><span>${esc(item.reason)}</span></span>` +
-    `<span class="rz-row-who">${who}<span class="rz-row-by">${esc(label)}</span></span></div>`;
+    `<span class="rz-row-who">${who}<span class="rz-row-by">${esc(label)}</span></span>` +
+    iconButton("more", t("chat.more"), ` data-rz="idea-more" data-idea="${item.id}" aria-haspopup="menu" aria-expanded="false" data-k="idea-more:${item.id}"`, "rz-more") + `</div>`;
 }
 
 function startedHTML(item: StartedIdea, data: PaneData): string {
@@ -60,27 +61,26 @@ function taskRowHTML(task: ProactiveTask, data: PaneData): string {
     `<span class="rz-row-by"${toneAttr(task)}>${esc(by)}</span>${facesHTML(task.members.map(member => member.id), data)}</div>`;
 }
 
-const cap = (text: string): string => `<p class="rz-cap">${esc(text)}</p>`;
 const empty = (text: string): string => `<div class="rz-card"><p class="rz-empty">${esc(text)}</p></div>`;
 
 export function paneHTML(id: ProactivePane, data: PaneData): string {
-  const name = raphaelName(), overview = data.overview;
+  const overview = data.overview;
   if (id === "ideas") {
     const rows = [...(overview?.proposals ?? []).map(item => ({ at: item.created_at_ms, html: ideaHTML(item, data) })),
       ...(overview?.started ?? []).map(item => ({ at: item.created_at_ms, html: startedHTML(item, data) }))].sort((a, b) => b.at - a.at);
-    return cap(t("proactive.ideasCap", { p0: name })) + (rows.length
+    return rows.length
       ? `<div class="rz-card">${rows.map(row => row.html).join("")}</div>`
-      : empty(t(overview ? "proactive.ideasEmpty" : "common.loading")));
+      : empty(t(overview ? "proactive.ideasEmpty" : "common.loading"));
   }
   const all = [...(overview?.active ?? []), ...(overview?.ended ?? [])];
-  if (!all.length) return cap(t("proactive.tasksCap", { p0: name })) + empty(t(overview ? "proactive.tasksEmpty" : "common.loading"));
+  if (!all.length) return empty(t(overview ? "proactive.tasksEmpty" : "common.loading"));
   const groupOf = (task: ProactiveTask): string => data.leaving(task.id) || task.state === "review" ? "needs" : isEnded(task) ? "ended" : task.state;
   const groupHTML = (kind: string): string => {
     const rows = all.filter(task => groupOf(task) === kind);
     return rows.length ? `<div class="rz-card" data-group="${kind}">${rows.map(task => taskRowHTML(task, data)).join("")}</div>` : "";
   };
   const ended = all.filter(task => groupOf(task) === "ended").length;
-  return cap(t("proactive.tasksCap", { p0: name })) + GROUPS.map(([kind, title]) => {
+  return GROUPS.map(([kind, title]) => {
     const rows = groupHTML(kind);
     return rows ? `<div class="rz-h">${esc(t(title))}</div>${rows}` : "";
   }).join("") + (ended ? btn(`${esc(t("proactive.done"))}<small>${ended}</small>${ico("down")}`, "rz-h rz-fold", ` data-rz="fold" aria-expanded="${data.endedOpen}"`) +
@@ -103,6 +103,14 @@ export function taskPillHTML(task: ProactiveTask): string {
 export function taskActsHTML(task: ProactiveTask, busy: boolean): string {
   return ACTS[task.state].map(act =>
     btn(esc(t(ACT_WORDS[act])), act === "finish" ? "sm pri" : "sm", ` data-rz="${act}" data-task="${task.id}"${busy ? " disabled" : ""}`)).join("");
+}
+
+export function entryLine(overview: ProactiveOverview | null): { text: string; wait: boolean } {
+  const active = overview?.active ?? [], count = (state: ProactiveTaskState): number => active.filter(task => task.state === state).length;
+  const waiting = overview?.counts.waiting ?? 0, review = count("review"), running = count("running");
+  const text = waiting ? t("proactive.lineNeeds", { p0: waiting }) : review ? t("proactive.lineReview", { p0: review })
+    : running ? t("proactive.lineWorking", { p0: running }) : "";
+  return { text, wait: waiting > 0 };
 }
 
 export function entryState(overview: ProactiveOverview | null, inRaphael: boolean, feedUnread: boolean): { light: "" | "wait" | "unread"; words: string } {

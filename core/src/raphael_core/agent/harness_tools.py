@@ -207,7 +207,7 @@ PROACTIVE_TOOLS = frozenset(("proposal_create", "task_plan"))
 DEFINITIONS["proposal_create"] = definition(
     "Leave the owner a proposal instead of acting: work worth doing that they did not ask for (kind task, with steps), or a "
     "routine worth adding to a member (kind routine). It shows as a card under this reply and in their proposals; nothing "
-    "runs or is scheduled until they press Start on it. Give a short title and, as reason, one sentence on why now. Propose "
+    "runs or is scheduled until they press Start on it. Give a short title, the task's name, and as reason one sentence in your own voice on what you would do and why now (\"Two price lists changed, so I can compare them for you\"). Propose "
     "only what the facts you read support, never a repeat of an earlier proposal, at most three a run.",
     {"kind": {"type": "string", "enum": ["task", "routine"]}, "title": {"type": "string", "maxLength": 80},
      "reason": {"type": "string", "maxLength": 240}, "steps": _PLAN_STEPS,

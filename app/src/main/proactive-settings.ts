@@ -38,9 +38,9 @@ export function createProactiveSettings(host: ProactiveSettingsHost): ProactiveS
   function html(): string {
     if (!builtin.length) return "";
     const rows = builtin.map(row =>
-      `<div class="mb-routine-row" data-k="rz-builtin:${row.key}"><span class="rz-builtin-row"><span class="mb-rt-main"><b>${esc(row.title)}</b><span>${row.schedule ? routineSentenceHTML({ schedule: row.schedule }) : esc(t("proactive.checkinWhen"))}</span></span></span>` +
+      `<div class="mb-routine-row" data-k="rz-builtin:${row.key}"><span class="rz-builtin-row"><span class="mb-rt-main"><b>${esc(row.title)}</b>${row.schedule ? `<span>${routineSentenceHTML({ schedule: row.schedule })}</span>` : ""}</span></span>` +
       tg(row.enabled, t("members.routineSwitch", { p0: row.title }), ` data-rz-builtin="${row.key}" data-k="rz-builtin-toggle:${row.key}"${busy.has(row.key) ? " disabled" : ""}`) + `</div>`).join("");
-    return `<div class="mb-dh"><span>${esc(t("proactive.builtin"))}</span></div><div class="mb-rts mb-card rz-builtin">${rows}<p class="rz-note">${esc(t("proactive.builtinNote"))}</p></div>`;
+    return `<div class="mb-dh"><span>${esc(t("proactive.builtin"))}</span></div><div class="mb-rts mb-card rz-builtin">${rows}</div>`;
   }
 
   function click(target: Element): boolean {

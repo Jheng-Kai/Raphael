@@ -3,7 +3,7 @@ import { getLocale, t } from "./i18n";
 import { openDialog, type Dialog } from "./member-dialogs";
 import { routineSentenceHTML } from "./members";
 import type { ProactiveProposal } from "./types";
-import { closeMenu, esc, ico, iconButton, openMenu, toaster } from "./ui";
+import { closeMenu, esc, ico, iconButton, openMenu, toaster, type MenuAction } from "./ui";
 
 export interface PreviewHooks {
   face(id: number, size: number): string;
@@ -39,6 +39,17 @@ export function previewBodyHTML(proposal: ProactiveProposal, face: PreviewHooks[
   return `${proposal.reason ? `<p class="rz-preview-why">${esc(proposal.reason)}</p>` : ""}${routine}${newcomersHTML(proposal)}${stepsHTML(proposal, face)}`;
 }
 
+export const startLabel = (proposal: ProactiveProposal): string => t(proposal.kind === "routine" ? "members.offerYes" : "proactive.start");
+
+export function ideaActions(proposal: ProactiveProposal, hooks: PreviewHooks, pick: (work: () => Promise<boolean>) => () => void,
+  rated: (next: ProactiveProposal) => void = () => {}): MenuAction[] {
+  return [
+    { label: t("proactive.like"), icon: proposal.liked ? "check" : "heart", run: pick(async () => { rated(await hooks.like(proposal, !proposal.liked)); return false; }) },
+    { label: t("proactive.skip"), icon: "arrowRight", run: pick(async () => { await hooks.skip(proposal); return true; }) },
+    { label: t("proactive.dismiss"), icon: "eyeOff", run: pick(async () => { await hooks.dismiss(proposal); return true; }) },
+  ];
+}
+
 export function openPreview(first: ProactiveProposal, hooks: PreviewHooks): Dialog {
   let proposal = first, busy = false;
   const run = async (dialog: Dialog, button: HTMLElement | null, work: () => Promise<boolean>): Promise<void> => {
@@ -55,16 +66,12 @@ export function openPreview(first: ProactiveProposal, hooks: PreviewHooks): Dial
     body: previewBodyHTML(proposal, hooks.face),
     actions: {
       secondary: iconButton("more", t("chat.more"), ' data-dlg="more" aria-haspopup="menu"'),
-      primary: { label: esc(t(proposal.kind === "routine" ? "members.offerYes" : "proactive.start")), attrs: ' data-dlg="start"' },
+      primary: { label: esc(startLabel(proposal)), attrs: ' data-dlg="start"' },
     },
     onAct(act, target, opened) {
       const pick = (work: () => Promise<boolean>) => () => { closeMenu(); void run(opened, null, work); };
       if (act === "start") void run(opened, target, () => hooks.start(proposal));
-      else if (act === "more") openMenu(target, [], "", () => {}, undefined, [
-        { label: t("proactive.like"), icon: proposal.liked ? "check" : "heart", run: pick(async () => { proposal = await hooks.like(proposal, !proposal.liked); return false; }) },
-        { label: t("proactive.skip"), icon: "arrowRight", run: pick(async () => { await hooks.skip(proposal); return true; }) },
-        { label: t("proactive.dismiss"), icon: "eyeOff", run: pick(async () => { await hooks.dismiss(proposal); return true; }) },
-      ]);
+      else if (act === "more") openMenu(target, [], "", () => {}, undefined, ideaActions(proposal, hooks, pick, next => { proposal = next; }));
     },
   });
   return dialog;
