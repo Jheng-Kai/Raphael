@@ -30,9 +30,9 @@ describe("the checks of a verify run", () => {
     expect(names(["--contract", "--core"])).toContain("pytest");
     expect(names(["--contract", "--core"])).not.toContain("contract");
   });
-  it("holds every tool of the list to its risk class in the core contract", () => {
+  it("holds every tool of the list to its risk class and every prompt to its snapshot in the core contract", () => {
     const { files } = verifyChecks({ args: ["--contract"], directory: "run", environment: {} }).find(check => check.name === "contract");
-    expect(Object.values(files).join("").split("\n")).toEqual(expect.arrayContaining(["tests/evaluate", "tests/architecture/test_dispatch_inventory.py"]));
+    expect(Object.values(files).join("").split("\n")).toEqual(expect.arrayContaining(["tests/evaluate", "tests/architecture/test_dispatch_inventory.py", "tests/test_prompt_snapshots.py"]));
   });
   it("checks formatting once when the Rust checks are asked for", () => {
     expect(names(["--core", "--rust"])).toEqual(["tsc", "vitest", "contrast", "pytest", "rustfmt", "cargo", "listener", "clippy"]);
@@ -79,13 +79,13 @@ describe("a verify run of only what changed (--changed)", () => {
     expect(coreTargets(["core/tests/computer/conftest.py", "core/src/raphael_core/nowhere/x.py", "core/pyproject.toml"], exists)).toEqual(["tests/brain/test_tool_schemas.py", "tests/computer"]);
     const core = of(["core/src/raphael_core/members/service.py"], "core");
     expect(core.args).toEqual(expect.arrayContaining(["-W", "error"]));
-    expect(targets(core)).toEqual(["tests/brain/test_tool_schemas.py", "tests/members"]);
+    expect(targets(core)).toEqual(["tests/brain/test_tool_schemas.py", "tests/members", "tests/test_prompt_snapshots.py"]);
     expect(core.cwd).toBe(resolve(app, "../core"));
   });
-  it("checks tool schemas once for any Python change under raphael_core", () => {
+  it("checks tool schemas and the prompt snapshots once for any Python change under raphael_core", () => {
     const { coreTargets } = verifyModule;
-    expect(coreTargets(["core/src/raphael_core/cards_shop.py"])).toEqual(["tests/brain/test_tool_schemas.py"]);
-    expect(coreTargets(["core/src/raphael_core/brain/catalog.py"])).toEqual(["tests/brain"]);
+    expect(coreTargets(["core/src/raphael_core/cards_shop.py"])).toEqual(["tests/brain/test_tool_schemas.py", "tests/test_prompt_snapshots.py"]);
+    expect(coreTargets(["core/src/raphael_core/brain/catalog.py", "core/src/raphael_core/agent/persona.py"])).toEqual(["tests/agent", "tests/brain", "tests/test_prompt_snapshots.py"]);
     expect(coreTargets(["core/src/raphael_core/computer/driver_schemas.json"])).toEqual(["tests/computer"]);
     expect(coreTargets(["app/scripts/verify-checks.mjs"])).toEqual([]);
   });

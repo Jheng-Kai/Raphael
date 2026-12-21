@@ -52,7 +52,8 @@ from git (everything that differs from where the branch left `origin/main`, comm
 4. For each changed core package, its test folder (`raphael_core/members/…` → `core/tests/members`), for a
    changed top-level module its test file, each changed core test file, and the core tests that read a changed
    file as text (the shell's method list feeds the boundary tests; `READ_BY_CORE_TESTS` in `verify-checks.mjs`), with
-   warnings as errors. Any Python source change under `core/src/raphael_core/` also runs the tool schema check.
+   warnings as errors. Any Python source change under `core/src/raphael_core/` also runs the tool schema check and
+   the prompt snapshots.
 5. Contrast only when CSS changed, and Rust formatting only when Rust changed.
 6. What the branch would publish: its commit messages and added lines (`publish-check.mjs --range`).
 7. The critical tier, whatever changed: the tests every `critical` rule names (money, permissions and safety, work
@@ -63,7 +64,7 @@ Add to it only what the change itself calls for:
 | The change touches | Also run |
 | --- | --- |
 | UI (markup, CSS, words on screen) | the unit tests of the look checks it changes, and a test build for a maintainer to check; no look run |
-| The core loop, a prompt, the tool list or `core/tests/evaluate` | `--contract` (the scenario drivers, the default prompt's size budget and every tool's risk class) |
+| The core loop, a prompt, the tool list or `core/tests/evaluate` | `--contract` (the scenario drivers, the default prompt's size budget, every tool's risk class and the prompt snapshots) |
 | Rust that no test build or CI run will compile before hand-off | `--rust` |
 | A path offline tests cannot reach (a container, a native call, a provider) | one real run of that path, or record it as unverified |
 | The brain/tool path | `npm run verify -- --live` in an authorized live environment |

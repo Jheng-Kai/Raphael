@@ -9,5 +9,8 @@ core/src/raphael_core/computer/image/** text eol=lf
 # Signed catalogue fixtures: their bytes are hashed and signed, so no line-ending conversion.
 core/tests/fixtures/member-catalog/** -text
 
+# Prompt snapshots are compared byte for byte with the rendered text, which uses LF on every system.
+core/tests/fixtures/prompt-snapshots/** text eol=lf
+
 # Git runs these hooks with sh, which breaks on CRLF.
 .githooks/* text eol=lf
