@@ -12,6 +12,7 @@ from .drivers import Driver
 
 logger = logging.getLogger(__name__)
 
+SUMMARY_SILENCE_S = 1800
 COMMAND = "/compact"
 
 
@@ -33,6 +34,7 @@ async def summarize_session(brains, sessions, ledger, member_id, model, conversa
     if state is not None:
         state.pop("checkpoint", None)
         state.pop("assistant", None)
+        state.pop("instructions", None)
         sessions.put_context(member_id, model, session, {**state, "tokens": after or 0, "estimated_tokens": 0, "restore_skills": True}, conversation_id)
     return True
 
@@ -71,7 +73,7 @@ async def _native(brains, ledger, member_id, model, conversation_id, session):
             async with aclosing(driver.run(user=COMMAND, system="", endpoint=server.url, token=server.token, session=session,
                                            permission=_refused, cwd=str(workspace), project=project, no_tools=True,
                                            compact=True)) as events:
-                async for event in events:
+                while (event := await asyncio.wait_for(anext(events, None), SUMMARY_SILENCE_S)) is not None:
                     if event.kind == "compacted":
                         summary = dict(event.data or {})
                     elif event.kind == "usage" and isinstance(event.data, dict):
@@ -79,7 +81,9 @@ async def _native(brains, ledger, member_id, model, conversation_id, session):
                             window = event.data.get("context_window")
                             ledger.add(model=model, cost_usd=0, usage=request,
                                        window=window if type(window) is int and window > 0 else None)
-                    elif event.kind in ("final", "error"):
+                    elif event.kind == "error":
+                        return None
+                    elif event.kind == "final":
                         break
     except (OSError, ValueError, TimeoutError) as error:
         logger.warning("The CLI could not summarize its session: %s", type(error).__name__)

@@ -598,3 +598,34 @@ async def test_one_oversized_room_message_is_left_out_and_the_reply_still_goes_o
     assert not rig.client.chat_calls
     assert not rooms._unfinished(rooms._exchanges.latest(room["id"])["origin_message_id"], "en")
     assert not rig.client.chat_calls
+
+
+async def test_work_handed_over_after_an_approved_step_goes_on_with_its_whole_request(make_rig, monkeypatch, tmp_path, calls):
+    rig = make_rig()
+    rig.service._settings.set("action_mode", "ask")
+    await rig.plugins.connect(look='T2')
+    rig.service.use_cli(Brains(tmp_path))
+    handed = []
+
+    class Driver:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def run(self, **kwargs):
+            loop = rig.service._cli_loops[task]
+            await loop._tool('1', 'use_tool', {'name': 'Notes__look', 'arguments': {'topic': 'draft'}})
+            loop._handoff_pending = True
+            yield Event('final', 'Handed over.')
+
+        async def interrupt(self):
+            pass
+
+    monkeypatch.setattr('raphael_core.agent.cli.loop.Driver', Driver)
+    monkeypatch.setattr(rig.service, '_wait_for_handoffs', lambda work, run, spec, messages: handed.append(spec))
+    task = rig.submit('Review the draft', model='cli:claude')
+    await until(lambda: rig.task(task).state in ('waiting', 'failed'))
+    [question] = rig.service.waiting_questions()
+    rig.service.answer(task, question['id'], True, answerer=OWNER)
+    await until(lambda: handed)
+    assert calls == ['look']
+    assert handed[0]['tools'] and handed[0]['system'] and 'Review the draft' in handed[0]['user']

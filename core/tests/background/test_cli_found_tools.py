@@ -74,3 +74,23 @@ async def test_a_search_and_its_call_finish_in_one_cli_run(monkeypatch, tmp_path
     result = await loop.run()
     assert result.status == 'done' and len(attempts) == 1
     await loop.aclose()
+
+
+def test_a_fresh_start_of_handed_over_work_still_knows_when_it_is_done():
+    task = SimpleNamespace(id=4, member_id=3, language="en", scope="private", text="Write the report",
+                           done_when="It names three sources", deliverables=["report.md"])
+    run = SimpleNamespace(tool=None, model="cli:codex", ledger=None, attachments=(), touch=lambda: None, snapshot=None)
+    loop = member_loop(None, None, task, run, {"system": "persona", "user": "Everything", "tools": []}, wait_s=1, progress=lambda text: None)
+    fresh = loop._fresh_user()
+    assert fresh.startswith("<question>\nWrite the report\n</question>")
+    assert "It names three sources" in fresh and "report.md" in fresh
+
+
+def test_a_fresh_start_of_handed_over_work_keeps_what_its_colleagues_found():
+    run = SimpleNamespace(tool=None, model="cli:codex", ledger=None, attachments=(), touch=lambda: None, snapshot=None)
+    for done_when in ("It names three sources", ""):
+        task = SimpleNamespace(id=4, member_id=3, language="en", scope="private", text="Write the report", done_when=done_when, deliverables=[])
+        spec = {"system": "persona", "user": "Everything", "tools": [], "results": "The archive opens on Monday."}
+        loop = member_loop(None, None, task, run, spec, wait_s=1, progress=lambda text: None)
+        fresh = loop._fresh_user()
+        assert "Write the report" in fresh and "The archive opens on Monday." in fresh and ("Acceptance criteria" in fresh) is bool(done_when)
