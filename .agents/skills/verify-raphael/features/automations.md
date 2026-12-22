@@ -83,7 +83,7 @@ minutes or hours between a from and a to time has; every other routine uses 24 h
 Restart finishes the run history when an interrupted task has already ended its turn. The scheduled
 time and actual start stay separate. Run history returns the stored
 reason codes for skipped slots.
-The saved timezone sets the first weekly slot, and a failed run leaves the following slot scheduled.
+The saved timezone sets the first weekly slot, and a failed run leaves the following slot scheduled. A routine moved while its check looks runs at the new time only (R-RT-10, `test_routine_changed_meanwhile.py`).
 Core coverage is in `core/tests/members/test_routine_recovery.py`, `test_routine_guards.py`,
 `test_routines.py` and `test_routine_precheck.py`.
 
