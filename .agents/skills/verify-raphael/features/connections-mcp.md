@@ -397,6 +397,7 @@ name, one-line description, switch and detail chevron. Managed bridge
 servers are not duplicate rows. Tool switches are grouped by write/read in the
 detail. Disconnect (a custom server: delete) lives in the detail overflow and asks in the red dialog (`connections-delete`, `connector-uninstalled`).
 Custom MCP add/edit/test, command/HTTP, JSON paste and local discovery stay reachable.
+An edit to another server needs its headers typed again, as a model provider moved to another server needs its key (R-SECRET-02).
 
 The rows sit under two headings: `conn.apps` ("Apps") (their tools can be called now) and `conn.notConnected` ("Not connected")
 (waiting for sign-in, failed, a duplicate of another connection, all tools off or

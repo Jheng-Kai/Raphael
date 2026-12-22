@@ -16,7 +16,7 @@ export interface ProvidersView {
   kinds: ProviderKind[];
   state: "loading" | "ready" | "failed";
   busy: boolean;
-  open: { kind: string; id: string | null; view: EditorView; replacing: boolean } | null;
+  open: { kind: string; id: string | null; view: EditorView; replacing: boolean; moved?: boolean } | null;
   error: "error" | "account" | null;
   result: ProviderTest | null;
   formResult?: ProviderTest;
@@ -37,6 +37,7 @@ const kindOf = (v: ProvidersView): ProviderKind | undefined => v.kinds.find((k) 
 const providerOf = (v: ProvidersView): ModelProvider | undefined => v.providers.find((p) => p.id === v.open?.id);
 const inputId = (v: ProvidersView, field: string): string => `pv-${v.open?.id ?? v.open?.kind}-${field}`;
 const secret = (field: string): boolean => ["key", "key_id", "secret", "service_account"].includes(field);
+const serverOf = (url: string): string => { try { return new URL(url).origin; } catch { return url; } };
 const FIELD_TITLES = {
   name: () => t("providers.name"), key: () => t("providers.key"), base_url: () => t("providers.base_url"),
   api_version: () => t("providers.api_version"), region: () => t("providers.region"), key_id: () => t("providers.key_id"),
@@ -115,7 +116,7 @@ function fieldsHTML(v: ProvidersView, kind: ProviderKind): string {
   return editorFields(kind).map((field) => {
     const title = field === "key" && kind.kind === "bedrock" ? t("providers.secret") : field === "key" && keyOptional(kind) ? t("providers.keyOptional") : FIELD_TITLES[field]();
     const value = fieldValue(v, kind, field);
-    const control = secret(field) && (provider?.has_key && !v.open!.replacing || field === "service_account" && v.accountSet)
+    const control = secret(field) && (provider?.has_key && !v.open!.replacing && !v.open!.moved || field === "service_account" && v.accountSet)
       ? `<span class="val">${esc(t("providers.set"))}</span>${btn(esc(t("providers.replace")), "sm", ` data-pv="replace" data-k="pv-replace-${field}"${disabled}`)}`
       : field === "service_account"
         ? `<div class="pv-account">${btn(esc(t("providers.chooseFile")), "", ` data-pv="file" data-k="pv-file"${disabled}`)}<input type="file" class="pv-file" accept=".json,application/json" hidden${disabled}>` +
@@ -232,7 +233,8 @@ export function createProviders(host: ProvidersHost) {
       }
       if (!input) continue;
       const value = (input.dataset.pvField ? input.dataset.value ?? "" : input.value).trim();
-      const required = field === "name" || field === "base_url" || !open.id || open.replacing && secret(field) && !provider?.has_key;
+      const required = field === "name" || field === "base_url" || !open.id ||
+        secret(field) && (open.moved || open.replacing && !provider?.has_key);
       if (required && !value && !(field === "key" && keyOptional(kind))) valid = false;
       if (field === "base_url" && value) {
         try { if (!["http:", "https:"].includes(new URL(value).protocol)) valid = false; } catch { valid = false; }
@@ -242,6 +244,8 @@ export function createProviders(host: ProvidersHost) {
       } else changed ||= !!value;
       if (value || field === "base_url") patch[field] = value;
     }
+    const moved = !!provider?.has_key && patch.base_url !== undefined && serverOf(patch.base_url) !== serverOf(provider.base_url);
+    if (moved !== !!open.moved) { open.moved = moved; redraw(); return patch; }
     state.dirty = changed;
     state.canSave = valid && (!open.id || changed);
     const footer = host.root.querySelector(".pv-footer");
@@ -356,7 +360,7 @@ export function createProviders(host: ProvidersHost) {
     if (!state.open) return;
     clearCredentials();
     state.open.view = "models";
-    state.open.replacing = false;
+    state.open.replacing = state.open.moved = false;
     state.error = null; state.formResult = undefined; state.dirty = false; state.fieldValues = {};
     redraw(false); focusModels();
   }

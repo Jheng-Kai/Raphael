@@ -26,12 +26,12 @@ _SECRET_WORDS = (
     r"\b(?:password|passwd|passcode|passphrase|pin(?:\s*code)?|otp|one[- ]time\s+(?:code|password)|"
     r"verification\s+code|security\s+code|2fa\s+code|cvv|cvc)\b"
 )
-_VALUE = r"[^\s\"',\u0080-\U0010ffff]"
+_VALUE = r"(?-i:[^\s\"',\u0080-\U0010ffff])"
 _QUOTE = r"[「『\"'“]"
 _ANY = r"[^\s」』\"'”。，,]"
 _SECRET_VALUE_HEAD = (
     rf"(?i)(?:{_SECRET_WORDS})(?:\s++(?:code|number|no\.?))?\s*+"
-    rf"(?:是|為|为|は|:|：|=|\bis\b|\bwas\b)?\s*+{_QUOTE}?\s*+"
+    rf"(?:是|為|为|は|[:：=＝]|\bis\b|\bwas\b)?\s*+{_QUOTE}?\s*+"
 )
 _SECRET_VALUE = re.compile(rf"{_SECRET_VALUE_HEAD}(?={_VALUE}*[\d!@#$%^&*]){_VALUE}{{3,}}")
 _NOT_A_VALUE = (
@@ -41,9 +41,9 @@ _NOT_A_VALUE = (
 )
 _SECRET_GIVEN = re.compile(
     rf"(?i)(?:{_SECRET_WORDS})(?:\s++(?:code|number|no\.?))?\s*+"
-    rf"(?:(?::|=)\s*+{_QUOTE}?\s*+{_ANY}"
-    rf"|\b(?:is|was)\b(?!\s++(?:{_NOT_A_VALUE})\b)\s*+{_QUOTE}?\s*+{_ANY}"
-    rf"|(?:是|為|为|は)\s*+(?:{_QUOTE}\s*+{_ANY}|[A-Za-z0-9!@#$%^&*_\-]))"
+    rf"(?:[:：=＝]\s*+{_QUOTE}?\s*+{_ANY}++"
+    rf"|\b(?:is|was)\b(?!\s++(?:{_NOT_A_VALUE})\b)\s*+{_QUOTE}?\s*+{_ANY}++"
+    rf"|(?:是|為|为|は)\s*+(?:{_QUOTE}\s*+{_ANY}++|[A-Za-z0-9!@#$%^&*_\-]{_ANY}*+))"
 )
 _KEY_WORDS = (
     r"api[_\- ]?key|apikey|secret[_\- ]?key|client[_\- ]?secret|access[_\- ]?key|private[_\- ]?key|"
@@ -51,7 +51,7 @@ _KEY_WORDS = (
     r"金鑰|金钥|密鑰|密钥|權杖|令牌|API\s*キー|アクセスキー|トークン|シークレット"
 )
 _KEY_GIVEN_HEAD = (
-    rf"(?i)(?:{_KEY_WORDS})[\"']?\s*(?:[:=]|是|為|为|は|\bis\b)\s*[\"'「『“]?\s*"
+    rf"(?i)(?:{_KEY_WORDS})[\"']?\s*(?:[:：=＝]|是|為|为|は|\bis\b)\s*[\"'「『“]?\s*"
 )
 _KEY_GIVEN = re.compile(rf"{_KEY_GIVEN_HEAD}(?P<value>[A-Za-z0-9][A-Za-z0-9+/_\-.~=]{{7,}})")
 _ACCOUNT_WORDS = (
