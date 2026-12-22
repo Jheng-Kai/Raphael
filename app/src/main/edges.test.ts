@@ -74,10 +74,13 @@ test("the header's name and its round buttons are centred in the first row's hei
   for (const file of ["conversations.css", "proactive.css"]) expect(read(file)).not.toMatch(/\.mb-head[^{]*\{[^}]*grid-template(?:-rows)?:/);
 });
 
-test("a task's header keeps Raphael's own name over the task's line, one above the other as over the feed", () => {
-  const css = read("proactive.css");
-  expect(rule(css, ".conversation-head[data-rz-mode]")).toBe(" flex-direction: column; align-items: center; ");
+test("a task's line stands beneath Raphael's own name without moving it, and its checklist is no wider than the conversation, so both stay centred there", () => {
+  const css = read("proactive.css"), line = rule(css, ".rz-task-pill");
+  expect(line).toContain("position: absolute; top: calc(var(--pa-top) - var(--sp-1)); left: 50%; translate: -50%");
+  expect(line).toContain("width: max-content; max-width: calc(100% - 2 * var(--sp-4))");
+  expect(css).not.toMatch(/\.mb-head[^{]*\{[^}]*grid-template-columns/);
   expect(css).not.toMatch(/\.conversation-trigger[^{]*\{[^}]*display: none/);
+  expect(rule(css, ".rz-plan-pop")).toContain("width: min(560px, calc(100vw - var(--sidebar-width) - 2 * var(--sp-4)))");
 });
 
 test("a waiting effect appears only once a read has taken 0.4 s, and with reduced motion it stands still", () => {
