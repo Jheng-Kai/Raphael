@@ -163,7 +163,7 @@ async def test_an_edit_the_owner_made_while_the_pass_waited_is_kept(memory, hist
         memory.own(0).edit_document("主人住在高雄市。\n", None)
         return {"actions": [item("replace", "主人住在台北市大安區。", "主人住在台北市。")]}
 
-    applied = await reflect(memory, history, FakeModel(answer), conn, clock)
+    applied = await reflect(memory, history, FakeModel(answer, {"actions": []}), conn, clock)
     assert applied.written == [] and applied.refused == ["no_match"]
     assert memory.own(0).read().strip() == "主人住在高雄市。"
 
