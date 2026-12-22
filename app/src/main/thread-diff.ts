@@ -39,6 +39,8 @@ function handoffSkeleton(html: string): string {
 const LIVE_TOOLTIP = /(class="live-presence"[^>]*?) data-tooltip="[^"]*"/g;
 const LIVE_LABEL = /(<span class="live-action[^"]*">)[^<]*/g;
 
+const FILLED_IN = 'input, textarea, [data-inline-setup], [data-owner-option][aria-checked="true"], [data-card-disclosure][aria-expanded="true"]';
+
 let lastSkeleton = ["", ""];
 function liveSkeleton(html: string): string {
   if (html !== lastSkeleton[0]) lastSkeleton = [html, html.replace(LIVE_TOOLTIP, "$1").replace(LIVE_LABEL, "$1")];
@@ -89,9 +91,12 @@ function carryHandoffs(before: Element, after: HTMLElement): void {
 export function patchThread(thread: HTMLElement, wanted: readonly ThreadLine[], drawn: WeakMap<Element, string>, options: {
   arrives?(line: ThreadLine): boolean;
   carry?(before: Element, after: HTMLElement): () => void;
+  moved?(before: Element, after: HTMLElement, active: Element | null): void;
 } = {}): boolean {
   const before = new Map([...thread.children].map(node => [(node as HTMLElement).dataset.key ?? "", node]));
-  const focusKey = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-act][data-focus]")?.dataset.focus;
+  const active = document.activeElement;
+  const focusKey = active?.closest<HTMLElement>("[data-act][data-focus]")?.dataset.focus;
+  const gone: Element[] = [], fresh: { node: HTMLElement; own?: Element }[] = [];
   const keep = new Set<Element>();
   let at = 0;
   let changed = false;
@@ -123,6 +128,7 @@ export function patchThread(thread: HTMLElement, wanted: readonly ThreadLine[], 
       made.dataset.key = line.key;
       for (const control of made.querySelectorAll<HTMLElement>("[data-act]")) control.dataset.focus = `${control.dataset.act}:${control.dataset.task ?? line.key}:${control.closest<HTMLElement>("[data-message]")?.dataset.message ?? ""}:${control.dataset.url ?? ""}`;
       drawn.set(made, identity);
+      fresh.push({ node: made, own: node });
       if (!node && options.arrives?.(line)) made.classList.add("is-new");
       if (node) {
         if (previous && /class="(?:[^"]*\bhandoff-event\b|conversation-event-line timeline-event)/.test(previous) && handoffSkeleton(previous) === handoffSkeleton(identity)) {
@@ -134,6 +140,7 @@ export function patchThread(thread: HTMLElement, wanted: readonly ThreadLine[], 
           if (here !== node) { thread.insertBefore(node, here ?? null); changed = true; }
           continue;
         }
+        gone.push(node);
         carryHandoffs(node, made);
         const restore = options.carry?.(node, made);
         if (!restore) { node.before(made); node.remove(); }
@@ -145,7 +152,8 @@ export function patchThread(thread: HTMLElement, wanted: readonly ThreadLine[], 
     const here = thread.children[at++];
     if (here !== node) { thread.insertBefore(node, here ?? null); changed = true; }
   }
-  for (const node of [...thread.children]) if (!keep.has(node)) { node.remove(); changed = true; }
+  for (const node of [...thread.children]) if (!keep.has(node)) { node.remove(); gone.push(node); changed = true; }
+  if (options.moved) for (const old of gone.filter(node => node.querySelector(FILLED_IN))) for (const { node, own } of fresh) if (own !== old) options.moved(old, node, active);
   if (focusKey) {
     const target = thread.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focusKey)}"]`);
     if (target && document.activeElement !== target) target.focus({ preventScroll: true });

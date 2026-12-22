@@ -148,7 +148,7 @@ export function mailDirty(card: Element): boolean {
   return from !== null && from.dataset.via !== (card as HTMLElement).dataset.from;
 }
 
-export function carryMail(before: Element, after: Element): () => void {
+export function carryMail(before: Element, after: Element, active = document.activeElement): () => void {
   const focused: { field: HTMLInputElement | HTMLTextAreaElement; start: number | null; end: number | null }[] = [];
   for (const old of before.querySelectorAll<HTMLElement>("[data-mail-card]")) {
     const id = old.dataset.mailCard ?? "";
@@ -159,7 +159,7 @@ export function carryMail(before: Element, after: Element): () => void {
       const next = fresh.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-mail-field="${name}"]`);
       if (!next) continue;
       if (field.value !== field.defaultValue) next.value = field.value;
-      if (field === document.activeElement) focused.push({ field: next, start: field.selectionStart, end: field.selectionEnd });
+      if (field === active) focused.push({ field: next, start: field.selectionStart, end: field.selectionEnd });
     }
   }
   return () => {

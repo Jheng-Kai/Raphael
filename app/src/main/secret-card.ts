@@ -120,7 +120,7 @@ export function secretResumedLineHTML(turn: AgentTurn): string {
     eventLineHTML(t("card.keyResumedLine", { p0: NAME }), connectionMarkHTML(names[0], true), names.join(" · ")) + `</div>`;
 }
 
-export function carryTyped(before: Element, after: Element): () => void {
+export function carryTyped(before: Element, after: Element, active = document.activeElement): () => void {
   for (const old of before.querySelectorAll<HTMLButtonElement>("[data-card-disclosure][aria-expanded=true]")) {
     const fresh = [...after.querySelectorAll<HTMLButtonElement>("[data-card-disclosure]")].find(button => button.getAttribute("aria-controls") === old.getAttribute("aria-controls"));
     const detail = fresh?.parentElement?.querySelector<HTMLElement>(".card-detail");
@@ -138,7 +138,7 @@ export function carryTyped(before: Element, after: Element): () => void {
       if (!fresh || fresh.readOnly) continue;
       fresh.value = old.value;
       if (fresh instanceof HTMLTextAreaElement) resized.push(fresh);
-      if (old === document.activeElement) focus.push({ field: fresh, start: old.selectionStart, end: old.selectionEnd });
+      if (old === active) focus.push({ field: fresh, start: old.selectionStart, end: old.selectionEnd });
     }
   }
   for (const old of before.querySelectorAll<HTMLElement>('[data-owner-question][data-card-state=asked] [data-owner-option][aria-checked="true"]')) {
@@ -151,7 +151,7 @@ export function carryTyped(before: Element, after: Element): () => void {
   const identity = (input: HTMLInputElement | HTMLTextAreaElement): string => input.dataset.loginUser ? `login:${input.dataset.loginUser}` : input.dataset.secretInput ?? input.dataset.ownerAnswerInput ?? "";
   for (const old of before.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(fields)) {
     if (!old.value) continue;
-    kept.push({ id: identity(old), value: old.value, focused: old === document.activeElement, start: old.selectionStart, end: old.selectionEnd });
+    kept.push({ id: identity(old), value: old.value, focused: old === active, start: old.selectionStart, end: old.selectionEnd });
   }
   for (const item of kept) {
     const fresh = [...after.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(fields)].find(input => identity(input) === item.id);

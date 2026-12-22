@@ -41,6 +41,7 @@ import { mountPendingQuestions } from "./pending-questions";
 import { composioAction, composioText } from "./composio-result";
 import { mountPages } from "./page-card";
 import { carryTyped } from "./secret-card";
+import { carryMoved } from "./typed-carry";
 import { carryMail } from "./mail-card";
 import { plainLine, chiefFirst, primaryIdOf, memberRole, faceHTML, groupFacesHTML, memberOf, RAPHAEL_ID } from "./members";
 import { NAME, eventLineHTML } from "./event-line";
@@ -503,7 +504,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     }), })).filter(line => line.html) : [{ key: "empty", html: `<li class="au-empty">${esc(t("rooms.empty"))}</li>`, turnId: undefined }];
     renderedMessages.retain(new Set(grouped.map(({entry}) => entryKey(entry))));
     const changed = patchThread(thread, wanted, drawn, {
-      arrives: line => drewOnce && line.turnId !== undefined && line.turnId > newestMessage,
+      arrives: line => drewOnce && line.turnId !== undefined && line.turnId > newestMessage, moved: carryMoved,
       carry(node, made) {
         const restorePages = pagesHost.carry(node, made), restoreTyped = carryTyped(node, made), restoreMail = carryMail(node, made), restoreSetup = carryInlineSetup(node, made);
         return () => { node.before(made); restorePages(); restoreSetup(); node.remove(); restoreTyped(); restoreMail(); };
