@@ -16,6 +16,7 @@ from ..services.file_reader import decoded as decoded_text
 from ..services.lines import read_lines
 from ..worker.guards import result_limit
 from ..work_area import TEAM_FILE_GUIDANCE, UNCHOSEN_WORDS
+from .syntax import PARSE_CHARS, broken, introduced
 from .vm import GUEST, VmError, exec_args
 
 SEE = ContextVar("computer_file_images", default=None)
@@ -501,6 +502,7 @@ class Files:
                 part = self.reads.part(self.run, path)
                 if part is not None and (unread := part.unread()):
                     raise Refused("not_text" if part.other else "partly_read", unread[1].format(line=unread[0], total=part.total, what=part.other))
+            note = await self._broken_by(path, answer, arguments["content"])
             written, failed = await self.put(path, data, answer.get("sha256") or "absent")
         except Refused as error:
             return _refusal(error)
@@ -508,8 +510,26 @@ class Files:
             return _guest_failure(failed)
         lines = arguments["content"].count("\n") + (not arguments["content"].endswith("\n") and bool(arguments["content"]))
         if written["created"]:
-            return PluginResult(True, text=f"File created successfully at: {path} ({lines:,} lines, {written['size']:,} bytes)")
-        return PluginResult(True, text=f"The file {path} has been overwritten ({lines:,} lines, {written['size']:,} bytes).")
+            return PluginResult(True, text=self._noted(f"File created successfully at: {path} ({lines:,} lines, {written['size']:,} bytes)", note))
+        return PluginResult(True, text=self._noted(f"The file {path} has been overwritten ({lines:,} lines, {written['size']:,} bytes).", note))
+
+    async def _broken_by(self, path, answer, content):
+        if not broken(path, content):
+            return ""
+        if not answer["exists"]:
+            return introduced(path, None, content)
+        if answer.get("size", 0) > PARSE_CHARS * 4:
+            return ""
+        earlier = await self.look(path, PARSE_CHARS * 4)
+        if "error" in earlier or earlier.get("cut") or earlier.get("sha256") != answer.get("sha256"):
+            return ""
+        before = decoded(base64.b64decode(earlier["data"], validate=True))
+        return "" if before is None else introduced(path, before[0], content)
+
+    def _noted(self, reply, note):
+        if note and self.redact:
+            note = self.redact(note)
+        return reply + "\n\n" + note if note else reply
 
     async def edit_file(self, arguments):
         path = self.place(arguments["path"])
@@ -522,7 +542,8 @@ class Files:
                 if old:
                     return self._missing(answer)
                 written, failed = await self.put(path, new.encode("utf-8"), "absent")
-                return _guest_failure(failed) if failed else PluginResult(True, text=f"File created successfully at: {path}")
+                return _guest_failure(failed) if failed else PluginResult(
+                    True, text=self._noted(f"File created successfully at: {path}", introduced(path, None, new)))
             if answer["kind"] != "file":
                 raise Refused("not_a_file", NOT_A_FILE.get(answer["kind"], NOT_A_FILE["other"]))
             if answer["size"] > MAX_EDIT_BYTES:
@@ -547,8 +568,8 @@ class Files:
             first = text.count("\n", 0, text.index(matched)) + 1
             around = max(1, first - 4), min(changed.count("\n") + 1, first + inserted.count("\n") + 4)
             what = f"{count} occurrences were replaced" if count > 1 else "Here is the edited part"
-            reply = (f"The file {path} has been updated. {what}; `cat -n` of the lines around the first "
-                     f"edit:\n{numbered(changed, *around)}")
+            reply = self._noted(f"The file {path} has been updated. {what}; `cat -n` of the lines around the first "
+                                f"edit:\n{numbered(changed, *around)}", introduced(path, text, changed))
             if part is not None:
                 part = part.edited(changed, edited_spans(text, matched, inserted, replace_all) if matched else [],
                                    around if self._whole(reply) else None)

@@ -21,7 +21,8 @@ import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
 import { messageActionsHTML } from "../timeline";
 import { installContextMenus } from "../context-menu";
-import { closeMenu } from "../ui";
+import { closeMenu, toaster } from "../ui";
+import { t } from "../i18n";
 
 const member = (id: number, more: Partial<Member> = {}): Member => ({
   id, name: `成員${id}`, role: "", instructions: "", avatar: "", group_id: null, model: "", tools: null, position: id, created: 0, unread: false, waiting: false, preview: "", last_at: null, ...more,
@@ -650,4 +651,172 @@ describe("only the most used actions stand beside a message; the rest wait in it
     const hidden = readFileSync(join(__dirname, "..", "styles.css"), "utf8").split("\n").find(line => /\)\[data-overflow\]:not\(\.modal-scrim \[data-overflow\]\) \{ display: none; \}/.test(line));
     expect(hidden).toContain('[data-act="more-message"]');
   });
+});
+
+const rewindMenu = async (id: number): Promise<HTMLButtonElement | null> => {
+  $(`.tn[data-id="${id}"] .owner-message [data-act="more-message"]`).click();
+  await flush();
+  return document.querySelector('#app-popover [data-pick="rewind"]');
+};
+
+test("going back confirms the visible tail and returns the earlier draft after the typed words without sending", async () => {
+  const earlier = turn(9, { conversation_id: 83, rewind_candidate: true, read_id: 11 });
+  const agent = mount([turn(10, { route: "owner_input" }), earlier, turn(8, { rewind_candidate: true, read_id: 12 })]);
+  await flush(); await pickMember(3);
+  expect(await rewindMenu(8)).toBeNull(); closeMenu();
+  expect(await rewindMenu(10)).toBeNull(); closeMenu();
+  typeInto("In progress");
+  const action = await rewindMenu(9);
+  expect(action?.textContent).toContain(t("chat.rewind"));
+  expect(action?.classList.contains("danger")).toBe(true);
+  action!.click(); await flush();
+  expect($(".mb-confirm").textContent).toContain(t("chat.rewindConfirm"));
+  expect(api.core).not.toHaveBeenCalledWith("agent.history.rewind", expect.anything());
+  $('[data-dlg="cancel"]').click(); await flush();
+  expect(box().value).toBe("In progress");
+  (await rewindMenu(9))!.click(); await flush();
+  const original = api.core.getMockImplementation()!;
+  api.core.mockImplementation(async (method, params) => {
+    if (method === "attachments.info") return { mime: "text/csv", size: 6 };
+    if (method !== "agent.history.rewind") return original(method, params);
+    rows = [rows[0]!];
+    return { draft: { text: "Original words", attachments: [{ id: id(4, "csv"), name: "r.csv", mime: "text/csv" }], quote: { author: "Writer", text: "A quote" } } };
+  });
+  $('[data-dlg="delete"]').click(); await flush();
+  expect(api.core).toHaveBeenCalledWith("agent.history.rewind", { member_id: 3, conversation_id: 83, turn_id: 9, expected_last_turn_id: 8, expected_last_position: 12 });
+  expect(composerNow()).toEqual({ text: "In progress\n\nOriginal words", chips: ["r.csv"], quote: "A quote" });
+  expect(document.activeElement).toBe(box());
+  expect(lines(9) + lines(8)).toBe(0);
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  agent.hide();
+});
+
+test.each([["running", "chat.rewindBusy"], ["reminder", "chat.rewindReminder"], ["shared", "chat.rewindShared"], ["changed", "chat.rewindChanged"]] as const)(
+  "a refused rewind says why and keeps the conversation and composer %s", async (reason, words) => {
+  const agent = mount([turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  await flush(); await pickMember(3);
+  const notice = vi.spyOn(toaster, "info");
+  const original = api.core.getMockImplementation()!;
+  api.core.mockImplementation(async (method, params) => {
+    if (method === "agent.history.rewind") throw new Error(`[1003] ${reason}`);
+    return original(method, params);
+  });
+  typeInto("Kept words");
+  (await rewindMenu(8))!.click(); await flush();
+  $('[data-dlg="delete"]').click(); await flush();
+  expect(notice).toHaveBeenCalledWith(t(words));
+  expect(box().value).toBe("Kept words");
+  expect(lines(8) + lines(9)).toBeGreaterThan(0);
+  agent.hide();
+});
+
+test("no earlier message offers Go back while a message is being edited in its bubble", async () => {
+  const agent = mount([turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  await flush(); await pickMember(3);
+  expect(await rewindMenu(8)).not.toBeNull(); closeMenu();
+  $('[data-id="9"] .owner-message [data-act="edit-message"]').click(); await flush();
+  expect(await rewindMenu(8)).toBeNull(); closeMenu();
+  agent.hide();
+});
+
+test.each(["turn", "task", "handoff", "recording"])("Go back is disabled with its reason while work the thread shows runs %s", async kind => {
+  const handoff = { task_id: 72, member_id: 2, member_name: "Colleague", state: "running", mode: "work", evidence: [], source_turn_id: 10, work_turn_id: 12,
+    from_member_id: 3, stage_id: "work", reason: null, created_at_ms: 0, ready_at_ms: 0, dispatch_policy: "immediate", result: "" };
+  const work = kind === "turn" ? asked(10) : kind === "handoff" ? turn(10, { handoffs: [handoff] as AgentTurn["handoffs"] })
+    : kind === "task" ? turn(10, { route: "delegate", task: { id: 7, state: "running", started_at_ms: 1, finished_at_ms: null } }) : turn(10);
+  const agent = mount([work, turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  await flush(); await pickMember(3);
+  if (kind === "recording") send({ type: "Dictation", phase: "listening", agent: true, member_id: 3 });
+  const action = await rewindMenu(8);
+  expect(action?.disabled).toBe(true);
+  expect(action?.textContent).toContain(t("chat.rewindBusy"));
+  closeMenu(); agent.hide();
+});
+
+test("work that starts before Go back is confirmed refuses it without asking the core", async () => {
+  const agent = mount([turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  await flush(); await pickMember(3);
+  const notice = vi.spyOn(toaster, "info");
+  (await rewindMenu(8))!.click(); await flush();
+  rows = [asked(10), ...rows];
+  send({ type: "AgentTurn", turn_id: 10, member_id: 3 });
+  await new Promise(resolve => setTimeout(resolve, 450)); await flush();
+  $('[data-dlg="delete"]').click(); await flush();
+  expect(notice).toHaveBeenCalledWith(t("chat.rewindBusy"));
+  expect(api.core).not.toHaveBeenCalledWith("agent.history.rewind", expect.anything());
+  agent.hide();
+});
+
+test("an editor still loading its files does not open once Go back starts", async () => {
+  const big = { id: "f9", name: "a.csv", mime: "text/csv", size: 5 * 1024 * 1024 };
+  const agent = mount([turn(9, { rewind_candidate: true, attachments: [big] }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  await flush(); await pickMember(3);
+  const original = api.core.getMockImplementation()!;
+  let loaded: (value: unknown) => void = () => {};
+  api.core.mockImplementation(async (method, params) => method === "attachments.info" ? new Promise(resolve => { loaded = resolve; })
+    : method === "agent.history.rewind" ? { draft: { text: "問題 8", attachments: [], quote: null } } : original(method, params));
+  $('[data-id="9"] .owner-message [data-act="edit-message"]').click(); await flush();
+  (await rewindMenu(8))!.click(); await flush();
+  $('[data-dlg="delete"]').click(); await flush();
+  loaded({ mime: "text/csv", size: big.size }); await flush();
+  expect(document.querySelector('[data-act="edit-send"]')).toBeNull();
+  agent.hide();
+});
+
+test.each(["shown", "hidden"])("a message read after a full page of later ones leaves the thread when going back to it %s", async page => {
+  const kept = Array.from({ length: 50 }, (_, index) => turn(51 - index));
+  const agent = mount([turn(53, { rewind_candidate: true, read_id: 53 }), turn(1, { rewind_candidate: true, read_id: 52 }), ...kept]);
+  await flush(); await pickMember(3);
+  const original = api.core.getMockImplementation()!;
+  api.core.mockImplementation(async (method, params) => {
+    if (method !== "agent.history.rewind") return original(method, params);
+    rows = kept;
+    if (page === "hidden") agent.hide();
+    return { draft: { text: "問題 1", attachments: [], quote: null } };
+  });
+  (await rewindMenu(1))!.click(); await flush();
+  $('[data-dlg="delete"]').click(); await flush();
+  if (page === "hidden") { agent.show(); await flush(); }
+  expect(document.querySelector('.tn[data-id="1"]')).toBeNull();
+  expect(document.querySelector('.tn[data-id="53"]')).toBeNull();
+  expect(document.querySelector('.tn[data-id="51"]')).not.toBeNull();
+  agent.hide();
+});
+
+test("no bubble editor opens while a confirmed go back runs", async () => {
+  const agent = mount([turn(9, { rewind_candidate: true }), turn(8, { conversation_id: 83, rewind_candidate: true })]);
+  await flush(); await pickMember(3);
+  const original = api.core.getMockImplementation()!;
+  let release: (value: unknown) => void = () => {};
+  api.core.mockImplementation(async (method, params) => method === "agent.history.rewind"
+    ? new Promise(resolve => { release = resolve; }) : original(method, params));
+  (await rewindMenu(8))!.click(); await flush();
+  $('[data-dlg="delete"]').click(); await flush();
+  $('[data-id="9"] .owner-message [data-act="edit-message"]').click(); await flush();
+  expect(document.querySelector('[data-act="edit-send"]')).toBeNull();
+  expect(await rewindMenu(8)).toBeNull(); closeMenu();
+  release({ draft: { text: "問題 8", attachments: [], quote: null } }); await flush();
+  expect(box().value).toContain("問題 8");
+  agent.hide();
+});
+
+test("a refused cancellation says the member already read the message, before any refresh shows it", async () => {
+  const agent = mount([asked(7), turn(8, { status: "queued", text: "" })]);
+  await flush(); await pickMember(3);
+  const notice = vi.spyOn(toaster, "info");
+  api.agentRetract.mockResolvedValue({ deleted: 0, read: true });
+  $('.tn[data-id="8"] .queued-actions [data-act="cancel-message"]').click(); await flush();
+  const name = LIST.members[1]!.name;
+  expect(notice).toHaveBeenCalledWith(t("agent.readCannotCancel", { name }));
+  agent.hide();
+});
+
+test("a cancellation refused for another reason does not say the message was read", async () => {
+  const agent = mount([asked(7), turn(8, { status: "queued", text: "" })]);
+  await flush(); await pickMember(3);
+  const notice = vi.spyOn(toaster, "info");
+  api.agentRetract.mockResolvedValue({ deleted: 0 });
+  $('.tn[data-id="8"] .queued-actions [data-act="cancel-message"]').click(); await flush();
+  expect(notice).not.toHaveBeenCalledWith(t("agent.readCannotCancel", { name: LIST.members[1]!.name }));
+  agent.hide();
 });

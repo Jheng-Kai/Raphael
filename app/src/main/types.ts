@@ -256,6 +256,7 @@ export interface MediaPayload {
 }
 
 export interface AgentTurn {
+  rewind_candidate?: boolean;
   unfinished_cause?: "closed" | "connection" | "service";
   steering?: boolean;
   queue_seq?: number;

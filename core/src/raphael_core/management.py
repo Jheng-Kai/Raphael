@@ -324,6 +324,7 @@ OWNER_ONLY = {
     **dict.fromkeys(("folders.info", "folders.switch_branch", "folders.member"), "Project folders belong to the owner."),
     "pages.export": "Only the owner's press saves a report or an HTML page as a file, through the shell, which names no folder the window gives.",
     "pages.state": "What the owner left on a page is kept only from the frame the owner's window shows; a model never writes it.",
+    "agent.history.rewind": "Only the owner can go back to an earlier message.",
     "agent.history.version": "Only the owner reads an earlier version of a message they edited; a model reads the newest alone.",
     "agent.predict_next": "The owner's composer can request a prediction for its private conversation.",
     "keychain.ask_again": "Only the owner's press, after they refused the macOS Keychain, lets Raphael ask it again.",

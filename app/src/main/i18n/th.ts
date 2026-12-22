@@ -1,4 +1,5 @@
 import { proactiveTh } from "./proactive-catalogs";
+import { rewindTh } from "./rewind-catalogs";
 import { tourTh } from "./tour-catalogs";
 import { analysisTh } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2311,7 +2312,5 @@ export const th = {
   "report.allWellNoLimit": "《แจ้งให้ทราบ. ทุกอย่างปกติ》",
   "usage.weeklyOpus": "วงเงินรายสัปดาห์ · Opus",
   "usage.weeklySonnet": "วงเงินรายสัปดาห์ · Sonnet",
-  ...tourTh,
-  ...analysisTh,
-  ...proactiveTh,
+  ...tourTh, ...analysisTh, ...proactiveTh, ...rewindTh,
 } satisfies Messages;

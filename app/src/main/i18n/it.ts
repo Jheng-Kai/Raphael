@@ -1,4 +1,5 @@
 import { proactiveIt } from "./proactive-catalogs";
+import { rewindIt } from "./rewind-catalogs";
 import { tourIt } from "./tour-catalogs";
 import { analysisIt } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2311,7 +2312,5 @@ export const it = {
   "report.allWellNoLimit": "《Avviso. Tutto bene.》",
   "usage.weeklyOpus": "Limite settimanale · Opus",
   "usage.weeklySonnet": "Limite settimanale · Sonnet",
-  ...tourIt,
-  ...analysisIt,
-  ...proactiveIt,
+  ...tourIt, ...analysisIt, ...proactiveIt, ...rewindIt,
 } satisfies Messages;

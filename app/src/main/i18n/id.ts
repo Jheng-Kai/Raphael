@@ -1,4 +1,5 @@
 import { proactiveId } from "./proactive-catalogs";
+import { rewindId } from "./rewind-catalogs";
 import { tourId } from "./tour-catalogs";
 import { analysisId } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2311,7 +2312,5 @@ export const id = {
   "report.allWellNoLimit": "《Pemberitahuan. Semua baik.》",
   "usage.weeklyOpus": "Batas mingguan · Opus",
   "usage.weeklySonnet": "Batas mingguan · Sonnet",
-  ...tourId,
-  ...analysisId,
-  ...proactiveId,
+  ...tourId, ...analysisId, ...proactiveId, ...rewindId,
 } satisfies Messages;

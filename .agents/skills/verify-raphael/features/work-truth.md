@@ -199,6 +199,16 @@ page, RPC, schema or stored member data (routines, skills, instructions, memory)
   (`corrective_rounds`: 1 in a narrated turn, 2 in `worker/runner.py`) and by `CliLoop._ledger` with a tool's first
   failure. `OWNER_DENIED` stops it; `NOT_MADE` kinds never start it. Background tests that script a run ending on a
   failed call give the model one more reply for it (`test_handoff`, `test_routine_health`).
+- Code changed and never checked (R-LOOP-10): `worker/code_check.CodeCheck` follows a run's `edit_file` and `write_file` of
+  a source file (`SOURCE`, by extension) and forgets them when a command that is a check ran after them (`runs_a_check`:
+  any part of the command outside `NOT_CHECKS`, and not exit 126 or 127). `run_task` sends `NOTE` once, after the
+  failure ledger, never after an owner's no or for a reply with no words, and keeps the reply it held back (`unchecked`):
+  a `Stop("failed")` after the note, or a final-report ask that gets no words, ends done with it. `CodeCheck.of` rebuilds what a resumed run
+  changed and whether it was told (`NOTE_HEAD`, also in `_SAVED_NOTE_PREFIXES`). `CliLoop` sends the same note at its
+  `final` event by starting the turn again (`reload_note`, as `ComputerVerification`), only while it still has tools, and
+  `_keep_unchecked` ends the turn with the held answer when the restarted run fails, or stays silent through `_missing_terminal`. Codex shows a final
+  answer while it streams, so there the earlier answer can stand above the new one. Offline:
+  `core/tests/worker/test_code_check.py`, `core/tests/agent/test_code_check.py`.
 - Guards: `worker/stall_guards._INTENT` (announced steps) and `ToolGuardrails._across` (failures of different tools).
 - Replayed turns: `AgentHistory.with_work` sets `Turn.stopped` for an answered turn whose last step failed, whatever its
   reply says; `memory.conversation.turn_text` and `attribution.py` keep the answer and write the failed calls beside it. The fold's

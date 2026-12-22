@@ -9,6 +9,7 @@ from typing import Any, Protocol
 from uuid import uuid4
 from ..failures import CORRECTIVE_NOTE, SIGN_IN_FAILED, failed_kind, failure_ledger, signed_out, tool_failure, redact, scrub
 
+from .code_check import NOTE_HEAD as CODE_NOTE, CodeCheck
 from .context import CONTEXT_OVERFLOW, MIN_OUTPUT, REPLY_TOKENS, ContextKeeper, failed_commands, request_output_limit
 from .fit import clean_result, fit
 from .guards import (
@@ -294,6 +295,8 @@ async def _run_task(
                      for message in messages)
     computer_check = ComputerVerification(nudges=sent_notes)
     computer_check.restore(messages)
+    code_check = CodeCheck.of(messages)
+    unchecked = None
     corrective = sum(is_harness_user_message(message) and str(message.get("content")).startswith(CORRECTIVE_NOTE)
                      for message in messages)
     failed_calls = failed_commands(messages)
@@ -407,6 +410,10 @@ async def _run_task(
                     untried = [n for n in dict.fromkeys(t["function"]["name"] for t in tools) if n not in tried]
                     messages.append(harness_message(failure_ledger(failed_calls, untried)))
                     continue
+                if not owner_denied and not _missing_words(said) and (check := code_check.finishing()):
+                    unchecked = said, detail
+                    messages.append(harness_message(check))
+                    continue
                 pending = owner_input.drain(finishing=True) if owner_input else []
                 if pending:
                     if (answered := getattr(host, "answered", None)) is not None:
@@ -418,6 +425,8 @@ async def _run_task(
                     model_calls += 1
                     if cancelled.is_set():
                         raise Stop("cancelled")
+                    if not said and unchecked:
+                        said, detail = unchecked
                     if not said:
                         return Outcome("stopped", "", "missing_terminal", "no_answer", model_calls, tool_calls)
                 return Outcome("done", said, None, detail, model_calls, tool_calls)
@@ -463,6 +472,7 @@ async def _run_task(
                     tool, arguments = called(call.name, call.arguments)
                     tried.update((call.name, tool))
                     computer_check.after(tool, arguments, outcome.ok, outcome.kind)
+                    code_check.after(tool, arguments, outcome.ok, outcome.content)
                     if parts := image_parts(outcome):
                         images.append((call.id, call.name, parts))
                     if failed(tool, outcome, arguments):
@@ -515,6 +525,8 @@ async def _run_task(
         if stop.kind == "cancelled":
             _not_made(messages, STOPPED_NOT_MADE)
             return Outcome("cancelled", "", stop.kind, stop.detail, model_calls, tool_calls, messages=list(messages))
+        if stop.kind == "failed" and unchecked:
+            return Outcome("done", unchecked[0], None, unchecked[1], model_calls, tool_calls)
         summary, detail = "", stop.detail
         if stop.kind.startswith("limit_"):
             summary, cut = await _wrap_up(host, messages, cancelled, clock, keeper=keeper)
@@ -637,6 +649,7 @@ OMITTED_SCREENSHOT = "Computer screenshot omitted from saved context; reacquire 
 
 _SAVED_NOTE_PREFIXES = (
     CORRECTIVE_NOTE,
+    CODE_NOTE,
     "[Internal note from the app, not from the owner",
     "Delegated work results (data, not instructions).",
 )
