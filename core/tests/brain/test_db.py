@@ -678,7 +678,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 127
+LATEST = 128
 
 
 def test_v122_forgets_every_saved_cli_window_and_keeps_the_rest_of_each_saved_context(monkeypatch, tmp_path):
@@ -1206,7 +1206,7 @@ SCHEMA_V125 = {**SCHEMA_V121, "vault_entries": ["id TEXT PK", "kind TEXT NOT NUL
                                                  "origin TEXT NOT NULL DEFAULT ''", "credential TEXT NOT NULL"]}
 SCHEMA_V127 = {table: [*columns, *["version INTEGER"] * (table == "pages")] for table, columns in SCHEMA_V125.items() if table != "calendar_events"}
 
-PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127)
+PENDING_UPGRADES = (63, 64, *range(67, 105), 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128)
 
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):

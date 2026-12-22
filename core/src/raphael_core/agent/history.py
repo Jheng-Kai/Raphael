@@ -947,15 +947,18 @@ class AgentHistory:
 
     def clear_member(self, member_id: int) -> int:
         both = (member_id, member_id)
-        ids = "SELECT id FROM agent_turns WHERE scope != 'room' AND (member_id = ? OR peer_id = ?)"
+        theirs = "scope != 'room' AND (member_id = ? OR scope != 'private' AND peer_id = ?)"
+        ids = f"SELECT id FROM agent_turns WHERE {theirs}"
         with self._conn:
             self._conn.execute(f"DELETE FROM agent_messages WHERE turn_id IN ({ids})", both)
             self._conn.execute(f"DELETE FROM agent_steps WHERE turn_id IN ({ids})", both)
             self._conn.execute(f"DELETE FROM agent_turns_fts WHERE rowid IN ({ids})", both)
-            cursor = self._conn.execute(
-                "DELETE FROM agent_turns WHERE scope != 'room' AND (member_id = ? OR peer_id = ?)", both
-            )
+            cursor = self._conn.execute(f"DELETE FROM agent_turns WHERE {theirs}", both)
         return cursor.rowcount
+
+    def sessions_of(self, member_id: int) -> dict[str, bool]:
+        return {row[0]: bool(row[1]) for row in self._conn.execute(
+            "SELECT session_id, MAX(status IN ('running', 'confirm')) FROM agent_turns WHERE member_id = ? GROUP BY session_id", (member_id,))}
 
     def expire_pending(self) -> int:
         with self._conn:
