@@ -1839,8 +1839,7 @@ edit makes a version that can go). With no mailbox connected the member shows th
 same draft can be sent once it is connected. `mail.discard` touches nothing outside. A member can offer the draft to a colleague with a
 choice card (`mail.handover`, "Can {name} send this reply?", with `mail.handoverNo` "No" or `mail.handoverYes` "Yes"); on yes the first chat keeps one centred line
 (`handoff.forwarded` ◎ {name}) and the same version, with its digest, is an editable card in the colleague's private chat
-(a `draft` turn that shows no words of its own; the card says whose draft it is); handing over never sends. A draft leaves only with the last message
-that shows it: the message it was written in can go without the colleague's draft, and a message that asked for a change gives it back to that one (R-AG-DRAFT-02). A member's
+(a `draft` turn that shows no words of its own; the card says whose draft it is); handing over never sends. A draft leaves only with the last message that shows it: the message it was written in can go without the colleague's draft, and a message that asked for a change gives it back to that one (R-AG-DRAFT-02). A member's
 profile (Permissions) has a switch for writing mail as a draft first, on by default: while it is on, a fast-tier
 request cannot send mail with a connection's tool and is told to write the draft; when it is off the member sends
 through the gate like any tool, and a safety rule set to ask first has the question asked (the permission card
