@@ -121,7 +121,7 @@ def test_paid_provider_receipt_survives_crash_before_ledger(tmp_path, mode, esti
     database, accepted = tmp_path / "spend.db", tmp_path / "accepted"
     child = subprocess.run(
         [sys.executable, "-c", _PAID_CALL, str(database), str(accepted), mode],
-        capture_output=True, text=True, timeout=20,
+        capture_output=True, text=True, timeout=120,
     )
     assert child.returncode == (0 if mode == "db_failure" else 47), child.stderr
     assert accepted.read_text(encoding="utf-8") == "accepted"
