@@ -1,8 +1,7 @@
 .mb-dialog.cn-setup-dialog { width: min(520px, 100%); }
 .cn-setup-dialog .mb-dlg-body { gap: var(--sp-4); }
 .cn-setup { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--text-2); overflow-wrap: anywhere; }
-.cn-setup p, .cn-wait { margin: 0; }
-.cn-wait { font-size: var(--fs-sm); color: var(--text-2); }
+.cn-setup p { margin: 0; }
 .cn-lead { color: var(--text); text-wrap: pretty; }
 .cn-where { display: flex; flex-direction: column; gap: var(--sp-2); }
 .cn-where h3, .cn-label { margin: 0; font-size: var(--fs-xs); font-weight: var(--weight-semibold); color: var(--text); }

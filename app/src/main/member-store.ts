@@ -2,6 +2,7 @@ import { useLive } from "./live-size";
 import "./member-store.css";
 import * as api from "./api";
 import { t } from "./i18n";
+import { loadingHTML } from "./loading";
 import { type Dialog, openDialog } from "./member-dialogs";
 import { openTemplateGallery, previewTemplate } from "./member-templates";
 import { slimeFaceHTML } from "./slime";
@@ -30,7 +31,7 @@ export function mountMemberStore(root: HTMLElement, create: (member: NewMember) 
   root.innerHTML =
     `<div class="store-bar"><label class="mp-label">${esc(t("store.search"))}<input class="mb-fin" data-store-search type="search"></label>${btn(esc(t("template.gallery")), "", ' data-dlg="templates"')}</div>` +
     `<div class="store-categories" role="group" aria-label="${esc(t("store.categories"))}">${["", ...categories].map(id => btn(esc(id ? t(categoryKeys[id as typeof categories[number]]) : t("store.all")), "sm", ` data-dlg="category" data-category="${id}" aria-pressed="${!id}"`)).join("")}</div>` +
-    `<div class="store-results" aria-live="polite"><p class="note">${esc(t("store.loading"))}</p></div>`;
+    `<div class="store-results" aria-live="polite">${loadingHTML(t("store.loading"))}</div>`;
   root.addEventListener("click", event => {
     const button = (event.target as Element).closest<HTMLElement>("[data-dlg]");
     if (!button) return;

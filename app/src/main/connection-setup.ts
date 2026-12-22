@@ -2,6 +2,7 @@ import "./connection-setup.css";
 import { cardDisclosureHTML, cardFailure } from "./card";
 import * as api from "./api";
 import { getLocale, t } from "./i18n";
+import { loadingHTML } from "./loading";
 import { type Dialog, openDialog } from "./member-dialogs";
 import type { ToolkitPlan } from "./plugins-data";
 import type { AppNeeds, ConnectGuide } from "./types";
@@ -200,7 +201,7 @@ export function openConnectionSetup(target: SetupTarget, hooks: SetupHooks): Pro
 
     const load = async (dialog: Dialog): Promise<void> => {
       const body = dialog.el.querySelector<HTMLElement>(".mb-dlg-body")!;
-      body.innerHTML = `<p class="cn-wait" role="status">${esc(t("setup.loading", { p0: target.name }))}</p>`;
+      body.innerHTML = loadingHTML(t("setup.loading", { p0: target.name }));
       if (add(dialog)) add(dialog)!.disabled = true;
       try {
         plan = await api.connectorsToolkit(target.slug);
@@ -262,7 +263,7 @@ export function openConnectionSetup(target: SetupTarget, hooks: SetupHooks): Pro
       title: t("setup.title", { p0: target.name }),
       cls: "cn-setup-dialog",
       blockNavigation: true,
-      body: `<p class="cn-wait" role="status">${esc(t("setup.loading", { p0: target.name }))}</p>`,
+      body: loadingHTML(t("setup.loading", { p0: target.name })),
       actions: { secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'), primary: { label: esc(t("conn.join")), attrs: ' data-dlg="add" disabled' } },
       canClose: () => !busy,
       onEnter: (dialog) => { void submit(dialog); },

@@ -6,6 +6,7 @@ import { confirmDelete } from "./member-dialogs";
 import { iconHTML } from "./connections";
 import { describeError } from "./format";
 import { t } from "./i18n";
+import { loadingHTML } from "./loading";
 import type { MessageKey } from "./i18n/zh-TW";
 import type { ServiceIconId } from "./service-icons";
 import { speechFailure } from "./reply-speech";
@@ -268,7 +269,7 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
     tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${entry.kind}" data-k="svc-dlg-toggle"${status && v.busy === null ? "" : " disabled"}`) +
     pageClose + `</div>`;
   if (!status) {
-    const body = v.status === "failed" ? `<div class="alert core-note" role="alert">${st("err", t("services.loadFailed"))}</div>` : `<p class="settings-loading" role="status">${esc(t("conn.loading"))}</p>`;
+    const body = v.status === "failed" ? `<div class="alert core-note" role="alert">${st("err", t("services.loadFailed"))}</div>` : loadingHTML(t("conn.loading"));
     return head + body;
   }
   const rows = serviceRows(entry.kind, status, brain, names).map(option => {

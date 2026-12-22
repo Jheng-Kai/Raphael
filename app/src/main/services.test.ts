@@ -380,8 +380,8 @@ describe("the page of a capability", () => {
     expect(pageOf("pdf")).toContain("内蔵");
   });
 
-  test("while the core has not said, the page says so; a failure says so", () => {
-    expect(visible(pageOf("search", null, { status: "loading" }))).toContain("讀取中");
+  test("while the core has not said, the page's place moves; a failure says so", () => {
+    expect(pageOf("search", null, { status: "loading" })).toContain('<div class="page-loading" role="status" aria-label="讀取中…">');
     expect(visible(pageOf("search", null, { status: "failed" }))).toContain("無法讀取服務設定");
   });
 

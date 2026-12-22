@@ -9,6 +9,7 @@ import { openMcpImport } from "./mcp-import";
 import { isTopLayer, registerDismissal } from "./dismissals";
 import { dayLabel, describeError, formatClock, formatShortDateTime } from "./format";
 import { getLocale, t } from "./i18n";
+import { loadingHTML } from "./loading";
 import { linkedText } from "./message-content";
 import { STORE_GROUPS, popularApp, popularRank, storeGroup, storeMatches, storeNameRank, storeNear } from "./store-finder";
 import type { MessageKey } from "./i18n/zh-TW";
@@ -391,7 +392,7 @@ function keyDialogHTML(v: ConnectionsView): string {
 
 export function bodyHTML(v: ConnectionsView): string {
   const retry = (action: string): string => `<div class="alert core-note" role="alert">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ` data-conn="${action}"`)}</div>`;
-  const loading = `<p class="settings-loading" role="status">${esc(t("conn.loading"))}</p>`;
+  const loading = loadingHTML(t("conn.loading"));
   let html = v.catalog === "loading" ? loading : v.catalog === "failed" ? retry("retry-builtin-store") : "";
   const layout = layoutOf(v);
   const own = layout.list && findsComposio(v.search) ? composioRowHTML(v) : "";
@@ -498,7 +499,7 @@ function itemHTML(g: ConnectionGroup, v: ConnectionsView): string {
 }
 
 function installedHTML(v: ConnectionsView): string {
-  if (v.groups === "loading") return `<p class="settings-loading" role="status">${esc(t("conn.loading"))}</p>`;
+  if (v.groups === "loading") return loadingHTML(t("conn.loading"));
   if (v.groups === "failed") return `<div class="alert core-note">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ' data-conn="retry-connections"')}</div>`;
   if (!v.groups.length) return noticeHTML("emptyApps", "store", "apps");
   const connected = (g: ConnectionGroup): boolean => (v.placed?.get(g.id) ?? isConnected(v.inventory, g.id)) !== false;
@@ -644,7 +645,7 @@ function toolsHTML(g: ConnectionGroup, v: ConnectionsView, busy: boolean, loggin
   const kinds = (["write", "read"] as const).filter((kind) => usable.some((tool) => tool.kind === kind));
   const on = usable.filter((tool) => tool.enabled).length;
   const heldHTML = held.length ? `<div class="cs-box cs-tool-list">${held.map((tool) => heldRow(g, tool, busy)).join("")}</div>` : "";
-  if (g.tools_state === "loading" && !g.tools.length) return `<p role="status">${esc(t("conn.loading"))}</p>`;
+  if (g.tools_state === "loading" && !g.tools.length) return loadingHTML(t("conn.loading"));
   if (g.tools_state === "failed") return `<div class="note" role="alert">${esc(t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ` data-conn="refresh"${id}`)}</div>`;
   if (!g.tools.length) return `<p class="cs-count conn-empty">${esc(t("conn.noTools"))}</p>`;
   if (!usable.length) return `<section class="cs-sec"><h3>${esc(t("conn.toolsHeading"))}</h3>${heldHTML}</section>`;

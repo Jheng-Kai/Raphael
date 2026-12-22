@@ -1,6 +1,7 @@
 import "./usage-analysis.css";
 import { formatUsd } from "./format";
 import { getLocale, t } from "./i18n";
+import { loadingHTML } from "./loading";
 import type { MessageKey } from "./i18n/zh-TW";
 import { faceHTML, RAPHAEL_ID } from "./members";
 import type { MembersList } from "./types";
@@ -158,7 +159,7 @@ const RING = 52;
 const AROUND = 2 * Math.PI * RING;
 
 function partsHTML(reading: SpendByPart | null | "failed"): string {
-  if (reading === null) return `<p class="ua-line" role="status">${esc(t("usage.loading"))}</p>`;
+  if (reading === null) return loadingHTML(t("usage.loading"));
   if (reading === "failed") return emptyLine(t("usage.failed"));
   const parts = reading.parts.filter((p) => p.tokens > 0).sort((a, b) => b.tokens - a.tokens);
   if (!parts.length) return emptyLine(t("usage.noSpend"));
@@ -201,7 +202,7 @@ export function usageAnalysisHTML(v: UsageAnalysisView, names: UsageAnalysisName
   const spent = data !== null && data.cost_by[v.group].total > 0;
   const cost = `<section class="sgroup ua" data-ua-section="cost">` +
     heading(t("usage.costTitle"), range + (spent ? sel(COST_GROUPS(), v.group, t("usage.groupBy"), ' data-k="ua-group"') : "")) +
-    (v.data === null ? `<p class="ua-line" role="status">${esc(t("usage.loading"))}</p>` : v.data === "failed" ? emptyLine(t("usage.failed")) : spent ? costHTML(v, v.data, names) : emptyLine(t("usage.noSpend"))) +
+    (v.data === null ? loadingHTML(t("usage.loading")) : v.data === "failed" ? emptyLine(t("usage.failed")) : spent ? costHTML(v, v.data, names) : emptyLine(t("usage.noSpend"))) +
     `</section>`;
   if (data === null) return cost;
   const sources = tabs([

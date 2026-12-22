@@ -32,7 +32,8 @@ updates at 60 per second while its simulation uses elapsed time.
 What was read is not loaded again in front of the owner (R-UI-203). The conversation page keeps the turns of the last 12 conversations it
 drew (`rememberThread` in `pages/agent.ts`): opening one again draws them in the same frame and then reads what is new, and only a
 conversation never read shows `.ra-wait`. The composer is never hidden. Every waiting effect (`.page-loading`, `.settings-loading`,
-`.settings-skeleton`, a `.spin` with a status role) fades in after 0.4 s, so a quick read shows its content alone; clearing the
+`.settings-skeleton`, a `.spin` with a status role) fades in after 0.4 s, so a quick read shows its content alone, and every real wait has
+one that moves (`loading.ts`: the lines for a list or a page, a spinner for a small place); clearing the
 conversations empties what is kept.
 
 R-PERF-25 and R-PERF-26 cover the two edges the owner drags and the panes they open and close. The list's width and the details

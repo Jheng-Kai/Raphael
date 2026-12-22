@@ -657,7 +657,7 @@ describe("Models", () => {
     expect(analysis).not.toContain('data-row="raphael-spend"');
     expect(analysis).not.toContain("data-usage-host");
     expect(analysis).toContain('<h2>花費紀錄</h2>');
-    expect(analysis).toContain('<p class="ua-line" role="status">正在載入用量…</p>');
+    expect(analysis).toContain('<div class="page-loading" role="status" aria-label="正在載入用量…">');
   });
 
   test("分析 starts with 詳細分析, a switch that is off until the owner turns it on for the member panel", () => {

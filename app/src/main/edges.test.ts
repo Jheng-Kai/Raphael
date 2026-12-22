@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 
@@ -84,10 +84,19 @@ test("a task's line stands beneath Raphael's own name without moving it, and its
 });
 
 test("a waiting effect appears only once a read has taken 0.4 s, and with reduced motion it stands still", () => {
-  expect(rule(styles, ":is(.page-loading, .settings-loading, .settings-skeleton)")).toBe(" animation: wait-shown 400ms ease-out 400ms both; ");
-  expect(rule(read("agent.css"), '.spin[role="status"]')).toContain("wait-shown 400ms ease-out 400ms both");
+  expect(rule(styles, ":is(.page-loading, .settings-loading, .settings-skeleton)")).toBe(" animation: wait-shown 200ms ease-out 400ms both; ");
+  expect(rule(read("agent.css"), '.spin[role="status"]')).toContain("wait-shown 200ms ease-out 400ms both");
   expect(styles).toContain("@keyframes wait-shown { from { opacity: 0; } }");
   expect(styles).toContain("*, *::before, *::after { transition: none !important; animation: none !important; }");
+});
+
+test("whatever has to be waited for moves: only a status inside a row that stands there anyway, or the heading over a skeleton, says it in words alone", () => {
+  const still = readdirSync(__dirname, { recursive: true, encoding: "utf8" })
+    .filter(file => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+    .flatMap(file => readFileSync(join(__dirname, file), "utf8").split("\n")
+      .filter(line => /"[a-z]+\.loading"/.test(line) && !/loadingHTML\(|spinnerHTML\(|class="spin"/.test(line) && !line.trimStart().startsWith('"'))
+      .map(() => file.replace(/\\/g, "/")));
+  expect([...new Set(still)].sort()).toEqual(["cli-brains.ts", "conversation-find.ts", "loading.ts", "model-picker.ts", "onboarding/screens.ts", "pages/settings-view.ts"]);
 });
 
 test("under the pointer the sidebar's rows, tiles, folder headings and round buttons take a 6 percent wash of the words' colour, the owner's face 4 percent, and a heading's arrow is no button of its own", () => {
