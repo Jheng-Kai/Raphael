@@ -12,12 +12,14 @@ export interface EdgeOptions {
 
 const STEP = 16;
 
+export const evenWidth = (width: number): number => 2 * Math.round(width / 2);
+
 export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
   edge.setAttribute("role", "separator");
   edge.setAttribute("aria-orientation", "vertical");
   edge.setAttribute("aria-label", o.label);
   edge.tabIndex = 0;
-  let pointer: number | null = null;
+  let pointer: number | null = null, grip = 0;
   let shield: HTMLElement | null = null;
   let letLinesGo: (() => void) | null = null;
   const end = (): void => {
@@ -33,6 +35,8 @@ export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
     if (event.button !== 0) return;
     event.preventDefault();
     pointer = event.pointerId;
+    const box = edge.getBoundingClientRect();
+    grip = box.width ? (o.grow > 0 ? box.right : box.left) - event.clientX : 0;
     edge.setPointerCapture(event.pointerId);
     edge.classList.add("is-dragging");
     shield = document.createElement("div");
@@ -43,7 +47,7 @@ export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
   };
   const move = (event: PointerEvent): void => {
     if (pointer !== event.pointerId) return;
-    if (o.resize(o.widthAt(event.clientX)) === false) end();
+    if (o.resize(o.widthAt(event.clientX + grip)) === false) end();
   };
   const key = (event: KeyboardEvent): void => {
     const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
