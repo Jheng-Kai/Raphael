@@ -2455,10 +2455,10 @@ class AgentService:
                 if turn is not None and turn.status not in ("running", "confirm"):
                     self._record(ask, turn.route, turn.prefix, turn.text, turn.status, turn.detail, run.ledger)
                 else:
-                    self._finish(ask, "answer", run.final.which, final["text"], run.ledger,
-                                 status=run.final.status, detail=run.final.detail)
+                    final = self._finish(ask, "answer", run.final.which, final["text"], run.ledger,
+                                         status=run.final.status, detail=run.final.detail)
                 if isinstance(run.narration, CliLoop):
-                    run.narration.cancel()
+                    run.narration.cancel(final)
                     self._start_drain((ask.speaker.id, ask.conversation_id))
 
     def _over_budget(self, limit_usd: float | None) -> bool:

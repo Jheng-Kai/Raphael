@@ -1767,7 +1767,7 @@ the failed attempt did. A replayed save does not touch the vault and resumes not
 cancelled card never resume; a resume cut off by a restart is saved with `interrupted`.
 
 **The watch on the owner's input (macOS).** A run on the owner's PC is operated only while the owner's key presses and mouse
-reach the shell's watch (`computer/watch.rs`), so that any input of theirs stops it. macOS takes the events it does not
+reach the shell's watch (`computer/watch.rs`), so that any input of theirs, Esc included, stops it (R-COMP-WATCH-02). macOS takes the events it does not
 allow out of an event tap and refuses only a tap left with none: without Input Monitoring a tap of keys and mouse is made
 and sees the mouse alone. The watch first makes a tap of the keys alone (`keys_delivered`); without it no run starts, every
 request fails with `watch`, and the core says `computer_watch` (allow Raphael under Input Monitoring) (R-COMP-WATCH-01).
