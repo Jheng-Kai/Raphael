@@ -120,7 +120,7 @@ ${workflowRun("Publish verified release assets")}
     configurations.push(readFileSync(join(scripts, "prepare-release-assets.mjs"), "utf8"));
     const config = JSON.parse(readFileSync(join(native, "tauri.conf.json"), "utf8"));
     expect(config.plugins.updater.endpoints).toEqual(["https://github.com/Jheng-Kai/Raphael/releases/latest/download/latest.json"]);
-    for (const configuration of [...configurations, workflow]) expect(configuration.toLowerCase()).not.toContain(["Jack", "hehe"].join("-").toLowerCase());
+    for (const configuration of [...configurations, workflow]) expect(configuration.toLowerCase()).not.toContain(["ja", "ck-he", "he"].join(""));
     expect(workflow).toContain("GH_REPO: Jheng-Kai/Raphael");
     expect(workflow).toContain("$env:GITHUB_REPOSITORY -ne 'Jheng-Kai/Raphael'");
   });

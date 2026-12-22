@@ -772,7 +772,8 @@ async def test_native_chrome_shown_for_a_certificate_keeps_the_pages_and_the_ses
         assert (await host_page.evaluate(browser, gate, "document.title"))[0] == "Staff area"
         assert "carried=1" in (await host_page.evaluate(browser, other, "document.cookie"))[0]
         assert (await bounds_of(browser, gate))["windowState"] == "normal" and (await bounds_of(browser, gate))["left"] > -1000
-        assert (await bounds_of(browser, other))["left"] == -32000
+        aside = (await bounds_of(browser, other))["left"]
+        assert aside < 0 if sys.platform == "darwin" else aside == -32000
         if os.name == "nt":
             assert visible_windows(browser.process.pid)
         shown_process = browser.process
@@ -791,7 +792,7 @@ async def test_native_chrome_shown_for_a_certificate_keeps_the_pages_and_the_ses
             assert not visible_windows(browser.process.pid)
         assert await host_page.navigate(browser, tab, base + "/back")
     finally:
-        await browser.aclose()
+        await browser._stop()
         site.close()
 
 

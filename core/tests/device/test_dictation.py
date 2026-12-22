@@ -1552,7 +1552,7 @@ async def test_the_engine_is_asked_for_once_per_session(rig, router):
 
 def test_importing_the_service_does_not_load_sherpa_onnx_or_portaudio():
     code = (
-        "import sys; import raphael_core.device.dictation; "
+        f"import sys; sys.path[:0] = {sys.path!r}; import raphael_core.device.dictation; "
         "bad = [m for m in ('sherpa_onnx', 'sounddevice') if m in sys.modules]; "
         "sys.exit(1 if bad else 0)"
     )

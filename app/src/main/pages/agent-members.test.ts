@@ -972,7 +972,7 @@ beforeEach(() => { localStorage.clear();
   api.core.mockResolvedValue({});
   api.agentHistoryList.mockImplementation(async (q: { member_id?: number; limit?: number }) => ({ turns: THREADS[q.member_id ?? 0].slice(0, q.limit) }));
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { opened?.hide(); opened = undefined; vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 test("pending owner questions can be cancelled into the same member's composer, without late delivery restoring them", async () => {
   let finish!: () => void;
