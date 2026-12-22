@@ -2850,8 +2850,7 @@ class MembersService:
         current = self.store.routine(routine.id)
         if current is None:
             return
-        if (not current.enabled or current.schedule is None or current.precheck != routine.precheck
-                or (routine.schedule.kind == "once" and current.schedule != routine.schedule)):
+        if not current.enabled or current.schedule != routine.schedule or current.precheck != routine.precheck:
             self._skip_slot(routine, claim_id, "routine_changed")
             return
         if self.routine_busy(routine.id):
