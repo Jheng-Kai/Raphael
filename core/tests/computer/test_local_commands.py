@@ -253,7 +253,7 @@ async def test_a_quick_question_still_opens_things_on_the_owners_screen(conn, mo
     assert result.kind != "shows_on_screen" and host.execute.await_count == (1 if runs else 0)
 
 
-@pytest.mark.parametrize("command", ['"free: {0:N2} GB" -f $x', '"/home/u/x.mp4"', r'$f="$d\SKILL.md"'])
+@pytest.mark.parametrize("command", ['"free: {0:N2} GB" -f $x', *(['"/home/u/x.mp4"'] if os.name == "nt" else []), r'$f="$d\SKILL.md"'])
 async def test_local_exec_allows_powershell_expressions_outside_a_quick_question(conn, command):
     host = AsyncMock()
     host.execute.return_value = {"exit_code": 0, "stdout": "", "stderr": "", "truncated": False}

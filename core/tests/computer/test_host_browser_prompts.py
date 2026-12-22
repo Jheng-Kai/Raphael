@@ -383,8 +383,9 @@ async def test_a_copy_made_just_before_the_core_shuts_down_is_removed_too(tmp_pa
             task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await copy
-    await asyncio.sleep(0.05)
-    assert list((tmp_path / "uploads").iterdir()) == []
+    async with asyncio.timeout(10):
+        while list((tmp_path / "uploads").iterdir()):
+            await asyncio.sleep(0.01)
 
 
 async def test_copies_chrome_was_given_stay_for_the_page_even_when_the_answer_is_lost(tmp_path, conn):

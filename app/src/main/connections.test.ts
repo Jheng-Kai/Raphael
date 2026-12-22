@@ -2351,8 +2351,8 @@ describe("what the dialog does", () => {
 
     test("重新登入 on the app lets the core choose what it replaces and asks no new name, while 加入另一個帳號 replaces nothing and asks one", async () => {
       vi.mocked(openDialog).mockClear();
-      const c = await openGmail([{ id: "a1", status: "ACTIVE", label: "Jack" }]);
-      api.connectorsConnect.mockResolvedValueOnce({ connected: true, connector: gmail([{ id: "a2", status: "ACTIVE", label: "Jack" }]) });
+      const c = await openGmail([{ id: "a1", status: "ACTIVE", label: "Sam" }]);
+      api.connectorsConnect.mockResolvedValueOnce({ connected: true, connector: gmail([{ id: "a2", status: "ACTIVE", label: "Sam" }]) });
       c.click(button("relogin", { id: "composio:gmail" }));
       await settle();
       expect(api.connectorsConnect).toHaveBeenLastCalledWith("gmail", undefined, [], true);

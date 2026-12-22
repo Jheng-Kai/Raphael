@@ -350,11 +350,11 @@ async def test_a_composio_card_that_reconnects_an_app_still_read_as_connected_ta
     rig = Rig(tmp_path, conn, GoogleFixture("n0nce"), transport=httpx.MockTransport(transport), browser=browser)
     rig.vault.set("connectors:composio:key", "ak_test")
     rig.connectors.store.connectors["composio:gmail"] = Connector("composio:gmail", "composio", status="ACTIVE", name="Gmail",
-        accounts=[{"id": "ca_main", "status": "ACTIVE", "label": "Jack"}])
+        accounts=[{"id": "ca_main", "status": "ACTIVE", "label": "Sam"}])
     card = rig.cards.show(turn_id=rig.turn, member_id=0, conversation_id=None, app=APPS["gmail"], language="zh-TW", reconnect=True)
     _, card = await rig.connect(card)
     assert card.state == "connected" and deleted == [("/connected_accounts/ca_main", None)]
-    assert [(a["id"], a["label"]) for a in rig.connectors.store.connectors["composio:gmail"].accounts] == [("ca_test", "Jack")]
+    assert [(a["id"], a["label"]) for a in rig.connectors.store.connectors["composio:gmail"].accounts] == [("ca_test", "Sam")]
 
 
 async def test_an_app_composio_no_longer_connects_gets_its_card_even_while_the_list_says_connected(tmp_path, conn):

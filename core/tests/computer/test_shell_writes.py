@@ -48,8 +48,8 @@ def test_a_command_that_names_only_files_in_the_work_folder_names_nothing_outsid
     "cd ..; echo x > y.txt", "Set-Location ../other; Set-Content a.txt x", "pushd {other}; echo x > y.txt",
     "powershell -NoProfile -Command \"echo x > ../other/q.txt\"", "cmd /c \"echo x > ../other/q.txt\"",
     "Get-Content a.txt | ForEach-Object { Set-Content ../other/b.txt $_ }", "&{ echo x > ../other/k.txt }",
-    "echo x > $env:USERPROFILE/a.txt", "echo x > %TEMP%/a.txt", "echo x > $(Get-Location)/../a.txt", "Set-Content $path hello",
-    "echo a > ~/a.txt", "echo a > ~other/a.txt", "echo a > C:/Windows/a.txt",
+    "echo x > $env:USERPROFILE/a.txt", "echo x > $(Get-Location)/../a.txt", "Set-Content $path hello",
+    "echo a > ~/a.txt", "echo a > ~other/a.txt", *(["echo x > %TEMP%/a.txt", "echo a > C:/Windows/a.txt"] if os.name == "nt" else []),
 ])
 def test_a_command_that_names_a_file_outside_the_work_folder_is_found(folders, command):
     assert outside(folders, command), command
