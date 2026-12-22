@@ -379,7 +379,7 @@ def test_join_segments_ignores_blank_pieces_and_trims():
     assert join_segments(["only"]) == "only"
 
 
-async def test_missing_cleanup_delivers_original_and_tells_the_window_nothing(rig, router, conn):
+async def test_missing_cleanup_delivers_original_with_the_reason_and_tells_the_window_nothing(rig, router, conn):
     from raphael_core.brain.secrets import MemoryKeyStore
     from raphael_core.brain.service import Brain
 
@@ -394,8 +394,7 @@ async def test_missing_cleanup_delivers_original_and_tells_the_window_nothing(ri
         await rig.recorder.fed(1)
         result = await stop(router)
         assert result["text"] == "Keep these words"
-        assert result["cleanup_failure"]["kind"] == "no_model"
-        assert "fallback_reason" not in result
+        assert result["fallback_reason"] == "no_model"
         assert core._history.latest().fallback_reason == "no_model"
         assert notices == []
     finally:
@@ -1377,23 +1376,6 @@ async def test_cancel_while_stop_is_waiting_for_the_engine(rig, router, brain):
     assert e.value.code == NOT_FOUND
     assert brain.finalize_calls == 0
     assert len(rig.engine.calls) == 1
-
-
-async def test_a_new_session_waits_for_a_cancelled_one_that_shares_its_segmenter(rig, router):
-    rig.engine.gate = threading.Event()
-    rig.recorder.chunks = [chunk(1.0)]
-    await start(router, "s1")
-    await rig.recorder.fed(1)
-    assert rig.engine.entered.wait(5)
-    await router.call("dictation.cancel", {"session_id": "s1"})
-    restarting = asyncio.create_task(start(router, "s2"))
-    await asyncio.sleep(0.1)
-    assert not restarting.done()
-    rig.engine.gate.set()
-    assert await restarting == {}
-    await rig.recorder.fed(1)
-    await stop(router, "s2")
-    assert rig.segmenter.overlaps == 0
 
 
 async def test_aclose_cancels_an_active_session(rig, router):

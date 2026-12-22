@@ -2114,12 +2114,11 @@ async def test_missing_cleanup_recovers_text_and_leaves_the_window_untold(router
         reply = await finalize(router, raw_text="Keep these words", ui_language="zh-TW")
         assert reply["text"] == "Keep these words"
         assert reply["fallback_reason"] == "no_model"
-        assert reply["cleanup_failure"] == {"kind": "no_model", "message": "整理文字還沒選模型，這次先貼上原文。"}
     assert [method for method, _ in notices if method == "models.missing"] == []
     assert fake_client.calls == []
 
 
-async def test_a_removed_cleanup_model_returns_the_transcript_and_says_the_model_is_unreachable(router, fake_client, keys, conn):
+async def test_a_removed_cleanup_model_returns_the_transcript_and_the_reason(router, fake_client, keys, conn):
     keys.set(KEY)
     settings = SettingsStore(conn)
     settings.set("cleanup_model", "chosen/removed")
@@ -2128,7 +2127,7 @@ async def test_a_removed_cleanup_model_returns_the_transcript_and_says_the_model
     fake_client.next_error = OpenRouterError(404, "error", "Model not found")
     reply = await finalize(router, "Keep these words", ui_language="zh-TW")
     assert reply["text"] == "Keep these words"
-    assert reply["cleanup_failure"] == {"kind": "error:missing", "message": "整理文字用的模型目前連不上，換一個模型就好。"}
+    assert reply["fallback_reason"] == "error:missing"
     assert settings.get("cleanup_model") == "chosen/removed"
     assert [call["model"] for call in fake_client.calls] == ["chosen/removed"]
     assert [method for method, _ in notices if method == "models.missing"] == []

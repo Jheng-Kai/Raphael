@@ -426,23 +426,12 @@ class Brain:
             cost_usd=result.cost_usd,
             stt=stt,
         )
-        reason = result.fallback_reason
-        missing = reason in _MISSING_CLEANUP
         if cancelled:
             logger.info("A dictation was cancelled while its text was cleaned; not keeping it")
             entry_id = None
         else:
             entry_id = self._save(item)
-        message = {}
-        if missing:
-            from ..agent.persona import DEFAULT_LANGUAGE, phrase
-            message["cleanup_failure"] = {
-                "kind": reason,
-                "message": phrase(params.get("ui_language") or DEFAULT_LANGUAGE,
-                                  "cleanup_no_model" if reason == "no_model" else "cleanup_auth"),
-            }
         return {
-            **message,
             "id": entry_id,
             "text": text,
             "raw_text": normalized,
@@ -528,8 +517,11 @@ class Brain:
                     failure["connection"] = selected
             return {**failure, "fallback_reason": result.fallback_reason or "error:unexpected"}
 
+        def written(text: str) -> int:
+            return sum(bool(line.strip()) for line in text.splitlines())
+
         def finish(source: str, reply: str) -> str:
-            guarded = guard_cleanup_text(source, reply, dictionary_words=words)
+            guarded = guard_cleanup_text(source, reply, dictionary_words=words) if written(reply) > written(source) else reply
             return finish_cleaned_text(guarded, rules, chinese=chinese) if guarded.strip() else ""
 
         if result.parts:

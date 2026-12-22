@@ -7,7 +7,8 @@ Settings › Dictation & shortcuts starts with the Dictation switch (on by defau
 R-DICT-MUTE-01. The core says `dictation.sound` (`heard` false) when a recording's first second stays at digital silence,
 and `heard` true at the first sound after it; the shell (dictation.rs `on_sound`) puts 《告。未收到聲音。麥克風可能已靜音。》
 beside the listening emblem and shows the emblem again without a line once sound arrives. The recording goes on either
-way. Scenes: `overlay-mic-quiet`, `overlay-mic-heard`. A real headset mute switch is a native check on the owner's PC.
+way. The same line comes at once when the microphone goes away meanwhile (a headset out of battery). A part in which the
+speech service hears no words is left out without a mark (R-DICT-NOISE-01). Scenes: `overlay-mic-quiet`, `overlay-mic-heard`. A real headset mute switch is a native check on the owner's PC.
 
 ```powershell
 npm run look -- overlay-mic-quiet overlay-mic-heard --theme both --width 1120,720,1920x1080

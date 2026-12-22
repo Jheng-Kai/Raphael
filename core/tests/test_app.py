@@ -1887,7 +1887,7 @@ async def test_without_a_key_the_text_comes_back_as_spoken(make_app):
     assert await app.call("secrets.status") == {"has_key": False}
     result = await dictate(app)
     assert result["text"] == WORDS + WORDS
-    assert result["cleaned"] is False and result["cleanup_failure"]["kind"] == "no_key"
+    assert result["cleaned"] is False and result["fallback_reason"] == "no_key"
 
 
 async def test_the_fake_llm_has_a_key(make_app):
