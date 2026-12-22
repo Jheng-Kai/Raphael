@@ -156,6 +156,7 @@ class OpenRouterError(Exception):
         self.message = message
         self.retry_after: float | None = None
         self.partial = ""
+        self.began = False
 
     def __str__(self) -> str:
         return self.message
@@ -186,7 +187,7 @@ def _failure(
 
 
 def carrying_partial(error: OpenRouterError, cause: Exception) -> OpenRouterError:
-    error.partial = getattr(cause, "partial", "")
+    error.partial, error.began = getattr(cause, "partial", ""), getattr(cause, "began", False)
     return error
 
 
@@ -196,6 +197,7 @@ def keeping_words(error: OpenRouterError, body: object) -> OpenRouterError:
     message = choice.get("message") if isinstance(choice, dict) else None
     content = message.get("content") if isinstance(message, dict) else None
     error.partial = split_reasoning(content)[0] if isinstance(content, str) else ""
+    error.began = isinstance(message, dict) and any(value for name, value in message.items() if name != "role")
     return error
 
 
@@ -948,7 +950,7 @@ class OpenRouterClient:
         except httpx.TransportError as exc:
             raise carrying_partial(_failure(0, "network", _described(exc)), exc) from exc
         except MalformedStream as exc:
-            raise _failure(0, "bad_response", _described(exc)) from exc
+            raise carrying_partial(_failure(0, "bad_response", _described(exc)), exc) from exc
         latency_ms = round((time.perf_counter() - started) * 1000)
 
         status = response.status_code

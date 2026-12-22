@@ -34,7 +34,7 @@
       "end_state": "The words that arrived are kept once and marked as cut, no call runs from them, and the request is charged once.",
       "tests": [
         "core/tests/brain/test_cut_stream.py::test_a_stream_that_stays_cut_keeps_what_it_said_marked_and_makes_no_call",
-        "core/tests/agent/test_ledger.py::test_a_cut_stream_is_charged_once_per_request_only_when_words_arrived"
+        "core/tests/agent/test_ledger.py::test_a_cut_stream_is_charged_once_per_request_only_when_it_had_begun"
       ]
     },
     {

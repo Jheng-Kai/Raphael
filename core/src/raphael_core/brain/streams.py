@@ -55,7 +55,7 @@ class Packets:
     def __init__(self, response: httpx.Response, quiet_s: float, answering: Callable[[dict], bool],
                  carries: Callable[[dict], bool]) -> None:
         self._response, self._quiet_s, self._answering, self._carries = response, quiet_s, answering, carries
-        self.finished = False
+        self.finished = self.began = False
 
     async def __aiter__(self) -> AsyncIterator[dict]:
         lines = _lines(self._response).__aiter__()
@@ -81,8 +81,10 @@ class Packets:
             if not payload:
                 continue
             packet = _packet(payload)
+            carries = self._carries(packet)
+            self.began = self.began or carries and not packet.get("error")
             yield packet
-            if self._carries(packet):
+            if carries:
                 last = monotonic()
             if limit == self._quiet_s and self._answering(packet):
                 limit = min(self._quiet_s, retry_utils.STREAM_STALL_S)
@@ -142,21 +144,21 @@ def _join_detail(details: list[dict], part: dict) -> None:
 
 async def chat_completion(response: httpx.Response, quiet_s: float) -> dict:
     text: list[str] = []
+    packets = Packets(response, quiet_s, _answering, _carries)
     try:
-        return await _chat_completion(response, quiet_s, text)
-    except httpx.TransportError as cut:
-        cut.partial = split_reasoning("".join(text))[0]
+        return await _chat_completion(packets, text)
+    except (httpx.TransportError, MalformedStream) as cut:
+        cut.partial, cut.began = split_reasoning("".join(text))[0], packets.began
         raise
 
 
-async def _chat_completion(response: httpx.Response, quiet_s: float, text: list[str]) -> dict:
+async def _chat_completion(packets: Packets, text: list[str]) -> dict:
     refusal: list[str] = []
     thought: list[str] = []
     details: list[dict] = []
     calls: dict[int, dict] = {}
     usage: dict = {}
     model = finish = error = None
-    packets = Packets(response, quiet_s, _answering, _carries)
     async for packet in packets:
         if isinstance(packet.get("error"), dict):
             error = packet["error"]

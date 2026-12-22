@@ -68,7 +68,7 @@ def _input(messages):
 
 
 def _saying(error, words):
-    error.partial = split_reasoning("".join(words))[0]
+    error.partial, error.began = split_reasoning("".join(words))[0], bool(words)
     return error
 
 

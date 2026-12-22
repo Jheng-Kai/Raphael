@@ -4,7 +4,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import tzinfo
 
-from .stats import count_words, local_day
+from .spend import local_day
+from .stats import count_words
 
 
 @dataclass

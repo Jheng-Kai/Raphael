@@ -243,8 +243,8 @@ async def test_cancelling_a_turn_after_its_request_was_sent_records_one_marked_e
     assert conn.execute("SELECT estimated, request_id IS NOT NULL FROM spend").fetchone()[:] == (1, 1)
 
 
-@pytest.mark.parametrize("partial, charged", [("Some words", True), ("", False)])
-async def test_a_cut_stream_is_charged_once_per_request_only_when_words_arrived(conn, spend, monkeypatch, partial, charged):
+@pytest.mark.parametrize("began", [True, False])
+async def test_a_cut_stream_is_charged_once_per_request_only_when_it_had_begun(conn, spend, monkeypatch, began):
     monkeypatch.setattr("raphael_core.agent.narration.RETRY_WAITS", (0.0, 0.0))
     monkeypatch.setattr("raphael_core.agent.narration.PATIENT_WAITS", (0.0,))
     attempts = []
@@ -253,13 +253,13 @@ async def test_a_cut_stream_is_charged_once_per_request_only_when_words_arrived(
         async def chat_tools(self, **kwargs):
             attempts.append(1)
             error = OpenRouterError(0, "network", "The connection broke")
-            error.partial = partial
+            error.began = began
             raise error
 
     with pytest.raises(Stop):
         await narrated(Cut(), spend).chat([{"role": "user", "content": "A short request."}], [])
     assert len(attempts) > 1 and pending(conn) == 0
-    expected = [(1,)] * len(attempts) if charged else []
+    expected = [(1,)] * len(attempts) if began else []
     assert [tuple(row) for row in conn.execute("SELECT estimated FROM spend WHERE request_id IS NOT NULL")] == expected
 
 
@@ -277,7 +277,7 @@ class Retried:
 
 def cut_after(words):
     error = OpenRouterError(0, "network", "The connection broke")
-    error.partial = words
+    error.partial, error.began = words, True
     return error
 
 

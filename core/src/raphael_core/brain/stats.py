@@ -2,15 +2,14 @@ import re
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import date, timedelta, tzinfo
 
-from .spend import _day_start_ms, _month_range
+from .spend import _day_start_ms, _month_range, local_day
 
 TYPING_WPM = 40
 BY_DAY_DAYS = 14
 MAX_BY_DAY_DAYS = 371
 
-_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _ONE_DAY = timedelta(days=1)
 
 _CJK_RANGES = (
@@ -52,17 +51,6 @@ def count_words(text: str) -> int:
     return sum(1 for _ in _WORD.finditer(text))
 
 
-def _zone_and_today(now_ms: int, tz: tzinfo | None) -> tuple[tzinfo, date]:
-    zone = tz
-    if zone is None:
-        zone = datetime.now(UTC).astimezone().tzinfo
-    return zone, (_EPOCH + timedelta(milliseconds=now_ms)).astimezone(zone).date()
-
-
-def local_day(created_at_ms: int, tz: tzinfo | None = None) -> date:
-    return _zone_and_today(created_at_ms, tz)[1]
-
-
 def record_dictation(
     conn: sqlite3.Connection, *, created_at_ms: int, text: str, audio_seconds: float,
     stt_ms: int, llm_ms: int, tz: tzinfo | None = None,
@@ -101,7 +89,7 @@ class StatsStore:
         if isinstance(days, bool) or not isinstance(days, int):
             raise ValueError("days must be a whole number")
         days = max(1, min(MAX_BY_DAY_DAYS, days))
-        zone, today = _zone_and_today(self._now_ms(), self._tz)
+        today = local_day(self._now_ms(), self._tz)
         week_first = today - timedelta(days=today.weekday())
         month_first, month_next = _month_range(today)
         ranges = {
@@ -110,7 +98,7 @@ class StatsStore:
             "month": (month_first, month_next),
         }
         bounds = {
-            name: (_day_start_ms(first, zone), _day_start_ms(after, zone))
+            name: (_day_start_ms(first, self._tz), _day_start_ms(after, self._tz))
             for name, (first, after) in ranges.items()
         }
         totals = {name: _Totals() for name in (*bounds, "all")}
