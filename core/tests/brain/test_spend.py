@@ -356,7 +356,7 @@ def test_a_clock_at_the_start_of_1970_works_without_a_tz(conn, now):
 def test_a_system_that_knows_no_local_time_as_old_as_1970_still_counts_that_month(conn, monkeypatch):
     class Windows(datetime):
         def astimezone(self, tz=None):
-            if self.tzinfo is None and self.year == 1970:
+            if self.tzinfo is None and self.year <= 1970:
                 raise OSError(22, "Invalid argument")
             return super().astimezone(tz)
 
@@ -364,6 +364,8 @@ def test_a_system_that_knows_no_local_time_as_old_as_1970_still_counts_that_mont
     s = SpendTracker(conn, now_ms=lambda: 86_400_000)
     s.record(purpose="cleanup", model="m", cost_usd=0.5, prompt_tokens=1, completion_tokens=1)
     assert s.month_total() == s.today_total() == pytest.approx(0.5)
+    with pytest.raises(OSError):
+        spend._day_start_ms(date(2, 1, 1), None)
 
 
 @pytest.fixture

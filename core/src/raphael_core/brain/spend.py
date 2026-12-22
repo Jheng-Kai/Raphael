@@ -21,6 +21,8 @@ def _day_start_ms(day: date, zone: tzinfo | None) -> int:
     try:
         midnight = midnight.astimezone(UTC)
     except OSError:
+        if day.year != _EPOCH.year:
+            raise
         midnight = midnight.replace(tzinfo=datetime.now().astimezone().tzinfo)
     return (midnight - _EPOCH) // _ONE_MS
 
