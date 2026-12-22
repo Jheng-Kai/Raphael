@@ -1257,7 +1257,7 @@ activity labels remain the fallback.
 
 ## Member media
 
-The shared image_generate/video_generate tools use only the owner's explicit image_model
+OpenAI is asked for a picture without `response_format`, which its GPT image models refuse (R-MEDIA-08). The shared image_generate/video_generate tools use only the owner's explicit image_model
 and video_model settings. Both default unset: discovery is not consent. These media models are
 independent of every member's conversational brain; changing a brain changes neither
 setting. The owner chooses in existing
