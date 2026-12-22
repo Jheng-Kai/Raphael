@@ -80,7 +80,7 @@ An editor's own words (sign in, payment) never make a click in it an owner step;
 Done releases input and resumes the original call on the requested tab, its related
 popup or its live opener.
 Done, Skip and other request endings remove the card from the conversation.
-Headless Chrome draws no list for a drop-down, so while the owner holds the page a plain left click on a
+The owner's Enter types a return, and on a Mac Command with A, Z, Backspace and the arrows edits (R-COMP-HOST-13, `host_keys.py`). Headless Chrome draws no list for a drop-down, so while the owner holds the page a plain left click on a
 drop-down (in the page or a same-origin frame) opens its options as the panel's own menu under it, and the
 choice is set on the page with its input and change events. A press elsewhere on the screen or the end of
 control closes the menu (R-COMP-HOST-11). Core coverage: `core/tests/computer/test_host_select.py`, with a
