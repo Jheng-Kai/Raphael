@@ -456,8 +456,10 @@ class CliLoop:
         self._escalate_repetition = escalate_repetition
         self._escalated = False
         self._failed_calls, self._tried, self._ledgers, self._owner_denied = [], set(), 0, False
+        from ...worker.code_check import CodeCheck
         from ...worker.computer_verification import ComputerVerification
         self._computer_check = ComputerVerification()
+        self._code_check, self._unchecked_final = CodeCheck(), None
         self.failure_reason = None
         self.catalog_changed = False
         self.reload_note = COMPUTER_CHANGED
@@ -724,6 +726,7 @@ class CliLoop:
                     snapshot.reasons.pop(identifier, None)
             tool, arguments = called(name, args)
             self._computer_check.after(tool, arguments, result.ok, result.kind)
+            self._code_check.after(tool, arguments, result.ok, result.content)
             refresh = getattr(self, "refresh_tools", None)
             if refresh is not None and previous_tools != refresh() and not self.catalog_changed:
                 self.reload_note = ("The connected tools changed. Read the current tool list and continue the original task "
@@ -1312,7 +1315,10 @@ class CliLoop:
                     cause = getattr(self.failure_reason, "cause", None)
                     if failure == "auth_expired" and cause in ("expired", "signed_out") and hasattr(self.brains, "sign_in_lost"):
                         self.brains.sign_in_lost(name, cause)
-                    self._failure(failure, NAMES[name])
+                    if self._unchecked_final:
+                        self._keep_unchecked()
+                    else:
+                        self._failure(failure, NAMES[name])
             except asyncio.CancelledError:
                 raise
             except Exception as error:
@@ -1322,6 +1328,8 @@ class CliLoop:
                 if not self._escalated and not self._handed_off():
                     if self._final_nudged:
                         self._missing_terminal()
+                    elif self._unchecked_final:
+                        self._keep_unchecked()
                     else:
                         self.failure_reason = classify(error)
                         self._failure(self.failure_reason.kind, NAMES[name])
@@ -1695,6 +1703,12 @@ class CliLoop:
                             self.reload_note = check
                             self.catalog_changed = True
                             return "tools_changed"
+                        if not self.no_tools and not self._owner_denied and (check := self._code_check.finishing()):
+                            self._unchecked_final = final
+                            self.reload_note = check
+                            self.catalog_changed = True
+                            return "tools_changed"
+                        self._unchecked_final = None
                         self._release_held(answer=True)
                         self._publish(final, final=True)
                         self._save_context()
@@ -1737,8 +1751,18 @@ class CliLoop:
             self._save_context()
             self._queue.put_nowait(Outcome("done", final="\n<<<next message>>>\n".join(self._confirmed_final)))
             return None
+        if self._unchecked_final:
+            return self._keep_unchecked()
         self._queue.put_nowait(Outcome("stopped", kind="missing_terminal"))
         return None
+
+    def _keep_unchecked(self):
+        final, self._unchecked_final = self._unchecked_final, None
+        self.owner_input.closed = True
+        self._release_held(answer=True)
+        self._publish(final, final=True)
+        self._save_context()
+        self._queue.put_nowait(Outcome("done", final=final))
 
     async def _native_permission(self, args):
         async with self._serial:

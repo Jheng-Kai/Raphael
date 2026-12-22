@@ -485,7 +485,7 @@ own cache (that would mean clearing the owner's build cache), and how much faste
 
 ## A member's files
 
-R-TOOL-03, R-FILE-01 to R-FILE-05. Every brain has the same file tools. A member reads, searches
+R-TOOL-03, R-FILE-01 to R-FILE-05, R-FILE-09. Every brain has the same file tools. A member reads, searches
 and changes the files of its computer with file tools, not only through `vm_exec` (`cat`, `sed`, heredocs: the head of the output only, no numbers, no
 paging, nothing that checks the text replaced, and whole files only under the 16,000-character argument cap). Its computer
 offers file tools beside `vm_exec`, with the parameters and words of the familiar read, edit, write, glob and grep tools:
@@ -493,13 +493,13 @@ offers file tools beside `vm_exec`, with the parameters and words of the familia
 | Tool | Copies | What it does here |
 | --- | --- | --- |
 | `read_file {path, offset?, limit?, pages?}` | Read | `cat -n` lines, 2000 from `offset`, a line over 2000 characters cut, 60,000 characters a read, the offset to go on from; a picture as an image (or what the owner's vision service sees in it, for a model that reads no pictures); a PDF as the text of its pages, 20 a call |
-| `edit_file {path, old_string, new_string, replace_all?}` | Edit | exact text, unique unless `replace_all`; read in this run first, refused if changed since; keeps BOM and CRLF; returns the edited lines numbered |
-| `write_file {path, content}` | Write | a whole file; over an existing one only after all of it was read in this run and if unchanged since; folders made |
+| `edit_file {path, old_string, new_string, replace_all?}` | Edit | exact text, unique unless `replace_all`; read in this run first, refused if changed since; keeps BOM and CRLF; returns the edited lines numbered, and a syntax error the edit made (R-FILE-09) |
+| `write_file {path, content}` | Write | a whole file; over an existing one only after all of it was read in this run and if unchanged since; folders made; a syntax error the new text has and the old did not (R-FILE-09) |
 | `glob {pattern, path?}` | Glob | `rg --files`, newest first, 100 at most |
 | `grep {pattern, path?, glob?, type?, output_mode?, ignore_case, line_numbers, after, before, context, multiline, head_limit, offset}` | Grep | ripgrep; files_with_matches (default, newest first), content or count; 250 entries a page by default |
 
 Where they live: `computer/file_tools.py` (definitions, the run's read state `FileReads`, edit and read logic, ripgrep's
-command line and output), `computer/files_guest.py` (the guest's reads and compare-and-rename writes, standard library only,
+command line and output), `computer/syntax.py` (the check after a change: `ast` for Python, `json`, `tomllib`, and a scan of brackets, strings and comments for the C-like languages in `STYLES`; `introduced` compares the text before and after), `computer/files_guest.py` (the guest's reads and compare-and-rename writes, standard library only,
 sent like `checkpoints.py`), `services/lines.py` (the line reader, shared), `LocalVm.file_request` and `Docker.__call__`'s
 `input` (the request and the file over `docker exec -i` stdin), `VmTools._call` (dispatch, the checkpoint before a write, not
 screen work), `worker.guards.argument_limit` (200,000 characters for `write_file` and `edit_file`; every other tool 16,000 and what its
@@ -512,7 +512,7 @@ Write, Edit, Glob, Grep and shell stay off (they would act on the owner's PC out
 gets these through the `computer` MCP server.
 
 Offline evidence (fake docker `Runtime`; the guest helper itself runs on a folder of the test; ripgrep's answers are scripted):
-`core/tests/computer/test_file_read.py`, `test_file_tools.py`, `test_file_search.py`, and `test_catalog_stays.py` (the
+`core/tests/computer/test_file_read.py`, `test_file_tools.py`, `test_file_search.py`, `test_syntax.py`, and `test_catalog_stays.py` (the
 catalog's descriptions: 17,756 characters per member before R-TOOL-03, 11,132 after it, 13,446 with the five tools; at a
 seat 18,364, 11,740 and 14,054; ceiling 14,500).
 No UI changes, so no look run. Not run: a real computer (`verify -- --computer` was not run: no image change), ripgrep's
