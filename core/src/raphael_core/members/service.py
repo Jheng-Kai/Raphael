@@ -1987,11 +1987,11 @@ class MembersService:
             routine = self.store.routine(identifier) if type(identifier) is int else None
         names: list[str] = []
         notes: list[str] = []
-        if item.rpc.startswith("members.") or name.startswith(("member_history", "member_routine", "member_skill", "member_command")):
+        if item.rpc.startswith("members.") or name.startswith(("member_history", "member_routine", "member_skill", "member_command", "memory_")):
             member_id = (arguments.get("member_id", routine.member_id if routine else None)
                          if item.rpc.startswith(("routines.", "members.skills", "members.commands")) or name.startswith("member_history")
                          else arguments.get("member_id", arguments.get("id")))
-            who = self.name_of(member_id) if type(member_id) is int else None
+            who = RAPHAEL_NAMES[language] if member_id == 0 else self.name_of(member_id) if type(member_id) is int else None
         else:
             who = None
         table = ("member_groups" if item.rpc.startswith("groups.") else "rooms" if item.rpc.startswith("rooms.")
@@ -2325,12 +2325,12 @@ class MembersService:
                 self._management_approvals = used
 
     async def admin_tool(self, member_id: int, name: str, arguments: dict, *, interactive: bool = False, approval=None) -> dict:
+        from ..agent.team_admin import own_memory
         from ..management import REGISTRY, resolve
         self.authorize_management(member_id, name, arguments, interactive=interactive, approval=approval)
         if name == "team_work":
             from zoneinfo import ZoneInfo
             from .team_work import read
-
             if "member_id" in arguments and type(arguments["member_id"]) is not int:
                 raise invalid_params("member_id must identify an existing member")
             zone_name = self._settings.get("routine_timezone") or self._settings.get("routine_detected_timezone")
@@ -2425,7 +2425,7 @@ class MembersService:
         action, arguments = resolve(name, arguments)
         if action.service != "rpc":
             raise invalid_params("This action requires its existing owner card service")
-        params = {"key": action.setting, "value": arguments["value"]} if action.setting else dict(arguments)
+        params = {"key": action.setting, "value": arguments["value"]} if action.setting else dict(own_memory(name, arguments, member_id))
         if action.rpc == "skills.library.import":
             params["handoff"] = False
         result = await self._management_rpc(action.rpc, params)
