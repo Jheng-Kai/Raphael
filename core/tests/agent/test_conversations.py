@@ -1,6 +1,7 @@
 import asyncio
 import json
 import sqlite3
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -99,7 +100,7 @@ async def test_data_counts_only_conversations_with_records_and_clears_only_rapha
     rig.history.add(session_id="member", member_id=1, question="Synthetic member", route="answer", prefix="", text="Answer", status="done")
     listed = (await rig.call("conversations.list", {"member_id": 0}))["conversations"]
     assert sum(c["turn_count"] > 0 for c in listed) == 1
-    rig.service._background.forget_member = lambda member_id: None
+    rig.service._background.forget_member = AsyncMock()
     await rig.call("agent.history.clear", {"member_id": 0})
     assert sum(c["turn_count"] for c in (await rig.call("conversations.list", {"member_id": 0}))["conversations"]) == 0
     assert rig.history.list(member_id=1)

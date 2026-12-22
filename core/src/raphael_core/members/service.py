@@ -1531,7 +1531,7 @@ class MembersService:
                 await self.remove_messaging(member_id)
             for skill in self.capabilities.owned_skills(member_id):
                 self.capabilities.delete_skill(member_id, skill["id"])
-            self._background.forget_member(member_id)
+            await self._background.forget_member(member_id)
             try:
                 self._history.clear_member(member_id)
             except sqlite3.Error as exc:

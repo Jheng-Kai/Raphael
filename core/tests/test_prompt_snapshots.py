@@ -1,6 +1,7 @@
 import difflib
 import json
 import re
+from unittest.mock import AsyncMock
 from datetime import timezone
 from pathlib import Path
 
@@ -153,7 +154,7 @@ async def test_an_owner_turn_on_a_command_line_brain_starts_it_with_the_committe
 
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["never-started"])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
-    monkeypatch.setattr(rig.service._background, "forget_member", lambda member: None, raising=False)
+    monkeypatch.setattr(rig.service._background, "forget_member", AsyncMock(), raising=False)
     monkeypatch.setattr(cli.Driver, "run", run)
     try:
         member = team.members.store.create_member(**MEMBER, model="")

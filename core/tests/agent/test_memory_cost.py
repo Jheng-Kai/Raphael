@@ -78,7 +78,7 @@ async def test_monthly_cap_notice_uses_every_supported_interface_language(make_r
 def fake_cli(monkeypatch, rig, calls, *, overflow=None):
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["never-spawn"])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)
-    monkeypatch.setattr(rig.service._background, "forget_member", lambda member: None, raising=False)
+    monkeypatch.setattr(rig.service._background, "forget_member", AsyncMock(), raising=False)
 
     async def run(driver, **kwargs):
         calls.append(kwargs)

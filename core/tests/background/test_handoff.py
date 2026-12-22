@@ -854,7 +854,7 @@ async def test_deleted_assignee_keeps_terminal_receipt_and_wakes_parent(make_rig
     rig.service._store.pause_for_children(parent,{'spec':{'task_id':parent,'system':'Report the failure.','user':'Work now.','tools':[],
                                                'limits':{'model_calls':5,'tool_calls':5,'seconds':30}},
                                                'messages':[]})
-    rig.service.forget_member(target.id)
+    await rig.service.forget_member(target.id)
     assert rig.task(child).state=='failed' and rig.task(child).reason=='member_unknown_or_removed'
     assert rig.task(parent).state=='queued'
     assert rig.service._child_results(parent)[0]['state']=='withheld'
@@ -879,7 +879,7 @@ async def test_deleting_running_assignee_withholds_any_late_result(make_rig):
     accepted=rig.service.handoff(RAPHAEL,args(target),source_turn_id=source.id,language='zh-TW')
     child=accepted.data['task_id']
     await asyncio.wait_for(started.wait(),5)
-    rig.service.forget_member(target.id)
+    await rig.service.forget_member(target.id)
     await until(lambda:rig.task(child).state=='failed')
     assert rig.task(child).reason=='member_unknown_or_removed'
     [view]=rig.service.handoff_views(room_id=source.room_id)
