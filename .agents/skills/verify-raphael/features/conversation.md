@@ -2599,9 +2599,7 @@ Raphael's flows use one form of choices for set-up and for everyday work
 - Card (`permission-card.ts` `ownerQuestionHTML`, `owner-questions.ts`, `owner-question-sync.ts`, `card.css`): title and ×, an optional grey sub-line, a well of rows (letter badge,
   words, optional smaller grey line), a skip row lettered after the options, the own-answer row last (a textarea that grows to three lines, its pill hidden until something is typed),
   a several-choice card's checks and one submit. Answered, one row under the title with a check at the right; the typed words on one line with an ellipsis, a press shows them whole.
-  Closed with the × is `ownerQuestion.cancelled` ("Cancelled"), closed by the owner writing something else is `ownerQuestion.left` ("Left unanswered"); neither has a row.
-  What is typed or ticked on a waiting card is kept by the question in memory (`typed-answers.ts`) and put back on every new drawing of its card; a card that moves to another line takes
-  everything typed into it along (`patchThread`'s `moved`, `typed-carry.ts`), R-WORDS-01.
+  Closed with the × is `ownerQuestion.cancelled` ("Cancelled"), closed by the owner writing something else is `ownerQuestion.left` ("Left unanswered"); neither has a row. What is typed or ticked on a waiting card is kept by the question in memory (`typed-answers.ts`) and put back on every new drawing of its card; a card that moves to another line takes everything typed into it along (`patchThread`'s `moved`, `typed-carry.ts`), R-WORDS-01.
 - A question of several lines (R-CARD-25): its first line is the title, drawn with inline Markdown (`inlineMarkdownHTML`), and the
   rest is a `.message-text.question-text` block right under the head (`cardHTML`'s `lead`), drawn as a reply's Markdown is (lists,
   code, paragraphs) and scrolling inside itself past 40% of the window. The × stays in the head's top corner (`.owner-question > .card-head`
