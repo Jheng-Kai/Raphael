@@ -1,3 +1,4 @@
+import { rewindEn } from "./rewind-catalogs";
 import { tourEn } from "./tour-catalogs";
 import { analysisEn } from "./analysis-catalogs";
 import { navEn } from "./nav-catalogs";
@@ -2132,6 +2133,5 @@ export const en = {
   "report.allWellNoLimit": "《Notice. All is well.》",
   "usage.weeklyOpus": "Weekly limit · Opus",
   "usage.weeklySonnet": "Weekly limit · Sonnet",
-  ...tourEn,
-  ...analysisEn,
+  ...tourEn, ...analysisEn, ...rewindEn,
 } satisfies Messages;

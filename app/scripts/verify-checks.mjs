@@ -7,7 +7,7 @@ const CI_WORKERS = 3;
 const TOOL_SCHEMAS = "tests/brain/test_tool_schemas.py", PROMPT_SNAPSHOTS = "tests/test_prompt_snapshots.py";
 export const CORE_CONTRACT = ["tests/evaluate", "tests/members/test_management_discovery.py", "tests/architecture/test_dispatch_inventory.py", PROMPT_SNAPSHOTS];
 
-export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map", "src/design-tokens", "src/focus-rings", "src/motion-rules", "src/layout.test", "src/main/nav-layer-rule.test", "src/ui-rules", "src/main/ui.test", "i18n/i18n.test", "scripts/repo-clean", "scripts/strip-comments", "scripts/publish-check", "scripts/publish-gate", "src/main/settings-paths"];
+export const RULE_TESTS = ["src/architecture", "guardian-contract", "feature-map", "src/design-tokens", "src/focus-rings", "src/motion-rules", "src/layout.test", "src/main/nav-layer-rule.test", "scripts/look/native/catalogs.test", "src/ui-rules", "src/main/ui.test", "i18n/i18n.test", "scripts/repo-clean", "scripts/strip-comments", "scripts/publish-check", "scripts/publish-gate", "src/main/settings-paths"];
 
 export const READ_BY_CORE_TESTS = {
   "app/src-tauri/src/commands.rs": ["tests/architecture/test_boundaries.py", "tests/architecture/test_management_coverage.py"],

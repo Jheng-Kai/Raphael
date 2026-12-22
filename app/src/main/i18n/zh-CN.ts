@@ -1,3 +1,4 @@
+import { rewindZhCN } from "./rewind-catalogs";
 import { tourZhCN } from "./tour-catalogs";
 import { analysisZhCN } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -2324,6 +2325,5 @@ export const zhCN = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每周额度 · Opus",
   "usage.weeklySonnet": "每周额度 · Sonnet",
-  ...tourZhCN,
-  ...analysisZhCN,
+  ...tourZhCN, ...analysisZhCN, ...rewindZhCN,
 } satisfies Messages;

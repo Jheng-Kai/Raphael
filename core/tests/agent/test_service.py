@@ -39,7 +39,7 @@ METHODS = [
     "agent.history.clear",
     "agent.history.delete",
     "agent.history.list",
-    "agent.history.retract",
+    "agent.history.retract", "agent.history.rewind",
     "agent.history.search",
     "agent.history.send_now",
     "agent.history.sent",
@@ -633,7 +633,7 @@ async def test_a_command_is_done_at_once_and_answered_with_the_fixed_reply(rig, 
         "status": "done",
         "failure": None,
         "session_id": "s1",
-        "source": "voice",
+        "source": "voice", "rewind_candidate": True,
         "cost_usd": 0.00004,
         "model": "typesafe/jev-1.14",
         "member_id": 0,
@@ -1814,7 +1814,7 @@ async def test_the_history_lists_the_newest_turn_first_with_the_fields_the_app_r
         "id", "created_at_ms", "question", "route", "prefix", "text", "detail", "status",
         "session_id", "source", "cost_usd", "model", "attachments", "steps", "task", "member_id",
         "peer_id", "messages", "conversation_id", "scope", "room_id", "thread_id", "pages",
-        "reactions", "failure",
+        "reactions", "failure", "rewind_candidate",
     }  # fmt: skip
 
 

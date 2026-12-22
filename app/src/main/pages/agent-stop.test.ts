@@ -311,6 +311,16 @@ test.each(["cancelled", "failed"] as const)("a voice message that is %s gives th
   expect(document.querySelector(".cmp-file .cmp-chip")).not.toBeNull();
 });
 
+test("a change to the whole conversation keeps a voice message that is still being heard", async () => {
+  mount(); await flush(); await choose(3, 31);
+  await compose("Look at this");
+  await holdAndRelease(3);
+  emit({ type: "Dictation", phase: "processing", agent: true, member_id: 3 });
+  emit({ type: "AgentTurn", turn_id: 0, member_id: 3 });
+  emit({ type: "Dictation", phase: "failed", agent: true, member_id: 3 });
+  expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Look at this");
+});
+
 test("a voice message that reached the history is not given back by a later cancel", async () => {
   mount(); await flush(); await choose(3, 31);
   await compose("Look at this");
