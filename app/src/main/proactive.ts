@@ -119,9 +119,9 @@ export function createProactive(host: ProactiveHost): Proactive {
   }
 
   function burst(id: number): void {
-    const ring = panes.tasks.hidden ? null : panes.tasks.querySelector<HTMLElement>(`[data-rz="task"][data-task="${id}"] .rz-ring`);
-    if (!ring) return;
-    const box = ring.getBoundingClientRect();
+    const tick = panes.tasks.hidden ? null : panes.tasks.querySelector<HTMLElement>(`[data-rz="task"][data-task="${id}"] .rz-tick`);
+    if (!tick) return;
+    const box = tick.getBoundingClientRect();
     const drops = document.createElement("span");
     drops.className = "rz-burst";
     drops.style.left = `${box.left + box.width / 2}px`; drops.style.top = `${box.top + box.height / 2}px`;

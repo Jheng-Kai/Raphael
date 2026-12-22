@@ -26,10 +26,8 @@ export const taskStateText = (state: ProactiveTaskState): string => plain(STATE_
 export const taskCountText = (task: Pick<ProactiveTask, "state" | "done" | "total">): string =>
   task.state === "running" ? t("proactive.count", { p0: task.done, p1: task.total }) : taskStateText(task.state);
 
-export function ringHTML(task: Pick<ProactiveTask, "state" | "done" | "total">): string {
-  const part = task.total > 0 ? Math.min(1, Math.max(0, task.done / task.total)) : 0;
-  return `<span class="rz-ring" data-state="${esc(task.state)}" style="--p:${Number(part.toFixed(3))}" aria-hidden="true"></span>`;
-}
+export const taskStandsText = (task: Pick<ProactiveTask, "state" | "done" | "total">): string =>
+  task.state === "running" ? `${taskStateText(task.state)} ${taskCountText(task)}` : taskStateText(task.state);
 
 function whoHTML(step: Pick<ProactiveStep, "kind" | "member_id" | "member_name">, look: PlanLook): string {
   const fresh = step.kind === "create_member" || step.member_id === null;

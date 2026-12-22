@@ -138,7 +138,7 @@ describe("Raphael's conversation", () => {
     expect(press("#column")).toBe(false);
   });
 
-  test("opening a proposal only shows what it would do, Start makes its task and returns to the feed, the idea stays in Ideas with its task's ring and opens the task, and Back returns to Ideas", async () => {
+  test("opening a proposal only shows what it would do, Start makes its task and returns to the feed, the idea stays in Ideas with its task's state and opens the task, and Back returns to Ideas", async () => {
     const made = task(7, "running", { proposal_id: 1 });
     let started = false;
     const steps = [{ goal: "整理訪談", note: "先看逐字稿", kind: "work" as const, member_id: 3, member_name: "小晴" },
@@ -170,7 +170,7 @@ describe("Raphael's conversation", () => {
     expect(proactive.taskOf(70)?.id).toBe(7);
     press('[data-rz="view"][data-view="ideas"]');
     expect(document.querySelector('[data-rz="idea"]')).toBeNull();
-    expect($('.rz-pane[data-view="ideas"] [data-rz="task"][data-task="7"] .rz-ring').dataset.state).toBe("running");
+    expect($('.rz-pane[data-view="ideas"] [data-rz="task"][data-task="7"] .rz-row-by').textContent).toBe(`${t("proactive.busy")} 1/3`);
     press('[data-rz="task"][data-task="7"]');
     expect(host.openConversation).toHaveBeenLastCalledWith(70);
     expect([$("#head").dataset.rzMode, $(".rz-tabs").hidden, $(".rz-task-pill").hidden, $('[data-rz="back"]').hidden]).toEqual(["task", true, false, false]);
@@ -487,7 +487,7 @@ describe("a task's conversation", () => {
     expect(sent("background.answer")).toEqual([{ task_id: 930, question_id: "q1", approved: true }, { task_id: 930, question_id: "q1", approved: false }]);
   });
 
-  test("a task the owner marks done cheers once, for a moment, from its ring in the list", async () => {
+  test("a task the owner marks done cheers once, for a moment, from the tick in the place of its Done", async () => {
     vi.useFakeTimers();
     let state: ProactiveTaskState = "review";
     answers["proactive.overview"] = () => state === "done" ? overview({ ended: [task(7, "done", { done: 3 })] })

@@ -291,7 +291,7 @@ export function checkRendered(name, context = {}) {
   if (name === "store-page") {
     const dialog = document.querySelector(".store-dialog"), scrim = dialog.closest(".mb-scrim"), side = document.getElementById("nav").getBoundingClientRect();
     require(document.querySelectorAll(".mb-scrim").length === 1 && scrim.classList.contains("store-scrim"), "one page for the store");
-    require(matchMedia("(max-width: 899px)").matches || scrim.getBoundingClientRect().left >= side.right - 1, "it stands where the conversation stands, the sidebar beside it");
+    require(matchMedia("(max-width: 767px)").matches || scrim.getBoundingClientRect().left >= side.right - 1, "it stands where the conversation stands, the sidebar beside it");
     require(dialog.querySelector(".mb-dlg-head h2").textContent.trim() === "商店" && !dialog.querySelector('.tabs, [role="tab"], #mb-new-name, .cr-dialog'), "its own title, no tabs, no 新增角色");
     const search = dialog.querySelector("[data-store-search]"), templates = dialog.querySelector('.store-bar [data-dlg="templates"]');
     require(visible(search) && visible(templates) && templates.textContent.trim() === "從範本開始", "the search and the template button stand in one bar");
@@ -2306,7 +2306,7 @@ export function checkRendered(name, context = {}) {
       require(tips.length === 1 && tips[0].textContent === `${nameFirst ? member.name + "\n" : ""}Comparing sample sources`, "one open tooltip follows the public action, with the rail name first");
       const box = tips[0].getBoundingClientRect(), chrome = document.querySelector('.window-chrome').getBoundingClientRect();
       require(box.left >= 8 && box.right <= innerWidth - 8 && box.top >= chrome.bottom + 8 && box.bottom <= innerHeight - 8, "the complete tooltip stays inside the viewport and clear of window controls");
-      if (name === "presence-sidebar-hover" && innerWidth < 900) {
+      if (name === "presence-sidebar-hover" && innerWidth < 768) {
         const add = document.querySelector('[data-col="add"]'), control = add.getBoundingClientRect();
         require(control.top >= chrome.bottom && add.contains(document.elementFromPoint(control.x + control.width / 2, control.y + control.height / 2)), "the rail's add button stays below the chrome and receives pointer input");
       }
@@ -3995,7 +3995,7 @@ export function checkRendered(name, context = {}) {
     selection();
     sidebarLightRules();
     const nav = document.getElementById("nav"), column = nav.querySelector(".mb-col"), main = document.getElementById("main");
-    const compact = matchMedia("(max-width: 899px)").matches;
+    const compact = matchMedia("(max-width: 767px)").matches;
     require(document.querySelectorAll(".mb-col").length === 1 && column, "one global conversation list");
     if (!compact && !document.documentElement.hasAttribute('data-sidebar-collapsed')) {
       const lead = [...nav.querySelectorAll('.mb-top .rz-entry')].find(visible)?.getBoundingClientRect(), tools = nav.querySelector('[data-col="search"]').getBoundingClientRect();
@@ -4240,7 +4240,7 @@ export function checkRendered(name, context = {}) {
     return { check: name };
   }
   if(name==='sidebar-rail'){
-    const nav=document.getElementById('nav'),compact=matchMedia('(max-width: 899px)').matches;
+    const nav=document.getElementById('nav'),compact=matchMedia('(max-width: 767px)').matches;
     require(document.documentElement.hasAttribute('data-sidebar-collapsed')&&Math.abs(nav.getBoundingClientRect().width-88)<1,'the list is an 88px rail of faces');
     require(!compact||!visible(nav.querySelector('.side-edge')),'a narrow window has no edge to drag');
     require(!visible(nav.querySelector('.sidebar-apps .nav-t'))&&!visible(nav.querySelector('.sidebar-app-marks')),'the rail shows no names, words or marks');
@@ -4253,7 +4253,7 @@ export function checkRendered(name, context = {}) {
     return {check:name,faces:faces.length};
   }
   if(name==='sidebar-air'){
-    const nav=document.getElementById('nav'),scroll=nav.querySelector('.mb-scroll'),narrow=matchMedia('(max-width: 899px)').matches;
+    const nav=document.getElementById('nav'),scroll=nav.querySelector('.mb-scroll'),narrow=matchMedia('(max-width: 767px)').matches;
     const box=el=>el.getBoundingClientRect(),near=(a,b,message)=>require(Math.abs(a-b)<=1,message+`: ${Math.round(a*10)/10} not ${b}`);
     const rows=[...nav.querySelectorAll('.mb-row:not(.mb-tile)')].filter(visible);
     require(rows.length>=4,'the list shows its rows');
@@ -4364,7 +4364,7 @@ export function checkRendered(name, context = {}) {
     require(box.top>=chrome+8-0.5&&box.bottom<=innerHeight-8+0.5&&(Math.abs(box.top+box.height/2-innerHeight/2)<=2||box.top<=chrome+8.5||box.bottom>=innerHeight-8.5),`the card stands in the middle of the window, down, and inside it (${Math.round(box.top)}..${Math.round(box.bottom)} of ${innerHeight})`);
     if(name==='sidebar-search-typed'){
       const before=window.__sidebarSearchBox;
-      require(!before||['left','top','width','height'].every(side=>Math.abs(box[side]-before[side])<=0.5),'typing in the field never moves or resizes the card (a window under 900px has no button to take a first reading from; it is centred again after typing)');
+      require(!before||['left','top','width','height'].every(side=>Math.abs(box[side]-before[side])<=0.5),'typing in the field never moves or resizes the card (a window under 768px has no button to take a first reading from; it is centred again after typing)');
       require(card.querySelectorAll('.side-search-rows > .side-search-row').length>=1&&visible(card.querySelector('.side-search-new')),'the words found a member and 新增角色 stays at the foot');
     }
     return {check:name,box:{x:Math.round(box.x),y:Math.round(box.y),width:Math.round(box.width),height:Math.round(box.height)},viewport:[innerWidth,innerHeight]};
@@ -4696,7 +4696,8 @@ export function checkRendered(name, context = {}) {
       require(!shown('.page-agent .mb-head [data-act="status"]').length && Math.abs(back.left - slot.left) <= 1, `the work-status button gives way to the back button, which takes its place (${round(back.left - slot.left)} px)`);
       require(words(document.querySelector('.rz-task-pill .rz-task-t')) === title, `the header names the task (${words(document.querySelector('.rz-task-pill .rz-task-t'))})`);
       require(visible(document.querySelector('.page-agent .composer')), "the composer stays");
-      const pill = document.querySelector('.rz-task-pill');
+      const pill = document.querySelector('.rz-task-pill'), own = head.querySelector('.conversation-trigger .mb-pill');
+      require(visible(own) && visible(own.querySelector('.slime-surface')) && words(own.querySelector('.mb-pill-t')) === data.members[0].name && own.getBoundingClientRect().bottom <= pill.getBoundingClientRect().top + 1, "Raphael's own face and name stand above the task's line");
       if (pill.getAttribute('aria-expanded') !== "true") pill.click();
       const pop = shown('.rz-plan-pop')[0].getBoundingClientRect(), under = pill.getBoundingClientRect(), off = round((pop.left + pop.right - under.left - under.right) / 2);
       require(Math.abs(off) <= 1 && pop.top >= under.bottom, `its pill opens the checklist right beneath it and centred on it (${off} px)`);
@@ -4847,7 +4848,7 @@ export function checkRendered(name, context = {}) {
       const opening = data.turns.filter(turn => turn.conversation_id === focus()?.conversation_id);
       require(opening.length === 1 && opening[0].question === "開始" && document.querySelector('.thread').textContent.includes(opening[0].text), "the owner's Start opens it, answered once");
       require(focus()?.proposal_id === 1 && look.proactiveProposals().find(item => item.id === 1).state === "accepted", "the task is the proposal's, which is settled");
-      require(count() === "0/4", `the header counts (${count()})`);
+      require(count() === "進行中 0/4", `the header counts (${count()})`);
       return { check: name };
     }
     if (name === "proactive-running") {
@@ -4855,7 +4856,7 @@ export function checkRendered(name, context = {}) {
       const list = rows();
       require(states() === "done,running,todo,todo" && list[0].checked && !list[1].checked, `steps tick in order (${states()})`);
       require(list[0].words.includes("找到四個共同痛點") && list[1].words.includes("正在處理"), "a finished step shows its result and the running one says so");
-      require(count() === "1/4", `the header counts one of four (${count()})`);
+      require(count() === "進行中 1/4", `the header counts one of four (${count()})`);
       none('.thread .rz-ask'); none('.thread .rz-question');
       return { check: name, steps: states() };
     }
@@ -4958,7 +4959,7 @@ export function checkRendered(name, context = {}) {
       inTask();
       const list = shown('.rz-plan-pop .rz-steps li'), task = focus();
       require(list.length === 4 && list.every(row => row.dataset.state === "done" && row.querySelector('input').checked), `the header's pill opens the checklist, every step ticked (${list.map(row => row.dataset.state).join()})`);
-      require(task.state === "review" && count() === "等你看結果" && document.querySelector('.rz-task-pill .rz-ring').dataset.state === "review", `the header says where it is (${count()})`);
+      require(task.state === "review" && count() === "等你看結果" && document.querySelector('.rz-task-pill small').dataset.tone === "look", `the header says where it is (${count()})`);
       require(!calls("proactive.task_finish").length, "nothing finished it for the owner");
       const result = data.turns.filter(turn => turn.conversation_id === task.conversation_id).at(-1), message = document.querySelector(`.thread .tn[data-id="${result.id}"]`);
       require(result.id !== task.run_turn_id && visible(message) && message.textContent.includes(result.text), "Raphael's result is an ordinary message in the thread");
@@ -4975,7 +4976,7 @@ export function checkRendered(name, context = {}) {
       for (const card of pane.querySelectorAll('.rz-card[data-group]')) for (const row of card.querySelectorAll('[data-rz="task"]')) {
         const task = all.find(item => item.id === Number(row.dataset.task));
         require(groupOf(task.state) === card.dataset.group, `${task.title} stands in its group`);
-        require(row.querySelector('.rz-ring').dataset.state === task.state && words(row.querySelector('.rz-row-main b')) === task.title, "with its ring and title");
+        require(visible(row.querySelector('.room-avatar')) && words(row.querySelector('.rz-row-main b')) === task.title && words(row.querySelector('.rz-row-main span')) === task.status, "with its slimes in one picture, its title and where it is");
       }
       const ended = all.filter(task => ENDED.includes(task.state)), fold = pane.querySelector('[data-rz="fold"]');
       require(visible(fold) && words(fold) === `已完成${ended.length}` && fold.getAttribute('aria-expanded') === String(open), `the ended ones are one line that counts them (${words(fold)})`);
@@ -5152,7 +5153,7 @@ export function checkRendered(name, context = {}) {
     return {check:name,top:dialog.getBoundingClientRect().top};
   }
   if (name === "sidebar-width") {
-    if (matchMedia('(max-width: 899px)').matches) return {check:name,compact:true};
+    if (matchMedia('(max-width: 767px)').matches) return {check:name,compact:true};
     const nav = document.querySelector('#nav'), width = nav.getBoundingClientRect().width, stored = Number(localStorage.getItem('raphael.sidebar.width'));
     require(!document.documentElement.hasAttribute('data-sidebar-collapsed') && width >= 240 && width <= 400, "the list is open, between 240 and 400 px");
     require(Math.abs(width - stored) <= 1 && Math.abs(width - parseFloat(document.querySelector('.wbody').style.getPropertyValue('--side-live'))) <= 1, "the width the edge was let go at is the list's, and is kept");
@@ -5312,7 +5313,7 @@ export function checkRendered(name, context = {}) {
     return { check: name, moved: Math.round(offset - was.offset) };
   }
   if (name === "sidebar-rail-folded") {
-    if (matchMedia('(max-width: 899px)').matches) return {check:name,compact:true};
+    if (matchMedia('(max-width: 767px)').matches) return {check:name,compact:true};
     const folder = document.querySelector('#nav .mb-sec[data-group="1"]');
     require(folder.dataset.open === "false" && folder.querySelector('.mb-gbody').inert, "the folder stays folded in the rail");
     require(folder.querySelectorAll('.mb-row').length > 0 && ![...folder.querySelectorAll('.mb-row')].some(visible), "a folded folder shows no faces in the rail");
@@ -5593,7 +5594,7 @@ export function checkRendered(name, context = {}) {
     return { check: name, on: on.length, off: off.length, colour, knob: on[0] ? knobOf(on[0]) : null };
   }
   if (name === "sidebar-folded") {
-    if (matchMedia('(max-width: 899px)').matches) return {check:name,compact:true};
+    if (matchMedia('(max-width: 767px)').matches) return {check:name,compact:true};
     const folder = document.querySelector('.mb-sec[data-group="1"]');
     require(folder.dataset.open === "false" && folder.querySelector('.mb-gbody').inert, "collapsed folder excludes its rows from focus");
     require(JSON.parse(localStorage.getItem('raphael.sidebar.folders')).includes(1), "folder choice persists");
@@ -10869,7 +10870,7 @@ export function checkRendered(name, context = {}) {
     }
     return { check: name, radius: getComputedStyle(modal).borderTopLeftRadius };
   }
-  if (name === "sidebar-hidden-folder-closed" || name === "sidebar-hidden-folder") if (matchMedia('(max-width: 899px)').matches) return {check:name,compact:true};
+  if (name === "sidebar-hidden-folder-closed" || name === "sidebar-hidden-folder") if (matchMedia('(max-width: 767px)').matches) return {check:name,compact:true};
   if (name === "sidebar-hidden-folder-closed") {
     const folder = document.querySelector('.side .mb-hidden');
     require(visible(folder) && folder.dataset.open === 'false', 'the hidden folder starts closed');
@@ -13025,7 +13026,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name.startsWith("press-through-scrim-")) {
     return (async () => {
-      if ((name === "press-through-scrim-settings" || name === "press-through-scrim-connect-apps") && matchMedia("(max-width: 899px)").matches) return { check: name, skipped: "narrow" };
+      if ((name === "press-through-scrim-settings" || name === "press-through-scrim-connect-apps") && matchMedia("(max-width: 767px)").matches) return { check: name, skipped: "narrow" };
       await new Promise(resolve => setTimeout(resolve, 450));
       const behind = document.querySelector('.mb-col [data-member="1"]');
       const current = document.querySelector('.mb-col [data-member][aria-current="true"]')?.dataset.member;

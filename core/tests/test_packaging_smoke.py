@@ -168,8 +168,9 @@ def test_the_smoke_fails_when_the_bundle_cannot_start_a_worker(smoke, launcher, 
     shutil.copytree(
         CORE / "src" / "raphael_core",
         shadow / "raphael_core",
-        ignore=shutil.ignore_patterns("__pycache__", "runner.py"),
+        ignore=shutil.ignore_patterns("__pycache__"),
     )
+    (shadow / "raphael_core" / "worker" / "runner.py").unlink()
     original = smoke.RpcProcess
 
     class Shadowed(original):

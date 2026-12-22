@@ -66,6 +66,8 @@ class Views:
             view["steps"] = [self.step_view(step) for step in steps]
             if (found := self.waiting_view(job, steps)) is not None:
                 view["waiting"] = found
+        else:
+            view["status"] = self.stands(job, steps)
         return view
 
     def proposal_view(self, proposal: Proposal) -> dict:

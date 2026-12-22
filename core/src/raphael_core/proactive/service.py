@@ -74,9 +74,8 @@ class ProactiveService(Planning, Views, Running):
             routine = self._members.store.routine(saved[key]) if key in saved else None
             if routine is None:
                 continue
-            titles, prompts, language = WORDS[spec["title"]], WORDS[spec["prompt"]], self._lang()
-            words = {**({"title": titles[language]} if routine.title in titles.values() else {}),
-                     **({"prompt": prompts[language]} if routine.prompt in (*prompts.values(), spec["rules"]) else {})}
+            words = {field: say(self._lang(), spec[field]) for field in ("title", "prompt")
+                     if getattr(routine, field) in (*WORDS[spec[field]].values(), spec["rules"])}
             if any(getattr(routine, field) != text for field, text in words.items()):
                 await self._call("routines.update", {"id": routine.id, **words})
 

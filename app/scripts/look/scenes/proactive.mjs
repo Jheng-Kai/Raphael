@@ -5,7 +5,7 @@ const space = [raphael(), wait('.conversation-head[data-rz-mode="nav"] .rz-tab[d
 const tab = view => [click(`.rz-tab[data-view="${view}"]`), wait(`.rz-pane[data-view="${view}"]:not([hidden])`)];
 const task = id => [...space, ...tab("tasks"), click(`.rz-pane[data-view="tasks"] [data-rz="task"][data-task="${id}"]`), wait('.conversation-head[data-rz-mode="task"] .rz-task-pill')];
 const step = (state, id) => [click(".rz-task-pill"), wait(`.rz-plan-pop .rz-steps li${id ? `[data-step="${id}"]` : ""}[data-state="${state}"]`)];
-const ready = [wait('.rz-task-pill .rz-ring[data-state="review"]'), ...step("done")];
+const ready = [wait('.rz-task-pill small[data-tone="look"]'), ...step("done")];
 const at = stage => ({ start: "app", proactive: stage });
 const idea = id => `.rz-pane[data-view="ideas"] [data-rz="idea"][data-idea="${id}"]`;
 const preview = id => [...space, ...tab("ideas"), click(idea(id)), wait(".rz-preview")];
@@ -31,7 +31,7 @@ export default [
     [...preview(3), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), click(begun), wait(".rz-task-pill"), ...step("running", 52), check("proactive-new-started")], at("ideas")),
   scene("proactive-feed-idea", "A proposal's card in the feed opens the same preview",
     [...space, click('.thread .rz-link[data-rz="open-ideas"][data-proposal="1"]'), wait(".rz-preview"), check("proactive-preview")], at("ideas")),
-  scene("proactive-idea-start", "Start in the preview makes the task and returns to the feed, where the owner's Start quotes the idea and Raphael's reply carries the task's card; the idea stays in Ideas with its task's ring, and the card opens the task's own conversation whose pill opens the list with the first step running",
+  scene("proactive-idea-start", "Start in the preview makes the task and returns to the feed, where the owner's Start quotes the idea and Raphael's reply carries the task's card; the idea stays in Ideas with its task's state, and the card opens the task's own conversation whose pill opens the list with the first step running",
     [...preview(1), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), wait(begun), check("proactive-started-feed"), click(begun),
       wait('.conversation-head[data-rz-mode="task"] .rz-task-pill'), ...step("running"), check("proactive-started")], at("ideas")),
   scene("proactive-idea-like", "The preview's ⋯ menu says the owner likes this kind of proposal: the menu closes, the preview stays open and nothing starts",
@@ -68,7 +68,7 @@ export default [
     [...space, ...tab("tasks"), click(`${row(1)} [data-rz="task-finish"]`), waitGone('.rz-pane[data-view="tasks"] [data-group="review"] [data-task="1"]'), check("proactive-finished")], at("review")),
   scene("proactive-delete", "Delete, in the same row, asks first and then removes the task with its conversation",
     [...space, ...tab("tasks"), hover(row(1)), click(`${row(1)} [data-rz="task-delete"]`), wait(".mb-delete"), click('.mb-delete [data-dlg="delete"]'), waitGone('.rz-pane[data-view="tasks"] [data-task="1"]'), check("proactive-deleted")], at("review")),
-  scene("proactive-tasks", "The tasks tab groups every task by what it needs: waiting for the owner first, then the results to look at, then running, each with its progress ring and the faces of who works on it, and the ended ones folded to one line that counts them",
+  scene("proactive-tasks", "The tasks tab groups every task by what it needs: waiting for the owner first, then the results to look at, then running, each with its slimes in one picture and, under its title, where it is in words, and the ended ones folded to one line that counts them",
     [...space, ...tab("tasks"), check("proactive-tasks")], at("member")),
   scene("proactive-tasks-look", "A result the owner has not looked at stands in a group of its own, with its Done in the row, and what each row says or offers ends on one line",
     [...space, ...tab("tasks"), check("proactive-tasks")], at("review")),

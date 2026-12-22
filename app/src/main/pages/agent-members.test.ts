@@ -86,7 +86,7 @@ const flush = async (): Promise<void> => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 
-function mount(mode: "hold" | "toggle" = "hold", history?: PlaceHistory) {
+function mount(mode: "hold" | "toggle" = "hold", history?: PlaceHistory, cleared = new Cleared()) {
   const notePlace = (): void => { if (agent.placeKnown()) history?.arrive(agent.currentChatPlace(), layerMark()); };
   const app = {
     go: vi.fn((page: string, arg?: Parameters<ReturnType<typeof createAgent>["show"]>[0]) => {
@@ -99,7 +99,7 @@ function mount(mode: "hold" | "toggle" = "hold", history?: PlaceHistory) {
       return () => {};
     },
     undo: { begin: vi.fn() },
-    cleared: new Cleared(),
+    cleared,
   } as unknown as AppContext;
   const agent = createAgent(app, { changed: notePlace, resolved: (member, conversation) => history?.resolveConversation(member, conversation) });
   document.body.append(agent.el);
@@ -526,7 +526,7 @@ test("switching slime drafts leaves one caret at the end of the active draft", a
   agent.hide();
 });
 
-test("a switch gives focus to the restored draft when it is visible unless focus moved during loading", async () => {
+test("a switch keeps the composer in its place and gives it the focus at once, which stays wherever it is moved while the messages are read", async () => {
   const agent = mount(); await flush();
   const input = agent.el.querySelector<HTMLTextAreaElement>(".composer .cmp-input")!;
   for (const id of [3, 4]) {
@@ -534,14 +534,42 @@ test("a switch gives focus to the restored draft when it is visible unless focus
     api.agentHistoryList.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ turns: [] }); }));
     const row = $(`.mb-col [data-member="${id}"]`);
     row.focus(); await pick(id);
-    expect(input.closest(".ra-dock")!.hasAttribute("hidden")).toBe(true);
-    expect(document.activeElement).toBe(row);
+    expect([$(".ra-wait").hidden, $(".ra-scroll").hidden, input.closest(".ra-dock")!.hasAttribute("hidden")]).toEqual([false, true, false]);
+    expect(document.activeElement).toBe(input);
     const target = id === 3 ? input : $(".conversation-trigger");
     if (target !== input) target.focus();
     finish(); await flush();
-    expect(input.closest(".ra-dock")!.hasAttribute("hidden")).toBe(false);
+    expect([$(".ra-wait").hidden, $(".ra-scroll").hidden]).toEqual([true, false]);
     expect(document.activeElement).toBe(target);
   }
+  agent.hide();
+});
+
+const threadOf = (agent: ReturnType<typeof mount>) => [agent.el.querySelector<HTMLElement>(".ra-wait")!.hidden, agent.el.querySelector<HTMLElement>(".ra-scroll")!.hidden,
+  [...agent.el.querySelectorAll<HTMLElement>(".thread .tn[data-id]")].map(row => row.dataset.id).join()];
+
+test("a conversation read before is drawn at once when it opens again, with no waiting lines, and is then brought up to date", async () => {
+  const agent = mount(); await flush(); await pick(3);
+  expect(threadOf(agent)).toEqual([true, false, "30,31"]);
+  await pick(4);
+  let finish!: () => void;
+  api.agentHistoryList.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ turns: [turn(33, { member_id: 3 }), ...THREADS[3]!] }); }));
+  await pick(3);
+  expect(threadOf(agent)).toEqual([true, false, "30,31"]);
+  finish(); await flush();
+  expect(threadOf(agent)).toEqual([true, false, "30,31,33"]);
+  agent.hide();
+});
+
+test("clearing the conversations forgets what was remembered of them", async () => {
+  const cleared = new Cleared(), agent = mount("hold", undefined, cleared); await flush(); await pick(3); await pick(4);
+  cleared.say("conversation");
+  let finish!: () => void;
+  api.agentHistoryList.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ turns: [] }); }));
+  await pick(3);
+  expect(threadOf(agent).slice(0, 2)).toEqual([false, true]);
+  finish(); await flush();
+  expect(threadOf(agent)).toEqual([true, false, ""]);
   agent.hide();
 });
 
@@ -1408,7 +1436,7 @@ test("a step of a task in its member's conversation is named as the task's and o
     expect([...document.querySelectorAll(".routine-origin")].map(line => line.textContent)).toEqual(["來自拉斐爾的任務 · Draft the sample text"]);
     $(".routine-origin button").click(); await flush();
     expect(api.agentHistoryList).toHaveBeenLastCalledWith({ limit: 50, conversation_id: 40 });
-    agent.hide();
+    agent.hide(); agent.el.remove();
   }
 });
 

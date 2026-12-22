@@ -641,6 +641,9 @@ export function createAgent(app: AppContext, places?: {
   let pending = false;
   let loads = 0;
   let loadedThread = false;
+  const REMEMBERED_THREADS = 12;
+  const remembered = new Map<string, { turns: AgentTurn[]; canLoadEarlier: boolean }>();
+  let shownThread = "";
   const greetAsked = new Set<number>();
   let hadTurns = false;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -1208,21 +1211,20 @@ export function createAgent(app: AppContext, places?: {
     if (peer) queueMicrotask(() => peer?.update());
     stage.setAttribute("aria-busy", String(pending));
     el.toggleAttribute("data-raphael", inRaphael());
-    if (pending && isEmpty() && !loadedThread) {
+    shareButton.hidden = inRaphael();
+    wait.hidden = !pending || !isEmpty() || loadedThread;
+    if (!wait.hidden) {
       wait.innerHTML = loadingHTML();
-      wait.hidden = false;
-      scroller.hidden = dock.hidden = true;
-      shareButton.hidden = true;
+      scroller.hidden = true;
+      drawDock();
       return;
     }
-    wait.hidden = true;
     const shown = turns;
-    shareButton.hidden = inRaphael();
     if (shown.length === 0 && searching) closeSearch(false);
     if (isEmpty()) {
       thread.replaceChildren();
       renderedThread = [];
-      scroller.hidden = dock.hidden = false;
+      scroller.hidden = false;
       none.textContent = failure ? `${t("agent.loadFailed")} ${failure()}` : "";
       none.hidden = failure === null;
       drawDock();
@@ -1232,7 +1234,7 @@ export function createAgent(app: AppContext, places?: {
     }
     hadTurns = true;
     const wasEmpty = scroller.hidden || renderedThread.length === 0;
-    scroller.hidden = dock.hidden = false;
+    scroller.hidden = false;
     const keepUp = !searching && (follow || wasEmpty || richScrollFollows(scroller));
     if (follow) turnWindow.latest();
     drawingFollows = keepUp && !turnWindow.after;
@@ -1434,6 +1436,7 @@ export function createAgent(app: AppContext, places?: {
     const openingHistory = !loadedThread;
     pacing.observe(turns, got, visible && loadedThread && !earlier && !searching, new Set(outgoing.filter(belongs).map(item => item.requestId)));
     loadedThread = true;
+    shownThread = threadKey();
     let routinesChanged = false, newRoutineEvent = false;
     for (const turn of got) {
       for (const message of turn.messages ?? []) {
@@ -1969,6 +1972,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   app.cleared.on("conversation", () => {
+    remembered.clear();
     if (memberId() !== RAPHAEL_ID) return;
     loads++;
     pending = false;
@@ -2003,7 +2007,16 @@ export function createAgent(app: AppContext, places?: {
     });
   }
 
+  const threadKey = (): string => `${memberId()}:${conversationId() ?? ""}`;
+  function rememberThread(): void {
+    if (!shownThread) return;
+    remembered.delete(shownThread);
+    remembered.set(shownThread, { turns, canLoadEarlier });
+    if (remembered.size > REMEMBERED_THREADS) remembered.delete(remembered.keys().next().value!);
+  }
+
   function switchThread(): void {
+    rememberThread();
     drawQuotas();
     prediction.clear();
     predictionNotices.clear();
@@ -2028,9 +2041,11 @@ export function createAgent(app: AppContext, places?: {
     attachmentEpoch++;
     attachmentMedia.reset();
     resetDrop();
-    turns = [];
+    const known = targetTurn === undefined ? remembered.get(threadKey()) : undefined;
+    shownThread = known ? threadKey() : "";
+    turns = known?.turns ?? [];
     hadTurns = false;
-    canLoadEarlier = false;
+    canLoadEarlier = known?.canLoadEarlier ?? false;
     loadingEarlier = false;
     pending = false;
     failure = null;
@@ -2058,12 +2073,10 @@ export function createAgent(app: AppContext, places?: {
     if (visible) {
       const generation = loads + 1;
       const loading = load(false);
-      const focusWhileHidden = dock.hidden ? document.activeElement : null;
-      if (!dock.hidden) focusComposer();
+      if (!members.settings.isOpen()) focusComposer();
       void loading.then(() => {
         if (generation !== loads || !visible || scroller.hidden) return;
         if (!thread.querySelector(".is-search-target")) finishOpening();
-        if (focusWhileHidden && document.activeElement === focusWhileHidden && !members.settings.isOpen() && !roomPane.active) focusComposer();
       });
       desktop.refresh();
       void slashMenu.refresh();

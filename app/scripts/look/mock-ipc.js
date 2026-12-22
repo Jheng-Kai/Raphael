@@ -1300,13 +1300,19 @@ export function installMock(fixture, config = {}, target = window) {
       return { kind: "stuck", step_id: held.id, step_kind: held.kind, text: `「${held.goal}」沒有完成：${held.result || "執行時出錯"}。請選擇接下來交給誰`,
         candidates: held.kind !== "work" ? [] : data.members.filter(member => member.id !== 0).slice(0, 6).map(member => ({ id: member.id, name: member.name, tried: held.tried.includes(member.id) })) };
     };
+    const standsOf = task => {
+      if (task.state === "needs") return waitingOf(task)?.text ?? kept.question?.text ?? `${nameOf(2)} 在自己的對話裡等你回覆`;
+      if (task.state !== "running") return RESULT;
+      const held = task.steps.find(item => item.state !== "done");
+      return held ? `${held.member_name} · ${held.goal}` : `${nameOf(0)} · 整理結果`;
+    };
     const view = (task, full = true) => {
       const people = [...new Set(task.steps.filter(item => item.kind === "work" && item.member_id !== null).map(item => item.member_id))];
       const found = full ? waitingOf(task) : undefined;
       return { id: task.id, title: task.title, goal: task.goal, state: task.state, conversation_id: task.conversation_id, proposal_id: task.proposal_id, plan_turn_id: task.plan_turn_id,
         run_turn_id: task.run_turn_id, created_at_ms: task.created_at_ms, started_at_ms: task.started_at_ms, finished_at_ms: task.finished_at_ms,
         done: task.steps.filter(item => item.state === "done").length, total: task.steps.length, members: people.map(id => ({ id, name: nameOf(id) })),
-        ...(full ? { steps: task.steps.map(({ draft, tried, ...shown }) => shown) } : {}), ...(found ? { waiting: found } : {}) };
+        ...(full ? { steps: task.steps.map(({ draft, tried, ...shown }) => shown) } : { status: standsOf(task) }), ...(found ? { waiting: found } : {}) };
     };
     const changed = task => {
       notify("ProactiveChanged", task ? { task_id: task.id, conversation_id: task.conversation_id } : { task_id: 0, conversation_id: 0 });
@@ -1318,7 +1324,7 @@ export function installMock(fixture, config = {}, target = window) {
       data.turns.push(made);
       return made;
     };
-    const feed = (task, kind, at) => card(kind === "review" ? RESULT : waitingOf(task)?.text ?? kept.question?.text ?? `${nameOf(2)} 在自己的對話裡等你回覆`, at,
+    const feed = (task, kind, at) => card(standsOf(task), at,
       { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: kind });
     const create = (task, held) => {
       const made = { ...(data.members.find(other => other.id !== 0) ?? {}), id: nextId(data.members), name: held.draft.name, role: held.draft.role, blurb: "", activity: "idle", unread: false, waiting: false };
@@ -1485,7 +1491,7 @@ export function installMock(fixture, config = {}, target = window) {
       notify("AgentTurn", { turn_id: feed(task, "review", at).id, member_id: 0 });
       changed(task);
     };
-    state.proactiveTasks = () => kept.tasks.map(task => view(task));
+    state.proactiveTasks = () => kept.tasks.map(task => ({ ...view(task), status: standsOf(task) }));
     state.proactiveProposals = () => kept.proposals.map(({ plan, ...shown }) => shown);
     const library = () => kept.tasks.filter(task => task.page).map(task => ({ id: `page:${task.page}`, title: task.title, name: task.title, kind: "page",
       at_ms: task.finished_at_ms, day: new Date(task.finished_at_ms).toISOString().slice(0, 10), turn_id: task.run_turn_id, conversation_id: task.conversation_id }));

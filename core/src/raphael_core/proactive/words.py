@@ -93,6 +93,10 @@ _ROWS = {
     "feed_review": (
         "做好了", "Done.", "できました", "做好了", "완료했습니다", "Listo.", "C'est prêt.", "Fertig.", "Pronto.", "Fatto.", "Готово.",
         "Đã xong.", "เสร็จแล้ว", "Sudah selesai.", "Tamamlandı."),
+    "write_result": (
+        "整理結果", "Write up the result", "結果をまとめる", "整理结果", "결과 정리", "Redactar el resultado", "Rédiger le résultat",
+        "Ergebnis zusammenfassen", "Redigir o resultado", "Scrivere il risultato", "Подвести итог", "Tổng hợp kết quả", "สรุปผล",
+        "Merangkum hasil", "Sonucu yazmak"),
     "brief_title": (
         "晨間簡報", "Morning brief", "朝のブリーフィング", "晨间简报", "아침 브리핑", "Resumen matutino", "Point du matin",
         "Morgenbriefing", "Resumo da manhã", "Briefing del mattino", "Утренняя сводка", "Bản tin buổi sáng",

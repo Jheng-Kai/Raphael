@@ -329,7 +329,7 @@ export interface ProactiveTask {
   id: number; title: string; goal: string; state: ProactiveTaskState; conversation_id: number; proposal_id: number | null;
   plan_turn_id: number | null; run_turn_id: number | null;
   created_at_ms: number; started_at_ms: number | null; finished_at_ms: number | null;
-  done: number; total: number; members: { id: number; name: string }[];
+  done: number; total: number; members: { id: number; name: string }[]; status?: string;
   steps?: ProactiveStep[]; waiting?: ProactiveWaiting;
 }
 export interface ProactiveProposal {

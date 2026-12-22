@@ -45,7 +45,7 @@ test("what stands on the page by itself is a step lighter than the page in both 
     "conversations.css": [".conversation-trigger .mb-pill::before", ".peer-pill"],
     "agent.css": [".page-agent .btn.conversation-latest", ".composer"],
     "member-panel.css": [".mb-det .mb-card"],
-    "proactive.css": [".rz-task-pill", ".rz-card"],
+    "proactive.css": [".rz-card"],
     "styles.css": [".btn.icon.close-button, .btn.icon.back-button"],
   };
   for (const [file, selectors] of Object.entries(standing)) for (const selector of selectors) expect(rule(read(file), selector), selector).toContain("background: var(--rise)");
@@ -63,12 +63,28 @@ test("of a plain row of tabs only the chosen one has a fill, a dialog's title is
   expect(styles).toContain("--fs-lg: 18px;");
   expect(rule(styles, ".modal-body h1")).toContain("font: 500 var(--fs-lg)/1.3 var(--display)");
   expect(rule(read("connections.css"), ".cs-results, .cs-connected > .cs-body")).toBe(" margin-inline-start: calc(-1 * var(--sp-2)); ");
-  expect(rule(read("sidebar.css"), ".side .mb-scroll")).toContain("mask-image: linear-gradient(to top, transparent, var(--text) 24px)");
+  const sidebar = read("sidebar.css");
+  expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
+  expect(rule(sidebar, ".side")).toMatch(/--side-fade: 48px;.* gap: 0;/);
+  expect(rule(sidebar, ".side .side-foot")).toContain("padding: 0 4px 8px 8px");
 });
 
 test("the header's name and its round buttons are centred in the first row's height, so a second row beneath it never moves them", () => {
   expect(rule(read("members.css"), ".page-head.mb-head")).toContain("grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: 100%; align-items: center");
   for (const file of ["conversations.css", "proactive.css"]) expect(read(file)).not.toMatch(/\.mb-head[^{]*\{[^}]*grid-template(?:-rows)?:/);
+});
+
+test("a task's header keeps Raphael's own name over the task's line, one above the other as over the feed", () => {
+  const css = read("proactive.css");
+  expect(rule(css, ".conversation-head[data-rz-mode]")).toBe(" flex-direction: column; align-items: center; ");
+  expect(css).not.toMatch(/\.conversation-trigger[^{]*\{[^}]*display: none/);
+});
+
+test("a waiting effect appears only once a read has taken 0.4 s, and with reduced motion it stands still", () => {
+  expect(rule(styles, ":is(.page-loading, .settings-loading, .settings-skeleton)")).toBe(" animation: wait-shown 400ms ease-out 400ms both; ");
+  expect(rule(read("agent.css"), '.spin[role="status"]')).toContain("wait-shown 400ms ease-out 400ms both");
+  expect(styles).toContain("@keyframes wait-shown { from { opacity: 0; } }");
+  expect(styles).toContain("*, *::before, *::after { transition: none !important; animation: none !important; }");
 });
 
 test("under the pointer the sidebar's rows, tiles, folder headings and round buttons take a 6 percent wash of the words' colour, the owner's face 4 percent, and a heading's arrow is no button of its own", () => {

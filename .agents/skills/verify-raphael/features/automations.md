@@ -10,16 +10,18 @@ waits, a failure, a finished task, something new). A proposal waits in the propo
 puts it away from the preview's ⋯ menu: Skip and Not interested slide it out of the list and the feed at once, and it stays gone.
 Background work leaves no card in the conversation; a proposal made while the owner talks stands as a card there too. Start brings the
 owner back to the feed, where their Start quotes the idea and Raphael's short reply carries the task's card, and the idea stays in the
-proposals tab with its task's ring. Raphael says there that a task started, what it waits for and its outcome, each once and without
+proposals tab with its task's state in words. Raphael says there that a task started, what it waits for and its outcome, each once and without
 the task's title, which stands on its card alone; the card is only under the latest of them. A card of the feed looks like an attached
 file, with its mark and a line that says what it is.
-A task has a conversation of its own. Its plan is a checklist that the pill in the header opens, centred beneath it, at any time;
+A task has a conversation of its own, with Raphael: the header keeps Raphael's face and name, and beneath them stands the task's title
+with its state in words. Its plan is a checklist that this line opens, centred beneath it, at any time;
 it ticks while it is open, as the steps run in the background, one member each. In that member's conversation the step is headed as a
 task of Raphael's, never as a routine, and pressing that line opens the task. What a task waits for is one card at the very end of the
 conversation: a new slime to create, a stuck step to hand on, a member's own permission question, or a member waiting in its own
 conversation. When every step is done Raphael writes the result as a message in that conversation, and the task waits for the owner to
-look: only their Done finishes it. In the tasks tab a result to look at has that Done in its row, and every row has its Delete, which
-stops a task at once and removes it with its conversation.
+look: only their Done finishes it. In the tasks tab a row is its slimes in one picture, its title and where the task is in words (who does
+which step, what it waits for, or what came of it); a result to look at has that Done in its row, and every row has its Delete, which stops
+a task at once and removes it with its conversation.
 
 Every slime can do all of this too, on request, in its private conversation (`task_manage`: list, read, start, skip, dismiss, like,
 mark done, hand on, delete), under the usual approvals; nothing of it is offered to a run nobody is talking to.

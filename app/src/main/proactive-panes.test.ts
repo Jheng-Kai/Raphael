@@ -36,8 +36,8 @@ describe("Raphael's tabs", () => {
     expect(tabsHTML("feed", null, false)).toContain('aria-selected="true" data-rz="view" data-view="feed"');
   });
 
-  test("a task's pill says its title and how far it is", () => {
-    expect(taskPillHTML(task(1, "running"))).toContain('<span class="rz-task-t">任務 1</span><small>1/3</small>');
+  test("a task's row in the header says its title and where it is", () => {
+    expect(taskPillHTML(task(1, "running"))).toContain(`<span class="rz-task-t">任務 1</span><small>${t("proactive.busy")} 1/3</small>`);
     expect(taskPillHTML(task(2, "needs"))).toContain(`<small data-tone="wait">${t("proactive.needs")}</small>`);
     expect(taskPillHTML(task(3, "review"))).toContain(`<small data-tone="look">${t("proactive.review")}</small>`);
   });
@@ -69,8 +69,8 @@ describe("the proposals", () => {
 });
 
 describe("the tasks", () => {
-  test("are grouped with what waits for the owner first, then the results to look at, and each row says how far it is", () => {
-    const active = [task(1, "running"), task(2, "needs"), task(3, "review")];
+  test("are grouped with what waits for the owner first, then the results to look at, and each row says where it is", () => {
+    const active = [task(1, "running", { status: "小晴 · 讀三份摘要" }), task(2, "needs"), task(3, "review")];
     const ended = [task(4, "done", { finished_at_ms: NOW - 2 * HOUR }), task(5, "done", { finished_at_ms: NOW - 5 * 60_000 })];
     const html = paneHTML("tasks", data({ overview: overview({ active, ended }), endedOpen: true }));
     expect([...html.matchAll(/data-group="(\w+)"/g)].map(match => match[1])).toEqual(["needs", "review", "running", "ended"]);
@@ -80,6 +80,7 @@ describe("the tasks", () => {
     expect(html).toContain('<span class="rz-row-by">1/3</span>');
     expect(html).toContain(`<span class="rz-row-by" data-tone="wait">${t("proactive.needs")}</span>`);
     expect(html).toContain(`<span class="rz-row-by">${t("conversations.hours", { p0: 2 })}</span>`);
+    expect(html).toContain("<b>任務 1</b><span>小晴 · 讀三份摘要</span>");
     expect(html).toContain("<b>任務 5</b><span>目標 5</span>");
   });
 
@@ -89,14 +90,25 @@ describe("the tasks", () => {
     expect([...html.matchAll(/data-rz="task-delete" data-task="(\d)"/g)].map(match => match[1])).toEqual(["2", "3", "1", "4"]);
     for (const row of html.split('data-rz="task" ').slice(1)) {
       const end = row.search(/data-rz="task-finish"|class="rz-row-by"/);
-      expect([row.indexOf("rz-faces") < end, end < row.indexOf('data-rz="task-delete"')]).toEqual([true, true]);
+      expect([row.indexOf("room-avatar") < row.indexOf("rz-row-main"), row.indexOf("rz-row-main") < end, end < row.indexOf('data-rz="task-delete"')]).toEqual([true, true, true]);
     }
   });
 
-  test("a crowd of slimes takes no more of a row than four faces: three and how many more", () => {
-    const crowd = (size: number): string => paneHTML("tasks", data({ overview: overview({ active: [task(3, "review", { members: Array.from({ length: size }, (_, index) => ({ id: index + 1, name: `${index}` })) })] }) }));
+  test("a crowd of slimes takes no more of a row than one: they share one mark of the same size, four faces at most, and Raphael's stands for nobody yet", () => {
+    const people = (size: number) => Array.from({ length: size }, (_, index) => ({ id: index + 1, name: `${index}` }));
+    const marks = [0, 1, 4, 12].map(size => paneHTML("tasks", data({ overview: overview({ active: [task(3, "review", { members: people(size) })] }) }))
+      .match(/<span class="room-avatar" data-faces="(\d)" style="--av:32px" aria-hidden="true">(.*?)<\/span>/)!);
+    expect(marks.map(([, count, faces]) => [count, [...faces!.matchAll(/data-face="(\d+)"/g)].map(match => match[1]).join()])).toEqual([["1", "0"], ["1", "1"], ["4", "1,2,3,4"], ["4", "1,2,3,4"]]);
+    const crowd = (size: number): string => paneHTML("ideas", data({ overview: overview({ proposals: [idea(1, { steps: people(size).map(person => work(person.id, person.name)) })] }) }));
     const faces = (html: string): [number, string | undefined] => [html.split("data-face=").length - 1, html.match(/<small>(\+\d+)<\/small>/)?.[1]];
     expect([1, 4, 5, 12].map(size => faces(crowd(size)))).toEqual([[1, undefined], [4, undefined], [3, "+2"], [3, "+9"]]);
+  });
+
+  test("a started idea says where its task is, in words", () => {
+    const started = [{ ...idea(1), task_id: 1 }, { ...idea(2), task_id: 2 }];
+    const html = paneHTML("ideas", data({ overview: overview({ started, active: [task(1, "running"), task(2, "needs")] }) }));
+    expect([...html.matchAll(/<span class="rz-row-by"([^>]*)>([^<]*)<\/span>/g)].map(match => [match[1]!.trim(), match[2]]))
+      .toEqual([["", `${t("proactive.busy")} 1/3`], ['data-tone="wait"', t("proactive.needs")]]);
   });
 
   test("the ended ones are folded to a line that counts them until the owner opens it", () => {
@@ -115,6 +127,7 @@ describe("the tasks", () => {
     const html = paneHTML("tasks", data({ overview: overview({ ended: [task(4, "done")] }), leaving: id => id === 4 }));
     expect(html).toContain('data-group="review"');
     expect(html).toContain('class="rz-row is-leaving"');
+    expect(html).toContain('<span class="rz-row-by"><span class="rz-tick"></span></span>');
     expect(html).not.toContain('data-group="ended"');
   });
 

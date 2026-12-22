@@ -1,7 +1,7 @@
 import { relativeTime } from "./conversation-list";
 import { t } from "./i18n";
 import { RAPHAEL_ID } from "./members";
-import { ringHTML, taskCountText } from "./proactive-cards";
+import { taskCountText, taskStandsText } from "./proactive-cards";
 import { lightOf, type Light } from "./sidebar-light";
 import type { Member, ProactiveOverview, ProactiveProposal, ProactiveTask, StartedIdea } from "./types";
 import { btn, esc, ico, iconButton } from "./ui";
@@ -27,6 +27,11 @@ function facesHTML(ids: readonly number[], data: PaneData): string {
   return `<span class="rz-faces">${shown.map(id => data.face(id, 20)).join("")}${more ? `<small>+${more}</small>` : ""}</span>`;
 }
 
+function teamHTML(ids: readonly number[], data: PaneData): string {
+  const shown = ids.length ? ids.slice(0, 4) : [RAPHAEL_ID];
+  return `<span class="room-avatar" data-faces="${shown.length}" style="--av:32px" aria-hidden="true">${shown.map(id => data.face(id, 32)).join("")}</span>`;
+}
+
 function ideaHTML(item: ProactiveProposal, data: PaneData): string {
   const steps = item.steps ?? [];
   const people = [...new Set(steps.filter(step => step.member_id !== null && step.kind === "work").map(step => step.member_id!))];
@@ -43,7 +48,8 @@ function ideaHTML(item: ProactiveProposal, data: PaneData): string {
 function startedHTML(item: StartedIdea, data: PaneData): string {
   const task = [...(data.overview?.active ?? []), ...(data.overview?.ended ?? [])].find(known => known.id === item.task_id);
   return `<div class="rz-row" role="button" tabindex="0" data-rz="task" data-task="${item.task_id}">` +
-    `<span class="rz-row-main"><b>${esc(item.title)}</b><span>${esc(item.reason)}</span></span>${task ? ringHTML(task) : ""}</div>`;
+    `<span class="rz-row-main"><b>${esc(item.title)}</b><span>${esc(item.reason)}</span></span>` +
+    `${task ? `<span class="rz-row-by"${toneAttr(task)}>${esc(taskStandsText(task))}</span>` : ""}</div>`;
 }
 
 const isEnded = (task: ProactiveTask): boolean => task.state === "done";
@@ -51,11 +57,12 @@ const toneAttr = (task: ProactiveTask): string => task.state === "needs" ? ' dat
 
 function taskRowHTML(task: ProactiveTask, data: PaneData): string {
   const by = isEnded(task) ? (task.finished_at_ms ? relativeTime(task.finished_at_ms, data.now) : "") : taskCountText(task);
-  const end = task.state === "review" ? btn(esc(t("proactive.finish")), "sm", ` data-rz="task-finish" data-task="${task.id}" data-k="task-finish:${task.id}"`)
+  const end = data.leaving(task.id) ? '<span class="rz-row-by"><span class="rz-tick"></span></span>'
+    : task.state === "review" ? btn(esc(t("proactive.finish")), "sm", ` data-rz="task-finish" data-task="${task.id}" data-k="task-finish:${task.id}"`)
     : `<span class="rz-row-by"${toneAttr(task)}>${esc(by)}</span>`;
-  return `<div class="rz-row${data.leaving(task.id) ? " is-leaving" : ""}" role="button" tabindex="0" data-rz="task" data-task="${task.id}">${ringHTML(task)}` +
-    `<span class="rz-row-main"><b>${esc(task.title)}</b><span>${esc(task.goal)}</span></span>` +
-    facesHTML(task.members.map(member => member.id), data) + end +
+  return `<div class="rz-row${data.leaving(task.id) ? " is-leaving" : ""}" role="button" tabindex="0" data-rz="task" data-task="${task.id}">` +
+    teamHTML(task.members.map(member => member.id), data) +
+    `<span class="rz-row-main"><b>${esc(task.title)}</b><span>${esc(task.status ?? task.goal)}</span></span>` + end +
     iconButton("trash", t("members.delete"), ` data-rz="task-delete" data-task="${task.id}" data-k="task-delete:${task.id}"`, "rz-del", { danger: true }) + `</div>`;
 }
 
@@ -95,7 +102,7 @@ export function tabsHTML(view: ProactiveView, overview: ProactiveOverview | null
 }
 
 export function taskPillHTML(task: ProactiveTask): string {
-  return `${ringHTML(task)}<span class="rz-task-t">${esc(task.title)}</span><small${toneAttr(task)}>${esc(taskCountText(task))}</small>`;
+  return `<span class="rz-task-t">${esc(task.title)}</span><small${toneAttr(task)}>${esc(taskStandsText(task))}</small>${ico("down")}`;
 }
 
 export const newestIdea = (overview: ProactiveOverview | null): number => Math.max(0, ...(overview?.proposals ?? []).map(item => item.created_at_ms));

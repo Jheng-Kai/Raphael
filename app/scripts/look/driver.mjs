@@ -146,7 +146,7 @@ async function primaryKey(page) {
 }
 
 export async function perform(page, step, evidenceDirectory) {
-  if (step.wide && await page.evaluate(() => matchMedia("(max-width: 859px)").matches)) return { action: step.action, skipped: "narrow" };
+  if (step.wide && await page.evaluate(() => matchMedia("(max-width: 767px)").matches)) return { action: step.action, skipped: "narrow" };
   let stableAssertion;
   const visible = async (selector, timeout = 6000) => {
     try { return (await page.waitForFunction(findVisibleElement, { timeout }, selector)).asElement(); }

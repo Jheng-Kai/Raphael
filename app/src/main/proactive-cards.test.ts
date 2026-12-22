@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
-import { cardTurns, feedCardHTML, feedCardsHTML, feedEvent, ringHTML, stepsHTML, taskCountText, waitingHTML, type PlanLook } from "./proactive-cards";
+import { cardTurns, feedCardHTML, feedCardsHTML, feedEvent, stepsHTML, taskCountText, taskStandsText, waitingHTML, type PlanLook } from "./proactive-cards";
 import type { AgentTurn, ProactiveStep, ProactiveTask, ProactiveTaskState } from "./types";
 
 afterEach(() => setLocale("zh-TW"));
@@ -53,14 +53,13 @@ describe("a task's checklist", () => {
     expect(html).not.toContain("data-face");
   });
 
-  test("a running task counts its steps, every other state says its word, and the ring is the share done", () => {
+  test("a running task counts its steps, every other state says its word, and away from its group a running one says so too", () => {
     expect(taskCountText({ state: "running", done: 1, total: 3 })).toBe("1/3");
     expect(taskCountText({ state: "needs", done: 1, total: 3 })).toBe(t("proactive.needs"));
     expect(taskCountText({ state: "done", done: 3, total: 3 })).toBe(t("proactive.done"));
-    expect(ringHTML({ state: "running", done: 1, total: 3 })).toContain('data-state="running" style="--p:0.333"');
     expect(taskCountText({ state: "review", done: 3, total: 3 })).toBe(t("proactive.review"));
-    expect(ringHTML({ state: "review", done: 0, total: 0 })).toContain('style="--p:0"');
-    expect(ringHTML({ state: "done", done: 5, total: 3 })).toContain('style="--p:1"');
+    expect((["running", "needs", "review", "done"] as const).map(state => taskStandsText({ state, done: 1, total: 3 })))
+      .toEqual([`${t("proactive.busy")} 1/3`, t("proactive.needs"), t("proactive.review"), t("proactive.done")]);
   });
 });
 

@@ -124,6 +124,30 @@ async def test_started_steps_run_one_after_another_and_raphael_writes_the_result
     assert overview["active"] == [] and [item["id"] for item in overview["ended"]] == [task["id"]]
 
 
+async def test_every_task_in_the_overview_says_in_words_where_it_is(desk):
+    desk.team()
+    desk.settings.set("agent_model", "openai/gpt-6-luna")
+
+    async def stands(kind="active"):
+        return [item["status"] for item in (await desk.rig.call("proactive.overview"))[kind]]
+
+    task = await desk.task()
+    assert await stands() == ["Sample Researcher · Collect the three sample price lists"] and "status" not in await desk.view(task)
+    desk.end(desk.worker(task, 1))
+    assert await stands() == ["Sample Writer · Write the comparison copy"]
+    desk.end(desk.worker(task, 2), "failed")
+    desk.end(desk.worker(task, 2), "failed")
+    task = await desk.view(task)
+    assert task["state"] == "needs" and await stands() == [task["waiting"]["text"]]
+    await desk.rig.call("proactive.step_assign", {"task_id": task["id"], "step_id": task["steps"][1]["id"], "member_id": task["members"][0]["id"]})
+    desk.end(desk.worker(task, 2), text="Written.")
+    assert await stands() == ["Raphael · Write up the result"]
+    desk.end(desk.reporter(task), text="# Prices\n\nThe second list is the cheapest at 10 a month.\n\n| List | Price |\n| --- | --- |")
+    assert await stands() == ["The second list is the cheapest at 10 a month."]
+    await desk.rig.call("proactive.task_finish", {"task_id": task["id"]})
+    assert await stands() == [] and await stands("ended") == ["The second list is the cheapest at 10 a month."]
+
+
 async def test_the_overview_lists_every_task_without_its_steps_and_the_latest_hundred_ended(desk):
     desk.team()
     task = await desk.task()
