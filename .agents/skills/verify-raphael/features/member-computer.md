@@ -1965,12 +1965,12 @@ so no call waits longer than a CLI brain will (R-WORK-08). The real-shell cases 
 exercise both paths with a descendant that inherits the output handles.
 
 The safety net (R-PC-06): outside a quick question a command whose purpose is to show something on the owner's screen
-(Start-Process, saps, start, cmd /c start, explorer, Invoke-Item, ii, rundll32 url.dll, Process.Start, a URL, a shortcut
+(Start-Process, saps, start, cmd /c start, explorer, Invoke-Item, ii, rundll32 url.dll, Process.Start, on Windows a URL, a shortcut
 or a document typed as the command, a windowed program, `open` on a Mac) is refused in every mode without a card, and the
 member is told to open it on its own computer (`computer/on_screen.py`, checked in `LocalTools.tier_for_call` and `call`,
 `AgentService._cli_permission` and the background CLI loop). It stops a model that picked the wrong computer; it is no
 defence against someone set on getting round it.
-PowerShell string expressions, format strings and assignments do not open anything. Explicit invocations such as
+PowerShell string expressions, format strings and assignments do not open anything, nor does what stands in brackets in a word or after one (`a-$(date).pdf`). Explicit invocations such as
 `& "<folder>\app.exe"` still take the screen route.
 
 A quick question can operate the owner's desktop. When the owner names the member's computer
@@ -1978,7 +1978,7 @@ the turn skips the desktop shortcut. Local commands in a quick question retain t
 
 Offline: core/tests/agent/test_owner_pc_reach.py (lists, prompts, API and CLI, every mode, a quick question beside the
 member's own computer), computer/test_local_commands.py (contexts, the table of commands that show something and of those
-that do not, every mode), agent/test_local_commands.py and agent/test_local_command_flow.py (cards in a conversation, the
+that do not, every mode), computer/test_commands_that_show_nothing.py, agent/test_local_commands.py and agent/test_local_command_flow.py (cards in a conversation, the
 CLI's own command), background/test_local_commands.py (30-minute approvals, a task's refused opener),
 members/test_local_commands.py, members/test_cli_brains.py, members/test_connection_floor.py
 and agent/test_whose_computer.py. No look scene changes: nothing rendered changed (the cards are the existing ones).
