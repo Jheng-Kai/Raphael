@@ -1,4 +1,5 @@
 import { rewindZhCN } from "./rewind-catalogs";
+import { permissionZhCN } from "./permission-catalogs";
 import { tourZhCN } from "./tour-catalogs";
 import { analysisZhCN } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -589,7 +590,6 @@ export const zhCN = {
   "missing.urlRead": "无法直接读取这个网址，请提供可公开读取的网页或下载后附上文件，登录与受限页面则请亲自打开。",
   "missing.unknown": "目前无法确认这次失败的原因，请保留原对话并重新尝试一次，若仍失败请回报问题。",
   "missing.microphone": "无法取得麦克风，请允许拉斐尔的麦克风访问并确认 Windows 已开放桌面应用程序使用。",
-  "missing.accessibility": "听写快捷键需要“辅助功能”权限：请在“系统设置 › 隐私与安全性 › 辅助功能”中打开拉斐尔。列表中没有拉斐尔，或打开了仍不起作用时，请按“＋”从“应用程序”添加拉斐尔（列表中已有的先用“−”移除）。",
   "ownerQuestion.submit": "送出回答",
   "ownerQuestion.answered": "已回答",
   "ownerQuestion.skip": "略过",
@@ -1346,7 +1346,6 @@ export const zhCN = {
   "settings.052": "内核目前没有回应，请稍后重新打开设置，若仍无法使用请重新启动拉斐尔。",
   "settings.054": "你的键盘配置把右 Alt 当 AltGr 用，建议换一个快捷键。",
   "settings.micUndecided": "拉斐尔还没有取得麦克风权限。按“测试麦克风”，macOS 会询问一次。",
-  "permissionGuide.drag": "把下方的 {p0} 拖进上方列表，再打开它的开关。",
   "settings.micAsk": "测试麦克风",
   "settings.055": "听写方式",
   "settings.059": "界面语言",
@@ -2325,5 +2324,5 @@ export const zhCN = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每周额度 · Opus",
   "usage.weeklySonnet": "每周额度 · Sonnet",
-  ...tourZhCN, ...analysisZhCN, ...rewindZhCN,
+  ...tourZhCN, ...analysisZhCN, ...rewindZhCN, ...permissionZhCN,
 } satisfies Messages;

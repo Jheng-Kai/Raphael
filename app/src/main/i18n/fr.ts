@@ -1,4 +1,5 @@
 import { rewindFr } from "./rewind-catalogs";
+import { permissionFr } from "./permission-catalogs";
 import { tourFr } from "./tour-catalogs";
 import { analysisFr } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -589,7 +590,6 @@ export const fr = {
   "missing.urlRead": "Impossible de lire directement cette URL. Fournissez une page publique ou un fichier téléchargé ; ouvrez vous-même les pages avec connexion ou restreintes.",
   "missing.unknown": "La cause de l’échec est inconnue. Conservez cette conversation et réessayez une fois ; signalez le problème s’il persiste.",
   "missing.microphone": "L’accès au microphone a échoué. Autorisez Raphael et les applications de bureau dans les réglages de confidentialité du microphone Windows.",
-  "missing.accessibility": "Les touches de dictée ont besoin de l’accessibilité. Activez Raphael dans Réglages Système > Confidentialité et sécurité > Accessibilité. Si Raphael n’est pas dans la liste, ou s’il est activé sans effet, ajoutez-le depuis Applications avec + (retirez d’abord avec − celui de la liste).",
   "ownerQuestion.submit": "Envoyer la réponse",
   "ownerQuestion.answered": "Répondu",
   "ownerQuestion.skip": "Passer",
@@ -1346,7 +1346,6 @@ export const fr = {
   "settings.052": "Le cœur ne répond pas. Rouvrez bientôt les réglages ; s’ils restent indisponibles, redémarrez Raphael.",
   "settings.054": "Votre clavier utilise Alt droite comme AltGr. Choisissez un autre raccourci.",
   "settings.micUndecided": "Raphael n’a pas encore l’autorisation du microphone. Appuyez sur Tester le microphone et macOS la demandera une fois.",
-  "permissionGuide.drag": "Faites glisser {p0} ci-dessous dans la liste au-dessus, puis activez son interrupteur.",
   "settings.micAsk": "Tester le microphone",
   "settings.055": "Mode de dictée",
   "settings.059": "Langue de l’interface",
@@ -2325,5 +2324,5 @@ export const fr = {
   "report.allWellNoLimit": "《Avis. Tout va bien.》",
   "usage.weeklyOpus": "Limite hebdomadaire · Opus",
   "usage.weeklySonnet": "Limite hebdomadaire · Sonnet",
-  ...tourFr, ...analysisFr, ...rewindFr,
+  ...tourFr, ...analysisFr, ...rewindFr, ...permissionFr,
 } satisfies Messages;

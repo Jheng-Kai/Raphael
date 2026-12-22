@@ -1,4 +1,5 @@
 import { rewindZh } from "./rewind-catalogs";
+import { permissionZh } from "./permission-catalogs";
 import { tourZh } from "./tour-catalogs";
 import { analysisZh } from "./analysis-catalogs";
 import { navZh } from "./nav-catalogs";
@@ -1049,7 +1050,6 @@ export const zhTW = {
   "settings.052": "核心目前沒有回應，請稍後重新開啟設定，若仍無法使用請重新啟動拉斐爾。",
   "settings.054": "你的鍵盤配置把右 Alt 當 AltGr 用，建議換一個快捷鍵。",
   "settings.micUndecided": "拉斐爾還沒有取得麥克風權限。按「測試麥克風」，macOS 會詢問一次。",
-  "permissionGuide.drag": "把下方的 {p0} 拖進上方清單，再打開它的開關。",
   "settings.micAsk": "測試麥克風",
   "settings.055": "聽寫方式",
   "settings.059": "介面語言",
@@ -2131,7 +2131,7 @@ export const zhTW = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每週額度 · Opus",
   "usage.weeklySonnet": "每週額度 · Sonnet",
-  ...tourZh, ...analysisZh, ...rewindZh,
+  ...tourZh, ...analysisZh, ...rewindZh, ...permissionZh,
 } as const;
 export type MessageKey = keyof typeof zhTW;
 export type Messages = Record<MessageKey, string>;

@@ -7,6 +7,7 @@ pub mod open_panel;
 pub mod pasteboard;
 pub mod permissions;
 pub mod power;
+pub mod settings;
 pub mod shell_path;
 pub mod window;
 pub mod workspace;

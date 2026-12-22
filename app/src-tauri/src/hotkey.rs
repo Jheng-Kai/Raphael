@@ -198,7 +198,7 @@ impl HotkeyService {
             return Self::start_with(WindowOnlyBackend::default(), wanted, events, mode);
         }
         #[cfg(target_os = "macos")]
-        if !handy_keys::check_accessibility() {
+        if !crate::macos::permissions::accessibility(false) {
             crate::macos::permissions::accessibility(true);
             let service = Self::start_with(late::LateManager::default(), wanted, events, mode)?;
             log::info!("global hotkeys wait for the accessibility permission: {bindings:?}");
@@ -464,6 +464,7 @@ mod late {
     use handy_keys::{Hotkey, HotkeyId, HotkeyManager, HotkeyState};
 
     use super::Backend;
+    use crate::macos::permissions;
 
     pub const POLL: Duration = Duration::from_secs(2);
 
@@ -480,7 +481,7 @@ mod late {
 
     impl LateManager {
         fn ensure(&self) {
-            if self.manager.borrow().is_some() || !handy_keys::check_accessibility() {
+            if self.manager.borrow().is_some() || !permissions::accessibility(false) {
                 return;
             }
             let manager = match HotkeyManager::new_with_blocking() {
@@ -2413,9 +2414,7 @@ mod tests {
     #[test]
     fn without_accessibility_macos_asks_alone_and_the_app_never_clears_its_entry() {
         let source = include_str!("hotkey.rs");
-        let start = source
-            .find("if !handy_keys::check_accessibility()")
-            .unwrap();
+        let start = source.find("permissions::accessibility(false)").unwrap();
         let waiting = &source[start..];
         let waiting = &waiting[..waiting.find("return Ok(service);").unwrap()];
         assert!(waiting.contains("permissions::accessibility(true)"));

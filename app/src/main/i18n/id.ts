@@ -1,4 +1,5 @@
 import { rewindId } from "./rewind-catalogs";
+import { permissionId } from "./permission-catalogs";
 import { tourId } from "./tour-catalogs";
 import { analysisId } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -589,7 +590,6 @@ export const id = {
   "missing.urlRead": "URL ini tidak dapat dibaca langsung. Berikan halaman publik atau lampirkan berkas unduhan; buka sendiri halaman terbatas atau yang memerlukan login.",
   "missing.unknown": "Penyebab kegagalan tidak diketahui. Simpan percakapan ini dan coba sekali lagi; laporkan jika berlanjut.",
   "missing.microphone": "Akses mikrofon gagal. Izinkan Raphael dan aplikasi desktop memakai mikrofon di pengaturan privasi mikrofon Windows.",
-  "missing.accessibility": "Tombol dikte memerlukan izin Aksesibilitas. Aktifkan Raphael di Pengaturan Sistem > Privasi & Keamanan > Aksesibilitas. Jika Raphael tidak ada di daftar, atau sudah aktif tetapi tidak berfungsi, tambahkan dari Aplikasi dengan + (hapus dulu yang ada di daftar dengan −).",
   "ownerQuestion.submit": "Kirim jawaban",
   "ownerQuestion.answered": "Dijawab",
   "ownerQuestion.skip": "Lewati",
@@ -1346,7 +1346,6 @@ export const id = {
   "settings.052": "Core tidak merespons. Buka ulang Pengaturan sebentar lagi; jika tetap tidak tersedia, mulai ulang Raphael.",
   "settings.054": "Keyboard memakai Alt kanan sebagai AltGr. Pilih pintasan lain.",
   "settings.micUndecided": "Raphael belum punya izin mikrofon. Tekan Uji mikrofon dan macOS akan bertanya sekali.",
-  "permissionGuide.drag": "Seret {p0} di bawah ke daftar di atas, lalu aktifkan sakelarnya.",
   "settings.micAsk": "Uji mikrofon",
   "settings.055": "Mode dikte",
   "settings.059": "Bahasa antarmuka",
@@ -2325,5 +2324,5 @@ export const id = {
   "report.allWellNoLimit": "《Pemberitahuan. Semua baik.》",
   "usage.weeklyOpus": "Batas mingguan · Opus",
   "usage.weeklySonnet": "Batas mingguan · Sonnet",
-  ...tourId, ...analysisId, ...rewindId,
+  ...tourId, ...analysisId, ...rewindId, ...permissionId,
 } satisfies Messages;

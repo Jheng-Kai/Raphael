@@ -7,5 +7,6 @@ html, body { margin: 0; overflow: hidden; background: transparent; }
 .guide-text { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .guide-close { flex: none; margin-top: calc(-1 * var(--sp-1)); }
 .guide-tile { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--content); cursor: grab; }
+.guide-tile.is-still { cursor: default; }
 .guide-icon { flex: none; width: 32px; height: 32px; -webkit-user-drag: none; }
 .guide-name { min-width: 0; font-weight: var(--weight-semibold); overflow-wrap: anywhere; }

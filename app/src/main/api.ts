@@ -455,7 +455,8 @@ export const deviceSettingsSet = (patch: Partial<DeviceSettings>): Promise<Devic
 export const deviceComputerAppRemove = (exe: string): Promise<DeviceSettings> =>
   invoke("device_computer_app_remove", { exe });
 export const keyboardHasAltgr = (): Promise<boolean> => invoke("keyboard_has_altgr");
-export const accessibilityAccess = (): Promise<boolean | null> => invoke("accessibility_access");
+export interface AccessNeeded { list: string; full: string | null; asks: boolean }
+export const accessibilityAccess = (): Promise<AccessNeeded | null> => invoke("accessibility_access");
 export const permissionGuideOpen = (pane: "accessibility", language: string): Promise<boolean> =>
   invoke("permission_guide_open", { pane, language });
 export const ownerClipboardText = (): Promise<string | null> => invoke("owner_clipboard_text");
