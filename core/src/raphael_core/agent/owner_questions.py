@@ -90,8 +90,23 @@ def model_result(result):
     return result
 
 
-def _split_words(text):
-    return [word for word in re.split(r"[\s,;，；、/]+|(?:\band\b|和|及)", text.strip()) if word]
+_BETWEEN = re.compile(r"(?:[\s,;，；、/]|\band\b|和|及)+")
+
+
+def _named(options, text):
+    text = " ".join(text.split()).casefold()
+    names = {**{chr(97 + at): option for at, option in enumerate(options)}, **{" ".join(option.split()).casefold(): option for option in options}}
+    longest, found = sorted(names, key=len, reverse=True), {len(text): []}
+    for at in range(len(text) - 1, -1, -1):
+        for name in longest:
+            if not text.startswith(name, at):
+                continue
+            end = at + len(name)
+            stops = range(gap.end(), end, -1) if (gap := _BETWEEN.match(text, end)) else [end] * (end == len(text))
+            if (then := next((stop for stop in stops if stop in found), None)) is not None:
+                found[at] = [names[name], *found[then]]
+                break
+    return list(dict.fromkeys(found.get(0, [])))
 
 
 def answer_from_text(payload, text, skip_words=("skip", "略過", "略过", "スキップ")):
@@ -100,21 +115,7 @@ def answer_from_text(payload, text, skip_words=("skip", "略過", "略过", "ス
         return None
     if payload.get("skip") and plain.lower().strip(" .。!！") in skip_words:
         return {"state": "answered", "skipped": True}
-    found, tokens = [], _split_words(plain)
-    for token in tokens:
-        letter = ord(token.upper()) - 65 if len(token) == 1 and token.isascii() and token.isalpha() else -1
-        label = next((option for option in options if option.casefold() == token.casefold()), None)
-        if 0 <= letter < len(options):
-            found.append(options[letter])
-        elif label is not None:
-            found.append(label)
-        else:
-            found = []
-            break
-    exact = next((option for option in options if option.casefold() == plain.casefold()), None)
-    if exact is not None:
-        found = [exact]
-    found = list(dict.fromkeys(found))
+    found = _named(options, plain)
     if found and (payload.get("multiple") or len(found) == 1):
         return {"state": "answered", "answer": found if payload.get("multiple") else found[0]}
     if payload.get("free_text", True):
