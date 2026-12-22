@@ -792,6 +792,17 @@ test("the dictation switch leads the shortcuts, hides only dictation shortcuts w
   expect(root.querySelector('[data-act="mic-ask"]')).toBeNull();
 });
 
+test("the shortcuts say above them what macOS still has to allow, by the name System Settings shows, and nothing once it is allowed", () => {
+  setLocale("en");
+  const root = new Window().document.createElement("div");
+  root.innerHTML = tab("dictation", { accessibility: { list: "Device Control and Data Access", full: null, asks: false } });
+  const note = root.querySelector(".missing-note")!;
+  expect(note.textContent).toContain("System Settings > Privacy & Security > Device Control and Data Access");
+  expect(root.innerHTML.indexOf("missing-note")).toBeLessThan(root.innerHTML.indexOf("set-shortcuts"));
+  root.innerHTML = tab("dictation", { accessibility: null });
+  expect(root.querySelector(".missing-note")).toBeNull();
+});
+
 describe("dictation history retention", () => {
   test("lives at the end of 聽寫, there is no Data page, and its old link opens 聽寫", () => {
     expect(groups(tab("dictation")).slice(-1)).toEqual(["聽寫紀錄"]);

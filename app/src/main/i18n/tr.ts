@@ -1,4 +1,5 @@
 import { rewindTr } from "./rewind-catalogs";
+import { permissionTr } from "./permission-catalogs";
 import { tourTr } from "./tour-catalogs";
 import { analysisTr } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -589,7 +590,6 @@ export const tr = {
   "missing.urlRead": "Bu URL doğrudan okunamadı. Herkese açık sayfa veya indirilen dosya sağlayın; giriş gerektiren ya da kısıtlı sayfaları kendiniz açın.",
   "missing.unknown": "Hatanın nedeni bilinmiyor. Bu görüşmeyi saklayıp bir kez daha deneyin; sürerse bildirin.",
   "missing.microphone": "Mikrofona erişilemedi. Raphael’e izin verin ve Windows mikrofon gizlilik ayarlarında masaüstü uygulamalarını etkinleştirin.",
-  "missing.accessibility": "Dikte tuşları Erişilebilirlik iznine ihtiyaç duyar. Sistem Ayarları > Gizlilik ve Güvenlik > Erişilebilirlik bölümünde Raphael’i açın. Raphael listede yoksa ya da açık olduğu hâlde çalışmıyorsa, + ile Uygulamalar’dan ekleyin (listedekini önce − ile kaldırın).",
   "ownerQuestion.submit": "Yanıtı gönder",
   "ownerQuestion.answered": "Yanıtlandı",
   "ownerQuestion.skip": "Atla",
@@ -1345,7 +1345,6 @@ export const tr = {
   "settings.052": "Çekirdek yanıt vermiyor. Ayarlar’ı biraz sonra açın; kullanılamıyorsa Raphael’i yeniden başlatın.",
   "settings.054": "Klavyeniz Sağ Alt’ı AltGr olarak kullanıyor. Başka kısayol seçin.",
   "settings.micUndecided": "Raphael’in henüz mikrofon izni yok. Mikrofonu test et’e basın, macOS bir kez soracak.",
-  "permissionGuide.drag": "Aşağıdaki {p0} öğesini yukarıdaki listeye sürükleyin, ardından anahtarını açın.",
   "settings.micAsk": "Mikrofonu test et",
   "settings.055": "Dikte modu",
   "settings.059": "Arayüz dili",
@@ -2324,5 +2323,5 @@ export const tr = {
   "report.allWellNoLimit": "《Bildirim. Her şey yolunda.》",
   "usage.weeklyOpus": "Haftalık limit · Opus",
   "usage.weeklySonnet": "Haftalık limit · Sonnet",
-  ...tourTr, ...analysisTr, ...rewindTr,
+  ...tourTr, ...analysisTr, ...rewindTr, ...permissionTr,
 } satisfies Messages;

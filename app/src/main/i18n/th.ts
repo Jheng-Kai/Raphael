@@ -1,4 +1,5 @@
 import { rewindTh } from "./rewind-catalogs";
+import { permissionTh } from "./permission-catalogs";
 import { tourTh } from "./tour-catalogs";
 import { analysisTh } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -589,7 +590,6 @@ export const th = {
   "missing.urlRead": "อ่าน URL นี้โดยตรงไม่ได้ ส่งหน้าสาธารณะหรือแนบไฟล์ที่ดาวน์โหลด หน้าที่ต้องเข้าสู่ระบบหรือจำกัดสิทธิ์ให้เปิดเอง",
   "missing.unknown": "ไม่ทราบสาเหตุข้อผิดพลาด เก็บการสนทนานี้แล้วลองอีกครั้ง หากยังมีปัญหาให้รายงาน",
   "missing.microphone": "เข้าถึงไมโครโฟนไม่ได้ อนุญาต Raphael และแอปเดสก์ท็อปในการตั้งค่าความเป็นส่วนตัวไมโครโฟนของ Windows",
-  "missing.accessibility": "ปุ่มพิมพ์ด้วยเสียงต้องใช้สิทธิ์การช่วยการเข้าถึง โปรดเปิด Raphael ในการตั้งค่าระบบ > ความเป็นส่วนตัวและความปลอดภัย > การช่วยการเข้าถึง หากไม่มี Raphael ในรายการ หรือเปิดแล้วแต่ไม่ทำงาน ให้กดปุ่ม + เพื่อเพิ่ม Raphael จากแอปพลิเคชัน (ลบรายการเดิมด้วยปุ่ม − ก่อน)",
   "ownerQuestion.submit": "ส่งคำตอบ",
   "ownerQuestion.answered": "ตอบแล้ว",
   "ownerQuestion.skip": "ข้าม",
@@ -1345,7 +1345,6 @@ export const th = {
   "settings.052": "คอร์ไม่ตอบสนอง เปิดการตั้งค่าใหม่อีกสักครู่ หากยังไม่ได้ให้เริ่ม Raphael ใหม่",
   "settings.054": "แป้นพิมพ์ใช้ Alt ขวาเป็น AltGr เลือกปุ่มลัดอื่น",
   "settings.micUndecided": "Raphael ยังไม่ได้รับสิทธิ์ใช้ไมโครโฟน กด ทดสอบไมโครโฟน แล้ว macOS จะถามหนึ่งครั้ง",
-  "permissionGuide.drag": "ลาก {p0} ด้านล่างไปไว้ในรายการด้านบน แล้วเปิดสวิตช์ของแอป",
   "settings.micAsk": "ทดสอบไมโครโฟน",
   "settings.055": "โหมดเขียนตามคำบอก",
   "settings.059": "ภาษาอินเทอร์เฟซ",
@@ -2324,5 +2323,5 @@ export const th = {
   "report.allWellNoLimit": "《แจ้งให้ทราบ. ทุกอย่างปกติ》",
   "usage.weeklyOpus": "วงเงินรายสัปดาห์ · Opus",
   "usage.weeklySonnet": "วงเงินรายสัปดาห์ · Sonnet",
-  ...tourTh, ...analysisTh, ...rewindTh,
+  ...tourTh, ...analysisTh, ...rewindTh, ...permissionTh,
 } satisfies Messages;

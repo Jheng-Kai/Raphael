@@ -349,8 +349,8 @@ permissions), with a macOS file beside each Windows one: `paste/macos.rs`, `medi
   owner's input during a run). A development build runs from the terminal, so macOS asks for, and
   records, the terminal app; grant it there, then restart `tauri dev`.
   The packaged app asks for itself: a refused or unanswered microphone stops the dictation before it
-  records (`MicrophoneGate`, NO_SOUND's Mac words), keys waiting for Accessibility tell the window once
-  (`missing.accessibility`, with a button to the pane), and an ad-hoc signed rebuild is a new app to
+  records (`MicrophoneGate`, NO_SOUND's Mac words), keys waiting for Accessibility are asked for by macOS, and from
+  macOS 27 by the window (`missing.accessibility`, R-PRIV-AX-03), and an ad-hoc signed rebuild is a new app to
   macOS, so its Accessibility must be allowed again.
 - Claude Code keeps its sign-in in the login Keychain on a Mac (R-CLI-SIGNIN-04): only the item's
   existence and date are read, never its secret.

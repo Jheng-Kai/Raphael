@@ -184,7 +184,7 @@ export function createSettings(app: AppContext): SettingsPage {
   let devices: AudioDevices | null = null;
   let altgr = false;
   let microphone: import("../types").MicrophonePermission | null = null;
-  let accessibility: boolean | null = null;
+  let accessibility: api.AccessNeeded | null = null;
   let keychainRefused = false;
   let keepAwake: boolean | null = null;
   let awakeSaving = false;
@@ -1050,7 +1050,7 @@ export function createSettings(app: AppContext): SettingsPage {
     if (visible && pane === "dictation") {
       if (speechInUse(app.device())) void readMicrophone();
       void api.accessibilityAccess().then((value) => {
-        if (value === accessibility || !visible) return;
+        if (value?.list === accessibility?.list || !visible) return;
         accessibility = value;
         render();
       }).catch(() => {});

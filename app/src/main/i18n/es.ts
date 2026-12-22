@@ -1,4 +1,5 @@
 import { rewindEs } from "./rewind-catalogs";
+import { permissionEs } from "./permission-catalogs";
 import { tourEs } from "./tour-catalogs";
 import { analysisEs } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -589,7 +590,6 @@ export const es = {
   "missing.urlRead": "No se pudo leer esta URL directamente. Proporciona una página pública o un archivo descargado; abre tú las páginas restringidas o con acceso.",
   "missing.unknown": "La causa del fallo es desconocida. Conserva esta conversación y prueba una vez más; informa si persiste.",
   "missing.microphone": "Falló el acceso al micrófono. Permite su uso a Raphael y activa las apps de escritorio en la privacidad del micrófono de Windows.",
-  "missing.accessibility": "Las teclas de dictado necesitan Accesibilidad. Activa Raphael en Ajustes del Sistema > Privacidad y seguridad > Accesibilidad. Si Raphael no aparece, o está activado pero no funciona, añádelo desde Aplicaciones con + (quita antes con − el que aparece).",
   "ownerQuestion.submit": "Enviar respuesta",
   "ownerQuestion.answered": "Respondido",
   "ownerQuestion.skip": "Omitir",
@@ -1345,7 +1345,6 @@ export const es = {
   "settings.052": "El núcleo no responde. Reabre Configuración en breve; si sigue sin estar disponible, reinicia Raphael.",
   "settings.054": "Tu teclado usa Alt derecho como AltGr. Elige otro atajo.",
   "settings.micUndecided": "Raphael aún no tiene permiso para el micrófono. Pulsa Probar micrófono y macOS lo preguntará una vez.",
-  "permissionGuide.drag": "Arrastra {p0} de abajo a la lista de arriba y luego activa su interruptor.",
   "settings.micAsk": "Probar micrófono",
   "settings.055": "Modo de dictado",
   "settings.059": "Idioma de la interfaz",
@@ -2324,5 +2323,5 @@ export const es = {
   "report.allWellNoLimit": "《Aviso. Todo va bien.》",
   "usage.weeklyOpus": "Límite semanal · Opus",
   "usage.weeklySonnet": "Límite semanal · Sonnet",
-  ...tourEs, ...analysisEs, ...rewindEs,
+  ...tourEs, ...analysisEs, ...rewindEs, ...permissionEs,
 } satisfies Messages;

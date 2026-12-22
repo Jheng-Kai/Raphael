@@ -154,7 +154,7 @@ export interface Missing {
 }
 
 const repairs = new Set(["models", "connections", "store", "search", "read", "vision", "pdf", "computer", "dictation"]);
-type MissingKey = Exclude<Extract<MessageKey, `missing.${string}`>,
+type MissingKey = Exclude<Extract<MessageKey, `missing.${string}`>, "missing.accessibility" | "missing.accessibilityAdd" |
   "missing.databaseRecoveryPath" | "missing.databaseRecoveryBackup"> | "conn.emptyInstalled";
 const messages: Record<string, MissingKey> = {
   "hidden": "missing.hidden",
@@ -177,7 +177,6 @@ const messages: Record<string, MissingKey> = {
   "urlRead": "missing.urlRead",
   "unknown": "missing.unknown",
   "microphone": "missing.microphone",
-  "accessibility": "missing.accessibility",
   "docker": "missing.docker",
   "member_computer": "missing.memberComputer",
   "image_generation": "missing.imageGeneration",
@@ -213,6 +212,22 @@ export function missingHTML(value: Missing, text = missingText(value), action = 
   return `<div class="missing-note" role="status"><span>${esc(text)}</span>` + (repair || action) + `</div>`;
 }
 
+export function accessibilityNote({ list, full }: api.AccessNeeded): string {
+  const text = full ? t("missing.accessibilityAdd", { p0: list, p1: full }) : t("missing.accessibility", { p0: list });
+  return missingHTML({ resource: "hotkeys", requirement: "accessibility", state: "missing", repair: null }, text);
+}
+
+export function accessibilityTeller(wanted: () => boolean): () => void {
+  let told = false;
+  return () => {
+    if (told || !IS_MAC || !document.hasFocus() || !wanted()) return;
+    told = true;
+    void api.accessibilityAccess().then(needed => {
+      if (needed && !needed.asks) toaster.notice(() => accessibilityNote(needed));
+    }).catch(() => {});
+  };
+}
+
 export function missingRepairHTML(value: Missing): string {
   const repair = repairButton(value);
   return repair ? `<div class="missing-note is-repair" role="status">${repair}</div>` : missingHTML(value);
@@ -241,6 +256,7 @@ export function bindMissing(root: Document | HTMLElement, go: (page: PageId, arg
     const pane = (event.target as Element).closest<HTMLButtonElement>("[data-missing-pane]");
     const link = pane?.dataset.missingPane ?? "";
     if (pane && link === SYSTEM_PANES.accessibility) {
+      pane.closest(".toast")?.remove();
       void api.permissionGuideOpen("accessibility", getLocale()).catch(() => api.openLink(link).catch(() => {}));
       return;
     }

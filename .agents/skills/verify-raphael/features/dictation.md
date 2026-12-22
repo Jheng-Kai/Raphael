@@ -43,6 +43,14 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
   of the app (a build folder, an older disk image) may not match the entry allowed, and opening the app again can bring
   forward a copy still running: quit every copy before allowing the one in Applications. A local build signed with
   one Apple Development identity keeps its permissions across rebuilds.
+- macOS 27 moved that permission (R-PRIV-AX-03). 27.0 to 27.2 name the list Device Control and Data Access and do not ask
+  again for an entry of another signature. From 27.3 the list is System & App Protection Override, macOS asks nothing,
+  and the list takes no dragged app: `permission_guide_open` makes the request first, so Raphael stands among the recent
+  requests under +, and the card says to choose Raphael there and then the full choice. `accessibility_access` gives what
+  is still needed (`Needed`: the list's name and the full choice in System Settings' own words, and whether macOS asks),
+  or nothing once the app may control every app; the permission for chosen apps does not count (`macos/ax.rs` `trusted`).
+  Where macOS does not ask, the window says the note once per start (`accessibilityTeller`). Verify by hand on 27.3: the
+  note, the link with System Settings closed and open, the card beside each sheet, and the keys starting without a restart.
 - The microphone on macOS (R-PRIV-MIC-01): a recording starts only once macOS lets the app use it, read without waiting
   before anything shows the listening state (`dictation/microphone.rs` `macos_gate`). Not decided yet, macOS's question comes up and
   the overlay says `MIC_ASKED` (allow Raphael, then press the key again); refused, it says `MIC_DENIED` with the pane.
@@ -54,7 +62,7 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
 - Without Accessibility macOS drops a posted key unseen: `paste` keeps
   the text on the pasteboard and says `NO_PASTE_PERMISSION` (press ⌘V), the tidy key says `NO_TIDY_PERMISSION`, and
   the main window says nothing: Raphael said it where it happened (R-TOAST-01). Without Accessibility no global key is heard at all, so Settings > `settings.paneDictation` ("Dictation & shortcuts") shows
-  the same note above the shortcuts while `accessibility_access` (read without asking) says false, read again when the
+  the same note above the shortcuts while `accessibility_access` (read without asking) says what is needed, read again when the
   window comes back to the front: the place an owner who pressed Deny finds the pane again.
 - Learning from corrections: `learn/ax.rs` reads the focused text element through the accessibility API; terminals are
   not watched on macOS.
@@ -180,7 +188,7 @@ cd app\src-tauri; cargo test --lib -- hotkey:: dictation:: commands:: device_set
 `settings.tidyKeys`, `home.021`, Esc), that the tidy row shows `keys.001` ("Right Alt") and T, that no row has a button and one `keys.edit` stands beside the
 section's name at the card's top right, that every row's keys end on one edge, that the tidy row is as high and as wide as the
 question key's, has a whole name and does not make the page scroll sideways, and that no Accessibility note shows where that permission is not missing;
-`settings-accessibility-off` is a Mac without Accessibility (the look mock's `accessibility_access` answers false): `settings.paneDictation`
+`settings-accessibility-off` is a Mac without Accessibility (the look mock's `accessibility_access` answers what is needed): `settings.paneDictation`
 shows the `missing.accessibility` note above the shortcuts, saying to add Raphael with +, no wider than them, with the one
 button that opens the Accessibility pane (R-PRIV-AX-01);
 `permission-guide-card` draws the card that button puts under System Settings (`permission-guide.html`, R-PRIV-AX-02): the

@@ -66,15 +66,15 @@ const FOCUS_CHANGED_MAC: Notice = Notice {
 };
 
 pub const NO_PASTE_PERMISSION: Notice = Notice {
-    zh: "《告。拉斐爾沒有「輔助使用」權限，無法貼上。文字已複製，請按 ⌘V。》",
-    en: "《Notice. Raphael has no Accessibility permission and cannot paste. The text is copied. Press Command+V.》",
-    ja: "《告。アクセシビリティの許可がないため貼り付けできません。コピー済みです。⌘V で貼り付けてください。》",
+    zh: "《告。拉斐爾沒有操作其他應用程式的權限，無法貼上。文字已複製，請按 ⌘V。》",
+    en: "《Notice. Raphael has no permission to control other apps and cannot paste. The text is copied. Press Command+V.》",
+    ja: "《告。ほかのアプリを操作する許可がないため貼り付けできません。コピー済みです。⌘V で貼り付けてください。》",
 };
 
 pub const NO_TIDY_PERMISSION: Notice = Notice {
-    zh: "《否。拉斐爾沒有「輔助使用」權限，無法讀取選取的文字。》",
-    en: "《Negative. Raphael has no Accessibility permission and cannot read the selected text.》",
-    ja: "《否。アクセシビリティの許可がないため、選択したテキストを読み取れません。》",
+    zh: "《否。拉斐爾沒有操作其他應用程式的權限，無法讀取選取的文字。》",
+    en: "《Negative. Raphael has no permission to control other apps and cannot read the selected text.》",
+    ja: "《否。ほかのアプリを操作する許可がないため、選択したテキストを読み取れません。》",
 };
 
 pub const BUDGET: Notice = Notice {
@@ -378,6 +378,32 @@ mod tests {
         let words = ["手機".to_owned()];
         for language in ["", "unknown", "EN"] {
             assert_eq!(learned(&words, language), learned(&words, "en"));
+        }
+    }
+
+    #[test]
+    fn a_missing_permission_is_named_by_what_it_allows_never_by_one_macoss_list() {
+        for (language, list) in [
+            ("zh-TW", "輔助使用"),
+            ("en", "Accessibility"),
+            ("ja", "アクセシビリティ"),
+            ("zh-CN", "辅助功能"),
+            ("ko", "손쉬운 사용"),
+            ("es", "Accesibilidad"),
+            ("fr", "Accessibilité"),
+            ("de", "Bedienungshilfen"),
+            ("pt-BR", "Acessibilidade"),
+            ("it", "Accessibilità"),
+            ("ru", "Универсальный доступ"),
+            ("vi", "Trợ năng"),
+            ("th", "การช่วยการเข้าถึง"),
+            ("id", "Aksesibilitas"),
+            ("tr", "Erişilebilirlik"),
+        ] {
+            for notice in [NO_PASTE_PERMISSION, NO_TIDY_PERMISSION] {
+                let text = notice.text(language);
+                assert!(!text.contains(list), "{language}: {text}");
+            }
         }
     }
 

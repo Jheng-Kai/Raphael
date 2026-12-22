@@ -464,15 +464,15 @@ def monthly_budget_notice(language: str, limit: float) -> str:
 
 _MAC_PHRASES = {
     "zh-TW": {
-        "computer_unavailable": "現在無法操作電腦。請先親自完成這一步；若一直如此，請到「系統設定 › 隱私權與安全性 › 輔助使用」允許拉斐爾。",
+        "computer_unavailable": "現在無法操作電腦。請先親自完成這一步；若一直如此，請到「設定 › 聽寫與快捷鍵」允許拉斐爾操作其他應用程式。",
         "computer_watch": "無法監看鍵盤與滑鼠，為安全起見不操作電腦。請先親自完成這一步，再到「系統設定 › 隱私權與安全性 › 輸入監控」允許拉斐爾，然後重新啟動拉斐爾。",
     },
     "en": {
-        "computer_unavailable": "The computer cannot be operated at this time. Complete this step yourself; if it keeps happening, allow Raphael in System Settings > Privacy & Security > Accessibility.",
+        "computer_unavailable": "The computer cannot be operated at this time. Complete this step yourself; if it keeps happening, let Raphael control other apps in Settings > Dictation & shortcuts.",
         "computer_watch": "The keyboard and the mouse cannot be watched, so the computer is not operated. Complete this step yourself, then allow Raphael in System Settings > Privacy & Security > Input Monitoring and restart Raphael.",
     },
     "ja": {
-        "computer_unavailable": "現在コンピューターを操作できません。この操作はご自身で行い、続く場合は「システム設定 › プライバシーとセキュリティ › アクセシビリティ」でラファエルを許可してください。",
+        "computer_unavailable": "現在コンピューターを操作できません。この操作はご自身で行い、続く場合は「設定 › 音声入力とショートカット」でラファエルにほかのアプリの操作を許可してください。",
         "computer_watch": "キーボードとマウスを監視できないため、コンピューターを操作しません。この操作はご自身で行い、「システム設定 › プライバシーとセキュリティ › 入力監視」でラファエルを許可してから再起動してください。",
     },
 }

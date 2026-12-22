@@ -1,4 +1,5 @@
 import { rewindEn } from "./rewind-catalogs";
+import { permissionEn } from "./permission-catalogs";
 import { tourEn } from "./tour-catalogs";
 import { analysisEn } from "./analysis-catalogs";
 import { navEn } from "./nav-catalogs";
@@ -1050,7 +1051,6 @@ export const en = {
   "settings.052": "The core is not responding. Reopen Settings shortly; restart Raphael if settings remain unavailable.",
   "settings.054": "Your keyboard uses Right Alt as AltGr. Choose another shortcut.",
   "settings.micUndecided": "Raphael has no microphone permission yet. Press Test microphone and macOS asks once.",
-  "permissionGuide.drag": "Drag {p0} below into the list above, then turn its switch on.",
   "settings.micAsk": "Test microphone",
   "settings.055": "Dictation mode",
   "settings.059": "Interface language",
@@ -2132,5 +2132,5 @@ export const en = {
   "report.allWellNoLimit": "《Notice. All is well.》",
   "usage.weeklyOpus": "Weekly limit · Opus",
   "usage.weeklySonnet": "Weekly limit · Sonnet",
-  ...tourEn, ...analysisEn, ...rewindEn,
+  ...tourEn, ...analysisEn, ...rewindEn, ...permissionEn,
 } satisfies Messages;
