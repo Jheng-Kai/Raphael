@@ -16,6 +16,12 @@ def private_codex_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / ".codex"))
 
 
+def unseen_run(conn, turn_id):
+    with conn:
+        conn.execute("INSERT INTO worker_tasks(created_at_ms,state,session_id,language,text,turn_id,schedule_provenance)"
+                     " VALUES(1,'running','routine:1','en','Look',?,'{\"silent\": true}')", (turn_id,))
+
+
 class FakeBackground:
     def handoff_views(self, **scope):
         return []

@@ -17,8 +17,10 @@ member waiting in its own conversation. When every step is done Raphael writes t
 header's pill, which opens it, and the task waits for the owner to look: only their Done finishes it. Delete stops a task at once and removes it with its conversation.
 Closing the app in the middle of a step or of the result goes on with that one run at the next start, by the same member. The panel lists the
 two built-in routines, both made switched on, with a switch each and no number to tune, and below them the check-in with a
-switch of its own. Coming back to Raphael after three quiet hours starts one check-in: Raphael speaks first, never at a
-first meeting, and never while its switch is off.
+switch of its own. A patrol that starts by itself is not seen while it works; with nothing new it leaves nothing in the conversation,
+no unread dot and no notice, and with something new or a failure it is shown like any routine's run. Coming back to Raphael after three
+quiet hours starts one check-in: Raphael speaks first, never at a first meeting, and never while its switch is off. It is the one message
+of coming back: a morning brief that is due speaks in its place, and a patrol that is due or at work gives way to either.
 
 How to get to it: press Raphael's entry at the top of the sidebar (the grey line under its name says what it is doing), then a tab; a proposal's
 row or its card in the feed opens its preview, its ⋯ or a right-click on the row starts, rates or puts it away, whose Start returns to the feed; a started idea's row (there until its task is done) or a card in the feed opens its task; a task row's ⋯ or a right-click on
@@ -36,8 +38,9 @@ above it and against the reply, and fails on any difference of half a pixel or m
 `proactive-slime-unchanged` checks that a slime's header has no tabs; `proactive-feed` that arriving asks for one
 check-in. Core behaviour (proposal limits, the steps' order, the next member after a failure, approvals, deleting a task, the written result, a run cut off by closing the app, the built-in
 routines made once and switched on, their names and their silence without a model, the check-in's conditions) is in
-`core/tests/proactive/test_proactive.py` and `test_proactive_rules.py`, and `test_app_wiring.py` runs a task through the
-real background engine with the offline model; a PNG cannot prove any of it.
+`core/tests/proactive/test_proactive.py` and `test_proactive_rules.py`, and `test_app_wiring.py` runs a task and a patrol through the
+real background engine with the offline model (`core/tests/background/test_silent_routine.py` has the endings of a run that may stay
+silent); a PNG cannot prove any of it.
 
 ## Routine places, sign-in refusal and precheck
 

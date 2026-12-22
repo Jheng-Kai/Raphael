@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ..agent.conversations import Conversations
+from ..agent.history import silent_sql
 from ..background.tasks import FINAL_STATES, Refused
 from ..clock import wall_clock_ms
 from ..protocol import invalid_params
@@ -21,7 +22,8 @@ from .views import Views
 from .words import WORDS, say
 
 logger = logging.getLogger(__name__)
-_LAST_TURN = "SELECT MAX(created_at_ms) FROM agent_turns WHERE conversation_id = ?"
+_LAST_TURN = ("SELECT MAX(created_at_ms) FROM agent_turns WHERE conversation_id = ? AND status != 'withdrawn'"
+              f" AND NOT {silent_sql('agent_turns')}")
 _DAY_MS = 86_400_000
 _LEDGER_STATES = {"open": "waiting", "accepted": "started", "skipped": "skipped", "dismissed": "not_wanted"}
 _TASK_STATES = {"running": "in progress", "needs": "waiting for the owner", "review": "finished, waiting for the owner to look",
@@ -432,17 +434,27 @@ class ProactiveService(Planning, Views, Running):
         task = self._background.task(self._checkin) if self._checkin is not None else None
         return task is not None and task.state not in FINAL_STATES
 
+    def _briefing(self) -> bool:
+        return self._members.routine_busy(self._settings.get("proactive_routines").get("brief"))
+
     def _last_turn(self) -> int | None:
         return self._conn.execute(_LAST_TURN, (self._conversations.main(0),)).fetchone()[0]
 
     def routine_held(self, routine) -> bool:
         return (routine.id in self._settings.get("proactive_routines").values()
-                and (not self.model_of(self._members.speaker(0)) or self._last_turn() is None))
+                and (not self.model_of(self._members.speaker(0)) or self._last_turn() is None)
+                or self.routine_silent(routine) and (self._checking_in() or self._briefing()))
+
+    def routine_silent(self, routine) -> bool:
+        return routine.id == self._settings.get("proactive_routines").get("patrol")
 
     async def _checkin_start(self, params: dict) -> dict:
         main, last, model = self._conversations.main(0), self._last_turn(), self.model_of(self._members.speaker(0))
         if (not self._settings.get("proactive_checkin") or self._checking_in() or not model or last is None
                 or self._now_ms() - last < CHECKIN_QUIET_MS):
+            return {"started": False}
+        self._members.tick()
+        if self._briefing():
             return {"started": False}
         session = f"proactive:checkin:{self._now_ms()}"
         made: list[int] = []
@@ -461,6 +473,7 @@ class ProactiveService(Planning, Views, Running):
             logger.info("Raphael's check-in could not start: %s", error.kind)
             return {"started": False}
         self.announce(made[-1])
+        await self._background.cancel_session(f"routine:{self._settings.get('proactive_routines').get('patrol')}")
         return {"started": True, "turn_id": made[-1]}
 
     def source_of_turn(self, turn_id: int | None) -> str:

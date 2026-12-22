@@ -17,6 +17,7 @@ from raphael_core.connectors.secret_cards import SecretCardStore
 from raphael_core.protocol import BUSY, INVALID_PARAMS, RpcError
 from raphael_core.services.attachment_store import AttachmentStore
 from second_conversation import another_conversation
+from .conftest import unseen_run
 from .test_conversation_cleanup import exchange
 from .test_narration import chat, typed
 from .test_service import make_rig, until
@@ -363,6 +364,17 @@ async def test_cancelling_a_message_the_member_already_read_keeps_it(make_rig, c
                      "created_at_ms) VALUES (?,'steer',0,?,1,'terminal','steered',?,'{}',0)", (steer, rig.service.conversations.main(), host))
     assert await rig.call("agent.history.retract", {"member_id": 0, "session_id": "steer", "turn_id": steer}) == {"deleted": 0, "read": True}
     assert rig.history.get(steer) and rig.history.get(host)
+
+
+@pytest.mark.parametrize("state", ["running", "withdrawn"])
+async def test_a_routine_run_the_owner_is_shown_nothing_of_never_holds_going_back(make_rig, conn, state):
+    rig = make_rig()
+    kept, target, last = rig.seed("Kept", "Z"), rig.seed("First", "A"), rig.seed("Last", "B")
+    quiet = rig.history.add(session_id="routine:1", question="Patrol", route="routine", prefix="", text="", status=state,
+                            source="routine", conversation_id=rig.service.conversations.main())
+    unseen_run(conn, quiet)
+    assert (await rewind(rig, target, last))["draft"]["text"] == "First"
+    assert [turn.id for turn in rig.history.list(limit=10)] == [kept] and rig.history.get(quiet)
 
 
 async def test_expired_cards_do_not_hold_going_back(make_rig, conn):

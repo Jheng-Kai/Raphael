@@ -87,7 +87,7 @@ from .failure import AgentFailure, failure_kind, provider_of, skill_failure, ski
 from ..failures import Failure, Missing, classify
 from .gate import BUILTIN_SERVER, WEB_ACTIONS, ToolGate
 from . import interruption, prediction, rewind
-from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn
+from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn, silent_sql
 from .receipts import channel_key
 from .conversations import QUICK, Conversations
 from .quota import Quotas
@@ -6793,7 +6793,8 @@ class AgentService:
     def _prediction_current(self, turn: Turn) -> bool:
         return self._settings.get("next_message_prediction") and not self._conn.execute(
             "SELECT 1 FROM agent_turns WHERE member_id=? AND conversation_id=? AND scope='private' AND id<>?"
-            " AND (status IN ('running','queued','confirm') OR (id>? AND source IN (?,?))) LIMIT 1",
+            " AND (status IN ('running','queued','confirm') OR (id>? AND source IN (?,?)))"
+            f" AND NOT {silent_sql('agent_turns')} LIMIT 1",
             (turn.member_id, turn.conversation_id, turn.id, turn.id, TYPED, VOICE),
         ).fetchone() and not self._conn.execute(
             "SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND turn_id<>? AND state<>'terminal' LIMIT 1",

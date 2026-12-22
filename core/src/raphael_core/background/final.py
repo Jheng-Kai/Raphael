@@ -4,10 +4,15 @@ from dataclasses import dataclass
 
 _PASS = re.compile(r'[*_`~\s]*[(（]?\s*pass\s*[)）]?[.。!！]?[*_`~\s]*', re.I)
 _TRAILING_PASS = re.compile(r'(\S[\s\S]*?)\s*[*_`~]*[(（]\s*pass\s*[)）][.。]?[*_`~]*\s*', re.I)
+_MARKED_PASS = re.compile(r'[*_`~\s]*[(（]\s*pass\s*[)）][\s\S]*|[\s\S]*\n[*_`~\s]*[(（]\s*pass\s*[)）][.。!！]?[*_`~\s]*', re.I)
 
 
 def is_pass(text):
     return not text.strip() or bool(_PASS.fullmatch(text.strip()))
+
+
+def ends_silent(text):
+    return is_pass(text) or bool(_MARKED_PASS.fullmatch(text))
 
 
 def room_reply_text(text):

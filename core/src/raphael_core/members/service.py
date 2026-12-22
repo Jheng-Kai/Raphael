@@ -256,6 +256,7 @@ class MembersService:
         self.timezone_seen: Callable[[str], None] | None = None
         self.routine_text: Callable[[Any], str | None] | None = None
         self.routine_held: Callable[[Any], bool] | None = None
+        self.routine_silent: Callable[[Any], bool] | None = None
         self.computer_data = None
         self.remove_messaging = None
         self.deleting: set[int] = set()
@@ -478,7 +479,7 @@ class MembersService:
         try:
             self._finish_run(turn_id)
             turn = self._history.get(turn_id)
-            if turn is not None and turn.scope != "private":
+            if turn is not None and (turn.scope != "private" or self._history.silent(turn_id)):
                 return
             if turn is not None and notice:
                 self._deliver_turn(turn)
@@ -2472,21 +2473,25 @@ class MembersService:
         turn = self._history.get(turn_id)
         if turn is None or turn.status in ("queued", "running", "confirm"):
             return
+        status = turn.status
+        if status == "withdrawn" and (work := self._conn.execute(
+                "SELECT state FROM worker_tasks WHERE turn_id=? ORDER BY id DESC LIMIT 1", (turn_id,)).fetchone()) is not None:
+            status = work[0]
         summary = _line(turn.text or turn.detail or "")
-        if turn.status == "error":
+        if status == "error":
             cause = self._conn.execute("SELECT reason, report_detail FROM worker_tasks WHERE turn_id=? ORDER BY id DESC LIMIT 1", (turn_id,)).fetchone()
             if cause is not None and (cause[0] or "").startswith("worker_") and cause[1]:
                 summary = f"{summary} ({' '.join(cause[1].split())[:160]})"
         with self._conn:
             self._conn.execute(
                 "UPDATE routine_runs SET finished = ?, status = ?, summary = ?, cost = ? WHERE id = ?",
-                (self._now_ms(), turn.status, summary, turn.cost_usd, run["id"]),
+                (self._now_ms(), status, summary, turn.cost_usd, run["id"]),
             )
             newest = self._conn.execute("SELECT 1 FROM routine_runs WHERE routine_id=? AND id>? LIMIT 1", (run["routine_id"], run["id"])).fetchone() is None
-            if newest and turn.status in ("error", "expired"):
+            if newest and status in ("error", "expired"):
                 self._conn.execute("UPDATE routines SET last_error=? WHERE id=?",
                                    (_line((turn.text or turn.detail or "").strip().split("\n\n")[0]), run["routine_id"]))
-            elif newest and turn.status == "done":
+            elif newest and status == "done":
                 self._conn.execute("UPDATE routines SET last_error='' WHERE id=?", (run["routine_id"],))
         routine = self.store.routine(run["routine_id"])
         if routine is not None and not self._retire_once(routine, self._now_ms()):
@@ -2983,6 +2988,7 @@ class MembersService:
                 model=model,
                 member_id=routine.member_id,
                 routine_id=routine.id,
+                silent=claim_id is not None and self.routine_silent is not None and self.routine_silent(routine),
                 prepare_routine_turn=prepare_turn,
             )
         except Refused as refused:

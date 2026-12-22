@@ -31,7 +31,7 @@ class FakeBackground:
         self.refuse = None
 
     def submit(self, *, session_id, text, language, model, member_id=0, routine_id=None, attachments=(),
-               prepare_routine_turn=None, rerun_of=None, **_):
+               prepare_routine_turn=None, rerun_of=None, silent=False, **_):
         if self.refuse:
             raise Refused(self.refuse)
         with self.conn:
@@ -42,7 +42,8 @@ class FakeBackground:
             self.attached.append((task_id, turn_id))
         self.submitted.append(
             {"session_id": session_id, "text": text, "language": language, "model": model,
-             "member_id": member_id, "routine_id": routine_id, **({"attachments": list(attachments)} if attachments else {})}
+             "member_id": member_id, "routine_id": routine_id, **({"silent": True} if silent else {}),
+             **({"attachments": list(attachments)} if attachments else {})}
         )  # fmt: skip
         return task_id
 

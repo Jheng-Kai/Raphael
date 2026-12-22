@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -148,6 +149,34 @@ async def test_the_brief_and_the_patrol_say_nothing_before_raphael_has_a_model_a
     assert ran_in_a_day() == {own, *built_in}
     desk.settings.set("agent_model", "")
     assert ran_in_a_day() == {own}
+
+
+async def test_only_a_patrol_that_starts_by_itself_is_silent_and_a_quiet_one_never_puts_the_check_in_off(desk):
+    desk.rig.service.routine_silent = desk.service.routine_silent
+    await desk.service.builtin_ready()
+    desk.settings.set("agent_model", "openai/gpt-6-luna")
+    desk.history.add(session_id="s0", question="Hello", route="answer", prefix="", text="Hi", status="done", source="app",
+                     member_id=0, conversation_id=desk.conversations.main(0))
+    patrol = desk.settings.get("proactive_routines")["patrol"]
+    own = (await desk.rig.call("routines.create", {
+        "member_id": 0, "title": "Sample digest", "prompt": "Sum up the sample list.",
+        "schedule": {"kind": "every", "hours": 3, "from": "09:00", "to": "22:00"}}))["routine"]["id"]
+    for _ in range(9):
+        desk.rig.wall.now += 3 * 3_600_000
+        desk.rig.service.tick()
+        with desk.conn:
+            desk.conn.execute("UPDATE worker_tasks SET state = 'done'")
+            desk.conn.execute("UPDATE agent_turns SET status = 'withdrawn' WHERE status = 'running'")
+            desk.conn.execute("UPDATE routine_runs SET finished = started, status = 'done' WHERE finished IS NULL")
+    runs = [(work["routine_id"], work.get("silent", False)) for work in desk.work()]
+    assert {routine for routine, _ in runs} == {own, *desk.settings.get("proactive_routines").values()}
+    assert all(silent == (routine == patrol) for routine, silent in runs)
+    await desk.rig.call("routines.run", {"id": patrol})
+    assert "silent" not in desk.work()[-1]
+    with desk.conn:
+        desk.conn.execute("UPDATE worker_tasks SET state = 'done'")
+        desk.conn.execute("UPDATE agent_turns SET status = 'withdrawn' WHERE status = 'running'")
+    assert (await desk.rig.call("proactive.checkin"))["started"]
 
 
 async def test_opening_raphael_after_a_quiet_while_starts_one_read_only_check_in_but_never_the_first_meeting(desk):
