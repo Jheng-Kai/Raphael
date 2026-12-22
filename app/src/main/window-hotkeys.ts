@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { canonicalKey } from "./keys";
 import { IS_MAC } from "../shared/platform";
 
-export type WindowHotkey = "dictation_down" | "dictation_up" | "dictation_prefix_down" | "dictation_prefix_up" |
+export type WindowHotkey = "dictation_down" | "dictation_up" | "dictation_prefix_down" | "dictation_prefix_used" | "dictation_prefix_up" |
   "dictation_blur" | "paste_last" | "tidy" | "cancel" | "cancel_key" | "agent_down" | "agent_up";
 interface Bindings { dictation?: boolean; dictation_keys: string[]; paste_last_keys: string[]; agent_keys?: string[]; tidy_keys?: string[] }
 export interface KeyInput {
@@ -100,12 +100,7 @@ export function reduceHotkey(previous: HotkeyState, event: KeyInput, bindings: B
         const tidy = enabled && matchBinding(bindings.tidy_keys ?? [], state.held, code);
         if (dictation && state.dictation.length === 0) {
           state.dictation = dictation;
-          state.dictationPrefix = dictation.every(part => MODIFIERS.has(part)) &&
-            agentBindings.some(binding => {
-              const parts = binding.split("+").map(codeName);
-              return parts.length === dictation.length + 1 &&
-                parts.some(part => !MODIFIERS.has(part)) && dictation.every(part => parts.includes(part));
-            });
+          state.dictationPrefix = dictation.every(part => MODIFIERS.has(part));
           actions.push(state.dictationPrefix ? "dictation_prefix_down" : "dictation_down");
         }
         if (paste) actions.push("paste_last");
@@ -117,6 +112,8 @@ export function reduceHotkey(previous: HotkeyState, event: KeyInput, bindings: B
         if (dictation || paste || agent || tidy) {
           state.swallowed.push(code);
           preventDefault = true;
+        } else if (state.dictationPrefix && !MODIFIERS.has(code)) {
+          actions.push("dictation_prefix_used");
         }
       }
     }

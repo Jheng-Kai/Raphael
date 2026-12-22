@@ -19,8 +19,8 @@ npm run look -- overlay-mic-quiet overlay-mic-heard --theme both --width 1120,72
 The same controller runs on a Mac (`dictation.rs` `app::spawn`, not Windows-only). The dictation key is Right
 Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalogs.ts`). What differs:
 
-- Hotkeys: the event tap of `vendor/handy-keys/src/platform/macos/listener.rs`, with the four Raphael patches of the
-  Windows hook (swallowed modifier releases, injected input ignored, Esc and other input reported to the cancel gesture,
+- Hotkeys: the event tap of `vendor/handy-keys/src/platform/macos/listener.rs`, with the Raphael patches of the
+  Windows hook (swallowed modifier releases, another key pressed while the dictation modifier is held, injected input ignored, Esc and other input reported to the cancel gesture,
   Space before its modifier). Without Accessibility the service waits (`hotkey.rs` `late`) and starts when it is given.
 - Paste: `paste/macos.rs` puts the text on the pasteboard with nspasteboard.org's transient markers, sends ⌘V (the key
   that types "v" on the layout), and puts the clipboard back after `pasteboard::READ_WAIT`. A target is the focused
@@ -42,7 +42,7 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
   forward a copy still running: quit every copy before allowing the one in Applications. A local build signed with
   one Apple Development identity keeps its permissions across rebuilds.
 - The microphone on macOS (R-PRIV-MIC-01): a recording starts only once macOS lets the app use it, read without waiting
-  before anything shows the listening state (`dictation.rs` `macos_microphone_gate`). Not decided yet, macOS's question comes up and
+  before anything shows the listening state (`dictation/microphone.rs` `macos_gate`). Not decided yet, macOS's question comes up and
   the overlay says `MIC_ASKED` (allow Raphael, then press the key again); refused, it says `MIC_DENIED` with the pane.
   Nothing is recorded meanwhile: a recording that waited for the question would show the listening state before it could hear, and a key
   let go meanwhile would stop it the moment it starts. Settings > `settings.paneDictation` ("Dictation & shortcuts") listens to the microphone for its meter only once it

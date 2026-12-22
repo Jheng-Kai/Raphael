@@ -1,7 +1,7 @@
 //! Windows low-level keyboard hook implementation
 //!
 //! RAPHAEL PATCH. This is handy-keys 0.3.4 (crates.io package, upstream commit e7d1b8e) with the
-//! four changes below. Besides this file they touch `lib.rs` (the re-exports of
+//! four changes below and that of `manager.rs`. Besides this file they touch `lib.rs` (the re-exports of
 //! `accept_injected_input` and of the edit observer), `platform/windows/mod.rs` and the new
 //! `observation.rs` and `platform/windows/observation.rs` (the edit observer of the third change),
 //! `Cargo.toml` and `Cargo.lock` (the `log` crate, for the hook's decisions at debug level, and the

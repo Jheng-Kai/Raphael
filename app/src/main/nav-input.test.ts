@@ -247,7 +247,7 @@ test("stopping the listeners hands the buttons and keys back", () => {
   expect(steps).toEqual([]);
 });
 
-test("beside the window's hotkeys, the right Alt still starts and ends a dictation and the left Alt steps", async () => {
+test("beside the window's hotkeys, the right Alt still reaches the dictation and the left Alt steps", async () => {
   const target = new EventTarget();
   const sent = vi.fn().mockResolvedValue(undefined);
   const steps: string[] = [];
@@ -262,7 +262,7 @@ test("beside the window's hotkeys, the right Alt still starts and ends a dictati
   expect(press("keyup", "ArrowLeft", true).defaultPrevented).toBe(false);
   expect(press("keyup", "AltRight", false).defaultPrevented).toBe(true);
   await Promise.resolve();
-  expect(sent.mock.calls).toEqual([["dictation_down"], ["dictation_up"]]);
+  expect(sent.mock.calls).toEqual([["dictation_prefix_down"], ["dictation_prefix_used"], ["dictation_prefix_up"]]);
   expect(steps).toEqual([]);
 
   press("keydown", "AltLeft", true);
@@ -270,7 +270,7 @@ test("beside the window's hotkeys, the right Alt still starts and ends a dictati
   press("keyup", "AltLeft", false);
   await Promise.resolve();
   expect(steps).toEqual(["back"]);
-  expect(sent).toHaveBeenCalledTimes(2);
+  expect(sent).toHaveBeenCalledTimes(3);
 });
 
 describe("on a Mac", () => {
