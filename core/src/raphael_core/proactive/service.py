@@ -66,6 +66,8 @@ class ProactiveService(Planning, Views, Running):
         for key in missing:
             saved[key] = (await self._make_builtin(key))["routine"]["id"]
             self._settings.set("proactive_routines", saved)
+        if "patrol" in missing:
+            self.look_soon(True)
         self.changed()
 
     async def _word_builtins(self) -> None:

@@ -332,6 +332,8 @@ async def looks_soon(app):
 
 async def test_raphael_first_looks_around_a_minute_after_a_conversation_and_from_then_on_at_its_own_times(app):
     patrol = await with_a_patrol(app)
+    assert await looks_soon(app)
+    app.members.store.advance(patrol, next_run_ms=app.members._now_ms() + 3_600_000, ran_at_ms=None)
     talked = {"turn_id": app._conn.execute("SELECT MAX(id) FROM agent_turns").fetchone()[0], "member_id": 0}
     app._agent_notice("agent.turn", {**talked, "activity_only": True})
     assert not await looks_soon(app)

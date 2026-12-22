@@ -210,6 +210,7 @@ async def test_a_look_that_is_asked_for_comes_a_minute_later_and_a_patrol_the_ow
     desk.service.look_soon()
     await desk.service.builtin_ready()
     patrol = desk.settings.get("proactive_routines")["patrol"]
+    assert desk.rig.service.store.routine(patrol).next_run_ms == desk.rig.wall() + 60_000
     regular = desk.rig.wall() + 3 * 3_600_000
     for minutes in (0, 0.5):
         desk.rig.wall.now += round(minutes * 60_000)
