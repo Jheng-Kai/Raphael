@@ -19,8 +19,8 @@ The same controller runs on a Mac (`dictation.rs` `app::spawn`, not Windows-only
 Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalogs.ts`). What differs:
 
 - Hotkeys: the event tap of `vendor/handy-keys/src/platform/macos/listener.rs`, with the Raphael patches of the
-  Windows hook (swallowed modifier releases, injected input ignored, Esc and other input reported to the cancel gesture,
-  Space before its modifier, another key pressed while the dictation modifier is held). Without Accessibility the service waits (`hotkey.rs` `late`) and starts when it is given.
+  Windows hook (swallowed modifier releases, another key pressed while the dictation modifier is held, injected input ignored, Esc and other input reported to the cancel gesture,
+  Space before its modifier). Without Accessibility the service waits (`hotkey.rs` `late`) and starts when it is given.
 - Paste: `paste/macos.rs` puts the text on the pasteboard with nspasteboard.org's transient markers, sends ⌘V (the key
   that types "v" on the layout), and puts the clipboard back after `pasteboard::READ_WAIT`. A target is the focused
   window's window-server number, its process and its app's bundle identifier (lowercased).
