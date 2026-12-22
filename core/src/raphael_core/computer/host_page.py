@@ -13,6 +13,7 @@ from urllib.parse import urljoin, urlsplit
 from . import safety, vault_fill
 from .logins import origin
 from .host_browser import VIEWPORT, BrowserError
+from .host_keys import as_typed, let_go
 
 
 PRIVATE_FORM = """() => {
@@ -720,9 +721,7 @@ def key_event(arguments):
             "windowsVirtualKeyCode": virtual, "modifiers": sum(MODIFIERS[mod] for mod in modifiers)}
     if not modifiers and key == "space":
         args["text"] = " "
-    if not modifiers and key == "enter":
-        args["text"] = "\r"
-    return chord, args
+    return chord, as_typed(args)
 
 
 HISTORY_STEPS = {("alt", "left"): -1, ("alt", "right"): 1}
@@ -793,7 +792,7 @@ async def viewport_action(browser, tab, name, arguments, approver):
         await browser.command(tab, "Input.insertText", {"text": arguments["text"]})
     elif keys is not None:
         await browser.command(tab, "Input.dispatchKeyEvent", {**keys, "type": "keyDown" if "text" in keys else "rawKeyDown"})
-        await browser.command(tab, "Input.dispatchKeyEvent", {**keys, "type": "keyUp", "text": ""})
+        await browser.command(tab, "Input.dispatchKeyEvent", {**let_go(keys), "text": ""})
     elif name == "scroll":
         direction = arguments["direction"]
         horizontal = direction in ("left", "right")
