@@ -586,7 +586,6 @@ export const zhTW = {
   "mail.handover": "這封回信可以交給{p0}寄嗎？", "mail.handoverYes": "可以", "mail.handoverNo": "不用",
   "mail.noSender": "沒有可以寄信的應用程式，請先連接信箱", "mail.errRecipient": "收件者的信箱格式不正確",
   "mail.errCc": "這個寄件者不能加副本", "mail.errEmpty": "主旨和內文都要寫", "mail.errForbidden": "你的安全規則不允許寄出這封信",
-  "mail.errInterrupted": "上次傳送中斷，信件可能沒有寄出。修改後可以再傳送",
   "mail.errFailed": "請先確認信件是否已寄出，若確定未寄出，修改草稿後再傳送。", "mail.errOther": "沒有傳送成功",
   "mail.updated": "草稿剛被更新，請看過新內容再傳送",
   ...navZh,

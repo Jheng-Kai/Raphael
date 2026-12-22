@@ -3969,10 +3969,10 @@ class AgentService:
 
     def _draft_asks(self, ask, call, screening):
         if (self._drafts is None or not ask.speaker.draft_first or screening.verdict == DENY
-                or not call.tool.key.startswith(PLUGIN_PREFIX)):
+                or not call.tool.key.startswith(PLUGIN_PREFIX) or not (kind := sends_message(call.tool, call.arguments))):
             return False
-        kind = sends_message(call.tool, call.arguments)
-        return bool(kind) and (not self._gate.full_permission or screening.verdict == ASK and self._shows_drafts(ask, kind))
+        shown = self._shows_drafts(ask, kind)
+        return shown and screening.verdict == ASK if self._gate.full_permission else shown or not self._asks(call, screening)
 
     @staticmethod
     def _shows_drafts(ask, kind):

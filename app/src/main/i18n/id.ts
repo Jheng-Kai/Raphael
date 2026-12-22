@@ -765,7 +765,6 @@ export const id = {
   "mail.errCc": "Pengirim ini tidak dapat menambah tembusan",
   "mail.errEmpty": "Subjek dan pesan harus berisi teks",
   "mail.errForbidden": "Aturan keamanan Anda tidak mengizinkan pengiriman",
-  "mail.errInterrupted": "Pengiriman terputus dan email mungkin belum terkirim; sunting untuk mengirim lagi",
   "mail.errFailed": "Periksa apakah pesan sudah terkirim. Jika belum, sunting draf sebelum mengirim lagi.",
   "mail.errOther": "Tidak terkirim",
   "mail.updated": "Draf baru saja diperbarui; tinjau dan kirim lagi",

@@ -580,7 +580,6 @@ export const ja = {
   "mail.handover": "この返信を{p0}に送ってもらってもよいですか？", "mail.handoverYes": "はい", "mail.handoverNo": "いいえ",
   "mail.noSender": "メールを送れるアプリがありません。先にメールを接続してください", "mail.errRecipient": "宛先のメールアドレスが正しくありません",
   "mail.errCc": "この差出人は Cc を付けられません", "mail.errEmpty": "件名と本文の両方が必要です", "mail.errForbidden": "安全ルールによりこのメールは送信できません",
-  "mail.errInterrupted": "送信が中断され、メールが送られていない可能性があります。編集してもう一度送信してください",
   "mail.errFailed": "メールが送信済みか確認してください。未送信の場合のみ、下書きを編集してから再送してください。", "mail.errOther": "送信できませんでした",
   "mail.updated": "下書きが更新されました。内容を確認してからもう一度送信してください",
   "handoff.missingArtifact": "確認に必要なファイルがありません。先に成果物を揃えてから確認してください。",

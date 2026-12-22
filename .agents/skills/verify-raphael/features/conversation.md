@@ -1835,7 +1835,7 @@ primary `mail.send` ("Send"). Every edit is saved as a new version with a new di
 typed, then sends the digest of that version and nothing else (`integrations.draft_send`): once (a single conditional
 claim), through the one gate with the owner's click as the yes, a rule of the owner's that is Never still refusing
 it; an old digest, a replay and a double click send nothing, and a send that failed is not tried again by itself (an
-edit makes a version that can go). With no mailbox connected the member shows the connect card beside the draft, and the
+edit makes a version that can go; one that a crash or a lost reply cut off offers no retry at all, R-AG-DRAFT-03). With no mailbox connected the member shows the connect card beside the draft, and the
 same draft can be sent once it is connected. `mail.discard` touches nothing outside. A member can offer the draft to a colleague with a
 choice card (`mail.handover`, "Can {name} send this reply?", with `mail.handoverNo` "No" or `mail.handoverYes` "Yes"); on yes the first chat keeps one centred line
 (`handoff.forwarded` ◎ {name}) and the same version, with its digest, is an editable card in the colleague's private chat

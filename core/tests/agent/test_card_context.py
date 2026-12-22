@@ -223,6 +223,16 @@ def test_handed_draft_projects_to_original_author_and_current_holder_only(conn):
     assert unrelated not in facts and "PRIVATE BODY" not in str(facts)
 
 
+def test_a_draft_its_own_member_revised_later_is_never_told_as_handed_over(conn):
+    history = AgentHistory(conn, lambda: NOW_MS)
+    written, revised = turn(history), turn(history)
+    insert(conn, "email_drafts", id="own", turn_id=revised, origin_turn_id=written, author_id=0, holder_id=0,
+           language="en", state="draft", version=2, digest="synthetic", kind="email", subject="Synthetic revision",
+           body="Words", created_at_ms=NOW_MS, updated_at_ms=NOW_MS)
+    facts = card_outcomes(conn, [written, revised], NOW_MS)
+    assert facts == {revised: ['Email draft card for "Synthetic revision": draft; pending owner review.']}
+
+
 def test_other_conversations_cards_do_not_enter_current_context(conn, client):
     from raphael_core.agent.conversations import Conversations
     conversations = Conversations(conn, lambda: NOW_MS)

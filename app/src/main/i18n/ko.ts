@@ -765,7 +765,6 @@ export const ko = {
   "mail.errCc": "이 발신자는 참조를 추가할 수 없습니다",
   "mail.errEmpty": "제목과 메시지 내용을 모두 입력하세요",
   "mail.errForbidden": "안전 규칙에 따라 보낼 수 없습니다",
-  "mail.errInterrupted": "전송이 중단되어 메일이 보내지지 않았을 수 있습니다. 다시 보내려면 수정하세요",
   "mail.errFailed": "메일이 전송되었는지 확인하세요. 전송되지 않았다면 다시 보내기 전에 초안을 수정하세요.",
   "mail.errOther": "보내지 않았습니다",
   "mail.updated": "초안이 방금 업데이트되었습니다. 검토 후 다시 보내세요",

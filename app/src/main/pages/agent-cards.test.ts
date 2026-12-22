@@ -407,7 +407,7 @@ describe("the email card in the page", () => {
   });
 
   test("editing failed mail sends the new saved revision without replaying the failed attempt", async () => {
-    api.agentHistoryList.mockResolvedValue({ turns: [drafted({state:"failed",error:"interrupted"})] });
+    api.agentHistoryList.mockResolvedValue({ turns: [drafted({state:"failed",error:"tool_error"})] });
     api.mailSave.mockResolvedValue({draft:mail({version:2,digest:"b".repeat(64),subject:"Updated project note"}),saved:true});
     api.mailSend.mockResolvedValue({draft:mail({state:"sent"}),sent:true});
     mount(); await flush(); field("subject").value="Updated project note";
