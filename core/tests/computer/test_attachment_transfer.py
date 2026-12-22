@@ -200,7 +200,7 @@ def test_a_failed_copy_never_publishes_a_partial_file(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("linked", ["attachments", "source.png"])
-def test_a_link_in_the_place_of_the_directory_or_the_name_is_refused(tmp_path, linked):
+def test_a_linked_placement_directory_or_name_is_refused(tmp_path, linked):
     from agent.test_owner_files import _link_folder
     source, outside, folder = tmp_path / "source.png", tmp_path / "outside", tmp_path / "team" / "attachments"
     source.write_bytes(b"image")
