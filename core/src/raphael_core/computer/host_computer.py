@@ -26,16 +26,16 @@ from .vm_tools import VAULT_TOOLS
 
 
 BROWSER_TOOLS = {
-    "get_browser_state": "Read the shown tab or a tab from browser_tabs. Request include_screenshot for viewport pixels.",
-    "browser_navigate": "Navigate the shown or named tab to an HTTP or HTTPS page.",
+    "get_browser_state": "Read your tab or a tab from browser_tabs. Request include_screenshot for viewport pixels.",
+    "browser_navigate": "Navigate your tab or a named tab to an HTTP or HTTPS page.",
     "browser_click": "Click a stable ref or use x,y from a screenshot when the page keeps changing. Verify the result.",
     "browser_type": "Fill a field by its current ref. Never type passwords, verification codes, keys or payment details.",
     "browser_select": "Choose an option in an HTML select by its current ref.",
 }
 VIEWPORT_TOOLS = {
-    "get_desktop_state": ("Capture the shown tab's 1280 × 900 page as a screenshot.", "", ""),
-    "click": ("Click at x,y from the shown tab's screenshot.", "x y button count modifier", "x y"),
-    "double_click": ("Double-click at x,y from the shown tab's screenshot.", "x y", "x y"),
+    "get_desktop_state": ("Capture your tab's 1280 × 900 page as a screenshot.", "", ""),
+    "click": ("Click at x,y from your tab's screenshot.", "x y button count modifier", "x y"),
+    "double_click": ("Double-click at x,y from your tab's screenshot.", "x y", "x y"),
     "type_text": ("Type into the page's focused field. Leave credentials, codes and payment to the owner.", "text", "text"),
     "press_key": ("Press a named page key or a chord (Enter, Tab, arrows, Ctrl+A, Alt+Left to go back); use type_text for letters and digits.", "key modifiers", "key"),
     "scroll": ("Scroll the page at x,y from the screenshot.", "x y direction amount by", "x y direction"),
@@ -44,7 +44,8 @@ VIEWPORT_TOOLS = {
              "ref destination_ref from_x from_y to_x to_y modifier steps duration_ms", ""),
 }
 PAGE_ACTIONS = {"browser_click", "browser_type", "browser_select"}
-INPUT_ACTIONS = (VIEWPORT_TOOLS.keys() - {"get_desktop_state"}) | PAGE_ACTIONS | {"browser_dialog", "browser_upload"}
+PAGE_READS = {"get_browser_state", "get_desktop_state"}
+INPUT_ACTIONS = (VIEWPORT_TOOLS.keys() - PAGE_READS) | PAGE_ACTIONS | {"browser_dialog", "browser_upload"}
 BROWSER_DIALOG = {
     "description": "Inspect, accept or dismiss the JavaScript dialog (alert, confirm, prompt or leave page) that blocks a "
                    "tab. Accept or dismiss needs the dialog_id a result reported.",
@@ -52,7 +53,7 @@ BROWSER_DIALOG = {
         "action": {"type": "string", "enum": ["inspect", "accept", "dismiss"]},
         "dialog_id": {"type": "string", "maxLength": 64},
         "prompt_text": {"type": "string", "maxLength": 2000, "description": "The answer, only to accept a prompt."},
-        "tab_id": {"type": "string", "description": "Tab ID from browser_tabs. Omit to use the shown tab."},
+        "tab_id": {"type": "string", "description": "Tab ID from browser_tabs. Omit to use the tab you last read or used."},
     }, "required": ["action"], "additionalProperties": False},
 }
 BROWSER_UPLOAD = {
@@ -63,7 +64,7 @@ BROWSER_UPLOAD = {
         "chooser_id": {"type": "string", "maxLength": 64},
         "paths": {"type": "array", "items": {"type": "string", "maxLength": 4096}, "minItems": 1, "maxItems": 20,
                   "description": "Work folder paths of the files."},
-        "tab_id": {"type": "string", "description": "Tab ID from browser_tabs. Omit to use the shown tab."},
+        "tab_id": {"type": "string", "description": "Tab ID from browser_tabs. Omit to use the tab you last read or used."},
     }, "required": ["chooser_id", "paths"], "additionalProperties": False},
 }
 UPLOAD_MAX_BYTES = 512 * 1024 * 1024
@@ -127,7 +128,7 @@ class HostComputerTools:
         self.active = Counter()
         self.files = OwnerFileTools(vm.settings, DataFloor(conn))
         definitions = offline_catalog()
-        tab_id = {"type": "string", "description": "Tab ID from browser_tabs. Omit to use the shown tab."}
+        tab_id = {"type": "string", "description": "Tab ID from browser_tabs. Omit to use the tab you last read or used."}
         self.definitions = {}
         for name, description in BROWSER_TOOLS.items():
             definition = definitions[name]
@@ -159,7 +160,8 @@ class HostComputerTools:
                              "Always answer in your reply. Only when the owner asked to see a page, open it for them. "
                              "Check browser_tabs first. Reject non-essential cookies. An expressly requested consent step already has the owner's yes. Use new_tab to keep the current page. " + HOST_CONTRACT},
             "browser_tabs": {"description": "List your Chrome tabs across turns and tasks, including tabs the owner opened "
-                             "and popups. Check before opening a duplicate. The shown tab is the default. Pass show or close "
+                             "and popups. Check before opening a duplicate. Your tab is the one you last read or used, and "
+                             "a read without a tab_id follows the owner to the tab they opened since. Pass show or close "
                              "with a listed tab_id to select or close it.", "parameters": {
                                  **BROWSER_TABS["parameters"], "properties": {
                                      **BROWSER_TABS["parameters"]["properties"],
@@ -201,6 +203,7 @@ class HostComputerTools:
         return self.vm.local_folders(member)
 
     def finish_work(self, *, turn_id=None, task_id=None):
+        self.browser.jobs.seen.pop(("task", task_id), None)
         for tab in self.browser.tabs.values():
             if tab.work is None:
                 continue
@@ -372,7 +375,7 @@ class HostComputerTools:
                 pending = self.payment_tabs.get(member)
                 if pending and self.browser.live(pending):
                     arguments = {**arguments, "target_id": pending.id, "tab_id": pending.id}
-            elif name not in READS | {"get_browser_state", "get_desktop_state", "browser_tabs"} or "close" in arguments:
+            elif name not in READS | PAGE_READS | {"browser_tabs"} or "close" in arguments:
                 return PluginResult(False, "owner_payment_required", vault_fill.PAYMENT)
         if name == "attachment_to_computer":
             return await place_attachment(self.attachments, arguments, self.folders(member)[1],
@@ -402,6 +405,7 @@ class HostComputerTools:
                     if payment_holds is not None and target in payment_holds:
                         return PluginResult(False, "owner_payment_required", vault_fill.PAYMENT)
                     tab.work, tab.turn_id, tab.conversation, tab.finished = work, turn_id, conversation_id, False
+                    browser.jobs.use(scope, tab)
 
                     def hold():
                         if target in payment_holds and self.payment_tabs.get(member) is not tab:
@@ -442,6 +446,7 @@ class HostComputerTools:
                     async with browser.action_lock(returned):
                         data, blocks = await HostComputerTools.guarded(
                             returned, lambda: host_page.snapshot(browser, returned, {}))
+                        browser.jobs.use(scope, returned, read=True)
                 finally:
                     if browser.handback.get(member) is tab:
                         browser.handback.pop(member)
@@ -496,6 +501,7 @@ class HostComputerTools:
                         if current is not None and browser.member_blocked(current):
                             raise BrowserError("owner_holds_control")
                         browser.select(tab)
+                        browser.jobs.use(work[0], tab)
             current = browser.selected(member)
             tabs = [{"tab_id": tab.id, "shown": tab is current, **(
                         {"url": host_page.frame_origin(tab.url)} if host_page.protected(browser, tab)
@@ -508,7 +514,8 @@ class HostComputerTools:
         ids = {arguments[key] for key in ("target_id", "tab_id") if key in arguments}
         identifier = next(iter(ids)) if len(ids) == 1 else None
         closed = identifier is not None and identifier not in browser.tabs and browser.owner_closed.get(identifier) == member
-        recovering = name != "browser_open" and (closed or not ids and member in browser.owner_closed_current)
+        reads = name in PAGE_READS
+        recovering = name != "browser_open" and (closed or not ids and browser.lost_tab(member, scope, reads=reads))
         if recovering:
             tab = browser.selected(member)
             if tab is None:
@@ -518,25 +525,29 @@ class HostComputerTools:
                 raise BrowserError("private_conversation_required")
             await self.vm.settled()
             tab, _ = await browser.open_tab(member, self.folders(member)[0], conversation,
-                                            new=bool(arguments.get("new_tab")))
+                                            new=bool(arguments.get("new_tab")), job=scope)
         else:
-            tab = browser.tab(member, arguments.get("target_id"), arguments.get("tab_id"))
+            own = None if ids else browser.job_tab(member, scope, reads=reads)
+            tab = browser.tab(member, *ids, own.id if own else None)
         async with browser.action_lock(tab):
             if member in browser.held or browser.member_blocked(tab):
                 raise BrowserError("owner_holds_control")
-            if member in self.payment_tabs and name not in (
-                    "get_browser_state", "get_desktop_state", "request_takeover"):
+            if member in self.payment_tabs and name not in PAGE_READS | {"request_takeover"}:
                 raise BrowserError("owner_payment_required")
+            if approver == "user" and name in INPUT_ACTIONS and browser.jobs.changed(scope, tab):
+                raise BrowserError("browser_page_changed")
             if name == "browser_open" and tab.work != work and announce:
                 announce()
             tab.work, tab.turn_id, tab.conversation, tab.finished = work, turn_id, conversation, False
+            browser.jobs.use(scope, tab)
             if recovering:
                 data, blocks = await HostComputerTools.guarded(tab, lambda: host_page.snapshot(browser, tab, {}))
+                browser.jobs.use(scope, tab, read=True)
                 browser.owner_closed_current.pop(member, None)
                 if data.get("status") == "dialog_open":
                     return data, blocks, tab, None
                 data.update(status="tab_closed",
-                            note="The owner closed the previous tab. Use the current tab below or open the page again. "
+                            note="The previous tab is closed. Use the current tab below or open the page again. "
                                  "The requested action was not performed. Read the page before using a ref or coordinates.")
                 return data, blocks, tab, None
             starts_download = name in INPUT_ACTIONS or name in ("browser_open", "browser_navigate")
@@ -556,6 +567,8 @@ class HostComputerTools:
                 tab.download_action = None
             if name == "browser_open":
                 browser.owner_closed_current.pop(member, None)
+            if name not in VIEWPORT_TOOLS or reads:
+                browser.jobs.use(scope, tab, read=True)
             reason = data.get("owner_needed") if name in INPUT_ACTIONS | {"request_takeover"} else None
             if reason:
                 if not can_hand_back:
