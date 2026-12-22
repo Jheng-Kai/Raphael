@@ -2442,10 +2442,12 @@ class MembersService:
         from .event_catalog import available_events, connected_apps, pick_event
         connections = self._connections()
         routines = self.store.routines(member_id)
-        failed = {row[0] for row in self._conn.execute(
-            "SELECT routine_id FROM routine_runs r WHERE finished IS NOT NULL AND status IN ('error','expired') AND id="
-            "(SELECT MAX(id) FROM routine_runs x WHERE x.routine_id=r.routine_id AND x.finished IS NOT NULL)")}
-        result = {"routines": [{**routine_view(r), **({"last_failed": True} if r.id in failed else {})} for r in routines], "events": available_events(connections, self._language()),
+        last = dict(self._conn.execute(
+            "SELECT r.routine_id, CASE WHEN r.status IN ('error','expired') THEN 'last_failed'"
+            " WHEN r.status='done' AND t.status='withdrawn' THEN 'last_found_nothing' END AS mark"
+            " FROM routine_runs r LEFT JOIN agent_turns t ON t.id=r.turn_id WHERE mark IS NOT NULL AND r.id="
+            "(SELECT MAX(id) FROM routine_runs x WHERE x.routine_id=r.routine_id AND x.finished IS NOT NULL)").fetchall())
+        result = {"routines": [{**routine_view(r), **({last[r.id]: True} if r.id in last else {})} for r in routines], "events": available_events(connections, self._language()),
                   "event_apps": [c.get("name", c["id"]) for c in connected_apps(connections)]}
         if "event" in params:
             result.update(await pick_event(self, self._routine_member(params), params["event"], params.get("value", ""), params.get("contains", "")))

@@ -259,6 +259,11 @@ async def shown(app):
     return (await app.call("agent.history.list"))["turns"]
 
 
+async def found_nothing(app, routine_id):
+    listed = (await app.call("routines.list", {"member_id": 0}))["routines"]
+    return next(row for row in listed if row["id"] == routine_id).get("last_found_nothing", False)
+
+
 async def raphael(app):
     return next(row for row in (await app.call("members.list", {"ui_language": "en"}))["members"] if row["id"] == 0)
 
@@ -284,7 +289,7 @@ async def test_a_patrol_that_finds_nothing_new_is_never_seen_and_holds_nothing_u
     await app.call("members.read", {"id": 0})
     notes.clear()
     release.set()
-    assert await run_ends(app, turn_id) == "done"
+    assert await run_ends(app, turn_id) == "done" and await found_nothing(app, patrol)
     assert [turn["question"] for turn in await shown(app)] == ["What is new?", "Hello"]
     assert not (await raphael(app))["unread"] and not {"member.notice", "worker.report"} & set(notes)
     assert app._conn.execute("SELECT cost FROM routine_runs WHERE turn_id = ?", (turn_id,)).fetchone()[0] > 0
@@ -297,7 +302,7 @@ async def test_a_patrol_that_finds_nothing_new_is_never_seen_and_holds_nothing_u
 async def test_a_patrol_with_news_or_a_failure_is_shown(app, replies, status):
     patrol = await with_a_patrol(app)
     turn_id = patrol_starts(app, patrol, *replies)
-    assert await run_ends(app, turn_id) == status
+    assert await run_ends(app, turn_id) == status and not await found_nothing(app, patrol)
     said = (await shown(app))[0]
     assert (said["id"], said["status"]) == (turn_id, status) and said["text"] and "(pass)" not in json.dumps(said)
     assert status == "error" or said["text"] == "A review from Sample waits."
