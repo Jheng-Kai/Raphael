@@ -22,6 +22,7 @@ RUNNER = (
 
 PLATFORM = sys.platform
 ZSH_RUNNER = 'raphael_text=$RAPHAEL_LOCAL_COMMAND; unset RAPHAEL_LOCAL_COMMAND; eval "$raphael_text"'
+GUARD = 'read -r ended || kill -KILL -- "-$1"'
 
 
 class Output:
@@ -83,6 +84,15 @@ class CommandChild(Child):
     def __init__(self, *args, errors=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.errors = errors if errors is not None else Output()
+        self.guard = None
+
+    async def start(self):
+        await super().start()
+        if PLATFORM == "darwin":
+            self.guard = await asyncio.create_subprocess_exec(
+                "/bin/sh", "-c", GUARD, "guard", str(self.process.pid), env={}, stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
+        return self
 
     async def _drain(self):
         await self.errors.read(self.process.stderr)
@@ -91,9 +101,13 @@ class CommandChild(Child):
         if self._job:
             self._job.release()
 
-    def close_pipes(self):
+    async def close_pipes(self):
         if self.process is not None:
             self.process._transport.close()
+        if self.guard is not None:
+            self.guard.stdin.write(b"ended\n")
+            self.guard.stdin.close()
+            await self.guard.wait()
 
 
 class LocalHost:
@@ -137,7 +151,7 @@ class LocalHost:
                 if not released:
                     await child.kill()
             finally:
-                child.close_pipes()
+                await child.close_pipes()
                 if not released and reader is not None:
                     reader.cancel()
                     await asyncio.gather(reader, return_exceptions=True)

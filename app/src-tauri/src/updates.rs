@@ -322,7 +322,7 @@ async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Re
     };
     if idle && let Some(core) = &core {
         if decision == InstallDecision::Install && result.is_ok() {
-            core.stop_after_update();
+            core.stop_after_update().await;
             app.request_restart();
         } else {
             release_members(core).await;
