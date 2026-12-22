@@ -231,7 +231,6 @@ PRAGMA user_version = 14;
 COMMIT;
 """
 
-
 _MEMBERS_TABLES = (
     "CREATE TABLE IF NOT EXISTS member_groups (id INTEGER PRIMARY KEY AUTOINCREMENT,"
     " name TEXT NOT NULL, position INTEGER NOT NULL, sources TEXT NOT NULL DEFAULT '[]')",
@@ -2645,7 +2644,8 @@ PRAGMA user_version = 126;
 COMMIT;
 """
 
-_MIGRATIONS |= {127: migrate_kept_results, 128: keep_handed_work}
+_MIGRATIONS[127] = migrate_kept_results
+_MIGRATIONS[128] = keep_handed_work
 
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3
