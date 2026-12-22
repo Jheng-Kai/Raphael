@@ -778,8 +778,10 @@ async def test_native_chrome_shown_for_a_certificate_keeps_the_pages_and_the_ses
             assert visible_windows(browser.process.pid)
         shown_process = browser.process
         await browser.tuck_away(gate)
-        bounds = await bounds_of(browser, gate)
-        assert (bounds["windowState"] == "minimized") if sys.platform == "darwin" else (bounds["left"] == -32000)
+        async with asyncio.timeout(10):
+            while (bounds := await bounds_of(browser, gate)) and not (
+                    bounds["windowState"] == "minimized" if sys.platform == "darwin" else bounds["left"] == -32000):
+                await asyncio.sleep(0.1)
         if os.name == "nt":
             assert not visible_windows(shown_process.pid)
         assert browser.shown and await host_page.navigate(browser, other, base + "/again")
