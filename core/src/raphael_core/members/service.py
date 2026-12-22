@@ -515,7 +515,7 @@ class MembersService:
         return kinds
 
     def _deliver_turn(self, turn: Turn) -> None:
-        kind = "needs_input" if turn.status == "confirm" else "finished" if turn.status == "done" else None
+        kind = "needs_input" if turn.status == "confirm" else "finished" if turn.status == "done" and turn.route != "owner_input" else None
         if kind is None or turn.id is None or (turn.id, turn.created_at_ms, kind) in self._delivered:
             return
         self._delivered.add((turn.id, turn.created_at_ms, kind))
