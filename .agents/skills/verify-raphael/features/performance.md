@@ -29,6 +29,12 @@ Rich content retains its MutationObserver code list and finds nearby blocks by
 halving; disclosure changes rebuild it. The overlay emblem caps animation-loop
 updates at 60 per second while its simulation uses elapsed time.
 
+What was read is not loaded again in front of the owner (R-UI-203). The conversation page keeps the turns of the last 12 conversations it
+drew (`rememberThread` in `pages/agent.ts`): opening one again draws them in the same frame and then reads what is new, and only a
+conversation never read shows `.ra-wait`. The composer is never hidden. Every waiting effect (`.page-loading`, `.settings-loading`,
+`.settings-skeleton`, a `.spin` with a status role) fades in after 0.4 s, so a quick read shows its content alone; clearing the
+conversations empties what is kept.
+
 R-PERF-25 and R-PERF-26 cover the two edges the owner drags and the panes they open and close. The list's width and the details
 panel's are written for each pointer move as `--side-live` and `--panel-live` (`live-size.ts`), custom properties registered as not
 inherited and set only on the grid of the panes, the caption strip, a scrim, the panel and its page. A property on the

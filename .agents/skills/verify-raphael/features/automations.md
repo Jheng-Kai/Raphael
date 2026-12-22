@@ -34,7 +34,7 @@ morning brief leaves the word to it. Nothing greets the owner for coming back.
 
 How to get to it: press Raphael's entry at the top of the sidebar, then a tab; a proposal's row or its card in the feed opens its preview,
 its ⋯ or a right-click on the row starts, rates or puts it away, whose Start returns to the feed; a started idea's row (there until its
-task is done) or a card in the feed opens its task; a task's pill opens its checklist; a task's row has Done, once there is a result, and
+task is done) or a card in the feed opens its task; the task's line in the header opens its checklist; a task's row has Done, once there is a result, and
 Delete; the line at the end of the tasks tab opens the done ones; the face in the header opens the panel, where a built-in routine's row
 opens its instructions.
 
@@ -45,7 +45,7 @@ npm run look -- proactive-feed proactive-entry-away proactive-entry-rail proacti
 The fixture is the mock IPC's own (`variant.proactive`): made-up proposals, tasks, steps and members, and no core,
 model, scheduler or connected app runs. `proactive-align` measures the waiting card's left edge against the reply
 above it, and fails on any difference of half a pixel or more.
-`proactive-result` drives a running task to its end and checks the header, Raphael's result and the checklist the header's pill opens;
+`proactive-result` drives a running task to its end and checks the header, Raphael's result and the checklist the header's line opens;
 `proactive-finish` presses Done and `proactive-delete` Delete in a task's row. `proactive-page` opens a page inside a task and checks that one back button is left.
 `proactive-slime-unchanged` checks that a slime's header has no tabs. Core behaviour (proposal limits, the steps' order, the next member after a failure, approvals, deleting a task, the written result, a run cut off by closing the app, the built-in
 routines made once and switched on, their words and their silence without a model) is in
