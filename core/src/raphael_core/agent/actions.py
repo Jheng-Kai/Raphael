@@ -64,6 +64,9 @@ _OWN_TOOLS = {tool: words for tools, words in (
     (("team_work", "team_overview"), with_ui_words({
         "zh-TW": ("正在查看團隊的工作", "查看了團隊的工作"), "en": ("Checking the team's work", "Checked the team's work"),
         "ja": ("チームの仕事を確認しています", "チームの仕事を確認しました")})),
+    (("task_manage",), with_ui_words({
+        "zh-TW": ("正在處理提議和任務", "處理了提議和任務"), "en": ("Handling ideas and tasks", "Handled ideas and tasks"),
+        "ja": ("提案とタスクを処理しています", "提案とタスクを処理しました")})),
     (("skill_read", "skills_list"), with_ui_words({"zh-TW": ("正在讀取技能", "讀取了技能"), "en": ("Reading a skill", "Read a skill"),
                                      "ja": ("スキルを読んでいます", "スキルを読みました")})),
     (("memory_document_read", "memory_log"), with_ui_words({"zh-TW": ("正在查看記憶", "查看了記憶"), "en": ("Checking memory", "Checked memory"),

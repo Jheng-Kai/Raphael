@@ -370,13 +370,15 @@ Neither check is paid OpenRouter acceptance. See the shared look README for laun
 
 ## Hairlines on what stands apart (R-UI-162)
 
-What stands apart from the page on its own wears a hairline a shade above its fill; a fill inside another surface wears
-none. In the dark `--edge-rim` is `#2b2b2b` over the `#1f1f1f` fill (the fill's own colour would show nothing): the header's name
-pill, the round header buttons, the sidebar's search and plus, the page and peer pills and the Connections pill in the list draw
-`inset 0 0 0 1px var(--edge-rim)`; the Connections pill on the rail and the composer's plus draw none. A member's reply keeps the faintest
-hairline (`--ans-edge` a step above its fill). The light theme keeps its rims (`#e3e3e3` on `#efefef`). Menus, dialogs, cards and buttons
-have their own edges (R-FLOAT-01, `--edge`, `--btn-edge`); rows, tabs, chips and status pills have none.
-`edges.test.ts` holds the tokens and the three rules; `chat`, `conversation-share`, `details`, `sidebar`, `sidebar-rail` and `composer` show them.
+What stands on the page by itself is one step lighter than the page, in both themes, and wears a hairline a shade off its fill: `--rise`
+(white in the light, `#1f1f1f` in the dark) with `inset 0 0 0 1px var(--edge-rim)` (`#ebebeb`, `#2b2b2b`). That is the header's name
+pill, the round header buttons, the sidebar's search and plus, the page, peer and task pills, the Connections pill in the list (bare on the
+rail), the cards of the right panel and of Raphael's ideas and tasks, and the composer (`--composer-edge`). The pills over a conversation
+have the composer's soft shadow. The right panel stands on the conversation's own colour. A fill inside another surface wears none, but for
+the composer's rounds (`--float-ctl` with `--key-edge`), and a member's reply keeps the faintest hairline (`--ans-edge`). Menus, dialogs,
+cards and buttons have their own edges (R-FLOAT-01, `--edge`, `--btn-edge`); rows, tabs, chips and status pills have none, and of a plain
+row of tabs only the chosen one has a fill (R-UI-202).
+`edges.test.ts` holds the tokens and the rules; `chat`, `conversation-share`, `details`, `sidebar`, `sidebar-rail` and `composer` show them.
 The research behind the values is local (the owner's references), never in the repository.
 
 ## Theme and clarity

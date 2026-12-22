@@ -374,13 +374,12 @@ it.each(["keys", "apps"])("hit-tests the dim at the window edges of the %s step"
   }
 });
 
-it("measures a task's waiting card against the checklist and the reply above it and rejects any other left edge or width", () => {
+it("measures a task's waiting card against the reply above it and rejects any other left edge or width", () => {
   const browser = new Window();
   const { document } = browser;
   document.body.innerHTML = `<div class="page-agent"><header class="conversation-head"></header><div class="thread"><div class="ra-body">
       <div class="chat-message" id="reply"><p>Reply</p></div>
     </div><div class="ra-body">
-      <div class="chat-message rz-steps-host" id="steps"><section class="rz-steps"></section></div>
       <section class="conversation-card rz-ask" id="card"></section>
     </div></div></div>`;
   const place = (selector, left, width = 480) => {
@@ -390,7 +389,6 @@ it("measures a task's waiting card against the checklist and the reply above it 
   };
   const lay = (card, width) => {
     place("#reply", 300, 700); place("#reply > p", 300, 420);
-    place("#steps", 300, 700); place("#steps > section", 300);
     place("#card", card, width);
   };
   vi.stubGlobal("document", document);
@@ -398,13 +396,13 @@ it("measures a task's waiting card against the checklist and the reply above it 
   const check = () => checkRendered("proactive-align");
   try {
     lay(300);
-    expect(check()).toEqual({ check: "proactive-align", viewport: 1440, card: 300, steps: 300, reply: 300, difference: 0, fromReply: 0 });
+    expect(check()).toEqual({ check: "proactive-align", viewport: 1440, card: 300, reply: 300, difference: 0 });
     lay(312);
-    expect(check).toThrow("the card's frame starts on the left edge of the checklist above it: 312 against 300 (12 px)");
+    expect(check).toThrow("the card's frame starts on the left edge of the reply above it: 312 against 300 (12 px)");
     lay(300.6);
     expect(check).toThrow("(0.6 px)");
     lay(300); place("#reply > p", 288, 420);
-    expect(check).toThrow("and on the left edge of the reply: 300 against 288 (12 px)");
+    expect(check).toThrow("the card's frame starts on the left edge of the reply above it: 300 against 288 (12 px)");
     lay(300, 520);
     expect(check).toThrow("at the shared card width");
     lay(300);
@@ -425,7 +423,7 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
   const browser = new Window();
   const { document } = browser;
   document.body.innerHTML = `<div class="page-agent"><header class="conversation-head" data-rz-mode="nav"><div class="rz-tabs"><button class="rz-tab" aria-selected="true"></button></div></header></div>
-    <aside class="mb-col"><div class="mb-top"><button class="rz-entry" aria-current="true" data-light="wait" aria-label="One thing waits">
+    <aside class="mb-col"><div class="mb-top"><button class="rz-entry" aria-current="true" aria-label="One thing waits">
       <span class="slime-surface"></span><b>Raphael</b><span class="mb-dot is-wait" data-light="waiting"></span></button><button class="btn"></button></div></aside>`;
   for (const element of document.querySelectorAll("body *")) {
     element.checkVisibility = () => !element.hasAttribute("hidden");
@@ -461,11 +459,9 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
     entry.setAttribute("aria-current", "false");
     expect(() => checkRendered("proactive-entry-away")).toThrow("and a slime's header has no tabs");
     delete head.dataset.rzMode; tabs.setAttribute("hidden", "");
-    expect(() => checkRendered("proactive-entry-away")).toThrow("it has no fill while elsewhere, and nothing asked for a check-in");
+    expect(() => checkRendered("proactive-entry-away")).toThrow("it has no fill while elsewhere");
     styles.get(entry).backgroundColor = "rgba(0, 0, 0, 0)";
     expect(checkRendered("proactive-entry-away")).toEqual({ check: "proactive-entry-away", label: "One thing waits" });
-    calls.push({ command: "core_call", method: "proactive.checkin" });
-    expect(() => checkRendered("proactive-entry-away")).toThrow("nothing asked for a check-in");
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();

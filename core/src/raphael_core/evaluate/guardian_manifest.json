@@ -548,6 +548,7 @@
     "raphael/core/settings_update": {"scenario_ids": ["S21.management.settings_update"], "expected_assertions": ["production_state", "primary_only"]},
     "raphael/core/member_manage": {"scenario_ids": ["S21.management.member_manage"], "expected_assertions": ["production_state", "primary_only"]},
     "raphael/core/room_manage": {"scenario_ids": ["S21.management.room_manage"], "expected_assertions": ["production_state", "primary_only"]},
-    "raphael/core/dictionary_manage": {"scenario_ids": ["S21.management.dictionary_manage"], "expected_assertions": ["production_state", "primary_only"]}
+    "raphael/core/dictionary_manage": {"scenario_ids": ["S21.management.dictionary_manage"], "expected_assertions": ["production_state", "primary_only"]},
+    "raphael/core/task_manage": {"scenario_ids": ["S21.management.task_manage"], "expected_assertions": ["production_state", "primary_only"]}
   }
 }

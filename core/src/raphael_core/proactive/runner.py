@@ -3,10 +3,11 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from ..agent.persona import phrase
 from ..background.tasks import FINAL_STATES, Refused
 from ..protocol import RpcError
 from ..worker.guards import wrap_untrusted
-from .planning import PROACTIVE, REPORT_PROMPT, STEP_ATTEMPTS
+from .planning import PROACTIVE, REPORT_PROMPT, STEP_ATTEMPTS, opening
 from .store import RESULT_MAX, WORKING_STATES, Job, Step
 from .words import say
 
@@ -34,15 +35,24 @@ class Running:
         self.set_state(job, "running")
         self.begin(job, following)
 
+    def waits_for(self, job: Job) -> str:
+        waiting = self.waiting_view(job, self.store.steps(job.id)) or {}
+        if waiting.get("text"):
+            return waiting["text"]
+        if waiting.get("member_id"):
+            return phrase(self._lang(), "worker_waiting", member=waiting["member_name"])
+        return phrase(self._lang(), "worker_waiting_self")
+
     def set_state(self, job: Job, state: str) -> None:
-        if job.state != state:
+        moved = job.state != state
+        if moved:
             with self._conn:
                 self.store.set_job(job.id, state=state)
-            if state == "needs":
-                self.feed(job, "needs")
-                self._members.needs_input(0)
         found = self.store.job(job.id)
         assert found is not None
+        if moved and state == "needs":
+            self.feed(found, "needs", self.waits_for(found))
+            self._members.needs_input(0)
         self.changed(found)
 
     def begin(self, job: Job, step: Step) -> None:
@@ -271,12 +281,19 @@ class Running:
             self._notify("agent.turn", {"turn_id": turn_id, "member_id": 0, "activity_only": True})
         self.review(job)
 
+    def outcome(self, job: Job) -> str:
+        worker = self.store.report_worker(job)
+        task = self._background.task(worker) if worker is not None else None
+        told = [task.full_report if task is not None and task.state == "done" else "",
+                *(step.result for step in reversed(self.store.steps(job.id)) if step.kind == "work")]
+        return next(filter(None, map(opening, told)), "") or say(self._lang(), "feed_review")
+
     def review(self, job: Job, *, notice: bool = True) -> None:
         with self._conn:
             self.store.set_job(job.id, state="review")
-        self.feed(job, "review", notice=notice)
         found = self.store.job(job.id)
         assert found is not None
+        self.feed(found, "review", self.outcome(found), notice=notice)
         self.changed(found)
 
     async def delete(self, job: Job) -> None:

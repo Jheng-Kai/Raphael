@@ -5,9 +5,9 @@ import pytest
 
 from raphael_core.agent.harness_tools import DEFINITIONS, PROACTIVE_TOOLS, definitions_for, tool
 from raphael_core.agent.speaker import RAPHAEL, Speaker
-from raphael_core.management import OWNER_ONLY, READ_ONLY_RPCS
-from raphael_core.proactive.planning import (BRIEF_PROMPT, CHECKIN_PROMPT, CHECKIN_QUIET_MS, HOURLY_PROPOSALS, OPEN_PROPOSALS,
-                                             PATROL_PROMPT, SUGGESTION_QUIET_MS, WAITING_RULE)
+from raphael_core.management import GROUPS, OWNER_ONLY, READ_ONLY_RPCS
+from raphael_core.proactive.planning import (BRIEF_PROMPT, HOURLY_PROPOSALS, OPEN_PROPOSALS, PATROL_PROMPT, SUGGESTION_QUIET_MS,
+                                             WAITING_RULE)
 from raphael_core.proactive.store import ACTIVE_STATES, ENDED_STATES
 from raphael_core.proactive.words import WORDS
 from raphael_core.protocol import RpcError
@@ -55,7 +55,7 @@ async def test_a_patrol_proposes_only_a_few_an_hour_and_the_owner_typed_request_
     assert desk.service.propose(kind="task", title="Patrol sample 3", steps=STEPS, source="patrol")[1]
 
 
-async def test_a_routine_proposal_only_hands_the_draft_to_the_add_routine_dialog(desk):
+async def test_starting_a_routine_idea_adds_its_routine_once(desk):
     researcher, _ = desk.team()
     draft = {"member": "Sample Researcher", "title": "Unanswered sample mail", "prompt": "List mail without a reply.",
              "schedule": {"kind": "daily", "time": "17:30"}, "note": "It never replies for you"}
@@ -65,28 +65,41 @@ async def test_a_routine_proposal_only_hands_the_draft_to_the_add_routine_dialog
     assert shown["kind"] == "routine" and shown["routine"] == {
         "member_id": researcher, "member_name": "Sample Researcher", "title": "Unanswered sample mail",
         "prompt": "List mail without a reply.", "schedule": {"kind": "daily", "time": "17:30"}, "note": "It never replies for you"}
+    assert (await desk.rig.call("routines.list", {"member_id": researcher}))["routines"] == []
+    made = (await desk.rig.call("proactive.proposal_start", {"id": proposal.id}))["routine"]
+    with pytest.raises(RpcError) as again:
+        await desk.rig.call("proactive.proposal_start", {"id": proposal.id})
+    assert again.value.data == {"kind": "settled"}
+    assert [(item["id"], item["title"], item["prompt"], item["enabled"]) for item in
+            (await desk.rig.call("routines.list", {"member_id": researcher}))["routines"]] == [
+        (made["id"], "Unanswered sample mail", "List mail without a reply.", True)]
+    assert (made["schedule"]["kind"], made["schedule"]["time"]) == ("daily", "17:30")
+    overview = await desk.rig.call("proactive.overview")
+    assert overview["counts"] == {"proposals": 0, "active": 0, "waiting": 0} and desk.work() == []
+
+
+async def test_a_routine_idea_whose_slime_is_gone_stays_open_and_adds_nothing(desk):
+    researcher, _ = desk.team()
+    proposal, _ = desk.service.propose(kind="routine", title="Watch unanswered mail", routine={
+        "member_id": researcher, "title": "Unanswered sample mail", "prompt": "List mail.", "schedule": {"kind": "daily", "time": "17:30"}})
+    desk.rig.service.store.delete_member(researcher)
     with pytest.raises(RpcError):
         await desk.rig.call("proactive.proposal_start", {"id": proposal.id})
-    assert (await desk.rig.call("routines.list", {"member_id": researcher}))["routines"] == []
-    assert (await desk.rig.call("proactive.overview"))["counts"]["proposals"] == 1
-    assert (await desk.rig.call("proactive.proposal_settle", {"id": proposal.id})) == {"settled": True}
-    assert (await desk.rig.call("proactive.overview"))["counts"]["proposals"] == 0
-    assert (await desk.rig.call("routines.list", {"member_id": researcher}))["routines"] == []
+    assert [item["id"] for item in (await desk.rig.call("proactive.overview"))["proposals"]] == [proposal.id]
 
 
 async def test_the_brief_and_the_patrol_are_made_switched_on_once_and_the_owners_switch_or_deletion_stays(desk):
     overview = await desk.rig.call("proactive.overview")
     assert [(item["key"], item["title"], item["enabled"], item["routine_id"]) for item in overview["builtin"]] == [
-        ("brief", "Morning brief", False, None), ("patrol", "Patrol", False, None), ("checkin", "Welcome back", True, None)]
+        ("brief", "Morning brief", False, None), ("patrol", "Patrol", False, None)]
     assert "limits" not in overview
     await desk.service.builtin_ready()
     builtin = (await desk.rig.call("proactive.overview"))["builtin"]
     routines = (await desk.rig.call("routines.list", {"member_id": 0}))["routines"]
-    assert [(item["key"], item["enabled"]) for item in builtin] == [("brief", True), ("patrol", True), ("checkin", True)]
-    assert builtin[2] == {"key": "checkin", "title": "Welcome back", "schedule": None, "enabled": True, "routine_id": None}
-    assert sorted(item["id"] for item in routines) == sorted(item["routine_id"] for item in builtin if item["routine_id"])
+    assert [(item["key"], item["enabled"]) for item in builtin] == [("brief", True), ("patrol", True)]
+    assert sorted(item["id"] for item in routines) == sorted(item["routine_id"] for item in builtin)
     patrol = next(item for item in routines if item["id"] == builtin[1]["routine_id"])
-    assert patrol["prompt"] == PATROL_PROMPT and patrol["schedule"]["hours"] == 3 and patrol["enabled"] and patrol["next_run"]
+    assert patrol["prompt"] == builtin[1]["prompt"] == WORDS["patrol_prompt"]["en"] and patrol["schedule"]["hours"] == 3 and patrol["enabled"] and patrol["next_run"]
     assert builtin[1]["schedule"] == {"kind": "every", "hours": 3, "from": "09:00", "to": "22:00"}
     await desk.service.builtin_ready()
     assert len((await desk.rig.call("routines.list", {"member_id": 0}))["routines"]) == 2
@@ -96,7 +109,7 @@ async def test_the_brief_and_the_patrol_are_made_switched_on_once_and_the_owners
     await desk.rig.call("routines.delete", {"id": builtin[0]["routine_id"]})
     await desk.service.builtin_ready()
     after = (await desk.rig.call("proactive.overview"))["builtin"]
-    assert [(item["enabled"], item["routine_id"]) for item in after] == [(False, None), (False, builtin[1]["routine_id"]), (True, None)]
+    assert [(item["enabled"], item["routine_id"]) for item in after] == [(False, None), (False, builtin[1]["routine_id"])]
     left = (await desk.rig.call("routines.list", {"member_id": 0}))["routines"]
     assert [item["id"] for item in left] == [builtin[1]["routine_id"]] and left[0]["next_run"] is None
     on = (await desk.rig.call("proactive.builtin_set", {"key": "brief", "enabled": True}))["builtin"][0]
@@ -105,21 +118,27 @@ async def test_the_brief_and_the_patrol_are_made_switched_on_once_and_the_owners
     assert "proposal_create" in BRIEF_PROMPT and "change nothing" in PATROL_PROMPT
 
 
-async def test_the_built_in_routines_names_follow_the_apps_language_until_the_owner_renames_one(desk):
+async def test_the_built_in_routines_words_follow_the_apps_language_until_the_owner_changes_them(desk):
+    before = {item["key"]: item["prompt"] for item in (await desk.rig.call("proactive.overview"))["builtin"]}
     await desk.service.builtin_ready()
+    await desk.rig.call("routines.update", {"id": desk.settings.get("proactive_routines")["brief"], "prompt": BRIEF_PROMPT})
+    assert {item["key"]: item["prompt"] for item in (await desk.rig.call("proactive.overview"))["builtin"]} == before
     kept = (await desk.rig.call("routines.list", {"member_id": 0}))["routines"]
     for language in ("ja", "zh-TW", "en"):
         desk.rig.language = language
-        shown = [item["title"] for item in (await desk.rig.call("proactive.overview"))["builtin"]]
-        assert shown == [WORDS[key][language] for key in ("brief_title", "patrol_title", "checkin_title")]
+        builtin = (await desk.rig.call("proactive.overview"))["builtin"]
+        shown = [item["title"] for item in builtin]
+        assert shown == [WORDS[key][language] for key in ("brief_title", "patrol_title")]
+        assert [item["prompt"] for item in builtin] == [WORDS[key][language] for key in ("brief_prompt", "patrol_prompt")]
         routines = (await desk.rig.call("routines.list", {"member_id": 0}))["routines"]
-        assert sorted(item["title"] for item in routines) == sorted(shown[:2])
+        assert sorted((item["title"], item["prompt"]) for item in routines) == sorted((item["title"], item["prompt"]) for item in builtin)
         assert [(item["id"], item["enabled"], item["next_run"]) for item in routines] == [
             (item["id"], item["enabled"], item["next_run"]) for item in kept]
     await desk.rig.call("routines.update", {"id": desk.settings.get("proactive_routines")["patrol"], "title": "Sample watch"})
+    await desk.rig.call("routines.update", {"id": desk.settings.get("proactive_routines")["brief"], "prompt": "Open with the sample weather."})
     desk.rig.language = "de"
-    shown = [item["title"] for item in (await desk.rig.call("proactive.overview"))["builtin"]]
-    assert shown[:2] == [WORDS["brief_title"]["de"], "Sample watch"]
+    shown = [(item["title"], item["prompt"]) for item in (await desk.rig.call("proactive.overview"))["builtin"]]
+    assert shown == [(WORDS["brief_title"]["de"], "Open with the sample weather."), ("Sample watch", WORDS["patrol_prompt"]["de"])]
 
 
 async def test_the_brief_and_the_patrol_say_nothing_before_raphael_has_a_model_and_a_first_conversation(desk):
@@ -151,7 +170,7 @@ async def test_the_brief_and_the_patrol_say_nothing_before_raphael_has_a_model_a
     assert ran_in_a_day() == {own}
 
 
-async def test_only_a_patrol_that_starts_by_itself_is_silent_and_a_quiet_one_never_puts_the_check_in_off(desk):
+async def test_only_a_patrol_that_starts_by_itself_is_silent(desk):
     desk.rig.service.routine_silent = desk.service.routine_silent
     await desk.service.builtin_ready()
     desk.settings.set("agent_model", "openai/gpt-6-luna")
@@ -173,48 +192,6 @@ async def test_only_a_patrol_that_starts_by_itself_is_silent_and_a_quiet_one_nev
     assert all(silent == (routine == patrol) for routine, silent in runs)
     await desk.rig.call("routines.run", {"id": patrol})
     assert "silent" not in desk.work()[-1]
-    with desk.conn:
-        desk.conn.execute("UPDATE worker_tasks SET state = 'done'")
-        desk.conn.execute("UPDATE agent_turns SET status = 'withdrawn' WHERE status = 'running'")
-    assert (await desk.rig.call("proactive.checkin"))["started"]
-
-
-async def test_opening_raphael_after_a_quiet_while_starts_one_read_only_check_in_but_never_the_first_meeting(desk):
-    main = desk.conversations.main(0)
-    assert await desk.rig.call("proactive.checkin") == {"started": False}
-    desk.history.add(session_id="s0", question="Hello", route="answer", prefix="", text="Hi", status="done", source="app",
-                     member_id=0, conversation_id=main)
-    desk.rig.wall.now += CHECKIN_QUIET_MS
-    assert await desk.rig.call("proactive.checkin") == {"started": False}
-    assert desk.work() == []
-    desk.settings.set("agent_model", "openai/gpt-6-luna")
-    desk.rig.wall.now -= 1
-    assert await desk.rig.call("proactive.checkin") == {"started": False}
-    desk.rig.wall.now += 1
-    off = (await desk.rig.call("proactive.builtin_set", {"key": "checkin", "enabled": False}))["builtin"][2]
-    assert not off["enabled"] and await desk.rig.call("proactive.checkin") == {"started": False} and desk.work() == []
-    assert len((await desk.rig.call("routines.list", {"member_id": 0}))["routines"]) == 0
-    await desk.rig.call("proactive.builtin_set", {"key": "checkin", "enabled": True})
-    started = await desk.rig.call("proactive.checkin")
-    assert started["started"] and len(desk.work()) == 1
-    work = desk.work()[0]
-    assert (work["member_id"], work["model"], work["routine_id"]) == (0, "openai/gpt-6-luna", None)
-    assert work["text"] == CHECKIN_PROMPT + desk.service.ledger() and "earlier_proposals" in work["text"]
-    turn = desk.turns(main)[-1]
-    assert (turn["id"], turn["question"], turn["source"], turn["status"]) == (started["turn_id"], "", "proactive", "running")
-    assert ("agent.turn", {"turn_id": started["turn_id"], "member_id": 0, "activity_only": True}) in desk.notes
-    desk.rig.wall.now += CHECKIN_QUIET_MS
-    assert await desk.rig.call("proactive.checkin") == {"started": False}
-    task_id = desk.rig.background.attached[-1][0]
-    desk.rig.background.store.finish(task_id, "done", prefix="", text="Two things wait for you.", detail=None, reason=None)
-    assert (await desk.rig.call("proactive.checkin"))["started"] and len(desk.work()) == 2
-    desk.rig.background.store.finish(desk.rig.background.attached[-1][0], "done", prefix="", text="Nothing new.", detail=None, reason=None)
-    desk.rig.wall.now += CHECKIN_QUIET_MS
-    desk.rig.background.refuse = "worker_disabled"
-    turns = len(desk.turns(main))
-    assert await desk.rig.call("proactive.checkin") == {"started": False}
-    assert len(desk.turns(main)) == turns and len(desk.work()) == 2
-    assert "Read only" in CHECKIN_PROMPT and "proposal_create" in CHECKIN_PROMPT and CHECKIN_QUIET_MS == 3 * 3_600_000
 
 
 async def test_quick_questions_and_the_main_conversation_are_untouched_by_task_conversations(desk):
@@ -267,9 +244,9 @@ async def test_every_speaker_plans_and_proposes_alike_and_a_plan_waits_as_a_card
     assert proposed["created"] and len(desk.work()) == 2 and desk.events(asked)[-1]["title"] == "Sample idea"
 
 
-async def test_the_brief_patrol_and_check_in_share_one_rule_and_judge_each_item_once(desk):
+async def test_the_brief_and_the_patrol_share_one_rule_and_judge_each_item_once(desk):
     desk.team()
-    assert all(WAITING_RULE in prompt for prompt in (BRIEF_PROMPT, PATROL_PROMPT, CHECKIN_PROMPT))
+    assert all(WAITING_RULE in prompt for prompt in (BRIEF_PROMPT, PATROL_PROMPT))
     assert "review or approval" in WAITING_RULE and "Mentioning an item is never instead of proposing it" in WAITING_RULE
     kept, _ = desk.service.propose(kind="task", title="Review sample request 11", reason="A review waits", steps=STEPS,
                                    source="brief")
@@ -301,10 +278,11 @@ async def test_words_the_owner_gives_a_built_in_routine_count_beside_its_own(des
     await desk.service.builtin_ready()
     saved = desk.settings.get("proactive_routines")
     routine = desk.rig.service.store.routine
-    assert "first where they differ" not in desk.service.routine_text(routine(saved["brief"]))
+    assert WORDS["brief_prompt"]["en"] in desk.service.routine_text(routine(saved["brief"]))
     await desk.rig.call("routines.update", {"id": saved["brief"], "prompt": "Open with the sample weather."})
     text = desk.service.routine_text(routine(saved["brief"]))
     assert text.startswith(BRIEF_PROMPT) and "Open with the sample weather." in text
+    assert WORDS["brief_prompt"]["en"] not in text
     assert "sample weather" not in desk.service.routine_text(routine(saved["patrol"]))
 
 
@@ -334,8 +312,8 @@ async def test_a_dismissed_app_suggestion_stays_quiet_for_thirty_days(desk):
 def test_every_fixed_word_is_written_in_every_language_and_every_method_is_classified():
     for key, row in WORDS.items():
         assert set(row) == set(LANGUAGES) and all(text.strip() for text in row.values()), key
-    assert {"proactive.overview", "proactive.task"} <= READ_ONLY_RPCS
-    assert {name for name in OWNER_ONLY if name.startswith("proactive.")} == {
-        "proactive.proposal_start", "proactive.proposal_like", "proactive.proposal_skip", "proactive.proposal_dismiss",
-        "proactive.proposal_settle", "proactive.task_finish", "proactive.task_delete",
-        "proactive.step_answer", "proactive.step_assign", "proactive.builtin_set", "proactive.checkin"}
+    assert {name for name in READ_ONLY_RPCS if name.startswith("proactive.")} == {"proactive.overview"}
+    assert {name for name in OWNER_ONLY if name.startswith("proactive.")} == {"proactive.step_answer", "proactive.builtin_set"}
+    assert {item.rpc for item in GROUPS["task_manage"]} == {
+        "proactive.board", "proactive.task", "proactive.proposal_start", "proactive.proposal_like", "proactive.proposal_skip",
+        "proactive.proposal_dismiss", "proactive.task_finish", "proactive.task_delete", "proactive.step_assign"}

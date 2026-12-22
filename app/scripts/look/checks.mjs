@@ -3799,7 +3799,7 @@ export function checkRendered(name, context = {}) {
       const rows = [...canvas.querySelectorAll('.row-rect-odd path, .row-rect-even path')];
       if (rows.length) {
         const probe = document.createElement('span'); diagram.append(probe);
-        const palette = ['--panel', '--surface-2'].map(token => { probe.style.color = getComputedStyle(scope).getPropertyValue(token); return getComputedStyle(probe).color; });
+        const palette = ['--panel', '--surface-2'].map(token => { probe.style.color = `var(${token})`; const painted = getComputedStyle(probe).color, parts = painted.match(/[\d.]+/g).slice(0, 3); return `rgb(${parts.map(part => Math.round(part * (painted.startsWith('color(') ? 255 : 1))).join(', ')})`; });
         probe.remove();
         require(rows.every(row => getComputedStyle(row).fill === 'none' || palette.includes(getComputedStyle(row).fill)), "ER data rows use theme token backgrounds in every theme");
         require([...canvas.querySelectorAll('marker circle')].every(circle => palette.includes(getComputedStyle(circle).fill)), "ER optional markers use the theme panel instead of fixed white");
@@ -4307,10 +4307,10 @@ export function checkRendered(name, context = {}) {
       near(box(section.querySelector('.mb-row')).top-centre,18,'a label stands 18px over its first row');
     }
     const foot=nav.querySelector('.side-foot'),account=foot.querySelector('.sidebar-account'),pill=foot.querySelector('.sidebar-apps'),words=pill.querySelector('.nav-t');
-    const middle=el=>box(el).top+box(el).height/2,fill=getComputedStyle(pill).backgroundColor,surface=(()=>{const probe=document.createElement('span');probe.style.backgroundColor='var(--surface-2)';document.body.append(probe);const value=getComputedStyle(probe).backgroundColor;probe.remove();return value;})();
+    const middle=el=>box(el).top+box(el).height/2,fill=getComputedStyle(pill).backgroundColor,surface=(()=>{const probe=document.createElement('span');probe.style.backgroundColor='var(--rise)';document.body.append(probe);const value=getComputedStyle(probe).backgroundColor;probe.remove();return value;})();
     near(box(account).width,32,"the face is 32px");near(box(account).height,32,"the face is 32px");
     near(box(pill).height,36,'the pill is 36px tall');
-    require(parseFloat(getComputedStyle(pill).borderTopLeftRadius)>=18&&getComputedStyle(pill).borderTopWidth==='0px'&&fill===surface,`the pill is fully round, unframed, on --surface-2 (${fill} / ${surface})`);
+    require(parseFloat(getComputedStyle(pill).borderTopLeftRadius)>=18&&getComputedStyle(pill).borderTopWidth==='0px'&&fill===surface,`the pill is fully round, unframed, on --rise (${fill} / ${surface})`);
     require(Math.abs(box(account).left-n.left-12)<=1&&Math.abs(box(pill).left-box(account).right-8)<=1&&Math.abs(n.right-12-box(pill).right)<=1,'the face, 8px, then the pill to the foot\'s right edge, 12px in from the list');
     near(middle(account),middle(pill),"the face and the pill share one row, centred on each other");
     require(foot.querySelectorAll('.sidebar-foot-row').length===1&&[...foot.querySelectorAll('.sidebar-foot-row > *')].length===2,'the row holds only the face and the pill');
@@ -4680,10 +4680,9 @@ export function checkRendered(name, context = {}) {
     const head = document.querySelector('.page-agent .conversation-head');
     const TITLE = "整理訪談重點，準備週三的原型檢查";
     const focus = () => look.proactiveTasks().find(task => task.title === TITLE);
-    const rows = () => shown('.thread .rz-steps li').map(row => ({ step: Number(row.dataset.step), state: row.dataset.state, checked: row.querySelector('input').checked, words: words(row) }));
+    const rows = () => shown('.rz-plan-pop .rz-steps li').map(row => ({ step: Number(row.dataset.step), state: row.dataset.state, checked: row.querySelector('input').checked, words: words(row) }));
     const states = () => rows().map(row => row.state).join();
     const count = () => words(document.querySelector('.rz-task-pill small'));
-    const atEnd = () => [...document.querySelectorAll('.thread > li.tn')].filter(line => !line.matches('.tn-presence')).at(-1)?.matches('.tn-plan');
     const none = selector => require(!shown(selector).length, `nothing of ${selector} is shown`);
     const label = element => element?.getAttribute('aria-label') ?? element?.title ?? "";
     const ENDED = ["done"];
@@ -4697,6 +4696,11 @@ export function checkRendered(name, context = {}) {
       require(!shown('.page-agent .mb-head [data-act="status"]').length && Math.abs(back.left - slot.left) <= 1, `the work-status button gives way to the back button, which takes its place (${round(back.left - slot.left)} px)`);
       require(words(document.querySelector('.rz-task-pill .rz-task-t')) === title, `the header names the task (${words(document.querySelector('.rz-task-pill .rz-task-t'))})`);
       require(visible(document.querySelector('.page-agent .composer')), "the composer stays");
+      const pill = document.querySelector('.rz-task-pill');
+      if (pill.getAttribute('aria-expanded') !== "true") pill.click();
+      const pop = shown('.rz-plan-pop')[0].getBoundingClientRect(), under = pill.getBoundingClientRect(), off = round((pop.left + pop.right - under.left - under.right) / 2);
+      require(Math.abs(off) <= 1 && pop.top >= under.bottom, `its pill opens the checklist right beneath it and centred on it (${off} px)`);
+      none('.thread .rz-steps');
     };
     if (name === "proactive-feed") {
       require(head.dataset.rzMode === "nav", "the header is Raphael's navigation");
@@ -4707,7 +4711,6 @@ export function checkRendered(name, context = {}) {
       require(under.top >= pill.bottom - 1 && Math.abs((under.left + under.right) / 2 - (pill.left + pill.right - 16) / 2) <= 2, `right beneath the pill and centred under it (${round(under.top - pill.bottom)} px below)`);
       const tabs = shown('.rz-tabs .rz-tab');
       require(tabs.map(tab => tab.dataset.view).join() === "feed,ideas,tasks", "three tabs in order");
-      require(calls("proactive.checkin").length === 1, `arriving asks Raphael for its check-in once (${calls("proactive.checkin").length})`);
       require(tabs.filter(tab => tab.getAttribute('aria-selected') === "true").map(tab => tab.dataset.view).join() === "feed", "the feed is the selected one");
       const ideas = look.proactiveProposals().filter(item => item.state === "open").length;
       const active = look.proactiveTasks().filter(task => !ENDED.includes(task.state)).length;
@@ -4717,6 +4720,8 @@ export function checkRendered(name, context = {}) {
       require(document.querySelector('.tn[data-id="1"]'), "the earlier conversation is still there");
       const links = shown('.thread .rz-link');
       require(links.some(link => link.dataset.rz === "open-task" && link.dataset.rzState === "needs") && links.some(link => link.dataset.rz === "open-ideas"), "a waiting task and a new proposal each left a card");
+      const tasks = links.filter(link => link.dataset.rz === "open-task").map(link => link.dataset.task);
+      require(new Set(tasks).size === tasks.length, `a task has one card in the feed (${tasks.join()})`);
       for (const link of links) {
         const card = link.getBoundingClientRect(), line = link.querySelector('.attachment-name small:last-child'), box = line.getBoundingClientRect();
         require(box.right <= card.right + 0.5 && box.bottom <= card.bottom + 0.5 && line.scrollWidth <= line.clientWidth + 1 && getComputedStyle(line).webkitLineClamp === "2", `each card's reason wraps inside the card, two lines at most (${words(line)})`);
@@ -4730,14 +4735,15 @@ export function checkRendered(name, context = {}) {
       require(entry.querySelector('.slime-surface') && words(entry.querySelector('b')) === data.members[0].name, "it shows Raphael's face and name");
       require(entry.getAttribute('aria-current') === String(!away), away ? "it is not the open place" : "it is the open place");
       const dot = entry.querySelector('.mb-dot');
-      require(visible(dot) && dot.classList.contains('is-wait') && dot.dataset.light === "waiting" && entry.dataset.light === "wait", "a task that waits lights its orange dot");
+      require(visible(dot) && dot.classList.contains('is-wait') && dot.dataset.light === "waiting", "a task that waits lights its orange dot");
+      require(words(entry) === data.members[0].name, `and it says nothing but the name (${words(entry)})`);
       require(!document.querySelector('.mb-col [data-member="0"]'), "Raphael is still no row of the list");
       for (const animation of entry.getAnimations()) animation.finish();
       const style = getComputedStyle(entry);
       require(style.boxShadow === "none" && parseFloat(style.borderTopWidth) === 0 && (style.outlineStyle === "none" || parseFloat(style.outlineWidth) === 0), "it is flat: no ring, frame or shadow");
       if (away) {
         require(!head.dataset.rzMode && !shown('.rz-tabs').length, "and a slime's header has no tabs");
-        require(style.backgroundColor === "rgba(0, 0, 0, 0)" && !calls("proactive.checkin").length, "it has no fill while elsewhere, and nothing asked for a check-in");
+        require(style.backgroundColor === "rgba(0, 0, 0, 0)", "it has no fill while elsewhere");
       } else {
         const current = shown('.rz-tab[aria-selected="true"]')[0];
         for (const animation of current.getAnimations()) animation.finish();
@@ -4838,7 +4844,6 @@ export function checkRendered(name, context = {}) {
       require(states() === "running,todo,todo,todo", `the first step runs and the rest wait (${states()})`);
       const started = calls("proactive.proposal_start");
       require(started.length === 1 && started[0].params.id === 1 && !look.calls.some(call => String(call.method).startsWith("agent.ask")), "Start is one call of its own, not a typed message");
-      require(shown('.thread .rz-steps').length === 1 && atEnd(), "the conversation holds the one running list, at its end");
       const opening = data.turns.filter(turn => turn.conversation_id === focus()?.conversation_id);
       require(opening.length === 1 && opening[0].question === "開始" && document.querySelector('.thread').textContent.includes(opening[0].text), "the owner's Start opens it, answered once");
       require(focus()?.proposal_id === 1 && look.proactiveProposals().find(item => item.id === 1).state === "accepted", "the task is the proposal's, which is settled");
@@ -4857,21 +4862,18 @@ export function checkRendered(name, context = {}) {
     if (name === "proactive-align") {
       const cards = shown('.thread .ra-body > .conversation-card.rz-ask, .thread .ra-body > .rz-question .conversation-card');
       require(cards.length === 1, `one card waits (${cards.length})`);
-      const card = cards[0], steps = card.closest('.ra-body').querySelector(':scope > .rz-steps-host');
-      const messages = [...document.querySelectorAll('.thread .ra-body > .chat-message:not(.rz-steps-host)')].filter(visible);
-      require(steps && messages.length, "the card follows the checklist under the conversation's replies");
+      const card = cards[0], messages = [...document.querySelectorAll('.thread .ra-body > .chat-message')].filter(visible);
+      require(messages.length, "the card stands under the conversation's replies");
       const frame = element => ([...element.children].find(visible) ?? element).getBoundingClientRect().left;
-      const left = card.getBoundingClientRect().left, near = frame(steps), reply = frame(messages[messages.length - 1]);
-      const difference = round(left - near), fromReply = round(left - reply);
-      require(Math.abs(difference) < 0.5, `the card's frame starts on the left edge of the checklist above it: ${round(left)} against ${round(near)} (${difference} px)`);
-      require(Math.abs(fromReply) < 0.5, `and on the left edge of the reply: ${round(left)} against ${round(reply)} (${fromReply} px)`);
+      const left = card.getBoundingClientRect().left, reply = frame(messages[messages.length - 1]), difference = round(left - reply);
+      require(Math.abs(difference) < 0.5, `the card's frame starts on the left edge of the reply above it: ${round(left)} against ${round(reply)} (${difference} px)`);
       require(card.getBoundingClientRect().width <= 480.5, "at the shared card width");
       const fields = [...card.querySelectorAll('.card-well > .card-field')].filter(visible).map(row => {
         const [word, value] = [...row.children].map(part => part.getBoundingClientRect());
         return round(value.left - word.right);
       });
       require(fields.every(gap => gap >= 8), `each field's value stands clear of its name (${fields.join()} px)`);
-      return { check: name, viewport: window.innerWidth, card: round(left), steps: round(near), reply: round(reply), difference, fromReply, ...(fields.length ? { fields } : {}) };
+      return { check: name, viewport: window.innerWidth, card: round(left), reply: round(reply), difference, ...(fields.length ? { fields } : {}) };
     }
     if (name === "proactive-member-card") {
       inTask();
@@ -4953,7 +4955,7 @@ export function checkRendered(name, context = {}) {
       return { check: name };
     }
     if (name === "proactive-review") {
-      inTask(); none('.thread .rz-steps');
+      inTask();
       const list = shown('.rz-plan-pop .rz-steps li'), task = focus();
       require(list.length === 4 && list.every(row => row.dataset.state === "done" && row.querySelector('input').checked), `the header's pill opens the checklist, every step ticked (${list.map(row => row.dataset.state).join()})`);
       require(task.state === "review" && count() === "等你看結果" && document.querySelector('.rz-task-pill .rz-ring').dataset.state === "review", `the header says where it is (${count()})`);
@@ -4967,8 +4969,9 @@ export function checkRendered(name, context = {}) {
     if (name === "proactive-tasks" || name === "proactive-tasks-ended") {
       const pane = shown('.rz-pane[data-view="tasks"]')[0], all = look.proactiveTasks(), open = name === "proactive-tasks-ended";
       const groups = [...pane.querySelectorAll('.rz-card[data-group]')].map(card => card.dataset.group);
-      require(groups.join() === (open ? "needs,running,ended" : "needs,running"), `groups come in the order of what they need (${groups.join()})`);
-      const groupOf = state => ENDED.includes(state) ? "ended" : state === "review" ? "needs" : state;
+      const groupOf = state => ENDED.includes(state) ? "ended" : state;
+      const expected = ["needs", "review", "running", "ended"].filter(kind => (open || kind !== "ended") && all.some(task => groupOf(task.state) === kind));
+      require(groups.join() === expected.join(), `groups come in the order of what they need (${groups.join()})`);
       for (const card of pane.querySelectorAll('.rz-card[data-group]')) for (const row of card.querySelectorAll('[data-rz="task"]')) {
         const task = all.find(item => item.id === Number(row.dataset.task));
         require(groupOf(task.state) === card.dataset.group, `${task.title} stands in its group`);
@@ -4978,8 +4981,11 @@ export function checkRendered(name, context = {}) {
       require(visible(fold) && words(fold) === `已完成${ended.length}` && fold.getAttribute('aria-expanded') === String(open), `the ended ones are one line that counts them (${words(fold)})`);
       require(ended.length, "one of them is done");
       require(pane.querySelectorAll('[data-rz="task"]').length === (open ? all.length : all.length - ended.length), "and every task is listed once");
-      const waiting = all.find(task => groupOf(task.state) === "needs"), by = pane.querySelector('.rz-card[data-group="needs"] .rz-row-by');
-      require(by.dataset.tone === (waiting.state === "review" ? "look" : "wait") && words(by) === (waiting.state === "review" ? "等你看結果" : "等你"), `the waiting one is marked (${words(by)})`);
+      const by = pane.querySelector('.rz-card[data-group="needs"] .rz-row-by');
+      require(!by || by.dataset.tone === "wait" && words(by) === "等你", `the waiting one is marked (${words(by)})`);
+      for (const row of pane.querySelectorAll('.rz-card[data-group="review"] .rz-row')) require(words(row.querySelector(':scope > [data-rz="task-finish"]')) === "完成", "a result to look at has its Done in the row");
+      const ends = [...pane.querySelectorAll('.rz-row')].map(row => round(row.querySelector(':scope > .rz-row-by, :scope > [data-rz="task-finish"]').getBoundingClientRect().right));
+      require(Math.max(...ends) - Math.min(...ends) <= 0.5, `what each row says or offers ends on one line, however many slimes it has (${ends.join()})`);
       require(visible(document.querySelector('.page-agent .composer')), "the composer stays");
       return { check: name, groups };
     }
@@ -5009,17 +5015,16 @@ export function checkRendered(name, context = {}) {
       return { check: name };
     }
     if (name === "proactive-routine-dialog" || name === "proactive-routine-added") {
-      const made = calls("routines.create");
+      const made = calls("proactive.proposal_start");
       if (name === "proactive-routine-dialog") {
         const dialog = shown('.mb-dialog.rz-preview')[0];
         require(dialog && words(dialog.querySelector('.mb-dlg-head h2')) === "每週五整理本週進度", "the preview names the proposal");
         require(visible(dialog.querySelector('.rz-preview-routine .routine-sentence')) && words(dialog.querySelector('.rz-preview-routine .rz-step-who')) === "小森", "it says when the routine runs and for whom");
         require([...dialog.querySelectorAll('.mb-dlg-act .btn')].map(button => button.dataset.dlg).join() === "more,start" && words(dialog.querySelector('[data-dlg="start"]')) === "加入", "its main action adds the routine, with the ⋯ menu beside it");
-        require(!made.length && !calls("proactive.proposal_settle").length, "nothing is created before the owner answers");
+        require(!made.length, "nothing is created before the owner answers");
         return { check: name };
       }
-      require(made.length === 1 && made[0].params.member_id === 2 && made[0].params.title === "每週五進度回顧" && made[0].params.schedule.kind === "weekly", "the owner's yes creates that one routine");
-      require(calls("proactive.proposal_settle").length === 1 && look.proactiveProposals().find(item => item.id === 2).state === "accepted", "and the proposal is settled");
+      require(made.length === 1 && made[0].params.id === 2 && look.proactiveProposals().find(item => item.id === 2).state === "accepted", "the owner's yes starts that one routine idea");
       require(!shown('.rz-pane[data-view="ideas"] [data-idea="2"]').length, "it leaves the list");
       return { check: name };
     }
@@ -5036,7 +5041,7 @@ export function checkRendered(name, context = {}) {
       const tabs = [...panel.querySelectorAll('.mb-tabs [data-det="tab"]')].map(tab => tab.dataset.tab);
       require(tabs.join() === "details,library,computer", `Raphael's panel keeps details, library and computer (${tabs.join()})`);
       const switches = [...panel.querySelectorAll('[data-rz-builtin]')];
-      require(switches.map(item => item.dataset.rzBuiltin).join() === "brief,patrol,checkin", "the two built-in routines and the check-in");
+      require(switches.map(item => item.dataset.rzBuiltin).join() === "brief,patrol", "the two built-in routines");
       require(!panel.querySelector('.rz-limit, .mb-panel-limits, input[type="number"]'), "and no numbers to tune");
       const set = calls("proactive.builtin_set"), mine = title => data.routines.filter(routine => routine.member_id === 0 && routine.title === title);
       require(mine("晨間簡報").length === 1 && mine("定時巡查").length === 1, "each built-in routine exists once");
@@ -6467,14 +6472,14 @@ export function checkRendered(name, context = {}) {
     if (name === "onboarding-back-hover") {
       const style = getComputedStyle(back);
       require(back.matches(':hover'), "the pointer is on the way back");
-      require(style.backgroundColor === token('--hover') && token('--hover') !== token('--surface-2'), `the way back is one step lighter under the pointer (${style.backgroundColor})`);
+      require(style.backgroundColor === token('--hover') && token('--hover') !== token('--rise'), `the way back is one step deeper under the pointer (${style.backgroundColor})`);
       require(['rgba(0, 0, 0, 0)', 'transparent'].includes(style.borderTopColor) && style.color === token('--text'), `no edge appears under the pointer and its triangle keeps its ink (${style.borderTopColor}, ${style.color})`);
       require(!document.documentElement.hasAttribute('data-keys') && style.outlineStyle === 'none', "the pointer adds no keyboard ring");
     } else {
       const style = getComputedStyle(back);
       require(document.activeElement === back && document.documentElement.hasAttribute('data-keys'), "Shift+Tab from the primary lands on the way back, by the keyboard");
       require(style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2 && style.outlineColor !== 'rgba(0, 0, 0, 0)', `the way back shows the app's focus ring (${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor})`);
-      require(style.backgroundColor === token('--surface-2'), "the way back rests on its quiet surface");
+      require(style.backgroundColor === token('--rise'), "the way back rests on its quiet surface");
       require(parseFloat(style.borderTopLeftRadius) >= back.getBoundingClientRect().height / 2 - 1, "the ring follows the circle");
     }
     return { check: name };
@@ -6966,9 +6971,9 @@ export function checkRendered(name, context = {}) {
     require(form && input && !input.value, "the composer is empty");
     if (name === "composer-line-calm") {
       require(document.activeElement === input, "the caret is in the composer");
-      require(!form.hasAttribute('data-engaged') && line === tone('--line-lit'), `a focus the app gave lights nothing, the line is the resting hairline: ${line} (${tone('--line-lit')})`);
+      require(!form.hasAttribute('data-engaged') && line === tone('--composer-edge'), `a focus the app gave lights nothing, the line is the resting hairline: ${line} (${tone('--composer-edge')})`);
     } else {
-      require(form.hasAttribute('data-engaged') && line === tone('--line-focus'), `pressed into, the composer's line is the bright one: ${line}`);
+      require(form.hasAttribute('data-engaged') && line === tone('--line-lit'), `pressed into, the composer's line is the bright one: ${line}`);
     }
     return { check: name, line };
   }
@@ -7346,7 +7351,8 @@ export function checkRendered(name, context = {}) {
     require(large?.complete && large.naturalWidth > 0, "the picture opens large");
     require(!card.querySelector(".lb-head, .lb-title, h2"), "no bar above the picture");
     const picture = large.getBoundingClientRect(), x = close.getBoundingClientRect();
-    require(x.left >= picture.left && x.right <= picture.right && x.top >= picture.top && x.bottom <= picture.bottom, "the close button sits inside the picture");
+    require(x.right <= innerWidth && innerWidth - x.right <= 24 && x.top >= 32 && x.top <= 48, `the close button stands in the window's top right corner, under the caption (${Math.round(innerWidth - x.right)}, ${Math.round(x.top)})`);
+    require(x.bottom <= picture.top + 1, "the close button never lies on the picture");
     require(picture.width >= Math.min(large.naturalWidth, innerWidth * 0.5) - 1, `the picture is not shrunk: ${Math.round(picture.width)} of ${large.naturalWidth}`);
     return { check: name };
   }

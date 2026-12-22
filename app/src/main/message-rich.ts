@@ -263,10 +263,14 @@ function uniqueSVG(svg: string): string {
     .replace(/#([\w-]+)/g, (all, id: string) => ids.has(id) ? `#${id}${suffix}` : all)
     .replace(/aria-labelledby="([^"]+)"/g, (_all, value: string) => `aria-labelledby="${value.split(" ").map(id => ids.has(id) ? id + suffix : id).join(" ")}"`);
 }
-function colorsOf(root: HTMLElement): Record<string, string> {
-  const style = getComputedStyle(root);
-  return Object.fromEntries(Object.entries({ panel: "--panel", surface: "--surface-2", text: "--text", muted: "--text-2", edge: "--edge" })
-    .map(([key, token]) => [key, style.getPropertyValue(token).trim()]));
+const plainColor = (color: string): string => color.replace(/^color\(srgb ([^\s)]+) ([^\s)]+) ([^\s)]+).*$/,
+  (_all, ...parts: string[]) => "#" + parts.slice(0, 3).map(part => Math.round(Number(part) * 255).toString(16).padStart(2, "0")).join(""));
+function colorsOf(block: HTMLElement): Record<string, string> {
+  const probe = block.appendChild(document.createElement("i"));
+  const colors = Object.fromEntries(Object.entries({ panel: "--panel", surface: "--surface-2", text: "--text", muted: "--text-2", edge: "--edge" })
+    .map(([key, token]) => { probe.style.color = `var(${token})`; return [key, plainColor(getComputedStyle(probe).color)]; }));
+  probe.remove();
+  return colors;
 }
 
 export function mountRichContent(root: HTMLElement): void {
@@ -410,7 +414,7 @@ export function mountRichContent(root: HTMLElement): void {
         if (block.classList.contains("message-diagram")) {
           if (block.dataset.complete !== "true") continue;
           if (sourceViews.has(source) && !block.dataset.query) block.querySelector('[data-rich-act="view-source"]')?.setAttribute("aria-expanded", String(sourceViews.get(source)));
-          const colors = colorsOf(root), key = JSON.stringify([source, colors]);
+          const colors = colorsOf(block), key = JSON.stringify([source, colors]);
           themes.set(block, themeVersion);
           if (states.get(block) === key) continue;
           states.set(block, key);
@@ -483,7 +487,7 @@ export function mountRichContent(root: HTMLElement): void {
     const target = event.target as HTMLElement;
     if ((event.key !== "Enter" && event.key !== " ") || event.repeat || event.isComposing || !target.matches?.('[data-rich-act="open-diagram"]')) return;
     event.preventDefault();
-    showDiagram(target.innerHTML, colorsOf(root).panel);
+    showDiagram(target.innerHTML, colorsOf(target).panel);
   });
   root.addEventListener("click", event => {
     const target = (event.target as Element).closest<HTMLElement>("[data-rich-act]");
@@ -497,7 +501,7 @@ export function mountRichContent(root: HTMLElement): void {
         const selection = getSelection();
         const selecting = !!selection && !selection.isCollapsed && !!selection.anchorNode && block.contains(selection.anchorNode);
         pressed = null;
-        if (!moved && !selecting) showDiagram(target.innerHTML, colorsOf(root).panel);
+        if (!moved && !selecting) showDiagram(target.innerHTML, colorsOf(block).panel);
         break;
       }
       case "copy-source": void copyButton(target, source).catch(error => toaster.info(describeError(error))); break;
@@ -544,7 +548,7 @@ export function mountRichContent(root: HTMLElement): void {
         const image = block.querySelector("img")!;
         showLarge(image.alt, `<img src="${esc(image.src)}" alt="${esc(image.alt)}" referrerpolicy="no-referrer">`); break;
       }
-      case "expand": showDiagram(block.querySelector(".diagram-view")!.innerHTML, colorsOf(root).panel); break;
+      case "expand": showDiagram(block.querySelector(".diagram-view")!.innerHTML, colorsOf(block).panel); break;
     }
   }, true);
   const newContent = new Set<HTMLElement>();

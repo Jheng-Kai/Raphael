@@ -1270,22 +1270,23 @@ test("a message just sent takes the one slime from a task that waits", async () 
 const plan = (over: Partial<ProactiveTask> = {}): ProactiveTask => ({ id: 5, title: "Sample plan", goal: "", state: "running", conversation_id: 1, proposal_id: null,
   plan_turn_id: null, run_turn_id: 31, created_at_ms: 1, started_at_ms: 1, finished_at_ms: null, done: 1, total: 2, members: [],
   steps: ["done", "running"].map((state, index) => ({ id: index + 1, position: index + 1, goal: `Step ${index + 1}`, note: "", kind: "work", state, result: "", member_id: 3, member_name: "Sample", attempts: 1 }) as ProactiveStep), ...over });
-const shownLines = () => [...document.querySelectorAll<HTMLElement>(".thread > li.tn")].map(line => line.dataset.id ?? (line.querySelector("[data-rz-steps]") ? "plan" : line.querySelector(".live-presence") ? "face" : "sent"));
+const asks: Partial<ProactiveTask> = { state: "needs", waiting: { kind: "elsewhere", step_id: 2, member_id: 3, member_name: "Sample" } };
+const shownLines = () => [...document.querySelectorAll<HTMLElement>(".thread > li.tn")].map(line => line.dataset.id ?? (line.querySelector("[data-rz-waiting]") ? "asks" : line.querySelector(".live-presence") ? "face" : "sent"));
 
-test("a task's checklist is the last thing in its conversation while it works, under every later message and over the working face, and leaves the thread once every step is done", async () => {
+test("what a task waits for is the last thing in its conversation, under every later message and over the working face, and leaves once it is answered, and its checklist never stands there", async () => {
   turns = [at(31, { status: "done", text: "Started", messages: reply("Started") })];
-  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan() }));
+  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan(asks) }));
   mount(); await flush();
-  expect(shownLines()).toEqual(["31", "plan"]);
+  expect(shownLines()).toEqual(["31", "asks"]);
   turns = [...turns, at(32)];
   await refresh({ type: "AgentTurn", turn_id: 32, member_id: 0 });
-  expect(shownLines()).toEqual(["31", "32", "plan", "face"]);
+  expect(shownLines()).toEqual(["31", "32", "asks", "face"]);
   expect(presences()).toHaveLength(1);
   turns = [turns[0]!, at(32, { status: "done", text: "Answered", messages: reply("Answered") })];
-  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan({ state: "done", done: 2, steps: plan().steps!.map(step => ({ ...step, state: "done" })) }) }));
+  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan() }));
   await refresh({ type: "AgentTurn", turn_id: 32, member_id: 0 });
   expect(shownLines()).toEqual(["31", "32"]);
-  expect(document.querySelector(".tn-plan")).toBeNull();
+  expect(document.querySelector(".tn-plan, .thread [data-rz-steps]")).toBeNull();
   api.agentAskText.mockReturnValue(new Promise(() => {}));
   $<HTMLTextAreaElement>(".cmp-input").value = "One more thing";
   $(".composer").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await flush();
@@ -1293,17 +1294,17 @@ test("a task's checklist is the last thing in its conversation while it works, u
   expect(presences()).toHaveLength(1);
 });
 
-test("closing the search brings a task's checklist back at once", async () => {
+test("closing the search brings what a task waits for back at once", async () => {
   turns = [at(31, { status: "done", text: "Started", messages: reply("Started") })];
-  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan() }));
+  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan(asks) }));
   mount(); await flush();
   window.dispatchEvent(new CustomEvent("raphael:conversation-shortcut", { detail: "find" }));
   expect(shownLines()).toEqual(["31"]);
   $<HTMLInputElement>(".ra-find-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  expect(shownLines()).toEqual(["31", "plan"]);
+  expect(shownLines()).toEqual(["31", "asks"]);
 });
 
-test("a conversation that is no task's has no checklist", async () => {
+test("a conversation that is no task's waits for nothing", async () => {
   turns = [at(31, { status: "done", text: "Started", messages: reply("Started") })];
   mount(); await flush();
   expect(shownLines()).toEqual(["31"]);

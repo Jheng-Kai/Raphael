@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
-import { feedCardHTML, feedCardsHTML, feedEvent, planHTML, ringHTML, stepsHTML, taskCountText, waitingHTML, type PlanLook } from "./proactive-cards";
+import { cardTurns, feedCardHTML, feedCardsHTML, feedEvent, ringHTML, stepsHTML, taskCountText, waitingHTML, type PlanLook } from "./proactive-cards";
 import type { AgentTurn, ProactiveStep, ProactiveTask, ProactiveTaskState } from "./types";
 
 afterEach(() => setLocale("zh-TW"));
@@ -27,6 +29,16 @@ describe("a task's checklist", () => {
     expect(run).toContain('<i data-face="3" data-size="16"></i><span>小晴</span>');
     expect(run).toContain('data-rz-steps="5" data-rz-state="running"');
     expect(stepsHTML(task({ steps: [] }), LOOK)).toBe("");
+  });
+
+  test("a step done is ticked, one at work or waiting has three dots, and one still to come a dashed ring of eight", () => {
+    const css = readFileSync(join(__dirname, "proactive.css"), "utf8");
+    const rule = (selector: string): string => css.slice(css.indexOf(`${selector} {`)).split("}")[0]!;
+    expect(rule(".message-tasks.rz-steps .message-task > input:checked")).toContain("background: var(--text-3)");
+    expect(rule('.rz-steps li:is([data-state="running"], [data-state="wait"]) > input::after')).toMatch(/width: 11\.1px;[^}]*radial-gradient[^}]*\/ 3\.7px 100%/);
+    expect(rule('.rz-steps li[data-state="todo"] > input')).toMatch(/repeating-conic-gradient\([^}]*45deg\)/);
+    expect(css).not.toMatch(/\.rz-steps[^{}]*\{[^{}]*animation/);
+    expect(rule(".message-tasks.rz-steps .message-task")).toContain("box-shadow: none");
   });
 
   test("a step's result is one plain line, whatever its report was written in", () => {
@@ -97,12 +109,6 @@ describe("what a task waits for", () => {
     expect(html).toContain('data-bgq="yes" data-task="930" data-id="q1"');
     expect(html).toContain('data-bgq="no" data-task="930" data-id="q1"');
   });
-
-  test("a task's plan is its checklist followed by its card", () => {
-    const html = planHTML(task({ state: "needs", waiting: { kind: "elsewhere", step_id: 12, member_id: 4, member_name: "小森" } }), LOOK);
-    expect(html.indexOf("data-rz-steps")).toBeGreaterThan(-1);
-    expect(html.indexOf("data-rz-steps")).toBeLessThan(html.indexOf("data-rz-waiting"));
-  });
 });
 
 describe("a card in Raphael's feed", () => {
@@ -133,6 +139,15 @@ describe("a card in Raphael's feed", () => {
     expect(feedCardHTML(card, id => id === 5 ? "done" : undefined)).toContain(`<small class="rz-link-kind">${t("proactive.done")}</small>`);
     expect(feedCardHTML(card, () => undefined)).toContain(`<small class="rz-link-kind">${t("proactive.review")}</small>`);
     expect(feedCardHTML({ ...card, state: "stopped" })).toContain(`<small class="rz-link-kind">${t("proactive.busy")}</small>`);
+  });
+
+  test("a task has one card in the feed, under the latest message about it, and an idea's card stays where it is", () => {
+    const told = (id: number, task: number): AgentTurn => ({ id, messages: [{ kind: "event", text: JSON.stringify({ type: "task_card", task_id: task, conversation_id: 40 + task, title: `任務 ${task}` }) }] }) as unknown as AgentTurn;
+    const idea = { id: 4, messages: [{ kind: "event", text: JSON.stringify({ type: "proposal_card", proposal_id: 9, title: "提議" }) }] } as unknown as AgentTurn;
+    const turns = [told(1, 5), told(2, 6), told(3, 5), idea];
+    const drawn = (shown: AgentTurn[]): string[] => shown.map(turn => [...feedCardsHTML(turn, undefined, undefined, cardTurns(shown)).matchAll(/data-(task|proposal)="(\d+)"/g)].map(found => found[2]).join());
+    expect(drawn(turns)).toEqual(["", "6", "5", "9"]);
+    expect(drawn(turns.slice(0, 2))).toEqual(["5", "6"]);
   });
 
   test("a proposal put away slides out of the feed and then has no card, and the others stay", () => {

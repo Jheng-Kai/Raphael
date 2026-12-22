@@ -185,7 +185,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     'messaging.ts: danger for iconButton("unplug", t("msg.tg.disconnectTitle"), ` data-msg="disconnect"${busy ? " disabled" : ""}`, "", { danger: true }) = true',
     "pages/dictionary.ts: danger for iconBtn(\"trash\", t(\"dictionary.006\", { p0: entry.word }), ' data-act=\"word-delete\"', \"\", { danger: true }) = true",
     "pages/history.ts: danger for iconBtn(\"trash\", t(\"history.004\"), ' data-act=\"history-delete\"', \"\", { danger: true }) = true",
-    "proactive.ts: danger for t(\"members.delete\") = true",
+    "proactive-panes.ts: danger for iconButton(\"trash\", t(\"members.delete\"), ` data-rz=\"task-delete\" data-task=\"${task.id}\" data-k=\"task-delete:${task.id}\"`, \"rz-del\", { danger: true }) = true",
     "safety-rules.ts: danger for iconButton(\"trash\", t(\"rules.delete\", { p0: rule.action }), ` data-rule=\"delete\" data-id=\"${rule.id}\"${off}`, \"\", { danger: true }) = true",
     'services.ts: danger for iconButton("unplug", `${t("services.remove")} ${name}`, attrs, "row svc-remove", { danger: true }) = true',
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"skill-remove\" data-key=\"${esc(p.key)}\" data-id=\"${skill.id}\"${v.refreshing.has(p.key) ? \" disabled\" : \"\"}`, \"\", { danger: true }) = true",

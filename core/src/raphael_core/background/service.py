@@ -2248,7 +2248,7 @@ class BackgroundService:
                 speaker=speaker,team=team,turned_off=self._tools.turned_off(),
                 max_tier=Tier.T3 if self._gate.full_permission else SNAPSHOT_MAX_TIER,
                 background_management=task.scope == "private" and not delegated and task.from_member_id in (None, task.member_id),
-                routine=task.routine_id is not None or task.session_id.startswith("proactive:checkin:"),
+                routine=task.routine_id is not None,
                 child=delegated)
         run = TaskRun(
             task_id=task.id,

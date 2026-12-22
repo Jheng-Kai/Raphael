@@ -1,21 +1,20 @@
 import "./proactive.css";
 import * as api from "./api";
 import { cardFailure } from "./card";
-import { feedEvents, livePlan, stepsHTML, type ProposalAway } from "./proactive-cards";
+import { cardStands, feedEvents, livePlan, stepsHTML, type ProposalAway } from "./proactive-cards";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
-import { RAPHAEL_ID } from "./members";
-import { PANES, entryLine, entryState, newestIdea, paneHTML, tabsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
+import { RAPHAEL_ID, faceHTML } from "./members";
+import { PANES, entryLight, newestIdea, paneHTML, tabsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
 import { ideaActions, openPreview, startLabel, type PreviewHooks } from "./proactive-preview";
 import { raphaelName } from "./raphael";
 import { confirmDelete } from "./member-dialogs";
-import { lightHTML } from "./sidebar-light";
-import type { AgentTurn, MainEvent, ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
-import { backButton as backHTML, closeMenu, esc, openMenu, openPopover, patchHTML, reducedMotion, toaster } from "./ui";
+import { lightHTML, lightName } from "./sidebar-light";
+import type { AgentTurn, MainEvent, Member, ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
+import { backButton as backHTML, closeMenu, esc, openMenu, openPopover, patchHTML, placeMenu, reducedMotion, toaster } from "./ui";
 
 export type { ProactiveView } from "./proactive-panes";
 const CHEER_MS = 1900;
-const FOLD_MS = 760;
 const AWAY_MS = 760;
 
 export interface ProactiveHost {
@@ -28,6 +27,7 @@ export interface ProactiveHost {
   scroller: HTMLElement;
   sidebarTop: HTMLElement | null;
   ready(): boolean;
+  raphael(): Member | undefined;
   inRaphael(): boolean;
   shown(): boolean;
   conversation(): number | undefined;
@@ -54,7 +54,7 @@ export interface Proactive {
   proposalAway(proposalId: number): ProposalAway | undefined;
   click(event: MouseEvent): boolean;
   answering(key: string): boolean;
-  stamp(turn: AgentTurn): string;
+  stamp(turn: AgentTurn, cardTurn?: ReadonlyMap<number, number>): string;
   keepPlan(conversation: number | undefined, plan: ProactiveTask | undefined): void;
   planOf(conversation: number | undefined): ProactiveTask | undefined;
   leavePane(): void;
@@ -68,7 +68,6 @@ export function createProactive(host: ProactiveHost): Proactive {
   let view: ProactiveView = "feed";
   let from: ProactiveView = "tasks";
   let loads = 0;
-  let here = false;
   let endedOpen = false;
   const leaving = new Set<number>();
   const away = new Map<number, ProposalAway>();
@@ -82,6 +81,7 @@ export function createProactive(host: ProactiveHost): Proactive {
   const pill = document.createElement("button");
   pill.type = "button"; pill.className = "rz-task-pill"; pill.dataset.rz = "plan"; pill.hidden = true;
   pill.setAttribute("aria-haspopup", "dialog"); pill.setAttribute("aria-expanded", "false");
+  pill.addEventListener("animationend", () => pill.classList.remove("is-took"));
   host.head.append(tabs, pill);
   const made = document.createElement("template");
   made.innerHTML = backHTML(t("proactive.back"), ' data-rz="back" hidden', "ra-tool rz-back");
@@ -130,26 +130,19 @@ export function createProactive(host: ProactiveHost): Proactive {
     setTimeout(() => drops.remove(), 1100);
   }
 
-  function foldPlan(id: number): void {
-    const card = document.querySelector<HTMLElement>(`.tn-plan [data-rz-steps="${id}"]`);
-    if (!card || pill.hidden || reducedMotion()) return;
-    const from = card.getBoundingClientRect(), to = pill.getBoundingClientRect();
-    const ghost = card.cloneNode(true) as HTMLElement;
-    ghost.classList.add("rz-plan-ghost"); ghost.setAttribute("aria-hidden", "true");
-    Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
-    ghost.style.setProperty("--dx", `${to.left + to.width / 2 - from.left - from.width / 2}px`);
-    ghost.style.setProperty("--dy", `${to.top + to.height / 2 - from.top - from.height / 2}px`);
-    ghost.style.setProperty("--sx", String(Math.min(1, to.width / Math.max(1, from.width))));
-    ghost.style.setProperty("--sy", String(Math.min(1, to.height / Math.max(1, from.height))));
-    document.body.append(ghost);
-    pill.classList.add("is-took");
-    setTimeout(() => { ghost.remove(); pill.classList.remove("is-took"); }, FOLD_MS);
-  }
-
+  let planPop: HTMLElement | null = null;
   function openPlan(): void {
     const plan = plans.get(host.conversation() ?? -1);
     if (!plan || pill.getAttribute("aria-expanded") === "true") { closeMenu(); return; }
-    openPopover(pill, stepsHTML(plan, { face: host.face }), { className: "rz-plan-pop", role: "dialog", label: plan.title, placement: "below" });
+    planPop = openPopover(pill, stepsHTML(plan, { face: host.face }), { className: "rz-plan-pop", role: "dialog", label: plan.title, placement: "center" });
+  }
+
+  function drawPlan(): void {
+    if (!planPop?.isConnected) return;
+    const plan = plans.get(host.conversation() ?? -1);
+    if (!plan || pill.hidden) { closeMenu(); return; }
+    patchHTML(planPop, stepsHTML(plan, { face: host.face }));
+    placeMenu();
   }
 
   async function load(): Promise<void> {
@@ -166,20 +159,15 @@ export function createProactive(host: ProactiveHost): Proactive {
   }
 
   function drawEntry(): void {
-    if (host.inRaphael() && host.shown() && newestIdea(overview) > ideasSeen()) {
+    const open = host.inRaphael() && host.shown(), raphael = host.raphael();
+    if (open && newestIdea(overview) > ideasSeen()) {
       try { localStorage.setItem(SEEN_KEY, String(newestIdea(overview))); } catch { }
     }
-    const { light, words } = entryState(overview, host.inRaphael(), host.feedUnread(), ideasSeen()), line = entryLine(overview);
-    patchHTML(entry, `${host.face(RAPHAEL_ID, 22)}<span class="rz-entry-main"><b>${esc(raphaelName())}</b>` +
-      `${line.text ? `<small${line.wait ? ' data-tone="wait"' : ""}>${esc(line.text)}</small>` : ""}</span>${lightHTML(light === "wait" ? "waiting" : light ? "message" : null)}`);
-    const label = line.text ? "" : words;
-    if (entry.title !== label) {
-      entry.title = label;
-      if (label) entry.setAttribute("aria-label", label); else entry.removeAttribute("aria-label");
-    }
+    const light = entryLight(overview, raphael, open, host.feedUnread(), ideasSeen());
+    patchHTML(entry, `${raphael ? faceHTML(raphael, 24, { moving: true }) : ""}<b>${esc(raphaelName())}</b>${lightHTML(light)}`);
+    entry.setAttribute("aria-label", light ? `${raphaelName()} · ${lightName(light)}` : raphaelName());
     entry.hidden = !host.ready();
-    entry.setAttribute("aria-current", String(host.inRaphael() && host.shown()));
-    entry.dataset.light = light;
+    entry.setAttribute("aria-current", String(open));
   }
 
   function draw(): void {
@@ -203,9 +191,7 @@ export function createProactive(host: ProactiveHost): Proactive {
       if (pane === id) patchHTML(panes[id], paneHTML(id, data));
     }
     drawEntry();
-    const arrived = mode === "nav" && host.ready() && host.shown();
-    if (arrived && !here) void api.core("proactive.checkin").catch(() => undefined);
-    here = arrived;
+    drawPlan();
   }
 
   function go(next: ProactiveView): void {
@@ -249,19 +235,13 @@ export function createProactive(host: ProactiveHost): Proactive {
   const ideaHooks: PreviewHooks = {
     face: host.face,
     async start(item) {
-      if (item.kind === "routine") {
-        const routine = item.routine;
-        if (!routine) return false;
-        await api.routinesCreate({ member_id: routine.member_id, title: routine.title, prompt: routine.prompt, schedule: routine.schedule, when: null });
-        await api.core("proactive.proposal_settle", { id: item.id });
-        await settled();
-        return true;
+      const { task } = await api.core<{ task?: ProactiveTask }>("proactive.proposal_start", { id: item.id });
+      if (task) {
+        if (!taskById(task.id)) extra.set(task.id, task);
+        const main = host.mainConversation();
+        if (main !== undefined && host.conversation() !== main) host.openConversation(main);
+        go("feed");
       }
-      const started = await api.core<{ task: ProactiveTask }>("proactive.proposal_start", { id: item.id });
-      if (!taskById(started.task.id)) extra.set(started.task.id, started.task);
-      const main = host.mainConversation();
-      if (main !== undefined && host.conversation() !== main) host.openConversation(main);
-      go("feed");
       await settled();
       return true;
     },
@@ -294,17 +274,6 @@ export function createProactive(host: ProactiveHost): Proactive {
     openMenu(button, [], "", () => {}, undefined, [
       { label: startLabel(proposal), icon: "play", run: pick(() => ideaHooks.start(proposal)) },
       ...ideaActions(proposal, ideaHooks, pick),
-    ]);
-  }
-
-  function taskMenu(button: HTMLElement, id: number): void {
-    const task = taskById(id);
-    if (!task) return;
-    const run = (work: () => Promise<void>) => () => { closeMenu(); void work(); };
-    openMenu(button, [], "", () => {}, undefined, [
-      ...(task.state === "review" ? [{ label: t("proactive.finish"), icon: "check" as const,
-        run: run(() => act(`task:${id}`, () => api.core("proactive.task_finish", { task_id: id }))) }] : []),
-      { label: t("members.delete"), icon: "trash" as const, danger: true, run: run(() => removeTask(task)) },
     ]);
   }
 
@@ -366,7 +335,8 @@ export function createProactive(host: ProactiveHost): Proactive {
       case "approve": step("proactive.step_answer", { step_id: stepId, approved: true }); break;
       case "decline": step("proactive.step_answer", { step_id: stepId, approved: false }); break;
       case "assign": step("proactive.step_assign", { step_id: stepId, member_id: Number(control.dataset.member) }); break;
-      case "task-more": taskMenu(control, taskId); break;
+      case "task-finish": void act(`task:${taskId}`, () => api.core("proactive.task_finish", { task_id: taskId })); break;
+      case "task-delete": { const task = taskById(taskId); if (task) void removeTask(task); break; }
       case "fold": endedOpen = !endedOpen; draw(); break;
       case "plan": openPlan(); break;
       default: return false;
@@ -389,12 +359,14 @@ export function createProactive(host: ProactiveHost): Proactive {
   return {
     view: () => view, go, draw, load, follow, overview: () => overview, taskOf, taskState: id => taskById(id)?.state, proposalAway: id => away.get(id), click,
     answering: key => busy.has(key),
-    stamp: turn => feedEvents(turn).map(event => event.task_id === undefined ? away.get(event.proposal_id!) ?? "" : taskById(event.task_id)?.state ?? "").join(),
+    stamp: (turn, cardTurn) => feedEvents(turn).map(event => event.task_id === undefined ? away.get(event.proposal_id!) ?? ""
+      : cardStands(event, turn, cardTurn) ? taskById(event.task_id)?.state ?? "" : "-").join(),
     keepPlan: (conversation, plan) => {
       if (conversation === undefined || !plan) return;
       const before = plans.get(conversation);
       plans.set(conversation, plan);
-      if (before && livePlan(before) && !livePlan(plan) && shownTask()?.id === plan.id) foldPlan(plan.id);
+      if (before && livePlan(before) && !livePlan(plan) && shownTask()?.id === plan.id) pill.classList.add("is-took");
+      drawPlan();
     },
     planOf: conversation => conversation === undefined ? undefined : plans.get(conversation),
     leavePane: () => { if (view !== "feed" && host.inRaphael() && !shownTask()) { view = "feed"; draw(); } },

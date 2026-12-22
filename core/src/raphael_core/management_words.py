@@ -11,6 +11,7 @@ EFFECTS = {
     "member_skill_delete": ("Delete the skill and its permissions", "刪除技能套件與授權", "スキルと権限を削除"),
     "member_command_delete": ("Delete the member's command", "刪除指令", "コマンドを削除"),
     "member_routine_delete": ("Delete the routine and its schedule", "刪除例行任務及排程", "定期タスクと予定を削除"),
+    "task_delete": ("Delete the task and its conversation", "刪除任務和它的對話", "タスクとその会話を削除"),
     "remove_key": ("Delete this program key from the shared vault", "刪除共用的程式金鑰", "共有のプログラムキーを削除"),
     "connection_disconnect": ("Disconnect and revoke its authorization", "中斷連線並撤銷認證", "接続と認証を解除"),
     "connector_disconnect": ("Disconnect the app and revoke its authorization", "中斷應用程式連線並撤銷認證", "アプリ接続と認証を解除"),
@@ -44,6 +45,12 @@ FAMILIES = {
     "setting": ("Change a setting", "變更一項設定", "設定を1つ変更"),
     "mark_read": ("Mark conversations as read", "將對話標為已讀", "会話を既読にする"),
     "add_mcp_server": ("Add a custom connection", "新增自訂連線", "カスタム接続を追加"),
+    "idea_start": ("Start the idea", "開始這個提議", "この提案を開始"),
+    "idea_skip": ("Skip the idea", "略過這個提議", "この提案をスキップ"),
+    "idea_dismiss": ("Not interested in the idea", "對這個提議不感興趣", "この提案は興味なし"),
+    "idea_like": ("Change whether you like ideas like this", "變更是否喜歡這類提議", "こういう提案が好きかどうかを変更"),
+    "task_finish": ("Mark the task as done", "把這個任務標為完成", "このタスクを完了にする"),
+    "task_hand_on": ("Give the task's stuck step to another member", "把任務卡住的步驟交給別人", "タスクの止まったステップを別のメンバーに任せる"),
 }
 FAMILY = {
     "member_library_import": "skill_update", "member_library_update": "skill_update",
@@ -55,6 +62,7 @@ FAMILY = {
     "connection_set_icon": "connection_icon",
     "dictionary_add": "dictionary_add", "dictionary_import": "dictionary_add", "memory_document_update": "memory_update",
     "member_read": "mark_read", "members_mark_all_read": "mark_read", "add_mcp_server": "add_mcp_server",
+    **{name: name for name in ("idea_start", "idea_skip", "idea_dismiss", "idea_like", "task_finish", "task_hand_on")},
 }
 
 _CJK = ("zh-TW", "zh-CN", "ja")

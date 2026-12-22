@@ -337,7 +337,7 @@ export interface ProactiveProposal {
   steps?: { goal: string; note: string; kind: "work" | "create_member"; member_id: number | null; member_name: string }[];
   routine?: { member_id: number; member_name: string; title: string; prompt: string; schedule: RoutineSchedule };
 }
-export interface ProactiveBuiltin { key: "brief" | "patrol" | "checkin"; title: string; schedule: RoutineSchedule | null; enabled: boolean; routine_id: number | null }
+export interface ProactiveBuiltin { key: "brief" | "patrol"; title: string; schedule: RoutineSchedule; prompt: string; enabled: boolean; routine_id: number | null }
 export type StartedIdea = ProactiveProposal & { task_id: number };
 export interface ProactiveOverview {
   proposals: ProactiveProposal[]; started?: StartedIdea[]; active: ProactiveTask[]; ended: ProactiveTask[];

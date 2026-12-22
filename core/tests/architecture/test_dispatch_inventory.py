@@ -322,7 +322,7 @@ RISK = {
         "connection_tool",
         "connection_tools", "connector_update", "conversation_list", "copy_text", "create_member", "delegate_task",
         "dictionary_add", "dictionary_import", "dictionary_list", "dictionary_manage", "group_create", "group_rename",
-        "group_update", "handoff", "lock_screen", "manage_connection", "mcp:media/image_generate",
+        "group_update", "handoff", "idea_dismiss", "idea_like", "idea_skip", "idea_start", "lock_screen", "manage_connection", "mcp:media/image_generate",
         "mcp:media/text_to_speech", "mcp:media/video_generate", "media_next", "media_play_pause", "media_previous",
         "member_avatar", "member_command_save", "member_commands_list", "member_cover", "member_create",
         "member_duplicate", "member_library_list", "member_manage", "member_read", "member_routine_create",
@@ -334,13 +334,13 @@ RISK = {
         "settings_cleanup_model", "settings_first_bot_profile",
         "settings_history_retention_days", "settings_image_model", "settings_languages",
         "settings_model_favorites", "settings_owner_about", "settings_owner_name",
-        "settings_pdf_enabled", "settings_pdf_service", "settings_proactive_checkin",
+        "settings_pdf_enabled", "settings_pdf_service",
         "settings_quick_effort", "settings_quick_model", "settings_raphael_draft_first", "settings_read",
         "settings_searxng_url", "settings_stt_cloud_model",
         "settings_update", "settings_video_model", "settings_vision_enabled",
         "settings_vision_model", "settings_web_read_enabled", "settings_web_read_service",
         "settings_web_search_enabled", "settings_web_search_service", "skill_manage", "skill_read", "skills_list",
-        "stop_work", "volume_down", "volume_mute", "volume_up", "work_status",
+        "stop_work", "task_board", "task_finish", "task_hand_on", "task_manage", "task_read", "volume_down", "volume_mute", "volume_up", "work_status",
     },
     Tier.T2: {
         "cli_permission", "computer_act_final", "computer_use_app", "mcp:local/local_exec", "mcp:owner_files/edit_file",
@@ -351,7 +351,7 @@ RISK = {
         "dictionary_delete", "group_delete", "management_batch", "member_command_delete", "member_delete",
         "member_history_clear", "member_history_delete", "member_library_delete", "member_library_import",
         "member_library_update", "member_primary", "member_routine_delete", "member_skill_delete", "memory_clear",
-        "memory_summary_clear", "remove_key", "room_delete", "room_members", "routine_delete",
+        "memory_summary_clear", "remove_key", "room_delete", "room_members", "routine_delete", "task_delete",
     },
 }
 MEMBER_COMPUTER = {

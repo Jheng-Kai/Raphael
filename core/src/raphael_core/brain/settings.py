@@ -80,7 +80,6 @@ DEFAULTS: dict[str, Any] = {
     "vision_enabled": True,
     "pdf_enabled": True,
     "proactive_routines": {},
-    "proactive_checkin": True,
 }
 
 AGENT_TEXT_MAX_CHARS = 100

@@ -1269,14 +1269,15 @@ export function installMock(fixture, config = {}, target = window) {
   const proactive = (() => {
     const stage = variant.proactive ?? "", minute = 60000;
     const nameOf = id => data.members.find(member => member.id === id)?.name ?? "";
-    const kept = { proposals: [], tasks: [], routines: {}, question: null, checkins: 0, checkin: true };
+    const kept = { proposals: [], tasks: [], routines: {}, question: null };
     const BUILTIN_LOCALES = ["zh-TW", "en", "ja", "zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr"];
     const BUILTIN = {
-      brief: [["晨間簡報", "Morning brief", "朝のブリーフィング", "晨间简报", "아침 브리핑", "Resumen matutino", "Point du matin", "Morgenbriefing", "Resumo da manhã", "Briefing del mattino", "Утренняя сводка", "Bản tin buổi sáng", "สรุปยามเช้า", "Ringkasan pagi", "Sabah özeti"], { kind: "daily", time: "08:30" }],
-      patrol: [["定時巡查", "Patrol", "定期巡回", "定时巡查", "정기 순찰", "Ronda", "Ronde", "Rundgang", "Ronda", "Ronda", "Обход", "Tuần tra định kỳ", "ตรวจตราตามเวลา", "Patroli", "Devriye"], { kind: "every", hours: 3, from: "09:00", to: "22:00" }],
+      brief: [["晨間簡報", "Morning brief", "朝のブリーフィング", "晨间简报", "아침 브리핑", "Resumen matutino", "Point du matin", "Morgenbriefing", "Resumo da manhã", "Briefing del mattino", "Утренняя сводка", "Bản tin buổi sáng", "สรุปยามเช้า", "Ringkasan pagi", "Sabah özeti"], { kind: "daily", time: "08:30" },
+        "看看昨天到現在有什麼變化：郵件、日曆、任務、成員最近做的事。寫一則短簡報：發生了什麼、今天有什麼在等我、哪些事有風險。"],
+      patrol: [["定時巡查", "Patrol", "定期巡回", "定时巡查", "정기 순찰", "Ronda", "Ronde", "Rundgang", "Ronda", "Ronda", "Обход", "Tuần tra định kỳ", "ตรวจตราตามเวลา", "Patroli", "Devriye"], { kind: "every", hours: 3, from: "09:00", to: "22:00" },
+        "看看上次巡查之後有什麼新的事：郵件、未來三天的日曆、成員還沒做完的事。有新的事需要我才說。"],
     };
-    const CHECKIN = ["回來時的問候", "Welcome back", "おかえりのあいさつ", "回来时的问候", "돌아왔을 때 인사", "Bienvenida al volver", "Accueil au retour", "Begrüßung bei der Rückkehr", "Boas-vindas ao voltar", "Bentornato", "Приветствие при возвращении", "Chào khi bạn quay lại", "ทักทายเมื่อกลับมา", "Sapaan saat kembali", "Dönüşte karşılama"];
-    const builtinTitle = key => (BUILTIN[key]?.[0] ?? CHECKIN)[Math.max(0, BUILTIN_LOCALES.indexOf(data.device.ui_language))];
+    const builtinTitle = key => BUILTIN[key][0][Math.max(0, BUILTIN_LOCALES.indexOf(data.device.ui_language))];
     const main = () => { mainConversation(0); return data.conversations.find(item => item.member_id === 0 && item.is_default).id; };
     const step = (id, goal, note, member, state = "todo", more = {}) => ({ id, position: id % 10, goal, note, kind: "work", state, result: "",
       member_id: member, member_name: nameOf(member), attempts: state === "todo" ? 0 : 1, tried: [], ...more });
@@ -1317,7 +1318,7 @@ export function installMock(fixture, config = {}, target = window) {
       data.turns.push(made);
       return made;
     };
-    const feed = (task, kind, at) => card(`${kind === "review" ? "做好了，等你看結果" : "等你確認"}：${task.title}`, at,
+    const feed = (task, kind, at) => card(kind === "review" ? RESULT : waitingOf(task)?.text ?? kept.question?.text ?? `${nameOf(2)} 在自己的對話裡等你回覆`, at,
       { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: kind });
     const create = (task, held) => {
       const made = { ...(data.members.find(other => other.id !== 0) ?? {}), id: nextId(data.members), name: held.draft.name, role: held.draft.role, blurb: "", activity: "idle", unread: false, waiting: false };
@@ -1336,7 +1337,7 @@ export function installMock(fixture, config = {}, target = window) {
     const launch = (id, title, goal, steps, at, proposal = null, agreed = false) => {
       const conversation = nextId(data.conversations);
       data.conversations.push({ id: conversation, member_id: 0, title, is_default: false, kind: "standard", task: id, created_at_ms: at, updated_at_ms: at });
-      const run = turn(nextId(data.turns), conversation, "開始了，每完成一步我會在這裡打勾", at, { question: "開始", route: "answer", source: "app" });
+      const run = turn(nextId(data.turns), conversation, "開始了", at, { question: "開始", route: "answer", source: "app" });
       data.turns.push(run);
       const task = { id, title, goal, state: "running", conversation_id: conversation, plan_turn_id: null, run_turn_id: run.id,
         created_at_ms: at, started_at_ms: at, finished_at_ms: null, steps, proposal_id: proposal };
@@ -1364,10 +1365,10 @@ export function installMock(fixture, config = {}, target = window) {
         started: started.map(({ state, plan, ...shown }) => ({ ...shown, task_id: kept.tasks.find(task => task.proposal_id === shown.id).id })),
         active: active.map(task => view(task, false)), ended: ended.map(task => view(task, false)),
         counts: { proposals: open.length, active: active.length, waiting: active.filter(task => task.state === "needs").length },
-        builtin: [...Object.entries(BUILTIN).map(([key, [, schedule]]) => {
+        builtin: Object.entries(BUILTIN).map(([key, [, schedule, prompt]]) => {
           const routine = data.routines.find(item => item.id === kept.routines[key]);
-          return { key, title: routine?.title ?? builtinTitle(key), schedule: routine?.schedule ?? schedule, enabled: !!routine?.enabled, routine_id: routine?.id ?? null };
-        }), { key: "checkin", title: builtinTitle("checkin"), schedule: null, enabled: kept.checkin, routine_id: null }] };
+          return { key, title: routine?.title ?? builtinTitle(key), schedule: routine?.schedule ?? schedule, prompt, enabled: !!routine?.enabled, routine_id: routine?.id ?? null };
+        }) };
     };
     if (stage) {
       for (const [key, [, schedule]] of Object.entries(BUILTIN)) {
@@ -1410,8 +1411,6 @@ export function installMock(fixture, config = {}, target = window) {
     const need = (found, message) => { if (!found) throw new Error(`[-32602] Invalid params: ${message}`); return found; };
     const call = (method, p) => {
       if (method === "proactive.overview") return overview();
-      if (method === "proactive.checkin") { kept.checkins++; return { started: false }; }
-      if (method === "proactive.builtin_set" && p.key === "checkin") { kept.checkin = p.enabled; changed(); return { builtin: overview().builtin }; }
       if (method === "proactive.builtin_set") {
         const [, schedule] = need(BUILTIN[p.key], "key is brief or patrol; enabled is true or false"), title = builtinTitle(p.key);
         const routine = data.routines.find(item => item.id === kept.routines[p.key]);
@@ -1426,15 +1425,21 @@ export function installMock(fixture, config = {}, target = window) {
         const proposal = need(kept.proposals.find(item => item.id === p.id), "there is no such proposal");
         if (method === "proactive.proposal_dismiss") { proposal.state = "dismissed"; changed(); return { dismissed: true }; }
         if (method === "proactive.proposal_skip") { proposal.state = "skipped"; changed(); return { skipped: true }; }
-        if (method === "proactive.proposal_settle") { need(proposal.kind === "routine", "only a routine proposal is settled this way"); proposal.state = "accepted"; changed(); return { settled: true }; }
         if (method === "proactive.proposal_like") { need(typeof p.liked === "boolean", "liked must be true or false"); proposal.liked = p.liked; changed(); const { state, plan, ...shown } = proposal; return { proposal: shown }; }
         if (method !== "proactive.proposal_start") return unsupported(method);
-        need(proposal.kind === "task", "a routine proposal is answered in the add-routine dialog");
+        if (proposal.kind === "routine") {
+          need(proposal.state === "open", "This proposal has already been answered");
+          const { member_id, title, prompt, schedule } = proposal.routine;
+          const routine = { id: nextId(data.routines), member_id, title, prompt, schedule, enabled: true, last_run: null, next_run: data.now + 86400000 };
+          data.routines.push(routine); proposal.state = "accepted";
+          notify("RoutinesChanged", { member_id }); changed();
+          return { routine };
+        }
         const begun = kept.tasks.find(item => item.proposal_id === proposal.id);
         if (proposal.state !== "open") return { task: view(need(begun, "This proposal has already been answered")) };
         proposal.state = "accepted";
         const task = launch(nextId(kept.tasks), proposal.title, proposal.reason, structuredClone(proposal.plan), Date.now(), proposal.id, true);
-        const said = card("開始了，做好或需要你的時候我會在這裡說", Date.now(), { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: "running" },
+        const said = card("開始了", Date.now(), { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: "running" },
           { question: "開始", quote: { author: proposal.title, text: proposal.reason } });
         notify("ConversationsChanged", { member_id: 0 }); changed(task); notify("AgentTurn", { turn_id: said.id, member_id: 0 });
         return { task: view(task) };
@@ -2567,9 +2572,8 @@ export function installMock(fixture, config = {}, target = window) {
       case "secrets.clear_openrouter_key": keyRemoved = true; return {};
       case "history.clear": { const deleted=data.history.length; data.history=[]; return {deleted}; }
       case "agent.history.clear": { const before=data.turns.length;data.turns=data.turns.filter(t=>t.member_id!==(p.member_id??0));return {deleted:before-data.turns.length}; }
-      case "proactive.overview": case "proactive.task": case "proactive.proposal_start": case "proactive.proposal_like": case "proactive.proposal_skip": case "proactive.proposal_dismiss": case "proactive.proposal_settle":
+      case "proactive.overview": case "proactive.task": case "proactive.proposal_start": case "proactive.proposal_like": case "proactive.proposal_skip": case "proactive.proposal_dismiss":
       case "proactive.task_finish": case "proactive.task_delete": case "proactive.step_answer": case "proactive.step_assign": case "proactive.builtin_set":
-      case "proactive.checkin":
         return proactive.call(method, p);
       default: return unsupported(method);
     }

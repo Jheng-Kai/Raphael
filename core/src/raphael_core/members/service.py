@@ -1988,9 +1988,11 @@ class MembersService:
         if item.rpc.startswith("routines."):
             identifier = arguments.get("id")
             routine = self.store.routine(identifier) if type(identifier) is int else None
+        if item.rpc.startswith("proactive."):
+            identifier = arguments.get("task_id", arguments.get("id"))
         names: list[str] = []
         notes: list[str] = []
-        if item.rpc.startswith("members.") or name.startswith(("member_history", "member_routine", "member_skill", "member_command")):
+        if item.rpc.startswith("members.") or name.startswith(("member_history", "member_routine", "member_skill", "member_command", "task_hand_on")):
             member_id = (arguments.get("member_id", routine.member_id if routine else None)
                          if item.rpc.startswith(("routines.", "members.skills", "members.commands")) or name.startswith("member_history")
                          else arguments.get("member_id", arguments.get("id")))
@@ -1998,7 +2000,8 @@ class MembersService:
         else:
             who = None
         table = ("member_groups" if item.rpc.startswith("groups.") else "rooms" if item.rpc.startswith("rooms.")
-                 else "conversations" if item.rpc.startswith("conversations.") else "routines" if item.rpc.startswith("routines.") else None)
+                 else "conversations" if item.rpc.startswith("conversations.") else "routines" if item.rpc.startswith("routines.")
+                 else "proactive_tasks" if name.startswith("task_") else "proactive_proposals" if name.startswith("idea_") else None)
         if table and type(identifier) is int:
             record = self._conn.execute(f"SELECT * FROM {table} WHERE id=?", (identifier,)).fetchone()
             if record:
@@ -2327,18 +2330,21 @@ class MembersService:
                 used.add(approval.pending_id)
                 self._management_approvals = used
 
+    def zone(self):
+        from zoneinfo import ZoneInfo
+
+        name = self._settings.get("routine_timezone") or self._settings.get("routine_detected_timezone")
+        return ZoneInfo(name) if name else self._tz
+
     async def admin_tool(self, member_id: int, name: str, arguments: dict, *, interactive: bool = False, approval=None) -> dict:
         from ..management import REGISTRY, resolve
         self.authorize_management(member_id, name, arguments, interactive=interactive, approval=approval)
         if name == "team_work":
-            from zoneinfo import ZoneInfo
             from .team_work import read
 
             if "member_id" in arguments and type(arguments["member_id"]) is not int:
                 raise invalid_params("member_id must identify an existing member")
-            zone_name = self._settings.get("routine_timezone") or self._settings.get("routine_detected_timezone")
-            zone = ZoneInfo(zone_name) if zone_name else self._tz
-            return read(self._conn, await self._list({}), zone, self._now_ms(),
+            return read(self._conn, await self._list({}), self.zone(), self._now_ms(),
                         arguments.get("member_id"), arguments.get("days", 14))
         if name == "team_overview":
             roster = await self._list({})

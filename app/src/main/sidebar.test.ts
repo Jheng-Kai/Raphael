@@ -311,7 +311,7 @@ test("a row is a 54 px highlight 58 px from the next, and the foot is one row", 
   expect(css).toMatch(/\n\.sidebar-foot-row \{ display: flex; align-items: center;/);
   expect(css).toMatch(/:root\[data-sidebar-collapsed\] \.sidebar-foot-row \{ display: contents; \}/);
   expect(css).toMatch(/\.side \.sidebar-account \{[^}]*width: 36px; height: 36px/);
-  expect(css).toMatch(/\.sidebar-apps \{[^}]*height: 36px[^}]*border-radius: var\(--r-pill\); background: var\(--surface-2\)/);
+  expect(css).toMatch(/\.sidebar-apps \{[^}]*height: 36px[^}]*border-radius: var\(--r-pill\); background: var\(--rise\)/);
   expect(css).toMatch(/--marks-spread: 3px; --marks-lift: 1px; --marks-scale: 1; --marks-turn: 8deg; --marks-time-in: 300ms; --marks-ease-in: var\(--marks-spring\); --marks-time-out: 300ms; --marks-ease-out: var\(--marks-spring\)/);
   expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{[^@]*\.sidebar-apps:hover \.sidebar-app-mark \{[^}]*transform: translate\(/);
   expect(css).not.toMatch(/sidebar-account-name|sidebar-dictation|sidebar-home/);

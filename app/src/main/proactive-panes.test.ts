@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
-import { entryLine, entryState, paneHTML, tabsHTML, taskPillHTML, type PaneData } from "./proactive-panes";
-import { raphaelName } from "./raphael";
-import type { ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
+import { entryLight, paneHTML, tabsHTML, taskPillHTML, type PaneData } from "./proactive-panes";
+import type { Member, ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
 
 afterEach(() => setLocale("zh-TW"));
 
@@ -70,20 +69,34 @@ describe("the proposals", () => {
 });
 
 describe("the tasks", () => {
-  test("are grouped with what waits for the owner first, a result to look at among them, and each row says how far it is", () => {
+  test("are grouped with what waits for the owner first, then the results to look at, and each row says how far it is", () => {
     const active = [task(1, "running"), task(2, "needs"), task(3, "review")];
     const ended = [task(4, "done", { finished_at_ms: NOW - 2 * HOUR }), task(5, "done", { finished_at_ms: NOW - 5 * 60_000 })];
     const html = paneHTML("tasks", data({ overview: overview({ active, ended }), endedOpen: true }));
-    expect([...html.matchAll(/data-group="(\w+)"/g)].map(match => match[1])).toEqual(["needs", "running", "ended"]);
+    expect([...html.matchAll(/data-group="(\w+)"/g)].map(match => match[1])).toEqual(["needs", "review", "running", "ended"]);
     expect([...html.matchAll(/<div class="rz-h">([^<]+)<\/div>/g)].map(match => match[1]))
-      .toEqual([t("proactive.needs"), t("proactive.busy")]);
+      .toEqual([t("proactive.needs"), t("proactive.review"), t("proactive.busy")]);
     expect([...html.matchAll(/data-rz="task" data-task="(\d)"/g)].map(match => match[1])).toEqual(["2", "3", "1", "4", "5"]);
     expect(html).toContain('<span class="rz-row-by">1/3</span>');
     expect(html).toContain(`<span class="rz-row-by" data-tone="wait">${t("proactive.needs")}</span>`);
     expect(html).toContain(`<span class="rz-row-by">${t("conversations.hours", { p0: 2 })}</span>`);
-    expect(html).toContain(`<span class="rz-row-by" data-tone="look">${t("proactive.review")}</span>`);
     expect(html).toContain("<b>任務 5</b><span>目標 5</span>");
-    expect([...html.matchAll(/data-rz="task-more" data-task="(\d)"/g)].map(match => match[1])).toEqual(["2", "3", "1", "4", "5"]);
+  });
+
+  test("a result to look at has its Done in the row, where the others say how far they are, and every row has its own Delete after it", () => {
+    const html = paneHTML("tasks", data({ overview: overview({ active: [task(1, "running"), task(2, "needs"), task(3, "review")], ended: [task(4, "done")] }), endedOpen: true }));
+    expect([...html.matchAll(/data-rz="task-finish" data-task="(\d)"[^>]*>([^<]+)</g)].map(match => match.slice(1))).toEqual([["3", t("proactive.finish")]]);
+    expect([...html.matchAll(/data-rz="task-delete" data-task="(\d)"/g)].map(match => match[1])).toEqual(["2", "3", "1", "4"]);
+    for (const row of html.split('data-rz="task" ').slice(1)) {
+      const end = row.search(/data-rz="task-finish"|class="rz-row-by"/);
+      expect([row.indexOf("rz-faces") < end, end < row.indexOf('data-rz="task-delete"')]).toEqual([true, true]);
+    }
+  });
+
+  test("a crowd of slimes takes no more of a row than four faces: three and how many more", () => {
+    const crowd = (size: number): string => paneHTML("tasks", data({ overview: overview({ active: [task(3, "review", { members: Array.from({ length: size }, (_, index) => ({ id: index + 1, name: `${index}` })) })] }) }));
+    const faces = (html: string): [number, string | undefined] => [html.split("data-face=").length - 1, html.match(/<small>(\+\d+)<\/small>/)?.[1]];
+    expect([1, 4, 5, 12].map(size => faces(crowd(size)))).toEqual([[1, undefined], [4, undefined], [3, "+2"], [3, "+9"]]);
   });
 
   test("the ended ones are folded to a line that counts them until the owner opens it", () => {
@@ -100,7 +113,7 @@ describe("the tasks", () => {
 
   test("a task the owner just marked done leaves from where it waited for them", () => {
     const html = paneHTML("tasks", data({ overview: overview({ ended: [task(4, "done")] }), leaving: id => id === 4 }));
-    expect(html).toContain('data-group="needs"');
+    expect(html).toContain('data-group="review"');
     expect(html).toContain('class="rz-row is-leaving"');
     expect(html).not.toContain('data-group="ended"');
   });
@@ -112,28 +125,24 @@ describe("the tasks", () => {
 });
 
 describe("Raphael's entry in the sidebar", () => {
-  test("says under the name what Raphael is doing: what waits for the owner first, then a result to look at, then work in progress, and nothing when idle", () => {
-    const tasks = (...states: ProactiveTaskState[]): ProactiveTask[] => states.map((state, index) => task(index + 1, state));
-    expect(entryLine(null)).toEqual({ text: "", wait: false });
-    expect(entryLine(overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } }))).toEqual({ text: "", wait: false });
-    expect(entryLine(overview({ active: tasks("running", "running"), counts: { proposals: 0, active: 2, waiting: 0 } })))
-      .toEqual({ text: t("proactive.lineWorking", { p0: 2 }), wait: false });
-    expect(entryLine(overview({ active: tasks("running", "review"), counts: { proposals: 0, active: 2, waiting: 0 } })))
-      .toEqual({ text: t("proactive.lineReview", { p0: 1 }), wait: false });
-    expect(entryLine(overview({ active: tasks("needs", "review", "running"), counts: { proposals: 0, active: 3, waiting: 1 } })))
-      .toEqual({ text: t("proactive.lineNeeds", { p0: 1 }), wait: true });
+  const raphael = (over: Partial<Member> = {}): Member => ({ id: 0, unread: false, waiting: false, activity: "idle", ...over }) as Member;
+
+  test("lights as any slime's row does: for what waits wherever the owner is, and for a failure, a finished task or a message only while they are elsewhere", () => {
+    const lights = (over: Partial<Member>, feedUnread = false): (string | null)[] => [false, true].map(open => entryLight(overview(), raphael(over), open, feedUnread));
+    expect(lights({})).toEqual([null, null]);
+    expect(lights({ activity: "working" })).toEqual([null, null]);
+    expect(lights({ waiting: true })).toEqual(["waiting", "waiting"]);
+    expect(lights({ activity: "error" })).toEqual(["failed", null]);
+    expect(lights({ unread: true, unread_kind: "done" }, true)).toEqual(["done", null]);
+    expect(lights({ unread: true, unread_kind: "message" }, true)).toEqual(["message", null]);
+    expect(lights({ unread: true, unread_kind: "done" })).toEqual([null, null]);
+    expect(entryLight(null, undefined, false, false)).toBeNull();
   });
 
-  test("lights for a task that waits wherever the owner is, and for proposals not yet seen or an unread feed only while they are elsewhere", () => {
-    const name = raphaelName();
+  test("lights for a task that waits, and for an idea not yet seen", () => {
     const ideas = overview({ proposals: [idea(1, { created_at_ms: 100 }), idea(2, { created_at_ms: 200 })], counts: { proposals: 2, active: 0, waiting: 0 } });
-    expect(entryState(null, false, false)).toEqual({ light: "", words: name });
-    expect(entryState(ideas, false, false)).toEqual({ light: "unread", words: t("proactive.entryIdeas", { p0: name, p1: 2 }) });
-    expect(entryState(ideas, true, false)).toEqual({ light: "", words: name });
-    expect(entryState(ideas, false, false, 100)).toEqual({ light: "unread", words: t("proactive.entryIdeas", { p0: name, p1: 1 }) });
-    expect(entryState(ideas, false, false, 200)).toEqual({ light: "", words: name });
-    expect(entryState(overview(), false, true)).toEqual({ light: "unread", words: name });
-    expect(entryState(overview({ counts: { proposals: 2, active: 1, waiting: 1 } }), true, true))
-      .toEqual({ light: "wait", words: t("proactive.entryNeeds", { p0: name, p1: 1 }) });
+    expect([0, 100, 200].map(seen => entryLight(ideas, raphael(), false, false, seen))).toEqual(["message", "message", null]);
+    expect(entryLight(ideas, raphael(), true, false)).toBeNull();
+    expect(entryLight(overview({ counts: { proposals: 0, active: 1, waiting: 1 } }), raphael(), true, false)).toBe("waiting");
   });
 });

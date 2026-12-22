@@ -2635,20 +2635,6 @@ describe("Raphael apart from the slimes", () => {
     agent.hide();
   });
 
-  test("a window left open on Raphael counts as away while it is hidden, and coming back to it asks for the check-in again", async () => {
-    api.membersList.mockResolvedValue(roster(3)); readConversations();
-    let hidden = false;
-    const window = vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
-    const asked = async (next: boolean): Promise<number> => {
-      hidden = next; document.dispatchEvent(new Event("visibilitychange")); await flush();
-      return api.core.mock.calls.filter(([method]) => method === "proactive.checkin").length;
-    };
-    const agent = mount(); await flush(); agent.show("raphael"); await flush();
-    api.core.mockClear();
-    try { expect([await asked(true), await asked(false)]).toEqual([0, 1]); }
-    finally { window.mockRestore(); agent.hide(); }
-  });
-
   test("Raphael's space is a place of the navigation history: Back returns to the slime that was open, Forward to Raphael", async () => {
     api.membersList.mockResolvedValue(roster(3)); readConversations();
     const history = new PlaceHistory();

@@ -107,8 +107,6 @@ export function waitingHTML(plan: ProactiveTask, look: PlanLook): string {
   return `<div class="rz-question" data-rz-waiting="question" data-rz-key="${plan.id}:${waiting.step_id}">${backgroundQuestionHTML(waiting.question, busy, asker)}</div>`;
 }
 
-export const planHTML = (plan: ProactiveTask, look: PlanLook): string => stepsHTML(plan, look) + waitingHTML(plan, look);
-
 export interface FeedEvent { type?: string; task_id?: number; conversation_id?: number; proposal_id?: number; title?: string; state?: string; reason?: string }
 
 export function feedEvent(text: string): FeedEvent | null {
@@ -142,5 +140,14 @@ export function feedCardHTML(event: FeedEvent, stateOf?: TaskStateOf, awayOf?: P
 export const feedEvents = (turn: AgentTurn): FeedEvent[] => (turn.messages ?? []).filter(message => message.kind === "event")
   .map(message => feedEvent(message.text)).filter((event): event is FeedEvent => event !== null);
 
-export const feedCardsHTML = (turn: AgentTurn, stateOf?: TaskStateOf, awayOf?: ProposalAwayOf): string =>
-  feedEvents(turn).map(event => feedCardHTML(event, stateOf, awayOf)).join("");
+export const cardTurns = (turns: readonly AgentTurn[]): ReadonlyMap<number, number> => {
+  const latest = new Map<number, number>();
+  for (const turn of turns) for (const event of feedEvents(turn)) if (event.task_id !== undefined) latest.set(event.task_id, Math.max(latest.get(event.task_id) ?? 0, turn.id));
+  return latest;
+};
+
+export const cardStands = (event: FeedEvent, turn: AgentTurn, cardTurn?: ReadonlyMap<number, number>): boolean =>
+  event.task_id === undefined || (cardTurn?.get(event.task_id) ?? turn.id) === turn.id;
+
+export const feedCardsHTML = (turn: AgentTurn, stateOf?: TaskStateOf, awayOf?: ProposalAwayOf, cardTurn?: ReadonlyMap<number, number>): string =>
+  feedEvents(turn).filter(event => cardStands(event, turn, cardTurn)).map(event => feedCardHTML(event, stateOf, awayOf)).join("");

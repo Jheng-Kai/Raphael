@@ -525,13 +525,11 @@ const ALLOWED_METHODS: &[&str] = &[
     "proactive.proposal_like",
     "proactive.proposal_skip",
     "proactive.proposal_dismiss",
-    "proactive.proposal_settle",
     "proactive.task_finish",
     "proactive.task_delete",
     "proactive.step_answer",
     "proactive.step_assign",
     "proactive.builtin_set",
-    "proactive.checkin",
 ];
 
 const MEMORY_DOCUMENT_MAX: usize = 64_000;
@@ -2902,13 +2900,11 @@ mod tests {
             "proactive.proposal_like",
             "proactive.proposal_skip",
             "proactive.proposal_dismiss",
-            "proactive.proposal_settle",
             "proactive.task_finish",
             "proactive.task_delete",
             "proactive.step_answer",
             "proactive.step_assign",
             "proactive.builtin_set",
-            "proactive.checkin",
         ] {
             assert!(is_allowed_method(method), "{method}");
         }

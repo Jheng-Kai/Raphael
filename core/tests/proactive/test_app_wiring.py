@@ -9,7 +9,7 @@ import pytest
 from raphael_core.app import App
 from raphael_core.background.service import SIGNIN_REASONS
 from raphael_core.background.tasks import FINAL_STATES
-from raphael_core.proactive.planning import PATROL_PROMPT
+from raphael_core.proactive.planning import PATROL_PROMPT, opening
 
 from background.conftest import call, report, turn, use
 from harness_kit import ScriptedModel
@@ -75,7 +75,7 @@ async def test_the_background_engine_runs_each_step_as_its_member_and_raphael_wr
     assert (await app.call("proactive.task_finish", {"task_id": task["id"]}))["task"]["state"] == "done"
     assert ("proactive.changed", {"task_id": task["id"], "conversation_id": task["conversation_id"]}) in notes
     feed = app._conn.execute("SELECT text FROM agent_turns WHERE conversation_id = ? ORDER BY id DESC LIMIT 1", (main,)).fetchone()
-    assert feed[0].endswith("Compare sample prices") and feed[0] != "Compare sample prices"
+    assert feed[0] and feed[0] == opening(told[0])
 
 
 async def test_the_main_conversation_and_a_quick_question_are_as_before_beside_a_task(app):
@@ -216,12 +216,11 @@ async def test_a_new_install_starts_with_the_brief_and_the_patrol_on_and_nothing
     app.proactive.start_routines()
     await app.proactive._starting
     overview = await app.call("proactive.overview")
-    assert [(item["key"], item["enabled"]) for item in overview["builtin"]] == [("brief", True), ("patrol", True), ("checkin", True)]
+    assert [(item["key"], item["enabled"]) for item in overview["builtin"]] == [("brief", True), ("patrol", True)]
     routines = (await app.call("routines.list", {"member_id": 0}))["routines"]
-    assert sorted(item["id"] for item in routines) == sorted(item["routine_id"] for item in overview["builtin"] if item["routine_id"])
+    assert sorted(item["id"] for item in routines) == sorted(item["routine_id"] for item in overview["builtin"])
     assert all(item["enabled"] and item["next_run"] for item in routines)
     assert overview["proposals"] == [] and overview["active"] == [] and overview["ended"] == []
-    assert await app.call("proactive.checkin") == {"started": False}
     app._conn.execute("UPDATE routines SET next_run_ms = ?", (app.members._now_ms(),))
     app.members.tick()
     assert app._conn.execute("SELECT COUNT(*) FROM routine_slots WHERE reason = 'held'").fetchone()[0] == 2
@@ -327,15 +326,6 @@ async def test_a_patrol_the_owner_starts_is_shown_and_ends_with_its_line(app):
     assert await run_ends(app, turn_id) == "done" and (await shown(app))[0]["text"] == "Nothing new."
 
 
-def hours_away(app, *due):
-    now, built_in = app.members._now_ms(), app.proactive._settings.get("proactive_routines")
-    with app._conn:
-        app._conn.execute("UPDATE agent_turns SET created_at_ms = ? WHERE question = 'Hello'", (now - 5 * 3_600_000,))
-        for key, routine_id in built_in.items():
-            app._conn.execute("UPDATE routines SET next_run_ms = ? WHERE id = ?",
-                              (now - 60_000 if key in due else now + 5 * 3_600_000, routine_id))
-
-
 async def all_quiet(app):
     async def read():
         return app._conn.execute("SELECT 1 FROM worker_tasks WHERE state IN ('queued', 'running', 'waiting')").fetchone() is None
@@ -343,73 +333,24 @@ async def all_quiet(app):
     await until(read)
 
 
-@pytest.mark.parametrize("due", [("patrol",), ("brief", "patrol")], ids=["a patrol", "the brief too"])
-async def test_coming_back_after_hours_away_brings_one_message_whatever_was_due(app, due):
-    await with_a_patrol(app)
-    hours_away(app, *due)
-    app.background._client = ScriptedModel(*[report("A review from Sample waits.")] * 3)
-    greets = (await app.call("proactive.checkin"))["started"]
+async def test_a_patrol_due_with_the_morning_brief_leaves_the_word_to_it_and_the_next_one_runs(app):
+    patrol = await with_a_patrol(app)
+    brief = app.proactive._settings.get("proactive_routines")["brief"]
+
+    def due(*routines):
+        with app._conn:
+            app._conn.execute(f"UPDATE routines SET next_run_ms = ? WHERE id IN ({','.join('?' * len(routines))})",
+                              (app.members._now_ms(), *routines))
+
+    app.background._client = ScriptedModel(*[report("A review from Sample waits.")] * 2)
+    due(brief, patrol)
     app.members.tick()
     await all_quiet(app)
-    [spoke, hello] = await shown(app)
-    assert spoke["text"] == "A review from Sample waits." and hello["question"] == "Hello"
-    assert greets == ("brief" not in due) and spoke["source"] == ("proactive" if greets else "routine")
-
-
-async def test_a_check_in_reads_the_teams_work_before_it_speaks(app):
-    await with_a_patrol(app)
-    hours_away(app)
-    offered = []
-
-    def looks(**request):
-        offered.extend(item["function"]["name"] for item in request["tools"])
-        return turn("", [call("team_work", {}, "c1")])
-
-    app.background._client = ScriptedModel(looks, report("Nothing waits for you."))
-    assert (await app.call("proactive.checkin"))["started"]
-    await all_quiet(app)
-    assert {"team_overview", "team_work"} <= set(offered)
-    assert [tuple(row) for row in app._conn.execute("SELECT tool, outcome FROM worker_steps WHERE kind = 'tool'")] == [("team_work", "ok")]
-
-
-async def test_a_patrol_due_while_a_check_in_is_at_work_is_skipped_and_the_next_one_runs(app):
-    patrol, looking, release = await with_a_patrol(app), asyncio.Event(), asyncio.Event()
-
-    async def looks(**_):
-        looking.set()
-        await release.wait()
-        return report("Two things wait for you.")
-
-    hours_away(app)
-    app.background._client = ScriptedModel(looks, report("(pass)"))
-    assert (await app.call("proactive.checkin"))["started"]
-    await asyncio.wait_for(looking.wait(), 90)
-    hours_away(app, "patrol")
-    app.members.tick()
-    assert app._conn.execute("SELECT COUNT(*) FROM routine_runs").fetchone()[0] == 0
-    release.set()
-    await all_quiet(app)
-    hours_away(app, "patrol")
+    assert [turn["text"] for turn in await shown(app)] == ["A review from Sample waits.", "Hi"]
+    due(patrol)
     assert app.members.tick() == [patrol]
     await all_quiet(app)
     assert [run["status"] for run in (await app.call("routines.runs", {"routine_id": patrol}))["runs"]] == ["done", "skipped"]
-    assert [turn["text"] for turn in await shown(app)] == ["Two things wait for you.", "Hi"]
-
-
-async def test_a_check_in_takes_the_place_of_a_patrol_at_work(app):
-    patrol, looking = await with_a_patrol(app), asyncio.Event()
-
-    async def looks(**_):
-        looking.set()
-        await asyncio.Event().wait()
-
-    turn_id = patrol_starts(app, patrol, looks, report("A review from Sample waits."))
-    await asyncio.wait_for(looking.wait(), 90)
-    hours_away(app)
-    assert (await app.call("proactive.checkin"))["started"]
-    assert await run_ends(app, turn_id) == "cancelled"
-    await all_quiet(app)
-    assert [(turn["question"], turn["text"]) for turn in await shown(app)] == [("", "A review from Sample waits."), ("Hello", "Hi")]
 
 
 async def test_a_patrol_deleted_while_it_looks_still_ends_unseen(app):

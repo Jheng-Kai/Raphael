@@ -184,7 +184,7 @@ What a member or the owner can put in a conversation, and how it is shown:
 | Kind | Where | Shown as | Left, and why |
 | --- | --- | --- | --- |
 | Picture (png, jpeg, webp, gif, avif, bmp) | Thread (owner's message, member's picture message), room threads, the Library's 20 px marks, a quote's thumbnail | by id from `raphael-media`, its URL kept for the session, the last 120 drawn kept decoded: a conversation opened again sets them in the same frame and asks nothing | the composer's draft thumbnail is its own bytes or the same URL |
-| Picture | Lightbox | the thread's URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06). A set of pictures sent together in one message, one member reply across its lines, one room or side-thread message, or waiting in one composer has a centred bottom bar. Bare arrows flank the current position and total (`1 / 4`). They disable at the ends. The bar stays visible and usable while zoomed. Unzoomed, the arrow keys and unmarked 72 px edge strips also turn pictures. When zoomed the keys pan and the strips hide. Turning updates the same viewer and bar without a fade. The picture leaves room for the bar and strips. Single pictures have neither. The opening set stays in order. Only the latest turn updates the picture and position. A missing stored address falls back to reading the whole picture, and an unreadable picture opens empty (`samePictures`, R-MEDIA-07). A press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
+| Picture | Lightbox | the thread's URL; it zooms with the wheel, a double press or + - 0 and pans when dragged inside its frame (`zoomPicture`, R-MEDIA-06). A set of pictures sent together in one message, one member reply across its lines, one room or side-thread message, or waiting in one composer has a centred bottom bar. Bare arrows flank the current position and total (`1 / 4`). They disable at the ends. The bar stays visible and usable while zoomed. Unzoomed, the arrow keys and the strips at the window's sides also turn pictures: a strip shows the picture beside, pale, and a little brighter when pointed at. When zoomed the keys pan and the strips hide. The viewer is dark in both themes, with a bare × and copy at the window's top right. Turning updates the same viewer and bar without a fade. The picture leaves room for the bar and strips. Single pictures have neither. The opening set stays in order. Only the latest turn updates the picture and position. A missing stored address falls back to reading the whole picture, and an unreadable picture opens empty (`samePictures`, R-MEDIA-07). A press on a picture whose URL the cache has let go asks for the URL by its id and opens the lightbox when it arrives (`attachment-media.ts` `show`, R-MEDIA-05) | — |
 | Picture in a reply's markdown, older URL image card | Thread | an `https` image after consent, its own enlarged dialog | it is the web's, not a stored copy |
 | Video (mp4, webm, mov, mkv) | Thread: owner's file, member's media message, room threads | our player (first frame, play mark and length at rest; play, scrubber with played and loaded, time, mute and volume, speed, full screen); a member's video is a message with react, reply and ⋯ (R-MEDIA-02) | — |
 | Video | Full screen | the lightbox with our player, where the video was | the Windows full screen itself (the window's) is not used: the lightbox fills the window under the caption strip |
@@ -2811,7 +2811,7 @@ Backspace at its end and again two letters in, and checks one letter went each t
 address (@) and a skill (/) stay one unit (`mention-field.test.ts`).
 
 The composer's line (R-UI-118): `composer-opened-calm` gives the composer its focus as opening a conversation does and
-expects the quiet `--edge`; `composer-engaged` presses into the empty composer and expects `--line-focus` (`data-engaged`,
+expects the quiet `--composer-edge`; `composer-engaged` presses into the empty composer and expects `--line-lit` (`data-engaged`,
 set by `bindComposerRow` on a press or a key, cleared when the focus leaves).
 
 ```powershell
@@ -2979,7 +2979,7 @@ cards above it. The room actions sit below, leaving Copy and Read aloud next to 
 The side thread uses the column after its face.
 `form-hotels-row` shows four stays with local scrolling. `form-code-diagram` compares code and a diagram
 with a table in one reply.
-The words stay in bubbles and the pieces stand 8 px apart. A reply that starts with a card keeps its
+The words stay in bubbles and the pieces stand 4 px apart, all evenly round and on one surface (R-UI-186, R-FORM-05). A reply that starts with a card keeps its
 menu and any retry below it, with Copy and Read aloud beside each bubble. Where a message has no menu (a room, its side thread), a right click over a
 form, or Shift+F10 on a focused part of it, opens a menu of that `chat.copy` alone
 (`mountRichContent`). A run of two or more `- [ ]` items is a checklist card (R-FORM-07).

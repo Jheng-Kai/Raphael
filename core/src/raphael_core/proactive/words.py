@@ -7,15 +7,8 @@ _ROWS = {
         "開始", "Start", "開始", "开始", "시작", "Empezar", "Commencer", "Starten", "Começar", "Inizia", "Начать", "Bắt đầu",
         "เริ่ม", "Mulai", "Başlat"),
     "started": (
-        "開始了，每完成一步我會在這裡打勾", "Started. I tick each step here as it finishes.",
-        "始めました。完了したステップからここにチェックを付けます", "开始了，每完成一步我会在这里打勾",
-        "시작했습니다. 단계가 끝날 때마다 여기에 체크합니다", "En marcha. Marco aquí cada paso al terminarlo.",
-        "C'est parti. Je coche chaque étape ici dès qu'elle est terminée.",
-        "Gestartet. Ich hake hier jeden Schritt ab, sobald er fertig ist.",
-        "Comecei. Marco cada etapa aqui quando ela termina.", "Avviato. Spunto qui ogni passaggio appena finisce.",
-        "Начал. Отмечаю здесь каждый шаг по мере завершения.", "Đã bắt đầu. Xong bước nào tôi đánh dấu ở đây.",
-        "เริ่มแล้ว เสร็จขั้นไหนฉันจะติ๊กไว้ตรงนี้", "Sudah dimulai. Setiap langkah yang selesai saya centang di sini.",
-        "Başladım. Biten her adımı burada işaretliyorum."),
+        "開始了", "Started.", "始めました", "开始了", "시작했습니다", "En marcha.", "C'est parti.", "Gestartet.", "Comecei.", "Avviato.",
+        "Начал.", "Đã bắt đầu.", "เริ่มแล้ว", "Sudah dimulai.", "Başladım."),
     "finished": (
         "每一步都做完了，各步驟的結果如下", "Every step is finished. Here is what each one produced.",
         "すべてのステップが終わりました。それぞれの結果です", "每一步都做完了，各步骤的结果如下",
@@ -97,27 +90,9 @@ _ROWS = {
         "中途被打斷", "it was interrupted", "途中で中断されました", "中途被打断", "도중에 중단되었습니다",
         "se interrumpió", "a été interrompue", "wurde unterbrochen", "foi interrompida", "è stato interrotto",
         "было прервано", "đã bị gián đoạn", "ถูกขัดจังหวะ", "terputus di tengah jalan", "yarıda kesildi"),
-    "feed_running": (
-        "開始了，做好或需要你的時候我會在這裡說", "Started. I will say so here when it is ready or needs you.",
-        "始めました。できたときや確認が必要なときはここでお知らせします", "开始了，做好或需要你的时候我会在这里说",
-        "시작했습니다. 완료되거나 확인이 필요하면 여기서 알려 드릴게요", "En marcha. Te aviso aquí cuando esté listo o te necesite.",
-        "C'est parti. Je vous préviens ici quand ce sera prêt ou que j'aurai besoin de vous.",
-        "Gestartet. Ich sage hier Bescheid, wenn es fertig ist oder ich dich brauche.",
-        "Comecei. Aviso aqui quando estiver pronto ou precisar de você.", "Avviato. Ti avviso qui quando è pronto o ho bisogno di te.",
-        "Начал. Сообщу здесь, когда будет готово или понадобитесь вы.", "Đã bắt đầu. Tôi sẽ báo ở đây khi xong hoặc khi cần bạn.",
-        "เริ่มแล้ว จะบอกตรงนี้เมื่อเสร็จหรือเมื่อต้องการคุณ", "Sudah dimulai. Saya kabari di sini saat selesai atau butuh Anda.",
-        "Başladım. Hazır olduğunda ya da size ihtiyaç olduğunda burada söylerim."),
     "feed_review": (
-        "做好了，等你看結果：{title}", "Ready for you to look at: {title}", "できました。結果を見てください：{title}",
-        "做好了，等你看结果：{title}", "완료, 결과를 확인해 주세요: {title}", "Listo para que lo veas: {title}",
-        "Prêt, à vous de voir : {title}", "Fertig, schau es dir an: {title}", "Pronto para você ver: {title}",
-        "Pronto, dai un'occhiata: {title}", "Готово, посмотрите результат: {title}", "Đã xong, mời bạn xem: {title}",
-        "เสร็จแล้ว รอคุณดูผล: {title}", "Siap untuk Anda lihat: {title}", "Hazır, sonucuna bakın: {title}"),
-    "feed_needs": (
-        "等你確認：{title}", "Waiting for you: {title}", "確認待ち：{title}", "等你确认：{title}", "확인 대기: {title}",
-        "Esperando tu respuesta: {title}", "En attente de vous : {title}", "Wartet auf dich: {title}",
-        "Aguardando você: {title}", "In attesa di te: {title}", "Ждёт вас: {title}", "Đang chờ bạn: {title}",
-        "รอคุณยืนยัน: {title}", "Menunggu Anda: {title}", "Sizi bekliyor: {title}"),
+        "做好了", "Done.", "できました", "做好了", "완료했습니다", "Listo.", "C'est prêt.", "Fertig.", "Pronto.", "Fatto.", "Готово.",
+        "Đã xong.", "เสร็จแล้ว", "Sudah selesai.", "Tamamlandı."),
     "brief_title": (
         "晨間簡報", "Morning brief", "朝のブリーフィング", "晨间简报", "아침 브리핑", "Resumen matutino", "Point du matin",
         "Morgenbriefing", "Resumo da manhã", "Briefing del mattino", "Утренняя сводка", "Bản tin buổi sáng",
@@ -125,10 +100,64 @@ _ROWS = {
     "patrol_title": (
         "定時巡查", "Patrol", "定期巡回", "定时巡查", "정기 순찰", "Ronda", "Ronde", "Rundgang", "Ronda", "Ronda", "Обход",
         "Tuần tra định kỳ", "ตรวจตราตามเวลา", "Patroli", "Devriye"),
-    "checkin_title": (
-        "回來時的問候", "Welcome back", "おかえりのあいさつ", "回来时的问候", "돌아왔을 때 인사", "Bienvenida al volver",
-        "Accueil au retour", "Begrüßung bei der Rückkehr", "Boas-vindas ao voltar", "Bentornato", "Приветствие при возвращении",
-        "Chào khi bạn quay lại", "ทักทายเมื่อกลับมา", "Sapaan saat kembali", "Dönüşte karşılama"),
+    "brief_prompt": (
+        "看看昨天到現在有什麼變化：郵件、日曆、任務、成員最近做的事。寫一則短簡報：發生了什麼、今天有什麼在等我、哪些事有風險。",
+        "Look at what changed since yesterday: mail, calendar, tasks and the team's recent work. Write one short brief: what "
+        "happened, what waits for me today and what is at risk.",
+        "昨日からの変化を確認：メール、カレンダー、タスク、メンバーの最近の作業。短いブリーフィングを1件書く：何があったか、"
+        "今日わたしを待っていること、リスクのあること。",
+        "看看昨天到现在有什么变化：邮件、日历、任务、成员最近做的事。写一则短简报：发生了什么、今天有什么在等我、哪些事有风险。",
+        "어제부터 무엇이 바뀌었는지 살펴봐: 메일, 캘린더, 작업, 멤버들이 최근 한 일. 짧은 브리핑 하나를 써 줘: 무슨 일이 있었는지, "
+        "오늘 나를 기다리는 것, 위험이 있는 것.",
+        "Mira qué ha cambiado desde ayer: correo, calendario, tareas y el trabajo reciente del equipo. Escribe un resumen breve: "
+        "qué ha pasado, qué me espera hoy y qué está en riesgo.",
+        "Regarde ce qui a changé depuis hier : e-mails, agenda, tâches et travail récent de l'équipe. Écris un point court : ce "
+        "qui s'est passé, ce qui m'attend aujourd'hui et ce qui est à risque.",
+        "Sieh nach, was sich seit gestern geändert hat: E-Mails, Kalender, Aufgaben und die letzte Arbeit des Teams. Schreib ein "
+        "kurzes Briefing: was passiert ist, was heute auf mich wartet und was gefährdet ist.",
+        "Veja o que mudou desde ontem: e-mails, agenda, tarefas e o trabalho recente da equipe. Escreva um resumo curto: o que "
+        "aconteceu, o que espera por mim hoje e o que está em risco.",
+        "Guarda cosa è cambiato da ieri: posta, calendario, attività e lavoro recente del team. Scrivi un briefing breve: cosa è "
+        "successo, cosa mi aspetta oggi e cosa è a rischio.",
+        "Посмотри, что изменилось со вчерашнего дня: почта, календарь, задачи и недавняя работа команды. Напиши короткую сводку: "
+        "что произошло, что сегодня ждёт меня и что под угрозой.",
+        "Xem từ hôm qua đến giờ có gì thay đổi: email, lịch, nhiệm vụ và việc gần đây của các thành viên. Viết một bản tin ngắn: "
+        "chuyện gì đã xảy ra, hôm nay có gì đang chờ tôi và việc nào có rủi ro.",
+        "ดูว่าตั้งแต่เมื่อวานมีอะไรเปลี่ยนไปบ้าง: อีเมล ปฏิทิน งาน และสิ่งที่สมาชิกเพิ่งทำ แล้วเขียนสรุปสั้นๆ หนึ่งข้อความ: เกิดอะไรขึ้น "
+        "วันนี้มีอะไรรอฉันอยู่ และเรื่องใดมีความเสี่ยง",
+        "Lihat apa yang berubah sejak kemarin: email, kalender, tugas, dan pekerjaan terbaru para anggota. Tulis satu ringkasan "
+        "singkat: apa yang terjadi, apa yang menunggu saya hari ini, dan apa yang berisiko.",
+        "Dünden beri neyin değiştiğine bak: e-posta, takvim, görevler ve ekibin son çalışmaları. Kısa bir özet yaz: ne oldu, bugün "
+        "beni ne bekliyor ve ne risk altında."),
+    "patrol_prompt": (
+        "看看上次巡查之後有什麼新的事：郵件、未來三天的日曆、成員還沒做完的事。有新的事需要我才說，沒有就不用說。",
+        "Look for anything new since the last patrol: mail, the next three days of the calendar and the team's unfinished work. "
+        "Speak only when something new needs me; otherwise say nothing.",
+        "前回の巡回のあとに新しいことがないか確認：メール、これから3日間のカレンダー、メンバーの未完了の作業。わたしの対応が必要な"
+        "新しいことがあるときだけ伝え、なければ何も言わない。",
+        "看看上次巡查之后有什么新的事：邮件、未来三天的日历、成员还没做完的事。有新的事需要我才说，没有就不用说。",
+        "지난 순찰 이후 새로운 일이 있는지 살펴봐: 메일, 앞으로 3일간의 캘린더, 멤버들이 아직 끝내지 못한 일. 나를 필요로 하는 "
+        "새로운 일이 있을 때만 말하고, 없으면 말하지 않아도 돼.",
+        "Busca novedades desde la última ronda: correo, los próximos tres días del calendario y el trabajo sin terminar del "
+        "equipo. Habla solo si algo nuevo me necesita; si no, no digas nada.",
+        "Cherche ce qu'il y a de nouveau depuis la dernière ronde : e-mails, les trois prochains jours de l'agenda et le travail "
+        "inachevé de l'équipe. Ne parle que si quelque chose de nouveau a besoin de moi ; sinon, ne dis rien.",
+        "Sieh nach, was es seit dem letzten Rundgang Neues gibt: E-Mails, die nächsten drei Tage im Kalender und die offene "
+        "Arbeit des Teams. Melde dich nur, wenn etwas Neues mich braucht, sonst sag nichts.",
+        "Procure novidades desde a última ronda: e-mails, os próximos três dias da agenda e o trabalho inacabado da equipe. Fale "
+        "só se algo novo precisar de mim; senão, não diga nada.",
+        "Cerca novità dall'ultima ronda: posta, i prossimi tre giorni del calendario e il lavoro non finito del team. Parla solo "
+        "se qualcosa di nuovo ha bisogno di me, altrimenti non dire nulla.",
+        "Посмотри, что нового появилось после прошлого обхода: почта, календарь на ближайшие три дня и незаконченная работа "
+        "команды. Пиши, только если что-то новое требует меня, иначе ничего не говори.",
+        "Xem có gì mới từ lần tuần tra trước: email, lịch ba ngày tới và việc còn dở của các thành viên. Chỉ nói khi có việc mới "
+        "cần tôi, không có thì không cần nói.",
+        "ดูว่ามีอะไรใหม่ตั้งแต่การตรวจครั้งก่อน: อีเมล ปฏิทินสามวันข้างหน้า และงานที่สมาชิกยังทำไม่เสร็จ พูดเฉพาะเมื่อมีเรื่องใหม่ที่ต้องการฉัน "
+        "ถ้าไม่มีก็ไม่ต้องพูด",
+        "Lihat apa yang baru sejak patroli terakhir: email, kalender tiga hari ke depan, dan pekerjaan anggota yang belum "
+        "selesai. Bicara hanya jika ada hal baru yang membutuhkan saya; jika tidak, tidak perlu bicara.",
+        "Son devriyeden beri yeni bir şey var mı bak: e-posta, takvimin önümüzdeki üç günü ve ekibin bitmemiş işleri. Yalnızca "
+        "yeni bir şey bana ihtiyaç duyuyorsa söyle, yoksa bir şey söyleme."),
 }
 
 WORDS = {key: dict(zip(_ORDER, row, strict=True)) for key, row in _ROWS.items()}

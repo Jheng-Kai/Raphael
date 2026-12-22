@@ -2,8 +2,8 @@ import { relativeTime } from "./conversation-list";
 import { t } from "./i18n";
 import { RAPHAEL_ID } from "./members";
 import { ringHTML, taskCountText } from "./proactive-cards";
-import { raphaelName } from "./raphael";
-import type { ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState, StartedIdea } from "./types";
+import { lightOf, type Light } from "./sidebar-light";
+import type { Member, ProactiveOverview, ProactiveProposal, ProactiveTask, StartedIdea } from "./types";
 import { btn, esc, ico, iconButton } from "./ui";
 
 export type ProactiveView = "feed" | "ideas" | "tasks";
@@ -11,7 +11,7 @@ export type ProactivePane = Exclude<ProactiveView, "feed">;
 export const VIEWS: readonly ProactiveView[] = ["feed", "ideas", "tasks"];
 export const PANES: readonly ProactivePane[] = ["ideas", "tasks"];
 const VIEW_WORDS = { feed: "proactive.feed", ideas: "proactive.ideas", tasks: "proactive.tasks" } as const;
-const GROUPS = [["needs", "proactive.needs"], ["running", "proactive.busy"]] as const;
+const GROUPS = [["needs", "proactive.needs"], ["review", "proactive.review"], ["running", "proactive.busy"]] as const;
 
 export interface PaneData {
   overview: ProactiveOverview | null;
@@ -22,8 +22,10 @@ export interface PaneData {
   now?: number;
 }
 
-const facesHTML = (ids: readonly number[], data: PaneData): string =>
-  `<span class="rz-faces">${ids.slice(0, 4).map(id => data.face(id, 20)).join("")}</span>`;
+function facesHTML(ids: readonly number[], data: PaneData): string {
+  const shown = ids.length > 4 ? ids.slice(0, 3) : ids, more = ids.length - shown.length;
+  return `<span class="rz-faces">${shown.map(id => data.face(id, 20)).join("")}${more ? `<small>+${more}</small>` : ""}</span>`;
+}
 
 function ideaHTML(item: ProactiveProposal, data: PaneData): string {
   const steps = item.steps ?? [];
@@ -49,10 +51,12 @@ const toneAttr = (task: ProactiveTask): string => task.state === "needs" ? ' dat
 
 function taskRowHTML(task: ProactiveTask, data: PaneData): string {
   const by = isEnded(task) ? (task.finished_at_ms ? relativeTime(task.finished_at_ms, data.now) : "") : taskCountText(task);
+  const end = task.state === "review" ? btn(esc(t("proactive.finish")), "sm", ` data-rz="task-finish" data-task="${task.id}" data-k="task-finish:${task.id}"`)
+    : `<span class="rz-row-by"${toneAttr(task)}>${esc(by)}</span>`;
   return `<div class="rz-row${data.leaving(task.id) ? " is-leaving" : ""}" role="button" tabindex="0" data-rz="task" data-task="${task.id}">${ringHTML(task)}` +
     `<span class="rz-row-main"><b>${esc(task.title)}</b><span>${esc(task.goal)}</span></span>` +
-    `<span class="rz-row-by"${toneAttr(task)}>${esc(by)}</span>${facesHTML(task.members.map(member => member.id), data)}` +
-    iconButton("more", t("chat.more"), ` data-rz="task-more" data-task="${task.id}" aria-haspopup="menu" aria-expanded="false" data-k="task-more:${task.id}"`, "rz-more") + `</div>`;
+    facesHTML(task.members.map(member => member.id), data) + end +
+    iconButton("trash", t("members.delete"), ` data-rz="task-delete" data-task="${task.id}" data-k="task-delete:${task.id}"`, "rz-del", { danger: true }) + `</div>`;
 }
 
 const empty = (text: string): string => `<div class="rz-card"><p class="rz-empty">${esc(text)}</p></div>`;
@@ -68,7 +72,7 @@ export function paneHTML(id: ProactivePane, data: PaneData): string {
   }
   const all = [...(overview?.active ?? []), ...(overview?.ended ?? [])];
   if (!all.length) return empty(t(overview ? "proactive.tasksEmpty" : "common.loading"));
-  const groupOf = (task: ProactiveTask): string => data.leaving(task.id) || task.state === "review" ? "needs" : isEnded(task) ? "ended" : task.state;
+  const groupOf = (task: ProactiveTask): string => data.leaving(task.id) ? "review" : isEnded(task) ? "ended" : task.state;
   const groupHTML = (kind: string): string => {
     const rows = all.filter(task => groupOf(task) === kind);
     return rows.length ? `<div class="rz-card" data-group="${kind}">${rows.map(task => taskRowHTML(task, data)).join("")}</div>` : "";
@@ -94,19 +98,10 @@ export function taskPillHTML(task: ProactiveTask): string {
   return `${ringHTML(task)}<span class="rz-task-t">${esc(task.title)}</span><small${toneAttr(task)}>${esc(taskCountText(task))}</small>`;
 }
 
-export function entryLine(overview: ProactiveOverview | null): { text: string; wait: boolean } {
-  const active = overview?.active ?? [], count = (state: ProactiveTaskState): number => active.filter(task => task.state === state).length;
-  const waiting = overview?.counts.waiting ?? 0, review = count("review"), running = count("running");
-  const text = waiting ? t("proactive.lineNeeds", { p0: waiting }) : review ? t("proactive.lineReview", { p0: review })
-    : running ? t("proactive.lineWorking", { p0: running }) : "";
-  return { text, wait: waiting > 0 };
-}
-
 export const newestIdea = (overview: ProactiveOverview | null): number => Math.max(0, ...(overview?.proposals ?? []).map(item => item.created_at_ms));
 
-export function entryState(overview: ProactiveOverview | null, inRaphael: boolean, feedUnread: boolean, seenAt = 0): { light: "" | "wait" | "unread"; words: string } {
-  const waiting = overview?.counts.waiting ?? 0, ideas = (overview?.proposals ?? []).filter(item => item.created_at_ms > seenAt).length;
-  const light = waiting ? "wait" : !inRaphael && (ideas > 0 || feedUnread) ? "unread" : "";
-  const name = raphaelName();
-  return { light, words: waiting ? t("proactive.entryNeeds", { p0: name, p1: waiting }) : light && ideas ? t("proactive.entryIdeas", { p0: name, p1: ideas }) : name };
-}
+export const entryLight = (overview: ProactiveOverview | null, raphael: Member | undefined, open: boolean, feedUnread: boolean, seenAt = 0): Light | null =>
+  lightOf({
+    waiting: raphael?.waiting || !!overview?.counts.waiting, activity: raphael?.activity,
+    unread: feedUnread || newestIdea(overview) > seenAt, unread_kind: feedUnread ? raphael?.unread_kind : "message",
+  }, open);

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
+from ..messaging.words import plain_replies
 from ..protocol import INVALID_PARAMS, RpcError, invalid_params
 from .store import GOAL_MAX, NOTE_MAX, STEPS_MAX
 from .words import say
@@ -9,10 +11,6 @@ from .words import say
 PROACTIVE = "proactive"
 TOOLS = frozenset({"proposal_create", "task_plan"})
 MEMBER_FIELDS = ("name", "role", "instructions", "group", "tools", "routine", "limits")
-BUILTIN = {
-    "brief": {"title": "brief_title", "schedule": {"kind": "daily", "time": "08:30"}, "source": "brief"},
-    "patrol": {"title": "patrol_title", "schedule": {"kind": "every", "hours": 3, "from": "09:00", "to": "22:00"}, "source": "patrol"},
-}
 WAITING_RULE = (
     "Every item that waits on the owner becomes a proposal the first time you see it: a request for their review or "
     "approval (a pull request, a document, an invitation), a message that asks them something and is still unanswered, "
@@ -34,18 +32,19 @@ PATROL_PROMPT = (
     "three days, unfinished work of the team). Read only: send, post, pay, delete and change nothing. " + WAITING_RULE +
     " When nothing new waits on the owner, end with one short line and propose nothing."
 )
-CHECKIN_PROMPT = (
-    "The owner has just opened your conversation after a quiet while, so speak first. Look briefly at what is current "
-    "with the read tools this run has (mail, today's and tomorrow's calendar, the team's unfinished work, open tasks and "
-    "proposals). Read only: send, post, pay, delete and change nothing. Then greet the owner in one short message: what "
-    "needs them now, if anything, and two or three concrete things you could do for them next. " + WAITING_RULE
-)
+BUILTIN = {
+    "brief": {"title": "brief_title", "prompt": "brief_prompt", "rules": BRIEF_PROMPT, "source": "brief",
+              "schedule": {"kind": "daily", "time": "08:30"}},
+    "patrol": {"title": "patrol_title", "prompt": "patrol_prompt", "rules": PATROL_PROMPT, "source": "patrol",
+               "schedule": {"kind": "every", "hours": 3, "from": "09:00", "to": "22:00"}},
+}
 REPORT_PROMPT = (
     "Every step of a task the owner started with you is finished. Write the owner the result as one message in this "
-    "conversation. Open with the outcome itself, then what matters from the steps (figures, decisions, links, file names), "
-    "merged into one text rather than a list of who did what, and say plainly what is missing or uncertain. When this "
-    "conversation already holds an earlier result, say only what is new or changed. Use only the reports below: start no "
-    "further work and make no page or file. "
+    "conversation. Open with one or two plain sentences that say the outcome itself, before any heading or list: they also "
+    "stand alone in your own conversation with the owner. Then give what matters from the steps (figures, decisions, links, "
+    "file names), merged into one text rather than a list of who did what, and say plainly what is missing or uncertain. "
+    "When this conversation already holds an earlier result, say only what is new or changed. Use only the reports below: "
+    "start no further work and make no page or file. "
 )
 LEDGER_DAYS = 30
 LEDGER_MAX = 40
@@ -54,11 +53,27 @@ TASKS_LISTED = 100
 HOURLY_PROPOSALS = 3
 STEP_ATTEMPTS = 2
 SUGGESTION_QUIET_MS = 30 * 86_400_000
-CHECKIN_QUIET_MS = 3 * 3_600_000
+OPENING_MAX = 280
+_ITEM = re.compile(r"^(?:[-*+>]|\d+[.)])\s+")
+_FENCED = re.compile(r"^(```|~~~).*?(?:^\1[ \t]*$|\Z)", re.M | re.S)
+_NO_WORDS = re.compile(r"#|\||[-*_]{3,}$|\*\*[^*]+\*\*[:：]?$")
+_SENTENCE_END = re.compile(r"[。！？!?]|\.(?=\s)")
 
 
 def refused(kind: str, message: str) -> RpcError:
     return RpcError(INVALID_PARAMS, message, {"kind": kind})
+
+
+def opening(report: str) -> str:
+    for raw in _FENCED.sub("", plain_replies([report])[0]).splitlines():
+        text = _ITEM.sub("", raw.strip())
+        if not text or _NO_WORDS.match(text):
+            continue
+        if len(text) > OPENING_MAX:
+            ends = [found.end() for found in _SENTENCE_END.finditer(text[:OPENING_MAX])]
+            text = text[:ends[-1]] if ends else text[:OPENING_MAX].rstrip() + "…"
+        return (text if "《" in text else text.removesuffix("》")).rstrip(":：")
+    return ""
 
 
 def line(value: Any, name: str, limit: int, *, required: bool = True) -> str:

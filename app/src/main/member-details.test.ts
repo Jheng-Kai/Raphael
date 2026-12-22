@@ -505,7 +505,7 @@ describe("the panel's sections share one card pattern", () => {
 
   test("the stylesheet gives every card one frame, padding and row height, and keeps no second list style", () => {
     const css = readFileSync(join(__dirname, "member-panel.css"), "utf8");
-    expect(css).toMatch(/\.mb-det \.mb-card \{[^}]*padding: var\(--mb-card-pad\)[^}]*border: 1px solid var\(--edge\)[^}]*background: var\(--surface-2\)/);
+    expect(css).toMatch(/\.mb-det \.mb-card \{[^}]*padding: var\(--mb-card-pad\)[^}]*border: 1px solid var\(--edge-rim\)[^}]*background: var\(--rise\)/);
     expect(css).toMatch(/--mb-row-h:/);
     for (const selector of [".mb-routine-row", ".mb-det .member-msg .slist > .row", ".lib-row.btn"]) {
       const rule = css.split("\n").find(line => line.startsWith(selector + " {"));

@@ -36,7 +36,7 @@
   --btn: var(--float-ctl); --btn-edge: var(--float-ctl-edge); --btn-hover: var(--float-ctl-hover); --btn-pressed: var(--float-pressed);
   --key: var(--float-ctl); --key-edge: var(--float-ctl-edge);
   --hover: var(--float-hover); --pressed: var(--float-pressed); --edge: var(--float-edge); --line: var(--float-edge);
-  --panel: var(--float); --surface-2: var(--float-ctl); --field: var(--float-ctl);
+  --panel: var(--float); --surface-2: var(--float-ctl); --rise: var(--float-rise); --field: var(--float-rise);
 }
 .tour-bubble { position: absolute; box-sizing: border-box; width: max-content; max-width: min(300px, calc(100% - 136px)); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--float-edge); border-radius: var(--r-md); background: var(--float); color: var(--text); box-shadow: var(--pop); font-size: var(--fs-sm); line-height: 1.5; pointer-events: auto; }
 .tour-title { margin: 0 0 var(--sp-1); font-size: var(--fs-md); }

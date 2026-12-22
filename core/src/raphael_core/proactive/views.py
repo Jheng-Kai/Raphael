@@ -125,7 +125,6 @@ class Views:
             routine = self._members.store.routine(saved[key]) if key in saved else None
             views.append({"key": key, "title": routine.title if routine else say(language, spec["title"]),
                           "schedule": routine.schedule.to_json() if routine and routine.schedule else spec["schedule"],
+                          "prompt": routine.prompt if routine else say(language, spec["prompt"]),
                           "enabled": bool(routine and routine.enabled), "routine_id": routine.id if routine else None})
-        views.append({"key": "checkin", "title": say(language, "checkin_title"), "schedule": None,
-                      "enabled": self._settings.get("proactive_checkin"), "routine_id": None})
         return views

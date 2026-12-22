@@ -315,11 +315,20 @@ test("reply cards share one frame, spacing and the text bubble limit", () => {
   expect(css).toMatch(/\.wx-hours \{[^}]*display: flex;[^}]*overflow-x: auto;/);
   expect(css).toMatch(/\.wx-hour \{[^}]*flex: 1 0 48px;/);
   expect(css).toMatch(/\.wx-day \{[^}]*grid-template-columns: [^;]*minmax\(60px, 1fr\) 3em;/);
-  expect(css).toContain(".chat-message > :is(.ans, .ans-line, .rich-block) + :is(.ans, .ans-line, .rich-block) { margin-top: var(--sp-2); }");
+  expect(css).toContain(".chat-message > :is(.ans, .ans-line, .rich-block) + :is(.ans, .ans-line, .rich-block) { margin-top: var(--sp-1); }");
   expect(css).toContain(".chat-message:has(> .rich-block) > .message-actions { grid-column: 1; grid-row: auto; margin-top: var(--sp-1); }");
   expect(css).not.toMatch(/border: 0; border-radius: 0; background: transparent/);
   expect(css).toContain(".rich-block .btn:not(.icon) { border-radius: var(--r-pill); }");
   expect(cards).toContain("border-radius: var(--r-pill); line-height: calc(var(--h-field) - 2px); }");
+});
+
+test("a bubble, a block, a link card and a waiting card in a conversation are one surface, their fills and hairlines mixed from it", () => {
+  const css = readFileSync(join(__dirname, "message-rich.css"), "utf8"), parts = ".page-agent :is(.ans, .chat-message > .rich-block, .media-card, .conversation-card)";
+  const rule = css.slice(css.indexOf(`\n${parts} {`)).split("}")[0]!;
+  expect(rule).toContain("--panel: var(--reply-surface);");
+  for (const token of ["surface-2", "hover", "pressed", "line"]) expect(rule, token).toMatch(new RegExp(`--${token}: color-mix\\(in srgb, var\\(--text\\) \\d+%, var\\(--reply-surface\\)\\);`));
+  expect(rule).toContain("--edge: var(--line); border-color: var(--ans-edge);");
+  expect(css).toContain(`:root[data-theme="dark"] ${parts} { --btn: color-mix(`);
 });
 
 test("forecasts and picture rows use the bubble width before their contents scroll", () => {

@@ -546,6 +546,7 @@ export interface TurnLook {
   answerable?: (cardId: string) => boolean;
   taskState?: TaskStateOf;
   proposalAway?: ProposalAwayOf;
+  cardTurn?: ReadonlyMap<number, number>;
   mentions?: readonly MentionTarget[];
   part?: TurnPart;
 }
@@ -1120,7 +1121,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     (settledDraft ? settledDraftHTML(turn, detailOpen, query) : "") +
     connectorCardsHTML(carded) + mcpProposalsHTML(carded) + secretCardsHTML(turn, secretCancel) + chatCardsHTML(carded) + computerCardsHTML(turn) +
     `<div data-desktop-slot="${id}"></div>` +
-    permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(carded, look) + pageCardsHTML(carded) + (held ? "" : feedCardsHTML(turn, look.taskState, look.proposalAway)) +
+    permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(carded, look) + pageCardsHTML(carded) + (held ? "" : feedCardsHTML(turn, look.taskState, look.proposalAway, look.cardTurn)) +
     ownerQuestionsHTML(turn, false) + unfinished +
     (turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "") +
     (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words") : "") +

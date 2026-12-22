@@ -17,7 +17,7 @@ pill; dictation sits beside it in the account menu, and the pill has an effect o
   guide itself has its own flow (onboarding.md). There is no house button and no page button in the sidebar: the only places a row stands selected are the
   open conversation's own (away from the conversation page none is).
 - **The foot (list).** One row at the bottom of the list: the owner's round face (32px; a real button named by the owner;
-  it opens the account menu) and, taking the rest of the row, the `nav.apps` ("Connect apps") pill (36px, fully round, `--surface-2`, no frame, no
+  it opens the account menu) and, taking the rest of the row, the `nav.apps` ("Connect apps") pill (36px, fully round, `--rise` with a faint rim, no
   tooltip): its words (medium weight) and the connected apps' marks (up to three) are one group centred in it, the marks right after the
   words, each on a white tile (`.sidebar-app-mark`, 14 x 16px, radius 4px, `--marks-tile`) with the tiles touching at rest. The update notice stays above
   the row. The words never wrap; the marks that do not fit are dropped, last first (`fitMarks` in `sidebar.ts`, on every resize of the
@@ -57,7 +57,7 @@ connected (gmail, notion, googlecalendar), foot-apps-one has Slack (slack, gmail
 starter stands once), foot-apps-two has Slack and GitHub (github, slack, gmail) and foot-apps-three has three apps (linear, github, slack: no starter stays). On the rail
 there are no marks.
 start-conversation and foot-rest measure the foot at rest in both shapes (the list's one row: face 32px, pill 36px and round on
-`--surface-2`, 8px between, the pill to the foot's right edge, one row of two, words whole; the rail's column with the 36px icon button
+`--rise`, 8px between, the pill to the foot's right edge, one row of two, words whole; the rail's column with the 36px icon button
 and the face) and fail on any Home, house, microphone or page button; foot-account-menu measures the menu (four rows, 用量, 聽寫, Raphael and 設定, with distinct Lucide
 icons, Raphael's own slime on its row, a hairline each side of Raphael, placement above the face or right of it on the rail, inside the window, the chevron at the
 right and no number, menu tokens); foot-usage-submenu and foot-usage-two the submenu (its place at the menu's edge and level with its row, one block per
