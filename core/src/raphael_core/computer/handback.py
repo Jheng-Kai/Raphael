@@ -78,6 +78,7 @@ class HandbackStore:
     def __init__(self, conn: sqlite3.Connection, now_ms: Callable[[], int] = wall_clock_ms,
                  wait_ms: int = HANDBACK_WAIT_MS) -> None:
         self._conn, self._now_ms, self._wait_ms = conn, now_ms, wait_ms
+        self.awaited: Callable[[], Iterable[str]] = tuple
         with conn:
             conn.execute("UPDATE handback_cards SET state='failed', error='interrupted', updated_at_ms=?"
                          " WHERE state IN ('control','returning')", (now_ms(),))
@@ -97,10 +98,10 @@ class HandbackStore:
         return self.get(card_id)  # type: ignore[return-value]
 
     def expire_due(self) -> None:
-        now = self._now_ms()
+        now, awaited = self._now_ms(), [*self.awaited()]
         with self._conn:
-            self._conn.execute("UPDATE handback_cards SET state='expired', updated_at_ms=?"
-                               " WHERE state='control' AND expires_at_ms<=?", (now, now))
+            self._conn.execute("UPDATE handback_cards SET state='expired', updated_at_ms=? WHERE state='control' AND expires_at_ms<=?"
+                               f" AND id NOT IN ({','.join('?' * len(awaited))})", (now, now, *awaited))
 
     def get(self, card_id: str) -> HandbackCard | None:
         self.expire_due()
@@ -146,6 +147,7 @@ class HandbackCards:
         self.resume: Callable[[int, ComputerReport], Awaitable[object]] | None = None
         self._tasks: set[asyncio.Task] = set()
         self._browser = {}
+        self.store.awaited = lambda: [card.id for _, _, card in self._browser.values()]
         self.release_browser = None
         self.needs_owner: Callable[[int], None] | None = None
         self._wait_ms = wait_ms
