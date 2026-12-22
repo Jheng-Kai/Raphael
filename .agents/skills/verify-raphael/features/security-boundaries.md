@@ -71,7 +71,7 @@ at once with its button, a select is shown as a select, every ref step is checke
 (`FIELD_REASON`) whatever its name, and a cleared ref again just before it acts; a cleared step is refused with
 `browser_page_changed` when the document or the address changed by the last check before it acts, or, for a point, the element
 under it (its name, link and document, `INPUT_TARGET`) or a private form changed. A drag is not looked at. A password field, a one-time-code, CAPTCHA
-or card field and anything but a plain false keep the hand-over. Core and Rust only:
+or card field and anything but a plain false keep the hand-over; a CAPTCHA that asks nothing or has its answer is none (R-COMP-HOST-14, `captcha-step.test.ts`). Core and Rust only:
 `core/tests/computer/test_safety.py`, `core/tests/computer/test_run.py`, `core/tests/computer/test_host_computer.py`,
 `core/tests/agent/test_safety.py`, `core/tests/agent/test_safety_turns.py`, `core/tests/background/test_long_work.py`,
 `app/src-tauri/src/computer/mod.rs`, `app/src-tauri/src/computer/policy.rs`.
