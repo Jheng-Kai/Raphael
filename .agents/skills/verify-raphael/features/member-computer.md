@@ -193,7 +193,9 @@ An ended connection clears the owned targets. A `beforeunload` confirmation
 outside an explicit close stays visible in the usual dialog.
 Offline CDP coverage is in `core/tests/computer/test_host_computer.py`.
 The member recovers to a current tab or opens a new one and reads it before
-retrying an action aimed at a closed tab. The member's Chrome viewport stays
+retrying an action aimed at a closed tab. Each conversation or task keeps its own
+tab (R-COMP-HOST-12, `host_jobs.py`): selecting another tab in the view moves its
+next read there, never a step it already chose. The member's Chrome viewport stays
 at 1280×900 during watch, takeover and handback. The page
 keeps that aspect edge to edge, in the Computer tab (where the toolbar and page form one card) and in the
 sign-in card preview. The enlarged view fits the entire frame, including the toolbar (its first row), in the window.

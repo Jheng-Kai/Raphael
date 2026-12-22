@@ -28,6 +28,7 @@ from ..messaging.channels.base import ChannelError
 from ..messaging.channels.socket import GatewaySocket
 from ..paths import owner_only_directory
 from .host_desktop import DesktopChrome
+from .host_jobs import JobTabs
 from .host_view import Screencast
 
 logger = logging.getLogger(__name__)
@@ -701,6 +702,7 @@ class HostBrowser:
         self.shown_since = 0.0
         self.signing_in = {}
         self.current = {}
+        self.jobs = JobTabs()
         self.owner_closed = {}
         self.owner_closed_current = {}
         self.transfers = {}
@@ -722,6 +724,18 @@ class HostBrowser:
 
     def selected(self, member):
         return self.tabs.get(self.current.get(member))
+
+    def job_tab(self, member, job, *, reads):
+        shown, seen = self.selected(member), self.jobs.seen.get(job)
+        if seen is None or reads and self.jobs.picked_since(seen, shown):
+            return shown
+        return self.tabs.get(seen.tab, shown if reads else None)
+
+    def lost_tab(self, member, job, *, reads):
+        seen = self.jobs.seen.get(job)
+        if seen is None:
+            return member in self.owner_closed_current
+        return seen.tab not in self.tabs and (not reads or self.owner_closed.get(seen.tab) == member)
 
     @asynccontextmanager
     async def action_lock(self, tab):
@@ -1252,6 +1266,7 @@ class HostBrowser:
             self.select(tab)
         else:
             self.select_for_member(tab)
+        self.jobs.follow(parent, tab)
         return tab
 
     async def wait_popups(self, member):
@@ -1332,13 +1347,13 @@ class HostBrowser:
         except TimeoutError:
             return None
 
-    async def open_tab(self, member, workspace, conversation, *, new=False):
+    async def open_tab(self, member, workspace, conversation, *, new=False, job=None):
         async with self.lock:
             started = await self.start()
-            selected = self.selected(member)
-            if new or selected is None:
+            tab = self.job_tab(member, job, reads=False) or self.selected(member)
+            if new or tab is None or tab.work and tab.work[0] != job and not tab.finished:
                 return await self.new_tab(member, workspace, conversation), started
-            return selected, started
+            return tab, started
 
     async def restart_if_disconnected(self):
         if self.cdp is not None and self.cdp.reader.done():
@@ -1864,6 +1879,7 @@ class HostBrowser:
             for tab in list(self.tabs.values()):
                 self._forget_tab(tab)
             self.current.clear()
+            self.jobs.clear()
             self.held.clear()
             self.handback.clear()
         self.owned_targets.clear()
