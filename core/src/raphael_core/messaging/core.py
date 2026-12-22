@@ -18,6 +18,7 @@ from ..services.attachments import Attachment as File
 from .channels.base import Attachment, Channel, ChannelError, Incoming, send_through_rate_limits
 from .links import DELIVERY_TURN, deliverable
 from .pairing import Pairing
+from .waiting import WaitingMessages
 from .words import heard, words
 
 logger = logging.getLogger(__name__)
@@ -126,7 +127,11 @@ class Switchboard:
         find: FindLinked | None = None,
         receipts=None,
         redelivered: Callable[[str, str], Awaitable["Answer | None"]] | None = None,
+        waiting: WaitingMessages | None = None,
+        account: str = "",
     ) -> None:
+        self._waiting, self._account = waiting, account or channel.kind
+        self._left = [] if waiting is None else waiting.after_a_start(self._account)
         self._receipts = receipts
         self._redelivered = redelivered
         self._telling: set[int] = set()
@@ -152,6 +157,8 @@ class Switchboard:
         return self._channel.error
 
     async def run(self) -> None:
+        for message in self._left:
+            self._take(message)
         try:
             await self._channel.run(self._deliver)
         finally:
@@ -160,11 +167,25 @@ class Switchboard:
     def _deliver(self, message: Incoming) -> bool:
         if len(self._tasks) >= MAX_PENDING_MESSAGES:
             return False
-        self._spawn(lambda: self._route(message))
+        if self._waiting is not None and self._to_answer(message) and not self._waiting.keep(self._account, message):
+            return True
+        self._take(message)
         return True
 
-    def _spawn(self, work: Callable[[], Awaitable[None]]) -> asyncio.Task[None]:
-        task = asyncio.ensure_future(self._handle(work))
+    def _to_answer(self, message: Incoming) -> bool:
+        return (message.private and message.message_id is not None and self._is_allowed(message.user)
+                and not (message.text or "").startswith("/"))
+
+    def _take(self, message: Incoming) -> None:
+        in_album = message.text is None and message.group is not None and bool(message.attachments) and self._is_allowed(message.user)
+        self._spawn(lambda: self._route(message), None if in_album else lambda: self._settle(message.chat, [message.message_id]))
+
+    def _settle(self, chat: str, messages: Sequence[str | None]) -> None:
+        if self._waiting is not None:
+            self._waiting.drop(self._account, chat, [message for message in messages if message is not None])
+
+    def _spawn(self, work: Callable[[], Awaitable[None]], settled: Callable[[], None] | None = None) -> asyncio.Task[None]:
+        task = asyncio.ensure_future(self._handle(work, settled))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return task
@@ -177,7 +198,7 @@ class Switchboard:
             await asyncio.gather(*tasks, return_exceptions=True)
         self._albums.clear()
 
-    async def _handle(self, work: Callable[[], Awaitable[None]]) -> None:
+    async def _handle(self, work: Callable[[], Awaitable[None]], settled: Callable[[], None] | None) -> None:
         kind = self._channel.kind
         try:
             await work()
@@ -187,6 +208,8 @@ class Switchboard:
             logger.warning("%s: could not answer (%s)", kind, error.kind)
         except Exception as exc:
             logger.warning("%s: a message failed (%s)", kind, type(exc).__name__)
+        if settled is not None:
+            settled()
 
     async def _route(self, message: Incoming) -> None:
         if not message.private:
@@ -242,7 +265,7 @@ class Switchboard:
             album.messages.append(message.message_id)
         if album.timer is not None:
             album.timer.cancel()
-        album.timer = self._spawn(lambda: self._end_album(key))
+        album.timer = self._spawn(lambda: self._end_album(key), lambda: self._settle(message.chat, album.messages))
 
     async def _end_album(self, key: tuple[str, str]) -> None:
         await asyncio.sleep(self._album_wait)

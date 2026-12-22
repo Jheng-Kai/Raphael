@@ -67,8 +67,10 @@ def test_legacy_file_referenced_only_by_a_saved_version_is_readable_after_restor
     metadata = {"id": key, "name": "version.txt", "mime": "text/plain", "size": 5}
     source = history.add(session_id="original", question="Original", route="answer", prefix="", text="Done",
                          status="done", conversation_id=conversation, attachments=[metadata])
+    kept = history.snapshot(history.get(source), 1)
+    history.delete(source)
     edited = history.add(session_id="edit", question="Edited", route="answer", prefix="", text="Done", status="done",
-                         conversation_id=conversation, place=(source, 100), replacing_session="original", keep_answer=True)
+                         conversation_id=conversation, place=(source, 100), versions=[kept])
     db.migrate(conn)
     store = AttachmentStore(tmp_path, conn)
     store.root.mkdir()

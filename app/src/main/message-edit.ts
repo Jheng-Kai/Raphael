@@ -14,6 +14,11 @@ export function answeredTurn(turn: AgentTurn): boolean {
   return !lines.some(line => line.kind === "reply") && turn.status !== "confirm" && turn.route !== "draft" && turn.text.trim() !== "";
 }
 
+export function gaveTurn(turn: AgentTurn): boolean {
+  return answeredTurn(turn) || !!(turn.drafts?.length || turn.pages?.length || turn.templates?.length) ||
+    !!turn.owner_questions?.some(question => question.kind === "ask_owner" && question.state === "answered" && question.result?.by_member == null);
+}
+
 export function lastOwnerTurnId(turns: readonly AgentTurn[], later = false): number | undefined {
   if (later) return undefined;
   for (let i = turns.length - 1; i >= 0; i--) if (ownerMessageTurn(turns[i]!)) return turns[i]!.id;

@@ -24,6 +24,8 @@ pub trait UiNode: Sized {
 }
 
 const QUEUED_PER_ELEMENT: usize = 2;
+#[cfg(any(target_os = "macos", test))]
+const FRAME_ELEMENTS: usize = 6;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Caps {
@@ -38,7 +40,7 @@ impl Default for Caps {
     fn default() -> Self {
         Self {
             elements: 300,
-            depth: 12,
+            depth: 40,
             chars: 30_000,
             name_chars: 120,
             value_chars: 300,
@@ -128,6 +130,11 @@ fn is_filler(props: &Props, role: &str) -> bool {
         && props.actions.is_empty()
         && props.value.as_deref().is_none_or(str::is_empty)
         && !props.focused
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub fn is_bare(entries: &[Entry]) -> bool {
+    entries.len() <= FRAME_ELEMENTS
 }
 
 pub fn build<N: UiNode>(root: N, caps: Caps, out_of_time: impl Fn() -> bool) -> Snapshot<N> {
@@ -413,6 +420,29 @@ pub(crate) mod tests {
         let shot = build(chain, caps, never);
         assert_eq!(shot.entries.len(), 6);
         assert!(shot.truncated);
+    }
+
+    #[test]
+    fn a_message_box_far_down_an_app_made_of_web_pages_is_seen() {
+        let mut deep = node(EDIT, "Message", vec![]);
+        for _ in 0..36 {
+            deep = node(PANE, "", vec![deep]);
+        }
+        let shot = build(node(WINDOW, "Chat", vec![deep]), Caps::default(), never);
+        assert_eq!(shot.entries.last().unwrap().name, "Message");
+        assert!(!shot.truncated);
+    }
+
+    #[test]
+    fn a_window_that_shows_only_its_frame_is_bare() {
+        let button = |name: &str| node(BUTTON, name, vec![]);
+        let frame = || vec![button("close"), button("minimize"), button("zoom")];
+        let shot = build(node(WINDOW, "Chat", frame()), Caps::default(), never);
+        assert!(is_bare(&shot.entries));
+        let mut full = frame();
+        full.extend((0..4).map(|i| button(&format!("chat {i}"))));
+        let shot = build(node(WINDOW, "Chat", full), Caps::default(), never);
+        assert!(!is_bare(&shot.entries));
     }
 
     #[test]

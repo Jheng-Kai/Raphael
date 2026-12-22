@@ -26,13 +26,13 @@ async def test_a_cli_quick_brain_drives_the_owner_desktop_itself_and_the_app_que
     done = await operating.confirm(step["confirm"]["id"])
     assert done["status"] == "done" and done["text"] == "Finished."
     assert not client.chat_calls
-    assert [operation for operation, _ in shell.requests if operation in ("apps", "look", "act")] == ["apps", "look", "act", "look"]
+    assert [operation for operation, _ in shell.requests if operation in ("apps", "look", "act")] == ["apps", "look", "look", "act", "look"]
     run = operating.service._computer.active
     await asyncio.wait_for(run.task, 5)
     assert run.final.status == "done"
     [turn] = await operating.turns()
     assert turn["status"] == "done"
-    assert [s["tool"] for s in turn["steps"] if s["kind"] == "computer"] == ["apps", "look", "click", "look"]
+    assert [s["tool"] for s in turn["steps"] if s["kind"] == "computer"] == ["apps", "look", "look", "click", "look"]
 
 
 async def test_stopping_a_desktop_question_in_a_cli_turn_ends_the_run_and_the_cli_loop(operating, client, shell, conn, tmp_path):

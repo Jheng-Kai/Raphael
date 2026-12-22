@@ -80,10 +80,11 @@ async def test_a_toolkits_tool_switched_off_or_uninstalled_is_refused_even_with_
     hub._connector = recorder = Recorder()
     gate = owner_gate(hub, conn)
     run = tool_key(COMPOSIO_SERVER, META_EXECUTE)
-    assert gate.always_allow(run, "Composio", META_EXECUTE, "en")
+    calls = {slug: {"tools": [{"tool_slug": slug, "arguments": {}}]} for slug in ("GM_ONE", "GM_TWO", "SL_ONE")}
+    assert all(gate.always_allow(run, "Composio", slug, "en", arguments) for slug, arguments in calls.items())
 
     async def execute(slug):
-        return await gate.call_plugin(run, {"tools": [{"tool_slug": slug, "arguments": {}}]})
+        return await gate.call_plugin(run, calls[slug])
     assert (await execute("GM_ONE")).ok and (await execute("SL_ONE")).ok
     gmail = managed.store.connectors["composio:gmail"]
     gmail.disabled_tools, gmail.enabled_tools = ["GM_ONE"], ["GM_TWO"]
@@ -108,8 +109,8 @@ async def test_a_connected_toolkit_through_the_real_connector_calls_the_provider
     await router.call("connectors.connect", {"toolkit": "gmail"})
     gate = owner_gate(hub, conn)
     run = tool_key(COMPOSIO_SERVER, META_EXECUTE)
-    assert gate.always_allow(run, "Composio", META_EXECUTE, "en")
     args = {"tools": [{"tool_slug": "GMAIL_FETCH_EMAILS", "arguments": {}}]}
+    assert gate.always_allow(run, "Gmail", "Find mail", "en", args)
     assert (await gate.call_plugin(run, args)).ok
     await router.call("connectors.set_tools", {"id": "composio:gmail", "disabled_tools": ["GMAIL_FETCH_EMAILS"]})
     reached = len(fake.requests)

@@ -53,7 +53,7 @@ export default [
     ...dictation("overview"), click('.page-overview .keys-card [data-act="keys-edit"]'), wait('.kd-dialog [data-dlg="record"]'), check("dictation-keys-dialog")]),
   scene("settings-mic-undecided", "A Mac whose microphone macOS has not asked about: 聽寫 says so with 測試麥克風, and the meter stays closed until it is pressed", [...settings("dictation"), wait('.modal-scrim [data-act="mic-ask"]'), check("settings-mic-undecided")], { microphone: "undecided" }),
   scene("settings-mic-denied", "A Mac whose microphone was refused: 聽寫 says where to allow it, its button opens that pane, and the meter stays closed", [...settings("dictation"), wait('.modal-scrim .missing-note [data-missing-pane]'), check("settings-mic-denied")], { microphone: "denied", mac: true }),
-  scene("settings-accessibility-off", "A Mac without Accessibility: 聽寫 says so above the shortcuts, and its one button opens the pane", [...settings("dictation"), wait('.modal-scrim .missing-note [data-missing-pane]'), check("settings-accessibility-off")], { accessibility: false }),
+  scene("settings-accessibility-off", "A Mac without Accessibility: 聽寫 says so above the shortcuts, and its one button opens the pane", [...settings("dictation"), wait('.modal-scrim .missing-note [data-missing-pane]'), check("settings-accessibility-off")], { accessibility: { list: "輔助使用", full: null, asks: true } }),
   {
     ...scene("permission-guide-card", "The card under System Settings says to drag Raphael into the list above and turn it on, with the app's tile to drag it from", [check("permission-guide-card")], {
       permissionGuide: [{ revision: 1, name: "Raphael", language: "zh-TW" }],

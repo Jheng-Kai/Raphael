@@ -8,7 +8,7 @@ R-ROUTINE-11: routine runs take two of the three places and wait in order, behin
 just refused its sign-in ends unstarted with the same cause sentence, and the existing sign-in button of R-CLI-SIGNIN-02 is
 under it (see [Conversation](conversation.md)). R-ROUTINE-10: a routine's optional `precheck` (a read tool the scheduler
 calls with no model; an unchanged result skips the run quietly, no turn, no message) is in `routine_create`'s schema (changed by `routines.update` and `member_routine_update`) and in
-`routine_view` as `precheck` and `last_skipped` (`tests/members/test_routine_precheck.py`); the read-only routine view does not draw
+`routine_view` as `precheck` and `last_skipped` (`tests/members/test_routine_precheck.py`), and compares only with a run that did not fail (R-ROUTINE-12); the read-only routine view does not draw
 it yet. R-CAL-01: the app has no calendar of its own and members have no tools for one (`tests/test_no_calendar.py`); the Google Calendar tools stay (`tests/test_connectors.py::test_google_api_routes`). Update this map if the routine view starts to show
 a precheck or a skipped run.
 
@@ -83,7 +83,7 @@ minutes or hours between a from and a to time has; every other routine uses 24 h
 Restart finishes the run history when an interrupted task has already ended its turn. The scheduled
 time and actual start stay separate. Run history returns the stored
 reason codes for skipped slots.
-The saved timezone sets the first weekly slot, and a failed run leaves the following slot scheduled.
+The saved timezone sets the first weekly slot, and a failed run leaves the following slot scheduled. A routine moved while its check looks runs at the new time only (R-RT-10, `test_routine_changed_meanwhile.py`).
 Core coverage is in `core/tests/members/test_routine_recovery.py`, `test_routine_guards.py`,
 `test_routines.py` and `test_routine_precheck.py`.
 
@@ -215,7 +215,7 @@ npm run look -- routine-sentence-event --theme both --width 1120,720,1920x1080
 
 ## Real-account review fixes
 
-R-RT-04/05: Gmail requests twenty items with payload and verbose output off. Calendar discovery samples ten existing items without updatedMin; its saved event carries optional since={arg:updatedMin,format:iso} and polls fifty items from the previous check minus five minutes in UTC. Empty windows succeed quietly. Other catalogue entries use the supplied small arguments and newest-first options where available. Core tests cover fixture sizes against the 50,000-character result limit, real Calendar field order, text/structured numeric envelope paths, first-poll baseline, new-id-only dispatch, unchanged legacy arguments and truncation refusal. These are synthetic fixtures, not real-account acceptance.
+R-RT-04/05: Gmail requests twenty items with payload and verbose output off. Calendar discovery samples ten existing items without updatedMin; its saved event carries optional since={arg:updatedMin,format:iso} and polls fifty items from the last check that worked minus five minutes in UTC, fourteen days back at most (R-RT-09). Empty windows succeed quietly. Other catalogue entries use the supplied small arguments and newest-first options where available. Core tests cover fixture sizes against the 50,000-character result limit, real Calendar field order, text/structured numeric envelope paths, first-poll baseline, new-id-only dispatch, unchanged legacy arguments and truncation refusal. These are synthetic fixtures, not real-account acceptance.
 
 The new automation-event-calendar scene uses the same event form as Gmail: pick, create once, then reopen. Its check preserves the ordinary detected path, small arguments and moving window without exposing them in the UI. Selected scope is all six automation-event-* scenes; the UI appearance is unchanged.
 

@@ -36,7 +36,7 @@ async def test_docker_forward_is_private_or_falls_back_without_a_tcp_listener(tm
     try:
         endpoint = await session.endpoint()
         assert endpoint == (f"unix://{(tmp_path / 'docker.sock').as_posix()}" if available else None)
-        assert all("127.0.0.1:" not in arg and "-D" not in arg for args in launches for arg in args)
+        assert all("127.0.0.1:" not in arg and not arg.startswith("-D") for args in launches for arg in args)
         assert all(args[args.index("-L") + 1].endswith("docker.sock:/var/run/docker.sock") for args in launches)
         assert bool(session.process) == available
     finally:

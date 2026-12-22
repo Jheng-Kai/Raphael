@@ -7,7 +7,8 @@ Settings › Dictation & shortcuts starts with the Dictation switch (on by defau
 R-DICT-MUTE-01. The core says `dictation.sound` (`heard` false) when a recording's first second stays at digital silence,
 and `heard` true at the first sound after it; the shell (dictation.rs `on_sound`) puts 《告。未收到聲音。麥克風可能已靜音。》
 beside the listening emblem and shows the emblem again without a line once sound arrives. The recording goes on either
-way. Scenes: `overlay-mic-quiet`, `overlay-mic-heard`. A real headset mute switch is a native check on the owner's PC.
+way. The same line comes at once when the microphone goes away meanwhile (a headset out of battery). A part in which the
+speech service hears no words is left out without a mark (R-DICT-NOISE-01). Scenes: `overlay-mic-quiet`, `overlay-mic-heard`. A real headset mute switch is a native check on the owner's PC.
 
 ```powershell
 npm run look -- overlay-mic-quiet overlay-mic-heard --theme both --width 1120,720,1920x1080
@@ -18,11 +19,13 @@ npm run look -- overlay-mic-quiet overlay-mic-heard --theme both --width 1120,72
 The same controller runs on a Mac (`dictation.rs` `app::spawn`, not Windows-only). The dictation key is Right
 Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalogs.ts`). What differs:
 
-- Hotkeys: the event tap of `vendor/handy-keys/src/platform/macos/listener.rs`, with the four Raphael patches of the
-  Windows hook (swallowed modifier releases, injected input ignored, Esc and other input reported to the cancel gesture,
+- Hotkeys: the event tap of `vendor/handy-keys/src/platform/macos/listener.rs`, with the Raphael patches of the
+  Windows hook (swallowed modifier releases, another key pressed while the dictation modifier is held, injected input ignored, Esc and other input reported to the cancel gesture,
   Space before its modifier). Without Accessibility the service waits (`hotkey.rs` `late`) and starts when it is given.
-- Paste: `paste/macos.rs` puts the text on the pasteboard with nspasteboard.org's transient markers, sends ⌘V (the key
-  that types "v" on the layout), and puts the clipboard back after `pasteboard::READ_WAIT`. A target is the focused
+- Paste: `paste/macos.rs` offers the text on the pasteboard with nspasteboard.org's transient markers, sends ⌘V (the key
+  that types "v" on the layout), and puts the clipboard back once the program has read the text (R-DICT-PASTE-01): the
+  text is a promise of the pasteboard (`macos/pasteboard.rs` `OfferedText`), which macOS asks for on the app's main
+  thread. A text that stays on the clipboard to be pasted by hand is written out, no promise. A target is the focused
   window's window-server number, its process and its app's bundle identifier (lowercased).
 - The layout is read on the main thread only: `keys.rs` `on_main` hands `key_for` and
   `layout_needs_option` to the main queue, and `layout()` gives nothing anywhere else. On macOS 26 the paste and copy
@@ -40,8 +43,16 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
   of the app (a build folder, an older disk image) may not match the entry allowed, and opening the app again can bring
   forward a copy still running: quit every copy before allowing the one in Applications. A local build signed with
   one Apple Development identity keeps its permissions across rebuilds.
+- macOS 27 moved that permission (R-PRIV-AX-03). 27.0 to 27.2 name the list Device Control and Data Access and do not ask
+  again for an entry of another signature. From 27.3 the list is System & App Protection Override, macOS asks nothing,
+  and the list takes no dragged app: `permission_guide_open` makes the request first, so Raphael stands among the recent
+  requests under +, and the card says to choose Raphael there and then the full choice. `accessibility_access` gives what
+  is still needed (`Needed`: the list's name and the full choice in System Settings' own words, and whether macOS asks),
+  or nothing once the app may control every app; the permission for chosen apps does not count (`macos/ax.rs` `trusted`).
+  Where macOS does not ask, the window says the note once per start (`accessibilityTeller`). Verify by hand on 27.3: the
+  note, the link with System Settings closed and open, the card beside each sheet, and the keys starting without a restart.
 - The microphone on macOS (R-PRIV-MIC-01): a recording starts only once macOS lets the app use it, read without waiting
-  before anything shows the listening state (`dictation.rs` `macos_microphone_gate`). Not decided yet, macOS's question comes up and
+  before anything shows the listening state (`dictation/microphone.rs` `macos_gate`). Not decided yet, macOS's question comes up and
   the overlay says `MIC_ASKED` (allow Raphael, then press the key again); refused, it says `MIC_DENIED` with the pane.
   Nothing is recorded meanwhile: a recording that waited for the question would show the listening state before it could hear, and a key
   let go meanwhile would stop it the moment it starts. Settings > `settings.paneDictation` ("Dictation & shortcuts") listens to the microphone for its meter only once it
@@ -51,7 +62,7 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
 - Without Accessibility macOS drops a posted key unseen: `paste` keeps
   the text on the pasteboard and says `NO_PASTE_PERMISSION` (press ⌘V), the tidy key says `NO_TIDY_PERMISSION`, and
   the main window says nothing: Raphael said it where it happened (R-TOAST-01). Without Accessibility no global key is heard at all, so Settings > `settings.paneDictation` ("Dictation & shortcuts") shows
-  the same note above the shortcuts while `accessibility_access` (read without asking) says false, read again when the
+  the same note above the shortcuts while `accessibility_access` (read without asking) says what is needed, read again when the
   window comes back to the front: the place an owner who pressed Deny finds the pane again.
 - Learning from corrections: `learn/ax.rs` reads the focused text element through the accessibility API; terminals are
   not watched on macOS.
@@ -177,7 +188,7 @@ cd app\src-tauri; cargo test --lib -- hotkey:: dictation:: commands:: device_set
 `settings.tidyKeys`, `home.021`, Esc), that the tidy row shows `keys.001` ("Right Alt") and T, that no row has a button and one `keys.edit` stands beside the
 section's name at the card's top right, that every row's keys end on one edge, that the tidy row is as high and as wide as the
 question key's, has a whole name and does not make the page scroll sideways, and that no Accessibility note shows where that permission is not missing;
-`settings-accessibility-off` is a Mac without Accessibility (the look mock's `accessibility_access` answers false): `settings.paneDictation`
+`settings-accessibility-off` is a Mac without Accessibility (the look mock's `accessibility_access` answers what is needed): `settings.paneDictation`
 shows the `missing.accessibility` note above the shortcuts, saying to add Raphael with +, no wider than them, with the one
 button that opens the Accessibility pane (R-PRIV-AX-01);
 `permission-guide-card` draws the card that button puts under System Settings (`permission-guide.html`, R-PRIV-AX-02): the

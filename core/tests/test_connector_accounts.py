@@ -668,10 +668,10 @@ async def test_signing_in_again_to_an_app_with_one_login_takes_its_place_even_wh
     router, service, hub, vault = setup_service(tmp_path, conn, fake, open_browser=no_wait, sleep=no_wait, wall=lambda: NOW)
     await router.call("connectors.set_key", {"key": "ak_private"})
     service.store.connectors["composio:gmail"] = Connector("composio:gmail", "composio", status="EXPIRED", name="Gmail",
-        accounts=[account("ca_main", "ACTIVE", label="Jack")])
+        accounts=[account("ca_main", "ACTIVE", label="Sam")])
     result = await router.call("connectors.connect", {"toolkit": "gmail", "again": True})
     assert result["connected"] is True and fake.deleted == [("ca_main", False)]
-    assert [(a["id"], a["status"], a["label"]) for a in result["connector"]["accounts"]] == [("ca_test", "ACTIVE", "Jack")]
+    assert [(a["id"], a["status"], a["label"]) for a in result["connector"]["accounts"]] == [("ca_test", "ACTIVE", "Sam")]
     assert [a["id"] for a in ConnectorStore(tmp_path).connectors["composio:gmail"].accounts] == ["ca_test"]
 
 
@@ -680,7 +680,7 @@ async def test_adding_another_account_takes_no_ones_place(tmp_path, conn):
     router, service, hub, vault = setup_service(tmp_path, conn, fake, open_browser=no_wait, sleep=no_wait, wall=lambda: NOW)
     await router.call("connectors.set_key", {"key": "ak_private"})
     service.store.connectors["composio:gmail"] = Connector("composio:gmail", "composio", status="ACTIVE", name="Gmail",
-        accounts=[account("ca_main", "ACTIVE", label="Jack")])
+        accounts=[account("ca_main", "ACTIVE", label="Sam")])
     result = await router.call("connectors.connect", {"toolkit": "gmail"})
     assert result["connected"] is True and fake.deleted == []
     assert [a["id"] for a in result["connector"]["accounts"]] == ["ca_main", "ca_test"]

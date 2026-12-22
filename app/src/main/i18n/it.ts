@@ -1,4 +1,5 @@
 import { rewindIt } from "./rewind-catalogs";
+import { permissionIt } from "./permission-catalogs";
 import { tourIt } from "./tour-catalogs";
 import { analysisIt } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -589,7 +590,6 @@ export const it = {
   "missing.urlRead": "Impossibile leggere direttamente questo URL. Fornisci una pagina pubblica o un file scaricato; apri personalmente le pagine riservate o con accesso.",
   "missing.unknown": "La causa dell’errore è sconosciuta. Conserva questa conversazione e riprova una volta; segnala se persiste.",
   "missing.microphone": "Accesso al microfono non riuscito. Consenti l’uso a Raphael e alle app desktop nelle impostazioni privacy del microfono Windows.",
-  "missing.accessibility": "I tasti di dettatura richiedono Accessibilità. Attiva Raphael in Impostazioni di Sistema > Privacy e sicurezza > Accessibilità. Se Raphael non è nell’elenco, o è attivo ma non funziona, aggiungilo da Applicazioni con + (rimuovi prima con − quello in elenco).",
   "ownerQuestion.submit": "Invia risposta",
   "ownerQuestion.answered": "Risposto",
   "ownerQuestion.skip": "Salta",
@@ -765,7 +765,6 @@ export const it = {
   "mail.errCc": "Questo mittente non può aggiungere una copia",
   "mail.errEmpty": "Oggetto e messaggio devono contenere testo",
   "mail.errForbidden": "Le tue regole di sicurezza non consentono l’invio",
-  "mail.errInterrupted": "Invio interrotto; l’email potrebbe non essere partita. Modificala per inviarla di nuovo",
   "mail.errFailed": "Controlla se il messaggio è stato inviato. In caso contrario, modifica la bozza prima di reinviarlo.",
   "mail.errOther": "Non inviato",
   "mail.updated": "La bozza è stata appena aggiornata; controllala e invia di nuovo",
@@ -1346,7 +1345,6 @@ export const it = {
   "settings.052": "Il core non risponde. Riapri le Impostazioni tra poco; se restano indisponibili, riavvia Raphael.",
   "settings.054": "La tastiera usa Alt destro come AltGr. Scegli un’altra scorciatoia.",
   "settings.micUndecided": "Raphael non ha ancora il permesso per il microfono. Premi Prova microfono e macOS lo chiederà una volta.",
-  "permissionGuide.drag": "Trascina {p0} qui sotto nell’elenco qui sopra, poi attiva il suo interruttore.",
   "settings.micAsk": "Prova microfono",
   "settings.055": "Modalità dettatura",
   "settings.059": "Lingua dell’interfaccia",
@@ -2325,5 +2323,5 @@ export const it = {
   "report.allWellNoLimit": "《Avviso. Tutto bene.》",
   "usage.weeklyOpus": "Limite settimanale · Opus",
   "usage.weeklySonnet": "Limite settimanale · Sonnet",
-  ...tourIt, ...analysisIt, ...rewindIt,
+  ...tourIt, ...analysisIt, ...rewindIt, ...permissionIt,
 } satisfies Messages;

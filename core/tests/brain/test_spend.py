@@ -1,10 +1,11 @@
 import time
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
+from zoneinfo import ZoneInfo
 
 import pytest
 
-from raphael_core.brain import db
-from raphael_core.brain.spend import SpendTracker
+from raphael_core.brain import db, spend
+from raphael_core.brain.spend import SpendTracker, local_day
 
 TPE = timezone(timedelta(hours=8))
 
@@ -350,3 +351,45 @@ def test_a_clock_at_the_start_of_1970_works_without_a_tz(conn, now):
     assert s.daily_totals(2)[-1] == pytest.approx(0.5)
     assert s.forecast_month_end() >= 0.5 - 1e-9
     assert s.is_over(0.5)
+
+
+def test_a_system_that_knows_no_local_time_as_old_as_1970_still_counts_that_month(conn, monkeypatch):
+    class Windows(datetime):
+        def astimezone(self, tz=None):
+            if self.tzinfo is None and self.year <= 1970:
+                raise OSError(22, "Invalid argument")
+            return super().astimezone(tz)
+
+    monkeypatch.setattr(spend, "datetime", Windows)
+    s = SpendTracker(conn, now_ms=lambda: 86_400_000)
+    s.record(purpose="cleanup", model="m", cost_usd=0.5, prompt_tokens=1, completion_tokens=1)
+    assert s.month_total() == s.today_total() == sum(s.daily_totals(30)) == pytest.approx(0.5)
+    with pytest.raises(OSError):
+        spend.placed_day_ms(date(2, 1, 1), None)
+
+
+@pytest.fixture
+def new_york(monkeypatch):
+    if not hasattr(time, "tzset"):
+        pytest.skip("Requires a process-local time zone")
+    try:
+        with monkeypatch.context() as local:
+            local.setenv("TZ", "America/New_York")
+            time.tzset()
+            yield ZoneInfo("America/New_York")
+    finally:
+        time.tzset()
+
+
+@pytest.mark.parametrize("month", [(2026, 11), (2026, 1)], ids=["begun in summer time", "begun in winter time"])
+def test_a_month_begins_at_its_own_midnight_after_the_clocks_changed(conn, new_york, month):
+    begun = datetime(*month, 1, tzinfo=new_york).astimezone(UTC)
+    add(conn, int((begun - timedelta(minutes=1)).timestamp() * 1000), 3.0)
+    add(conn, int(begun.timestamp() * 1000), 10.0)
+    s = SpendTracker(conn, now_ms=lambda: int((begun + timedelta(days=12, hours=12)).timestamp() * 1000))
+    assert (s.month_total(), s.is_over(10.0), s.bill("month")["cost_usd"], s.daily_totals(13)[0]) == (10.0, True, 10.0, 10.0)
+
+
+def test_a_moment_belongs_to_the_day_its_own_season_gives_it(new_york):
+    days = [local_day(int(datetime(2026, month, 1, 4, 30, tzinfo=UTC).timestamp() * 1000)) for month in (7, 1)]
+    assert days == [date(2026, 7, 1), date(2025, 12, 31)]

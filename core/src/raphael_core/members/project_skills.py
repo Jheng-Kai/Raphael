@@ -133,7 +133,7 @@ def project_documents(project, other_projects, taken, withhold=str):
                 path = skills / directory / "SKILL.md"
                 try:
                     text = read_project_text(path, skills, MAX_SKILL_BYTES, withhold)
-                    if path.resolve(strict=True).name != "SKILL.md":
+                    if path.name not in os.listdir(path.parent):
                         continue
                     metadata = parse_skill(text)
                     name = metadata.name

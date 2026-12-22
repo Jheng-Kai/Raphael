@@ -124,8 +124,8 @@ async def summary_reply(client: ModelProvider, model: str, *, system: str, user:
         except asyncio.CancelledError:
             request.cut()
             raise
-        except Exception:
-            request.refused()
+        except Exception as error:
+            request.failed(error)
             raise
         request.paid(model=reply.model, cost_usd=reply.cost_usd, usage=getattr(reply, "usage", None),
                      prompt_tokens=reply.prompt_tokens, completion_tokens=reply.completion_tokens,
@@ -526,7 +526,7 @@ class TaskRun:
         self.model_calls += 1
         self.model_failure = None
         began = time.perf_counter()
-        request = None
+        request = retry_of = None
         try:
             from ..failures import PATIENT_WAITS, RETRY_WAITS, classify
             from ..agent.narration import OUTPUT_HINT_RETRIES
@@ -546,7 +546,7 @@ class TaskRun:
                         output = min(output, max_tokens + tool_tokens(previous_tools if not wrap_up else ()) - tool_tokens(tools))
                     if output <= 0:
                         raise stopped("failed", CONTEXT_OVERFLOW)
-                    request = self.ledger.request(self.model, estimate_cost(self.model, request_chars),
+                    request = self.ledger.request(self.model, estimate_cost(self.model, request_chars), retry_of,
                                                   window=self.context_window)
                     request.sent()
                     turn = await self._guarded(asyncio.wait_for(self._client.chat_tools(
@@ -564,8 +564,8 @@ class TaskRun:
                     raise
                 except Exception as error:
                     failure = classify(error)
-                    if failure.kind != "timeout" and request is not None:
-                        request.refused()
+                    if request is not None:
+                        retry_of = request.failed(error, lost=failure.kind == "timeout") or retry_of
                         request = None
                     if (smaller := smaller_output(error, getattr(error, "attempted_output", output))) is not None:
                         if output_hints == OUTPUT_HINT_RETRIES:
@@ -580,9 +580,6 @@ class TaskRun:
                     wait = outage.wait(failure.retry_after) if failure.transient else None
                     if wait is None or (failure.kind == "timeout" if self.room_speech else wait >= self._remaining_s()):
                         raise
-                    if failure.kind == "timeout" and request is not None:
-                        request.cut()
-                        request = None
                     if outage.announce(wait):
                         self._progress(failure.waiting(short_name(self.model), self.language, wait))
                     if self.room_speech:
@@ -590,6 +587,7 @@ class TaskRun:
                     await self._guarded(asyncio.sleep(wait))
                     if self.room_speech:
                         self.touch()
+                    self._check(paid=True, final=wrap_up)
         except OpenRouterError as error:
             if is_context_overflow(error):
                 window = provider_window(error)
@@ -601,8 +599,6 @@ class TaskRun:
                 "The task's model failed: kind=%s status=%s", error.kind, error.status
             )
             detail = "tools" if error.status == HTTPStatus.NOT_FOUND else failure_kind(error)
-            if request is not None:
-                request.cut()
             diagnostic = classify(error, record=False)
             self.model_failure = diagnostic
             if diagnostic.missing is not None:
@@ -615,21 +611,13 @@ class TaskRun:
         except TimeoutError:
             logger.warning("The task's model timed out")
             self.stalled = True
-            if request is not None:
-                request.cut()
             self._step(kind="model", outcome="timeout", ms=_ms(began), reason="timeout")
             raise stopped("limit_time") from None
-        except RpcError:
-            if request is not None:
-                request.cut()
-            raise
-        except asyncio.CancelledError:
+        except (RpcError, asyncio.CancelledError):
             if request is not None:
                 request.cut()
             raise
         except Exception as exc:
-            if request is not None:
-                request.cut()
             logger.warning("The task's model failed unexpectedly: %s", worker_trace(exc, frames_kept=12, size=1200))
             self._step(kind="model", outcome="error", ms=_ms(began), reason="error")
             raise stopped("failed", "error") from None
@@ -819,8 +807,8 @@ class TaskRun:
         elif ref.kind == MCP:
             reply, outcome, tier, sent = await self._plugin(ref, arguments, name, call_id, effect=effect, receipt_id=receipt_id)
             self._note_failure(ref, arguments, reply)
+            detail = self._gate.call_note(ref.key, ref.server, ref.name, arguments, reply.get("billing"))
             if reply.get("billing"):
-                detail = json.dumps(reply["billing"])
                 self.ledger.include_media(reply["billing"])
             self._memory_untrusted = True
         elif ref.kind == FIND:
@@ -1019,7 +1007,8 @@ class TaskRun:
         return {"declined": sorted(self._declined), "unanswered": sorted(self._unanswered), "seen_urls": self.seen_urls.snapshot(),
                 "searched_urls": self.seen_urls.searched_snapshot(), "acted": self.acted,
                 "untrusted": self._memory_untrusted, "handoff_receipts": self.handoff_receipts,
-                "conversation_cost": getattr(self, "conversation_cost", 0.0), "call_ids": sorted(self.call_ids),
+                "conversation_cost": getattr(self, "conversation_cost", 0.0), "spent_by_children": self.spent_by_children,
+                "call_ids": sorted(self.call_ids),
                 "succeeded": sorted(self.succeeded), "last_refused": list(self.last_refused) if self.last_refused else None}
 
     def restore_continuation(self, state):
@@ -1037,10 +1026,11 @@ class TaskRun:
         self.handoff_receipts = state.get("handoff_receipts", [])
         self.call_ids.update(state.get("call_ids", []))
         self.conversation_cost = state.get("conversation_cost", 0.0)
+        self.spent_by_children = state.get("spent_by_children", 0.0)
 
-    async def _screen(self, ref: ToolRef, arguments: dict, call_id="") -> Screening:
+    async def _screen(self, ref: ToolRef, arguments: dict, call_id="", *, again=False) -> Screening:
         descriptor = None
-        if ref.kind == MCP:
+        if ref.kind == MCP and not again:
             descriptor = await self._guarded(self._gate.descriptor_change(ref.key, pool=self.pool, keep=True))
         read = bool(self.attachments) or self.outside_request or self._gate.read_outside(self._store.steps(self.task_id))
         self._check(paid=True)
@@ -1198,6 +1188,12 @@ class TaskRun:
             if waiting.screening.descriptor is not None:
                 return ToolOutcome(False, "descriptor_changed", HELD_DESCRIPTOR)
             return ToolOutcome(False, why, NO_ANSWER if expired else OWNER_SAID_NO)
+        if (ruled := await self._screen(ref, waiting.arguments, again=True)).verdict == DENY:
+            if status is not None:
+                status.update(outcome="blocked", reason="forbidden")
+            self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
+            self._step(kind="tool", tool=ref.name, server=ref.server, tier=waiting.tier.name, outcome="blocked", ms=0, reason="forbidden")
+            return ToolOutcome(False, "forbidden", FORBIDDEN_BY_RULE.format(rule=ruled.rule or ""))
         live = waiting.live
         effect = self.effect_for(ref, waiting.arguments, waiting.receipt_id, live)
         if ref.kind == BUILTIN:
@@ -1259,7 +1255,7 @@ class TaskRun:
         self._end_step(
             sent, tool=ref.name, server=ref.server, tier=None if now is None else now.name,
             outcome=outcome, ms=_ms(began), reason=reason_of(outcome, result.kind),
-            detail=json.dumps(result.billing) if result.billing else None,
+            detail=self._gate.call_note(ref.key, ref.server, ref.name, waiting.arguments, result.billing),
             cost_usd=(result.billing["cost_usd"] or 0) if result.billing else None,
         )  # fmt: skip
         if result.ok:

@@ -220,14 +220,10 @@ class NarratedLoop:
                         request.refused()
                     raise
                 except Exception as error:
-                    partial = getattr(error, "partial", "")
-                    if request is not None and partial:
-                        request.cut()
-                        retry_of = request.request_id
-                    elif request is not None:
-                        request.refused()
+                    if request is not None:
+                        retry_of = request.failed(error) or retry_of
                     request = None
-                    self.cut = partial or self.cut
+                    self.cut = getattr(error, "partial", "") or self.cut
                     attempted_output = getattr(error, "attempted_output", output)
                     if (smaller := smaller_output(error, attempted_output)) is not None:
                         if output_hints == OUTPUT_HINT_RETRIES:

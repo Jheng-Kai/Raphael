@@ -552,8 +552,10 @@ def test_the_mac_starts_an_app_by_bundle_or_by_a_path_in_the_applications_folder
     rig = MacRig(folders=[tmp_path])
     rig.actions.launch_app("com.apple.Safari")
     rig.actions.launch_app(str(bundle))
+    rig.actions.launch_app("im.riot.app")
     assert rig.ran[0][0] == ["/usr/bin/open", "-b", "com.apple.Safari"]
     assert rig.ran[1][0] == ["/usr/bin/open", "-a", str(bundle.resolve())]
+    assert rig.ran[2][0] == ["/usr/bin/open", "-b", "im.riot.app"]
     elsewhere = make_bundle(tmp_path.parent / f"{tmp_path.name}-other", "Other", {})
     for bad in ("", "com.apple.Safari\n", str(elsewhere), "/bin/sh"):
         with pytest.raises(ValueError):

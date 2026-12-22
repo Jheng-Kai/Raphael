@@ -267,8 +267,10 @@ class AgentHistory:
                 if old is None or old.session_id != replacing_session or old.conversation_id != conversation_id:
                     raise ValueError("the message being edited has changed")
                 versions = self.versions(old.id)
-                if keep_answer:
+                if keep_answer or self._conn.execute("SELECT 1 FROM pages WHERE turn_id=? AND version IS NULL", (old.id,)).fetchone():
                     versions.append(self.snapshot(old, len(versions) + 1))
+                    self._conn.execute("UPDATE pages SET version=? WHERE turn_id=? AND version IS NULL", (len(versions), old.id))
+                self._set_pages_aside(old.id)
                 waiting = self._conn.execute(
                     "SELECT 1 FROM agent_inbox WHERE turn_id=? AND state IN ('queued','steering')", (old.id,),
                 ).fetchone()
@@ -309,6 +311,8 @@ class AgentHistory:
             assert turn_id is not None
             self._insert_steps(turn_id, steps)
             self._insert_versions(turn_id, versions)
+            if replacing_session is not None:
+                self._bring_pages_back(old.id, turn_id)
             self._index(turn_id, question, text, detail)
             if conversation_id is not None:
                 conversations.touch(conversation_id, question)
@@ -861,6 +865,12 @@ class AgentHistory:
                  kept.get("detail"), kept["status"], kept.get("model"), kept.get("failure"), kept.get("messages") or "[]"),
             )
 
+    def _set_pages_aside(self, turn_id: int) -> None:
+        self._conn.execute("UPDATE pages SET turn_id=-turn_id WHERE turn_id=? AND version IS NOT NULL", (turn_id,))
+
+    def _bring_pages_back(self, from_turn: int, turn_id: int, *, current: int | None = None) -> None:
+        self._conn.execute("UPDATE pages SET turn_id=?, version=NULLIF(version, ?) WHERE turn_id=?", (turn_id, current, -from_turn))
+
     def restore_previous(self, turn_id: int, *, take_back: bool = False) -> bool:
         with self._conn:
             if not self._conn.in_transaction:
@@ -873,6 +883,7 @@ class AgentHistory:
                 return take_back and self._delete(turn_id)
             last = versions.pop()
             turn = self.get(turn_id)
+            self._set_pages_aside(turn_id)
             self._delete(turn_id)
             fields = ("created_at_ms", "session_id", "question", "attachments", "quote", "source", "route",
                       "prefix", "text", "detail", "status", "model", "failure")
@@ -882,6 +893,7 @@ class AgentHistory:
                 (turn_id, turn.member_id, turn.conversation_id, *(last[key] for key in fields)),
             )
             self._insert_versions(turn_id, versions)
+            self._bring_pages_back(turn_id, turn_id, current=last["version"])
             self._conn.executemany(
                 "INSERT INTO agent_messages(turn_id, seq, kind, text, at_ms, after_turn_id) VALUES (?,?,?,?,?,?)",
                 [(turn_id, line["seq"], line["kind"], line["text"], line["at_ms"], line.get("after_turn_id", turn_id))
@@ -904,7 +916,7 @@ class AgentHistory:
                 found[row[0]] = row[1] + 1
         return found
 
-    def version_view(self, turn: Turn, version: int, versions: int) -> dict | None:
+    def version_view(self, turn: Turn, version: int, versions: int, pages: Sequence[Mapping[str, object]] = ()) -> dict | None:
         row = self._conn.execute(
             f"SELECT {_VERSION_COLUMNS} FROM agent_turn_versions WHERE turn_id = ? AND version = ?", (turn.id, version)
         ).fetchone()
@@ -928,22 +940,25 @@ class AgentHistory:
             "detail": row["detail"], "status": row["status"], "failure": failure, "cost_usd": 0.0, "model": row["model"],
             "member_id": turn.member_id, "conversation_id": turn.conversation_id, "scope": turn.scope, "room_id": None,
             "thread_id": None, "reactions": {}, "peer_id": None, "attachments": _attachments(row["attachments"]) or [],
-            **({"quote": quote} if quote else {}), "steps": [], "task": None, "pages": [],
+            **({"quote": quote} if quote else {}), "steps": [], "task": None, "pages": list(pages),
             "messages": [line for line in lines if isinstance(line, dict) and line.get("kind") in _VERSION_KINDS],
             "version": version, "versions": versions,
         }
 
     def clear_member(self, member_id: int) -> int:
         both = (member_id, member_id)
-        ids = "SELECT id FROM agent_turns WHERE scope != 'room' AND (member_id = ? OR peer_id = ?)"
+        theirs = "scope != 'room' AND (member_id = ? OR scope != 'private' AND peer_id = ?)"
+        ids = f"SELECT id FROM agent_turns WHERE {theirs}"
         with self._conn:
             self._conn.execute(f"DELETE FROM agent_messages WHERE turn_id IN ({ids})", both)
             self._conn.execute(f"DELETE FROM agent_steps WHERE turn_id IN ({ids})", both)
             self._conn.execute(f"DELETE FROM agent_turns_fts WHERE rowid IN ({ids})", both)
-            cursor = self._conn.execute(
-                "DELETE FROM agent_turns WHERE scope != 'room' AND (member_id = ? OR peer_id = ?)", both
-            )
+            cursor = self._conn.execute(f"DELETE FROM agent_turns WHERE {theirs}", both)
         return cursor.rowcount
+
+    def sessions_of(self, member_id: int) -> dict[str, bool]:
+        return {row[0]: bool(row[1]) for row in self._conn.execute(
+            "SELECT session_id, MAX(status IN ('running', 'confirm')) FROM agent_turns WHERE member_id = ? GROUP BY session_id", (member_id,))}
 
     def expire_pending(self) -> int:
         with self._conn:

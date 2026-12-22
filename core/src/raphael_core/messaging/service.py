@@ -213,6 +213,8 @@ class MessagingService:
             find=find,
             receipts=self._receipts,
             redelivered=redelivered,
+            waiting=self._store.waiting,
+            account=kind,
         )
         running = self._running[kind] = _Running(switchboard, asyncio.ensure_future(switchboard.run()))
         if self._receipts and self._recall:
@@ -438,6 +440,7 @@ class MessagingService:
         self._approved_pairings = {key: user for key, user in self._approved_pairings.items() if key[0] != kind}
         async with self._lock:
             await self._stop_receiving(kind)
+            self._store.waiting.forget(kind)
             if self.cards:
                 self.cards.detached(kind)
             refused = False

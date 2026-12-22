@@ -53,6 +53,7 @@ import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
 import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn, waitingTurn } from "../conversation";
 import { carryTyped } from "../secret-card";
+import { carryMoved } from "../typed-carry";
 import { carryEditor, lastOwnerTurnId, ownerEditable } from "../message-edit";
 import { chatCardAction } from "../chat-cards";
 import { carryInlineSetup, mountInlineConnectionSetup } from "../connection-setup";
@@ -292,7 +293,7 @@ export function createAgent(app: AppContext, places?: {
     openPanel: () => { if (!members.settings.isOpen()) members.computer(); }, panelVisible: () => members.detailsOpen() && members.details.dataset.detailsTab === 'computer',
     detailsOpen: () => members.detailsOpen(),
     changed: () => { if (visible && !scroller.hidden) drawThread(); },
-    trySkill: text => sendFromPage(text),
+    trySkill: text => void send({ text }),
     showConversation: () => app.go("agent"),
     stop: turnId => { const turn = turns.find(turn => turn.id === turnId); return turn?.task ? api.workerCancel(turn.task.id) : turn?.session_id ? api.agentStop(turn.session_id, memberId()) : Promise.resolve(); },
   });
@@ -1097,14 +1098,6 @@ export function createAgent(app: AppContext, places?: {
     return out;
   }
 
-  function sendFromPage(text: string): void {
-    const typed = input.value;
-    const sourcePage = pageDraft.pageId;
-    input.value = text;
-    pageDraft.restore();
-    void send().finally(() => { if (typed && !input.value) { input.value = typed; pageDraft.restore(sourcePage); fit(); } });
-  }
-
   let renderedThread: ReturnType<typeof lines> = [];
   function showLastEdit(): void {
     const last = String(lastOwnerId() ?? "");
@@ -1118,7 +1111,7 @@ export function createAgent(app: AppContext, places?: {
       return (key.startsWith("out:") || key === "hearing") && !wanted.some(line => line.key === key);
     });
     const changed = patchThread(thread, wanted, drawnHTML, {
-      arrives: line => drewOnce && (line.turnId === undefined ? !line.key.startsWith("day:") : line.turnId > newestDrawn && !droppedPending),
+      moved: carryMoved, arrives: line => drewOnce && (line.turnId === undefined ? !line.key.startsWith("day:") : line.turnId > newestDrawn && !droppedPending),
       carry(node, made) {
         const bubble = node.querySelector(".owner-message:not([data-msg-editor]) .bubble");
         const next = made.querySelector(".owner-message:not([data-msg-editor]) .bubble");
@@ -1578,7 +1571,7 @@ export function createAgent(app: AppContext, places?: {
     }, wait);
   }
 
-  async function send(nextStep?: { turnId: number; text: string }): Promise<void> {
+  async function send(nextStep?: { turnId?: number; text: string }): Promise<void> {
     if (!named) await members.ready();
     if (nextStep === undefined && (attaching || files.some(file => file.pending))) return;
     if (nextStep === undefined && missingFiles.length > 0) { toaster.info(t("chat.reattach")); return; }
@@ -1652,7 +1645,7 @@ export function createAgent(app: AppContext, places?: {
       return;
     }
     if (retracted.has(requestId)) return;
-    if (nextStep) answeredNextSteps.set(draftKey(member, sentConversation), nextStep.turnId);
+    if (nextStep?.turnId) answeredNextSteps.set(draftKey(member, sentConversation), nextStep.turnId);
     if (askingMember === member) askingMember = null;
     if (memberId() === member && conversationId() === sentConversation) await load(false, true);
     else members.changed();
@@ -1665,12 +1658,12 @@ export function createAgent(app: AppContext, places?: {
     if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
   }
 
-  function putDraft(words: string): void {
+  let example = "";
+  function putExample(words: string): void {
     prediction.clear();
-    correctionLearning.clear();
-    input.value = words;
-    fit();
-    focusComposer();
+    if (example && input.value === example) input.value = "";
+    example = words;
+    giveBack({ text: words, files: [], missing: [] });
   }
 
   function focusComposer(): void {
@@ -2456,7 +2449,7 @@ export function createAgent(app: AppContext, places?: {
     const task = turn?.task;
     if (task && (isLive(task) || task.state === "waiting")) return { key: `task:${task.id}`, state: "running" as const, stop: async () => {
       try { return turn?.session_id ? await api.agentStop(turn.session_id, member, turn.id) : undefined; }
-      finally { await api.workerCancel(task.id); }
+      finally { await api.workerCancel(task.id).catch(error => toaster.info(describeError(error))); }
     } };
     if (turn?.session_id) return { key: `request:${turn.session_id}`, state: "running" as const, stop: () => api.agentStop(turn.session_id!, member, turn.id) };
     const sent = outgoing.find(belongs);
@@ -2540,7 +2533,7 @@ export function createAgent(app: AppContext, places?: {
       if (askingMember === member) askingMember = null;
       if (memberId() === member && conversationId() === sentConversation) render();
       giveBack(draft, member, sentConversation);
-      members.changed();
+      if (visible && memberId() === member) await load(false); else members.changed();
     } catch (err) { toaster.info(describeError(err)); }
     finally { retracting.delete(session); }
   }
@@ -3275,7 +3268,7 @@ export function createAgent(app: AppContext, places?: {
       }
       void readQuotas();
       void readSignin();
-      if (draft !== null) putDraft(draft);
+      if (draft !== null) putExample(draft);
       void api
         .agentQuestionOpen()
         .then((open) => {

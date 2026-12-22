@@ -3,7 +3,7 @@ import { rememberAppLogos } from "./app-logos";
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { shortcutText } from "./keys";
-import { connectedApps, toolOn, toolsAfterToggle, type ToolChoices } from "./member-tools";
+import { connectedApps, createToolSwitches, toolOn, type ToolChoices } from "./member-tools";
 import { memberAccent, memberColor, memberSwitch } from "./owner-bubble";
 import { entryIcon } from "./service-mark";
 import type { Member, MemberPatch, MemberSkill, MainEvent } from "./types";
@@ -53,12 +53,9 @@ const switchRow = (attr: string, id: string | number, lead: string, name: string
 export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): { destroy(): void } {
   let menu: HTMLElement | null = null, sub: HTMLElement | null = null, subKind: Sub | null = null;
   let choices: ToolChoices | null = null, skills: MemberSkill[] | null = null, skillsOf = -1;
-  let asked = 0, serial = 0, pending: { id: number; tools: Member["tools"]; serial: number } | null = null;
-
-  const toolsNow = (): Member["tools"] => {
-    const member = host.member();
-    return pending && pending.id === member.id ? pending.tools : member.tools;
-  };
+  let asked = 0;
+  const switches = createToolSwitches((id, patch) => host.update(id, patch));
+  const toolsNow = (): Member["tools"] => switches.now(host.member());
   const mySkills = (): MemberSkill[] | null => (skillsOf === host.member().id ? skills?.filter(skill => !skill.shared) ?? null : null);
 
   function wear(panel: HTMLElement): void {
@@ -113,17 +110,14 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     if (mine !== asked || member !== host.member().id) return;
     if (tools.status === "fulfilled" && tools.value) { choices = tools.value; rememberAppLogos(choices.connections); }
     if (list.status === "fulfilled") { skills = list.value?.skills ?? []; skillsOf = member; }
-    if (!pending) drawSub();
+    if (!switches.busy()) drawSub();
   }
 
   async function toggleApp(id: string): Promise<void> {
     if (!choices) return;
-    const member = host.member(), mine = ++serial;
-    pending = { id: member.id, tools: toolsAfterToggle(toolsNow(), choices, id), serial: mine };
-    const next = pending.tools;
+    const done = switches.toggle(host.member(), choices, id);
     paintApps();
-    await host.update(member.id, { tools: next });
-    if (pending?.serial === mine) pending = null;
+    await done;
     paintApps();
   }
 

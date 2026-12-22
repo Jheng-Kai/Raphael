@@ -1355,6 +1355,7 @@ class DesktopViewer:
                         await browser.activate(tab)
                     else:
                         browser.select(tab)
+                    browser.jobs.pick(tab)
                     session.host_watched_tab = tab
                     if owned:
                         browser.held[tab.member] = self.host_selected(session)
@@ -1367,6 +1368,7 @@ class DesktopViewer:
                     if owned:
                         await session.host_gate.release()
                     new_tab = await browser.new_tab(tab.member, tab.workspace, session.conversation_id, previous=tab)
+                    browser.jobs.pick(new_tab)
                     async with browser.action_lock(new_tab):
                         if owned:
                             await browser.activate(new_tab)

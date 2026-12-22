@@ -515,7 +515,7 @@ class MembersService:
         return kinds
 
     def _deliver_turn(self, turn: Turn) -> None:
-        kind = "needs_input" if turn.status == "confirm" else "finished" if turn.status == "done" else None
+        kind = "needs_input" if turn.status == "confirm" else "finished" if turn.status == "done" and turn.route != "owner_input" else None
         if kind is None or turn.id is None or (turn.id, turn.created_at_ms, kind) in self._delivered:
             return
         self._delivered.add((turn.id, turn.created_at_ms, kind))
@@ -1256,7 +1256,7 @@ class MembersService:
             if self.store.by_name(name) is None:
                 break
         fields = {field: getattr(original, field) for field in
-                  ("role", "personality", "instructions", "group_id", "avatar", "model", *PROFILE_FIELDS)}
+                  ("role", "personality", "instructions", "group_id", "avatar", "model", "tools", *PROFILE_FIELDS)}
         copy = None
         try:
             copy = self.store.create_member(name=name, **fields)
@@ -1265,7 +1265,7 @@ class MembersService:
             inputs = self.capabilities._owned_skill_inputs(member_id)
             if inputs:
                 revision = self.capabilities.skill_revision()
-                documents = await asyncio.to_thread(self._copy_skill_documents, inputs)
+                documents = await asyncio.to_thread(self.capabilities.skill_folders, inputs)
                 if revision != self.capabilities.skill_revision():
                     raise MemberError("not_found", "the member's skills changed during copy")
                 await self.packages.install(copy.id, documents, "member-copy", "copy", "",
@@ -1282,10 +1282,6 @@ class MembersService:
             raise _rpc_error(error if isinstance(error, MemberError) else MemberError("io", "could not copy skills")) from None
         self._changed()
         return {"member": self.view_of(copy)}
-
-    def _copy_skill_documents(self, inputs):
-        return [(skill["source"], {"SKILL.md": self.capabilities.homes.safe(path).read_bytes()})
-                for _, skill, path, _ in inputs]
 
     async def _reserve_update(self, params: dict) -> dict:
         activity = self.activity
@@ -1531,7 +1527,7 @@ class MembersService:
                 await self.remove_messaging(member_id)
             for skill in self.capabilities.owned_skills(member_id):
                 self.capabilities.delete_skill(member_id, skill["id"])
-            self._background.forget_member(member_id)
+            await self._background.forget_member(member_id)
             try:
                 self._history.clear_member(member_id)
             except sqlite3.Error as exc:
@@ -1987,11 +1983,11 @@ class MembersService:
             routine = self.store.routine(identifier) if type(identifier) is int else None
         names: list[str] = []
         notes: list[str] = []
-        if item.rpc.startswith("members.") or name.startswith(("member_history", "member_routine", "member_skill", "member_command")):
+        if item.rpc.startswith("members.") or name.startswith(("member_history", "member_routine", "member_skill", "member_command", "memory_")):
             member_id = (arguments.get("member_id", routine.member_id if routine else None)
                          if item.rpc.startswith(("routines.", "members.skills", "members.commands")) or name.startswith("member_history")
                          else arguments.get("member_id", arguments.get("id")))
-            who = self.name_of(member_id) if type(member_id) is int else None
+            who = RAPHAEL_NAMES[language] if member_id == 0 else self.name_of(member_id) if type(member_id) is int else None
         else:
             who = None
         table = ("member_groups" if item.rpc.startswith("groups.") else "rooms" if item.rpc.startswith("rooms.")
@@ -2325,12 +2321,12 @@ class MembersService:
                 self._management_approvals = used
 
     async def admin_tool(self, member_id: int, name: str, arguments: dict, *, interactive: bool = False, approval=None) -> dict:
+        from ..agent.team_admin import own_memory
         from ..management import REGISTRY, resolve
         self.authorize_management(member_id, name, arguments, interactive=interactive, approval=approval)
         if name == "team_work":
             from zoneinfo import ZoneInfo
             from .team_work import read
-
             if "member_id" in arguments and type(arguments["member_id"]) is not int:
                 raise invalid_params("member_id must identify an existing member")
             zone_name = self._settings.get("routine_timezone") or self._settings.get("routine_detected_timezone")
@@ -2425,7 +2421,7 @@ class MembersService:
         action, arguments = resolve(name, arguments)
         if action.service != "rpc":
             raise invalid_params("This action requires its existing owner card service")
-        params = {"key": action.setting, "value": arguments["value"]} if action.setting else dict(arguments)
+        params = {"key": action.setting, "value": arguments["value"]} if action.setting else dict(own_memory(name, arguments, member_id))
         if action.rpc == "skills.library.import":
             params["handoff"] = False
         result = await self._management_rpc(action.rpc, params)
@@ -2482,7 +2478,7 @@ class MembersService:
             )
             newest = self._conn.execute("SELECT 1 FROM routine_runs WHERE routine_id=? AND id>? LIMIT 1", (run["routine_id"], run["id"])).fetchone() is None
             if newest and turn.status in ("error", "expired"):
-                self._conn.execute("UPDATE routines SET last_error=? WHERE id=?",
+                self._conn.execute("UPDATE routines SET last_error=?, precheck_hash=NULL WHERE id=?",
                                    (_line((turn.text or turn.detail or "").strip().split("\n\n")[0]), run["routine_id"]))
             elif newest and turn.status == "done":
                 self._conn.execute("UPDATE routines SET last_error='' WHERE id=?", (run["routine_id"],))
@@ -2854,8 +2850,7 @@ class MembersService:
         current = self.store.routine(routine.id)
         if current is None:
             return
-        if (not current.enabled or current.schedule is None or current.precheck != routine.precheck
-                or (routine.schedule.kind == "once" and current.schedule != routine.schedule)):
+        if not current.enabled or current.schedule != routine.schedule or current.precheck != routine.precheck:
             self._skip_slot(routine, claim_id, "routine_changed")
             return
         if self.routine_busy(routine.id):

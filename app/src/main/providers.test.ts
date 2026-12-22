@@ -626,3 +626,34 @@ test("provider repair focuses the credential action through asynchronous discove
   await flush();
   expect(document.activeElement).toBe(root.querySelector('[data-pv="replace"]'));
 });
+
+test("a provider moved to another server asks for a key again and shows the saved one when it is moved back", async () => {
+  const own = { ...connected, id: "p4", kind: "openai_compatible", name: "Mine", base_url: "https://a.example/v1" };
+  api.providersList.mockResolvedValue({ providers: [own] });
+  api.providersTest.mockResolvedValue({ ok: true, models: 1, found: [] });
+  api.providersUpdate.mockImplementation(async (patch: object) => ({ provider: { ...own, ...patch } }));
+  const panel = mount();
+  await panel.load();
+  click('[data-pv="open"]');
+  await flush();
+  click('[data-pv="settings"]');
+  const address = () => root.querySelector<HTMLInputElement>("#pv-p4-base_url")!;
+  const type = (value: string) => {
+    address().focus();
+    address().value = value;
+    address().dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const keyField = () => root.querySelector<HTMLInputElement>("#pv-p4-key");
+  type("https://a.example/v2");
+  expect([keyField(), !!root.querySelector('[data-pv="replace"]')]).toEqual([null, true]);
+  type("https://b.example/v1");
+  expect([keyField()!.value, !!root.querySelector('[data-pv="replace"]'), document.activeElement]).toEqual(["", false, address()]);
+  type("https://a.example/v1");
+  expect(keyField()).toBeNull();
+  type("https://b.example/v1");
+  keyField()!.value = "sk-new";
+  keyField()!.dispatchEvent(new Event("input", { bubbles: true }));
+  click('[data-pv="save"]');
+  await flush();
+  expect(api.providersUpdate).toHaveBeenCalledWith({ id: "p4", name: "Mine", base_url: "https://b.example/v1", key: "sk-new" });
+});

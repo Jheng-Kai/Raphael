@@ -1,4 +1,4 @@
-use std::ffi::c_void;
+use std::ffi::{CStr, c_char, c_void};
 
 use super::cf::{self, Cf};
 use super::ffi::*;
@@ -147,6 +147,22 @@ impl Element {
         }
     }
 
+    pub fn put_caret(&self, location: i64) -> Result<(), AXError> {
+        let range = CFRange {
+            location: location as CFIndex,
+            length: 0,
+        };
+        let value = unsafe {
+            Cf::owned(AXValueCreate(
+                kAXValueTypeCFRange,
+                (&raw const range).cast(),
+            ))
+        };
+        value.map_or(Err(kAXErrorFailure), |value| {
+            self.set("AXSelectedTextRange", &value)
+        })
+    }
+
     pub fn actions(&self) -> Vec<String> {
         let mut names: CFArrayRef = std::ptr::null();
         if unsafe { AXUIElementCopyActionNames(self.as_ptr(), &mut names) } != kAXErrorSuccess {
@@ -186,16 +202,34 @@ impl Element {
     }
 }
 
+unsafe extern "C" {
+    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}
+
+const EVERY_IMAGE: *mut c_void = std::ptr::without_provenance_mut(usize::MAX - 1);
+
+fn constant(name: &CStr) -> Option<CFTypeRef> {
+    let found = unsafe { dlsym(EVERY_IMAGE, name.as_ptr()) }.cast::<CFTypeRef>();
+    (!found.is_null())
+        .then(|| unsafe { *found })
+        .filter(|value| !value.is_null())
+}
+
+pub fn every_app() -> Option<(CFStringRef, CFTypeRef)> {
+    Some((
+        constant(c"kAXTrustedCheckOptionTargetBundleIdentifier")?,
+        constant(c"kAXTrustedCheckTargetAllApplications")?,
+    ))
+}
+
 pub fn trusted(prompt: bool) -> bool {
-    if !prompt {
+    let prompt = prompt.then_some(unsafe { (kAXTrustedCheckOptionPrompt, kCFBooleanTrue) });
+    let options: Vec<_> = prompt.into_iter().chain(every_app()).collect();
+    if options.is_empty() {
         return unsafe { AXIsProcessTrusted() };
     }
-    unsafe {
-        match cf::dict_true(kAXTrustedCheckOptionPrompt) {
-            Some(options) => AXIsProcessTrustedWithOptions(options.as_ptr()),
-            None => AXIsProcessTrusted(),
-        }
-    }
+    cf::dict(&options)
+        .is_some_and(|options| unsafe { AXIsProcessTrustedWithOptions(options.as_ptr()) })
 }
 
 pub fn focused_window(pid: i32) -> Option<Element> {

@@ -17,8 +17,14 @@ from .host_browser import VIEWPORT, BrowserError
 
 PRIVATE_FORM = """() => {
     const visible = el => el.getClientRects().length && getComputedStyle(el).visibility === "visible";
-    if ([...document.querySelectorAll("iframe[title], iframe[src]")].some(el =>
-        visible(el) && /captcha|turnstile|recaptcha/i.test(el.title + " " + el.getAttribute("src")))) return "captcha";
+    const answered = el => {
+        const answer = el?.querySelector('[name="g-recaptcha-response"], [name="h-captcha-response"], [name="cf-turnstile-response"]');
+        return answer ? answer.value !== "" : Boolean(el?.parentElement) && answered(el.parentElement);
+    };
+    const asks = (el, src) => /[/]bframe|frame=challenge/.test(src) ||
+        !(el.closest(".grecaptcha-badge") || src.includes("size=invisible") || answered(el.parentElement));
+    if ([...document.querySelectorAll("iframe[title], iframe[src]")].some(el => visible(el) &&
+        /captcha|turnstile/i.test(el.title + " " + el.getAttribute("src")) && asks(el, el.getAttribute("src") || ""))) return "captcha";
     if ([...document.querySelectorAll('input[autocomplete="one-time-code"]')].some(visible)) return "two_factor";
     if ([...document.querySelectorAll('input[type="password"]')].some(visible)) return "sign_in";
     return "";

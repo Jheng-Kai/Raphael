@@ -255,6 +255,8 @@ pub enum HotkeyState {
     Pressed,
     /// The hotkey was just released
     Released,
+    /// Another key went down while this modifier-only hotkey was held
+    Interrupted,
 }
 
 /// Event emitted when a hotkey is pressed or released

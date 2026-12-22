@@ -31,9 +31,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{Free, Owned, PCWSTR, w};
 
-const QUIET_PERIOD: Duration = Duration::from_millis(200);
-const READ_TIMEOUT: Duration = Duration::from_secs(8);
-const NO_CHORD_TIMEOUT: Duration = Duration::from_millis(500);
+use super::restore_due;
+
 const TICK_MS: u32 = 25;
 const TIMER_ID: usize = 1;
 const MAX_FORMAT_BYTES: usize = 64 * 1024 * 1024;
@@ -139,7 +138,7 @@ impl ClipboardSession {
         self.put_back(false).map(|_| ())
     }
 
-    pub fn wait_and_restore(mut self, chord_sent: bool) {
+    pub fn wait_and_restore(mut self, chord_sent: bool, next_waits: impl Fn() -> bool) {
         let Some(published_at) = self.shared.published_at.get() else {
             return;
         };
@@ -147,10 +146,10 @@ impl ClipboardSession {
         self.pump_until(|| {
             shared.lost.get()
                 || restore_due(
-                    Instant::now(),
-                    published_at,
-                    shared.last_read.get(),
+                    published_at.elapsed(),
+                    shared.last_read.get().map(|read| read.elapsed()),
                     chord_sent,
+                    next_waits(),
                 )
         });
         let read = match self.shared.last_read.get() {
@@ -262,21 +261,6 @@ impl Drop for ClipboardSession {
             }
         }
     }
-}
-
-fn restore_due(
-    now: Instant,
-    published_at: Instant,
-    last_read: Option<Instant>,
-    chord_sent: bool,
-) -> bool {
-    let quiet = last_read.is_some_and(|read| now.saturating_duration_since(read) >= QUIET_PERIOD);
-    let limit = if chord_sent {
-        READ_TIMEOUT
-    } else {
-        NO_CHORD_TIMEOUT
-    };
-    quiet || now.saturating_duration_since(published_at) >= limit
 }
 
 pub fn read_text(max_chars: usize) -> Result<Option<String>, String> {
@@ -647,10 +631,6 @@ mod tests {
     use windows::Win32::System::DataExchange::IsClipboardFormatAvailable;
     use windows::Win32::System::Ole::{CF_DIB, CF_HDROP};
 
-    fn ms(n: u64) -> Duration {
-        Duration::from_millis(n)
-    }
-
     #[test]
     fn the_text_of_a_clipboard_block_stops_at_its_nul_and_is_bounded() {
         let block = |text: &str| -> Vec<u8> {
@@ -685,28 +665,6 @@ mod tests {
         );
         assert_eq!(with_crlf("a\r\nb"), "a\r\nb");
         assert_eq!(with_crlf("no breaks"), "no breaks");
-    }
-
-    #[test]
-    fn waits_for_a_read_until_the_timeout() {
-        let t0 = Instant::now();
-        assert!(!restore_due(t0 + ms(7_999), t0, None, true));
-        assert!(restore_due(t0 + ms(8_000), t0, None, true));
-    }
-
-    #[test]
-    fn restores_200_ms_after_the_last_read() {
-        let t0 = Instant::now();
-        let read = Some(t0 + ms(300));
-        assert!(!restore_due(t0 + ms(499), t0, read, true));
-        assert!(restore_due(t0 + ms(500), t0, read, true));
-    }
-
-    #[test]
-    fn gives_up_after_500_ms_without_a_chord() {
-        let t0 = Instant::now();
-        assert!(!restore_due(t0 + ms(499), t0, None, false));
-        assert!(restore_due(t0 + ms(500), t0, None, false));
     }
 
     struct PutBack(ClipboardSession);
@@ -826,7 +784,7 @@ mod tests {
         }
 
         let waiting = Instant::now();
-        session.wait_and_restore(true);
+        session.wait_and_restore(true, || false);
         assert!(
             waiting.elapsed() < Duration::from_secs(2),
             "restored after the read, not at 8 s"

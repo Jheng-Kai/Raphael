@@ -1,10 +1,12 @@
 import asyncio
 
+import httpx
 import pytest
 
+from brain.test_cut_stream import cut_stream, paid_stream
 from raphael_core.agent.ledger import Ledger
 from raphael_core.background.run import summary_reply
-from raphael_core.brain.openrouter import OpenRouterError, TextCompletion
+from raphael_core.brain.openrouter import OpenRouterClient, OpenRouterError, TextCompletion
 from raphael_core.brain.spend import SpendTracker
 
 from .conftest import turn
@@ -54,6 +56,26 @@ async def test_a_task_call_whose_reply_was_lost_is_charged_once_at_once(rig, con
     assert spend_rows(conn) == [(1, 1)] * 4
     SpendTracker(conn).reconcile()
     assert len(spend_rows(conn)) == 4
+
+
+@pytest.mark.parametrize(("first", "rows"), [
+    (lambda: cut_stream("openrouter"), [(1, 1), (0, 1)]),
+    (lambda: httpx.Response(429, json={"error": {"message": "Rate limited"}}), [(0, 1)]),
+], ids=["cut after it began", "refused"])
+async def test_a_task_reply_cut_after_it_began_is_charged_beside_its_retry(conn, plugins, monkeypatch, first, rows):
+    monkeypatch.setattr("raphael_core.failures.RETRY_WAITS", (0,))
+    replies = iter([first(), paid_stream()])
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: next(replies))) as http:
+        rig = Rig(conn, plugins, client=OpenRouterClient(lambda: "sk-or-v1-test", http=http), model="openai/gpt-6-luna")
+        try:
+            await rig.chat()
+        finally:
+            await rig.meteo.http.aclose()
+    assert spend_rows(conn) == rows and pending(conn) == 0
+    assert rig.run.ledger.total == pytest.approx(sum(row[0] for row in conn.execute("SELECT cost_usd FROM spend")))
+    first_id, retry_of = [row[0] for row in conn.execute("SELECT request_id FROM spend ORDER BY id")][0], [
+        row[0] for row in conn.execute("SELECT retry_of FROM spend ORDER BY id")][-1]
+    assert retry_of == (first_id if len(rows) == 2 else None)
 
 
 async def test_cancelling_a_task_call_that_was_sent_records_one_marked_estimate_at_once(rig, conn):

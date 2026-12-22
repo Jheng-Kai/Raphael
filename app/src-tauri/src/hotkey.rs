@@ -51,6 +51,7 @@ impl HotkeyEvent {
 pub enum WindowHotkey {
     DictationDown,
     DictationPrefixDown,
+    DictationPrefixUsed,
     DictationUp,
     DictationPrefixUp,
     DictationBlur,
@@ -68,6 +69,7 @@ impl From<WindowHotkey> for HotkeyEvent {
             WindowHotkey::DictationDown | WindowHotkey::DictationPrefixDown => Self::DictationDown,
             WindowHotkey::DictationUp
             | WindowHotkey::DictationPrefixUp
+            | WindowHotkey::DictationPrefixUsed
             | WindowHotkey::DictationBlur => Self::DictationUp,
             WindowHotkey::AgentDown => Self::AgentDown,
             WindowHotkey::AgentUp => Self::AgentUp,
@@ -198,7 +200,7 @@ impl HotkeyService {
             return Self::start_with(WindowOnlyBackend::default(), wanted, events, mode);
         }
         #[cfg(target_os = "macos")]
-        if !handy_keys::check_accessibility() {
+        if !crate::macos::permissions::accessibility(false) {
             crate::macos::permissions::accessibility(true);
             let service = Self::start_with(late::LateManager::default(), wanted, events, mode)?;
             log::info!("global hotkeys wait for the accessibility permission: {bindings:?}");
@@ -464,6 +466,7 @@ mod late {
     use handy_keys::{Hotkey, HotkeyId, HotkeyManager, HotkeyState};
 
     use super::Backend;
+    use crate::macos::permissions;
 
     pub const POLL: Duration = Duration::from_secs(2);
 
@@ -480,7 +483,7 @@ mod late {
 
     impl LateManager {
         fn ensure(&self) {
-            if self.manager.borrow().is_some() || !handy_keys::check_accessibility() {
+            if self.manager.borrow().is_some() || !permissions::accessibility(false) {
                 return;
             }
             let manager = match HotkeyManager::new_with_blocking() {
@@ -686,12 +689,15 @@ impl<B: Backend> Worker<B> {
                 }
             }
             Command::WindowHotkey(kind) => {
-                let event = HotkeyEvent::from(kind);
                 if self.paused {
                     return;
                 }
+                if matches!(kind, WindowHotkey::DictationPrefixUsed) {
+                    self.use_prefix();
+                    return;
+                }
                 self.key_edge(
-                    event,
+                    kind.into(),
                     EventSource::Window,
                     matches!(
                         kind,
@@ -747,8 +753,8 @@ impl<B: Backend> Worker<B> {
     fn pump(&mut self) {
         while let Some(reset) = self.backend.take_cancel_input() {
             if self.cancel_enabled && !self.paused {
-                if !reset && self.dictation_prefix.is_some() {
-                    self.dictation_prefix = Some(DictationPrefix::Consumed);
+                if !reset {
+                    self.use_prefix();
                 }
                 let _ = self.events.send(if reset {
                     HotkeyEvent::CancelReset
@@ -761,17 +767,18 @@ impl<B: Backend> Worker<B> {
             let Some(registration) = self.registered.iter().find(|r| r.id == id) else {
                 continue;
             };
+            if state == HotkeyState::Interrupted {
+                if registration.role == Role::Dictation {
+                    self.use_prefix();
+                }
+                continue;
+            }
             if let Some(event) = translate(registration.role, state) {
                 if event == HotkeyEvent::Cancel && self.backend.uses_cancel_input_stream() {
                     continue;
                 }
-                let key = registration.hotkey;
                 let prefix =
-                    registration.role == Role::Dictation
-                        && key.key.is_none()
-                        && self.wanted.agent.iter().any(|agent| {
-                            agent.key.is_some() && key.modifiers.matches(agent.modifiers)
-                        });
+                    registration.role == Role::Dictation && registration.hotkey.key.is_none();
                 self.key_edge(
                     if event == HotkeyEvent::Cancel {
                         HotkeyEvent::CancelKey
@@ -814,14 +821,16 @@ impl<B: Backend> Worker<B> {
             | HotkeyEvent::PasteLast
             | HotkeyEvent::Tidy
             | HotkeyEvent::Cancel
-            | HotkeyEvent::CancelKey
-                if self.dictation_prefix.is_some() =>
-            {
-                self.dictation_prefix = Some(DictationPrefix::Consumed);
-            }
+            | HotkeyEvent::CancelKey => self.use_prefix(),
             _ => {}
         }
         self.report(event, source);
+    }
+
+    fn use_prefix(&mut self) {
+        if self.dictation_prefix.is_some() {
+            self.dictation_prefix = Some(DictationPrefix::Consumed);
+        }
     }
 
     fn report(&self, event: HotkeyEvent, source: EventSource) {
@@ -890,11 +899,14 @@ fn translate(role: Role, state: HotkeyState) -> Option<HotkeyEvent> {
         (Role::Tidy, HotkeyState::Pressed) => Some(HotkeyEvent::Tidy),
         (Role::Cancel, HotkeyState::Pressed) => Some(HotkeyEvent::Cancel),
         (Role::PasteLast | Role::Tidy | Role::Cancel, HotkeyState::Released) => None,
+        (_, HotkeyState::Interrupted) => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    mod held_modifier;
+
     use std::collections::{HashSet, VecDeque};
     use std::sync::{Arc, Mutex};
     use std::time::Instant;
@@ -1385,6 +1397,10 @@ mod tests {
 
         fn release(&self, binding: &str) {
             self.queue(self.id_of(binding), HotkeyState::Released);
+        }
+
+        fn interrupt(&self, binding: &str) {
+            self.queue(self.id_of(binding), HotkeyState::Interrupted);
         }
 
         fn refuse(&self, binding: &str) {
@@ -2055,59 +2071,6 @@ mod tests {
     }
 
     #[test]
-    fn the_hook_reports_only_quick_ask_in_either_release_order() {
-        let fake = FakeBackend::default();
-        let (mut w, mut rx) = worker(&fake, &Bindings::default());
-        w.sync().unwrap();
-
-        for released in [
-            ["AltRight", "AltRight+Space"],
-            ["AltRight+Space", "AltRight"],
-        ] {
-            fake.press("AltRight");
-            fake.press("AltRight+Space");
-            for binding in released {
-                fake.release(binding);
-            }
-            w.pump();
-            assert_eq!(
-                drain(&mut rx),
-                vec![HotkeyEvent::AgentDown, HotkeyEvent::AgentUp],
-            );
-        }
-    }
-
-    #[test]
-    fn the_window_reports_only_quick_ask_in_either_release_order() {
-        use WindowHotkey::{
-            AgentDown, AgentUp, DictationBlur, DictationPrefixDown, DictationPrefixUp,
-        };
-
-        let fake = FakeBackend::default();
-        let (mut w, mut rx) = worker(&fake, &Bindings::default());
-        for released in [[AgentUp, DictationPrefixUp], [DictationPrefixUp, AgentUp]] {
-            for kind in [DictationPrefixDown, AgentDown].into_iter().chain(released) {
-                w.handle(Command::WindowHotkey(kind));
-            }
-            assert_eq!(
-                drain(&mut rx),
-                vec![HotkeyEvent::AgentDown, HotkeyEvent::AgentUp]
-            );
-        }
-        w.handle(Command::WindowHotkey(DictationPrefixDown));
-        assert!(drain(&mut rx).is_empty());
-        w.handle(Command::WindowHotkey(DictationPrefixUp));
-        assert_eq!(
-            drain(&mut rx),
-            vec![HotkeyEvent::DictationDown, HotkeyEvent::DictationUp]
-        );
-
-        w.handle(Command::WindowHotkey(DictationPrefixDown));
-        w.handle(Command::WindowHotkey(DictationBlur));
-        assert!(drain(&mut rx).is_empty());
-    }
-
-    #[test]
     fn key_events_from_before_a_command_are_reported_before_it_takes_effect() {
         let fake = FakeBackend::default();
         let (mut w, mut rx) = worker(&fake, &Bindings::default());
@@ -2413,9 +2376,7 @@ mod tests {
     #[test]
     fn without_accessibility_macos_asks_alone_and_the_app_never_clears_its_entry() {
         let source = include_str!("hotkey.rs");
-        let start = source
-            .find("if !handy_keys::check_accessibility()")
-            .unwrap();
+        let start = source.find("permissions::accessibility(false)").unwrap();
         let waiting = &source[start..];
         let waiting = &waiting[..waiting.find("return Ok(service);").unwrap()];
         assert!(waiting.contains("permissions::accessibility(true)"));

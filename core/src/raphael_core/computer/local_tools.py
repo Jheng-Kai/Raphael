@@ -493,10 +493,10 @@ class LocalTools:
     async def _owner_file(self, key, name, arguments, *, approver, task_id):
         if not Draft202012Validator(OWNER_FILE_DEFINITIONS[name]["parameters"]).is_valid(arguments):
             return PluginResult(False, "bad_arguments")
-        owner = _CONTEXT.get()[0]
+        context = _CONTEXT.get()
+        run = (*context[0], *context[6:]) if context[0] else ("task", task_id)
         redact = getattr(self._prepared_logins(), "redact_credentials", None)
-        result = await self.owner_files.call(name, arguments, approver=approver, run=owner or ("task", task_id),
-                                             member_id=_CONTEXT.get()[5], redact=redact)
+        result = await self.owner_files.call(name, arguments, approver=approver, run=run, member_id=context[5], redact=redact)
         if redact:
             result.text = redact(result.text)
         self.audit.add(server=OWNER_FILES, tool=name, tier=self.tier_of(key).name, approver=approver,

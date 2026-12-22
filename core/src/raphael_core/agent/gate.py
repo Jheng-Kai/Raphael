@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import re
@@ -19,9 +20,9 @@ from .plugins import PluginHub, PluginResult
 from .ledger import Ledger
 from .policy import Action, Approval, Confirmations, NotApproved, Tier, ToolRegistry, UnknownTool, action_digest, spend
 from .team import ASK_MEMBER, TEAM_MESSAGES, TEAM_TIER, TEAM_TOOLS
-from .safety import ALLOW, ASK, DENY, PASS, Proposed, SafetyGuard, Screening, narrow_scope
+from .safety import ALLOW, ASK, DENY, PASS, Proposed, SafetyGuard, Screening, call_scopes, narrow_scope
 from .speaker import own_server, plugin_server
-from .steps import Step
+from .steps import EXTERNAL_CONTENT, Step
 
 if TYPE_CHECKING:
     from ..integrations.pool import McpPool
@@ -300,7 +301,7 @@ class ToolGate:
                             read_outside=False, conversation=None, reason="", attended=True, kinds=()):
         from .drafts import CONNECTED_SENDERS
         result = PASS
-        proposed = Proposed(name, narrow_scope(name))
+        proposed = Proposed(name, call_scopes(name, arguments), (narrow_scope(name),))
         facts = self.command_facts(name, arguments)
         outside = False
         if name in TEAM_MESSAGES:
@@ -497,15 +498,24 @@ class ToolGate:
             if action.tool.startswith("mcp:local/") or action.tool in WEB_ACTIONS:
                 scopes = self.scopes(action.tool, action.args)
                 return bool(scopes) and all(self._safety.rules.always_allows(scope) for scope, _ in scopes)
-            return self._safety.rules.always_allows(narrow_scope(action.tool))
+            scopes = call_scopes(action.tool, action.args)
+            return bool(scopes) and all(self._safety.rules.always_allows(scope) for scope in scopes)
         except sqlite3.Error:
             return False
 
-    def always_allow(self, key: str, server: str, tool: str, language: str) -> bool:
-        if self._safety is None:
+    def can_stand(self, name: str, arguments: Mapping[str, Any]) -> bool:
+        if name.endswith("/vm_exec"):
+            return False
+        if name in WEB_ACTIONS:
+            return bool(self.scopes(name, arguments))
+        return len(call_scopes(name, arguments)) == 1
+
+    def always_allow(self, key: str, server: str, tool: str, language: str, arguments: Mapping[str, Any] | None = None) -> bool:
+        scopes = call_scopes(key, arguments)
+        if self._safety is None or len(scopes) != 1:
             return False
         try:
-            rule = self._safety.rules.always(narrow_scope(key), f"{server}：{tool}", language)
+            rule = self._safety.rules.always(scopes[0], f"{server}：{tool}", language)
         except RpcError:
             return False
         except sqlite3.Error as exc:
@@ -581,13 +591,18 @@ class ToolGate:
     def reads_only(self, server: str, tool: str, arguments: Mapping[str, Any] | None = None, live: Any = None) -> bool:
         return self.call_kind(server, tool, arguments, live) == "read"
 
+    def call_note(self, key, server, tool, arguments, billing=None):
+        if billing:
+            return json.dumps(billing)
+        return EXTERNAL_CONTENT if self.outside_action(key, read=self.reads_only(server, tool, arguments), read_only=False) else None
+
     def outside_action(self, key, *, read, read_only):
         connection = plugin_server(key)
         return read and not read_only and connection is not None and not own_server(connection)
 
     def read_outside(self, steps: Iterable[Step]) -> bool:
         return any(step.kind == "computer" or step.tool in ("web_search", "web_read", "read_attachment", "computer", ASK_MEMBER)
-                   or step.detail == "external_content"
+                   or step.detail == EXTERNAL_CONTENT
                    or (step.kind == "tool" and step.server not in (None, "", BUILTIN_SERVER, "local") and not self.step_changes(step))
                    for step in steps)
 

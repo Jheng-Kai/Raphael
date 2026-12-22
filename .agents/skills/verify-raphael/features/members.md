@@ -40,6 +40,7 @@ cover's picture (the member-settings checks place it), and Escape go back to the
 (a skill or a command first back to the page), and
 the page is a place of the navigation history (`Place.member`, `member-settings:<id>`). Memory, skills, commands, voice, the edit dialog, hide and share are
 not inside the panel: share belongs to the conversation's header, hide to the sidebar's menu.
+  What is being written there when the page is left (a skill, a command, a source to import, words that could not be saved) stands there again when it is opened (R-WORDS-03).
 
 The page, top to bottom: a cover the owner can change:
 a pattern in the member's own slime colour (dots by default, grid, lines, glow, plain; tokens only) or
@@ -60,7 +61,7 @@ waits in a ⋯ and asks in the red dialog; commands), `members.profile.soul` ("P
 their words, whole, each with a pencil; a press opens a field in the row's place. The card keeps its frame and its
 line lengths, keyboard focus follows the card edge, and an empty field leaves room before its hint for the caret. Enter on
 one line, Ctrl+Enter or leaving it saves without a word (a spinner for the pencil meanwhile), Escape restores; nothing written is one quiet line of
-what could stand there; Raphael's too), `memberSettings.notify` ("Notifications"; one switch, R-NOTIFY-01). The model is chosen at the composer
+what could stand there; Raphael's too), `memberSettings.notify` ("Notifications"; one switch, R-NOTIFY-01, finished only when it is, R-NOTIFY-02). The model is chosen at the composer
 alone, members have no voice (the release has none), and the group is the sidebar's. A cover picture moves up and
 down: `memberSettings.reposition` ("Reposition") in the cover's menu, then the picture follows the pointer and `common.cancel` / `memberSettings.savePosition` ("Save position")
 stand where the change icon was (`members.update {cover_position}`, 0 to 100, 50 by default). Raphael's
@@ -382,7 +383,7 @@ npm run look -- slime-places slime-places-settings busy-team-calm --theme both -
 These walk the owner's flows to their end: `member-delete`
 deletes 小森 from the row's ⋯ menu after the confirmation (the menu offers `members.sideDelete` ("Delete"); the question is a name, one sentence about the member and its conversation, Cancel and
 Delete, and the call carries only the id: `member-delete-ask` checks it, the computer is the core's to remove,
-see [Member computer](member-computer.md#deleting-a-member-removes-its-computer)); `member-conversation-sections` checks that a member's details have no
+see [Member computer](member-computer.md#deleting-a-member-removes-its-computer), and what colleagues did for it stays theirs, R-DELEGATE-10); `member-conversation-sections` checks that a member's details have no
 conversation list and nothing that makes one (one conversation per
 member, R-UI-103);
 `member-maker*` is `members.newMember` ("New teammate") as one small dialog (R-MAKER-01), slimes only (no pictures, for copyright; other people's bots come from the
@@ -713,7 +714,7 @@ atomic batch, an operation whose `said` holds a passage of the owner's current p
 and routines do not supply owner evidence. Clean own-history search is not external ingestion; a recalled web
 claim or marked log still is. Only that evidence, the same claim typed again in private, or removing the mark through the existing document
 editor confirms a claim; model rewrites, remove/add batches and moves between files retain its mark.
-The reflection pass reads only what the owner typed in a turn that read outside content, so
+A refused change of the reflection pass keeps the facts beside it, and is asked for once more (R-MEM-19). The reflection pass reads only what the owner typed in a turn that read outside content, so
 what it writes needs no mark.
 
 The owner's own correction is the exception to "outside claims never change confirmed entries" (R-MEM-12; an address typo had

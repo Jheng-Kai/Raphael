@@ -205,6 +205,15 @@ describe("what is not a click", () => {
     expect(popover()).toBeNull();
   });
 
+  test("the message box and a field of several lines keep the menu that pastes, in a row with a ⋯ too", () => {
+    document.getElementById("a")!.insertAdjacentHTML("beforeend", '<textarea id="lines">Be brief.</textarea><div contenteditable="true"><p id="words">a message</p></div>' +
+      '<div contenteditable="false" id="shown">sent</div>');
+    for (const id of ["lines", "words"]) expect(rightClick(document.getElementById(id)!).defaultPrevented).toBe(false);
+    expect(popover()).toBeNull();
+    expect(rightClick(document.getElementById("shown")!).defaultPrevented).toBe(true);
+    expect(picks()).toEqual(["rename-a", "move-a", "delete-a"]);
+  });
+
   test("a row inside an open panel is pressed like a click on it: the panel stays", () => {
     openPopover(document.getElementById("field")!, '<div class="mb-item" id="in"><button type="button" class="btn conversation-open" id="open-in">in</button><button type="button" class="btn icon" data-member-more="in" data-overflow></button></div>', { className: "menu conversation-search", role: "dialog" });
     const panel = popover()!;

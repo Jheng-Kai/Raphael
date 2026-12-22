@@ -52,6 +52,11 @@ def test_elements_of_the_wrong_shape_are_left_out():
     assert six.rect is None and six.state is None and six.actions == {"invoke"}
 
 
+def test_a_control_far_down_an_app_made_of_web_pages_is_kept():
+    shot = parse_snapshot(calculator(elements=[element(1, "Window", "Chat", depth=0), element(2, "Edit", "Message", depth=36)]), 7)
+    assert [each.name for each in shot.elements.values()] == ["Chat", "Message"]
+
+
 def test_the_elements_are_capped_and_the_cut_is_said():
     rows = [element(i, "Button", f"b{i}") for i in range(1, snap.MAX_ELEMENTS + 50)]
     shot = parse_snapshot(calculator(elements=rows), 7)

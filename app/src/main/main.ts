@@ -71,7 +71,7 @@ import { Cleared } from "./cleared";
 import { leave, setToastPlace, toaster } from "./ui";
 import { firstViewShown, holdOptionalReads, optionalRead } from "./startup-reads";
 import { recallOwner, rememberOwner } from "./startup-snapshot";
-import { bindMissing, clearCoreDown, databaseRecovery, mountDatabaseRecovery, mountNewerDataUpdate, noticeHTML, showCoreDown, type DatabaseRecovery } from "./missing";
+import { accessibilityTeller, bindMissing, clearCoreDown, databaseRecovery, mountDatabaseRecovery, mountNewerDataUpdate, noticeHTML, showCoreDown, type DatabaseRecovery } from "./missing";
 import { followDeviceLogin } from "./device-login";
 import "./styles.css";
 import "./sidebar.css";
@@ -274,11 +274,15 @@ watchChipRows(document.body);
     void api.agentPageShown(shown).catch(() => {});
   }
 
+  const tellAccessibility = accessibilityTeller(() => speechInUse(device.get()) && guide.hidden && current !== null && (current !== "agent" || agent.placeKnown()));
+  window.addEventListener("focus", tellAccessibility);
+
   function notePlace(): void {
     if (stepping || !current || !guide.hidden || current === "agent" && !agent.placeKnown()) return;
     const place: MainPlace = current === "agent" ? agent.currentChatPlace() : { page: current };
     if (placeHistory.arrive(place, layerMark())) clearLayerForward();
     setLayerPlace(placeHistory.currentVisit());
+    tellAccessibility();
   }
 
   function step(direction: NavStep): void {

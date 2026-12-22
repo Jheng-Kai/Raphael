@@ -46,7 +46,7 @@ async def test_showing_youtube_opens_the_live_host_panel_without_a_link_or_takeo
     member = app.members.store.create_member(name="Browser member")
     opened = []
 
-    async def open_tab(member_id, workspace, conversation, *, new):
+    async def open_tab(member_id, workspace, conversation, *, new, job):
         tab = Tab("page", "target", "cdp", member_id, workspace, conversation=conversation)
         host.browser.tabs[tab.id] = tab
         host.browser.select(tab)

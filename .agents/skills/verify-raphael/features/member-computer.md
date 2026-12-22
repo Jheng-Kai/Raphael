@@ -192,9 +192,9 @@ page stays open. Concurrent closes of the same tab share the close sequence.
 An ended connection clears the owned targets. A `beforeunload` confirmation
 outside an explicit close stays visible in the usual dialog.
 Offline CDP coverage is in `core/tests/computer/test_host_computer.py`.
-The member recovers to a current tab or opens a new one and reads it before
-retrying an action aimed at a closed tab. The member's Chrome viewport stays
-at 1280×900 during watch, takeover and handback. The page
+The member recovers to a current tab or opens a new one and reads it before retrying an action aimed at a closed tab.
+Each conversation or task keeps its own tab (R-COMP-HOST-12, `host_jobs.py`): selecting another tab in the view moves its next read
+there, never a step it already chose. The member's Chrome viewport stays at 1280×900 during watch, takeover and handback. The page
 keeps that aspect edge to edge, in the Computer tab (where the toolbar and page form one card) and in the
 sign-in card preview. The enlarged view fits the entire frame, including the toolbar (its first row), in the window.
 
@@ -1965,12 +1965,12 @@ so no call waits longer than a CLI brain will (R-WORK-08). The real-shell cases 
 exercise both paths with a descendant that inherits the output handles.
 
 The safety net (R-PC-06): outside a quick question a command whose purpose is to show something on the owner's screen
-(Start-Process, saps, start, cmd /c start, explorer, Invoke-Item, ii, rundll32 url.dll, Process.Start, a URL, a shortcut
+(Start-Process, saps, start, cmd /c start, explorer, Invoke-Item, ii, rundll32 url.dll, Process.Start, on Windows a URL, a shortcut
 or a document typed as the command, a windowed program, `open` on a Mac) is refused in every mode without a card, and the
 member is told to open it on its own computer (`computer/on_screen.py`, checked in `LocalTools.tier_for_call` and `call`,
 `AgentService._cli_permission` and the background CLI loop). It stops a model that picked the wrong computer; it is no
 defence against someone set on getting round it.
-PowerShell string expressions, format strings and assignments do not open anything. Explicit invocations such as
+PowerShell string expressions, format strings and assignments do not open anything, nor does what stands in brackets in a word or after one (`a-$(date).pdf`). Explicit invocations such as
 `& "<folder>\app.exe"` still take the screen route.
 
 A quick question can operate the owner's desktop. When the owner names the member's computer
@@ -1978,7 +1978,7 @@ the turn skips the desktop shortcut. Local commands in a quick question retain t
 
 Offline: core/tests/agent/test_owner_pc_reach.py (lists, prompts, API and CLI, every mode, a quick question beside the
 member's own computer), computer/test_local_commands.py (contexts, the table of commands that show something and of those
-that do not, every mode), agent/test_local_commands.py and agent/test_local_command_flow.py (cards in a conversation, the
+that do not, every mode), computer/test_commands_that_show_nothing.py, agent/test_local_commands.py and agent/test_local_command_flow.py (cards in a conversation, the
 CLI's own command), background/test_local_commands.py (30-minute approvals, a task's refused opener),
 members/test_local_commands.py, members/test_cli_brains.py, members/test_connection_floor.py
 and agent/test_whose_computer.py. No look scene changes: nothing rendered changed (the cards are the existing ones).
@@ -2382,7 +2382,7 @@ Failures/timeouts never fail the command. Files above 20 MiB and partial walks a
 named as uncovered when the member lists a turn's changes. The archive retains 20 checkpoints per member
 within approximately 500 MiB of objects per computer, pruning unreferenced objects.
 Changes are compared on request against the next manifest or live folder. Restore is
-the member's tool `file_history` (R-COMP-UNDO-01): it takes a checkpoint of its own first, names later
+the member's tool `file_history` (R-COMP-UNDO-01, a text of any script: R-COMP-UNDO-03): it takes a checkpoint of its own first, names later
 edits it leaves alone and asks the owner for nothing. The hub tells the store when each run was changing files
 (`ago`, spans in seconds before it asked, and `asked`, what the computer's clock read then), which runs left a job running (`jobs`) and which went on beside one that has no
 checkpoint (`mixed`); the file times decide whether a change is the run's, later, or uncertain.

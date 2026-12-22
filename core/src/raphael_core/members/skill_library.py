@@ -288,6 +288,9 @@ class SkillLibrary:
         self._mirror(member_id)
         return self._skill(member_id, skill["id"])
 
+    def skill_folders(self, inputs):
+        return [(skill["source"], package(self.homes.safe(path).parent, installed=True)) for _, skill, path, _ in inputs]
+
     def package_info(self, member_id, identifier):
         return self._package_info_at(self._path(member_id, identifier))
 

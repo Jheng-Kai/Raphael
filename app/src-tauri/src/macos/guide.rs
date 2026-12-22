@@ -107,13 +107,14 @@ pub fn settings_pid() -> Option<i32> {
     })
 }
 
-pub fn front_window(pid: i32) -> Option<CGRect> {
+pub fn windows(pid: i32) -> Vec<CGRect> {
     unsafe {
         let list = Cf::owned(CGWindowListCopyWindowInfo(
             kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
             kCGNullWindowID,
-        ))?;
-        list.array()?.into_iter().find_map(|window| {
+        ));
+        let listed = list.and_then(|list| list.array()).unwrap_or_default();
+        let shown = listed.into_iter().filter_map(|window| {
             let dict = window.as_ptr();
             if cf::int_of(cf::dict_get(dict, kCGWindowOwnerPID))? != i64::from(pid)
                 || cf::int_of(cf::dict_get(dict, kCGWindowLayer)).unwrap_or(0) != 0
@@ -127,7 +128,8 @@ pub fn front_window(pid: i32) -> Option<CGRect> {
                 return None;
             }
             (frame.size.width >= 240.0 && frame.size.height >= 160.0).then_some(frame)
-        })
+        });
+        shown.collect()
     }
 }
 

@@ -473,8 +473,17 @@ impl State {
                         element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
                     && value.CurrentIsReadOnly().is_ok_and(|r| !r.as_bool())
                 {
+                    let held = value
+                        .CurrentValue()
+                        .map_or_else(|_| String::new(), |held| held.to_string());
+                    let long = element
+                        .CurrentAriaProperties()
+                        .is_ok_and(|aria| aria.to_string().contains("multiline=true"));
                     ticket.check()?;
-                    if value.SetValue(&BSTR::from(text)).is_ok() {
+                    if value
+                        .SetValue(&BSTR::from(policy::put_text(&held, long, text)))
+                        .is_ok()
+                    {
                         return Ok("value");
                     }
                 }

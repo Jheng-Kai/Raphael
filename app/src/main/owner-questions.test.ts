@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ownerQuestionHTML } from "./permission-card";
 import { answerOwnerPage, mountOwnerQuestions } from "./owner-questions";
+import { dropAnswer } from "./typed-answers";
 import type { OwnerQuestion } from "./types";
 
 vi.mock("./api", () => ({ ownerQuestionAnswer: vi.fn(async () => ({ status: "answered" })) }));
@@ -10,7 +11,7 @@ const question: OwnerQuestion = { id: "q1", task_id: 7, turn_id: 2, member_id: 1
   card_id: "", question: "哪一天出發？", options: ["週一", "週二", "週三", "週四"], free_text: true, state: "asked", result: null };
 
 describe("owner question card", () => {
-  beforeEach(() => { vi.clearAllMocks(); });
+  beforeEach(() => { vi.clearAllMocks(); dropAnswer(question.id); });
   it("reuses the shared card and offers real option, text and cancel buttons", () => {
     document.body.innerHTML = ownerQuestionHTML(question);
     expect(document.querySelector(".connector-card")).not.toBeNull();

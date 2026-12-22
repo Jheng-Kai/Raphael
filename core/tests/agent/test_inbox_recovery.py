@@ -2,6 +2,7 @@ import asyncio
 import json
 import sqlite3
 import threading
+from unittest.mock import AsyncMock
 from contextlib import closing
 from types import SimpleNamespace
 
@@ -571,7 +572,7 @@ def test_a_new_turn_stops_a_computer_run_of_its_conversation_only_while_it_waits
 async def test_clearing_running_conversation_removes_queued_rows_without_draining(make_rig, monkeypatch, tmp_path, method, params):
     rig, first, release, calls = await blocked_cli(make_rig, monkeypatch, tmp_path)
     await typed(rig, 'Queued draft to clear')
-    rig.service._background.forget_member = lambda member: None
+    rig.service._background.forget_member = AsyncMock()
     try:
         if method == 'conversations.clear':
             params = {'id': rig.service.conversations.main(0)}

@@ -3,7 +3,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from .policy import Tier
-from ..management import DEFINITIONS as MANAGEMENT_DEFINITIONS, MANAGEMENT_TOOLS, TIERS as MANAGEMENT_TIERS
+from ..management import DEFINITIONS as MANAGEMENT_DEFINITIONS, MANAGEMENT_TOOLS, REGISTRY, TIERS as MANAGEMENT_TIERS
+
+
+def own_memory(name: str, arguments: dict[str, Any], member_id: int) -> dict[str, Any]:
+    if name not in REGISTRY or not REGISTRY[name].rpc.startswith("memory.") or arguments.get("space") == "shared":
+        return arguments
+    return {"member_id": member_id, **arguments}
 
 
 @dataclass(frozen=True)

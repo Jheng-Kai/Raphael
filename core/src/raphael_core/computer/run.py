@@ -52,7 +52,9 @@ from .snapshot import (
     Element,
     Snapshot,
     Window,
+    as_it_was,
     clean_text,
+    counterpart,
     describe,
     describe_windows,
     parse_snapshot,
@@ -83,6 +85,10 @@ LOOK_FIRST = (
 ONE_STEP = "One step per reply: look at the result of the previous step first, then call again."
 NO_ELEMENT = "There is no element with that id in the latest look at this window."
 NEEDS_ELEMENT = "This action needs an element of the latest look."
+CHANGED = (
+    "Not done: the window is no longer as it was when the owner was asked, so their yes does not count "
+    "for it. It is shown below as it is now. If the step is still right there, take it again."
+)
 NO_MORE_OPENS = "No more apps may be opened in this run. Use the windows that are open."
 WATCH = "watch"
 CLOSES = "closes"
@@ -328,7 +334,7 @@ class ComputerRun:
         self.actions = 0
         self.opens = 0
         self.model_calls = 0
-        self.looks = 0
+        self.looks = self.questions = 0
         self._client = client
         self._bridge = bridge
         self._gate = gate
@@ -586,7 +592,7 @@ class ComputerRun:
                 timeout,
             )
         except OpenRouterError as error:
-            request.refused()
+            request.failed(error)
             logger.warning("The run's model failed: kind=%s status=%s", error.kind, error.status)
             if error.status == HTTPStatus.NOT_FOUND:
                 raise _Finished(
@@ -671,6 +677,7 @@ class ComputerRun:
         pending = self._confirmations.open(self.session_id, 0, action, Tier.T2, self.language, wait_s=wait)
         future: asyncio.Future[_Answer] = asyncio.get_running_loop().create_future()
         self._waiting = (pending.id, future)
+        self.questions += 1
         self._state("pause")
         asked_at = self._clock()
         self._events.put_nowait(Question(pending.id, Tier.T2, text, stored, always, pending.digest, unattended, timeout_ms, explain))
@@ -1010,6 +1017,7 @@ class ComputerRun:
         if self.actions >= self.limits.actions:
             raise _Stopped("limit_actions")
         self._check_looks()
+        questions = self.questions
         if refusal := await self._permit(window):
             return wrap_untrusted(name, refusal, ok=False)
         screening = await self._screen(ACT_FINAL if verdict == safety.CONFIRM else name, arguments, safety.step_kinds(step))
@@ -1021,7 +1029,7 @@ class ComputerRun:
         if screening.verdict == rules.ASK:
             builtin = verdict == safety.CONFIRM
             asked = Action(ACT_FINAL if builtin else name, dict(request))
-            question = self._confirm_text(action, element, chord)
+            question = self._confirm_text(action, element, chord, window.app, snapshot)
             text = rules.asked_with(self.language, screening, question)
             stored = rules.asked_with(
                 self.language, screening, phrase(self.language, "computer_confirm_step")
@@ -1039,6 +1047,17 @@ class ComputerRun:
                 request["confirmed"] = True
             self._pass_gate(Action(name, request))
         self._check()
+        if self.questions != questions:
+            try:
+                now = await self._snapshot(window)
+            except BridgeError as error:
+                return self._shell_failure(name, error, window)
+            element = element and counterpart(snapshot, now, element)
+            if not as_it_was(snapshot, now) or element is None and request["element"] is not None:
+                self._step(action, window.app, "blocked", time.perf_counter(), "stale")
+                shown = result_text(tools.LOOK.name, ToolOutcome(True, content=describe(now)), call_id=call_id)
+                return wrap_untrusted(name, CHANGED, ok=False) + "\n" + shown
+            request["element"] = element and element.id
         self._say_step(action, element, chord)
         self.actions += 1
         began = time.perf_counter()
@@ -1073,12 +1092,17 @@ class ComputerRun:
         except TimeoutError:
             raise _Stopped("limit_time") from None
 
-    def _confirm_text(self, action: str, element: Element | None, chord: tuple[str, ...] | None) -> str:
+    def _confirm_text(self, action: str, element: Element | None, chord: tuple[str, ...] | None,
+                      app: App, snapshot: Snapshot) -> str:
         language = self.language
         if action == "click" and element is not None:
             return phrase(language, "computer_confirm_click", target=words.target(language, element.name))
         if action == "keys" and chord is not None:
-            return phrase(language, "computer_confirm_keys", keys=safety.chord_label(chord))
+            meant = [item.name for item in snapshot.chosen] or [snapshot.title]
+            told = [words.target(language, name) for name in (*meant[:3], app.name) if name]
+            more = [f"+{len(meant) - 3}"] if len(meant) > 3 else []
+            return phrase(language, "computer_confirm_keys",
+                          keys=f"{safety.chord_label(chord)} ({', '.join(told[:-1] + more + told[-1:])})")
         return phrase(language, "computer_confirm_step")
 
     def _say_step(self, action: str, element: Element | None, chord: tuple[str, ...] | None) -> None:

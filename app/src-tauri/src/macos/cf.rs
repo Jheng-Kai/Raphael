@@ -190,15 +190,14 @@ pub fn dict_get(dict: CFTypeRef, key: CFStringRef) -> CFTypeRef {
     }
 }
 
-pub fn dict_true(key: CFStringRef) -> Option<Cf> {
-    let keys = [key];
+pub fn dict(pairs: &[(CFStringRef, CFTypeRef)]) -> Option<Cf> {
+    let (keys, values): (Vec<_>, Vec<_>) = pairs.iter().copied().unzip();
     unsafe {
-        let values = [kCFBooleanTrue];
         Cf::owned(CFDictionaryCreate(
             kCFAllocatorDefault,
             keys.as_ptr(),
             values.as_ptr(),
-            1,
+            pairs.len() as CFIndex,
             (&raw const kCFTypeDictionaryKeyCallBacks).cast(),
             (&raw const kCFTypeDictionaryValueCallBacks).cast(),
         ))

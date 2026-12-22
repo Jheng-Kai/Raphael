@@ -77,8 +77,6 @@ class Phrases:
     cannot: str
     vision_off: str
     pdf_off: str
-    cleanup_no_model: str
-    cleanup_auth: str
     stt_no_model: str
     stt_auth: str
     no_model: str
@@ -170,8 +168,6 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         cannot="目前無法執行此操作。",
         vision_off="看圖片已關閉，請到「設定 › 工具 › 服務 › 看圖片」開啟後重新送出圖片。",
         pdf_off="讀 PDF 已關閉，請到「設定 › 工具 › 服務 › 讀 PDF」開啟後重新送出檔案。",
-        cleanup_no_model="整理文字還沒選模型，這次先貼上原文。",
-        cleanup_auth="整理文字用的模型目前連不上，換一個模型就好。",
         stt_no_model="語音轉文字還沒選模型。",
         stt_auth="語音轉文字用的模型目前連不上，換一個模型就好。",
         no_model="回答還沒選模型，按輸入框右下角的模型選一個就好。",
@@ -261,8 +257,6 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         cannot="That action is not yet within my capabilities.",
         vision_off="Image reading is off. Enable it in Settings > Tools > Services > Images, then send the image again.",
         pdf_off="PDF reading is off. Enable it in Settings > Tools > Services > PDFs, then send the file again.",
-        cleanup_no_model="No model is selected for text cleanup. Pasting the original text.",
-        cleanup_auth="The text cleanup model cannot connect right now. Choose another model.",
         stt_no_model="No model is selected for speech to text.",
         stt_auth="The speech-to-text model cannot connect right now. Choose another model.",
         no_model="No answer model yet. Choose one with the model button below the message box.",
@@ -359,8 +353,6 @@ PHRASES: dict[str, Phrases] = with_ui_words({
         cannot="その操作は現在の機能では実行できません。",
         vision_off="画像の読み取りはオフです。「設定 › ツール › サービス › 画像」で有効にして再送してください。",
         pdf_off="PDF の読み取りはオフです。「設定 › ツール › サービス › PDF を読む」で有効にして再送してください。",
-        cleanup_no_model="文章整理用のモデルが未選択です。今回は原文を貼り付けます。",
-        cleanup_auth="文章整理用のモデルに接続できません。別のモデルを選んでください。",
         stt_no_model="音声文字起こし用のモデルが未選択です。",
         stt_auth="音声文字起こし用のモデルに接続できません。別のモデルを選んでください。",
         no_model="回答用のモデルが未選択です。入力欄の右下のモデルから選んでください。",
@@ -472,15 +464,15 @@ def monthly_budget_notice(language: str, limit: float) -> str:
 
 _MAC_PHRASES = {
     "zh-TW": {
-        "computer_unavailable": "現在無法操作電腦。請先親自完成這一步；若一直如此，請到「系統設定 › 隱私權與安全性 › 輔助使用」允許拉斐爾。",
+        "computer_unavailable": "現在無法操作電腦。請先親自完成這一步；若一直如此，請到「設定 › 聽寫與快捷鍵」允許拉斐爾操作其他應用程式。",
         "computer_watch": "無法監看鍵盤與滑鼠，為安全起見不操作電腦。請先親自完成這一步，再到「系統設定 › 隱私權與安全性 › 輸入監控」允許拉斐爾，然後重新啟動拉斐爾。",
     },
     "en": {
-        "computer_unavailable": "The computer cannot be operated at this time. Complete this step yourself; if it keeps happening, allow Raphael in System Settings > Privacy & Security > Accessibility.",
+        "computer_unavailable": "The computer cannot be operated at this time. Complete this step yourself; if it keeps happening, let Raphael control other apps in Settings > Dictation & shortcuts.",
         "computer_watch": "The keyboard and the mouse cannot be watched, so the computer is not operated. Complete this step yourself, then allow Raphael in System Settings > Privacy & Security > Input Monitoring and restart Raphael.",
     },
     "ja": {
-        "computer_unavailable": "現在コンピューターを操作できません。この操作はご自身で行い、続く場合は「システム設定 › プライバシーとセキュリティ › アクセシビリティ」でラファエルを許可してください。",
+        "computer_unavailable": "現在コンピューターを操作できません。この操作はご自身で行い、続く場合は「設定 › 音声入力とショートカット」でラファエルにほかのアプリの操作を許可してください。",
         "computer_watch": "キーボードとマウスを監視できないため、コンピューターを操作しません。この操作はご自身で行い、「システム設定 › プライバシーとセキュリティ › 入力監視」でラファエルを許可してから再起動してください。",
     },
 }

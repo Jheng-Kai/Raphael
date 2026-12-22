@@ -156,11 +156,13 @@ describe("parseLimit reads what was typed in the monthly limit field", () => {
     ["0", 0],
     [" 7.5 ", 7.5],
     ["10.25", 10.25],
+    ["7,50", 7.5],
+    ["10,5", 10.5],
   ])("%s is %d", (text, value) => {
     expect(parseLimit(text)).toBe(value);
   });
 
-  test.each(["", " ", "-1", "abc", "1e3", "1,000", "10 USD", "US$10", ".5", "1.", "Infinity"])(
+  test.each(["", " ", "-1", "abc", "1e3", "1,000", "1,000.50", "10 USD", "US$10", ".5", "1.", "Infinity"])(
     "%j is not a limit",
     (text) => {
       expect(parseLimit(text)).toBeNull();
