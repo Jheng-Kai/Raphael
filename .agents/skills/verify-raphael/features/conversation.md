@@ -526,14 +526,11 @@ On an earlier private message the owner typed or spoke to open a turn, the menu 
 The words, files and quote follow the current draft in the focused composer without sending. Files and memories stay in place. A test reads the schema so every column that points at a message is decided for going back. `pages/agent-edit.test.ts` covers the menus, reasons, confirmation and read notices; Cancel on a message already steered into a turn deletes nothing; the core answers `read`, and only then the app says it was read. Commands a member left running in the background keep running after going back, as files stay changed.
 
 **Cancel and Stop.** Two actions put an unanswered message back in the composer
-(`gaveTurn` in `message-edit.ts`, the core's `answered_through` in `agent/answered.py`: a reply or media line with words, the answer of a turn without reply lines, a draft,
-a page, a template or a question the owner answered; thinking, progress lines, steps and cards that wait are no answer): `common.cancel` in its menu (`takesBack` in
-`timeline.ts` gives the line `data-owner-act="cancel"`; `agent.history.retract`, the words after what the composer held, R-UI-190) and Stop or Escape twice
-(`agent.history.stop`, with the waiting messages, R-CHAT-STOP-01). Once something was given, the message has no `common.cancel` and Stop only stops; `agent.history.retract`
-decides again, so a message answered as `common.cancel` was pressed is stopped and stays (`deleted: 0`), and the page reads the thread anew after either. Both put the
-exchange before an unanswered edit back (`AgentHistory.restore_previous`). `common.cancel` holds the queue of its conversation until the message is gone (`_taking_back`), and
-a message that had joined it unanswered goes back to the front of the queue. Taken back, the message's steps leave the thread with it, while what they did outside it
-(a file written) stays.
+(`gaveTurn` in `message-edit.ts`, the core's `answered_through` in `agent/answered.py`: a reply or media line with words, the answer of a turn without reply lines, a draft, a page, a template or a question
+the owner answered; thinking, progress lines, steps and cards that wait are no answer): `common.cancel` in its menu (`takesBack` in `timeline.ts` gives the line `data-owner-act="cancel"`; `agent.history.retract`,
+the words after what the composer held, R-UI-190) and Stop or Escape twice (`agent.history.stop`, with the waiting messages, R-CHAT-STOP-01). Once something was given, the message has no `common.cancel` and Stop only stops; `agent.history.retract` decides again, so a message
+answered as `common.cancel` was pressed is stopped and stays (`deleted: 0`), and the page reads the thread anew after either. Both put the exchange before an unanswered edit back (`AgentHistory.restore_previous`). `common.cancel` holds the queue of its conversation until the
+message is gone (`_taking_back`), and a message that had joined it unanswered goes back to the front of the queue. Taken back, the message's steps leave the thread with it, while what they did outside it (a file written) stays.
 
 **Nothing the composer holds is touched by an edit (verified against every kind of message, state and ending, `pages/agent-edit.test.ts`).** The kinds
 checked: words only, one picture, several pictures, a file, pictures without words, a quote, a mention, a skill, a spoken question; the states: an empty
