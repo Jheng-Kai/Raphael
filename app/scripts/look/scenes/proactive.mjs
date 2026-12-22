@@ -5,6 +5,7 @@ const space = [raphael(), wait('.conversation-head[data-rz-mode="nav"] .rz-tab[d
 const tab = view => [click(`.rz-tab[data-view="${view}"]`), wait(`.rz-pane[data-view="${view}"]:not([hidden])`)];
 const task = id => [...space, ...tab("tasks"), click(`.rz-pane[data-view="tasks"] [data-rz="task"][data-task="${id}"]`), wait('.conversation-head[data-rz-mode="task"] .rz-task-pill')];
 const run = ".thread .rz-steps";
+const folded = [wait('.rz-task-pill .rz-ring[data-state="review"]'), waitGone(".rz-plan-ghost"), click(".rz-task-pill"), wait(".rz-plan-pop .rz-steps")];
 const at = stage => ({ start: "app", proactive: stage });
 const idea = id => `.rz-pane[data-view="ideas"] [data-rz="idea"][data-idea="${id}"]`;
 const preview = id => [...space, ...tab("ideas"), click(idea(id)), wait(".rz-preview")];
@@ -53,16 +54,16 @@ export default [
     [...task(1), click('.thread .rz-question [data-act="perm-once"]'), waitGone(".thread .rz-question"), wait(`${run} li[data-step="12"][data-state="running"]`), check("proactive-question-allowed")], at("question")),
   scene("proactive-question-deny", "Denying leaves the step failed and asks who should try next",
     [...task(1), click('.thread .rz-question [data-act="perm-deny"]'), wait('.thread .rz-ask[data-rz-waiting="stuck"]'), check("proactive-stuck"), check("proactive-align")], at("question")),
-  scene("proactive-stuck", "When nobody is left to retry a step the task waits: the card says what failed, offers each member with the ones already tried marked, and its close cancels the task",
+  scene("proactive-stuck", "When nobody is left to retry a step the task waits: the card says what failed, offers each member with the ones already tried marked, and has no button that ends the task",
     [...task(1), wait('.thread .rz-ask[data-rz-waiting="stuck"]'), check("proactive-stuck"), check("proactive-align")], at("stuck")),
   scene("proactive-reassign", "Picking another member hands the failed step to them and the task runs again",
     [...task(1), click('.thread .rz-ask [data-rz="assign"][data-member="1"]'), waitGone(".thread .rz-ask"), wait(`${run} li[data-step="12"][data-state="running"]`), check("proactive-reassigned")], at("stuck")),
   scene("proactive-elsewhere", "A member waiting in its own conversation is named by a card that opens that conversation",
     [...task(1), wait('.thread .rz-ask[data-rz-waiting="elsewhere"]'), check("proactive-elsewhere"), check("proactive-align")], at("elsewhere")),
-  scene("proactive-review", "A task whose steps are all done has Raphael's result as an ordinary message in its conversation and waits for the owner to look at it: Cancel and Done stand at its top, and the feed has a card that opens it",
-    [...task(1), wait(`${run}[data-rz-state="review"]`), check("proactive-review")], at("review")),
-  scene("proactive-result", "A task whose last step ends while it is open ticks its steps and gets Raphael's result above them, the list staying at the end, and only the owner's Done is left to finish it",
-    [...task(1), wait(`${run} li[data-state="running"]`), lookCall("proactiveFinish", 1), wait(`${run}[data-rz-state="review"]`), check("proactive-review")], at("running")),
+  scene("proactive-review", "A task whose steps are all done has Raphael's result as an ordinary message in its conversation and waits for the owner to look at it: the header's pill opens the ticked checklist, and the feed has a card that opens the task",
+    [...task(1), ...folded, check("proactive-review")], at("review")),
+  scene("proactive-result", "A task whose last step ends while it is open gets Raphael's result, its checklist folds into the header's pill, which opens it, and only the owner's Done is left to finish it",
+    [...task(1), wait(`${run} li[data-state="running"]`), lookCall("proactiveFinish", 1), ...folded, check("proactive-review")], at("running")),
   scene("proactive-finish", "Done, in the ⋯ of a task's row, is the owner's own press that finishes it: the row moves to the ended ones and nothing else runs",
     [...space, ...tab("tasks"), ...rowMore(1), click('.menu .menu-action[data-action="0"]'), waitGone('.rz-pane[data-view="tasks"] [data-group="needs"] [data-task="1"]'), check("proactive-finished")], at("review")),
   scene("proactive-delete", "Delete, in the same menu, asks first and then removes the task with its conversation",
@@ -71,7 +72,7 @@ export default [
     [...space, ...tab("tasks"), check("proactive-tasks")], at("member")),
   scene("proactive-tasks-look", "A result the owner has not looked at stands among what waits for them, saying so without the orange of a question",
     [...space, ...tab("tasks"), check("proactive-tasks")], at("review")),
-  scene("proactive-tasks-ended", "The folded line opens to the tasks that ended, finished and cancelled ones alike, and nothing is ever removed from it",
+  scene("proactive-tasks-ended", "The folded line opens to the tasks that are done",
     [...space, ...tab("tasks"), click(fold), wait('.rz-card[data-group="ended"]'), check("proactive-tasks-ended")], at("member")),
   scene("proactive-page", "A page a member made in a task opens over the task's conversation with one back button, the page's own, and none of the task's buttons; back returns to the task, whose own back is there again",
     [...space, ...tab("tasks"), click(fold), click('.rz-card[data-group="ended"] [data-rz="task"][data-task="3"]'), wait('.conversation-head[data-rz-mode="task"] .rz-task-pill'),
@@ -84,7 +85,7 @@ export default [
     [...preview(2), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), waitGone('.rz-pane[data-view="ideas"] [data-idea="2"]'), check("proactive-routine-added")], at("running")),
   scene("proactive-suggest", "A connection Raphael suggests is the ordinary connector card marked as a suggestion, with a close button that means not now",
     [raphael(), wait('.thread .connector-card[data-suggested]'), check("proactive-suggest")], { start: "app", connectorCard: "gmail", connectorSuggested: true }),
-  scene("proactive-details", "Raphael's panel keeps its details, its library and its computer, and its details list the two built-in routines as switches that start on",
+  scene("proactive-details", "Raphael's panel keeps its details, its library and its computer, and its details list the two built-in routines and the check-in as switches that start on",
     [...space, { action: "open-details" }, wait(".mb-det:not([hidden]) .mb-panel-proactive .rz-builtin"), check("proactive-details")], at("running")),
   scene("proactive-builtin-off", "Switching a built-in routine off is the owner's own act: it turns that one routine off and nothing else",
     [...space, { action: "open-details" }, wait('.mb-det [data-rz-builtin="brief"][aria-checked="true"]'), click('.mb-det [data-rz-builtin="brief"]'), wait('.mb-det [data-rz-builtin="brief"][aria-checked="false"]'), check("proactive-builtin-off")], at("running")),

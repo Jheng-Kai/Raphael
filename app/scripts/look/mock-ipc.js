@@ -1269,13 +1269,14 @@ export function installMock(fixture, config = {}, target = window) {
   const proactive = (() => {
     const stage = variant.proactive ?? "", minute = 60000;
     const nameOf = id => data.members.find(member => member.id === id)?.name ?? "";
-    const kept = { proposals: [], tasks: [], routines: {}, question: null, checkins: 0 };
+    const kept = { proposals: [], tasks: [], routines: {}, question: null, checkins: 0, checkin: true };
     const BUILTIN_LOCALES = ["zh-TW", "en", "ja", "zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr"];
     const BUILTIN = {
       brief: [["晨間簡報", "Morning brief", "朝のブリーフィング", "晨间简报", "아침 브리핑", "Resumen matutino", "Point du matin", "Morgenbriefing", "Resumo da manhã", "Briefing del mattino", "Утренняя сводка", "Bản tin buổi sáng", "สรุปยามเช้า", "Ringkasan pagi", "Sabah özeti"], { kind: "daily", time: "08:30" }],
       patrol: [["定時巡查", "Patrol", "定期巡回", "定时巡查", "정기 순찰", "Ronda", "Ronde", "Rundgang", "Ronda", "Ronda", "Обход", "Tuần tra định kỳ", "ตรวจตราตามเวลา", "Patroli", "Devriye"], { kind: "every", hours: 3, from: "09:00", to: "22:00" }],
     };
-    const builtinTitle = key => BUILTIN[key][0][Math.max(0, BUILTIN_LOCALES.indexOf(data.device.ui_language))];
+    const CHECKIN = ["回來時的問候", "Welcome back", "おかえりのあいさつ", "回来时的问候", "돌아왔을 때 인사", "Bienvenida al volver", "Accueil au retour", "Begrüßung bei der Rückkehr", "Boas-vindas ao voltar", "Bentornato", "Приветствие при возвращении", "Chào khi bạn quay lại", "ทักทายเมื่อกลับมา", "Sapaan saat kembali", "Dönüşte karşılama"];
+    const builtinTitle = key => (BUILTIN[key]?.[0] ?? CHECKIN)[Math.max(0, BUILTIN_LOCALES.indexOf(data.device.ui_language))];
     const main = () => { mainConversation(0); return data.conversations.find(item => item.member_id === 0 && item.is_default).id; };
     const step = (id, goal, note, member, state = "todo", more = {}) => ({ id, position: id % 10, goal, note, kind: "work", state, result: "",
       member_id: member, member_name: nameOf(member), attempts: state === "todo" ? 0 : 1, tried: [], ...more });
@@ -1363,10 +1364,10 @@ export function installMock(fixture, config = {}, target = window) {
         started: started.map(({ state, plan, ...shown }) => ({ ...shown, task_id: kept.tasks.find(task => task.proposal_id === shown.id).id })),
         active: active.map(task => view(task, false)), ended: ended.map(task => view(task, false)),
         counts: { proposals: open.length, active: active.length, waiting: active.filter(task => task.state === "needs").length },
-        builtin: Object.entries(BUILTIN).map(([key, [, schedule]]) => {
+        builtin: [...Object.entries(BUILTIN).map(([key, [, schedule]]) => {
           const routine = data.routines.find(item => item.id === kept.routines[key]);
           return { key, title: routine?.title ?? builtinTitle(key), schedule: routine?.schedule ?? schedule, enabled: !!routine?.enabled, routine_id: routine?.id ?? null };
-        }) };
+        }), { key: "checkin", title: builtinTitle("checkin"), schedule: null, enabled: kept.checkin, routine_id: null }] };
     };
     if (stage) {
       for (const [key, [, schedule]] of Object.entries(BUILTIN)) {
@@ -1410,6 +1411,7 @@ export function installMock(fixture, config = {}, target = window) {
     const call = (method, p) => {
       if (method === "proactive.overview") return overview();
       if (method === "proactive.checkin") { kept.checkins++; return { started: false }; }
+      if (method === "proactive.builtin_set" && p.key === "checkin") { kept.checkin = p.enabled; changed(); return { builtin: overview().builtin }; }
       if (method === "proactive.builtin_set") {
         const [, schedule] = need(BUILTIN[p.key], "key is brief or patrol; enabled is true or false"), title = builtinTitle(p.key);
         const routine = data.routines.find(item => item.id === kept.routines[p.key]);

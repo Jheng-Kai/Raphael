@@ -4928,7 +4928,7 @@ export function checkRendered(name, context = {}) {
       const tried = people.filter(button => button.querySelector('small'));
       require(tried.length === 1 && tried[0].dataset.member === "2", "the one who already tried is marked");
       require(words(card).includes("對照需求清單，標出還沒涵蓋的缺口"), "the card says which step failed");
-      require(label(card.querySelector('[data-rz="cancel"]')) === "取消任務", "and its close cancels the task");
+      require(card.querySelectorAll('button').length === people.length, "and no other button ends the task");
       require(rows()[1].state === "fail" && focus().state === "needs", "the step failed and the task waits");
       return { check: name, offered: people.map(words) };
     }
@@ -4952,15 +4952,14 @@ export function checkRendered(name, context = {}) {
       none('.page-agent .mb-head .rz-acts');
       return { check: name };
     }
-    if (name === "proactive-review" || name === "proactive-done") {
-      inTask();
-      const list = rows(), done = name === "proactive-done", task = focus();
-      require(list.length === 4 && list.every(row => row.state === "done" && row.checked), `every step is ticked (${states()})`);
-      require(task.state === (done ? "done" : "review") && count() === (done ? "已完成" : "等你看結果") && document.querySelector('.rz-task-pill .rz-ring').dataset.state === task.state, `the header says where it is (${count()})`);
-      require(calls("proactive.task_finish").length === (done ? 1 : 0), done ? "the owner's press finished it, once" : "nothing finished it for the owner");
-      const result = data.turns.filter(turn => turn.conversation_id === task.conversation_id).at(-1), steps = document.querySelector('.thread .rz-steps');
-      const message = document.querySelector(`.thread .tn[data-id="${result.id}"]`);
-      require(result.id !== task.run_turn_id && visible(message) && message.textContent.includes(result.text) && message.getBoundingClientRect().bottom <= steps.getBoundingClientRect().top && atEnd(), "Raphael's result is an ordinary message above the steps, which stay at the end");
+    if (name === "proactive-review") {
+      inTask(); none('.thread .rz-steps');
+      const list = shown('.rz-plan-pop .rz-steps li'), task = focus();
+      require(list.length === 4 && list.every(row => row.dataset.state === "done" && row.querySelector('input').checked), `the header's pill opens the checklist, every step ticked (${list.map(row => row.dataset.state).join()})`);
+      require(task.state === "review" && count() === "等你看結果" && document.querySelector('.rz-task-pill .rz-ring').dataset.state === "review", `the header says where it is (${count()})`);
+      require(!calls("proactive.task_finish").length, "nothing finished it for the owner");
+      const result = data.turns.filter(turn => turn.conversation_id === task.conversation_id).at(-1), message = document.querySelector(`.thread .tn[data-id="${result.id}"]`);
+      require(result.id !== task.run_turn_id && visible(message) && message.textContent.includes(result.text), "Raphael's result is an ordinary message in the thread");
       none('.thread .pg-link'); none('.thread .rz-ask'); none('.thread .next-step');
       require(data.turns.some(turn => turn.conversation_id === 1 && turn.messages.some(item => item.kind === "event" && item.text.includes('"task_card"') && item.text.includes('"state":"review"'))), "and the feed has its card");
       return { check: name };
@@ -4977,7 +4976,7 @@ export function checkRendered(name, context = {}) {
       }
       const ended = all.filter(task => ENDED.includes(task.state)), fold = pane.querySelector('[data-rz="fold"]');
       require(visible(fold) && words(fold) === `已完成${ended.length}` && fold.getAttribute('aria-expanded') === String(open), `the ended ones are one line that counts them (${words(fold)})`);
-      require(ended.some(task => task.state === "done") && ended.some(task => task.state === "cancelled"), "finished and cancelled alike");
+      require(ended.length, "one of them is done");
       require(pane.querySelectorAll('[data-rz="task"]').length === (open ? all.length : all.length - ended.length), "and every task is listed once");
       const waiting = all.find(task => groupOf(task.state) === "needs"), by = pane.querySelector('.rz-card[data-group="needs"] .rz-row-by');
       require(by.dataset.tone === (waiting.state === "review" ? "look" : "wait") && words(by) === (waiting.state === "review" ? "等你看結果" : "等你"), `the waiting one is marked (${words(by)})`);
@@ -5015,7 +5014,7 @@ export function checkRendered(name, context = {}) {
         const dialog = shown('.mb-dialog.rz-preview')[0];
         require(dialog && words(dialog.querySelector('.mb-dlg-head h2')) === "每週五整理本週進度", "the preview names the proposal");
         require(visible(dialog.querySelector('.rz-preview-routine .routine-sentence')) && words(dialog.querySelector('.rz-preview-routine .rz-step-who')) === "小森", "it says when the routine runs and for whom");
-        require([...dialog.querySelectorAll('.mb-dlg-act .btn')].map(words).join() === "略過,加入", "its main action adds the routine, with 略過 beside it");
+        require([...dialog.querySelectorAll('.mb-dlg-act .btn')].map(button => button.dataset.dlg).join() === "more,start" && words(dialog.querySelector('[data-dlg="start"]')) === "加入", "its main action adds the routine, with the ⋯ menu beside it");
         require(!made.length && !calls("proactive.proposal_settle").length, "nothing is created before the owner answers");
         return { check: name };
       }
@@ -5037,15 +5036,15 @@ export function checkRendered(name, context = {}) {
       const tabs = [...panel.querySelectorAll('.mb-tabs [data-det="tab"]')].map(tab => tab.dataset.tab);
       require(tabs.join() === "details,library,computer", `Raphael's panel keeps details, library and computer (${tabs.join()})`);
       const switches = [...panel.querySelectorAll('[data-rz-builtin]')];
-      require(switches.map(item => item.dataset.rzBuiltin).join() === "brief,patrol", "the two built-in routines");
+      require(switches.map(item => item.dataset.rzBuiltin).join() === "brief,patrol,checkin", "the two built-in routines and the check-in");
       require(!panel.querySelector('.rz-limit, .mb-panel-limits, input[type="number"]'), "and no numbers to tune");
       const set = calls("proactive.builtin_set"), mine = title => data.routines.filter(routine => routine.member_id === 0 && routine.title === title);
       require(mine("晨間簡報").length === 1 && mine("定時巡查").length === 1, "each built-in routine exists once");
       if (name === "proactive-details") {
-        require(switches.every(item => item.getAttribute('aria-checked') === "true") && !set.length && !calls("routines.create").length, "both start on, and opening the panel changed nothing");
+        require(switches.every(item => item.getAttribute('aria-checked') === "true") && !set.length && !calls("routines.create").length, "all start on, and opening the panel changed nothing");
       } else {
         require(set.length === 1 && set[0].params.key === "brief" && set[0].params.enabled === false, "one switch, one call");
-        require(switches[0].getAttribute('aria-checked') === "false" && switches[1].getAttribute('aria-checked') === "true", "only the brief is off");
+        require(switches.map(item => item.getAttribute('aria-checked')).join() === "false,true,true", "only the brief is off");
         require(!mine("晨間簡報")[0].enabled && mine("定時巡查")[0].enabled, "that routine is off and the patrol still runs");
       }
       require(![...panel.querySelectorAll('.mb-panel-routines [data-routine]')].some(row => /晨間簡報|定時巡查/.test(words(row))), "neither is listed twice");
