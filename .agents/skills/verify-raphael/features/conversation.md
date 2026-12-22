@@ -614,10 +614,10 @@ its own (immediate on the original words, armed on `common.cancel` once they cha
 is no longer the owner's last (the owner sent something from the composer). The composer is never touched.
 
 **Versions.** The core keeps each earlier version in `agent_turn_versions` (migration 87, `AgentHistory.snapshot`/`versions`): the words, files and quote and
-the reply, media and event lines its member answered with, taken after the old work was stopped and before the old turn goes in the same transaction that admits the replacement, after its files are stored. Stop returns an unanswered edit to the composer and restores its preceding exchange. A progress line, a thinking line or a step alone is no answer.
+the reply, media and event lines its member answered with, taken after the old work was stopped and before the old turn goes in the same transaction that admits the replacement, after its files are stored. The pages of the answer stay in `pages` with the version's number (`pages.version`, R-PAGE-22): set aside while the turn is written anew (`_set_pages_aside`, `_bring_pages_back`), in the Library as before, and read by no member. Stop returns an unanswered edit to the composer and restores its preceding exchange. A progress line, a thinking line or a step alone is no answer.
 `AgentHistory.add(versions=...)` writes them back with the new turn in one transaction (the `agent_turn_versions_delete` trigger takes them with any deleted
 turn, so an id the table gives again never shows them). `_turn_views` adds `version`/`versions`; `agent.history.version {member_id, conversation_id, turn_id,
-version}` returns one version in the shape of a turn (an earlier one with no steps, task or cards). `versionPagerHTML` draws ‹ n/n › under the bubble
+version}` returns one version in the shape of a turn (an earlier one with its pages and no steps, task or other cards). `versionPagerHTML` draws ‹ n/n › under the bubble
 (`.msg-versions`, `role="group"`, the message actions' bare icon buttons with their names and app tooltips, `aria-live` on the count). `showVersion` reads an
 earlier version once (`versionTurns`), keeps the choice per conversation (`shownVersions`, forgotten when a newer version comes) and keeps the focus on the
 pager; `shownTurn` puts the chosen version in the line, and `messageSource` reads it (Copy copies its words). An earlier version is read only: `earlierVersion`
@@ -1839,7 +1839,8 @@ edit makes a version that can go). With no mailbox connected the member shows th
 same draft can be sent once it is connected. `mail.discard` touches nothing outside. A member can offer the draft to a colleague with a
 choice card (`mail.handover`, "Can {name} send this reply?", with `mail.handoverNo` "No" or `mail.handoverYes` "Yes"); on yes the first chat keeps one centred line
 (`handoff.forwarded` ◎ {name}) and the same version, with its digest, is an editable card in the colleague's private chat
-(a `draft` turn that shows no words of its own; the card says whose draft it is); handing over never sends. A member's
+(a `draft` turn that shows no words of its own; the card says whose draft it is); handing over never sends. A draft leaves only with the last message
+that shows it: the message it was written in can go without the colleague's draft, and a message that asked for a change gives it back to that one (R-AG-DRAFT-02). A member's
 profile (Permissions) has a switch for writing mail as a draft first, on by default: while it is on, a fast-tier
 request cannot send mail with a connection's tool and is told to write the draft; when it is off the member sends
 through the gate like any tool, and a safety rule set to ask first has the question asked (the permission card

@@ -875,7 +875,7 @@ CREATE UNIQUE INDEX one_primary_contact ON members(primary_contact) WHERE primar
 PRAGMA user_version = 39;
 COMMIT;
 """
-from .conversation_cleanup import migrate as _conversation_cleanup, migrate_summary_progress
+from .conversation_cleanup import migrate as _conversation_cleanup, migrate_kept_results, migrate_summary_progress
 
 _MIGRATIONS[40] = _conversation_cleanup
 _MIGRATIONS[41] = """
@@ -2601,7 +2601,6 @@ def _forget_saved_cli_windows(conn):
 
 _MIGRATIONS[122] = _forget_saved_cli_windows
 
-
 _NEON_WINDOW = """
 UPDATE spend SET context_window=1048576
 WHERE context_window IS NOT 1048576 AND model LIKE 'cli:gemini:gemini-4-neon%'
@@ -2619,7 +2618,6 @@ COMMIT;
 """
 
 _MIGRATIONS[124] = _MIGRATIONS[123].replace("user_version = 123", "user_version = 124")
-
 
 _MIGRATIONS[125] = f"""
 BEGIN;
@@ -2646,6 +2644,8 @@ DROP TABLE IF EXISTS calendar_events;
 PRAGMA user_version = 126;
 COMMIT;
 """
+
+_MIGRATIONS[127] = migrate_kept_results
 
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3

@@ -505,16 +505,17 @@ class PageStore:
 
     def listed(self, member_id, conversation_id, limit=5):
         return [dict(row) for row in self.conn.execute(
-            "SELECT id, title, rev, source FROM pages WHERE member_id=? AND conversation_id IS ? ORDER BY updated_at_ms DESC, rowid DESC LIMIT ?",
+            "SELECT id, title, rev, source FROM pages WHERE member_id=? AND conversation_id IS ? AND version IS NULL"
+            " ORDER BY updated_at_ms DESC, rowid DESC LIMIT ?",
             (member_id, conversation_id, limit))]
 
-    def shown_in(self, turn_ids):
+    def shown_in(self, turn_ids, version=None):
         found = {}
         ids = list(dict.fromkeys(turn_ids))
         for start in range(0, len(ids), 500):
             chunk = ids[start:start + 500]
             for row in self.conn.execute(f"SELECT id, turn_id FROM pages WHERE turn_id IN ({','.join('?' for _ in chunk)})"
-                                         " ORDER BY created_at_ms, rowid", chunk):
+                                         " AND version IS ? ORDER BY created_at_ms, rowid", [*chunk, version]):
                 found.setdefault(row["turn_id"], []).append(card(self.get(row["id"])))
         return found
 
