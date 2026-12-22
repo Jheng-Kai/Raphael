@@ -74,9 +74,18 @@ pub struct ComputerApp {
 impl ComputerApp {
     pub fn is_valid(&self) -> bool {
         let exe = &self.exe;
-        let exe_ok = exe
+        let program = exe
             .strip_suffix(".exe")
-            .is_some_and(|stem| !stem.trim().is_empty())
+            .is_some_and(|stem| !stem.trim().is_empty());
+        let bundle = cfg!(target_os = "macos")
+            && exe.contains('.')
+            && exe.split('.').all(|part| {
+                !part.is_empty()
+                    && part
+                        .chars()
+                        .all(|c| matches!(c, 'a'..='z' | '0'..='9' | '-' | '_'))
+            });
+        let exe_ok = (program || bundle)
             && !exe.chars().any(char::is_control)
             && !exe.contains(['/', '\\', ':', '<', '>', '"', '|', '?', '*']);
         let name_ok = !self.name.trim().is_empty()
@@ -725,6 +734,28 @@ mod tests {
         assert!(s.autostart);
         assert!(!s.onboarded);
         assert!(!s.tour_offered);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_app_of_a_mac_is_always_allowed_by_its_identifier() {
+        for (exe, kept) in [
+            ("com.apple.notes", true),
+            ("im.riot.app", true),
+            ("ru.keepcoder.telegram", true),
+            ("com.apple", true),
+            ("notes", false),
+            ("com..notes", false),
+            ("com.apple.Notes", false),
+            ("com.apple/notes", false),
+            ("com.apple. notes", false),
+        ] {
+            let app = ComputerApp {
+                exe: exe.to_owned(),
+                name: "Notes".to_owned(),
+            };
+            assert_eq!(app.is_valid(), kept, "{exe}");
+        }
     }
 
     #[test]

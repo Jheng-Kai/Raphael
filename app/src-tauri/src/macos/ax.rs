@@ -147,6 +147,22 @@ impl Element {
         }
     }
 
+    pub fn put_caret(&self, location: i64) -> Result<(), AXError> {
+        let range = CFRange {
+            location: location as CFIndex,
+            length: 0,
+        };
+        let value = unsafe {
+            Cf::owned(AXValueCreate(
+                kAXValueTypeCFRange,
+                (&raw const range).cast(),
+            ))
+        };
+        value.map_or(Err(kAXErrorFailure), |value| {
+            self.set("AXSelectedTextRange", &value)
+        })
+    }
+
     pub fn actions(&self) -> Vec<String> {
         let mut names: CFArrayRef = std::ptr::null();
         if unsafe { AXUIElementCopyActionNames(self.as_ptr(), &mut names) } != kAXErrorSuccess {

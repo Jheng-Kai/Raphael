@@ -546,7 +546,7 @@ class MacActions:
         if not app_id.strip() or _NOT_AN_ID.search(app_id):
             raise ValueError("Not an app id")
         app_id = app_id.strip()
-        if _BUNDLE_ID.fullmatch(app_id) and not app_id.endswith(".app"):
+        if _BUNDLE_ID.fullmatch(app_id):
             self._helper(["/usr/bin/open", "-b", app_id])
             return
         self._helper(["/usr/bin/open", "-a", str(self._bundle(app_id))])
