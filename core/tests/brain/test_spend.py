@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from raphael_core.brain import db
+from raphael_core.brain import db, spend
 from raphael_core.brain.spend import SpendTracker, local_day
 
 TPE = timezone(timedelta(hours=8))
@@ -351,6 +351,19 @@ def test_a_clock_at_the_start_of_1970_works_without_a_tz(conn, now):
     assert s.daily_totals(2)[-1] == pytest.approx(0.5)
     assert s.forecast_month_end() >= 0.5 - 1e-9
     assert s.is_over(0.5)
+
+
+def test_a_system_that_knows_no_local_time_as_old_as_1970_still_counts_that_month(conn, monkeypatch):
+    class Windows(datetime):
+        def astimezone(self, tz=None):
+            if self.tzinfo is None and self.year == 1970:
+                raise OSError(22, "Invalid argument")
+            return super().astimezone(tz)
+
+    monkeypatch.setattr(spend, "datetime", Windows)
+    s = SpendTracker(conn, now_ms=lambda: 86_400_000)
+    s.record(purpose="cleanup", model="m", cost_usd=0.5, prompt_tokens=1, completion_tokens=1)
+    assert s.month_total() == s.today_total() == pytest.approx(0.5)
 
 
 @pytest.fixture

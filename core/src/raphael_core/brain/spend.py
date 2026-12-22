@@ -17,7 +17,12 @@ logger = logging.getLogger(__name__)
 
 
 def _day_start_ms(day: date, zone: tzinfo | None) -> int:
-    return (datetime(day.year, day.month, day.day, tzinfo=zone).astimezone(UTC) - _EPOCH) // _ONE_MS
+    midnight = datetime(day.year, day.month, day.day, tzinfo=zone)
+    try:
+        midnight = midnight.astimezone(UTC)
+    except OSError:
+        midnight = midnight.replace(tzinfo=datetime.now().astimezone().tzinfo)
+    return (midnight - _EPOCH) // _ONE_MS
 
 
 def local_day(at_ms: int, zone: tzinfo | None = None) -> date:
