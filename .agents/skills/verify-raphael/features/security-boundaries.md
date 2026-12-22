@@ -60,6 +60,10 @@ Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_action_mode
 `core/tests/computer/test_shell_writes.py`, `core/tests/computer/test_rules.py`, `core/tests/computer/test_control_rules.py`. Not
 covered offline: how often a live model sets `ask_first`, and a real site's buttons.
 
+On the desktop a yes counts for one state of the window only (R-COMP-YES-01): after a question `ComputerRun._act` looks
+again, and `snapshot.as_it_was` with `snapshot.counterpart` decides whether the step may still be taken
+(`core/tests/computer/test_yes_for_the_window.py`). Not covered offline: how a real app names its rows and its focus.
+
 A second look before a step is handed over by its words (R-COMP-HANDOFF-02). On Raphael Chrome (`host_page`) and the owner's
 desktop (`ComputerRun._act`), a step whose only reason to be the owner's is a sign-in, code or payment word in a name
 (`computer.safety.settle`: `judge` with and without the words) goes to `SafetyJudge.owner_step`, which asks
