@@ -6,6 +6,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .waiting import WaitingMessages
+
 logger = logging.getLogger(__name__)
 
 FILE_NAME = "messaging.json"
@@ -101,6 +103,7 @@ def _parse(raw: object) -> MessagingConfig:
 class MessagingStore:
     def __init__(self, data_dir: Path) -> None:
         self._path = data_dir / FILE_NAME
+        self.waiting = WaitingMessages(data_dir)
 
     def load(self) -> MessagingConfig:
         try:

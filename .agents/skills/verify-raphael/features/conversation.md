@@ -477,7 +477,7 @@ core/tests/agent/test_card_context.py (the note in the next actual prompt). Not 
 
 ## A message a chat app delivers again is answered once (R-MSG-REDELIVER-01, R-MSG-REDELIVER-02, R-MSG-REDELIVER-03, R-MSG-REDELIVER-04)
 
-Each channel hands the switchboard the app's own message id (`Incoming.message_id`: Telegram `message_id`, Slack `ts`, Discord
+A message that still waits when Raphael ends is answered after the next start (R-MSG-WAIT-01, `messaging/waiting.py`). Each channel hands the switchboard the app's own message id (`Incoming.message_id`: Telegram `message_id`, Slack `ts`, Discord
 `id`); an album is keyed by the sorted ids of its messages. `agent.ask` takes it as `channel_message`; the messaging service puts
 the bot's identity before it, and the core keeps `<session>#<bot>#<id>` in `channel_receipts` (schema 108), written in the same
 transaction as the turn (`AgentInbox.admit`, or `_record` for a message that answers a waiting question or joins running work). A
