@@ -2482,7 +2482,7 @@ class MembersService:
             )
             newest = self._conn.execute("SELECT 1 FROM routine_runs WHERE routine_id=? AND id>? LIMIT 1", (run["routine_id"], run["id"])).fetchone() is None
             if newest and turn.status in ("error", "expired"):
-                self._conn.execute("UPDATE routines SET last_error=? WHERE id=?",
+                self._conn.execute("UPDATE routines SET last_error=?, precheck_hash=NULL WHERE id=?",
                                    (_line((turn.text or turn.detail or "").strip().split("\n\n")[0]), run["routine_id"]))
             elif newest and turn.status == "done":
                 self._conn.execute("UPDATE routines SET last_error='' WHERE id=?", (run["routine_id"],))
