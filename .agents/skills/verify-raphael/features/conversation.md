@@ -526,11 +526,14 @@ On an earlier private message the owner typed or spoke to open a turn, the menu 
 The words, files and quote follow the current draft in the focused composer without sending. Files and memories stay in place. A test reads the schema so every column that points at a message is decided for going back. `pages/agent-edit.test.ts` covers the menus, reasons, confirmation and read notices; Cancel on a message already steered into a turn deletes nothing; the core answers `read`, and only then the app says it was read. Commands a member left running in the background keep running after going back, as files stay changed.
 
 **Cancel and Stop.** Two actions put an unanswered message back in the composer
-(`answeredTurn` in `message-edit.ts`, the core's `AgentHistory.answered`: a reply or media line with words, or the answer of a turn without reply lines;
-thinking, progress lines, steps and cards are no answer): `common.cancel` in its menu (`takesBack` in `timeline.ts` gives the line `data-owner-act="cancel"`;
-`agent.history.retract`, the words after what the composer held, R-UI-190) and Stop or Escape twice (`agent.history.stop`, which keeps a turn with a card
-too, R-CHAT-STOP-01). Once a real bubble stands, the message has no `common.cancel` and Stop only stops. Taken back, the message's steps leave the thread with it, while
-what they did (a file written, a page) stays.
+(`gaveTurn` in `message-edit.ts`, the core's `answered_through` in `agent/answered.py`: a reply or media line with words, the answer of a turn without reply lines, a draft,
+a page, a template or a question the owner answered; thinking, progress lines, steps and cards that wait are no answer): `common.cancel` in its menu (`takesBack` in
+`timeline.ts` gives the line `data-owner-act="cancel"`; `agent.history.retract`, the words after what the composer held, R-UI-190) and Stop or Escape twice
+(`agent.history.stop`, with the waiting messages, R-CHAT-STOP-01). Once something was given, the message has no `common.cancel` and Stop only stops; `agent.history.retract`
+decides again, so a message answered as `common.cancel` was pressed is stopped and stays (`deleted: 0`), and the page reads the thread anew after either. Both put the
+exchange before an unanswered edit back (`AgentHistory.restore_previous`). `common.cancel` holds the queue of its conversation until the message is gone (`_taking_back`), and
+a message that had joined it unanswered goes back to the front of the queue. Taken back, the message's steps leave the thread with it, while what they did outside it
+(a file written) stays.
 
 **Nothing the composer holds is touched by an edit (verified against every kind of message, state and ending, `pages/agent-edit.test.ts`).** The kinds
 checked: words only, one picture, several pictures, a file, pictures without words, a quote, a mention, a skill, a spoken question; the states: an empty
@@ -3541,7 +3544,7 @@ could not take waits until the task ends (R-QUEUE-14); once the conversation is 
 `AgentInbox.claim(aside=words_held())` passes over them.
 `chat.sendNow` takes them back only if the worker releases them, and ends the task (R-QUEUE-05). If the worker already took them for a request, the action returns `sent: false` and the worker keeps them. A retract or Stop
 drops them unwaited (`drop_words`). Stop also takes back a native steer still in flight on a background task
-(`BackgroundService.unacknowledged_steers`) and returns its words to the composer, so nothing starts after Stop. Words the stopped work had read come back too when it gave nothing after them (`_unanswered`). A message taken back leaves the CLI session as it was before it: `Sessions.invalidate(stopped_turn=)` keeps the session with `rewind_at`, which the next launch passes on (`--resume-session-at`, `thread/revert`), and any doubt about the point starts a new session. Words taken back from a task are remembered until the task ends (`BackgroundService._withdrawn`) and the host
+(`BackgroundService.unacknowledged_steers`) and returns its words to the composer, so nothing starts after Stop. Words the stopped work had read come back too when it gave nothing after them (`left_unanswered`). A message taken back leaves the CLI session as it was before it: `Sessions.invalidate(stopped_turn=)` keeps the session with `rewind_at`, which the next launch passes on (`--resume-session-at`, `thread/revert`), and any doubt about the point starts a new session. Words taken back from a task are remembered until the task ends (`BackgroundService._withdrawn`) and the host
 removes them from every model request of that task. Stop marks the running turn's inbox row `stopping` and the session's queued, running or waiting
 tasks (`BackgroundService.mark_stopping`) before it cancels; `AgentInbox.recover` ends such a turn as cancelled and a restart
 ends such tasks without starting them. While the core closes, a task keeps what it holds, and the

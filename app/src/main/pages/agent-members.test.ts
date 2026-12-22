@@ -976,7 +976,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(
 
 test("pending owner questions can be cancelled into the same member's composer, without late delivery restoring them", async () => {
   let finish!: () => void;
-  api.agentAskText.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+  api.agentAskText.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; })); api.agentRetract.mockResolvedValue({ deleted: 1 });
   const agent = mount(); await flush(); await pick(3);
   const input = $<HTMLTextAreaElement>(".cmp-input");
   input.value = "fix this typo"; input.dispatchEvent(new Event("input"));

@@ -315,7 +315,7 @@ export interface OwnerQuestion {
   id: string; task_id: number; turn_id: number; member_id: number; kind: string; card_id: string;
   question: string; options: string[]; free_text: boolean; state: "asked" | "answered" | "cancelled";
   subtitle?: string; descriptions?: string[]; multiple?: boolean; skip?: boolean;
-  result: { state: string; answer?: string | string[]; skipped?: boolean; by?: string; said?: string } | null;
+  result: { state: string; answer?: string | string[]; skipped?: boolean; by?: string; by_member?: number; said?: string } | null;
   created_at_ms?: number;
 }
 
