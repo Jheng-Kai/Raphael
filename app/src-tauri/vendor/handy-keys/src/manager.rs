@@ -1,4 +1,8 @@
 //! Platform-agnostic hotkey manager built on top of KeyboardListener
+//!
+//! RAPHAEL PATCH: a modifier-only hotkey that is held when another key goes down is told so with
+//! `HotkeyState::Interrupted` (`types/hotkey.rs`), so that Right Alt held for another shortcut is
+//! no tap of Right Alt. Upstream reports only its press and its release.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
