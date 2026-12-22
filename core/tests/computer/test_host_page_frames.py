@@ -68,6 +68,8 @@ class FrameCdp:
             if frame == "form-frame":
                 nodes = [{**item, **({"value": {"value": self.value}} if item["backendDOMNodeId"] == 4 else {})} for item in nodes]
             return {"nodes": nodes}
+        if method == "Accessibility.getPartialAXTree":
+            return {"nodes": [item for nodes in self.nodes.values() for item in nodes if item["backendDOMNodeId"] == params["backendNodeId"]]}
         if method == "DOM.getFrameOwner":
             assert session == "tab-session" and params == {"frameId": "form-frame"}
             return {"backendNodeId": 33}
@@ -86,7 +88,7 @@ class FrameCdp:
                 return {"result": {"value": ""}}
             args = [item["value"] for item in params["arguments"]]
             if backend == 4:
-                assert args == ["select", "blue", False, "Colour", False]
+                assert args == ["select", "blue", False, False]
                 self.value = args[1]
                 return {"result": {"value": ""}}
             if backend == 33:

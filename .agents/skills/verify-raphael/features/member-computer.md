@@ -204,7 +204,7 @@ close. The same viewer lease stays in place. Input names the tab whose frame it 
 from. An active handback remains answerable after an OAuth popup closes if its work
 still has a live opener. The member can use stable refs or the 1280×900 page PNG
 with coordinate click, double-click and scroll, and type or press keys in the
-focused control. `get_browser_state` includes nodes and marked text from reachable
+focused control. A ref step asks Chrome for the element's role and name again and goes on only when both are as read (R-COMP-HOST-15). `get_browser_state` includes nodes and marked text from reachable
 iframes, including frames with their own attached CDP sessions. Each frame has
 its own ID in the refs. All frames share the 200-ref and 12,000-character limits,
 and the query matches across frames. A read inspects at most 20 child frames
