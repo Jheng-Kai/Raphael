@@ -407,7 +407,7 @@ describe("a task's conversation", () => {
       ended: state === "done" ? [task(7, state)] : [] });
     answers["proactive.task_finish"] = () => { state = "done"; return {}; };
     answers["proactive.task_delete"] = () => { gone = true; return { deleted: true }; };
-    const { proactive, press } = mount();
+    const { proactive, host, press } = mount();
     await proactive.load();
     press('[data-rz="view"][data-view="tasks"]');
     expect(overflowAt($('[data-rz="task"][data-task="8"] .rz-row-main'))?.button.dataset.task).toBe("8");
@@ -426,6 +426,7 @@ describe("a task's conversation", () => {
     document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click(); await flush();
     expect(sent("proactive.task_delete")).toEqual([{ task_id: 8 }]);
     expect([document.querySelector('[data-rz="task"][data-task="8"]'), proactive.taskState(8)]).toEqual([null, undefined]);
+    expect(host.reread).toHaveBeenCalledTimes(1);
     press('[data-rz="task-more"][data-task="7"]'); await flush();
     expect(items()).toEqual([t("proactive.finish"), t("members.delete")]);
     $('.menu .menu-action[data-action="0"]').click(); await flush();
@@ -500,41 +501,46 @@ describe("a task's conversation", () => {
     expect(sent("background.answer")).toEqual([{ task_id: 930, question_id: "q1", approved: true }, { task_id: 930, question_id: "q1", approved: false }]);
   });
 
-  test("a task the owner marks done cheers once, for a moment", async () => {
+  test("a task the owner marks done cheers once, for a moment, from its ring in the list", async () => {
     vi.useFakeTimers();
     let state: ProactiveTaskState = "review";
     answers["proactive.overview"] = () => state === "done" ? overview({ ended: [task(7, "done", { done: 3 })] })
       : overview({ active: [task(7, state)], counts: { proposals: 0, active: 1, waiting: 0 } });
-    const { proactive } = mount({ conversation: 70 });
+    const { proactive, press } = mount();
     await proactive.load();
-    expect(proactive.cheering(7)).toBe(false);
+    press('[data-rz="view"][data-view="tasks"]');
+    const cheers = (): [number, boolean | undefined] =>
+      [document.querySelectorAll("body > .rz-burst").length, document.querySelector('.rz-row[data-task="7"]')?.classList.contains("is-leaving")];
+    expect(cheers()).toEqual([0, false]);
     state = "done";
     proactive.follow({ type: "ProactiveChanged", task_id: 7, conversation_id: 70 });
     await flush();
-    expect(proactive.cheering(7)).toBe(true);
-    expect(document.querySelectorAll("body > .rz-burst")).toHaveLength(1);
-    expect($(".rz-task-pill").classList.contains("is-cheer")).toBe(true);
+    expect(cheers()).toEqual([1, true]);
     await proactive.load();
-    expect(document.querySelectorAll("body > .rz-burst")).toHaveLength(1);
+    expect(cheers()).toEqual([1, true]);
     vi.advanceTimersByTime(2000);
-    expect(proactive.cheering(7)).toBe(false);
-    expect(document.querySelector(".rz-burst")).toBeNull();
-    expect($(".rz-task-pill").classList.contains("is-cheer")).toBe(false);
+    expect(cheers()).toEqual([0, undefined]);
   });
 
-  test("with reduced motion, or for a task already finished when first read, nothing cheers", async () => {
+  test("with reduced motion, away from the list, or for a task already finished when first read, nothing cheers", async () => {
     let state: ProactiveTaskState = "done";
     answers["proactive.overview"] = () => state === "done" ? overview({ ended: [task(7, "done"), task(8, "done")] })
       : overview({ active: [task(7, state)], ended: [task(8, "done")], counts: { proposals: 0, active: 1, waiting: 0 } });
-    const { proactive } = mount({ conversation: 70 });
+    const again = async (proactive: ReturnType<typeof mount>["proactive"]): Promise<void> => {
+      for (const next of ["running", "done"] as const) { state = next; await proactive.load(); }
+    };
+    const { proactive, press } = mount();
     await proactive.load();
-    expect([proactive.cheering(7), proactive.cheering(8)]).toEqual([false, false]);
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    state = "running";
-    await proactive.load();
-    state = "done";
-    await proactive.load();
-    expect(proactive.cheering(7)).toBe(false);
+    press('[data-rz="view"][data-view="tasks"]');
+    expect(document.querySelector(".rz-burst, .is-leaving")).toBeNull();
+    press('[data-rz="view"][data-view="feed"]');
+    await again(proactive);
     expect(document.querySelector(".rz-burst")).toBeNull();
+    const still = mount();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    await still.proactive.load();
+    still.press('[data-rz="view"][data-view="tasks"]');
+    await again(still.proactive);
+    expect(document.querySelector(".rz-burst, .is-leaving")).toBeNull();
   });
 });

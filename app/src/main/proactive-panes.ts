@@ -31,7 +31,7 @@ function ideaHTML(item: ProactiveProposal, data: PaneData): string {
   const fresh = steps.some(step => step.kind === "create_member");
   const who = item.kind === "routine" ? `<span class="rz-tag">${ico("repeat")}</span>` : fresh ? `<span class="rz-new">${ico("plus")}</span>` : facesHTML(people, data);
   const slimes = people.filter(id => id !== RAPHAEL_ID).length;
-  const label = item.kind === "routine" ? t("proactive.routine") : fresh ? t("proactive.newMember") : slimes ? t("proactive.members", { p0: slimes }) : "";
+  const label = item.kind === "routine" ? t("proactive.routine") : fresh ? t("proactive.newMember") : slimes ? t(slimes === 1 ? "proactive.membersOne" : "proactive.members", { p0: slimes }) : "";
   return `<div class="rz-row${data.away(item.id) ? " is-away" : ""}" role="button" tabindex="0" data-rz="idea" data-idea="${item.id}">` +
     `<span class="rz-row-main"><b>${esc(item.title)}</b><span>${esc(item.reason)}</span></span>` +
     `<span class="rz-row-who">${who}<span class="rz-row-by">${esc(label)}</span></span>` +

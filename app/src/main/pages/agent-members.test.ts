@@ -972,7 +972,7 @@ beforeEach(() => { localStorage.clear();
   api.core.mockResolvedValue({});
   api.agentHistoryList.mockImplementation(async (q: { member_id?: number; limit?: number }) => ({ turns: THREADS[q.member_id ?? 0].slice(0, q.limit) }));
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { opened?.hide(); opened = undefined; vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 test("pending owner questions can be cancelled into the same member's composer, without late delivery restoring them", async () => {
   let finish!: () => void;
@@ -2633,6 +2633,20 @@ describe("Raphael apart from the slimes", () => {
     expect(pillName()).toBe("行程管家");
     expect($('[data-act="share-member"]').hidden).toBe(false);
     agent.hide();
+  });
+
+  test("a window left open on Raphael counts as away while it is hidden, and coming back to it asks for the check-in again", async () => {
+    api.membersList.mockResolvedValue(roster(3)); readConversations();
+    let hidden = false;
+    const window = vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    const asked = async (next: boolean): Promise<number> => {
+      hidden = next; document.dispatchEvent(new Event("visibilitychange")); await flush();
+      return api.core.mock.calls.filter(([method]) => method === "proactive.checkin").length;
+    };
+    const agent = mount(); await flush(); agent.show("raphael"); await flush();
+    api.core.mockClear();
+    try { expect([await asked(true), await asked(false)]).toEqual([0, 1]); }
+    finally { window.mockRestore(); agent.hide(); }
   });
 
   test("Raphael's space is a place of the navigation history: Back returns to the slime that was open, Forward to Raphael", async () => {

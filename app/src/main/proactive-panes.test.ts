@@ -54,6 +54,8 @@ describe("the proposals", () => {
     const html = paneHTML("ideas", data({ overview: overview({ proposals }) }));
     expect([...html.matchAll(/<span class="rz-row-by">([^<]*)<\/span>/g)].map(match => match[1]))
       .toEqual([t("proactive.members", { p0: 2 }), t("proactive.routine"), t("proactive.newMember")]);
+    expect(paneHTML("ideas", data({ overview: overview({ proposals: [idea(4, { steps: [work(3, "小晴"), work(0, "拉斐爾")] })] }) })))
+      .toContain(`<span class="rz-row-by">${t("proactive.membersOne")}</span>`);
     expect([...html.matchAll(/data-face="(\d+)" data-size="20"/g)].map(match => match[1])).toEqual(["3", "4", "0"]);
     expect([...html.matchAll(/role="button" tabindex="0" data-rz="idea" data-idea="(\d)"/g)].map(match => match[1])).toEqual(["1", "2", "3"]);
     expect([...html.matchAll(/<button[^>]*data-rz="([^"]+)" data-idea="(\d)"/g)].map(match => `${match[1]}:${match[2]}`)).toEqual(["idea-more:1", "idea-more:2", "idea-more:3"]);

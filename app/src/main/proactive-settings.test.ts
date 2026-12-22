@@ -78,3 +78,14 @@ test("the built-in routines are read again when the language changes, so their n
   setLocale("zh-TW");
   await flush();
 });
+
+test("a language chosen before the panel was ever opened reaches the built-in routines too", async () => {
+  const redraw = vi.fn();
+  const settings = createProactiveSettings({ redraw, changed: vi.fn() });
+  setLocale("en");
+  await flush();
+  expect(redraw).toHaveBeenCalledTimes(1);
+  expect(settings.routineIds()).toEqual([41, 42]);
+  setLocale("zh-TW");
+  await flush();
+});

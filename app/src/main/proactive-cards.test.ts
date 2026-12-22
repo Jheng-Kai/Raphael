@@ -41,14 +41,6 @@ describe("a task's checklist", () => {
     expect(html).not.toContain("data-face");
   });
 
-  test("the checklist cheers only for a finished task that is cheering", () => {
-    const cheering: PlanLook = { ...LOOK, cheering: () => true };
-    const done = task({ state: "done", done: 3 });
-    expect(stepsHTML(done, cheering)).toContain('rz-steps is-cheer"');
-    expect(stepsHTML(done, LOOK)).not.toContain("is-cheer");
-    expect(stepsHTML(task(), cheering)).not.toContain("is-cheer");
-  });
-
   test("a running task counts its steps, every other state says its word, and the ring is the share done", () => {
     expect(taskCountText({ state: "running", done: 1, total: 3 })).toBe("1/3");
     expect(taskCountText({ state: "needs", done: 1, total: 3 })).toBe(t("proactive.needs"));

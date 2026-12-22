@@ -307,7 +307,7 @@ export interface AgentTurn {
   drafts?: MailDraft[];
   pages?: PageCard[];
   owner_questions?: OwnerQuestion[];
-  task_step?: { task_id: number; conversation_id: number };
+  task_step?: { task_id: number; conversation_id: number | null };
 }
 
 export type ProactiveStepState = "todo" | "running" | "wait" | "done" | "fail";

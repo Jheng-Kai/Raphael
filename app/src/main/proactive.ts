@@ -53,7 +53,6 @@ export interface Proactive {
   taskState(taskId: number): ProactiveTaskState | undefined;
   proposalAway(proposalId: number): ProposalAway | undefined;
   click(event: MouseEvent): boolean;
-  cheering(taskId: number): boolean;
   answering(key: string): boolean;
   stamp(turn: AgentTurn): string;
   keepPlan(conversation: number | undefined, plan: ProactiveTask | undefined): void;
@@ -71,7 +70,6 @@ export function createProactive(host: ProactiveHost): Proactive {
   let loads = 0;
   let here = false;
   let endedOpen = false;
-  const cheers = new Set<number>();
   const leaving = new Set<number>();
   const away = new Map<number, ProposalAway>();
   const busy = new Set<string>();
@@ -115,13 +113,13 @@ export function createProactive(host: ProactiveHost): Proactive {
   }
 
   function cheer(id: number): void {
-    cheers.add(id); leaving.add(id);
+    leaving.add(id);
     queueMicrotask(() => burst(id));
-    setTimeout(() => { cheers.delete(id); leaving.delete(id); host.redraw(); draw(); }, CHEER_MS);
+    setTimeout(() => { leaving.delete(id); draw(); }, CHEER_MS);
   }
 
   function burst(id: number): void {
-    const ring = shownTask()?.id === id && !pill.hidden ? pill.querySelector<HTMLElement>(".rz-ring") : null;
+    const ring = panes.tasks.hidden ? null : panes.tasks.querySelector<HTMLElement>(`[data-rz="task"][data-task="${id}"] .rz-ring`);
     if (!ring) return;
     const box = ring.getBoundingClientRect();
     const drops = document.createElement("span");
@@ -129,8 +127,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     drops.style.left = `${box.left + box.width / 2}px`; drops.style.top = `${box.top + box.height / 2}px`;
     drops.innerHTML = "<b></b>" + Array.from({ length: 9 }, (_, index) => `<i style="--a:${index * 40 + 8}deg;--d:${22 + (index % 3) * 7}px;--w:${index * 22}ms"></i>`).join("");
     document.body.append(drops);
-    pill.classList.add("is-cheer");
-    setTimeout(() => { drops.remove(); pill.classList.remove("is-cheer"); }, 1100);
+    setTimeout(() => drops.remove(), 1100);
   }
 
   function foldPlan(id: number): void {
@@ -315,6 +312,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     if (!(await confirmDelete(task.title))) return;
     plans.delete(task.conversation_id); extra.delete(task.id);
     await act(`task:${task.id}`, () => api.core("proactive.task_delete", { task_id: task.id }));
+    host.reread();
   }
 
   function answerQuestion(button: HTMLElement, holder: HTMLElement): void {
@@ -390,7 +388,7 @@ export function createProactive(host: ProactiveHost): Proactive {
 
   return {
     view: () => view, go, draw, load, follow, overview: () => overview, taskOf, taskState: id => taskById(id)?.state, proposalAway: id => away.get(id), click,
-    cheering: id => cheers.has(id), answering: key => busy.has(key),
+    answering: key => busy.has(key),
     stamp: turn => feedEvents(turn).map(event => event.task_id === undefined ? away.get(event.proposal_id!) ?? "" : taskById(event.task_id)?.state ?? "").join(),
     keepPlan: (conversation, plan) => {
       if (conversation === undefined || !plan) return;

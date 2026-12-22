@@ -59,7 +59,7 @@ export function createProactiveSettings(host: ProactiveSettingsHost): ProactiveS
     return true;
   }
 
-  onLocaleChange(() => { if (builtin.length) void load(); });
+  onLocaleChange(() => void load());
 
   return {
     html, load, click,

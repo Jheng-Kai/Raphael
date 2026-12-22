@@ -73,7 +73,6 @@ button.rz-task-pill:hover, button.rz-task-pill[aria-expanded="true"] { backgroun
 .rz-empty { margin: 0; padding: 16px 14px; font-size: var(--fs-xs); line-height: 20px; color: var(--text-3); }
 .rz-ring { --p: 0; flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--r-pill); background: conic-gradient(var(--raphael-color) calc(var(--p) * 1turn), color-mix(in srgb, var(--text) 16%, transparent) 0); -webkit-mask: radial-gradient(circle, transparent 5.4px, black 6px); mask: radial-gradient(circle, transparent 5.4px, black 6px); }
 .rz-ring[data-state="needs"] { background: conic-gradient(var(--wait) calc(var(--p) * 1turn), color-mix(in srgb, var(--wait) 30%, transparent) 0); }
-.rz-ring[data-state="cancelled"] { background: color-mix(in srgb, var(--text) 16%, transparent); }
 .rz-ring[data-state="done"] { background: var(--ok); -webkit-mask: none; mask: none; }
 .rz-ring[data-state="done"]::after { content: ""; width: 5px; height: 9px; margin-top: -2px; border: solid var(--on-accent); border-width: 0 2px 2px 0; rotate: 45deg; }
 .rz-row.is-leaving { animation: rz-leave 520ms 620ms cubic-bezier(.4, 0, .2, 1) forwards; overflow: hidden; }
@@ -98,7 +97,6 @@ button.rz-task-pill:hover, button.rz-task-pill[aria-expanded="true"] { backgroun
 .rz-steps li[data-state="running"] .rz-step small { color: var(--text-2); }
 .rz-steps li[data-state="wait"] .rz-step small { color: var(--wait); }
 .rz-steps li[data-state="fail"] .rz-step small { color: var(--err); }
-.rz-steps.is-cheer li > input { animation: rz-pop 460ms ease both; animation-delay: calc(var(--i) * 80ms); }
 @keyframes rz-spin { to { rotate: 1turn; } }
 @keyframes rz-pop { 45% { scale: 1.32; } }
 @keyframes rz-plan-fold { 0% { transform: none; opacity: 1; } 75% { opacity: .85; } 100% { transform: translate(var(--dx), var(--dy)) scale(var(--sx), var(--sy)); opacity: 0; } }
@@ -110,14 +108,10 @@ button.rz-task-pill:hover, button.rz-task-pill[aria-expanded="true"] { backgroun
 .rz-burst b { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: var(--r-pill); box-shadow: 0 0 0 1.5px var(--ok); animation: rz-ripple 720ms ease-out both; }
 @keyframes rz-drop { 0% { transform: rotate(var(--a)) translateY(-7px) scale(.3); opacity: 0; } 18% { opacity: 1; } 60% { transform: rotate(var(--a)) translateY(calc(var(--d) * -.86)) scale(1); opacity: 1; } 100% { transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) scale(.3); opacity: 0; } }
 @keyframes rz-ripple { from { transform: scale(1); opacity: .9; } to { transform: scale(2.7); opacity: 0; } }
-.rz-task-pill.is-cheer .rz-ring { animation: rz-pop 460ms ease both; }
-.rz-steps.is-cheer { position: relative; overflow: hidden; }
-.rz-steps.is-cheer::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 36%, color-mix(in srgb, var(--ok) 13%, transparent) 50%, transparent 64%); transform: translateX(-100%); animation: rz-sheen 1000ms 260ms ease-out both; }
-@keyframes rz-sheen { to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) {
   .rz-steps li[data-state="running"] > input { animation: none; border-top-color: var(--raphael-color); }
-  .rz-steps.is-cheer li > input, .rz-row.is-leaving .rz-ring, .rz-task-pill.is-cheer .rz-ring { animation: none; }
-  .rz-burst, .rz-steps.is-cheer::after, .rz-plan-ghost { display: none; }
+  .rz-row.is-leaving .rz-ring { animation: none; }
+  .rz-burst, .rz-plan-ghost { display: none; }
   .rz-task-pill.is-took { animation: none; }
   .rz-row.is-leaving { animation-duration: 1ms; }
   :is(.rz-row, .btn.rz-link).is-away { animation: none; }

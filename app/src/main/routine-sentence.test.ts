@@ -39,10 +39,13 @@ test("a routine transcript line names the routine and opens the exact routine", 
 });
 
 test("a step of Raphael's own, in the task's conversation, is headed by its goal and has nothing to open", () => {
-  const step = (conversation_id: number): string => routineLineHTML({ id: 12, conversation_id, question: "Draft the sample text", task_step: { task_id: 5, conversation_id: 40 } } as unknown as AgentTurn);
+  const step = (conversation_id: number, of: number | null = 40): string => routineLineHTML({ id: 12, conversation_id, question: "Draft the sample text", task_step: { task_id: 5, conversation_id: of } } as unknown as AgentTurn);
   document.body.innerHTML = step(40);
   expect(document.querySelector(".routine-origin")?.textContent).toBe("Draft the sample text");
   expect(document.querySelector("button")).toBeNull();
   document.body.innerHTML = step(7);
   expect(document.querySelector('button[data-rz="open-task"]')?.getAttribute("data-conversation")).toBe("40");
+  const named = document.querySelector(".routine-origin")!.textContent;
+  document.body.innerHTML = step(7, null);
+  expect([document.querySelector(".routine-origin")!.textContent, document.querySelector("button")]).toEqual([named, null]);
 });

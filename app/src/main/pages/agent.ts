@@ -336,7 +336,7 @@ export function createAgent(app: AppContext, places?: {
     sidebarTop: members.column.querySelector<HTMLElement>(".mb-top"),
     ready: () => named,
     inRaphael: () => members.current() === RAPHAEL_ID,
-    shown: () => visible && !roomPane.active,
+    shown: () => visible && windowVisible() && !roomPane.active,
     conversation: () => chosenConversations.get(members.current()),
     mainConversation: () => raphaelMember()?.main_conversation_id ?? conversationCache.get(RAPHAEL_ID)?.find(item => item.is_default && !item.task)?.id,
     feedUnread: () => { const raphael = raphaelMember(); return !!raphael && unreadFromIn(raphael, raphael.main_conversation_id ?? undefined) !== null; },
@@ -348,6 +348,7 @@ export function createAgent(app: AppContext, places?: {
     refresh: () => scheduleRefresh(),
     reread: () => { wholeReadDue(RAPHAEL_ID); scheduleRefresh(); },
   });
+  document.addEventListener("visibilitychange", proactive.draw);
   const conversationCache = new Map<number, ConversationInfo[]>();
   let targetTurn: number | undefined;
   let targetQuiet = false;
@@ -1112,7 +1113,7 @@ export function createAgent(app: AppContext, places?: {
     if (pendingAt !== undefined && (!lastAt || new Date(pendingAt).toDateString() !== new Date(lastAt).toDateString())) out.push({ key: `time:pending:${pendingAt}`, html: dayHTML(dayLabel(pendingAt, state.nowMs)) });
     for (const sent of sentHere) out.push({ key: sent.key, html: pendingTurnHTML(sent.text, TYPED, shape, sent.files, { id: sent.requestId, time: sent.sentAt, quote: sent.quote }, state.nowMs, state.expandedMessages.has(`pending:${sent.requestId}:question`), !additions && !hearingHere, tailWords) });
     if (hearingBelongs()) out.push({ key: "hearing", html: pendingTurnHTML(null, VOICE, shape, [], { time: hearing!.since }, state.nowMs, false, !additions, tailWords) });
-    if (plan) out.push({ key: `plan:${plan.id}`, html: `<li class="tn tn-plan"><div class="ra"><div class="ra-body">${planHTML(plan, { face: members.faceOf, cheering: proactive.cheering, answering: proactive.answering })}</div></div></li>` });
+    if (plan) out.push({ key: `plan:${plan.id}`, html: `<li class="tn tn-plan"><div class="ra"><div class="ra-body">${planHTML(plan, { face: members.faceOf, answering: proactive.answering })}</div></div></li>` });
     if (tailPresence) {
       const at = !plan && last && mounted.some(waitingTurn) ? out.findIndex(line => line.key === last.key) + 1 : out.length;
       out.splice(at, 0, { key: `presence:${memberId()}:${conversationId()}`, html: `<li class="tn tn-presence"><div class="ra"><div class="ra-body">${livePresenceHTML(shape, tailWords.progress, tailWords.words)}</div></div></li>` });

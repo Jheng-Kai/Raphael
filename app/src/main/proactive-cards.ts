@@ -8,7 +8,6 @@ import { btn, esc, ico } from "./ui";
 
 export interface PlanLook {
   face(id: number, size: number): string;
-  cheering?(taskId: number): boolean;
   answering?(key: string): boolean;
 }
 
@@ -50,12 +49,11 @@ export const livePlan = (plan: ProactiveTask): boolean => plan.state === "runnin
 export function stepsHTML(plan: ProactiveTask, look: PlanLook): string {
   const steps = plan.steps ?? [];
   if (!steps.length) return "";
-  const cheer = plan.state === "done" && !!look.cheering?.(plan.id);
-  const rows = steps.map((step, index) =>
-    `<li class="message-task" data-state="${step.state}" data-step="${step.id}" style="--i:${index}">` +
+  const rows = steps.map(step =>
+    `<li class="message-task" data-state="${step.state}" data-step="${step.id}">` +
     `<input type="checkbox" disabled${step.state === "done" ? " checked" : ""} aria-label="${esc(step.goal)}">` +
     `<span class="rz-step"><b>${esc(step.goal)}</b><small>${esc(stepNote(step))}</small></span>${whoHTML(step, look)}</li>`).join("");
-  return `<div class="chat-message rz-steps-host"><section class="rich-block message-tasks rz-steps${cheer ? " is-cheer" : ""}" data-rz-steps="${plan.id}" data-rz-state="${esc(plan.state)}" aria-label="${esc(plan.title)}"><ul>${rows}</ul></section></div>`;
+  return `<div class="chat-message rz-steps-host"><section class="rich-block message-tasks rz-steps" data-rz-steps="${plan.id}" data-rz-state="${esc(plan.state)}" aria-label="${esc(plan.title)}"><ul>${rows}</ul></section></div>`;
 }
 
 const fieldHTML = (label: string, value: string): string =>

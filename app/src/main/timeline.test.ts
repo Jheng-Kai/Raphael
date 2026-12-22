@@ -139,6 +139,13 @@ test("terminal tasks add no centred status row, and failed replies own their rer
   expect(document.querySelector('.chat-message .message-actions [data-act="rerun"]')).not.toBeNull();
 });
 
+test("a failed step of a task has no retry of its own: its task asks who goes on", () => {
+  const step = turn(76, { text: "The source was unreachable.", status: "error", route: "routine", source: "routine", task: { id: 76, state: "failed" } as AgentTask });
+  const retry = (over: Partial<AgentTurn> = {}): Element | null => { document.body.innerHTML = turnHTML({ ...step, ...over }, emptyTimelineState(), false, LOOK); return document.querySelector(".rerun"); };
+  expect(retry()).not.toBeNull();
+  expect(retry({ task_step: { task_id: 5, conversation_id: 40 } })).toBeNull();
+});
+
 test("a finished turn of a member whose computer changed files shows its reply and no file card (R-CARD-15)", () => {
   document.body.innerHTML = turnHTML(turn(75, { text: "The sample report is ready.", task: { id: 75, state: "done" } as AgentTask }), emptyTimelineState(), false, LOOK);
   expect(document.body.textContent).toContain("The sample report is ready.");

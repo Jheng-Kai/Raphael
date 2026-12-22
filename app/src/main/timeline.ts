@@ -553,7 +553,11 @@ export interface TurnLook {
 export function routineLineHTML(turn: AgentTurn, hasRoutine?: TimelineState["hasRoutine"]): string {
   const title = turn.question.trim();
   if (turn.task_step && turn.task_step.conversation_id === turn.conversation_id) return `<div class="routine-origin">${ico("steps")}<span>${esc(title)}</span></div>`;
-  if (turn.task_step) return `<div class="routine-origin">${btn(ico("steps") + `<span>${esc(t("proactive.stepLine", { p0: raphaelName() }))}${title ? ` · ${esc(title)}` : ""}</span>`, "sm routine-run-link", ` data-rz="open-task" data-task="${turn.task_step.task_id}" data-conversation="${turn.task_step.conversation_id}" data-tooltip="${esc(title)}"`)}</div>`;
+  if (turn.task_step) {
+    const { task_id, conversation_id } = turn.task_step;
+    const line = ico("steps") + `<span>${esc(t("proactive.stepLine", { p0: raphaelName() }))}${title ? ` · ${esc(title)}` : ""}</span>`;
+    return `<div class="routine-origin">${conversation_id === null ? line : btn(line, "sm routine-run-link", ` data-rz="open-task" data-task="${task_id}" data-conversation="${conversation_id}" data-tooltip="${esc(title)}"`)}</div>`;
+  }
   if (turn.routine && hasRoutine?.(turn.routine.id) !== false) return `<div class="routine-origin">${btn(ico("repeat") + `<span>${esc(title || t("members.routineLine"))}</span>`, "sm routine-run-link", ` data-act="open-routine" data-routine="${turn.routine.id}" data-tooltip="${esc(title)}"`)}</div>`;
   return `<div class="routine-origin">${ico("repeat")}<span>${esc(t("members.routineLine"))}${title ? ` · ${esc(title)}` : ""}</span></div>`;
 }
@@ -654,6 +658,7 @@ function signinActionHTML(turn: AgentTurn, state: TimelineState, latest: boolean
 }
 
 function rerunActionHTML(turn: AgentTurn, state: TimelineState, regenerate: boolean): string {
+  if (turn.task_step) return "";
   const rerun = (attrs: string): string => iconBtn("refresh", t("agent.rerun"), attrs, "rerun").replace(" title=", " data-tooltip=");
   if (turn.task && RERUNNABLE.has(turn.task.state)) return rerun(` data-act="rerun" data-task="${turn.task.id}"${state.rerunning.has(turn.task.id) ? " disabled" : ""}`);
   return turn.status === "error" && regenerate ? rerun(' data-act="regenerate"') : "";
