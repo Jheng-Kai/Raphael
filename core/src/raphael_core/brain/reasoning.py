@@ -8,6 +8,7 @@ _LEADING = re.compile(rf"\s*<({_TAGS})>(.*?)</\1>", re.S | re.I)
 _UNCLOSED = re.compile(rf"\s*<({_TAGS})>(.*)\Z", re.S | re.I)
 _STRAY_CLOSE = re.compile(r"(.*?)</think(?:ing)?>", re.S | re.I)
 _OPENING = re.compile(rf"<(?:{_TAGS})>", re.I)
+_SETTINGS = re.compile(r"\A(?:\s*<(thinking_mode|max_thinking_length|reasoning_effort)>[^<>\n]{0,40}</\1>)+\s*", re.I)
 
 _FENCE = r"```[^\n`]*\n.*?\n[ \t]*```"
 _HARMONY = re.compile(r"<\|channel\|>\s*(?:(final)|(\w+))[^<]*?<\|message\|>"
@@ -19,6 +20,7 @@ _HARMONY_TOKENS = re.compile(rf"({_FENCE})|<\|(?:start|end|return|call|channel|m
 def split_reasoning(text: str) -> tuple[str, str]:
     if not text:
         return text, ""
+    text = _SETTINGS.sub("", text)
     if _HARMONY_LEADS.match(text):
         found = _HARMONY.findall(text)
         if found:
