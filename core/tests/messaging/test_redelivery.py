@@ -170,6 +170,7 @@ class Chat:
     async def deliver_incoming(self, message):
         board = self.board
         assert board._deliver(message) is True
+        await asyncio.sleep(0)
         await asyncio.gather(*board._tasks)
 
     def later(self, seconds):
