@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
+from ..connectors.router_tools import META_EXECUTE
 from ..protocol import INVALID_PARAMS, NOT_FOUND, RpcError, invalid_params
 from ..system_words import for_this_system
 from ..worker.makeup import text_parts
@@ -127,6 +128,16 @@ def narrow_scope(tool_key: str) -> str:
     return "tool:" + tool_key
 
 
+def call_scopes(tool_key: str, arguments: Any) -> tuple[str, ...]:
+    if not tool_key.endswith("/" + META_EXECUTE):
+        return (narrow_scope(tool_key),)
+    calls = arguments.get("tools") if isinstance(arguments, Mapping) else None
+    slugs = [call.get("tool_slug") if isinstance(call, Mapping) else None for call in calls] if isinstance(calls, list) else []
+    if not all(isinstance(slug, str) and slug for slug in slugs):
+        return ()
+    return tuple(dict.fromkeys(f"{narrow_scope(tool_key)}#{slug}" for slug in slugs))
+
+
 def combine(rules: Sequence[Rule], matched: frozenset[int]) -> Screening:
     hits = [rule for rule in rules if rule.id in matched]
     for verdict in (DENY, ASK):
@@ -191,6 +202,8 @@ def _one_line(text: str) -> str:
 class SafetyRules:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
+        with conn:
+            conn.execute("DELETE FROM safety_rules WHERE verdict = ? AND scope LIKE ?", (ALLOW, f"tool:%/{META_EXECUTE}"))
 
     def register(self, router: "Router") -> None:
         for method, handler in {

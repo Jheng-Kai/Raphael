@@ -153,7 +153,7 @@ from .policy import (
 from .routing import OpenAnswer, RouteDecision, Router
 from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
-from .permissions import AT_A_CHAT, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, plugin_question, qualifies as permission_cards_for, refusal_key
+from .permissions import AT_A_CHAT, action_name, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, plugin_question, qualifies as permission_cards_for, refusal_key
 from .safety import ALLOW, ASK, DENY, PASS, RUN, Screening, asked_batch, asked_with, card_words, forbidden, needs_yes, take_question
 from .steps import Step, reason_of, step_view as _step_view
 from .owner_questions import SYSTEM
@@ -3979,7 +3979,7 @@ class AgentService:
         return (kind != "slack" or ask.scope == "private") and (ask.background_owner or not (
             ask.nested or ask.quick or ask.scope != "private" or ask.source not in AT_A_CHAT))
 
-    async def _screen_call(self, ask: _Ask, call: PlannedCall, ledger: Ledger, reason="") -> Screening:
+    async def _screen_call(self, ask: _Ask, call: PlannedCall, ledger: Ledger, reason="", *, again=False) -> Screening:
         tool = call.tool
         from .data_floor import WRITE_REFUSAL
         with (attachment_access(turn_scope(ask), getattr(ask, "turn_id", None)),
@@ -3990,7 +3990,7 @@ class AgentService:
                 await managed.ensure_execution_tools(tool.key, call.arguments)
             if self._gate.refused_for_call(tool.key, call.arguments) or self._tier_now(call) is None:
                 return PASS
-            descriptor = await self._gate.descriptor_change(tool.key, pool=self._pool, page=bool(ask.page_call))
+            descriptor = None if again else await self._gate.descriptor_change(tool.key, pool=self._pool, page=bool(ask.page_call))
             screening = await self._gate.screen_action(tool.key, call.arguments, language=ask.language, ledger=ledger,
                 descriptor=descriptor, server=tool.server, conversation=self._edit_conversation(ask),
                 read_outside=bool(ask.attachments or ask.nested) or self._gate.read_outside(ask.steps),
@@ -5033,7 +5033,7 @@ class AgentService:
         steps.append(
             self._step(
                 "tool", call.tool.name, call.tool.server, _plugin_outcome(outcome), began, outcome.kind,
-                json.dumps(outcome.billing) if outcome.billing else None
+                self._gate.call_note(call.tool.key, call.tool.server, call.tool.name, call.arguments, outcome.billing)
             )
         )
         result = _tool_result(call, outcome)
@@ -5109,15 +5109,11 @@ class AgentService:
 
     def _always_offered(self, ask: _Ask, call: PlannedCall, screening: Screening) -> bool:
         tier = self._tier_now(call)
-        if call.tool.key.endswith("/vm_exec"):
-            return False
         if self._gate.edit_path(call.tool.key, call.arguments) and not (
                 self._edit_conversation(ask) and self._gate.chat_edit(call.tool.key, call.arguments)):
             return False
-        if call.tool.key in WEB_ACTIONS and not self._gate.scopes(call.tool.key, call.arguments):
-            return False
-        return (tier is not None and tier < Tier.T3
-                and (screening.verdict != ASK or screening.switch))
+        return (tier is not None and tier < Tier.T3 and (screening.verdict != ASK or screening.switch)
+                and self._gate.can_stand(call.tool.key, call.arguments))
 
     def ask_in_background(self, ask: _Ask, ledger: Ledger, asking: list[tuple[str, str]]) -> dict:
         language = ask.language
@@ -5631,6 +5627,7 @@ class AgentService:
         now = self._tier_now(call)
         if now is None or now > pending.tier:
             approval = None
+        ruled = PASS if approval is None else await self._screen_call(followup.ask, call, ledger, again=True)
         steps: list[Step] = []
         if approval is not None and (is_local(call.tool.key) or call.tool.key == "cli_permission" and command_of(call.arguments)):
             self._record(followup.ask, "answer", "", "", "running", None, ledger)
@@ -5641,9 +5638,12 @@ class AgentService:
             if pending.action.descriptor and not replaced:
                 from ..integrations.descriptor import HELD_DESCRIPTOR
                 kind, instruction = "descriptor_changed", HELD_DESCRIPTOR
-            result = ToolResult(call.tool.key, False, None, kind,
-                                instruction=instruction)
+            result = ToolResult(call.tool.key, False, None, kind, instruction=instruction)
             steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), kind))
+        elif ruled.verdict == DENY:
+            self._gate.record_unrun(call.tool.key, outcome="blocked")
+            result = ToolResult(_label(call), False, None, "blocked", instruction=forbidden(language, ruled))
+            steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "forbidden"))
         else:
             result = await self._make_call(
                 followup.ask, call, approval, ledger, pending.action, steps=steps
@@ -6006,7 +6006,7 @@ class AgentService:
                         made = self._gate.remember(tool.key, pending.action.args, language,
                                                    self._edit_conversation(followup.ask), followup.scopes)
                     else:
-                        made = self._gate.always_allow(tool.key, tool.server, tool.name, language)
+                        made = self._gate.always_allow(tool.key, *action_name(tool, pending.action.args, self._plugins), language, pending.action.args)
             if is_local(followup.call.tool.key):
                 self._settings.set("local_commands_seen", True)
             if not followup.call.call_id:

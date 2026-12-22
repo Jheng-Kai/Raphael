@@ -20,7 +20,7 @@ from .history import AgentHistory
 from .permissions import single_composio_call
 from .plugins import PluginHub, PluginResult, PluginTool
 from .policy import Action, Approval
-from .safety import DENY, Proposed, narrow_scope
+from .safety import DENY, Proposed, call_scopes, narrow_scope
 
 if TYPE_CHECKING:
     from .ledger import Ledger
@@ -557,7 +557,7 @@ class EmailDrafts:
         language = draft.language
         ledger = self.ledger() if self.ledger is not None else None
         screening = await self._gate.screen(
-            Proposed(tool.key, narrow_scope(tool.key), kinds=frozenset({"send"})),
+            Proposed(tool.key, call_scopes(tool.key, arguments), (narrow_scope(tool.key),), frozenset({"send"})),
             language=language, ledger=ledger)
         if screening.verdict == DENY:
             self._gate.record_unrun(tool.key, outcome="blocked")

@@ -1256,7 +1256,7 @@ class MembersService:
             if self.store.by_name(name) is None:
                 break
         fields = {field: getattr(original, field) for field in
-                  ("role", "personality", "instructions", "group_id", "avatar", "model", *PROFILE_FIELDS)}
+                  ("role", "personality", "instructions", "group_id", "avatar", "model", "tools", *PROFILE_FIELDS)}
         copy = None
         try:
             copy = self.store.create_member(name=name, **fields)
@@ -1265,7 +1265,7 @@ class MembersService:
             inputs = self.capabilities._owned_skill_inputs(member_id)
             if inputs:
                 revision = self.capabilities.skill_revision()
-                documents = await asyncio.to_thread(self._copy_skill_documents, inputs)
+                documents = await asyncio.to_thread(self.capabilities.skill_folders, inputs)
                 if revision != self.capabilities.skill_revision():
                     raise MemberError("not_found", "the member's skills changed during copy")
                 await self.packages.install(copy.id, documents, "member-copy", "copy", "",
@@ -1282,10 +1282,6 @@ class MembersService:
             raise _rpc_error(error if isinstance(error, MemberError) else MemberError("io", "could not copy skills")) from None
         self._changed()
         return {"member": self.view_of(copy)}
-
-    def _copy_skill_documents(self, inputs):
-        return [(skill["source"], {"SKILL.md": self.capabilities.homes.safe(path).read_bytes()})
-                for _, skill, path, _ in inputs]
 
     async def _reserve_update(self, params: dict) -> dict:
         activity = self.activity

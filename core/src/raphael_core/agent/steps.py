@@ -66,6 +66,9 @@ def reason_of(outcome: str, kind: str | None) -> str | None:
     return _BY_OUTCOME.get(outcome, "error")
 
 
+EXTERNAL_CONTENT = "external_content"
+
+
 @dataclass(frozen=True)
 class Step:
     kind: str
@@ -87,7 +90,7 @@ def step_view(step: Step) -> dict:
         "ms": step.ms,
         "reason": step.reason,
         "at_ms": step.at_ms,
-        "detail": step.detail,
+        "detail": None if step.detail == EXTERNAL_CONTENT else step.detail,
         **({"missing": missing.wire()} if (missing := missing_for(step.reason, "computer" if step.server == "computer" else step.tool, step.detail)) else {}),
     }
 
