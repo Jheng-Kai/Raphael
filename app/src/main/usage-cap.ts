@@ -1,6 +1,6 @@
 import { parseLimit } from "./format";
 import { t } from "./i18n";
-import { type Choice, closeMenu, esc, fieldHTML, menuIsOpenFor, openPopover, patchHTML, placeMenu, tabs } from "./ui";
+import { type Choice, closeMenu, esc, fieldHTML, menuIsOpenFor, openPopover, patchHTML, placeMenu, tabs, toaster } from "./ui";
 
 export type CapMode = "none" | "set";
 
@@ -40,7 +40,7 @@ export function createUsageCap(o: { limit(): number | null; save(limit: number |
     if (mode !== "set" || draft.trim() === "") return;
     const limit = parseLimit(draft);
     invalid = limit === null;
-    if (limit === null) { draw(); return; }
+    if (limit === null) { if (panel) draw(); else toaster.info(t("common.limitInvalid")); return; }
     draw();
     if (limit !== o.limit()) void o.save(limit);
   };

@@ -103,7 +103,7 @@ export function formatLimit(limit: number): string {
 }
 
 export function parseLimit(text: string): number | null {
-  const trimmed = text.trim();
+  const trimmed = text.trim().replace(/^(\d+),(\d{1,2})$/, "$1.$2");
   if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
   const limit = Number(trimmed);
   return Number.isFinite(limit) ? limit : null;

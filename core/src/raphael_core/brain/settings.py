@@ -226,13 +226,14 @@ def _read_disconnected_clis(saved: Any) -> list[str]:
 
 def checked(key: str, value: Any) -> tuple[str, Any]:
     if key == "first_bot_profile":
-        limits = {"personality": 2000, "instructions": 2000}
-        if not isinstance(value, dict) or set(value) - set(limits):
+        from ..members.store import MemberError, clean_instructions, clean_personality
+        cleaners = {"personality": clean_personality, "instructions": clean_instructions}
+        if not isinstance(value, dict) or set(value) - set(cleaners):
             raise ValueError("Invalid first Bot profile")
-        if any(not isinstance(text, str) or len(text.strip()) > limits[field] or "\x00" in text
-               for field, text in value.items()):
-            raise ValueError("Invalid first Bot profile text")
-        return key, {field: text.strip() for field, text in value.items()}
+        try:
+            return key, {field: cleaners[field](text) for field, text in value.items()}
+        except MemberError as error:
+            raise ValueError(f"Invalid first Bot profile text: {error}") from None
     if key == "raphael_tools":
         from ..members.store import MemberError, clean_tools
         try:

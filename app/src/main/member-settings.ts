@@ -11,7 +11,7 @@ import { confirmDelete, pickPicture, readPicture } from "./member-dialogs";
 import { PERSONALITY_MAX, RAPHAEL_ID, ROLE_MAX, cleanName, faceHTML, isMemberNameTaken, memberSlime, stableMember } from "./members";
 import { entryIcon } from "./service-mark";
 import { rememberAppLogos } from "./app-logos";
-import { connectedApps, toolOn, toolsAfterToggle, type ToolChoices } from "./member-tools";
+import { connectedApps, createToolSwitches, toolOn, type ToolChoices } from "./member-tools";
 import { skillOriginLabel } from "./skill-source";
 import { slimeColorOf } from "./slime";
 import type { AppContext, LibraryRef, Member, MemberCommand, MemberPatch, MemberSkill, MembersList, WireAttachment } from "./types";
@@ -69,6 +69,9 @@ export function coverPattern(member: Member): string {
 }
 
 const COMMAND_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
+interface SkillText { id: number; skill: MemberSkill; text: string; original: string; revision?: string }
+interface CommandDraft { id: number | null; name: string; description: string; template: string }
+const noCommand = (): CommandDraft => ({ id: null, name: "", description: "", template: "" });
 
 export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   const el = document.createElement("section");
@@ -90,20 +93,31 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   let category: Category = DEFAULT_CATEGORY;
   let reposition: { from: number; at: number; picture?: WireAttachment; saving?: boolean } | null = null;
   const editing = new Set<Field>();
-  const saving = new Map<string, string>();
+  const saving = new Map<string, string>(), refused = new Map<string, string>();
+  const switches = createToolSwitches((id, patch) => host.update(id, patch));
   let adding = false;
   let skills: Loaded<MemberSkill[]> = "loading";
   let library: LibraryRef[] = [];
   let commands: Loaded<MemberCommand[]> = "loading";
   let toolChoices: Loaded<ToolChoices> = "loading";
-  let skillText: { id: number; skill: MemberSkill; text: string; original: string; revision?: string } | "loading" | null = null;
+  let skillText: SkillText | "loading" | null = null;
   let skillBusy = false;
-  let command: { id: number | null; name: string; description: string; template: string } = { id: null, name: "", description: "", template: "" };
+  let command = noCommand();
   let source = "";
   let computerSettings: { element: HTMLElement; shown: () => void } | null = null;
   let epoch = 0;
   let drawn = "";
   let drawnFor: number | null = null;
+  const left = new Map<number, { view: View; category: Category; skillText: SkillText | "loading" | null; command: CommandDraft; adding: boolean; source: string }>();
+  let openFor = RAPHAEL_ID;
+
+  function unsaved(): string | undefined {
+    if (view.kind === "skill") return skillText && skillText !== "loading" && (skillBusy || skillText.text !== skillText.original) ? "#ms-skill-text" : undefined;
+    if (view.kind === "main") return adding && source ? "#ms-skill-source" : undefined;
+    const saved = Array.isArray(commands) ? commands.find(item => item.id === command.id) : undefined;
+    const changed = (["name", "description", "template"] as const).find(key => command[key] !== (saved?.[key] ?? ""));
+    return changed && `#ms-command-${changed}`;
+  }
 
   async function load(): Promise<void> {
     if (el.hidden) return;
@@ -141,7 +155,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     const label = t(field === "personality" ? "members.personality" : "members.instructions");
     const hint = t(field === "personality" ? "members.personalityHint" : "members.instructionsHint");
     const pending = saving.get(`${member.id}:${field}`);
-    const value = pending ?? member[field] ?? "";
+    const value = pending ?? refused.get(`${member.id}:${field}`) ?? member[field] ?? "";
     if (editing.has(field)) {
       return `<textarea id="ms-${field}" data-member="${member.id}" data-field="${field}" class="mb-fin mb-ta ms-field" rows="1" ${field === "personality" ? `maxlength="${PERSONALITY_MAX}"` : ""} aria-label="${esc(label)}" placeholder="${esc(hint)}" spellcheck="false">${esc(value)}</textarea>`;
     }
@@ -194,7 +208,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       const apps = connectedApps(toolChoices);
       rows = apps.map(app =>
         `<div class="row ms-row ms-app" data-k="ms-app:${esc(app.id)}">${entryIcon({ name: app.name, icon: app.id, logo: app.logo }, "md")}<span class="ms-label">${esc(app.name)}</span>` +
-        `${tg(toolOn(member.tools, app.id), app.name, ` data-ms="tool" data-id="${esc(app.id)}" data-k="ms-tool:${esc(app.id)}"`)}</div>`).join("") || muted(t("memberSettings.noTools"));
+        `${tg(toolOn(switches.now(member), app.id), app.name, ` data-ms="tool" data-id="${esc(app.id)}" data-k="ms-tool:${esc(app.id)}"`)}</div>`).join("") || muted(t("memberSettings.noTools"));
     }
     return section("", row(t("members.profile.draft"), tg(member.draft_first ?? true, t("members.profile.draft"), ' data-ms="draft" data-k="ms-draft"')), "", "ms-draft") +
       section("", rows, "", "ms-tools");
@@ -365,7 +379,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     const sameMember = drawnFor === member.id;
     if (reposition && (!sameMember || (member.cover?.kind !== "image" && !reposition.picture))) { reposition = null; delete cover.dataset.repositioning; }
     const face = faceHTML(member, 96).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
-    const signature = JSON.stringify([stableMember(member), face, view, category, [...editing], [...saving], adding, skills, library, commands, toolChoices, skillText, skillBusy, command, getLocale(),
+    const signature = JSON.stringify([stableMember(member), face, view, category, [...editing], [...saving], switches.now(member), adding, skills, library, commands, toolChoices, skillText, skillBusy, command, getLocale(),
       reposition ? [reposition.from, !!reposition.picture] : null]);
     if (drawn === signature) return;
     drawn = signature;
@@ -431,19 +445,9 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       else cover.querySelector<HTMLElement>('[data-ms="cover-save"]')?.focus();
       return;
     }
-    if (view.kind === "skill" && skillText && skillText !== "loading" && (skillBusy || skillText.text !== skillText.original)) {
-      el.querySelector<HTMLElement>("#ms-skill-text")?.focus();
-      return;
-    }
-    if (view.kind === "command") {
-      const saved = Array.isArray(commands) ? commands.find(item => item.id === command.id) : undefined;
-      const fields = { name: "#ms-command-name", description: "#ms-command-description", template: "#ms-command-template" } as const;
-      for (const key of ["name", "description", "template"] as const) {
-        if (command[key] !== (saved?.[key] ?? "")) { el.querySelector<HTMLElement>(fields[key])?.focus(); return; }
-      }
-    }
+    const field = unsaved();
+    if (field) { el.querySelector<HTMLElement>(field)?.focus(); return; }
     if (view.kind === "main") {
-      if (adding && source) { el.querySelector<HTMLElement>("#ms-skill-source")?.focus(); return; }
       if (document.activeElement instanceof HTMLElement && el.contains(document.activeElement)) document.activeElement.blur();
       const tab = category;
       rememberLayerBack(host.back, () => { host.reopen?.(); category = tab; draw(); });
@@ -470,12 +474,14 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   }
   async function saveSkill(): Promise<void> {
     if (view.kind !== "skill" || !skillText || skillText === "loading" || skillBusy) return;
-    const id = view.id, current = skillText;
+    const id = view.id, current = skillText, member = host.member().id;
     skillBusy = true; draw();
-    try {
-      await api.core("members.skills.update", { member_id: host.member().id, id, text: current.text, expected_hash: current.revision });
-      skillBusy = false; back(); await reloadSkills();
-    } catch (error) { skillBusy = false; toaster.info(describeError(error)); draw(); }
+    const saved = await api.core("members.skills.update", { member_id: member, id, text: current.text, expected_hash: current.revision })
+      .then(() => true, error => { toaster.info(describeError(error)); return false; });
+    if (saved && left.get(member)?.skillText === current) left.delete(member);
+    if (skillText !== current) return;
+    skillBusy = false;
+    if (saved) { back(); await reloadSkills(); } else draw();
   }
   async function importSkills(): Promise<void> {
     const value = source.trim();
@@ -497,15 +503,19 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   async function saveCommand(): Promise<void> {
     const name = command.name.trim().replace(/^\//, "").toLowerCase();
     if (!COMMAND_NAME.test(name) || !command.template.includes("{input}")) { toaster.info(t("members.profile.badCommand", { input: "{input}" })); return; }
+    const current = command, member = host.member().id;
     try {
-      await api.membersCommandsSave(host.member().id, { ...(command.id === null ? {} : { id: command.id }), name, description: command.description.trim(), template: command.template.trim() });
-      back(); await reloadCommands();
+      await api.membersCommandsSave(member, { ...(command.id === null ? {} : { id: command.id }), name, description: command.description.trim(), template: command.template.trim() });
+      if (left.get(member)?.command === current) left.delete(member);
+      if (command === current) { back(); await reloadCommands(); }
     } catch (error) { toaster.info(describeError(error)); }
   }
   async function toggleTool(id: string): Promise<void> {
-    const member = host.member();
     if (typeof toolChoices !== "object") return;
-    await host.update(member.id, { tools: toolsAfterToggle(member.tools, toolChoices, id) });
+    const done = switches.toggle(host.member(), toolChoices, id);
+    draw();
+    await done;
+    draw();
   }
 
   async function saveField(input: HTMLInputElement | HTMLTextAreaElement): Promise<void> {
@@ -533,10 +543,12 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       const key = `${member.id}:${field}`;
       if (saving.has(key)) return;
       const value = input.value.trim();
-      editing.delete(field);
+      editing.delete(field); refused.delete(key);
       if (value === (member[field] ?? "").trim()) { draw(); return; }
       saving.set(key, value); draw();
-      try { await host.update(member.id, { [field]: value }); } finally { saving.delete(key); }
+      let saved = false;
+      try { saved = await host.update(member.id, { [field]: value }); } finally { saving.delete(key); }
+      if (!saved) { refused.set(key, value); if (host.member().id === member.id) editing.add(field); }
       draw();
     }
   }
@@ -570,7 +582,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
         void confirmDelete(name, { words: { title: t("confirm.deleteTitle", { p0: name }), hint: t("members.deleteHint"), action: t("members.profile.delete") } }).then(yes => { if (yes) void api.membersSkillsDelete(member.id, id).then(() => { back(); return reloadSkills(); }).catch(error => toaster.info(describeError(error))); });
         break;
       }
-      case "command-add": command = { id: null, name: "", description: "", template: "" }; view = { kind: "command", id: null }; draw(); scroll.scrollTop = 0; break;
+      case "command-add": command = noCommand(); view = { kind: "command", id: null }; draw(); scroll.scrollTop = 0; break;
       case "command-open": {
         const found = Array.isArray(commands) ? commands.find(item => item.id === Number(act.dataset.id)) : undefined;
         if (!found) break;
@@ -658,7 +670,11 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       el.hidden = false;
       el.closest(".page-agent")?.setAttribute("data-member-settings-open", "");
       bindNavLayer(el, goBack);
-      view = { kind: "main" }; category = initial; editing.clear(); saving.clear(); adding = false; source = ""; skillText = null; skillBusy = false;
+      openFor = host.member().id;
+      const kept = left.get(openFor);
+      view = kept?.view ?? { kind: "main" }; category = kept?.category ?? initial; adding = kept?.adding ?? false; source = kept?.source ?? "";
+      skillText = kept?.skillText ?? null; command = kept?.command ?? noCommand(); skillBusy = false; editing.clear(); saving.clear();
+      for (const field of ["personality", "instructions"] as const) if (refused.has(`${openFor}:${field}`)) editing.add(field);
       skills = "loading"; commands = "loading"; toolChoices = "loading"; reposition = null; delete cover.dataset.repositioning;
       drawn = ""; drawnFor = null;
       draw();
@@ -668,6 +684,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     },
     close() {
       if (el.hidden) return;
+      if (unsaved()) left.set(openFor, { view, category, skillText, command, adding, source }); else left.delete(openFor);
       el.hidden = true;
       el.closest(".page-agent")?.removeAttribute("data-member-settings-open");
       epoch++;
@@ -696,7 +713,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
         const found = made[1] === "new" ? null : Array.isArray(commands) ? commands.find(item => item.id === Number(made[1])) : undefined;
         if (found !== undefined) {
           category = next;
-          command = found ? { id: found.id, name: found.name, description: found.description, template: found.template } : { id: null, name: "", description: "", template: "" };
+          command = found ? { id: found.id, name: found.name, description: found.description, template: found.template } : noCommand();
           view = { kind: "command", id: found ? found.id : null };
           draw(); scroll.scrollTop = 0;
           return;

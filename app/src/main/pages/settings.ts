@@ -1082,6 +1082,7 @@ export function createSettings(app: AppContext): SettingsPage {
 
   async function readSettings(): Promise<() => boolean> {
     readAwake();
+    const known = brain;
     const [brainResult, keyResult, statusResult, devicesResult, altgrResult, versionResult, languagesResult, microphoneResult, accessibilityResult] = await Promise.allSettled([
       api.settingsGet(),
       api.secretsStatus(),
@@ -1096,7 +1097,7 @@ export function createSettings(app: AppContext): SettingsPage {
     ]);
     return () => {
       const before = JSON.stringify([brain, hasKey, openrouter, spend, devices, altgr, microphone, accessibility, version, languageGroups]);
-      brain = brainResult.status === "fulfilled" ? brainResult.value.settings : null;
+      if (brain === known) brain = brainResult.status === "fulfilled" ? brainResult.value.settings : null;
       hasKey = keyResult.status === "fulfilled" && keyResult.value.has_key;
       openrouter = statusResult.status === "fulfilled" ? statusResult.value.openrouter : null;
       spend = statusResult.status === "fulfilled" ? statusResult.value.spend : null;
@@ -1115,6 +1116,7 @@ export function createSettings(app: AppContext): SettingsPage {
     step(direction: NavStep): boolean {
       const panel = el.querySelector<HTMLElement>(".modal")!;
       if (direction === "back" && pane === "safety" && vault.dirty()) { vault.leave(() => closeLayerBack(() => app.closeSettings(), settingsNavigation)); return true; }
+      if (direction === "back" && pane === "connections" && connections.keepForm()) return true;
       return direction === "back" && keepEditedField(panel, 'input:not([type="search"]):not(#conn-search), textarea, select');
     },
     restore() {
@@ -1172,7 +1174,7 @@ export function createSettings(app: AppContext): SettingsPage {
       if (repair) open = ({ search: "tools", read: "tools", vision: "tools", pdf: "tools", store: "connections", relogin: "connections" } as Record<string, SettingsPane>)[repair[0]] ?? repair[0] as SettingsPane;
       visible = true;
       stopOutside();
-      stopOutside = registerDismissal(el.querySelector<HTMLElement>(".modal")!, () => app.closeSettings(), undefined, undefined, settingsNavigation);
+      stopOutside = registerDismissal(el.querySelector<HTMLElement>(".modal")!, backSettings, undefined, undefined, { ...settingsNavigation, back: () => app.closeSettings() });
       cliBrains.start();
       document.addEventListener("keydown", settingsKey);
       const mine = ++loads;

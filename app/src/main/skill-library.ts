@@ -35,7 +35,7 @@ export interface SkillLibraryView {
   alone: Record<string, unknown> | null;
   skill: number | null; doc: { id: number; text: string } | null; docFailed: boolean;
   skipped: { key: string; items: SkippedSkill[] } | null;
-  renaming: number | null;
+  renaming: { id: number; name: string } | null;
 }
 export const emptySkillLibraryView = (): SkillLibraryView => ({
   packages: [], members: [], loaded: false, failed: false, page: null, busy: false, refreshing: new Set(), error: "",
@@ -163,9 +163,9 @@ function packagePageHTML(p: LibraryPackage, v: SkillLibraryView, headerClose: st
 export const documentBody = (text: string): string => text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").trim();
 
 function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryView, headerClose: string, notice: string): string {
-  const alone = !isPlugin(p);
+  const alone = !isPlugin(p), renaming = v.renaming?.id === skill.id ? v.renaming : null;
   const head = alone ? packageHeadHTML(p, v, headerClose, skill.name)
-    : pageHeadHTML(skill.name, `<div class="ctl">${skillRenameHTML(p, skill, v)}${skillRemoveHTML(p, skill, v)}</div>`, headerClose, "", v.renaming === skill.id);
+    : pageHeadHTML(renaming?.name ?? skill.name, `<div class="ctl">${skillRenameHTML(p, skill, v)}${skillRemoveHTML(p, skill, v)}</div>`, headerClose, "", !!renaming);
   const doc = v.doc?.id === skill.id ? documentBody(v.doc.text) : null;
   const body = doc !== null ? (doc ? replyContentHTML(doc) : "")
     : v.docFailed ? `<p class="d skl-empty" role="alert">${esc(t("skillLib.failed"))}</p>` : `<p class="d skl-empty">${esc(t("vault.busy"))}</p>`;
@@ -735,7 +735,8 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       case "remove": void removePackage(key); break;
       case "skill-remove": void removeSkill(key, Number(target.dataset.id)); break;
       case "skill-rename": {
-        state.renaming = Number(target.dataset.id);
+        const id = Number(target.dataset.id);
+        state.renaming = { id, name: byKey(key)?.skills.find(skill => skill.id === id)?.name ?? "" };
         redraw();
         const field = root.querySelector<HTMLInputElement>("#skl-rename");
         field?.focus();
@@ -775,11 +776,13 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       back();
     }
   });
+  root.addEventListener("input", event => {
+    const input = event.target as HTMLInputElement;
+    if (input.id === "skl-rename" && state.renaming) state.renaming.name = input.value;
+  });
   root.addEventListener("focusout", event => {
-    if ((event.target as HTMLElement).id === "skl-rename" && state.renaming !== null && root.contains(event.target as Node)) {
-      state.renaming = null;
-      redraw();
-    }
+    const renaming = state.renaming, key = root.querySelector<HTMLElement>("[data-skl-doc]")?.dataset.sklPage;
+    if ((event.target as HTMLElement).id === "skl-rename" && renaming && key && root.contains(event.target as Node)) void renameSkill(key, renaming.id, renaming.name);
   });
   const importEvents = (el: HTMLElement): void => {
     const zone = (): Element | null => el.querySelector(".skl-zone");
