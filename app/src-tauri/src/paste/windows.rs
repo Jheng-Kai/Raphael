@@ -1,6 +1,5 @@
 //! Adapted from cjpais/Handy (MIT).
 
-use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -23,6 +22,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HRESULT, Owned, PWSTR};
 
 use super::clipboard::{self, ClipboardSession};
+use super::turn::Turns;
 use super::{
     COPY_POLL, COPY_WAIT, CopyShortcut, Decision, PasteDelivery, PasteOutcome, PasteReceipt,
     Paster, Selection, Shortcut, Target, changed_within, copy_shortcut_for, decide,
@@ -43,7 +43,7 @@ const MODIFIERS: [(VIRTUAL_KEY, bool); 8] = [
 
 const VK_MASK: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+static TURNS: Turns = Turns::new();
 
 pub struct WindowsPaster {
     self_elevated: bool,
@@ -72,40 +72,34 @@ impl Paster for WindowsPaster {
     }
 
     fn deliver_with_receipt(&self, text: &str, at_stop: Option<&Target>) -> PasteDelivery {
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let (text, target, self_elevated) = (text.to_owned(), at_stop.cloned(), self.self_elevated);
-        let worker = thread::Builder::new()
-            .name("raphael-paste".to_owned())
-            .spawn(move || paste(&text, target.as_ref(), self_elevated));
-        let failure = match worker.map(thread::JoinHandle::join) {
-            Ok(Ok(outcome)) => return outcome,
-            Ok(Err(_)) => "the paste thread panicked".to_owned(),
-            Err(e) => format!("could not start the paste thread: {e}"),
-        };
-        log::error!("paste: {failure}");
-        PasteDelivery {
-            outcome: outcome_of(decide(at_stop, foreground_target().as_ref(), self_elevated)),
-            receipt: None,
-        }
+        TURNS
+            .run("raphael-paste", move |tell| {
+                paste(&text, target.as_ref(), self_elevated, tell);
+            })
+            .unwrap_or_else(|failure| {
+                log::error!("paste: {failure}");
+                PasteDelivery {
+                    outcome: outcome_of(decide(
+                        at_stop,
+                        foreground_target().as_ref(),
+                        self_elevated,
+                    )),
+                    receipt: None,
+                }
+            })
     }
 
     fn copy_selection(&self, at_key: Option<&Target>) -> Selection {
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let (target, self_elevated) = (at_key.cloned(), self.self_elevated);
-        let worker = thread::Builder::new()
-            .name("raphael-copy".to_owned())
-            .spawn(move || copy(target.as_ref(), self_elevated));
-        match worker.map(thread::JoinHandle::join) {
-            Ok(Ok(selection)) => selection,
-            Ok(Err(_)) => {
-                log::error!("copy: the copy thread panicked");
+        TURNS
+            .run("raphael-copy", move |tell| {
+                tell(copy(target.as_ref(), self_elevated));
+            })
+            .unwrap_or_else(|failure| {
+                log::error!("copy: {failure}");
                 Selection::Failed
-            }
-            Err(e) => {
-                log::error!("copy: could not start the copy thread: {e}");
-                Selection::Failed
-            }
-        }
+            })
     }
 
     fn refocus(&self, target: &Target) -> bool {
@@ -114,7 +108,7 @@ impl Paster for WindowsPaster {
     }
 }
 
-fn paste(text: &str, at_stop: Option<&Target>, self_elevated: bool) -> PasteDelivery {
+fn paste(text: &str, at_stop: Option<&Target>, self_elevated: bool, tell: &dyn Fn(PasteDelivery)) {
     let session = ClipboardSession::begin()
         .and_then(|mut session| session.publish_text(text).map(|()| session));
     let decision = decide(at_stop, foreground_target().as_ref(), self_elevated);
@@ -122,13 +116,14 @@ fn paste(text: &str, at_stop: Option<&Target>, self_elevated: bool) -> PasteDeli
         Ok(session) => session,
         Err(e) => {
             log::error!("paste: could not use the clipboard: {e}");
-            return PasteDelivery {
+            tell(PasteDelivery {
                 outcome: outcome_of(decision),
                 receipt: None,
-            };
+            });
+            return;
         }
     };
-    let receipt = match decision {
+    match decision {
         Decision::Paste(shortcut) => {
             let program = at_stop.map_or("", |target| target.process_name.as_str());
             log::info!("paste: {shortcut:?} into {program}");
@@ -138,19 +133,22 @@ fn paste(text: &str, at_stop: Option<&Target>, self_elevated: bool) -> PasteDeli
             if let Some(input) = &receipt.input {
                 receipt.started = input.started();
             }
+            let _until_read = receipt.until_read();
             let chord_sent = send_chord(shortcut, || session.pump_for(CHORD_HOLD));
-            session.wait_and_restore(chord_sent);
-            chord_sent.then_some(receipt)
+            tell(PasteDelivery {
+                outcome: PasteOutcome::Pasted,
+                receipt: chord_sent.then_some(receipt),
+            });
+            session.wait_and_restore(chord_sent, || TURNS.next_waits());
         }
         Decision::CopyOnly(reason) => {
             log::info!("paste: not pasting ({reason:?}); the text stays on the clipboard");
             session.keep();
-            None
+            tell(PasteDelivery {
+                outcome: PasteOutcome::CopiedOnly(reason),
+                receipt: None,
+            });
         }
-    };
-    PasteDelivery {
-        outcome: outcome_of(decision),
-        receipt,
     }
 }
 

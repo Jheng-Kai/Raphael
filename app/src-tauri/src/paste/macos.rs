@@ -1,7 +1,7 @@
-use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use super::turn::Turns;
 use super::{
     COPY_POLL, COPY_WAIT, CopyReason, Decision, PasteDelivery, PasteOutcome, PasteReceipt, Paster,
     Selection, Target, changed_within, decide,
@@ -11,7 +11,7 @@ use crate::macos::{ax, keys, permissions, workspace};
 
 const CHORD_HOLD: Duration = Duration::from_millis(40);
 
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+static TURNS: Turns = Turns::new();
 
 #[derive(Default)]
 pub struct MacPaster;
@@ -32,40 +32,28 @@ impl Paster for MacPaster {
     }
 
     fn deliver_with_receipt(&self, text: &str, at_stop: Option<&Target>) -> PasteDelivery {
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let (text, target) = (text.to_owned(), at_stop.cloned());
-        let worker = thread::Builder::new()
-            .name("raphael-paste".to_owned())
-            .spawn(move || paste(&text, target.as_ref()));
-        let failure = match worker.map(thread::JoinHandle::join) {
-            Ok(Ok(delivery)) => return delivery,
-            Ok(Err(_)) => "the paste thread panicked".to_owned(),
-            Err(e) => format!("could not start the paste thread: {e}"),
-        };
-        log::error!("paste: {failure}");
-        PasteDelivery {
-            outcome: outcome_of(decide(at_stop, foreground_target().as_ref(), false)),
-            receipt: None,
-        }
+        TURNS
+            .run("raphael-paste", move |tell| {
+                paste(&text, target.as_ref(), tell);
+            })
+            .unwrap_or_else(|failure| {
+                log::error!("paste: {failure}");
+                PasteDelivery {
+                    outcome: outcome_of(decide(at_stop, foreground_target().as_ref(), false)),
+                    receipt: None,
+                }
+            })
     }
 
     fn copy_selection(&self, at_key: Option<&Target>) -> Selection {
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let target = at_key.cloned();
-        let worker = thread::Builder::new()
-            .name("raphael-copy".to_owned())
-            .spawn(move || copy(target.as_ref()));
-        match worker.map(thread::JoinHandle::join) {
-            Ok(Ok(selection)) => selection,
-            Ok(Err(_)) => {
-                log::error!("copy: the copy thread panicked");
+        TURNS
+            .run("raphael-copy", move |tell| tell(copy(target.as_ref())))
+            .unwrap_or_else(|failure| {
+                log::error!("copy: {failure}");
                 Selection::Failed
-            }
-            Err(e) => {
-                log::error!("copy: could not start the copy thread: {e}");
-                Selection::Failed
-            }
-        }
+            })
     }
 
     fn refocus(&self, target: &Target) -> bool {
@@ -78,7 +66,7 @@ impl Paster for MacPaster {
     }
 }
 
-fn paste(text: &str, at_stop: Option<&Target>) -> PasteDelivery {
+fn paste(text: &str, at_stop: Option<&Target>, tell: &dyn Fn(PasteDelivery)) {
     let v = keys::key_for('v').unwrap_or(keys::code::ANSI_V);
     let trusted = permissions::accessibility(false);
     let session =
@@ -91,32 +79,36 @@ fn paste(text: &str, at_stop: Option<&Target>) -> PasteDelivery {
         Ok(session) => session,
         Err(e) => {
             log::error!("paste: could not use the clipboard: {e}");
-            return PasteDelivery {
+            tell(PasteDelivery {
                 outcome: outcome_of(decision),
                 receipt: None,
-            };
+            });
+            return;
         }
     };
-    let receipt = match decision {
+    match decision {
         Decision::Paste(_) => {
             let program = at_stop.map_or("", |target| target.process_name.as_str());
             log::info!("paste: ⌘V into {program}");
-            let receipt = PasteReceipt::new();
+            let mut receipt = PasteReceipt::new();
+            let _until_read = receipt.until_read();
             let chord_sent = keys::chord(&[keys::Modifier::Command], v, || {
                 thread::sleep(CHORD_HOLD);
             });
-            session.wait_and_restore(chord_sent);
-            chord_sent.then_some(receipt)
+            tell(PasteDelivery {
+                outcome: PasteOutcome::Pasted,
+                receipt: chord_sent.then_some(receipt),
+            });
+            session.wait_and_restore(chord_sent, || TURNS.next_waits());
         }
         Decision::CopyOnly(reason) => {
             log::info!("paste: not pasting ({reason:?}); the text stays on the clipboard");
             session.keep();
-            None
+            tell(PasteDelivery {
+                outcome: PasteOutcome::CopiedOnly(reason),
+                receipt: None,
+            });
         }
-    };
-    PasteDelivery {
-        outcome: outcome_of(decision),
-        receipt,
     }
 }
 

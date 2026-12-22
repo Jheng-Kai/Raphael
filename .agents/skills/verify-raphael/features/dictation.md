@@ -21,8 +21,10 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
 - Hotkeys: the event tap of `vendor/handy-keys/src/platform/macos/listener.rs`, with the four Raphael patches of the
   Windows hook (swallowed modifier releases, injected input ignored, Esc and other input reported to the cancel gesture,
   Space before its modifier). Without Accessibility the service waits (`hotkey.rs` `late`) and starts when it is given.
-- Paste: `paste/macos.rs` puts the text on the pasteboard with nspasteboard.org's transient markers, sends ⌘V (the key
-  that types "v" on the layout), and puts the clipboard back after `pasteboard::READ_WAIT`. A target is the focused
+- Paste: `paste/macos.rs` offers the text on the pasteboard with nspasteboard.org's transient markers, sends ⌘V (the key
+  that types "v" on the layout), and puts the clipboard back once the program has read the text (R-DICT-PASTE-01): the
+  text is a promise of the pasteboard (`macos/pasteboard.rs` `OfferedText`), which macOS asks for on the app's main
+  thread. A text that stays on the clipboard to be pasted by hand is written out, no promise. A target is the focused
   window's window-server number, its process and its app's bundle identifier (lowercased).
 - The layout is read on the main thread only: `keys.rs` `on_main` hands `key_for` and
   `layout_needs_option` to the main queue, and `layout()` gives nothing anywhere else. On macOS 26 the paste and copy

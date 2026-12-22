@@ -1,13 +1,15 @@
+use std::sync::{Arc, OnceLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::{AnyClass, AnyObject};
-use objc2::{class, msg_send};
+use objc2::runtime::{AnyClass, AnyObject, NSObject, NSObjectProtocol};
+use objc2::{AnyThread, DefinedClass, class, define_class, extern_protocol, msg_send};
 use objc2_foundation::NSString;
 
-pub const READ_WAIT: Duration = Duration::from_millis(600);
-pub const NO_CHORD_WAIT: Duration = Duration::from_millis(150);
+use crate::paste::restore_due;
+
+const POLL: Duration = Duration::from_millis(25);
 const MAX_TYPE_BYTES: usize = 64 * 1024 * 1024;
 
 const TEXT: &str = "public.utf8-plain-text";
@@ -19,17 +21,60 @@ const MARKERS: [&str; 3] = [
 
 type Item = Vec<(String, Vec<u8>)>;
 
+struct Offer {
+    text: String,
+    offered: Instant,
+    read: OnceLock<Instant>,
+}
+
+extern_protocol!(
+    #[allow(clippy::missing_safety_doc)]
+    #[name = "NSPasteboardItemDataProvider"]
+    unsafe trait DataProvider: NSObjectProtocol {
+        #[unsafe(method(pasteboard:item:provideDataForType:))]
+        fn provide(&self, pasteboard: &AnyObject, item: &AnyObject, kind: &NSString);
+    }
+);
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[name = "RaphaelOfferedText"]
+    #[ivars = Arc<Offer>]
+    struct OfferedText;
+
+    unsafe impl NSObjectProtocol for OfferedText {}
+
+    unsafe impl DataProvider for OfferedText {
+        #[unsafe(method(pasteboard:item:provideDataForType:))]
+        fn provide(&self, _pasteboard: &AnyObject, item: &AnyObject, kind: &NSString) {
+            let offer = self.ivars();
+            set_data(item, &kind.to_string(), offer.text.as_bytes());
+            let _ = offer.read.set(Instant::now());
+        }
+    }
+);
+
+impl OfferedText {
+    fn new(offer: Arc<Offer>) -> Retained<Self> {
+        let this = Self::alloc().set_ivars(offer);
+        unsafe { msg_send![super(this), init] }
+    }
+}
+
 fn general() -> Retained<AnyObject> {
     let class: &AnyClass = class!(NSPasteboard);
     unsafe { msg_send![class, generalPasteboard] }
 }
 
 pub fn text() -> Option<String> {
+    text_on(&general())
+}
+
+fn text_on(pasteboard: &AnyObject) -> Option<String> {
     autoreleasepool(|_| {
-        let pasteboard = general();
         let kind = NSString::from_str(TEXT);
         let value: Option<Retained<NSString>> =
-            unsafe { msg_send![&*pasteboard, stringForType: &*kind] };
+            unsafe { msg_send![pasteboard, stringForType: &*kind] };
         value.map(|value| value.to_string())
     })
 }
@@ -140,53 +185,90 @@ fn write_items(pasteboard: &AnyObject, items: &[Retained<AnyObject>]) -> bool {
 }
 
 pub struct Session {
+    pasteboard: Retained<AnyObject>,
     saved: Vec<Item>,
-    published: Option<isize>,
+    published: Option<(Arc<Offer>, isize)>,
 }
 
 impl Session {
     pub fn begin() -> Result<Self, String> {
-        autoreleasepool(|_| {
-            let pasteboard = general();
-            Ok(Self {
-                saved: snapshot(&pasteboard),
-                published: None,
-            })
-        })
+        Ok(Self::on(general()))
+    }
+
+    fn on(pasteboard: Retained<AnyObject>) -> Self {
+        let saved = autoreleasepool(|_| snapshot(&pasteboard));
+        Self {
+            pasteboard,
+            saved,
+            published: None,
+        }
     }
 
     pub fn publish_text(&mut self, text: &str) -> Result<(), String> {
+        let offer = Arc::new(Offer {
+            text: text.to_owned(),
+            offered: Instant::now(),
+            read: OnceLock::new(),
+        });
+        self.write_text(|item| {
+            let provider = OfferedText::new(offer.clone());
+            let kinds: Retained<AnyObject> =
+                unsafe { msg_send![class!(NSArray), arrayWithObject: &*NSString::from_str(TEXT)] };
+            unsafe { msg_send![item, setDataProvider: &*provider, forTypes: &*kinds] }
+        })?;
+        self.published = Some((offer, change_count(&self.pasteboard)));
+        Ok(())
+    }
+
+    fn write_text(&self, fill: impl FnOnce(&AnyObject) -> bool) -> Result<(), String> {
         autoreleasepool(|_| {
-            let pasteboard = general();
             let item = new_item();
-            if !set_data(&item, TEXT, text.as_bytes()) {
+            if !fill(&item) {
                 return Err("the pasteboard item did not take the text".to_owned());
             }
             for marker in MARKERS {
                 set_data(&item, marker, &[]);
             }
-            if !write_items(&pasteboard, &[item]) {
+            if !write_items(&self.pasteboard, &[item]) {
                 return Err("the pasteboard did not take the text".to_owned());
             }
-            self.published = Some(change_count(&pasteboard));
             Ok(())
         })
     }
 
-    pub fn wait_and_restore(self, chord_sent: bool) {
-        thread::sleep(if chord_sent { READ_WAIT } else { NO_CHORD_WAIT });
-        autoreleasepool(|_| {
-            let pasteboard = general();
-            if self.published != Some(change_count(&pasteboard)) {
+    pub fn wait_and_restore(self, chord_sent: bool, next_waits: impl Fn() -> bool) {
+        let Some((offer, count)) = &self.published else {
+            return;
+        };
+        let read = || offer.read.get();
+        loop {
+            if change_count(&self.pasteboard) != *count {
                 log::info!("paste: the clipboard changed meanwhile; it is left as it is");
                 return;
             }
-            self.put_back(&pasteboard);
-        });
+            let since_read = read().map(Instant::elapsed);
+            if restore_due(
+                offer.offered.elapsed(),
+                since_read,
+                chord_sent,
+                next_waits(),
+            ) {
+                break;
+            }
+            thread::sleep(POLL);
+        }
+        match read() {
+            Some(at) => {
+                let after = at.saturating_duration_since(offer.offered).as_millis();
+                log::info!("paste: text read {after} ms after it was offered");
+            }
+            None => log::info!("paste: text not read"),
+        }
+        self.restore();
     }
 
     pub fn restore(self) {
-        autoreleasepool(|_| self.put_back(&general()));
+        autoreleasepool(|_| self.put_back(&self.pasteboard));
     }
 
     fn put_back(&self, pasteboard: &AnyObject) {
@@ -210,36 +292,108 @@ impl Session {
         }
     }
 
-    pub fn keep(self) {}
+    pub fn keep(self) {
+        let Some((offer, _)) = &self.published else {
+            return;
+        };
+        if let Err(e) = self.write_text(|item| set_data(item, TEXT, offer.text.as_bytes())) {
+            log::warn!("paste: {e}; the text stays as a promise until the app quits");
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn text_on_pasteboard() -> Option<String> {
-        autoreleasepool(|_| {
-            let pasteboard = general();
-            let kind = NSString::from_str(TEXT);
-            let text: Option<Retained<NSString>> =
-                unsafe { msg_send![&*pasteboard, stringForType: &*kind] };
-            text.map(|text| text.to_string())
+    fn named(name: &str) -> Retained<AnyObject> {
+        let name = NSString::from_str(name);
+        unsafe { msg_send![class!(NSPasteboard), pasteboardWithName: &*name] }
+    }
+
+    fn copy(name: &str, text: &str) {
+        let item = new_item();
+        assert!(set_data(&item, TEXT, text.as_bytes()));
+        assert!(write_items(&named(name), &[item]));
+    }
+
+    fn after<T: Send + 'static>(
+        pause: u64,
+        act: impl FnOnce() -> T + Send + 'static,
+    ) -> thread::JoinHandle<T> {
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(pause));
+            act()
         })
     }
 
-    #[test]
-    #[ignore = "uses the person's real clipboard"]
-    fn the_clipboard_comes_back_after_a_paste_and_the_text_stays_for_a_copy_only() {
-        let before = text_on_pasteboard();
-        let mut session = Session::begin().unwrap();
-        session.publish_text("拉斐爾 dictation").unwrap();
-        assert_eq!(text_on_pasteboard().as_deref(), Some("拉斐爾 dictation"));
-        session.wait_and_restore(false);
-        assert_eq!(text_on_pasteboard(), before);
+    struct Private(String);
 
-        let mut session = Session::begin().unwrap();
-        session.publish_text("kept").unwrap();
+    impl Private {
+        fn holding(text: &str) -> Self {
+            let name = format!("raphael.test.{}", uuid::Uuid::new_v4());
+            copy(&name, text);
+            Self(name)
+        }
+
+        fn offering(&self, text: &str) -> Session {
+            let mut session = Session::on(named(&self.0));
+            session.publish_text(text).unwrap();
+            session
+        }
+
+        fn text(&self) -> Option<String> {
+            text_on(&named(&self.0))
+        }
+    }
+
+    impl Drop for Private {
+        fn drop(&mut self) {
+            let () = unsafe { msg_send![&*named(&self.0), releaseGlobally] };
+        }
+    }
+
+    #[test]
+    fn a_program_slow_to_paste_gets_the_dictated_text_and_then_the_clipboard_comes_back() {
+        let clipboard = Private::holding("copied before");
+        let session = clipboard.offering("拉斐爾 dictation");
+        let name = clipboard.0.clone();
+        let read = after(900, move || text_on(&named(&name)));
+        let waiting = Instant::now();
+        session.wait_and_restore(true, || false);
+        assert_eq!(read.join().unwrap().as_deref(), Some("拉斐爾 dictation"));
+        assert!(waiting.elapsed() >= Duration::from_millis(1_100));
+        assert_eq!(clipboard.text().as_deref(), Some("copied before"));
+    }
+
+    #[test]
+    fn a_text_nobody_reads_gives_way_to_the_next_paste() {
+        let clipboard = Private::holding("copied before");
+        let session = clipboard.offering("dictation");
+        let waiting = Instant::now();
+        session.wait_and_restore(true, || true);
+        assert!(waiting.elapsed() < Duration::from_secs(3));
+        assert_eq!(clipboard.text().as_deref(), Some("copied before"));
+    }
+
+    #[test]
+    fn what_is_copied_meanwhile_stays() {
+        let clipboard = Private::holding("copied before");
+        let session = clipboard.offering("dictation");
+        let name = clipboard.0.clone();
+        let copied = after(100, move || copy(&name, "copied now"));
+        session.wait_and_restore(true, || false);
+        copied.join().unwrap();
+        assert_eq!(clipboard.text().as_deref(), Some("copied now"));
+    }
+
+    #[test]
+    fn a_text_that_is_kept_is_no_promise() {
+        let clipboard = Private::holding("copied before");
+        let session = clipboard.offering("kept");
+        let (offer, _) = session.published.clone().unwrap();
         session.keep();
-        assert_eq!(text_on_pasteboard().as_deref(), Some("kept"));
+        assert_eq!(clipboard.text().as_deref(), Some("kept"));
+        assert!(offer.read.get().is_none());
     }
 }
