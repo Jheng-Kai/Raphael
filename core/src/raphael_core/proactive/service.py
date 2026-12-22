@@ -264,12 +264,8 @@ class ProactiveService(Planning, Views, Running):
         ended = self.store.jobs(ENDED_STATES, TASKS_LISTED)
         steps = self.store.steps_of([job.id for job in (*active, *ended)])
         proposals = self.store.proposals()
-        underway = {job.id for job in active}
-        started = [proposal for proposal in self.store.recent(self._now_ms() - LEDGER_DAYS * _DAY_MS, LEDGER_MAX)
-                   if proposal.state == "accepted" and proposal.task_id in underway]
         return {
             "proposals": [self.proposal_view(proposal) for proposal in proposals],
-            "started": [{**self.proposal_view(proposal), "task_id": proposal.task_id} for proposal in started],
             "active": [self.job_view(job, steps[job.id], full=False) for job in active],
             "ended": [self.job_view(job, steps[job.id], full=False) for job in ended],
             "counts": {"proposals": len(proposals), "active": len(active),

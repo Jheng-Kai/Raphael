@@ -1366,9 +1366,7 @@ export function installMock(fixture, config = {}, target = window) {
     const overview = () => {
       const ended = kept.tasks.filter(task => task.state === "done").sort((a, b) => (b.finished_at_ms ?? 0) - (a.finished_at_ms ?? 0));
       const active = kept.tasks.filter(task => !ended.includes(task)), open = kept.proposals.filter(item => item.state === "open");
-      const started = kept.proposals.filter(item => item.state === "accepted" && kept.tasks.some(task => task.proposal_id === item.id));
       return { proposals: open.map(({ state, plan, ...shown }) => shown),
-        started: started.map(({ state, plan, ...shown }) => ({ ...shown, task_id: kept.tasks.find(task => task.proposal_id === shown.id).id })),
         active: active.map(task => view(task, false)), ended: ended.map(task => view(task, false)),
         counts: { proposals: open.length, active: active.length, waiting: active.filter(task => task.state === "needs").length },
         builtin: Object.entries(BUILTIN).map(([key, [, schedule, prompt]]) => {

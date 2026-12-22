@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
+import { loadingHTML } from "./loading";
 import { entryLight, paneHTML, tabsHTML, taskPillHTML, type PaneData } from "./proactive-panes";
 import type { Member, ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
 
@@ -64,7 +65,7 @@ describe("the proposals", () => {
 
   test("with none it says so, and before the first read it says it is loading", () => {
     expect(words(paneHTML("ideas", data()))).toBe(t("proactive.ideasEmpty"));
-    expect(words(paneHTML("ideas", data({ overview: null })))).toContain(t("common.loading"));
+    expect(paneHTML("ideas", data({ overview: null }))).toBe(loadingHTML());
   });
 });
 
@@ -106,16 +107,9 @@ describe("the tasks", () => {
 
   test("what a report or a reason was written in never shows in its row: only its words do", () => {
     const written = "[三家報價](file:///C:/quotes.md)裡 **丙** 最便宜，見 `報價單`", plain = "<span>三家報價裡 丙 最便宜，見 報價單</span>";
-    const rows = overview({ ended: [task(1, "done", { status: written })], proposals: [idea(2, { reason: written })], started: [{ ...idea(3, { reason: written }), task_id: 1 }] });
+    const rows = overview({ ended: [task(1, "done", { status: written })], proposals: [idea(2, { reason: written })] });
     expect(paneHTML("tasks", data({ overview: rows, endedOpen: true }))).toContain(plain);
-    expect(paneHTML("ideas", data({ overview: rows })).split(plain)).toHaveLength(3);
-  });
-
-  test("a started idea says where its task is, in words", () => {
-    const started = [{ ...idea(1), task_id: 1 }, { ...idea(2), task_id: 2 }];
-    const html = paneHTML("ideas", data({ overview: overview({ started, active: [task(1, "running"), task(2, "needs")] }) }));
-    expect([...html.matchAll(/<span class="rz-row-by"([^>]*)>([^<]*)<\/span>/g)].map(match => [match[1]!.trim(), match[2]]))
-      .toEqual([["", `${t("proactive.busy")} 1/3`], ['data-tone="wait"', t("proactive.needs")]]);
+    expect(paneHTML("ideas", data({ overview: rows }))).toContain(plain);
   });
 
   test("the ended ones are folded to a line that counts them until the owner opens it", () => {
@@ -140,7 +134,7 @@ describe("the tasks", () => {
 
   test("with none it says so, and before the first read it says it is loading", () => {
     expect(words(paneHTML("tasks", data()))).toBe(t("proactive.tasksEmpty"));
-    expect(words(paneHTML("tasks", data({ overview: null })))).toContain(t("common.loading"));
+    expect(paneHTML("tasks", data({ overview: null }))).toBe(loadingHTML());
   });
 });
 

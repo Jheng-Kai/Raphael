@@ -1,9 +1,10 @@
 import { relativeTime } from "./conversation-list";
 import { t } from "./i18n";
+import { loadingHTML } from "./loading";
 import { plainLine, RAPHAEL_ID } from "./members";
 import { taskCountText, taskStandsText } from "./proactive-cards";
 import { lightOf, type Light } from "./sidebar-light";
-import type { Member, ProactiveOverview, ProactiveProposal, ProactiveTask, StartedIdea } from "./types";
+import type { Member, ProactiveOverview, ProactiveProposal, ProactiveTask } from "./types";
 import { btn, esc, ico, iconButton } from "./ui";
 
 export type ProactiveView = "feed" | "ideas" | "tasks";
@@ -45,13 +46,6 @@ function ideaHTML(item: ProactiveProposal, data: PaneData): string {
     iconButton("more", t("chat.more"), ` data-rz="idea-more" data-idea="${item.id}" aria-haspopup="menu" aria-expanded="false" data-k="idea-more:${item.id}"`, "rz-more") + `</div>`;
 }
 
-function startedHTML(item: StartedIdea, data: PaneData): string {
-  const task = [...(data.overview?.active ?? []), ...(data.overview?.ended ?? [])].find(known => known.id === item.task_id);
-  return `<div class="rz-row" role="button" tabindex="0" data-rz="task" data-task="${item.task_id}">` +
-    `<span class="rz-row-main"><b>${esc(item.title)}</b><span>${esc(plainLine(item.reason))}</span></span>` +
-    `${task ? `<span class="rz-row-by"${toneAttr(task)}>${esc(taskStandsText(task))}</span>` : ""}</div>`;
-}
-
 const isEnded = (task: ProactiveTask): boolean => task.state === "done";
 const toneAttr = (task: ProactiveTask): string => task.state === "needs" ? ' data-tone="wait"' : task.state === "review" ? ' data-tone="look"' : "";
 
@@ -70,15 +64,11 @@ const empty = (text: string): string => `<div class="rz-card"><p class="rz-empty
 
 export function paneHTML(id: ProactivePane, data: PaneData): string {
   const overview = data.overview;
-  if (id === "ideas") {
-    const rows = [...(overview?.proposals ?? []).map(item => ({ at: item.created_at_ms, html: ideaHTML(item, data) })),
-      ...(overview?.started ?? []).map(item => ({ at: item.created_at_ms, html: startedHTML(item, data) }))].sort((a, b) => b.at - a.at);
-    return rows.length
-      ? `<div class="rz-card">${rows.map(row => row.html).join("")}</div>`
-      : empty(t(overview ? "proactive.ideasEmpty" : "common.loading"));
-  }
-  const all = [...(overview?.active ?? []), ...(overview?.ended ?? [])];
-  if (!all.length) return empty(t(overview ? "proactive.tasksEmpty" : "common.loading"));
+  if (!overview) return loadingHTML();
+  if (id === "ideas") return overview.proposals.length
+    ? `<div class="rz-card">${overview.proposals.map(item => ideaHTML(item, data)).join("")}</div>` : empty(t("proactive.ideasEmpty"));
+  const all = [...overview.active, ...overview.ended];
+  if (!all.length) return empty(t("proactive.tasksEmpty"));
   const groupOf = (task: ProactiveTask): string => data.leaving(task.id) ? "review" : isEnded(task) ? "ended" : task.state;
   const groupHTML = (kind: string): string => {
     const rows = all.filter(task => groupOf(task) === kind);

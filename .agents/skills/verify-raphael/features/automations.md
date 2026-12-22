@@ -33,8 +33,8 @@ conversation, no unread dot and no notice, and with something new or a failure i
 morning brief leaves the word to it. Nothing greets the owner for coming back.
 
 How to get to it: press Raphael's entry at the top of the sidebar, then a tab; a proposal's row or its card in the feed opens its preview,
-its ⋯ or a right-click on the row starts, rates or puts it away, whose Start returns to the feed; a started idea's row (there until its
-task is done) or a card in the feed opens its task; the task's line in the header opens its checklist; a task's row has Done, once there is a result, and
+its ⋯ or a right-click on the row starts, rates or puts it away, whose Start returns to the feed and takes the idea out of the list; a task's row or
+its card in the feed opens the task; the task's line in the header opens its checklist; a task's row has Done, once there is a result, and
 Delete; the line at the end of the tasks tab opens the done ones; the face in the header opens the panel, where a built-in routine's row
 opens its instructions.
 

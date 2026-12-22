@@ -138,12 +138,12 @@ describe("Raphael's conversation", () => {
     expect(press("#column")).toBe(false);
   });
 
-  test("opening a proposal only shows what it would do, Start makes its task and returns to the feed, the idea stays in Ideas with its task's state and opens the task, and Back returns to Ideas", async () => {
+  test("opening a proposal only shows what it would do, Start makes its task and returns to the feed, the idea leaves Ideas and its task stands in Tasks alone, and Back returns to Tasks", async () => {
     const made = task(7, "running", { proposal_id: 1 });
     let started = false;
     const steps = [{ goal: "整理訪談", note: "先看逐字稿", kind: "work" as const, member_id: 3, member_name: "小晴" },
       { goal: "追蹤定價", note: "", kind: "create_member" as const, member_id: null, member_name: "市場觀察員" }];
-    answers["proactive.overview"] = () => started ? overview({ started: [{ ...idea(1, { steps }), task_id: 7 }], active: [made], counts: { proposals: 0, active: 1, waiting: 0 } })
+    answers["proactive.overview"] = () => started ? overview({ active: [made], counts: { proposals: 0, active: 1, waiting: 0 } })
       : overview({ proposals: [idea(1, { steps, reason: "**原因** 1" })], counts: { proposals: 1, active: 0, waiting: 0 } });
     answers["proactive.proposal_start"] = () => { started = true; return { task: made }; };
     const { proactive, host, press } = mount();
@@ -169,8 +169,9 @@ describe("Raphael's conversation", () => {
     expect(host.refresh).toHaveBeenCalled();
     expect(proactive.taskOf(70)?.id).toBe(7);
     press('[data-rz="view"][data-view="ideas"]');
-    expect(document.querySelector('[data-rz="idea"]')).toBeNull();
-    expect($('.rz-pane[data-view="ideas"] [data-rz="task"][data-task="7"] .rz-row-by').textContent).toBe(`${t("proactive.busy")} 1/3`);
+    expect([...$('.rz-pane[data-view="ideas"]').querySelectorAll(".rz-row")]).toEqual([]);
+    press('[data-rz="view"][data-view="tasks"]');
+    expect($('.rz-pane[data-view="tasks"] [data-rz="task"][data-task="7"] .rz-row-by').textContent).toBe("1/3");
     press('[data-rz="task"][data-task="7"]');
     expect(host.openConversation).toHaveBeenLastCalledWith(70);
     expect([$("#head").dataset.rzMode, $(".rz-tabs").hidden, $(".rz-task-pill").hidden, $('[data-rz="back"]').hidden]).toEqual(["task", true, false, false]);
@@ -178,7 +179,7 @@ describe("Raphael's conversation", () => {
     expect($("#head").firstElementChild).toBe($("#trigger"));
     press('[data-rz="back"]');
     expect(host.openConversation).toHaveBeenLastCalledWith(MAIN);
-    expect([proactive.view(), $(".rz-tabs").hidden, $(".rz-task-pill").hidden]).toEqual(["ideas", false, true]);
+    expect([proactive.view(), $(".rz-tabs").hidden, $(".rz-task-pill").hidden]).toEqual(["tasks", false, true]);
   });
 
   test("Start on a proposal's card in a slime's conversation brings the owner to Raphael's feed", async () => {

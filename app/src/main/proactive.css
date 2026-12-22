@@ -64,7 +64,6 @@
 .rz-faces small { margin-left: 2px; font-size: var(--fs-2xs); color: var(--text-3); }
 .rz-row .rz-del { flex: none; }
 .rz-row > :is(.rz-row-by, .btn.sm) { flex: none; min-width: 56px; text-align: right; }
-.rz-pane[data-view="ideas"] .rz-row > .rz-row-by { margin-right: calc(var(--h-ctl) + 12px); }
 .rz-new, .rz-tag { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-pill); color: var(--text-2); }
 .rz-new { border: 1px dashed color-mix(in srgb, var(--text) 34%, transparent); }
 .rz-row-who { flex: none; display: inline-flex; align-items: center; gap: 8px; }

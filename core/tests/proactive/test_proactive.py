@@ -56,12 +56,11 @@ async def test_an_idea_waits_until_the_owner_starts_it_runs_in_its_own_conversat
                                         "title": "Compare sample prices", "state": "running", "text": said["text"]}]
     overview = await desk.rig.call("proactive.overview")
     assert overview["proposals"] == [] and overview["counts"] == {"proposals": 0, "active": 1, "waiting": 0}
-    assert [(item["id"], item["task_id"]) for item in overview["started"]] == [(proposal.id, task["id"])]
     again = (await desk.rig.call("proactive.proposal_start", {"id": proposal.id}))["task"]
     assert again["id"] == task["id"] and len(desk.work()) == 1 and len(desk.turns(main)) == 2
     assert await desk.rig.call("proactive.task_delete", {"task_id": task["id"]}) == {"deleted": True}
     ended = await desk.rig.call("proactive.overview")
-    assert ended["started"] == [] and ended["ended"] == [] and ended["active"] == []
+    assert ended["ended"] == [] and ended["active"] == []
     assert task["conversation_id"] not in [row["id"] for row in desk.conversations.list(0, tasks=True)]
     assert desk.turns(task["conversation_id"]) == []
     shown = desk.service.current_cards(desk.history.messages([said["id"]]), [desk.history.get(said["id"])])[said["id"]]

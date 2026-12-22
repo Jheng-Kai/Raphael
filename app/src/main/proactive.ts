@@ -324,7 +324,7 @@ export function createProactive(host: ProactiveHost): Proactive {
         else go("ideas");
         break;
       }
-      case "task": { const task = taskById(taskId); if (task) openTask(task, control.closest<HTMLElement>(".rz-pane")?.dataset.view === "ideas" ? "ideas" : "tasks"); break; }
+      case "task": { const task = taskById(taskId); if (task) openTask(task, "tasks"); break; }
       case "open-task": {
         const known = taskById(taskId), conversation = Number(control.dataset.conversation);
         if (known) openTask(known, "feed");

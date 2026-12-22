@@ -338,9 +338,8 @@ export interface ProactiveProposal {
   routine?: { member_id: number; member_name: string; title: string; prompt: string; schedule: RoutineSchedule };
 }
 export interface ProactiveBuiltin { key: "brief" | "patrol"; title: string; schedule: RoutineSchedule; prompt: string; enabled: boolean; routine_id: number | null }
-export type StartedIdea = ProactiveProposal & { task_id: number };
 export interface ProactiveOverview {
-  proposals: ProactiveProposal[]; started?: StartedIdea[]; active: ProactiveTask[]; ended: ProactiveTask[];
+  proposals: ProactiveProposal[]; active: ProactiveTask[]; ended: ProactiveTask[];
   counts: { proposals: number; active: number; waiting: number };
   builtin: ProactiveBuiltin[];
 }

@@ -31,7 +31,7 @@ export default [
     [...preview(3), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), click(begun), wait(".rz-task-pill"), ...step("running", 52), check("proactive-new-started")], at("ideas")),
   scene("proactive-feed-idea", "A proposal's card in the feed opens the same preview",
     [...space, click('.thread .rz-link[data-rz="open-ideas"][data-proposal="1"]'), wait(".rz-preview"), check("proactive-preview")], at("ideas")),
-  scene("proactive-idea-start", "Start in the preview makes the task and returns to the feed, where the owner's Start quotes the idea and Raphael's reply carries the task's card; the idea stays in Ideas with its task's state, and the card opens the task's own conversation whose pill opens the list with the first step running",
+  scene("proactive-idea-start", "Start in the preview makes the task and returns to the feed, where the owner's Start quotes the idea and Raphael's reply carries the task's card; the idea leaves Ideas, and the card opens the task's own conversation whose pill opens the list with the first step running",
     [...preview(1), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), wait(begun), check("proactive-started-feed"), click(begun),
       wait('.conversation-head[data-rz-mode="task"] .rz-task-pill'), ...step("running"), check("proactive-started")], at("ideas")),
   scene("proactive-idea-like", "The preview's ⋯ menu says the owner likes this kind of proposal: the menu closes, the preview stays open and nothing starts",
