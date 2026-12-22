@@ -2787,6 +2787,9 @@ COMMIT;
 _MIGRATIONS[130] = """
 BEGIN;
 UPDATE proactive_tasks SET state = 'review', finished_at_ms = NULL WHERE state = 'cancelled';
+DELETE FROM agent_messages WHERE kind = 'event' AND CASE WHEN json_valid(text) THEN CASE json_extract(text, '$.type')
+    WHEN 'proposal_card' THEN json_extract(text, '$.proposal_id') NOT IN (SELECT id FROM proactive_proposals)
+    WHEN 'task_card' THEN json_extract(text, '$.task_id') NOT IN (SELECT id FROM proactive_tasks) END END;
 PRAGMA user_version = 130;
 COMMIT;
 """

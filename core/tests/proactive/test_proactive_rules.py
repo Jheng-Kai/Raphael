@@ -104,6 +104,52 @@ async def test_the_brief_and_the_patrol_are_made_switched_on_once_and_the_owners
     assert "proposal_create" in BRIEF_PROMPT and "change nothing" in PATROL_PROMPT
 
 
+async def test_the_built_in_routines_names_follow_the_apps_language_until_the_owner_renames_one(desk):
+    await desk.service.builtin_ready()
+    kept = (await desk.rig.call("routines.list", {"member_id": 0}))["routines"]
+    for language in ("ja", "zh-TW", "en"):
+        desk.rig.language = language
+        shown = [item["title"] for item in (await desk.rig.call("proactive.overview"))["builtin"]]
+        assert shown == [WORDS[key][language] for key in ("brief_title", "patrol_title", "checkin_title")]
+        routines = (await desk.rig.call("routines.list", {"member_id": 0}))["routines"]
+        assert sorted(item["title"] for item in routines) == sorted(shown[:2])
+        assert [(item["id"], item["enabled"], item["next_run"]) for item in routines] == [
+            (item["id"], item["enabled"], item["next_run"]) for item in kept]
+    await desk.rig.call("routines.update", {"id": desk.settings.get("proactive_routines")["patrol"], "title": "Sample watch"})
+    desk.rig.language = "de"
+    shown = [item["title"] for item in (await desk.rig.call("proactive.overview"))["builtin"]]
+    assert shown[:2] == [WORDS["brief_title"]["de"], "Sample watch"]
+
+
+async def test_the_brief_and_the_patrol_say_nothing_before_raphael_has_a_model_and_a_first_conversation(desk):
+    researcher, _ = desk.team()
+    desk.rig.service.routine_text, desk.rig.service.routine_held = desk.service.routine_text, desk.service.routine_held
+    await desk.service.builtin_ready()
+    built_in = set(desk.settings.get("proactive_routines").values())
+    own = (await desk.rig.call("routines.create", {
+        "member_id": researcher, "title": "Sample digest", "prompt": "Sum up the sample list.",
+        "schedule": {"kind": "every", "hours": 3, "from": "09:00", "to": "22:00"}}))["routine"]["id"]
+
+    def ran_in_a_day():
+        before = len(desk.work())
+        for _ in range(9):
+            desk.rig.wall.now += 3 * 3_600_000
+            desk.rig.service.tick()
+            desk.conn.execute("UPDATE worker_tasks SET state = 'done'")
+            desk.conn.commit()
+        return {work["routine_id"] for work in desk.work()[before:]}
+
+    assert ran_in_a_day() == {own}
+    desk.settings.set("agent_model", "openai/gpt-6-luna")
+    assert ran_in_a_day() == {own}
+    assert desk.conn.execute("SELECT COUNT(*) FROM agent_turns WHERE member_id = 0").fetchone()[0] == 0
+    desk.history.add(session_id="s0", question="Hello", route="answer", prefix="", text="Hi", status="done", source="app",
+                     member_id=0, conversation_id=desk.conversations.main(0))
+    assert ran_in_a_day() == {own, *built_in}
+    desk.settings.set("agent_model", "")
+    assert ran_in_a_day() == {own}
+
+
 async def test_opening_raphael_after_a_quiet_while_starts_one_read_only_check_in_but_never_the_first_meeting(desk):
     main = desk.conversations.main(0)
     assert await desk.rig.call("proactive.checkin") == {"started": False}
@@ -220,6 +266,17 @@ async def test_the_brief_patrol_and_check_in_share_one_rule_and_judge_each_item_
     desk.rig.wall.now += 31 * 86_400_000
     assert "Tidy the sample folder" not in desk.service.ledger() and "Review sample request 11" in desk.service.ledger()
     assert desk.service.propose(kind="task", title="Tidy the sample folder", steps=STEPS, source="patrol")[1]
+
+
+async def test_words_the_owner_gives_a_built_in_routine_count_beside_its_own(desk):
+    await desk.service.builtin_ready()
+    saved = desk.settings.get("proactive_routines")
+    routine = desk.rig.service.store.routine
+    assert "first where they differ" not in desk.service.routine_text(routine(saved["brief"]))
+    await desk.rig.call("routines.update", {"id": saved["brief"], "prompt": "Open with the sample weather."})
+    text = desk.service.routine_text(routine(saved["brief"]))
+    assert text.startswith(BRIEF_PROMPT) and "Open with the sample weather." in text
+    assert "sample weather" not in desk.service.routine_text(routine(saved["patrol"]))
 
 
 async def test_a_plan_names_real_members_and_keeps_within_its_limits(desk):

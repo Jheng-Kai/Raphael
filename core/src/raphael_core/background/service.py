@@ -3751,12 +3751,14 @@ class BackgroundService:
         routine_run = old.routine_id is not None and earlier is not None and earlier.route == "routine"
         latest = self._is_latest_run(earlier.id, old.routine_id) if routine_run else None
         room_turn = restart and earlier is not None and earlier.route == "room"
-        working = routine_run or old.mode == "work" or room_turn
+        of_task = old.session_id.startswith("proactive:")
+        kept = routine_run or room_turn or of_task and earlier is not None
+        working = kept or old.mode == "work"
         turn_id = history.add(
             session_id=f'work:{new_id}' if old.mode == 'work' else old.session_id,
             question=earlier.question if routine_run or earlier is not None and old.mode != 'work' else '' if old.mode == 'work' else old.text,
-            route="room" if room_turn else "routine" if routine_run else "worker" if old.mode == "work" else "delegate",
-            prefix=PREFIXES[old.language].understood if old.member_id == 0 and not routine_run and not room_turn else "",
+            route=earlier.route if kept else "worker" if old.mode == "work" else "delegate",
+            prefix=PREFIXES[old.language].understood if old.member_id == 0 and not kept else "",
             text="" if working else phrase(old.language, "handoff"),
             status="running" if working else "done",
             conversation_id=earlier.conversation_id if earlier is not None else None,
@@ -3771,6 +3773,9 @@ class BackgroundService:
             in_transaction=True,
         )
         self._store.attach_turn(new_id, turn_id, in_transaction=True)
+        if of_task:
+            self._metrics_conn.execute("UPDATE proactive_steps SET worker_task_id=? WHERE worker_task_id=?", (new_id, old.id))
+            self._metrics_conn.execute("UPDATE proactive_tasks SET report_turn_id=? WHERE report_turn_id=?", (turn_id, old.turn_id))
         if routine_run:
             if restart:
                 self._metrics_conn.execute("UPDATE routine_runs SET turn_id=? WHERE turn_id=?", (turn_id, earlier.id))

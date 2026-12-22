@@ -11,6 +11,7 @@ from .store import RESULT_MAX, WORKING_STATES, Job, Step
 from .words import say
 
 logger = logging.getLogger(__name__)
+GOING = ("queued", "running")
 
 
 class Running:
@@ -97,12 +98,11 @@ class Running:
             return made[-1]
 
         with self._conn:
-            self.store.set_step(step.id, state="running", member_id=member_id, attempts=attempt,
-                                tried=(*step.tried, member_id), worker_task_id=None)
+            self.store.set_step(step.id, state="running", member_id=member_id, attempts=attempt, tried=(*step.tried, member_id))
         try:
             worker = self._background.submit(
                 session_id=session, text=self.brief(job, step, self.store.steps(job.id)), language=language,
-                model=self.model_of(speaker), member_id=member_id, prepare_routine_turn=prepare)
+                model=self.model_of(speaker), member_id=member_id, rerun_of=step.worker_task_id, prepare_routine_turn=prepare)
         except Refused as error:
             logger.info("A task step could not start: %s", error.kind)
             current = self.store.step(step.id)
@@ -117,7 +117,7 @@ class Running:
                 self._notify("agent.turn", {"turn_id": made[-1], "member_id": member_id})
         found = self.store.job(job.id)
         assert found is not None
-        self.changed(found)
+        self.set_state(found, "running")
 
     def worker_changed(self, worker_task_id: Any, state: Any) -> None:
         if type(worker_task_id) is not int:
@@ -131,10 +131,14 @@ class Running:
         if job is None or job.state not in WORKING_STATES:
             return
         if state in FINAL_STATES:
-            self.ended(job, step, worker_task_id, state)
-        elif state == "running" and step.state == "wait":
+            if step.state in ("running", "wait"):
+                self.ended(job, step, worker_task_id, state)
+        elif state in GOING and step.state in ("wait", "fail"):
+            task = self._background.task(worker_task_id)
+            if task is None or task.state not in GOING:
+                return
             with self._conn:
-                self.store.set_step(step.id, state="running")
+                self.store.set_step(step.id, state="running", result="" if step.state == "fail" else step.result)
             self.advance(job.id)
 
     def worker_waiting(self, worker_task_id: Any) -> None:
@@ -167,6 +171,8 @@ class Running:
             self.stuck(job, step, say(language, "reason_cancelled"))
         elif not worked and any(reason == "denied" for _, reason in calls):
             self.stuck(job, step, say(language, "declined"))
+        elif state == "interrupted" and step.attempts < STEP_ATTEMPTS and self._members.speaker(step.member_id) is not None:
+            self.dispatch(job, step, step.member_id)
         else:
             self.failed(job, step, say(language, f"reason_{state}" if state in ("limit", "interrupted") else "reason_failed"))
 
@@ -179,14 +185,14 @@ class Running:
             return
         note = say(language, "reassigned", before=self._name(step.member_id), after=self._name(candidate))
         with self._conn:
-            self.store.set_step(step.id, state="todo", result=note, worker_task_id=None)
+            self.store.set_step(step.id, state="todo", result=note)
         current = self.store.step(step.id)
         assert current is not None
         self.dispatch(job, current, candidate)
 
     def stuck(self, job: Job, step: Step, reason: str) -> None:
         with self._conn:
-            self.store.set_step(step.id, state="fail", result=reason[:RESULT_MAX], worker_task_id=None)
+            self.store.set_step(step.id, state="fail", result=reason[:RESULT_MAX])
         self.advance(job.id)
 
     def member_ready(self, job: Job, step: Step, member_id: int) -> None:
@@ -308,3 +314,4 @@ class Running:
             task = self._background.task(worker) if worker is not None else None
             if task is not None and task.state in FINAL_STATES:
                 self.worker_changed(worker, task.state)
+            self.advance(job.id)

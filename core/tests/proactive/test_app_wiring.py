@@ -1,9 +1,12 @@
 import asyncio
+import sqlite3
+from contextlib import closing
 from types import SimpleNamespace
 
 import pytest
 
 from raphael_core.app import App
+from raphael_core.background.service import SIGNIN_REASONS
 from raphael_core.background.tasks import FINAL_STATES
 from raphael_core.proactive.planning import PATROL_PROMPT
 
@@ -38,10 +41,10 @@ async def until(done, timeout=90.0):
         await asyncio.sleep(0.05)
 
 
-async def settled(app, task):
+async def settled(app, task, past=("running",)):
     async def read():
         view = (await app.call("proactive.task", {"task_id": task["id"]}))["task"]
-        return view if view["state"] != "running" else None
+        return view if view["state"] not in past else None
 
     return await until(read)
 
@@ -140,6 +143,70 @@ async def test_deleting_a_started_task_stops_its_work_and_removes_it(app):
     assert (await app.call("proactive.overview"))["active"] == []
 
 
+async def held(app, nth):
+    reached, run, runs = asyncio.Event(), app.background._host.run, []
+
+    async def hold(current, spec):
+        runs.append(current.task_id)
+        if len(runs) < nth:
+            return await run(current, spec)
+        reached.set()
+        await asyncio.Event().wait()
+
+    app.background._host.run = hold
+    return reached
+
+
+@pytest.mark.parametrize("nth", [1, 3], ids=["a step", "the result"])
+async def test_closing_the_app_in_the_middle_of_a_task_goes_on_with_that_run_alone(app, tmp_path, nth):
+    reached = await held(app, nth)
+    task = await started(app)
+    await asyncio.wait_for(reached.wait(), 90)
+    later = tmp_path / "later"
+    later.mkdir()
+    with closing(sqlite3.connect(later / "raphael.db")) as left:
+        app._conn.backup(left)
+    again = App(data_dir=later, fake_llm=True, load_kit=lambda: SimpleNamespace())
+    try:
+        again.background.start()
+        await again.call("proactive.overview")
+        done = await settled(again, task)
+        assert (done["state"], [step["attempts"] for step in done["steps"]]) == ("review", [1, 1])
+        runs = [tuple(row) for row in again._conn.execute("SELECT member_id, state FROM worker_tasks ORDER BY id")]
+        researcher, writer = (step["member_id"] for step in done["steps"])
+        assert runs == ([(researcher, "interrupted"), (researcher, "done"), (writer, "done"), (0, "done")] if nth == 1 else
+                        [(researcher, "done"), (writer, "done"), (0, "interrupted"), (0, "done")])
+        turns = (await again.call("agent.history.list", {"member_id": researcher}))["turns"]
+        assert [turn["task_step"]["task_id"] for turn in turns if turn["question"] == STEPS[0]["goal"]] == [task["id"]]
+        told = (await again.call("agent.history.list", {"conversation_id": task["conversation_id"]}))["turns"]
+        assert [(turn["status"], bool(turn["text"])) for turn in told if turn["route"] == "proactive"] == [("done", True)]
+    finally:
+        await again.aclose()
+
+
+async def test_signing_in_again_runs_only_a_stuck_steps_last_attempt_and_the_task_goes_on(app):
+    run = app.background._host.run
+    reached = await held(app, 1)
+    task = await started(app)
+    await asyncio.wait_for(reached.wait(), 90)
+    refused = {"status": "failed", "kind": "error", "reason": SIGNIN_REASONS[0]}
+    for _ in range(2):
+        step = app.proactive.store.steps(task["id"])[0]
+        app.background._store.finish(step.worker_task_id, "failed", prefix="", text="Signed out.", detail=None, reason=refused["reason"])
+        app.proactive.worker_changed(step.worker_task_id, "failed")
+    stuck = (await app.call("proactive.task", {"task_id": task["id"]}))["task"]
+    assert (stuck["state"], stuck["waiting"]["kind"]) == ("needs", "stuck")
+    app.background._host.run = run
+    app.background._cli_of = lambda *_: "sample"
+    await app.background._clean_sign_in_failures("sample")
+    done = await settled(app, task, ("needs", "running"))
+    assert done["state"] == "review" and all(step["result"] for step in done["steps"])
+    assert app._conn.execute("SELECT COUNT(*) FROM worker_tasks").fetchone()[0] == 5
+    assert done["steps"][0]["member_id"] == 0
+    turns = (await app.call("agent.history.list", {"conversation_id": task["conversation_id"]}))["turns"]
+    assert [turn["task_step"]["task_id"] for turn in turns if turn["question"] == STEPS[0]["goal"]] == [task["id"]]
+
+
 async def test_a_new_install_starts_with_the_brief_and_the_patrol_on_and_nothing_proposed(app):
     app.proactive.start_routines()
     app.proactive.start_routines()
@@ -151,6 +218,10 @@ async def test_a_new_install_starts_with_the_brief_and_the_patrol_on_and_nothing
     assert all(item["enabled"] and item["next_run"] for item in routines)
     assert overview["proposals"] == [] and overview["active"] == [] and overview["ended"] == []
     assert await app.call("proactive.checkin") == {"started": False}
+    app._conn.execute("UPDATE routines SET next_run_ms = ?", (app.members._now_ms(),))
+    app.members.tick()
+    assert app._conn.execute("SELECT COUNT(*) FROM routine_slots WHERE reason = 'held'").fetchone()[0] == 2
+    assert app._conn.execute("SELECT COUNT(*) FROM agent_turns").fetchone()[0] == 0
     app.proactive.propose(kind="task", title="Review sample request", steps=STEPS, source="brief")
     patrol = next(item["routine_id"] for item in overview["builtin"] if item["key"] == "patrol")
     assert "turn_id" in await app.call("routines.run", {"id": patrol})

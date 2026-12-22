@@ -18,7 +18,7 @@ from .planning import (BRIEF_PROMPT, BUILTIN, CHECKIN_PROMPT, CHECKIN_QUIET_MS, 
 from .runner import Running
 from .store import ACTIVE_STATES, ENDED_STATES, PROPOSAL_KINDS, REASON_MAX, TITLE_MAX, Job, ProactiveStore, Proposal
 from .views import Views
-from .words import say
+from .words import WORDS, say
 
 logger = logging.getLogger(__name__)
 _LAST_TURN = "SELECT MAX(created_at_ms) FROM agent_turns WHERE conversation_id = ?"
@@ -66,6 +66,14 @@ class ProactiveService(Planning, Views, Running):
             self._settings.set("proactive_routines", saved)
         self.changed()
 
+    async def _name_builtins(self) -> None:
+        saved = self._settings.get("proactive_routines")
+        for key, spec in BUILTIN.items():
+            routine, names = self._members.store.routine(saved[key]) if key in saved else None, WORDS[spec["title"]]
+            title = names[self._lang()]
+            if routine is not None and routine.title != title and routine.title in names.values():
+                await self._call("routines.update", {"id": routine.id, "title": title})
+
     async def _make_builtin(self, key: str) -> dict:
         return await self._call("routines.create", {
             "member_id": 0, "title": say(self._lang(), BUILTIN[key]["title"]),
@@ -84,7 +92,9 @@ class ProactiveService(Planning, Views, Running):
         key = next((key for key, value in saved.items() if value == routine.id and key in BUILTIN), None)
         if key is None:
             return None
-        return (BRIEF_PROMPT if key == "brief" else PATROL_PROMPT) + self.ledger()
+        words = BRIEF_PROMPT if key == "brief" else PATROL_PROMPT
+        given = "" if routine.prompt == words else f"\n\nThe owner's words for this routine, first where they differ:\n{routine.prompt}"
+        return words + given + self.ledger()
 
     def register(self, router) -> None:
         methods = {
@@ -215,8 +225,9 @@ class ProactiveService(Planning, Views, Running):
             proposal, created = self.propose(
                 kind=arguments.get("kind"), title=arguments.get("title"), reason=arguments.get("reason", ""),
                 steps=arguments.get("steps"), routine=arguments.get("routine"), source=source, turn_id=turn_id)
+            note = "It waits among Raphael's ideas for the owner. Nothing runs until they press Start on it; do not start it yourself."
             return {"proposal": {"id": proposal.id, "title": proposal.title, "state": proposal.state}, "created": created,
-                    "note": "It waits among Raphael's ideas for the owner. Nothing runs until they press Start on it; do not start it yourself."}
+                    **({"note": note} if proposal.state == "open" else {})}
         if name != "task_plan":
             raise invalid_params("unknown proactive tool")
         if set(arguments) - {"title", "goal", "steps", "start"}:
@@ -247,6 +258,7 @@ class ProactiveService(Planning, Views, Running):
         if not self._recovered:
             self._recovered = True
             self.recover()
+        await self._name_builtins()
         active = self.store.jobs(ACTIVE_STATES, TASKS_LISTED)
         ended = self.store.jobs(ENDED_STATES, TASKS_LISTED)
         steps = self.store.steps_of([job.id for job in (*active, *ended)])
@@ -420,12 +432,15 @@ class ProactiveService(Planning, Views, Running):
         task = self._background.task(self._checkin) if self._checkin is not None else None
         return task is not None and task.state not in FINAL_STATES
 
+    def _last_turn(self) -> int | None:
+        return self._conn.execute(_LAST_TURN, (self._conversations.main(0),)).fetchone()[0]
+
+    def routine_held(self, routine) -> bool:
+        return (routine.id in self._settings.get("proactive_routines").values()
+                and (not self.model_of(self._members.speaker(0)) or self._last_turn() is None))
+
     async def _checkin_start(self, params: dict) -> dict:
-        main = self._conversations.main(0)
-        last = self._conn.execute(_LAST_TURN, (main,)).fetchone()[0]
-        speaker = self._members.speaker(0)
-        model = (speaker.model or self._settings.get("agent_model")) if speaker is not None else ""
-        model = model.strip() if isinstance(model, str) else ""
+        main, last, model = self._conversations.main(0), self._last_turn(), self.model_of(self._members.speaker(0))
         if (not self._settings.get("proactive_checkin") or self._checking_in() or not model or last is None
                 or self._now_ms() - last < CHECKIN_QUIET_MS):
             return {"started": False}

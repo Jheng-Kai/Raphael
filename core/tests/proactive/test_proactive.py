@@ -224,12 +224,14 @@ async def test_a_failed_step_goes_to_the_chief_and_the_chiefs_own_to_raphael(des
     chief, writer = desk.team()
     first, second = (writer, chief) if failing == "Sample Writer" else (chief, 0)
     task = await desk.task([{"goal": "Collect the three sample price lists", "member": failing}])
-    desk.end(desk.worker(task, 1), "failed", text="The source was unreachable.")
+    failed = desk.worker(task, 1)
+    desk.end(failed, "failed", text="The source was unreachable.")
     task = await desk.view(task)
     step = task["steps"][0]
     assert (step["state"], step["member_id"], step["attempts"]) == ("running", second, 2)
     assert step["result"] == f"{failing} could not finish it, so {next_name} takes over"
     assert [item["member_id"] for item in desk.work()] == [first, second]
+    assert desk.rig.background.store.get(desk.worker(task, 1)).rerun_of == failed
     assert task["state"] == "running"
     desk.end(desk.worker(task, 1))
     assert (await desk.view(task))["steps"][0]["state"] == "done"
@@ -452,6 +454,15 @@ async def test_saying_more_in_a_tasks_conversation_goes_on_with_the_steps_still_
     assert desk.service.store.proposals() == [] and desk.service.task_note(desk.conversations.main(0)) == ""
 
 
+async def test_new_steps_take_the_place_of_a_slime_nobody_has_agreed_to_yet(desk):
+    desk.team()
+    task = await desk.chat_task(NEW)
+    assert task["waiting"]["kind"] == "create_member"
+    desk.service.model_tool("task_plan", {"steps": STEPS[:1]}, conversation_id=task["conversation_id"], turn_id=None)
+    view = await desk.view(task)
+    assert (view["state"], [step["goal"] for step in view["steps"]]) == ("running", [STEPS[0]["goal"]]) and "waiting" not in view
+
+
 async def test_a_restart_takes_up_a_result_that_ended_while_nobody_listened(desk):
     desk.team()
     desk.settings.set("agent_model", "openai/gpt-6-luna")
@@ -463,6 +474,85 @@ async def test_a_restart_takes_up_a_result_that_ended_while_nobody_listened(desk
     desk.service.worker_changed = listen
     await desk.rig.call("proactive.overview")
     assert (await desk.view(task))["state"] == "review"
+
+
+async def test_a_step_cut_off_goes_on_with_its_own_member_and_cut_again_waits_for_the_owner(desk):
+    researcher, _ = desk.team()
+    task = await desk.task()
+    first = desk.worker(task, 1)
+    desk.end(first, "interrupted", text="")
+    view = await desk.view(task)
+    step = view["steps"][0]
+    assert (view["state"], step["state"], step["member_id"], step["attempts"], step["result"]) == ("running", "running", researcher, 2, "")
+    second = desk.worker(task, 1)
+    assert desk.rig.background.store.get(second).rerun_of == first
+    desk.end(second, "interrupted", text="")
+    view = await desk.view(task)
+    assert (view["state"], view["waiting"]["kind"], len(desk.work())) == ("needs", "stuck", 2)
+
+
+async def test_a_step_cut_off_while_it_waited_for_the_owner_goes_on_and_no_longer_waits(desk):
+    researcher, _ = desk.team()
+    task = await desk.task()
+    worker = desk.worker(task, 1)
+    desk.service.worker_waiting(worker)
+    assert (await desk.view(task))["state"] == "needs"
+    desk.end(worker, "interrupted", text="")
+    view = await desk.view(task)
+    assert (view["state"], view["steps"][0]["state"], view["steps"][0]["member_id"]) == ("running", "running", researcher)
+
+
+async def test_a_cut_off_step_whose_member_is_gone_goes_to_the_chief(desk):
+    chief, writer = desk.team()
+    task = await desk.task([{"goal": "Write the comparison copy", "member": "Sample Writer"}])
+    desk.rig.service.store.delete_member(writer)
+    desk.end(desk.worker(task, 1), "interrupted", text="")
+    assert [item["member_id"] for item in desk.work()] == [writer, chief]
+
+
+async def test_a_stuck_step_whose_last_run_goes_again_takes_the_task_with_it(desk):
+    desk.team()
+    task = await desk.task()
+    for _ in range(2):
+        desk.end(desk.worker(task, 1), "failed", text="Signed out.")
+    failed = desk.worker(task, 1)
+    for late in ("failed", "running", "queued"):
+        desk.service.worker_changed(failed, late)
+    assert (await desk.view(task))["steps"][0]["state"] == "fail" and len(desk.work()) == 2
+    last = desk.rig.background.store.create(session_id="again", language="en", text="", rerun_of=failed)
+    with desk.conn:
+        desk.service.store.set_step(desk.service.store.steps(task["id"])[0].id, worker_task_id=last)
+    desk.service.worker_changed(last, "queued")
+    view = await desk.view(task)
+    assert (view["state"], view["steps"][0]["state"], view["steps"][0]["result"]) == ("running", "running", "") and "waiting" not in view
+    desk.end(last)
+    view = await desk.view(task)
+    assert [step["state"] for step in view["steps"]] == ["done", "running"]
+
+
+async def test_a_restart_goes_on_with_a_task_left_between_two_steps(desk):
+    _, writer = desk.team()
+    task = await desk.task()
+    step = desk.service.store.steps(task["id"])[0]
+    with desk.conn:
+        desk.service.store.set_step(step.id, state="done", result="Three lists.", worker_task_id=None)
+    await desk.rig.call("proactive.overview")
+    view = await desk.view(task)
+    assert [(item["state"], item["member_id"]) for item in view["steps"]][1] == ("running", writer)
+
+
+async def test_a_deleted_tasks_number_is_never_given_to_another_and_its_steps_stay_named_a_tasks(desk):
+    researcher, _ = desk.team()
+    gone = await desk.task()
+    feed = next(turn["id"] for turn in desk.turns(desk.conversations.main(0)) if desk.events(turn["id"]))
+    step = desk.history.list(limit=5, member_id=researcher)[0]
+    await desk.rig.call("proactive.task_delete", {"task_id": gone["id"]})
+    new = await desk.task(title="Another sample task")
+    assert new["id"] != gone["id"]
+    turns = [desk.history.get(feed)]
+    shown = desk.service.current_cards(desk.history.messages([feed]), turns)[feed]
+    assert not [message for message in shown if message["kind"] == "event"]
+    assert desk.service.step_origins([step]) == {step.id: {"task_id": gone["id"], "conversation_id": None}}
 
 
 async def test_a_step_waiting_for_approval_shows_in_the_task_and_resumes(desk):

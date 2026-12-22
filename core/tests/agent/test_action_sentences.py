@@ -194,7 +194,8 @@ def test_a_step_the_owner_refuses_ends_as_refused_and_is_never_an_error(conn):
     assert len(steps_of(history, turn)) == 1
 
 
-@pytest.mark.parametrize("tool", ["next_step", "ask_owner", "email_draft", "slack_draft", "connect_app", "request_secret"])
+@pytest.mark.parametrize("tool", ["next_step", "ask_owner", "email_draft", "slack_draft", "connect_app", "request_secret",
+                                  "proposal_create", "task_plan"])
 def test_a_step_that_is_a_card_is_not_told_twice(conn, tool):
     history = AgentHistory(conn)
     turn = history.add(session_id="sample", question="Sample", route="answer", prefix="", text="", status="running")

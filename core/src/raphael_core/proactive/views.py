@@ -90,8 +90,7 @@ class Views:
     def step_origins(self, turns: list[Turn]) -> dict[int, dict]:
         jobs = {turn.id: int(job) for turn in turns if is_task_step(turn) and (job := turn.session_id.split(":")[1]).isdecimal()}
         conversations = self.store.conversations_of(set(jobs.values())) if jobs else {}
-        return {turn_id: {"task_id": job_id, "conversation_id": conversations[job_id]}
-                for turn_id, job_id in jobs.items() if job_id in conversations}
+        return {turn_id: {"task_id": job_id, "conversation_id": conversations.get(job_id)} for turn_id, job_id in jobs.items()}
 
     def current_cards(self, messages: dict[int, list[dict]], turns: list[Turn]) -> dict[int, list[dict]]:
         unasked = {turn.id for turn in turns if turn.source in ("routine", PROACTIVE)}

@@ -2653,6 +2653,23 @@ def test_v129_keeps_every_task_with_its_steps_and_conversation_and_a_stopped_one
             upgraded.execute("UPDATE proactive_tasks SET state = 'stopped'")
 
 
+def test_v130_cards_of_tasks_and_ideas_that_are_gone_leave_the_conversation_and_every_other_line_stays(monkeypatch, tmp_path):
+    path = tmp_path / "v129.db"
+    kept = ['{"type": "proposal_card", "proposal_id": 1}', '{"type": "task_card", "task_id": 1}', '{"type": "proposal_card", "propo',
+            '{"type": "action", "task_id": 9}', "not json at all"]
+    with monkeypatch.context() as old:
+        old.setattr(db, "LATEST_VERSION", 129)
+        with closing(db.connect(path)) as conn, conn:
+            conn.execute("INSERT INTO proactive_proposals(kind,title,created_at_ms) VALUES ('task','Compare sample prices',5)")
+            conn.execute("INSERT INTO proactive_tasks(title,conversation_id,created_at_ms) VALUES ('Compare sample prices',7,6)")
+            lines = [*kept, '{"type": "proposal_card", "proposal_id": 2}', '{"type": "task_card", "task_id": 2}']
+            conn.executemany("INSERT INTO agent_messages(turn_id,seq,kind,text,at_ms) VALUES (1,?,'event',?,5)", enumerate(lines))
+            conn.execute("INSERT INTO agent_messages(turn_id,seq,kind,text,at_ms) VALUES (1,99,'reply',?,5)", (lines[-1],))
+    with closing(db.connect(path)) as upgraded:
+        found = upgraded.execute("SELECT text FROM agent_messages ORDER BY seq")
+        assert [row[0] for row in found] == [*kept, '{"type": "task_card", "task_id": 2}']
+
+
 def test_v130_a_cancelled_task_waits_for_the_owner_again_with_its_steps_and_conversation(monkeypatch, tmp_path):
     path = tmp_path / "v129.db"
     with monkeypatch.context() as old:

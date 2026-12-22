@@ -18,7 +18,8 @@ _SENSITIVE = re.compile(r"(?:https?://|(?<![\w.+-])[\w.+-]+@[\w.-]+|(?:sk|ghp|gh
 _UNSAID = re.compile(r"\b[a-z][\w+.-]*://|\w=\S", re.I)
 _FOLDER_CHANGE = re.compile(r"^\s*(?:(?:cd|chdir|pushd|push-location|set-location|sl)(?:[ \t]+(?:/d|-literalpath|-path))?[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;&|]+)[ \t]*(?:&&|;|\r?\n)\s*)+", re.I)
 SAID_CHARS = 200
-SHOWN_AS_CARDS = frozenset({"next_step", "ask_owner", "email_draft", "slack_draft", "connect_app", "request_secret"})
+SHOWN_AS_CARDS = frozenset({"next_step", "ask_owner", "email_draft", "slack_draft", "connect_app", "request_secret",
+                            "proposal_create", "task_plan"})
 _APPS = {"googlecalendar":"Google Calendar", "github":"GitHub", "gmail":"Gmail", "notion":"Notion", "slack":"Slack", "googledrive":"Google Drive"}
 _ATTACHMENT_COPY = {
     "zh-TW": ("正在複製附件到電腦", "已複製附件到電腦"),

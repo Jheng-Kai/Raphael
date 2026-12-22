@@ -255,6 +255,7 @@ class MembersService:
         self._imports: dict[str, SimpleNamespace] = {}
         self.timezone_seen: Callable[[str], None] | None = None
         self.routine_text: Callable[[Any], str | None] | None = None
+        self.routine_held: Callable[[Any], bool] | None = None
         self.computer_data = None
         self.remove_messaging = None
         self.deleting: set[int] = set()
@@ -2921,6 +2922,9 @@ class MembersService:
         if not self.admit_routine(routine, allow_paused=test_run):
             if claim_id is not None:
                 self._skip_slot(routine, claim_id, "refused")
+            return None
+        if claim_id is not None and self.routine_held is not None and self.routine_held(routine):
+            self._skip_slot(routine, claim_id, "held")
             return None
         speaker = self.store.speaker(routine.member_id)
         if speaker is None:

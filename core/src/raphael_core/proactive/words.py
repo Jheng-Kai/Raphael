@@ -106,7 +106,7 @@ _ROWS = {
         "Comecei. Aviso aqui quando estiver pronto ou precisar de você.", "Avviato. Ti avviso qui quando è pronto o ho bisogno di te.",
         "Начал. Сообщу здесь, когда будет готово или понадобитесь вы.", "Đã bắt đầu. Tôi sẽ báo ở đây khi xong hoặc khi cần bạn.",
         "เริ่มแล้ว จะบอกตรงนี้เมื่อเสร็จหรือเมื่อต้องการคุณ", "Sudah dimulai. Saya kabari di sini saat selesai atau butuh Anda.",
-        "Başladım. Hazır olduğunda ya da sana ihtiyaç olduğunda burada söylerim."),
+        "Başladım. Hazır olduğunda ya da size ihtiyaç olduğunda burada söylerim."),
     "feed_review": (
         "做好了，等你看結果：{title}", "Ready for you to look at: {title}", "できました。結果を見てください：{title}",
         "做好了，等你看结果：{title}", "완료, 결과를 확인해 주세요: {title}", "Listo para que lo veas: {title}",

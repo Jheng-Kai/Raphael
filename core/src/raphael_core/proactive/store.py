@@ -143,8 +143,8 @@ class ProactiveStore:
 
     def add_job(self, *, title: str, goal: str, conversation_id: int, proposal_id: int | None, steps: list[dict]) -> Job:
         cursor = self._conn.execute(
-            "INSERT INTO proactive_tasks (title, goal, conversation_id, proposal_id, created_at_ms) VALUES (?, ?, ?, ?, ?)",
-            (title, goal, conversation_id, proposal_id, self._now_ms()),
+            "INSERT INTO proactive_tasks (id, title, goal, conversation_id, proposal_id, created_at_ms) VALUES (?, ?, ?, ?, ?, ?)",
+            (conversation_id, title, goal, conversation_id, proposal_id, self._now_ms()),
         )
         job_id = int(cursor.lastrowid)
         self._add_steps(job_id, steps, 1)
@@ -153,7 +153,8 @@ class ProactiveStore:
         return found
 
     def replace_unfinished(self, job_id: int, steps: list[dict]) -> None:
-        self._conn.execute("DELETE FROM proactive_steps WHERE task_id = ? AND state != 'done' AND worker_task_id IS NULL", (job_id,))
+        self._conn.execute("DELETE FROM proactive_steps WHERE task_id = ? AND state != 'done'"
+                           " AND (worker_task_id IS NULL OR state = 'fail')", (job_id,))
         last = self._conn.execute("SELECT COALESCE(MAX(position), 0) FROM proactive_steps WHERE task_id = ?", (job_id,)).fetchone()[0]
         self._add_steps(job_id, steps, last + 1)
 

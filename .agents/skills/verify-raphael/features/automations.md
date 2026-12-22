@@ -10,11 +10,12 @@ Skip and Not interested slide it out of the list and the feed at once, and it st
 conversation; a proposal made while the owner talks stands as a card there too. Start brings the owner back to the feed, where their Start
 quotes the idea and Raphael's reply carries the task's card, and the idea stays in the proposals tab with its task's ring. A card of the
 feed looks like an attached file, with its mark and a line that says what it is; a task has a conversation of its own, whose plan is a
-checklist that stays at the very end of the conversation and ticks as its steps run in the background, one member each; in that
+checklist that stays at the very end of the conversation while steps run in the background, one member each, ticking as they finish; in that
 member's conversation the step is headed as a task of Raphael's, never as a routine, and pressing that line opens the task. What a task waits for is one card under the
 checklist: a new slime to create, a stuck step to hand on, a member's own permission question, or a
-member waiting in its own conversation. When every step is done Raphael writes the result as a message in that conversation and the task
-waits for the owner to look: only their Done finishes it. Delete stops a task at once and removes it with its conversation. The panel lists the
+member waiting in its own conversation. When every step is done Raphael writes the result as a message in that conversation, the checklist folds into the
+header's pill, which opens it, and the task waits for the owner to look: only their Done finishes it. Delete stops a task at once and removes it with its conversation.
+Closing the app in the middle of a step or of the result goes on with that one run at the next start, by the same member. The panel lists the
 two built-in routines, both made switched on, with a switch each and no number to tune, and below them the check-in with a
 switch of its own. Coming back to Raphael after three quiet hours starts one check-in: Raphael speaks first, never at a
 first meeting, and never while its switch is off.
@@ -30,11 +31,11 @@ npm run look -- proactive-feed proactive-entry-away proactive-entry-rail proacti
 The fixture is the mock IPC's own (`variant.proactive`): made-up proposals, tasks, steps and members, and no core,
 model, scheduler or connected app runs. `proactive-align` measures the waiting card's left edge against the checklist
 above it and against the reply, and fails on any difference of half a pixel or more.
-`proactive-result` drives a running task to its end and checks the header and Raphael's result above the steps;
+`proactive-result` drives a running task to its end and checks the header, Raphael's result and the checklist the header's pill opens;
 `proactive-finish` presses Done and `proactive-delete` Delete in a task row's ⋯. `proactive-page` opens a page inside a task and checks that one back button is left.
 `proactive-slime-unchanged` checks that a slime's header has no tabs; `proactive-feed` that arriving asks for one
-check-in. Core behaviour (proposal limits, the steps' order, the next member after a failure, approvals, deleting a task, the written result, the built-in
-routines made once and switched on, the check-in's conditions) is in
+check-in. Core behaviour (proposal limits, the steps' order, the next member after a failure, approvals, deleting a task, the written result, a run cut off by closing the app, the built-in
+routines made once and switched on, their names and their silence without a model, the check-in's conditions) is in
 `core/tests/proactive/test_proactive.py` and `test_proactive_rules.py`, and `test_app_wiring.py` runs a task through the
 real background engine with the offline model; a PNG cannot prove any of it.
 
