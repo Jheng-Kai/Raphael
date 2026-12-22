@@ -9,6 +9,7 @@ from dataclasses import replace
 import httpx
 
 from ... import keychain
+from ...origins import same_server
 from ...protocol import INTERNAL_ERROR, INVALID_PARAMS, RpcError
 from ..catalog import FILE_INPUT, ROLE_OF_SETTING, CatalogEntry, ModelPrice, refusal
 from ..model_ref import split_api_ref
@@ -336,9 +337,14 @@ class ProviderRegistry:
         await self._write(pid, config, params)
         return {"provider": self.view(pid)}
 
+    def _moved(self, pid, config):
+        old = self._configs.get(pid)
+        return (old is not None and config["kind"] not in ("bedrock", "vertex")
+                and not same_server(old["base_url"], config["base_url"]))
+
     async def _write(self, pid, config, params):
         secret = self._secret(pid)
-        changed_secret = bool(set(params) & {"key", "secret", "key_id", "service_account"})
+        changed_secret = self._moved(pid, config) or bool(set(params) & {"key", "secret", "key_id", "service_account"})
         old_key = secret.get() if changed_secret else None
         new_key = params.get("service_account", params.get("key"))
         if config["kind"] == "bedrock" and changed_secret:
@@ -457,7 +463,7 @@ class ProviderRegistry:
         kind = config["kind"]
         fields = {"bedrock": ("key_id", "secret"), "vertex": ("service_account",)}.get(kind, ("key",))
         typed = {field: params[field] for field in fields if params.get(field)}
-        stored = self._secret(pid).get() if pid and len(typed) < len(fields) else None
+        stored = self._secret(pid).get() if pid and len(typed) < len(fields) and not self._moved(pid, config) else None
         if kind == "bedrock":
             credentials = json.loads(stored) if stored else {}
             credentials.update(typed)

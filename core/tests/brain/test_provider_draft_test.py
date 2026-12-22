@@ -126,3 +126,41 @@ async def test_no_typed_secret_reaches_a_log_a_result_or_an_error(caplog):
             await h.router.call("providers.test", {"kind": "openai", "key": secret, "base_url": "ftp://x"})
         assert secret not in str(raised.value) and secret not in repr(raised.value.__dict__)
     assert secret not in caplog.text
+
+
+async def moved_to(address):
+    async with Harness(models) as h:
+        provider = (await h.router.call("providers.add", {
+            "kind": "openai_compatible", "base_url": "https://a.example/v1", "key": SAVED}))["provider"]
+        stored = h.stored()
+        h.requests.clear()
+        h.handler = lambda request: httpx.Response(401, json={"error": "Denied"})
+        patch = {"id": provider["id"], "name": "Renamed", "base_url": address}
+        refused = await h.router.call("providers.test", patch)
+        assert not refused["ok"] and h.stored() == stored and h.credential(provider["id"]).get() == SAVED
+        h.handler = models
+        assert (await h.router.call("providers.test", patch))["ok"]
+        saved = (await h.router.call("providers.update", patch))["provider"]
+        assert (saved["name"], saved["base_url"]) == ("Renamed", address)
+        return {request.headers.get("Authorization") for request in h.requests}, h.credential(provider["id"]).get()
+
+
+@pytest.mark.parametrize("address", ["https://b.example/v1", "https://a.example:8443/v1", "https://a.example.b.example/v1"])
+async def test_a_saved_key_never_goes_to_another_server(address):
+    assert await moved_to(address) == ({None}, None)
+
+
+@pytest.mark.parametrize("address", ["https://a.example/v1", "https://a.example/v2", "https://A.example:443/v1"])
+async def test_a_saved_key_stays_while_the_server_is_the_same(address):
+    assert await moved_to(address) == ({f"Bearer {SAVED}"}, SAVED)
+
+
+async def test_a_new_server_is_tested_and_saved_with_the_key_typed_for_it():
+    async with Harness(models) as h:
+        provider = (await h.router.call("providers.add", {
+            "kind": "openai_compatible", "base_url": "https://a.example/v1", "key": SAVED}))["provider"]
+        patch = {"id": provider["id"], "base_url": "https://b.example/v1", "key": TYPED}
+        assert (await h.router.call("providers.test", patch))["ok"]
+        assert h.requests[-1].headers["Authorization"] == f"Bearer {TYPED}"
+        await h.router.call("providers.update", patch)
+        assert h.credential(provider["id"]).get() == TYPED

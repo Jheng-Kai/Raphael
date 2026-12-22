@@ -18,6 +18,7 @@ from ..worker.guards import argument_refusal
 from ..agent.policy import PLUGIN_PREFIX, Tier
 from ..clock import wall_clock_ms
 from ..connectors.http import ConnectorFailure
+from ..origins import same_server
 from ..protocol import INTERNAL_ERROR, RpcError, invalid_params
 from ..router import Router
 from . import catalog
@@ -450,7 +451,8 @@ class IntegrationsService:
         old = self._server(params) if params.get("id") else None
         raw = copy.deepcopy(params)
         if old:
-            for field, kind in (("env", "env"), ("headers", "header")):
+            stays = same_server(old.url or "", str(raw.get("url") or ""))
+            for field, kind in (("env", "env"), *([("headers", "header")] if stays else [])):
                 for pair in raw.get(field, []):
                     if isinstance(pair, dict) and pair.get("value") == "" and pair.get("name") in getattr(old, field):
                         pair["value"] = self._vault.get(secret_name(old.id, kind, pair["name"])) or ""

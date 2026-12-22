@@ -4,6 +4,7 @@ import pytest
 
 from raphael_core.integrations.service import IntegrationsService
 from raphael_core.integrations.vault import secret_name
+from raphael_core.protocol import RpcError
 from raphael_core.router import Router
 
 
@@ -40,6 +41,22 @@ async def test_edit_preserves_blank_secrets_and_removes_omitted_names(rpc, vault
     assert not changed["enabled"]
     assert vault.get(secret_name(server["id"], "env", "TOKEN")) == "saved"
     assert vault.get(secret_name(server["id"], "env", "DROP")) is None
+
+
+async def test_a_saved_header_never_goes_to_another_server(rpc, vault):
+    draft = {"name": "Notes", "transport": "http", "url": "https://a.example/mcp"}
+    server = (await rpc.call("integrations.add", {**draft, "headers": [{"name": "Authorization", "value": "Bearer saved"}]}))["server"]
+    blank = {**draft, "id": server["id"], "headers": [{"name": "Authorization", "value": ""}]}
+    for call in ("integrations.test", "integrations.update"):
+        with pytest.raises(RpcError, match="Authorization needs a value"):
+            await rpc.call(call, {**blank, "url": "https://b.example/mcp"})
+    header = secret_name(server["id"], "header", "Authorization")
+    assert vault.get(header) == "Bearer saved"
+    await rpc.call("integrations.update", {**blank, "name": "Renamed", "url": "https://a.example/mcp/v2"})
+    assert vault.get(header) == "Bearer saved"
+    typed = [{"name": "Authorization", "value": "Bearer new"}]
+    await rpc.call("integrations.update", {**blank, "url": "https://b.example/mcp", "headers": typed})
+    assert vault.get(header) == "Bearer new"
 
 
 async def test_discovery_reads_only_definitions_and_omits_duplicates(rpc, tmp_path):
