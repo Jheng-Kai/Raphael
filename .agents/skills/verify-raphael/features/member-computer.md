@@ -2382,7 +2382,7 @@ Failures/timeouts never fail the command. Files above 20 MiB and partial walks a
 named as uncovered when the member lists a turn's changes. The archive retains 20 checkpoints per member
 within approximately 500 MiB of objects per computer, pruning unreferenced objects.
 Changes are compared on request against the next manifest or live folder. Restore is
-the member's tool `file_history` (R-COMP-UNDO-01): it takes a checkpoint of its own first, names later
+the member's tool `file_history` (R-COMP-UNDO-01, a text of any script: R-COMP-UNDO-03): it takes a checkpoint of its own first, names later
 edits it leaves alone and asks the owner for nothing. The hub tells the store when each run was changing files
 (`ago`, spans in seconds before it asked, and `asked`, what the computer's clock read then), which runs left a job running (`jobs`) and which went on beside one that has no
 checkpoint (`mixed`); the file times decide whether a change is the run's, later, or uncertain.
