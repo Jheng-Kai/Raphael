@@ -382,7 +382,7 @@ npm run look -- slime-places slime-places-settings busy-team-calm --theme both -
 These walk the owner's flows to their end: `member-delete`
 deletes 小森 from the row's ⋯ menu after the confirmation (the menu offers `members.sideDelete` ("Delete"); the question is a name, one sentence about the member and its conversation, Cancel and
 Delete, and the call carries only the id: `member-delete-ask` checks it, the computer is the core's to remove,
-see [Member computer](member-computer.md#deleting-a-member-removes-its-computer)); `member-conversation-sections` checks that a member's details have no
+see [Member computer](member-computer.md#deleting-a-member-removes-its-computer), and what colleagues did for it stays theirs, R-DELEGATE-10); `member-conversation-sections` checks that a member's details have no
 conversation list and nothing that makes one (one conversation per
 member, R-UI-103);
 `member-maker*` is `members.newMember` ("New teammate") as one small dialog (R-MAKER-01), slimes only (no pictures, for copyright; other people's bots come from the

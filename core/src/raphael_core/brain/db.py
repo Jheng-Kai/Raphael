@@ -875,7 +875,7 @@ CREATE UNIQUE INDEX one_primary_contact ON members(primary_contact) WHERE primar
 PRAGMA user_version = 39;
 COMMIT;
 """
-from .conversation_cleanup import migrate as _conversation_cleanup, migrate_kept_results, migrate_summary_progress
+from .conversation_cleanup import keep_handed_work, migrate as _conversation_cleanup, migrate_kept_results, migrate_summary_progress
 
 _MIGRATIONS[40] = _conversation_cleanup
 _MIGRATIONS[41] = """
@@ -2645,7 +2645,7 @@ PRAGMA user_version = 126;
 COMMIT;
 """
 
-_MIGRATIONS[127] = migrate_kept_results
+_MIGRATIONS |= {127: migrate_kept_results, 128: keep_handed_work}
 
 LATEST_VERSION = max(_MIGRATIONS)
 RECOVERY_POINTS_KEPT = 3

@@ -54,6 +54,19 @@ COMMIT;
 """)
 
 
+def keep_handed_work(conn: sqlite3.Connection) -> None:
+    conn.executescript("""
+BEGIN;
+DROP TRIGGER IF EXISTS clear_member_deliveries;
+CREATE TRIGGER clear_member_deliveries BEFORE DELETE ON members BEGIN
+  DELETE FROM agent_turns WHERE scope!='room' AND (member_id=OLD.id OR scope!='private' AND peer_id=OLD.id);
+  DELETE FROM conversation_summaries WHERE member_id=OLD.id;
+END;
+PRAGMA user_version = 128;
+COMMIT;
+""")
+
+
 def migrate_summary_progress(conn: sqlite3.Connection) -> None:
     conn.executescript("""
 BEGIN;

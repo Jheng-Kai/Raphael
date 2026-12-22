@@ -7010,10 +7010,10 @@ class AgentService:
         from ..management import ORIGIN_TURN
         origin = self._history.get(ORIGIN_TURN.get()) if ORIGIN_TURN.get() else None
         await self._discard_inbox(member_id=member_id)
-        sessions = {row[0] for row in self._conn.execute("SELECT DISTINCT session_id FROM agent_turns WHERE member_id = ?", (member_id,))}
+        sessions = {session for session, unfinished in self._history.sessions_of(member_id).items()
+                    if unfinished or self._inflight_members.get(session, member_id) == member_id}
         sessions |= {session for session, owner in self._inflight_members.items() if owner == member_id}
-        if origin is not None:
-            sessions.discard(origin.session_id)
+        sessions.discard(origin and origin.session_id)
         tasks = [self._inflight[session] for session in sessions if session in self._inflight]
         for session in sessions:
             self.stop_session(session)
