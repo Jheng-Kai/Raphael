@@ -12,7 +12,7 @@ interface Opener { el: Element; key: string }
 const layers: Layer[] = [];
 
 const CONTROL = 'button, a[href], summary, select, input[type="button"], input[type="submit"], input[type="checkbox"], input[type="radio"], [role="button"], [role="menuitem"], [role="menuitemradio"], [role="tab"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], [tabindex="0"]';
-const TEXT_ENTRY = 'textarea, [contenteditable]:not([contenteditable="false"]), input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])';
+export const TEXT_ENTRY = 'textarea, [contenteditable]:not([contenteditable="false"]), input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])';
 const ACTIVATION_MS = 10_000;
 let activation: { opener: Opener; via?: Opener; at: number } | null = null;
 
