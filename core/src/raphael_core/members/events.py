@@ -13,6 +13,8 @@ from ..ui_languages import normalize_language
 from ..ui_words import NEW_LANGUAGES, ui_word
 
 POLL_MS = 180_000
+OVERLAP_MS = 300_000
+LOOK_BACK_MS = 14 * 86_400_000
 BURST = 5
 MAX_ITEMS = 1000
 MAX_ITEM_CHARS = 32_000
@@ -193,8 +195,8 @@ class EventPoller:
         message = held or failure_message(language, name, stop=stop)
         failures = routine.poll_failures + 1
         with service._conn:
-            service._conn.execute("UPDATE routines SET enabled=?, next_run_ms=?, last_checked_ms=?, last_error=?, poll_failures=? WHERE id=?",
-                                  (0 if stop else 1, None if stop else now + min(POLL_MS * 2 ** min(failures, 5), 3_600_000), now, message, failures, routine.id))
+            service._conn.execute("UPDATE routines SET enabled=?, next_run_ms=?, last_error=?, poll_failures=? WHERE id=?",
+                                  (0 if stop else 1, None if stop else now + min(POLL_MS * 2 ** min(failures, 5), 3_600_000), message, failures, routine.id))
         service._changed("routines.changed", routine.member_id)
         if stop or held and self._first_told(routine, held):
             self._tell(routine, message)
@@ -274,8 +276,8 @@ class EventPoller:
         if "since" in event:
             arguments = deepcopy(arguments)
             target = arguments["tools"][0]["arguments"] if event["tool"] == "mcp:connectors_composio/COMPOSIO_MULTI_EXECUTE_TOOL" else arguments
-            checked_at = routine.last_checked_ms if routine.last_checked_ms is not None else now
-            target[event["since"]["arg"]] = datetime.fromtimestamp((checked_at - 300_000) / 1000, timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+            since = max((routine.last_checked_ms or now) - OVERLAP_MS, now - LOOK_BACK_MS)
+            target[event["since"]["arg"]] = datetime.fromtimestamp(since / 1000, timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
         result = await self.read(routine, arguments)
         if result is None:
             self._failed(routine, now, "connection_missing", stop=True)
