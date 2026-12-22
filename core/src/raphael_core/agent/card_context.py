@@ -30,6 +30,8 @@ def _source(table):
                 "FROM email_drafts WHERE origin_turn_id<>turn_id)")
     if table == "worker_questions":
         return "(SELECT q.rowid AS rowid, q.*, w.turn_id FROM worker_questions q JOIN worker_tasks w ON w.id=q.task_id)"
+    if table == "pages":
+        return "(SELECT rowid, * FROM pages WHERE version IS NULL)"
     return table
 
 

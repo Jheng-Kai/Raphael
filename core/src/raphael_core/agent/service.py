@@ -6732,9 +6732,8 @@ class AgentService:
         if turn is None or turn.member_id != member_id or turn.conversation_id != conversation_id or turn.scope != "private":
             raise invalid_params("turn_id must name a message in this conversation")
         versions = self._history.version_counts([turn_id]).get(turn_id, 1)
-        if version > versions:
-            raise invalid_params("there is no such version of the message")
-        view = self._turn_views([turn])[0] if version == versions else self._history.version_view(turn, version, versions)
+        view = self._turn_views([turn])[0] if version == versions else self._history.version_view(
+            turn, version, versions, self.pages.store.shown_in([turn_id], version).get(turn_id, ()))
         if view is None:
             raise invalid_params("there is no such version of the message")
         return {"turn": view, "version": version, "versions": versions}
