@@ -819,8 +819,8 @@ class TaskRun:
         elif ref.kind == MCP:
             reply, outcome, tier, sent = await self._plugin(ref, arguments, name, call_id, effect=effect, receipt_id=receipt_id)
             self._note_failure(ref, arguments, reply)
+            detail = self._gate.call_note(ref.key, ref.server, ref.name, arguments, reply.get("billing"))
             if reply.get("billing"):
-                detail = json.dumps(reply["billing"])
                 self.ledger.include_media(reply["billing"])
             self._memory_untrusted = True
         elif ref.kind == FIND:
@@ -1038,9 +1038,9 @@ class TaskRun:
         self.call_ids.update(state.get("call_ids", []))
         self.conversation_cost = state.get("conversation_cost", 0.0)
 
-    async def _screen(self, ref: ToolRef, arguments: dict, call_id="") -> Screening:
+    async def _screen(self, ref: ToolRef, arguments: dict, call_id="", *, again=False) -> Screening:
         descriptor = None
-        if ref.kind == MCP:
+        if ref.kind == MCP and not again:
             descriptor = await self._guarded(self._gate.descriptor_change(ref.key, pool=self.pool, keep=True))
         read = bool(self.attachments) or self.outside_request or self._gate.read_outside(self._store.steps(self.task_id))
         self._check(paid=True)
@@ -1198,6 +1198,12 @@ class TaskRun:
             if waiting.screening.descriptor is not None:
                 return ToolOutcome(False, "descriptor_changed", HELD_DESCRIPTOR)
             return ToolOutcome(False, why, NO_ANSWER if expired else OWNER_SAID_NO)
+        if (ruled := await self._screen(ref, waiting.arguments, again=True)).verdict == DENY:
+            if status is not None:
+                status.update(outcome="blocked", reason="forbidden")
+            self._gate.record_unrun(ref.key, outcome="blocked", task_id=self.task_id)
+            self._step(kind="tool", tool=ref.name, server=ref.server, tier=waiting.tier.name, outcome="blocked", ms=0, reason="forbidden")
+            return ToolOutcome(False, "forbidden", FORBIDDEN_BY_RULE.format(rule=ruled.rule or ""))
         live = waiting.live
         effect = self.effect_for(ref, waiting.arguments, waiting.receipt_id, live)
         if ref.kind == BUILTIN:
@@ -1259,7 +1265,7 @@ class TaskRun:
         self._end_step(
             sent, tool=ref.name, server=ref.server, tier=None if now is None else now.name,
             outcome=outcome, ms=_ms(began), reason=reason_of(outcome, result.kind),
-            detail=json.dumps(result.billing) if result.billing else None,
+            detail=self._gate.call_note(ref.key, ref.server, ref.name, waiting.arguments, result.billing),
             cost_usd=(result.billing["cost_usd"] or 0) if result.billing else None,
         )  # fmt: skip
         if result.ok:

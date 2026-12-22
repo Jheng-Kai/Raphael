@@ -468,8 +468,8 @@ class IntegrationsService:
             if self._config.get(old.id) is not old:
                 raise invalid_params("The connection changed while it was being edited")
             previous = copy.deepcopy(old)
-            new.config.id, new.config.enabled = old.id, old.enabled
-            new.config.has_icon = old.has_icon
+            new.config.id, new.config.enabled, new.config.has_icon = old.id, old.enabled, old.has_icon
+            new.config.disabled_tools, new.config.last_used_at = old.disabled_tools, old.last_used_at
             if "result_size_limit" not in params:
                 new.config.result_size_limit = old.result_size_limit
             moved = (old.transport, old.command, old.args, old.url) != (new.config.transport, new.config.command, new.config.args, new.config.url)

@@ -65,6 +65,14 @@ def permission_identity(tool: "PluginTool", arguments: dict, connectors: Iterabl
     return slug.split("_")[0].title(), slug
 
 
+def action_name(tool, arguments, plugins):
+    if tool.name != "COMPOSIO_MULTI_EXECUTE_TOOL":
+        return tool.server, tool.name
+    slug = arguments["tools"][0]["tool_slug"]
+    lookup = getattr(getattr(plugins, "managed", None), "execution_names", None)
+    return lookup and lookup(slug) or (tool.server, slug.replace("_", " ").title())
+
+
 def plugin_question(language, tool, arguments, managed, name=None, limit=PREVIEW_CHARS):
     server, action = tool.server, name or tool.name
     if tool.name == "COMPOSIO_MULTI_EXECUTE_TOOL":
