@@ -1854,8 +1854,11 @@ class BackgroundService:
             logger.warning("Could not clear the background tasks: %s", type(exc).__name__)
         return [task for task, _ in self._active.values() if not task.done()]
 
-    def forget_member(self, member_id: int) -> None:
+    async def forget_member(self, member_id: int) -> None:
         try:
+            for task in self._store.of_member(member_id):
+                if task.state in (QUEUED, RUNNING, WAITING) and hasattr(self._gate.plugins, "stop_task"):
+                    await self._gate.plugins.stop_task(task.id)
             for task in self._store.of_member(member_id):
                 if task.mode is None or task.state not in (QUEUED,RUNNING,WAITING):
                     continue
@@ -3872,10 +3875,7 @@ class BackgroundService:
         if task_id is not None and type(task_id) is not int:
             raise invalid_params("task_id must be a whole number or null")
         if task_id is None:
-            stopped = False
-            for running in list(self._runs):
-                stopped = bool((await self._cancel({"task_id": running}))["cancelled"]) or stopped
-            return {"cancelled": stopped}
+            return {"cancelled": any([(await self._cancel({"task_id": running}))["cancelled"] for running in list(self._runs)])}
         task = self._store.get(task_id)
         if task and task.state in (QUEUED, RUNNING, WAITING):
             with self._metrics_conn:
@@ -3884,11 +3884,9 @@ class BackgroundService:
                 if task.turn_id and (source := self._history.get(task.turn_id)):
                     self._cancel_alarm(self._alarm_key(source))
         if not params.get('_tree'):
+            self._store.mark_tasks_stopping([task_id])
             tree = self._store.invalidate_tree(task_id)
-            stopped_tree = False
-            for child_id in reversed(tree):
-                stopped_tree = bool((await self._cancel({'task_id':child_id,'_tree':True}))['cancelled']) or stopped_tree
-            return {'cancelled':stopped_tree}
+            return {"cancelled": any([(await self._cancel({"task_id": child, "_tree": True}))["cancelled"] for child in reversed(tree)])}
         if task_id is not None and hasattr(self._gate.plugins, "stop_task"):
             await self._gate.plugins.stop_task(task_id)
         if task_id in self._handoff_runs or (task_id is not None and (waiting_task:=self._store.get(task_id)) is not None and waiting_task.state=='waiting' and waiting_task.continuation):
@@ -3958,9 +3956,8 @@ class BackgroundService:
         rows = self._metrics_conn.execute(
             "SELECT id FROM worker_tasks WHERE COALESCE(report_room_id,room_id)=? AND state IN ('queued','running','waiting')"
             " AND (? OR mode IS NULL) AND (? IS NULL OR COALESCE(report_thread_id,thread_id)=?)", (room_id, work, thread_id, thread_id)).fetchall()
-        identifiers = set()
-        for row in rows:
-            identifiers.update(self._store.invalidate_tree(row[0]))
+        self._store.mark_tasks_stopping([row[0] for row in rows])
+        identifiers = {child for row in rows for child in self._store.invalidate_tree(row[0])}
         for identifier in sorted(identifiers,reverse=True):
             await self._cancel({'task_id':identifier,'_tree':True})
 

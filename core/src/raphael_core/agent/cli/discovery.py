@@ -88,6 +88,7 @@ SIGNIN_WATCH_S = 10
 SIGNED_OUT_WATCH_S = 3
 SIGNED_OUT_WATCH_FOR_S = 15 * 60
 SIGNED_OUT_ASK_S = 5 * 60
+_UNREAD = object()
 SIGNIN_LOOK_S = 2
 SIGNIN_ASK_S = 10
 SIGNIN_ASK_FAST_FOR_S = 5 * 60
@@ -256,6 +257,7 @@ class CliBrains:
         self._sign_in_start = {}
         self._sign_in_watch = {}
         self._checking = {}
+        self._asked = {}
         self._lost = {}
         self._fast_off = {}
         self._lost_watch = None
@@ -679,6 +681,7 @@ class CliBrains:
             path.unlink(missing_ok=True)
 
     def disconnect(self, name):
+        self._drop_login(name)
         self.invalidate(name)
         self._set_disconnected(name, True)
         self._purge_raphael_credentials(name)
@@ -687,16 +690,38 @@ class CliBrains:
             self.notify("brains.changed", {})
         return {"disconnected": True}
 
-    def login(self, name, *, again=False):
+    def _drop_login(self, name):
+        self._asked.pop(name, None)
+        process = self._signing.pop(name, None)
+        if process is not None and process.poll() is None:
+            process.terminate()
+        if (check := self._checking.pop(name, None)) is not None:
+            check.cancel()
+        self._stop_looking(name)
+        self._sign_in_start.pop(name, None)
+        self._signed.pop(name, None)
+
+    async def sign_in(self, name, *, again=False):
         if name not in NAMES:
             raise ValueError("cli_unknown")
+        asked = self._asked[name] = object()
         self.invalidate(name)
+        signed_in = await asyncio.to_thread(self.logged_in, name)
+        if self._asked.get(name) is not asked:
+            return {"started": False}
+        return self.login(name, again=again, signed_in=signed_in)
+
+    def login(self, name, *, again=False, signed_in=_UNREAD):
+        if name not in NAMES:
+            raise ValueError("cli_unknown")
+        if signed_in is _UNREAD:
+            self.invalidate(name)
         command = self.command(name)
         if not command:
             raise ValueError("cli_missing")
         if self._signing_in(name):
             return {"started": True, "running": True}
-        if self.logged_in(name) is True and not again:
+        if (self.logged_in(name) if signed_in is _UNREAD else signed_in) is True and not again:
             self._reconnect(name)
             self._fill_models(name)
             if self.notify:

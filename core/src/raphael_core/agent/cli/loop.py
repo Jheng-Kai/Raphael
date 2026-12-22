@@ -1311,6 +1311,9 @@ class CliLoop:
                         self.alive(wait)
                         await asyncio.sleep(wait)
                         self.alive()
+                        if not self.brains.available(name, command=command):
+                            failure, self.failure_reason = "login", None
+                            break
                 if failure:
                     cause = getattr(self.failure_reason, "cause", None)
                     if failure == "auth_expired" and cause in ("expired", "signed_out") and hasattr(self.brains, "sign_in_lost"):

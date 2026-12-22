@@ -931,7 +931,7 @@ class AgentService:
         if name not in DISCONNECTABLE_CLIS:
             raise invalid_params("Unknown CLI")
         result = self._cli_brains.disconnect(name)
-        loops = [loop for loop in self._cli_loops if brain_ref(loop.model)[0] == name]
+        loops = [loop for loop in (*self._cli_loops, *getattr(self._background, "_cli_loops", {}).values()) if brain_ref(loop.model)[0] == name]
         await asyncio.gather(*(loop.disconnect() for loop in loops))
         self._cli_brains._purge_raphael_credentials(name)
         return result
@@ -943,7 +943,7 @@ class AgentService:
         try:
             if params.get("cancel") is True:
                 return self._cli_brains.cancel_login(name)
-            return self._cli_brains.login(name, again=params.get("again") is True)
+            return await self._cli_brains.sign_in(name, again=params.get("again") is True)
         except (OSError, ValueError):
             raise invalid_params("Install the CLI before signing in") from None
 
@@ -7019,7 +7019,7 @@ class AgentService:
             member_id = self._member_param(params)
             await self.stop_member(member_id)
             self._cli_sessions.clear_member(member_id)
-            self._background.forget_member(member_id)
+            await self._background.forget_member(member_id)
             self._gate.clear_member(member_id)
             deleted = self._history.clear_member(member_id)
             self._conversation_of(member_id).clear_summary()
