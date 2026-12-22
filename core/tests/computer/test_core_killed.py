@@ -64,6 +64,7 @@ async def file_written_after(tmp_path, end):
             await until(lambda: not alive(command), 5)
         return result.exists()
     finally:
+        core.stdin.close()
         core.kill()
         core.wait(10)
         if command is not None and alive(command):

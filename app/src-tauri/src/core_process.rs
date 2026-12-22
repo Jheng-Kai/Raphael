@@ -393,7 +393,8 @@ impl Shared {
     }
 
     fn child_runs(&self) -> bool {
-        matches!(lock(&self.child).as_mut().map(Child::try_wait), Some(Ok(None)))
+        let state = lock(&self.child).as_mut().map(Child::try_wait);
+        matches!(state, Some(Ok(None)))
     }
 
     fn kill_child(&self) {
@@ -798,12 +799,10 @@ impl CoreProcess {
     pub(crate) async fn stop_after_update(&self) {
         self.shared.stopping.store(true, Ordering::SeqCst);
         self.shared.rpc.set_writer(None);
-        let _ = tokio::time::timeout(UPDATE_STOP_WAIT, async {
-            while self.shared.child_runs() {
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
-        })
-        .await;
+        let began = Instant::now();
+        while self.shared.child_runs() && began.elapsed() < UPDATE_STOP_WAIT {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         self.shared.kill_child();
     }
 }

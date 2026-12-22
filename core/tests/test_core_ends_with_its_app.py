@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import sys
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -55,15 +56,17 @@ class HeldModel(EchoClient):
 
 class Shell:
     def __init__(self, app, monkeypatch):
-        read_end, self.pipe = os.pipe()
-        monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=os.fdopen(read_end, "rb", buffering=0)))
-        self.core = asyncio.create_task(_serve_stdio(app, app.aclose, output=open(os.devnull, "wb"), stop=app.wait_for_shutdown))
+        read_end, write_end = os.pipe()
+        self.pipe = os.fdopen(write_end, "wb", buffering=0)
+        self.files = os.fdopen(read_end, "rb", buffering=0), open(os.devnull, "wb")
+        monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=self.files[0]))
+        self.core = asyncio.create_task(_serve_stdio(app, app.aclose, output=self.files[1], stop=app.wait_for_shutdown))
 
     def send(self, number, method, params):
-        os.write(self.pipe, (json.dumps({"jsonrpc": "2.0", "id": number, "method": method, "params": params}) + "\n").encode())
+        self.pipe.write((json.dumps({"jsonrpc": "2.0", "id": number, "method": method, "params": params}) + "\n").encode())
 
     def gone(self):
-        os.close(self.pipe)
+        self.pipe.close()
 
     def asks_to_shut_down(self):
         self.send(99, "core.shutdown", {})
@@ -71,6 +74,26 @@ class Shell:
     async def core_ended(self):
         await asyncio.wait({self.core}, timeout=PATIENCE_S)
         return self.core.done()
+
+    def close(self):
+        self.pipe.close()
+        for reader in [thread for thread in threading.enumerate() if thread.name == "stdin-reader"]:
+            reader.join(PATIENCE_S)
+        for file in self.files:
+            file.close()
+
+
+@pytest.fixture
+def shell_of(monkeypatch):
+    shells = []
+
+    def make(app):
+        shells.append(Shell(app, monkeypatch))
+        return shells[-1]
+
+    yield make
+    for shell in shells:
+        shell.close()
 
 
 @pytest.fixture
@@ -103,34 +126,34 @@ async def start(tmp_path):
         await app.aclose()
 
 
-async def answering(app, model, monkeypatch):
+async def answering(app, model, shell_of):
     model.answer.clear()
-    shell = Shell(app, monkeypatch)
+    shell = shell_of(app)
     shell.send(1, "core.hello", {})
     shell.send(2, "agent.ask", ASK)
     await asyncio.wait_for(model.asked.wait(), 20)
     return shell
 
 
-async def test_the_core_ends_with_its_app_when_nothing_is_answered(start, monkeypatch):
+async def test_the_core_ends_with_its_app_when_nothing_is_answered(start, shell_of):
     app, _ = await start()
-    shell = Shell(app, monkeypatch)
+    shell = shell_of(app)
     shell.send(1, "core.hello", {})
     shell.gone()
     assert await shell.core_ended() and app._closed
 
 
-async def test_the_core_ends_with_its_app_while_a_message_is_answered(start, monkeypatch):
+async def test_the_core_ends_with_its_app_while_a_message_is_answered(start, shell_of):
     app, model = await start()
-    shell = await answering(app, model, monkeypatch)
+    shell = await answering(app, model, shell_of)
     shell.gone()
     assert await shell.core_ended() and app._closed, f"the core still runs {PATIENCE_S} s after its app is gone"
 
 
 @pytest.mark.parametrize("end", ["asks_to_shut_down", "gone"])
-async def test_a_request_cut_off_by_a_quit_is_carried_out_once_after_try_again(start, monkeypatch, tmp_path, end):
+async def test_a_request_cut_off_by_a_quit_is_carried_out_once_after_try_again(start, shell_of, tmp_path, end):
     app, model = await start()
-    shell = await answering(app, model, monkeypatch)
+    shell = await answering(app, model, shell_of)
     getattr(shell, end)()
     await shell.core_ended()
 
