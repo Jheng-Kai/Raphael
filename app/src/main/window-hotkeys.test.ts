@@ -128,10 +128,10 @@ describe("focused-window hotkeys", () => {
 
   test("Right Alt down/up reaches dictation without a hook event", () => {
     const down = reduceHotkey(emptyHotkeyState(), key("AltRight"), defaults);
-    expect(down.actions).toEqual(["dictation_down"]);
+    expect(down.actions).toEqual(["dictation_prefix_down"]);
     expect(down.preventDefault).toBe(true);
     const up = reduceHotkey(down.state, key("AltRight", "keyup"), defaults);
-    expect(up.actions).toEqual(["dictation_up"]);
+    expect(up.actions).toEqual(["dictation_prefix_up"]);
     expect(up.preventDefault).toBe(true);
   });
 
@@ -150,7 +150,7 @@ describe("focused-window hotkeys", () => {
   test("AltRight+T tidies once, swallows its release and repeats, and the Right Alt still lets go", () => {
     const withTidy = { ...defaults, tidy_keys: ["AltRight+T"] };
     const alt = reduceHotkey(emptyHotkeyState(), key("AltRight"), withTidy);
-    expect(alt.actions).toEqual(["dictation_down"]);
+    expect(alt.actions).toEqual(["dictation_prefix_down"]);
     const tidy = reduceHotkey(alt.state, key("KeyT"), withTidy);
     expect(tidy.actions).toEqual(["tidy"]);
     expect(tidy.preventDefault).toBe(true);
@@ -160,10 +160,10 @@ describe("focused-window hotkeys", () => {
     const up = reduceHotkey(repeat.state, key("KeyT", "keyup"), withTidy);
     expect(up.actions).toEqual([]);
     expect(up.preventDefault).toBe(true);
-    expect(reduceHotkey(up.state, key("AltRight", "keyup"), withTidy).actions).toEqual(["dictation_up"]);
+    expect(reduceHotkey(up.state, key("AltRight", "keyup"), withTidy).actions).toEqual(["dictation_prefix_up"]);
     expect(reduceHotkey(emptyHotkeyState(), key("KeyT"), withTidy).actions).toEqual([]);
-    expect(reduceHotkey(alt.state, key("KeyT"), defaults).actions).toEqual([]);
-    expect(reduceHotkey(alt.state, key("KeyT"), { ...defaults, tidy_keys: [] }).actions).toEqual([]);
+    expect(reduceHotkey(alt.state, key("KeyT"), defaults).actions).toEqual(["dictation_prefix_used"]);
+    expect(reduceHotkey(alt.state, key("KeyT"), { ...defaults, tidy_keys: [] }).actions).toEqual(["dictation_prefix_used"]);
   });
 
   test("ignores dictation repeat and orphan key-up", () => {
@@ -259,7 +259,7 @@ describe("focused-window hotkeys", () => {
     const withAgent = { ...defaults, agent_keys: ["AltRight+Space"] };
     expect(reduceHotkey(emptyHotkeyState(), key("Space"), withAgent).actions).toEqual([]);
     const alt = reduceHotkey(emptyHotkeyState(), key("AltRight"), defaults);
-    expect(reduceHotkey(alt.state, key("Space"), defaults).actions).toEqual([]);
+    expect(reduceHotkey(alt.state, key("Space"), defaults).actions).toEqual(["dictation_prefix_used"]);
   });
 
   test.each([
@@ -276,7 +276,7 @@ describe("focused-window hotkeys", () => {
     const rebound = { ...defaults, agent_keys: ["F9"] };
     const altAfterRebind = reduceHotkey(emptyHotkeyState(), key(side), rebound, false, false);
     const spaceAfterRebind = reduceHotkey(altAfterRebind.state, key("Space"), rebound, false, false);
-    expect(spaceAfterRebind.actions).toEqual([]);
+    expect(spaceAfterRebind.actions).not.toContain("agent_down");
     expect(spaceAfterRebind.preventDefault).toBe(false);
   });
 
@@ -291,7 +291,7 @@ describe("focused-window hotkeys", () => {
   test("ignores Windows' phantom left Ctrl for AltGr", () => {
     const ctrl = reduceHotkey(emptyHotkeyState(), key("ControlLeft"), defaults);
     const alt = reduceHotkey(ctrl.state, { ...key("AltRight"), altGraph: true }, defaults);
-    expect(alt.actions).toEqual(["dictation_down"]);
+    expect(alt.actions).toEqual(["dictation_prefix_down"]);
     expect(reduceHotkey(alt.state, { ...key("KeyV"), altGraph: true }, defaults).actions).toEqual(["paste_last"]);
   });
 });
@@ -309,7 +309,7 @@ test("capture listener forwards commands, pauses synchronously, releases on blur
   expect(dispatch("AltRight").defaultPrevented).toBe(true);
   target.dispatchEvent(new Event("blur"));
   await Promise.resolve();
-  expect(send.mock.calls).toEqual([["dictation_down"], ["dictation_up"]]);
+  expect(send.mock.calls).toEqual([["dictation_prefix_down"], ["dictation_blur"]]);
   setWindowHotkeysPaused(true);
   expect(dispatch("AltRight").defaultPrevented).toBe(false);
   dispatch("KeyV");
@@ -320,7 +320,7 @@ test("capture listener forwards commands, pauses synchronously, releases on blur
   expect(send).toHaveBeenCalledTimes(2);
   dispatch("AltRight");
   await Promise.resolve();
-  expect(send).toHaveBeenLastCalledWith("dictation_down");
+  expect(send).toHaveBeenLastCalledWith("dictation_prefix_down");
   remove();
   dispatch("Escape");
   expect(send).toHaveBeenCalledTimes(3);
@@ -362,7 +362,7 @@ test("recorder API pauses capture before IPC resolves and stays paused until res
   finish();
   await resume;
   expect(press()).toBe(true);
-  expect(send).toHaveBeenCalledWith("dictation_down");
+  expect(send).toHaveBeenCalledWith("dictation_prefix_down");
   remove();
 });
 

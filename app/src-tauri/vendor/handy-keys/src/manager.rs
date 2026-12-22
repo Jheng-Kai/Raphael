@@ -31,6 +31,19 @@ impl ManagerState {
         let mut results = Vec::new();
 
         if event.is_key_down {
+            if event.key.is_some() {
+                results.extend(
+                    self.hotkeys
+                        .iter()
+                        .filter(|(id, hotkey)| {
+                            hotkey.key.is_none() && self.pressed_hotkeys.contains(id)
+                        })
+                        .map(|(&id, _)| HotkeyEvent {
+                            id,
+                            state: HotkeyState::Interrupted,
+                        }),
+                );
+            }
             // Check for hotkeys that should be pressed
             let to_press: Vec<HotkeyId> = self
                 .hotkeys
@@ -560,6 +573,40 @@ mod tests {
             let results = state.process_event(&event);
             assert_eq!(results.len(), 1);
             assert_eq!(results[0].state, HotkeyState::Released);
+        }
+
+        #[test]
+        fn another_key_interrupts_a_held_modifier_only_hotkey_and_no_other() {
+            let mut state = ManagerState::new();
+            let alone = HotkeyId(0);
+            let chord = HotkeyId(1);
+            state
+                .hotkeys
+                .insert(alone, Hotkey::new(Modifiers::OPT_RIGHT, None).unwrap());
+            state
+                .hotkeys
+                .insert(chord, Hotkey::new(Modifiers::OPT_RIGHT, Key::V).unwrap());
+            let left = make_key_event(Modifiers::OPT_RIGHT, Some(Key::LeftArrow), true);
+            assert!(state.process_event(&left).is_empty());
+
+            state.process_event(&make_modifier_event(
+                Modifiers::OPT_RIGHT,
+                true,
+                Modifiers::OPT_RIGHT,
+            ));
+            let seen: Vec<_> = state
+                .process_event(&left)
+                .into_iter()
+                .map(|event| (event.id, event.state))
+                .collect();
+            assert_eq!(seen, [(alone, HotkeyState::Interrupted)]);
+            let released = state.process_event(&make_modifier_event(
+                Modifiers::empty(),
+                false,
+                Modifiers::OPT_RIGHT,
+            ));
+            assert_eq!(released.len(), 1);
+            assert_eq!(released[0].state, HotkeyState::Released);
         }
 
         #[test]

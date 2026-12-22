@@ -1,3 +1,5 @@
+mod microphone;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -958,23 +960,8 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
         member: u64,
         destination: Option<(u64, bool)>,
     ) -> Option<JoinHandle<()>> {
-        if let Some(gate) = &self.microphone {
-            let free = {
-                let state = lock(&self.state);
-                match state.phase {
-                    Phase::Idle => true,
-                    Phase::Recording => {
-                        kind == Kind::Agent && state.kind() == Some(Kind::Dictation)
-                    }
-                    Phase::Processing => false,
-                }
-            };
-            if free && let Some(notice) = gate() {
-                log::info!("the microphone is not allowed for this app; nothing is recorded");
-                self.tell(DictationPhase::Failed, kind == Kind::Agent);
-                self.show(notice);
-                return None;
-            }
+        if self.microphone_refused(kind) {
+            return None;
         }
         let id = uuid::Uuid::new_v4().to_string();
         let (answered, started) = watch::channel(Started::Pending);
@@ -3034,7 +3021,7 @@ mod app {
                 .with_media(Arc::new(SystemMedia::start()));
                 #[cfg(target_os = "macos")]
                 let controller =
-                    controller.with_microphone_gate(Arc::new(super::macos_microphone_gate));
+                    controller.with_microphone_gate(Arc::new(super::microphone::macos_gate));
                 Some(match app_front(app) {
                     Some(front) => controller.with_app_front(front),
                     None => controller,
@@ -3201,21 +3188,10 @@ mod app {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn macos_microphone_gate() -> Option<Notice> {
-    use crate::macos::permissions::{self, Microphone};
-    match permissions::microphone() {
-        Microphone::Authorized => None,
-        Microphone::Denied | Microphone::Restricted => Some(notices::MIC_DENIED),
-        Microphone::NotDetermined => {
-            permissions::ask_microphone();
-            Some(notices::MIC_ASKED)
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    mod microphone;
+
     use super::*;
     use crate::device_settings::DeviceSettings;
     use crate::hotkey::{CancelSwitch, HotkeyEvent};
@@ -4278,48 +4254,6 @@ mod tests {
         run(&c, HotkeyEvent::DictationDisabled, 1100).await;
         assert_eq!(c.phase(), Phase::Recording);
         assert_eq!(c.core().count("dictation.cancel"), 1);
-    }
-
-    #[tokio::test]
-    async fn a_microphone_the_app_may_not_use_is_said_at_once_and_nothing_is_recorded() {
-        let c = controller(FakeCore::default(), FakePaster::pasting("notepad.exe"))
-            .with_microphone_gate(Arc::new(|| Some(MIC_DENIED)));
-        run(&c, HotkeyEvent::DictationDown, 0).await;
-        run(&c, HotkeyEvent::DictationUp, 900).await;
-        assert_eq!(c.core().count("dictation.start"), 0);
-        assert_eq!(c.core().count("dictation.stop"), 0);
-        assert!(
-            !c.overlay()
-                .events()
-                .iter()
-                .any(|event| event == "show:listening")
-        );
-        ends_with_notice(&c, MIC_DENIED.zh);
-        assert_eq!(c.phase(), Phase::Idle);
-    }
-
-    #[tokio::test]
-    async fn a_microphone_macos_has_not_decided_yet_is_asked_and_the_press_shows_no_listening() {
-        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let sink = seen.clone();
-        let c = controller(FakeCore::default(), FakePaster::pasting("notepad.exe"))
-            .with_microphone_gate(Arc::new(|| Some(MIC_ASKED)))
-            .with_phase_report(Arc::new(move |phase, agent, _member| {
-                sink.lock().unwrap().push((phase, agent));
-            }));
-        run(&c, HotkeyEvent::DictationDown, 0).await;
-        run(&c, HotkeyEvent::DictationUp, 900).await;
-        assert_eq!(c.core().count("dictation.start"), 0);
-        assert_eq!(c.core().count("dictation.stop"), 0);
-        assert!(
-            !c.overlay()
-                .events()
-                .iter()
-                .any(|event| event == "show:listening")
-        );
-        ends_with_notice(&c, MIC_ASKED.zh);
-        assert_eq!(c.phase(), Phase::Idle);
-        assert_eq!(*seen.lock().unwrap(), [(DictationPhase::Failed, false)]);
     }
 
     #[tokio::test]

@@ -1,7 +1,7 @@
 //! Windows low-level keyboard hook implementation
 //!
 //! RAPHAEL PATCH. This is handy-keys 0.3.4 (crates.io package, upstream commit e7d1b8e) with the
-//! four changes below. Besides this file they touch `lib.rs` (the re-exports of
+//! five changes below. Besides this file they touch `lib.rs` (the re-exports of
 //! `accept_injected_input` and of the edit observer), `platform/windows/mod.rs` and the new
 //! `observation.rs` and `platform/windows/observation.rs` (the edit observer of the third change),
 //! `Cargo.toml` and `Cargo.lock` (the `log` crate, for the hook's decisions at debug level, and the
@@ -64,6 +64,10 @@
 //! Space still held after Right Alt came up repeated into the app. Presses are told apart by
 //! physical key (`PhysicalKey`: scan code and extended flag), not by what they mean: the main
 //! Insert and numpad 0 with Num Lock off are both `Key::Insert`, and one is no repeat of the other.
+//!
+//! Fifth change (`manager.rs`, `types/hotkey.rs`): a modifier-only hotkey that is held when another
+//! key goes down is told so with `HotkeyState::Interrupted`, so that Right Alt held for another
+//! shortcut is no tap of Right Alt. Upstream reports only its press and its release.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
