@@ -360,6 +360,14 @@ def test_decoded_lines(chunks, expected):
     assert list(_decoded_lines(scripted(*chunks))) == expected
 
 
+def test_a_message_of_many_photos_is_taken_in_without_holding_up_the_next_one():
+    piece, pieces = b"x" * 65536, 1536
+    began = time.perf_counter()
+    photos, stop = _decoded_lines(scripted(*[piece] * pieces, b"\nstop\n"))
+    assert (len(photos), stop) == (len(piece) * pieces, "stop")
+    assert time.perf_counter() - began < 5
+
+
 _CHILD = """
 import logging
 from raphael_core.router import Router

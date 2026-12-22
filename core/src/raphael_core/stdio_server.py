@@ -166,13 +166,15 @@ async def serve(router: Router, lines: AsyncIterator[str | _ReadLine], write: Ca
 
 
 def _decoded_lines(read: Callable[[int], bytes]) -> Iterator[str]:
-    pending = b""
+    pieces: list[bytes] = []
     while chunk := read(65536):
-        *complete, pending = (pending + chunk).split(b"\n")
-        for raw in complete:
-            yield raw.decode("utf-8", errors="replace")
-    if pending:
-        yield pending.decode("utf-8", errors="replace")
+        more, *lines = chunk.split(b"\n")
+        pieces.append(more)
+        for line in lines:
+            yield b"".join(pieces).decode("utf-8", errors="replace")
+            pieces = [line]
+    if last := b"".join(pieces):
+        yield last.decode("utf-8", errors="replace")
 
 
 def claim_stdout() -> BinaryIO:
