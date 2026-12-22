@@ -825,6 +825,7 @@ export interface Connections {
   followEvent(event: MainEvent): void;
   relogin(id: string): void;
   reset(): void;
+  keepForm(): boolean;
   restoreList(): () => void;
   navView(): string;
   showNavView(key: string): void;
@@ -1079,6 +1080,12 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   const formValues = (draft: ConnectionForm): string =>
     JSON.stringify([draft.type, draft.name, draft.command, draft.args, draft.url, draft.pairLines]);
+
+  function keepForm(): boolean {
+    if (!form || !form.busy && formValues(form) === originalForm) return false;
+    focusOn('[data-conn="form-cancel"]');
+    return true;
+  }
 
   function backFromForm(): void {
     if (!form || form.busy) return;
@@ -1709,5 +1716,5 @@ export function createConnections(host: ConnectionsHost): Connections {
     };
   }
 
-  return { view, load, click, input, key, menuFor, painted, scrolled, followEvent, reset, restoreList, navView, showNavView, relogin, keyReplaced };
+  return { view, load, click, input, key, menuFor, painted, scrolled, followEvent, reset, keepForm, restoreList, navView, showNavView, relogin, keyReplaced };
 }

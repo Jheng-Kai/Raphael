@@ -40,6 +40,7 @@ cover's picture (the member-settings checks place it), and Escape go back to the
 (a skill or a command first back to the page), and
 the page is a place of the navigation history (`Place.member`, `member-settings:<id>`). Memory, skills, commands, voice, the edit dialog, hide and share are
 not inside the panel: share belongs to the conversation's header, hide to the sidebar's menu.
+  What is being written there when the page is left (a skill, a command, a source to import, words that could not be saved) stands there again when it is opened (R-WORDS-03).
 
 The page, top to bottom: a cover the owner can change:
 a pattern in the member's own slime colour (dots by default, grid, lines, glow, plain; tokens only) or
