@@ -25,6 +25,7 @@ MAX_LOCAL_SECONDS = 20.0
 _MARGIN_S = 3.0
 
 _PASSING = frozenset({"rate_limit", "server"})
+_NO_WORDS = "no_words"
 _RETRY_WAITS_S = (1.0, 2.0)
 _LOCAL_DECODE_LOCK = threading.Lock()
 
@@ -71,6 +72,10 @@ def _kind(error: Exception) -> str:
     if isinstance(error, concurrent.futures.TimeoutError | TimeoutError):
         return "timeout"
     return "error"
+
+
+def heard_no_words(error: Exception) -> bool:
+    return _kind(error) == _NO_WORDS
 
 
 @dataclass
@@ -140,7 +145,12 @@ class CloudSttEngine:
         except Exception as error:
             if _kind(error) == "rate_limit":
                 raise
-            return self._local(samples, hints, language)
+            try:
+                return self._local(samples, hints, language)
+            except Exception:
+                if heard_no_words(error):
+                    return ""
+                raise
 
     def transcribe(
         self, samples: np.ndarray, *, hints: Sequence[str] = (), language: str = "auto"
@@ -155,18 +165,21 @@ class CloudSttEngine:
         try:
             return self._cloud_with_retries(samples, hints, language)
         except Exception as error:
-            kind = _kind(error)
+            kind, cloud = _kind(error), error
             if kind == "rate_limit":
                 raise
         try:
             text = self._local(samples, hints, language)
-        except RpcError as error:
-            if error.code == NO_LOCAL_MODEL:
+        except Exception as error:
+            if kind == _NO_WORDS:
+                raise cloud from None
+            if isinstance(error, RpcError) and error.code == NO_LOCAL_MODEL:
                 self._warn(
                     kind, "Cloud speech-to-text failed (%s) and there is no local engine", "alone"
                 )
             raise
-        self._note_failure(kind)
+        if kind != _NO_WORDS:
+            self._note_failure(kind)
         return text
 
     def _cloud_with_retries(self, samples: np.ndarray, hints: Sequence[str], language: str) -> str:
@@ -208,8 +221,10 @@ class CloudSttEngine:
         }
         result = self._call("stt.transcribe", params, wait_for(samples.size / SAMPLE_RATE) if timeout is None else timeout)
         text = result.get("text") if isinstance(result, dict) else None
-        if not isinstance(text, str) or not text.strip():
+        if not isinstance(text, str):
             raise RpcError(0, "The reply has no speech text", {"kind": "bad_response"})
+        if not text.strip():
+            raise RpcError(0, "The reply has no words", {"kind": _NO_WORDS})
         model = result.get("model")
         self.last_used = model if isinstance(model, str) and model else self.name
         return text
@@ -244,5 +259,5 @@ class CloudSttEngine:
             [str(engine.transcribe(piece, hints=hints, language=language)) for piece in pieces]
         )
         if not text.strip():
-            raise RpcError(INTERNAL_ERROR, "The local engine returned no speech text", {"kind": "bad_response"})
+            raise RpcError(INTERNAL_ERROR, "The local engine returned no words", {"kind": _NO_WORDS})
         return text

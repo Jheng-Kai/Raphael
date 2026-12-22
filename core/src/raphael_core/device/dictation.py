@@ -96,6 +96,7 @@ class _Session:
         self.cancelled = False
         self.ready = asyncio.Event()
         self.done: asyncio.Future[None] = loop.create_future()
+        self.listened: asyncio.Future[None] = loop.create_future()
 
         self.recorder: Recorder | None = None
         self.recorder_open = False
@@ -333,7 +334,7 @@ class DictationService:
 
     async def _wait_for_retired(self, segmenter: SegmenterLike) -> None:
         self._retiring = [s for s in self._retiring if not s.done.done()]
-        waiting = [s.done for s in self._retiring if s.segmenter is segmenter]
+        waiting = [s.listened for s in self._retiring if s.segmenter is segmenter]
         if waiting:
             await asyncio.wait(waiting)
 
@@ -387,12 +388,12 @@ class DictationService:
                 session.threads_left -= 1
                 last = session.threads_left == 0
             if last:
-                self._call_on_loop(session, self._set_done, session)
+                self._call_on_loop(session, self._settle, session.done)
 
     @staticmethod
-    def _set_done(session: _Session) -> None:
-        if not session.done.done():
-            session.done.set_result(None)
+    def _settle(future: asyncio.Future[None]) -> None:
+        if not future.done():
+            future.set_result(None)
 
     def _fail_for_good(self, session: _Session, error: Exception) -> None:
         session.fail(error, fatal=True)
@@ -412,6 +413,7 @@ class DictationService:
             self._finish(session, transcribe=end is _FLUSH)
         finally:
             session.segments.put(end)
+            self._call_on_loop(session, self._settle, session.listened)
 
     def _feed(self, session: _Session, frames: np.ndarray) -> None:
         assert session.segmenter is not None
@@ -457,7 +459,7 @@ class DictationService:
                 or session.purpose == "voice_chat"):
             return
         if not heard:
-            logger.info("The microphone gives no sound a second into the recording")
+            logger.info("The microphone gives no sound")
         self._router.notify(_SOUND_METHOD, {"session_id": session.id, "heard": heard})
 
     def _finish(self, session: _Session, *, transcribe: bool) -> None:
@@ -609,6 +611,7 @@ class DictationService:
                     self._stall_seconds,
                 )
                 session.stalled = True
+                self._tell_sound(session, False)
                 session.watch_busy = True
                 try:
                     await self._close_recorder(session)
@@ -727,8 +730,6 @@ class DictationService:
             raise RpcError(NOT_FOUND, f"The dictation session {session_id!r} was cancelled")
         if session.purpose == PURPOSE_AGENT:
             return self._agent_result(result["text"], session, speech, silent=False)
-        if "cleanup_failure" in result:
-            result.pop("fallback_reason", None)
         return {
             **result,
             "audio_seconds": speech,
