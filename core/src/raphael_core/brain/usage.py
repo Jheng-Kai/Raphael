@@ -214,10 +214,9 @@ class UsageAnalytics:
         days = [(end - timedelta(days=count - 1 - i)).isoformat() for i in range(count)]
         def midnight(day):
             try:
-                local_zone = zone or datetime(day.year, day.month, day.day).astimezone().tzinfo
+                return _day_start_ms(day, zone)
             except (OSError, OverflowError, ValueError):
                 raise invalid_params("end_day is outside the system time zone's supported range") from None
-            return _day_start_ms(day, local_zone)
 
         return zone, now, today, days, (midnight(date.fromisoformat(days[0])), midnight(end + timedelta(days=1)))
 

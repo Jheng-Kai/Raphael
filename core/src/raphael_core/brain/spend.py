@@ -16,8 +16,12 @@ _ONE_MS = timedelta(milliseconds=1)
 logger = logging.getLogger(__name__)
 
 
-def _day_start_ms(day: date, zone: tzinfo) -> int:
-    return (datetime(day.year, day.month, day.day, tzinfo=zone) - _EPOCH) // _ONE_MS
+def _day_start_ms(day: date, zone: tzinfo | None) -> int:
+    return (datetime(day.year, day.month, day.day, tzinfo=zone).astimezone(UTC) - _EPOCH) // _ONE_MS
+
+
+def local_day(at_ms: int, zone: tzinfo | None = None) -> date:
+    return (_EPOCH + timedelta(milliseconds=at_ms)).astimezone(zone).date()
 
 
 def _month_range(day: date) -> tuple[date, date]:
@@ -148,12 +152,10 @@ class SpendTracker:
         )
 
     def month_total(self) -> float:
-        zone, today = self._zone_and_today()
-        first, following = _month_range(today)
-        return self._spent_between(_day_start_ms(first, zone), _day_start_ms(following, zone))
+        return self._spent_between(*_month_range(self._today()))
 
     def bill(self, period: str) -> dict:
-        zone, today = self._zone_and_today()
+        today = self._today()
         if period == "month":
             first, following = _month_range(today)
         elif period == "last_month":
@@ -169,7 +171,7 @@ class SpendTracker:
         where, args = "", ()
         if first is not None:
             where = " WHERE created_at_ms >= ? AND created_at_ms < ?"
-            args = (_day_start_ms(first, zone), _day_start_ms(following, zone))
+            args = (_day_start_ms(first, self._tz), _day_start_ms(following, self._tz))
         total = float(self._conn.execute(
             "SELECT COALESCE(SUM(cost_usd), 0.0) FROM spend" + where, args
         ).fetchone()[0])
@@ -185,16 +187,13 @@ class SpendTracker:
         ]}
 
     def today_total(self) -> float:
-        zone, today = self._zone_and_today()
-        return self._spent_between(
-            _day_start_ms(today, zone), _day_start_ms(today + _ONE_DAY, zone)
-        )
+        today = self._today()
+        return self._spent_between(today, today + _ONE_DAY)
 
     def forecast_month_end(self) -> float:
-        zone, today = self._zone_and_today()
+        today = self._today()
         first, following = _month_range(today)
-        spent = self._spent_between(_day_start_ms(first, zone), _day_start_ms(following, zone))
-        return spent / today.day * (following - first).days
+        return self._spent_between(first, following) / today.day * (following - first).days
 
     def is_over(self, limit_usd: float | None) -> bool:
         return limit_usd is not None and self.month_total() >= limit_usd
@@ -202,9 +201,8 @@ class SpendTracker:
     def daily_totals(self, days: int = 30) -> list[float]:
         if days < 1:
             raise ValueError(f"days must be at least 1, not {days}")
-        zone, today = self._zone_and_today()
-        first = today - timedelta(days=days - 1)
-        starts = [_day_start_ms(first + timedelta(days=i), zone) for i in range(days + 1)]
+        first = self._today() - timedelta(days=days - 1)
+        starts = [_day_start_ms(first + timedelta(days=i), self._tz) for i in range(days + 1)]
         totals = [0.0] * days
         rows = self._conn.execute(
             "SELECT created_at_ms, cost_usd FROM spend"
@@ -215,17 +213,13 @@ class SpendTracker:
             totals[bisect_right(starts, created_at_ms) - 1] += cost_usd
         return totals
 
-    def _zone_and_today(self) -> tuple[tzinfo, date]:
-        zone = self._tz
-        if zone is None:
-            zone = datetime.now(UTC).astimezone().tzinfo
-        moment = _EPOCH + timedelta(milliseconds=self._now_ms())
-        return zone, moment.astimezone(zone).date()
+    def _today(self) -> date:
+        return local_day(self._now_ms(), self._tz)
 
-    def _spent_between(self, start_ms: int, end_ms: int) -> float:
+    def _spent_between(self, first: date, following: date) -> float:
         row = self._conn.execute(
             "SELECT COALESCE(SUM(cost_usd), 0.0) FROM spend"
             " WHERE created_at_ms >= ? AND created_at_ms < ?",
-            (start_ms, end_ms),
+            (_day_start_ms(first, self._tz), _day_start_ms(following, self._tz)),
         ).fetchone()
         return float(row[0])

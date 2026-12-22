@@ -191,6 +191,13 @@ class Request:
                              estimated=True, stop_reason=stop_reason, duration_ms=self._ran_ms(),
                              retry_of=self._retry_of, **self._fields(fields))
 
+    def failed(self, error: BaseException, *, lost: bool = False) -> str | None:
+        if lost or getattr(error, "began", False):
+            self.cut()
+            return self.request_id
+        self.refused()
+        return None
+
     def paid(self, **fields) -> None:
         self.in_flight = False
         self._ledger.add(request_id=self.request_id, duration_ms=self._ran_ms(), retry_of=self._retry_of,

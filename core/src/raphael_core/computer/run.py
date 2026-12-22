@@ -586,7 +586,7 @@ class ComputerRun:
                 timeout,
             )
         except OpenRouterError as error:
-            request.refused()
+            request.failed(error)
             logger.warning("The run's model failed: kind=%s status=%s", error.kind, error.status)
             if error.status == HTTPStatus.NOT_FOUND:
                 raise _Finished(

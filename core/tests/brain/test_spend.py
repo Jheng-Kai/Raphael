@@ -1,10 +1,11 @@
 import time
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from raphael_core.brain import db
-from raphael_core.brain.spend import SpendTracker
+from raphael_core.brain.spend import SpendTracker, local_day
 
 TPE = timezone(timedelta(hours=8))
 
@@ -350,3 +351,30 @@ def test_a_clock_at_the_start_of_1970_works_without_a_tz(conn, now):
     assert s.daily_totals(2)[-1] == pytest.approx(0.5)
     assert s.forecast_month_end() >= 0.5 - 1e-9
     assert s.is_over(0.5)
+
+
+@pytest.fixture
+def new_york(monkeypatch):
+    if not hasattr(time, "tzset"):
+        pytest.skip("Requires a process-local time zone")
+    try:
+        with monkeypatch.context() as local:
+            local.setenv("TZ", "America/New_York")
+            time.tzset()
+            yield ZoneInfo("America/New_York")
+    finally:
+        time.tzset()
+
+
+@pytest.mark.parametrize("month", [(2026, 11), (2026, 1)], ids=["begun in summer time", "begun in winter time"])
+def test_a_month_begins_at_its_own_midnight_after_the_clocks_changed(conn, new_york, month):
+    begun = datetime(*month, 1, tzinfo=new_york).astimezone(UTC)
+    add(conn, int((begun - timedelta(minutes=1)).timestamp() * 1000), 3.0)
+    add(conn, int(begun.timestamp() * 1000), 10.0)
+    s = SpendTracker(conn, now_ms=lambda: int((begun + timedelta(days=12, hours=12)).timestamp() * 1000))
+    assert (s.month_total(), s.is_over(10.0), s.bill("month")["cost_usd"], s.daily_totals(13)[0]) == (10.0, True, 10.0, 10.0)
+
+
+def test_a_moment_belongs_to_the_day_its_own_season_gives_it(new_york):
+    days = [local_day(int(datetime(2026, month, 1, 4, 30, tzinfo=UTC).timestamp() * 1000)) for month in (7, 1)]
+    assert days == [date(2026, 7, 1), date(2025, 12, 31)]
