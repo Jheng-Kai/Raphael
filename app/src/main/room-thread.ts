@@ -16,6 +16,7 @@ import { mentionTargets } from "./team-mentions";
 import { mountOwnerQuestions, questionWaits } from "./owner-questions";
 import { createBackgroundQuestions } from "./background-questions";
 import { carryTyped } from "./secret-card";
+import { carryMoved } from "./typed-carry";
 import { carryMail } from "./mail-card";
 import { faceHTML } from "./members";
 import { memberColor } from "./owner-bubble";
@@ -53,8 +54,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   const drawMessages = (): void => {
     if (!origin.firstElementChild) origin.innerHTML = '<ol class="thread"></ol>';
     const line = (message: RoomMessage) => ({ key: String(message.id), html: render(message) });
-    patchThread(origin.firstElementChild as HTMLElement, parent ? [line(parent)] : [], drawn, { carry: carryTranscript });
-    patchThread(thread, replies.map(line), drawn, { carry: carryTranscript });
+    patchThread(origin.firstElementChild as HTMLElement, parent ? [line(parent)] : [], drawn, { carry: carryTranscript, moved: carryMoved });
+    patchThread(thread, replies.map(line), drawn, { carry: carryTranscript, moved: carryMoved });
     media.sync();
     pagesHost.sync();
   };

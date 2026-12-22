@@ -143,7 +143,8 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
 - An app's page replaces the view. The shared round back and close buttons stand alone on the header's centre line. On the row under it are the mark on a 56 px white tile, the name and,
   ending the row on the same centre line, `conn.connect` (white, round) or, when connected, a check mark with `conn.tab.installed` and its ⋯ before its rightmost switch; a paragraph; accounts; for a connected app
   a `conn.toolsHeading` ("Tools") card (kind switches, the folded tool list); a `conn.info` ("Information") card (`conn.info.provider`, `conn.info.category`, `conn.info.signIn`, `conn.server`, `conn.toolsHeading`) of 38 px rows; the latest actions and
-  the `conn.tryIt` ("Try it"), sign-in and refresh buttons. After a sign-in from a page the page stays and shows the connected state.
+  the `conn.tryIt` ("Try it"), sign-in and refresh buttons. After a sign-in from a page the page stays and shows the connected state. `conn.tryIt` opens the conversation with its
+  example after whatever waits in the composer (R-WORDS-01).
 - The colour rule for everything that floats (R-FLOAT-01, with the dialog layer `--dialog` of R-FLOAT-03): `--float`, `--float-edge`, `--float-ctl`, `--float-hover`, `--float-sel`,
   `--float-on-sel` in styles.css, one scope (`:where(.menu, .modal, .mb-dialog, ...)`) that points the ordinary tokens at them, and the
   `float-surface` check appended to the scenes of its consumers: delete question (`member-delete-ask`), a context menu

@@ -3,6 +3,7 @@ import { describeError } from "./format";
 import { cardFailure } from "./card";
 import { mountMcpProposals } from "./mcp-proposal";
 import { chosenOptions, syncQuestionCard } from "./owner-question-sync";
+import { dropAnswer, keepAnswer, returnAnswers } from "./typed-answers";
 import type { AgentTurn, OwnerQuestion } from "./types";
 
 export function answerOwnerPage(thread: HTMLElement, pageId: string, text: string, changed: () => void): boolean {
@@ -23,6 +24,7 @@ const rowsOf = (card: Element): HTMLButtonElement[] => [...card.querySelectorAll
 export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): void {
   mountMcpProposals(thread, changed);
   const busy = new Set<string>();
+  new MutationObserver(() => returnAnswers(thread)).observe(thread, { childList: true, subtree: true });
   thread.addEventListener("keydown", event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
     const target = event.target as Element;
@@ -43,7 +45,9 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): v
   });
   thread.addEventListener("input", event => {
     const card = (event.target as Element).closest<HTMLElement>("[data-owner-question]");
-    if (card && (event.target as Element).matches("[data-owner-answer-input]")) syncQuestionCard(card, busy.has(card.dataset.ownerQuestion!));
+    if (!card || !(event.target as Element).matches("[data-owner-answer-input]")) return;
+    syncQuestionCard(card, busy.has(card.dataset.ownerQuestion!));
+    keepAnswer(card);
   });
   thread.addEventListener("click", event => {
     const target = event.target as Element;
@@ -61,6 +65,7 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): v
     if (button.dataset.ownerOption !== undefined && card.dataset.ownerMultiple === "true" && button.getAttribute("role") === "checkbox") {
       button.setAttribute("aria-checked", String(button.getAttribute("aria-checked") !== "true"));
       syncQuestionCard(card);
+      keepAnswer(button.closest<HTMLElement>("[data-owner-question]")!);
       return;
     }
     const field = card.querySelector<HTMLTextAreaElement>("[data-owner-answer-input]");
@@ -74,7 +79,7 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): v
     const held = [...card.querySelectorAll<HTMLButtonElement>("button")].filter(control => !control.disabled);
     held.forEach(control => { control.disabled = true; });
     if (field) field.disabled = true;
-    void ownerQuestionAnswer(id, answer).then(changed).catch(error => {
+    void ownerQuestionAnswer(id, answer).then(() => { dropAnswer(id); changed(); }).catch(error => {
       let notice = card.querySelector<HTMLElement>('[role="alert"]');
       if (!notice) { notice = document.createElement("p"); notice.setAttribute("role", "alert"); notice.className = "card-body cc-state"; card.append(notice); }
       notice.textContent = describeError(error); notice.hidden = false;

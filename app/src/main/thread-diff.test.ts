@@ -4,6 +4,7 @@ import { faceHTML } from "./members";
 import { mountShimmers } from "./shimmer";
 import { followSlimeRoster, setSlimeState } from "./slime";
 import { patchThread, threadLineIdentity } from "./thread-diff";
+import { carryMoved } from "./typed-carry";
 
 const line = (member: { id: number; name: string; avatar?: string }, words = "Reading"): string =>
   `<li class="tn" data-key="turn:1"><div class="ra-body"><div class="chat-message">The reply</div>` +
@@ -39,4 +40,21 @@ test("a line keeps its identity when only the state or the words of a member's f
   const still = (label: string): string => { setSlimeState(333, "idle", label); return `<li class="tn">${faceHTML({ id: 333, name: "Bo" }, 28)}</li>`; };
   expect(threadLineIdentity(still("one"))).toBe(threadLineIdentity(still("two")));
   expect(still("one")).not.toBe(still("two"));
+});
+
+test("what is typed into a card stays, with the caret, when its card moves to another line", () => {
+  const key = '<div class="secret-card"><input data-secret-input="k1"><button data-act="card-save" disabled></button></div>';
+  const mail = '<div data-mail-card="m1" data-mail-state="draft"><textarea data-mail-field="body">Dear Ann</textarea></div>';
+  const thread = document.createElement("ul"), drawn = new WeakMap<Element, string>();
+  document.body.append(thread);
+  const draw = (lines: [string, string][]): boolean => patchThread(thread, lines.map(([key, html]) => ({ key, html: `<li>${html}</li>` })), drawn, { moved: carryMoved });
+  draw([["turn:1", `The first half ${key}${mail}`]]);
+  const secret = (): HTMLInputElement => thread.querySelector("[data-secret-input]")!, body = (): HTMLTextAreaElement => thread.querySelector("[data-mail-field]")!;
+  secret().value = "typed-so-far"; body().value = "Dear Ann, thank you"; body().focus(); body().setSelectionRange(4, 4);
+  draw([["turn:1", "The first half"], ["turn:2", "A colleague's message"], ["turn:1:after:2", key + mail]]);
+  expect([secret().value, body().value, document.activeElement === body(), body().selectionStart]).toEqual(["typed-so-far", "Dear Ann, thank you", true, 4]);
+  expect(thread.querySelector<HTMLButtonElement>("[data-act]")!.disabled).toBe(false);
+  draw([["turn:1", `The first half ${key}${mail}`]]);
+  expect([secret().value, body().value]).toEqual(["typed-so-far", "Dear Ann, thank you"]);
+  thread.remove();
 });
