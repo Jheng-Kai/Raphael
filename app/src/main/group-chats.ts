@@ -21,6 +21,7 @@ import { askGroupName, confirmDelete, openDialog } from "./member-dialogs";
 import { openActions } from "./member-column";
 import { lightHTML, lightOf } from "./sidebar-light";
 import { createChatComposer } from "./chat-composer";
+import { sendToRoom } from "./room-outbox";
 import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML } from "./message-content";
 import { followRichScroll, mountRichContent, preserveRichScroll, richScrollFollows, releaseRichScroll } from "./message-rich";
 import { mountConversationScroll, passWheelUnder } from "./conversation-scroll";
@@ -263,7 +264,6 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   let closeSideThread: (() => void) | undefined;
   let sideOpening = false;
   let pendingQuestions: { room: number; questions: import("./types").OwnerQuestion[] } | undefined;
-  const failedRequests = new Map<string, string>();
   const deliveries = new Map<number, Promise<void>>();
   let exchange:RoomExchange|null|undefined,replyTo:RoomMessage|undefined,stopping=false;
   let handoffs: HandoffView[] = [];
@@ -272,14 +272,23 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   let newestMessage = 0, drewOnce = false, refreshTimer: ReturnType<typeof setTimeout> | undefined;
   let rosterDirty = true;
   let snapshot: unknown;
-  const drafts=new Map<number,{text:string;files:WireAttachment[];quote?:RoomMessage;pageId?:string}>();
+  interface RoomDraft { text: string; files: WireAttachment[]; quote?: RoomMessage; pageId?: string; failed?: boolean }
+  const drafts = new Map<number, RoomDraft>();
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
+  function keepRoomDraft(id: number, draft?: RoomDraft): void {
+    if (draft && (draft.text || draft.files.length || draft.quote)) drafts.set(id, draft); else drafts.delete(id);
+    const quote = draft?.quote;
+    writeDraftWords(`room:${id}`, draft && {text:wholeLinks(draft.text), pageId:draft.pageId, quote:quote ? {id:quote.id,member_id:quote.member_id,text:quote.text} : undefined});
+  }
+  const waitingDraft = (id: number): RoomDraft | undefined => { const words = readDraftWords<RoomMessage>(`room:${id}`); return drafts.get(id) ?? (words && { files: [], ...words }); };
   function saveRoomDraft(): void {
     clearTimeout(draftTimer);
-    if (roomId === undefined) return;
-    const value = {...composer.snapshot(), quote: replyTo};
-    if (value.text || value.files.length || value.quote) drafts.set(roomId, value); else drafts.delete(roomId);
-    writeDraftWords(`room:${roomId}`, {text:wholeLinks(value.text), pageId:value.pageId, quote:value.quote ? {id:value.quote.id,member_id:value.quote.member_id,text:value.quote.text} : undefined});
+    if (roomId !== undefined) keepRoomDraft(roomId, {...composer.snapshot(), quote: replyTo});
+  }
+  function giveBack(id: number, back: RoomDraft, failed = false): void {
+    if (roomId === id) { replyTo ??= back.quote; composer.giveBack(back.text, back.files, back.pageId, failed); draw(); return; }
+    const held = waitingDraft(id);
+    keepRoomDraft(id, { ...back, ...held, text: [held?.text, back.text].filter(Boolean).join("\n\n"), files: [...held?.files ?? [], ...back.files], quote: held?.quote ?? back.quote, failed: failed || held?.failed });
   }
   function deliveredDraft(id: number, text: string, files: WireAttachment[], quoteId?: number): void {
     const draft = drafts.get(id);
@@ -361,38 +370,39 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     scroll.scrollTop=top+scroll.scrollHeight-height;
   }});
   const sendingRooms=new Set<number>(),pendingStops=new Set<number>();
-  const composer=createChatComposer({history:()=>roomId===undefined?Promise.resolve([]):api.agentSent({room_id:roomId}),stopTask:stopRoom,placeholder:()=>questionWaits([], pendingQuestions && pendingQuestions.room===roomId ? pendingQuestions.questions : []) ? t("ownerQuestion.type") : t("rooms.message"),answerPage:(id,text)=>!replyTo && answerOwnerPage(thread,id,text,()=>{void refresh();}),transcriptTarget(){const id=roomId;return text=>{if(roomId===id){composer.input.value+=(composer.input.value?" ":"")+text;composer.seedDictation(text);}else if(id){const draft=drafts.get(id)??{text:"",files:[]};draft.text+=(draft.text?" ":"")+text;drafts.set(id,draft);writeDraftWords(`room:${id}`,{text:draft.text,quote:draft.quote,pageId:draft.pageId});}};},async send(text,files){
+  const composer=createChatComposer({history:()=>roomId===undefined?Promise.resolve([]):api.agentSent({room_id:roomId}),stopTask:stopRoom,placeholder:()=>questionWaits([], pendingQuestions && pendingQuestions.room===roomId ? pendingQuestions.questions : []) ? t("ownerQuestion.type") : t("rooms.message"),answerPage:(id,text)=>!replyTo && answerOwnerPage(thread,id,text,()=>{void refresh();}),handOver(){
+    const id = roomId!, typed = drafts.get(id);
+    keepRoomDraft(id);
+    return speech => {
+      const words: RoomDraft = { ...typed, files: typed?.files ?? [], text: [typed?.text, speech].filter(Boolean).join(" ") };
+      if (speech) void deliver(id, words).catch(error => { giveBack(id, words, true); toaster.info(describeError(error)); }); else giveBack(id, words);
+    };
+  },async send(text,files){
     if (!roomId) return;
     void pagesHost.sent();
-    const id = roomId, sentQuote = replyTo?.id, key = JSON.stringify([id,text,files,sentQuote]);
-    const requestId = failedRequests.get(key) ?? crypto.randomUUID();
-    failedRequests.delete(key);
-    const previous = deliveries.get(id) ?? Promise.resolve();
-    const delivery = previous.catch(() => {}).then(async () => {
-      await api.roomSend(id,text,requestId,getLocale(),files,sentQuote);
-      if (pendingStops.delete(id)) await api.roomStop(id);
-    });
-    deliveries.set(id, delivery); sendingRooms.add(id);
-    if (replyTo?.id === sentQuote) replyTo = undefined;
+    const id = roomId, quote = replyTo, visit = composer.visit;
+    const delivery = deliver(id, { text, files, quote });
+    replyTo = undefined;
     draw();
     try { await delivery; }
     catch (error) {
-      failedRequests.set(key, requestId);
-      if (roomId !== id) {
-        const draft = drafts.get(id) ?? {text:"",files:[]};
-        const restored = {...draft, text:[draft.text,text].filter(Boolean).join("\n\n"), files:[...draft.files,...files]};
-        drafts.set(id, restored);
-        writeDraftWords(`room:${id}`, {text:restored.text,quote:restored.quote});
-      }
+      if (composer.visit === visit && roomId === id) { replyTo ??= quote; draw(); }
+      else { giveBack(id, { text, files, quote }, true); toaster.info(describeError(error)); }
       throw error;
-    } finally {
+    }
+  }});
+  async function deliver(id: number, { text, files, quote }: RoomDraft): Promise<void> {
+    const delivery = sendToRoom({ room: id, text, files, quote: quote?.id }, async () => { if (pendingStops.delete(id)) await api.roomStop(id); });
+    deliveries.set(id, delivery); sendingRooms.add(id);
+    try { await delivery; }
+    finally {
       if (deliveries.get(id) === delivery) { deliveries.delete(id); sendingRooms.delete(id); pendingStops.delete(id); }
       if (roomId === id) draw();
     }
-    deliveredDraft(id,text,files,sentQuote);
+    deliveredDraft(id,text,files,quote?.id);
     if (roomId === id) await refresh();
     changed();
-  }});
+  }
   const mentions = bindComposerMentions(composer.input, () => ({ list, allowed: room?.member_ids, connect: () => _app.go("settings", "connections") }));
   composer.input.addEventListener("input", () => { clearTimeout(draftTimer); draftTimer=setTimeout(saveRoomDraft,300); });
   composer.input.id="room-message";el.querySelector('.ra-dock')!.append(composer.el);
@@ -649,12 +659,12 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     decisions = [];
     stopReplySpeech(el);
     finder.close(false);
-    saveRoomDraft();
+    saveRoomDraft(); composer.stopVoice();
     attachmentMedia.reset();questions.reset();
     roomWindow.reset(); renderedMessages.clear();
     opened=true;generation++;rosterDirty=true;snapshot="";newestMessage=0;drewOnce=false;roomId=id;room=undefined;messages=[];handoffs=[];exchange=undefined;replyTo=undefined;stopping=false;canOlder=false;
     el.querySelector('.au-room-heading')!.replaceChildren();thread.replaceChildren();older.replaceChildren();status.replaceChildren();
-    composer.setTaskState("idle");const draft=drafts.get(id)??readDraftWords<RoomMessage>(`room:${id}`);replyTo=draft?.quote;composer.setDraft(draft?.text??"",drafts.get(id)?.files??[],draft?.pageId);el.hidden=false;
+    composer.setTaskState("idle");const draft=waitingDraft(id);replyTo=draft?.quote;composer.setDraft(draft?.text??"",draft?.files??[],draft?.pageId,draft?.failed);el.hidden=false;
     await refresh();void questions.load();
     if(opened&&roomId===id&&room){canOlder=messages.length===100;draw();followRichScroll(scroll);scroll.scrollTop=scroll.scrollHeight;composer.input.focus();}
   },get active(){return opened;}};

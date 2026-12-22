@@ -3,7 +3,7 @@ import { createChatComposer } from "./chat-composer";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import { describeError } from "./format";
-import { getLocale, t } from "./i18n";
+import { t } from "./i18n";
 import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML } from "./message-content";
 import { mountRichContent } from "./message-rich";
 import { createAttachmentMedia } from "./attachment-media";
@@ -22,17 +22,27 @@ import { faceHTML } from "./members";
 import { memberColor } from "./owner-bubble";
 import { mountPages } from "./page-card";
 import { mountMessageMetadata, reactionControlHTML, withReactions } from "./message-metadata";
-import type { AppContext, MembersList, RoomMessage } from "./types";
+import type { AppContext, MembersList, RoomMessage, WireAttachment } from "./types";
 import { roomOrder } from "./room-order";
+import { sendToRoom } from "./room-outbox";
 import { copyButton, copyRich, esc, headerCloseButton, toaster } from "./ui";
+
+interface SideDraft { text: string; files: WireAttachment[]; failed?: boolean }
+const waiting = new Map<number, SideDraft>(), openThreads = new Map<number, (back: SideDraft) => void>();
+
+function giveBack(thread: number, back: SideDraft): void {
+  const here = openThreads.get(thread), held = waiting.get(thread);
+  if (here) here(back);
+  else if (back.text || back.files.length) waiting.set(thread, { text: [held?.text, back.text].filter(Boolean).join("\n\n"), files: [...held?.files ?? [], ...back.files], failed: back.failed || held?.failed });
+}
 
 export async function openRoomThread(host: HTMLElement, app: AppContext, roomId: number, messageId: number, people: MembersList, changed: () => void, reopen?: () => void): Promise<() => void> {
   const opener = document.activeElement;
-  const result = await api.core<{ thread_id: number }>("rooms.thread_open", { room_id: roomId, message_id: messageId });
+  const { thread_id: side } = await api.core<{ thread_id: number }>("rooms.thread_open", { room_id: roomId, message_id: messageId });
   const pane = document.createElement("aside"); pane.className = "room-side-thread"; pane.setAttribute("aria-label", t("rooms.thread"));
   pane.innerHTML = `<header data-window-drag><b role="heading" aria-level="2">${esc(t("rooms.thread"))}</b>${headerCloseButton(t("common.close"), ' data-thread-close')}</header><div class="room-side-scroll"><div class="room-thread-origin"></div><ol class="thread"></ol></div><div class="room-thread-dock"></div>`;
   host.append(pane); host.classList.add("has-side-thread");
-  let alive = true, generation = 0, messages: RoomMessage[] = [], pending: string | undefined;
+  let alive = true, generation = 0, messages: RoomMessage[] = [], onTheWay = 0;
   const thread = pane.querySelector<HTMLElement>("ol")!, origin = pane.querySelector<HTMLElement>(".room-thread-origin")!;
   const drawn = new WeakMap<Element, string>();
   const carryTranscript = (before: Element, after: HTMLElement): (() => void) => {
@@ -61,7 +71,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   };
   const refresh = async (): Promise<void> => {
     const mine = ++generation;
-    const history = await api.roomMessages(roomId, undefined, result.thread_id);
+    const history = await api.roomMessages(roomId, undefined, side);
     if (!alive || mine !== generation) return;
     parent = history.parent ?? undefined;
     replies = roomOrder(history.messages);
@@ -73,23 +83,39 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   const composer = createChatComposer({
     history: () => api.agentSent({ room_id: roomId }),
     placeholder: () => t("rooms.threadReply"),
+    handOver: () => {
+      const typed = composer.snapshot();
+      composer.setDraft("");
+      return speech => {
+        const words = { ...typed, text: [typed.text, speech].filter(Boolean).join(" ") };
+        if (speech) void deliver(words).then(changed, () => {}); else giveBack(side, words);
+      };
+    },
     send: async (text, files) => {
       if (!text.trim() && !files.length) return;
-      const request = pending ??= crypto.randomUUID();
       composer.setTaskState("running");
-      try {
-        await api.roomSend(roomId, text, request, getLocale(), files, undefined, result.thread_id);
-        pending = undefined;
-        if (!alive) return;
-        composer.setDraft(""); await refresh(); changed();
-      } catch (error) { composer.setTaskState("idle"); toaster.info(describeError(error)); }
+      await deliver({ text, files });
+      if (alive) { await refresh().catch(error => toaster.info(describeError(error))); changed(); }
     },
-    stopTask: async () => { await api.roomStop(roomId, result.thread_id); if (alive) await refresh(); },
+    stopTask: async () => { await api.roomStop(roomId, side); if (alive) await refresh(); },
   });
+  async function deliver({ text, files }: SideDraft): Promise<void> {
+    onTheWay++;
+    try { await sendToRoom({ room: roomId, thread: side, text, files }); }
+    catch (error) {
+      toaster.info(describeError(error));
+      if (alive) composer.setTaskState("idle"); else giveBack(side, { text, files, failed: true });
+      throw error;
+    } finally { onTheWay--; }
+  }
+  const held = waiting.get(side);
+  waiting.delete(side);
+  if (held) composer.setDraft(held.text, held.files, undefined, held.failed);
+  openThreads.set(side, back => composer.giveBack(back.text, back.files, undefined, !!back.failed));
   pane.querySelector(".room-thread-dock")!.append(composer.el);
   const pagesHost = mountPages(pane.querySelector<HTMLElement>(".room-side-scroll")!, { place: (id, text) => composer.placePageText(id, text),
     people: () => ({ nameOf: id => people.members.find(person => person.id === id)?.name ?? "", colorOf: id => memberColor(people.members.find(person => person.id === id) ?? { id }) }) });
-  const questions = createBackgroundQuestions({ memberId: () => 0, roomId: () => roomId, threadId: () => result.thread_id, changed });
+  const questions = createBackgroundQuestions({ memberId: () => 0, roomId: () => roomId, threadId: () => side, changed });
   pane.querySelector(".room-thread-dock")!.prepend(questions.element);
   mountConversationCardActions(pane, () => app.go("settings", "connections"));
   mountOwnerQuestions(pane, () => { void refresh().catch(error => toaster.info(describeError(error))); });
@@ -118,11 +144,11 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   });
   const stopSpeechChanges = onReplySpeechChanged(drawMessages);
   const unsubscribe = app.onEvent(event => { if (event.type === "WorkerChanged" || (event.type === "RoomsChanged" && event.room_id === roomId) || (event.type === "AgentTurn" && messages.some(message => message.turn_id === event.turn_id))) void refresh().catch(error => toaster.info(describeError(error))); });
-  const close = (): void => { if (!alive) return; alive = false; generation++; unsubscribe(); stopSpeechChanges(); unmount(); questions.reset(); pagesHost.close(); composer.stopVoice(); media.reset(); stopReplySpeech(pane); pane.remove(); host.classList.remove("has-side-thread"); changed(); };
+  const close = (): void => { if (!alive) return; alive = false; generation++; unsubscribe(); stopSpeechChanges(); unmount(); questions.reset(); pagesHost.close(); composer.stopVoice(); openThreads.delete(side); giveBack(side, composer.snapshot()); media.reset(); stopReplySpeech(pane); pane.remove(); host.classList.remove("has-side-thread"); changed(); };
   bindNavLayer(pane, () => {
     if (questions.questions().length || questionWaits(messages.flatMap(message => message.turn ? [message.turn] : []))) return;
     const draft = composer.snapshot();
-    if (pending || draft.text || draft.pageId || composer.el.querySelector(".cmp-chip")) {
+    if (onTheWay || draft.text || draft.pageId || composer.el.querySelector(".cmp-chip")) {
       composer.input.focus();
       return;
     }
