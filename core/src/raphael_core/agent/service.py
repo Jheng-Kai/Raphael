@@ -71,6 +71,7 @@ from .progress_updates import ProgressUpdates
 from ..members.activity import Activity, member_turn, step as activity_step, tool_step
 from ..members.store import MemberError
 from .actions import action_call, end_waiting_step, observed_action, said_before
+from .answered import answered_through, left_unanswered
 from .cli.compact import COMMAND as COMPACT_COMMAND, compact_session
 from .cli.context import PROJECT_RULES
 from .cli.discovery import CliBrains, brain_ref
@@ -790,7 +791,7 @@ class AgentService:
         self._effects = EffectReceipts(conn)
         self._effect_recovery: asyncio.Task | None = None
         self._queued_asks = {}
-        self._handing = set()
+        self._handing, self._taking_back = set(), set()
         self._drains = {}
         self.report_platform_reply = None
         self.setup_facts = None
@@ -1721,7 +1722,7 @@ class AgentService:
 
     def _claim(self, scope):
         self._release_steering(scope)
-        if self._background_busy(scope):
+        if scope in self._taking_back or self._background_busy(scope):
             return None
         queued = self._queued(scope)
         if queued and self._queued_compact(queued[0]) and self._card_waits(scope):
@@ -6276,7 +6277,7 @@ class AgentService:
             for ticket in reversed(in_flight(*scope) if callable(in_flight) else ()):
                 self._inbox.refused_steer(ticket)
             if turn and (row["state"] == "started" or row["working"] or turn.status in ("running", "confirm")):
-                unanswered = self._unanswered(turn, row["payload_json"])
+                unanswered = left_unanswered(self._conn, turn, self._answered_through(turn, row["payload_json"]))
             for queued in self._inbox.cancel_scope(scope):
                 returned.append(self._returned(queued))
                 self._withdraw_admission(queued["turn_id"], scope)
@@ -6322,29 +6323,8 @@ class AgentService:
                     text=payload.get("draft_text", payload.get("original_text") or payload["text"]),
                     attachments=payload.get("attachments", []), quote=payload.get("quote"))
 
-    def _unanswered(self, turn, payload):
-        view = self._turn_views([turn])[0]
-        placeholder = None
-        if turn.route == "delegate" and turn.text:
-            language = json.loads(payload or "{}").get("language", "en")
-            if turn.text == phrase(language, "handoff") or any(turn.text == q.get("question") for q in view.get("owner_questions", [])):
-                placeholder = compose(turn.prefix, turn.text, None)
-        through = self._history.answer_through(turn.id, placeholder=placeholder)
-        if view.get("drafts") or view["pages"] or view.get("templates"):
-            through = max(through, turn.id)
-        for question in view.get("owner_questions", []):
-            if (question["kind"] == "ask_owner" and question["state"] == "answered"
-                    and question["result"].get("by_member") is None):
-                through = max(through, question.get("after_turn_id", turn.id))
-        return self._conn.execute(
-            "SELECT i.*,t.session_id FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
-            " WHERE t.scope='private' AND t.member_id=? AND t.conversation_id=?"
-            " AND ((i.turn_id=? AND i.state IN ('started','terminal') AND ?=0)"
-            " OR (i.steered_into=? AND i.outcome='steered' AND t.route='owner_input'"
-            " AND COALESCE(json_extract(i.payload_json,'$.read_id'),t.id)>?))"
-            " ORDER BY json_extract(i.payload_json,'$.read_id'), i.seq",
-            (turn.member_id, turn.conversation_id, turn.id, through, turn.id, through),
-        ).fetchall()
+    def _answered_through(self, turn, payload):
+        return answered_through(self._history, turn, self._turn_views([turn])[0], payload)
 
     async def _history_send_now(self, params):
         member = self._member_param(params)
@@ -6689,37 +6669,43 @@ class AgentService:
         own = [turn for turn in turns if turn.scope == "private" and turn.member_id == member and turn.source not in ("member", "routine")]
         if (turn_id is not None and not any(turn.id == turn_id for turn in own)) or (turns and not own):
             raise invalid_params("the message does not belong to this session and thread")
-        active = [turn.id for turn in own if (row := self._inbox.get(turn.id)) is not None and row['state'] != 'terminal']
-        admitted_id = turn_id if turn_id is not None else active[0] if len(active) == 1 else own[0].id if len(own) == 1 else None
-        admission = self._inbox.get(admitted_id) if admitted_id is not None else None
+        active = [turn for turn in own if (row := self._inbox.get(turn.id)) is not None and row['state'] != 'terminal']
+        [alone] = active if len(active) == 1 else own if len(own) == 1 else [None]
+        target = next((turn for turn in own if turn.id == turn_id), alone)
+        if target is None:
+            inflight = self._inflight.get(session)
+            await self._cancel({"session_id": session})
+            if inflight is not None:
+                await asyncio.gather(inflight, return_exceptions=True)
+            await self._background.cancel_session(session)
+            return {"deleted": int(not own)}
+        scope, admission = (member, target.conversation_id), self._inbox.get(target.id)
         if admission is not None and (admission['outcome'] == 'steered' or admission['state'] == 'steering'
-                                      and not await self._taken_back(admitted_id, (member, admission['conversation_id']))):
+                                      and not await self._taken_back(target.id, scope)):
             return {"deleted": 0, "read": True}
         if admission is not None and admission['state'] in ('queued', 'steering'):
-            self._inbox.settle(admitted_id, 'cancelled')
-            self._withdraw_admission(admitted_id, (member, admission['conversation_id']))
+            self._inbox.settle(target.id, 'cancelled')
+            self._withdraw_admission(target.id, scope)
+            if self._history.restore_previous(target.id):
+                self._turn_changed(target.id, member)
             return {"deleted": 1}
-        if turn_id is not None:
-            target = next(turn for turn in own if turn.id == turn_id)
+        through = self._answered_through(target, admission and admission["payload_json"])
+        joined = [row["turn_id"] for row in left_unanswered(self._conn, target, through) if row["turn_id"] != target.id]
+        self._taking_back.add(scope)
+        try:
             await self._stop_retracted_turn(target)
-            current = self._history.get(turn_id)
-            if current is None or current.session_id != session:
-                return {"deleted": 0}
-            return {"deleted": self._remove_turns(member, [target])}
-        inflight = self._inflight.get(session)
-        await self._cancel({"session_id": session})
-        if inflight is not None:
-            await asyncio.gather(inflight, return_exceptions=True)
-        await self._background.cancel_session(session)
-        own = [turn for turn in self._history.for_session(session)
-               if turn.scope == "private" and turn.member_id == member and turn.source not in ("member", "routine")]
-        return {"deleted": self._remove_turns(member, own)}
-
-    def _remove_turns(self, member: int, own: list[Turn]) -> int:
-        deleted = sum(self._history.delete(turn.id) for turn in own if turn.id is not None)
-        if deleted:
-            self._forget_removed_turns(member, own)
-        return deleted
+            current = self._history.get(target.id)
+            taken = (not through and current is not None and current.session_id == session
+                     and self._history.restore_previous(target.id, take_back=True))
+            if taken:
+                self._forget_removed_turns(member, [target], stopped_turn=target.id)
+            for waiting in reversed(joined):
+                self._inbox.refused_steer(waiting)
+                self._turn_changed(waiting, member)
+        finally:
+            self._taking_back.discard(scope)
+            self._start_drain(scope)
+        return {"deleted": int(taken)}
 
     def _forget_removed_turns(self, member, own, *, stopped_turn=None):
         for conversation_id in {turn.conversation_id for turn in own}:

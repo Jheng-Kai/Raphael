@@ -307,6 +307,7 @@ describe("取消 takes a message back into the composer only while its member ha
     ["a reply bubble while it still works", { messages: [{ seq: 1, kind: "reply", text: "First part", at_ms: 1 }] }],
     ["a picture while it still works", { messages: [{ seq: 1, kind: "media", text: '{"type":"image","id":"x.png"}', at_ms: 1 }] }],
     ["an answer without reply lines while it still works", { text: "Here it is" }],
+    ["a page while it still works", { pages: [{ id: "p", title: "Plan", rev: 1, height: 320, source: "html", server: null, fallback: "" }] }],
     ["an answer, and the work is done", { status: "done", text: "Done" }],
     ["no bubble, and the work ended", { status: "done", text: "" }],
     ["a failure", { status: "error", text: "It failed." }],
@@ -407,6 +408,19 @@ describe("work that is under way while a message is edited", () => {
     expect(box().value).toBe("my own draft\n\nlater question");
     agent.hide();
   });
+});
+
+test("取消 on an edit nothing answers yet shows the exchange before it again and gives the edit's words back", async () => {
+  const before = asked(8, { question: "Plan Osaka", status: "done", session_id: "s8", messages: [{ seq: 1, kind: "reply", text: "Osaka plan", at_ms: 1 }], version: 2, versions: 2 });
+  const agent = mount([asked(8, { question: "Plan Nara", session_id: "edit", version: 3, versions: 3 }), turn(7)]); await flush(); await pickMember(3);
+  api.agentRetract.mockImplementation(async () => { rows = [before, turn(7)]; return { deleted: 1 }; });
+  pickMessage('[data-id="8"]', "cancel"); await flush();
+  expect(api.agentRetract).toHaveBeenCalledExactlyOnceWith("edit", 3, 8);
+  expect([shown("Plan Nara"), shown("Plan Osaka")]).toEqual([0, 1]);
+  expect($('.thread [data-id="8"] .ans').textContent).toContain("Osaka plan");
+  expect($('.thread [data-id="8"] .msg-versions-count').textContent).toBe("2/2");
+  expect(box().value).toBe("Plan Nara");
+  agent.hide();
 });
 
 describe("the message being edited is gone from the conversation", () => {

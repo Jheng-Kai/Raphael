@@ -32,7 +32,7 @@ import { fileLinkStamp, linkedText, messageHTML, ownerMessageHTML, replyContentH
 import type { MentionTarget } from "./mention-text";
 import { quoteHTML } from "./message-quote";
 import { mediaAttachment, mediaPicture, mediaVideo } from "./picture-message";
-import { answeredTurn, earlierVersion, ownerEditable, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
+import { earlierVersion, gaveTurn, ownerEditable, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
 import { formatUsd } from "./format";
 import { formatPerMtok } from "./pricing";
 import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
@@ -1061,7 +1061,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const part = look.part, first = part?.from === undefined && part?.owner !== "answer", ends = part?.until === undefined;
   const queued = (turn.status === "queued" || !!turn.steering) && !earlierVersion(turn) && !state.sendingNow.has(turn.id);
   const cancellable = live || turn.status === "confirm" || turn.task?.state === "waiting";
-  const takesBack = cancellable && !answeredTurn(turn);
+  const takesBack = cancellable && !gaveTurn(turn);
   const secretCancel = asked && !queued && !earlierVersion(turn) && !!turn.session_id &&
     !!turn.secrets?.some(card => secretNeedsInput(card) && (card.key || cancellable));
   const versioned = (turn.versions ?? 1) > 1 ? ` data-version="${turn.version ?? turn.versions}"${earlierVersion(turn) ? " data-earlier" : ""}` : "";

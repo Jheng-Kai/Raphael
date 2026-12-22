@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, test } from "vitest";
-import type { AgentTurn } from "./types";
-import { answeredTurn, earlierVersion, lastOwnerTurnId, ownerEditable, ownerMessageTurn, versionPagerHTML } from "./message-edit";
+import type { AgentTurn, OwnerQuestion } from "./types";
+import { answeredTurn, earlierVersion, gaveTurn, lastOwnerTurnId, ownerEditable, ownerMessageTurn, versionPagerHTML } from "./message-edit";
 
 const turn = (id: number, more: Partial<AgentTurn> = {}): AgentTurn => ({
   id, created_at_ms: id * 1000, question: `question ${id}`, route: "chat", prefix: "", text: "", detail: null, status: "done", source: "app", messages: [], ...more,
@@ -54,6 +54,19 @@ describe("which message 編輯 takes", () => {
     expect(answeredTurn(turn(1, { messages: [{ seq: 1, kind: "event", text: "{}", at_ms: 1 }], text: "fallback" }))).toBe(true);
     expect(answeredTurn(turn(1, { status: "confirm", text: "May I?" }))).toBe(false);
     expect(answeredTurn(turn(1, { route: "draft", text: "draft words" }))).toBe(false);
+  });
+
+  test("a draft, a page, a template and a question the owner answered are given as a bubble is, and a card that still waits is not", () => {
+    const question = (more: Partial<OwnerQuestion>): OwnerQuestion => ({ id: "q", task_id: 0, turn_id: 1, member_id: 0, kind: "ask_owner", card_id: "",
+      question: "Which one?", options: [], free_text: true, state: "answered", result: { state: "answered", answer: "This one" }, ...more });
+    const given: Partial<AgentTurn>[] = [{ messages: reply("answer") }, { drafts: [{ id: "d", mode: "handed", state: "draft", holder_id: 2, holder_name: "Mira" }] },
+      { pages: [{ id: "p", title: "Plan", rev: 1, height: 320, source: "html", server: null, fallback: "" }] },
+      { templates: [{ id: "t", state: "draft", name: "Mira", avatar: "", description: "", counts: { skills: 0, routines: 0 }, connections: [], findings: [] }] },
+      { owner_questions: [question({})] }];
+    for (const more of given) expect(gaveTurn(turn(1, { status: "running", ...more })), JSON.stringify(more)).toBe(true);
+    const waiting: Partial<AgentTurn>[] = [{}, { drafts: [], pages: [], templates: [] }, { owner_questions: [question({ state: "asked", result: null })] },
+      { owner_questions: [question({ result: { state: "answered", answer: "This one", by_member: 2 } })] }, { owner_questions: [question({ kind: "approval" })] }];
+    for (const more of waiting) expect(gaveTurn(turn(1, { status: "running", ...more })), JSON.stringify(more)).toBe(false);
   });
 });
 

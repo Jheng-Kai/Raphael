@@ -254,13 +254,13 @@ async def test_stopping_an_unanswered_third_version_restores_the_second(team_rig
         await asyncio.gather(edit, return_exceptions=True)
 
 
-async def test_edit_and_retract_select_one_answer_in_a_reused_session(team_rig, client):
+async def test_edit_and_delete_select_one_answer_in_a_reused_session(team_rig, client):
     rig = team_rig
     earlier = await say(rig, client, "chat", "Earlier question", "Earlier answer")
     second = await say(rig, client, "chat", "Second question", "Second answer")
     await say(rig, client, "chat", "Edited question", "Edited answer", replace_turn_id=second["turn_id"])
     assert said((await version(rig, second["turn_id"], 1))["turn"]) == ["Second answer"]
-    result = await rig.call("agent.history.retract", dict(member_id=rig.member, session_id="chat", turn_id=second["turn_id"]))
+    result = await rig.call("agent.history.delete", dict(member_id=rig.member, conversation_id=rig.conversation, turn_id=second["turn_id"]))
     assert result == {"deleted": 1}
     [remaining] = (await listed(rig))["turns"]
     assert (remaining["id"], remaining["question"], said(remaining)) == (earlier["turn_id"], "Earlier question", ["Earlier answer"])

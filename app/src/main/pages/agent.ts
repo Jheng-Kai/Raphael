@@ -2540,7 +2540,7 @@ export function createAgent(app: AppContext, places?: {
       if (askingMember === member) askingMember = null;
       if (memberId() === member && conversationId() === sentConversation) render();
       giveBack(draft, member, sentConversation);
-      members.changed();
+      if (visible && memberId() === member) await load(false); else members.changed();
     } catch (err) { toaster.info(describeError(err)); }
     finally { retracting.delete(session); }
   }
