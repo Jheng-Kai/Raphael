@@ -29,6 +29,7 @@ FULL_FROM = 0.8
 MAX_TURNS = 40
 REFLECT_TIMEOUT_S = 120.0
 REFLECT_MAX_TOKENS = 2_000
+UNWRITTEN = frozenset({"io", "read_failed"})
 
 ACTIONS_SCHEMA = {
     "type": "object",
@@ -125,7 +126,7 @@ class Applied:
     deleted: list[str] = field(default_factory=list)
     refused: list[str] = field(default_factory=list)
     failed: bool = False
-    full: list[str] = field(default_factory=list)
+    reasons: dict[str, str] = field(default_factory=dict)
     marked: bool = False
     overflow: bool = False
     skipped: int = 0
@@ -141,8 +142,10 @@ class Applied:
             self.deleted += [target for edit in edits if edit.action == "remove"]
         else:
             self.refused.append(result["kind"])
-            if result["kind"] == "full":
-                self.full.append(result["error"])
+            if result["kind"] in UNWRITTEN:
+                self.failed = True
+            else:
+                self.reasons[target] = result["error"]
 
     def merge(self, other: "Applied") -> None:
         self.written += other.written
@@ -218,10 +221,9 @@ def reflection_limit(window: int | None) -> int:
     return min(REFLECTION_CHARS, fresh_budget(window, reserve=estimate_tokens(_REFLECT_SYSTEM))[1])
 
 
-def readable_turns(today: date, own: MemoryFile, shared: MemoryFile, turns: Sequence[Turn], outside: Collection[int],
-                   agent: str = "Raphael", limit: int = REFLECTION_CHARS, *, oldest_first: bool = False) -> list[Turn]:
-    size = len(reflection_message(today, own, shared, [], outside, agent))
-    picked: list[Turn] = []
+def readable_turns(turns: Sequence[Turn], outside: Collection[int], agent: str = "Raphael", limit: int = REFLECTION_CHARS,
+                   *, oldest_first: bool = False) -> list[Turn]:
+    size, picked = 0, []
     for turn in turns if oldest_first else reversed(turns):
         line = len(_turn_line(turn, outside, agent)) + 2
         if picked and size + line > limit:
@@ -270,17 +272,24 @@ class Reflector:
 
     async def _pass(self, system: str, user: str, *, model: str, ledger: Ledger, apply: Callable[[Sequence[Edit]], Applied], current: Callable[[], bool]) -> Applied:
         total = Applied()
+
+        def save(edits: Sequence[Edit]) -> dict[str, str]:
+            applied = apply(edits) if edits else Applied()
+            for edit in edits:
+                if edit.action == "add" and edit.target in applied.reasons:
+                    applied.merge(apply([edit]))
+            total.merge(applied)
+            return applied.reasons
+
         try:
             edits = await self._ask(system, user, model, ledger)
             if not current():
                 logger.info("A memory pass: what it read was cleared meanwhile, nothing applied")
                 return total
-            applied = apply(edits)
-            total.merge(applied)
-            if applied.full:
-                edits = await self._ask(system, user + "\n\nYour last answer was refused: " + "\n".join(applied.full), model, ledger)
+            if reasons := save(edits):
+                edits = await self._ask(system, user + "\n\nYour last answer was refused: " + "\n".join(reasons.values()), model, ledger)
                 if current():
-                    total.merge(apply(edits))
+                    save(edits)
         except (OpenRouterError, TimeoutError, BadAnswer) as error:
             if is_context_overflow(error):
                 total.overflow = not total.changed

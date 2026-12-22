@@ -27,6 +27,7 @@ _LOCK = threading.RLock()
 _PART = r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}"
 _PATH = re.compile(rf"MEMORY\.md|memory/log/\d{{4}}-\d{{2}}-\d{{2}}\.md|skills/{_PART}/(?:SKILL\.md|references/(?:{_PART}/)*{_PART}\.(?:md|txt|json))")
 MAX_BYTES = 128 * 1024
+MEMORY_BYTES = 1024 * 1024
 _LOCK_WAIT_S = 30.0
 JOURNAL_KEEP_S = 30 * 86_400
 _STAMP = "%Y%m%dT%H%M%S%f"
@@ -201,7 +202,7 @@ class BotHomes:
         return digest(data)
 
     def write(self, member_id: int, relative: str, text: str, *, expected_hash: str | None = None) -> str:
-        if not isinstance(text, str) or "\x00" in text or len(text.encode("utf-8")) > MAX_BYTES:
+        if not isinstance(text, str) or "\x00" in text or len(text.encode("utf-8")) > (MEMORY_BYTES if relative == "MEMORY.md" else MAX_BYTES):
             raise HomeError("document must be bounded UTF-8 text")
         data = redact_secrets(text).encode("utf-8")
         with _LOCK:

@@ -693,8 +693,8 @@ class MemoryService(Growth):
         outside = {turn.id for turn in turns if tainted_turn(turn, steps.get(turn.id, ()))}
         from ..brain.windows import effective_window
         from .reflection import reflection_limit
-        turns = readable_turns(self._today(), own, self.shared, turns, outside, self._name_of(member_id),
-                               limit=reflection_limit(effective_window(self._model(member_id))), oldest_first=oldest_first)
+        turns = readable_turns(turns, outside, self._name_of(member_id), reflection_limit(effective_window(self._model(member_id))),
+                               oldest_first=oldest_first)
         source_ids = [turn.id for turn in turns]
         sources = self._history.get_many(source_ids)
         versions = self._history.version_counts(source_ids)

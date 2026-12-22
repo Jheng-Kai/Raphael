@@ -713,7 +713,7 @@ atomic batch, an operation whose `said` holds a passage of the owner's current p
 and routines do not supply owner evidence. Clean own-history search is not external ingestion; a recalled web
 claim or marked log still is. Only that evidence, the same claim typed again in private, or removing the mark through the existing document
 editor confirms a claim; model rewrites, remove/add batches and moves between files retain its mark.
-The reflection pass reads only what the owner typed in a turn that read outside content, so
+A refused change of the reflection pass keeps the facts beside it, and is asked for once more (R-MEM-19). The reflection pass reads only what the owner typed in a turn that read outside content, so
 what it writes needs no mark.
 
 The owner's own correction is the exception to "outside claims never change confirmed entries" (R-MEM-12; an address typo had
