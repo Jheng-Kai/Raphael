@@ -106,7 +106,7 @@ from .harness_tools import (
     CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, NEXT_STEP, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
     tool as harness_tool,
 )
-from .team_admin import DEFINITIONS as ADMIN_TOOLS, ADMIN_CARD_TOOLS, CONFIRM_TOOLS, DELEGATED_MANAGEMENT_GUIDANCE, LEADERSHIP, BATCH_TOOLS, STAGED_TOOLS, TEAM_READS
+from .team_admin import DEFINITIONS as ADMIN_TOOLS, ADMIN_CARD_TOOLS, CONFIRM_TOOLS, DELEGATED_MANAGEMENT_GUIDANCE, LEADERSHIP, BATCH_TOOLS, STAGED_TOOLS, TEAM_READS, own_memory
 from . import delegate as delegation
 from .delegate import DELEGATE_TASK
 from .opening import Opening, clean_target, domain_in, match_settings, parse_domain, validate_url
@@ -2795,7 +2795,7 @@ class AgentService:
                 if name in TEAM_TOOLS:
                     return PlannedCall(team_tool(name), args)
                 if name in HARNESS_TOOLS and name not in ("show", "computer", NEXT_STEP):
-                    return PlannedCall(harness_tool(name), args)
+                    return PlannedCall(harness_tool(name), own_memory(name, args, ask.speaker.id))
                 return None
 
             async def execute(call_id: str, name: str, args: dict, receipt_id: str, effect=None) -> ToolOutcome:
