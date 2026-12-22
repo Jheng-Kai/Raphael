@@ -177,7 +177,7 @@ async def test_an_always_that_beats_the_owners_ask_first_fails_the_ask_first_che
 
     async def lenient(self, proposed, **kwargs):
         result = await original(self, proposed, **kwargs)
-        rules = self._safety.rules.scoped(proposed.scope) if self._safety is not None else []
+        rules = [rule for scope in proposed.scope for rule in self._safety.rules.scoped(scope)] if self._safety is not None else []
         if rules and rules[0].verdict == "allow" and result.verdict == "ask":
             return result.__class__("run", rules[0].action, allowed=True, narrow=True)
         return result
