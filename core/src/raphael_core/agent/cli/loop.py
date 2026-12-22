@@ -848,6 +848,9 @@ class CliLoop:
         getter = asyncio.ensure_future(self._queue.get())
         try:
             await asyncio.wait({getter, self.task}, return_when=asyncio.FIRST_COMPLETED)
+            if not getter.done() and self.task.cancelled() and self.response is not None:
+                getter.cancel()
+                return Outcome("stopped")
             if not getter.done() and not self.task.cancelled() and not self._escalated:
                 if self.task.exception() is not None:
                     logger.warning("CLI turn work failed before an outcome: %s", type(self.task.exception()).__name__)
@@ -866,7 +869,8 @@ class CliLoop:
             await self.aclose()
             raise
 
-    def cancel(self):
+    def cancel(self, response=None):
+        self.response = self.response if response is None else response
         if self.task and not self.task.cancelling():
             self.task.cancel()
 
