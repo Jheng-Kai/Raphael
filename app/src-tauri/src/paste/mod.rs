@@ -2,6 +2,7 @@
 mod clipboard;
 #[cfg(target_os = "macos")]
 mod macos;
+mod turn;
 #[cfg(windows)]
 mod windows;
 
@@ -16,6 +17,7 @@ pub use self::macos::MacPaster;
 #[cfg(target_os = "macos")]
 #[allow(unused_imports)]
 pub(crate) use self::macos::describe_process;
+pub(crate) use self::turn::restore_due;
 #[cfg(windows)]
 pub use self::windows::WindowsPaster;
 #[cfg(windows)]
@@ -27,6 +29,7 @@ pub type SystemPaster = WindowsPaster;
 pub type SystemPaster = MacPaster;
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc;
 use std::time::Instant;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -107,6 +110,7 @@ static DELIVERY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 pub struct PasteReceipt {
     pub(crate) sequence: u64,
     pub(crate) started: Instant,
+    pub(crate) read: Option<mpsc::Receiver<()>>,
     #[cfg(windows)]
     pub(crate) input: Option<handy_keys::InputCheckpoint>,
 }
@@ -116,9 +120,16 @@ impl PasteReceipt {
         Self {
             sequence: DELIVERY_SEQUENCE.fetch_add(1, Ordering::SeqCst) + 1,
             started: Instant::now(),
+            read: None,
             #[cfg(windows)]
             input: None,
         }
+    }
+
+    pub(crate) fn until_read(&mut self) -> mpsc::Sender<()> {
+        let (over, read) = mpsc::channel();
+        self.read = Some(read);
+        over
     }
 }
 

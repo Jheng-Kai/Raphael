@@ -467,7 +467,7 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
         &self,
         text: &str,
         target: &Target,
-        receipt: PasteReceipt,
+        mut receipt: PasteReceipt,
     ) -> Option<JoinHandle<()>> {
         if target.is_elevated {
             log::info!("learn: not watching an elevated window");
@@ -518,7 +518,7 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
         let timing = self.timing;
         let switch = self.switch.clone();
         let language = self.language.clone();
-        let (text, target) = (text.to_owned(), target.clone());
+        let (text, target, read) = (text.to_owned(), target.clone(), receipt.read.take());
         Some(tokio::spawn(async move {
             let (found, revision) = oneshot::channel();
             let enabled = switch.clone();
@@ -526,6 +526,9 @@ impl<C: CoreApi, O: OverlayApi, P: FieldProbe> Learner<C, O, P> {
                 .name("raphael-learn".to_owned())
                 .spawn(move || {
                     let active = || scope.active() && enabled.get();
+                    if let Some(read) = read {
+                        let _ = read.recv();
+                    }
                     if !active() {
                         drop(found.send(Vec::new()));
                         return;
@@ -1282,6 +1285,22 @@ mod tests {
         assert!(learner.start_with_receipt(PASTED, &target, older).is_none());
         assert_eq!(learner.generation.load(Ordering::SeqCst), generation);
         newest.await.unwrap();
+        assert_eq!(probe.asked.lock().unwrap().len(), 1);
+        assert_eq!(core.calls("dictionary.learn").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_field_is_looked_for_once_the_pasted_text_was_read() {
+        let (core, _, probe, learner) = learner(Core::default(), sent_field());
+        let mut receipt = PasteReceipt::new();
+        let until_read = receipt.until_read();
+        let watch = learner
+            .start_with_receipt(PASTED, &target("notepad.exe"), receipt)
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(probe.asked.lock().unwrap().is_empty());
+        drop(until_read);
+        watch.await.unwrap();
         assert_eq!(probe.asked.lock().unwrap().len(), 1);
         assert_eq!(core.calls("dictionary.learn").len(), 1);
     }
