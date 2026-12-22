@@ -65,7 +65,8 @@ ACT = ToolSpec(
     "computer_act",
     for_this_system(
         "Do one step in a window, then see the window again. click: press, toggle, select or expand "
-        "the element. type: put text into the element (or the focused field). keys: press a key or a "
+        "the element. type: put text into the element (or the focused field): it replaces what a one-line "
+        "field holds and is added to a longer text. keys: press a key or a "
         "shortcut such as ctrl+s, tab, enter (no Windows key, no alt+tab). scroll: scroll the element. "
         "focus: give the element the keyboard focus. Set final to true when the step sends, submits, "
         "posts, publishes, deletes, buys, orders or pays — pressing Enter to send a message included."),

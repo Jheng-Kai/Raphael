@@ -1,7 +1,10 @@
+mod way;
+
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
+use self::way::{Put, Way, put, ways};
 use super::keys::{Chord, Key, Typed};
 use super::policy::{self, Press, Reach};
 use super::tree::{self, Caps, Entry, Props, UiNode};
@@ -13,6 +16,11 @@ use crate::macos::{ax, workspace};
 
 const JOB_TIMEOUT: Duration = Duration::from_secs(60);
 const LOOK_BUDGET: Duration = Duration::from_secs(4);
+const TREE_PAUSES: [Duration; 3] = [
+    Duration::from_millis(200),
+    Duration::from_millis(300),
+    Duration::from_millis(500),
+];
 const MAX_WINDOWS: usize = 40;
 const SETTLE: Duration = Duration::from_millis(120);
 const SCROLL_ANCESTORS: usize = 6;
@@ -355,7 +363,7 @@ impl State {
     }
 
     fn look(&mut self, id: i64, ticket: &Ticket) -> Result<(Vec<Entry>, bool), Failure> {
-        let (_, window) = self.window_element(id)?;
+        let (pid, window) = self.window_element(id)?;
         let window_frame = window.frame();
         let scale = window_frame.map_or(1.0, |frame| {
             scale_at(CGPoint {
@@ -368,14 +376,26 @@ impl State {
             scale,
         };
         let began = Instant::now();
-        let shot = tree::build(
-            AxNode {
-                element: window,
-                look: &look,
-            },
-            Caps::default(),
-            || began.elapsed() > LOOK_BUDGET || !ticket.is_live(),
-        );
+        let read = || {
+            tree::build(
+                AxNode {
+                    element: window.clone(),
+                    look: &look,
+                },
+                Caps::default(),
+                || began.elapsed() > LOOK_BUDGET || !ticket.is_live(),
+            )
+        };
+        let builds_on_demand = ax::Element::application(pid)
+            .is_some_and(|app| app.set_bool("AXManualAccessibility", true).is_ok());
+        let mut shot = read();
+        for pause in TREE_PAUSES {
+            if !builds_on_demand || !tree::is_bare(&shot.entries) {
+                break;
+            }
+            std::thread::sleep(pause);
+            shot = read();
+        }
         ticket.check()?;
         let elements = shot.nodes.into_iter().map(|node| node.element).collect();
         self.looks.insert(id, elements);
@@ -983,39 +1003,31 @@ fn made(result: Result<(), AXError>) -> bool {
 }
 
 fn click(element: &ax::Element, window: i64, ticket: &Ticket) -> Result<&'static str, Failure> {
-    let control_type = control_type(&element.role(), &element.subrole());
-    let actions = element.actions();
-    let has = |action: &str| actions.iter().any(|a| a == action);
-    if has("AXPress") {
+    let (role, subrole) = (element.role(), element.subrole());
+    let settable = |name: &str| element.is_settable(name);
+    for way in ways(&role, &subrole, &element.actions(), settable) {
         ticket.check()?;
-        if made(element.perform("AXPress")) {
-            return Ok(match control_type {
-                control::CHECK_BOX => "toggle",
-                control::RADIO_BUTTON | control::TAB_ITEM => "select",
-                _ => "invoke",
-            });
-        }
-    }
-    if matches!(
-        control_type,
-        control::DATA_ITEM | control::TREE_ITEM | control::LIST_ITEM
-    ) && element.is_settable("AXSelected")
-    {
-        ticket.check()?;
-        if made(element.set_bool("AXSelected", true)) {
-            return Ok("select");
-        }
-    }
-    if element.is_settable("AXExpanded") {
-        let expanded = element.boolean("AXExpanded").unwrap_or(false);
-        ticket.check()?;
-        if made(element.set_bool("AXExpanded", !expanded)) {
-            return Ok(if expanded { "collapse" } else { "expand" });
-        }
-    } else if has("AXShowMenu") {
-        ticket.check()?;
-        if made(element.perform("AXShowMenu")) {
-            return Ok("expand");
+        let (result, told) = match way {
+            Way::Press => (
+                element.perform("AXPress"),
+                match control_type(&role, &subrole) {
+                    control::CHECK_BOX => "toggle",
+                    control::RADIO_BUTTON | control::TAB_ITEM => "select",
+                    _ => "invoke",
+                },
+            ),
+            Way::Select => (element.set_bool("AXSelected", true), "select"),
+            Way::Expand => {
+                let expanded = element.boolean("AXExpanded").unwrap_or(false);
+                let told = if expanded { "collapse" } else { "expand" };
+                (element.set_bool("AXExpanded", !expanded), told)
+            }
+            Way::Menu => (element.perform("AXShowMenu"), "expand"),
+            Way::Focus => (element.set_bool("AXFocused", true), "focus"),
+            Way::Mouse => break,
+        };
+        if made(result) {
+            return Ok(told);
         }
     }
     let point = centre(element)?;
@@ -1028,6 +1040,14 @@ fn click(element: &ax::Element, window: i64, ticket: &Ticket) -> Result<&'static
     }
     std::thread::sleep(SETTLE);
     Ok("mouse")
+}
+
+fn caret_to_the_end(element: &ax::Element) -> bool {
+    let length = element
+        .attribute("AXNumberOfCharacters")
+        .and_then(|number| number.int())
+        .or_else(|| i64::try_from(element.text()?.encode_utf16().count()).ok());
+    length.is_some_and(|length| element.put_caret(length).is_ok())
 }
 
 fn give_focus(element: &ax::Element, ticket: &Ticket) -> Result<(), Failure> {
@@ -1100,12 +1120,19 @@ fn type_text(
     ticket: &Ticket,
 ) -> Result<&'static str, Failure> {
     if let Some(element) = element {
-        let kind = control_type(&element.role(), &element.subrole());
-        if (kind == control::EDIT || kind == control::COMBO_BOX) && element.is_settable("AXValue") {
-            ticket.check()?;
-            if element.set("AXValue", &cf::string(text)).is_ok() {
-                return Ok("value");
+        let settable = |name: &str| element.is_settable(name);
+        let put = put(&element.role(), &element.subrole(), settable);
+        ticket.check()?;
+        let done = match put {
+            Put::InPlace => element.set("AXValue", &cf::string(text)).is_ok(),
+            Put::AtTheEnd => {
+                caret_to_the_end(element)
+                    && element.set("AXSelectedText", &cf::string(text)).is_ok()
             }
+            Put::WithKeys => false,
+        };
+        if done {
+            return Ok("value");
         }
     }
     if breaks_lines(text) && !step.confirmed {
@@ -1113,6 +1140,9 @@ fn type_text(
     }
     if let Some(element) = element {
         give_focus(element, ticket)?;
+        if element.role() == "AXTextArea" {
+            caret_to_the_end(element);
+        }
     }
     let press = Press::Text {
         line_breaks: breaks_lines(text),

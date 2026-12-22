@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 MAX_ELEMENTS = 400
-MAX_DEPTH = 16
+MAX_DEPTH = 40
 MAX_NAME_CHARS = 120
 MAX_VALUE_CHARS = 300
 MAX_TITLE_CHARS = 160
