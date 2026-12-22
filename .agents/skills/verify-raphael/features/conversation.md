@@ -2606,7 +2606,7 @@ Raphael's flows use one form of choices for set-up and for everyday work
   aligns to the start). The core keeps the question's line breaks (`owner_questions.py` strips only its ends).
 - A card waiting makes the composer of its conversation say `ownerQuestion.type` ("Type your answer, or talk about something else") (private `pages/agent.ts` `drawComposer`, rooms `group-chats.ts`), and an ordinary message closes it:
   `AgentService._close_waiting_question` for a typed or chat message, `rooms._send` for a room thread. In a Telegram, Slack or Discord chat the card is written as lettered lines
-  (`messaging/words.py` `question_text`) and a reply naming the letters, the words or the skip word answers it (`answer_from_text`).
+  (`messaging/words.py` `question_text`) and a reply naming the letters, the words (of several words too, R-CARD-26) or the skip word answers it (`answer_from_text`).
 - Mock: `ownerQuestionShape` (`described`, `multiple`, `skip`) shapes the fixture card; `agent_ask_text` and `rooms.send` close a waiting card as the core does.
 
 Selected scenes (the new states first): question-card-described, question-card-skipped, question-card-multiple-asked, question-card-multiple-chosen,
