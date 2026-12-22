@@ -13,7 +13,7 @@ import { mailCardsHTML, mailHandedLinesHTML } from "./mail-card";
 import { pageCardsHTML } from "./page-card";
 import { ownerQuestionsHTML, permissionCardsHTML, settledByMessage, settledQuestions } from "./permission-card";
 import { chatCardsHTML } from "./chat-cards";
-import { feedCardsHTML, type ProposalAwayOf, type TaskStateOf } from "./proactive-cards";
+import { feedCardsHTML, type ProposalOf, type TaskStateOf } from "./proactive-cards";
 import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secret-card";
 import { mcpProposalsHTML } from "./mcp-proposal";
 import { liveAction, pastStep, workAction, workActions } from "./work-actions";
@@ -545,7 +545,7 @@ export interface TurnLook {
   memberAccent?: (id: number) => string;
   answerable?: (cardId: string) => boolean;
   taskState?: TaskStateOf;
-  proposalAway?: ProposalAwayOf;
+  proposalOf?: ProposalOf;
   cardTurn?: ReadonlyMap<number, number>;
   mentions?: readonly MentionTarget[];
   part?: TurnPart;
@@ -1121,7 +1121,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     (settledDraft ? settledDraftHTML(turn, detailOpen, query) : "") +
     connectorCardsHTML(carded) + mcpProposalsHTML(carded) + secretCardsHTML(turn, secretCancel) + chatCardsHTML(carded) + computerCardsHTML(turn) +
     `<div data-desktop-slot="${id}"></div>` +
-    permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(carded, look) + pageCardsHTML(carded) + (held ? "" : feedCardsHTML(turn, look.taskState, look.proposalAway, look.cardTurn)) +
+    permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(carded, look) + pageCardsHTML(carded) + (held ? "" : feedCardsHTML(turn, look.taskState, look.proposalOf, look.cardTurn)) +
     ownerQuestionsHTML(turn, false) + unfinished +
     (turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "") +
     (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words") : "") +

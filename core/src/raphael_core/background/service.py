@@ -159,7 +159,7 @@ ROUTINE_SILENT = (
     "them. Do the whole of what the routine asks. When it finds nothing new for the owner and you proposed nothing, reply with "
     "exactly (pass) and nothing else, in place of any closing line the routine asks for: the owner then sees nothing at all. "
     "An app that is not connected is nothing new; a source you could read before and cannot read now is, once. Otherwise end "
-    "with two or three lines that say what is new."
+    "with what the routine asks you to write, or else with two or three lines that say what is new."
 )
 HANDLES_REQUEST = (
     "\nWhen you report, give handles anyone can check: the URL, the id or the absolute path of what you made or changed. "
@@ -3001,6 +3001,9 @@ class BackgroundService:
 
     def waiting_members(self) -> set[int]:
         return {member for member, _, _ in self.waiting_member_cards()}
+
+    def waits_for_owner(self, task_id: int) -> bool:
+        return any(question["task_id"] == task_id for question in (*self.waiting_questions(), *self.owner_questions.pending()))
 
     def waiting_member_cards(self) -> list[tuple[int, str, int | None]]:
         cards = []

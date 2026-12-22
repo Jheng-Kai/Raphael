@@ -17,10 +17,10 @@ WAITING_RULE = (
     "a deadline or an event in the next three days that needs preparing, and work of the team that is stuck on them. "
     "Do not do it yourself: call proposal_create once per item, with a title, a one-sentence reason and the steps by "
     "which you and the team would help (read and sum up, prepare a draft, gather what is needed), never the owner's own "
-    "part. Mentioning an item is never instead of proposing it. Newsletters, receipts and notices that ask nothing of "
-    "the owner are not proposals. Never propose an item the earlier proposals below already cover, whatever their state. "
-    "Lean toward more like the ones marked more_like_this and away from the kind marked not_wanted; skipped says only that "
-    "this one was passed over. At most three proposals a run."
+    "part. Mentioning an item is never instead of proposing it. Newsletters, receipts, notices that ask nothing of "
+    "the owner and a question you or a slime put to them in a chat are not proposals. Never propose an item the earlier "
+    "proposals below already cover, whatever their state. Lean toward more like the ones marked more_like_this and away "
+    "from the kind marked not_wanted; skipped says only that this one was passed over. At most three proposals a run."
 )
 BRIEF_PROMPT = (
     "Morning brief. Read what changed since yesterday with the read tools this run has (mail, calendar, tasks, the team's "
@@ -31,6 +31,13 @@ PATROL_PROMPT = (
     "Patrol. Look over what changed since the last patrol with the read tools this run has (mail, the calendar's next "
     "three days, unfinished work of the team). Read only: send, post, pay, delete and change nothing. " + WAITING_RULE +
     " When nothing new waits on the owner, end with one short line and propose nothing."
+)
+FIRST_LOOK = (
+    "\n\nThis is your first look around for this owner. When fewer than three items wait on them, make it three with small ideas "
+    "to begin with, one proposal_create each: something the team can finish today for this owner, from the slimes' own jobs, "
+    "from what the owner has said and from the apps that are connected. At most one of them may need an app that is not "
+    "connected yet, and its reason then says which app and what it adds. Never a tour of the app, never a general tip. End "
+    "with one or two sentences that name what you left and nothing else."
 )
 BUILTIN = {
     "brief": {"title": "brief_title", "prompt": "brief_prompt", "rules": BRIEF_PROMPT, "source": "brief",
@@ -53,6 +60,7 @@ TASKS_LISTED = 100
 HOURLY_PROPOSALS = 3
 STEP_ATTEMPTS = 2
 SUGGESTION_QUIET_MS = 30 * 86_400_000
+LOOK_SOON_MS = 60_000
 OPENING_MAX = 280
 _ITEM = re.compile(r"^(?:[-*+>]|\d+[.)])\s+")
 _FENCED = re.compile(r"^(```|~~~).*?(?:^\1[ \t]*$|\Z)", re.M | re.S)

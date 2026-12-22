@@ -125,7 +125,8 @@ class ProactiveStore:
     def put_away(self, proposal_ids: set[int]) -> set[int]:
         marks = ",".join("?" * len(proposal_ids))
         return {row[0] for row in self._conn.execute(
-            f"SELECT id FROM proactive_proposals WHERE state IN ('skipped', 'dismissed') AND id IN ({marks})", (*proposal_ids,))}
+            f"SELECT id FROM proactive_proposals WHERE id IN ({marks}) AND (state IN ('skipped', 'dismissed') OR state = 'accepted'"
+            " AND COALESCE(task_id, 0) NOT IN (SELECT id FROM proactive_tasks))", (*proposal_ids,))}
 
     def job_states(self, job_ids: set[int]) -> dict[int, str]:
         marks = ",".join("?" * len(job_ids))

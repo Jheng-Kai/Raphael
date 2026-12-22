@@ -6,8 +6,8 @@ import pytest
 from raphael_core.agent.harness_tools import DEFINITIONS, PROACTIVE_TOOLS, definitions_for, tool
 from raphael_core.agent.speaker import RAPHAEL, Speaker
 from raphael_core.management import GROUPS, OWNER_ONLY, READ_ONLY_RPCS
-from raphael_core.proactive.planning import (BRIEF_PROMPT, HOURLY_PROPOSALS, OPEN_PROPOSALS, PATROL_PROMPT, SUGGESTION_QUIET_MS,
-                                             WAITING_RULE)
+from raphael_core.proactive.planning import (BRIEF_PROMPT, FIRST_LOOK, HOURLY_PROPOSALS, OPEN_PROPOSALS, PATROL_PROMPT,
+                                             SUGGESTION_QUIET_MS, WAITING_RULE)
 from raphael_core.proactive.store import ACTIVE_STATES, ENDED_STATES
 from raphael_core.proactive.words import WORDS
 from raphael_core.protocol import RpcError
@@ -170,7 +170,7 @@ async def test_the_brief_and_the_patrol_say_nothing_before_raphael_has_a_model_a
     assert ran_in_a_day() == {own}
 
 
-async def test_only_a_patrol_that_starts_by_itself_is_silent(desk):
+async def test_only_a_brief_or_a_patrol_that_starts_by_itself_is_silent(desk):
     desk.rig.service.routine_silent = desk.service.routine_silent
     await desk.service.builtin_ready()
     desk.settings.set("agent_model", "openai/gpt-6-luna")
@@ -188,10 +188,41 @@ async def test_only_a_patrol_that_starts_by_itself_is_silent(desk):
             desk.conn.execute("UPDATE agent_turns SET status = 'withdrawn' WHERE status = 'running'")
             desk.conn.execute("UPDATE routine_runs SET finished = started, status = 'done' WHERE finished IS NULL")
     runs = [(work["routine_id"], work.get("silent", False)) for work in desk.work()]
-    assert {routine for routine, _ in runs} == {own, *desk.settings.get("proactive_routines").values()}
-    assert all(silent == (routine == patrol) for routine, silent in runs)
+    built_in = set(desk.settings.get("proactive_routines").values())
+    assert {routine for routine, _ in runs} == {own, *built_in}
+    assert all(silent == (routine in built_in) for routine, silent in runs)
     await desk.rig.call("routines.run", {"id": patrol})
     assert "silent" not in desk.work()[-1]
+
+
+async def test_a_patrol_is_asked_for_ideas_to_begin_with_until_one_has_left_an_idea(desk):
+    desk.team()
+    await desk.service.builtin_ready()
+    brief, patrol = (desk.rig.service.store.routine(desk.settings.get("proactive_routines")[key]) for key in ("brief", "patrol"))
+    desk.service.propose(kind="task", title="Plan the sample trip", steps=STEPS, source="chat")
+    assert FIRST_LOOK in desk.service.routine_text(patrol) and FIRST_LOOK not in desk.service.routine_text(brief)
+    desk.service.propose(kind="task", title="Compare sample prices", steps=STEPS, source="patrol")
+    assert FIRST_LOOK not in desk.service.routine_text(patrol)
+    assert "At most one of them may need an app that is not connected yet" in FIRST_LOOK and "Never a tour of the app" in FIRST_LOOK
+
+
+async def test_a_look_that_is_asked_for_comes_a_minute_later_and_a_patrol_the_owner_paused_stays_paused(desk):
+    desk.service.look_soon()
+    await desk.service.builtin_ready()
+    patrol = desk.settings.get("proactive_routines")["patrol"]
+    regular = desk.rig.wall() + 3 * 3_600_000
+    for minutes in (0, 0.5):
+        desk.rig.wall.now += round(minutes * 60_000)
+        desk.service.look_soon(True)
+        assert desk.rig.service.store.routine(patrol).next_run_ms == desk.rig.wall() + 60_000
+    desk.rig.service.store.advance(patrol, next_run_ms=regular, ran_at_ms=desk.rig.wall())
+    desk.service.look_soon(True)
+    assert desk.rig.service.store.routine(patrol).next_run_ms == regular
+    desk.service.look_soon()
+    assert desk.rig.service.store.routine(patrol).next_run_ms == desk.rig.wall() + 60_000
+    await desk.rig.call("proactive.builtin_set", {"key": "patrol", "enabled": False})
+    desk.service.look_soon()
+    assert desk.rig.service.store.routine(patrol).next_run_ms is None
 
 
 async def test_quick_questions_and_the_main_conversation_are_untouched_by_task_conversations(desk):

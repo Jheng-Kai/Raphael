@@ -72,7 +72,7 @@
 .rz-tick::after { content: ""; width: 5px; height: 9px; margin-top: -2px; border: solid var(--on-accent); border-width: 0 2px 2px 0; rotate: 45deg; }
 .rz-row.is-leaving { animation: rz-leave 520ms 620ms cubic-bezier(.4, 0, .2, 1) forwards; overflow: hidden; }
 @keyframes rz-leave { to { min-height: 0; height: 0; padding-block: 0; opacity: 0; } }
-:is(.rz-row, .btn.rz-link).is-away { overflow: hidden; interpolate-size: allow-keywords; pointer-events: none; animation: rz-away 300ms 160ms cubic-bezier(.4, 0, 1, 1) both, rz-leave 260ms 460ms cubic-bezier(.4, 0, .2, 1) forwards; }
+:is(.rz-row, .rz-offer).is-away { overflow: hidden; interpolate-size: allow-keywords; pointer-events: none; animation: rz-away 300ms 160ms cubic-bezier(.4, 0, 1, 1) both, rz-leave 260ms 460ms cubic-bezier(.4, 0, .2, 1) forwards; }
 @keyframes rz-away { to { opacity: 0; translate: 45% 0; } }
 
 .rz-steps-host { display: block; width: var(--reply-width, min(100%, var(--pa-bw))); max-width: 100%; }
@@ -109,7 +109,7 @@
   .rz-burst { display: none; }
   .rz-task-pill.is-took { animation: none; }
   .rz-row.is-leaving { animation-duration: 1ms; }
-  :is(.rz-row, .btn.rz-link).is-away { animation: none; }
+  :is(.rz-row, .rz-offer).is-away { animation: none; }
   .rz-fold .i { transition: none; }
 }
 
@@ -120,6 +120,10 @@
 .rz-ask .card-well .card-field > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rz-stuck .card-actions .btn small { margin-left: 6px; font-size: var(--fs-2xs); color: var(--text-3); }
 .rz-link .i { flex: none; }
+.rz-offer { display: flex; align-items: center; width: min(420px, 100%); border-radius: var(--r-md); background: var(--surface-2); }
+.rz-offer:has(> .rz-link:hover) { background: var(--hover); }
+.rz-offer > .btn.rz-link { --btn-hover: transparent; --btn-pressed: transparent; flex: 1; width: auto; min-width: 0; border-color: transparent; background: transparent; }
+.rz-offer > .btn.pri { flex: none; margin-inline-end: var(--sp-3); }
 .rz-link .attachment-name small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
 .rz-link[data-rz-state="needs"] .rz-link-kind { color: var(--wait); }
 .rz-link[data-rz-state="review"] .rz-link-kind { color: var(--text); }

@@ -391,6 +391,8 @@ async def test_a_proposal_put_away_leaves_the_feed_for_good_and_every_other_card
     assert [event.get("proposal_id") for event in map(json.loads, (line["text"] for line in shown[patrol] if line["kind"] == "event"))] == [
         made[2].id, None]
     assert len(messages[patrol]) == len(shown[patrol]) + 2 and desk.service.current_cards({}, []) == {}
+    await desk.rig.call("proactive.task_delete", {"task_id": desk.service.store.proposal(made[2].id).task_id})
+    assert not [line for line in desk.service.current_cards(messages, [desk.history.get(patrol)])[patrol] if "proposal_card" in line["text"]]
 
 
 async def test_allow_everything_creates_the_member_without_a_card(desk):
@@ -534,7 +536,8 @@ async def test_a_step_cut_off_while_it_waited_for_the_owner_goes_on_and_no_longe
     researcher, _ = desk.team()
     task = await desk.task()
     worker = desk.worker(task, 1)
-    desk.service.worker_waiting(worker)
+    desk.questions = [{"id": "q1", "task_id": worker, "member_id": researcher, "text": "Send the sample request?"}]
+    desk.service.worker_changed(worker, "waiting")
     assert (await desk.view(task))["state"] == "needs"
     desk.end(worker, "interrupted", text="")
     view = await desk.view(task)
@@ -598,8 +601,10 @@ async def test_a_step_waiting_for_approval_shows_in_the_task_and_resumes(desk):
     researcher, _ = desk.team()
     task = await desk.task()
     worker = desk.worker(task, 1)
+    desk.service.worker_changed(worker, "waiting")
+    assert (await desk.view(task))["state"] == "running"
     desk.questions = [{"id": "q1", "task_id": worker, "member_id": researcher, "text": "Send the sample request?"}]
-    desk.service.worker_waiting(worker)
+    desk.service.worker_changed(worker, "waiting")
     task = await desk.view(task)
     assert task["state"] == "needs" and task["steps"][0]["state"] == "wait"
     assert task["waiting"]["kind"] == "question" and task["waiting"]["question"]["id"] == "q1"

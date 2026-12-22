@@ -94,6 +94,9 @@ Settings has no tour entry;
    The choice's list and a service's page are the Settings pages (R-SVC-PAGE-01): `onboarding-abilities-choice` and
    `onboarding-abilities-still` run the `service-alignment` check on them.
 
+When the last step ends with an answer model chosen, Raphael begins its own welcome in its own conversation without being opened
+(R-RAPHAEL-05), and the first look around for ideas to begin with follows a minute after it (R-PROACTIVE-12).
+
 R-GUIDE-02: the store's apps (the built-in catalog, Composio's state and Composio's apps) are read in the background from the
 welcome on, so the services step opens on its tiles and never on a lone spinner (`onboarding-services` checks
 `onboarding-services-ready` the moment the step is drawn); the spinner stays only for a read that has not answered yet.

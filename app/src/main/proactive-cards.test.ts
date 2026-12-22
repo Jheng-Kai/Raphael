@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
-import { cardTurns, feedCardHTML, feedCardsHTML, feedEvent, stepsHTML, taskCountText, taskStandsText, waitingHTML, type PlanLook } from "./proactive-cards";
+import { cardTurns, feedCardHTML, feedCardsHTML, feedEvent, stepsHTML, taskCountText, taskStandsText, waitingHTML, type PlanLook, type ProposalOf, type ProposalStands } from "./proactive-cards";
 import type { AgentTurn, ProactiveStep, ProactiveTask, ProactiveTaskState } from "./types";
 
 afterEach(() => setLocale("zh-TW"));
@@ -140,19 +140,34 @@ describe("a card in Raphael's feed", () => {
     expect(feedCardHTML({ ...card, state: "stopped" })).toContain(`<small class="rz-link-kind">${t("proactive.busy")}</small>`);
   });
 
-  test("a task has one card in the feed, under the latest message about it, and an idea's card stays where it is", () => {
+  test("a proposal's card has its own Start beside it while it is open, and once started it is its task's card", () => {
+    const card = { type: "proposal_card", proposal_id: 5, title: "整理訪談重點", reason: "三份都還沒讀" };
+    const drawn = (stands: ProposalStands): string[] => [...feedCardHTML(card, undefined, () => stands).matchAll(/data-rz="([\w-]+)"[^>]*data-(?:task|proposal)="(\d+)"/g)].map(found => `${found[1]} ${found[2]}`);
+    expect(drawn({ start: "開始" })).toEqual(["open-ideas 5", "start-idea 5"]);
+    expect(feedCardHTML(card, undefined, () => ({ start: "<開始>" }))).toContain("&lt;開始&gt;");
+    expect([drawn({}), drawn({ start: "開始", away: "asked" }), drawn({ away: "gone" })]).toEqual([["open-ideas 5"], ["open-ideas 5"], []]);
+    expect(drawn({ task: task({ id: 8, conversation_id: 80 }) })).toEqual(["open-task 8"]);
+    const started = feedCardHTML(card, id => id === 8 ? "review" : undefined, () => ({ task: task({ id: 8, conversation_id: 80 }) }));
+    expect(started).toBe(feedCardHTML({ type: "task_card", task_id: 8, conversation_id: 80, title: "整理訪談重點", state: "review" }));
+  });
+
+  test("a task has one card in the feed, under the latest message about it, and an idea's card stays where it is until the idea is started", () => {
     const told = (id: number, task: number): AgentTurn => ({ id, messages: [{ kind: "event", text: JSON.stringify({ type: "task_card", task_id: task, conversation_id: 40 + task, title: `任務 ${task}` }) }] }) as unknown as AgentTurn;
     const idea = { id: 4, messages: [{ kind: "event", text: JSON.stringify({ type: "proposal_card", proposal_id: 9, title: "提議" }) }] } as unknown as AgentTurn;
     const turns = [told(1, 5), told(2, 6), told(3, 5), idea];
     const drawn = (shown: AgentTurn[]): string[] => shown.map(turn => [...feedCardsHTML(turn, undefined, undefined, cardTurns(shown)).matchAll(/data-(task|proposal)="(\d+)"/g)].map(found => found[2]).join());
     expect(drawn(turns)).toEqual(["", "6", "5", "9"]);
     expect(drawn(turns.slice(0, 2))).toEqual(["5", "6"]);
+    const started: ProposalOf = id => id === 9 ? { task: task({ id: 7, conversation_id: 47 }) } : {};
+    const told7 = [idea, told(6, 7)];
+    const cards = (shown: AgentTurn[]): number[] => shown.map(turn => feedCardsHTML(turn, undefined, started, cardTurns(shown, started)).split('data-task="7"').length - 1);
+    expect([cards([idea]), cards(told7)]).toEqual([[1], [0, 1]]);
   });
 
   test("a proposal put away slides out of the feed and then has no card, and the others stay", () => {
     const turn = { id: 1, messages: [2, 3].map(id => ({ kind: "event", text: JSON.stringify({ type: "proposal_card", proposal_id: id, title: `提議 ${id}` }) })) } as unknown as AgentTurn;
-    const drawn = (away: "asked" | "leaving" | "gone"): string[] => [...feedCardsHTML(turn, undefined, id => id === 2 ? away : undefined)
-      .matchAll(/rz-link( is-away)?"[^>]*data-proposal="(\d)"/g)].map(found => `${found[2]}${found[1] ?? ""}`);
+    const drawn = (away: "asked" | "leaving" | "gone"): string[] => [...feedCardsHTML(turn, undefined, id => id === 2 ? { away } : {})
+      .matchAll(/rz-offer( is-away)?"><[^>]*data-proposal="(\d)"/g)].map(found => `${found[2]}${found[1] ?? ""}`);
     expect([drawn("asked"), drawn("leaving"), drawn("gone")]).toEqual([["2", "3"], ["2 is-away", "3"], ["3"]]);
   });
 

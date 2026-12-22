@@ -33,6 +33,7 @@ const api = vi.hoisted(() => ({
   membersList: vi.fn(),
   membersUpdate: vi.fn(),
   membersCreate: vi.fn(),
+  membersGreet: vi.fn(),
 }));
 vi.mock("../api", () => api);
 const chosen = vi.hoisted(() => ({ language: "fr" }));
@@ -286,12 +287,27 @@ describe("the guide", () => {
     expect(root.children).toHaveLength(0);
   });
 
+  test.each([["openai/gpt-6-luna?effort=low", [[0]]], ["?effort=low", []], [undefined, []]])(
+    "at its end Raphael begins its own welcome when an answer model is chosen (%s)", async (agent_model, greeted) => {
+      api.settingsGet.mockResolvedValue({ settings: { agent_model } });
+      api.membersGreet.mockRejectedValue(new Error("a greeting is running"));
+      await open();
+      await toTools();
+      for (let i = 0; i < 2; i++) await press('[data-ob="next"]');
+      expect(api.membersGreet).not.toHaveBeenCalled();
+      await press('[data-ob="next"]');
+      expect(api.membersGreet.mock.calls).toEqual(greeted);
+      expect(done).toHaveBeenCalledWith({ finished: true });
+    });
+
   test("a failed save keeps the guide open and says why", async () => {
+    api.settingsGet.mockResolvedValue({ settings: { agent_model: "openai/gpt-6-luna" } });
     setDevice.mockRejectedValue(new Error("disk full"));
     await open();
     await toTools();
     for (let i = 0; i < 3; i++) await press('[data-ob="next"]');
     expect(done).not.toHaveBeenCalled();
+    expect(api.membersGreet).not.toHaveBeenCalled();
     expect(root.querySelector('[data-ob="next"]')!.hasAttribute("disabled")).toBe(false);
   });
 });

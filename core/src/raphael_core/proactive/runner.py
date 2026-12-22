@@ -150,19 +150,10 @@ class Running:
             with self._conn:
                 self.store.set_step(step.id, state="running", result="" if step.state == "fail" else step.result)
             self.advance(job.id)
-
-    def worker_waiting(self, worker_task_id: Any) -> None:
-        if type(worker_task_id) is not int:
-            return
-        step = self.store.step_of_worker(worker_task_id)
-        if step is None or step.state != "running":
-            return
-        job = self.store.job(step.task_id)
-        if job is None or job.state not in WORKING_STATES:
-            return
-        with self._conn:
-            self.store.set_step(step.id, state="wait")
-        self.advance(job.id)
+        elif state == "waiting" and step.state == "running" and self._background.waits_for_owner(worker_task_id):
+            with self._conn:
+                self.store.set_step(step.id, state="wait")
+            self.advance(job.id)
 
     def ended(self, job: Job, step: Step, worker_task_id: int, state: str) -> None:
         language = self._lang()

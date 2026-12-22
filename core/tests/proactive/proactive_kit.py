@@ -17,6 +17,7 @@ class Desk:
         self.notes = []
         self.questions = []
         rig.background.waiting_questions = lambda member_id=None: list(self.questions)
+        rig.background.waits_for_owner = lambda task_id: any(question["task_id"] == task_id for question in self.questions)
         self.service = ProactiveService(
             conn, history=self.history, background=rig.background, members=rig.service, settings=self.settings,
             notify=lambda method, params: self.notes.append((method, params)),

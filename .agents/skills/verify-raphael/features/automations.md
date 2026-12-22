@@ -2,15 +2,15 @@
 
 ## Raphael's proposals and tasks
 
-R-PROACTIVE-01 to R-PROACTIVE-11 (there is no 09) and R-PROACTIVE-UI-01 to R-PROACTIVE-UI-05. Raphael's header is a slime's
+R-PROACTIVE-01 to R-PROACTIVE-12 (there is no 09) and R-PROACTIVE-UI-01 to R-PROACTIVE-UI-05. Raphael's header is a slime's
 pill with three tabs always shown beneath it (the feed, which is the conversation itself, then proposals and tasks), and Raphael
 has an entry of its own at the top of the sidebar, flat like the slimes' rows and a square on the folded rail; the account menu
 has none. The entry is Raphael's face and name and nothing else: the face moves while it works, and its light is a slime's (what
 waits, a failure, a finished task, something new). A proposal waits in the proposals tab until the owner starts it from its preview, or
 puts it away from the preview's ⋯ menu: Skip and Not interested slide it out of the list and the feed at once, and it stays gone.
-Background work leaves no card in the conversation; a proposal made while the owner talks stands as a card there too. Start brings the
-owner back to the feed, where their Start quotes the idea and Raphael's short reply carries the task's card, and the idea stays in the
-proposals tab with its task's state in words. Raphael says there that a task started, what it waits for and its outcome, each once and without
+Background work leaves no card in the conversation; a proposal made while the owner talks stands as a card there too, with its own Start,
+and is its task's card once started. In Raphael's space Start shows the feed, where it quotes the idea and Raphael's short reply carries the
+task's card; in a slime's conversation the owner stays where they are. The idea leaves the proposals tab at once. Raphael says there that a task started, what it waits for and its outcome, each once and without
 the task's title, which stands on its card alone; the card is only under the latest of them. A card of the feed looks like an attached
 file, with its mark and a line that says what it is.
 A task has a conversation of its own, with Raphael: the header keeps Raphael's face and name, and beneath them stands the task's title
@@ -28,7 +28,8 @@ mark done, hand on, delete), under the usual approvals; nothing of it is offered
 
 Closing the app in the middle of a step or of the result goes on with that one run at the next start, by the same member. The panel lists
 the two built-in routines, both made switched on, with a switch each and no number to tune; a row opens to when it runs and its
-instructions, in the app's language. A patrol that starts by itself is not seen while it works; with nothing new it leaves nothing in the
+instructions, in the app's language. The first patrol comes a minute after the first conversation pauses and leaves a few ideas to begin with, and
+connecting an app brings the next one within a minute. A brief or a patrol that starts by itself is not seen while it works; with nothing new it leaves nothing in the
 conversation, no unread dot and no notice, and with something new or a failure it is shown like any routine's run. One due with the
 morning brief leaves the word to it. Nothing greets the owner for coming back.
 

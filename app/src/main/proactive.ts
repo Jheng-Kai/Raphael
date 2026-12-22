@@ -1,7 +1,7 @@
 import "./proactive.css";
 import * as api from "./api";
 import { cardFailure } from "./card";
-import { cardStands, feedEvents, livePlan, stepsHTML, type ProposalAway } from "./proactive-cards";
+import { feedCardsHTML, livePlan, stepsHTML, type ProposalAway, type ProposalStands } from "./proactive-cards";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
 import { RAPHAEL_ID, faceHTML } from "./members";
@@ -51,7 +51,7 @@ export interface Proactive {
   overview(): ProactiveOverview | null;
   taskOf(conversation: number | undefined): ProactiveTask | undefined;
   taskState(taskId: number): ProactiveTaskState | undefined;
-  proposalAway(proposalId: number): ProposalAway | undefined;
+  proposalOf(proposalId: number): ProposalStands;
   click(event: MouseEvent): boolean;
   answering(key: string): boolean;
   stamp(turn: AgentTurn, cardTurn?: ReadonlyMap<number, number>): string;
@@ -238,9 +238,7 @@ export function createProactive(host: ProactiveHost): Proactive {
       const { task } = await api.core<{ task?: ProactiveTask }>("proactive.proposal_start", { id: item.id });
       if (task) {
         if (!taskById(task.id)) extra.set(task.id, task);
-        const main = host.mainConversation();
-        if (main !== undefined && host.conversation() !== main) host.openConversation(main);
-        go("feed");
+        if (host.inRaphael()) go("feed");
       }
       await settled();
       return true;
@@ -254,23 +252,22 @@ export function createProactive(host: ProactiveHost): Proactive {
     dismiss: item => putAway(item.id, "proactive.proposal_dismiss"),
   };
 
-  function openIdea(id: number): boolean {
-    const proposal = overview?.proposals.find(item => item.id === id);
-    if (!proposal) return false;
-    openPreview(proposal, ideaHooks);
-    return true;
+  const ideaOf = (id: number): ProactiveProposal | undefined => overview?.proposals.find(item => item.id === id);
+  function proposalOf(id: number): ProposalStands {
+    const open = ideaOf(id);
+    return { away: away.get(id), start: open && startLabel(open), task: open ? undefined : allTasks().find(task => task.proposal_id === id) };
   }
 
   let picking = false;
+  const pick = (work: () => Promise<boolean>) => () => {
+    closeMenu();
+    if (picking) return;
+    picking = true;
+    void work().catch(error => { toaster.info(describeError(error)); }).finally(() => { picking = false; });
+  };
   function ideaMenu(button: HTMLElement, id: number): void {
-    const proposal = overview?.proposals.find(item => item.id === id);
+    const proposal = ideaOf(id);
     if (!proposal) return;
-    const pick = (work: () => Promise<boolean>) => () => {
-      closeMenu();
-      if (picking) return;
-      picking = true;
-      void work().catch(error => { toaster.info(describeError(error)); }).finally(() => { picking = false; });
-    };
     openMenu(button, [], "", () => {}, undefined, [
       { label: startLabel(proposal), icon: "play", run: pick(() => ideaHooks.start(proposal)) },
       ...ideaActions(proposal, ideaHooks, pick),
@@ -315,15 +312,14 @@ export function createProactive(host: ProactiveHost): Proactive {
     switch (control.dataset.rz) {
       case "view": go(control.dataset.view as ProactiveView); break;
       case "back": go(from); break;
-      case "idea": openIdea(Number(control.dataset.idea)); break;
       case "idea-more": ideaMenu(control, Number(control.dataset.idea)); break;
-      case "open-ideas": {
-        const id = Number(control.dataset.proposal), started = allTasks().find(task => task.proposal_id === id);
-        if (openIdea(id)) break;
-        if (started) openTask(started, "feed");
+      case "idea": case "open-ideas": {
+        const proposal = ideaOf(Number(control.dataset.idea ?? control.dataset.proposal));
+        if (proposal) openPreview(proposal, ideaHooks);
         else go("ideas");
         break;
       }
+      case "start-idea": { const proposal = ideaOf(Number(control.dataset.proposal)); if (proposal) pick(() => ideaHooks.start(proposal))(); break; }
       case "task": { const task = taskById(taskId); if (task) openTask(task, "tasks"); break; }
       case "open-task": {
         const known = taskById(taskId), conversation = Number(control.dataset.conversation);
@@ -357,10 +353,9 @@ export function createProactive(host: ProactiveHost): Proactive {
   onLocaleChange(draw);
 
   return {
-    view: () => view, go, draw, load, follow, overview: () => overview, taskOf, taskState: id => taskById(id)?.state, proposalAway: id => away.get(id), click,
+    view: () => view, go, draw, load, follow, overview: () => overview, taskOf, taskState: id => taskById(id)?.state, proposalOf, click,
     answering: key => busy.has(key),
-    stamp: (turn, cardTurn) => feedEvents(turn).map(event => event.task_id === undefined ? away.get(event.proposal_id!) ?? ""
-      : cardStands(event, turn, cardTurn) ? taskById(event.task_id)?.state ?? "" : "-").join(),
+    stamp: (turn, cardTurn) => feedCardsHTML(turn, id => taskById(id)?.state, proposalOf, cardTurn),
     keepPlan: (conversation, plan) => {
       if (conversation === undefined || !plan) return;
       const before = plans.get(conversation);

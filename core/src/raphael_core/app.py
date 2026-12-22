@@ -96,6 +96,7 @@ DELETE_TRIES = 3
 DELETE_RETRY_S = 0.2
 LEVEL_HZ = 30.0
 PROGRESS_INTERVAL_S = 0.1
+CONNECTING = frozenset({"integrations.connect", "connectors.connect", "connectors.google.connect"})
 SHUTDOWN_PATIENCE_S = 3.0
 STARTUP_GRACE_S = 8
 
@@ -1415,7 +1416,14 @@ class App(Router):
                 asyncio.get_running_loop().call_soon(self.agent.sync_owner_cards)
             self.members.turn_arrived(params["turn_id"])
             self.rooms.turn_arrived(params["turn_id"])
+            self._tell_proactive("look_soon", True)
         self.notify(method, params)
+
+    async def call(self, method: str, params: dict | None = None) -> Any:
+        result = await super().call(method, params)
+        if method in CONNECTING and result.get("connected") is True:
+            self._tell_proactive("look_soon")
+        return result
 
     def _tell_proactive(self, name: str, *arguments: object) -> None:
         proactive = getattr(self, "proactive", None)
@@ -1432,7 +1440,6 @@ class App(Router):
             if type(params.get("member_id")) is int:
                 self.members.needs_input(params["member_id"])
             self._tell_chat_to_answer_here(params.get("task_id"))
-            self._tell_proactive("worker_waiting", params.get("task_id"))
             return
         if method == "worker.changed":
             self._tell_proactive("worker_changed", params.get("task_id"), params.get("state"))

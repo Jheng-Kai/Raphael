@@ -15,8 +15,8 @@ from ..management import ORIGIN_TURN
 from ..protocol import invalid_params
 from ..ui_languages import normalize_language
 from ..worker.guards import wrap_untrusted
-from .planning import (BUILTIN, HOURLY_PROPOSALS, LEDGER_DAYS, LEDGER_MAX, OPEN_PROPOSALS, PROACTIVE, SUGGESTION_QUIET_MS,
-                       TASKS_LISTED, Planning, line, refused)
+from .planning import (BUILTIN, FIRST_LOOK, HOURLY_PROPOSALS, LEDGER_DAYS, LEDGER_MAX, LOOK_SOON_MS, OPEN_PROPOSALS, PROACTIVE,
+                       SUGGESTION_QUIET_MS, TASKS_LISTED, Planning, line, refused)
 from .runner import Running
 from .store import ACTIVE_STATES, ENDED_STATES, PROPOSAL_KINDS, REASON_MAX, TITLE_MAX, Job, ProactiveStore, Proposal
 from .views import Views
@@ -96,8 +96,14 @@ class ProactiveService(Planning, Views, Running):
         key = next((key for key, value in saved.items() if value == routine.id and key in BUILTIN), None)
         if key is None:
             return None
-        return (BUILTIN[key]["rules"] + f"\n\nThe owner's words for this run, first where they differ:\n{routine.prompt}"
+        first = FIRST_LOOK if key == "patrol" and not self.store.proposals_since("patrol", 0) else ""
+        return (BUILTIN[key]["rules"] + first + f"\n\nThe owner's words for this run, first where they differ:\n{routine.prompt}"
                 + self.ledger())
+
+    def look_soon(self, first_only: bool = False) -> None:
+        patrol = self._members.store.routine(self._settings.get("proactive_routines").get("patrol", 0))
+        if patrol is not None and patrol.enabled and not (first_only and patrol.last_run_ms is not None):
+            self._members.store.advance(patrol.id, next_run_ms=self._now_ms() + LOOK_SOON_MS, ran_at_ms=None)
 
     def register(self, router) -> None:
         methods = {
@@ -252,8 +258,9 @@ class ProactiveService(Planning, Views, Running):
         proposal, _ = self.propose(kind="task", title=arguments.get("title"), reason=arguments.get("goal", ""),
                                    steps=arguments.get("steps"), source="chat", turn_id=turn_id, asked=True)
         return {"proposal": {"id": proposal.id, "title": proposal.title, "state": proposal.state},
-                "note": "The plan waits as a card under your reply. Say so in one sentence; it starts only when the owner "
-                        "presses Start on it, or when they agree here and you call task_plan again with start: true."}
+                "note": "The plan stands as a card with Start under your reply. Say in one plain sentence what the team would do "
+                        "and leave the card to speak for itself; it starts only when the owner presses Start on it, or when they "
+                        "agree here and you call task_plan again with start: true."}
 
     async def _overview(self, params: dict) -> dict:
         if not self._recovered:
@@ -451,11 +458,11 @@ class ProactiveService(Planning, Views, Running):
 
     def routine_held(self, routine) -> bool:
         return (routine.id in self._settings.get("proactive_routines").values()
-                and (not self.model_of(self._members.speaker(0)) or self._last_turn() is None)
-                or self.routine_silent(routine) and self._briefing())
+                and (not self.model_of(self._members.speaker(0)) or self._last_turn() is None
+                     or routine.id == self._settings.get("proactive_routines").get("patrol") and self._briefing()))
 
     def routine_silent(self, routine) -> bool:
-        return routine.id == self._settings.get("proactive_routines").get("patrol")
+        return routine.id in self._settings.get("proactive_routines").values()
 
     def source_of_turn(self, turn_id: int | None) -> str:
         row = self._conn.execute(

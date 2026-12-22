@@ -4727,6 +4727,8 @@ export function checkRendered(name, context = {}) {
         const card = link.getBoundingClientRect(), line = link.querySelector('.attachment-name small:last-child'), box = line.getBoundingClientRect();
         require(box.right <= card.right + 0.5 && box.bottom <= card.bottom + 0.5 && line.scrollWidth <= line.clientWidth + 1 && getComputedStyle(line).webkitLineClamp === "2", `each card's reason wraps inside the card, two lines at most (${words(line)})`);
       }
+      const offer = shown('.thread .rz-offer').at(-1)?.getBoundingClientRect(), start = shown('.thread .rz-offer > [data-rz="start-idea"]').at(-1)?.getBoundingClientRect();
+      require(start && start.right < offer.right && start.left >= shown('.thread .rz-offer > .rz-link').at(-1).getBoundingClientRect().right - 0.5 && Math.abs(start.top + start.bottom - offer.top - offer.bottom) <= 2, "the open proposal's card has its own Start at its end, in the middle");
       require(shown('.page-agent .mb-head [data-act="status"]').length === 1, "the work-status button stands in Raphael's own space");
       return { check: name, tabs: tabs.map(words), cards: links.length };
     }

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from raphael_core.app import App
+from raphael_core.app import CONNECTING, App
 from raphael_core.background.service import SIGNIN_REASONS
 from raphael_core.background.tasks import FINAL_STATES
 from raphael_core.proactive.planning import PATROL_PROMPT, opening
@@ -130,6 +130,19 @@ async def test_a_new_member_is_made_only_on_the_owners_yes_and_then_does_its_ste
     assert done["state"] == "review" and [step["member_id"] for step in done["steps"]] == [made.id, made.id]
     assert [tuple(row) for row in app._conn.execute("SELECT member_id, state FROM worker_tasks ORDER BY id")] == [
         (made.id, "done"), (0, "done")]
+
+
+async def test_a_step_waiting_on_a_card_in_its_members_chat_says_so_and_goes_on_once_it_is_answered(app):
+    app.background._client = ScriptedModel(
+        turn("", [use("ask_owner", {"question": "Which sample list first?", "options": ["The first", "The second"]}, "c1")]),
+        report("Three lists collected."), report("The copy is written."), report("Both steps are finished."))
+    task = await settled(app, await started(app))
+    assert task["state"] == "needs" and [step["state"] for step in task["steps"]] == ["wait", "todo"]
+    assert (task["waiting"]["kind"], task["waiting"]["member_name"]) == ("elsewhere", "Sample Researcher")
+    [asked] = app.background.owner_questions.pending()
+    await app.call("owner_questions.answer", {"id": asked["id"], "answer": "The first"})
+    done = await settled(app, task, past=("needs", "running"))
+    assert done["state"] == "review" and [step["state"] for step in done["steps"]] == ["done", "done"]
 
 
 async def test_deleting_a_started_task_stops_its_work_and_removes_it(app):
@@ -306,6 +319,44 @@ async def test_a_patrol_with_news_or_a_failure_is_shown(app, replies, status):
     assert (said["id"], said["status"]) == (turn_id, status) and said["text"] and "(pass)" not in json.dumps(said)
     assert status == "error" or said["text"] == "A review from Sample waits."
     assert (await raphael(app))["unread"]
+
+
+def next_look(app):
+    return app.members.store.routine(app.proactive._settings.get("proactive_routines")["patrol"]).next_run_ms
+
+
+async def looks_soon(app):
+    await asyncio.sleep(0)
+    return 0 < next_look(app) - app.members._now_ms() <= 60_000
+
+
+async def test_raphael_first_looks_around_a_minute_after_a_conversation_and_from_then_on_at_its_own_times(app):
+    patrol = await with_a_patrol(app)
+    talked = {"turn_id": app._conn.execute("SELECT MAX(id) FROM agent_turns").fetchone()[0], "member_id": 0}
+    app._agent_notice("agent.turn", {**talked, "activity_only": True})
+    assert not await looks_soon(app)
+    app._agent_notice("agent.turn", talked)
+    assert await looks_soon(app)
+    assert await run_ends(app, patrol_starts(app, patrol, report("(pass)"))) == "done"
+    regular = next_look(app)
+    app._agent_notice("agent.turn", talked)
+    assert not await looks_soon(app) and next_look(app) == regular
+
+
+@pytest.mark.parametrize("method", sorted(CONNECTING))
+async def test_an_app_connected_from_anywhere_is_looked_at_a_minute_later(app, method):
+    patrol = await with_a_patrol(app)
+    assert await run_ends(app, patrol_starts(app, patrol, report("(pass)"))) == "done"
+    assert method in app.methods()
+
+    async def connects(params):
+        return {"connected": params["works"]}
+
+    app._handlers[method] = connects
+    await app.call(method, {"works": False})
+    assert not await looks_soon(app)
+    await app.call(method, {"works": True})
+    assert await looks_soon(app)
 
 
 async def test_an_idea_a_quiet_patrol_leaves_waits_in_the_list_of_ideas(app):

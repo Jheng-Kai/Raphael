@@ -182,16 +182,38 @@ describe("Raphael's conversation", () => {
     expect([proactive.view(), $(".rz-tabs").hidden, $(".rz-task-pill").hidden]).toEqual(["tasks", false, true]);
   });
 
-  test("Start on a proposal's card in a slime's conversation brings the owner to Raphael's feed", async () => {
-    answers["proactive.overview"] = () => overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } });
-    answers["proactive.proposal_start"] = () => ({ task: task(7, "running", { proposal_id: 1 }) });
+  test.each(["the card's own Start", "the Start of its preview"])("%s starts a proposal where the owner is: in a slime's conversation its card is the task's from then on, and the owner stays", async from => {
+    let release!: (value: object) => void, started = false;
+    answers["proactive.overview"] = () => started ? overview({ active: [task(7, "running", { proposal_id: 1 })], counts: { proposals: 0, active: 1, waiting: 0 } })
+      : overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } });
+    answers["proactive.proposal_start"] = () => new Promise<object>(resolve => { release = value => { started = true; resolve(value); }; });
     const { proactive, host, press } = mount({ raphael: false, conversation: 99 });
     await proactive.load();
-    $("#column").innerHTML = '<button data-rz="open-ideas" data-proposal="1"></button>';
-    press('[data-rz="open-ideas"]');
-    $('.rz-preview [data-dlg="start"]').click();
+    const card = (): string => feedCardHTML({ type: "proposal_card", proposal_id: 1, title: "提議 1" }, proactive.taskState, proactive.proposalOf);
+    $("#column").innerHTML = card();
+    expect($('[data-rz="start-idea"]').textContent).toBe(t("proactive.start"));
+    if (from === "the card's own Start") { press('[data-rz="start-idea"]'); press('[data-rz="start-idea"]'); }
+    else { press('[data-rz="open-ideas"]'); $('.rz-preview [data-dlg="start"]').click(); }
+    release({ task: task(7, "running", { proposal_id: 1 }) });
     await flush();
-    expect([host.openConversation.mock.calls, proactive.view()]).toEqual([[[MAIN]], "feed"]);
+    expect(sent("proactive.proposal_start")).toEqual([{ id: 1 }]);
+    expect([host.openConversation.mock.calls, document.querySelector(".rz-preview")]).toEqual([[], null]);
+    $("#column").innerHTML = card();
+    press('[data-rz="open-task"][data-task="7"]');
+    expect(host.openConversation.mock.calls).toEqual([[70]]);
+  });
+
+  test("Start on a proposal's card in Raphael's feed starts it and shows the feed's latest message", async () => {
+    answers["proactive.overview"] = () => overview({ proposals: [idea(1)], counts: { proposals: 1, active: 0, waiting: 0 } });
+    answers["proactive.proposal_start"] = () => ({ task: task(7, "running", { proposal_id: 1 }) });
+    const { proactive, host, press } = mount();
+    await proactive.load();
+    const latest = vi.fn();
+    host.scroller.addEventListener("conversation-latest", latest);
+    $("#column").innerHTML = feedCardHTML({ type: "proposal_card", proposal_id: 1, title: "提議 1" }, undefined, proactive.proposalOf);
+    press('[data-rz="start-idea"]');
+    await flush();
+    expect([proactive.view(), latest.mock.calls.length, host.openConversation.mock.calls.length]).toEqual(["feed", 1, 0]);
   });
 
   test("a routine proposal's preview says when it runs and for whom: closing adds nothing, and Add starts it without leaving the list", async () => {
@@ -288,10 +310,10 @@ describe("Raphael's conversation", () => {
       await menu(act);
       expect([sent(method), document.querySelector(".mb-scrim"), document.querySelector(".mb-ask")]).toEqual([[{ id: 1 }], null, null]);
       await proactive.load();
-      expect([rows(), proactive.proposalAway(1), proactive.stamp(turn) !== before]).toEqual([["1 away", "2"], "leaving", true]);
+      expect([rows(), proactive.proposalOf(1).away, proactive.stamp(turn) !== before]).toEqual([["1 away", "2"], "leaving", true]);
       expect(host.redraw).toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1000); await flush();
-      expect([rows(), proactive.proposalAway(1)]).toEqual([["2"], "gone"]);
+      expect([rows(), proactive.proposalOf(1).away]).toEqual([["2"], "gone"]);
       expect(host.reread).toHaveBeenCalledTimes(1);
     });
 
@@ -305,9 +327,9 @@ describe("Raphael's conversation", () => {
     press('[data-rz="view"][data-view="ideas"]');
     press('[data-rz="idea"][data-idea="1"]');
     await menu("skip");
-    expect([proactive.proposalAway(1), host.reread.mock.calls.length, document.querySelector(".mb-scrim")]).toEqual([undefined, 0, null]);
-    $("#column").innerHTML = '<button data-rz="open-ideas" data-proposal="1"></button>';
-    press('[data-rz="open-ideas"]');
+    expect([proactive.proposalOf(1).away, host.reread.mock.calls.length, document.querySelector(".mb-scrim")]).toEqual([undefined, 0, null]);
+    $("#column").innerHTML = feedCardHTML({ type: "proposal_card", proposal_id: 1, title: "提議 1" }, undefined, proactive.proposalOf);
+    press('[data-rz="open-task"]');
     expect(host.openConversation).toHaveBeenLastCalledWith(70);
   });
 
@@ -353,7 +375,7 @@ describe("Raphael's conversation", () => {
     press('[data-rz="view"][data-view="ideas"]');
     press('[data-rz="idea"][data-idea="1"]');
     await menu("skip");
-    expect([document.querySelectorAll('[data-rz="idea"]:not(.is-away)').length, proactive.proposalAway(1)]).toEqual([1, undefined]);
+    expect([document.querySelectorAll('[data-rz="idea"]:not(.is-away)').length, proactive.proposalOf(1).away]).toEqual([1, undefined]);
     expect(document.querySelector(".rz-preview")).not.toBeNull();
   });
 
@@ -379,13 +401,13 @@ describe("Raphael's conversation", () => {
     await proactive.load();
     $("#column").insertAdjacentHTML("beforeend",
       feedCardHTML({ type: "task_card", task_id: 9, conversation_id: 90, title: "新任務", state: "running" }) +
-      [2, 3, 4].map(id => feedCardHTML({ type: "proposal_card", proposal_id: id, title: `提議 ${id}` })).join(""));
-    press('[data-rz="open-task"]');
+      [2, 3, 4].map(id => feedCardHTML({ type: "proposal_card", proposal_id: id, title: `提議 ${id}` }, undefined, proactive.proposalOf)).join(""));
+    press('[data-rz="open-task"][data-task="9"]');
     expect(host.openConversation).toHaveBeenLastCalledWith(90);
     press('[data-rz="open-ideas"][data-proposal="2"]');
     expect($(".rz-preview h2").textContent).toBe("提議 2");
     $('.rz-preview [data-dlg="close"]').click();
-    press('[data-rz="open-ideas"][data-proposal="3"]');
+    press('[data-rz="open-task"][data-task="8"]');
     expect(host.openConversation).toHaveBeenLastCalledWith(80);
     press('[data-rz="back"]');
     expect(proactive.view()).toBe("feed");
