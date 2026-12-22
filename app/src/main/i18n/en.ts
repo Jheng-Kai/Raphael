@@ -580,7 +580,6 @@ export const en = {
   "mail.handover": "Can {p0} send this reply?", "mail.handoverYes": "Yes", "mail.handoverNo": "No",
   "mail.noSender": "No app can send mail; connect your mailbox first", "mail.errRecipient": "A recipient is not a valid address",
   "mail.errCc": "This sender cannot add a copy", "mail.errEmpty": "Both the subject and the message need words", "mail.errForbidden": "Your safety rules do not allow sending this",
-  "mail.errInterrupted": "Sending was interrupted and the mail may not have gone out; edit it to send again",
   "mail.errFailed": "Check whether the message was sent. If it was not, edit the draft before sending again.", "mail.errOther": "It was not sent",
   "mail.updated": "The draft was just updated; look it over and send again",
   "handoff.missingArtifact": "Files needed for review are missing. Complete them before reviewing.",

@@ -27,7 +27,7 @@ def _source(table):
     if table == "email_drafts":
         return ("(SELECT rowid, turn_id, holder_id AS member_id, kind, subject, state, offer_state, 0 AS handed FROM email_drafts "
                 "UNION ALL SELECT rowid, origin_turn_id AS turn_id, author_id AS member_id, kind, subject, state, offer_state, 1 AS handed "
-                "FROM email_drafts WHERE origin_turn_id<>turn_id)")
+                "FROM email_drafts WHERE origin_turn_id<>turn_id AND holder_id<>author_id)")
     if table == "worker_questions":
         return "(SELECT q.rowid AS rowid, q.*, w.turn_id FROM worker_questions q JOIN worker_tasks w ON w.id=q.task_id)"
     return table

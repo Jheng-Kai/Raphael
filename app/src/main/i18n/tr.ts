@@ -765,7 +765,6 @@ export const tr = {
   "mail.errCc": "Bu gönderen bilgi alıcısı ekleyemez",
   "mail.errEmpty": "Konu ve ileti metni boş olamaz",
   "mail.errForbidden": "Güvenlik kurallarınız göndermeye izin vermiyor",
-  "mail.errInterrupted": "Gönderim kesildi ve posta gitmemiş olabilir; yeniden göndermek için düzenleyin",
   "mail.errFailed": "İletinin gönderilip gönderilmediğini kontrol edin. Gönderilmediyse yeniden göndermeden taslağı düzenleyin.",
   "mail.errOther": "Gönderilmedi",
   "mail.updated": "Taslak az önce güncellendi; inceleyip yeniden gönderin",

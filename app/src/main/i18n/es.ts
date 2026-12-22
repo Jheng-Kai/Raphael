@@ -765,7 +765,6 @@ export const es = {
   "mail.errCc": "Este remitente no admite copias",
   "mail.errEmpty": "El asunto y el mensaje necesitan texto",
   "mail.errForbidden": "Tus reglas de seguridad no permiten enviarlo",
-  "mail.errInterrupted": "Se interrumpió el envío y puede que el correo no haya salido; edítalo para reenviar",
   "mail.errFailed": "Comprueba si se envió el mensaje. Si no, edita el borrador antes de reenviar.",
   "mail.errOther": "No se envió",
   "mail.updated": "El borrador acaba de actualizarse; revísalo y envía de nuevo",

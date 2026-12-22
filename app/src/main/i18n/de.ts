@@ -765,7 +765,6 @@ export const de = {
   "mail.errCc": "Dieser Absender kann keine Kopie hinzufügen",
   "mail.errEmpty": "Betreff und Nachricht benötigen Text",
   "mail.errForbidden": "Ihre Sicherheitsregeln verbieten das Senden",
-  "mail.errInterrupted": "Senden unterbrochen; E-Mail möglicherweise nicht versandt. Zum erneuten Senden bearbeiten",
   "mail.errFailed": "Prüfen Sie, ob die Nachricht gesendet wurde. Falls nicht, Entwurf vor erneutem Senden bearbeiten.",
   "mail.errOther": "Nicht gesendet",
   "mail.updated": "Entwurf wurde gerade aktualisiert; prüfen und erneut senden",

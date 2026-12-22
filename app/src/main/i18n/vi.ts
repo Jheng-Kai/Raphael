@@ -765,7 +765,6 @@ export const vi = {
   "mail.errCc": "Người gửi này không thể thêm bản sao",
   "mail.errEmpty": "Tiêu đề và nội dung đều cần văn bản",
   "mail.errForbidden": "Quy tắc an toàn không cho phép gửi",
-  "mail.errInterrupted": "Gửi bị gián đoạn, thư có thể chưa gửi; chỉnh sửa để gửi lại",
   "mail.errFailed": "Kiểm tra thư đã gửi chưa. Nếu chưa, sửa bản nháp trước khi gửi lại.",
   "mail.errOther": "Chưa gửi",
   "mail.updated": "Bản nháp vừa cập nhật; xem lại rồi gửi lại",

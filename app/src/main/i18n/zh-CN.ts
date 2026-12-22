@@ -765,7 +765,6 @@ export const zhCN = {
   "mail.errCc": "这个寄件者不能加副本",
   "mail.errEmpty": "主旨和内文都要写",
   "mail.errForbidden": "你的安全规则不允许寄出这封信",
-  "mail.errInterrupted": "上次发送中断，信件可能没有寄出。修改后可以再发送",
   "mail.errFailed": "请先确认信件是否已寄出，若确定未寄出，修改草稿后再发送。",
   "mail.errOther": "没有发送成功",
   "mail.updated": "草稿刚被更新，请看过新内容再发送",

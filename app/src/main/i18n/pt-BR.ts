@@ -765,7 +765,6 @@ export const ptBR = {
   "mail.errCc": "Este remetente não pode adicionar cópia",
   "mail.errEmpty": "Assunto e mensagem precisam de texto",
   "mail.errForbidden": "Suas regras de segurança não permitem o envio",
-  "mail.errInterrupted": "O envio foi interrompido e o e-mail pode não ter saído; edite para enviar novamente",
   "mail.errFailed": "Verifique se a mensagem foi enviada. Se não, edite o rascunho antes de enviar novamente.",
   "mail.errOther": "Não foi enviado",
   "mail.updated": "O rascunho acabou de ser atualizado; revise e envie novamente",

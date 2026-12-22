@@ -21,7 +21,6 @@ const ERRORS: Record<string, MessageKey> = {
   cc_unsupported: "mail.errCc",
   empty: "mail.errEmpty",
   forbidden: "mail.errForbidden",
-  interrupted: "mail.errInterrupted",
 };
 
 export interface MailLook {
@@ -37,7 +36,7 @@ export function mailErrorText(draft: MailDraftCard): string {
     if (draft.error === "forbidden") return t("slack.errForbidden");
     if (draft.error === "empty") return t("slack.errEmpty");
   }
-  if (draft.state === "failed") return plain(draft.error === "interrupted" ? "mail.errInterrupted" : "mail.errFailed");
+  if (draft.state === "failed") return plain("mail.errFailed");
   if (!draft.error) return "";
   return plain(ERRORS[draft.error] ?? "mail.errOther");
 }

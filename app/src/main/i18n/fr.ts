@@ -765,7 +765,6 @@ export const fr = {
   "mail.errCc": "Cet expéditeur ne peut pas ajouter de copie",
   "mail.errEmpty": "L’objet et le message doivent contenir du texte",
   "mail.errForbidden": "Vos règles de sécurité interdisent cet envoi",
-  "mail.errInterrupted": "L’envoi a été interrompu et le courriel n’est peut-être pas parti ; modifiez-le pour le renvoyer",
   "mail.errFailed": "Vérifiez si le message a été envoyé. Sinon, modifiez le brouillon avant de le renvoyer.",
   "mail.errOther": "Non envoyé",
   "mail.updated": "Le brouillon vient d’être mis à jour ; vérifiez-le et renvoyez",

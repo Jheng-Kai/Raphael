@@ -180,7 +180,7 @@ def test_a_send_that_was_under_way_when_the_core_ended_is_never_sent_again(store
     assert store.claim_send(draft.id, draft.digest)
     restarted = DraftStore(conn, lambda: 9)
     after = restarted.get(draft.id)
-    assert (after.state, after.error) == ("failed", "interrupted")
+    assert (after.state, after.error) == ("failed", "outcome_unknown")
     assert not restarted.claim_send(draft.id, draft.digest)
     again = restarted.revise(after, send_via=after.send_via, to=after.to, cc="", subject="回信！", body=after.body, by_owner=True)
     assert again.state == "draft" and again.version == 2
@@ -603,7 +603,7 @@ async def test_a_revised_draft_keeps_the_account_it_was_going_from(connected_des
     assert again.id == first.id and again.body == "Shorter." and again.send_via == first.send_via
     entry.accounts = [account for account in entry.accounts if account["id"] != "ca_work"]
     left, _, _ = connected_desk.write(body="Shorter still.", revise=True)
-    assert left.id == first.id and left.send_via == connected_desk.drafts.senders()[0].key
+    assert left.id == first.id and left.send_via == first.send_via != connected_desk.drafts.senders()[0].key
 
 
 @pytest.mark.parametrize("lost", ["tool", "app", "account", "draft_only"])

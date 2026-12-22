@@ -765,7 +765,6 @@ export const it = {
   "mail.errCc": "Questo mittente non può aggiungere una copia",
   "mail.errEmpty": "Oggetto e messaggio devono contenere testo",
   "mail.errForbidden": "Le tue regole di sicurezza non consentono l’invio",
-  "mail.errInterrupted": "Invio interrotto; l’email potrebbe non essere partita. Modificala per inviarla di nuovo",
   "mail.errFailed": "Controlla se il messaggio è stato inviato. In caso contrario, modifica la bozza prima di reinviarlo.",
   "mail.errOther": "Non inviato",
   "mail.updated": "La bozza è stata appena aggiornata; controllala e invia di nuovo",

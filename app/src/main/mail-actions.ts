@@ -11,13 +11,20 @@ export interface MailActions {
 
 export function mountMailActions(thread: HTMLElement, fail: (error: unknown) => void, notice: (words: string) => void): MailActions {
   const queues = new Map<string, Promise<unknown>>();
-  const latest = new Map<string, { digest: string; version: number }>();
+  const latest = new Map<string, { digest: string; version: number; fields: ReturnType<typeof readMail> }>();
   const cardOf = (id: string): HTMLElement | undefined =>
     [...thread.querySelectorAll<HTMLElement>("[data-mail-card]")].find((card) => card.dataset.mailCard === id);
 
-  function digestOf(card: HTMLElement): string {
+  function savedAfter(card: HTMLElement) {
     const known = latest.get(card.dataset.mailCard ?? "");
-    return known && known.version > Number(card.dataset.version ?? 0) ? known.digest : card.dataset.digest ?? "";
+    return known && known.version > Number(card.dataset.version ?? 0) ? known : undefined;
+  }
+
+  const digestOf = (card: HTMLElement): string => savedAfter(card)?.digest ?? card.dataset.digest ?? "";
+
+  function changed(card: HTMLElement): boolean {
+    const saved = savedAfter(card)?.fields, shown = readMail(card);
+    return saved ? (Object.keys(shown) as (keyof typeof shown)[]).some(field => shown[field] !== saved[field]) : mailDirty(card);
   }
 
   function inOrder<T>(id: string, job: () => Promise<T>): Promise<T> {
@@ -30,12 +37,13 @@ export function mountMailActions(thread: HTMLElement, fail: (error: unknown) => 
     return inOrder(id, async () => {
       const card = cardOf(id);
       if (!card) return false;
-      if (!mailDirty(card)) return true;
+      if (!changed(card)) return true;
       const base = digestOf(card);
       try {
         const result = await api.mailSave(id, base, readMail(card));
         if (!result.draft) return false;
-        latest.set(id, { digest: result.draft.digest, version: result.draft.version });
+        const { digest, version, to, cc, subject, body, from } = result.draft;
+        latest.set(id, { digest, version, fields: { to, cc, subject, body, via: from.key } });
         return result.saved || result.draft.digest === base;
       } catch (error) {
         if (!cardFailure(card, () => { void save(id); })) fail(error);
