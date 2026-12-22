@@ -10,7 +10,7 @@ from .clis import CLI
 from .meter import PRICE_WEIGHTS, billing_of
 from .settings import DEFAULTS
 
-from .spend import _day_start_ms
+from .spend import placed_day_ms
 from .windows import known_window, price_of
 
 CONTEXT_HISTORY = 200
@@ -214,7 +214,7 @@ class UsageAnalytics:
         days = [(end - timedelta(days=count - 1 - i)).isoformat() for i in range(count)]
         def midnight(day):
             try:
-                return _day_start_ms(day, zone)
+                return placed_day_ms(day, zone)
             except (OSError, OverflowError, ValueError):
                 raise invalid_params("end_day is outside the system time zone's supported range") from None
 

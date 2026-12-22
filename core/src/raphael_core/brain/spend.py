@@ -16,15 +16,15 @@ _ONE_MS = timedelta(milliseconds=1)
 logger = logging.getLogger(__name__)
 
 
+def placed_day_ms(day: date, zone: tzinfo | None) -> int:
+    return (datetime(day.year, day.month, day.day, tzinfo=zone).astimezone(UTC) - _EPOCH) // _ONE_MS
+
+
 def _day_start_ms(day: date, zone: tzinfo | None) -> int:
-    midnight = datetime(day.year, day.month, day.day, tzinfo=zone)
     try:
-        midnight = midnight.astimezone(UTC)
+        return placed_day_ms(day, zone)
     except OSError:
-        if day.year != _EPOCH.year:
-            raise
-        midnight = midnight.replace(tzinfo=datetime.now().astimezone().tzinfo)
-    return (midnight - _EPOCH) // _ONE_MS
+        return placed_day_ms(day, datetime.now().astimezone().tzinfo)
 
 
 def local_day(at_ms: int, zone: tzinfo | None = None) -> date:
