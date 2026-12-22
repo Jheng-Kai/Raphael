@@ -1,7 +1,7 @@
 import { describeError } from "./format";
 import { getLocale, t } from "./i18n";
 import { openDialog, type Dialog } from "./member-dialogs";
-import { routineSentenceHTML } from "./members";
+import { plainLine, routineSentenceHTML } from "./members";
 import type { ProactiveProposal } from "./types";
 import { closeMenu, esc, ico, iconButton, openMenu, toaster, type MenuAction } from "./ui";
 
@@ -36,7 +36,7 @@ export function previewBodyHTML(proposal: ProactiveProposal, face: PreviewHooks[
   const routine = proposal.kind === "routine" && proposal.routine
     ? `<div class="rz-preview-routine">${routineSentenceHTML({ schedule: proposal.routine.schedule })}<span class="rz-step-who">${face(proposal.routine.member_id, 16)}${esc(proposal.routine.member_name)}</span></div>`
     : "";
-  return `${proposal.reason ? `<p class="rz-preview-why">${esc(proposal.reason)}</p>` : ""}${routine}${newcomersHTML(proposal)}${stepsHTML(proposal, face)}`;
+  return `${proposal.reason ? `<p class="rz-preview-why">${esc(plainLine(proposal.reason))}</p>` : ""}${routine}${newcomersHTML(proposal)}${stepsHTML(proposal, face)}`;
 }
 
 export const startLabel = (proposal: ProactiveProposal): string => t(proposal.kind === "routine" ? "members.offerYes" : "proactive.start");

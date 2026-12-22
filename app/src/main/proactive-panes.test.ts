@@ -104,6 +104,13 @@ describe("the tasks", () => {
     expect([1, 4, 5, 12].map(size => faces(crowd(size)))).toEqual([[1, undefined], [4, undefined], [3, "+2"], [3, "+9"]]);
   });
 
+  test("what a report or a reason was written in never shows in its row: only its words do", () => {
+    const written = "[三家報價](file:///C:/quotes.md)裡 **丙** 最便宜，見 `報價單`", plain = "<span>三家報價裡 丙 最便宜，見 報價單</span>";
+    const rows = overview({ ended: [task(1, "done", { status: written })], proposals: [idea(2, { reason: written })], started: [{ ...idea(3, { reason: written }), task_id: 1 }] });
+    expect(paneHTML("tasks", data({ overview: rows, endedOpen: true }))).toContain(plain);
+    expect(paneHTML("ideas", data({ overview: rows })).split(plain)).toHaveLength(3);
+  });
+
   test("a started idea says where its task is, in words", () => {
     const started = [{ ...idea(1), task_id: 1 }, { ...idea(2), task_id: 2 }];
     const html = paneHTML("ideas", data({ overview: overview({ started, active: [task(1, "running"), task(2, "needs")] }) }));

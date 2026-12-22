@@ -144,7 +144,7 @@ describe("Raphael's conversation", () => {
     const steps = [{ goal: "整理訪談", note: "先看逐字稿", kind: "work" as const, member_id: 3, member_name: "小晴" },
       { goal: "追蹤定價", note: "", kind: "create_member" as const, member_id: null, member_name: "市場觀察員" }];
     answers["proactive.overview"] = () => started ? overview({ started: [{ ...idea(1, { steps }), task_id: 7 }], active: [made], counts: { proposals: 0, active: 1, waiting: 0 } })
-      : overview({ proposals: [idea(1, { steps })], counts: { proposals: 1, active: 0, waiting: 0 } });
+      : overview({ proposals: [idea(1, { steps, reason: "**原因** 1" })], counts: { proposals: 1, active: 0, waiting: 0 } });
     answers["proactive.proposal_start"] = () => { started = true; return { task: made }; };
     const { proactive, host, press } = mount();
     await proactive.load();

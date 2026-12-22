@@ -120,7 +120,7 @@ describe("a card in Raphael's feed", () => {
     const words = (html: string): string[] => [...html.matchAll(/<(?:span class="me-file-t"|small[^>]*)>([^<]*)</g)].map(found => found[1]!);
     expect(words(made)).toEqual(["整理訪談重點", t("proactive.needs")]);
     expect(feedCardHTML({ type: "task_card", task_id: 5, conversation_id: 40, title: "整理訪談重點", state: "odd" })).toContain('data-rz-state="running"');
-    const idea = feedCardHTML(feedEvent(JSON.stringify({ type: "proposal_card", proposal_id: 2, title: "每週五整理進度", reason: "已連續三週手動整理" }))!);
+    const idea = feedCardHTML(feedEvent(JSON.stringify({ type: "proposal_card", proposal_id: 2, title: "每週五整理進度", reason: "已**連續三週**手動整理" }))!);
     expect(idea).toContain('data-rz="open-ideas" data-proposal="2"');
     expect(words(idea)).toEqual(["每週五整理進度", "任務提議", "已連續三週手動整理"]);
     expect(words(feedCardHTML({ type: "proposal_card", proposal_id: 2, title: "每週五整理進度" }))).toEqual(["每週五整理進度", "任務提議"]);

@@ -1,6 +1,6 @@
 import { relativeTime } from "./conversation-list";
 import { t } from "./i18n";
-import { RAPHAEL_ID } from "./members";
+import { plainLine, RAPHAEL_ID } from "./members";
 import { taskCountText, taskStandsText } from "./proactive-cards";
 import { lightOf, type Light } from "./sidebar-light";
 import type { Member, ProactiveOverview, ProactiveProposal, ProactiveTask, StartedIdea } from "./types";
@@ -40,7 +40,7 @@ function ideaHTML(item: ProactiveProposal, data: PaneData): string {
   const slimes = people.filter(id => id !== RAPHAEL_ID).length;
   const label = item.kind === "routine" ? t("proactive.routine") : fresh ? t("proactive.newMember") : slimes ? t(slimes === 1 ? "proactive.membersOne" : "proactive.members", { p0: slimes }) : "";
   return `<div class="rz-row${data.away(item.id) ? " is-away" : ""}" role="button" tabindex="0" data-rz="idea" data-idea="${item.id}">` +
-    `<span class="rz-row-main"><b>${esc(item.title)}</b><span>${esc(item.reason)}</span></span>` +
+    `<span class="rz-row-main"><b>${esc(item.title)}</b><span>${esc(plainLine(item.reason))}</span></span>` +
     `<span class="rz-row-who">${who}<span class="rz-row-by">${esc(label)}</span></span>` +
     iconButton("more", t("chat.more"), ` data-rz="idea-more" data-idea="${item.id}" aria-haspopup="menu" aria-expanded="false" data-k="idea-more:${item.id}"`, "rz-more") + `</div>`;
 }
@@ -48,7 +48,7 @@ function ideaHTML(item: ProactiveProposal, data: PaneData): string {
 function startedHTML(item: StartedIdea, data: PaneData): string {
   const task = [...(data.overview?.active ?? []), ...(data.overview?.ended ?? [])].find(known => known.id === item.task_id);
   return `<div class="rz-row" role="button" tabindex="0" data-rz="task" data-task="${item.task_id}">` +
-    `<span class="rz-row-main"><b>${esc(item.title)}</b><span>${esc(item.reason)}</span></span>` +
+    `<span class="rz-row-main"><b>${esc(item.title)}</b><span>${esc(plainLine(item.reason))}</span></span>` +
     `${task ? `<span class="rz-row-by"${toneAttr(task)}>${esc(taskStandsText(task))}</span>` : ""}</div>`;
 }
 
@@ -62,7 +62,7 @@ function taskRowHTML(task: ProactiveTask, data: PaneData): string {
     : `<span class="rz-row-by"${toneAttr(task)}>${esc(by)}</span>`;
   return `<div class="rz-row${data.leaving(task.id) ? " is-leaving" : ""}" role="button" tabindex="0" data-rz="task" data-task="${task.id}">` +
     teamHTML(task.members.map(member => member.id), data) +
-    `<span class="rz-row-main"><b>${esc(task.title)}</b><span>${esc(task.status ?? task.goal)}</span></span>` + end +
+    `<span class="rz-row-main"><b>${esc(task.title)}</b><span>${esc(plainLine(task.status ?? task.goal))}</span></span>` + end +
     iconButton("trash", t("members.delete"), ` data-rz="task-delete" data-task="${task.id}" data-k="task-delete:${task.id}"`, "rz-del", { danger: true }) + `</div>`;
 }
 
