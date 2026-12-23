@@ -182,8 +182,10 @@ async def test_room_speech_offers_attachment_to_computer_only_when_the_thread_ho
         await rooms._send({"room_id": room["id"], "text": "@Alice review earlier material", "request_id": "second"})
         await until(lambda: rooms._exchanges.latest(room["id"])["state"] == "done")
         offered = {entry["function"]["name"] for entry in rig.client.chat_calls[-1]["tools"]}
-        assert any(name.endswith("attachment_to_computer") for name in offered) == has_file
+        transfers = [name for name in offered if name.endswith("attachment_to_computer")]
+        assert bool(transfers) == has_file
         if has_file:
+            assert f"Use {transfers[0]} with" in str(rig.client.chat_calls[-1]["messages"])
             [file] = json.loads(origin["attachments"])
             assert file["id"] in str(rig.client.chat_calls[-1]["messages"])
             assert rig.service._attachment_store.owned_path(file["id"], room_scope(room["id"], origin["thread_id"])).read_bytes() == b"notes"
