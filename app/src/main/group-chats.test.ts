@@ -250,7 +250,7 @@ test("an own message with pictures stands in a room and in its side thread as in
 });
 
 test("a member's message in a room and in its side thread has a Copy beside each bubble that copies that bubble alone", async () => {
-  const said = "第一段\n\n```js\nx\n```\n\n第二段";
+  const said = "第一段\n\n![圖](https://images.example/a.png)\n\n第二段";
   api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
     ? { parent: { id: 12, member_id: 1, text: said, created: 1, status: "done" }, messages: [{ id: 13, member_id: 1, text: said, created: 2, status: "done" }] }
     : { messages: [{ id: 12, member_id: 1, text: said, created: 1, status: "done" }] });
@@ -285,7 +285,7 @@ test("Read aloud follows each finished bubble in a room and its thread and disap
   const rest = [
     { ...reply, id: 13, status: "running", text: "Writing" },
     { ...reply, id: 14, text: " " },
-    { ...reply, id: 15, text: "```js\nx\n```" },
+    { ...reply, id: 15, text: "![圖](https://images.example/a.png)" },
     { ...reply, id: 16, member_id: null },
   ];
   api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
@@ -563,17 +563,18 @@ test("generated room names preserve owner edits and creation retries reuse the r
  expect(api.roomsCreate.mock.calls[1][0].name).toBe('Owner name');
 });
 
-test("a reply quotes its source at the top of its bubble: who said it and its first words, or that it is gone",async()=>{
+test("a reply quotes its source just above its bubble: who said it and its first words, or that it is gone",async()=>{
  api.roomMessages.mockResolvedValue({messages:[
   {id:1,member_id:null,text:'Please **check** the [launch list](https://example.test) today',created:0,status:'done'},
   {id:2,member_id:1,text:'Answer',created:1,status:'done',reply_reference:{message_id:1,author_kind:'owner',author_member_id:null}},
   {id:3,member_id:1,text:'Kept reply',created:1,status:'done',reply_reference:{message_id:9,unavailable:true}},
  ]});await pane();
- const quote=document.querySelector<HTMLElement>('[data-room-message="2"] .ans > .room-quote.message-quote')!;
+ const quote=document.querySelector<HTMLElement>('[data-room-message="2"] .chat-message > .room-quote.message-quote')!;
  expect([quote.querySelector('.quote-author')!.textContent,quote.querySelector('.quote-text')!.textContent]).toEqual(['You','Please check the launch list today']);
  expect(quote.matches('button[data-room-act="jump-reply"][data-message="1"]')).toBe(true);
  expect(quote.getAttribute('aria-label')).toBe('Reply to You: Please check the launch list today');
- expect(quote.nextElementSibling!.matches('.message-text')).toBe(true);
+ expect(quote.nextElementSibling!.matches('.ans-line')).toBe(true);
+ expect(document.querySelector('.ans .message-quote, .bubble .message-quote')).toBeNull();
  const gone=document.querySelector('[data-room-message="3"] .room-quote.is-missing')!;
  expect([gone.tagName,gone.textContent]).toEqual(['SPAN','Source unavailable']);
  expect(document.querySelector('.au-room-meta, .au-room-reply')).toBeNull();
@@ -665,8 +666,8 @@ test("a streamed room table stays provisional and becomes a rich card only after
  expect(document.querySelector('.au-room-message .message-text')!.textContent).toContain('| partial');
  api.roomMessages.mockResolvedValue({messages:[{...message,status:'done',text:message.text+' | complete |'}]});
  event({type:'RoomsChanged',room_id:1});await flush();
- expect(document.querySelector('.message-table td')!.textContent).toBe('partial');
- expect(document.querySelector('.ans .message-table')).toBeNull();
+ expect(document.querySelector('.ans > .message-text > .message-table td')!.textContent).toBe('partial');
+ expect(document.querySelectorAll('.au-room-message .ans')).toHaveLength(1);
 });
 
 test("each working member has a live action row which disappears when completed",async()=>{

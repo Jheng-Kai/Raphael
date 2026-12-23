@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
 import { messageClipboardHTML, replyContentHTML } from "./message-content";
-import { firstBelow, followRichScroll, mountRichContent, preserveRichScroll, releaseRichScroll, richScrollFollows } from "./message-rich";
+import { anchorNodes, firstBelow, followRichScroll, mountRichContent, preserveRichScroll, releaseRichScroll, richScrollFollows } from "./message-rich";
 import { copyButton, copyRich } from "./ui";
 import { renderDiagram } from "./message-diagram";
 import { openDialog } from "./member-dialogs";
@@ -271,6 +271,29 @@ test("repainting a streaming reply above the reader restores the same persisted 
   expect(root.scrollTop).toBe(300);
 });
 
+test("a reply that repeats a line and grows keeps the one the reader is at, not the first of the same words", async () => {
+  const root = document.createElement("div"), table = "| Gym | Fee |\n| --- | --- |\n| A | 988 |";
+  const text = [table, "Example:", "One", "---", "Example:", "Two", "---", "Example:", "Three", "---", "Four"].join("\n\n");
+  const draw = (reply: string, moved: number): void => {
+    root.innerHTML = `<li class="tn" data-id="12">${replyContentHTML(reply, "", true)}</li>`;
+    [...root.querySelector(".message-text")!.children].forEach((piece, at) => vi.spyOn(piece, "getBoundingClientRect").mockImplementation(() => ({ top: at * 40 + moved - root.scrollTop, bottom: at * 40 + 30 + moved - root.scrollTop } as DOMRect)));
+    vi.spyOn(root.firstElementChild!, "getBoundingClientRect").mockReturnValue({ top: -root.scrollTop, bottom: 2000 } as DOMRect);
+  };
+  document.body.append(root);
+  Object.defineProperties(root, { scrollHeight: { value: 1800 }, clientHeight: { value: 500 } });
+  vi.spyOn(root, "getBoundingClientRect").mockReturnValue({ top: 0 } as DOMRect);
+  draw(text, 0);
+  for (const at of [7, 9]) {
+    root.scrollTop = at * 40;
+    root.dispatchEvent(new Event("scroll"));
+    await new Promise(requestAnimationFrame);
+    preserveRichScroll(root, () => draw(`${text}\n\nFive`, 16));
+    await new Promise(requestAnimationFrame);
+    expect(root.scrollTop).toBe(at * 40 + 16);
+    draw(text, 0);
+  }
+});
+
 test("repeated mutations retain one anchor without collecting or measuring the whole thread", async () => {
   const root = document.createElement("div");
   root.innerHTML = `<ol class="thread">${Array.from({ length: 150 }, (_, index) => `<li class="tn" data-id="${index}"><div class="message-text">Reply ${index}</div></li>`).join("")}</ol>`;
@@ -323,17 +346,17 @@ test("card copy actions copy a table as TSV and as a formatted table, and exact 
   expect(copyButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), 'echo "hello"');
 });
 
-test("a sorted table copies its rows in the order shown, as words and as a table, and never its chart", async () => {
+test("a table copies its rows in the order written, as words and as a table, and never its chart", async () => {
   const table = "| Gym | Fee |\n| --- | --- |\n| Gym B | 988 |\n| Gym A | 1,288 |\n| Gym C | 1680 |";
   const root = document.createElement("div"); document.body.append(root);
   root.innerHTML = replyContentHTML(table);
   mountRichContent(root);
-  root.querySelector<HTMLElement>('th[data-col="0"]')!.click();
+  root.querySelector<HTMLElement>("th")!.click();
   root.querySelector<HTMLButtonElement>('[data-rich-act="copy-table"]')!.click();
   await (vi.mocked(copyButton).mock.lastCall![1] as () => Promise<void>)();
   const [words, html] = vi.mocked(copyRich).mock.lastCall! as [string, string];
-  expect(words).toBe("Gym\tFee\nGym A\t1,288\nGym B\t988\nGym C\t1680");
-  expect(html).toBe("<table><thead><tr><th>Gym</th><th>Fee</th></tr></thead><tbody><tr><td>Gym A</td><td>1,288</td></tr><tr><td>Gym B</td><td>988</td></tr><tr><td>Gym C</td><td>1680</td></tr></tbody></table>");
+  expect(words).toBe("Gym\tFee\nGym B\t988\nGym A\t1,288\nGym C\t1680");
+  expect(html).toBe("<table><thead><tr><th>Gym</th><th>Fee</th></tr></thead><tbody><tr><td>Gym B</td><td>988</td></tr><tr><td>Gym A</td><td>1,288</td></tr><tr><td>Gym C</td><td>1680</td></tr></tbody></table>");
   expect(messageClipboardHTML(`Fees:\n\n${table}`)).toBe("<p>Fees:</p><table><thead><tr><th>Gym</th><th>Fee</th></tr></thead><tbody><tr><td>Gym B</td><td>988</td></tr><tr><td>Gym A</td><td>1,288</td></tr><tr><td>Gym C</td><td>1680</td></tr></tbody></table>");
 });
 
@@ -345,6 +368,17 @@ test("an answer form has no copy button of its own and keeps its source for the 
   const form = root.querySelector<HTMLElement>(".rich-form.message-board")!;
   expect(form.querySelector('.rich-head, [data-rich-act="copy-source"]')).toBeNull();
   expect(form.dataset.source).toBe(source);
+});
+
+test("the reading anchor in a bubble of words, a table and code is the piece in sight, while plain words, a card and the buttons are one piece each", () => {
+  const scope = document.createElement("div");
+  const name = (node: Element): string => node.classList.item(1) ?? node.classList.item(0) ?? node.localName;
+  scope.innerHTML = replyContentHTML("Fees:\n\n| Gym | Fee |\n| --- | --- |\n| A | 988 |\n\nRun:\n\n```sh\nls\n```") + '<div class="message-actions"></div>';
+  expect(anchorNodes(scope).map(name)).toEqual(["p", "message-table", "p", "message-code", "message-actions"]);
+  scope.innerHTML = replyContentHTML("One\n\nTwo");
+  expect(anchorNodes(scope).map(name)).toEqual(["message-text"]);
+  scope.innerHTML = replyContentHTML("One\n\n![map](https://images.example/map.png)\n\nTwo");
+  expect(anchorNodes(scope).map(name)).toEqual(["message-text", "message-image", "message-text"]);
 });
 
 test("the reading anchor is found by halving, reading a few positions of a long thread instead of all", () => {

@@ -307,16 +307,22 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
   const over = (top, bottom) => ({ r: top.r * top.a + bottom.r * (1 - top.a), g: top.g * top.a + bottom.g * (1 - top.a), b: top.b * top.a + bottom.b * (1 - top.a), a: 1 });
   const luminance = ({ r, g, b }) => [r, g, b].map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
   const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
-  const backdrop = element => {
+  const groundOf = style => {
+    if (!style.backgroundImage || style.backgroundImage === "none") return [parsed(style.backgroundColor)];
+    const [, stops] = /^linear-gradient\(((?:(?:rgba?|color)\([^()]*\)(?:, )?)+)\)$/.exec(style.backgroundImage) ?? [];
+    const colors = stops?.match(/(?:rgba?|color)\([^()]*\)/g).map(parsed) ?? [];
+    return colors.length && colors.every(color => color?.a === 1) ? colors : null;
+  };
+  const backdrops = element => {
     const layers = [];
     for (let node = element; node; node = node.parentElement) {
-      const style = win.getComputedStyle(node);
-      if (style.backgroundImage && style.backgroundImage !== "none") return null;
-      const color = parsed(style.backgroundColor);
+      const ground = groundOf(win.getComputedStyle(node));
+      if (!ground) return [];
+      if (ground.length > 1) return ground.map(stop => [...layers, stop].reduceRight((below, top) => over(top, below)));
+      const [color] = ground;
       if (color && color.a > 0) { layers.push(color); if (color.a === 1) break; }
     }
-    if (!layers.length || layers[layers.length - 1].a < 1) return null;
-    return layers.reduceRight((below, top) => over(top, below));
+    return layers.length && layers[layers.length - 1].a === 1 ? [layers.reduceRight((below, top) => over(top, below))] : [];
   };
   for (const list of doc.querySelectorAll('.slist')) {
     if (!visible(list) || !onScreen(list)) continue;
@@ -386,8 +392,8 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
   };
   for (const element of doc.body.querySelectorAll("*")) {
     if (!hasText(element) || element.matches("script, style, option") || !visible(element) || !onScreen(element) || quiet(element)) continue;
-    const background = backdrop(element);
-    if (unreadable(parsed(win.getComputedStyle(element).color), background)) reportContrast(`rest:${element.className}`, element, "at rest");
+    const ink = parsed(win.getComputedStyle(element).color);
+    if (backdrops(element).some(background => unreadable(ink, background))) reportContrast(`rest:${element.className}`, element, "at rest");
   }
   const specificity = selector => [(selector.match(/#[\w-]+/g) ?? []).length, (selector.match(/\.[\w-]+|\[[^\]]+\]|:(?!not|is|where)[\w-]+/g) ?? []).length, (selector.replace(/\[[^\]]+\]|\.[\w-]+|#[\w-]+|:[\w-]+/g, " ").match(/[a-z][\w-]*/gi) ?? []).length];
   const beats = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
@@ -429,16 +435,16 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
   for (const [element, { fill, ink }] of hovered) {
     if (!fill || !visible(element) || !onScreen(element) || quiet(element)) continue;
     const surface = resolved(element, "backgroundColor", fill.value.split(/\s+(?![^(]*\))/)[0]);
-    const below = element.parentElement && backdrop(element.parentElement);
-    if (!surface || !below) continue;
-    const background = over(surface, below);
+    const grounds = element.parentElement ? backdrops(element.parentElement) : [];
+    if (!surface || !grounds.length) continue;
+    const under = grounds.map(ground => over(surface, ground));
     const forced = ink && resolved(element, "color", ink.value);
     for (const mark of marks(element)) {
       const foreground = mark === element && forced ? forced : forced && win.getComputedStyle(mark).color === win.getComputedStyle(element).color ? forced : parsed(win.getComputedStyle(mark).color);
       let onOwnSurface = false;
       for (let node = mark; node && node !== element; node = node.parentElement) if (parsed(win.getComputedStyle(node).backgroundColor)?.a > 0.5) onOwnSurface = true;
       if (onOwnSurface) continue;
-      if (unreadable(foreground, background)) { reportContrast(`hover:${fill.selector}`, element, `under the pointer (${fill.selector.trim()})`); break; }
+      if (under.some(background => unreadable(foreground, background))) { reportContrast(`hover:${fill.selector}`, element, `under the pointer (${fill.selector.trim()})`); break; }
     }
   }
   const lit = fill => !!fill && !/^(?:transparent|none|rgba\(0, 0, 0, 0\))$/.test(fill.value.trim());

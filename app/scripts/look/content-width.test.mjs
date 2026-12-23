@@ -71,10 +71,14 @@ it("rejects the judge's 720 thread inset on 2d5e3cf8: the column starts and ends
   try {
     expect(() => checkRendered('thread-edges')).toThrow(/the thread spans the composer's edges: 20-700 against 32-688/);
     measure($('.ra-col'), 32, 688);
-    expect(() => checkRendered('thread-edges')).toThrow(/owner's messages end at the composer's right edge \(700 against 688\)/);
+    expect(() => checkRendered('thread-edges')).toThrow(/owner's messages end 8 px in from the composer's right edge \(700 against 680\)/);
     measure($('.bubble'), 488, 688);
-    expect(() => checkRendered('thread-edges')).toThrow(/replies begin at the composer's left edge \(20 against 32\)/);
+    expect(() => checkRendered('thread-edges')).toThrow(/owner's messages end 8 px in from the composer's right edge \(688 against 680\)/);
+    measure($('.bubble'), 480, 680);
+    expect(() => checkRendered('thread-edges')).toThrow(/replies begin 8 px in from the composer's left edge \(20 against 40\)/);
     measure($('.thread .ra'), 32, 300);
+    expect(() => checkRendered('thread-edges')).toThrow(/replies begin 8 px in from the composer's left edge \(32 against 40\)/);
+    measure($('.thread .ra'), 40, 300);
     measure($('.peer-thread'), 28, 692);
     expect(() => checkRendered('thread-edges')).toThrow(/the members' conversation spans/);
     measure($('.peer-thread'), 32, 688);
@@ -127,8 +131,10 @@ it("holds a background question to the size of every other card, at its composer
   vi.stubGlobal("document", doc);
   vi.stubGlobal("getComputedStyle", browser.getComputedStyle.bind(browser));
   try {
-    expect(() => checkRendered("card-shell")).toThrow(/at most 480px/);
-    for (const element of [card, ...card.children]) measure(element, 480);
+    expect(() => checkRendered("card-shell")).toThrow(/at most 520px/);
+    for (const element of [card, ...card.children]) measure(element, 522);
+    expect(() => checkRendered("card-shell")).toThrow(/at most 520px/);
+    for (const element of [card, ...card.children]) measure(element, 520);
     expect(checkRendered("card-shell").cards).toBe(1);
     expect(() => checkRendered("content-width")).not.toThrow();
     measure(doc.querySelector("form"), 460);
@@ -143,23 +149,30 @@ it("rejects a wrapped reply off the bubble edge and a date narrower than the col
     '</ol></div></div><div class="ra-dock"><form class="composer"></form></div></div></section>';
   const measure = (element, left, right) => { element.getBoundingClientRect = () => ({ left, right, width: right - left, top: 0, bottom: 40, height: 40 }); };
   const $ = selector => doc.querySelector(selector);
-  measure($('.ra-stage'), 0, 720); measure($('.ra-dock .composer'), 32, 688); measure($('.ra-col'), 32, 688); measure($('.thread .ra'), 32, 688);
-  measure($('.day'), 32, 688); measure($('.ra-body'), 32, 688);
-  measure($('.chat-message'), 32, 658); measure($('.ans'), 32, 606);
-  $('.chat-message').style.setProperty('--pa-bw', '640px');
+  measure($('.ra-stage'), 0, 720); measure($('.ra-dock .composer'), 32, 688); measure($('.ra-col'), 32, 688); measure($('.thread .ra'), 40, 680);
+  measure($('.day'), 40, 680); measure($('.ra-body'), 40, 680);
+  measure($('.chat-message'), 40, 658); measure($('.ans'), 40, 598);
+  $('.chat-message').style.setProperty('--pa-bw', '560px');
   doc.createRange = () => ({ selectNodeContents() {}, getClientRects: () => [{ top: 0 }, { top: 24 }] });
   vi.stubGlobal('document', doc);
   vi.stubGlobal('getComputedStyle', browser.getComputedStyle.bind(browser));
   try {
     expect(checkRendered('thread-edges').edges[0].where).toBe('the thread');
-    measure($('.ans'), 32, 560);
-    expect(() => checkRendered('thread-edges')).toThrow(/a reply that wraps ends at the bubble edge \(560 against 606\)/);
-    measure($('.ans'), 32, 606);
-    measure($('.chat-message'), 32, 700);
+    measure($('.ans'), 40, 560);
+    expect(() => checkRendered('thread-edges')).toThrow(/a reply that wraps ends at the bubble edge \(560 against 598\)/);
+    $('.ans').innerHTML = '<div class="message-text">words<section class="rich-block message-table"><div class="rich-scroll"></div></section></div>';
+    measure($('.ans'), 40, 640); measure($('.message-table'), 54, 626); measure($('.rich-scroll'), 54, 626);
+    expect(() => checkRendered('thread-edges')).not.toThrow();
+    $('.rich-scroll').hidden = true;
+    expect(() => checkRendered('thread-edges')).toThrow(/a reply that wraps ends at the bubble edge \(640 against 598\)/);
+    measure($('.ans'), 40, 598);
+    measure($('.chat-message'), 40, 700);
     expect(() => checkRendered('thread-edges')).toThrow(/a message stays between the composer's edges/);
-    measure($('.chat-message'), 32, 688);
-    measure($('.day'), 300, 420);
-    expect(() => checkRendered('thread-edges')).toThrow(/a date stands across the composer's edges \(300-420 against 32-688\)/);
+    measure($('.chat-message'), 40, 680);
+    for (const [left, right] of [[300, 420], [32, 688]]) {
+      measure($('.day'), left, right);
+      expect(() => checkRendered('thread-edges')).toThrow(`a date spans the thread (${left}-${right} against 40-680)`);
+    }
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
 
@@ -171,18 +184,63 @@ it("rejects the judge's room inset on 6e2ca315: a group's words and cards begin 
   const measure = (element, left, right) => { element.getBoundingClientRect = () => ({ left, right, width: right - left, top: 0, bottom: 40, height: 40 }); };
   const $ = selector => doc.querySelector(selector);
   measure($('.ra-stage'), 0, 720); measure($('.ra-scroll'), 0, 720); measure($('.ra-dock .composer'), 32, 688); measure($('.ra-col'), 32, 688);
-  measure($('.bubble'), 488, 688); measure($('.owner-face'), 692, 712); measure($('.ra'), 32, 688); measure($('.ra-body'), 64, 400); measure($('.ra-face'), 8, 28);
+  measure($('.bubble'), 480, 680); measure($('.owner-face'), 684, 708); measure($('.ra'), 40, 680); measure($('.ra-body'), 72, 400); measure($('.ra-face'), 12, 36);
   vi.stubGlobal('document', doc);
   vi.stubGlobal('getComputedStyle', browser.getComputedStyle.bind(browser));
   try {
-    expect(() => checkRendered('thread-edges')).toThrow(/words and cards begin at the composer's left edge \(64 against 32\)/);
+    expect(() => checkRendered('thread-edges')).toThrow(/words and cards begin 8 px in from the composer's left edge \(72 against 40\)/);
     measure($('.ra-body'), 32, 400);
+    expect(() => checkRendered('thread-edges')).toThrow(/words and cards begin 8 px in from the composer's left edge \(32 against 40\)/);
+    measure($('.ra-body'), 40, 400);
     measure($('.ra-face'), -4, 16);
-    expect(() => checkRendered('thread-edges')).toThrow(/a member's face hangs in the left gutter, inside the scroll \(-4-16 against 0-32\)/);
-    measure($('.ra-face'), 8, 28);
-    measure($('.owner-face'), 668, 688);
+    expect(() => checkRendered('thread-edges')).toThrow(/a member's face hangs in the left gutter, inside the scroll \(-4-16 against 0-40\)/);
+    measure($('.ra-face'), 12, 36);
+    measure($('.owner-face'), 656, 680);
     expect(() => checkRendered('thread-edges')).toThrow(/the owner's face hangs in the right gutter/);
-    measure($('.owner-face'), 692, 712);
+    measure($('.owner-face'), 684, 708);
     expect(checkRendered('thread-edges').edges.map(edge => [edge.where, edge.owner, edge.replies, edge.hung])).toEqual([["the thread", 1, 1, true]]);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("a room's face stands level with the last line of its words at both of its sizes, its quote above the bubble", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<header>' + '<span class="au-room-participant" data-tooltip="Sample · Role"><i class="au-room-crown"></i></span>'.repeat(3) + '</header><ol class="au-room-thread">我不同意' +
+    '<li class="au-room-message"><div class="ra"><span class="ra-face" data-tooltip="Sample"></span><div class="ra-body"><b class="au-room-author">Sample</b><div class="chat-message"><span class="room-quote"><b class="quote-author">Other</b></span><div class="ans-line"><div class="ans">Words</div></div></div></div></div></li>'.repeat(3) + '</ol>';
+  const start = { "au-room-author": [40, 0, 1, 1], "ra-face": [12, 129, 24, 24], "room-quote": [40, 68, 200, 28], ans: [40, 100, 300, 60] };
+  let places = start;
+  browser.HTMLElement.prototype.checkVisibility = () => true;
+  browser.HTMLElement.prototype.getBoundingClientRect = function () {
+    const [left, top, width, height] = places[this.className] ?? [0, 0, 400, 40];
+    return { left, top, width, height, right: left + width, bottom: top + height };
+  };
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("getComputedStyle", () => ({ paddingBottom: "8px", lineHeight: "22px" }));
+  const check = changes => { places = { ...start, ...changes }; return checkRendered("room-discussion"); };
+  try {
+    expect(check().replyQuotes).toBe(3);
+    expect(() => check({ "ra-face": [16, 131, 20, 20] })).not.toThrow();
+    for (const face of [[16, 140, 20, 20], [16, 120, 20, 20], [12, 136, 24, 24]]) expect(() => check({ "ra-face": face }), face.join()).toThrow("level with the last line of its words");
+    for (const quote of [[40, 104, 200, 28], [54, 68, 200, 28]]) expect(() => check({ "room-quote": quote }), quote.join()).toThrow("its reply quote stands above the bubble");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("a reply's buttons stand against its bubble, or clear of the reaction on its corner", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="tn" data-id="8201"><div class="ra"><div class="chat-message" data-reply><div class="ans-line"><div class="ans">Words</div><div class="message-actions"></div></div></div></div></div>';
+  let gap = 4;
+  browser.HTMLElement.prototype.getBoundingClientRect = function () {
+    const left = this.matches(".message-actions") ? 340 + gap : 40, right = this.matches(".ans") ? 340 : 400 + gap;
+    return { left, right, width: right - left, top: 0, bottom: 130, height: 130 };
+  };
+  doc.elementFromPoint = () => null;
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("innerWidth", 1120);
+  const check = () => checkRendered("message-hugs-bubble");
+  try {
+    expect(check).not.toThrow();
+    for (gap of [-1, 15]) expect(check, `${gap}`).toThrow("the actions stand against the bubble");
+    doc.querySelector(".ans").insertAdjacentHTML("beforeend", '<span class="message-reactions"></span>');
+    expect(check).not.toThrow();
+    for (gap of [-1, 17]) expect(check, `${gap}`).toThrow("the actions stand against the bubble");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });

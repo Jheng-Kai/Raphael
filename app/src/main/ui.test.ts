@@ -167,7 +167,7 @@ describe("the main window's actions", () => {
     expect(css).toMatch(/--mono: "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", monospace;/);
     expect(css).toMatch(/\bcode, pre, samp \{ font-family: var\(--mono\); \}/);
     for (const file of sources.filter((f) => f.endsWith(".css")))
-      expect(read(file).replace(/--mono:[^;]*;/, ""), file).not.toMatch(/monospace/);
+      expect(read(file).replace(/--mono:[^;]*;/g, ""), file).not.toMatch(/monospace/);
   });
 
   test("a button has an edge at rest and a fill when it is pressed", () => {

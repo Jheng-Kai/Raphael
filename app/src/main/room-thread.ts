@@ -57,7 +57,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     const body = message.member_id === null
       ? `<div class="me"><div class="chat-message owner-message">${withReactions(withFilesHTML(message.attachments, message.text.trim() ? `<div class="bubble"><div class="message-text">${ownerMessageHTML(message.text, "", mentionTargets(people))}</div></div>` : ""), message.reactions)}${actions}</div></div>`
       : `<div class="ra"><span class="ra-face"${member ? ` data-tooltip="${esc(member.name)}"` : ""}>${member ? faceHTML(member, 28) : ""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name ?? t("rooms.owner"))}</b><div class="chat-message"${message.status === "running" ? "" : ` data-path-member="${message.member_id}"`}>${withReactions(`${filesHTML(message.attachments)}${replyContentHTML(message.text, "", message.status === "running", undefined, undefined, bubbleActions, bubbleActions, mentionTargets(people))}`, message.reactions)}${rowActions}</div>${message.turn ? conversationCardsHTML(message.turn, member?.name, pictureActionsHTML(actions)) : ""}</div></div>`;
-    return `<li class="tn" data-side-message="${message.id}">${body}</li>`;
+    return `<li class="tn${message.member_id === null ? " is-owner-only" : ""}" data-side-message="${message.id}">${body}</li>`;
   };
   let parent: RoomMessage | undefined;
   let replies: RoomMessage[] = [];

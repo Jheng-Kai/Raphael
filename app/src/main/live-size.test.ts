@@ -75,5 +75,5 @@ test("a centred column lands on whole pixels, so it moves by whole pixels while 
     expect(block, selector).toContain(`.page-agent ${selector}`);
   }
   expect(block).toContain("margin-inline: var(--col-lead) 0;");
-  expect(agent).toContain(".ra-col { max-width: var(--pa-colw); margin: 0 auto; }");
+  expect(agent).toContain(".ra-col { max-width: var(--pa-colw); margin: 0 auto; padding-inline: var(--sp-2); }");
 });

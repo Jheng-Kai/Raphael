@@ -7,7 +7,7 @@ import { cardAction } from "./cards-data";
 import { mountShopCards, toggleOptions } from "./cards-shop";
 import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
-import { nextSort, rememberChart, rememberSort, sortedOrder, tableChart, tableChartHTML, tableCharts, tableSorts, type TableSort } from "./message-table";
+import { rememberChart, tableCharts } from "./message-table";
 import { closeMenu, copyButton, copyRich, esc, iconButton, openMenu, toaster } from "./ui";
 import { DRAG_PX, overflowAt } from "./context-menu";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
@@ -53,12 +53,23 @@ interface ReadingAnchor {
   node?: HTMLElement; scrollTop: number; queued: boolean; correction: boolean; follows: boolean;
   held: boolean;
   height: number;
-  position?: number; turnId?: string; roomId?: string; content?: string | null;
+  position?: number; turnId?: string; roomId?: string; content?: string | null; repeat?: number;
   generation: number;
   reply?: { turn: string; old: Set<string> };
 }
 const anchors = new WeakMap<HTMLElement, ReadingAnchor>();
 const ANCHOR_CONTENT = ".rich-block, .message-text, .message-actions";
+export const anchorNodes = (scope: Element): HTMLElement[] => [...scope.querySelectorAll<HTMLElement>(ANCHOR_CONTENT)]
+  .filter(node => !node.parentElement!.closest(".rich-block, .message-text"))
+  .flatMap(node => node.querySelector(":scope > .rich-block") ? [...node.children] as HTMLElement[] : [node]);
+const contentOf = (node: HTMLElement): string | null => node.dataset.source ?? node.textContent;
+const alike = (scope: Element, content?: string | null): HTMLElement[] => anchorNodes(scope).filter(node => contentOf(node) === content);
+function nameAnchor(state: ReadingAnchor): void {
+  const owner = state.node?.closest<HTMLElement>(".tn");
+  state.turnId = owner?.dataset.id; state.roomId = owner?.dataset.roomMessage;
+  state.content = state.node && contentOf(state.node);
+  state.repeat = owner && state.node ? Math.max(0, alike(owner, state.content).indexOf(state.node)) : 0;
+}
 const REPLY = '[data-reply="true"], .au-room-message > .ra';
 const TABLE_LINES = ["id", "roomMessage", "sideMessage", "peerKey"];
 function replyKey(node: HTMLElement): string | undefined {
@@ -72,11 +83,9 @@ function replyKeys(root: HTMLElement): string[] {
 function holdAt(root: HTMLElement, state: ReadingAnchor, node: HTMLElement): void {
   state.reply = undefined; state.follows = false; state.held = true;
   state.scrollTop = root.scrollTop; state.height = root.scrollHeight;
-  state.node = node.querySelector<HTMLElement>(ANCHOR_CONTENT) ?? node;
+  state.node = anchorNodes(node)[0] ?? node;
   state.position = state.node.getBoundingClientRect().top;
-  const owner = state.node.closest<HTMLElement>(".tn");
-  state.turnId = owner?.dataset.id; state.roomId = owner?.dataset.roomMessage;
-  state.content = state.node.dataset.source ?? state.node.textContent;
+  nameAnchor(state);
 }
 function askedAbove(reply: HTMLElement, reach: number): HTMLElement | undefined {
   const top = reply.getBoundingClientRect().top;
@@ -184,12 +193,10 @@ function selectAnchor(root: HTMLElement, state: ReadingAnchor): void {
   const top = root.getBoundingClientRect().top + 2;
   const thread = root.querySelector<HTMLElement>(".thread") ?? root;
   const turn = firstBelow([...thread.children] as HTMLElement[], top);
-  state.node = turn && (firstBelow([...turn.querySelectorAll<HTMLElement>(ANCHOR_CONTENT)], top) ?? turn);
+  state.node = turn && (firstBelow(anchorNodes(turn), top) ?? turn);
   state.node ??= root.querySelector<HTMLElement>(ANCHOR_CONTENT) ?? undefined;
   state.position = state.node?.getBoundingClientRect().top;
-  const owner = state.node?.closest<HTMLElement>('.tn');
-  state.turnId = owner?.dataset.id; state.roomId = owner?.dataset.roomMessage;
-  state.content = state.node?.dataset.source ?? state.node?.textContent;
+  nameAnchor(state);
 }
 export function richScrollFollows(root: HTMLElement): boolean { return readingAnchor(root).follows; }
 export function followRichScroll(root: HTMLElement): void {
@@ -241,8 +248,8 @@ function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace)
   if (anchor && !anchor.isConnected) {
     const turns = state.turnId ? root.querySelectorAll<HTMLElement>(`.tn[data-id="${CSS.escape(state.turnId)}"]`)
       : state.roomId ? root.querySelectorAll<HTMLElement>(`.tn[data-room-message="${CSS.escape(state.roomId)}"]`) : [];
-    anchor = [...turns].flatMap(turn => [...turn.querySelectorAll<HTMLElement>(ANCHOR_CONTENT)])
-      .find(node => (node.dataset.source ?? node.textContent) === state.content);
+    const same = [...turns].map(turn => alike(turn, state.content)), repeat = state.repeat ?? 0;
+    anchor = same.find(nodes => nodes.length > repeat)?.[repeat] ?? same.flat().pop();
   }
   if (!anchor || state.position === undefined) return;
   trace?.elements.push(`${state.turnId ?? state.roomId ?? 'content'}:${anchor.tagName.toLowerCase()}.${anchor.className}`);
@@ -320,46 +327,20 @@ export function mountRichContent(root: HTMLElement): void {
     const line = block.closest<HTMLElement>(".tn"), id = line && TABLE_LINES.map(name => line.dataset[name] && `${name}:${line.dataset[name]}`).find(Boolean);
     return id ? `${id}:${[...line.querySelectorAll(".message-table")].indexOf(block)}` : undefined;
   };
-  const orderTable = (block: HTMLElement, sort: TableSort | undefined): void => {
-    const body = block.querySelector("tbody");
-    if (!body) return;
-    const rows = [...body.querySelectorAll<HTMLElement>(":scope > tr")].sort((a, b) => Number(a.dataset.row) - Number(b.dataset.row));
-    const words = rows.map(row => [...row.querySelectorAll(":scope > td")].map(cell => (cell.textContent ?? "").trim()));
-    const order = sort ? sortedOrder(words, sort) : rows.map((_, i) => i);
-    body.replaceChildren(...order.map(i => rows[i]!));
-    for (const cell of block.querySelectorAll<HTMLElement>("th[data-col]")) {
-      if (sort && Number(cell.dataset.col) === sort.col) cell.setAttribute("aria-sort", sort.dir); else cell.removeAttribute("aria-sort");
-    }
-    const host = block.querySelector<HTMLElement>(".table-chart");
-    const chart = host && tableChart([...block.querySelectorAll("th[data-col]")].map(cell => (cell.textContent ?? "").trim()), order.map(i => words[i]!), sort?.col);
-    if (host && chart) host.innerHTML = tableChartHTML(chart, order.map(i => words[i]!.join(", ")));
-  };
   const showChart = (block: HTMLElement, shown: boolean): void => {
     block.querySelector('[data-rich-act="table-chart"]')!.setAttribute("aria-pressed", String(shown));
     block.querySelector<HTMLElement>(".rich-scroll")!.hidden = shown;
     block.querySelector<HTMLElement>(".table-chart")!.hidden = !shown;
   };
-  const sortTable = (head: HTMLElement): void => {
-    const block = head.closest<HTMLElement>(".message-table"), sorted = block?.querySelector<HTMLElement>("th[aria-sort]");
-    if (!block?.querySelector("tbody")) return;
-    const next = nextSort(sorted ? { col: Number(sorted.dataset.col), dir: sorted.getAttribute("aria-sort") as TableSort["dir"] } : undefined, Number(head.dataset.col));
-    const key = tableKey(block);
-    if (key) rememberSort(key, next);
-    redrawn(() => orderTable(block, next), true);
-  };
   const applyTables = (scope: HTMLElement): void => {
     for (const block of [scope, ...scope.querySelectorAll<HTMLElement>(".message-table")]) {
       const key = block.matches(".message-table") ? tableKey(block) : undefined;
-      if (!key) continue;
-      if (tableSorts.has(key)) orderTable(block, tableSorts.get(key));
-      if (tableCharts.has(key) && block.querySelector(".table-chart")) showChart(block, true);
+      if (key && tableCharts.has(key) && block.querySelector(".table-chart")) showChart(block, true);
     }
   };
   root.addEventListener("click", event => {
     const target = event.target as Element;
     if (target.closest?.("[data-rich-act]")) return;
-    const head = target.closest?.<HTMLElement>(".message-table th[data-col]");
-    if (head && root.contains(head)) { if (!target.closest("a")) sortTable(head); return; }
     const pointed = target.closest?.("[data-point]");
     if (!pointed || !root.contains(pointed) || target.closest("a, button, input")) return;
     const selection = getSelection();
@@ -369,8 +350,7 @@ export function mountRichContent(root: HTMLElement): void {
   root.addEventListener("keydown", event => {
     const target = event.target as Element;
     if ((event.key !== "Enter" && event.key !== " ") || event.repeat || event.isComposing) return;
-    if (target.matches?.(".message-table th[data-col]")) { event.preventDefault(); sortTable(target as HTMLElement); }
-    else if (target.matches?.("[data-point]")) { event.preventDefault(); pointAt(target); }
+    if (target.matches?.("[data-point]")) { event.preventDefault(); pointAt(target); }
   });
   let rightPress: { x: number; y: number } | null = null;
   root.addEventListener("pointerdown", event => { rightPress = event.button === 2 ? { x: event.clientX, y: event.clientY } : null; }, true);
@@ -505,10 +485,7 @@ export function mountRichContent(root: HTMLElement): void {
         break;
       }
       case "copy-source": void copyButton(target, source).catch(error => toaster.info(describeError(error))); break;
-      case "copy-table": {
-        const order = [...block.querySelectorAll<HTMLElement>("tbody > tr")].map(row => Number(row.dataset.row));
-        void copyButton(target, () => copyRich(tablePlainText(source, order), tableClipboardHTML(source, order))).catch(error => toaster.info(describeError(error))); break;
-      }
+      case "copy-table": void copyButton(target, () => copyRich(tablePlainText(source), tableClipboardHTML(source))).catch(error => toaster.info(describeError(error))); break;
       case "view-source": {
         const show = target.getAttribute("aria-expanded") !== "true";
         if (sourceViews.size >= 64) sourceViews.delete(sourceViews.keys().next().value!);

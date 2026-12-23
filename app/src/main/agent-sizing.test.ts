@@ -6,7 +6,7 @@ const read = (name: string): string => readFileSync(join(__dirname, name), "utf8
 const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const agent = strip(read("agent.css"));
 const members = strip(read("members.css"));
-const both = agent + "\n" + members + "\n" + strip(read("conversations.css"));
+const both = agent + "\n" + members + "\n" + strip(read("conversations.css")) + "\n" + strip(read("message-rich.css"));
 
 const block = /(\.page-agent, \.side, \.mb-scrim[^{]*)\{([^{}]*)\}/.exec(agent);
 
@@ -43,7 +43,7 @@ describe("the page's responsive sizes", () => {
     const wanted: Record<string, string> = {
       "pa-tool": "36px", "pa-pill-av": "24px", "pa-cmp-btn": "28px", "pa-cmp-r": "22px", "pa-cmp-p": "8px", "pa-cmp-py": "4px",
       "pa-cmp-fs": "var(--fs-sm)", "pa-cmp-lh": "20px", "pa-dock-x": "16px", "pa-dock-bottom": "16px", "pa-chat-pad": "16px",
-      "pa-lh-a": "22px", "pa-lh-b": "22px", "pa-bpy": "7px", "pa-bw": "640px", "pa-det-av": "64px",
+      "pa-lh-a": "22px", "pa-lh-b": "22px", "pa-bpy": "8px", "pa-bpx": "14px", "pa-bj": "6px", "pa-bw": "560px", "pa-gap": "var(--sp-4)", "pa-det-av": "64px",
     };
     for (const [name, size] of Object.entries(wanted)) expect(value(name), name).toBe(size);
     expect(agent).toContain(".bubble { max-width: min(var(--pa-bw), 88%, 100% - 82px);");
@@ -60,10 +60,12 @@ describe("the page's responsive sizes", () => {
     expect(agent).toMatch(/\.composer \{[^}]*max-width: var\(--layout-thread-max\)/);
   });
 
-  test("a reply card aligns with prose and only a visible table can grow beyond it", () => {
+  test("a reply card aligns with prose, and only a bubble whose table is in sight can grow beyond the widest bubble, its words keeping their own measure", () => {
     const rich = strip(read("message-rich.css"));
     expect(rich).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--reply-width, 100%); max-width: 100%; }");
-    expect(rich).toContain(".chat-message > .rich-block.message-table:has(> .rich-scroll:not([hidden])) { width: fit-content; min-width: var(--reply-width, 0px); }");
+    expect(rich).toContain(".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden])) { max-width: calc(100cqi - 82px); }");
+    expect(rich).toContain(".ans > .message-text > * { max-width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }");
+    expect(rich).toContain(".ans > .message-text > .message-table { max-width: 100%; }");
     expect(rich).toContain(".message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }");
   });
 
@@ -149,12 +151,45 @@ test("the field of a message being edited spans its whole bubble, so a press any
   expect(rule).toContain("field-sizing: content;");
 });
 
-test("in a group chat a slime stands beside its last bubble, and what it is doing is written beside it", () => {
-  const room = strip(read("automations.css"));
+test("in a group chat a slime stands level with the last line of its last bubble, whether that bubble's buttons stand beside it or under it", () => {
+  const room = strip(read("automations.css")), rich = strip(read("message-rich.css"));
   expect(agent).toMatch(/\.ra-body \{\s*container-type: inline-size;/);
   expect(room).toContain(".au-room-thread .au-room-thinking > .ra-body { flex: 1; }");
-  expect(room).toContain(".au-room-thread .tn > .ra:has(> .ra-body > .chat-message:last-child > :is(.ans-line, .rich-block)) > .ra-face { bottom: calc(var(--h-message-action, 28px) + 2 * var(--sp-1)); }");
-  expect(room).toContain(".room-side-thread .tn > .ra:has(> .ra-body > .chat-message:last-child > :is(.ans-line, .rich-block)) > .ra-face { margin-bottom: calc(var(--h-message-action, 28px) + 2 * var(--sp-1)); }");
+  expect(room).toContain("--face-foot: calc(var(--pa-br) - var(--room-face) / 2 + var(--actions-under) + var(--chip-row, 0px));");
+  expect(room).toMatch(/\.au-room-thread \.tn > \.ra > \.ra-face \{[^}]*position: absolute;[^}]*bottom: var\(--face-foot\);/);
+  expect(room).toContain(".room-side-thread .tn > .ra > .ra-face { margin: 0 0 var(--face-foot); }");
+  for (const [scope, where] of [[".au-room-pane.has-side-thread { --actions-under: var(--actions-row); }", room], ["@container main (max-width: 819px) { .au-room-pane { --actions-under: var(--actions-row); } }", room],
+    [".au-room-pane.has-side-thread .chat-message:has(> .ans-line) > .message-actions,", rich], ["@container main (max-width: 819px) {\n  .au-room-pane .chat-message:has(> .ans-line) { grid-template-columns: minmax(0, 1fr); }", rich]] as const) expect(where).toContain(scope);
+});
+
+test("a reply's words keep their spacing on a page that sets no conversation sizes, such as a skill's", () => {
+  const rich = strip(read("message-rich.css"));
+  expect(rich).toContain(":is(.ans, .message-details) { --part-gap: 10px; }");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text p { margin-block: 0 var(--part-gap); }");
+  expect([...rich.matchAll(/var\((--pa-[\w-]+)\)/g)].map(([, name]) => name)).toEqual([]);
+});
+
+test("the words of a numbered and of a bulleted list in a reply begin on one line, and a number stands clear of them", () => {
+  const rich = strip(read("message-rich.css")), start = (selector: string): number =>
+    Number(rich.split(`:is(.ans, .message-details) .message-text ${selector} {`)[1]!.split("}")[0]!.match(/padding-inline-start: (\d+)/)![1]);
+  expect([start(":is(ul, ol)"), start("li")]).toEqual([20, 0]);
+  expect(start("ol") + start("ol > li")).toBe(20);
+  expect(start("ol > li")).toBe(2);
+});
+
+test("a closed work section takes no room, so a message with nothing answered yet leaves no gap under it", () => {
+  const work = strip(read("conversations.css"));
+  expect(work).toContain(".work-section:not(.is-open) { display: none; }");
+  expect(agent).toContain(".tn.is-owner-only > .ra:not(:has(.live-presence, .routine-origin, .conversation-card, .chat-message, .work-section.is-open, .turn-question)) { display: none; }");
+  expect(agent).toContain(".tn > .ra:not(:has(> .ra-face, > .ra-body > :not(.work-section:not(.is-open), [data-desktop-slot]:empty))) { display: none; }");
+});
+
+test("in a conversation between members a small face stands level with the last line of its bubble, and the way to the newest message clears the close button", () => {
+  const peer = strip(read("conversations.css"));
+  expect(peer).toMatch(/\.page-agent \.tn\.peer-line > \.ra \{ --pa-ra-face: 24px;[^}]*align-items: end;/);
+  expect(peer).toContain(".peer-line .ra:has(> .ra-body > .chat-message:last-child) > .ra-face { margin-block-end: calc(var(--pa-br) - var(--pa-ra-face) / 2); }");
+  const close = /\.btn\.peer-close \{ height: (\d+px);/.exec(peer)![1]!;
+  expect(peer).toContain(`.peer-chat > .btn.peer-latest { position: absolute; left: 50%; bottom: calc(var(--sp-3) + ${close} + var(--sp-4) + 16px);`);
 });
 
 test("a member's conversation wears its colour on selected words in the owner's bubble, send, stop and its computer", () => {

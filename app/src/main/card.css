@@ -1,7 +1,7 @@
 .conversation-card.connector-card {
   box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch;
-  gap: 12px; width: min(480px, 100%); max-width: 480px; min-width: 0; padding: 14px;
-  border: 1px solid var(--edge); border-radius: var(--sp-4); background: var(--panel);
+  gap: 12px; width: min(520px, 100%); max-width: 520px; min-width: 0; padding: var(--sp-4);
+  border: 1px solid var(--edge); border-radius: var(--pa-br, var(--sp-4)); background: var(--panel);
   color: var(--text); box-shadow: none; animation: none; font: var(--fs-sm)/1.5 var(--ui);
 }
 .conversation-card[hidden] { display: none; }
@@ -25,8 +25,7 @@
 .card-status.is-done { color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, var(--panel)); }
 .card-status.is-failed { color: var(--err); background: color-mix(in srgb, var(--err) 10%, var(--panel)); }
 .card-body.cc-state { display: block; margin: 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); }
-.card-well { min-width: 0; border-radius: var(--r-sm); background: var(--surface-2); overflow: clip; }
-:root[data-theme="dark"] .card-well { background: var(--content); }
+.card-well { min-width: 0; border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 6%, transparent); overflow: clip; }
 .card-well > :not(:last-child) { border-bottom: 1px solid var(--edge); }
 .card-well.card-body, .card-well > :is(.card-body, .local-command) { margin: 0; padding: 10px 12px; }
 .card-well > .local-command + .card-body { color: var(--text-3); font: var(--fs-xs)/1.6 var(--mono); overflow-wrap: anywhere; }
@@ -99,10 +98,10 @@
 .conversation-card .draft-card-ident input { background: transparent; border-color: transparent; }
 .conversation-card .draft-card-blurb { margin: 0; }
 .conversation-card .pg-body { min-width: 0; }
-.page-agent .conversation-card.connector-card { width: min(480px, 100%); max-width: 480px; }
+.page-agent .conversation-card.connector-card { width: min(520px, 100%); max-width: 520px; }
 .conversation-card .ask-q { max-height: none; overflow: visible; font: inherit; margin: 0; color: var(--text); }
 .conversation-card.ask-card { box-shadow: none; animation: none; }
-.page-agent .draft-panel { width: min(480px, 100%); padding: 0; border: 0; background: transparent; }
+.page-agent .draft-panel { width: min(520px, 100%); padding: 0; border: 0; background: transparent; }
 .conversation-card .draft-list { max-height: none; overflow: visible; }
 .conversation-card .owner-question-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .conversation-card .inline-connection-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -131,7 +130,7 @@
 .conversation-card .mail-in { font-weight: 400; }
 .conversation-card .draft-more-toggle { padding: 6px 8px; }
 
-.ra-body > .conversation-card, [data-desktop-slot] > .conversation-card { margin-top: 12px; }
+.ra-body > .conversation-card, [data-desktop-slot] > .conversation-card, .ra-body > [data-seq] + .chat-message, .ra-body > .chat-message + [data-seq] { margin-top: var(--sp-2); }
 .card-actions-inline { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .pair-code .code { font-family: var(--mono); font-size: var(--fs-lg); letter-spacing: 0.14em; }
 .template-card .tpl-row-t > span { -webkit-line-clamp: unset; }

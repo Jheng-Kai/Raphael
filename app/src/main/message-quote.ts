@@ -1,3 +1,4 @@
+import { newestMatch } from "./conversation";
 import { bindNavLayer } from "./nav-layers";
 import { t } from "./i18n";
 import { quotedPicture, quotedVideo } from "./picture-message";
@@ -14,6 +15,17 @@ export function quoteHTML(quote: MessageQuote, jump = false): string {
     : video ? `<span class="quote-thumb quote-mark" aria-hidden="true">${ico("play")}</span><span class="quote-text">${esc(t("chat.video"))}</span>`
       : `<span class="quote-text">${esc(quote.text)}</span>`;
   return `<${tag} class="message-quote${picture || video ? " has-picture" : ""}"><span class="quote-author">${esc(quote.author)}</span>${shown}</${jump ? "button" : "span"}>`;
+}
+
+const lettersOf = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, "");
+export function quotedTurn<T>(turns: readonly T[], textsOf: (turn: T) => readonly string[], quote: string): T | undefined {
+  const letters = /[\n\t]/.test(quote) ? lettersOf(quote) : "";
+  let near: T | undefined;
+  return newestMatch(turns, turn => {
+    const texts = textsOf(turn);
+    if (letters && !near && texts.some(text => lettersOf(text).includes(letters))) near = turn;
+    return texts.some(text => text.includes(quote));
+  }) ?? near;
 }
 
 export function selectionQuote(options: {

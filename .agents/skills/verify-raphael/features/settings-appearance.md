@@ -11,7 +11,9 @@ See [Member computer](member-computer.md#assigning-a-computer-to-a-member) for t
 The language data exposes native and English names for fifteen LTR interface locales: zh-TW, en, ja,
 zh-CN, ko, es, fr, de, pt-BR, it, ru, vi, th, id and tr. The original three catalogs retain their source
 copy. New catalogs require every source key and the same formatted fields. Korean, Simplified Chinese
-and Thai use script-specific installed font fallbacks. Localized date and number labels use Intl.
+and Thai use script-specific installed font fallbacks. Traditional and Simplified Chinese draw their characters in the
+system's own Chinese face where it is installed (`Han TC` and `Han SC` in `i18n/fonts.css`), its Medium for weights up to 500
+and its Semibold from 600, in the text and the monospace stacks alike. Localized date and number labels use Intl.
 Fixed core health, error, receipt, permission, messaging, event and store copy and native notices cover
 the same locales. Unknown locales use English. Authored member speech uses an explicit preference or the language of the latest message when available.
 Otherwise it uses the named interface locale (R-LANG-01 and R-LANG-02).

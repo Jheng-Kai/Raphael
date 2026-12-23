@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cancelGesture } from "../shared/cancel-gesture";
 import * as api from "./api";
 import { t } from "./i18n";
+import { replyContentHTML } from "./message-content";
 import { mountPages, pageCardsHTML } from "./page-card";
 import type { AgentTurn, PageCard } from "./types";
 
@@ -832,10 +833,10 @@ test("sending with a page open tells the core which page it is, keeps the page, 
   expect(status.querySelector(".live-action")!.textContent).toBe("改頁面中");
   expect(status.querySelector(".live-action.shimmer > .shimmer-mask .shimmer-copy")!.getAttribute("data-words")).toBe("改頁面中");
   expect(stage.classList.contains("is-page")).toBe(true);
-  line.querySelector(".ra")!.innerHTML = `<div class="chat-message"><div class="message-text">好了，價格改成 NT$ 990，標題沒有動。</div></div>`;
+  line.querySelector(".ra")!.innerHTML = `<div class="chat-message">${replyContentHTML("好了，價格改成 NT$ 990。\n\n| 方案 | 價格 |\n| --- | --- |\n| 月付 | 990 |\n| 年付 | 9900 |\n\n```css\n.price { color: red; }\n```\n\n標題沒有動。")}</div>`;
   await frames();
   expect(status.querySelector(".live-action")).toBeNull();
-  expect(status.querySelector(".pgv-reply")!.textContent).toBe("好了，價格改成 NT$ 990，標題沒有動。");
+  expect(status.querySelector(".pgv-reply")!.textContent).toBe("好了，價格改成 NT$ 990。 標題沒有動。");
   back().click();
   expect(status.hidden).toBe(true);
   await pages.sent();
@@ -926,7 +927,7 @@ test("a page is a card of one fixed height: its title row and a preview, no expa
 test("the preview shows only the top of the page: the frame keeps the page's height behind the clip, takes no pointer and fades into the card", () => {
   expect(pageRule(".pg-body > .pg-frame")).toContain("height: var(--pg-h, 320px); pointer-events: none;");
   expect(pageRule(".pg-body")).toContain("overflow: hidden;");
-  expect(pageRule('.pg-body[data-state="ready"]::after')).toContain("linear-gradient(to bottom, transparent, var(--panel))");
+  expect(pageRule('.pg-body[data-state="ready"]::after')).toContain("linear-gradient(to bottom, transparent, var(--reply-foot))");
 });
 
 test("a page in a card is inert: it cannot be pressed, focused or scrolled, and works again only when it stands in the conversation's place", async () => {

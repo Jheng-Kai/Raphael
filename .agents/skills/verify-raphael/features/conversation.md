@@ -229,7 +229,7 @@ hover or focus, centred on it, R-UI-189), its own reaction stands on its top-rig
 reactions first) with `chat.reply` ("Reply") and `chat.copyImage`; `chat.copyImage` puts the picture itself on the clipboard (`copyPicture`: the stored copy through
 `attachments.get`, PNG as it is and any other image drawn once to PNG, one `ClipboardItem` handed over at the press). Reply quotes it as a link
 to its stored file, `[name](attachment:<id>)` (no interface words reach the member; the core already reads that form), which `quoteHTML` draws
-as the picture's 36 px thumbnail, the author and `chat.image` ("Image"), in the composer and in the sent bubble; the quote finds its picture again. A reaction
+as the picture's thumbnail (36 px in the composer, 20 px above the sent bubble), the author and `chat.image` ("Image"); the quote finds its picture again. A reaction
 to it names its `seq`: the core takes a media message's reaction (`set_reaction`) and tells the member it was the file it sent, by name and
 type (`_ask_about_reaction`). In a group room (and a side thread) the picture of a member's room message stands with that room message's own
 row (`pictureActionsHTML`): its Copy is `chat.copyImage` (`copy-picture`), react, thread and reply act on the room message. A document and an
@@ -606,8 +606,8 @@ being the last is not drawn again; `data-owner-act` is `own`, or `cancel` while 
 
 **The editor in the bubble.** `editInBubble` reads the message as the composer would (`draftFor`), `openEditor` keeps it as `bubbleEdit` (the conversation's
 key and the files and quote) and sets `TimelineState.bubbleEditing`; `turnHTML` draws `ownerEditorHTML` in place of the bubble (`.owner-message.is-editing[data-msg-editor]`,
-the `.bubble` with a `[data-edit-input]` textarea sized by `field-sizing: content` and the `common.cancel` / `chat.send` row inside its bottom right), the actions beside it held
-(`is-held`, `inert`) so nothing moves. `carryEditor` keeps the words, the caret and the focus across redraws. Enter (`sendsOnEnter`, the composer's rule) or
+the `.bubble` with a `[data-edit-input]` textarea sized by `field-sizing: content` and the `common.cancel` / `chat.send` row inside its bottom right), the message's quote and files above it as sent
+and the actions beside it held (`is-held`, `inert`) so nothing moves. `carryEditor` keeps the words, the caret and the focus across redraws. Enter (`sendsOnEnter`, the composer's rule) or
 `chat.send` runs `sendBubbleEdit`: one `agentAskText` call (`replaceTurnId`, the files by their stored copies, the quote) with an `Outgoing`
 that `replaces` the message, so the edit stands in its place on its way; a failure opens the editor again with the words as typed. Escape is a cancel gesture of
 its own (immediate on the original words, armed on `common.cancel` once they changed). `render` closes the editor when the conversation changes, the message goes, or it
@@ -668,7 +668,7 @@ Enter, the call held), `message-edit-picture` the message opened in its bubble b
 **The actions stand beside the bubble, not the pictures (R-UI-159).** The actions in sight (R-UI-189) stay beside the message bubble and do not change place because of a picture above it.
 The actions are not the message's first column, centred on the whole of picture and bubble (`.owner-content`, one grid item in a private conversation, a room and its side thread:
 `withFilesHTML`). The message keeps its own layout (R-UI-149) and the actions are anchored to the bubble
-(`agent.css`: `anchor-name` on the bubble, `position-anchor` on `.message-actions`, `right: anchor(left)` plus the usual gap, against its bottom edge, `anchor-scope` per message),
+(`agent.css`: `anchor-name` on the bubble, `position-anchor` on `.message-actions`, `right: anchor(left)` plus the usual gap, level with its last line, `anchor-scope` per message),
 out of the grid, with no column gap left behind, so a wider picture never moves them and R-UI-189's measure holds. The message keeps their exact room free at its left
 (`--beside`: Copy, Copy and Edit, a room's three buttons, a side thread's two), so the bubble is as wide as without a picture; a picture may use that room. A
 `display: contents` box or a three-column subgrid would leave the actions at the picture's left edge or squeeze the bubble.
@@ -782,20 +782,23 @@ npm run look -- conversation-open-cost --theme both --width 1120,720,1920x1080
 
 A reply offers no way to view how it was worked out: no work control,
 and no view-process entry in its ⋯ menu. What a member said while working is progress, folded out of sight (dev/u-reply);
-the closed work body stays only so a search that finds words in it can open it. What a step was missing stands in
-sight under the reply with its one repair (`.turn-prerequisites`), said once (R-UI-120). Under a reply that speaks it
+the closed work body stays in the page only so a search that finds words in it can open it, and takes no room
+(`.work-section:not(.is-open)` is not drawn). What a step was missing stands in sight under the reply with its one
+repair (`.turn-prerequisites`), said once (R-UI-120). Under a reply that speaks it
 is only the `missing.open` ("Open settings") button, after the reply (the sentence is said once, R-UI-02); a turn with no
 words keeps the note's sentence, its button following the sentence.
 Scenes: missing-search, missing-provider, missing-pdf, generated-image-missing.
 
 ## One column with the composer
 
-R-UI-45 (at 720 the messages and the composer begin at the same x): a conversation's column
+R-UI-45 (at every width the messages stand 8 px in from the composer's sides): a conversation's column
 starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread, the search field
 over it and the members' conversation laid over it take the composer's sides (`--pa-dock-x`); a group's side thread
-holds its composer at the sides of its messages and header. Reply bubbles and block cards align as in R-FORM-05. Dates span the column. In a group's side thread a
-message keeps its face at the column's left; in the group itself the faces hang in the gutter beside the column
-(`.au-room-pane`'s `--room-pad`), so its words and cards begin where the composer does: `thread-edges` measures the reply's box, the words (`.ra-body`) and the faces, including the face's slot checked by page-room-draft and owner-card-room-page. `thread-edges` checks every
+holds its composer at the sides of its messages and header. In the thread the bubbles, the cards and the dates stand 8 px in
+from both edges of that column (`.ra-col`'s padding); in the members' conversation and a side thread they reach the edges.
+Bubbles and the cards between them align as in R-FORM-05. In a group's side thread a message keeps its face at the
+column's left; in the group itself the faces hang in the gutter beside the column
+(`.au-room-pane`'s `--room-pad`), so its words and cards begin at those same 8 px: `thread-edges` measures the reply's box, the words (`.ra-body`) and the faces, including the face's slot checked by page-room-draft and owner-card-room-page. `thread-edges` checks every
 main-entry scene. The selected matrix covers the private, quick,
 group, side-thread and members' conversations, the search field, and the empty and details states:
 
@@ -881,11 +884,12 @@ rows stay unread (core/tests/test_no_voice.py, R-BATCH-03). Read aloud and `text
 ## Message metadata and side threads
 
 Reactions are owner-authored message metadata: one hover control opens 👍, ❤, ✓ and ?;
-selected reactions stand on their message's bubble, on its top-right corner (the owner's own
-bubble: top-left), over the top edge (R-UI-108). They are drawn
-inside the first bubble, so a button (`conn.relogin`), card, attachment or failure row under the bubble
-never takes them from it; a message that carries them keeps 8 px more room above it, so they
-never touch the bubble above; they cover neither the words nor the hover actions.
+a selected reaction stands on its message's bubble, a 30 px round centred on the top-right corner (the owner's own
+bubble: top-left) with a 2 px ring of the page's colour (R-UI-108). It is drawn inside the first bubble, so a button
+(`conn.relogin`), card, attachment or failure row under the bubble never takes it from its message. A message that
+carries one keeps 8 px more room above it, and its bubble stands 24 px under another bubble of the same run, its own
+quote or its own files, so the round never touches what stands above. A message that is only files carries it on its first file. The buttons beside the bubble begin past it, so it
+covers neither the words nor the hover actions.
 A message carries one reaction of the owner's (R-REACT-01): choosing another emoji replaces
 it, choosing the same again takes it back, and the bar, the menu and the grid press only that one. The core
 keeps one row per message (migration 82 kept the newest of a message that had several); the app shows only
@@ -941,7 +945,7 @@ npm run look -- message-hugs-bubble reaction-picker reaction-row reaction-owner 
 
 Synthetic zh-TW fixtures replace only native IPC. Inspect all contact sheets and every
 new scene at light 720 and dark 1120, then judge this same selected run. Compare the
-Slack card with email, reaction/thread chips with shared compact controls and memo
+Slack card with email, the thread chip (a pill) with shared compact controls and memo
 actions with adjacent reply/copy controls. Tests use fake Slack only. Native
 persistence/playback, live Slack/provider behavior and design judge remain separate.
 
@@ -1393,18 +1397,19 @@ slime has its share button, holds only that button, hidden for it (R-UI-183; `ra
 
 Beside a message stand only the actions used most (R-UI-189, `messageActionsHTML` in timeline.ts): a
 finished text reply has Copy followed by Read aloud when speech is on (Run again after them when the latest failed), a member's picture `chat.copyImage`,
-a video nothing, the owner's message Copy and, on their last one, `chat.edit`. A reply drawn as several bubbles
-draws each bubble of words on its own `.ans-line` with its actions right beside it, against its last line (a text bubble's
-actions sit at its bottom edge, so a narrower window that rewraps the words leaves them in place; a picture's stay centred): the first holds the reply's
+a video nothing, the owner's message Copy and, on their last one, `chat.edit`. A reply that cards split into several bubbles
+draws each bubble, its tables and code included, on its own `.ans-line` with its actions right beside it, level with its last line (a text bubble's
+actions keep their distance from its bottom edge, so a narrower window that rewraps the words leaves them in place; a picture's stay centred): the first holds the reply's
 row when the reply opens with words. Each later bubble and every bubble after an opening card has
 `.part-actions` with the same Copy and Read aloud pair. Read aloud speaks the reply and Copy cuts
-that bubble from the reply's words (`pressedPart`, counting the bubbles `replyTextParts` keeps exactly as `replyContentHTML` draws them); the menu's `chat.copy` ("Copy") copies the selected words, else the bubble, table or code it was opened on (the ⋯'s own bubble), and `chat.copyWhole` ("Copy whole reply") the whole reply (R-CLIP-02). Rooms and side threads put both buttons beside the words too. No Read aloud appears below the reply, on a card alone or while words are arriving. No react, reply or ⋯ is drawn:
+that bubble, with its tables and code, from the reply's words (`pressedPart`, counting the bubbles `replyTextParts` keeps exactly as `replyContentHTML` draws them); the menu's `chat.copy` ("Copy") copies the selected words, else the bubble, table or code it was opened on (the ⋯'s own bubble), and `chat.copyWhole` ("Copy whole reply") the whole reply when `chat.copy` took less than it: one bubble of several, or a table or code that shares its bubble with other words (`partOfReply`, R-CLIP-02). Rooms and side threads put both buttons beside the words too. No Read aloud appears below the reply, on a card alone or while words are arriving. No react, reply or ⋯ is drawn:
 the ⋯ (`[data-act="more-message"][data-overflow]`) stays in the page, hidden by the overflow list in
 styles.css, for a right click anywhere on the message, Shift+F10 and the Menu key, which open one menu:
 the reactions above `chat.reply` and `chat.copy` on every sent message (the owner's too, kept as `owner`), `chat.regenerate` on the
 latest answer, and on the owner's last `chat.edit`, with `common.cancel` while no real bubble answers it yet (R-UI-190). Every message `ownerEditable` could take carries a hidden
 `chat.edit`; `showLastEdit` in pages/agent.ts shows the last one's after each draw, so a message that stops being
-the last is not drawn again. The room's reactions, thread and reply controls keep their own row.
+the last is not drawn again. The room's reactions, thread and reply controls follow Copy and Read aloud beside the last bubble
+in a wide window and take a row of their own under it otherwise (see [Team and rooms](team-and-rooms.md)).
 `chat.regenerate` answers the same message again where it stands (R-UI-170): the thread keeps one message,
 the answer before stays as its version (‹ ›), and its pictures go as their stored copies, drawn at
 once. A picture the owner sends is drawn from its own bytes until its stored copy takes its place,
@@ -1516,8 +1521,8 @@ npm run look -- plain-bot-chat centred-system-events --theme both --width 1120,7
 
 Keep reports and result PNGs: answer/attachment, expanded work, open menus/dialogs,
 quoted draft and highlighted search target. Inspect action-menu placement and
-composer clearance at 720. Slash commands use the slash's measured text rectangle, start-aligned above the line with a below-line fallback. The slash-commands scene checks its left edge within 24px of the character. The chat scene also checks 15px/24px message type,
-12px bubble radii, an answer with only a hairline (R-UI-162) and the original Raphael emblem and other members' 40px faces. Owner
+composer clearance at 720. Slash commands use the slash's measured text rectangle, start-aligned above the line with a below-line fallback. The slash-commands scene checks its left edge within 24px of the character. The chat scene also checks 15px message type on a 22px line,
+bubble corners of half that line and the padding (19px), an answer with only a hairline (R-UI-162) and the original Raphael emblem and other members' 40px faces. Owner
 messages use the bubble colors; assistant messages use a raised surface. Every thread reads plainly
 (R-UI-42): the core stores Raphael's replies and progress as its 《prefix。…》 line, split over messages when long,
 and the window shows, copies and quotes them without it; its in-app questions are plain too, while the overlay keeps
@@ -1964,8 +1969,8 @@ unavailable citations, not active deleted-object pages.
 
 ## Thread measures, focus and immediate use
 
-Raphael/member/room threads and composers share --layout-thread-max = 28 * 32 =
-896px; prose retains the 640px reading measure. Details start collapsed below
+Raphael/member/room threads and composers share --layout-thread-max = 24 * 32 =
+768px; a reply's bubble is at most 560px wide (`--pa-bw`, R-FORM-05). Details start collapsed below
 1440px (rail + member column + details + a comfortable central track); the explicit
 toggle always works. Opening from a pointer preserves pointer focus; keyboard
 opening focuses Close with the existing keyboard-only focus treatment.
@@ -2295,8 +2300,8 @@ as updated (R-SKILL-43).
 
 ## Acceptance fixes
 
-Conversation approval cards use the shared 640px reading cap, independently of the
-896px composer/thread. The selected matrix covers admin-approval,
+Conversation approval cards use the shared 520px card width, independently of the
+composer and the thread. The selected matrix covers admin-approval,
 admin-approval-batch, admin-approval-long, admin-delete-approval, admin-approved
 and admin-denied, plus chat as the neighbouring ordinary composer consumer.
 Run both themes at 1120,720,1920x1080. The shared content-width check rejects
@@ -2308,8 +2313,9 @@ Messages of the owner, of a member and of a room share message-preview.ts and da
 Owner text preserves numbered paragraphs and blank lines. Room toggles update the
 existing button and message node so keyboard focus survives expansion and collapse.
 Collapsed text shows at most eight lines with a two-line fade. One framed action
-expands the complete body in place and collapses it again; no message or code block
-has its own vertical or horizontal scroll container. Page/thread scrolling remains.
+expands the complete body in place and collapses it again; no message has its own vertical
+or horizontal scroll container (a wide table and long lines of code scroll sideways inside
+the bubble). Page/thread scrolling remains.
 The runner checks every main-entry scene for message-no-inner-scroll and
 message-no-raw-envelope. Shared CLI parsing covers normal, quick, resumed, failed
 continuation, room and background replies. Legacy stored envelopes are unwrapped
@@ -2436,13 +2442,25 @@ npm run look -- composer-voice-recording composer-voice-sent composer-voice-atta
 
 The owner's bubble in a member's own conversation wears that member's colour (`owner-bubble.ts`, set in `drawFaces` so an avatar change follows at once); Raphael is the first blue slime and its conversation wears that blue like any member's (R-UI-81), and group chats stay neutral. A reply's links are chips in its words (the site's mark, then its name; a bare
 address says its site, then the page's title once read; an address of this machine says itself once), with no row of
-link cards under the reply, and the page's preview shows under the pointer (`link-previews.ts`).
+link cards under the reply, and the page's preview shows under the pointer (`link-previews.ts`). Their words keep the
+reply's ink over a faint underline that grows full under the pointer (R-UI-82); the links in the owner's own bubble stand
+underlined in the bubble's words colour (R-LINK-02).
 
-Every bubble is slim:
-8 px above and below, 12 px at the sides (`--pa-bpy`, `--pa-bpx` in `agent.css`), and corners of half a line plus
+Every bubble is slim and at most 560 px wide (`--pa-bw`, R-FORM-05):
+8 px above and below, 14 px at the sides (`--pa-bpy`, `--pa-bpx` in `agent.css`), and corners of half a line plus
 that padding (`--pa-br`), so a one-line message is a 38 px pill and a longer one keeps the same corners. The
 owner's bubble, a member's reply in a conversation or a group and the conversation between members share it;
-short windows set no padding of their own.
+short windows set no padding of their own. Bubbles in a row from one speaker stand 4 px apart and read as one group:
+the two corners that face each other on that speaker's side are 6 px (`--pa-bj`), every other stays round, and the next
+speaker begins 16 px below (`--pa-gap`). A reply's fill falls from `--reply-surface` to the slightly darker
+`--reply-foot` at its bottom edge (R-UI-186). A turn that failed before its member said a word draws no empty reply,
+so the next turn begins 16 px below it like any other.
+
+What a message quotes stands above its bubble, never in it, in a private conversation and in a group: one outlined pill
+(`.message-quote`), 28 px high and at most 320 px wide, the author's name (half of it at most) and the first words on one
+line, a quoted picture as a 20 px thumbnail. A message with files reads quote, files, bubble, and so does its editor. The pill may be
+wider than a short bubble; the buttons stay beside the bubble. A press on the pill jumps to the source, also when the
+quoted passage ran over several cells or blocks (`quotedTurn` in `message-quote.ts`).
 
 ```powershell
 npm run look -- owner-bubble-member owner-bubble-other-member owner-bubble-light-character owner-bubble-long owner-bubble-chief owner-bubble-room link-chips --theme both --width 1120,720,1920x1080
@@ -2464,10 +2482,16 @@ question key down and up and no cancellation. `composer-voice-attachment-quick` 
 Reply words, links and cells wrap long words only when necessary. Strict line breaks keep Chinese and
 Japanese punctuation with the words it belongs to. Paragraphs and list items use pretty wrapping. Inline
 code moves as one unit when it fits on a fresh line and wraps when longer (R-UI-201, `ui-rules.test.ts`).
-Diagrams and code align with the widest bubble. A table can grow from that edge to the conversation edge. Short labels keep their natural
+Words, lists, tables, code, checklists and toggles run on in one bubble with no frame of their own; a diagram, a picture still
+to load and an answer form are cards between bubbles (`standsAlone` in `message-content.ts`, R-FORM-05). A diagram ends where
+the widest bubble does. Code is a quiet well in the bubble: long lines fade at the right and scroll, and its Copy lies
+over its corner, with no language named. Only a table in sight takes a bubble past that edge, up to the conversation's width less the room of
+its buttons, and the words around the table keep the shared measure. The words of a numbered and of a bulleted list begin
+on one line, 20 px in, and a number stands clear of them. The parts of a reply stand 10 px apart (`--part-gap` in
+`message-rich.css`), on a skill's page too, which draws its document with the same parts. Short labels keep their natural
 width and longer columns have a 12em minimum (R-UI-167, `reply-measure` and `rich-table-example`). A file linked by its `file://` address shows the path it names, which
-wraps in its cell, so the table fits its card (`rich-file-link-table`, the owner's disk-cleanup table, whose raw link would
-push the last columns out of the card); a table still wider than its card keeps the app's own bar along its bottom,
+wraps in its cell, so the table fits its bubble (`rich-file-link-table`, the owner's disk-cleanup table, whose raw link would
+push the last columns out of the bubble); a table still wider than its bubble keeps the app's own bar along its bottom,
 always shown, to drag: the system's thin bar hides until the table is scrolled where the system draws overlay bars
 (`rich-wide-table` reads its style: the headless browser draws no bar). Selected acceptance:
 
@@ -2475,23 +2499,23 @@ always shown, to drag: the system's thin bar hides until the table is scrolled w
 npm run look -- rich-reply-html rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table rich-file-link-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
 ```
 
-R-MSG-HTML-01 uses the same text blocks, link chips, table, code, image and toggle cards for supported HTML and
+R-MSG-HTML-01 uses the same text blocks, link chips, tables, code, toggles and image card for supported HTML and
 Markdown in replies. The `rich-reply-html` scene checks both syntaxes in the same reply, literal code, an escaped
 unknown tag, a safe link and the image's consent state. Mail links use the same shell action as web links and
 bypass web previews. Unit tests cover the scheme restrictions and the HTML image's load and lightbox actions.
 
-R-UI-186 covers the neutral owner bubble and reply surface. `owner-bubble-room` measures each surface against
-the actual conversation background in CIE L* and checks its text contrast. The five member-colour scenes retain
-the R-UI-81 checks. `rich-reply-html` measures reply leading, headings, paragraph and list spacing, and table
-and code padding. Run these scenes together with `message-text-colour` and the affected rich reply scenes at
-both themes and all three widths.
+R-UI-186 covers the neutral owner bubble and reply surface. `owner-bubble-room` measures each surface (a reply's
+where its fill starts, `--reply-surface`) against the actual conversation background in CIE L* and checks its text
+contrast. The five member-colour scenes retain the R-UI-81 checks. `rich-reply-html` measures reply leading, headings,
+paragraph and list spacing, and table and code padding. Run these scenes together with `message-text-colour` and the
+affected rich reply scenes at both themes and all three widths.
 
 A diagram opens larger from its whole chart, not only the header's expand icon (R-UI-173): the drawn chart under the header is
 one control (`role="button"`, `chat.diagramOpen` "Expand diagram", one Tab stop once drawn) that a press, Enter or Space opens; the header's copy,
 source and expand keep their own actions, and a press that moved or selected words opens nothing (message-rich.ts). Under the
 pointer the chart shows the pointer and one grey step laid over it (a `::after` veil of `--text` at 5%, so the nodes keep
 their contrast). The larger view (`showDiagram`, diagram-zoom.ts) is the shared dialog with `.diagram-dialog`: −, + and reset
-are head icon buttons before the × (`tools` of `openDialog`), the stage's ground is the conversation's panel the chart was
+are head icon buttons before the × (`tools` of `openDialog`), the stage's ground is the reply's surface the chart was
 drawn on (`--diagram-ground`; the dialog's own panel sank the dark nodes), it fits the chart in its middle (air of 24 px, at most
 twice its own size), the wheel or a pinch zooms about the pointer from 25% to 400% of the fit (always up to twice the chart's
 own size), any mouse button drags it with no menu and keeps 48 px of it in view, a double press, reset or 0 fits it again,
@@ -2821,7 +2845,7 @@ npm run look -- empty-conversation-recording empty-conversation-hearing composer
 npm run look -- team-file-reply reply-local-links rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
 ```
 
-Links: a link in the composer and in a sent message shows its whole address in the link colour (`--link`, blue), never a shortened name; the field's words are the address itself, so copy, cut and send give the same text. `composer-url-chip` requires the whole address, the link colour, a matching field and copy and no sideways overflow; `composer-link-sent` requires the whole address to go out with the words after it, and `room-link-sent` also requires the group's sent message to show the whole address in the link colour (the member conversation's mock does not echo the sent bubble; message-content.test.ts covers its HTML). A bubble that wears a member's colour keeps its own words colour for a link so that it reads (R-UI-81); a neutral bubble shows the link colour. The look driver's `clipboard-paste` does the browser's default insertion of pasted words when no page code took the paste.
+Links: a link in the composer shows its whole address in the link colour (`--link`, blue), never a shortened name; the field's words are the address itself, so copy, cut and send give the same text. In the sent message the address is the chip a reply draws, in the bubble's own words colour and always underlined, on a member's colour and on a neutral bubble alike (R-LINK-02, R-UI-81). `composer-url-chip` requires the whole address, the link colour, a matching field and copy and no sideways overflow; `composer-link-sent` requires the whole address to go out with the words after it, and `room-link-sent` also requires the group's sent message to link the whole address as that chip (the member conversation's mock does not echo the sent bubble; message-content.test.ts covers its HTML). The look driver's `clipboard-paste` does the browser's default insertion of pasted words when no page code took the paste.
 
 
 ## The composer writes Markdown, drawn as it will read (R-COMPOSER-RICH-01 to 05, 07 to 10)
@@ -2833,7 +2857,8 @@ selection `composer-rich-toolbar.ts`, Markdown `composer-rich-markdown.ts`, past
 `composer-rich-views.ts`, equations `math-html.ts`). It answers as the textarea it replaced (`value` is the Markdown, offsets are the Markdown's, `input` is said once
 after the words changed), so drafts, history, dictation, the @ and / menus, the attachments and the send are unchanged. The owner's
 bubble, in a conversation, a group and a side thread, draws the owner's Markdown as a reply does (`ownerMessageHTML`); a reply
-gains toggles and equations; the sidebar's draft line stays plain words (`plainWords`).
+gains toggles and equations; the sidebar's draft line stays plain words (`plainWords`). Headings and bold words weigh 600
+(`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 (`ui-rules.test.ts`).
 
 Switching slimes focuses the composer with a single caret at the end of the restored draft, including an empty draft.
 If loading hides the composer, it takes focus when it returns unless the owner has moved focus elsewhere.
@@ -2964,26 +2989,31 @@ npm run look -- form-flights form-hotels form-cars form-events --theme both --wi
 
 Closed forecast, board and chart fences carry strict JSON. The shared rich reply
 path draws them for Raphael, members and rooms as cards of the one shared kind that
-conversation cards use (R-FORM-05): a 1 px edge, a 16 px corner and the panel fill; a head row
-with the form's own name (the forecast's place, a chart's or a map's title) at the start and its
-controls at the end; rows parted by hairlines; no copy button, since the message menu's
-`chat.copy` over a form copies its source. A long bubble and each block card share the right edge
-defined by R-FORM-05, including checklists and forms still arriving. Copy and Read aloud stay beside the
-words. A visible table starts at the same edge and grows with its columns up to the conversation width,
-then scrolls inside the card. Switching to a chart restores the shared edge. The hours fill one scrollable strip and the daily range stretches between
-low and high. A table's chart switch stays at the start of the header as the chart expands.
-Copy stays at the end. The checklist keeps its width when the table changes views.
-`reply-measure` checks every visible reply card within one pixel of its local bubble limit and measures
-the table minimum and scroll threshold. Compare the long text above the forecast in `form-member`,
+conversation cards use (R-FORM-05): a 1 px edge, the bubbles' own corner (16 px outside a
+conversation) and the reply's surface; a head row with the form's own name (the forecast's place,
+a chart's or a map's title) at the start and its controls at the end; rows parted by hairlines; no
+copy button, since the message menu's `chat.copy` over a form copies its source. The widest bubble
+and each card, one still arriving included, share the right edge defined by R-FORM-05. Copy and
+Read aloud stay beside the words. A table in sight takes its bubble past that edge as far as its
+columns need, up to the conversation width, then scrolls inside the bubble. Switching to a chart
+restores the shared edge. The hours fill one scrollable strip and the daily range stretches between
+low and high. A table's icons (its chart switch and Copy) take no row: they lie over its top right corner under the
+pointer or with the keyboard. While the chart shows, and always on a touch screen, they stand in a row above it, at its end. The
+chart takes the width of a reply even when its table is narrow. The checklist keeps its width when the table changes views.
+`reply-measure` checks every visible reply card within one pixel of its local bubble limit and reserves
+the wider space for a table in sight. Compare the long text above the forecast in `form-member`,
 `form-forecast-full`, `form-room` and `form-side-thread`. In a room, compare a text-only reply with the
-cards above it. The room actions sit below, leaving Copy and Read aloud next to the words.
+cards above it. The room's other actions follow Copy and Read aloud beside the bubble in a wide window; with the side
+thread open, in a main area of 819 px or less and under a message with a card they sit below it, leaving
+Copy and Read aloud next to the words.
 The side thread uses the column after its face.
 `form-hotels-row` shows four stays with local scrolling. `form-code-diagram` compares code and a diagram
 with a table in one reply.
-The words stay in bubbles and the pieces stand 4 px apart, all evenly round and on one surface (R-UI-186, R-FORM-05). A reply that starts with a card keeps its
+A card stands 12 px from the words around it, on one surface with them, and the words before and
+after it are bubbles of their own (R-UI-186, R-FORM-05). A reply that starts with a card keeps its
 menu and any retry below it, with Copy and Read aloud beside each bubble. Where a message has no menu (a room, its side thread), a right click over a
 form, or Shift+F10 on a focused part of it, opens a menu of that `chat.copy` alone
-(`mountRichContent`). A run of two or more `- [ ]` items is a checklist card (R-FORM-07).
+(`mountRichContent`). A run of two or more `- [ ]` items is a checklist in the bubble (R-FORM-07).
 Invalid, oversized and provisional blocks retain escaped code. Schemas and readable
 conversion live in shared/answer-forms.ts; SVG/theme rendering in main/message-forms.ts.
 Forecast: place, units, 1-7 days (day/condition/high/low). Board: 1-5 columns
@@ -3053,39 +3083,38 @@ stay, the quote's × removes it, and Enter sends both, the quote reaching the mo
 passage the owner asks about. A link in a row still opens its page. `form-map-point` types
 words, points at 健身房 B and reads the tag, the kept words and that no ask was made.
 
-Text selection in cards (R-FORM-06, R-UI-195). In `form-table-sorted`, press, double-press and drag
-from a sortable heading. Its label stays unselected. Drag across an ordinary cell to select and copy it.
-Check the same distinction on a map row, a chart point, a board card, a checklist label and the
-controls of a conversation card. Plain descriptions and read-only labels stay selectable. Tab to
-the controls to check their focus rings. The selection test in `ui-rules.test.ts` reads the CSS.
+Text selection in cards (R-FORM-06, R-UI-195). In `form-map`, press, double-press and drag
+from a map row. Its label stays unselected. In `form-table`, drag across a column name and a cell to
+select and copy them. Check the same distinction on a chart point, a board card, a checklist label
+and the controls of a conversation card. Plain descriptions and read-only labels stay selectable. Tab
+to the controls to check their focus rings. The selection test in `ui-rules.test.ts` reads the CSS.
 
-Markdown tables and checklists (R-FORM-07), read by structure only: a table of two or more
-Markdown rows sorts by a column when its name is pressed (up, down, then the written order;
-a column whose every cell is a number sorts by value, any other naturally), the sorted column
-is marked by `aria-sort` and an arrow, and each table keeps its own order and chart, kept by
-its conversation line and its place in it, when the reply is drawn again. A
-number is digits with one sign, grouped thousands, a decimal point or a percent; anything
-with a unit is words. A table of 2-24 rows with a whole column of numbers has a
-`chat.tableChart` switch in its head that shows one such column as a bar chart (the sorted
-one, else the first; two columns of different units would hide the smaller), labelled by the
-first column of words, in the table's current order, and back. A `- [ ]`
-item in a reply can be ticked; the tick is kept in `localStorage` (`raphael.tasks`, the
-newest 500, keyed by turn, message part and item) and put back when the reply is drawn
-again; the owner's own lists stay read-only. `form-table-sorted`, `form-table-chart` and
-`form-tasks` press each of them in the `form-table` reply.
+Markdown tables and checklists (R-FORM-07), read by structure only: a table keeps the order it
+was written in, and nothing in it sorts. Its column names are in the words' ink over cells in the
+secondary colour, with a hairline between rows and no column lines. A number is digits with one
+sign, grouped thousands, a decimal point or a percent; anything with a unit is words. A table of
+2-24 rows with a whole column of numbers has a `chat.tableChart` switch among its icons that shows
+the first such column as a bar chart (two columns of different units would hide the smaller),
+labelled by the first column of words, in the table's order, and back; each table keeps its own
+chart, by its conversation line and its place in it, when the reply is drawn again. `chat.copyTable`
+copies the rows as written, never the chart. A `- [ ]` item in a reply or in a room's side thread
+can be ticked; the tick is kept in `localStorage` (`raphael.tasks`, the newest 500, keyed by turn,
+message part and item) and put back when the reply is drawn again; the owner's own lists stay
+read-only. `form-table` reads the rows in the written order and that no column name can be pressed;
+`form-table-chart` and `form-tasks` press the switch and a task in the same reply.
 
 The DOCTRINE asks for a block over prose when an answer holds numbers, times, places or
 choices (R-FORM-08), 62 characters more, within the default prompt budget.
 
 ```powershell
 npm run look -- form-products form-products-wide form-products-compare form-shipment form-places form-places-row --theme both --width 1120,720,1920x1080
-npm run look -- form-member form-side-thread form-hotels-row form-code-diagram form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table-sorted form-table-chart form-tasks form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
+npm run look -- form-member form-side-thread form-hotels-row form-code-diagram form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table form-table-chart form-tasks form-invalid form-streaming form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
 ```
 
 There are no message-* scenes in this branch: message-content/message-rich tests,
 reply-split-bubbles and bot-message-from-centred cover those existing consumers.
 Inspect every contact sheet and relevant full-size form in both themes, compare
-the shared header/copy button with rich-code.
+a table's icons with rich-code's, which lie over the corner the same way.
 Offline evidence never establishes judge, native, cargo, network or real-provider
 acceptance.
 ## Still conversations during team work
@@ -3135,7 +3164,7 @@ npm run look -- handoff-group handoff-group-done handoff-group-many handoff-grou
 
 ## Conversation between members
 
-The line `handoff.group` ("N messages with X") is words with no disclosure under it, and only its count `handoff.count` ("N messages") is a button (a press beside it opens nothing): N counts each request and each answer. The count's own words (`handoff.count`) sit in each language's sentence (`handoff.group`, `handoff.between`). peer-chat.ts opens the conversation in place over the member's header, thread and composer (`.mb-chat > .peer-chat`): the pill 「A ⇄ B」, the exchanges between the same members at the same time in the loaded thread (or room) oldest first (one begun more than 30 minutes after the last one moved is another conversation with its own line, `PEER_SESSION_GAP_MS`) under each speaker's face and coloured name (owner-bubble.ts `nameAccent`), day dividers, an unfinished answer as its state and reason (the reason has a line of its own for a file that is missing, there but unreadable or changed, no verified action, an incomplete final answer, work it handed on still open, and a stop; `peer-chat.test.ts` keeps each in every language), and `peer.close` ("Close chat") where the composer was. Esc and leaving the conversation close it; an arriving answer redraws it. Its tables, code, diagrams and pictures are the thread's cards with the same actions (the view mounts `mountRichContent`; copy from a card is in `peer-chat.test.ts`). The scenes peer-chat (two days with one member, a third member's exchange excluded) and peer-chat-close drive it; handoff-group-open keeps it open through arriving receipts; bot-ask-centred, handoff-centred-line and room-workflow-blocked read the request, result, files and reason inside it.
+The line `handoff.group` ("N messages with X") is words with no disclosure under it, and only its count `handoff.count` ("N messages") is a button (a press beside it opens nothing): N counts each request and each answer. The count's own words (`handoff.count`) sit in each language's sentence (`handoff.group`, `handoff.between`). peer-chat.ts opens the conversation in place over the member's header, thread and composer (`.mb-chat > .peer-chat`): the pill 「A ⇄ B」, the exchanges between the same members at the same time in the loaded thread (or room) oldest first (one begun more than 30 minutes after the last one moved is another conversation with its own line, `PEER_SESSION_GAP_MS`), each with its speaker's 24 px face at the lower left, level with the last line, and the coloured name above the bubble (owner-bubble.ts `nameAccent`), day dividers, an unfinished answer as its state and reason (the reason has a line of its own for a file that is missing, there but unreadable or changed, no verified action, an incomplete final answer, work it handed on still open, and a stop; `peer-chat.test.ts` keeps each in every language), and `peer.close` ("Close chat"), a 36 px pill, where the composer was. Esc and leaving the conversation close it; an arriving answer redraws it. Its tables, code, diagrams and pictures are drawn as the thread draws them, with the same actions (the view mounts `mountRichContent`; copy from a card is in `peer-chat.test.ts`). The scenes peer-chat (two days with one member, a third member's exchange excluded) and peer-chat-close drive it; handoff-group-open keeps it open through arriving receipts; bot-ask-centred, handoff-centred-line and room-workflow-blocked read the request, result, files and reason inside it.
 
 For member-to-member exchanges, `receivedLineHTML` appears in the respondent's own thread for its received ask or consult handoff. Its completed exchange is part of that member's later conversation context, scoped to that member and conversation; the asker retains the colleague's answer in its source turn context. `bot-message-from-centred` exercises the ask_member/consult receipt in the respondent's thread.
 

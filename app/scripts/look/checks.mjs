@@ -1,6 +1,7 @@
 export function checkRendered(name, context = {}) {
   const visible = element => element && element.checkVisibility() && element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0;
   const require = (condition, message) => { if (!condition) throw new Error(`${name}: ${message}`); };
+  const fillOf = style => /(?:rgba?|color)\([^()]*\)/.exec(style.backgroundImage ?? "")?.[0] ?? style.backgroundColor;
   if (name === "page-unshifted") {
     const app = document.getElementById("app") ?? document.querySelector(".wbody");
     const offsets = {
@@ -147,9 +148,9 @@ export function checkRendered(name, context = {}) {
     const words = getComputedStyle(bubble.querySelector(".message-text")).color;
     require(links.every(link => {
       const style = getComputedStyle(link);
-      return style.color === words && style.textDecorationLine === "none" && style.cursor === "pointer" &&
+      return style.color === words && style.textDecorationLine === "underline" && style.cursor === "pointer" &&
         style.backgroundColor === "rgba(0, 0, 0, 0)" && style.paddingInlineStart === "0px" && style.borderTopWidth === "0px";
-    }), "both links are bare words in the bubble's words colour, with a pointer and no underline at rest");
+    }), "both links are bare words in the bubble's words colour, underlined, with a pointer");
     require(!turn.querySelector("[data-skill-notice], .owner-skill-notice"),
       "a skill that could not be loaded writes nothing into the conversation");
     require(!turn.querySelector(".turn-signin"), "no brain repair action appears for the skipped skill");
@@ -640,7 +641,7 @@ export function checkRendered(name, context = {}) {
       const bounds = row.getBoundingClientRect(), edge = bubble.getBoundingClientRect(), whole = message.getBoundingClientRect();
       const ring = { left: bounds.left - 2, right: bounds.right + 2, top: bounds.top - 2, bottom: bounds.bottom + 2 };
       require(bounds.top < edge.top && bounds.bottom > edge.top, 'reactions straddle the top edge of their bubble');
-      require(owner ? bounds.left >= edge.left - 6 && bounds.left <= edge.left + 2 : bounds.right <= edge.right + 6 && bounds.right >= edge.right - 2, `reactions stand on the bubble's top-${owner ? 'left' : 'right'} corner`);
+      require(Math.abs(owner ? edge.left - bounds.left - 15 : bounds.right - edge.right - 15) <= 1, `reactions are centred on the bubble's top-${owner ? 'left' : 'right'} corner`);
       require(getComputedStyle(row).position === 'absolute', 'reactions take no room in the message');
       const above = [...document.querySelectorAll('.chat-message :is(.ans, .bubble)')].filter(other => other !== bubble).map(other => other.getBoundingClientRect())
         .filter(other => other.width && other.bottom <= edge.top + 1 && other.right > ring.left && other.left < ring.right).sort((a, b) => b.bottom - a.bottom)[0];
@@ -655,7 +656,7 @@ export function checkRendered(name, context = {}) {
         return false;
       });
       require(!words, "reactions never cover the bubble's words");
-      const others = [...message.children].filter(part => part !== row && !part.contains(bubble) && visible(part) && !part.matches('.message-reactions'));
+      const others = [...message.children, ...message.querySelectorAll(':scope > .ans-line > .message-actions')].filter(part => part !== row && !part.contains(bubble) && visible(part) && !part.matches('.message-reactions'));
       require(!others.some(part => overlaps(part.getBoundingClientRect(), bounds)), `reactions cover none of the message's other parts, hover actions included (${others.map(part => part.className).join(' ')})`);
       const column = row.closest('.tn')?.getBoundingClientRect() ?? whole;
       require(bounds.left >= Math.max(0, column.left - 1) && bounds.right <= Math.min(window.innerWidth, column.right + 1), 'reactions stay inside the column');
@@ -2074,7 +2075,7 @@ export function checkRendered(name, context = {}) {
       const quote = scroll.querySelector('button.message-quote');
       require(quote, "the newest turn retains its actionable quote");
       const style = getComputedStyle(quote);
-      require(style.borderTopWidth === "0px" && style.borderBottomWidth === "0px" && style.borderInlineEndWidth === "0px", "quote jumps retain the shared excerpt style without browser button borders");
+      require([style.borderTopWidth, style.borderBottomWidth, style.borderLeftWidth, style.borderRightWidth].every(width => width === "1px") && !quote.closest('.ans, .bubble') && quote.nextElementSibling, "a quote is one outlined pill above its bubble, without a browser button border");
     }
     if (name === "thread-window-earlier") {
       require(mounted.length === 45, "one earlier step mounts 20 more turns");
@@ -2519,15 +2520,16 @@ export function checkRendered(name, context = {}) {
       require(!window.__look.calls.some(call => /askText|ask_text|agent\.ask/i.test(call.method)), 'pointing sends nothing');
       return { check: name };
     }
-    if (name === "form-table-sorted" || name === "form-table-chart" || name === "form-tasks") {
+    if (name === "form-table" || name === "form-table-chart" || name === "form-tasks") {
       const table = scope.querySelector('.message-table');
       require(table, 'the reply holds a table');
       const frame = getComputedStyle(table), head = getComputedStyle(table.querySelector('th'));
-      require(parseFloat(frame.borderTopWidth) === 1 && frame.backgroundColor !== 'rgba(0, 0, 0, 0)' && !table.querySelector('.rich-head > span') && head.backgroundColor === 'rgba(0, 0, 0, 0)' && head.borderRightWidth === '0px', 'a table in a reply is a card with no title and no column lines');
-      if (name === "form-table-sorted") {
-        const fees = [...table.querySelectorAll('tbody tr')].map(row => row.querySelectorAll('td')[1].textContent);
-        require(JSON.stringify(fees) === JSON.stringify(["988", "1,288", "1680"]), `the fees go up by value: ${fees}`);
-        require(table.querySelector('th[data-col="1"]').getAttribute('aria-sort') === 'ascending' && getComputedStyle(table.querySelector('th[data-col="1"]'), '::after').content.includes('↑'), 'the sorted column is marked');
+      require(table.closest('.ans > .message-text') && parseFloat(frame.borderTopWidth) === 0 && frame.backgroundColor === 'rgba(0, 0, 0, 0)' && !table.querySelector('.rich-head > span') && head.backgroundColor === 'rgba(0, 0, 0, 0)' && head.borderRightWidth === '0px', 'a table stands plain in its bubble, with no title, no frame and no column lines');
+      if (name === "form-table") {
+        const heads = [...table.querySelectorAll('th')], rows = [...table.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('td')].map(cell => cell.textContent.trim()).join(' ')).join('|');
+        require(heads.every(cell => !cell.matches('[tabindex], [aria-sort], [role]') && getComputedStyle(cell).cursor !== 'pointer'), 'no column name can be pressed');
+        require(rows === '健身房 B 988 2.2|健身房 A 1,288 0.7|健身房 C 1680 3.4', `the rows keep the order they were written in: ${rows}`);
+        require(getComputedStyle(table.querySelector('.rich-head')).position === 'absolute', "the table's icons take no row");
       }
       if (name === "form-table-chart") {
         const chart = table.querySelector('.table-chart');
@@ -2535,11 +2537,12 @@ export function checkRendered(name, context = {}) {
         require(chart.querySelectorAll('rect.chart-series-0').length === 3 && !chart.querySelector('rect.chart-series-1'), 'one bar a row, for one column of numbers');
         require(chart.querySelector('rect[data-point="健身房 B"]') && [...chart.querySelectorAll('.chart-key')].map(key => key.textContent).join() === '月費', 'each bar is named by its row, the key by the column');
         require(table.querySelector('[data-rich-act="table-chart"]').getAttribute('aria-pressed') === 'true', 'the switch shows it is on');
-        require(chart.scrollWidth <= chart.clientWidth + 1, 'the chart fits the table\'s width');
+        const words = table.closest('.message-text'), room = words.clientWidth - parseFloat(getComputedStyle(words).paddingInlineStart) - parseFloat(getComputedStyle(words).paddingInlineEnd);
+        require(chart.scrollWidth <= chart.clientWidth + 1 && Math.abs(table.getBoundingClientRect().width - room) <= 1, 'the chart takes the whole width of its bubble');
       }
       if (name === "form-tasks") {
         const boxes = [...scope.querySelectorAll('.message-task > input')];
-        require(boxes.every(box => box.closest('.rich-block.message-tasks')), 'the checklist is a card of its own');
+        require(boxes.every(box => box.closest('.ans .rich-block.message-tasks')), 'the checklist stands in the bubble as a block of its own');
         require(boxes.length === 3 && boxes.every(box => !box.disabled), 'every item can be ticked');
         require(JSON.stringify(boxes.map(box => box.checked)) === JSON.stringify([true, true, false]), 'the first item is ticked and the written tick stays');
         require(Object.values(JSON.parse(localStorage.getItem('raphael.tasks') ?? '{}')).includes(true), 'the tick is remembered');
@@ -2554,7 +2557,7 @@ export function checkRendered(name, context = {}) {
       require(cards.length === (name === "form-room" ? 3 : 1), 'each valid form renders once in the reply');
       for (const card of cards) {
         require(!card.closest('.ans,.bubble'), 'forms are sibling timeline blocks');
-        require(!card.querySelector('[data-rich-act="copy-source"]') && parseFloat(getComputedStyle(card).borderTopWidth) === 1 && getComputedStyle(card).backgroundColor !== 'rgba(0, 0, 0, 0)', 'a form is a card in the shared frame with no copy button of its own');
+        require(!card.querySelector('[data-rich-act="copy-source"]') && parseFloat(getComputedStyle(card).borderTopWidth) === 1 && fillOf(getComputedStyle(card)) !== 'rgba(0, 0, 0, 0)', 'a form is a card in the shared frame with no copy button of its own');
         if (!card.matches('.message-forecast')) require(card.querySelector('[data-point]'), 'a form has places, bars or cards to point at');
         const travel = ["form-flights", "form-hotels", "form-cars", "form-events"].includes(name) && card.matches(`.message-${name.slice(5)}`);
         const pictures = travel ? JSON.parse(card.dataset.source).items.flatMap(item => item.photos ?? [item.logo ?? item.photo]) : [];
@@ -3136,13 +3139,13 @@ export function checkRendered(name, context = {}) {
     const pictures = [...document.querySelectorAll(room ? '[data-room-message="2"] .chat-message[data-picture]' : '.tn[data-id="822"] .chat-message[data-picture]')];
     require(pictures.length === (room ? 1 : 2), `${room ? 'one picture' : 'two pictures'} stand as messages (${pictures.length})`);
     const words = document.querySelector(room ? '[data-room-message="2"] .chat-message[data-room-part]' : '.tn[data-id="822"] .chat-message[data-reply]');
-    const inSight = message => [...message.querySelectorAll(':scope > .message-actions > button')].filter(button => getComputedStyle(button).display !== 'none');
+    const inSight = message => [...message.querySelectorAll(':scope > .message-actions > button, :scope > .ans-line > .message-actions > button')].filter(button => getComputedStyle(button).display !== 'none');
     const acts = message => inSight(message).map(button => button.dataset.roomAct ?? button.dataset.act);
     const expected = room ? ['copy-picture', 'react-message', 'thread', 'reply'] : acts(words).filter(act => act !== 'read-aloud');
     if (!room) require(expected.join() === 'copy-message', `the reply's own actions in sight are Copy and Read aloud (${acts(words)})`);
     else require(acts(words).join() === 'copy-message,react-message,thread,reply', `the room message's words keep their own actions (${acts(words)})`);
     const style = button => { const s = getComputedStyle(button), box = button.getBoundingClientRect(); return [Math.round(box.width), Math.round(box.height), s.color, s.backgroundColor, s.borderTopWidth, s.borderRadius].join(' '); };
-    const same = act => words.querySelector(`:scope > .message-actions > button[data-act="${act}"], :scope > .message-actions > button[data-room-act="${act}"]`) ?? words.querySelector(':scope > .message-actions > button[data-act="copy-message"]');
+    const same = act => inSight(words).find(button => [button.dataset.act, button.dataset.roomAct].includes(act)) ?? inSight(words).find(button => button.dataset.act === 'copy-message');
     const measured = pictures.map(message => {
       const img = message.querySelector(':scope > .attachment-image .attachment-picture img[data-attachment]'), actions = message.querySelector(':scope > .message-actions');
       require(img && img.src.startsWith('http://raphael-media.localhost/') && img.naturalWidth > 0, 'the picture is loaded from its stored copy');
@@ -3169,8 +3172,8 @@ export function checkRendered(name, context = {}) {
       const chip = pictures[1].querySelector('.message-reactions'), img = pictures[1].querySelector('img[data-attachment]').getBoundingClientRect();
       const box = chip?.getBoundingClientRect(), actions = pictures[1].querySelector(':scope > .message-actions').getBoundingClientRect();
       require(box && chip.textContent.includes('❤'), 'the reacted picture carries its reaction');
-      require(box.top < img.top && box.bottom > img.top && Math.abs(box.right - img.right) <= 2, `the reaction stands on the picture's top-right corner (${Math.round(box.right - img.right)} px)`);
-      require(box.right <= actions.left, 'the reaction never covers the actions');
+      require(box.top < img.top && box.bottom > img.top && Math.abs(box.right - img.right - 15) <= 2, `the reaction is centred on the picture's top-right corner (${Math.round(box.right - img.right)} px past it)`);
+      require(box.right <= actions.left || box.bottom <= actions.top, 'the reaction never covers the actions');
     }
     return { check: name, pictures: measured };
   }
@@ -3480,7 +3483,7 @@ export function checkRendered(name, context = {}) {
         const bounds = composer.getBoundingClientRect();
         require(Math.abs(box.left - bounds.left) <= 1 && box.right <= bounds.right + 1, "the background question starts at its composer's left edge and ends inside it");
       }
-      require(box.width <= 480.5 || card.matches('.computer-card:is([data-work-state="waiting_control"], [data-card-state="control"])'), `card width is at most 480px: ${box.width}`);
+      require(box.width <= 520.5 || card.matches('.computer-card:is([data-work-state="waiting_control"], [data-card-state="control"])'), `card width is at most 520px: ${box.width}`);
       const draftHost = card.closest('.draft-panel');
       if (draftHost) require(parseFloat(getComputedStyle(draftHost).borderTopWidth) === 0 && parseFloat(getComputedStyle(draftHost).paddingLeft) === 0, 'the draft host adds no second card frame');
       if (card.matches('[data-owner-question][data-card-state="asked"]')) {
@@ -3514,10 +3517,11 @@ export function checkRendered(name, context = {}) {
       const taskLine = card.closest('.ra-body')?.querySelector(':scope > .task-actions');
       if (card.matches('[data-owner-question],[data-permission-card],[data-secret-card],[data-connector]')) require(!taskLine || taskLine.hidden || !visible(taskLine), 'the card replaces a duplicate task state line');
       for (const hint of [...card.querySelectorAll('.cn-hint')].filter(visible)) require(getComputedStyle(hint).whiteSpace === 'nowrap' && hint.getBoundingClientRect().height <= parseFloat(getComputedStyle(hint).lineHeight) + 1, 'field hints stay on one line');
-        for (const well of [...card.querySelectorAll('.card-well')].filter(visible)) {
-          const shade = value => value.match(/[\d.]+/g).slice(0, 3).reduce((sum, part) => sum + Number(part), 0);
-          require(shade(getComputedStyle(well).backgroundColor) < shade(style.backgroundColor), 'the well is darker than its card');
-        }
+      for (const well of [...card.querySelectorAll('.card-well')].filter(visible)) {
+        const sum = (value, under = 0) => { const [r, g, b, a = 1] = value.match(/[\d.]+(?:e-\d+)?/g).map(Number); return (r + g + b) * (value.startsWith('color(') ? 255 : 1) * a + under * (1 - a); };
+        const ground = sum(fillOf(style)), ink = sum(style.color), shade = sum(getComputedStyle(well).backgroundColor, ground);
+        require(Math.abs(ground - ink) - Math.abs(shade - ink) >= 12, `the well is a step from its card's ground towards the words (${Math.round(ground)} to ${Math.round(shade)}, words ${Math.round(ink)})`);
+      }
       for (const node of [card, ...card.querySelectorAll('*')].filter(visible)) {
         const css = getComputedStyle(node);
         require(!(['auto','scroll'].includes(css.overflowY) && node.scrollHeight > node.clientHeight + 2), `no inner scrollbar: ${node.className}`);
@@ -3552,7 +3556,7 @@ export function checkRendered(name, context = {}) {
     const card = document.querySelector('[data-owner-question="owner-choice"]'), calls = window.__look.calls.filter(call => call.method === "owner_questions.answer");
     require(visible(card) && card.classList.contains("permission-card"), "the shared question card is visible");
     const box = card.getBoundingClientRect(), column = card.parentElement.getBoundingClientRect();
-    require(box.width <= 480.5 && box.left >= column.left - 1 && box.right <= column.right + 1, "the card fits its column and is at most 480 px wide");
+    require(box.width <= 520.5 && box.left >= column.left - 1 && box.right <= column.right + 1, "the card fits its column and is at most 520 px wide");
     const rows = [...card.querySelectorAll('.question-choice')].filter(visible), line = card.querySelector('.question-answer-line');
     const composer = [...document.querySelectorAll('.cmp-input')].find(visible);
     const waitingWords = "輸入你的回答，或聊點別的";
@@ -3785,7 +3789,7 @@ export function checkRendered(name, context = {}) {
   if (name.startsWith("rich-")) {
     const scope = document.querySelector('.page-agent:not([hidden])');
     const cards = [...scope.querySelectorAll('.rich-block')];
-    require(cards.length > 0 && !scope.querySelector('.ans .rich-block, .bubble .rich-block'), "rich cards are timeline blocks outside text bubbles");
+    require(cards.length > 0 && !scope.querySelector('.ans :is(.message-diagram, .message-image, .rich-form)') && !scope.querySelector('.chat-message > :is(.message-table, .message-code:not(.message-diagram), .message-tasks, .message-details)'), "tables, code, checklists and toggles run on in the bubble, and diagrams, pictures and forms stand between bubbles");
     require(document.documentElement.scrollWidth <= innerWidth + 1 && scope.scrollWidth <= scope.clientWidth + 1, "rich content never overflows the page sideways");
     for (const card of cards) {
       require(card.scrollWidth <= card.clientWidth + 1, "each card contains its own overflow");
@@ -3818,7 +3822,7 @@ export function checkRendered(name, context = {}) {
     if (["rich-content", "rich-image"].includes(name)) require(!performance.getEntriesByType('resource').some(entry => entry.name.includes('images.example.test')), "no remote image request before consent");
     if (name === "rich-code") {
       const code = scope.querySelector('.message-code:not(.message-diagram)'), pre = code.querySelector('pre');
-      require(code.querySelector('.rich-head').textContent.includes('bash') && code.querySelector('.hljs-built_in, .hljs-string'), "code language and syntax highlighting are visible");
+      require(!visible(code.querySelector('.rich-language')) && getComputedStyle(code.querySelector('.rich-head')).position === 'absolute' && code.querySelector('.hljs-built_in, .hljs-string'), "code in a bubble is highlighted, names no language and keeps no row for its Copy");
       require(getComputedStyle(pre).whiteSpace === 'pre' && pre.scrollWidth > pre.clientWidth, "long commands scroll within their code block without wrapping");
     }
     if (name === "rich-source") require(!diagram.querySelector('pre').hidden && diagram.querySelector('[data-rich-act="view-source"]').getAttribute('aria-expanded') === 'true', "source toggle reveals complete source");
@@ -3836,7 +3840,7 @@ export function checkRendered(name, context = {}) {
       require(veil.content !== 'none' && veil.backgroundColor !== 'rgba(0, 0, 0, 0)' && veil.pointerEvents === 'none', "one grey step lies over the whole chart under the pointer, and takes no press");
       const card = view.getBoundingClientRect(), step = { left: parseFloat(veil.left), right: parseFloat(veil.right), top: parseFloat(veil.top), bottom: parseFloat(veil.bottom) };
       require(Object.values(step).every(value => value === 0) && card.width > 0, `the step covers the chart area from edge to edge: ${JSON.stringify(step)}`);
-      require(getComputedStyle(diagram).borderTopColor === getComputedStyle(diagram.querySelector('.rich-head')).borderBottomColor, "no frame lights on hover: the card keeps its edge");
+      require(getComputedStyle(diagram).borderTopColor === tokenColour(diagram, "--ans-edge"), "no frame lights on hover: the card keeps its edge");
       require(view.getAttribute('role') === 'button' && view.tabIndex === 0 && view.getAttribute('aria-label') && !view.hasAttribute('title'), "the chart is one named control with no tooltip");
     }
     if (name === "rich-diagram-view" || name === "rich-diagram-zoomed") {
@@ -3860,7 +3864,7 @@ export function checkRendered(name, context = {}) {
       if (document.documentElement.lang === 'zh-TW') require(hint.textContent === '滾輪縮放，按住拖曳移動，雙擊重設', `the hint's words: ${hint.textContent}`);
       require(!hint.hasAttribute('title') && [...dialog.querySelectorAll('[title]')].every(node => node.closest('.mb-dlg-head button')), "no tooltip repeats the words on screen");
       require(stage.getAttribute('aria-describedby') === hint.id, "the view is described by the hint");
-      require(getComputedStyle(stage).backgroundColor === getComputedStyle(diagram).backgroundColor, `the larger chart stands on the card's ground: ${getComputedStyle(stage).backgroundColor} / ${getComputedStyle(diagram).backgroundColor}`);
+      require(getComputedStyle(stage).backgroundColor === fillOf(getComputedStyle(diagram)), `the larger chart stands on the card's ground: ${getComputedStyle(stage).backgroundColor} / ${fillOf(getComputedStyle(diagram))}`);
       const chart = svg.getBoundingClientRect(), panTransform = getComputedStyle(stage.querySelector('.diagram-pan')).transform;
       require(panTransform === 'none' || new DOMMatrix(panTransform).a === 1, "the chart is drawn at its size, never a scaled picture of it");
       if (name === "rich-diagram-view") {
@@ -3923,7 +3927,7 @@ export function checkRendered(name, context = {}) {
       require(path.textContent === 'Docker.raw' && path.title === path.dataset.messagePath, `a file linked under its own name shows that name, its path as the title (${path.textContent})`);
       require(path.getBoundingClientRect().width <= path.closest('td').clientWidth + 1, "the name stays inside its cell");
       const last = card.querySelector('thead th:last-child').getBoundingClientRect(), box = scroller.getBoundingClientRect();
-      if (innerWidth >= 1000) {
+      if (innerWidth >= 1120) {
         require(scroller.scrollWidth <= scroller.clientWidth + 1, `the whole table fits its card (${scroller.scrollWidth} > ${scroller.clientWidth})`);
         require(last.right <= box.right + 1, "the last column is inside the card");
       }
@@ -4870,7 +4874,7 @@ export function checkRendered(name, context = {}) {
       const frame = element => ([...element.children].find(visible) ?? element).getBoundingClientRect().left;
       const left = card.getBoundingClientRect().left, reply = frame(messages[messages.length - 1]), difference = round(left - reply);
       require(Math.abs(difference) < 0.5, `the card's frame starts on the left edge of the reply above it: ${round(left)} against ${round(reply)} (${difference} px)`);
-      require(card.getBoundingClientRect().width <= 480.5, "at the shared card width");
+      require(card.getBoundingClientRect().width <= 520.5, "at the shared card width");
       const fields = [...card.querySelectorAll('.card-well > .card-field')].filter(visible).map(row => {
         const [word, value] = [...row.children].map(part => part.getBoundingClientRect());
         return round(value.left - word.right);
@@ -5487,7 +5491,7 @@ export function checkRendered(name, context = {}) {
       const mark = chip.querySelector('.link-mark svg, .link-mark img'), box = chip.getBoundingClientRect(), icon = mark?.getBoundingClientRect();
       require(visible(mark) && Math.round(icon.width) === 16, "each chip leads with the site's mark at 16 px");
       require(box.height <= line * 1.25, `a chip sits on the line of the words (${box.height} of ${line})`);
-      require(getComputedStyle(chip).color === getComputedStyle(document.documentElement).getPropertyValue('--link').trim() || getComputedStyle(chip).color !== getComputedStyle(reply.querySelector('.message-text')).color, "a chip is in the link colour");
+      require(getComputedStyle(chip).color === getComputedStyle(chip.closest('.message-text')).color && getComputedStyle(chip).textDecorationLine === "underline", "a chip keeps the words' colour over a line");
     }
     require(chips[0].querySelector('.link-name').textContent === "127.0.0.1:5173", `an address of this machine says itself once: ${chips[0].textContent}`);
     require(chips[1].dataset.linkState === "ready" && !chips[1].querySelector('.link-name').textContent.includes("http"), `a bare public address says the page's title once read: ${chips[1].textContent}`);
@@ -5533,12 +5537,12 @@ export function checkRendered(name, context = {}) {
       const dark = document.documentElement.dataset.theme === "dark", steps = {};
       for (const [kind, node] of [["owner", bubble], ["reply", reply]]) {
         const style = getComputedStyle(node), backdrop = backgroundOf(node.parentElement);
-        const fill = light(style.backgroundColor), ink = light(style.color);
+        const fill = light(fillOf(style)), ink = light(style.color);
         const deltaL = +(lStar(fill) - lStar(light(backdrop))).toFixed(2);
         const words = (Math.max(fill, ink) + 0.05) / (Math.min(fill, ink) + 0.05);
-        require(dark ? deltaL >= 8 : deltaL < 0, `${kind} bubble differs from the conversation by ${deltaL} L* (${style.backgroundColor} on ${backdrop})`);
+        require(dark ? deltaL >= 8 : deltaL < 0, `${kind} bubble differs from the conversation by ${deltaL} L* (${fillOf(style)} on ${backdrop})`);
         require(words >= 4.5, `${kind} words have ${words.toFixed(2)}:1 contrast`);
-        steps[kind] = { background: style.backgroundColor, backdrop, deltaL, ratio: +words.toFixed(2) };
+        steps[kind] = { background: fillOf(style), backdrop, deltaL, ratio: +words.toFixed(2) };
       }
       return { check: name, ...steps };
     } else {
@@ -7277,12 +7281,10 @@ export function checkRendered(name, context = {}) {
   if (name === "room-link-sent") {
     const sent = window.__look.calls.filter(call => call.method === "rooms.send").at(-1);
     require(sent?.params.text.includes("ref_src=twsrc") && sent.params.text.startsWith("https://x.com/someone/status/"), `the whole address goes out: ${sent?.params.text}`);
-    const probe = document.createElement("i"); probe.style.color = "var(--link)"; document.documentElement.append(probe);
-    const link = getComputedStyle(probe).color; probe.remove();
     const shown = [...document.querySelectorAll(".au-room-message .message-link")].filter(visible).at(-1);
     require(shown && shown.matches(".link-chip") && shown.dataset.url.includes("ref_src=twsrc") && shown.dataset.url.startsWith("https://x.com/someone/status/") && shown.querySelector(".link-name")?.textContent.trim(),
       `the group's message links the whole address as a chip: ${shown?.textContent} → ${shown?.dataset.url}`);
-    require(getComputedStyle(shown).color === link, `in the link colour: ${getComputedStyle(shown).color} / ${link}`);
+    require(getComputedStyle(shown).color === getComputedStyle(shown.closest(".message-text")).color && getComputedStyle(shown).textDecorationLine === "underline", `in the words' colour over a line: ${getComputedStyle(shown).color}, ${getComputedStyle(shown).textDecorationLine}`);
     return { check: name };
   }
   if (name === "room-composer-files") {
@@ -7463,46 +7465,46 @@ export function checkRendered(name, context = {}) {
     const prose = parseFloat(getComputedStyle(part).getPropertyValue("--pa-bw"));
     const limit = Math.min(prose, frame.width * 0.88, frame.width - 82);
     require(limit > 0, "the reply has a measurable bubble limit");
-    return { left: frame.left, edge: frame.left + limit, right: frame.right };
+    return { left: frame.left, edge: frame.left + limit, wide: frame.right - 82, right: frame.right };
   };
   if (name === "thread-edges") {
     const shown = element => visible(element) && !element.closest('[hidden]');
     const round = value => Math.round(value * 10) / 10;
     const edges = [];
     const align = (where, composer, column, scope = column) => {
-      const dock = composer.getBoundingClientRect(), box = column.getBoundingClientRect();
+      const dock = composer.getBoundingClientRect(), box = column.getBoundingClientRect(), inset = column.matches('.ra-col') ? 8 : 0, first = dock.left + inset, last = dock.right - inset;
       require(Math.abs(box.left - dock.left) <= 1 && Math.abs(box.right - dock.right) <= 1, `${where} spans the composer's edges: ${round(box.left)}-${round(box.right)} against ${round(dock.left)}-${round(dock.right)}`);
       const hung = column.matches('.ra-col') && !!column.querySelector('.au-room-thread');
       const owner = [...scope.querySelectorAll(hung ? '.me .bubble' : '.me .bubble, .me > .owner-face')].filter(shown).map(element => element.getBoundingClientRect().right);
       const replies = [...scope.querySelectorAll('.ra')].filter(shown).map(element => element.getBoundingClientRect().left);
-      if (owner.length) require(Math.abs(Math.max(...owner) - dock.right) <= 1, `${where}: the owner's messages end at the composer's right edge (${round(Math.max(...owner))} against ${round(dock.right)})`);
-      if (replies.length) require(Math.abs(Math.min(...replies) - dock.left) <= 1, `${where}: replies begin at the composer's left edge (${round(Math.min(...replies))} against ${round(dock.left)})`);
+      if (owner.length) require(Math.abs(Math.max(...owner) - last) <= 1, `${where}: the owner's messages end ${inset} px in from the composer's right edge (${round(Math.max(...owner))} against ${round(last)})`);
+      if (replies.length) require(Math.abs(Math.min(...replies) - first) <= 1, `${where}: replies begin ${inset} px in from the composer's left edge (${round(Math.min(...replies))} against ${round(first)})`);
       if (where === "the thread") {
         const wraps = message => { const walker = document.createTreeWalker(message, 4), range = document.createRange(); for (let text = walker.nextNode(); text; text = walker.nextNode()) { if (!text.data.trim() || /[\r\n]/.test(text.data)) continue; range.selectNodeContents(text); if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) return true; } return false; };
         const messages = [...scope.querySelectorAll('.ra .chat-message')].filter(shown);
         for (const message of messages) require(message.getBoundingClientRect().right <= dock.right + 1 && message.getBoundingClientRect().left >= dock.left - 1, `${where}: a message stays between the composer's edges (${round(message.getBoundingClientRect().left)}-${round(message.getBoundingClientRect().right)} against ${round(dock.left)}-${round(dock.right)})`);
         for (const message of messages) {
           for (const words of [...message.querySelectorAll(":scope > .ans:not(.progress), :scope > .ans-line > .ans")].filter(shown)) {
-            if (!wraps(words)) continue;
+            if (!wraps(words) || visible(words.querySelector(":scope > .message-text > .message-table > .rich-scroll:not([hidden])"))) continue;
             const edge = replyBounds(message).edge, right = words.getBoundingClientRect().right;
             require(Math.abs(right - edge) <= 1, `${where}: a reply that wraps ends at the bubble edge (${round(right)} against ${round(edge)})`);
           }
         }
         for (const day of [...scope.querySelectorAll('.thread > .day')].filter(shown)) {
           const at = day.getBoundingClientRect();
-          require(Math.abs(at.left - dock.left) <= 1 && Math.abs(at.right - dock.right) <= 1, `${where}: a date stands across the composer's edges (${round(at.left)}-${round(at.right)} against ${round(dock.left)}-${round(dock.right)})`);
+          require(Math.abs(at.left - first) <= 1 && Math.abs(at.right - last) <= 1, `${where}: a date spans the thread (${round(at.left)}-${round(at.right)} against ${round(first)}-${round(last)})`);
         }
       }
       if (hung) {
         const words = [...scope.querySelectorAll('.ra > .ra-body')].filter(shown).map(element => element.getBoundingClientRect().left), edge = column.closest('.ra-scroll').getBoundingClientRect();
-        if (words.length) require(Math.abs(Math.min(...words) - dock.left) <= 1, `${where}: words and cards begin at the composer's left edge (${round(Math.min(...words))} against ${round(dock.left)})`);
+        if (words.length) require(Math.abs(Math.min(...words) - first) <= 1, `${where}: words and cards begin ${inset} px in from the composer's left edge (${round(Math.min(...words))} against ${round(first)})`);
         for (const face of [...scope.querySelectorAll('.ra > .ra-face')].filter(shown)) {
           const at = face.getBoundingClientRect();
-          require(at.right <= dock.left + 0.5 && at.left >= edge.left - 0.5, `${where}: a member's face hangs in the left gutter, inside the scroll (${round(at.left)}-${round(at.right)} against ${round(edge.left)}-${round(dock.left)})`);
+          require(at.right <= first + 0.5 && at.left >= edge.left - 0.5, `${where}: a member's face hangs in the left gutter, inside the scroll (${round(at.left)}-${round(at.right)} against ${round(edge.left)}-${round(first)})`);
         }
         for (const face of [...scope.querySelectorAll('.me > .owner-face')].filter(shown)) {
           const at = face.getBoundingClientRect();
-          require(at.left >= dock.right - 0.5 && at.right <= edge.right + 0.5, `${where}: the owner's face hangs in the right gutter, inside the scroll (${round(at.left)}-${round(at.right)} against ${round(dock.right)}-${round(edge.right)})`);
+          require(at.left >= last - 0.5 && at.right <= edge.right + 0.5, `${where}: the owner's face hangs in the right gutter, inside the scroll (${round(at.left)}-${round(at.right)} against ${round(last)}-${round(edge.right)})`);
         }
       }
       edges.push({ where, left: round(box.left), right: round(box.right), composer: [round(dock.left), round(dock.right)], owner: owner.length, replies: replies.length, hung });
@@ -8428,7 +8430,7 @@ export function checkRendered(name, context = {}) {
     const face = document.querySelector('.au-room-crown').parentElement.getBoundingClientRect();
     require(crown.right <= face.right && crown.left >= face.left, "the chief badge stays inside its participant slot");
     require(document.querySelectorAll('.au-room-participant[data-tooltip*=" · "]').length === 3, "header faces name each member and role");
-    require(!document.querySelector('.au-room-meta, .au-room-reply'), "no tag line above a message: whom it answers is quoted in its bubble");
+    require(!document.querySelector('.au-room-meta, .au-room-reply'), "no tag line above a message: whom it answers is quoted above its bubble");
     require([...document.querySelectorAll('.au-room-message .au-room-author')].every(author => author.getBoundingClientRect().width <= 1 && author.textContent.trim()), "no name line above a message, but a name for screen readers");
     require([...document.querySelectorAll('.au-room-message .ra-face')].every(face => face.dataset.tooltip), "a message's face names its member on hover");
     for (const face of document.querySelectorAll('.au-room-message .ra > .ra-face')) {
@@ -8438,9 +8440,10 @@ export function checkRendered(name, context = {}) {
       const last = bubbles[bubbles.length - 1] ?? bubble;
       const f = face.getBoundingClientRect(), b = bubble.getBoundingClientRect(), l = last.getBoundingClientRect();
       require(f.width <= 28 && f.right <= b.left + 1, `a message's face is small and beside its words (${Math.round(f.width)} px)`);
-      require(Math.abs(f.bottom - l.bottom) <= 8 && f.top >= b.top - 1, "a message's face stands at the lower left of its words, by its last bubble");
-      const quote = bubble.querySelector('.room-quote');
-      if (quote) require(bubble.firstElementChild === quote && quote.querySelector('.quote-author')?.textContent.trim() && quote.getBoundingClientRect().left >= b.left, "its reply quote opens the bubble with the source's name");
+      const line = l.bottom - parseFloat(getComputedStyle(last).paddingBottom) - parseFloat(getComputedStyle(last).lineHeight) / 2;
+      require(Math.abs(f.top + f.height / 2 - line) <= 2 && f.top >= b.top - 1, `a message's face stands level with the last line of its words (${Math.round(f.top + f.height / 2)} against ${Math.round(line)})`);
+      const quote = face.closest('.ra').querySelector('.chat-message > .room-quote');
+      if (quote) require(!quote.closest('.ans') && quote.querySelector('.quote-author')?.textContent.trim() && quote.getBoundingClientRect().bottom <= b.top && Math.abs(quote.getBoundingClientRect().left - b.left) <= 1, "its reply quote stands above the bubble, on its left edge, with the source's name");
     }
     return { check: name, replyQuotes: document.querySelectorAll('.room-quote').length };
   }
@@ -8448,7 +8451,7 @@ export function checkRendered(name, context = {}) {
     const card = document.querySelector('.au-room-wrapup');
     require(visible(card), "the closing message is visible");
     const answer = getComputedStyle(card.querySelector('.ans')), ordinary = getComputedStyle(document.querySelector('.au-room-message:not(.au-room-wrapup) .ra .ans'));
-    require(answer.borderLeftWidth === '0px' && answer.borderTopWidth === '0px' && answer.backgroundColor === ordinary.backgroundColor && answer.paddingLeft === ordinary.paddingLeft, "it is a reply like any other");
+    require(answer.borderLeftWidth === '0px' && answer.borderTopWidth === '0px' && answer.backgroundImage === ordinary.backgroundImage && answer.paddingLeft === ordinary.paddingLeft, "it is a reply like any other");
     require(card.querySelector('.au-room-author')?.textContent === '拉斐爾' && visible(card.querySelector('.ra-face .av')), "face and name lead it like every reply");
     require(!card.querySelector('h1, h2, h3, h4') && !/###|結論|待你決定|下一步/.test(card.textContent), "no template headings");
     require(card.getBoundingClientRect().right <= innerWidth, "the wrap-up fits the viewport");
@@ -8933,7 +8936,7 @@ export function checkRendered(name, context = {}) {
     require(card, "approval card is visible");
     const details = card.querySelector('.ask-q'), yes = card.querySelector('.ask-yes'), no = card.querySelector('.ask-no');
     const box = card.getBoundingClientRect();
-    require(box.width <= 480.5, "approval uses the shared card width");
+    require(box.width <= 520.5, "approval uses the shared card width");
     require(visible(yes) && visible(no), "both approval actions remain visible");
     require(!card.querySelector('pre:not([hidden])') && !/[{}]|"[A-Za-z_]+"\s*:/.test(card.textContent), "the card shows no JSON");
     const lines = (details.textContent || "").split("\n").map(line => line.trim()).filter(Boolean);
@@ -9087,8 +9090,8 @@ export function checkRendered(name, context = {}) {
       const title = card.querySelector(".card-title").textContent;
       require(body.getAttribute("role") === "button" && body.tabIndex === 0 && body.getAttribute("aria-label")?.includes(title), `the preview is one focusable control named with the page: ${body.getAttribute("aria-label")}`);
       require(![...card.querySelectorAll(".card-actions, .btn.icon, .pg-expand")].some(visible), "no button under the preview");
-      const fade = getComputedStyle(body, "::after"), surface = getComputedStyle(card).backgroundColor;
-      require(fade.backgroundImage.startsWith("linear-gradient") && fade.backgroundImage.includes(surface) && fade.backgroundImage.includes("rgba(0, 0, 0, 0)"), `the cut fades into the card's surface ${surface}: ${fade.backgroundImage}`);
+      const fade = getComputedStyle(body, "::after"), surface = getComputedStyle(card).backgroundImage.match(/(?:rgba?|color)\([^()]*\)/g)?.at(-1);
+      require(fade.backgroundImage.startsWith("linear-gradient") && fade.backgroundImage.includes(surface) && fade.backgroundImage.includes("rgba(0, 0, 0, 0)"), `the cut fades into the card's foot ${surface}: ${fade.backgroundImage}`);
       require(Math.abs(parseFloat(fade.height) - 56) <= 1 && fade.pointerEvents === "none", "the fade is soft and takes no press");
       const line = card.closest(".tn, [data-key]");
       if (line) { const room = line.getBoundingClientRect(); require(box.left >= room.left && box.right <= room.right + 1, "the page card stays inside the reply"); }
@@ -10904,13 +10907,14 @@ export function checkRendered(name, context = {}) {
     const message = document.querySelector('.tn[data-id="8201"] .chat-message[data-reply]'), bubble = message.querySelector('.ans'), actions = message.querySelector('.ans-line > .message-actions');
     const box = message.getBoundingClientRect(), b = bubble.getBoundingClientRect(), a = actions.getBoundingClientRect();
     require(b.height > 120, 'the fixture reply runs over several lines');
-    require(a.left - b.right >= 0 && a.left - b.right <= 8, `the actions stand against the bubble (${Math.round(a.left - b.right)} px away)`);
+    const reach = words => words.querySelector(':scope > .message-reactions') ? 16 : 8;
+    require(a.left - b.right >= 0 && a.left - b.right <= reach(bubble), `the actions stand against the bubble, or against the reaction on its corner (${Math.round(a.left - b.right)} px away)`);
     require(box.right <= a.right + 1, `the message ends with its actions (${Math.round(box.right)} vs ${Math.round(a.right)})`);
     const room = document.elementFromPoint(Math.min(innerWidth - 24, a.right + 120), b.top + b.height / 2);
     require(!room || !message.contains(room), 'the room beside the message is not part of it');
     for (const line of document.querySelectorAll('.ra .chat-message[data-reply] > .ans-line')) {
-      const own = line.querySelector(':scope > .ans').getBoundingClientRect(), beside = line.querySelector(':scope > .message-actions').getBoundingClientRect();
-      require(beside.left - own.right >= 0 && beside.left - own.right <= 8, `every bubble's actions stand against that bubble (${Math.round(beside.left - own.right)} px away)`);
+      const words = line.querySelector(':scope > .ans'), own = words.getBoundingClientRect(), beside = line.querySelector(':scope > .message-actions').getBoundingClientRect();
+      require(beside.left - own.right >= 0 && beside.left - own.right <= reach(words), `every bubble's actions stand against that bubble (${Math.round(beside.left - own.right)} px away)`);
     }
     return { check: name, message: Math.round(box.width), bubble: Math.round(b.width) };
   }
@@ -11108,7 +11112,7 @@ export function checkRendered(name, context = {}) {
     return { check: name, desktop, cardWidth: boxes[0].width };
   }
   if (name === "conversation-design") {
-    const bubble = document.querySelector(".bubble"), answer = document.querySelector('[data-reply] > .ans');
+    const bubble = document.querySelector(".bubble"), answer = document.querySelector('[data-reply] > .ans, [data-reply] > .ans-line > .ans');
     for (const element of [bubble, answer]) {
       require(visible(element), "owner and assistant messages are visible");
       const style = getComputedStyle(element);
@@ -12419,9 +12423,9 @@ export function checkRendered(name, context = {}) {
     require(words.querySelector('h2')?.textContent === "Example heading", "the HTML heading renders");
     require(words.querySelector('a.link-chip')?.dataset.url === "https://example.com/guide", "the HTML link uses the shared chip");
     require(words.querySelectorAll('li').length === 2 && words.textContent.includes("<widget>literal tags</widget>"), "the list renders and the unknown tag stays literal");
-    require(reply.querySelector('thead th')?.textContent === "Name" && reply.querySelector('tbody td')?.textContent === "Sample", "the HTML table uses its card");
+    require(reply.querySelector('thead th')?.textContent === "Name" && reply.querySelector('tbody td')?.textContent === "Sample", "the HTML table is drawn as a table");
     require(reply.querySelector('.message-code pre code')?.textContent === "<p>Literal code</p>", "HTML code is literal");
-    require(reply.querySelector('.message-details summary')?.textContent === "More details", "the HTML toggle uses its card");
+    require(reply.querySelector('.message-details summary')?.textContent === "More details", "the HTML toggle is drawn as a toggle");
     require(reply.querySelector('.message-image [data-rich-act="load-image"]') && !reply.querySelector('.message-image img'), "the HTML image waits for consent");
     const body = getComputedStyle(words.querySelector('p'));
     const heading = getComputedStyle(words.querySelector('h2'));
@@ -12435,61 +12439,53 @@ export function checkRendered(name, context = {}) {
     require(parseFloat(heading.fontSize) > readingSize && parseFloat(heading.marginTop) >= 12, "the heading is larger than the body and has space above it");
     require(paragraphGap >= 8 && itemGap > 0 && listIndent >= readingSize, "paragraphs and lists have spacing and indent");
     const cellPadding = parseFloat(getComputedStyle(reply.querySelector('td')).paddingTop);
-    const codePadding = parseFloat(getComputedStyle(reply.querySelector('pre')).paddingTop);
-    require(cellPadding >= 12 && codePadding >= 12, "table cells and code have room around their contents");
+    const codePadding = parseFloat(getComputedStyle(reply.querySelector('.message-code')).paddingTop);
+    require(cellPadding >= 8 && codePadding >= 8, "table cells and code have room around their contents");
     return { check: name, readingSize, lineHeight, paragraphGap, itemGap, listIndent, cellPadding, codePadding };
   }
   if (name === "reply-measure") {
     const width = token => { const probe = document.createElement("div"); probe.style.cssText = `position:absolute;visibility:hidden;width:var(${token})`; document.body.append(probe); const measured = probe.getBoundingClientRect().width; probe.remove(); return measured; };
-    const parts = [...document.querySelectorAll(".thread .chat-message[data-reply], :is(.au-room-thread, .room-side-thread) .ra .chat-message")]
-      .filter(part => part.querySelector(":scope > .rich-block") && visible(part));
+    const parts = [...document.querySelectorAll(".thread .chat-message[data-reply], :is(.au-room-thread, .room-side-thread) .ra .chat-message")].filter(part => part.querySelector(".rich-block") && visible(part));
     if (!parts.length && context.optional) return { check: name, measurements: [] };
-    const column = width("--layout-thread-max");
-    const measurements = [];
+    const column = width("--layout-thread-max"), measurements = [];
     for (const part of parts) {
-      const cards = [...part.querySelectorAll(":scope > .rich-block")].filter(visible);
-      if (!cards.length) continue;
-      const { left, edge, right } = replyBounds(part);
-      const end = Math.min(right, left + column);
-      const bubbles = [...part.querySelectorAll(":scope > .ans, :scope > .ans-line > .ans")].filter(visible).map(words => {
-        const box = words.getBoundingClientRect(), actions = words.nextElementSibling;
+      const { left, edge, wide, right } = replyBounds(part), end = Math.min(right, left + column), whole = part.getBoundingClientRect();
+      for (const words of [...part.querySelectorAll(":scope > .ans, :scope > .ans-line > .ans")].filter(visible)) {
+        const box = words.getBoundingClientRect(), actions = words.nextElementSibling, inside = [...words.querySelectorAll(":scope > .message-text > *")].filter(visible);
+        const tables = inside.filter(node => node.matches(".message-table") && visible(node.querySelector(":scope > .rich-scroll:not([hidden])")));
         if (actions?.matches(".message-actions") && visible(actions)) {
           const controls = actions.getBoundingClientRect();
           require(controls.left >= box.right - 1 && controls.right <= end + 1, "copy and read aloud stay beside the bubble inside the conversation");
         }
-        require(box.right <= edge + 1, `words end within the bubble edge (${box.right} against ${edge})`);
-        return box.right;
-      });
-      for (const rich of cards) {
-        const box = rich.getBoundingClientRect(), scroll = rich.matches(".message-table") && rich.querySelector(":scope > .rich-scroll:not([hidden])");
-        const label = rich.className;
-        measurements.push({ label, left, edge, end, bubbles, cardLeft: box.left, cardRight: box.right });
-        require(Math.abs(box.left - left) <= 1, `${label} starts at the bubble edge (${box.left} against ${left})`);
-        require(box.right <= end + 1, `${label} stays inside the conversation (${box.right} against ${end})`);
-        if (scroll) {
-          require(box.right >= edge - 1, `table reaches the bubble edge (${box.right} against ${edge})`);
-          require(scroll.scrollWidth <= scroll.clientWidth + 1 || box.right >= end - 1, "a table uses the available width before scrolling");
-        } else {
-          require(Math.abs(box.right - edge) <= 1, `${label} ends at the bubble edge (${box.right} against ${edge})`);
+        if (words.querySelector(".rich-block")) measurements.push({ label: tables.length ? "bubble with a table" : "bubble", left, edge, wide, end, cardLeft: box.left, cardRight: box.right });
+        require(Math.abs(box.left - left) <= 1, `a bubble starts at the reply's edge (${box.left} against ${left})`);
+        if (!tables.length) require(box.right <= edge + 1, `words end within the bubble edge (${box.right} against ${edge})`);
+        else require(box.right <= wide + 1, `a table widens its bubble up to the room its buttons keep (${box.right} against ${wide})`);
+        for (const node of tables.length ? inside : []) {
+          const at = node.getBoundingClientRect(), scroll = tables.includes(node) && node.querySelector(":scope > .rich-scroll");
+          require(at.left >= box.left - 1 && at.right <= box.right + 1, `${node.className || node.localName} stays inside its bubble (${at.left}-${at.right} in ${box.left}-${box.right})`);
+          if (scroll) require(scroll.scrollWidth <= scroll.clientWidth + 1 || box.right >= wide - 1 || whole.right >= end - 1, "a table uses the available width before scrolling");
+          else require(at.right <= edge - parseFloat(getComputedStyle(words).paddingRight) + 1, `the words beside a table keep the shared measure (${at.right} against ${edge})`);
         }
+      }
+      for (const rich of [...part.querySelectorAll(":scope > .rich-block")].filter(visible)) {
+        const box = rich.getBoundingClientRect(), label = rich.className;
+        measurements.push({ label, left, edge, wide, end, cardLeft: box.left, cardRight: box.right });
+        require(Math.abs(box.left - left) <= 1, `${label} starts at the bubble edge (${box.left} against ${left})`);
+        require(Math.abs(box.right - edge) <= 1, `${label} ends at the bubble edge (${box.right} against ${edge})`);
         require(rich.scrollWidth <= rich.clientWidth + 1, `${label} keeps overflow in its own scrolling rows`);
         const head = rich.querySelector(":scope > .rich-head");
         if (head) require(head.scrollWidth <= head.clientWidth + 1, `${label} keeps header controls inside the card`);
-        for (const row of rich.querySelectorAll(".wx-hours, .shop-rail, .trip-rail")) {
-          require(getComputedStyle(row).overflowX === "auto" && row.clientWidth <= rich.clientWidth, "picture rows and hourly forecasts scroll inside their card");
-        }
-        for (const row of rich.querySelectorAll(".stock-plot, .trip-flight, .wx-day")) {
-          require(row.scrollWidth <= row.clientWidth + 1, `${row.className} fits inside its card`);
-        }
+        for (const row of rich.querySelectorAll(".wx-hours, .shop-rail, .trip-rail")) require(getComputedStyle(row).overflowX === "auto" && row.clientWidth <= rich.clientWidth, "picture rows and hourly forecasts scroll inside their card");
+        for (const row of rich.querySelectorAll(".stock-plot, .trip-flight, .wx-day")) require(row.scrollWidth <= row.clientWidth + 1, `${row.className} fits inside its card`);
         if (rich.matches(".rich-form")) {
           const style = getComputedStyle(rich);
           require(style.overflowWrap === "break-word" && style.lineBreak === "strict", "reply cards wrap whole words and respect punctuation");
-          for (const node of rich.querySelectorAll(".rich-head > span, [data-point], a[href], .wx-foot"))
-            require(getComputedStyle(node).overflowWrap !== "anywhere", `card words and links keep words together: ${node.className}`);
+          for (const node of rich.querySelectorAll(".rich-head > span, [data-point], a[href], .wx-foot")) require(getComputedStyle(node).overflowWrap !== "anywhere", `card words and links keep words together: ${node.className}`);
         }
       }
     }
-    require(measurements.length || context.optional, "the reply has a visible card to measure");
+    require(measurements.length || context.optional, "the reply has a visible part to measure");
     return { check: name, column: Math.round(column), measurements };
   }
   if (name === "store-in-chat") {

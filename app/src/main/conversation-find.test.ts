@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
 import { mountConversationFind } from "./conversation-find";
+import { replyContentHTML } from "./message-content";
 
 test("find navigates unmounted records without mounting the entire history", async () => {
   document.body.innerHTML = '<button></button><aside></aside><main></main>';
@@ -101,5 +102,25 @@ test("typing during the first pending history load still starts at the newest ma
   expect(document.querySelector('.ra-find-count')!.textContent).toBe('3/3');
   firstDone(); await Promise.resolve(); await Promise.resolve();
   expect(document.querySelector('.ra-find-count')!.textContent).toBe('3/3');
+  find.close();
+});
+
+test("find reads what a reply says, never a block's own heading or the labels of a chart, which stay as they were drawn", async () => {
+  const reply = replyContentHTML("Run python here:\n\n```python\nprint(1)\n```\n\nThe Frame costs more.\n\n| Part | Cost |\n| --- | --- |\n| Frame | 120 |\n| Wheels | 80 |");
+  document.body.innerHTML = `<button></button><aside></aside><main>${reply}</main>`;
+  const thread = document.querySelector<HTMLElement>('main')!;
+  thread.querySelector<HTMLElement>(".message-table > .rich-scroll")!.hidden = true;
+  thread.querySelector<HTMLElement>(".table-chart")!.hidden = false;
+  const labels = thread.querySelector(".table-chart")!.innerHTML;
+  const find = mountConversationFind({ button: document.querySelector('button')!, bar: document.querySelector('aside')!, thread, scroll: thread, load: async () => {} });
+  find.open();
+  const input = document.querySelector<HTMLInputElement>('input')!;
+  for (const [word, place] of [["python", "P"], ["Frame", "P"], ["print", "CODE"]]) {
+    input.value = word!; input.dispatchEvent(new Event('input'));
+    await new Promise(resolve => setTimeout(resolve, 260));
+    expect([...document.querySelectorAll("mark")].map(mark => mark.closest("p, code")?.tagName)).toEqual([place]);
+    expect(document.querySelector('.ra-find-count')!.textContent).toBe("1/1");
+  }
+  expect(thread.querySelector(".table-chart")!.innerHTML).toBe(labels);
   find.close();
 });
