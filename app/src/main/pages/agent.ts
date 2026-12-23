@@ -326,6 +326,7 @@ export function createAgent(app: AppContext, places?: {
   const statusLight = mountStatusLight(statusButton, {
     roster: () => members.roster(),
     face: member => faceHTML(member, 22, { moving: true }),
+    task: conversation => proactive.taskOf(conversation ?? undefined)?.title,
     open: (member, conversation) => {
       if (conversation === null) members.select(member);
       else openConversation(member, conversation);

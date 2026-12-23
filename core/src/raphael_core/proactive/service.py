@@ -374,6 +374,7 @@ class ProactiveService(Planning, Views, Running):
         if job.state == "review":
             with self._conn:
                 self.store.set_job(job.id, state="done", finished_at_ms=self._now_ms())
+            await self._call("members.read", {"id": 0, "conversation_id": job.conversation_id})
             job = self.store.job(job.id) or job
             self.changed(job)
         return {"task": self.job_view(job)}

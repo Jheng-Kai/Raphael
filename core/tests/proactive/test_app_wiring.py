@@ -9,7 +9,7 @@ import pytest
 from raphael_core.app import CONNECTING, App
 from raphael_core.background.service import SIGNIN_REASONS
 from raphael_core.background.tasks import FINAL_STATES
-from raphael_core.proactive.planning import PATROL_PROMPT, opening
+from raphael_core.proactive.planning import FIRST_LOOK, NOTHING_NEW, PATROL_PROMPT, opening
 
 from background.conftest import call, report, turn, use
 from harness_kit import ScriptedModel
@@ -72,7 +72,10 @@ async def test_the_background_engine_runs_each_step_as_its_member_and_raphael_wr
     assert app._conn.execute("SELECT COUNT(*) FROM pages").fetchone()[0] == 0
     overview = await app.call("proactive.overview")
     assert overview["counts"] == {"proposals": 0, "active": 1, "waiting": 0} and overview["ended"] == []
+    news = lambda: [thread for _member, thread, _first in app.members.store.unread_threads()]
+    assert set(news()) >= {main, task["conversation_id"]}
     assert (await app.call("proactive.task_finish", {"task_id": task["id"]}))["task"]["state"] == "done"
+    assert main in news() and task["conversation_id"] not in news()
     assert ("proactive.changed", {"task_id": task["id"], "conversation_id": task["conversation_id"]}) in notes
     feed = app._conn.execute("SELECT text FROM agent_turns WHERE conversation_id = ? ORDER BY id DESC LIMIT 1", (main,)).fetchone()
     assert feed[0] and feed[0] == opening(told[0])
@@ -242,7 +245,8 @@ async def test_a_new_install_starts_with_the_brief_and_the_patrol_on_and_nothing
     patrol = next(item["routine_id"] for item in overview["builtin"] if item["key"] == "patrol")
     assert "turn_id" in await app.call("routines.run", {"id": patrol})
     text = app._conn.execute("SELECT text FROM worker_tasks ORDER BY id DESC LIMIT 1").fetchone()[0]
-    assert text.startswith(PATROL_PROMPT) and "- [waiting] Review sample request" in text
+    assert text.startswith(PATROL_PROMPT.removesuffix(NOTHING_NEW)) and FIRST_LOOK in text and NOTHING_NEW not in text
+    assert "- [waiting] Review sample request" in text
 
 
 async def with_a_patrol(app):

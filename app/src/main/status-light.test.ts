@@ -21,7 +21,7 @@ function mount(roster: () => readonly Member[], open = vi.fn()) {
   const button = document.createElement("button");
   button.innerHTML = '<span class="status-dot"></span>';
   document.body.append(button);
-  const light = mountStatusLight(button, { roster, face: member => `<span class="av">${member.id}</span>`, open });
+  const light = mountStatusLight(button, { roster, face: member => `<span class="av">${member.id}</span>`, task: conversation => conversation === 70 ? "整理發票" : undefined, open });
   return { button, light, open };
 }
 
@@ -63,6 +63,17 @@ test("a press lists the members at work, the ones waiting for the owner first, a
   expect(rows.every(row => row.querySelector(".av"))).toBe(true);
   rows[1]!.click();
   expect(open).toHaveBeenCalledWith(1, null);
+});
+
+test("a finished task is listed by its title beside the face, never as one more row of the same name", async () => {
+  const { button, open } = mount(() => people().map(member => member.id === 1 ? { ...member, main_conversation_id: 10, unread: true,
+    unread_threads: [{ conversation_id: 70, kind: "done" }, { conversation_id: 10, kind: "done" }] } as unknown as Member : member));
+  await flush();
+  button.click();
+  const rows = [...document.querySelectorAll<HTMLElement>(".menu-choice")];
+  expect(rows.map(row => row.querySelector(".av")!.textContent + " " + row.textContent!.replace(row.querySelector(".av")!.textContent!, "").trim())).toEqual(["1 整理發票", "1 m1"]);
+  rows[0]!.click();
+  expect(open).toHaveBeenCalledWith(1, 70);
 });
 
 test("finished work the owner has not opened is listed before 工作中 under 完成, work that went wrong waits with the others, each row with its dot", async () => {

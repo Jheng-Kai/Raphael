@@ -21,6 +21,7 @@ interface Shown {
 export function mountStatusLight(button: HTMLElement, o: {
   roster(): readonly Member[];
   face(member: Member): string;
+  task(conversation: number | null): string | undefined;
   open(id: number, conversation: number | null): void;
 }): { draw(): void; opened(id: number, conversation?: number): void } {
   const seen = new Set<string>();
@@ -97,7 +98,7 @@ export function mountStatusLight(button: HTMLElement, o: {
       conversation === (member.main_conversation_id ?? null) ? String(member.id) : `${member.id}:${conversation}`;
     openMenu(button, people.map(row => ({
       value: valueOf(row),
-      label: row.member.name,
+      label: o.task(row.conversation) ?? row.member.name,
       lead: `<span class="status-row-dot" data-kind="${esc(row.kind)}" aria-hidden="true"></span>${o.face(row.member)}`,
       group: t(GROUP[row.kind]),
     })), "", value => {
