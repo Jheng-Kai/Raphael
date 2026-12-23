@@ -11,7 +11,7 @@ from pathlib import Path
 from ..bots.homes import atomic, redact_secrets
 from .capabilities import MAX_SKILL_BYTES, parse_skill, skill_metadata
 from .skill_errors import not_utf8, oversized_file
-from .skill_names import family, with_name
+from .skill_names import family, normalize_skill_name, unique_skill_name, with_name
 from .skill_library import SHARED, stage_files
 from .skill_plugins import folded_path, inside_folder
 from .skill_sources import validate_files
@@ -216,6 +216,25 @@ class SkillPackages:
                 raise MemberError("not_found", "the skill library changed during refresh")
             return await self._install(member, documents, source, origin, label, **options)
 
+    def _source_names(self, rows):
+        home = self.cap.homes.home(SHARED) / "skills"
+        aliases = {}
+        for row in rows:
+            path = home / str(row["id"]) / "SKILL.md"
+            info = self.cap._package_info_at(path)
+            plugin, _, slug = row["name"].rpartition(":")
+            upstream = info.get("upstream_name")
+            renamed = info.get("renamed", True)
+            if not isinstance(upstream, str) or not upstream:
+                renamed = False
+                try:
+                    with self.cap.homes.safe(path).open(encoding="utf-8-sig") as document:
+                        upstream = skill_metadata(document.read(MAX_SKILL_BYTES))[0]
+                except (ValueError, OSError):
+                    upstream = slug
+            aliases.setdefault((plugin.casefold(), upstream), []).append((slug, renamed))
+        return aliases
+
     async def _install(self, member, documents, source, origin, label, *, access=None, name=None, key=None,
                        required_skill=None, local=None, enabled=None, skill=None, skill_switches=None, skipped=None,
                        plugin_manifest=None):
@@ -228,19 +247,14 @@ class SkillPackages:
         if key is not None:
             incoming = self.row(key)["name"]
             old = {r["name"].casefold(): r for r in self.conn.execute(
-                "SELECT id,name FROM member_skills WHERE package_key=?", (key,))}
-            home = self.cap.homes.home(SHARED) / "skills"
-            for row in old.values():
-                upstream = self.cap._package_info_at(home / str(row["id"]) / "SKILL.md").get("upstream_name")
-                if isinstance(upstream, str) and upstream:
-                    aliases[upstream.casefold()] = row["name"].rsplit(":", 1)[-1]
+                "SELECT id,name FROM member_skills WHERE package_key=? ORDER BY id", (key,))}
+            aliases = self._source_names(old.values())
         elif local and local.get("previous"):
             previous = local["previous"]
             old[previous["name"].casefold()] = previous
         taken = {r[0].casefold() for r in self.conn.execute(
             "SELECT name FROM member_skills WHERE member_id=? AND (? IS NULL OR package_key IS NOT ?) AND id IS NOT ?",
             (member, key, key, local["previous"]["id"] if local and local.get("previous") else None))}
-        from .skill_names import unique_skill_name
 
         prepared = []
         if plugin_manifest is None:
@@ -262,24 +276,21 @@ class SkillPackages:
                 raise not_utf8(shown) from None
             if "\x00" in text:
                 raise not_utf8(shown)
-            upstream = None
-            if aliases:
-                slug, _ = skill_metadata(text, path=shown)
-                if slug.casefold() in aliases:
-                    upstream, text = slug, with_name(text, aliases[slug.casefold()])
-            previous_slug = None
-            if old:
-                slug, _ = skill_metadata(text, path=shown)
-                previous = stored_skill_name(slug, skill_plugin(text, skill_source)).casefold()
-                if previous in old:
-                    previous_slug = old[previous]["name"].rsplit(":", 1)[-1]
-                elif local:
-                    previous_slug = local["previous"]["name"].rsplit(":", 1)[-1]
-            fields = parse_skill(text, writing=True, previous_name=previous_slug, path=shown)
-            slug = fields.name
-            stored = stored_skill_name(slug, skill_plugin(text, skill_source))
-            if stored.casefold() in taken:
-                if slug == skill_metadata(text)[0]:
+            fields = parse_skill(text, path=shown)
+            upstream = fields.name
+            plugin = skill_plugin(text, skill_source)
+            matches = aliases.get((plugin.casefold(), upstream))
+            previous_slug, renamed = matches.pop(0) if matches else (None, False)
+            if renamed:
+                text = with_name(text, previous_slug)
+            if local and old:
+                previous = local["previous"]["name"].rsplit(":", 1)[-1]
+                if upstream == previous:
+                    previous_slug = previous
+            slug = previous_slug or normalize_skill_name(upstream)
+            stored = stored_skill_name(slug, plugin)
+            if stored.casefold() in taken or (key is not None and not previous_slug and stored.casefold() in old):
+                if slug == upstream or previous_slug:
                     error, package = taken_by(self.conn, member, stored, incoming, incoming_source=source)
                     if not skipping:
                         raise error
@@ -287,14 +298,14 @@ class SkillPackages:
                     if skipped is not None:
                         skipped.append({"name": stored, "held_by": package})
                     continue
-                plugin = skill_plugin(text, skill_source)
                 prefix = stored[:-len(slug)].casefold()
-                slug = unique_skill_name(slug, {name[len(prefix):] for name in taken if name.startswith(prefix)})
+                reserved = taken | old.keys() if key is not None else taken
+                slug = unique_skill_name(slug, {name[len(prefix):] for name in reserved if name.startswith(prefix)})
                 stored = stored_skill_name(slug, plugin)
             taken.add(stored.casefold())
             metadata = {"source": source, "origin": origin, "files": [p for p in files if p != "SKILL.md"]}
-            if upstream:
-                metadata["upstream_name"] = upstream
+            if member == SHARED:
+                metadata.update(upstream_name=upstream, renamed=renamed)
             if plugin_manifest:
                 metadata["plugin_manifest"] = True
             if local:
@@ -503,8 +514,6 @@ class SkillPackages:
                 pass
 
     def rename_skill(self, key, skill_id, name):
-        from .skill_names import normalize_skill_name, with_name
-
         row, skills, plugin = self._view_inputs(key)
         if plugin is not None:
             raise MemberError("scope", "a plugin keeps the names of its skills: delete a skill to free its name", reason="plugin")
@@ -526,7 +535,7 @@ class SkillPackages:
         self.cap.rewrite_skill(SHARED, skill_id, with_name(text, slug))
         if info:
             atomic(self.cap.homes.safe(path.parent / ".raphael-source.json"),
-                   json.dumps({**info, "upstream_name": info.get("upstream_name") or current["name"]}).encode())
+                   json.dumps({**info, "upstream_name": info.get("upstream_name") or skill_metadata(text)[0], "renamed": True}).encode())
         return self.view(key)
 
     async def delete_skill_async(self, key, skill_id):
