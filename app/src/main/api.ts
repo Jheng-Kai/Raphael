@@ -502,7 +502,7 @@ export const speechSay = (text: string, language: string): Promise<{ id?: string
   core("speech.say", { text, language });
 
 export interface UpdateView { state: "idle" | "checking" | "downloading" | "ready" | "waiting" | "installing" | "error"; version: string; notes: string; error: string; installed?: string; }
-export const updateControl = (action: "status" | "receipt" | "check" | "install" | "cancel"): Promise<UpdateView> => invoke("update_control", { action });
+export const updateControl = (action: "status" | "receipt" | "check" | "install" | "cancel" | "restart"): Promise<UpdateView> => invoke("update_control", { action });
 export const openTeamFile = (path: string): Promise<void> => invoke("open_team_file", { path });
 export const checkMessagePaths = (member_id: number, paths: string[]): Promise<{ allowed: string[] }> =>
   core("computer.message_paths", { member_id, paths });

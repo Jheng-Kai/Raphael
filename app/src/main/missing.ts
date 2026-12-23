@@ -234,18 +234,46 @@ export function missingRepairHTML(value: Missing): string {
 }
 
 function repairButton(value: Missing): string {
+  if (value.resource === "app" && value.requirement === "startup" && value.state === "broken") {
+    return btn(esc(t("update.restartApp")), "sm", " data-restart-app");
+  }
   const repair = value.repair && repairs.has(value.repair) ? value.repair : null;
   if (!repair) return "";
   const resource = value.requirement === "image_generation" ? "image" : value.requirement === "video_generation" ? "video" : value.resource;
   return btn(esc(t("missing.open")), "sm", ` data-missing-repair="${esc(repair)}" data-missing-resource="${esc(resource)}"`);
 }
 
+const startupNotices = new WeakMap<Document, () => void>();
+
 export function showCoreDown(missing: Missing, doc: Document = document): void {
   const main = doc.getElementById("main");
-  if (main && !doc.querySelector(".wbody > .core-down")) main.insertAdjacentHTML("beforebegin", `<div class="core-down">${missingHTML(missing)}</div>`);
+  if (!main || startupNotices.has(doc)) return;
+  const note = doc.createElement("div");
+  note.className = "core-down";
+  note.innerHTML = missingHTML(missing);
+  const guide = doc.getElementById("ob");
+  const place = (): void => {
+    const body = guide && !guide.hidden && guide.querySelector(".ob-body");
+    if (body) body.prepend(note);
+    else main.before(note);
+  };
+  place();
+  const watch = new MutationObserver(place);
+  if (guide) watch.observe(guide, { childList: true, attributeFilter: ["hidden"] });
+  const stopLocale = onLocaleChange(() => {
+    const button = note.querySelector<HTMLButtonElement>("[data-restart-app]");
+    if (button) button.textContent = t("update.restartApp");
+    note.querySelector("span")!.textContent = missingText(missing);
+  });
+  startupNotices.set(doc, () => {
+    watch.disconnect();
+    stopLocale();
+    note.remove();
+    startupNotices.delete(doc);
+  });
 }
 
-export const clearCoreDown = (doc: Document = document): void => doc.querySelector(".wbody > .core-down")?.remove();
+export const clearCoreDown = (doc: Document = document): void => startupNotices.get(doc)?.();
 
 export function noticeHTML(requirement: string, repair: string | null = null, resource = repair ?? "app"): string {
   return missingHTML({resource, requirement, state: "missing", repair});
@@ -253,6 +281,16 @@ export function noticeHTML(requirement: string, repair: string | null = null, re
 
 export function bindMissing(root: Document | HTMLElement, go: (page: PageId, arg?: PageArgument) => void): () => void {
   const click = (event: Event): void => {
+    const restart = (event.target as Element).closest<HTMLButtonElement>("[data-restart-app]");
+    if (restart) {
+      if (restart.disabled) return;
+      restart.disabled = true;
+      void api.updateControl("restart").catch(() => {
+        restart.disabled = false;
+        restart.textContent = t("cards.retry");
+      });
+      return;
+    }
     const pane = (event.target as Element).closest<HTMLButtonElement>("[data-missing-pane]");
     const link = pane?.dataset.missingPane ?? "";
     if (pane && link === SYSTEM_PANES.accessibility) {

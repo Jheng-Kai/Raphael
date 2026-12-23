@@ -554,7 +554,7 @@ export const ptBR = {
   "missing.docker": "O computador precisa do Docker Desktop. Baixe e instale pela aba Computador.",
   "missing.hidden": "Não foi possível ler os personagens e grupos ocultos agora. Se falhar de novo, reinicie o Raphael.",
   "missing.routines": "Não foi possível ler as rotinas agora. Abra os detalhes de novo e tente outra vez.",
-  "missing.startup": "O Raphael não terminou de iniciar e as configurações estão indisponíveis. Feche a janela e reinicie; relate se persistir.",
+  "missing.startup": "O Raphael não pôde ser iniciado. As configurações estão indisponíveis.",
   "missing.newerDatabase": "Estes dados foram criados por uma versão mais recente do Raphael. Atualize o Raphael para abri-los.",
   "missing.databaseRecovery": "O Raphael não conseguiu abrir os dados. Feche o Raphael antes de mover ou restaurar arquivos.",
   "missing.databaseRecoveryPath": "Arquivo do banco de dados: {p0}",

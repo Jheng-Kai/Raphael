@@ -1,5 +1,5 @@
 use crate::{
-    core_process::{CoreApi, CoreProcess, startup_database_refusal},
+    core_process::{CORE_DOWN, CoreApi, CoreProcess, startup_database_refusal},
     device_settings::DeviceStore,
     dictation::DeskHandle,
 };
@@ -240,6 +240,15 @@ fn members_idle(value: &Value) -> bool {
         })
 }
 
+async fn retries_exhausted(core: &CoreProcess) -> bool {
+    let mut events = core.subscribe_page();
+    tokio::select! {
+        biased;
+        event = events.recv() => event.is_ok_and(|event| event.method == CORE_DOWN),
+        () = std::future::ready(()) => false,
+    }
+}
+
 pub(crate) async fn safe_to_install(core: &CoreProcess) -> bool {
     match core
         .call_within("members.reserve_update", json!({}), Duration::from_secs(2))
@@ -248,6 +257,7 @@ pub(crate) async fn safe_to_install(core: &CoreProcess) -> bool {
         Ok(value) if value["reserved"] == false => false,
         Ok(value) if value["reserved"] == true && members_idle(&value) => true,
         Err(error) if startup_database_refusal(&error) => true,
+        Err(_) if retries_exhausted(core).await => true,
         _ => {
             release_members(core).await;
             false
@@ -324,6 +334,23 @@ async fn install(app: &AppHandle, state: &Updates) -> Result<(), String> {
 }
 
 async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Result<(), String> {
+    install_when_idle(
+        app,
+        state,
+        pressed,
+        || install(app, state),
+        || app.request_restart(),
+    )
+    .await
+}
+
+async fn install_when_idle<R: tauri::Runtime, F: Future<Output = Result<(), String>>>(
+    app: &AppHandle<R>,
+    state: &Updates,
+    pressed: bool,
+    apply: impl FnOnce() -> F,
+    restart_app: impl FnOnce(),
+) -> Result<(), String> {
     let (waiting, ready) = {
         let mut pending = state.pending.lock().await;
         if pending.view.state == "installing" {
@@ -344,24 +371,21 @@ async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Re
     };
     let idle = match (&core, &restart) {
         (Some(core), Some(_)) => safe_to_install(core).await,
+        (None, _) => app.try_state::<crate::CoreLaunchFailed>().is_some(),
         _ => false,
     };
     let mut pending = state.pending.lock().await;
     let desk = app.try_state::<DeskHandle>();
     let installing = pending.begin_install(pressed, idle, desk.as_deref());
     drop(pending);
-    let result = if installing {
-        install(app, state).await
-    } else {
-        Ok(())
-    };
-    if idle && let Some(core) = &core {
-        if installing && result.is_ok() {
+    let result = if installing { apply().await } else { Ok(()) };
+    if installing && result.is_ok() {
+        if let Some(core) = &core {
             core.stop_after_update().await;
-            app.request_restart();
-        } else {
-            release_members(core).await;
         }
+        restart_app();
+    } else if idle && let Some(core) = &core {
+        release_members(core).await;
     }
     result
 }
@@ -420,6 +444,27 @@ async fn operate(app: &AppHandle, action: &str) -> View {
     state.pending.lock().await.view.clone()
 }
 
+async fn restart_after_failed_start<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    restart: impl FnOnce(),
+) -> Result<View, String> {
+    let updates = app.state::<Updates>();
+    let _request = updates.install_request.lock().await;
+    let failed = match app.try_state::<Arc<CoreProcess>>() {
+        Some(core) => retries_exhausted(&core).await,
+        None => app.try_state::<crate::CoreLaunchFailed>().is_some(),
+    };
+    if !failed {
+        return Err("not allowed".into());
+    }
+    let mut pending = updates.pending.lock().await;
+    if pending.view.state != "installing" {
+        pending.cancel();
+        restart();
+    }
+    Ok(pending.view.clone())
+}
+
 #[tauri::command]
 pub async fn update_control(
     app: AppHandle,
@@ -429,10 +474,13 @@ pub async fn update_control(
     if webview.label() != "main"
         || !matches!(
             action.as_str(),
-            "status" | "receipt" | "check" | "install" | "cancel"
+            "status" | "receipt" | "check" | "install" | "cancel" | "restart"
         )
     {
         return Err("not allowed".into());
+    }
+    if action == "restart" {
+        return restart_after_failed_start(&app, || app.request_restart()).await;
     }
     Ok(operate(&app, &action).await)
 }
@@ -711,6 +759,98 @@ mod tests {
                 feed.assert_requests(&["/latest.json", &format!("/{target}")]);
             }
         }
+    }
+
+    #[tokio::test]
+    async fn an_update_waits_through_retries_but_can_install_after_the_last_failed_start() {
+        use crate::core_process::CoreCommand;
+        let directory = tempfile::tempdir().unwrap();
+        let (program, args) = if cfg!(windows) {
+            ("cmd.exe", vec!["/D", "/C", "exit 1"])
+        } else {
+            ("/bin/sh", vec!["-c", "exit 1"])
+        };
+        let core = CoreProcess::start(CoreCommand {
+            program: program.into(),
+            args: args.into_iter().map(str::to_owned).collect(),
+            cwd: directory.path().to_owned(),
+            env: vec![],
+        })
+        .unwrap();
+        let mut events = core.subscribe_page();
+        assert!(!safe_to_install(&core).await);
+        tokio::time::timeout(Duration::from_secs(20), async {
+            while events.recv().await.unwrap().method != CORE_DOWN {}
+        })
+        .await
+        .unwrap();
+        assert!(safe_to_install(&core).await);
+    }
+
+    #[tokio::test]
+    async fn a_verified_update_can_install_and_restart_after_a_failed_launch_but_not_before_setup()
+    {
+        let app = crate::early_state(tauri::test::mock_builder())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let (state, _artifacts, _feed) = ready_download().await;
+        let mut installed = false;
+        let mut restarted = false;
+        install_when_idle(
+            app.handle(),
+            &state,
+            true,
+            || async {
+                installed = true;
+                Ok(())
+            },
+            || restarted = true,
+        )
+        .await
+        .unwrap();
+        assert!(!installed && !restarted);
+        assert_eq!(state.pending.lock().await.view.state, "waiting");
+        crate::core_launch_failed(app.handle());
+        install_when_idle(
+            app.handle(),
+            &state,
+            false,
+            || async {
+                installed = true;
+                Ok(())
+            },
+            || restarted = true,
+        )
+        .await
+        .unwrap();
+        assert!(installed && restarted);
+    }
+
+    #[tokio::test]
+    async fn a_restart_requires_a_failed_start_and_does_not_interrupt_an_installer() {
+        let app = crate::early_state(tauri::test::mock_builder())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let mut requested = 0;
+        assert!(
+            restart_after_failed_start(app.handle(), || requested += 1)
+                .await
+                .is_err()
+        );
+        crate::core_launch_failed(app.handle());
+        assert!(
+            restart_after_failed_start(app.handle(), || requested += 1)
+                .await
+                .is_ok()
+        );
+        assert_eq!(requested, 1);
+        app.state::<Updates>().pending.lock().await.view.state = "installing";
+        assert!(
+            restart_after_failed_start(app.handle(), || requested += 1)
+                .await
+                .is_ok()
+        );
+        assert_eq!(requested, 1);
     }
 
     const AUTOMATIC_CHECK: Prepare = Prepare::Check;

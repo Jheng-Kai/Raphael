@@ -554,7 +554,7 @@ export const tr = {
   "missing.docker": "Bilgisayarın Docker Desktop'a ihtiyacı var. Bilgisayar sekmesinden indirip kurun.",
   "missing.hidden": "Gizlenen karakterler ve gruplar şu anda okunamıyor. Yine başarısız olursa Raphael'i yeniden başlatın.",
   "missing.routines": "Rutinler şu anda okunamıyor. Ayrıntıları yeniden açıp tekrar deneyin.",
-  "missing.startup": "Raphael başlatılamadığı için ayarlar kullanılamıyor. Pencereyi kapatıp yeniden başlatın; sürerse bildirin.",
+  "missing.startup": "Raphael başlatılamadığı için ayarlar açılamıyor.",
   "missing.newerDatabase": "Bu veriler Raphael’in daha yeni bir sürümüyle oluşturuldu. Verileri açmak için Raphael’i güncelleyin.",
   "missing.databaseRecovery": "Raphael verilerini açamadı. Dosyaları taşımadan veya geri yüklemeden önce Raphael’i kapatın.",
   "missing.databaseRecoveryPath": "Veritabanı dosyası: {p0}",
