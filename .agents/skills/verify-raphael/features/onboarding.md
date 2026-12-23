@@ -153,7 +153,7 @@ the offer leaves it unanswered. The account menu has no route to relaunch the to
 lines, progress labels and confirmation copy come from fifteen `tour.*` catalogues.
 
 - **The offer** (`tour-offer`, `tour-offer-returning`, `tour-offer-skip`, `tour-offer-escape`):
-  Raphael grows from its own entry at the sidebar's top (from the account button while there is no entry) and touches down under it at 250 ms, revealing its blue light.
+  Raphael grows from the face in its own entry at the sidebar's top (from the account button while there is no entry) and touches down under it at 250 ms, revealing its blue light.
   The bubble appears after the landing settles, at 430 ms. The offer says about two minutes. Start begins immediately.
   `tour-offer-settings-open` opens Settings over the offer and checks its portrait, light and
   buttons are hidden, its controls are inert and the answer is still unwritten.
