@@ -1,5 +1,11 @@
 # Raphael product rules: conversation and members
 
+## Slack message text
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-MSG-TEXT-01 | 2026-12-23 | Slack messages and file captions keep link destinations and labels and decode the three escaped punctuation marks once. Replies escape those marks before sending and fit the Slack message limit without cutting an escape in two. | pytest | hard | core/tests/messaging/test_slack_text.py::test_slack_links_keep_the_label_and_destination_and_decode_once; core/tests/messaging/test_slack_text.py::test_file_captions_use_the_same_slack_text_as_messages; core/tests/messaging/test_slack_text.py::test_slack_escapes_replies_without_splitting_an_entity_or_activating_a_mention |
+
 ## Telegram file delivery
 
 | ID | Date | Rule | Check | Severity | Evidence |

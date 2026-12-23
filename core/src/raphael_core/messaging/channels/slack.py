@@ -1,8 +1,10 @@
 # Adapted from NousResearch/hermes-agent (MIT).
 
 import asyncio
+import re
 import time
 from decimal import Decimal
+from html import escape
 
 from .base import ChannelError, ChannelType, Identity, Incoming, send_through_rate_limits
 from .work import PairedHistory, download, file_attachment, quiet_busy, receive, request, token, trusted_url
@@ -11,13 +13,25 @@ ROOT = "https://slack.com/api/"
 FILES = {"files.slack.com"}
 
 
+LINK = re.compile(r"<([a-z][a-z0-9+.-]*:[^<>|\s]+)(?:\|([^<>]*))?>", re.I)
+
+
+def message_text(text):
+    def link(match):
+        url, label = match.groups()
+        return f"[{label}]({url})" if label and label != url else url
+
+    return LINK.sub(link, text).replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+
 def incoming(data):
     if (data.get("type") != "message" or data.get("bot_id") or data.get("subtype") not in (None, "file_share")
             or data.get("channel_type") != "im" or not data.get("user") or not data.get("channel")):
         return None
     files = [file_attachment(item.get("url_private_download") or item.get("url_private"), item.get("mimetype"), item.get("size"), item.get("name"))
              for item in data.get("files", []) if isinstance(item, dict)]
-    text = data.get("text") or None
+    raw = data.get("text")
+    text = message_text(raw) if isinstance(raw, str) and raw else None
     return Incoming(str(data["channel"]), str(data["user"]), str(data["user"]), text=None if files else text,
                     caption=text if files else None, attachments=files,
                     message_id=data["ts"] if isinstance(data.get("ts"), str) and data["ts"] else None)
@@ -112,10 +126,21 @@ class SlackChannel(PairedHistory):
         await receive(self, self.poll, deliver)
 
     def pieces(self, text):
-        return [text[start:start + 40000] for start in range(0, len(text), 40000)]
+        pieces = []
+        start = size = 0
+        for index, char in enumerate(text):
+            width = 5 if char == "&" else 4 if char in "<>" else 1
+            if size + width > 40000:
+                pieces.append(text[start:index])
+                start, size = index, 0
+            size += width
+        if start < len(text):
+            pieces.append(text[start:])
+        return pieces
 
     async def send_piece(self, chat, piece):
-        await send_through_rate_limits(lambda: self.api("chat.postMessage", channel=chat, text=piece,
+        encoded = escape(piece, quote=False)
+        await send_through_rate_limits(lambda: self.api("chat.postMessage", channel=chat, text=encoded,
             unfurl_links=False, unfurl_media=False), asyncio.sleep)
 
     async def send(self, chat, text):
