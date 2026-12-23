@@ -13,7 +13,8 @@ from ..agent.policy import Tier
 from .. import work_area
 from ..protocol import RpcError
 from .attachment_transfer import ATTACH, ATTACHMENT_TO_COMPUTER, attach_local, place_attachment
-from ..services.attachment_store import active_scope
+from ..services.attachment_store import active_scope, attachment_access
+from .host_downloads import DownloadBatch
 from . import host_page, vault_fill
 from .browser_tabs import BROWSER_TABS
 from .file_tools import Refused, _refusal
@@ -122,6 +123,7 @@ class HostComputerTools:
         self.attachments = attachments
         self.browser = HostBrowser(vm.machine / "browser")
         self.browser.download_to = self.download_folder
+        self.browser.late_download = self.late_download
         self.cards = None
         self.payment_tabs = {}
         self.catalog, self.routes = {}, {}
@@ -251,14 +253,29 @@ class HostComputerTools:
     def write_reach(self, path, member):
         return work_area.reach(self.vm.settings, member, str(path), self.vm.local_folders)
 
+    async def late_download(self, member, batch, result):
+        cards = self.cards
+        if not batch.scope or not batch.turn_id or not hasattr(cards, "download_turn"):
+            return False
+        if cards.download_turn(member, batch) is not None:
+            with attachment_access(batch.scope, batch.turn_id):
+                file, = await self.attach_downloads([result])
+            cards.download_finished(member, batch, file)
+        return True
+
     async def attach_downloads(self, placed):
         told = []
         for path in placed:
+            if isinstance(path, dict):
+                told.append(path)
+                continue
             try:
+                if path.resolve() != path:
+                    raise OSError
                 saved = await attach_local(self.attachments, path)
                 told.append({**saved.metadata(), "attached": True})
-            except (OSError, RpcError):
-                told.append({"name": path.name, "attached": False})
+            except (OSError, RpcError, ValueError):
+                told.append({"name": path.name, "attached": False, "error": "attachment_failed"})
         return told
 
     def download_folder(self, member):
@@ -390,6 +407,7 @@ class HostComputerTools:
                 return PluginResult(False, "file_unavailable")
             return PluginResult(True, text=json.dumps({"attachment": saved.metadata()}, ensure_ascii=False))
         self.active[member] += 1
+        batch = DownloadBatch(active_scope(), turn_id, language, scope[1] if scope[0] == "task" else None)
         try:
             if name in READS | WRITES:
                 return await self.file_call(member, name, arguments, approver, scope)
@@ -418,9 +436,11 @@ class HostComputerTools:
 
                     return await vault_fill.fill(logins, member, arguments, name.removeprefix("fill_"), write, hold,
                                                  failure_hint=vault_fill.CHANGED)
+            if batch.task_id is not None and not turn_id and hasattr(self.cards, "download_task_turn"):
+                batch.turn_id = self.cards.download_task_turn(member, batch.task_id)
             can_hand_back = private and turn_id and conversation_id is not None and self.cards is not None
             data, blocks, tab, reason = await self.browser_call(
-                name, arguments, approver, member, work, conversation_id, announce, can_hand_back=can_hand_back)
+                name, arguments, approver, member, work, conversation_id, announce, can_hand_back=can_hand_back, batch=batch)
             if reason:
                 signed_in = False
                 try:
@@ -459,8 +479,18 @@ class HostComputerTools:
                     data["status"] = "certificate_chosen"
                 else:
                     data["status"] = "owner_finished"
-            if placed := browser.take_downloads(member, active_scope()):
+            await batch.wait(data.get("status") == "download_started")
+            batch.collecting = False
+            placed = browser.take_downloads(member, active_scope()) + batch.ready
+            if placed:
                 data = {**data, "downloads": await self.attach_downloads(placed)}
+                if batch.ready and data.get("status") == "download_started" and not batch.pending:
+                    success = all(item["attached"] for item in data["downloads"])
+                    data.update(status="download_completed" if success else "download_failed",
+                                note="Only files marked attached are in the conversation. Report any failed download.")
+            if batch.pending:
+                data = {**data, "download_pending": True}
+            batch.ready.clear()
             return PluginResult(True, "tab_closed" if data.get("status") == "tab_closed" else None,
                                 text=json.dumps(data, ensure_ascii=False), blocks=blocks)
         except (BrowserError, VmError) as error:
@@ -474,11 +504,12 @@ class HostComputerTools:
         except Refused as error:
             return _refusal(error)
         finally:
+            batch.collecting = False
             self.active[member] -= 1
             if not self.active[member]:
                 del self.active[member]
 
-    async def browser_call(self, name, arguments, approver, member, work, conversation, announce, *, can_hand_back=False):
+    async def browser_call(self, name, arguments, approver, member, work, conversation, announce, *, can_hand_back=False, batch=None):
         browser = self.browser
         if member in browser.held:
             raise BrowserError("owner_holds_control")
@@ -551,20 +582,12 @@ class HostComputerTools:
                                  "The requested action was not performed. Read the page before using a ref or coordinates.")
                 return data, blocks, tab, None
             starts_download = name in INPUT_ACTIONS or name in ("browser_open", "browser_navigate")
-            if starts_download:
-                file_scope = active_scope()
-                if len(tab.download_scopes) < 2:
-                    tab.download_scopes.add(file_scope)
-                tab.download_action = (file_scope,)
-                if name in ("browser_open", "browser_navigate"):
-                    tab.download_requests.setdefault(arguments.get("url"), set()).add(file_scope)
-            try:
-                if name == "browser_upload":
-                    data, blocks = await self.upload(member, browser, tab, arguments, approver), []
-                else:
-                    data, blocks = await self.page_call(browser, tab, name, arguments, approver)
-            finally:
-                tab.download_action = None
+            if starts_download and not (name == "browser_dialog" and arguments.get("action") == "inspect"):
+                tab.download_batch = batch
+            if name == "browser_upload":
+                data, blocks = await self.upload(member, browser, tab, arguments, approver), []
+            else:
+                data, blocks = await self.page_call(browser, tab, name, arguments, approver)
             if name == "browser_open":
                 browser.owner_closed_current.pop(member, None)
             if name not in VIEWPORT_TOOLS or reads:
@@ -668,7 +691,7 @@ class HostComputerTools:
                 return {"target_id": tab.id, "tab_id": tab.id, "owner_needed": "certificate"}, []
             if not navigated:
                 return {"status": "download_started", "target_id": tab.id, "tab_id": tab.id,
-                        "note": "Chrome saves the file and it is attached to the conversation under its name; a later result names it. Tell the owner the name and that it is attached."}, []
+                        "note": "The download started. It is not yet confirmed as attached. A file card appears in this conversation only after the download is saved."}, []
         if name == "browser_click" and ("x" in arguments or "y" in arguments):
             return await host_page.viewport_action(browser, tab, "click", arguments, approver), []
         if name in PAGE_ACTIONS:
