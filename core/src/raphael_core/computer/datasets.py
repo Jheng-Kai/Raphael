@@ -21,6 +21,14 @@ SCHEMA = {"type": "object", "properties": {
 DEFINITION = {"description": "Keep a named dataset in your own computer between turns. Import workspace CSV, Excel (.xlsx) or Parquet files into a DuckDB table (multiple files union by column name), query SQL for a bounded table, list tables, or chart a two-column SELECT as an attachment. Use table to name an import. Dependencies install on first use in the workspace; no host access.", "parameters": SCHEMA}
 
 
+def data_path(member_key):
+    return f".raphael-data/members/{member_key}" if member_key is not None else ".raphael-data"
+
+
+def is_member_chart(relative, member_key):
+    return relative.parent == PurePosixPath(data_path(member_key)) and relative.match("chart-*.svg")
+
+
 def command_for(arguments):
     from . import dataset_runtime
     source = base64.b64encode(inspect.getsource(dataset_runtime).encode()).decode()
@@ -55,7 +63,7 @@ async def run_dataset(arguments, call, store=None, *, member_key=None):
         if not isinstance(member_key, str) or not re.fullmatch(r'[0-9a-f]{16}', member_key):
             return PluginResult(False, 'bad_arguments')
         arguments['member_key'] = member_key
-    folder = '.raphael-data' + (f'/members/{member_key}' if member_key is not None else '')
+    folder = data_path(member_key)
     uploads = []
     for index, source in enumerate(arguments["sources"]):
         if source.startswith('attachment:'):

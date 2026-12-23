@@ -38,7 +38,7 @@ from .takeover import TAKEOVER, TAKEOVER_REASON_REQUIRED, owner_waiting_result, 
 from .browser_tabs import BLANK, BROWSER_TABS, NEW_TAB, new_tab_of, rows as tab_rows, shown_tab
 from . import seat_launch
 from . import seat_view
-from . import file_tools, shell_writes
+from . import datasets, file_tools, shell_writes
 from .write_floor import WriteFloor
 from . import safety as step_safety
 from . import checkpoints as checkpoint_store
@@ -577,8 +577,7 @@ class VmTools:
                            browser_tabs={**BROWSER_TABS, "description": BROWSER_TABS["description"] + " " + VM_CONTRACT}, run_steps=RUN_STEPS)
         definitions["attachment_to_computer"] = ATTACHMENT_TO_COMPUTER
         definitions.update(file_tools.DEFINITIONS)
-        from .datasets import DEFINITION
-        definitions["dataset"] = DEFINITION
+        definitions["dataset"] = datasets.DEFINITION
         keys = []
         for name, definition in definitions.items():
             key = tool_key(f"computer-{target.key}", name)
@@ -1275,11 +1274,10 @@ class VmTools:
         if tool.name == "run_steps":
             return await self._run_steps(key, arguments, approver=approver, task_id=task_id, pool=pool)
         if tool.name == "dataset":
-            from .datasets import run_dataset
             async def execute(name, args):
                 return await self.call(tool_key(f"computer-{target.key}", name), args, approver=approver, task_id=task_id, pool=pool)
-            return await run_dataset(arguments, execute, self.attachments,
-                                     **({"member_key": target.key} if target.container == "shared" else {}))
+            return await datasets.run_dataset(arguments, execute, self.attachments,
+                                              member_key=target.key if target.container == "shared" else None)
         result, owner, changing, since, ended = PluginResult(False, "blocked"), None, None, 0.0, []
         ENDED.set(ended)
         try:
@@ -1675,8 +1673,10 @@ class VmTools:
     def member_file_path(self, target, path, member=None):
         guest = PurePosixPath(path)
         workspace = PurePosixPath(self.vm.guest_workspace(target))
-        if target.container and guest.is_relative_to(GUEST) and not guest.is_relative_to(PurePosixPath(GUEST) / "members"):
-            return str(workspace / guest.relative_to(GUEST))
+        if target.container and guest.is_relative_to(GUEST):
+            relative = guest.relative_to(GUEST)
+            if not relative.is_relative_to("members") and not datasets.is_member_chart(relative, target.key):
+                return str(workspace / relative)
         if not guest.is_absolute() and not path.startswith("~"):
             work = self.vm.guest_work_folder(target, member) if target.projects and member is not None else workspace
             return str(PurePosixPath(work) / guest)

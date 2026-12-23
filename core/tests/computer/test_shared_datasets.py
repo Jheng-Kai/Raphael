@@ -1,12 +1,18 @@
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 from raphael_core.computer import dataset_runtime, datasets
+from raphael_core.computer.host_computer import HostComputerTools
+from raphael_core.computer.vm import GUEST
+from raphael_core.computer.vm_tools import BROWSER_OPEN, VmTools
+from raphael_core.services.attachment_store import AttachmentStore
 from .test_seat_tools import seat_tools, call
 from .test_seat_wiring import shared_vm
+from .test_vm import Bridge, EmptyHub, container
 
 
 def test_member_folders_isolate_databases_locks_imports_and_charts_but_keep_venv_common(tmp_path):
@@ -32,7 +38,6 @@ def test_runtime_refuses_invalid_core_keys(tmp_path, key):
 
 @pytest.mark.parametrize('part', ['members', 'member'])
 def test_runtime_refuses_symbolic_member_folders_even_if_they_point_inside(tmp_path, monkeypatch, part):
-    from pathlib import Path
     expected = tmp_path / '.raphael-data/members'
     if part == 'member':
         expected /= 'a' * 16
@@ -43,7 +48,6 @@ def test_runtime_refuses_symbolic_member_folders_even_if_they_point_inside(tmp_p
 
 
 async def test_member_cannot_supply_the_core_key_and_attachment_uses_the_core_folder(tmp_path, monkeypatch):
-    from raphael_core.services.attachment_store import AttachmentStore
     from raphael_core.services.attachments import Attachment
     store = AttachmentStore(tmp_path)
     file = store.save(Attachment('a.csv', 'text/csv', b'n\n1\n'))
@@ -103,5 +107,45 @@ def test_runtime_queries_lists_locks_and_charts_follow_member_folder_with_inject
         assert dataset_runtime.execute(args, tmp_path)['rows'] == [(value,)]
         assert dataset_runtime.execute({**args, 'action': 'list'}, tmp_path)['rows'] == [('only_' + key,)]
         result = dataset_runtime.execute({**args, 'action': 'chart', 'sql': "SELECT 'one',n FROM only_" + key}, tmp_path)
-        assert __import__('pathlib').Path(result['chart_path']).parent == folder
+        assert Path(result['chart_path']).parent == folder
         assert locks[-1] == str(folder / 'sales.lock')
+
+
+@pytest.mark.parametrize("mode", ["shared", "per-bot"])
+async def test_a_dataset_chart_reaches_the_conversation_with_its_original_path(shared_vm, tmp_path, conn, monkeypatch, mode):
+    vm, runtime = shared_vm
+    vm.settings.set("computer_vm_mode", mode)
+    target = await vm.seat(1)
+    runtime.raw = container(vm, target, runtime)
+    hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
+    hub.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
+    await hub.prepare(1)
+    root = tmp_path / "guest"
+    root.mkdir()
+    folder = dataset_runtime.data_folder({"member_key": target.key} if mode == "shared" else {}, root)
+    drawn = Path(dataset_runtime.chart(folder, ["month", "sales"], [("一 月", 10)]))
+    inside = GUEST + "/" + drawn.relative_to(root.resolve()).as_posix()
+    monkeypatch.setattr(vm, "execute", AsyncMock(return_value={"exit_code": 0, "output": json.dumps({"chart_path": inside})}))
+
+    async def read(target, path, *, limit):
+        return (root / Path(path).relative_to(GUEST)).read_bytes()
+
+    monkeypatch.setattr(vm, "read_file", read)
+    try:
+        result = await call(hub, 1, "dataset", {"action": "chart", "dataset": "sales", "sql": "SELECT month, sales FROM data"})
+        assert result.ok, result.text
+        attachment = json.loads(result.text)["attachment"]
+        assert attachment["name"] == drawn.name
+        assert hub.attachments.path(attachment["id"]).read_bytes() == drawn.read_bytes()
+        assert await hub.attachments.original_place({"id": attachment["id"]}) == {"member": 1, "path": inside}
+    finally:
+        await hub.aclose()
+
+
+async def test_only_the_members_own_chart_skips_workspace_translation(seat_tools):
+    hub, vm, _ = seat_tools
+    target = vm.target(1)
+    folder = f".raphael-data/members/{target.key}"
+    other = f".raphael-data/members/{vm.target(2).key}"
+    for relative in ("資料 表.csv", f"{folder}/sales.duckdb", f"{other}/chart-sales.svg", f"{folder}/imports/chart-sales.svg"):
+        assert hub.member_file_path(target, f"{GUEST}/{relative}", 1) == f"{vm.guest_workspace(target)}/{relative}"
