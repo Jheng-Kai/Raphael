@@ -34,7 +34,7 @@ test("the Connections pill wears the rim in the list and none on the rail, and t
   expect(rule(styles, ".page-agent .cmp-bar .btn.cmp-attach, .page-agent .cmp-bar .btn.cmp-voice")).toContain("background: var(--float-ctl); box-shadow: inset 0 0 0 1px var(--key-edge)");
 });
 
-test("what stands on the page by itself is a step lighter than the page in both themes, with a washed edge, and grows a little deeper under the pointer", () => {
+test("what stands on the page by itself is a step lighter than the page in both themes, with a hairline edge, and grows a little deeper under the pointer", () => {
   const lightness = (hex: string): number => parseInt(hex.slice(1, 3), 16);
   for (const body of [light, dark]) {
     for (const ground of ["content", "side"]) expect(lightness(token(body, "rise")!), ground).toBeGreaterThan(lightness(token(body, ground)!));
@@ -49,7 +49,7 @@ test("what stands on the page by itself is a step lighter than the page in both 
   };
   for (const [file, selectors] of Object.entries(standing)) for (const selector of selectors) expect(rule(read(file), selector), selector).toContain("background: var(--rise)");
   const heads = ":is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon";
-  expect(rule(styles, `${heads}, .page-agent .cmp-bar .btn.cmp-attach, .page-agent .cmp-bar .btn.cmp-voice`)).toContain("background: var(--rise); box-shadow: inset 0 0 0 1px var(--edge-rim)");
+  expect(rule(styles, `${heads}, .page-agent .cmp-bar .btn.cmp-attach, .page-agent .cmp-bar .btn.cmp-voice`)).toContain("border: var(--hair) solid var(--row-line); border-radius: var(--r-pill); background: var(--rise);");
   expect(rule(styles, `${heads}:is(:hover, [aria-expanded="true"]):not(:disabled)`)).toContain("background: var(--rise-wash)");
   expect(rule(styles, ['attach', 'voice'].map(name => `.page-agent .cmp-bar .btn.cmp-${name}:is(:hover, [aria-expanded="true"]):not(:disabled)`).join(", "))).toContain("background: var(--float-ctl-hover)");
   expect(rule(read("members.css"), ".mb-det")).toContain("background: var(--content)");

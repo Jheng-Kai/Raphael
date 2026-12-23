@@ -18,6 +18,7 @@ import { createAttachmentMedia } from "./attachment-media";
 import { openMediaLightbox } from "./media-lightbox";
 import { LIBRARY_LIMIT, panelLibraryHTML, readPanelWork, type LibraryFilter, type PanelWork } from './member-panel-work';
 import { tabs } from './ui';
+import { markScrolled } from './scroll-marks';
 import { describeError } from "./format";
 import { askInChat, askPending, onAskPending } from "./chat-ask";
 import { type Messaging, type MessagingKind, chatChannelsHTML, createMemberChannel, createRaphaelChannel } from "./messaging";
@@ -71,6 +72,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   const closeButton = el.querySelector<HTMLElement>('[data-det="close"]')!;
   const gearButton = el.querySelector<HTMLElement>('[data-det="gear"]')!;
   const libraryMedia = createAttachmentMedia(el.querySelector<HTMLElement>(".mb-det-scroll")!, id => api.core("attachments.get", { id }));
+  markScrolled(el.querySelector<HTMLElement>(".mb-det-scroll")!, el, 8);
   let drawn = "";
 
   let tab: DetailsTab = "details";

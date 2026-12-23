@@ -1197,15 +1197,15 @@ export function checkRendered(name, context = {}) {
       }
       const edge = cards[0]?.[1].getBoundingClientRect(), first = cards[0] && getComputedStyle(cards[0][1]);
       for (const [head, card] of cards) {
-        const box = card.getBoundingClientRect(), style = getComputedStyle(card), row = card.querySelector('.mb-rt, .slist > .row, .lib-row, .rz-builtin-row');
+        const box = card.getBoundingClientRect(), style = getComputedStyle(card), mark = [...card.querySelectorAll('.routine-sentence > .i, .msg-name > :first-child, .lib-icon')].find(visible);
         require(Math.abs(box.left - edge.left) <= 1 && Math.abs(box.right - edge.right) <= 1, `the cards are one width (${Math.round(box.left)}-${Math.round(box.right)} vs ${Math.round(edge.left)}-${Math.round(edge.right)})`);
-        require(style.backgroundColor === first.backgroundColor && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.borderTopWidth === first.borderTopWidth && parseFloat(style.borderTopWidth) === 1 && style.borderTopColor === first.borderTopColor && style.borderTopLeftRadius === first.borderTopLeftRadius && parseFloat(style.borderTopLeftRadius) >= 11, 'the cards share one frame, fill and corner');
-        require(Math.abs(parseFloat(style.paddingLeft) - 8) <= 1 || card.matches('.mp-empty, .mb-card-wait'), `a card has 8 px inside (${style.paddingLeft})`);
-        const rowPad = row ? parseFloat(getComputedStyle(row).paddingLeft) : 0, inner = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft) + rowPad;
+        require(style.backgroundColor === first.backgroundColor && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.borderTopWidth === first.borderTopWidth && ["1px", "0.5px"].includes(style.borderTopWidth) && style.borderTopColor === first.borderTopColor && style.borderTopLeftRadius === first.borderTopLeftRadius && parseFloat(style.borderTopLeftRadius) >= 11, 'the cards share one frame, fill and corner');
+        require(parseFloat(style.paddingLeft) === (card.matches('.lib-card') ? 4 : card.matches('.mp-empty, .mb-card-wait') ? 12 : 0), `only the Library's card and one line of words have padding of their own (${style.paddingLeft})`);
         const start = head.getBoundingClientRect().left + parseFloat(getComputedStyle(head).paddingLeft);
-        require(Math.abs(inner - start) <= 1, `a label starts where its card's row text starts (${Math.round(start)} vs ${Math.round(inner)})`);
-        if (row) require(rowPad === 8, `a row has 8 px of its own inside the card (${rowPad})`);
-        if (!card.querySelector('.lib-row')) for (const item of card.querySelectorAll('.mb-routine-row, .slist > .row')) require(item.getBoundingClientRect().height >= 44 - 1, `a row of a card is at least 44 px tall (${Math.round(item.getBoundingClientRect().height)})`);
+        require(Math.abs(start - box.left - 12) <= 1, `a label starts 12 px inside its card's edge (${Math.round(start - box.left)})`);
+        if (mark) require(Math.abs(mark.getBoundingClientRect().left - start) <= 1, `a card's marks start where its label starts (${Math.round(mark.getBoundingClientRect().left)} vs ${Math.round(start)})`);
+        if (!card.querySelector('.lib-row')) for (const item of card.querySelectorAll('.mb-routine-row, .slist > .row')) require(item.getBoundingClientRect().height >= 40 - 1, `a row of a card is at least 40 px tall (${Math.round(item.getBoundingClientRect().height)})`);
+        for (const toggle of card.querySelectorAll('.tg')) require(Math.abs(toggle.offsetWidth - 32) < 1 && Math.abs(toggle.offsetHeight - 20) < 1, `a switch in the panel is 32 by 20 (${toggle.offsetWidth} by ${toggle.offsetHeight})`);
         require(card.scrollWidth <= card.clientWidth + 1, 'a card holds its rows without overflow');
       }
       const heights = [...panel.querySelectorAll('.mb-tab-body .mb-card:not(.lib-card):not(.mp-empty):not(.mb-card-wait) :is(.mb-routine-row, .slist > .row)')].map(node => node.getBoundingClientRect().height);
@@ -1227,8 +1227,8 @@ export function checkRendered(name, context = {}) {
       const closeRight = panel.querySelector('[data-det="close"]').getBoundingClientRect().right, listBox = panel.querySelector('.mb-rts').getBoundingClientRect(), tabBar = panel.querySelector('.mb-tabs .tabs').getBoundingClientRect();
       const controls = document.querySelector('.window-controls')?.getBoundingClientRect(), head = panel.querySelector('.mb-det-head').getBoundingClientRect();
       const underControls = controls && head.right > controls.left && head.top < controls.bottom;
-      const wanted = underControls ? controls.left - 14 : listBox.right;
-      require(Math.abs(closeRight - wanted) <= 2, `close stands ${underControls ? "14 px before the window's buttons" : "on the content's right edge"} (${Math.round(closeRight)} vs ${Math.round(wanted)})`);
+      const wanted = underControls ? controls.left - 14 : head.right - 12;
+      require(Math.abs(closeRight - wanted) <= 2, `close stands ${underControls ? "14 px before the window's buttons" : "12 px from the panel's edge"} (${Math.round(closeRight)} vs ${Math.round(wanted)})`);
       require(Math.abs((tabBar.left + tabBar.right) / 2 - (listBox.left + listBox.right) / 2) < 1, 'the tabs sit in the middle of the content');
       require(['mb-panel-routines', 'mb-panel-suggest'].join() === [...panel.querySelectorAll('.mb-tab-body > section')].map(section => section.className).join(), 'a member\'s Details holds the routines and the chat platforms');
     } else if (name === 'member-panel-details-empty') {
@@ -1248,7 +1248,7 @@ export function checkRendered(name, context = {}) {
       require(!body.querySelector('[data-panel-more], .lib-more, .lib-pic, .team-file, time') && !body.querySelector('[data-panel-file^="link:"]') && !/example\.com/.test(body.textContent), 'no links, no times, no 「顯示更多」');
       require(chips.map(button => button.textContent).join() === '全部,頁面,媒體,檔案', `the chips are 全部, 頁面, 媒體, 檔案 (${chips.map(button => button.textContent)})`);
       require(bar.getBoundingClientRect().bottom <= groups[0].getBoundingClientRect().top + 1, 'the chips stand above the first group');
-      require(new Set(chips.map(button => Math.round(button.getBoundingClientRect().top))).size === 1 && chips.every(button => Math.abs(button.getBoundingClientRect().height - 26) <= 1), 'the chips are one row of 26 px pills');
+      require(new Set(chips.map(button => Math.round(button.getBoundingClientRect().top))).size === 1 && chips.every(button => Math.abs(button.getBoundingClientRect().height - 28) <= 1), 'the chips are one row of 28 px pills');
       const pressed = chips.filter(button => button.getAttribute('aria-pressed') === 'true');
       require(pressed.length === 1 && pressed[0].dataset.libFilter === chipName, `the ${chipName} chip is the one pressed (${pressed.map(button => button.dataset.libFilter)})`);
       const lit = getComputedStyle(pressed[0]), quiet = getComputedStyle(chips.find(button => button !== pressed[0]));
@@ -1261,7 +1261,7 @@ export function checkRendered(name, context = {}) {
       for (const card of box) {
         const rect = card.getBoundingClientRect(), style = getComputedStyle(card);
         require(Math.abs(rect.left - first.left) <= 1 && Math.abs(rect.right - first.right) <= 1, 'the cards are one width');
-        require(parseFloat(style.borderTopWidth) === 1 && parseFloat(style.borderTopLeftRadius) >= 11 && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && Math.abs(parseFloat(style.paddingLeft) - 8) <= 1, 'a card is a framed rounded surface with 8 px inside');
+        require(["1px", "0.5px"].includes(style.borderTopWidth) && parseFloat(style.borderTopLeftRadius) >= 11 && style.backgroundColor !== 'rgba(0, 0, 0, 0)' && parseFloat(style.paddingLeft) === 4, 'a card is a framed rounded surface with 4 px inside');
         require(Math.abs(rect.left - chips[0].getBoundingClientRect().left) <= 1, 'the chips start at the card edge');
       }
       require(panel.scrollWidth <= panel.clientWidth + 1 && scroll.scrollWidth <= scroll.clientWidth + 1 && first.right <= panel.getBoundingClientRect().right, 'nothing overflows the panel sideways');
@@ -1272,7 +1272,7 @@ export function checkRendered(name, context = {}) {
       for (const row of rows) {
         const rect = row.getBoundingClientRect(), mark = row.querySelector('.lib-icon').getBoundingClientRect(), title = row.querySelector('.lib-title'), style = getComputedStyle(row);
         require(row.tagName === 'BUTTON' && Math.abs(rect.height - 36) <= 1, `a row is a 36 px button (${rect.height})`);
-        require(Math.abs(mark.width - 20) <= 1 && Math.abs(mark.height - 20) <= 1 && row.querySelector('.lib-icon > .i, .lib-icon > img'), 'a 20 px mark');
+        require(Math.abs(mark.width - 24) <= 1 && Math.abs(mark.height - 24) <= 1 && row.querySelector('.lib-icon > .i, .lib-icon > img') && [...row.querySelectorAll('.lib-icon > .i')].every(icon => icon.getBoundingClientRect().width === 20), 'a 24 px mark: a picture fills it, an icon is 20 px');
         require(title.textContent.trim() && Math.abs(title.getBoundingClientRect().left - titleLeft) <= 1 && title.getBoundingClientRect().left >= mark.right + 8, 'titles start in one column after the mark');
         require(row.scrollWidth <= row.clientWidth + 1 && title.getBoundingClientRect().right <= rect.right, 'a long title is cut by its row, never wider');
         require(parseFloat(style.borderTopWidth) === 0 && (row.matches(':hover') || style.backgroundColor === 'rgba(0, 0, 0, 0)'), 'rows are not framed');
@@ -1286,7 +1286,7 @@ export function checkRendered(name, context = {}) {
       require(new Set([...marks.values()].filter(Boolean)).size === [...marks.values()].filter(Boolean).length, 'different kinds wear different marks');
       if (['all', 'media'].includes(chipName) && !long) {
         const thumbs = [...body.querySelectorAll('.lib-thumb')];
-        require(thumbs.length === 3 && thumbs.every(thumb => thumb.querySelector('img[src]') && Math.abs(thumb.getBoundingClientRect().width - 20) <= 1 && Math.abs(thumb.getBoundingClientRect().height - 20) <= 1 && parseFloat(getComputedStyle(thumb).borderTopLeftRadius) >= 3), "today's three pictures are 20 px rounded thumbnails, loaded");
+        require(thumbs.length === 3 && thumbs.every(thumb => thumb.querySelector('img[src]') && Math.abs(thumb.getBoundingClientRect().width - 24) <= 1 && Math.abs(thumb.getBoundingClientRect().height - 24) <= 1 && parseFloat(getComputedStyle(thumb).borderTopLeftRadius) >= 3), "today's three pictures are 24 px rounded thumbnails, loaded");
         require(!rows.some(row => row.querySelector('.lib-icon[data-kind="image"] > .i')), 'a picture with a stored copy is never the plain icon');
       }
       if (['all', 'files'].includes(chipName) && !long) {
@@ -1298,7 +1298,7 @@ export function checkRendered(name, context = {}) {
     } else if (/^member-panel-library-single(?:-pages)?$/.test(name)) {
       const body = panel.querySelector('.mb-tab-body'), chips = [...body.querySelectorAll('.lib-filters [data-lib-filter]')], pages = name.endsWith('-pages');
       require(chips.map(button => button.dataset.libFilter).join() === 'all,pages,media,files' && chips.map(button => button.textContent).join() === '全部,頁面,媒體,檔案', `a Library of one kind still has the four chips in order (${chips.map(button => button.textContent)})`);
-      require(new Set(chips.map(button => Math.round(button.getBoundingClientRect().top))).size === 1 && chips.every(button => Math.abs(button.getBoundingClientRect().height - 26) <= 1), 'the chips are one row of 26 px pills');
+      require(new Set(chips.map(button => Math.round(button.getBoundingClientRect().top))).size === 1 && chips.every(button => Math.abs(button.getBoundingClientRect().height - 28) <= 1), 'the chips are one row of 28 px pills');
       const pressed = chips.filter(button => button.getAttribute('aria-pressed') === 'true');
       require(pressed.length === 1 && pressed[0].dataset.libFilter === (pages ? 'pages' : 'all'), `the ${pages ? 'pages' : 'all'} chip is the one pressed`);
       require(chips.every(button => button.getBoundingClientRect().right <= panel.getBoundingClientRect().right) && panel.scrollWidth <= panel.clientWidth + 1, 'the four chips fit the panel');
@@ -4210,7 +4210,7 @@ export function checkRendered(name, context = {}) {
     require(card.querySelectorAll('[data-msg="disconnect"]').length === 1 && !card.querySelector('[data-msg="expand"], [data-overflow], .row > .lbl > .d') && !card.textContent.includes(label), "one unplug, no expand control, overflow or disconnect copy in the list");
     const left = mark.getBoundingClientRect().left, right = unplug.getBoundingClientRect().right;
     require(Math.abs(face.getBoundingClientRect().left - left) < 1, "the person's avatar aligns with the Telegram mark");
-    require(Math.abs(toggle.getBoundingClientRect().right - right) < 1, "the unplug aligns with the switch at the right edge");
+    require(Math.abs(toggle.getBoundingClientRect().right - unplug.querySelector("svg").getBoundingClientRect().right) <= 2, "the unplug's icon ends where the switch ends, at the right edge");
     return { check: name, rows: rows.length, left, right };
   }
   if (name === "telegram-no-context-menu") {
@@ -10656,9 +10656,9 @@ export function checkRendered(name, context = {}) {
     require(face.matches(':hover') && getComputedStyle(pencil).opacity === '1' && visible(pencil.querySelector('svg.i')), "the pencil shows under the pointer");
     const a = face.getBoundingClientRect(), b = pencil.getBoundingClientRect(), icon = pencil.querySelector('svg.i').getBoundingClientRect();
     const slime = face.querySelector(':scope > .av');
-    require(/brightness\(0\.5\)/.test(getComputedStyle(slime).filter), "the whole face dims along its outline");
-    require(b.width <= a.width / 2 + 1 && Math.abs((b.left + b.right) / 2 - (a.left + a.right) / 2) <= 1 && Math.abs((icon.left + icon.right) / 2 - (a.left + a.right) / 2) <= 1, "a small round chip with the pencil stands in the middle of the face, never a circle over all of it");
-    require(icon.width === 20, "a 20px pencil");
+    require(/brightness\(0\.3\)/.test(getComputedStyle(slime).filter), "the whole face dims along its outline");
+    require(getComputedStyle(pencil).backgroundColor === 'rgba(0, 0, 0, 0)' && Math.abs((b.left + b.right) / 2 - (a.left + a.right) / 2) <= 1 && Math.abs((icon.left + icon.right) / 2 - (a.left + a.right) / 2) <= 1 && Math.abs((icon.top + icon.bottom) / 2 - (a.top + a.bottom) / 2) <= 1, "the pencil alone stands in the middle of the face, never on a circle of its own");
+    require(icon.width === 16, "a 16px pencil");
     return { check: name };
   }
   if (name === "slime-picker") {
@@ -11532,7 +11532,7 @@ export function checkRendered(name, context = {}) {
     const reaches = page.right >= innerWidth - 1 && !pane.classList.contains("has-side-thread") && !(pane.closest(".page-agent")?.dataset.det === "open" && !pane.classList.contains("au-room-pane") && innerWidth >= 1120);
     const mac = document.documentElement.dataset.platform === "macos", end = mac ? innerWidth : controls.left;
     if (edge !== null && reaches && !mac) require(Math.abs(controls.left - edge - 14) <= 2, `the tools end 14 px short of the window's buttons: ${Math.round(controls.left - edge)} (${Math.round(edge)} and ${Math.round(controls.left)})`);
-    if (edge !== null && reaches && mac) { const probe = document.createElement("div"); probe.style.cssText = "position:absolute;visibility:hidden;width:var(--row-edge)"; pane.append(probe); const inset = probe.getBoundingClientRect().width; probe.remove(); require(inset >= 16 && Math.abs(innerWidth - edge - inset) <= 2, `on a Mac the tools keep the pane's inset (${inset} px) from the window's edge: ${Math.round(innerWidth - edge)}`); }
+    if (edge !== null && reaches && mac) { const probe = document.createElement("div"); probe.style.cssText = "position:absolute;visibility:hidden;width:var(--row-edge)"; pane.append(probe); const inset = probe.getBoundingClientRect().width; probe.remove(); require(inset >= 12 && Math.abs(innerWidth - edge - 12) <= 2, `on a Mac the tools end 12 px from the window's edge: ${Math.round(innerWidth - edge)}`); }
     for (const button of tools) { const b = box(button); require(b.right <= page.right + 1, "a tool stays inside its pane"); }
     const at = (x, y) => document.elementFromPoint(x, y);
     const dimmed = (pane.closest(".page-agent")?.dataset.det === "open" && !pane.classList.contains("au-room-pane") && innerWidth < 1120)
@@ -11562,7 +11562,7 @@ export function checkRendered(name, context = {}) {
     require(buttons.length >= 2, "the panel's gear and close stand in its row");
     for (const button of buttons) require(Math.abs(box(button).top + box(button).height / 2 - 30) <= 2, `a panel button is level with the window's buttons' row, 30 px from the top: ${Math.round(box(button).top + box(button).height / 2)}`);
     const last = Math.max(...buttons.map(button => box(button).right));
-    const mac = document.documentElement.dataset.platform === "macos", end = mac ? innerWidth : controls.left, gap = mac ? 16 : 14;
+    const mac = document.documentElement.dataset.platform === "macos", end = mac ? innerWidth : controls.left, gap = mac ? 12 : 14;
     require(Math.abs(end - last - gap) <= 2, `the panel's last button ends ${gap} px short of the window's ${mac ? "edge" : "buttons"}: ${Math.round(end - last)}`);
     require(head.hasAttribute("data-window-drag"), "the panel's row moves the window");
     for (const button of buttons) { const b = box(button), hit = document.elementFromPoint(b.left + b.width / 2, b.top + 6); require(hit && button.contains(hit), `the pointer reaches the panel's ${button.getAttribute("aria-label")} at the top of the row`); }

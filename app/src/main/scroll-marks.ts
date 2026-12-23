@@ -18,8 +18,8 @@ export function markScrolling(root: EventTarget, bars = ".main, .modal-body, .cs
   };
 }
 
-export function markScrolled(area: HTMLElement, frame: HTMLElement): () => void {
-  const follow = (): void => { frame.toggleAttribute("data-scrolled", area.scrollTop > BAR_AFTER); };
+export function markScrolled(area: HTMLElement, frame: HTMLElement, after = BAR_AFTER): () => void {
+  const follow = (): void => { frame.toggleAttribute("data-scrolled", area.scrollTop > after); };
   area.addEventListener("scroll", follow, { passive: true });
   return follow;
 }
