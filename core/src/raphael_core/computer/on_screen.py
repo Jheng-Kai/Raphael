@@ -18,7 +18,9 @@ _API = re.compile(r"\[(?:system\.)?diagnostics\.process\]::start\s*\(|\bshellexe
 _RUNDLL = re.compile(r"\b(?:url|shell32|ieframe)\.dll\b|fileprotocolhandler|shellexec_rundll|openurl", re.I)
 _APPLESCRIPT = re.compile(r"\b(?:activate|open location|launch)\b", re.I)
 _WORD = re.compile(rf"{_STRING.pattern}|\S+", re.X)
-_BOUNDARIES = re.compile(rf"{_STRING.pattern}|(?P<boundary>&&|[;&|(){{}}\r\n])", re.X)
+_IN_A_WORD = r"\$\{[^{}()`]*\} | \$\(\([^()]*\)\) | \{[^\s{}()]*(?:,|\.\.)[^\s{}()]*\} | &>>? | [<>]&"
+_BOUNDARIES = re.compile(rf"{_STRING.pattern}|{_IN_A_WORD}|(?P<boundary>&&|[;&|(){{}}\r\n])", re.X)
+_LOOP = re.compile(r"\s*(?:for|foreach|if|while|until)\b", re.I)
 _SHELLS = frozenset({"cmd", "powershell", "pwsh", "bash", "sh", "zsh", "dash", "ksh"})
 _RUNNERS = _SHELLS | {"dash", "ksh", "fish", "csh", "tcsh", "eval", "source", ".", "xargs", "ssh", "su"}
 _INTERPRETER = re.compile(r"(?:pythonw?|py|pypy3?|node(?:js)?|deno|bun|ruby|perl|php|lua|rscript|julia)(?:\d+(?:\.\d+)*)?")
@@ -33,12 +35,18 @@ _RUNS = frozenset({"/c", "/k", "/r", "-c", "-command", "-commandwithargs"})
 
 
 def _parts(command: str) -> Iterator[tuple[str, bool]]:
-    start, invoked = 0, False
+    start, invoked, going, outer = 0, False, False, []
     for match in _BOUNDARIES.finditer(command):
         if boundary := match["boundary"]:
-            yield command[start:match.start()], invoked
+            text = command[start:match.start()]
+            if not going:
+                yield text, invoked
+            if boundary in "({":
+                outer.append(going or bool(text.strip()) and not _LOOP.match(text))
+            going = boundary in ")}" and bool(outer) and outer.pop()
             start, invoked = match.end(), boundary == "&"
-    yield command[start:], invoked
+    if not going:
+        yield command[start:], invoked
 
 
 def _program(word: str) -> str:
@@ -46,7 +54,8 @@ def _program(word: str) -> str:
     return name.removesuffix(".exe")
 
 
-def _opens(part: str, mac: bool, invoked: bool, *, quoted_commands: bool) -> str:
+def _opens(part: str, platform: str, invoked: bool, *, quoted_commands: bool) -> str:
+    mac = platform == "darwin"
     tokens = iter(_WORD.finditer(part))
     for token in tokens:
         raw = token.group()
@@ -67,7 +76,7 @@ def _opens(part: str, mac: bool, invoked: bool, *, quoted_commands: bool) -> str
                 payload = part[flag.end():].strip()
                 if payload and payload[0] in "\"'" and payload.endswith(payload[0]) and _WORD.fullmatch(payload):
                     payload = payload[1:-1]
-                return _launches(payload, mac, quoted_commands=program not in ("powershell", "pwsh"))
+                return _launches(payload, platform, quoted_commands=program not in ("powershell", "pwsh"))
         return ""
     if program in _OPENERS or program in _WINDOWED or (mac and program == "open"):
         return part
@@ -75,21 +84,21 @@ def _opens(part: str, mac: bool, invoked: bool, *, quoted_commands: bool) -> str
         return part if _RUNDLL.search(part) else ""
     if mac and program == "osascript":
         return part if _APPLESCRIPT.search(part) else ""
-    return part if (_SCHEME.fullmatch(first) or first.casefold().endswith(_OPENED)
+    return part if platform == "win32" and (_SCHEME.fullmatch(first) or first.casefold().endswith(_OPENED)
                     or invoked and first.casefold().endswith(".exe") and not _CONSOLE.fullmatch(program)) else ""
 
 
-def _launches(command: str, mac: bool, *, quoted_commands: bool = False) -> str:
+def _launches(command: str, platform: str, *, quoted_commands: bool = False) -> str:
     def mask_string(match):
         if re.search(r"\bnew-object\s+-comobject\s*$", command[:match.start()], re.I):
             return match[0]
         return " "
 
-    command = _without_script_bodies(command)
+    command = re.sub(r"`\r?\n" if platform == "win32" else r"(?<!\\)\\\r?\n", " ", _without_script_bodies(command))
     if found := _API.search(_STRING.sub(mask_string, command)):
         return found[0]
     for part, invoked in _parts(command):
-        if found := _opens(part, mac, invoked, quoted_commands=quoted_commands):
+        if found := _opens(part, platform, invoked, quoted_commands=quoted_commands):
             return found
     return ""
 
@@ -180,8 +189,7 @@ def _without_script_bodies(command: str) -> str:
 
 
 def on_screen_fragment(command: str, platform: str = sys.platform) -> str:
-    mac = platform == "darwin"
-    found = _launches(command, mac, quoted_commands=mac)
+    found = _launches(command, platform, quoted_commands=platform == "darwin")
     text = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", found).split())
     if not found:
         return ""

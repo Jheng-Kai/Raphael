@@ -60,6 +60,10 @@ Core only: `core/tests/agent/test_safety.py`, `core/tests/agent/test_action_mode
 `core/tests/computer/test_shell_writes.py`, `core/tests/computer/test_rules.py`, `core/tests/computer/test_control_rules.py`. Not
 covered offline: how often a live model sets `ask_first`, and a real site's buttons.
 
+On the desktop a yes counts for one state of the window only (R-COMP-YES-01): after a question `ComputerRun._act` looks
+again, and `snapshot.as_it_was` with `snapshot.counterpart` decides whether the step may still be taken
+(`core/tests/computer/test_yes_for_the_window.py`). Not covered offline: how a real app names its rows and its focus.
+
 A second look before a step is handed over by its words (R-COMP-HANDOFF-02). On Raphael Chrome (`host_page`) and the owner's
 desktop (`ComputerRun._act`), a step whose only reason to be the owner's is a sign-in, code or payment word in a name
 (`computer.safety.settle`: `judge` with and without the words) goes to `SafetyJudge.owner_step`, which asks
@@ -71,7 +75,7 @@ at once with its button, a select is shown as a select, every ref step is checke
 (`FIELD_REASON`) whatever its name, and a cleared ref again just before it acts; a cleared step is refused with
 `browser_page_changed` when the document or the address changed by the last check before it acts, or, for a point, the element
 under it (its name, link and document, `INPUT_TARGET`) or a private form changed. A drag is not looked at. A password field, a one-time-code, CAPTCHA
-or card field and anything but a plain false keep the hand-over. Core and Rust only:
+or card field and anything but a plain false keep the hand-over; a CAPTCHA that asks nothing or has its answer is none (R-COMP-HOST-14, `captcha-step.test.ts`). Core and Rust only:
 `core/tests/computer/test_safety.py`, `core/tests/computer/test_run.py`, `core/tests/computer/test_host_computer.py`,
 `core/tests/agent/test_safety.py`, `core/tests/agent/test_safety_turns.py`, `core/tests/background/test_long_work.py`,
 `app/src-tauri/src/computer/mod.rs`, `app/src-tauri/src/computer/policy.rs`.

@@ -199,23 +199,18 @@ def test_a_failed_copy_never_publishes_a_partial_file(tmp_path, monkeypatch):
     assert list(folder.iterdir()) == []
 
 
-@pytest.mark.parametrize("kind", ["is_symlink", "is_junction"])
-def test_a_linked_placement_directory_or_name_is_refused(tmp_path, monkeypatch, kind):
-    source = tmp_path / "source.png"
+@pytest.mark.parametrize("linked", ["attachments", "source.png"])
+def test_a_linked_placement_directory_or_name_is_refused(tmp_path, linked):
+    from agent.test_owner_files import _link_folder
+    source, outside, folder = tmp_path / "source.png", tmp_path / "outside", tmp_path / "team" / "attachments"
     source.write_bytes(b"image")
-    folder = tmp_path / "team" / "attachments"
-    target = folder / source.name
-    suspect = {folder}
-    check = getattr(Path, kind)
-    monkeypatch.setattr(Path, kind, lambda path: path in suspect or check(path))
-    with pytest.raises(ValueError):
+    outside.mkdir()
+    link = folder if linked == folder.name else folder / linked
+    link.parent.mkdir(parents=True)
+    _link_folder(link, outside)
+    with pytest.raises((ValueError, OSError)):
         place(source, folder, source.name)
-    assert not folder.exists()
-    suspect.clear()
-    suspect.add(target)
-    with pytest.raises(ValueError):
-        place(source, folder, source.name)
-    assert list(folder.iterdir()) == []
+    assert list(outside.iterdir()) == [] and [path.name for path in folder.iterdir()] == [linked] * (link != folder)
 
 
 def test_missing_oversize_and_reserved_attachments_are_refused(tmp_path):

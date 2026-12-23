@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 _STD_OUTPUT_HANDLE = 0xFFFFFFF5
 SLOW_REQUEST_S = 0.250
+CLOSED_INPUT_WAIT_S = 2.0
 LAG_INTERVAL_S = 0.250
 LAG_WARNING_S = 0.250
 LAG_LOG_INTERVAL_S = 5.0
@@ -155,7 +156,8 @@ async def serve(router: Router, lines: AsyncIterator[str | _ReadLine], write: Ca
             task = asyncio.create_task(handle(msg, received_at))
             tasks.add(task)
             task.add_done_callback(tasks.discard)
-        await asyncio.gather(*tasks)
+        if tasks:
+            await asyncio.wait(tasks, timeout=CLOSED_INPUT_WAIT_S)
     finally:
         sampler.stopped.set()
         watcher.cancel()
@@ -166,13 +168,15 @@ async def serve(router: Router, lines: AsyncIterator[str | _ReadLine], write: Ca
 
 
 def _decoded_lines(read: Callable[[int], bytes]) -> Iterator[str]:
-    pending = b""
+    pieces: list[bytes] = []
     while chunk := read(65536):
-        *complete, pending = (pending + chunk).split(b"\n")
-        for raw in complete:
-            yield raw.decode("utf-8", errors="replace")
-    if pending:
-        yield pending.decode("utf-8", errors="replace")
+        more, *lines = chunk.split(b"\n")
+        pieces.append(more)
+        for line in lines:
+            yield b"".join(pieces).decode("utf-8", errors="replace")
+            pieces = [line]
+    if last := b"".join(pieces):
+        yield last.decode("utf-8", errors="replace")
 
 
 def claim_stdout() -> BinaryIO:

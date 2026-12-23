@@ -282,6 +282,18 @@ describe("‹ 2/2 › under an edited message", () => {
     agent.hide();
   });
 
+  test("the page an earlier answer gave shows with its own version, and with no other", async () => {
+    const agent = mount(edited()); await flush(); await pickMember(3);
+    kept[0]!.pages = [{ id: "kyoto", title: "Kyoto plan", rev: 1, height: 320, source: "html", server: null, fallback: "" }];
+    const pages = (): string[] => [...document.querySelectorAll<HTMLElement>('.thread [data-id="8"] [data-page]')].map(card => card.dataset.page!);
+    expect(pages()).toEqual([]);
+    pager(8)!.previous.click(); await flush();
+    expect(pages()).toEqual(["kyoto"]);
+    pager(8)!.next.click(); await flush();
+    expect(pages()).toEqual([]);
+    agent.hide();
+  });
+
   test("the version chosen stays with its conversation, and a message never edited has no pager", async () => {
     const agent = mount([...edited(), turn(7, { question: "an earlier one" })]); await flush(); await pickMember(3);
     expect(pager(7)).toBeNull();

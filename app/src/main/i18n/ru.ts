@@ -1,5 +1,6 @@
 import { proactiveRu } from "./proactive-catalogs";
 import { rewindRu } from "./rewind-catalogs";
+import { permissionRu } from "./permission-catalogs";
 import { tourRu } from "./tour-catalogs";
 import { analysisRu } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -576,7 +577,6 @@ export const ru = {
   "missing.urlRead": "URL нельзя прочесть напрямую. Дайте общедоступную страницу или скачанный файл; страницы со входом или ограничениями откройте сами.",
   "missing.unknown": "Причина ошибки неизвестна. Сохраните разговор и повторите ещё раз; сообщите, если ошибка остаётся.",
   "missing.microphone": "Ошибка доступа к микрофону. Разрешите Raphael его использовать и включите доступ классическим приложениям в настройках микрофона Windows.",
-  "missing.accessibility": "Клавишам диктовки нужен универсальный доступ. Включите Raphael в Системных настройках > Конфиденциальность и безопасность > Универсальный доступ. Если Raphael нет в списке или он включён, но не работает, добавьте его из папки «Программы» кнопкой + (сначала удалите имеющуюся запись кнопкой −).",
   "ownerQuestion.submit": "Отправить ответ",
   "ownerQuestion.answered": "Отвечено",
   "ownerQuestion.skip": "Пропустить",
@@ -752,7 +752,6 @@ export const ru = {
   "mail.errCc": "Этот отправитель не может добавить копию",
   "mail.errEmpty": "Тема и сообщение должны содержать текст",
   "mail.errForbidden": "Ваши правила безопасности запрещают отправку",
-  "mail.errInterrupted": "Отправка прервана, письмо могло не уйти; измените его для повторной отправки",
   "mail.errFailed": "Проверьте, отправлено ли сообщение. Если нет, измените черновик перед повторной отправкой.",
   "mail.errOther": "Не отправлено",
   "mail.updated": "Черновик только что обновлён; проверьте и отправьте снова",
@@ -1333,7 +1332,6 @@ export const ru = {
   "settings.052": "Ядро не отвечает. Откройте настройки чуть позже; если они недоступны, перезапустите Raphael.",
   "settings.054": "Ваша клавиатура использует правый Alt как AltGr. Выберите другую клавишу.",
   "settings.micUndecided": "У Raphael пока нет доступа к микрофону. Нажмите «Проверить микрофон», и macOS спросит один раз.",
-  "permissionGuide.drag": "Перетащите {p0} снизу в список выше, затем включите его переключатель.",
   "settings.micAsk": "Проверить микрофон",
   "settings.055": "Режим диктовки",
   "settings.059": "Язык интерфейса",
@@ -2312,5 +2310,5 @@ export const ru = {
   "report.allWellNoLimit": "《Уведомление. Всё в порядке.》",
   "usage.weeklyOpus": "Недельный лимит · Opus",
   "usage.weeklySonnet": "Недельный лимит · Sonnet",
-  ...tourRu, ...analysisRu, ...proactiveRu, ...rewindRu,
+  ...tourRu, ...analysisRu, ...proactiveRu, ...rewindRu, ...permissionRu,
 } satisfies Messages;

@@ -128,7 +128,7 @@ The installer is not code-signed, so Windows SmartScreen may warn about an unkno
 Download `Raphael-<version>-macos-arm64.dmg` from the [latest release](https://github.com/Jheng-Kai/Raphael/releases/latest), open it and drag Raphael to Applications.
 
 - macOS 13 or later, Apple silicon.
-- On first use macOS asks for **Microphone** (dictation) and **Accessibility** (the dictation key, and pasting into other apps) access, and for **Input Monitoring** when a member operates your desktop. Raphael works without them, and a feature starts as soon as you allow its permission in System Settings › Privacy & Security.
+- On first use macOS asks for **Microphone** (dictation) and **Accessibility** (the dictation key, and pasting into other apps) access, and for **Input Monitoring** when a member operates your desktop. Raphael works without them, and a feature starts as soon as you allow its permission in System Settings › Privacy & Security. From macOS 27.3 the second one is called **System & App Protection Override** and macOS no longer asks for it: Raphael says so and shows where to add it, and Settings › Dictation & shortcuts has the same button.
 - The dictation key is **Right Option** (Right Alt on Windows): hold or tap it, as you choose in Settings.
 - Releases built without an Apple Developer ID are not notarized. The first time, open Raphael from System Settings › Privacy & Security › Open Anyway.
 - While Raphael records, it pauses Music, Spotify, TV and VLC. macOS 15.4 and later do not let apps pause other players, so a video in a browser keeps playing.

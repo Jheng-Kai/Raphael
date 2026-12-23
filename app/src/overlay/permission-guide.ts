@@ -4,6 +4,7 @@ import { isUiLocale, setLocale, t } from "../main/i18n";
 export interface GuideShown {
   revision: number;
   name: string;
+  full?: string | null;
   language: string;
   theme?: string;
 }
@@ -40,7 +41,8 @@ export function permissionGuide(root: HTMLElement, actions: GuideActions) {
       current = shown;
       setLocale(isUiLocale(shown.language) ? shown.language : "zh-TW");
       if (shown.theme === "light" || shown.theme === "dark") document.documentElement.dataset.theme = shown.theme;
-      text.textContent = t("permissionGuide.drag", { p0: shown.name });
+      text.textContent = shown.full ? t("permissionGuide.add", { p0: shown.name, p1: shown.full }) : t("permissionGuide.drag", { p0: shown.name });
+      tile.classList.toggle("is-still", !!shown.full);
       name.textContent = shown.name;
       close.setAttribute("aria-label", t("common.close"));
       close.title = t("common.close");

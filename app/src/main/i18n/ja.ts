@@ -1,5 +1,6 @@
 import { proactiveJa } from "./proactive-catalogs";
 import { rewindJa } from "./rewind-catalogs";
+import { permissionJa } from "./permission-catalogs";
 import { tourJa } from "./tour-catalogs";
 import { analysisJa } from "./analysis-catalogs";
 import { navJa } from "./nav-catalogs";
@@ -567,7 +568,6 @@ export const ja = {
   "mail.handover": "この返信を{p0}に送ってもらってもよいですか？", "mail.handoverYes": "はい", "mail.handoverNo": "いいえ",
   "mail.noSender": "メールを送れるアプリがありません。先にメールを接続してください", "mail.errRecipient": "宛先のメールアドレスが正しくありません",
   "mail.errCc": "この差出人は Cc を付けられません", "mail.errEmpty": "件名と本文の両方が必要です", "mail.errForbidden": "安全ルールによりこのメールは送信できません",
-  "mail.errInterrupted": "送信が中断され、メールが送られていない可能性があります。編集してもう一度送信してください",
   "mail.errFailed": "メールが送信済みか確認してください。未送信の場合のみ、下書きを編集してから再送してください。", "mail.errOther": "送信できませんでした",
   "mail.updated": "下書きが更新されました。内容を確認してからもう一度送信してください",
   "handoff.missingArtifact": "確認に必要なファイルがありません。先に成果物を揃えてから確認してください。",
@@ -1038,7 +1038,6 @@ export const ja = {
   "settings.052": "コアが応答しません。設定を開き直し、利用できなければ再起動してください。",
   "settings.054": "このキーボードでは右AltがAltGrとして使われます。別のショートカットをおすすめします。",
   "settings.micUndecided": "ラファエルにはまだマイクの許可がありません。「マイクをテスト」を押すと、macOS が一度だけ確認します。",
-  "permissionGuide.drag": "下の {p0} を上のリストにドラッグして、スイッチをオンにしてください。",
   "settings.micAsk": "マイクをテスト",
   "settings.055": "音声入力の操作",
   "settings.059": "表示言語",
@@ -2120,5 +2119,5 @@ export const ja = {
   "report.allWellNoLimit": "《告。全システム正常。》",
   "usage.weeklyOpus": "週間枠 · Opus",
   "usage.weeklySonnet": "週間枠 · Sonnet",
-  ...tourJa, ...analysisJa, ...proactiveJa, ...rewindJa,
+  ...tourJa, ...analysisJa, ...proactiveJa, ...rewindJa, ...permissionJa,
 } satisfies Messages;

@@ -60,7 +60,7 @@ class FakeBackground:
     def handoff_views_for_turns(self, turn_ids):
         return {turn: self.handoff_views(source_turn_id=turn) for turn in turn_ids}
 
-    def forget_member(self, member_id):
+    async def forget_member(self, member_id):
         self.forgotten.append(member_id)
 
     async def cancel_session(self, session_id):

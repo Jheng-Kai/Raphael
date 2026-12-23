@@ -231,7 +231,6 @@ PRAGMA user_version = 14;
 COMMIT;
 """
 
-
 _MEMBERS_TABLES = (
     "CREATE TABLE IF NOT EXISTS member_groups (id INTEGER PRIMARY KEY AUTOINCREMENT,"
     " name TEXT NOT NULL, position INTEGER NOT NULL, sources TEXT NOT NULL DEFAULT '[]')",
@@ -875,7 +874,7 @@ CREATE UNIQUE INDEX one_primary_contact ON members(primary_contact) WHERE primar
 PRAGMA user_version = 39;
 COMMIT;
 """
-from .conversation_cleanup import migrate as _conversation_cleanup, migrate_summary_progress
+from .conversation_cleanup import keep_handed_work, migrate as _conversation_cleanup, migrate_kept_results, migrate_summary_progress
 
 _MIGRATIONS[40] = _conversation_cleanup
 _MIGRATIONS[41] = """
@@ -2601,7 +2600,6 @@ def _forget_saved_cli_windows(conn):
 
 _MIGRATIONS[122] = _forget_saved_cli_windows
 
-
 _NEON_WINDOW = """
 UPDATE spend SET context_window=1048576
 WHERE context_window IS NOT 1048576 AND model LIKE 'cli:gemini:gemini-4-neon%'
@@ -2619,7 +2617,6 @@ COMMIT;
 """
 
 _MIGRATIONS[124] = _MIGRATIONS[123].replace("user_version = 123", "user_version = 124")
-
 
 _MIGRATIONS[125] = f"""
 BEGIN;
@@ -2647,7 +2644,10 @@ PRAGMA user_version = 126;
 COMMIT;
 """
 
-_MIGRATIONS[127] = """
+_MIGRATIONS[127] = migrate_kept_results
+_MIGRATIONS[128] = keep_handed_work
+
+_MIGRATIONS[129] = """
 BEGIN;
 ALTER TABLE conversations ADD COLUMN task INTEGER NOT NULL DEFAULT 0 CHECK(task IN (0, 1));
 DROP INDEX one_standard_conversation;
@@ -2713,11 +2713,11 @@ CREATE TABLE connector_suggestions (
     dismissed_at_ms INTEGER NOT NULL
 );
 ALTER TABLE connect_cards ADD COLUMN suggested INTEGER NOT NULL DEFAULT 0;
-PRAGMA user_version = 127;
+PRAGMA user_version = 129;
 COMMIT;
 """
 
-_MIGRATIONS[128] = """
+_MIGRATIONS[130] = """
 BEGIN;
 ALTER TABLE proactive_proposals ADD COLUMN liked_at_ms INTEGER;
 UPDATE proactive_proposals SET state = 'open', task_id = NULL, settled_at_ms = NULL
@@ -2730,11 +2730,11 @@ SELECT 'task', t.title, t.goal, 'chat', json_object('steps', (
 FROM proactive_tasks AS t WHERE t.state = 'planned' AND t.proposal_id IS NULL;
 DELETE FROM proactive_steps WHERE task_id IN (SELECT id FROM proactive_tasks WHERE state = 'planned');
 DELETE FROM proactive_tasks WHERE state = 'planned';
-PRAGMA user_version = 128;
+PRAGMA user_version = 130;
 COMMIT;
 """
 
-_MIGRATIONS[129] = """
+_MIGRATIONS[131] = """
 BEGIN;
 CREATE TABLE proactive_proposals_next (
     id INTEGER PRIMARY KEY,
@@ -2780,17 +2780,17 @@ CREATE INDEX proactive_tasks_run_turn ON proactive_tasks(run_turn_id) WHERE run_
 CREATE TRIGGER clear_task_conversation AFTER DELETE ON proactive_tasks BEGIN
   DELETE FROM conversations WHERE id = OLD.conversation_id AND task = 1;
 END;
-PRAGMA user_version = 129;
+PRAGMA user_version = 131;
 COMMIT;
 """
 
-_MIGRATIONS[130] = """
+_MIGRATIONS[132] = """
 BEGIN;
 UPDATE proactive_tasks SET state = 'review', finished_at_ms = NULL WHERE state = 'cancelled';
 DELETE FROM agent_messages WHERE kind = 'event' AND CASE WHEN json_valid(text) THEN CASE json_extract(text, '$.type')
     WHEN 'proposal_card' THEN json_extract(text, '$.proposal_id') NOT IN (SELECT id FROM proactive_proposals)
     WHEN 'task_card' THEN json_extract(text, '$.task_id') NOT IN (SELECT id FROM proactive_tasks) END END;
-PRAGMA user_version = 130;
+PRAGMA user_version = 132;
 COMMIT;
 """
 

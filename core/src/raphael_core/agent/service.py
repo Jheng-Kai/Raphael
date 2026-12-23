@@ -71,6 +71,7 @@ from .progress_updates import ProgressUpdates
 from ..members.activity import Activity, member_turn, step as activity_step, tool_step
 from ..members.store import MemberError
 from .actions import action_call, end_waiting_step, observed_action, said_before
+from .answered import answered_through, left_unanswered
 from .cli.compact import COMMAND as COMPACT_COMMAND, compact_session
 from .cli.context import PROJECT_RULES
 from .cli.discovery import CliBrains, brain_ref
@@ -105,7 +106,7 @@ from .harness_tools import (
     CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, NEXT_STEP, PROACTIVE_TOOLS, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
     tool as harness_tool,
 )
-from .team_admin import DEFINITIONS as ADMIN_TOOLS, ADMIN_CARD_TOOLS, CONFIRM_TOOLS, DELEGATED_MANAGEMENT_GUIDANCE, LEADERSHIP, BATCH_TOOLS, STAGED_TOOLS, TEAM_READS
+from .team_admin import DEFINITIONS as ADMIN_TOOLS, ADMIN_CARD_TOOLS, CONFIRM_TOOLS, DELEGATED_MANAGEMENT_GUIDANCE, LEADERSHIP, BATCH_TOOLS, STAGED_TOOLS, TEAM_READS, own_memory
 from . import delegate as delegation
 from .delegate import DELEGATE_TASK
 from .opening import Opening, clean_target, domain_in, match_settings, parse_domain, validate_url
@@ -152,7 +153,7 @@ from .policy import (
 from .routing import OpenAnswer, RouteDecision, Router
 from .speaker import RAPHAEL, RAPHAEL_NAMES, Speaker, call_reaches
 from ..ui_languages import interface_language_name
-from .permissions import AT_A_CHAT, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, plugin_question, qualifies as permission_cards_for, refusal_key
+from .permissions import AT_A_CHAT, action_name, message_preview, plain_words, owner_screen as reaches_owner_screen, permission_identity, plugin_question, qualifies as permission_cards_for, refusal_key
 from .safety import ALLOW, ASK, DENY, PASS, RUN, Screening, asked_batch, asked_with, card_words, forbidden, needs_yes, take_question
 from .steps import Step, reason_of, step_view as _step_view
 from .owner_questions import SYSTEM
@@ -794,7 +795,7 @@ class AgentService:
         self._effects = EffectReceipts(conn)
         self._effect_recovery: asyncio.Task | None = None
         self._queued_asks = {}
-        self._handing = set()
+        self._handing, self._taking_back = set(), set()
         self._drains = {}
         self.report_platform_reply = None
         self.setup_facts = None
@@ -934,7 +935,7 @@ class AgentService:
         if name not in DISCONNECTABLE_CLIS:
             raise invalid_params("Unknown CLI")
         result = self._cli_brains.disconnect(name)
-        loops = [loop for loop in self._cli_loops if brain_ref(loop.model)[0] == name]
+        loops = [loop for loop in (*self._cli_loops, *getattr(self._background, "_cli_loops", {}).values()) if brain_ref(loop.model)[0] == name]
         await asyncio.gather(*(loop.disconnect() for loop in loops))
         self._cli_brains._purge_raphael_credentials(name)
         return result
@@ -946,7 +947,7 @@ class AgentService:
         try:
             if params.get("cancel") is True:
                 return self._cli_brains.cancel_login(name)
-            return self._cli_brains.login(name, again=params.get("again") is True)
+            return await self._cli_brains.sign_in(name, again=params.get("again") is True)
         except (OSError, ValueError):
             raise invalid_params("Install the CLI before signing in") from None
 
@@ -1725,7 +1726,7 @@ class AgentService:
 
     def _claim(self, scope):
         self._release_steering(scope)
-        if self._background_busy(scope):
+        if scope in self._taking_back or self._background_busy(scope):
             return None
         queued = self._queued(scope)
         if queued and self._queued_compact(queued[0]) and self._card_waits(scope):
@@ -2458,10 +2459,10 @@ class AgentService:
                 if turn is not None and turn.status not in ("running", "confirm"):
                     self._record(ask, turn.route, turn.prefix, turn.text, turn.status, turn.detail, run.ledger)
                 else:
-                    self._finish(ask, "answer", run.final.which, final["text"], run.ledger,
-                                 status=run.final.status, detail=run.final.detail)
+                    final = self._finish(ask, "answer", run.final.which, final["text"], run.ledger,
+                                         status=run.final.status, detail=run.final.detail)
                 if isinstance(run.narration, CliLoop):
-                    run.narration.cancel()
+                    run.narration.cancel(final)
                     self._start_drain((ask.speaker.id, ask.conversation_id))
 
     def _over_budget(self, limit_usd: float | None) -> bool:
@@ -2800,7 +2801,7 @@ class AgentService:
                 if name in TEAM_TOOLS:
                     return PlannedCall(team_tool(name), args)
                 if name in HARNESS_TOOLS and name not in ("show", "computer", NEXT_STEP):
-                    return PlannedCall(harness_tool(name), args)
+                    return PlannedCall(harness_tool(name), own_memory(name, args, ask.speaker.id))
                 return None
 
             async def execute(call_id: str, name: str, args: dict, receipt_id: str, effect=None) -> ToolOutcome:
@@ -3974,17 +3975,17 @@ class AgentService:
 
     def _draft_asks(self, ask, call, screening):
         if (self._drafts is None or not ask.speaker.draft_first or screening.verdict == DENY
-                or not call.tool.key.startswith(PLUGIN_PREFIX)):
+                or not call.tool.key.startswith(PLUGIN_PREFIX) or not (kind := sends_message(call.tool, call.arguments))):
             return False
-        kind = sends_message(call.tool, call.arguments)
-        return bool(kind) and (not self._gate.full_permission or screening.verdict == ASK and self._shows_drafts(ask, kind))
+        shown = self._shows_drafts(ask, kind)
+        return shown and screening.verdict == ASK if self._gate.full_permission else shown or not self._asks(call, screening)
 
     @staticmethod
     def _shows_drafts(ask, kind):
         return (kind != "slack" or ask.scope == "private") and (ask.background_owner or not (
             ask.nested or ask.quick or ask.scope != "private" or ask.source not in AT_A_CHAT))
 
-    async def _screen_call(self, ask: _Ask, call: PlannedCall, ledger: Ledger, reason="") -> Screening:
+    async def _screen_call(self, ask: _Ask, call: PlannedCall, ledger: Ledger, reason="", *, again=False) -> Screening:
         tool = call.tool
         from .data_floor import WRITE_REFUSAL
         with (attachment_access(turn_scope(ask), getattr(ask, "turn_id", None)),
@@ -3995,7 +3996,7 @@ class AgentService:
                 await managed.ensure_execution_tools(tool.key, call.arguments)
             if self._gate.refused_for_call(tool.key, call.arguments) or self._tier_now(call) is None:
                 return PASS
-            descriptor = await self._gate.descriptor_change(tool.key, pool=self._pool, page=bool(ask.page_call))
+            descriptor = None if again else await self._gate.descriptor_change(tool.key, pool=self._pool, page=bool(ask.page_call))
             screening = await self._gate.screen_action(tool.key, call.arguments, language=ask.language, ledger=ledger,
                 descriptor=descriptor, server=tool.server, conversation=self._edit_conversation(ask),
                 read_outside=bool(ask.attachments or ask.nested) or self._gate.read_outside(ask.steps),
@@ -5061,7 +5062,7 @@ class AgentService:
         steps.append(
             self._step(
                 "tool", call.tool.name, call.tool.server, _plugin_outcome(outcome), began, outcome.kind,
-                json.dumps(outcome.billing) if outcome.billing else None
+                self._gate.call_note(call.tool.key, call.tool.server, call.tool.name, call.arguments, outcome.billing)
             )
         )
         result = _tool_result(call, outcome)
@@ -5137,15 +5138,11 @@ class AgentService:
 
     def _always_offered(self, ask: _Ask, call: PlannedCall, screening: Screening) -> bool:
         tier = self._tier_now(call)
-        if call.tool.key.endswith("/vm_exec"):
-            return False
         if self._gate.edit_path(call.tool.key, call.arguments) and not (
                 self._edit_conversation(ask) and self._gate.chat_edit(call.tool.key, call.arguments)):
             return False
-        if call.tool.key in WEB_ACTIONS and not self._gate.scopes(call.tool.key, call.arguments):
-            return False
-        return (tier is not None and tier < Tier.T3
-                and (screening.verdict != ASK or screening.switch))
+        return (tier is not None and tier < Tier.T3 and (screening.verdict != ASK or screening.switch)
+                and self._gate.can_stand(call.tool.key, call.arguments))
 
     def ask_in_background(self, ask: _Ask, ledger: Ledger, asking: list[tuple[str, str]]) -> dict:
         language = ask.language
@@ -5659,6 +5656,7 @@ class AgentService:
         now = self._tier_now(call)
         if now is None or now > pending.tier:
             approval = None
+        ruled = PASS if approval is None else await self._screen_call(followup.ask, call, ledger, again=True)
         steps: list[Step] = []
         if approval is not None and (is_local(call.tool.key) or call.tool.key == "cli_permission" and command_of(call.arguments)):
             self._record(followup.ask, "answer", "", "", "running", None, ledger)
@@ -5669,9 +5667,12 @@ class AgentService:
             if pending.action.descriptor and not replaced:
                 from ..integrations.descriptor import HELD_DESCRIPTOR
                 kind, instruction = "descriptor_changed", HELD_DESCRIPTOR
-            result = ToolResult(call.tool.key, False, None, kind,
-                                instruction=instruction)
+            result = ToolResult(call.tool.key, False, None, kind, instruction=instruction)
             steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), kind))
+        elif ruled.verdict == DENY:
+            self._gate.record_unrun(call.tool.key, outcome="blocked")
+            result = ToolResult(_label(call), False, None, "blocked", instruction=forbidden(language, ruled))
+            steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "forbidden"))
         else:
             result = await self._make_call(
                 followup.ask, call, approval, ledger, pending.action, steps=steps
@@ -6034,7 +6035,7 @@ class AgentService:
                         made = self._gate.remember(tool.key, pending.action.args, language,
                                                    self._edit_conversation(followup.ask), followup.scopes)
                     else:
-                        made = self._gate.always_allow(tool.key, tool.server, tool.name, language)
+                        made = self._gate.always_allow(tool.key, *action_name(tool, pending.action.args, self._plugins), language, pending.action.args)
             if is_local(followup.call.tool.key):
                 self._settings.set("local_commands_seen", True)
             if not followup.call.call_id:
@@ -6305,7 +6306,7 @@ class AgentService:
             for ticket in reversed(in_flight(*scope) if callable(in_flight) else ()):
                 self._inbox.refused_steer(ticket)
             if turn and (row["state"] == "started" or row["working"] or turn.status in ("running", "confirm")):
-                unanswered = self._unanswered(turn, row["payload_json"])
+                unanswered = left_unanswered(self._conn, turn, self._answered_through(turn, row["payload_json"]))
             for queued in self._inbox.cancel_scope(scope):
                 returned.append(self._returned(queued))
                 self._withdraw_admission(queued["turn_id"], scope)
@@ -6351,29 +6352,8 @@ class AgentService:
                     text=payload.get("draft_text", payload.get("original_text") or payload["text"]),
                     attachments=payload.get("attachments", []), quote=payload.get("quote"))
 
-    def _unanswered(self, turn, payload):
-        view = self._turn_views([turn])[0]
-        placeholder = None
-        if turn.route == "delegate" and turn.text:
-            language = json.loads(payload or "{}").get("language", "en")
-            if turn.text == phrase(language, "handoff") or any(turn.text == q.get("question") for q in view.get("owner_questions", [])):
-                placeholder = compose(turn.prefix, turn.text, None)
-        through = self._history.answer_through(turn.id, placeholder=placeholder)
-        if view.get("drafts") or view["pages"] or view.get("templates"):
-            through = max(through, turn.id)
-        for question in view.get("owner_questions", []):
-            if (question["kind"] == "ask_owner" and question["state"] == "answered"
-                    and question["result"].get("by_member") is None):
-                through = max(through, question.get("after_turn_id", turn.id))
-        return self._conn.execute(
-            "SELECT i.*,t.session_id FROM agent_inbox i JOIN agent_turns t ON t.id=i.turn_id"
-            " WHERE t.scope='private' AND t.member_id=? AND t.conversation_id=?"
-            " AND ((i.turn_id=? AND i.state IN ('started','terminal') AND ?=0)"
-            " OR (i.steered_into=? AND i.outcome='steered' AND t.route='owner_input'"
-            " AND COALESCE(json_extract(i.payload_json,'$.read_id'),t.id)>?))"
-            " ORDER BY json_extract(i.payload_json,'$.read_id'), i.seq",
-            (turn.member_id, turn.conversation_id, turn.id, through, turn.id, through),
-        ).fetchall()
+    def _answered_through(self, turn, payload):
+        return answered_through(self._history, turn, self._turn_views([turn])[0], payload)
 
     async def _history_send_now(self, params):
         member = self._member_param(params)
@@ -6718,37 +6698,43 @@ class AgentService:
         own = [turn for turn in turns if turn.scope == "private" and turn.member_id == member and turn.source not in ("member", "routine")]
         if (turn_id is not None and not any(turn.id == turn_id for turn in own)) or (turns and not own):
             raise invalid_params("the message does not belong to this session and thread")
-        active = [turn.id for turn in own if (row := self._inbox.get(turn.id)) is not None and row['state'] != 'terminal']
-        admitted_id = turn_id if turn_id is not None else active[0] if len(active) == 1 else own[0].id if len(own) == 1 else None
-        admission = self._inbox.get(admitted_id) if admitted_id is not None else None
+        active = [turn for turn in own if (row := self._inbox.get(turn.id)) is not None and row['state'] != 'terminal']
+        [alone] = active if len(active) == 1 else own if len(own) == 1 else [None]
+        target = next((turn for turn in own if turn.id == turn_id), alone)
+        if target is None:
+            inflight = self._inflight.get(session)
+            await self._cancel({"session_id": session})
+            if inflight is not None:
+                await asyncio.gather(inflight, return_exceptions=True)
+            await self._background.cancel_session(session)
+            return {"deleted": int(not own)}
+        scope, admission = (member, target.conversation_id), self._inbox.get(target.id)
         if admission is not None and (admission['outcome'] == 'steered' or admission['state'] == 'steering'
-                                      and not await self._taken_back(admitted_id, (member, admission['conversation_id']))):
+                                      and not await self._taken_back(target.id, scope)):
             return {"deleted": 0, "read": True}
         if admission is not None and admission['state'] in ('queued', 'steering'):
-            self._inbox.settle(admitted_id, 'cancelled')
-            self._withdraw_admission(admitted_id, (member, admission['conversation_id']))
+            self._inbox.settle(target.id, 'cancelled')
+            self._withdraw_admission(target.id, scope)
+            if self._history.restore_previous(target.id):
+                self._turn_changed(target.id, member)
             return {"deleted": 1}
-        if turn_id is not None:
-            target = next(turn for turn in own if turn.id == turn_id)
+        through = self._answered_through(target, admission and admission["payload_json"])
+        joined = [row["turn_id"] for row in left_unanswered(self._conn, target, through) if row["turn_id"] != target.id]
+        self._taking_back.add(scope)
+        try:
             await self._stop_retracted_turn(target)
-            current = self._history.get(turn_id)
-            if current is None or current.session_id != session:
-                return {"deleted": 0}
-            return {"deleted": self._remove_turns(member, [target])}
-        inflight = self._inflight.get(session)
-        await self._cancel({"session_id": session})
-        if inflight is not None:
-            await asyncio.gather(inflight, return_exceptions=True)
-        await self._background.cancel_session(session)
-        own = [turn for turn in self._history.for_session(session)
-               if turn.scope == "private" and turn.member_id == member and turn.source not in ("member", "routine")]
-        return {"deleted": self._remove_turns(member, own)}
-
-    def _remove_turns(self, member: int, own: list[Turn]) -> int:
-        deleted = sum(self._history.delete(turn.id) for turn in own if turn.id is not None)
-        if deleted:
-            self._forget_removed_turns(member, own)
-        return deleted
+            current = self._history.get(target.id)
+            taken = (not through and current is not None and current.session_id == session
+                     and self._history.restore_previous(target.id, take_back=True))
+            if taken:
+                self._forget_removed_turns(member, [target], stopped_turn=target.id)
+            for waiting in reversed(joined):
+                self._inbox.refused_steer(waiting)
+                self._turn_changed(waiting, member)
+        finally:
+            self._taking_back.discard(scope)
+            self._start_drain(scope)
+        return {"deleted": int(taken)}
 
     def _forget_removed_turns(self, member, own, *, stopped_turn=None):
         for conversation_id in {turn.conversation_id for turn in own}:
@@ -6775,9 +6761,8 @@ class AgentService:
         if turn is None or turn.member_id != member_id or turn.conversation_id != conversation_id or turn.scope != "private":
             raise invalid_params("turn_id must name a message in this conversation")
         versions = self._history.version_counts([turn_id]).get(turn_id, 1)
-        if version > versions:
-            raise invalid_params("there is no such version of the message")
-        view = self._turn_views([turn])[0] if version == versions else self._history.version_view(turn, version, versions)
+        view = self._turn_views([turn])[0] if version == versions else self._history.version_view(
+            turn, version, versions, self.pages.store.shown_in([turn_id], version).get(turn_id, ()))
         if view is None:
             raise invalid_params("there is no such version of the message")
         return {"turn": view, "version": version, "versions": versions}
@@ -7048,10 +7033,10 @@ class AgentService:
         from ..management import ORIGIN_TURN
         origin = self._history.get(ORIGIN_TURN.get()) if ORIGIN_TURN.get() else None
         await self._discard_inbox(member_id=member_id)
-        sessions = {row[0] for row in self._conn.execute("SELECT DISTINCT session_id FROM agent_turns WHERE member_id = ?", (member_id,))}
+        sessions = {session for session, unfinished in self._history.sessions_of(member_id).items()
+                    if unfinished or self._inflight_members.get(session, member_id) == member_id}
         sessions |= {session for session, owner in self._inflight_members.items() if owner == member_id}
-        if origin is not None:
-            sessions.discard(origin.session_id)
+        sessions.discard(origin and origin.session_id)
         tasks = [self._inflight[session] for session in sessions if session in self._inflight]
         for session in sessions:
             self.stop_session(session)
@@ -7071,7 +7056,7 @@ class AgentService:
             member_id = self._member_param(params)
             await self.stop_member(member_id)
             self._cli_sessions.clear_member(member_id)
-            self._background.forget_member(member_id)
+            await self._background.forget_member(member_id)
             self._gate.clear_member(member_id)
             deleted = self._history.clear_member(member_id)
             self._conversation_of(member_id).clear_summary()

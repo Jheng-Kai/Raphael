@@ -565,7 +565,7 @@ test("the room voice target seeds correction learning while preserving reply del
   api.core.mockResolvedValue({learned:["SampleToolX"]});
   api.roomMessages.mockResolvedValue({messages:[{id:7,member_id:1,text:"Ready",created:1,status:"done"}]});
   await pane();document.querySelector<HTMLElement>('[data-room-act="reply"]')!.click();
-  create.mock.calls[create.mock.calls.length-1][0].transcriptTarget!()("Please use Sample Tool Ex");
+  create.mock.results[create.mock.results.length-1].value.say("Please use Sample Tool Ex");
   draft("Please use SampleToolX");document.querySelector<HTMLElement>('.cmp-send')!.click();await flush();
   expect(api.roomSend).toHaveBeenCalledWith(1,"Please use SampleToolX",expect.any(String),"en",[],7);
   expect(api.core).toHaveBeenCalledWith("dictionary.correct",{edits:[{before:"Please use Sample Tool Ex",after:"Please use SampleToolX"}]});

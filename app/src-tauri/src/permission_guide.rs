@@ -41,6 +41,13 @@ impl Pane {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Needed {
+    pub list: String,
+    pub full: Option<String>,
+    pub asks: bool,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 pub struct Rect {
     pub x: f64,
@@ -59,6 +66,7 @@ impl Rect {
 pub struct Shown {
     revision: u64,
     name: String,
+    full: Option<String>,
     language: String,
     theme: String,
 }
@@ -93,6 +101,7 @@ fn state() -> MutexGuard<'static, State> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Present {
     window: Option<Rect>,
+    sheet: bool,
     in_front: bool,
 }
 
@@ -121,21 +130,22 @@ fn step(seen: &Seen, size: Option<(f64, f64)>, works: &[Rect]) -> Step {
             Step::Hide
         };
     };
-    match (settings.window, size) {
-        (Some(window), Some(size)) if settings.in_front => {
-            let (x, y) = place(window, works, size);
-            Step::Place { x, y }
+    let place = match (settings.window, size) {
+        (Some(window), Some(size)) if settings.in_front && settings.sheet => {
+            beside(window, works, size)
         }
-        _ => Step::Hide,
-    }
+        (Some(window), Some(size)) if settings.in_front => Some(place(window, works, size)),
+        _ => None,
+    };
+    place.map_or(Step::Hide, |(x, y)| Step::Place { x, y })
 }
 
-fn place(window: Rect, works: &[Rect], (width, height): (f64, f64)) -> (f64, f64) {
+fn work_area(window: Rect, works: &[Rect], height: f64) -> Rect {
     let (cx, cy) = (
         window.x + window.width / 2.0,
         window.y + window.height / 2.0,
     );
-    let work = works
+    works
         .iter()
         .find(|work| work.contains(cx, cy))
         .or_else(|| works.first())
@@ -143,7 +153,31 @@ fn place(window: Rect, works: &[Rect], (width, height): (f64, f64)) -> (f64, f64
         .unwrap_or(Rect {
             height: window.height + GAP + height,
             ..window
-        });
+        })
+}
+
+fn beside(sheet: Rect, works: &[Rect], (width, height): (f64, f64)) -> Option<(f64, f64)> {
+    let work = work_area(sheet, works, height);
+    let low = sheet.y + sheet.height - height;
+    [
+        (
+            sheet.x + (sheet.width - width) / 2.0,
+            sheet.y + sheet.height + GAP,
+        ),
+        (sheet.x + sheet.width + GAP, low),
+        (sheet.x - GAP - width, low),
+    ]
+    .into_iter()
+    .find(|(x, y)| {
+        *x >= work.x
+            && *y >= work.y
+            && x + width <= work.x + work.width
+            && y + height <= work.y + work.height
+    })
+}
+
+fn place(window: Rect, works: &[Rect], (width, height): (f64, f64)) -> (f64, f64) {
+    let work = work_area(window, works, height);
     let x = if width + 2.0 * INSET <= window.width {
         window.x + window.width - INSET - width
     } else {
@@ -170,6 +204,19 @@ fn theme(app: &AppHandle) -> String {
 }
 
 #[tauri::command]
+pub async fn accessibility_access(webview: Webview) -> Result<Option<Needed>, String> {
+    crate::commands::require_main(&webview)?;
+    #[cfg(target_os = "macos")]
+    {
+        Ok(crate::macos::settings::needed())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(None)
+    }
+}
+
+#[tauri::command]
 pub async fn permission_guide_open(
     app: AppHandle,
     webview: Webview,
@@ -180,8 +227,12 @@ pub async fn permission_guide_open(
     let pane = Pane::named(&pane).ok_or("that pane has no guide")?;
     #[cfg(target_os = "macos")]
     {
+        let full = crate::macos::settings::needed().and_then(|needed| needed.full);
+        if full.is_some() {
+            crate::macos::permissions::accessibility(true);
+        }
         crate::commands::launch_link(pane.link())?;
-        Ok(show(&app, pane, &language))
+        Ok(show(&app, pane, &language, full))
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -191,7 +242,7 @@ pub async fn permission_guide_open(
 }
 
 #[cfg(target_os = "macos")]
-fn show(app: &AppHandle, pane: Pane, language: &str) -> bool {
+fn show(app: &AppHandle, pane: Pane, language: &str, full: Option<String>) -> bool {
     let Some(bundle) = crate::macos::guide::app_bundle() else {
         log::info!("permission guide: not running from an app bundle, the pane is opened alone");
         return false;
@@ -212,7 +263,7 @@ fn show(app: &AppHandle, pane: Pane, language: &str) -> bool {
         }
     };
     let ns_window = match window.ns_window() {
-        Ok(ns_window) => Some(ns_window as usize),
+        Ok(ns_window) => full.is_none().then_some(ns_window as usize),
         Err(err) => {
             log::warn!("permission guide: no native window to drag from: {err}");
             None
@@ -226,6 +277,7 @@ fn show(app: &AppHandle, pane: Pane, language: &str) -> bool {
             shown: Shown {
                 revision,
                 name,
+                full,
                 language: language.to_owned(),
                 theme,
             },
@@ -474,14 +526,18 @@ fn look(pane: Pane, since: Instant) -> Seen {
     Seen {
         allowed: pane.allowed(),
         elapsed: since.elapsed(),
-        settings: guide::settings_pid().map(|pid| Present {
-            window: guide::front_window(pid).map(|frame| Rect {
-                x: frame.origin.x,
-                y: frame.origin.y,
-                width: frame.size.width,
-                height: frame.size.height,
-            }),
-            in_front: guide::in_front(pid),
+        settings: guide::settings_pid().map(|pid| {
+            let windows = guide::windows(pid);
+            Present {
+                window: windows.first().map(|frame| Rect {
+                    x: frame.origin.x,
+                    y: frame.origin.y,
+                    width: frame.size.width,
+                    height: frame.size.height,
+                }),
+                sheet: windows.len() > 1,
+                in_front: guide::in_front(pid),
+            }
         }),
     }
 }
@@ -534,6 +590,7 @@ mod tests {
 
     const FRONT: Present = Present {
         window: Some(SETTINGS),
+        sheet: false,
         in_front: true,
     };
 
@@ -590,6 +647,50 @@ mod tests {
         let (x, y) = place(there, &[SCREEN, second], CARD);
         assert!(second.contains(x, y));
         assert_eq!(y, 100.0 + 600.0 + GAP);
+    }
+
+    #[test]
+    fn the_card_never_covers_a_sheet_of_system_settings() {
+        let asking = |sheet: Rect| {
+            let settings = Present {
+                window: Some(sheet),
+                sheet: true,
+                ..FRONT
+            };
+            step(&seen(Some(settings)), Some(CARD), &[SCREEN])
+        };
+        let small = Rect {
+            x: 390.0,
+            y: 200.0,
+            width: 540.0,
+            height: 338.0,
+        };
+        let below = Step::Place {
+            x: 390.0 + (540.0 - 420.0) / 2.0,
+            y: 200.0 + 338.0 + GAP,
+        };
+        assert_eq!(asking(small), below);
+        let tall = Rect {
+            y: 40.0,
+            height: 820.0,
+            ..small
+        };
+        let right = Step::Place {
+            x: 390.0 + 540.0 + GAP,
+            y: 40.0 + 820.0 - 100.0,
+        };
+        assert_eq!(asking(tall), right);
+        let left = Step::Place {
+            x: 700.0 - GAP - 420.0,
+            y: 40.0 + 820.0 - 100.0,
+        };
+        assert_eq!(asking(Rect { x: 700.0, ..tall }), left);
+        let wide = Rect {
+            x: 200.0,
+            width: 1000.0,
+            ..tall
+        };
+        assert_eq!(asking(wide), Step::Hide);
     }
 
     #[test]
@@ -673,10 +774,13 @@ mod tests {
         let source = include_str!("permission_guide.rs").replace("\r\n", "\n");
         let production = source.split("#[cfg(test)]\nmod tests").next().unwrap();
         let commands: Vec<&str> = production.split("#[tauri::command]").skip(1).collect();
-        assert_eq!(commands.len(), 4);
+        assert_eq!(commands.len(), 5);
         for command in commands {
             let body = command.split("\n}\n").next().unwrap();
-            if body.contains("fn permission_guide_open(") {
+            if ["fn accessibility_access(", "fn permission_guide_open("]
+                .iter()
+                .any(|name| body.contains(name))
+            {
                 assert!(body.contains("crate::commands::require_main(&webview)?"));
             } else {
                 assert!(body.contains("crate::commands::ensure_caller(webview.label(), LABEL)?"));

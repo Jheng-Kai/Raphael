@@ -16,7 +16,7 @@ describe("plain words come back exactly as typed", () => {
   test.each([
     "", " ", "  leading and trailing  ", "one\ntwo", "one\n\ntwo", "one\n\n\nthree", "\n", "ends with a newline\n", "\nstarts with one",
     "Owner words\nPage words <b>", "幫我用 herdr 開兩個分頁", "/usage please", " /Usage ", "a_b_c and snake_case_name", "2 * 3 * 4", "price $5 and $10",
-    "C:\\Users\\jack\\file.txt", "cost: 100% (about)", "a | b", "tab\there", "emoji 🙂 text", "<div>not html</div>", "5 > 3 and 2 < 4", "1.5 apples", "#hashtag", "-5 degrees",
+    "C:\\Users\\sam\\file.txt", "cost: 100% (about)", "a | b", "tab\there", "emoji 🙂 text", "<div>not html</div>", "5 > 3 and 2 < 4", "1.5 apples", "#hashtag", "-5 degrees",
     "@Notion 整理這份報告", "https://example.com/a_b_c?x=1&y=2 and more", "[not a link]", "![not an image]", "a\\b", "ends with backslash\\",
   ])("%j", text => { expect(write(text)).toBe(text); });
 });

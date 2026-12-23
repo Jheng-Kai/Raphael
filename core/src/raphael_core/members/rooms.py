@@ -577,6 +577,7 @@ class RoomsService:
 
     async def _delete(self, params):
         room = self._room(params)
+        await self._stop({"room_id": room["id"]})
         origins = [r[0] for r in self._conn.execute("SELECT origin_message_id FROM room_exchanges WHERE room_id = ?", (room["id"],))]
         with self._conn:
             self._conn.execute("DELETE FROM room_exchanges WHERE room_id = ?", (room["id"],))

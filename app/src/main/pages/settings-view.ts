@@ -12,7 +12,8 @@ import { type RulesView, rulesHTML } from "../safety-rules";
 import { type VaultView, emptyVaultView, vaultHTML } from "../vault";
 import { type SkillLibraryView, emptySkillLibraryView, importButtonHTML, skillLibraryHTML } from "../skill-library";
 import { AUTO_MICROPHONE, microphoneChoices } from "../microphone";
-import { missingHTML } from "../missing";
+import type { AccessNeeded } from "../api";
+import { accessibilityNote, missingHTML } from "../missing";
 import type { LocalView } from "../local-models";
 import { type ModelPickerLook, modelDisplayName, modelPickerHTML, modelsFor, onPlan, planRef, priceDescription, priceHTML, splitEffort } from "../model-picker";
 import { type ServicesView, servicesHTML, servicesPageOpen } from "../services";
@@ -93,7 +94,7 @@ export interface SettingsView {
   devices: AudioDevices | null;
   altgr: boolean;
   microphone?: import("../types").MicrophonePermission | null;
-  accessibility?: boolean | null;
+  accessibility?: AccessNeeded | null;
   keychainRefused?: boolean;
   keepAwake?: boolean | null;
   keepAwakeSaving?: boolean;
@@ -273,9 +274,6 @@ function shortcutsSection(v: SettingsView): string {
 const altgrNote = (v: SettingsView, bindings: readonly string[]): string[] =>
   v.altgr && bindings.some((binding) => binding.split("+").includes("AltRight")) ? [note(st("warn", t("settings.054")))] : [];
 
-const accessibilityNote = (v: SettingsView): string =>
-  v.accessibility === false ? missingHTML({ resource: "hotkeys", requirement: "accessibility", state: "missing", repair: null }) : "";
-
 const microphoneNote = (v: SettingsView): string =>
   v.microphone === "undecided"
     ? `<div class="missing-note" role="status"><span>${esc(t("settings.micUndecided"))}</span>${btn(esc(t("settings.micAsk")), "sm", ' data-act="mic-ask"')}</div>`
@@ -319,7 +317,7 @@ function dictationHTML(v: SettingsView): string {
   return (
     settingsHeaderHTML(v) +
     coreNote(v) +
-    accessibilityNote(v) +
+    (v.accessibility ? accessibilityNote(v.accessibility) : "") +
     (speechInUse(d) ? microphoneNote(v) : "") +
     shortcutsSection(v) +
     section(t("settings.groupStart"), [row(t("settings.055"), "", sel(DICTATION_MODES, d.dictation_mode, t("settings.055"), ' data-k="mode"'))]) +

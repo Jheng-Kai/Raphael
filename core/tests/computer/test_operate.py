@@ -75,6 +75,7 @@ async def test_a_run_asks_about_the_app_with_three_answers_then_reports(operatin
     assert [(s["kind"], s["tool"], s["server"], s["outcome"]) for s in turn["steps"]] == [
         ("computer", "apps", None, "ok"),
         ("computer", "look", "Calculator", "ok"),
+        ("computer", "look", "Calculator", "ok"),
         ("computer", "click", "Calculator", "ok"),
         ("computer", "look", "Calculator", "ok"),
     ]
@@ -115,7 +116,7 @@ async def test_one_turn_can_ask_twice_in_a_row(operating, client, shell):
     assert done["text"] == "已傳送。"
     (turn,) = await operating.turns()
     assert turn["status"] == "done"
-    assert [s["tool"] for s in turn["steps"]] == ["apps", "look", "click", "look"]
+    assert [s["tool"] for s in turn["steps"]] == ["apps", "look", "look", "click", "look"]
 
 
 async def test_no_to_the_app_is_cancelled_and_nothing_is_read(operating, client, shell):

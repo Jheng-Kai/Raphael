@@ -689,6 +689,8 @@ async def test_changed_click_ref_retries_only_one_matching_role_and_name(tmp_pat
         if method == "Runtime.callFunctionOn":
             clicked.append(int(params["objectId"]))
             return {"result": {"value": "browser_ref_changed" if clicked[-1] == 1 else ""}}
+        if method == "Accessibility.getPartialAXTree":
+            return {"nodes": [{"ignored": False, "role": {"value": "button"}, "name": {"value": "Preview"}}]}
         if method == "Accessibility.getFullAXTree":
             reads += 1
             return {"nodes": [{"ignored": False, "role": {"value": "button"}, "name": {"value": "Preview"},
@@ -802,7 +804,7 @@ async def test_a_ref_step_the_owners_only_by_its_words_is_looked_at_again(tmp_pa
     async def private_form(browser, tab):
         return ""
 
-    async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False):
+    async def on_ref(browser, tab, backend, function, arguments=(), **how):
         if function != host_page.FIELD_REASON:
             acted.append(arguments)
 
@@ -841,7 +843,7 @@ async def test_a_card_field_by_ref_is_the_owners_whatever_its_name_before_its_te
     async def private_form(browser, tab):
         return ""
 
-    async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False):
+    async def on_ref(browser, tab, backend, function, arguments=(), **how):
         return next(answers) if function == host_page.FIELD_REASON else None
 
     monkeypatch.setattr(host_page, "private_form", private_form)
@@ -867,7 +869,7 @@ async def test_a_ref_step_on_a_page_that_moves_while_it_is_looked_at_or_checked_
             tab.url = "https://shop.example/account"
         return ""
 
-    async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False):
+    async def on_ref(browser, tab, backend, function, arguments=(), **how):
         acted.append(function)
 
     async def look(shown):

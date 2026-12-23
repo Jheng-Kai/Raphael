@@ -20,7 +20,7 @@ from .history import AgentHistory
 from .permissions import single_composio_call
 from .plugins import PluginHub, PluginResult, PluginTool
 from .policy import Action, Approval
-from .safety import DENY, Proposed, narrow_scope
+from .safety import DENY, Proposed, call_scopes, narrow_scope
 
 if TYPE_CHECKING:
     from .ledger import Ledger
@@ -213,8 +213,8 @@ class DraftStore:
     def __init__(self, conn: sqlite3.Connection, now_ms: Callable[[], int] = wall_clock_ms) -> None:
         self._conn, self._now_ms = conn, now_ms
         with conn:
-            conn.execute("UPDATE email_drafts SET state='failed', error='interrupted', updated_at_ms=? WHERE state='sending'",
-                         (now_ms(),))
+            conn.execute("UPDATE email_drafts SET state='failed', error=?, updated_at_ms=?"
+                         " WHERE state='sending' OR state='failed' AND error='interrupted'", (ResultClass.OUTCOME_UNKNOWN, now_ms()))
 
     def create(self, *, author_id: int, turn_id: int, conversation_id: int | None, language: str, send_via: str, to: str,
                cc: str, subject: str, body: str, offer_to: int | None, kind: str = "email") -> Draft:
@@ -277,14 +277,16 @@ class DraftStore:
         return None if row is None else _draft(row)
 
     def revise(self, draft: Draft, *, send_via: str, to: str, cc: str, subject: str, body: str, by_owner: bool,
-               base_digest: str | None = None, turn_id: int | None = None) -> Draft | None:
+               base_digest: str | None = None, turn_id: int | None = None, offer_to: int | None = None) -> Draft | None:
         digest = draft_digest(send_via, to, cc, subject, body)
         version, now = draft.version + 1, self._now_ms()
         with self._conn:
             moved = self._conn.execute(
                 "UPDATE email_drafts SET version=?, digest=?, send_via=?, to_addr=?, cc_addr=?, subject=?, body=?, state='draft',"
-                " error='', updated_at_ms=?, turn_id=COALESCE(?, turn_id) WHERE id=? AND digest=? AND state IN ('draft','failed')",
-                (version, digest, send_via, to, cc, subject, body, now, turn_id, draft.id,
+                " error='', updated_at_ms=?, turn_id=COALESCE(?, turn_id), offer_to=COALESCE(?, offer_to),"
+                " offer_state=CASE WHEN ? IS NULL THEN offer_state ELSE 'pending' END"
+                " WHERE id=? AND digest=? AND state IN ('draft','failed')",
+                (version, digest, send_via, to, cc, subject, body, now, turn_id, offer_to, offer_to, draft.id,
                  draft.digest if base_digest is None else base_digest)).rowcount
             if not moved:
                 return None
@@ -386,15 +388,15 @@ class EmailDrafts:
     def sender(self, key: str, kind: str | None = None) -> Sender | None:
         return next((sender for sender in self.senders(kind) if sender.key == key), None)
 
+    def _named(self, via: str | None, kind: str) -> list[Sender]:
+        wanted = (via or "").strip().casefold()
+        return [sender for sender in self.senders(kind) if wanted and (
+            wanted in (sender.key.casefold(), sender.name.casefold(), sender.tool.server.casefold(), sender.tool.name.casefold())
+            or sender.key.casefold().startswith(f"mcp:{wanted}/") or sender.name.casefold().startswith(f"{wanted} (")
+            or wanted in sender.called)]
+
     def choose_sender(self, via: str | None, kind: str = "email") -> str:
-        found = self.senders(kind)
-        if via:
-            wanted = via.strip().casefold()
-            named = [sender for sender in found
-                     if wanted in (sender.key.casefold(), sender.name.casefold(), sender.tool.server.casefold(), sender.tool.name.casefold())
-                     or sender.key.casefold().startswith(f"mcp:{wanted}/") or sender.name.casefold().startswith(f"{wanted} (")
-                     or wanted in sender.called]
-            found = named or found
+        found = self._named(via, kind) or self.senders(kind)
         if found and found[0].account and len(found) > 1:
             names = [sender.name for sender in found]
             raise DraftError("several_accounts", [name if names.count(name) == 1 else sender.account for name, sender in zip(names, found)])
@@ -419,11 +421,11 @@ class EmailDrafts:
         draft = None
         if existing is not None and (existing.author_id != author_id or existing.kind != kind):
             existing = None
-        kept = existing is not None and not via and self.sender(existing.send_via, kind) is not None
+        kept = existing is not None and existing.send_via and not self._named(via, kind)
         send_via = existing.send_via if kept else self.choose_sender(via, kind)
         if existing is not None:
-            draft = self.store.revise(existing, send_via=send_via or existing.send_via, to=to, cc=cc, subject=subject, body=body,
-                                      by_owner=False, turn_id=turn_id)
+            draft = self.store.revise(existing, send_via=send_via, to=to, cc=cc, subject=subject, body=body,
+                                      by_owner=False, turn_id=turn_id, offer_to=offer)
         if draft is None:
             draft = self.store.create(author_id=author_id, turn_id=turn_id, conversation_id=conversation_id, language=language,
                                       send_via=send_via, to=to, cc=cc, subject=subject, body=body, offer_to=offer, kind=kind)
@@ -557,7 +559,7 @@ class EmailDrafts:
         language = draft.language
         ledger = self.ledger() if self.ledger is not None else None
         screening = await self._gate.screen(
-            Proposed(tool.key, narrow_scope(tool.key), kinds=frozenset({"send"})),
+            Proposed(tool.key, call_scopes(tool.key, arguments), (narrow_scope(tool.key),), frozenset({"send"})),
             language=language, ledger=ledger)
         if screening.verdict == DENY:
             self._gate.record_unrun(tool.key, outcome="blocked")

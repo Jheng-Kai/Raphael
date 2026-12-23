@@ -2307,12 +2307,7 @@ pub(crate) fn launch_link(url: &str) -> Result<(), String> {
     }
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("/usr/bin/open")
-            .arg("--")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
-            .map_err(|err| err.to_string())
+        crate::macos::settings::open(url)
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
@@ -2333,19 +2328,6 @@ pub fn microphone_permission(webview: Webview) -> Result<Option<&'static str>, S
             Microphone::Denied => "denied",
             Microphone::Restricted => "restricted",
         }))
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Ok(None)
-    }
-}
-
-#[tauri::command]
-pub fn accessibility_access(webview: Webview) -> Result<Option<bool>, String> {
-    require_main(&webview)?;
-    #[cfg(target_os = "macos")]
-    {
-        Ok(Some(crate::macos::permissions::accessibility(false)))
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -2706,7 +2688,6 @@ mod tests {
         assert_eq!(
             checked,
             [
-                "accessibility_access",
                 "agent_ask_text",
                 "agent_page_shown",
                 "agent_question_answer",

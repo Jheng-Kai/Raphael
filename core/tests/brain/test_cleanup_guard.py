@@ -46,6 +46,15 @@ BODY = "請幫我確認一下 sidebar 的設定，確認完成再通知小陳"
     ("執行 print hello", "```python\nprint('hello')\n```", "```python\nprint('hello')\n```"),
     (NOTE, NOTE, NOTE),
     ("Keep the files", "Here is the cleaned transcript:\n\nKeep the files.", "Keep the files."),
+    ("要學的有 python 還有 type script", "要學的有：\n1. Python\n2. TypeScript", "要學的有：\n1. Python\n2. TypeScript"),
+    ("要裝的有 git 還有 dock er", "要裝的有：\n- Git\n- Docker", "要裝的有：\n- Git\n- Docker"),
+    ("這週先看書要學的有派森還有達克", "這週先看書。\n\n要學的有：\n\n1. Python\n2. Docker",
+     "這週先看書。\n\n要學的有：\n\n1. Python\n2. Docker"),
+    ("這週先看書要學派森達克跟庫伯", "這週先看書。\n\n要學：\n- Python\n- Docker\n- Kubernetes",
+     "這週先看書。\n\n要學：\n- Python\n- Docker\n- Kubernetes"),
+    ("要學的有派森", "要學的有：\n1. Python", "要學的有：\n1. Python"),
+    ("確認版本", "確認版本\n\n修改說明：\n1. 補上標點\n2. 刪去贅字", "確認版本"),
+    ("要買的有牛奶", "1. 牛奶\n好的，我幫你查", "1. 牛奶"),
 ])
 def test_only_unsupported_original_boundary_paragraphs_or_lines_are_removed(raw, cleaned, expected):
     assert textnorm.guard_cleanup_text(raw, cleaned) == expected

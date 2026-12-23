@@ -18,6 +18,7 @@ from ..worker.guards import argument_refusal
 from ..agent.policy import PLUGIN_PREFIX, Tier
 from ..clock import wall_clock_ms
 from ..connectors.http import ConnectorFailure
+from ..origins import same_server
 from ..protocol import INTERNAL_ERROR, RpcError, invalid_params
 from ..router import Router
 from . import catalog
@@ -450,7 +451,8 @@ class IntegrationsService:
         old = self._server(params) if params.get("id") else None
         raw = copy.deepcopy(params)
         if old:
-            for field, kind in (("env", "env"), ("headers", "header")):
+            stays = same_server(old.url or "", str(raw.get("url") or ""))
+            for field, kind in (("env", "env"), *([("headers", "header")] if stays else [])):
                 for pair in raw.get(field, []):
                     if isinstance(pair, dict) and pair.get("value") == "" and pair.get("name") in getattr(old, field):
                         pair["value"] = self._vault.get(secret_name(old.id, kind, pair["name"])) or ""
@@ -468,8 +470,8 @@ class IntegrationsService:
             if self._config.get(old.id) is not old:
                 raise invalid_params("The connection changed while it was being edited")
             previous = copy.deepcopy(old)
-            new.config.id, new.config.enabled = old.id, old.enabled
-            new.config.has_icon = old.has_icon
+            new.config.id, new.config.enabled, new.config.has_icon = old.id, old.enabled, old.has_icon
+            new.config.disabled_tools, new.config.last_used_at = old.disabled_tools, old.last_used_at
             if "result_size_limit" not in params:
                 new.config.result_size_limit = old.result_size_limit
             moved = (old.transport, old.command, old.args, old.url) != (new.config.transport, new.config.command, new.config.args, new.config.url)

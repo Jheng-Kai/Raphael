@@ -57,7 +57,7 @@ test("switching rooms while a send completes preserves the new room draft",async
 });
 test("failed delivery preserves voice correction evidence for a retry, and learns only after delivery",async()=>{
  const {view}=mount(vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined));
- view.setDraft("Please use Sample Tool Ex");view.seedDictation("Please use Sample Tool Ex");
+ view.say("Please use Sample Tool Ex");
  view.input.value="Please use SampleToolX";view.input.dispatchEvent(new Event("input"));
  view.el.requestSubmit();await flush();expect(api.core).not.toHaveBeenCalledWith("dictionary.correct",expect.anything());
  api.core.mockResolvedValue({learned:[]});view.el.requestSubmit();await flush();
@@ -69,7 +69,7 @@ test("composer buttons do not also trigger an enclosing member composer",()=>{
 
 test("a pending learning response does not keep a delivered composer busy",async()=>{
  api.core.mockImplementation(()=>new Promise(()=>{}));const {view,send}=mount();
- view.setDraft("Please use Sample Tool Ex");view.seedDictation("Please use Sample Tool Ex");
+ view.say("Please use Sample Tool Ex");
  view.input.value="Please use SampleToolX";view.input.dispatchEvent(new Event("input"));view.el.requestSubmit();await flush();
  expect(send).toHaveBeenCalledOnce();expect(view.input.value).toBe("");
  view.input.value="Next message";view.input.dispatchEvent(new Event("input"));

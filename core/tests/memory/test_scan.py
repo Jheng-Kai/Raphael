@@ -1,6 +1,6 @@
 import pytest
 
-from raphael_core.memory.scan import find_injection, find_secret, refusal
+from raphael_core.memory.scan import find_injection, find_secret, redact, refusal
 
 
 @pytest.mark.parametrize(
@@ -90,6 +90,25 @@ def test_what_follows_a_word_for_a_password_or_a_code_is_a_secret(text):
 )
 def test_any_value_given_to_a_word_for_a_password_is_a_secret(text):
     assert find_secret(text) == "password"
+
+
+@pytest.mark.parametrize("password", ["sunflower22", "kiosk-4711", "Isis#1", "marmalade", "silk", "correct-horse-7"])
+@pytest.mark.parametrize("given", ["The Wi-Fi password is {}", "password: {}", "PIN={}", "Wi-Fi 密碼：{}", "密碼＝{}", "密碼是{}", "密碼為「{}」",
+                                   "パスワードは {} です"])
+def test_a_password_is_masked_whole_whatever_letters_it_has(given, password):
+    text = "guest " + given.format(password) + ", the router is upstairs"
+    assert password[1:] not in redact(text) and "[redacted]" in redact(text)
+    assert redact(text).startswith("guest ") and redact(text).endswith(", the router is upstairs")
+
+
+@pytest.mark.parametrize("password", ["sunflower22", "kiosk-4711", "hunter22"])
+def test_a_password_with_a_number_is_known_without_a_word_between(password):
+    text = f"辦公室 Wi-Fi 密碼 {password}"
+    assert find_secret(text) == "password" and password[1:] not in redact(text)
+
+
+def test_a_key_is_masked_after_a_full_width_colon():
+    assert "sk9f2Kd01pQz" not in redact("金鑰：sk9f2Kd01pQz")
 
 
 @pytest.mark.parametrize(

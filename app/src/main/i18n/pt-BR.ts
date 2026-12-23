@@ -1,5 +1,6 @@
 import { proactivePtBR } from "./proactive-catalogs";
 import { rewindPtBR } from "./rewind-catalogs";
+import { permissionPtBR } from "./permission-catalogs";
 import { tourPtBR } from "./tour-catalogs";
 import { analysisPtBR } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -576,7 +577,6 @@ export const ptBR = {
   "missing.urlRead": "Não foi possível ler esta URL diretamente. Envie uma página pública ou arquivo baixado; abra pessoalmente páginas restritas ou com login.",
   "missing.unknown": "A causa da falha é desconhecida. Mantenha esta conversa e tente mais uma vez; relate se persistir.",
   "missing.microphone": "Falha ao acessar o microfone. Permita o uso pelo Raphael e por apps de desktop na privacidade do microfone do Windows.",
-  "missing.accessibility": "As teclas de ditado precisam de Acessibilidade. Ative o Raphael em Ajustes do Sistema > Privacidade e Segurança > Acessibilidade. Se o Raphael não estiver na lista, ou estiver ativado mas não funcionar, adicione-o a partir de Aplicativos com + (remova antes com − o que está na lista).",
   "ownerQuestion.submit": "Enviar resposta",
   "ownerQuestion.answered": "Respondido",
   "ownerQuestion.skip": "Pular",
@@ -752,7 +752,6 @@ export const ptBR = {
   "mail.errCc": "Este remetente não pode adicionar cópia",
   "mail.errEmpty": "Assunto e mensagem precisam de texto",
   "mail.errForbidden": "Suas regras de segurança não permitem o envio",
-  "mail.errInterrupted": "O envio foi interrompido e o e-mail pode não ter saído; edite para enviar novamente",
   "mail.errFailed": "Verifique se a mensagem foi enviada. Se não, edite o rascunho antes de enviar novamente.",
   "mail.errOther": "Não foi enviado",
   "mail.updated": "O rascunho acabou de ser atualizado; revise e envie novamente",
@@ -1333,7 +1332,6 @@ export const ptBR = {
   "settings.052": "O núcleo não responde. Reabra Configurações em instantes; se continuarem indisponíveis, reinicie o Raphael.",
   "settings.054": "Seu teclado usa Alt direito como AltGr. Escolha outro atalho.",
   "settings.micUndecided": "O Raphael ainda não tem permissão para o microfone. Clique em Testar microfone e o macOS perguntará uma vez.",
-  "permissionGuide.drag": "Arraste o {p0} abaixo para a lista acima e ative a chave dele.",
   "settings.micAsk": "Testar microfone",
   "settings.055": "Modo de ditado",
   "settings.059": "Idioma da interface",
@@ -2312,5 +2310,5 @@ export const ptBR = {
   "report.allWellNoLimit": "《Aviso. Tudo certo.》",
   "usage.weeklyOpus": "Limite semanal · Opus",
   "usage.weeklySonnet": "Limite semanal · Sonnet",
-  ...tourPtBR, ...analysisPtBR, ...proactivePtBR, ...rewindPtBR,
+  ...tourPtBR, ...analysisPtBR, ...proactivePtBR, ...rewindPtBR, ...permissionPtBR,
 } satisfies Messages;

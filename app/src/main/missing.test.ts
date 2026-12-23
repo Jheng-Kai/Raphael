@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
-import { missingHTML, bindMissing, clearCoreDown, showCoreDown, type Missing } from "./missing";
+import { accessibilityNote, missingHTML, bindMissing, clearCoreDown, showCoreDown, type Missing } from "./missing";
 import { setLocale, t } from "./i18n";
 
 const missing: Missing = { resource: "searxng", requirement: "url", state: "missing", repair: "search" };
@@ -130,8 +130,8 @@ test("the Accessibility note opens its pane with the card that drags the app int
   expect("repairAccessibility" in api).toBe(false);
   const open = vi.spyOn(api, "openLink").mockResolvedValue(undefined);
   const guide = vi.spyOn(api, "permissionGuideOpen").mockResolvedValue(true);
-  document.body.innerHTML = missingHTML({ resource: "hotkeys", requirement: "accessibility", state: "missing", repair: null });
-  expect(document.body.textContent).toContain(t("missing.accessibility"));
+  document.body.innerHTML = accessibilityNote({ list: "輔助使用", full: null, asks: true });
+  expect(document.body.textContent).toContain(t("missing.accessibility", { p0: "輔助使用" }));
   const go = vi.fn();
   const stop = bindMissing(document, go);
   setLocale("en");
@@ -145,7 +145,7 @@ test("the Accessibility note opens its pane with the card that drags the app int
   expect(go).not.toHaveBeenCalled();
   for (const locale of ["zh-TW", "en"] as const) {
     setLocale(locale);
-    expect(t("missing.accessibility")).toMatch(/[+＋]/);
+    expect(t("missing.accessibility", { p0: "Accessibility" })).toMatch(/[+＋]/);
   }
   setLocale("zh-TW");
   stop(); open.mockRestore(); guide.mockRestore();

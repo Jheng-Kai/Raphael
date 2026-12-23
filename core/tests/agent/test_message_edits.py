@@ -34,7 +34,7 @@ async def test_retraction_cancels_a_running_request_and_removes_it_after_reload(
     await entered.wait()
     [turn] = (await rig.call("agent.history.list", {}))["turns"]
     assert turn["status"] == "running"
-    rig.history.add_message(turn["id"], "reply", "Partial answer")
+    rig.history.add_message(turn["id"], "progress", "Looking it up")
     result = await rig.call("agent.history.retract", {"session_id": "draft-1", "member_id": 0})
     assert result["deleted"] == 1
     await request
@@ -134,13 +134,13 @@ async def test_retraction_cannot_target_a_different_thread_or_session(rig):
     assert len((await rig.call("agent.history.list", {}))["turns"]) == 1
 
 
-async def test_retraction_detaches_old_worker_history_before_an_id_is_reused(rig, conn):
+async def test_deletion_detaches_old_worker_history_before_an_id_is_reused(rig, conn):
     old = rig.history.add(session_id="old", question="Old", route="delegate", prefix="", text="Done", status="done")
     created_at_ms = rig.history.get(old).created_at_ms
     tasks = TaskStore(conn)
     task = tasks.create(session_id="old", text="Old task", language="en")
     tasks.attach_turn(task, old)
-    await rig.call("agent.history.retract", {"session_id": "old", "turn_id": old, "member_id": 0})
+    await rig.call("agent.history.delete", {"turn_id": old, "member_id": 0})
     new = rig.history.add(session_id="new", question="New", route="chat", prefix="", text="New answer", status="done",
                           place=(old, created_at_ms))
     assert new == old
@@ -283,7 +283,7 @@ async def test_global_clear_stops_a_direct_voice_writer(rig):
     assert (await rig.call("agent.history.list", {}))["turns"] == []
 
 
-async def test_late_native_session_event_after_retraction_is_ignored(rig, monkeypatch, tmp_path):
+async def test_late_native_session_event_after_deletion_is_ignored(rig, monkeypatch, tmp_path):
     from raphael_core.agent.cli.drivers import Event
     from .test_cli_recovery import recovery_rig
 
@@ -293,7 +293,7 @@ async def test_late_native_session_event_after_retraction_is_ignored(rig, monkey
     sessions = rig.service._cli_sessions
 
     async def play(loop, attempt):
-        await rig.call("agent.history.retract", {"session_id": "old", "turn_id": turn})
+        await rig.call("agent.history.delete", {"turn_id": turn})
         assert sessions.get(0, loop.model, conversation) is None
         yield Event("session", "old-native")
         yield Event("final", "Done.")

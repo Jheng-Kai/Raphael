@@ -38,6 +38,21 @@ test.each([
   expect(actions.layout).toHaveBeenCalledWith(1, 420, 119, { x: 13, y: 60, width: 394, height: 46 });
 });
 
+test.each([
+  ["zh-TW", "按上方清單的「＋」選擇 Raphael，再選「Override System Protections」", "先選它再按「−」移除"],
+  ["en", "Press + under the list above, choose Raphael, then “Override System Protections”", "select it and press − first"],
+  ["ja", "上のリストの「＋」を押して Raphael を選び、続けて「Override System Protections」を選んで", "先に選んで「−」で削除します"],
+])("where the list takes no dragged app the %s card says to add it with + and which choice to make, and its tile is no longer to be dragged", (language, add, remove) => {
+  const guide = permissionGuide(root, actions);
+  guide.show({ revision: 1, name: "Raphael", full: "Override System Protections", language });
+  const text = root.querySelector(".guide-text")!.textContent!;
+  expect(text).toContain(add);
+  expect(text).toContain(remove);
+  expect(root.querySelector(".guide-tile")!.classList).toContain("is-still");
+  guide.show({ revision: 2, name: "Raphael", full: null, language });
+  expect(root.querySelector(".guide-tile")!.classList).not.toContain("is-still");
+});
+
 test("an older or repeated guide is not drawn again", async () => {
   const guide = permissionGuide(root, actions);
   guide.show({ revision: 2, name: "Raphael", language: "en" });

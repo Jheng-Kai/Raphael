@@ -515,6 +515,12 @@ async def serve(reader, writer):
         writer.close()
 
 
+def still_runs(pid):
+    for chrome in host_browser.LaunchedChrome.DETACHED:
+        chrome.poll()
+    return process_alive(pid)
+
+
 @NATIVE
 async def test_native_chrome_shown_for_a_certificate_is_the_same_chrome_in_the_next_run(tmp_path):
     site = await asyncio.start_server(serve, "127.0.0.1", 0)
@@ -540,7 +546,7 @@ async def test_native_chrome_shown_for_a_certificate_is_the_same_chrome_in_the_n
         await second._stop()
         assert not second.shown and not (second.profile / SHOWN_RECORD).exists()
         async with asyncio.timeout(10):
-            while process_alive(pid):
+            while still_runs(pid):
                 await asyncio.sleep(0.1)
         tab, started = await second.open_tab(1, tmp_path, 10)
         assert started and not second.shown

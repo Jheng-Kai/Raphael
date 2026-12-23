@@ -2,10 +2,11 @@ import re
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from itertools import takewhile
 from typing import Any
 
 MAX_ELEMENTS = 400
-MAX_DEPTH = 16
+MAX_DEPTH = 40
 MAX_NAME_CHARS = 120
 MAX_VALUE_CHARS = 300
 MAX_TITLE_CHARS = 160
@@ -15,6 +16,7 @@ _MAC_APP = re.compile(r"(?=.{3,127}$)[a-z0-9][a-z0-9_\-]*(?:\.[a-z0-9_\-]+)+")
 _ROLE = re.compile(r"[A-Za-z]{1,32}")
 _ACTIONS = frozenset({"invoke", "toggle", "select", "expand", "value", "scroll", "text"})
 _STATES = frozenset({"on", "off", "mixed", "expanded", "collapsed", "selected"})
+_ITEMS = frozenset({"ListItem", "TreeItem", "DataItem"})
 _CONTROL = re.compile(r"[\x00-\x1f\x7f  ]+")
 
 
@@ -71,6 +73,48 @@ class Snapshot:
     @property
     def focused(self) -> Element | None:
         return next((element for element in self.elements.values() if element.focused), None)
+
+    @property
+    def chosen(self) -> list[Element]:
+        return [element for element in self.elements.values() if element.state == "selected" and element.role in _ITEMS]
+
+    def place(self, element: Element) -> tuple:
+        rows = list(self.elements.values())
+        at = rows.index(element)
+        above, depth = [], element.depth
+        for index in range(at - 1, -1, -1):
+            if rows[index].depth < depth:
+                above.append(index)
+                depth = rows[index].depth
+        first = above[0] + 1 if above else 0
+        beside = takewhile(lambda row: row.depth >= element.depth, rows[first:])
+        return (tuple((rows[index].role, rows[index].name) for index in above),
+                tuple((row.role, row.name) for row in beside if row.depth == element.depth))
+
+    def twins(self, element: Element, place: tuple) -> list[Element]:
+        return [other for other in self.elements.values() if _like(other) == _like(element) and self.place(other) == place]
+
+
+def _like(element: Element) -> tuple:
+    return element.role, element.name, element.value, element.state, element.enabled, element.password
+
+
+def counterpart(before: Snapshot, after: Snapshot, element: Element) -> Element | None:
+    place = before.place(element)
+    twins = after.twins(element, place)
+    if len(twins) == 1:
+        return twins[0]
+    same = after.elements.get(element.id)
+    return same if same in twins and len(twins) == len(before.twins(element, place)) else None
+
+
+def as_it_was(before: Snapshot, after: Snapshot) -> bool:
+    if before.title != after.title or [*map(_like, before.chosen)] != [*map(_like, after.chosen)]:
+        return False
+    if before.focused is None:
+        return True
+    held = counterpart(before, after, before.focused)
+    return held is not None and after.focused in (None, held)
 
 
 def parse_app(data: Any) -> App | None:

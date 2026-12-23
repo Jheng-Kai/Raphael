@@ -1,3 +1,4 @@
+import { TEXT_ENTRY } from "./dismissals";
 import { pressOverflow } from "./ui";
 
 export interface OverflowRow {
@@ -53,7 +54,7 @@ export function installContextMenus(doc: Document = document): () => void {
     press = event.button === 2 ? { x: event.clientX, y: event.clientY } : null;
   };
   const onMenu = (event: MouseEvent): void => {
-    if (event.target instanceof HTMLInputElement) return;
+    if (event.target instanceof Element && event.target.closest(TEXT_ENTRY)) return;
     const claimed = event.defaultPrevented;
     event.preventDefault();
     const pressed = press;

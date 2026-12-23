@@ -345,6 +345,11 @@ describe("the page of a member", () => {
     $<HTMLTextAreaElement>("#ms-personality").value = "輕鬆";
     blur($("#ms-personality")); await flush();
     expect(document.querySelector(".toast")).toBeNull();
+    expect($<HTMLTextAreaElement>("#ms-personality").value).toBe("輕鬆");
+    page.close(); page.open("soul"); await flush();
+    expect($<HTMLTextAreaElement>("#ms-personality").value).toBe("輕鬆");
+    $("#ms-personality").focus();
+    $("#ms-personality").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); await flush();
     expect($('[data-ms="edit"][data-field="personality"] .ms-label')!.textContent).toBe("嚴厲但耐心");
   });
 

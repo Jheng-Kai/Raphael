@@ -1,5 +1,6 @@
 import { proactiveKo } from "./proactive-catalogs";
 import { rewindKo } from "./rewind-catalogs";
+import { permissionKo } from "./permission-catalogs";
 import { tourKo } from "./tour-catalogs";
 import { analysisKo } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -576,7 +577,6 @@ export const ko = {
   "missing.urlRead": "이 URL을 직접 읽지 못했습니다. 공개 페이지를 제공하거나 다운로드한 파일을 첨부하세요. 로그인이 필요하거나 제한된 페이지는 직접 여세요.",
   "missing.unknown": "실패 원인을 알 수 없습니다. 이 대화를 보관하고 한 번 더 시도하세요. 계속되면 문제를 보고하세요.",
   "missing.microphone": "마이크 접근에 실패했습니다. Raphael의 마이크 사용을 허용하고 Windows 마이크 개인정보 설정에서 데스크톱 앱을 허용하세요.",
-  "missing.accessibility": "받아쓰기 단축키에는 손쉬운 사용 권한이 필요합니다. 시스템 설정 › 개인정보 보호 및 보안 › 손쉬운 사용에서 Raphael을 켜세요. 목록에 Raphael이 없거나 켜져 있는데도 작동하지 않으면 +로 응용 프로그램에서 Raphael을 추가하세요(목록에 있는 항목은 먼저 −로 제거하세요).",
   "ownerQuestion.submit": "답변 제출",
   "ownerQuestion.answered": "답변함",
   "ownerQuestion.skip": "건너뛰기",
@@ -752,7 +752,6 @@ export const ko = {
   "mail.errCc": "이 발신자는 참조를 추가할 수 없습니다",
   "mail.errEmpty": "제목과 메시지 내용을 모두 입력하세요",
   "mail.errForbidden": "안전 규칙에 따라 보낼 수 없습니다",
-  "mail.errInterrupted": "전송이 중단되어 메일이 보내지지 않았을 수 있습니다. 다시 보내려면 수정하세요",
   "mail.errFailed": "메일이 전송되었는지 확인하세요. 전송되지 않았다면 다시 보내기 전에 초안을 수정하세요.",
   "mail.errOther": "보내지 않았습니다",
   "mail.updated": "초안이 방금 업데이트되었습니다. 검토 후 다시 보내세요",
@@ -1333,7 +1332,6 @@ export const ko = {
   "settings.052": "core가 응답하지 않습니다. 잠시 후 설정을 다시 열고 계속 사용할 수 없으면 Raphael을 재시작하세요.",
   "settings.054": "키보드가 오른쪽 Alt를 AltGr로 사용합니다. 다른 단축키를 선택하세요.",
   "settings.micUndecided": "Raphael에 아직 마이크 권한이 없습니다. 마이크 테스트를 누르면 macOS가 한 번 묻습니다.",
-  "permissionGuide.drag": "아래의 {p0}을(를) 위 목록으로 드래그한 다음 스위치를 켜세요.",
   "settings.micAsk": "마이크 테스트",
   "settings.055": "받아쓰기 모드",
   "settings.059": "인터페이스 언어",
@@ -2312,5 +2310,5 @@ export const ko = {
   "report.allWellNoLimit": "《알림. 모두 정상입니다.》",
   "usage.weeklyOpus": "주간 한도 · Opus",
   "usage.weeklySonnet": "주간 한도 · Sonnet",
-  ...tourKo, ...analysisKo, ...proactiveKo, ...rewindKo,
+  ...tourKo, ...analysisKo, ...proactiveKo, ...rewindKo, ...permissionKo,
 } satisfies Messages;

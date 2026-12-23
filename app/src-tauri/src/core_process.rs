@@ -29,6 +29,7 @@ type ExitHook = Box<dyn Fn() + Send + Sync>;
 
 const PROTOCOL_VERSION: u64 = 1;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(300);
+const UPDATE_STOP_WAIT: Duration = Duration::from_secs(8);
 const STARTUP_NOTIFICATION_BACKLOG: usize = NOTIFICATION_BACKLOG - 1;
 
 const TURN_TIMEOUT_S: u64 = 30 * 24 * 3600;
@@ -389,6 +390,11 @@ impl Shared {
             }
             false
         });
+    }
+
+    fn child_runs(&self) -> bool {
+        let state = lock(&self.child).as_mut().map(Child::try_wait);
+        matches!(state, Some(Ok(None)))
     }
 
     fn kill_child(&self) {
@@ -790,8 +796,14 @@ impl CoreProcess {
         self.shared.restart.lock().await
     }
 
-    pub(crate) fn stop_after_update(&self) {
-        self.shared.shut_down();
+    pub(crate) async fn stop_after_update(&self) {
+        self.shared.stopping.store(true, Ordering::SeqCst);
+        self.shared.rpc.set_writer(None);
+        let began = Instant::now();
+        while self.shared.child_runs() && began.elapsed() < UPDATE_STOP_WAIT {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        self.shared.kill_child();
     }
 }
 
@@ -1232,6 +1244,10 @@ mod tests {
                 send(&json!({"jsonrpc": "2.0", "method": "member.notice"}));
             }
         }
+        if mode == "tidy" {
+            std::thread::sleep(Duration::from_millis(200));
+            std::fs::write(std::env::var_os(FAKE_CORE_LOG).unwrap(), "ended").unwrap();
+        }
         if mode == "stubborn" {
             std::thread::sleep(Duration::from_secs(60));
             std::process::exit(1);
@@ -1253,6 +1269,13 @@ mod tests {
             cwd: std::env::current_dir().unwrap(),
             env: vec![(FAKE_CORE.to_owned(), mode.to_owned())],
         }
+    }
+
+    fn logged_core_command(mode: &str, log: &Path) -> CoreCommand {
+        let mut command = fake_core_command(mode);
+        let log = log.display().to_string();
+        command.env.push((FAKE_CORE_LOG.to_owned(), log));
+        command
     }
 
     fn quick_restarts(delay_ms: u64) -> RestartPolicy {
@@ -1331,10 +1354,7 @@ mod tests {
     async fn assert_failed_restarts(mode: &str) {
         let dir = tempfile::tempdir().unwrap();
         let starts = dir.path().join("starts.log");
-        let mut command = fake_core_command(mode);
-        command
-            .env
-            .push((FAKE_CORE_LOG.to_owned(), starts.display().to_string()));
+        let command = logged_core_command(mode, &starts);
         let mut policy = quick_restarts(20);
         policy.max_restarts = 2;
         policy.hello_timeout = Duration::from_millis(600);
@@ -1378,10 +1398,7 @@ mod tests {
     async fn handshake_slow_first_attempt_is_replaced_before_it_can_announce_ready() {
         let dir = tempfile::tempdir().unwrap();
         let starts = dir.path().join("starts.log");
-        let mut command = fake_core_command("slow-then-serve");
-        command
-            .env
-            .push((FAKE_CORE_LOG.to_owned(), starts.display().to_string()));
+        let command = logged_core_command("slow-then-serve", &starts);
         let mut policy = quick_restarts(20);
         policy.hello_timeout = Duration::from_millis(600);
         let core = CoreProcess::start_with(command, policy).unwrap();
@@ -1474,11 +1491,8 @@ mod tests {
     #[tokio::test]
     async fn handshake_discards_startup_notifications_from_incompatible_core() {
         let dir = tempfile::tempdir().unwrap();
-        let mut command = fake_core_command("wrong-startup-then-serve");
         let starts = dir.path().join("starts.log");
-        command
-            .env
-            .push((FAKE_CORE_LOG.to_owned(), starts.display().to_string()));
+        let command = logged_core_command("wrong-startup-then-serve", &starts);
         let (core, mut events) = start_with_subscriber(command, &dir);
         next_startup_event(&mut events, CORE_GONE).await;
         next_startup_event(&mut events, CORE_RESTARTED).await;
@@ -1794,15 +1808,23 @@ mod tests {
         assert!(err.contains(r"Z:\no\such\python.exe"), "{err}");
     }
 
+    #[tokio::test]
+    async fn an_update_waits_for_the_core_to_end_by_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("core.log");
+        let command = logged_core_command("tidy", &log);
+        let core = CoreProcess::start_with(command, quick_restarts(20)).unwrap();
+        core.call("core.hello", json!({})).await.unwrap();
+        core.stop_after_update().await;
+        assert_eq!(std::fs::read_to_string(log).unwrap(), "ended");
+    }
+
     #[cfg(windows)]
     #[tokio::test]
     async fn dropping_the_process_manager_stops_the_core_for_good() {
         let dir = tempfile::tempdir().unwrap();
         let starts = dir.path().join("starts.log");
-        let mut command = fake_core_command("serve");
-        command
-            .env
-            .push((FAKE_CORE_LOG.to_owned(), starts.display().to_string()));
+        let command = logged_core_command("serve", &starts);
         let core = CoreProcess::start_with(command, quick_restarts(50)).unwrap();
         core.call("core.hello", json!({})).await.unwrap();
         let pid = core.child_id_for_test().unwrap();

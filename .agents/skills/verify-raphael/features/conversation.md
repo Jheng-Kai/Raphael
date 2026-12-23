@@ -477,7 +477,7 @@ core/tests/agent/test_card_context.py (the note in the next actual prompt). Not 
 
 ## A message a chat app delivers again is answered once (R-MSG-REDELIVER-01, R-MSG-REDELIVER-02, R-MSG-REDELIVER-03, R-MSG-REDELIVER-04)
 
-Each channel hands the switchboard the app's own message id (`Incoming.message_id`: Telegram `message_id`, Slack `ts`, Discord
+A message that still waits when Raphael ends is answered after the next start (R-MSG-WAIT-01, `messaging/waiting.py`). Each channel hands the switchboard the app's own message id (`Incoming.message_id`: Telegram `message_id`, Slack `ts`, Discord
 `id`); an album is keyed by the sorted ids of its messages. `agent.ask` takes it as `channel_message`; the messaging service puts
 the bot's identity before it, and the core keeps `<session>#<bot>#<id>` in `channel_receipts` (schema 108), written in the same
 transaction as the turn (`AgentInbox.admit`, or `_record` for a message that answers a waiting question or joins running work). A
@@ -526,11 +526,11 @@ On an earlier private message the owner typed or spoke to open a turn, the menu 
 The words, files and quote follow the current draft in the focused composer without sending. Files and memories stay in place. A test reads the schema so every column that points at a message is decided for going back. `pages/agent-edit.test.ts` covers the menus, reasons, confirmation and read notices; Cancel on a message already steered into a turn deletes nothing; the core answers `read`, and only then the app says it was read. Commands a member left running in the background keep running after going back, as files stay changed.
 
 **Cancel and Stop.** Two actions put an unanswered message back in the composer
-(`answeredTurn` in `message-edit.ts`, the core's `AgentHistory.answered`: a reply or media line with words, or the answer of a turn without reply lines;
-thinking, progress lines, steps and cards are no answer): `common.cancel` in its menu (`takesBack` in `timeline.ts` gives the line `data-owner-act="cancel"`;
-`agent.history.retract`, the words after what the composer held, R-UI-190) and Stop or Escape twice (`agent.history.stop`, which keeps a turn with a card
-too, R-CHAT-STOP-01). Once a real bubble stands, the message has no `common.cancel` and Stop only stops. Taken back, the message's steps leave the thread with it, while
-what they did (a file written, a page) stays.
+(`gaveTurn` in `message-edit.ts`, the core's `answered_through` in `agent/answered.py`: a reply or media line with words, the answer of a turn without reply lines, a draft, a page, a template or a question
+the owner answered; thinking, progress lines, steps and cards that wait are no answer): `common.cancel` in its menu (`takesBack` in `timeline.ts` gives the line `data-owner-act="cancel"`; `agent.history.retract`,
+the words after what the composer held, R-UI-190) and Stop or Escape twice (`agent.history.stop`, with the waiting messages, R-CHAT-STOP-01). Once something was given, the message has no `common.cancel` and Stop only stops; `agent.history.retract` decides again, so a message
+answered as `common.cancel` was pressed is stopped and stays (`deleted: 0`), and the page reads the thread anew after either. Both put the exchange before an unanswered edit back (`AgentHistory.restore_previous`). `common.cancel` holds the queue of its conversation until the
+message is gone (`_taking_back`), and a message that had joined it unanswered goes back to the front of the queue. Taken back, the message's steps leave the thread with it, while what they did outside it (a file written) stays.
 
 **Nothing the composer holds is touched by an edit (verified against every kind of message, state and ending, `pages/agent-edit.test.ts`).** The kinds
 checked: words only, one picture, several pictures, a file, pictures without words, a quote, a mention, a skill, a spoken question; the states: an empty
@@ -614,10 +614,10 @@ its own (immediate on the original words, armed on `common.cancel` once they cha
 is no longer the owner's last (the owner sent something from the composer). The composer is never touched.
 
 **Versions.** The core keeps each earlier version in `agent_turn_versions` (migration 87, `AgentHistory.snapshot`/`versions`): the words, files and quote and
-the reply, media and event lines its member answered with, taken after the old work was stopped and before the old turn goes in the same transaction that admits the replacement, after its files are stored. Stop returns an unanswered edit to the composer and restores its preceding exchange. A progress line, a thinking line or a step alone is no answer.
+the reply, media and event lines its member answered with, taken after the old work was stopped and before the old turn goes in the same transaction that admits the replacement, after its files are stored. The pages of the answer stay in `pages` with the version's number (`pages.version`, R-PAGE-22): set aside while the turn is written anew (`_set_pages_aside`, `_bring_pages_back`), in the Library as before, and read by no member. Stop returns an unanswered edit to the composer and restores its preceding exchange. A progress line, a thinking line or a step alone is no answer.
 `AgentHistory.add(versions=...)` writes them back with the new turn in one transaction (the `agent_turn_versions_delete` trigger takes them with any deleted
 turn, so an id the table gives again never shows them). `_turn_views` adds `version`/`versions`; `agent.history.version {member_id, conversation_id, turn_id,
-version}` returns one version in the shape of a turn (an earlier one with no steps, task or cards). `versionPagerHTML` draws ‹ n/n › under the bubble
+version}` returns one version in the shape of a turn (an earlier one with its pages and no steps, task or other cards). `versionPagerHTML` draws ‹ n/n › under the bubble
 (`.msg-versions`, `role="group"`, the message actions' bare icon buttons with their names and app tooltips, `aria-live` on the count). `showVersion` reads an
 earlier version once (`versionTurns`), keeps the choice per conversation (`shownVersions`, forgotten when a newer version comes) and keeps the focus on the
 pager; `shownTurn` puts the chosen version in the line, and `messageSource` reads it (Copy copies its words). An earlier version is read only: `earlierVersion`
@@ -918,7 +918,7 @@ thread_id carry the replies, with only the root plus that thread in member conte
 No sibling or main-room discussion joins the side context.
 Side-thread Stop cancels only its exchange and worker trees. Room permission queries
 default to the main thread, with explicit thread_id for a side thread; legacy null
-thread tasks belong to the main thread. Side replies use the shared conversation cards.
+thread tasks belong to the main thread. Side replies use the shared conversation cards. What waits in a group's or a side thread's composer belongs to it (R-WORDS-02): `group-chats.ts` keeps one draft per room (`keepRoomDraft`), `room-thread.ts` one per thread in memory, `room-outbox.ts` sends in order with one id per message, and a composer left while speech is being written out hands it over (`createChatComposer`'s `handOver`).
 
 Slack drafts reuse the email store, digests, owner edits, conditional send claim,
 safety screening and existing permission modes. The slack_draft tool is private-chat
@@ -1257,7 +1257,7 @@ activity labels remain the fallback.
 
 ## Member media
 
-The shared image_generate/video_generate tools use only the owner's explicit image_model
+OpenAI is asked for a picture without `response_format`, which its GPT image models refuse (R-MEDIA-08). The shared image_generate/video_generate tools use only the owner's explicit image_model
 and video_model settings. Both default unset: discovery is not consent. These media models are
 independent of every member's conversational brain; changing a brain changes neither
 setting. The owner chooses in existing
@@ -1767,7 +1767,7 @@ the failed attempt did. A replayed save does not touch the vault and resumes not
 cancelled card never resume; a resume cut off by a restart is saved with `interrupted`.
 
 **The watch on the owner's input (macOS).** A run on the owner's PC is operated only while the owner's key presses and mouse
-reach the shell's watch (`computer/watch.rs`), so that any input of theirs stops it. macOS takes the events it does not
+reach the shell's watch (`computer/watch.rs`), so that any input of theirs, Esc included, stops it (R-COMP-WATCH-02). macOS takes the events it does not
 allow out of an event tap and refuses only a tap left with none: without Input Monitoring a tap of keys and mouse is made
 and sees the mouse alone. The watch first makes a tap of the keys alone (`keys_delivered`); without it no run starts, every
 request fails with `watch`, and the core says `computer_watch` (allow Raphael under Input Monitoring) (R-COMP-WATCH-01).
@@ -1835,11 +1835,11 @@ primary `mail.send` ("Send"). Every edit is saved as a new version with a new di
 typed, then sends the digest of that version and nothing else (`integrations.draft_send`): once (a single conditional
 claim), through the one gate with the owner's click as the yes, a rule of the owner's that is Never still refusing
 it; an old digest, a replay and a double click send nothing, and a send that failed is not tried again by itself (an
-edit makes a version that can go). With no mailbox connected the member shows the connect card beside the draft, and the
+edit makes a version that can go; one that a crash or a lost reply cut off offers no retry at all, R-AG-DRAFT-03). With no mailbox connected the member shows the connect card beside the draft, and the
 same draft can be sent once it is connected. `mail.discard` touches nothing outside. A member can offer the draft to a colleague with a
 choice card (`mail.handover`, "Can {name} send this reply?", with `mail.handoverNo` "No" or `mail.handoverYes` "Yes"); on yes the first chat keeps one centred line
 (`handoff.forwarded` ◎ {name}) and the same version, with its digest, is an editable card in the colleague's private chat
-(a `draft` turn that shows no words of its own; the card says whose draft it is); handing over never sends. A member's
+(a `draft` turn that shows no words of its own; the card says whose draft it is); handing over never sends. A draft leaves only with the last message that shows it: the message it was written in can go without the colleague's draft, and a message that asked for a change gives it back to that one (R-AG-DRAFT-02). A member's
 profile (Permissions) has a switch for writing mail as a draft first, on by default: while it is on, a fast-tier
 request cannot send mail with a connection's tool and is told to write the draft; when it is off the member sends
 through the gate like any tool, and a safety rule set to ask first has the question asked (the permission card
@@ -2599,14 +2599,14 @@ Raphael's flows use one form of choices for set-up and for everyday work
 - Card (`permission-card.ts` `ownerQuestionHTML`, `owner-questions.ts`, `owner-question-sync.ts`, `card.css`): title and ×, an optional grey sub-line, a well of rows (letter badge,
   words, optional smaller grey line), a skip row lettered after the options, the own-answer row last (a textarea that grows to three lines, its pill hidden until something is typed),
   a several-choice card's checks and one submit. Answered, one row under the title with a check at the right; the typed words on one line with an ellipsis, a press shows them whole.
-  Closed with the × is `ownerQuestion.cancelled` ("Cancelled"), closed by the owner writing something else is `ownerQuestion.left` ("Left unanswered"); neither has a row.
+  Closed with the × is `ownerQuestion.cancelled` ("Cancelled"), closed by the owner writing something else is `ownerQuestion.left` ("Left unanswered"); neither has a row. What is typed or ticked on a waiting card is kept by the question in memory (`typed-answers.ts`) and put back on every new drawing of its card; a card that moves to another line takes everything typed into it along (`patchThread`'s `moved`, `typed-carry.ts`), R-WORDS-01.
 - A question of several lines (R-CARD-25): its first line is the title, drawn with inline Markdown (`inlineMarkdownHTML`), and the
   rest is a `.message-text.question-text` block right under the head (`cardHTML`'s `lead`), drawn as a reply's Markdown is (lists,
   code, paragraphs) and scrolling inside itself past 40% of the window. The × stays in the head's top corner (`.owner-question > .card-head`
   aligns to the start). The core keeps the question's line breaks (`owner_questions.py` strips only its ends).
 - A card waiting makes the composer of its conversation say `ownerQuestion.type` ("Type your answer, or talk about something else") (private `pages/agent.ts` `drawComposer`, rooms `group-chats.ts`), and an ordinary message closes it:
   `AgentService._close_waiting_question` for a typed or chat message, `rooms._send` for a room thread. In a Telegram, Slack or Discord chat the card is written as lettered lines
-  (`messaging/words.py` `question_text`) and a reply naming the letters, the words or the skip word answers it (`answer_from_text`).
+  (`messaging/words.py` `question_text`) and a reply naming the letters, the words (of several words too, R-CARD-26) or the skip word answers it (`answer_from_text`).
 - Mock: `ownerQuestionShape` (`described`, `multiple`, `skip`) shapes the fixture card; `agent_ask_text` and `rooms.send` close a waiting card as the core does.
 
 Selected scenes (the new states first): question-card-described, question-card-skipped, question-card-multiple-asked, question-card-multiple-chosen,
@@ -3267,7 +3267,7 @@ npm run look -- card-sheet card-approval admin-approval admin-approval-batch adm
 
 ### Real Composio approval and question-head review
 
-R-CARD-07 and R-CARD-08: the real COMPOSIO_MULTI_EXECUTE_TOOL envelope is projected by the core before drawing the existing permission card. The member is the subject; the app identity and mark come from the inner slug and connector name. The router action, digest, and all execution arguments stay intact. Unknown actions use the localized member/app title without filler body text. Multiple calls keep the general form. An unanswered owner question has no waiting pill (the explicit shared-shell exception); Close is last in its head. Empty and typed answer controls remain visible, and the enabled primary is white on hover. Settled questions retain their decision status.
+R-CARD-07 and R-CARD-08: the real COMPOSIO_MULTI_EXECUTE_TOOL envelope is projected by the core before drawing the existing permission card. The member is the subject; the app identity and mark come from the inner slug and connector name. The router action, digest, and all execution arguments stay intact. Unknown actions use the localized member/app title without filler body text. Multiple calls keep the general form and offer no `perm.always`; for one call it saves the inner action alone (`call_scopes`, R-PERM-MODES-02). An unanswered owner question has no waiting pill (the explicit shared-shell exception); Close is last in its head. Empty and typed answer controls remain visible, and the enabled primary is white on hover. Settled questions retain their decision status.
 
 ```powershell
 npm run look -- owner-question-room owner-question-asked owner-question-typed owner-question-answered owner-question-cancelled owner-question-background owner-question-text local-permission-card admin-approval admin-approval-batch admin-approval-long card-page-ready card-page-failed card-background card-mail-ready card-mail-discarded card-question-waiting card-question-answered card-question-cancelled card-question-text card-question-typed card-permission-waiting card-approval card-team card-team-done card-connect-waiting card-connect-authorizing card-connect-done card-connect-failed card-connect-expired card-connect-cancelled card-key-waiting card-key-done card-key-failed card-secret card-secret-failed card-computer-done card-mcp-draft card-mcp-tested card-mcp-done card-mcp-cancelled card-permission-once card-permission-always card-permission-deny card-login card-question-key card-computer-waiting card-computer-takeover card-computer-handback card-send-failed card-send-retry card-mail-failed card-mail-retry card-message-waiting card-message-once card-message-deny card-message-failed card-message-retry card-mail-close card-page-close card-connect-close card-key-guide-retry card-sheet --theme both --width 1120,720,1920x1080
@@ -3541,7 +3541,7 @@ could not take waits until the task ends (R-QUEUE-14); once the conversation is 
 `AgentInbox.claim(aside=words_held())` passes over them.
 `chat.sendNow` takes them back only if the worker releases them, and ends the task (R-QUEUE-05). If the worker already took them for a request, the action returns `sent: false` and the worker keeps them. A retract or Stop
 drops them unwaited (`drop_words`). Stop also takes back a native steer still in flight on a background task
-(`BackgroundService.unacknowledged_steers`) and returns its words to the composer, so nothing starts after Stop. Words the stopped work had read come back too when it gave nothing after them (`_unanswered`). A message taken back leaves the CLI session as it was before it: `Sessions.invalidate(stopped_turn=)` keeps the session with `rewind_at`, which the next launch passes on (`--resume-session-at`, `thread/revert`), and any doubt about the point starts a new session. Words taken back from a task are remembered until the task ends (`BackgroundService._withdrawn`) and the host
+(`BackgroundService.unacknowledged_steers`) and returns its words to the composer, so nothing starts after Stop. Words the stopped work had read come back too when it gave nothing after them (`left_unanswered`). A message taken back leaves the CLI session as it was before it: `Sessions.invalidate(stopped_turn=)` keeps the session with `rewind_at`, which the next launch passes on (`--resume-session-at`, `thread/revert`), and any doubt about the point starts a new session. Words taken back from a task are remembered until the task ends (`BackgroundService._withdrawn`) and the host
 removes them from every model request of that task. Stop marks the running turn's inbox row `stopping` and the session's queued, running or waiting
 tasks (`BackgroundService.mark_stopping`) before it cancels; `AgentInbox.recover` ends such a turn as cancelled and a restart
 ends such tasks without starting them. While the core closes, a task keeps what it holds, and the

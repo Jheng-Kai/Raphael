@@ -3,7 +3,7 @@ import functools
 import json
 import re
 import string
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 
 import opencc
 
@@ -424,6 +424,7 @@ _SAID_TWICE = frozenset(
     "very so really no yes bye ha oh ok okay hey sorry please well more much".split()
 )
 _ONE_LETTER_WORDS = frozenset("ia")
+_NUMERAL = re.compile(r"[零〇一二三四五六七八九十百千萬万億亿兩两幾几半]")
 _STUTTER_PASSES = 4
 
 
@@ -434,9 +435,15 @@ def _latin_stutter(match: re.Match[str]) -> str:
     return match.group(2)
 
 
+def _cjk_stutter(match: re.Match[str]) -> str:
+    word, before = match.group(1), match.string[max(0, match.start() - 2):match.start()]
+    asks = len(before) == 2 and before[0] == word[0] and before[1] in "不沒没"
+    return match.group(0) if asks or _NUMERAL.search(word) else match.group(2)
+
+
 def remove_stutters(text: str) -> str:
     for _ in range(_STUTTER_PASSES):
-        fixed = _CJK_STUTTER.sub(r"\2", _LATIN_STUTTER.sub(_latin_stutter, text))
+        fixed = _CJK_STUTTER.sub(_cjk_stutter, _LATIN_STUTTER.sub(_latin_stutter, text))
         if fixed == text:
             break
         text = fixed
@@ -449,6 +456,25 @@ _KANA = re.compile(r"[぀-ヿ]")
 
 _CLEANUP_UNITS = re.compile(r"[A-Za-z\u00c0-\u024f]+(?:['’][A-Za-z\u00c0-\u024f]+)*|[^\W\d_]", re.UNICODE)
 MIN_PARAGRAPH_SHARE = 0.5
+_WORD_PARTS = 4
+_LIST_ITEM = re.compile(r"[ \t]*(?:(\d{1,3})[.)\u3001\uff0e]|[-*\u2022])[ \t]*(?=\S)")
+
+
+def _written_together(tokens: Sequence[str]) -> Iterator[tuple[range, str]]:
+    for size in range(2, _WORD_PARTS + 1):
+        for start in range(len(tokens) - size + 1):
+            parts = tokens[start:start + size]
+            if all(part.isascii() for part in parts):
+                yield range(start, start + size), "".join(parts)
+
+
+def _same_list(line: str, neighbour: str, step: int) -> bool:
+    item, other = _LIST_ITEM.match(line), _LIST_ITEM.match(neighbour)
+    if item is None or other is None:
+        return False
+    if item[1] and other[1]:
+        return int(item[1]) == int(other[1]) + step
+    return item[0].strip() == other[0].strip()
 
 
 def guard_cleanup_text(raw: str, cleaned: str, *, dictionary_words: Sequence[str] = ()) -> str:
@@ -456,14 +482,26 @@ def guard_cleanup_text(raw: str, cleaned: str, *, dictionary_words: Sequence[str
         return _CLEANUP_UNITS.findall(convert(text).casefold())
 
     conversions = (to_simplified, to_mainland)
-    heard = [set(units(raw + "\n" + "\n".join(dictionary_words), convert)) for convert in conversions]
+    heard = []
+    for convert in conversions:
+        said = units(raw + "\n" + "\n".join(dictionary_words), convert)
+        heard.append({*said, *(word for _, word in _written_together(said))})
 
     def supported(text: str) -> bool:
         for convert, present in zip(conversions, heard, strict=True):
             tokens = units(text, convert)
-            if not tokens or sum(token in present for token in tokens) / len(tokens) >= MIN_PARAGRAPH_SHARE:
+            found = {at for at, token in enumerate(tokens) if token in present}
+            found.update(at for span, word in _written_together(tokens) if word in present for at in span)
+            if not tokens or len(found) / len(tokens) >= MIN_PARAGRAPH_SHARE:
                 return True
         return False
+
+    def dictated_list(text: str, before: str) -> bool:
+        lead, *items = [line.strip() for line in (*before.splitlines()[-1:], *text.splitlines()) if line.strip()]
+        if items and not _LIST_ITEM.match(items[0]):
+            lead, *items = items
+        return (bool(items) and lead.endswith((":", "\uff1a")) and supported(lead)
+                and all(_LIST_ITEM.match(item) for item in items))
 
     spans = []
     start = 0
@@ -484,9 +522,10 @@ def guard_cleanup_text(raw: str, cleaned: str, *, dictionary_words: Sequence[str
         if len(lines) < 2 or re.search(r"(?m)^ {0,3}(?:`{3,}|~{3,})", paragraph):
             continue
         left, right = start, end
-        if index == 0 and not supported(lines[0]):
+        if index == 0 and not supported(lines[0]) and not _same_list(lines[0], lines[1], -1):
             left = start + len(lines[0])
-        if index == len(spans) - 1 and not supported(lines[-1]):
+        if (index == len(spans) - 1 and not supported(lines[-1])
+                and not _same_list(lines[-1], lines[-2], 1) and not dictated_list(lines[-1], lines[-2])):
             right = end - len(lines[-1])
             while right > left and cleaned[right - 1] in "\r\n":
                 right -= 1
@@ -494,7 +533,9 @@ def guard_cleanup_text(raw: str, cleaned: str, *, dictionary_words: Sequence[str
 
     kept = [index for index, (start, end) in enumerate(adjusted)
             if index not in (0, len(spans) - 1) or
-            (end > start and cleaned[start:end].strip() and supported(cleaned[start:end]))]
+            (end > start and cleaned[start:end].strip() and
+             (supported(cleaned[start:end]) or
+              dictated_list(cleaned[start:end], cleaned[slice(*spans[index - 1])] if index else "")))]
     if not kept:
         return ""
     left = adjusted[kept[0]][0]

@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "2.29.0"
+version = "2.29.1"
 description = "Raphael: a tray app for dictation and voice assistance"
 license = "MIT"
 edition = "2024"
@@ -33,7 +33,8 @@ log = "0.4"
 tokio = { version = "1", features = ["sync", "time", "macros", "rt-multi-thread"] }
 # Vendored copy of handy-keys 0.3.4 (crates.io package, commit e7d1b8e), patched: held modifier
 # keys are swallowed whole, injected key events are ignored, Space may go down before Right Alt,
-# and an edit observer serves learning from corrections. See the note at the top of
+# another key pressed while a modifier-only hotkey is held is reported (`Interrupted`), and an
+# edit observer serves learning from corrections. See the note at the top of
 # vendor/handy-keys/src/platform/windows/listener.rs.
 handy-keys = { path = "vendor/handy-keys" }
 uuid = { version = "1", features = ["v4"] }
@@ -43,7 +44,7 @@ tauri-plugin-single-instance = "2.5"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString", "NSObject"] }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSObject", "NSProcessInfo"] }
 block2 = "0.6"
 
 [target.'cfg(windows)'.dependencies]

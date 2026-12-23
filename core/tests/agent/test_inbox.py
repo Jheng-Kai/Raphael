@@ -449,7 +449,7 @@ async def test_retract_leaves_other_work_in_the_same_session_running(make_rig, m
     try:
         [running] = rig.history.for_session("live")
         earlier = rig.history.add(session_id="live", question="Earlier question", route="answer", prefix="",
-                                  text="Earlier answer", status="done", source="app")
+                                  text="", status="cancelled", source="app")
         result = await rig.call("agent.history.retract", dict(session_id="live", turn_id=earlier))
         assert result == {"deleted": 1}
         assert rig.history.get(running.id).status == "running"
@@ -584,7 +584,7 @@ async def test_cancel_lets_go_of_a_request_whose_skill_is_still_loading(make_rig
         "session_id": "review", "source": "app", "text": "/review the patch", "ui_language": "en"}))
     try:
         await asyncio.wait_for(entered.wait(), 5)
-        assert await rig.call("agent.history.retract", {"session_id": "review"}) == {"deleted": 0}
+        assert await rig.call("agent.history.retract", {"session_id": "review"}) == {"deleted": 1}
         assert (await asyncio.wait_for(review, 5))["turn_id"] == 0
         assert not rig.history.for_session("review")
     finally:

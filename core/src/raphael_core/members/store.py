@@ -208,7 +208,7 @@ def clean_avatar(value: Any) -> str:
 def clean_tools(value: Any) -> tuple[str, ...] | None:
     if value is None:
         return None
-    if not isinstance(value, list) or len(value) > MAX_TOOLS:
+    if not isinstance(value, (list, tuple)) or len(value) > MAX_TOOLS:
         raise MemberError("tools", f"tools must be null or a list of at most {MAX_TOOLS} ids")
     ids: list[str] = []
     for item in value:

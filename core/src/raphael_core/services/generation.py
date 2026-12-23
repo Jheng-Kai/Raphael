@@ -260,7 +260,9 @@ class Generation:
             data = await self._json(provider, "POST", "/images/edits", data={"model": model, "prompt": prompt},
                                     files=[("image[]", (image.name, image.data, image.mime)) for image in images])
         else:
-            body = {"model": model, "prompt": prompt, "n": 1, "response_format": "b64_json"}
+            body = {"model": model, "prompt": prompt, "n": 1}
+            if provider.kind != "openai" and "gpt-image" not in model:
+                body["response_format"] = "b64_json"
             if square:
                 body.update({"aspect_ratio": "1:1"} if provider.kind == "xai" else {"size": "1024x1024"})
             if images:

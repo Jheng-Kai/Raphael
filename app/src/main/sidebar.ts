@@ -8,7 +8,7 @@ import type { AppContext } from "./types";
 import { onOwnerProfile, ownerFaceHTML, ownerName } from "./owner-avatar";
 import { esc, ico } from "./ui";
 import { openAccountMenu } from "./account-menu";
-import { mountEdge, savedWidth, saveWidth } from "./edge-drag";
+import { evenWidth, mountEdge, savedWidth, saveWidth } from "./edge-drag";
 import { setLive, useLive } from "./live-size";
 import { mountUpdateNotice } from "./update-notice";
 
@@ -17,7 +17,7 @@ const CONVERSATION_MIN = 424;
 const RAIL_WIDTH = 88, TO_RAIL = 150, FROM_RAIL = 170;
 const WIDTH_KEY = "raphael.sidebar.width";
 const STARTER_APPS = [{ name: "Gmail", icon: "gmail" }, { name: "Notion", icon: "notion" }, { name: "Google Calendar", icon: "googlecalendar" }] as const;
-const clampWidth = (width: number): number => Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)));
+const clampWidth = (width: number): number => evenWidth(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)));
 
 export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<AppContext, "onEvent" | "go"> & Partial<Pick<AppContext, "device">>): void {
   nav.classList.add("sidebar");
@@ -73,7 +73,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   const edge = document.createElement("div");
   edge.className = "side-edge";
   nav.append(edge);
-  const fitWidth = (): number => Math.round(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, innerWidth - CONVERSATION_MIN)));
+  const fitWidth = (): number => clampWidth(innerWidth - CONVERSATION_MIN);
   useLive("--side-live", nav.parentElement);
   useLive("--side-live", document.getElementById("window-chrome"));
   const rail = (): boolean => collapsed || compactWindow.matches;

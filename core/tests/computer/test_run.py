@@ -73,13 +73,14 @@ async def test_a_run_looks_asks_for_the_app_once_acts_and_reports(make_run, shel
     assert not step.always
     assert question.always and question.text == "是否允許操作「Calculator」？"
     assert (final.which, final.text, final.status, final.kind) == ("notice", "已按下「七」。", "done", "done")
-    assert shell.ops() == ["apps", "look", "act", "look"]
+    assert shell.ops() == ["apps", "look", "look", "act", "look"]
     act = dict(shell.requests)["act"]
     assert act == {"window": 7, "element": 3, "action": "click"}
     assert "allow" not in shell.ops()
     steps = run.take_steps()
     assert [(s.kind, s.tool, s.server, s.outcome) for s in steps] == [
         ("computer", "apps", None, "ok"),
+        ("computer", "look", "Calculator", "ok"),
         ("computer", "look", "Calculator", "ok"),
         ("computer", "click", "Calculator", "ok"),
         ("computer", "look", "Calculator", "ok"),
@@ -155,7 +156,7 @@ async def test_a_chord_that_sends_asks_every_time_and_the_history_keeps_no_name(
     run = make_run(model)
     asked, final = await drive(run, [(True, False), (True, False)])
     lead = "此操作符合安全規則「寄信或傳訊息給別人」。"
-    assert [q.text for q in asked] == [lead + "是否按下 Ctrl+Enter？"] * 2
+    assert [q.text for q in asked] == [lead + "是否按下 Ctrl+Enter (計算機 - 私人帳本, Calculator)？"] * 2
     assert {q.stored for q in asked} == {lead + "是否執行這一步？"}
     assert not any(q.always for q in asked)
     assert shell.ops().count("act") == 2
@@ -702,7 +703,7 @@ async def test_delete_on_a_selected_file_asks_first(make_run, shell, approved, c
         reply(content="已刪除。"),
     )
     asked, final = await drive(make_run(model), [(approved, False)])
-    assert [q.text for q in asked] == ["此操作符合安全規則「刪除檔案」。是否按下 Delete？"]
+    assert [q.text for q in asked] == ["此操作符合安全規則「刪除檔案」。是否按下 Delete (report.docx, Calculator)？"]
     acts = [args for op, args in shell.requests if op == "act"]
     if approved:
         assert acts == [{"window": 7, "element": None, "action": "keys", "keys": "Delete", "confirmed": True}]
@@ -768,7 +769,7 @@ async def test_enter_with_no_element_on_a_look_without_a_focus_asks_first(make_r
         reply(call("computer_act", window=7, action="keys", keys="enter", final=False)),
     )
     asked, final = await drive(make_run(model), [(False, False)])
-    assert [q.text for q in asked] == ["是否按下 Enter？"]
+    assert [q.text for q in asked] == ["是否按下 Enter (計算機 - 私人帳本, Calculator)？"]
     assert "act" not in shell.ops() and final.status == "denied"
 
 

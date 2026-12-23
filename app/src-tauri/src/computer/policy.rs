@@ -255,6 +255,15 @@ pub fn fallback_name(exe: &str) -> String {
     exe.strip_suffix(".exe").unwrap_or(exe).to_owned()
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn put_text(held: &str, long: bool, text: &str) -> String {
+    if long || held.contains(['\r', '\n']) {
+        format!("{held}{text}")
+    } else {
+        text.to_owned()
+    }
+}
+
 pub fn clean(text: &str, limit: usize) -> String {
     let one_line: String = text
         .chars()
@@ -274,6 +283,17 @@ pub fn clean(text: &str, limit: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_text_keeps_what_it_holds_and_a_one_line_field_does_not() {
+        assert_eq!(put_text("old address", false, "new"), "new");
+        assert_eq!(put_text("eggs", true, "\nmilk"), "eggs\nmilk");
+        assert_eq!(
+            put_text("eggs\r\nbread", false, "\nmilk"),
+            "eggs\r\nbread\nmilk"
+        );
+        assert_eq!(put_text("", true, "milk"), "milk");
+    }
 
     #[test]
     fn an_app_is_known_by_its_executables_file_name_in_lower_case() {

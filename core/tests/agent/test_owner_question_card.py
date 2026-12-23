@@ -233,6 +233,19 @@ def test_answers_typed_in_a_chat_are_read_by_the_cards_own_rules():
     assert answer_from_text(single, "skip") is None and answer_from_text(single, "   ") is None
 
 
+@pytest.mark.parametrize(("options", "text", "answer"), [
+    (["New York", "Los Angeles", "Chicago"], "New York, Los Angeles", ["New York", "Los Angeles"]),
+    (["New York", "Los Angeles", "Chicago"], "los  angeles and chicago", ["Los Angeles", "Chicago"]),
+    (["New York", "York"], "York New York", ["York", "New York"]), (["和平", "大安", "及時雨"], "大安、和平和及時雨", ["大安", "和平", "及時雨"]),
+    (["Salt, pepper", "Oil"], "oil, salt, pepper", ["Oil", "Salt, pepper"]), (["Mail", "Notes"], "a and notes,", ["Mail", "Notes"]),
+    (["B", "A"], "A", ["A"]), (["New York", "Los Angeles"], "New Los Angeles", None), (["Mail", "Notes"], "mailnotes", None),
+    (["Mail", "Notes"], "mail or maybe notes", None), (["a a", "a"], "a " * 1990 + "neither", None),
+])
+def test_choices_of_several_words_are_read_as_they_are_written(options, text, answer):
+    asked = {"options": options, "multiple": True, "free_text": False}
+    assert answer_from_text(asked, text) == (answer and {"state": "answered", "answer": answer})
+
+
 def test_what_the_member_is_told_names_the_owners_own_words():
     assert model_result({"state": "answered", "answer": "Mail"}) == {"state": "answered", "answer": "Mail"}
     told = model_result(closed_by_message("  Not now, check my calendar "))

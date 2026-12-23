@@ -50,8 +50,8 @@ class Form(FrameCdp):
             if params["functionDeclaration"] == host_page.FIELD_REASON:
                 return {"result": {"value": "sign_in"}}
             args = [item["value"] for item in params["arguments"]]
-            action, text, replace, name = args[:4]
-            self.typed.append((params["objectId"], action, text, replace, name, args[-1]))
+            action, text, replace = args[:3]
+            self.typed.append((params["objectId"], action, text, replace, args[-1]))
             self.text["top"] += "\n" + text
             if self.fail == "error":
                 raise BrowserError(text)
@@ -120,7 +120,7 @@ async def test_chrome_login_checks_the_remembered_and_fresh_tab_and_never_echoes
         result = await hub.call(keys["fill_login"], args, approver="auto")
         assert result.ok is (case == "ok")
         if case == "ok":
-            assert form.typed == [(str(i), "saved", value, True, name, SITE) for i, (name, value) in enumerate(LOGIN.items(), 1)]
+            assert form.typed == [(str(i), "saved", value, True, SITE) for i, value in enumerate(LOGIN.values(), 1)]
         elif form.fail:
             assert len(form.typed) == 1
         else:

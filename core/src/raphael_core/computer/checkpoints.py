@@ -1,5 +1,6 @@
 # Adapted from NousResearch/hermes-agent (MIT).
 
+import codecs
 import contextlib
 import difflib
 import errno
@@ -122,17 +123,13 @@ def running_jobs():
     return names
 
 
-def text_content(content):
-    for bom, encoding in ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")):
-        if content.startswith(bom):
-            try:
-                return content[len(bom):].decode(encoding)
-            except UnicodeDecodeError:
-                return None
-    if b"\0" in content[:SNIFF_BYTES]:
+def text_content(content, *, whole=True):
+    marks = ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"))
+    bom, encoding = next((item for item in marks if content.startswith(item[0])), (b"", "utf-8"))
+    if not bom and b"\0" in content[:SNIFF_BYTES]:
         return None
     try:
-        return content.decode("utf-8")
+        return codecs.getincrementaldecoder(encoding)().decode(content[len(bom):], whole)
     except UnicodeDecodeError:
         return None
 
@@ -538,7 +535,7 @@ class CheckpointStore:
             diff, added, removed = "", None, None
             if time.monotonic() < diff_deadline and diffed < DIFF_FILES and max((old or {}).get("size", 0), (new or {}).get("size", 0)) <= TEXT_DIFF_BYTES:
                 try:
-                    if old and text_content(self._peek(old, path, deadline)) is None or new and text_content(self._peek(new, path, deadline)) is None:
+                    if any(text_content(self._peek(value, path, deadline), whole=False) is None for value in (old, new) if value):
                         raise UnicodeError()
                     left = self._bytes(old)
                     right = self._bytes(new) if new and self._object(new["digest"]).exists() else self._read(path, deadline)[1] if new else b""

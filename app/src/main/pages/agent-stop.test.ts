@@ -1055,6 +1055,15 @@ test("Stop still ends the worker when stopping its conversation's request fails"
 });
 
 
+test("Stop gives back the words it took even when ending the worker fails, and says so", async () => {
+  turns = [live({ status: "done", task: { id: 7, state: "running", started_at_ms: 1, finished_at_ms: null } }), live({ id: 12, session_id: "queued-b", status: "queued", question: "Second" })];
+  api.agentStop.mockResolvedValue({ stopped: true, returned: [{ session_id: "queued-b", text: "Second", attachments: [] }] });
+  api.workerCancel.mockRejectedValue(new Error("Synthetic core failure"));
+  mount(); await flush(); press(); await flush();
+  expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("Second");
+  expect(document.querySelector(".toast")?.textContent).toBeTruthy();
+});
+
 test("unchanged history refresh touches no live line, face, composer or scroll", async () => {
   turns = [live({ task: { id: 71, state: "running", started_at_ms: Date.now() - 5000 } as AgentTurn["task"] })];
   mount(); await flush();

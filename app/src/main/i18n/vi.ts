@@ -1,5 +1,6 @@
 import { proactiveVi } from "./proactive-catalogs";
 import { rewindVi } from "./rewind-catalogs";
+import { permissionVi } from "./permission-catalogs";
 import { tourVi } from "./tour-catalogs";
 import { analysisVi } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -576,7 +577,6 @@ export const vi = {
   "missing.urlRead": "Không đọc trực tiếp được URL này. Cung cấp trang công khai hoặc tệp đã tải; tự mở trang cần đăng nhập hoặc bị hạn chế.",
   "missing.unknown": "Chưa rõ nguyên nhân lỗi. Giữ cuộc trò chuyện này và thử thêm một lần; báo lỗi nếu vẫn xảy ra.",
   "missing.microphone": "Không truy cập được micrô. Cho phép Raphael sử dụng và bật quyền ứng dụng máy tính trong quyền riêng tư micrô Windows.",
-  "missing.accessibility": "Phím đọc chính tả cần quyền Trợ năng. Hãy bật Raphael trong Cài đặt hệ thống > Quyền riêng tư & Bảo mật > Trợ năng. Nếu Raphael không có trong danh sách, hoặc đã bật mà không hoạt động, hãy thêm Raphael từ Ứng dụng bằng nút + (xóa mục đang có bằng nút − trước).",
   "ownerQuestion.submit": "Gửi câu trả lời",
   "ownerQuestion.answered": "Đã trả lời",
   "ownerQuestion.skip": "Bỏ qua",
@@ -752,7 +752,6 @@ export const vi = {
   "mail.errCc": "Người gửi này không thể thêm bản sao",
   "mail.errEmpty": "Tiêu đề và nội dung đều cần văn bản",
   "mail.errForbidden": "Quy tắc an toàn không cho phép gửi",
-  "mail.errInterrupted": "Gửi bị gián đoạn, thư có thể chưa gửi; chỉnh sửa để gửi lại",
   "mail.errFailed": "Kiểm tra thư đã gửi chưa. Nếu chưa, sửa bản nháp trước khi gửi lại.",
   "mail.errOther": "Chưa gửi",
   "mail.updated": "Bản nháp vừa cập nhật; xem lại rồi gửi lại",
@@ -1333,7 +1332,6 @@ export const vi = {
   "settings.052": "Lõi không phản hồi. Mở lại Cài đặt sau ít phút; nếu vẫn không có, khởi động lại Raphael.",
   "settings.054": "Bàn phím dùng Alt phải làm AltGr. Chọn phím tắt khác.",
   "settings.micUndecided": "Raphael chưa có quyền dùng micrô. Nhấn Kiểm tra micrô và macOS sẽ hỏi một lần.",
-  "permissionGuide.drag": "Kéo {p0} bên dưới vào danh sách phía trên, rồi bật công tắc của nó.",
   "settings.micAsk": "Kiểm tra micrô",
   "settings.055": "Chế độ đọc chính tả",
   "settings.059": "Ngôn ngữ giao diện",
@@ -2312,5 +2310,5 @@ export const vi = {
   "report.allWellNoLimit": "《Thông báo. Mọi thứ ổn.》",
   "usage.weeklyOpus": "Hạn mức hằng tuần · Opus",
   "usage.weeklySonnet": "Hạn mức hằng tuần · Sonnet",
-  ...tourVi, ...analysisVi, ...proactiveVi, ...rewindVi,
+  ...tourVi, ...analysisVi, ...proactiveVi, ...rewindVi, ...permissionVi,
 } satisfies Messages;

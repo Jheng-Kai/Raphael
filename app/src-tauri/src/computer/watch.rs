@@ -1,12 +1,11 @@
 use std::time::{Duration, Instant};
 
-const VK_ESCAPE: u32 = 0x1B;
 pub const MOVE_THRESHOLD_PX: i64 = 24;
 pub const MOVE_GRACE: Duration = Duration::from_millis(1500);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
-    Key { vk: u32, down: bool, injected: bool },
+    Key { down: bool, injected: bool },
     Move { x: i32, y: i32, injected: bool },
     Button { injected: bool },
     Wheel { injected: bool },
@@ -58,7 +57,7 @@ impl Judge {
             | Input::Move { injected: true, .. }
             | Input::Button { injected: true }
             | Input::Wheel { injected: true } => false,
-            Input::Key { vk, down, .. } => down && vk != VK_ESCAPE,
+            Input::Key { down, .. } => down,
             Input::Button { .. } | Input::Wheel { .. } => true,
             Input::Move { x, y, .. } => {
                 let last = self.last.replace((x, y));
@@ -122,7 +121,6 @@ pub mod hook {
             let event = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
             let message = wparam.0 as u32;
             judge(Input::Key {
-                vk: event.vkCode,
                 down: message == WM_KEYDOWN || message == WM_SYSKEYDOWN,
                 injected: event.flags.0 & LLKHF_INJECTED.0 != 0,
             });
@@ -245,11 +243,10 @@ pub mod hook {
     use std::sync::{Arc, Mutex, mpsc};
     use std::time::Instant;
 
-    use super::{Input, Judge, VK_ESCAPE};
+    use super::{Input, Judge};
     use crate::macos::ffi::*;
     use crate::rpc::lock;
 
-    const MAC_ESCAPE: i64 = 0x35;
     const STOP_CHECK_S: f64 = 0.25;
 
     struct Watching {
@@ -269,14 +266,6 @@ pub mod hook {
             && let Some(told) = &watch.told
         {
             told();
-        }
-    }
-
-    pub(crate) fn judged_key(code: i64) -> u32 {
-        if code == MAC_ESCAPE {
-            VK_ESCAPE
-        } else {
-            0x1_0000 | (code as u32 & 0xFFFF)
         }
     }
 
@@ -325,12 +314,10 @@ pub mod hook {
             let code = CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
             match event_type {
                 kCGEventKeyDown | kCGEventKeyUp => Some(Input::Key {
-                    vk: judged_key(code),
                     down: event_type == kCGEventKeyDown,
                     injected,
                 }),
                 kCGEventFlagsChanged => Some(Input::Key {
-                    vk: judged_key(code),
                     down: modifier_flag(code)
                         .is_some_and(|flag| CGEventGetFlags(event) & flag != 0),
                     injected,
@@ -527,17 +514,6 @@ pub mod hook {
         }
 
         #[test]
-        fn esc_is_the_judges_esc_and_no_other_key_ever_is() {
-            assert_eq!(judged_key(MAC_ESCAPE), VK_ESCAPE);
-            assert_ne!(judged_key(0x1B), VK_ESCAPE);
-            for code in 0..=0x7F {
-                if code != MAC_ESCAPE {
-                    assert_ne!(judged_key(code), VK_ESCAPE, "{code:#x}");
-                }
-            }
-        }
-
-        #[test]
         fn a_modifier_key_is_down_while_its_flag_is_set() {
             assert_eq!(modifier_flag(0x3D), Some(kCGEventFlagMaskAlternate));
             assert_eq!(modifier_flag(0x37), Some(kCGEventFlagMaskCommand));
@@ -577,8 +553,8 @@ pub mod hook {
 mod tests {
     use super::*;
 
-    fn key(vk: u32, down: bool, injected: bool) -> Input {
-        Input::Key { vk, down, injected }
+    fn key(down: bool, injected: bool) -> Input {
+        Input::Key { down, injected }
     }
 
     fn mv(x: i32, y: i32, injected: bool) -> Input {
@@ -589,15 +565,14 @@ mod tests {
     fn nothing_counts_while_the_watch_is_off() {
         let mut judge = Judge::new();
         let now = Instant::now();
-        assert!(!judge.owners(key(0x41, true, false), now));
+        assert!(!judge.owners(key(true, false), now));
         assert!(!judge.owners(Input::Button { injected: false }, now));
     }
 
     #[test]
     fn a_key_click_or_wheel_of_the_owners_stops_the_run_and_the_watch_goes_off() {
         for input in [
-            key(0x41, true, false),
-            key(0xA5, true, false),
+            key(true, false),
             Input::Button { injected: false },
             Input::Wheel { injected: false },
         ] {
@@ -617,7 +592,7 @@ mod tests {
         judge.arm(now);
         let later = now + MOVE_GRACE * 2;
         for input in [
-            key(0x41, true, true),
+            key(true, true),
             Input::Button { injected: true },
             Input::Wheel { injected: true },
             mv(0, 0, true),
@@ -629,12 +604,11 @@ mod tests {
     }
 
     #[test]
-    fn esc_and_a_released_key_are_left_to_the_controller() {
+    fn a_released_key_does_not_stop_the_run() {
         let mut judge = Judge::new();
         let now = Instant::now();
         judge.arm(now);
-        assert!(!judge.owners(key(VK_ESCAPE, true, false), now));
-        assert!(!judge.owners(key(0x41, false, false), now));
+        assert!(!judge.owners(key(false, false), now));
         assert!(judge.armed());
     }
 

@@ -86,6 +86,19 @@ class Turn:
 FINAL = '{"text":"Dentist at ten.","detail":""}'
 
 
+def paid_stream():
+    usage = {"prompt_tokens": 20, "completion_tokens": 10, "cost": .01}
+    return event_stream([data_line(chunk({"content": FINAL})), data_line(chunk({}, "stop", usage=usage)), b"data: [DONE]\n\n"])
+
+
+def garbled_stream():
+    return event_stream([data_line(chunk({"content": SAID})), b"data: {not json\n\n"])
+
+
+BEGUN = {"words": lambda: cut_stream("openrouter", call=False), "a call": lambda: cut_stream("openrouter", text=""),
+         "thinking": lambda: cut_stream("openrouter", text="", call=False)}
+
+
 @pytest.fixture
 async def make_turn(conn, monkeypatch):
     monkeypatch.setattr(narration, "RETRY_WAITS", (0.0, 0.0, 0.0))
@@ -186,3 +199,29 @@ async def test_the_words_of_a_reply_that_failed_after_it_began_are_on_the_error(
         with pytest.raises(OpenRouterError) as error:
             await ask(tools=TOOLS, timeout_s=5, max_tokens=50, **arguments)
     assert error.value.partial == SAID
+
+
+@pytest.mark.parametrize("begun", BEGUN)
+async def test_a_reply_cut_after_it_began_is_charged_beside_its_retry(conn, make_turn, begun):
+    turn = make_turn("openrouter", [BEGUN[begun], paid_stream])
+    outcome = await turn.loop.run()
+    assert turn.loop.reply(outcome).text == "Dentist at ten." and turn.executed == [] and turn.shown() == []
+    cut, paid = conn.execute("SELECT estimated, cost_usd, stop_reason, retry_of, request_id FROM spend ORDER BY id").fetchall()
+    assert (cut["estimated"], cut["stop_reason"], cut["retry_of"]) == (1, "cut", None) and cut["cost_usd"] > 0
+    assert (paid["estimated"], paid["cost_usd"], paid["stop_reason"], paid["retry_of"]) == (0, .01, "stop", cut["request_id"])
+
+
+async def test_a_reply_with_a_packet_that_cannot_be_read_keeps_its_words_and_is_charged(conn, make_turn):
+    turn = make_turn("openrouter", [garbled_stream])
+    outcome = await turn.loop.run()
+    with pytest.raises(AgentFailure):
+        turn.loop.reply(outcome)
+    assert [reply.text for reply in turn.replies] == [SAID + "…"]
+    assert [row[0] for row in conn.execute("SELECT cost_usd > 0 FROM spend WHERE estimated AND stop_reason = 'cut'")] == [1]
+
+
+async def test_a_reply_that_failed_before_it_began_is_not_charged(conn, make_turn):
+    failed = event_stream([data_line({"error": {"code": 500, "message": "boom"}})])
+    turn = make_turn("openrouter", [lambda: failed, paid_stream])
+    await turn.loop.run()
+    assert [tuple(row) for row in conn.execute("SELECT estimated, retry_of FROM spend")] == [(0, None)]

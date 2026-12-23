@@ -4,6 +4,7 @@ from typing import Any
 
 import numpy as np
 
+from ..device.cloud_stt import heard_no_words
 from ..textjoin import join_segments
 from .core import VoiceTooLarge
 
@@ -45,7 +46,11 @@ def transcribe_voice(data: bytes, engine: Any, segmenter: Any, hints: Sequence[s
 
     def hear(segments: Sequence[np.ndarray]) -> None:
         for segment in segments:
-            texts.append(str(engine.transcribe(segment, hints=list(hints))).strip())
+            try:
+                texts.append(str(engine.transcribe(segment, hints=list(hints))).strip())
+            except Exception as error:
+                if not heard_no_words(error):
+                    raise
 
     for block in decoded_blocks(data):
         hear(segmenter.accept(block))

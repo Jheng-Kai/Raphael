@@ -152,7 +152,7 @@ async def test_a_deleted_members_tasks_go_with_it(make_rig):
     rig.client.replies.append(plain_report())
     done = rig.service.submit(session_id="s", text="x", language="en", model="m", member_id=MEMBER.id)
     await ended(rig, done)
-    rig.service.forget_member(MEMBER.id)
+    await rig.service.forget_member(MEMBER.id)
     assert rig.task(done) is None
 
 

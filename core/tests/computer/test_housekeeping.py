@@ -243,7 +243,7 @@ async def test_a_cleanup_that_fails_is_logged_and_never_stops_the_computer(deskt
     assert ("TimeoutError" if failure == "timeout" else "cannot delete undeletable.log: Permission denied") in caplog.text
 
 
-@pytest.mark.skipif(os.name == "nt", reason="the log is kept inside the Linux computer")
+@pytest.mark.skipif(os.name == "nt" or shutil.which("timeout") is None, reason="the log is kept inside the Linux computer")
 async def test_detached_output_is_capped_without_changing_the_job_exit_code(desktop, tmp_path, monkeypatch):
     if SHELL is None:
         pytest.skip("A POSIX shell is required")

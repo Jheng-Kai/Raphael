@@ -861,7 +861,7 @@ class TaskStore:
                            (now, run["slot"]))
         self._conn.execute("DELETE FROM routine_runs WHERE id=?", (run["run"],))
         self._conn.execute(
-            "UPDATE routines SET last_skipped_ms=?, last_run_ms=(SELECT MAX(r.started) FROM routine_runs r"
+            "UPDATE routines SET last_skipped_ms=?, precheck_hash=NULL, last_run_ms=(SELECT MAX(r.started) FROM routine_runs r"
             " JOIN routine_slots s ON s.run_id=r.id WHERE r.routine_id=routines.id) WHERE id=?",
             (now, run["routine_id"]),
         )

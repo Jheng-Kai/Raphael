@@ -54,6 +54,19 @@ COMMIT;
 """)
 
 
+def keep_handed_work(conn: sqlite3.Connection) -> None:
+    conn.executescript("""
+BEGIN;
+DROP TRIGGER IF EXISTS clear_member_deliveries;
+CREATE TRIGGER clear_member_deliveries BEFORE DELETE ON members BEGIN
+  DELETE FROM agent_turns WHERE scope!='room' AND (member_id=OLD.id OR scope!='private' AND peer_id=OLD.id);
+  DELETE FROM conversation_summaries WHERE member_id=OLD.id;
+END;
+PRAGMA user_version = 128;
+COMMIT;
+""")
+
+
 def migrate_summary_progress(conn: sqlite3.Connection) -> None:
     conn.executescript("""
 BEGIN;
@@ -67,5 +80,21 @@ CREATE TRIGGER clear_conversation_summary_progress AFTER DELETE ON conversations
   );
 END;
 PRAGMA user_version = 113;
+COMMIT;
+""")
+
+
+def migrate_kept_results(conn: sqlite3.Connection) -> None:
+    conn.executescript("""
+BEGIN;
+DROP TRIGGER IF EXISTS clear_email_drafts;
+CREATE TRIGGER clear_email_drafts AFTER DELETE ON agent_turns BEGIN
+  UPDATE email_drafts SET origin_turn_id=turn_id WHERE origin_turn_id=OLD.id;
+  UPDATE email_drafts SET turn_id=origin_turn_id WHERE turn_id=OLD.id AND holder_id=author_id;
+  DELETE FROM email_draft_versions WHERE draft_id IN (SELECT id FROM email_drafts WHERE turn_id=OLD.id);
+  DELETE FROM email_drafts WHERE turn_id=OLD.id;
+END;
+ALTER TABLE pages ADD COLUMN version INTEGER;
+PRAGMA user_version = 127;
 COMMIT;
 """)

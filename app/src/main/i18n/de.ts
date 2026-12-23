@@ -1,5 +1,6 @@
 import { proactiveDe } from "./proactive-catalogs";
 import { rewindDe } from "./rewind-catalogs";
+import { permissionDe } from "./permission-catalogs";
 import { tourDe } from "./tour-catalogs";
 import { analysisDe } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
@@ -576,7 +577,6 @@ export const de = {
   "missing.urlRead": "Diese URL konnte nicht direkt gelesen werden. Öffentliche Seite oder heruntergeladene Datei bereitstellen; geschützte Seiten selbst öffnen.",
   "missing.unknown": "Fehlerursache unbekannt. Gespräch behalten und noch einmal versuchen; anhaltendes Problem melden.",
   "missing.microphone": "Mikrofonzugriff fehlgeschlagen. Raphael Zugriff gewähren und Desktop-Apps in den Windows-Mikrofondatenschutzeinstellungen erlauben.",
-  "missing.accessibility": "Die Diktiertasten brauchen die Bedienungshilfen. Schalte Raphael unter Systemeinstellungen > Datenschutz & Sicherheit > Bedienungshilfen ein. Fehlt Raphael in der Liste oder ist es an, wirkt aber nicht, füge es mit + aus „Programme“ hinzu (entferne den vorhandenen Eintrag zuerst mit −).",
   "ownerQuestion.submit": "Antwort absenden",
   "ownerQuestion.answered": "Beantwortet",
   "ownerQuestion.skip": "Überspringen",
@@ -752,7 +752,6 @@ export const de = {
   "mail.errCc": "Dieser Absender kann keine Kopie hinzufügen",
   "mail.errEmpty": "Betreff und Nachricht benötigen Text",
   "mail.errForbidden": "Ihre Sicherheitsregeln verbieten das Senden",
-  "mail.errInterrupted": "Senden unterbrochen; E-Mail möglicherweise nicht versandt. Zum erneuten Senden bearbeiten",
   "mail.errFailed": "Prüfen Sie, ob die Nachricht gesendet wurde. Falls nicht, Entwurf vor erneutem Senden bearbeiten.",
   "mail.errOther": "Nicht gesendet",
   "mail.updated": "Entwurf wurde gerade aktualisiert; prüfen und erneut senden",
@@ -1333,7 +1332,6 @@ export const de = {
   "settings.052": "Core antwortet nicht. Einstellungen gleich erneut öffnen; bleiben sie nicht verfügbar, Raphael neu starten.",
   "settings.054": "Ihre Tastatur verwendet die rechte Alt-Taste als AltGr. Anderes Kürzel wählen.",
   "settings.micUndecided": "Raphael hat noch keine Mikrofonfreigabe. Drücke „Mikrofon testen“, dann fragt macOS einmal.",
-  "permissionGuide.drag": "Ziehe {p0} von unten in die Liste darüber und schalte es dann ein.",
   "settings.micAsk": "Mikrofon testen",
   "settings.055": "Diktiermodus",
   "settings.059": "Oberflächensprache",
@@ -2312,5 +2310,5 @@ export const de = {
   "report.allWellNoLimit": "《Hinweis. Alles in Ordnung.》",
   "usage.weeklyOpus": "Wochenlimit · Opus",
   "usage.weeklySonnet": "Wochenlimit · Sonnet",
-  ...tourDe, ...analysisDe, ...proactiveDe, ...rewindDe,
+  ...tourDe, ...analysisDe, ...proactiveDe, ...rewindDe, ...permissionDe,
 } satisfies Messages;

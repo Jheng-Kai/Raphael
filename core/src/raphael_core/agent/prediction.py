@@ -49,10 +49,7 @@ async def from_cache(host, model, messages, tools, options):
         request.cut()
         raise
     except Exception as error:
-        if getattr(error, "partial", ""):
-            request.cut()
-        else:
-            request.refused()
+        request.failed(error)
         return ""
     host.record_answer(request, answer, began, estimate, messages, tools)
     return "" if answer.calls else suggestion(answer.content)

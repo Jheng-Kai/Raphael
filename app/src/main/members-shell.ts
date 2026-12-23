@@ -14,7 +14,7 @@ import { createMemberColumn } from "./member-column";
 import { createDetails, type DetailsTab } from "./member-details";
 import { createMemberSettings, type MemberSettings } from "./member-settings";
 import { setLive, useLive } from "./live-size";
-import { mountEdge, savedWidth, saveWidth } from "./edge-drag";
+import { evenWidth, mountEdge, savedWidth, saveWidth } from "./edge-drag";
 
 const PANEL_MIN = 300, PANEL_MAX = 720, PANEL_CLOSE = 240;
 const PANE_MIN = 386;
@@ -192,7 +192,7 @@ export function createMembers(host: MembersHost): MembersShell {
     resize: next => {
       if (next < PANEL_CLOSE) { setDetails(false); return false; }
       const room = innerWidth >= 1120 ? innerWidth - (document.getElementById("nav")?.getBoundingClientRect().width ?? 0) - PANE_MIN : Infinity;
-      panelWidth = Math.round(Math.min(PANEL_MAX, innerWidth * 0.6, Math.max(PANEL_MIN, room), Math.max(PANEL_MIN, next)));
+      panelWidth = evenWidth(Math.min(PANEL_MAX, innerWidth * 0.6, Math.max(PANEL_MIN, room), Math.max(PANEL_MIN, next)));
       placePanel();
     },
     done: () => saveWidth(PANEL_KEY, panelWidth),

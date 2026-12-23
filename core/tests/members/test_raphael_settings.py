@@ -74,7 +74,7 @@ async def test_mixed_request_commits_all_settings_and_one_change_event(rig):
 
 
 @pytest.mark.parametrize("patch", [{"unexpected": 1}, {"role": "Pinned"}, {"avatar": "file:x.png"}, {"name": "  "}, {"notify": 1}, {"draft_first": "yes"},
-    {"tools": "srv-1"}, {"tools": ["bad\x00id"]}, {"instructions": "x" * 2001}, {"personality": "x" * 2001},
+    {"tools": "srv-1"}, {"tools": ["bad\x00id"]}, {"instructions": "bad\x00words"}, {"personality": "x" * 2001},
     {"cover_position": 20}, {"cover": "pattern:dots", "cover_position": 20}])
 async def test_invalid_mixed_request_never_partially_writes(rig, patch):
     before = [tuple(row) for row in rig.conn.execute("SELECT key,value FROM settings ORDER BY key")]
@@ -84,6 +84,13 @@ async def test_invalid_mixed_request_never_partially_writes(rig, patch):
     assert caught.value.code == INVALID_PARAMS
     assert [tuple(row) for row in rig.conn.execute("SELECT key,value FROM settings ORDER BY key")] == before
     assert rig.notes == []
+
+
+async def test_raphael_takes_instructions_as_long_as_a_members(rig):
+    words = "\n".join(f"Rule {line}: keep this in mind whenever you write anything for me." for line in range(1, 41))
+    made = (await rig.call("members.create", {"name": "Moss", "ui_language": "en"}))["member"]
+    for member in (0, made["id"]):
+        assert (await rig.call("members.update", {"id": member, "instructions": words}))["member"]["instructions"] == words
 
 
 async def test_cover_io_refusal_rolls_back_profile_and_preferences(rig, monkeypatch):

@@ -565,8 +565,7 @@ def test_missing_feature_words_in_every_language():
     from raphael_core.ui_languages import LANGUAGES
 
     for language in LANGUAGES:
-        for missing, unavailable in (("no_model", "auth"), ("stt_no_model", "stt_auth"),
-                                     ("cleanup_no_model", "cleanup_auth")):
+        for missing, unavailable in (("no_model", "auth"), ("stt_no_model", "stt_auth")):
             words = [phrase(language, key) for key in (missing, unavailable, "no_key")]
             assert words[0] != words[1] and all(w and "openrouter" not in w.lower() for w in words)
 

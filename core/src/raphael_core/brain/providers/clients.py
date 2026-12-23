@@ -198,8 +198,8 @@ class CompatibleProvider(OpenRouterClient):
             raise carrying_partial(OpenRouterError(0, "timeout", "Provider request timed out"), cut) from None
         except httpx.TransportError as cut:
             raise carrying_partial(OpenRouterError(0, "offline", "Provider is offline"), cut) from None
-        except (httpx.DecodingError, httpx.InvalidURL, MalformedStream):
-            raise OpenRouterError(0, "error", "Invalid provider response or URL") from None
+        except (httpx.DecodingError, httpx.InvalidURL, MalformedStream) as cut:
+            raise carrying_partial(OpenRouterError(0, "error", "Invalid provider response or URL"), cut) from None
         except (ValueError, TypeError):
             raise OpenRouterError(0, "error", "Invalid provider request") from None
         status = response.status_code

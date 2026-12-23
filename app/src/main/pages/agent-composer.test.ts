@@ -44,7 +44,7 @@ describe("a draft from 「試試看」", () => {
     expect(settings).toContain('tryPrompt: (text) => app.go("agent", `draft:${text}`)');
     const page = readFileSync(path.resolve(import.meta.dirname, "agent.ts"), "utf8");
     const show = /show\(arg\) \{([\s\S]*?)\n    \},/.exec(page)![1];
-    expect(show).toContain("putDraft(draft)");
+    expect(show).toContain("putExample(draft)");
     expect(show).not.toMatch(/send\(|requestSubmit/);
   });
 });
