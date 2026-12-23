@@ -137,3 +137,68 @@ async def test_an_older_session_starts_tracking_records_without_replaying_them(m
     history[0] = (1, "Prior reply." + outcomes_text(["A settled card."]))
     user = (await ask(monkeypatch, tmp_path, sessions, 5, history, summary=summary, through=2))["user"]
     assert "A settled card." in user and "Another card." not in user and "Prior reply." not in user
+
+
+async def test_a_new_summary_and_new_turn_send_only_their_new_card_outcomes(monkeypatch, tmp_path):
+    sessions = RoomCliSessions()
+    old = "Already reported."
+    await ask(monkeypatch, tmp_path, sessions, 4, [(2, "Earlier answer." + outcomes_text([old]))])
+    summary = "More history." + outcomes_text(["Turn 2: " + old, "Turn 5: Newly folded."])
+    turns = [(6, "Another answer." + outcomes_text(["New visible card."]))]
+    call = await ask(monkeypatch, tmp_path, sessions, 7, turns, summary=summary, through=5)
+    assert call["session"] == "native"
+    assert old not in call["user"]
+    assert all(call["user"].count(text) == 1 for text in ("More history.", "Newly folded.", "New visible card."))
+    again = await ask(monkeypatch, tmp_path, sessions, 8, turns, summary=summary, through=5)
+    assert again["user"] == "Current request."
+
+
+async def overflow(monkeypatch, tmp_path, corrections, *, checkpoint=True):
+    async def play(loop, attempt):
+        yield Event("error", "context_overflow") if attempt == 1 else Event("final", "Done.")
+
+    said = [{"role": "user", "content": words, "owner_ticket": ticket} for ticket, words in corrections]
+    call = {"id": "read", "function": {"name": "lookup", "arguments": "{}"}}
+    rig = recovery_rig(monkeypatch, tmp_path, play, owner_text="Sum the orders.", resume_user="Sum the orders.",
+                       interrupted_turn=7, turn_id=8, tool_conversation=[
+                           {"role": "assistant", "tool_calls": [call]},
+                           {"role": "tool", "tool_call_id": "read", "content": "42 orders."}, *said])
+    rig.loop.sessions.put(5, rig.loop.model, "kept-session", 7)
+    if checkpoint:
+        rig.loop.sessions.put_context(5, rig.loop.model, "kept-session", {"turn": 7}, 7)
+    assert (await rig.loop.run()).final == "Done."
+    assert len(rig.calls) == 2 and rig.calls[1]["session"] is None
+    assert rig.calls[0]["session"] == "kept-session"
+    assert (rig.calls[0]["user"] == RESUME_NOTE) is checkpoint
+    assert "42 orders." in rig.calls[1]["user"]
+    return rig.calls[1]["user"]
+
+
+@pytest.mark.parametrize("checkpoint", [False, True])
+async def test_a_correction_is_told_once_after_a_resumed_session_overflows(monkeypatch, tmp_path, checkpoint):
+    correction = "Exclude the archived orders."
+    user = await overflow(monkeypatch, tmp_path, [(3, correction)], checkpoint=checkpoint)
+    assert user.count(correction) == 1
+
+
+async def test_the_request_is_told_once_after_a_resumed_session_overflows(monkeypatch, tmp_path):
+    assert (await overflow(monkeypatch, tmp_path, [])).count("Sum the orders.") == 1
+
+
+async def test_repeated_corrections_keep_their_order_after_a_resumed_session_overflows(monkeypatch, tmp_path):
+    repeated = "Include the returns."
+    other = "Skip the returns."
+    user = await overflow(monkeypatch, tmp_path, [(5, repeated), (3, repeated), (4, other)])
+    assert user.count(repeated) == 2 and user.count(other) == 1
+    assert user.index(repeated) < user.index(other) < user.rindex(repeated)
+
+
+@pytest.mark.parametrize("resume,owner", [(None, ""), (None, "Total the invoices."), ("Total the invoices.", "Total the invoices.")])
+async def test_a_fresh_task_keeps_each_correction_from_before_the_handoff_once(monkeypatch, tmp_path, resume, owner):
+    async def play(loop, attempt):
+        yield Event("error", "context_overflow") if attempt == 1 else Event("final", "Done.")
+
+    said = {"role": "user", "content": "Use the latest invoice.", "owner_ticket": 2}
+    rig = recovery_rig(monkeypatch, tmp_path, play, owner_text=owner, resume_user=resume, tool_conversation=[said])
+    assert (await rig.loop.run()).final == "Done."
+    assert rig.calls[1]["user"].count(said["content"]) == 1

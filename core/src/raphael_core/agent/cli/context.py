@@ -57,19 +57,16 @@ def _split_cards(text):
     return before.rpartition("\n")[0], facts.split("\n")
 
 
-def _records(turns, summary):
+def _records(turns):
     for identifier, text in turns:
         body, facts = _split_cards(text)
         yield identifier, text, body, [f"Turn {identifier}: {fact}" for fact in facts]
-    if summary:
-        yield None, summary, "", _split_cards(summary)[1]
 
 
 def record_hashes(turns, summary):
-    records, cards = {}, []
-    for identifier, _, body, facts in _records(turns, summary):
-        if identifier is not None:
-            records[str(identifier)] = _digest(body)
+    records, cards = {}, list(map(_digest, _split_cards(summary)[1]))
+    for identifier, _, body, facts in _records(turns):
+        records[str(identifier)] = _digest(body)
         cards.extend(map(_digest, facts))
     return {"records": records, "cards": cards}
 
@@ -77,14 +74,15 @@ def record_hashes(turns, summary):
 def resumed_user(user, sections, turns, previous, *, summary="", summary_through_turn_id=0):
     parts = [user]
     through = previous.get("turn", 0)
-    if summary and summary_through_turn_id > through:
-        parts.append(SUMMARY_HEADER.removesuffix(":") + ", now with records folded since your last turn:\n" + summary)
-        summary = ""
     known = previous.get("records", {})
     cards = set(previous.get("cards", ()))
-    updates, outcomes = [], []
-    for identifier, text, body, facts in _records(turns, summary):
-        if identifier is not None and identifier > through:
+    summary, folded = _split_cards(summary) if "cards" in previous else (summary, ())
+    if summary and summary_through_turn_id > through:
+        parts.append(SUMMARY_HEADER.removesuffix(":") + ", now with records folded since your last turn:\n" + summary)
+    updates = []
+    outcomes = [fact for fact in folded if _digest(fact) not in cards]
+    for identifier, text, body, facts in _records(turns):
+        if identifier > through:
             updates.append(text)
             continue
         if str(identifier) in known and known[str(identifier)] != _digest(body):

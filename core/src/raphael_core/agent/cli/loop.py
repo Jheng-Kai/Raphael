@@ -1061,7 +1061,7 @@ class CliLoop:
     def _recovery_user(self):
         owner_messages = [message["content"] for message in self.tool_messages if message["role"] == "user"]
         base = f"<question>\n{self.owner_text}\n</question>" if self._session and self.owner_text else self._turn_user
-        if self._session:
+        if self._session and self.owner_text:
             owner_messages = [*self._continuation_steers, *owner_messages]
         request = "\n\n".join([base, *owner_messages, *self._prompted_words()])
         return request + "\n\n" + RECOVER + "\n" + self._recovery_block()
@@ -1084,11 +1084,15 @@ class CliLoop:
         window = next((value for value in (self._usage.get("context_window"), self._context_state.get("window"), self._context_window)
                        if type(value) is int and value > 0), None)
         self._context_window = window
+        current = self.resume_user or None
+        earlier = () if self.interrupted_turn else self._continuation_steers
+        if not current and not self.owner_text:
+            current, earlier = self._turn_user, ()
         user = fresh_user(self.owner_text, self.attachments,
-            [*self._continuation_steers, *(message["content"] for message in self.tool_messages if message["role"] == "user"), *self._prompted_words()],
+            [*earlier, *(message["content"] for message in self.tool_messages if message["role"] == "user"), *self._prompted_words()],
             RECOVER, self._recovery_block(8000), turns=self.context_turns,
             summary=self.context_summary, sections=self.context_sections, skills=self._fresh_skills,
-            owner_words=self.context_owner_words, current_user=self.resume_user or (self._turn_user if not self.owner_text else None),
+            owner_words=self.context_owner_words, current_user=current,
             window=window, reserve=estimate_tokens(self.system))
         self._fresh_sections = {name: text for name, text in self.context_sections.items() if text and text in user}
         return user
