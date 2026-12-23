@@ -697,6 +697,8 @@ class CliLoop:
                 return ToolOutcome(False, "stopped")
             if self._handoff_pending and name != "handoff":
                 return ToolOutcome(False, 'waiting_for_handoff')
+            if not self._worked and not self._calls and self.turn_id:
+                self._save_context()
             self._calls += 1
             self._progress(card=_is_card(name))
             if (snapshot := getattr(self, "snapshot", None)) and (reason := snapshot.extract(name, args)):
@@ -1210,10 +1212,9 @@ class CliLoop:
                         self._rewind_at = self._context_state.pop("rewind_at", None)
                         self._skills_pending = self._context_state.get("restore_skills", False)
                         self._context_window = self._saved_window = self._context_state.get("window")
-                        if self.interrupted_turn and (self._context_state.get("turn") == self.interrupted_turn
-                                                      or self.interrupted_history):
+                        if self.interrupted_turn and self._context_state.get("turn") == self.interrupted_turn:
                             self.user = "\n\n".join([RESUME_NOTE, *changed_sections(self.context_sections, self._context_state)])
-                        elif not self._context_state:
+                        elif not self._context_state and not (self.interrupted_turn and self.interrupted_history):
                             self._forget_session()
                             self._session = None
                         else:
