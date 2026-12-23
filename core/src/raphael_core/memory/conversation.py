@@ -29,6 +29,8 @@ THRESHOLD_CAP = DEFAULTS["memory_threshold_tokens_cap"]
 KEEP_TURNS = PROTECT_LAST_MESSAGES // 2
 KEEP_OWNER_TURNS = 4
 SUMMARY_MAX_TOKENS = 10_000
+FOLDED_CARD_SHARE = 0.10
+FOLDED_CARD_MAX_TOKENS = 2_000
 FOLD_INPUT_TOKENS = 16_000
 DETAIL_CHARS = 400
 FOLD_PAUSES_S = (60.0, 300.0, 900.0)
@@ -327,6 +329,41 @@ class Conversation:
     def _worked(self, turns: list[Turn]) -> list[Turn]:
         return self._history.with_work(turns, self.changes)
 
+    def _folded_cards(self, turns, budget, available):
+        from ..agent.card_context import outcomes_text, waiting_card_outcomes
+        from ..worker.guards import MAX_RESULT_CHARS
+
+        cards = sorted((turn for turn in turns if turn.card_outcomes), key=read_order, reverse=True)
+        if not cards:
+            return ""
+        limit = min(int(budget * FOLDED_CARD_SHARE), FOLDED_CARD_MAX_TOKENS)
+        available -= estimate_tokens(outcomes_text([""]))
+        lines = []
+        for turn in cards:
+            for fact in reversed(turn.card_outcomes):
+                line = f"Turn {turn.id}: {fact}"
+                lines.append(((turn.id, fact), line, estimate_tokens(line + "\n")))
+        waiting = set()
+        if sum(cost for _, _, cost in lines) > min(limit, available):
+            waiting = waiting_card_outcomes(self._conn, (turn.id for turn in cards), self._now_ms())
+            available -= sum(cost for key, _, cost in lines if key in waiting)
+        left = min(limit, available)
+        kept = []
+        for key, line, cost in lines:
+            if key not in waiting:
+                left -= cost
+                if left < 0:
+                    continue
+            kept.append(line)
+        blocks, block, size = [], [], 0
+        for line in reversed(kept):
+            if size + len(line) > MAX_RESULT_CHARS:
+                blocks.append(outcomes_text(block))
+                block, size = [], 0
+            block.append(line)
+            size += len(line) + 1
+        return "".join([*blocks, outcomes_text(block)])
+
     def context(self, *, context_window: int | None = None) -> Context:
         try:
             summary = self.summary()
@@ -350,15 +387,16 @@ class Conversation:
             tokens += cost
             tail_messages += message_count(turn)
         shown_ids = {turn.id for turn in shown}
-        shown.extend(turn for turn in tail if turn.id in protected and turn.id not in shown_ids)
+        extra = [turn for turn in tail if turn.id in protected and turn.id not in shown_ids]
+        tokens += sum(_turn_tokens(turn) for turn in extra)
+        shown.extend(extra)
         shown.extend(start)
         shown.sort(key=read_order)
-        from ..agent.card_context import outcomes_text
         visible = {turn.id for turn in shown}
-        folded = [f"Turn {turn.id}: {fact}" for turn in answered if turn.id not in visible for fact in turn.card_outcomes]
+        folded = self._folded_cards((turn for turn in answered if turn.id not in visible), budget, budget - tokens)
         ids = {turn.id for turn in answered}
         loads = tuple(load for load in skill_loads(self._conn, self.member_id) if load.turn_id in ids)
-        return Context(summary.text + outcomes_text(folded), shown, summary.through_turn_id, loads)
+        return Context(summary.text + folded, shown, summary.through_turn_id, loads)
 
     def _fragment_key(self):
         return f'summary_fragment:{self.member_id}:{self._conversation_id() or 0}'
@@ -409,9 +447,12 @@ class Conversation:
         all_turns = self._read()
         foldable = all_turns[KEEP_START_TURNS:]
         turns = self._worked([turn for turn in foldable if (turn.id or 0) > summary.through_turn_id])
+        budget = threshold_tokens(self.context_window, self.threshold_cap)
+        opening = estimate_tokens(summary.text) + sum(_turn_tokens(turn) for turn in all_turns[:KEEP_START_TURNS] if is_readable(turn))
+        covered = (turn for turn in foldable if (turn.id or 0) <= summary.through_turn_id and is_readable(turn))
+        cards = self._folded_cards(covered, budget, budget - opening)
         due = plan_fold(turns, self.protected(turns), context_window=self.context_window, threshold_cap=self.threshold_cap,
-                        summary_tokens=estimate_tokens(summary.text) + sum(_turn_tokens(turn) for turn in all_turns[:KEEP_START_TURNS] if is_readable(turn)),
-                        force=force)
+                        summary_tokens=opening + estimate_tokens(cards), force=force)
         source_from = summary.source_from_turn_id or (foldable[0].id if foldable else 0)
         return due, source_from or 0
 

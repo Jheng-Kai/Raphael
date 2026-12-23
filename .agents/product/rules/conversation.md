@@ -1,5 +1,11 @@
 # Raphael product rules: conversation and members
 
+## Cards from earlier turns
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-CONTEXT-10 | 2026-12-23 | When a turn leaves the conversation prompt, keep its cards that still wait for the owner. Keep finished cards newest first up to 10% of the conversation threshold or 2,000 tokens, whichever is less, within the room left by the conversation. Count those cards when deciding when to summarize again. Older cards stay in history. | pytest | hard | core/tests/members/test_folded_cards.py::test_cards_from_earlier_readings_fit_in_the_next_request; core/tests/agent/test_card_context.py::test_folded_cards_keep_open_requests_and_the_newest_decisions_in_read_order; core/tests/agent/test_card_context.py::test_open_cards_do_not_displace_the_newest_finished_card_or_cut_each_other_off; core/tests/agent/test_card_context.py::test_finished_card_tokens_count_towards_the_next_fold |
+
 ## Go back to an earlier message
 
 | ID | Date | Rule | Check | Severity | Evidence |
