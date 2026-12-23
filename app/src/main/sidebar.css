@@ -153,8 +153,8 @@
 .mb-sec.mb-hidden[data-empty]:not(:has([data-hidden-rooms] > *)) { display: none; }
 .mb-hidden-rooms { display: flex; flex-direction: column; gap: var(--sp-1); }
 .mb-hidden-rooms:empty { display: none; }
-.menu.account-menu { min-width: 232px; }
-.menu.account-menu button > svg.i { flex: none; margin-left: auto; color: var(--text-3); }
+.menu.account-menu { min-width: 230px; }
+.menu.account-menu button > svg.i { flex: none; margin-left: auto; }
 .menu.account-usage { min-width: 220px; }
 .account-window { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-4); row-gap: 2px; padding: var(--sp-2); font-size: var(--fs-sm); }
 .account-window-name { color: var(--text-3); }

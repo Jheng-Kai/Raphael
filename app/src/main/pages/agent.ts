@@ -2265,7 +2265,7 @@ export function createAgent(app: AppContext, places?: {
       };
       if (lead === MORE_EMOJI) openEmojiPicker(control, reactions, react);
       else react(lead);
-    } } : undefined);
+    } } : undefined, "below");
   }
 
   async function continueTurn(id: number): Promise<void> {

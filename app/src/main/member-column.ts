@@ -117,11 +117,11 @@ export interface MemberColumn {
   menu(id: number, anchor: HTMLElement): void;
 }
 
-export interface ActionItem { disabled?: string; id: string; label: string; icon?: Parameters<typeof ico>[0]; submenu?: boolean; ask?: ConfirmWords; danger?: boolean }
+export interface ActionItem { disabled?: string; id: string; label: string; keys?: string; icon?: Parameters<typeof ico>[0]; submenu?: boolean; ask?: ConfirmWords; danger?: boolean }
 export const SEP = "-";
 
 export function openActions(anchor: HTMLElement, items: readonly (ActionItem | typeof SEP)[], onPick: (id: string, row: HTMLElement) => void,
-  lead?: { html: string; onPick(value: string): void }): void {
+  lead?: { html: string; onPick(value: string): void }, placement?: "below"): void {
   const el = openPopover(
     anchor,
     (lead?.html ?? "") + items
@@ -130,10 +130,10 @@ export function openActions(anchor: HTMLElement, items: readonly (ActionItem | t
           `<button type="button" role="menuitem"${item.danger ? ' class="danger"' : ""} tabindex="-1" data-pick="${esc(item.id)}"${item.disabled ? ' disabled aria-disabled="true"' : ""}${item.ask ? " data-confirm" : ""}${item.submenu ? ' aria-haspopup="menu" aria-expanded="false"' : ""}>` +
           `<span class="ck">${item.icon ? ico(item.icon) : ""}</span>` +
           (item.disabled ? `<span class="mtd"><span class="mt">${esc(item.label)}</span><span class="mdesc">${esc(item.disabled)}</span></span>`
-            : `<span class="mt">${esc(item.label)}</span>`) + (item.submenu ? ico("right") : "") + "</button>",
+            : `<span class="mt">${esc(item.label)}</span>`) + (item.keys ? `<span class="mtrail">${esc(item.keys)}</span>` : "") + (item.submenu ? ico("right") : "") + "</button>",
       )
       .join(""),
-    { className: "menu mb-menu", role: "menu", label: anchor.getAttribute("aria-label") ?? undefined,
+    { className: "menu mb-menu", role: "menu", label: anchor.getAttribute("aria-label") ?? undefined, placement,
       navigation: { step: direction => direction === "forward" } },
   );
   el.addEventListener("click", (e) => {
@@ -271,7 +271,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
       openActions(
         addButton,
         [
-          { id: "member", label: t("members.newMember") + "  " + shortcutText(["Primary", "N"]), icon: "plus" },
+          { id: "member", label: t("members.newMember"), keys: shortcutText(["Primary", "N"]), icon: "plus" },
           { id: "group", label: t("members.newGroup"), icon: "folder" },
           ...(primaryIdOf(host.view().list) === null ? [] : [{ id: "group-chat", label: t("members.sideNewGroupChat"), icon: "chat" as const }]),
           { id: "member-store", label: t("store.title"), icon: "store" },
@@ -283,6 +283,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
           else if (host.newGroupChat) host.newGroupChat();
           else void openNewGroupChat();
         },
+        undefined, "below",
       );
   });
   el.addEventListener("click", (e) => {
