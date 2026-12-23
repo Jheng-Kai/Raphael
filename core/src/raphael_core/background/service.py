@@ -1217,6 +1217,7 @@ class BackgroundService:
                 "VALUES (?,'queued',?,?,?,?,?,?,?,?,?,?,'alarm',?)",
                 (now, source.session_id, language, request, speaker.id, source.scope, source.room_id, source.thread_id,
                  speaker.id, key, due, json.dumps({"conversation_id": source.conversation_id, "peer_id": source.peer_id})))
+            self._store._inherit_routine(row.lastrowid, source.id)
         self._queue.append(row.lastrowid)
         self._ensure_pump()
         return ToolResult("set_alarm", True, {"time": datetime.fromtimestamp(due / 1000, zone).strftime("%H:%M")})
