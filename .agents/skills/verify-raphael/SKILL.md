@@ -67,8 +67,9 @@ npm run look -- <affected scenes> --theme both --width 1120,720,1920x1080
 
 `--changed` reads the change from git (everything that differs from where the branch left `origin/main`,
 committed or not) and runs `tsc`, the Vitest tests related to the changed frontend files, the repository's
-rule tests, the test folders of changed core packages, the tool schema check and the prompt snapshots for any
-Python source change under `core/src/raphael_core/`, and contrast or Rust formatting only when CSS or Rust changed.
+rule tests, the test folders of changed core packages, the tool schema check, the prompt snapshots and the
+architecture tests for any Python source change under `core/src/raphael_core/`, and contrast or Rust formatting
+only when CSS or Rust changed.
 It prints the changed files and each check's targets first. Copy them into the pull
 request. Add `--contract`, `--rust`, judge, `--live` or `--computer` only when AGENTS.md's table asks for
 them. Do not run the whole `npm run verify`, `--core` or `look -- --all` for a local change: CI runs the
@@ -203,8 +204,8 @@ PR, the pytest tests when the change reaches the core.
 From app/, the complete integration offline check is `npm run verify -- --contract --rust` together with CI's result
 on the exact commit: CI runs the whole core suite over twelve machines (about a quarter of an hour) when the change
 touches `core/` or a file a core test reads, so `--core`, the same suite on a developer's machine, is for when CI
-cannot be used. `--changed` runs the affected core test folders and also checks tool schemas and the prompt
-snapshots for any Python source change under `core/src/raphael_core/`. A change to the core loop, a prompt, the tool
+cannot be used. `--changed` runs the affected core test folders and also checks tool schemas, the prompt
+snapshots and the architecture tests for any Python source change under `core/src/raphael_core/`. A change to the core loop, a prompt, the tool
 list or `core/tests/evaluate` also runs `--contract` (the scenario drivers, the default prompt's size budget, every
 tool's risk class and the prompt snapshots) before it is handed back: those are the places where units that each
 passed alone broke together.

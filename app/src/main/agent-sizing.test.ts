@@ -149,6 +149,14 @@ test("the field of a message being edited spans its whole bubble, so a press any
   expect(rule).toContain("field-sizing: content;");
 });
 
+test("in a group chat a slime stands beside its last bubble, and what it is doing is written beside it", () => {
+  const room = strip(read("automations.css"));
+  expect(agent).toMatch(/\.ra-body \{\s*container-type: inline-size;/);
+  expect(room).toContain(".au-room-thread .au-room-thinking > .ra-body { flex: 1; }");
+  expect(room).toContain(".au-room-thread .tn > .ra:has(> .ra-body > .chat-message:last-child > :is(.ans-line, .rich-block)) > .ra-face { bottom: calc(var(--h-message-action, 28px) + 2 * var(--sp-1)); }");
+  expect(room).toContain(".room-side-thread .tn > .ra:has(> .ra-body > .chat-message:last-child > :is(.ans-line, .rich-block)) > .ra-face { margin-bottom: calc(var(--h-message-action, 28px) + 2 * var(--sp-1)); }");
+});
+
 test("a member's conversation wears its colour on selected words in the owner's bubble, send, stop and its computer", () => {
   const css = read("agent.css");
   expect(css).toContain(".mb-chat[data-member-bubble] .owner-message :is(.bubble, .bubble *)::selection { background: var(--on-bubble); color: var(--member-bubble); }");

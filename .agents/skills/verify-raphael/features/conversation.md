@@ -666,10 +666,11 @@ message's bubble not to equal the picture's width, a long one to be wider than t
 Enter, the call held), `message-edit-picture` the message opened in its bubble by `chat.edit` (R-UI-163).
 
 **The actions stand beside the bubble, not the pictures (R-UI-159).** The actions in sight (R-UI-189) stay beside the message bubble and do not change place because of a picture above it.
-The actions are not the message's first column, centred on the whole of picture and bubble (a private conversation, `.owner-content` one grid item) or in row 1, at the pictures (a room's message,
-`filesHTML` and the bubble its own children). The message keeps its own layout (R-UI-149) and the actions are anchored to the bubble
+The actions are not the message's first column, centred on the whole of picture and bubble (`.owner-content`, one grid item in a private conversation, a room and its side thread:
+`withFilesHTML`). The message keeps its own layout (R-UI-149) and the actions are anchored to the bubble
 (`agent.css`: `anchor-name` on the bubble, `position-anchor` on `.message-actions`, `right: anchor(left)` plus the usual gap, against its bottom edge, `anchor-scope` per message),
-out of the grid, with no column gap left behind, so a wider picture never moves them and R-UI-189's measure holds. A
+out of the grid, with no column gap left behind, so a wider picture never moves them and R-UI-189's measure holds. The message keeps their exact room free at its left
+(`--beside`: Copy, Copy and Edit, a room's three buttons, a side thread's two), so the bubble is as wide as without a picture; a picture may use that room. A
 `display: contents` box or a three-column subgrid would leave the actions at the picture's left edge or squeeze the bubble.
 A message of pictures only keeps them beside the pictures. `owner-picture-actions` (on `owner-picture-short`, `owner-picture-long`, `owner-pictures-four`, `owner-pictures-twelve`, `owner-pictures-mixed` (with a document), `message-edit-picture`
 and the room's `room-files-words-sent`) draws the same words and actions without a picture in the same column and requires the actions to end where the bubble begins at the same gap, to be within the
@@ -4097,7 +4098,7 @@ Run from `app/src-tauri`. Not proved here: the real microphone and the overlay w
 The panel's `members.setUp` and share send an intent into the member's conversation (chat-ask.ts). The member answers with
 cards there: a bot token card (secret-card.ts `platform`: where to make the bot through a fixed link, Slack's scopes
 as code, one masked field, the token straight to the vault), a pairing card for someone messaging that bot (code,
-Allow first, then Deny; `messaging.pairing.answer`) and a template card (what it brings, no face; Save file and View contents on the core’s snapshot, or Copy link when the service is available; a key inside stops saving and sharing). chat-cards.ts draws the last two.
+Allow first, then Deny; `messaging.pairing.answer`) and a template card (what it brings, each routine with its schedule, and what was left out with why, R-STORE-09, no face; Save file and View contents on the core’s snapshot, or Copy link when the service is available; a key inside stops saving and sharing). chat-cards.ts draws the last two.
 
 ```powershell
 npm run look -- chat-setup-cards chat-pairing-allowed chat-pairing-bottom --theme both --width 1120,720,1920x1080

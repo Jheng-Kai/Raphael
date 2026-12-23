@@ -25,6 +25,7 @@
 .room-intent-blocked > .sys b { color: var(--text); }
 :is(.page-agent, body) .room-side-thread .tn > .ra { --pa-ra-face: 24px; grid-template-columns: var(--pa-ra-face) minmax(0, 1fr); align-items: end; column-gap: var(--sp-2); }
 .room-side-thread .tn > .ra > .ra-face { margin: 0 0 var(--sp-1); }
+.room-side-thread .tn > .ra:has(> .ra-body > .chat-message:last-child > :is(.ans-line, .rich-block)) > .ra-face { margin-bottom: calc(var(--h-message-action, 28px) + 2 * var(--sp-1)); }
 .au-room-pane { --room-pad: var(--pa-chat-pad); --room-face: 24px; }
 @media (max-width: 899px) { .au-room-pane { --room-pad: var(--sp-4); --room-face: 20px; } }
 .au-room-pane { --room-gutter: calc(var(--room-face) + var(--sp-1)); }
@@ -36,6 +37,7 @@
 .au-room-pane > .ra-stage > .ra-scroll, .au-room-pane .ra-dock { padding-inline: calc(var(--room-pad) + var(--pa-dock-x)); }
 .au-room-thread .tn > .ra { position: relative; }
 .au-room-thread .tn > .ra > .ra-face { --pa-ra-face: var(--room-face); position: absolute; left: calc(-1 * var(--room-gutter)); bottom: var(--sp-1); margin: 0; }
+.au-room-thread .tn > .ra:has(> .ra-body > .chat-message:last-child > :is(.ans-line, .rich-block)) > .ra-face { bottom: calc(var(--h-message-action, 28px) + 2 * var(--sp-1)); }
 .au-room-thread .tn > .me > .owner-face { position: absolute; width: var(--room-face); height: var(--room-face); margin: 0 calc(-1 * var(--room-gutter)) 0 0; }
 .au-room-thread .room-turn { white-space: nowrap; }
 .au-room-row [aria-current="true"] { background: var(--accent-soft) !important; color: var(--text); }
@@ -44,6 +46,7 @@
 .au-room-row > .btn:first-child { flex: 1; min-width: 0; justify-content: flex-start; border: 0; background: transparent; gap: var(--sp-2); font-size: var(--fs-xs); }
 .au-room-row > .btn:first-child span { overflow: hidden; text-overflow: ellipsis; }
 .au-room-thread .au-room-thinking { display: flex; flex-direction: row; align-items: center; gap: var(--sp-3); color: var(--text-2); font-size: var(--fs-xs); padding-block: var(--sp-2); }
+.au-room-thread .au-room-thinking > .ra-body { flex: 1; }
 .au-room-participant { position: relative; display: inline-flex; }
 .au-room-participant + .au-room-participant { margin-left: -6px; }
 .au-room-faces { overflow: visible; }

@@ -52,8 +52,8 @@ from git (everything that differs from where the branch left `origin/main`, comm
 4. For each changed core package, its test folder (`raphael_core/members/…` → `core/tests/members`), for a
    changed top-level module its test file, each changed core test file, and the core tests that read a changed
    file as text (the shell's method list feeds the boundary tests; `READ_BY_CORE_TESTS` in `verify-checks.mjs`), with
-   warnings as errors. Any Python source change under `core/src/raphael_core/` also runs the tool schema check and
-   the prompt snapshots.
+   warnings as errors. Any Python source change under `core/src/raphael_core/` also runs the tool schema check,
+   the prompt snapshots and `core/tests/architecture`, whose tests read the whole core.
 5. Contrast only when CSS changed, and Rust formatting only when Rust changed.
 6. What the branch would publish: its commit messages and added lines (`publish-check.mjs --range`).
 7. The critical tier, whatever changed: the tests every `critical` rule names (money, permissions and safety, work

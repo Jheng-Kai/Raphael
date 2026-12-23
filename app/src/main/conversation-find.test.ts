@@ -54,6 +54,18 @@ test("a closed pending load cannot restore highlights; a failed load never claim
   expect(document.querySelector('mark')).toBeNull();
 });
 
+test("words are found across a date that is kept whole", async () => {
+  document.body.innerHTML = '<button></button><aside></aside><main><div class="message-text"><p>due <span class="whole-word">2026-12-18</span> noon</p></div></main>';
+  const thread = document.querySelector<HTMLElement>('main')!;
+  const find = mountConversationFind({ button: document.querySelector('button')!, bar: document.querySelector('aside')!, thread, scroll: thread, load: async () => {} });
+  find.open();
+  const input = document.querySelector<HTMLInputElement>('input')!;
+  input.value = 'due 2026-12-18 noon'; input.dispatchEvent(new Event('input'));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  expect(document.querySelector('mark')?.textContent).toBe('due 2026-12-18 noon');
+  find.close();
+});
+
 test("typing updates without another jump and failures keep the count incomplete", async () => {
   document.body.innerHTML = '<button></button><aside></aside><main><div class="message-text">needle needle</div></main>';
   const jump=vi.fn();

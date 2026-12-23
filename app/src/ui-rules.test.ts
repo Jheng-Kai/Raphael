@@ -43,16 +43,17 @@ test("reply bubbles, block cards and the table minimum share one width (R-FORM-0
   expect(rich).not.toContain("480px");
 });
 
-test("reply words and inline code stay whole when they fit, with strict punctuation and pretty paragraphs and lists (R-UI-201)", () => {
+test("reply words, dates and inline code stay whole when they fit, with strict punctuation and lines that fill the bubble (R-UI-201)", () => {
   const agent = read(join(MAIN, "agent.css")), rich = read(join(MAIN, "message-rich.css"));
   expect(agent).toMatch(/\.ans \{[^}]*overflow-wrap: break-word;[^}]*line-break: strict;/);
   expect(agent).toContain(".message-text { white-space: pre-wrap; overflow-wrap: break-word; }");
-  expect(agent).toContain(":is(.ans, .message-details) .message-text :is(p, li) { text-wrap: pretty; }");
+  expect(agent).not.toMatch(/\.message-text[^{}]*\{[^}]*text-wrap/);
+  expect(agent).toContain(".message-text .whole-word { white-space: nowrap; }");
   expect(agent).toContain(":is(.ans, .message-details) .message-text code:not(pre > code) { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: break-word; }");
   expect(agent).toContain(":is(.ans, .message-details, .message-table) .message-link { overflow-wrap: break-word; }");
   expect(rich).toMatch(/\.rich-block \{[^}]*overflow-wrap: break-word;[^}]*line-break: strict;/);
   expect(rich).toContain(".rich-block .message-link { overflow-wrap: break-word; }");
-  expect(rich).toMatch(/\.rich-block :is\(p, li\)[^{}]*\{[^}]*text-wrap: pretty;/);
+  expect(rich).not.toContain("text-wrap");
   for (const file of ["message-rich.css", "cards-data.css", "cards-shop.css", "cards-travel.css"])
     expect(read(join(MAIN, file)), file).not.toMatch(/overflow-wrap:\s*anywhere/);
   expect(rich).toMatch(/\.message-table th, \.message-table td \{[^}]*overflow-wrap: break-word;/);

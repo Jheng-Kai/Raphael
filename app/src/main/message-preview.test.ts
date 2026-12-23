@@ -53,6 +53,15 @@ test("a picture that loads inside a bubble measures it again, so a bubble it mad
   expect(root.querySelector("button")!.hidden).toBe(false);
 });
 
+test.each(["<p>1<br>2<br>3</p>", "<ol><li>1</li><li>2</li></ol>", "<p>1</p><p>2</p>"])("a short message of several lines is measured, so none of them is cut with no way to open it: %s", html => {
+  const root = document.createElement("ol"); document.body.append(root);
+  root.innerHTML = `<li data-expandable><div class="message-text">${html}</div><button data-act="expand-message" hidden></button></li>`;
+  Object.defineProperties(root.querySelector(".message-text")!, {clientHeight: {value: 100}, scrollHeight: {value: 140}});
+  measureMessagePreviews(root);
+  expect(root.firstElementChild!.classList.contains("is-clipped")).toBe(true);
+  expect(root.querySelector("button")!.hidden).toBe(false);
+});
+
 test("a picture under a short line is measured too, so a tall picture still offers to show all", () => {
   const root = document.createElement("ol"); document.body.append(root);
   root.innerHTML = `<li data-expandable><div class="message-text">Chart<img alt=""></div><button data-act="expand-message" hidden></button></li>`;

@@ -180,17 +180,13 @@ def test_only_the_description_may_be_left_out_and_no_other_field_is_accepted():
 
 def test_what_the_author_may_write_is_inside_the_core_contract():
     import jsonschema
-    from raphael_core.members.template_author import SCHEMA
-    from raphael_core.members.templates import checked
+    from raphael_core.members.template_author import SCHEMA, public_copy
     value = fixture()
-    assert set(SCHEMA["properties"]) == set(value)
-    routine = SCHEMA["properties"]["routines"]["items"]["properties"]
-    assert set(routine) == set(value["routines"][0])
-    assert set(SCHEMA["properties"]["skills"]["items"]["properties"]) <= set(value["skills"][0])
-    written = {**value, "skills": [{"text": value["skills"][0]["text"]}], "routines": [value["routines"][0]]}
-    jsonschema.validate(written, SCHEMA)
-    assert checked(written, review=True) == written
-    jsonschema.validate(written, json.loads(CATALOG_SCHEMA.read_text(encoding="utf-8")))
+    copied = {"format", "version", "skills", "routines"}
+    assert set(SCHEMA["properties"]) == set(value) - copied | {"private"}
+    draft = {**{key: value[key] for key in set(value) - copied}, "private": []}
+    jsonschema.validate(draft, SCHEMA)
+    assert public_copy(value, draft, final=False) == public_copy(value, draft, final=True) == (value, [])
 
 
 async def test_the_shared_recipe_previews_and_imports_whole(rig):

@@ -523,9 +523,11 @@ export interface TemplateCard {
   name: string;
   avatar: string;
   description: string;
-  counts: { skills: number; routines: number };
+  skills: number;
+  routines: Pick<Routine, "title" | "schedule" | "when">[];
   connections: string[];
   findings: { kind: "secret" | "injection"; path: string }[];
+  left_out: { kind: "local" | "private"; name: string }[];
   url?: string;
   folder?: string;
   folder_id?: string;

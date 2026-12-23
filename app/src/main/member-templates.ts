@@ -6,8 +6,7 @@ import { openDialog } from "./member-dialogs";
 import { linkedText } from "./message-content";
 import { parseTemplateFile, templateErrorText } from "./template-file";
 import { slimeFaceHTML } from "./slime";
-import { cleanName, routineSentenceHTML } from "./members";
-import { SERVICE_ICONS } from "./service-icons";
+import { cleanName, connectionName, routineSentenceHTML } from "./members";
 import type { Member, NewMember, Routine } from "./types";
 import { appMarkHTML } from "./connector-card";
 import { btn, esc, ico, toaster } from "./ui";
@@ -68,11 +67,6 @@ function scanLocation(warning: ScanFinding): string {
   const labels: Record<string, string> = {name:t("members.name"), role:t("members.role"), instructions:t("members.instructions"), personality:t("members.personality"), skills:t("store.skills"), routines:t("template.routines"), connections:t("template.connections")};
   const index = /\[(\d+)\]/.exec(warning.path);
   return (labels[field] || t("store.facts")) + (index ? ` ${Number(index[1]) + 1}` : "");
-}
-
-export function connectionName(id: string): string {
-  const key = id.replace(/^composio:/i, "").toLowerCase();
-  return Object.prototype.hasOwnProperty.call(SERVICE_ICONS, key) ? SERVICE_ICONS[key as keyof typeof SERVICE_ICONS].title : id;
 }
 
 export function skillContents(text: string): { name: string; description: string; body: string } {

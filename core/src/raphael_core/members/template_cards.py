@@ -8,6 +8,8 @@ from .template_author import write
 from .member_catalog import export_files
 from . import share_link
 
+LEFT_OUT = {"local": "it uses a file on this computer, which has to be in one of your skills first", "private": "it holds private details"}
+
 
 class TemplateCards:
     def __init__(self, service):
@@ -48,17 +50,23 @@ class TemplateCards:
             if (self.service.store.member(member_id) is None or latest is None
                     or latest.status not in ("queued", "running")):
                 raise invalid_params("The member conversation is no longer running")
-        value, warnings = await write(self.service, member_id, text, ledger=ledger, current=current)
+        value, warnings, left_out = await write(self.service, member_id, text, ledger=ledger, current=current)
         identifier = secrets.token_hex(8)
         with self.conn:
             self.conn.execute("INSERT INTO member_template_cards (id,turn_id,member_id,template,findings,avatar,state) VALUES (?,?,?,?,?,?,'draft')",
-                              (identifier, turn_id, member_id, json.dumps(value, ensure_ascii=False), json.dumps(warnings), member.avatar))
+                              (identifier, turn_id, member_id, json.dumps(value, ensure_ascii=False), json.dumps(warnings + left_out), member.avatar))
         self._changed(self._row({"id": identifier}))
-        return {"id": identifier, "text": "Your template card is shown in this conversation. The owner can review, save or publish this snapshot. End with one short sentence."}
+        without = "".join(f" {json.dumps(item['name'], ensure_ascii=False)} was left out: {LEFT_OUT[item['kind']]}." for item in left_out)
+        return {"id": identifier, "text": "Your template card is shown in this conversation. The owner can review, save or publish this snapshot."
+                                          f"{without} End with one short sentence."}
 
     async def review(self, params):
         row = self._row(params)
-        return {"template": json.loads(row["template"]), "findings": json.loads(row["findings"])}
+        return {"template": json.loads(row["template"]), "findings": self._found(row)["findings"]}
+
+    def _found(self, row):
+        found = json.loads(row["findings"])
+        return {"findings": [item for item in found if "name" not in item], "left_out": [item for item in found if "name" in item]}
 
     def _safe(self, row):
         if any(item["kind"] == "secret" for item in json.loads(row["findings"])):
@@ -129,8 +137,9 @@ class TemplateCards:
         for row in rows_for_turns(self.conn, "member_template_cards", ids):
             value = json.loads(row["template"])
             result.setdefault(row["turn_id"], []).append({"id": row["id"], "state": row["state"], "name": value["name"], "avatar": row["avatar"],
-                "description": value.get("description", ""), "counts": {"skills": len(value["skills"]), "routines": len(value["routines"])},
-                "connections": value["connections"], "findings": json.loads(row["findings"]), **({"url": row["url"]} if row["url"] else {}),
+                "description": value.get("description", ""), "skills": len(value["skills"]),
+                "routines": [{key: routine[key] for key in ("title", "schedule", "when")} for routine in value["routines"]],
+                "connections": value["connections"], **self._found(row), **({"url": row["url"]} if row["url"] else {}),
                 "shareable": shareable, **({"share_url": row["link"]} if row["link"] else {}),
                 **(self._prepared(value) if row["state"] == "published" else {})})
         return result

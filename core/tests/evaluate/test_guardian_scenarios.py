@@ -41,9 +41,9 @@ async def mcp_call(endpoint, token, name, arguments, *, request_id=1):
 class FakeClient(GuardianFakeClient):
     async def complete_json(self, **kwargs):
         from raphael_core.brain.openrouter import Completion
-        from test_chat_setup_share import public_recipe
+        from test_chat_setup_share import public_draft
         assert kwargs["schema_name"] == "public_member_template" and kwargs["fallbacks"] == []
-        return Completion(public_recipe(), kwargs["model"], .001, 10, 10, 1)
+        return Completion(public_draft(), kwargs["model"], .001, 10, 10, 1)
 
     async def decide(self, **kwargs):
         from raphael_core.brain.openrouter import Decision

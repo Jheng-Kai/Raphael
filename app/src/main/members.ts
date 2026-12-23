@@ -8,6 +8,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import type { Member, MemberGroup, MemberSource, MembersList, Routine } from "./types";
 import { findsName } from "./find-match";
 import { BLOCK_HTML } from "./markdown-text";
+import { SERVICE_ICONS } from "./service-icons";
 
 export function stableMember<T extends Partial<Member>>(member: T): Omit<T, "preview" | "last_at" | "unread" | "unread_from" | "unread_kind" | "waiting" | "activity" | "activity_label" | "unread_threads" | "waiting_cards" | "unfinished" | "main_conversation_id"> {
   const { preview: _preview, last_at: _lastAt, unread: _unread, unread_from: _unreadFrom, unread_kind: _unreadKind, waiting: _waiting, activity: _activity, activity_label: _label, unread_threads: _unreadThreads, waiting_cards: _waitingCards, unfinished: _unfinished, main_conversation_id: _mainConversation, ...rest } = member;
@@ -163,12 +164,17 @@ const tr = t as unknown as (key: MessageKey) => string;
 
 export const dayName = (n: number): string => tr(DAY_KEYS[((n % 7) + 7) % 7]);
 
+export function connectionName(id: string): string {
+  const key = id.replace(/^composio:/i, "").toLowerCase();
+  return Object.prototype.hasOwnProperty.call(SERVICE_ICONS, key) ? SERVICE_ICONS[key as keyof typeof SERVICE_ICONS].title : id;
+}
+
 export type RoutineTrigger = Pick<Routine, "schedule"> & Partial<Pick<Routine, "when" | "app_name">>;
 
 function triggerSentence(routine: RoutineTrigger, showWindow = true): { icon: "repeat" | "link" | "clock"; verb: string; object: string } {
   const s = routine.schedule, when = routine.when;
   if (when?.webhook) return {icon:"link", verb:t("trigger.postVerb"), object:"POST"};
-  if (when) return {icon:"link", verb:t("trigger.eventVerb"), object:`${routine.app_name || when.app}${when.filter.equals ? ` · ${when.filter.equals}` : ""}`};
+  if (when) return {icon:"link", verb:t("trigger.eventVerb"), object:`${routine.app_name || connectionName(when.app)}${when.filter.equals ? ` · ${when.filter.equals}` : ""}`};
   if (!s) return {icon:"link", verb:t("auto.onEvent"), object:""};
   if (s.kind === "monthly") return {icon:"repeat", verb:t("trigger.monthVerb"), object:t("trigger.dateObject", {p0:s.day,p1:s.time})};
   if (s.kind === "every") return {icon:"repeat", verb:!s.minutes && s.hours === 1 ? t("members.everyHour") : t("trigger.every"), object:(!s.minutes && s.hours === 1 ? "" : s.minutes ? t("trigger.minuteObject",{p0:s.minutes}) : t("trigger.hours",{p0:s.hours ?? 1})) + (showWindow && s.from ? ` · ${s.from}–${s.to}` : "")};

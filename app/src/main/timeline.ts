@@ -574,13 +574,16 @@ export function filesHTML(files: readonly TurnAttachment[] | undefined): string 
     `${visual.length ? `<div class="attachment-grid${visual.length > 1 ? " is-multiple" : ""}">${visual.map(file => sentFileHTML(file)).join("")}</div>` : ""}${rest.map(file => sentFileHTML(file)).join("")}</div>`;
 }
 
+export const withFilesHTML = (files: readonly TurnAttachment[] | undefined, bubble: string): string =>
+  files?.length ? `<div class="owner-content">${filesHTML(files)}${bubble}</div>` : bubble;
+
 export function waitsAtCard(turn: AgentTurn): boolean {
   return !!(turn.permissions?.some(card => card.state === "pending") || turn.secrets?.some(card => card.state === "pending" || card.state === "failed") || turn.connectors?.some(card => !card.suggested && (card.state === "pending" || card.state === "authorizing")) || turn.computers?.some(card => card.state === "control") || turn.owner_questions?.some(question => question.state === "asked"));
 }
 
 function bubbleHTML(words: string, files: readonly TurnAttachment[] | undefined, quote?: MessageQuote | null, expand = "", actions = "", jump = true): string {
   const bubble = words || quote || actions ? `<div class="bubble">${quote ? quoteHTML(quote, jump) : ""}${words || quote ? `<div class="message-text">${words}</div>` : ""}${expand}</div>${actions}` : "";
-  return files?.length ? `<div class="owner-content">${filesHTML(files)}${bubble}</div>` : bubble;
+  return withFilesHTML(files, bubble);
 }
 
 export function messageActionsHTML(_time: number, regenerate = false, owner?: "own" | "cancel", actionable = true, extra = "", edit = false): string {

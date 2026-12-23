@@ -1264,12 +1264,17 @@ No core, Rust, native, OS vault or live-provider acceptance is implied.
 ## The member's own model writes its template
 
 Share (the conversation header's share, or the member's own share_template) waits inside the original turn while the
-member's own model writes the public version: a short introduction, general instructions, self-contained skills and a
-general schedule, from the recipe allowlist only (public fields, skill text, routines, the names of connections used),
-with credential-shaped text masked first and never MEMORY or conversation text. The output passes the JSON schema, the
-recipe validator and the secret/injection gate (emails, account labels, private paths and addresses too); a blocked
-draft goes back to the same model once, and a second failure keeps its findings on the card with save and publish
-refused. There is no copy of the raw settings as a fallback. The card stays an immutable snapshot; the extra calls are
+member's own model reads the recipe allowlist only (public fields, skills with their text files, routines, the names of
+connections used), with credential-shaped text masked first and never MEMORY or conversation text. It writes the profile
+(a short introduction, general instructions) and lists the private texts with the words that take their place. The app
+copies the skills, their files and the routines with their schedules and triggers, and replaces only those texts
+(`public_copy` in template_author.py, R-STORE-09): a routine is never written by the model. The result passes the recipe
+validator and the secret/injection gate (emails, account labels, private paths and addresses too); a blocked draft goes
+back to the same model once. After that a skill, a file or a routine that is still blocked is left out, and a blocked
+profile field keeps its finding on the card with save and publish refused. The card lists each routine with its schedule
+and names what was left out with why; a routine that runs a file of this computer is always left out, since the file has
+to be in a skill to travel. The tool's answer tells the member the same, so it can offer to move the file into a skill.
+There is no copy of the raw settings as a fallback. The card stays an immutable snapshot; the extra calls are
 charged to the turn's ledger. Tests: core/tests/members/test_template_author.py and tests/test_chat_setup_share.py;
 Guardian S21 checks the public snapshot.
 

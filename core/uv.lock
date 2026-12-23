@@ -827,7 +827,7 @@ wheels = [
 
 [[package]]
 name = "raphael-core"
-version = "3.0.0"
+version = "3.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "edge-tts" },

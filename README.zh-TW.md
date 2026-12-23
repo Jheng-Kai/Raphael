@@ -34,8 +34,9 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 ## 為什麼是 Raphael
 
 - **是一個團隊，不只是一個聊天機器人。** 每位成員有自己的角色和記憶。成員會把工作交給彼此、在群組對話裡討論，你去忙別的事時它們也會繼續做。
+- **會自己找下一件事。** Raphael 每天早上和白天會看一看，提議幾件幫得上你的小事，你按下開始的，它會一路做到完成。
 - **真的電腦，由你掌控。** 成員可以在自己的桌面或這台電腦上工作。你能即時看著它操作，需要登入時接手，也能決定它多常先問你。
-- **你的模型、你的檔案。** 用 ChatGPT、Claude Code、Codex 或 Antigravity 的訂閱，或是 API 金鑰都可以。Raphael 沒有帳號、伺服器，也不回傳使用資料，它保存的一切都是你讀得到的檔案。
+- **你的模型、你的檔案。** 用 ChatGPT、Claude Code、Codex、Antigravity、Cursor 或 GitHub Copilot 的訂閱，或是 API 金鑰都可以。Raphael 沒有帳號、伺服器，也不回傳使用資料，它保存的一切都是你讀得到的檔案。
 
 ## 功能
 
@@ -63,6 +64,26 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 <tr>
 <td width="50%" valign="top">
 
+### 💡 提議
+
+<img src=".github/readme/ideas.webp" alt="提議頁：Raphael 找到的工作，每一件都有步驟和開始按鈕" width="100%">
+
+每天早上，以及白天每三個小時，Raphael 會找找看有什麼小事能幫你做：等你審閱的文件、還沒回的問題、快到的期限。每個提議都列出步驟，你按下**開始**之前什麼都不會做。這兩個時段都能在 Raphael 的面板關掉。
+
+</td>
+<td width="50%" valign="top">
+
+### ✅ 任務
+
+<img src=".github/readme/tasks.webp" alt="任務頁：等你回答的、正在做的和可以看結果的" width="100%">
+
+你按下開始的提議會變成一個任務，有自己的對話。步驟一個接一個做，每一步交給合適的成員，重新啟動後也會接著做。正在做的、等你回答的和可以看結果的，都在同一頁。
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 ### 🖥️ 成員自己的電腦
 
 <img src=".github/readme/computer.webp" alt="成員的桌面直接顯示在對話裡，旁邊有接手按鈕" width="100%">
@@ -76,7 +97,7 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 
 <img src=".github/readme/models.webp" alt="在對話裡選擇供應商：訂閱帳號和 API 金鑰" width="100%">
 
-用 ChatGPT 登入、加入 OpenRouter 金鑰，或讓成員用你的 Claude Code、Codex 或 Antigravity 訂閱。每位成員只用你為它選的模型，不會自行改用別的。
+用 ChatGPT 登入、加入 OpenRouter 金鑰，或讓成員用你的 Claude Code、Codex、Antigravity、Cursor 或 GitHub Copilot 訂閱。每位成員只用你為它選的模型，不會自行改用別的。
 
 </td>
 </tr>
@@ -118,7 +139,7 @@ Raphael 支援 Windows 和 Apple 晶片的 macOS，目前沒有 Linux 版。
 從[最新版本](https://github.com/Jheng-Kai/Raphael/releases/latest)下載 `Raphael-<version>-windows-x64-setup.exe` 並執行。它只為目前的使用者安裝，不需要系統管理員權限。
 
 - Windows 10 或 11，x64。
-- 至少一個模型：ChatGPT 帳號、[OpenRouter](https://openrouter.ai) 金鑰，或已登入的 Claude Code、Codex 或 Antigravity CLI。
+- 至少一個模型：ChatGPT 帳號、[OpenRouter](https://openrouter.ai) 金鑰，或已登入的 Claude Code、Codex、Antigravity、Cursor 或 GitHub Copilot CLI。
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)：只有要讓成員使用自己的電腦時才需要。
 
 安裝程式沒有程式碼簽章，Windows SmartScreen 可能會警告發行者不明，請按**其他資訊 › 仍要執行**。
@@ -135,7 +156,7 @@ Raphael 支援 Windows 和 Apple 晶片的 macOS，目前沒有 Linux 版。
 
 ### 開始使用
 
-1. 接上一個模型：用 ChatGPT 登入、加入 API 金鑰，或選一個你已登入的 Claude Code、Codex 或 Antigravity CLI。
+1. 接上一個模型：用 ChatGPT 登入、加入 API 金鑰，或選一個你已登入的 Claude Code、Codex、Antigravity、Cursor 或 GitHub Copilot CLI。接著 Raphael 會打招呼，大約兩分鐘後就有第一批提議。
 2. 按側欄上方的 **+**，選 **新增角色**。取好名字後，它會打開自己的對話打聲招呼，再用一張卡片問你要它先做什麼。
 3. 在對話裡交代工作。要它處理你的檔案時，在訊息框下方選擇專案資料夾；要它使用桌面時，從它的面板打開它的電腦。
 
@@ -180,7 +201,7 @@ flowchart LR
 ```
 
 - **外殼**負責需要作業系統的部分：全域快捷鍵、貼到其他應用程式、系統匣、視窗和聽寫浮動視窗。核心由外殼以子程序啟動。
-- **核心**負責成員、記憶、工具、語音和代理迴圈。用 API 模型的成員在 Raphael 自己的迴圈裡執行；用 Claude Code、Codex 或 Antigravity 的成員執行那個 CLI，再透過 MCP 使用 Raphael 的工具。
+- **核心**負責成員、記憶、工具、語音和代理迴圈。用 API 模型的成員在 Raphael 自己的迴圈裡執行；用 CLI 訂閱的成員執行那個 CLI，再透過 MCP 使用 Raphael 的工具。
 - **記憶**是一份所有成員共用、關於你的 `USER.md`，加上每位成員各一份 `MEMORY.md`，都是可以直接打開編輯的 Markdown。
 
 ### 專案結構

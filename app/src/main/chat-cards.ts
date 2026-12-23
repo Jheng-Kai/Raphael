@@ -4,6 +4,7 @@ import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
 import { type MemberTemplate, type ScanFinding, reviewNotes } from "./member-templates";
+import { routineText } from "./members";
 import { mountTemplateReview } from "./template-review";
 import { connectionMarkHTML } from "./secret-card";
 import { slimeFaceHTML } from "./slime";
@@ -32,8 +33,12 @@ function pairingCardHTML(card: PairingCard): string {
 function templateCardHTML(card: TemplateCard): string {
   const blocked = card.findings.some((finding) => finding.kind === "secret");
   const on = (act: string): string => ` data-act="${act}" data-template-card="${esc(card.id)}"`;
-  const facts = [t("cards.templateSkills", { p0: card.counts.skills }), t("cards.templateRoutines", { p0: card.counts.routines }),
+  const facts = [t("cards.templateSkills", { p0: card.skills }),
     card.connections.length ? t("cards.templateNeeds", { p0: card.connections.join("、") }) : ""].filter(Boolean);
+  const row = (icon: "repeat" | "minus", name: string, line: string): string =>
+    `<div class="tpl-row">${ico(icon)}<div class="tpl-row-t"><b>${esc(name)}</b><span>${esc(line)}</span></div></div>`;
+  const rows = card.routines.map((routine) => row("repeat", routine.title, routineText(routine))).join("") +
+    card.left_out.map(({ kind, name }) => row("minus", name, t(kind === "local" ? "cards.templateLeftLocal" : "cards.templateLeftPrivate"))).join("");
   const view = btn(esc(t("cards.templateView")), "sm", on("template-view"));
   const keep = btn(esc(t("cards.templateSave")), card.shareable ? "sm" : "sm pri", `${on("template-save")}${blocked ? " disabled" : ""}`);
   const actions = card.share_url
@@ -50,6 +55,7 @@ function templateCardHTML(card: TemplateCard): string {
     statusText: blocked ? t("cards.templateBlocked") : card.share_url ? t("cards.templateShared") : saved ? t("cards.templateSaved") : t("cards.templateReady"),
     body: card.description || undefined,
     content: `<p class="card-body template-facts">${facts.map((fact) => `<span>${esc(fact)}</span>`).join("")}</p>` +
+      (rows ? `<div class="tpl-card">${rows}</div>` : "") +
       (card.share_url ? `<p class="card-body template-where" data-template-link-line><span class="template-path">${esc(card.share_url)}</span></p>` : ""),
     actions,
     cls: "template-card", attrs: ` data-template-card-id="${esc(card.id)}" data-card-state="${esc(card.state)}" data-template-avatar="${esc(card.avatar ?? "")}"`,

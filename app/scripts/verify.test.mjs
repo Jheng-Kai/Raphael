@@ -79,13 +79,14 @@ describe("a verify run of only what changed (--changed)", () => {
     expect(coreTargets(["core/tests/computer/conftest.py", "core/src/raphael_core/nowhere/x.py", "core/pyproject.toml"], exists)).toEqual(["tests/brain/test_tool_schemas.py", "tests/computer"]);
     const core = of(["core/src/raphael_core/members/service.py"], "core");
     expect(core.args).toEqual(expect.arrayContaining(["-W", "error"]));
-    expect(targets(core)).toEqual(["tests/brain/test_tool_schemas.py", "tests/members", "tests/test_prompt_snapshots.py"]);
+    expect(targets(core)).toEqual(["tests/architecture", "tests/brain/test_tool_schemas.py", "tests/members", "tests/test_prompt_snapshots.py"]);
     expect(core.cwd).toBe(resolve(app, "../core"));
   });
-  it("checks tool schemas and the prompt snapshots once for any Python change under raphael_core", () => {
+  it("checks tool schemas, the prompt snapshots and the architecture tests once for any Python change under raphael_core", () => {
     const { coreTargets } = verifyModule;
-    expect(coreTargets(["core/src/raphael_core/cards_shop.py"])).toEqual(["tests/brain/test_tool_schemas.py", "tests/test_prompt_snapshots.py"]);
-    expect(coreTargets(["core/src/raphael_core/brain/catalog.py", "core/src/raphael_core/agent/persona.py"])).toEqual(["tests/agent", "tests/brain", "tests/test_prompt_snapshots.py"]);
+    expect(coreTargets(["core/src/raphael_core/cards_shop.py"])).toEqual(["tests/architecture", "tests/brain/test_tool_schemas.py", "tests/test_prompt_snapshots.py"]);
+    expect(coreTargets(["core/src/raphael_core/management.py"])).toEqual(["tests/architecture", "tests/brain/test_tool_schemas.py", "tests/test_prompt_snapshots.py"]);
+    expect(coreTargets(["core/src/raphael_core/brain/catalog.py", "core/src/raphael_core/agent/persona.py"])).toEqual(["tests/agent", "tests/architecture", "tests/brain", "tests/test_prompt_snapshots.py"]);
     expect(coreTargets(["core/src/raphael_core/computer/driver_schemas.json"])).toEqual(["tests/computer"]);
     expect(coreTargets(["app/scripts/verify-checks.mjs"])).toEqual([]);
   });
