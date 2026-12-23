@@ -12,7 +12,6 @@
 }
 :root[data-theme="dark"] .page-agent :is(.ans, .chat-message > .rich-block, .media-card, .conversation-card) { --btn: color-mix(in srgb, var(--text) 3%, var(--reply-surface)); --btn-edge: var(--pressed); }
 .rich-block .message-link { overflow-wrap: break-word; }
-.rich-block :is(p, li) { text-wrap: pretty; }
 .chat-message > .rich-block.message-table:has(> .rich-scroll:not([hidden])) { width: fit-content; min-width: var(--reply-width, 0px); }
 .rich-block.rich-form { overflow: visible; }
 .rich-block .btn:not(.icon) { border-radius: var(--r-pill); }
@@ -84,6 +83,7 @@
 :is(.ans, .message-details) .message-text p:last-child { margin-block-end: 0; }
 :is(.ans, .message-details) .message-text :is(ul, ol) { margin-block: var(--sp-3); padding-inline-start: 1.6em; }
 :is(.ans, .message-details) .message-text li + li { margin-block-start: var(--sp-1); }
+:is(.ans, .message-details) .message-text :is(ul, ol):has(> .is-apart) > li + li { margin-block-start: var(--sp-3); }
 :is(.ans, .message-details) .message-text li > :is(ul, ol) { margin-block: var(--sp-1) 0; }
 :is(.ans, .message-details) .message-text :is(div, section):not(.rich-block, .math-display) + :is(div, section, p) { margin-block-start: var(--sp-3); }
 .ans .message-text .rich-block { margin-block: var(--sp-3); }

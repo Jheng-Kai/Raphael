@@ -457,6 +457,25 @@ test("other forms of a reply read as words: bold with a colon or CJK punctuation
   expect([...cells[1].querySelectorAll("code")].map(code => code.textContent)).toEqual(["a|b", "x|y"]);
 });
 
+test("a list goes on over a blank line, its items equally far apart, and a number that starts over starts a new list", () => {
+  const lists = (text: string): string[][] => [...drawn(text).querySelectorAll("ul, ol")].map(list => [...list.children].map(item => item.className || "item"));
+  expect(lists("1. a\n\n2. b\n3. c")).toEqual([["item", "is-apart", "item"]]);
+  expect(lists("- a\n\n\n- [x] b\n\n  1. c\n\n  2. d\n\n- e")).toEqual([["item", "message-task is-apart", "is-apart"], ["item", "is-apart"]]);
+  expect(lists("1. a\n2. b\n\n1. c")).toEqual([["item", "item"], ["item"]]);
+  expect(lists("1. a\n\n- b\n\nwords\n\n- c")).toEqual([["item"], ["item"], ["item"]]);
+  const agent = readFileSync("src/main/agent.css", "utf8"), rich = readFileSync("src/main/message-rich.css", "utf8");
+  expect(agent).toContain(".message-text :is(ul, ol):has(> .is-apart) > li + li { margin-block-start: 0.5em; }");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text :is(ul, ol):has(> .is-apart) > li + li { margin-block-start: var(--sp-3); }");
+});
+
+test("a date, a version and a case number are one word each, in a reply and in the owner's bubble", () => {
+  const words = "v1.12.0-0 ships 2026-12-18, see **AB-133** for a built-in follow-up -5 a6eff224-8a85-48a8-aa6c-d2deefb9e214";
+  const owner = document.createElement("div");
+  owner.innerHTML = ownerMessageHTML(words, "", []);
+  for (const el of [drawn(words), owner])
+    expect([...el.querySelectorAll(".whole-word")].map(word => word.textContent)).toEqual(["v1.12.0-0", "2026-12-18", "AB-133"]);
+});
+
 test("copying a reply turns a line break tag into a new line and keeps the words", () => {
   expect(messagePlainText("one<br>two <b>three</b> &amp; four", true)).toBe("one\ntwo three & four");
 });

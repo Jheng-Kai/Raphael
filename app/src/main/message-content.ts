@@ -110,9 +110,14 @@ export function linkedText(text: string): string {
   return out + esc(text.slice(from));
 }
 
+const WHOLE_WORD = /<[^>]*>|(?<![\w.-])(?=[\w.-]{1,24}(?![\w.-]))(?=[\w.-]*\d)\w[\w.]*(?:-[\w.]+)+/g;
+function plainHTML(text: string, query: string): string {
+  return highlightHTML(text, query).replace(WHOLE_WORD, part => part.startsWith("<") ? part : `<span class="whole-word">${part}</span>`);
+}
+
 export function ownerTextHTML(text: string, query: string, mentions: readonly MentionTarget[], skills?: ReadonlyMap<string, number>): string {
   const tokens = /https?:\/\/|(?<!\S)\/\S+/gi;
-  const words = (plain: string): string => mentionsHTML(plain, mentions, value => highlightHTML(value, query));
+  const words = (plain: string): string => mentionsHTML(plain, mentions, value => plainHTML(value, query));
   let html = "", from = 0;
   for (let match = tokens.exec(text); match; match = tokens.exec(text)) {
     const start = match.index;
@@ -156,7 +161,7 @@ export interface OwnerWords { mentions: readonly MentionTarget[]; skills?: Reado
 function inline(text: string, query: string, markdown: boolean, urls: Set<string>, depth = 0, mentions: readonly MentionTarget[] = [], files?: KnownFiles, owner?: OwnerWords, inLink = false): string {
   let out = "", at = 0, plain = "";
   const flush = (): void => {
-    out += owner && !inLink ? ownerTextHTML(plain, query, owner.mentions, owner.skills) : mentions.length ? mentionsHTML(plain, mentions, words => highlightHTML(words, query)) : highlightHTML(plain, query);
+    out += owner && !inLink ? ownerTextHTML(plain, query, owner.mentions, owner.skills) : mentions.length ? mentionsHTML(plain, mentions, words => plainHTML(words, query)) : plainHTML(plain, query);
     plain = "";
   };
   const link = (raw: string, label?: string, labelHTML?: string): string | null => {
@@ -473,25 +478,41 @@ export function parseMessageBlocks(text: string, streaming = false): MessageBloc
   return blocks;
 }
 
+const LIST_ITEM = /^(\s*)(?:([-+*])|([0-9]+)[.)])\s+(.+)$/;
+interface OpenList { tag: string; indent: number; count: number }
+
+function listGoesOn(lists: readonly OpenList[], next: string | undefined): boolean {
+  const item = LIST_ITEM.exec(next ?? ""), last = lists[lists.length - 1];
+  if (!item || !last) return false;
+  if (item[1].length > last.indent) return true;
+  const list = lists.find(open => open.indent === item[1].length);
+  return !!list && list.tag === (item[2] ? "ul" : "ol") && (!!item[2] || Number(item[3]) === list.count + 1);
+}
+
 function textHTML(text: string, query: string, urls: Set<string>, depth = 0, files?: KnownFiles, owner?: OwnerWords, mentions: readonly MentionTarget[] = []): string {
   const lines = text.split("\n");
   let out = "", paragraph: string[] = [];
-  const lists: { tag: string; indent: number }[] = [];
+  const lists: OpenList[] = [];
+  let apart = false;
   const flush = (): void => { if (paragraph.length) out += `<p>${paragraph.join("<br>")}</p>`; paragraph = []; };
   const closeList = (): void => { while (lists.length) out += `</li></${lists.pop()!.tag}>`; };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const item = /^(\s*)(?:([-+*])|([0-9]+)[.)])\s+(.+)$/.exec(line);
+    const item = LIST_ITEM.exec(line);
     if (item) {
       flush(); const tag = item[2] ? "ul" : "ol", indent = item[1].length;
       while (lists.length && (lists[lists.length - 1].indent > indent || (lists[lists.length - 1].indent === indent && lists[lists.length - 1].tag !== tag))) out += `</li></${lists.pop()!.tag}>`;
-      if (!lists.length || lists[lists.length - 1].indent < indent) { lists.push({ tag, indent }); out += `<${tag}${item[3] ? ` start="${Number(item[3])}"` : ""}>`; }
-      else out += "</li>";
+      const opens = !lists.length || lists[lists.length - 1].indent < indent;
+      if (opens) { lists.push({ tag, indent, count: Number(item[3]) }); out += `<${tag}${item[3] ? ` start="${Number(item[3])}"` : ""}>`; }
+      else { lists[lists.length - 1].count++; out += "</li>"; }
       const task = /^\[([ xX])\]\s+(.*)$/.exec(item[4]);
-      out += `<li${task ? ' class="message-task"' : ""}>${task ? `<input type="checkbox" disabled${task[1] !== " " ? " checked" : ""} aria-label="${esc(task[2])}">` : ""}${inline(task ? task[2] : item[4], query, true, urls, 0, mentions, files, owner)}`;
+      const classes = [task && "message-task", apart && !opens && "is-apart"].filter(Boolean).join(" ");
+      apart = false;
+      out += `<li${classes ? ` class="${classes}"` : ""}>${task ? `<input type="checkbox" disabled${task[1] !== " " ? " checked" : ""} aria-label="${esc(task[2])}">` : ""}${inline(task ? task[2] : item[4], query, true, urls, 0, mentions, files, owner)}`;
     } else if (lists.length && /^ {2,}\S/.test(line)) {
       out += "<br>" + inline(line.trim(), query, true, urls, 0, mentions, files, owner);
-    } else {
+    } else if (!line.trim() && listGoesOn(lists, lines.slice(i + 1).find(after => after.trim()))) apart = true;
+    else {
       closeList();
       const heading = /^\s{0,3}(#{1,6})\s+(.+?)(?:\s+#+)?$/.exec(line);
       const display = /^\s*\$\$(.*)$/.exec(line);

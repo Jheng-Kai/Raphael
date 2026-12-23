@@ -62,6 +62,8 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     if (opened && complete && painted?.query === query && painted.text === o.thread.textContent && painted.marks.every(mark => o.thread.contains(mark))) return;
     clear();
     if (!opened || !query || !complete) { if (!query) position(); return; }
+    for (const word of o.thread.querySelectorAll(".whole-word")) word.replaceWith(...word.childNodes);
+    o.thread.normalize();
     const words = query.toLocaleLowerCase();
     const walker = document.createTreeWalker(o.thread, NodeFilter.SHOW_TEXT);
     const nodes: Text[] = [];
