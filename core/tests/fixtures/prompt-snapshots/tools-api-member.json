@@ -668,7 +668,7 @@
           },
           "schedule": {
             "type": "object",
-            "description": "Owner's local time zone, times as HH:MM (24-hour). once: on start_date at time. daily, weekdays (Monday to Friday) or weekly (days, Sunday is 0): at time. monthly: day 1-31, clamped to the last day of shorter months. every: hours 1-24 or minutes 5, 10, 15, 30, never both. Several times a day within part of the day is one routine with hours, from and to, never one routine per time. Example: every 3 hours, not at night = hours:3, from:08:00, to:23:00. The window restarts at from each local day and includes to when due. Supply both from and to, with from before to; days keeps that window to those days of the week, e.g. workdays = days:[1,2,3,4,5]. start_date holds it back until that day, until ends it after that day, max_runs ends it after so many runs.",
+            "description": "Owner's local time zone, times as HH:MM (24-hour). once: on start_date at time. daily, weekdays (Monday to Friday) or weekly (days, Sunday is 0): at time. monthly: day 1-31, clamped to the last day of shorter months. every: hours 1-24 or minutes, never both. Several times a day within part of the day is one routine with hours, from and to, never one routine per time. Example: every 3 hours, not at night = hours:3, from:08:00, to:23:00. The window restarts at from each day and includes to when due. Supply both from and to, from before to; days keeps that window to those days of the week. start_date holds it back until that day, until ends it after that day, max_runs after so many runs.",
             "properties": {
               "kind": {
                 "type": "string",
@@ -709,11 +709,11 @@
               },
               "from": {
                 "type": "string",
-                "description": "HH:MM, every window start"
+                "description": "every window start"
               },
               "to": {
                 "type": "string",
-                "description": "HH:MM, every window end"
+                "description": "every window end"
               },
               "timezone": {
                 "type": "string",
