@@ -220,7 +220,7 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
     const focusKey = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-k]");
     const key = focusKey && list.contains(focusKey) ? focusKey.dataset.k : undefined;
     search.draw("", columnHTML({ ...host.view(), folded, unfolded }));
-    rooms.dispatchEvent(new Event("sidebar-draw"));
+    for (const part of [el.querySelector(".mb-top")!, rooms]) part.dispatchEvent(new Event("sidebar-draw"));
     const focused = key ? list.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"]`) : null;
     if (focused && focused !== document.activeElement) focused.focus({ preventScroll: true });
   }

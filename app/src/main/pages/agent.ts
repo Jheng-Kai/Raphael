@@ -339,7 +339,7 @@ export function createAgent(app: AppContext, places?: {
     ready: () => named,
     raphael: raphaelMember,
     inRaphael: () => members.current() === RAPHAEL_ID,
-    shown: () => visible && windowVisible() && !roomPane.active,
+    shown: () => visible && windowVisible() && currentRoomId() === null,
     conversation: () => chosenConversations.get(members.current()),
     mainConversation: () => raphaelMember()?.main_conversation_id ?? conversationCache.get(RAPHAEL_ID)?.find(item => item.is_default && !item.task)?.id,
     feedUnread: () => { const raphael = raphaelMember(); return !!raphael && unreadFromIn(raphael, raphael.main_conversation_id ?? undefined) !== null; },
