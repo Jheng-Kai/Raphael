@@ -9,6 +9,7 @@ from typing import Any
 
 from ..brain.openrouter import OpenRouterError
 from ..brain.providers.base import ModelProvider
+from ..brain.reasoning import REASONING_PARTS
 from ..brain.textnorm import authored_chinese
 from ..conversation_language import detect_language
 from ..memory.reflection import ACTIONS as MEMORY_ACTIONS
@@ -589,10 +590,12 @@ def _nested_envelope(body: str) -> dict | None:
         return read if isinstance(read, dict) else None
     if isinstance(value, str):
         return _inner_envelope(value)
-    return _normalize_envelope(value) if isinstance(value, dict) and value.keys() & _REPLY_FIELDS else None
+    if isinstance(value, dict) and value.keys() & _REPLY_FIELDS and not _authored_json(value):
+        return _normalize_envelope(value)
+    return None
 
 
-def _reply_input(value: str, default_prefix: str | None = None, *, literal: bool = False) -> dict:
+def _reply_json(value: str):
     text = value.strip()
     envelope = text
     fenced = re.fullmatch(r"```(?:json)?\s*\n(.*?)\n?```", text, re.S)
@@ -604,9 +607,44 @@ def _reply_input(value: str, default_prefix: str | None = None, *, literal: bool
         obj = _LENIENT.decode(envelope)
     except ValueError:
         obj = None
-        if not fenced and (recovered := _broken_reply(text)) is not None:
-            return recovered
-    if fenced and (isinstance(obj, list) or isinstance(obj, dict) and not (_exact_envelope(obj) or obj.keys() & _STRONG_KEYS)):
+    return envelope, bool(fenced), obj
+
+
+def _protocol_metadata(obj: dict) -> bool:
+    fields = {key: obj[key] for key in obj.keys() & _STRONG_KEYS}
+    return any(key in obj for key in REASONING_PARTS) or bool(fields and _typed(fields))
+
+
+def _authored_json(obj: Any, *, fenced: bool = False) -> bool:
+    if isinstance(obj, list):
+        return not any(isinstance(item, dict) and _protocol_metadata(item) for item in obj)
+    if not isinstance(obj, dict) or not obj or _exact_envelope(obj) or _protocol_metadata(obj):
+        return False
+    if fenced:
+        return True
+    if isinstance(obj.get("text"), str) or isinstance(obj.get("messages"), str):
+        return False
+    if "messages" in obj and _typed({"messages": obj["messages"]}):
+        return False
+    return not obj.keys() <= _KNOWN_KEYS or not _typed(obj)
+
+
+def missing_reply_words(value: str) -> bool:
+    _, fenced, obj = _reply_json(value)
+    if _authored_json(obj, fenced=fenced):
+        return False
+    if isinstance(obj, dict):
+        reply = _normalize_envelope(obj)
+        return not (_one_line_text(reply.get("text")).strip() or _spoken(reply, final=True))
+    return isinstance(obj, list)
+
+
+def _reply_input(value: str, default_prefix: str | None = None, *, literal: bool = False) -> dict:
+    text = value.strip()
+    envelope, fenced, obj = _reply_json(value)
+    if obj is None and not fenced and (recovered := _broken_reply(text)) is not None:
+        return recovered
+    if _authored_json(obj, fenced=fenced):
         return {"text": value, "prefix": default_prefix}
     if literal:
         if _exact_envelope(obj) and not (fenced and obj.keys() == {"text"}):

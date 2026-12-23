@@ -829,8 +829,6 @@ class OpenRouterClient:
             "reasoning": {"effort": reasoning_effort},
             "max_tokens": max_tokens,
         }
-        if _native_anthropic and output_room is not None:
-            body["_output_room"] = output_room
         if tools:
             body["tools"] = list(tools)
             body["tool_choice"] = "auto"
@@ -839,7 +837,7 @@ class OpenRouterClient:
             body["models"] = models
         reply = await self._request(
             "POST", "/chat/completions", self._stored_key(), timeout_s, body, stream=True,
-            headers={"x-session-id": session} if session else None,
+            headers={"x-session-id": session} if session else None, output_room=output_room,
         )
         return _to_chat_turn(reply, model, route=route, reasoning_field=replayed)
 
@@ -931,7 +929,10 @@ class OpenRouterClient:
         base_url: str = BASE_URL,
         stream: bool = False,
         headers: dict[str, str] | None = None,
+        output_room: int | None = None,
     ) -> _Reply:
+        if output_room is not None and body is not None:
+            body = {**body, "max_tokens": min(body["max_tokens"], output_room)}
         headers = {**_APP_HEADERS, **(headers or {})}
         if not public:
             headers["Authorization"] = _authorization(key)
@@ -960,7 +961,10 @@ class OpenRouterClient:
             reason = redact(_message(error, f"HTTP {status}"), secrets=[
                 value.removeprefix("Bearer ") for value in headers.values()])
             wait = retry_after_of(response, decoded)
-            raise _failure(status, _kind_for(status, error, wait), reason, retry_after=wait)
+            failure = _failure(status, _kind_for(status, error, wait), reason, retry_after=wait)
+            if body and "max_tokens" in body:
+                failure.attempted_output = body["max_tokens"]
+            raise failure
         if isinstance(decoded, dict) and decoded.get("error"):
             error = {**error, "message": redact(_message(error, "OpenRouter reported an error"),
                                                 secrets=headers.values())}

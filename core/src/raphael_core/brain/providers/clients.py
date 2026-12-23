@@ -231,7 +231,8 @@ class CompatibleProvider(OpenRouterClient):
             raise OpenRouterError(status, "error", "Invalid provider response") from None
         return _Reply(status, decoded, round((time.perf_counter() - started) * 1000))
 
-    async def _request(self, method, path, key, timeout_s, body=None, *, stream=False, **kwargs):
+    async def _request(self, method, path, key, timeout_s, body=None, *, stream=False, output_room=None, **kwargs):
+        field = "max_tokens"
         if body is not None:
             effort = body.get("reasoning", {}).get("effort", "none")
             body = {k: v for k, v in body.items() if k not in ("provider", "models", "reasoning")}
@@ -241,14 +242,16 @@ class CompatibleProvider(OpenRouterClient):
             if self.kind in ("openai", "azure_openai") and model.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
                 minimal = re.fullmatch(r"gpt-5(?:-(?:mini|nano))?(?:-\d{4}-\d{2}-\d{2})?", model)
                 body["reasoning_effort"] = ("minimal" if minimal else "low") if effort in ("none", "minimal") else effort
-                content_budget = body.pop("max_tokens")
-                body["max_completion_tokens"] = max(content_budget, min(content_budget + 2048, 32768))
+                field = "max_completion_tokens"
+                body[field] = body.pop("max_tokens")
             if self.kind == "google" and model.startswith(("gemini-2.5-", "gemini-3")):
                 disabled = effort == "none" and model.startswith("gemini-2.5-flash")
                 body["reasoning_effort"] = "none" if disabled else "low" if effort in ("none", "minimal") else effort
-                if not disabled:
-                    content_budget = body["max_tokens"]
-                    body["max_tokens"] = max(content_budget, min(content_budget + 2048, 32768))
+            if body.get("reasoning_effort", "none") != "none":
+                content_budget = body[field]
+                body[field] = max(content_budget, min(content_budget + 2048, 32768))
+            if output_room is not None:
+                body[field] = min(body[field], output_room)
             schema = body.get("response_format", {}).get("json_schema")
             if schema and (self.kind == "deepseek" or model.startswith(("gpt-3.5", "gpt-4-turbo"))):
                 body["response_format"] = {"type": "json_object"}
@@ -260,7 +263,12 @@ class CompatibleProvider(OpenRouterClient):
             stream = stream and self.kind in STREAMING_KINDS
             if stream:
                 body = {**body, "stream": True, "stream_options": {"include_usage": True}}
-        reply = await self._send(method, path, timeout_s, body=body, stream=stream)
+        try:
+            reply = await self._send(method, path, timeout_s, body=body, stream=stream)
+        except OpenRouterError as error:
+            if body and field in body:
+                error.attempted_output = body[field]
+            raise
         for choice in reply.body.get("choices", []):
             if isinstance(choice, dict) and (choice.get("finish_reason") == "content_filter" or
                     isinstance(choice.get("message"), dict) and choice["message"].get("refusal")):
@@ -444,7 +452,7 @@ class AnthropicProvider(CompatibleProvider):
             messages = prompt_cache.mark(messages, tools, cache_ttl)
         return await super().chat_tools(messages=messages, tools=tools, _native_anthropic=True, **kwargs)
 
-    async def _request(self, method, path, key, timeout_s, body=None, **kwargs):
+    async def _request(self, method, path, key, timeout_s, body=None, *, output_room=None, **kwargs):
         if path != "/chat/completions":
             raise OpenRouterError(0, "unsupported", "Unsupported Anthropic operation")
         if body.get("plugins"):
@@ -489,7 +497,6 @@ class AnthropicProvider(CompatibleProvider):
                 messages.append({"role": role, "content": content})
         native = {"model": body["model"], "messages": messages, "max_tokens": body["max_tokens"]}
         effort = body.get("reasoning", {}).get("effort", "none")
-        output_room = body.get("_output_room")
         if effort != "none":
             if re.match(r"claude-[a-z]+-(?:4[.-][6-9]|[5-9](?:[.-]|$))", body["model"]):
                 native["thinking"] = {"type": "adaptive"}
