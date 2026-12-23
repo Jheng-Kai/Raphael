@@ -51,10 +51,10 @@ test("the composer floats over the thread: the stage hands the thread the dock's
   mountConversationScroll(scroller);
   const latest = document.querySelector<HTMLButtonElement>(".conversation-latest")!;
   expect(observe).toHaveBeenCalledWith(dock);
-  expect([stage.style.getPropertyValue("--ra-dock"), latest.style.bottom]).toEqual(["120px", "132px"]);
+  expect([stage.style.getPropertyValue("--ra-dock"), latest.style.bottom]).toEqual(["120px", "125px"]);
   tall = 184;
   resize([], {} as ResizeObserver);
-  expect([stage.style.getPropertyValue("--ra-dock"), latest.style.bottom]).toEqual(["184px", "196px"]);
+  expect([stage.style.getPropertyValue("--ra-dock"), latest.style.bottom]).toEqual(["184px", "189px"]);
 });
 
 test("observer-driven latest visibility never measures container heights on content mutations", async () => {

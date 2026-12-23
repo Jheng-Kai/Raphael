@@ -97,7 +97,7 @@
 .ans .message-text .rich-block { margin-block: var(--part-gap); }
 .ans:has(> .message-text > .message-table > .rich-scroll:not([hidden])) { max-width: calc(100cqi - 82px); }
 .ans > .message-text > * { max-width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }
-.ans > .message-text > .message-table { max-width: 100%; }
+.ans > .message-text > :is(.message-table, .message-code) { max-width: 100%; }
 .ans > .message-text > .message-table:has(> .table-chart:not([hidden])) { width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }
 .ans .message-text .rich-block:is(.message-table, .message-tasks, .message-details, .message-code:not(.message-diagram)) { padding: 0; border: 0; border-radius: 0; background: transparent; overflow: visible; }
 .ans .message-text .rich-block.message-code:not(.message-diagram) { position: relative; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-2); }

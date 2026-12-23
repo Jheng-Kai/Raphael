@@ -65,7 +65,7 @@ describe("the page's responsive sizes", () => {
     expect(rich).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--reply-width, 100%); max-width: 100%; }");
     expect(rich).toContain(".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden])) { max-width: calc(100cqi - 82px); }");
     expect(rich).toContain(".ans > .message-text > * { max-width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }");
-    expect(rich).toContain(".ans > .message-text > .message-table { max-width: 100%; }");
+    expect(rich).toContain(".ans > .message-text > :is(.message-table, .message-code) { max-width: 100%; }");
     expect(rich).toContain(".message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }");
   });
 

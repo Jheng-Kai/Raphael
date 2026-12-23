@@ -16,7 +16,6 @@
 .au-room-heading { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: center; gap: var(--sp-3); }
 .au-room-heading > b { font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .au-room-faces { display: flex; gap: 0; flex-shrink: 0; }
-.au-room-pane .ra-dock .composer { width: 100%; max-width: var(--pa-colw); margin-inline: auto; }
 .au-room-author { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .room-quote.is-missing { cursor: default; }
 .au-room-thread { padding: var(--sp-3) 0; }

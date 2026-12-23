@@ -96,6 +96,7 @@ export function createProactive(host: ProactiveHost): Proactive {
   const entry = document.createElement("button");
   entry.type = "button"; entry.className = "rz-entry"; entry.hidden = true;
   host.sidebarTop?.prepend(entry);
+  host.sidebarTop?.addEventListener("sidebar-draw", drawEntry);
 
   const allTasks = (): ProactiveTask[] => [...(overview?.active ?? []), ...(overview?.ended ?? []), ...extra.values(), ...plans.values()];
   const taskOf = (conversation: number | undefined): ProactiveTask | undefined =>

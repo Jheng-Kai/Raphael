@@ -7472,13 +7472,13 @@ export function checkRendered(name, context = {}) {
     const round = value => Math.round(value * 10) / 10;
     const edges = [];
     const align = (where, composer, column, scope = column) => {
-      const dock = composer.getBoundingClientRect(), box = column.getBoundingClientRect(), inset = column.matches('.ra-col') ? 8 : 0, first = dock.left + inset, last = dock.right - inset;
+      const dock = composer.getBoundingClientRect(), box = column.getBoundingClientRect(), first = dock.left, last = dock.right;
       require(Math.abs(box.left - dock.left) <= 1 && Math.abs(box.right - dock.right) <= 1, `${where} spans the composer's edges: ${round(box.left)}-${round(box.right)} against ${round(dock.left)}-${round(dock.right)}`);
       const hung = column.matches('.ra-col') && !!column.querySelector('.au-room-thread');
       const owner = [...scope.querySelectorAll(hung ? '.me .bubble' : '.me .bubble, .me > .owner-face')].filter(shown).map(element => element.getBoundingClientRect().right);
       const replies = [...scope.querySelectorAll('.ra')].filter(shown).map(element => element.getBoundingClientRect().left);
-      if (owner.length) require(Math.abs(Math.max(...owner) - last) <= 1, `${where}: the owner's messages end ${inset} px in from the composer's right edge (${round(Math.max(...owner))} against ${round(last)})`);
-      if (replies.length) require(Math.abs(Math.min(...replies) - first) <= 1, `${where}: replies begin ${inset} px in from the composer's left edge (${round(Math.min(...replies))} against ${round(first)})`);
+      if (owner.length) require(Math.abs(Math.max(...owner) - last) <= 1, `${where}: the owner's messages end at the composer's right edge (${round(Math.max(...owner))} against ${round(last)})`);
+      if (replies.length) require(Math.abs(Math.min(...replies) - first) <= 1, `${where}: replies begin at the composer's left edge (${round(Math.min(...replies))} against ${round(first)})`);
       if (where === "the thread") {
         const wraps = message => { const walker = document.createTreeWalker(message, 4), range = document.createRange(); for (let text = walker.nextNode(); text; text = walker.nextNode()) { if (!text.data.trim() || /[\r\n]/.test(text.data)) continue; range.selectNodeContents(text); if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) return true; } return false; };
         const messages = [...scope.querySelectorAll('.ra .chat-message')].filter(shown);
@@ -7497,7 +7497,7 @@ export function checkRendered(name, context = {}) {
       }
       if (hung) {
         const words = [...scope.querySelectorAll('.ra > .ra-body')].filter(shown).map(element => element.getBoundingClientRect().left), edge = column.closest('.ra-scroll').getBoundingClientRect();
-        if (words.length) require(Math.abs(Math.min(...words) - first) <= 1, `${where}: words and cards begin ${inset} px in from the composer's left edge (${round(Math.min(...words))} against ${round(first)})`);
+        if (words.length) require(Math.abs(Math.min(...words) - first) <= 1, `${where}: words and cards begin at the composer's left edge (${round(Math.min(...words))} against ${round(first)})`);
         for (const face of [...scope.querySelectorAll('.ra > .ra-face')].filter(shown)) {
           const at = face.getBoundingClientRect();
           require(at.right <= first + 0.5 && at.left >= edge.left - 0.5, `${where}: a member's face hangs in the left gutter, inside the scroll (${round(at.left)}-${round(at.right)} against ${round(edge.left)}-${round(first)})`);

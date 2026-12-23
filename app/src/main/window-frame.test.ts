@@ -93,7 +93,8 @@ describe("a conversation's header is the window's top row", () => {
   test("the header takes no room from the thread, which has no strip above it and passes under the row", () => {
     expect(members).toMatch(/\.mb-chat \{[^}]*padding: 0 var\(--pa-chat-pad\);/);
     expect(members).toMatch(/\.page-head\.mb-head \{[^}]*z-index: 3;[^}]*height: var\(--pa-top\);[^}]*margin-bottom: calc\(-1 \* var\(--pa-top\)\);/);
-    expect(conversations).toMatch(/\.mb-chat \.ra-scroll \{[^}]*mask-image: linear-gradient\(to bottom, transparent calc\(var\(--row-lead\) - 36px\), var\(--text\) var\(--row-lead\)\);[^}]*padding-top: var\(--row-lead\);/);
+    expect(conversations).toMatch(/\.mb-chat \.ra-scroll \{[^}]*--ra-lead-fade: calc\(var\(--row-lead\) \+ var\(--sp-2\)\);[^}]*padding-top: var\(--row-lead\);/);
+    expect(agent).toMatch(/\.ra-scroll \{[^}]*mask-image: linear-gradient\(to bottom, transparent var\(--ra-lead-from, 0px\), var\(--text\) var\(--ra-lead-fade\),/);
     expect(report).toMatch(/\.rp-scroll \{[^}]*padding: var\(--pa-top\) var\(--pa-dock-x\) 0;[^}]*mask-image: linear-gradient\(to bottom, transparent calc\(var\(--pa-top\) - 36px\), var\(--text\) var\(--pa-top\)\)/);
     expect(pages).toMatch(/\.pgv-page \{[^}]*overflow: hidden;[^}]*padding: 0;/);
     expect(pages.match(/\.pgv-page \{[^}]*\}/)![0]).not.toMatch(/mask-image|overflow-y: auto/);

@@ -5,6 +5,7 @@ vi.mock("../api", () => api);
 import { createAgent } from "./agent";
 import { Cleared } from "../cleared";
 import { closeMenu } from "../ui";
+import { configureRooms, openGroupChat } from "../group-chats";
 import { setLocale } from "../i18n";
 import type { AppContext, MainEvent } from "../types";
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
@@ -167,5 +168,28 @@ test("rooms close the private desktop lease, hide the member picker and keep rep
   expect(page.el.querySelector(".au-room-pane [data-act='reply-message']")).toBeNull();
   expect(page.el.querySelector('[data-room-act="turn"]')).toBeNull();
   expect(page.el.querySelector<HTMLElement>(".au-room-pane")!.hidden).toBe(false);
+  page.hide();
+});
+
+test("a group opened from Raphael's page is the only lit row of the list, and going back lights Raphael's row again", async () => {
+  api.membersList.mockResolvedValue({ members: [{ id: 0, name: "Raphael", avatar: "", role: "", instructions: "", group_id: null }], groups: [] });
+  api.membersRead.mockResolvedValue({});
+  api.membersCommandsList.mockResolvedValue({ commands: [] });
+  api.roomsList.mockResolvedValue({ rooms: [{ id: 7, name: "Planning room", member_ids: [0] }] });
+  api.roomMessages.mockResolvedValue({ messages: [] });
+  api.agentQuestionOpen.mockResolvedValue(null);
+  api.agentHistoryList.mockResolvedValue({ turns: [] });
+  api.core.mockImplementation(async method => method === "conversations.list" ? { conversations: [{ id: 1, member_id: 0, title: "Main", is_default: 1 }] } : method === "background.questions.list" ? { questions: [] } : {});
+  const app = { go: (_page: string, arg?: Parameters<typeof page.show>[0]) => page.show(arg), device: () => ({}), onEvent: () => () => {}, undo: { begin() {} }, cleared: new Cleared() } as unknown as AppContext;
+  const page = createAgent(app); configureRooms(app);
+  document.body.append(page.el); page.show(); await flush();
+  const lit = () => [...page.el.querySelectorAll<HTMLElement>('.mb-col [aria-current="true"]')].map(row => row.dataset.room ?? row.className);
+  expect(lit()).toEqual(["rz-entry"]);
+  void openGroupChat(7);
+  expect(lit()).not.toContain("rz-entry");
+  await flush();
+  expect(lit()).toEqual(["7"]);
+  page.el.querySelector<HTMLButtonElement>(".rz-entry")!.click(); await flush();
+  expect(lit()).toEqual(["rz-entry"]);
   page.hide();
 });
