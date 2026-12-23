@@ -118,7 +118,7 @@ test("plus only attaches, and the permission mode is its own named control on th
  view.el.querySelector<HTMLButtonElement>(".cmp-attach")!.click();
  expect(pick).toHaveBeenCalledTimes(1);expect(document.querySelector("#app-popover")).toBeNull();
  view.el.querySelector<HTMLButtonElement>(".cmp-mode")!.click();await flush();
- expect(document.querySelector("#app-popover.cb-menu > .cb-card.cb-modes")).not.toBeNull();
+ expect(document.querySelector("#app-popover.menu.cb-menu > .cb-modes")).not.toBeNull();
  const rows=[...document.querySelectorAll<HTMLElement>("#app-popover [data-mode]")];
  expect(rows.map(row=>row.dataset.mode)).toEqual(["ask","plan","direct","bypass"]);
  expect(rows.every(row=>row.getAttribute("role")==="radio"&&row.querySelector(":scope > svg.i")&&row.querySelector(".cb-name small")?.textContent)).toBe(true);

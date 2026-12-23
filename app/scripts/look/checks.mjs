@@ -1959,22 +1959,22 @@ export function checkRendered(name, context = {}) {
     inWindow(root, "the menu");
     if (name === "composer-plus-menu") {
       const rows = [...root.querySelectorAll(':scope > button')];
-      require(rows.map(row => row.dataset.plus).join() === 'files,folder,slash,apps,skills', `five rows in order: ${rows.map(row => row.dataset.plus)}`);
+      require(rows.map(row => row.dataset.plus).join() === 'files,slash,apps,skills', `four rows in order: ${rows.map(row => row.dataset.plus)}`);
       const icons = rows.map(row => row.querySelector('.ck svg')?.innerHTML ?? '');
-      require(icons.every(Boolean) && new Set(icons).size === 5, "a Lucide icon on every row, and no two share one");
-      require(rows.every(row => { const mark = box(row.querySelector('.ck svg')); return mark.width === 16 && mark.height === 16; }), "every icon is 16 px");
-      require(rows.every(row => visible(row) && box(row).height >= 27.5 && box(row).height <= 30 && row.querySelector('.mt').scrollWidth <= row.querySelector('.mt').clientWidth + 1 && !row.hasAttribute('title')), "every row is a menu row (28 px) with its words whole and no tooltip");
+      require(icons.every(Boolean) && new Set(icons).size === 4, "a Lucide icon on every row, and no two share one");
+      require(rows.every(row => { const mark = box(row.querySelector('.ck')), icon = box(row.querySelector('.ck svg')); return Math.abs(mark.width - 16) <= 0.5 && Math.abs(mark.height - 16) <= 0.5 && Math.abs(icon.width - 15) <= 0.5 && Math.abs(icon.height - 15) <= 0.5; }), "every icon is 15 px in a box of 16");
+      require(rows.every(row => visible(row) && Math.abs(box(row).height - 32) <= 0.75 && row.querySelector('.mt').scrollWidth <= row.querySelector('.mt').clientWidth + 1 && !row.hasAttribute('title')), "every row is a menu row (32 px) with its words whole and no tooltip");
       const left = box(rows[0].querySelector('.mt')).left;
       require(rows.every(row => Math.abs(box(row.querySelector('.mt')).left - left) <= 0.5), "the words of every row start at one place");
-      const shortcut = rows[0].querySelector('.mtrail'), edge = box(root).right - 4;
+      const shortcut = rows[0].querySelector('.mtrail'), edge = box(root).right - 7;
       require(/^(Ctrl\+U|⌘U)$/.test(shortcut?.textContent ?? ''), `加入檔案或圖片 shows its shortcut: ${shortcut?.textContent}`);
       require(Math.abs(box(shortcut).right - edge) <= 12, "the shortcut ends its row, quietly");
       const chevrons = rows.filter(row => row.hasAttribute('aria-haspopup')).map(row => row.querySelector(':scope > svg.i'));
       require(chevrons.length === 2 && chevrons.every(visible) && chevrons.every(chevron => Math.abs(box(chevron).right - edge) <= 12), "the two rows that open a submenu end with a chevron");
       require(rows.filter(row => !row.hasAttribute('aria-haspopup')).every(row => !row.querySelector(':scope > svg.i')), "the other rows have none");
       const sep = [...root.querySelectorAll('.menu-sep')];
-      require(sep.length === 1 && sep[0].previousElementSibling === rows[2] && sep[0].nextElementSibling === rows[3] && box(sep[0]).height <= 1.5, "one hairline, between what is added and what the member may use");
-      require(box(root).bottom <= box(plus).top + 1 && Math.abs(box(root).left - box(plus).left) <= 10, "the menu opens above the +, their left edges together");
+      require(sep.length === 1 && sep[0].previousElementSibling === rows[1] && sep[0].nextElementSibling === rows[2] && box(sep[0]).height <= 1.5, "one hairline, between what is added and what the member may use");
+      require(box(root).bottom <= box(plus).top - 2 && box(root).bottom >= box(plus).top - 5 && Math.abs(box(root).left - box(plus.closest('.composer')).left) <= 1, "the menu opens just above the +, its left edge on the composer's");
       require(getComputedStyle(root).backgroundColor === resolved('backgroundColor', 'var(--float)'), "the menu wears the app's floating surface");
       require(root.contains(document.activeElement), "the focus is in the menu");
       return {check: name, rows: rows.length};
@@ -1989,11 +1989,14 @@ export function checkRendered(name, context = {}) {
     require(switches.length >= 2, `there are switch rows to look at: ${switches.length}`);
     if (name === "composer-plus-skills") require(!sub.querySelector('[data-skill="32"]'), "a skill the team library gives is switched in the library, not here");
     require(switches.every(item => item.getAttribute('role') === 'menuitemcheckbox' && ['true', 'false'].includes(item.getAttribute('aria-checked'))), "every switch row is a checkable menu item");
-    require(switches.every(item => visible(item) && box(item).height >= 27.5 && box(item).height <= 30), "every switch row is a menu row (28 px)");
+    require(switches.every(item => visible(item) && Math.abs(box(item).height - 32) <= 0.75), "every switch row is a menu row (32 px)");
+    require(switches.slice(1).every((item, index) => Math.abs(box(item).top - box(switches[index]).bottom - 2) <= 0.75), "and stands 2 px from the next, as every menu row does");
     const sw = switches.map(item => ({ row: box(item), tg: box(item.querySelector('.tg')), lead: box(item.querySelector('.mlead')), mt: item.querySelector('.mt') }));
     require(sw.every(item => Math.abs(item.tg.width - sw[0].tg.width) <= 0.5 && Math.abs(item.tg.height - 24) <= 4), "every switch is the app's own");
     require(sw.every(item => Math.abs(item.tg.right - sw[0].tg.right) <= 0.5 && item.tg.right <= item.row.right - 4 && item.tg.left >= item.row.left && Math.abs((item.tg.top + item.tg.bottom) / 2 - (item.row.top + item.row.bottom) / 2) <= 1), "the switches stand at one right edge, centred on their rows and inside them");
-    require(sw.every(item => Math.abs(item.lead.width - 20) <= 0.5 && Math.abs(item.lead.height - 20) <= 0.5 && Math.abs(item.lead.left - sw[0].lead.left) <= 0.5), "every mark is one 20 px box at one place");
+    require(sw.every(item => Math.abs(item.lead.width - 16) <= 0.5 && Math.abs(item.lead.height - 16) <= 0.5 && Math.abs(item.lead.left - sw[0].lead.left) <= 0.5), "every mark is one 16 px box at one place");
+    const words = [...sub.querySelectorAll('button .mt')].map(item => box(item).left);
+    require(words.every(left => Math.abs(left - words[0]) <= 0.5), "the words of every row start at one place, a switch's and a way in's alike");
     require(sw.every(item => item.mt.scrollWidth <= item.mt.clientWidth + 1 || item.mt.closest('button').hasAttribute('title')), "every name shows whole, or is cut with its whole text as a tooltip");
     require(switches.every(item => !item.hasAttribute('title') || item.querySelector('.mt').scrollWidth > item.querySelector('.mt').clientWidth), "a tooltip stands only where a name is cut, never repeating a whole one");
     require(sw.every(item => item.tg.left >= box(item.mt).right - 1), "no name runs under its switch");
@@ -9974,7 +9977,7 @@ export function checkRendered(name, context = {}) {
     return { check: name, left: Math.round(own.left) };
   }
   if (name === "permission-menu") {
-    const card = document.querySelector("#app-popover.cb-menu > .cb-card.cb-modes"), rows = [...(card?.querySelectorAll(".cb-row[data-mode]") ?? [])];
+    const card = document.querySelector("#app-popover.cb-menu > .cb-modes"), rows = [...(card?.querySelectorAll(".cb-row[data-mode]") ?? [])];
     require(card, "the permission choice is the same card as the model menu");
     require(rows.map(row => row.dataset.mode).join() === "ask,plan,direct,bypass", "four modes, 手動 first and 全部允許 last");
     require(rows.every(row => row.getAttribute("role") === "radio" && row.querySelector(".cb-name b")?.textContent.trim() && row.querySelector(".cb-name small")?.textContent.trim()), "each says what it does");
@@ -10354,7 +10357,7 @@ export function checkRendered(name, context = {}) {
     const ratio = (x, y) => { const [hi, lo] = [lum(x), lum(y)].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
     const dark = document.documentElement.dataset.theme === 'dark';
     const dialogRgb = colourOf('backgroundColor', '--dialog'), cardRgb = colourOf('backgroundColor', '--float');
-    const surfaces = [...document.querySelectorAll('.menu:not(.cb-menu), .cb-card, .mb-dialog, .modal, .cs-dialog, .av-crop')].filter(node => visible(node) && getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)');
+    const surfaces = [...document.querySelectorAll('.menu, .mb-dialog, .modal, .cs-dialog, .av-crop')].filter(node => visible(node) && getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)');
     require(surfaces.length > 0, "something floats in this picture");
     const control = 'button, input, textarea, select, .btn, .sel, .field, .tab, .tg, .mb-fin, .mail-in, [role="switch"], [role="tab"], [role="menuitem"], [role="option"], [role="slider"], .mc-range, .mc-track, .emoji-find, .chip, .cs-chip, kbd, .dl-cap';
     const selected = '[aria-pressed="true"], [aria-selected="true"], [aria-current], [aria-checked="true"], [data-on="true"], .is-selected, .is-active, .active, .on, [data-selected]';
@@ -10417,7 +10420,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "float-surface") {
     const surface = colourOf('backgroundColor', '--float'), dialogLayer = colourOf('backgroundColor', '--dialog'), edge = colourOf('borderTopColor', '--float-edge'), dialogEdge = colourOf('borderTopColor', '--dialog-edge'), control = colourOf('backgroundColor', '--float-ctl');
-    const found = [...document.querySelectorAll('.menu:not(.cb-menu), .cb-card, .mb-dialog, .modal, .cs-dialog, .av-crop, .link-hover')].filter(node => visible(node) && (getComputedStyle(node).position !== 'static' || node.matches('.cb-card, .mb-dialog, .cs-dialog, .av-crop')));
+    const found = [...document.querySelectorAll('.menu, .mb-dialog, .modal, .cs-dialog, .av-crop, .link-hover')].filter(node => visible(node) && (getComputedStyle(node).position !== 'static' || node.matches('.mb-dialog, .cs-dialog, .av-crop')));
     require(found.length > 0, "something floats in this picture");
     for (const node of found) {
       const style = getComputedStyle(node), layer = node.matches('.modal, .av-crop, .menu.side-search') ? dialogLayer : surface, rim = node.matches('.modal, .mb-dialog, .cs-dialog, .av-crop') ? dialogEdge : edge;

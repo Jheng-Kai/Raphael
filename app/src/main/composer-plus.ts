@@ -145,6 +145,7 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
   }
 
   const leave = (go: () => void): void => { closeMenu(); go(); };
+  const form = button.closest("form") ?? host.input;
 
   function openSub(anchor: HTMLElement, kind: Sub): void {
     subKind = kind;
@@ -165,8 +166,14 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     sub.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }
 
+  const MENU_EDGE = 1;
+  function atComposerEdge(): DOMRect {
+    const row = form.getBoundingClientRect(), own = button.getBoundingClientRect();
+    return new DOMRect(row.left + MENU_EDGE, own.top, row.width, own.height);
+  }
+
   function open(): void {
-    menu = openPopover(button, rootHTML(), { className: "menu composer-plus", role: "menu", label: t("composerPlus.label"), placement: "start", onClose: () => { menu = null; } });
+    menu = openPopover(button, rootHTML(), { className: "menu composer-plus", role: "menu", label: t("composerPlus.label"), placement: "start", anchorRect: atComposerEdge, onClose: () => { menu = null; } });
     menu.addEventListener("click", press => {
       const item = (press.target as Element).closest<HTMLElement>("[data-plus]");
       if (!item) return;
@@ -187,7 +194,6 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     open();
   });
 
-  const form = button.closest("form") ?? host.input;
   const key = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat || !isFilesShortcut(event)) return;
     event.preventDefault();

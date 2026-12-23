@@ -255,7 +255,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
       const routineNavigation = element.matches('.chat-message .routine-origin > button.routine-run-link[data-act="open-routine"], .ra-body > .routine-origin > button.routine-run-link[data-rz="open-task"]');
       const dockerSetupInChat = element.matches('.desktop-docker-setup > button.desktop-docker-help[data-docker-help]');
       const providerLink = element.matches('.pv-dialog .pv-label-row > button.pv-link[data-pv="docs"]');
-      const filledOnFloat = !!element.closest('.modal, .mb-dialog, .cs-dialog, .cb-card, .menu') && !/rgba\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor);
+      const filledOnFloat = !!element.closest('.modal, .mb-dialog, .cs-dialog, .menu') && !/rgba\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor);
       if (!navigation && !routineNavigation && !dockerSetupInChat && !providerLink && !element.matches(".queued-actions > .btn:is([data-act=cancel-message], [data-act=send-now])") && !element.classList.contains('icon') && element.textContent.trim() && !hasBorder && !filledOnFloat) violation('R-UI-18', 'Text action button has no frame');
     }
     if (element.matches('.action-row')) {

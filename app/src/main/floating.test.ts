@@ -24,7 +24,6 @@ const SURFACES: [file: string, selector: string, scope: string, layer: "dialog" 
   ["members.css", ".menu.side-search", ".menu", "dialog"],
   ["styles.css", ".mb-dialog, .cs-dialog", ".cs-dialog", "dialog"],
   ["avatar.css", ".av-crop", ".av-crop", "dialog"],
-  ["composer-brain.css", ".cb-card", ".cb-card", "float"],
   ["agent.css", ".link-hover", ".link-hover", "float"],
   ["agent.css", ".message-tooltip", ".message-tooltip", "float"],
   ["styles.css", ".toast", ".toast", "float"],
