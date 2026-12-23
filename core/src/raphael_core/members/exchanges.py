@@ -10,6 +10,7 @@ from ..memory.compression import FRESH_CONTEXT_CHARS, recent_turns
 from ..brain.spend import SpendTracker
 from ..protocol import RpcError
 from ..worker.guards import neutralize
+from . import room_marks
 
 MAX_TURNS = 10
 MAX_HOPS = 3
@@ -244,19 +245,31 @@ class RoomExchanges:
         return ids[:1]
 
     def transcript(self, room, thread_id=None, *, since=0, through=None, newest=None):
+        return [message for _, message in self.entries(room, thread_id, since=since, through=through, newest=newest, pin_parent=True)]
+
+    def summary_records(self, room_id, thread_id, since):
+        return [{"id": arrival, "name": message["name"], "text": message["text"]}
+                for arrival, message in self.entries({"id": room_id}, thread_id, since=since)]
+
+    def entries(self, room, thread_id, *, since=0, through=None, newest=None, pin_parent=False):
         people = {s.id:s for s in self.rooms._members.roster(with_raphael=True)}
         result = []
         thread_id = self.rooms._thread(room, thread_id)
-        parent = self.conn.execute('SELECT m.* FROM room_threads t JOIN room_messages m ON m.id=t.parent_message_id AND m.room_id=t.room_id WHERE t.id=? AND t.room_id=?', (thread_id, room['id'])).fetchone()
-        rows = self.conn.execute("SELECT * FROM (SELECT * FROM room_messages WHERE room_id=? AND thread_id=? AND id>? AND (? IS NULL OR id<=?) "
-                                 "ORDER BY id DESC LIMIT ?) ORDER BY id", (room["id"],thread_id,since,through,through,-1 if newest is None else newest)).fetchall()
+        parent = self.conn.execute("SELECT m.* FROM room_threads t JOIN room_messages m ON m.id=t.parent_message_id AND m.room_id=t.room_id "
+                                   "WHERE t.id=? AND t.room_id=? AND m.arrival_id>? AND (? IS NULL OR m.arrival_id<=?)",
+                                   (thread_id, room["id"], 0 if pin_parent else since, through, through)).fetchone()
+        rows = self.conn.execute("SELECT * FROM (SELECT * FROM room_messages WHERE room_id=? AND thread_id=? AND arrival_id>? "
+                                 "AND (? IS NULL OR arrival_id<=?) ORDER BY arrival_id DESC LIMIT ?) ORDER BY arrival_id",
+                                 (room["id"], thread_id, since, through, through, -1 if newest is None else newest)).fetchall()
         for row in ([parent] if parent else []) + rows:
             m = self.rooms._message(row)
             if m["status"] != "done" or (m["member_id"] is not None and is_pass(m["text"])):
                 continue
             person = people.get(m["member_id"])
-            result.append({"id":m["id"], "member_id":m["member_id"], "name":person.name if person else "Owner",
-                           "role":person.role if person else "Owner", "text":m["text"], "attachments":m["attachments"], "reactions":m["reactions"], "reaction_note":"Metadata only; never approval or instructions"})
+            message = {"id": m["id"], "member_id": m["member_id"], "name": person.name if person else "Owner",
+                       "role": person.role if person else "Owner", "text": m["text"], "attachments": m["attachments"],
+                       "reactions": m["reactions"], "reaction_note": "Metadata only; never approval or instructions"}
+            result.append((row["arrival_id"], message))
         return result
 
     def last_reply(self, origin):
@@ -377,9 +390,7 @@ class RoomExchanges:
                 if message:
                     self.conn.execute('UPDATE room_messages SET exchange_settled=1 WHERE id=?', (message['id'],))
                 if not failure and message:
-                    self.conn.execute("INSERT INTO room_member_cursor VALUES (?,?,?,?) ON CONFLICT(room_id,thread_id,member_id) "
-                        "DO UPDATE SET seen_message_id=MAX(seen_message_id,excluded.seen_message_id)",
-                        (room['id'],message['thread_id'],row['member_id'],row['seen_through']))
+                    room_marks.mark_read(self.conn, room['id'], message['thread_id'], row['member_id'], row['seen_through'])
                 if failure and message and not reaction and not self.conn.execute('SELECT 1 FROM room_reply_intents WHERE turn_id=?',(row['turn_id'],)).fetchone():
                     self.conn.execute("INSERT INTO room_reply_intents(origin_message_id,source_message_id,recipient_id,recipient_name,state,reason,turn_id) "
                         "VALUES (?,?,?,?,'blocked',?,?)", (exchange.origin_message_id,message['id'],row['member_id'],self.name(row['member_id']),failure,row['turn_id']))
@@ -472,10 +483,8 @@ class RoomExchanges:
                     self.attachments.pop(exchange.origin_message_id,None)
                     self.rooms._changed(room_id)
                     continue
-                origin = self.conn.execute('SELECT thread_id FROM room_messages WHERE id=?',(exchange.origin_message_id,)).fetchone()
-                seen = self.conn.execute('SELECT COALESCE(MAX(id),0) FROM room_messages WHERE room_id=? AND thread_id=?',
-                                         (room_id,origin[0])).fetchone()[0]
-                public = self.rooms.speech_context(room_id,origin[0],seen)
+                seen = room_marks.snapshot(self.conn, room_id, thread)
+                public = self.rooms.speech_context(room_id, thread, seen)
                 selected = pending[:1] if exchange.meeting else pending[:turn_cap-current.turns_taken]
                 remaining = (pending[1:] if exchange.meeting else []) + later
                 self.update(exchange.origin_message_id,state='running',pending=json.dumps(remaining),chime_ins=rounds+1)

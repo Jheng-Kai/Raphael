@@ -678,7 +678,7 @@ SCHEMA_V27 = {
         "stop_requested INTEGER NOT NULL DEFAULT 0", "wrapup_sent INTEGER NOT NULL DEFAULT 0", "reason TEXT NOT NULL DEFAULT ''",
     ],
 }
-LATEST = 133
+LATEST = 134
 
 
 def test_v122_forgets_every_saved_cli_window_and_keeps_the_rest_of_each_saved_context(monkeypatch, tmp_path):
@@ -1230,7 +1230,7 @@ SCHEMA_V133 = {**SCHEMA_V130, "proactive_tasks": [
     "created_at_ms INTEGER NOT NULL", "started_at_ms INTEGER", "finished_at_ms INTEGER"],
     "computer_private_pages": [*(f"{name} TEXT PK NOT NULL" for name in ("host", "unit", "seat", "page", "tab")),
                                "origins TEXT NOT NULL", "refs TEXT NOT NULL", "window_id INTEGER"]}
-PENDING_UPGRADES = (63, 64, *range(67, 105), *range(107, 134))
+PENDING_UPGRADES = (63, 64, *range(67, 105), *range(107, 135))
 
 def test_effect_receipts_are_migrated_after_schema_109(monkeypatch, tmp_path, caplog):
     path = tmp_path / "v109.db"

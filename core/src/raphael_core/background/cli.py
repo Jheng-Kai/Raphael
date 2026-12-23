@@ -98,7 +98,8 @@ class RoomCliSessions:
         if room := self._room(conversation_id):
             with self._conn:
                 self._conn.execute("UPDATE room_cli_sessions SET state=?,updated_at_ms=? WHERE room_id=? AND thread_id=? AND member_id=? "
-                                   "AND brain=? AND session_id=?", (json.dumps(state), self._now(), *room, member, brain, session))
+                                   "AND brain=? AND session_id=? AND COALESCE(json_extract(state,'$.turn'),0)<=?",
+                                   (json.dumps(state), self._now(), *room, member, brain, session, state.get("turn", 0)))
             return
         self._contexts[(member, brain, conversation_id)] = (session, state)
 
@@ -157,8 +158,8 @@ def member_loop(brains, quota, task, run, spec, *, wait_s, progress, sessions=No
         conversation_id=room_conversation(room["room_id"], room["thread_id"]) if room else f"room-task-{task.id}",
         model=run.model, ledger=run.ledger,
         **({"resume_user": room["user"], "context_sections": room["sections"], "context_turns": room["turns"],
-            "context_summary": room["summary"], "context_summary_through": room["summary_through"],
-            "turn_id": room["through"]} if room else
+            "context_summary": room["summary"], "context_summary_through": room["summary_arrival"],
+            "turn_id": room["through_arrival"]} if room else
            {"resume_user": _whole_request(task, spec.get("results"))} if getattr(task, "done_when", None) or spec.get("results") else {}),
         language=task.language, plain=True, system=spec["system"], user=spec["user"],
         owner_text="" if getattr(task, "dispatch_policy", "immediate") == "alarm" else task.text,
