@@ -78,6 +78,25 @@ def execute(arguments, root=pathlib.Path('/home/cua/workspace')):
             conn.close()
 
 
+def source_file(source, root, folder, arguments):
+    path = root / source
+    base = root
+    if path.parent == folder / "imports":
+        base = path.parent
+    elif not path.is_relative_to(root):
+        base = pathlib.Path.cwd()
+        if base.parent != root.parent / "projects":
+            raise ValueError("Project unavailable")
+    elif "member_key" in arguments and not arguments.get("shared_root"):
+        base = root / "members" / arguments["member_key"]
+        if not path.is_relative_to(base):
+            path = base / source
+    path = path.resolve()
+    if not path.is_relative_to(base) or not path.is_file() or path.stat().st_size > 100 * 1024 * 1024:
+        raise ValueError('Source unavailable or too large')
+    return path
+
+
 def import_files(conn, arguments, root, folder):
     sources = arguments.get('sources') or []
     table = arguments.get('table', 'data')
@@ -88,9 +107,7 @@ def import_files(conn, arguments, root, folder):
         with tempfile.TemporaryDirectory(dir=folder) as temp:
             names = []
             for i, source in enumerate(sources):
-                path = (root / source).resolve()
-                if not path.is_relative_to(root) or not path.is_file() or path.stat().st_size > 100 * 1024 * 1024:
-                    raise ValueError('Source unavailable or too large')
+                path = source_file(source, root, folder, arguments)
                 suffix = path.suffix.lower()
                 if suffix == '.xlsx':
                     import openpyxl

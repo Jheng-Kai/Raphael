@@ -1871,9 +1871,9 @@ at the same theme/width.
 
 ## Named datasets
 
-Both computer modes offer dataset import/query/list/chart; per-bot paths stay unchanged, while shared databases, locks, attachment imports and charts use .raphael-data/members/<core member key>/ and share only the venv and install lock. A dataset name
-selects a persistent workspace DuckDB file; table defaults to data. CSV, Excel
-(.xlsx) and Parquet paths resolve inside that workspace. Stored attachment ids of the
+Both Docker modes offer dataset import/query/list/chart. Shared databases, locks, attachment imports and charts use .raphael-data/members/<core member key>/ and share only the venv and install lock. A dataset name
+selects a persistent workspace DuckDB file. The table defaults to data. Relative CSV, Excel (.xlsx) and Parquet paths start in the chosen project or the member's workspace, as for file tools.
+Explicit workspace paths still select the member's files when a project is chosen. Stored attachment ids of the
 member's conversation (R-FILE-07) can be imported with attachment:<id>; the existing vm_exec gate copies bounded chunks
 into a part file, and the import appears under its final name only once every chunk arrived.
 Multiple sources union by column name; importing a table replaces that table in

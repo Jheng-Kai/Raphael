@@ -38,7 +38,7 @@ from .takeover import TAKEOVER, TAKEOVER_REASON_REQUIRED, owner_waiting_result, 
 from .browser_tabs import BLANK, BROWSER_TABS, NEW_TAB, new_tab_of, rows as tab_rows, shown_tab
 from . import seat_launch
 from . import seat_view
-from . import file_tools, shell_writes
+from . import datasets, file_tools, shell_writes
 from .write_floor import WriteFloor
 from . import safety as step_safety
 from . import checkpoints as checkpoint_store
@@ -575,10 +575,7 @@ class VmTools:
         definitions.update(vm_exec=EXEC, attach_file=ATTACH, copy_from_owner=COPY_FROM_OWNER, request_takeover=TAKEOVER,
                            **VAULT_TOOLS, browser_open=BROWSER_OPEN,
                            browser_tabs={**BROWSER_TABS, "description": BROWSER_TABS["description"] + " " + VM_CONTRACT}, run_steps=RUN_STEPS)
-        definitions["attachment_to_computer"] = ATTACHMENT_TO_COMPUTER
-        definitions.update(file_tools.DEFINITIONS)
-        from .datasets import DEFINITION
-        definitions["dataset"] = DEFINITION
+        definitions.update(attachment_to_computer=ATTACHMENT_TO_COMPUTER, **file_tools.DEFINITIONS, dataset=datasets.DEFINITION)
         keys = []
         for name, definition in definitions.items():
             key = tool_key(f"computer-{target.key}", name)
@@ -1069,7 +1066,7 @@ class VmTools:
                 progress(with_ui_words({"zh-TW": "仍在讀取電腦畫面", "ja": "画面を読み取り中です", "en": "Still reading the computer screen"}, lambda _ui_language: ui_word('Still reading the computer screen', _ui_language)).get(language, "Still reading the computer screen"))
         notice = asyncio.create_task(announce()) if reading else None
         try:
-            result = await self._call(key, arguments, approver=approver, task_id=task_id, pool=pool)
+            result = await self._call(key, arguments, member=member, approver=approver, task_id=task_id, pool=pool)
         finally:
             _REPAIRS.reset(repair_budget)
             if notice:
@@ -1268,23 +1265,23 @@ class VmTools:
         return (target.key in self.payment_holds or any(key in pages for key in keys)
                 or await self._shared_private_picture(target))
 
-    async def _call(self, key, arguments, *, approver, task_id=None, pool=None):
+    async def _call(self, key, arguments, *, member, approver, task_id=None, pool=None):
         if key not in self.tools:
             return await self.delegate.call(key, arguments, approver=approver, task_id=task_id, pool=pool)
         tool, target = self.tools[key], self.routes[key]
         if tool.name == "run_steps":
             return await self._run_steps(key, arguments, approver=approver, task_id=task_id, pool=pool)
         if tool.name == "dataset":
-            from .datasets import run_dataset
             async def execute(name, args):
                 return await self.call(tool_key(f"computer-{target.key}", name), args, approver=approver, task_id=task_id, pool=pool)
-            return await run_dataset(arguments, execute, self.attachments,
-                                     **({"member_key": target.key} if target.container == "shared" else {}))
+            current = self.vm.target(member)
+            work = self.member_file_path(current, ".", member) if self.host_computer is not None or current.projects else GUEST
+            return await datasets.run_dataset(arguments, execute, self.attachments, work_folder=work,
+                                              member_key=target.key if target.container == "shared" else None)
         result, owner, changing, since, ended = PluginResult(False, "blocked"), None, None, 0.0, []
         ENDED.set(ended)
         try:
             scope = _SCOPE.get()
-            member = scope[1] if scope and scope[0] == "turn" else 0
             if task_id and self.conn is not None:
                 row = self.conn.execute("SELECT member_id FROM worker_tasks WHERE id=?", (task_id,)).fetchone()
                 if row is None:
@@ -1675,8 +1672,10 @@ class VmTools:
     def member_file_path(self, target, path, member=None):
         guest = PurePosixPath(path)
         workspace = PurePosixPath(self.vm.guest_workspace(target))
-        if target.container and guest.is_relative_to(GUEST) and not guest.is_relative_to(PurePosixPath(GUEST) / "members"):
-            return str(workspace / guest.relative_to(GUEST))
+        if target.container and guest.is_relative_to(GUEST):
+            relative = guest.relative_to(GUEST)
+            if not relative.is_relative_to("members") and not datasets.is_member_chart(relative, target.key):
+                return str(workspace / relative)
         if not guest.is_absolute() and not path.startswith("~"):
             work = self.vm.guest_work_folder(target, member) if target.projects and member is not None else workspace
             return str(PurePosixPath(work) / guest)
