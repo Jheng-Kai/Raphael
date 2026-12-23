@@ -3,6 +3,7 @@ import bisect
 from datetime import datetime, timezone
 import hashlib
 import itertools
+from io import StringIO
 import json
 import posixpath
 import re
@@ -299,25 +300,51 @@ class Refused(Exception):
         self.kind, self.words = kind, words
 
 
-def _windows(text):
-    return text.replace("\r\n", "\n").replace("\n", "\r\n")
+def _mixed_edit(text, plain, old, new):
+    breaks = (match.start() - index for index, match in enumerate(re.finditer("\r\n", text)))
+    next_break, added = next(breaks, len(plain)), 0
+
+    def original(position):
+        nonlocal next_break, added
+        while next_break < position:
+            added += 1
+            next_break = next(breaks, len(plain))
+        return position + added
+
+    result = StringIO()
+    at, following = 0, -1
+    for match in re.finditer(re.escape(old), plain):
+        start, end = original(match.start()), original(match.end())
+        result.write(text[at:start])
+        endings = iter(re.findall(r"\r?\n", text[start:end]))
+        if following < end:
+            following = text.find("\n", end)
+            if following < 0:
+                following = len(text)
+        extra = "\r\n" if text[following - 1:following] == "\r" else "\n"
+        result.write(re.sub("\n", lambda _: next(endings, extra), new))
+        at = end
+    result.write(text[at:])
+    return result.getvalue()
 
 
 def replaced(text, old, new, replace_all):
-    windows = "\r\n" in text
-    if old == new:
-        raise Refused("no_change", SAME)
     given = old
-    if windows and (not _BARE_LINE_END.search(text) or "\n" in old and old not in text):
-        old, new = _windows(old), _windows(new)
+    plain, old, new = (value.replace("\r\n", "\n") for value in (text, old, new))
     if old == new:
         raise Refused("no_change", SAME)
-    count = text.count(old)
+    count = plain.count(old)
     if not count:
         raise Refused("string_not_found", NOT_FOUND.format(old=quoted(given)))
     if count > 1 and not replace_all:
         raise Refused("string_not_unique", NOT_UNIQUE.format(count=count, old=quoted(given)))
-    return text.replace(old, new) if replace_all else text.replace(old, new, 1), count if replace_all else 1, old, new
+    if "\r\n" not in text or not any(char in old + new for char in "\r\n"):
+        changed = text.replace(old, new)
+    elif not _BARE_LINE_END.search(text):
+        changed = plain.replace(old, new).replace("\n", "\r\n")
+    else:
+        changed = _mixed_edit(text, plain, old, new)
+    return changed, count, plain, old, new
 
 
 def _refusal(error):
@@ -562,16 +589,16 @@ class Files:
             if not old:
                 if text:
                     raise Refused("file_exists", EXISTS)
-                changed, count, matched, inserted = new, 1, "", new
+                changed, count, plain, matched, inserted = new, 1, text, "", new
             else:
-                changed, count, matched, inserted = replaced(text, old, new, replace_all)
-            first = text.count("\n", 0, text.index(matched)) + 1
+                changed, count, plain, matched, inserted = replaced(text, old, new, replace_all)
+            first = plain.count("\n", 0, plain.index(matched)) + 1
             around = max(1, first - 4), min(changed.count("\n") + 1, first + inserted.count("\n") + 4)
             what = f"{count} occurrences were replaced" if count > 1 else "Here is the edited part"
             reply = self._noted(f"The file {path} has been updated. {what}; `cat -n` of the lines around the first "
                                 f"edit:\n{numbered(changed, *around)}", introduced(path, text, changed))
             if part is not None:
-                part = part.edited(changed, edited_spans(text, matched, inserted, replace_all) if matched else [],
+                part = part.edited(changed, edited_spans(plain, matched, inserted, replace_all) if matched else [],
                                    around if self._whole(reply) else None)
             written, failed = await self.put(path, encoded(changed, form), answer["sha256"], part)
         except Refused as error:
