@@ -375,9 +375,7 @@ class TaskStore:
             self._conn.execute("UPDATE worker_tasks SET turn_id=? WHERE id=?", (cursor.lastrowid,task_id))
             if files:
                 attachment_store.share(files, f"task:{task_id}")
-            if exchange_id is not None:
-                self._conn.execute('UPDATE agent_turns SET session_id=? WHERE id=?',
-                                   (f'handoff:{cursor.lastrowid}',exchange_id))
+            self.link_exchange(exchange_id, cursor.lastrowid)
             self._conn.execute("INSERT INTO task_outbox VALUES (?,?, 'queued',?,?,?,?,NULL,NULL)",
                 (f'{task_id}:queued',task_id,source.id,source.room_id,source.thread_id,now))
         return task_id, False
@@ -423,6 +421,25 @@ class TaskStore:
             f"VALUES ({NEXT_AGENT_TURN_ID},?,?,?,'exchange','','','running','member',?,?,'exchange',?,?,?)",
             (max(now, source.created_at_ms),f'handoff-pending:{task_id}',request,assignee,source.member_id,source.id,model,conversation))
         return cursor.lastrowid
+
+    def link_exchange(self, exchange_id, turn_id):
+        if exchange_id is not None:
+            self._conn.execute("UPDATE agent_turns SET session_id=? WHERE id=?", (f"handoff:{turn_id}", exchange_id))
+
+    def move_owner_question(self, history, origin, question):
+        task_id = question["task_id"]
+        with self._conn:
+            moved = history.add(
+                session_id=f"{origin.session_id}:asked-{question['id']}", question="", route=origin.route,
+                prefix=origin.prefix, text="", status="done", source=origin.source, model=origin.model,
+                member_id=origin.member_id, conversation_id=origin.conversation_id, peer_id=origin.peer_id,
+                scope=origin.scope, room_id=origin.room_id, thread_id=origin.thread_id,
+                source_turn_id=origin.source_turn_id, in_transaction=True)
+            self._conn.execute("UPDATE owner_questions SET turn_id=? WHERE id=?", (moved, question["id"]))
+            self._conn.execute("UPDATE agent_inbox SET steered_into=? WHERE steered_into=?", (moved, origin.id))
+            self.link_exchange(self.exchange_turn_id(task_id), moved)
+            self.attach_turn(task_id, moved, in_transaction=True)
+        return moved
 
     def exchange_turn_id(self, task_id):
         task = self.get(task_id)

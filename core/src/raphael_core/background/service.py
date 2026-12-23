@@ -872,14 +872,8 @@ class BackgroundService:
                 f" AND NOT {silent_sql('agent_turns')}", (origin.conversation_id,)).fetchone()[0]
             if latest == origin.id:
                 return origin.id
-        moved = self._history.add(session_id=f"{origin.session_id}:asked-{question['id']}", question="", route=origin.route,
-                                  prefix=origin.prefix, text="", status="done", source=origin.source, model=origin.model,
-                                  member_id=origin.member_id, conversation_id=origin.conversation_id,
-                                  scope=origin.scope, room_id=origin.room_id, thread_id=origin.thread_id)
-        with self._metrics_conn:
-            self._metrics_conn.execute("UPDATE owner_questions SET turn_id=? WHERE id=?", (moved, question["id"]))
-            self._metrics_conn.execute("UPDATE agent_inbox SET steered_into=? WHERE steered_into=?", (moved, origin.id))
-        self.attach_turn(question["task_id"], moved)
+        moved = self._store.move_owner_question(self._history, origin, question)
+        self._ensure_pump()
         if origin.scope == "room":
             self._show_owner_wait(self._store.get(question["task_id"]), request_id=f"owner-question-{question['id']}-{moved}")
         for turn_id in (origin.id, moved):
@@ -3824,8 +3818,7 @@ class BackgroundService:
                     "INSERT INTO routine_runs (routine_id, scheduled, started, status, turn_id, trigger_json) "
                     "SELECT routine_id, scheduled, ?, 'running', ?, trigger_json FROM routine_runs WHERE turn_id=? LIMIT 1",
                     (self._now_ms(), turn_id, earlier.id))
-        if exchange_id is not None:
-            self._metrics_conn.execute('UPDATE agent_turns SET session_id=? WHERE id=?',(f'handoff:{turn_id}',exchange_id))
+        self._store.link_exchange(exchange_id, turn_id)
         if room_turn:
             self._metrics_conn.execute("UPDATE room_messages SET turn_id=? WHERE turn_id=?", (turn_id, earlier.id))
             self._metrics_conn.execute("UPDATE room_exchanges SET active_turn=? WHERE active_turn=?", (turn_id, earlier.id))

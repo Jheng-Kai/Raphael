@@ -2,6 +2,12 @@
 
 Group rooms, colleagues, routines, connected-app events, owner work and quotas. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## Handed work and alarms
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-WORK-25 | 2026-12-23 | Moving a question to the end of a conversation keeps the work linked to the original request and colleague. The same exchange shows the final answer on both sides. | pytest | hard | core/tests/background/test_handoff_questions.py::test_answer_reaches_both_sides_of_a_handoff_after_a_question |
+
 ## Raphael proposes, plans and follows work of several steps
 
 | ID | Date | Rule | Check | Force | Evidence |
