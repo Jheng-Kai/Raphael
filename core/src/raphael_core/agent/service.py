@@ -1335,13 +1335,13 @@ class AgentService:
         seen = receipts.find(key)
         if seen is None:
             return None
-        turn = self._history.get(seen["turn_id"])
-        if turn is not None and turn.status in ("error", "expired") and seen["state"] == "pending":
-            receipts.forget(key)
-            return None
         duplicate = {"status": "duplicate", "turn_id": seen["turn_id"], "redelivered": True}
         if seen["state"] != "pending":
             return duplicate
+        turn = self._history.get(seen["turn_id"])
+        if turn is not None and turn.status in ("error", "expired"):
+            receipts.forget(key)
+            return None
         stored = self.stored_reply(seen["turn_id"])
         return duplicate if stored is None else {**stored, "redelivered": True}
 
