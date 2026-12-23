@@ -315,7 +315,7 @@ class SkillPackages:
             raise refused
         if not prepared:
             raise MemberError("not_found", "no SKILL.md found")
-        join = self._group_for(member, key, local, documents, origin, prepared)
+        join = self._group_for(member, key, local, documents, origin, prepared) if access is None else None
         watched = join[0] if join else key
         guard = (lambda: self.state(watched)) if member == SHARED else self.cap.skill_revision
         before = guard()
