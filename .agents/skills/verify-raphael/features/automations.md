@@ -4,8 +4,9 @@
 
 R-PROACTIVE-01 to R-PROACTIVE-12 (there is no 09) and R-PROACTIVE-UI-01 to R-PROACTIVE-UI-05. Raphael's header is a slime's
 pill with three tabs always shown beneath it (the feed, which is the conversation itself, then proposals and tasks), and Raphael
-has an entry of its own at the top of the sidebar, flat like the slimes' rows and a square on the folded rail; the account menu
-has none. The entry is Raphael's face and name and nothing else: the face moves while it works, and its light is a slime's (what
+has an entry of its own at the top of the sidebar, flat like the slimes' rows and a square on the folded rail (on a Mac it has a row
+of its own, below the window's buttons that macOS draws at the top left); the account menu has none. The entry is Raphael's face and
+name and nothing else: the face moves while it works, and its light is a slime's (what
 waits, a failure, a finished task, something new). A proposal waits in the proposals tab until the owner starts it from its preview, or
 puts it away from the preview's ⋯ menu: Skip and Not interested slide it out of the list and the feed at once, and it stays gone.
 Background work leaves no card in the conversation; a proposal made while the owner talks stands as a card there too, with its own Start,

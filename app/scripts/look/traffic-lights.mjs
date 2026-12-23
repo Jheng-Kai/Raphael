@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const BUTTON = 14, STEP = 23, TOP_ABOVE_Y = 9;
+const BUTTON = 14, STEP = 23, TOP_ABOVE_Y = 9, BOTTOM_BELOW_Y = 10;
 
 export function trafficLights(app) {
   const config = JSON.parse(readFileSync(join(app, "src-tauri/tauri.macos.conf.json"), "utf8"));
   const { x, y } = config.app.windows.find(window => window.label === "main").trafficLightPosition;
   const top = y - TOP_ABOVE_Y;
-  return { left: x, top, right: x + 2 * STEP + BUTTON, bottom: top + BUTTON, step: STEP, size: BUTTON };
+  return { left: x, top, right: x + 2 * STEP + BUTTON, bottom: y + BOTTOM_BELOW_Y, step: STEP, size: BUTTON };
 }
 
 export function coveredByTrafficLights(lights) {

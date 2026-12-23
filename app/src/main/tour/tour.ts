@@ -76,7 +76,7 @@ export function createTour(host: TourHost): Tour {
   };
   const homeSide = (): Side[] => home() ? ["below"] : ["above"];
   const origin = () => {
-    const button = home() ?? account();
+    const entry = home(), button = entry?.querySelector<HTMLElement>(".av") ?? entry ?? account();
     return button ? spotOf(button, 0).box : anchorSpot()?.box ?? null;
   };
   const keepControlsClear = () => [home() ?? sidebarFoot(), firstShown(COMPOSER, { includeInert: true })]

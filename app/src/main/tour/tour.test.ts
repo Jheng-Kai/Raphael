@@ -79,6 +79,13 @@ function harness(patch: Partial<DeviceSettings> = {}) {
   return { tour, device, setDevice, closeSettings, showConversation, emit, go, practiseKeys, rehearse };
 }
 
+async function withBubble(run: () => Promise<void>): Promise<void> {
+  const sized = (size: number) => function (this: HTMLElement) { return this.classList.contains("tour-bubble") ? size : 0; };
+  const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(sized(260));
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(sized(110));
+  try { await run(); } finally { width.mockRestore(); height.mockRestore(); }
+}
+
 async function offer(tour: Tour): Promise<void> {
   tour.offerOnce();
   await settle(OFFER_DELAY_MS + 50);
@@ -120,26 +127,44 @@ test("the offer introduces Raphael and has Skip and Start, with no dim", async (
   expect(find(".tour").dataset.dim).toBe("none");
 });
 
-test("the offer stands under Raphael's entry at the sidebar's top, and above the sidebar's foot only while there is no entry", async () => {
-  const sized = (size: number) => function (this: HTMLElement) { return this.classList.contains("tour-bubble") ? size : 0; };
-  const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(sized(260));
-  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(sized(110));
+test("the offer stands under Raphael's entry at the sidebar's top, and above the sidebar's foot only while there is no entry", () => withBubble(async () => {
+  const first = harness();
+  await offer(first.tour);
+  expect(bubble().dataset.side).toBe("above");
+  expect(parseFloat(bubble().style.top)).toBeLessThan(856 - 110);
+  first.tour.stop();
+  const { tour } = harness();
+  find("#nav").insertAdjacentHTML("afterbegin", '<div class="mb-top"><button type="button" class="rz-entry">Raphael</button></div>');
+  place(find(".rz-entry"), 8, 12, 120, 40);
+  await offer(tour);
+  expect(bubble().dataset.side).toBe("below");
+  expect(parseFloat(bubble().style.top)).toBe(52 + 12);
+}));
+
+test("the offer grows out of the face in Raphael's entry, however wide the entry is", () => withBubble(async () => {
+  const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate"), starts: number[] = [];
+  Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: function (this: HTMLElement, frames: Keyframe[]) {
+    if (this.classList.contains("tour-ground")) starts.push(parseFloat(this.style.left) + parseFloat(String(frames[0]!.transform).slice("translate(".length)));
+    return { currentTime: 0, cancel() {}, onfinish: null };
+  } });
   try {
-    const first = harness();
-    await offer(first.tour);
-    expect(bubble().dataset.side).toBe("above");
-    expect(parseFloat(bubble().style.top)).toBeLessThan(856 - 110);
-    first.tour.stop();
-    const { tour } = harness();
-    find("#nav").insertAdjacentHTML("afterbegin", '<div class="mb-top"><button type="button" class="rz-entry">Raphael</button></div>');
-    place(find(".rz-entry"), 8, 12, 120, 40);
-    await offer(tour);
-    expect(bubble().dataset.side).toBe("below");
-    expect(parseFloat(bubble().style.top)).toBe(52 + 12);
+    for (const width of [96, 256]) {
+      const { tour } = harness();
+      reduced = false;
+      find("#nav").insertAdjacentHTML("afterbegin", '<div class="mb-top"><button type="button" class="rz-entry"><span class="av"></span><b>Raphael</b></button></div>');
+      place(find(".rz-entry"), 12, 56, width, 40);
+      place(find(".rz-entry .av"), 20, 64, 24, 24);
+      await offer(tour);
+      expect(bubble().dataset.side).toBe("below");
+      tour.stop();
+    }
+    expect(starts).toHaveLength(2);
+    expect(starts[1]).toBe(starts[0]);
   } finally {
-    width.mockRestore(); height.mockRestore();
+    if (own) Object.defineProperty(HTMLElement.prototype, "animate", own);
+    else Reflect.deleteProperty(HTMLElement.prototype, "animate");
   }
-});
+}));
 
 test.each(["modal-scrim", "mb-scrim", "cs-scrim"])("the offer hides under %s and returns unanswered when it closes", async scrimClass => {
   const { tour, device, setDevice } = harness();
