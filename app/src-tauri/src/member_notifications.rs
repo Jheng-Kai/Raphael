@@ -5,7 +5,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::{
     core_process::CoreProcess,
-    notices::LanguageCell,
+    notices::{LanguageCell, MEMBER_FINISHED, MEMBER_NEEDS_INPUT},
     rpc::{Notification, Notifications},
 };
 
@@ -24,15 +24,12 @@ fn notice_from(event: &Notification, language: &str) -> Option<MemberNotice> {
     if name.is_empty() || name.chars().count() > 160 || name.chars().any(char::is_control) {
         return None;
     }
-    let body = match (event.params.get("kind")?.as_str()?, language) {
-        ("finished", "en") => "Finished the task.",
-        ("finished", "ja") => "作業が完了しました。",
-        ("finished", _) => "工作已完成。",
-        ("needs_input", "en") => "Needs your reply.",
-        ("needs_input", "ja") => "返信を待っています。",
-        ("needs_input", _) => "需要你的回覆。",
+    let body = match event.params.get("kind")?.as_str()? {
+        "finished" => MEMBER_FINISHED,
+        "needs_input" => MEMBER_NEEDS_INPUT,
         _ => return None,
-    };
+    }
+    .text(language);
     Some(MemberNotice {
         title: name.to_owned(),
         body,
@@ -198,7 +195,23 @@ mod tests {
             ("en", "Finished the task.", "Needs your reply."),
             ("ja", "作業が完了しました。", "返信を待っています。"),
             ("zh-TW", "工作已完成。", "需要你的回覆。"),
-            ("unknown", "工作已完成。", "需要你的回覆。"),
+            ("zh-CN", "任务已完成。", "需要你回复。"),
+            ("ko", "작업을 완료했습니다.", "답변을 기다리고 있습니다."),
+            ("es", "Tarea completada.", "Espera tu respuesta."),
+            ("fr", "Tâche terminée.", "En attente de votre réponse."),
+            ("de", "Aufgabe erledigt.", "Wartet auf deine Antwort."),
+            ("pt-BR", "Tarefa concluída.", "Aguardando sua resposta."),
+            (
+                "it",
+                "Attività completata.",
+                "In attesa della tua risposta.",
+            ),
+            ("ru", "Задача выполнена.", "Нужен ваш ответ."),
+            ("vi", "Đã hoàn thành công việc.", "Đang chờ bạn trả lời."),
+            ("th", "ทำงานเสร็จแล้ว", "กำลังรอคำตอบจากคุณ"),
+            ("id", "Tugas selesai.", "Menunggu balasan Anda."),
+            ("tr", "Görev tamamlandı.", "Yanıtınız bekleniyor."),
+            ("unknown", "Finished the task.", "Needs your reply."),
         ] {
             for (kind, expected) in [("finished", finished), ("needs_input", waiting)] {
                 assert_eq!(
