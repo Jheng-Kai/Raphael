@@ -145,7 +145,8 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
       visit(el, count ? 'repeat:' + count + ':' + key : key);
     });
   };
-  const valueOf = el => el.isContentEditable ? el.innerHTML : el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.multiple ? [...el.selectedOptions].map(o => o.value) : el.value;
+  const multiSelect = el => el instanceof HTMLSelectElement && el.multiple;
+  const valueOf = el => el.isContentEditable ? el.innerHTML : el.type === 'checkbox' || el.type === 'radio' ? el.checked : multiSelect(el) ? [...el.selectedOptions].map(o => o.value) : el.value;
   const save = () => { clearTimeout(timer); timer = setTimeout(() => {
     const fields = {}; eachField((el, key) => { fields[key] = valueOf(el); });
     post('state', {state: {fields, storage: Object.fromEntries(store), custom}}); }, 400); };
@@ -160,7 +161,7 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
         applied.add(key);
         if (el.isContentEditable) { if (typeof value === 'string') el.innerHTML = value; }
         else if (el.type === 'checkbox' || el.type === 'radio') { if (typeof value === 'boolean') el.checked = value; }
-        else if (el.multiple) { if (Array.isArray(value)) [...el.options].forEach(o => { o.selected = value.includes(o.value); }); }
+        else if (multiSelect(el)) { if (Array.isArray(value)) [...el.options].forEach(o => { o.selected = value.includes(o.value); }); }
         else if (typeof value === 'string') el.value = value;
         // The page's own script hears it as it hears the owner, so what it shows from the fields is drawn again.
         el.dispatchEvent(new Event('input', {bubbles: true}));
