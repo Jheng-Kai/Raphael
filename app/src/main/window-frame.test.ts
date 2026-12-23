@@ -105,7 +105,7 @@ describe("a conversation's header is the window's top row", () => {
     expect(members).toContain("--row-end: max(0px, calc(var(--pa-top-end) - var(--row-edge)));");
     expect(members).toMatch(/@media \(min-width: 1120px\) \{ \.page-agent\[data-det="open"\]:not\(\.is-room\) \.mb-chat \{ --row-end: 0px; \} \}/);
     expect(members).toMatch(/@media \(min-width: 1100px\) \{ \.au-room-pane\.has-side-thread \{ --row-end: 0px; \} \}/);
-    expect(members).toMatch(/\.mb-det-head \{[^}]*height: var\(--pa-top\);[^}]*padding: 0 var\(--pa-top-end\) 0 var\(--pa-dpad\);/);
+    expect(members).toMatch(/\.mb-det-head \{[^}]*height: var\(--pa-top\);[^}]*padding: 0 var\(--pa-top-end\) 0 var\(--sp-3\);/);
     expect(agent).toMatch(/\.room-side-thread > header \{[^}]*height: var\(--pa-top\);[^}]*padding: 0 var\(--pa-top-end\)/);
   });
 

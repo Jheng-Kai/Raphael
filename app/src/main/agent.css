@@ -1,5 +1,5 @@
 .page-agent, .side, .mb-scrim, .menu.mb-avpop, .menu.mb-menu, .menu.mb-toolpop, .menu.side-search, .toasts {
-  --pa-det: 320px;
+  --pa-det: 301px;
   --pa-conv-min: 424px;
   --pa-pad: var(--sp-2);
   --pa-tool: 36px;
@@ -55,15 +55,15 @@
   --pa-ask-fs: var(--fs-md);
   --pa-ask-r: var(--r-lg);
   --pa-dpad: var(--sp-4);
-  --pa-dgap: var(--sp-5);
+  --pa-dgap: calc(var(--sp-4) + var(--sp-1));
   --pa-det-av: 64px;
   --pa-dname: var(--fs-lg);
   --pa-drole: var(--fs-xs);
   --pa-dtab: var(--fs-xs);
-  --pa-dtab-h: var(--h-tab);
+  --pa-dtab-h: 26.5px;
   --pa-dlabel: var(--fs-xs);
   --pa-dfs: var(--fs-sm);
-  --pa-rt-t: var(--fs-sm);
+  --pa-rt-t: var(--fs-xs);
   --pa-rt-s: var(--fs-xs);
   --pa-dlg-pad: var(--sp-5);
   --pa-dlg-lab: 76px;

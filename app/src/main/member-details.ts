@@ -29,6 +29,7 @@ import type { ContextRequest } from "./usage-analytics-types";
 import { createProactiveSettings } from "./proactive-settings";
 
 export type DetailsTab = "details" | "library" | "computer" | "analysis";
+const FACE = 68;
 const TAB_WORDS = { details: "members.panelTab.details", library: "members.panelTab.library", computer: "members.panelTab.computer", analysis: "analysis.tab" } as const;
 const detailsTabs = (analysis: boolean): DetailsTab[] => ["details", "library", "computer", ...(analysis ? ["analysis" as const] : [])];
 
@@ -108,8 +109,8 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   let drawnFor: number | null = null;
 
   function whoHTML(member: Member): string {
-    if (member.id === RAPHAEL_ID) return `<span class="mb-panel-identity">${faceHTML(member, 64)}<b>${esc(member.name)}</b></span>`;
-    return `<span class="mb-panel-identity"><button type="button" class="btn mb-face-edit" data-det="avatar" data-k="det-face-edit" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("members.changeAvatar"))}">${faceHTML(member, 64)}<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span></button><b>${esc(member.name)}</b>${member.role ? `<small>${esc(member.role)}</small>` : ''}</span>`;
+    if (member.id === RAPHAEL_ID) return `<span class="mb-panel-identity">${faceHTML(member, FACE)}<b>${esc(member.name)}</b></span>`;
+    return `<span class="mb-panel-identity"><button type="button" class="btn mb-face-edit" data-det="avatar" data-k="det-face-edit" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("members.changeAvatar"))}">${faceHTML(member, FACE)}<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span></button><b>${esc(member.name)}</b>${member.role ? `<small>${esc(member.role)}</small>` : ''}</span>`;
   }
 
   function routineRowHTML(routine: Routine): string {
@@ -155,7 +156,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     const member = host.member();
     const sameMember = drawnFor === member.id;
     const focused = document.activeElement as HTMLElement | null;
-    const face = faceHTML(member, 64).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
+    const face = faceHTML(member, FACE).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
     const reading = tab === "analysis" ? host.context?.() : null;
     const signature = JSON.stringify([stableMember(member), face, host.list()?.groups, routines, work, workFailed, tab, pages, libraryFilter, getLocale(),
       tab === "analysis" ? reading ?? String(reading) : null,
