@@ -52,6 +52,7 @@ from .brain.providers.registry import ProviderRegistry, ProviderRouter
 from .brain.service import Brain
 from .brain.settings import SettingsStore
 from .brain.windows import use_catalog
+from .device.driver_names import compiled_driver_names
 from .device.models import LOCAL_STT_MODELS, REGISTRY, ModelDownloadError, ModelManager, local_model
 from .integrations.service import IntegrationsService
 from .connectors.cards import ConnectorCards
@@ -364,8 +365,9 @@ class SpeechModels:
                 return
             self._loading = True
         try:
-            self._load(VAD_MODEL, self._build_segmenter)
-            self._load_engine()
+            with compiled_driver_names():
+                self._load(VAD_MODEL, self._build_segmenter)
+                self._load_engine()
         finally:
             with self._cond:
                 self._loading = False

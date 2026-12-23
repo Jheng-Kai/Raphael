@@ -2,6 +2,14 @@
 
 Settings › Dictation & shortcuts starts with the Dictation switch (on by default). Off hides the account-menu destination, the tray's history and add-word items and the dictation shortcuts and releases their keys. The Raphael voice shortcut stays as it is, so the microphone and the speech models stay in use while it is set; with no voice shortcut either, the microphone check and the automatic speech-model downloads stop. Turning it on restores the saved shortcuts (R-DICT-SWITCH-01). Check by hand: turn it off, press the dictation key in another app (it types normally), press the voice key (Raphael listens), turn it on again (dictation works with the same keys).
 
+## The voice is ready soon after the start
+
+R-DICT-START-01. The core loads the speech detector and the on-device speech model by itself after the start (app.py
+`SpeechModels.load_pending`) inside `compiled_driver_names()` (device/driver_names.py), which picks a display language in
+which Windows has its driver names ready. The log's lines for the two loads carry their seconds; a detector that takes more
+than a second or two is the sign that this no longer works. The offline tests stand in for Windows; a native check needs a
+Windows whose display language is not the system's.
+
 ## A muted microphone is said a second in
 
 R-DICT-MUTE-01. The core says `dictation.sound` (`heard` false) when a recording's first second stays at digital silence,
