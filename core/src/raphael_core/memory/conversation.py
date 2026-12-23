@@ -10,6 +10,7 @@ from ..agent.attribution import is_task_step, labelled_lines, turn_speakers, unf
 from ..agent.history import COMPACT_ROUTE, AgentHistory, Turn, is_readable, is_unfinished
 from ..agent.conversations import Conversations
 from ..agent.ledger import Ledger
+from ..agent.quotes import quote_context, quoted_words
 from ..agent.steps import Step
 from ..brain.providers.base import ModelProvider
 from ..brain.providers.registry import for_purpose
@@ -98,22 +99,23 @@ def turn_text(turn: Turn, *, detail: bool, untrusted: bool = False) -> str:
         said = unfinished_note(turn)
     requester, speaker = turn_speakers(turn)
     heading = "(Between assistants)\n" if turn.route == "exchange" else "(Routine)\n" if turn.route == "routine" and not is_task_step(turn) else ""
-    if turn.additions and replies:
-        failure = {turn.text, compose(turn.prefix, turn.text, None)} if turn.status == "error" else set()
+    if turn.additions:
+        failure = {turn.text, compose(turn.prefix, turn.text, None)} if replies and turn.status == "error" else set()
         dialogue = [labelled_lines(speaker, reply) if line not in failure else "" for line, reply in zip(turn.messages, replies)]
-        for index, words in reversed(turn.additions):
-            dialogue.insert(index, labelled_lines("owner", words))
-        dialogue = [*filter(None, dialogue), *([labelled_lines(speaker, said)] if unfinished else [])]
+        for index, words, quote in reversed(turn.additions):
+            dialogue.insert(index, quoted_words(quote, labelled_lines("owner", words)))
+        dialogue = list(filter(None, dialogue))
+        if unfinished or not replies:
+            dialogue.append(labelled_lines(speaker, said))
         lines = heading + "\n".join([labelled_lines(requester, turn.question), *dialogue])
     else:
-        lines = heading + labelled_lines(requester, "\n".join([turn.question, *turn.added])) + "\n" + labelled_lines(speaker, said)
+        lines = heading + labelled_lines(requester, turn.question) + "\n" + labelled_lines(speaker, said)
     if turn.stopped:
         lines += f"\n[Tool work stopped after calls that failed ({turn.stopped}). Other ways were not ruled out. {turn.work}]"
     if untrusted:
         from ..worker.guards import neutralize
         lines = neutralize(lines)
     if turn.quote:
-        from ..agent.quotes import quote_context
         lines = quote_context(turn.quote) + "\n" + lines
     longer = (turn.detail or "").strip()
     if detail and longer and longer != said and not unfinished:

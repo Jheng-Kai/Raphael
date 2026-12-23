@@ -738,3 +738,29 @@ async def test_failed_fold_cannot_overwrite_a_newer_summary(conversation, histor
     assert not await conversation.fold("m", Ledger(SpendTracker(conn, clock.ms)))
     assert conversation.summary().text == ("" if clear else "New summary")
     assert conversation.summary().through_turn_id == (0 if clear else 2)
+
+
+@pytest.mark.parametrize("progress", [True, False])
+async def test_folding_keeps_a_quoted_passage_with_the_message_that_joined_work(conversation, history, conn, clock, progress):
+    from raphael_core.agent.attribution import owner_lines
+
+    seed(history, 2)
+    work = add_turn(history, "Choose a route")
+    if progress:
+        history.add_message(work, "progress", "Here are two routes.")
+    quote = {"text": "Take the coastal train", "author": "Guide"}
+    read = history.add(session_id="choice", question="Use this route", route="chat", prefix="", text="", status="queued",
+                       admission="{}", quote=quote)
+    inbox = AgentInbox(conn, history, clock.ms)
+    assert inbox.transfer(read) and inbox.settle_steer(read, work)
+    assert history.added_messages(work) == ["Use this route"]
+    assert owner_lines(history.recent(1)) == ("Choose a route", "Use this route")
+    seed(history, KEEP_TURNS)
+    conversation._client.replies.append({"summary": "Ongoing:\n- Route chosen"})
+    assert await conversation.fold("m", Ledger(SpendTracker(conn, clock.ms)), force=True)
+    folded = folded_text(conversation._client.calls[0])
+    assert folded.count("Take the coastal train") == 1
+    assert folded.index("Choose a route") < folded.index("Take the coastal train") < folded.index("owner: Use this route")
+    assert '"author": "Guide"' in folded
+    if progress:
+        assert folded.index("Here are two routes.") < folded.index("Take the coastal train")
