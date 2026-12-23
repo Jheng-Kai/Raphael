@@ -2,6 +2,12 @@
 
 Attachments, files a member reads and writes, and pages. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## Reports and saved page fields
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-PAGE-23 | 2026-12-23 | The next turn reads the current title and summary of a revised report. Replacing the report with HTML clears its summary. An HTML page keeps its own fallback text across HTML edits. | pytest | hard | core/tests/agent/test_pages.py::test_next_turn_reads_the_revised_report_summary; core/tests/agent/test_pages.py::test_html_replacement_clears_only_a_report_fallback |
+
 ## A copied file keeps the copy before it, told by order
 
 A file copied for the clipboard kept the copy before it and removed older ones by the folders' file times. Windows sets a file time in steps of about 15.6 ms, so two copies made in one step had the same time, and the copy before could be removed in place of an older one.

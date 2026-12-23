@@ -489,11 +489,18 @@ class PageStore:
         title = page["title"] if title is None else checked_text(title, "title", 320, required=True)
         if len(title) > 80:
             raise PageError("too_large", "title exceeds 80 characters; shorten it and try again")
-        inputs = json.dumps(page["tool_input"] if tool_input is None else tool_input, ensure_ascii=False)
+        changed = page if tool_input is None else {**page, "tool_input": tool_input}
+        inputs = json.dumps(changed["tool_input"], ensure_ascii=False)
         checked_text(inputs, "tool_input", 64 * 1024)
+        fallback = page["fallback"]
+        if is_report(changed):
+            from .report_page import report_fallback
+            fallback = checked_text(report_fallback(title, changed["tool_input"]["report"]), "fallback_text", 6000)
+        elif is_report(page):
+            fallback = ""
         with self.conn:
-            self.conn.execute("UPDATE pages SET html=?, title=?, tool_input=?, rev=rev+1, updated_at_ms=? WHERE id=?",
-                              (html, title, inputs, self.now_ms(), page_id))
+            self.conn.execute("UPDATE pages SET html=?, title=?, tool_input=?, fallback=?, rev=rev+1, updated_at_ms=? WHERE id=?",
+                              (html, title, inputs, fallback, self.now_ms(), page_id))
             self._revision(page_id)
         return self.get(page_id)
 
