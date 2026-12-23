@@ -334,7 +334,8 @@ async def test_cursor_streams_its_answer_tools_session_and_usage_with_only_rapha
 async def test_a_cursor_retry_drops_the_words_of_the_attempt_it_replaced(tmp_path):
     driver, _ = cursor_driver(tmp_path, "retry")
     events = await run(driver)
-    assert [event.text for event in events if event.kind == "message"] == ["Partial", "Fresh"]
+    assert [event for event in events if event.kind in ("retry", "message")] == [
+        Event("retry"), Event("message", "Fresh", {"id": None})]
     assert events[-1] == Event("final", "Fresh")
 
 

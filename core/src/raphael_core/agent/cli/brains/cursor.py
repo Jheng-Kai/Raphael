@@ -116,6 +116,7 @@ class Cursor(Brain):
     async def stream(self, driver, launch):
         driver.child.process.stdin.close()
         pending, segment, held, tools = "", "", None, False
+        discarded = ""
         while True:
             try:
                 packet = await driver._read()
@@ -127,6 +128,11 @@ class Cursor(Brain):
                                     {"kind": "cli_stopped", "message": "CLI process ended before completion"})
                 return
             kind, subtype = packet.get("type"), packet.get("subtype")
+            if kind == "retry" and subtype == "starting" and not packet.get("is_resume"):
+                discarded += segment
+                pending, segment, held = "", "", None
+                yield Event("retry")
+                continue
             if held is not None:
                 if kind == "assistant":
                     pending, segment = pending + held, segment + held
@@ -142,6 +148,8 @@ class Cursor(Brain):
                 content = (packet.get("message") or {}).get("content") or []
                 text = "".join(block.get("text", "") for block in content if isinstance(block, dict) and block.get("type") == "text")
                 if packet.get("model_call_id") or "timestamp_ms" not in packet:
+                    if text and not pending:
+                        segment += text
                     if text or pending:
                         yield Event("message", text or pending, data={"id": packet.get("model_call_id")})
                     pending = ""
@@ -168,8 +176,6 @@ class Cursor(Brain):
                         driver._last_tool_error = None if ok else redact(json.dumps(result or "CLI tool failed", ensure_ascii=False),
                                                                          secrets=driver._diagnostic_secrets, limit=1800)
                     yield Event("tool_end", data={"id": packet.get("call_id"), "name": name, "ok": ok})
-            elif kind == "retry" and subtype == "starting" and not packet.get("is_resume"):
-                segment = ""
             elif kind == "result":
                 if packet.get("session_id"):
                     driver.session = packet["session_id"]
@@ -179,7 +185,8 @@ class Cursor(Brain):
                 if packet.get("is_error") or subtype != "success":
                     yield driver._event("error", packet.get("result") or "CLI failed")
                 else:
-                    yield driver._event("final", segment if segment or tools else packet.get("result") or "")
+                    result = packet.get("result") or ""
+                    yield driver._event("final", segment if segment or tools else result.removeprefix(discarded))
                 return
 
     def forget(self, driver, launch):

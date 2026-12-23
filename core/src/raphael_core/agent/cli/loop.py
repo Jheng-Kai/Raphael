@@ -1600,6 +1600,11 @@ class CliLoop:
                     self._rewind_at = None
                     self._turn_open = True
                     self._schedule_native_steers()
+                elif event.kind == "retry":
+                    self._buffer = self._thought = ""
+                    self._completed_buffer, self._separated = False, []
+                    self._held.clear()
+                    self._message_ids.clear()
                 elif event.kind == "text_delta":
                     if self._completed_buffer:
                         self._buffer = ""
