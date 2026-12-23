@@ -66,6 +66,9 @@ Option (the `AltRight` binding: one key code, named by `keys.ts` and `mac-catalo
   window comes back to the front: the place an owner who pressed Deny finds the pane again.
 - Learning from corrections: `learn/ax.rs` reads the focused text element through the accessibility API; terminals are
   not watched on macOS.
+- Screens of different scales (R-UI-204): `overlay.rs` `set_bounds` places the overlay and the learned-word pill in points
+  of the screen they go to. Verify by hand with a 2x MacBook beside a 1x main screen: the emblem stands whole at the main
+  screen's bottom right, its words are not cut, and the pill's Undo answers on either screen.
 - Media: `media/macos.rs`, MediaRemote where macOS answers, else Music, Spotify, TV and VLC through `osascript`.
 - The tidy key is Right Option+T: `paste/macos.rs` `copy` sends ⌘C (every app copies with it, terminals included), waits
   for the pasteboard's change count as Windows waits for the clipboard's sequence number, reads the text and puts the
