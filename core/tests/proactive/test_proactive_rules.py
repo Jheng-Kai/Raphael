@@ -268,7 +268,8 @@ async def test_every_speaker_plans_and_proposes_alike_and_a_plan_waits_as_a_card
     assert len(desk.events(asked)) == 2 and desk.service.store.jobs(every) == []
     with pytest.raises(RpcError):
         desk.service.model_tool("task_plan", {"start": True}, conversation_id=main)
-    started = desk.service.model_tool("task_plan", {"title": "sample LAUNCH", "start": True}, conversation_id=main)
+    started = desk.service.model_tool("task_plan", {"title": "sample LAUNCH", "start": True}, conversation_id=main, turn_id=asked)
+    assert [desk.events(asked)[-1][field] for field in ("type", "task_id", "state")] == ["task_card", started["task"]["id"], "running"]
     assert started["task"]["state"] == "running" and len(desk.work()) == 1
     assert desk.service.store.proposal(proposal["id"]).state == "accepted"
     assert len(desk.service.store.steps(started["task"]["id"])) == 1

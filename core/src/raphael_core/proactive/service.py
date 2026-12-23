@@ -154,11 +154,14 @@ class ProactiveService(Planning, Views, Running):
         if self._notify is not None:
             self._notify("agent.turn", {"turn_id": turn_id, "member_id": 0, "activity_only": True})
 
+    def _task_card(self, job: Job, state: str, text: str) -> dict:
+        return {"type": "task_card", "task_id": job.id, "conversation_id": job.conversation_id, "title": job.title,
+                "state": state, "text": text}
+
     def feed(self, job: Job, kind: str, text: str, *, notice: bool = True, quote: dict[str, str] | None = None) -> None:
         turn_id = self.say_turn(
             self._conversations.main(0), f"proactive:{job.id}:feed:{kind}:{self._now_ms()}", text,
-            events=({"type": "task_card", "task_id": job.id, "conversation_id": job.conversation_id, "title": job.title,
-                     "state": kind, "text": text},),
+            events=(self._task_card(job, kind, text),),
             **({"question": say(self._lang(), "start"), "quote": quote} if quote else {}))
         self.announce(turn_id, notice=notice)
 
@@ -256,8 +259,11 @@ class ProactiveService(Planning, Views, Running):
             else:
                 job = self.launch(title=title, goal=arguments.get("goal", ""), steps=arguments.get("steps"),
                                   proposal_id=waiting.id if waiting is not None else None)
+            if turn_id is not None:
+                self._history.add_message(turn_id, "event", json.dumps(self._task_card(job, job.state, job.title), ensure_ascii=False))
             return {"task": {"id": job.id, "title": job.title, "conversation_id": job.conversation_id, "state": job.state},
-                    "note": "The task runs in the background in its own conversation and ticks its steps there. Say so in one sentence."}
+                    "note": "The task runs in the background in its own conversation, and its card stands under your reply. "
+                            "Say in one sentence that it started."}
         proposal, _ = self.propose(kind="task", title=arguments.get("title"), reason=arguments.get("goal", ""),
                                    steps=arguments.get("steps"), source="chat", turn_id=turn_id, asked=True)
         return {"proposal": {"id": proposal.id, "title": proposal.title, "state": proposal.state},
