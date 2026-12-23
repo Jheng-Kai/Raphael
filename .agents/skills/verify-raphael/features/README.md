@@ -62,7 +62,7 @@ themes at 1120,720,1920x1080.
 ## Delete dialog and the member's colour on switches
 
 See [Conversation](conversation.md#the-delete-dialog) for R-UI-146: the one delete
-dialog is a small box (title, one sentence, two equal pill buttons, a red Delete button, no × and no lines). See
+dialog is a small one (title, one sentence, Cancel and a red Delete at the right, no × and no lines). See
 [Members](members.md#a-members-colour-on-its-switches) for R-UI-147: a switch that is on in a
 member's panel or settings page wears the member's colour. Selected scenes: the delete scenes listed in both
 sections, member-maker, member-maker-taken, member-panel-details, details, raphael-details, the member-switch

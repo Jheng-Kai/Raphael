@@ -46,6 +46,8 @@ const GATE = /^(:where\(:root\[data-keys\]\)|:root\[data-keys\])\s/;
 const SOFT = new Map([
   [".conversation-card .mail-in.mb-fin:focus", /^border-color: var\(--edge\)$/],
   [".conversation-card .mail-body.mb-fin:focus", /^border-color: var\(--edge\)$/],
+  [".field:focus-within", /^border-color: var\(--line-focus\)$/],
+  [".field.search:focus-within", /^border-color: var\(--line-focus\)$/],
 ]);
 
 describe("focus rings follow the keyboard only", () => {
@@ -80,7 +82,7 @@ describe("focus rings follow the keyboard only", () => {
     expect(overlay.find((rule) => rule.selectors.includes(":focus-visible"))?.body).toMatch(/outline:\s*none/);
   });
 
-  test("an open dropdown, a field typed into and the search pill draw no frame, even under the keyboard", () => {
+  test("an open dropdown and the search pill draw no frame, even under the keyboard, and a field typed into only brightens the line it has", () => {
     const quiet = [
       /^\.sel\[aria-expanded="true"\]$/,
       /\.mp-dd\[aria-expanded="true"\]$/,
@@ -90,9 +92,10 @@ describe("focus rings follow the keyboard only", () => {
       /^(:where\(:root\[data-keys\]\) )?\.mem-(body|title):focus$/,
     ];
     const bad = rules.flatMap((rule) =>
-      rule.selectors.filter((one) => quiet.some((q) => q.test(one)) && rings(rule.body).length).map((one) => `${rule.file}: ${one}`),
+      rule.selectors.filter((one) => quiet.some((q) => q.test(one)) && rings(rule.body).some((drawn) => !SOFT.get(one)?.test(drawn))).map((one) => `${rule.file}: ${one}`),
     );
     expect(bad).toEqual([]);
+    expect(rules.find((rule) => rule.file === "main/styles.css" && rule.selectors.includes(".field:focus-within"))?.body.trim()).toBe("border-color: var(--line-focus);");
   });
 
   test("a jump lights nothing: the composer looks the same focused, and the opened turn has no tint", () => {
