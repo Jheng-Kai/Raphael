@@ -6,6 +6,7 @@ Group rooms, colleagues, routines, connected-app events, owner work and quotas. 
 
 | ID | Date | Rule | Check | Severity | Evidence |
 | --- | --- | --- | --- | --- | --- |
+| R-ROOM-18 | 2026-12-23 | A room handoff checks the current membership of both the speaker and the recipient, including work passed on from the room. Removing the speaker during a reply prevents that reply from starting new work. | pytest | critical | core/tests/background/test_room_handoff.py::test_a_speaker_removed_during_a_reply_cannot_hand_on_room_work; core/tests/background/test_room_handoff.py::test_a_removed_member_cannot_pass_on_private_work_from_the_room |
 | R-WORK-25 | 2026-12-23 | Moving a question to the end of a conversation keeps the work linked to the original request and colleague. The same exchange shows the final answer on both sides. | pytest | hard | core/tests/background/test_handoff_questions.py::test_answer_reaches_both_sides_of_a_handoff_after_a_question |
 
 ## Raphael proposes, plans and follows work of several steps

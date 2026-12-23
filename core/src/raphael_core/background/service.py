@@ -1299,8 +1299,11 @@ class BackgroundService:
         if target is None:
             return refused('member_unknown_or_removed')
         source_room = source.room_id or (source_task.report_room_id if source_task else None)
-        if source_room is not None and not self._handoff_member_allowed(source_room,member):
-            return refused('member_removed_from_room')
+        if source_room is not None:
+            if not self._handoff_member_allowed(source_room, speaker.id):
+                return dataclasses.replace(refused('member_removed_from_room'), instruction="You are no longer in this room.")
+            if not self._handoff_member_allowed(source_room, member):
+                return refused('member_removed_from_room')
         if self._host.disabled:
             return refused('worker_disabled')
         parent = source_task if source.scope != "room" else None
