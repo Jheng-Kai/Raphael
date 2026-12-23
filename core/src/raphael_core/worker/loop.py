@@ -9,7 +9,7 @@ from uuid import uuid4
 from ..failures import CORRECTIVE_NOTE, SIGN_IN_FAILED, failed_kind, failure_ledger, signed_out, tool_failure, redact, scrub
 
 from .code_check import NOTE_HEAD as CODE_NOTE, CodeCheck
-from .context import CONTEXT_OVERFLOW, MIN_OUTPUT, REPLY_TOKENS, ContextKeeper, failed_commands, request_output_limit
+from .context import CONTEXT_OVERFLOW, MIN_OUTPUT, REPLY_TOKENS, ContextKeeper, failed_commands, request_output_limit, tool_tokens
 from .fit import clean_result, fit
 from .guards import (
     head_tail_split,
@@ -324,11 +324,8 @@ async def _run_task(
         if max_tokens is not None and max_tokens < MIN_OUTPUT:
             raise Stop("failed", CONTEXT_OVERFLOW)
         options = {"room": room} if room > 1 else {}
-        requested = REPLY_TOKENS * room
         if max_tokens is not None:
-            if (getattr(host, "reasoning_effort", "none") != "none"
-                    or min(max_tokens, request_output_limit(keeper.known_window, requested, messages, tools)) < requested):
-                options["max_tokens"] = max_tokens
+            options["max_tokens"] = max_tokens
         chat = host.chat(messages, tools, **options)
         turn = await _until(chat, cancelled, stall(), clock)
         if turn.tools is not None:
@@ -594,11 +591,7 @@ async def _wrap_up(
     max_tokens = keeper.output_room(asked)
     if max_tokens is not None and max_tokens < MIN_OUTPUT:
         return "", None
-    needs_room = max_tokens is not None and (
-        getattr(host, "reasoning_effort", "none") != "none"
-        or min(max_tokens, request_output_limit(keeper.known_window, REPLY_TOKENS, asked, ())) < REPLY_TOKENS
-    )
-    options = {"max_tokens": max_tokens} if needs_room else {}
+    options = {"max_tokens": max_tokens} if max_tokens is not None else {}
     try:
         turn = await _until(host.chat(asked, [], **options), cancelled, clock() + WRAP_UP_S, clock)
     except Stop:
@@ -608,6 +601,16 @@ async def _wrap_up(
     except Exception:
         return "", None
     return turn.content.strip(), INCOMPLETE if turn.finish_reason == LENGTH else None
+
+
+def remaining_output(window, messages, tools, *, measured, previous_tools, limit):
+    if measured is not None:
+        available = measured + previous_tools - tool_tokens(tools)
+    elif window:
+        available = request_output_limit(window, window, messages, tools)
+    else:
+        return limit
+    return available if limit is None else min(available, limit)
 
 
 def cut_tool_turn(turn) -> bool:

@@ -178,6 +178,14 @@ async def test_the_worker_passes_the_remaining_reply_budget_to_the_host(core):
     assert 0 < core.chat_requests[1]["max_tokens"] < 1_000
 
 
+async def test_measured_room_reaches_the_host_when_only_the_reasoning_would_exceed_it(core):
+    core.tools = [{"ok": True, "content": "A short receipt."}]
+    core.chats = [{**calling(), "prompt_tokens": 22_000}, final()]
+    result = await core.a.request("task.run", spec(context_window=32_000))
+    assert result["status"] == "done"
+    assert 8192 < core.chat_requests[1]["max_tokens"] < 10_240
+
+
 async def test_an_overflow_told_by_the_core_is_shrunk_and_sent_again(core):
     core.tools = [{"ok": True, "content": "tea " * 3000}]
     core.chats = [calling(), RpcError(WORKER_STOPPED, "no", {"stop": "failed", "detail": "context_overflow", "window": 2000}), final()]

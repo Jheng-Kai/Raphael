@@ -13,9 +13,9 @@ from ..brain.textnorm import public_line
 from ..brain.windows import remember
 from ..conversation_language import in_language
 from ..background.run import estimate_cost, summary_reply
-from ..worker.context import CONTEXT_OVERFLOW, MIN_OUTPUT, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens, total_tokens
+from ..worker.context import CONTEXT_OVERFLOW, MIN_OUTPUT, is_context_overflow, provider_window, reply_reserve, smaller_output, tool_tokens, total_tokens
 from ..worker.makeup import prompt_parts
-from ..worker.loop import ESCALATION, INCOMPLETE, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, assistant_message, cut_tool_turn, name_calls, run_task, tool_escalation
+from ..worker.loop import ESCALATION, INCOMPLETE, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, assistant_message, cut_tool_turn, name_calls, remaining_output, run_task, tool_escalation
 from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, incomplete_reply, loose_reply, parse_reply, public_reply
@@ -132,6 +132,7 @@ class NarratedLoop:
         self.reasoning_effort = self.model.partition("?effort=")[2] or reasoning_effort
         self.context_window = context_window
         self.max_tokens = REPLY_TOKENS
+        self._output_limit: int | None = None
         self.language, self.plain = language, plain
         self.system, self.user, self.tools = system + NARRATION_RULES, user, list(tools)
         self.progress, self.execute = progress, execute
@@ -172,7 +173,8 @@ class NarratedLoop:
         try:
             outage = Outage(RETRY_WAITS, PATIENT_WAITS, patient_ok=self.used_tools)
             previous_tools = tool_tokens(tools) if max_tokens is not None else 0
-            retry_cap = retry_of = None
+            retry_cap = self._output_limit
+            retry_of = None
             output_hints = 0
             retrying = False
             while True:
@@ -189,14 +191,8 @@ class NarratedLoop:
                     refresh = getattr(self, "refresh_tools", None)
                     if refresh is not None and tools:
                         tools = refresh()
-                    if max_tokens is not None:
-                        output_room = max_tokens + previous_tools - tool_tokens(tools)
-                    elif self.context_window:
-                        output_room = request_output_limit(self.context_window, self.context_window, messages, tools)
-                    else:
-                        output_room = None
-                    if retry_cap is not None:
-                        output_room = retry_cap if output_room is None else min(output_room, retry_cap)
+                    output_room = remaining_output(self.context_window, messages, tools, measured=max_tokens,
+                                                   previous_tools=previous_tools, limit=retry_cap)
                     if output_room is not None:
                         output = min(output, output_room)
                     if output <= 0:
@@ -205,7 +201,7 @@ class NarratedLoop:
                     sent = provider_messages(messages)
                     sent_tools = list(tools)
                     options = dict(reasoning_effort=self.reasoning_effort, **cache_options(self.cache_session, self.cache_ttl))
-                    if output_room is not None and self.reasoning_effort != "none":
+                    if output_room is not None:
                         options["output_room"] = output_room
                     request.sent()
                     answer = await self.client.chat_tools(
@@ -231,8 +227,8 @@ class NarratedLoop:
                             self.last_failure = dataclasses.replace(classify(error), kind="invalid_request")
                             raise Stop("failed", "invalid_request") from None
                         output_hints += 1
-                        self.max_tokens, room = min(self.max_tokens, smaller), 1
-                        retry_cap = smaller
+                        self._output_limit = retry_cap = smaller
+                        room = 1
                         continue
                     if is_context_overflow(error):
                         window = provider_window(error)
