@@ -2,6 +2,12 @@
 
 Attachments, files a member reads and writes, and pages. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## Paid media
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-MEDIA-09 | 2026-12-23 | A temporary failure while checking or downloading paid media retries only the read of the same job, up to five attempts. Raphael never automatically repeats the purchase. An interrupted long reading keeps completed parts for the same conversation, text, provider, model and voice. Saving the recording removes its parts. Each reading discards leftover parts older than three days if possible. Cleanup failures never prevent playback. | pytest | critical | core/tests/services/test_paid_media.py::test_paid_media_retries_each_read_without_resubmitting; core/tests/services/test_paid_media.py::test_purchase_is_never_repeated_and_read_retries_end; core/tests/services/test_paid_media.py::test_completed_parts_survive_restart_in_their_own_conversation; core/tests/services/test_paid_media.py::test_reading_cleans_up_only_old_speech_parts_even_if_one_cannot_be_deleted |
+
 ## A copied file keeps the copy before it, told by order
 
 A file copied for the clipboard kept the copy before it and removed older ones by the folders' file times. Windows sets a file time in steps of about 15.6 ms, so two copies made in one step had the same time, and the copy before could be removed in place of an older one.
