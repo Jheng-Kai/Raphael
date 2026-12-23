@@ -200,9 +200,11 @@ async def test_a_patrol_is_asked_for_ideas_to_begin_with_until_one_has_left_an_i
     await desk.service.builtin_ready()
     brief, patrol = (desk.rig.service.store.routine(desk.settings.get("proactive_routines")[key]) for key in ("brief", "patrol"))
     desk.service.propose(kind="task", title="Plan the sample trip", steps=STEPS, source="chat")
-    assert FIRST_LOOK in desk.service.routine_text(patrol) and FIRST_LOOK not in desk.service.routine_text(brief)
+    first = desk.service.routine_text(patrol)
+    assert first.index(patrol.prompt) < first.index(FIRST_LOOK) and FIRST_LOOK not in desk.service.routine_text(brief)
+    assert "always leaves three proposals" in FIRST_LOOK and "propose nothing" not in first
     desk.service.propose(kind="task", title="Compare sample prices", steps=STEPS, source="patrol")
-    assert FIRST_LOOK not in desk.service.routine_text(patrol)
+    assert FIRST_LOOK not in desk.service.routine_text(patrol) and "propose nothing" in desk.service.routine_text(patrol)
     assert "At most one of them may need an app that is not connected yet" in FIRST_LOOK and "Never a tour of the app" in FIRST_LOOK
 
 

@@ -15,8 +15,8 @@ from ..management import ORIGIN_TURN
 from ..protocol import invalid_params
 from ..ui_languages import normalize_language
 from ..worker.guards import wrap_untrusted
-from .planning import (BUILTIN, FIRST_LOOK, HOURLY_PROPOSALS, LEDGER_DAYS, LEDGER_MAX, LOOK_SOON_MS, OPEN_PROPOSALS, PROACTIVE,
-                       SUGGESTION_QUIET_MS, TASKS_LISTED, Planning, line, refused)
+from .planning import (BUILTIN, FIRST_LOOK, HOURLY_PROPOSALS, LEDGER_DAYS, LEDGER_MAX, LOOK_SOON_MS, NOTHING_NEW, OPEN_PROPOSALS,
+                       PROACTIVE, SUGGESTION_QUIET_MS, TASKS_LISTED, Planning, line, refused)
 from .runner import Running
 from .store import ACTIVE_STATES, ENDED_STATES, PROPOSAL_KINDS, REASON_MAX, TITLE_MAX, Job, ProactiveStore, Proposal
 from .views import Views
@@ -98,9 +98,10 @@ class ProactiveService(Planning, Views, Running):
         key = next((key for key, value in saved.items() if value == routine.id and key in BUILTIN), None)
         if key is None:
             return None
-        first = FIRST_LOOK if key == "patrol" and not self.store.proposals_since("patrol", 0) else ""
-        return (BUILTIN[key]["rules"] + first + f"\n\nThe owner's words for this run, first where they differ:\n{routine.prompt}"
-                + self.ledger())
+        first = key == "patrol" and not self.store.proposals_since("patrol", 0)
+        rules = BUILTIN[key]["rules"].removesuffix(NOTHING_NEW) if first else BUILTIN[key]["rules"]
+        return (rules + f"\n\nThe owner's words for this run, first where they differ:\n{routine.prompt}"
+                + (FIRST_LOOK if first else "") + self.ledger())
 
     def look_soon(self, first_only: bool = False) -> None:
         patrol = self._members.store.routine(self._settings.get("proactive_routines").get("patrol", 0))

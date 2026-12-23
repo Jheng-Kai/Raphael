@@ -27,17 +27,18 @@ BRIEF_PROMPT = (
     "recent work), then write one short brief: what happened, what waits for the owner today, what is at risk. "
     "Read only: send, post, pay, delete and change nothing. " + WAITING_RULE
 )
+NOTHING_NEW = " When nothing new waits on the owner, end with one short line and propose nothing."
 PATROL_PROMPT = (
     "Patrol. Look over what changed since the last patrol with the read tools this run has (mail, the calendar's next "
-    "three days, unfinished work of the team). Read only: send, post, pay, delete and change nothing. " + WAITING_RULE +
-    " When nothing new waits on the owner, end with one short line and propose nothing."
+    "three days, unfinished work of the team). Read only: send, post, pay, delete and change nothing. " + WAITING_RULE + NOTHING_NEW
 )
 FIRST_LOOK = (
-    "\n\nThis is your first look around for this owner. When fewer than three items wait on them, make it three with small ideas "
-    "to begin with, one proposal_create each: something the team can finish today for this owner, from the slimes' own jobs, "
-    "from what the owner has said and from the apps that are connected. At most one of them may need an app that is not "
-    "connected yet, and its reason then says which app and what it adds. Never a tour of the app, never a general tip. End "
-    "with one or two sentences that name what you left and nothing else."
+    "\n\nThis run is your first look around for this owner, and it differs from the later ones in one thing: it always leaves "
+    "three proposals, also when nothing is new and nothing waits on them. Make up what is missing with small ideas to begin "
+    "with, one proposal_create each: something the team can finish today for this owner, from the slimes' own jobs, from what "
+    "the owner has said and from the apps that are connected. At most one of them may need an app that is not connected yet, "
+    "and its reason then says which app and what it adds. Never a tour of the app, never a general tip. End with one or two "
+    "sentences that name what you left and nothing else."
 )
 BUILTIN = {
     "brief": {"title": "brief_title", "prompt": "brief_prompt", "rules": BRIEF_PROMPT, "source": "brief",
