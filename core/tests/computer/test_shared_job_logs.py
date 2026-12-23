@@ -1,5 +1,4 @@
 import os
-import shutil
 import subprocess
 import time
 
@@ -10,7 +9,7 @@ from raphael_core.computer.vm import GUEST, scratch_args
 from .test_vm import desktop
 
 
-@pytest.mark.skipif(shutil.which("sh") is None, reason="Requires a POSIX shell")
+@pytest.mark.skipif(os.name == "nt", reason="the logs are kept inside the Linux computer")
 @pytest.mark.parametrize("shared", [True, False])
 async def test_old_job_logs_are_cleaned(desktop, tmp_path, shared):
     vm, _, _ = desktop
