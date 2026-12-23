@@ -833,7 +833,7 @@ npm run look -- conversation-share chat search --theme both --width 1120,720,192
 
 The left of a member conversation's top row is the status list (status-light.ts, R-HEAD-01): one icon whose tooltip
 names who waits, works or finished. A press lists them in the shared menu with a coloured dot each: `status.groupNeeds` ("Waiting for you"; waiting for the
-owner, or work that went wrong), `status.groupDone` ("Finished"; finished work not opened yet), then `status.groupBusy` ("Working"); picking one opens its conversation and shows its member in the sidebar: a folded folder that holds it opens and its row, when not wholly in view, scrolls to the middle of the list (`reveal`, R-SIDE-09, as every other way of opening a member does). It
+owner, or work that went wrong), `status.groupDone` ("Finished"; finished work not opened yet), then `status.groupBusy` ("Working"); picking one opens its conversation and shows its member in the sidebar: a folded folder that holds it opens and its row, when not wholly in view, scrolls to the middle of the list (`reveal`, R-SIDE-09, as every other way of opening a member does). A row for one of Raphael's tasks carries the task's title beside Raphael's face, and marking the task done takes the row out. It
 follows `slime-activity`, told by slime.ts whenever a member's live state changes, the roster's `waiting` and `unread`,
 and the conversation's actual opening path. The menu leaves the header dot on while any conversation
 has unopened finished news or an unseen waiting card. It uses the most urgent unseen colour, with no dot
