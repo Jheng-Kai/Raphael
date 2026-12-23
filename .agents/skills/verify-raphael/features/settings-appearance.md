@@ -112,7 +112,7 @@ npm run look -- profile appearance dictation tools safety models about settings-
 
 `settings-shell` checks the pane order and refuses group names, the search and a line under a tab's name on every settings scene, and that the close stays at the dialog's top right while the page scrolls (R-UI-179, R-UI-182).
 
-The dialog's one form: 904 x 704 px (less in a small window) with 20 px corners, the list of pages 217 px wide behind a hairline, and one close, `.modal > .modal-x`, that belongs to the dialog and never to a page (R-UI-179). A page starts with its name at 23 px; once that has scrolled away `.modal-bar` comes in, a 52 px bar with the name in the middle (`scroll-marks.ts` sets `data-scrolled` on `.modal`). A page reached from another has `pageBar` instead: the way back, the name, the page's actions. A section's name starts where its card's words start (`--card-pad`, R-UI-172). `settings-shell`, `settings-alignment` and `content-width` measure them.
+The dialog's one form: 904 x 704 px (less in a small window) with 20 px corners, the list of pages 217 px wide behind a hairline, and one close, `.modal > .modal-x`, that belongs to the dialog and never to a page (R-UI-179). A page starts with its name at 22 px; once that has scrolled away `.modal-bar` comes in, a 52 px bar with the name in the middle (`scroll-marks.ts` sets `data-scrolled` on `.modal`). A page reached from another has `pageBar` instead: the way back, the name, the page's actions. A section's name starts where its card's words start (`--card-pad`, R-UI-172). `settings-shell`, `settings-alignment` and `content-width` measure them.
 
 ## Signed updates
 
