@@ -6,7 +6,7 @@ import type { AgentTurn } from "../types";
 
 export const PAGE_SIZE = 50;
 
-type Page = Awaited<ReturnType<typeof agentHistoryList>>;
+export type HistoryPage = Awaited<ReturnType<typeof agentHistoryList>>;
 
 export class HistoryRange {
   before?: number;
@@ -14,7 +14,20 @@ export class HistoryRange {
   more = false;
   browsing = false;
 
-  apply(loaded: AgentTurn[], query: AgentHistoryQuery, page: Page, got: AgentTurn[]): AgentTurn[] {
+  rows(page: HistoryPage, retracted: ReadonlySet<string>): AgentTurn[] {
+    const first = page.delta ? this.before : undefined;
+    const last = page.has_more ? page.next_after_id : undefined;
+    return page.turns.filter(turn => (first === undefined || turn.id >= first) && (last === undefined || turn.id <= last)
+      && (!turn.session_id || !retracted.has(turn.session_id)));
+  }
+
+  through(id: number, page: HistoryPage, retracted: ReadonlySet<string>): AgentTurn[] {
+    this.after = id;
+    this.browsing = this.more = true;
+    return this.apply([], { before_id: id + 1 }, page, this.rows(page, retracted));
+  }
+
+  apply(loaded: AgentTurn[], query: AgentHistoryQuery, page: HistoryPage, got: AgentTurn[]): AgentTurn[] {
     if (query.before_id !== undefined) {
       const first = oldestId(page.turns);
       this.before = page.turns.length === PAGE_SIZE && first !== undefined && first < query.before_id ? first : undefined;
@@ -37,7 +50,8 @@ export class HistoryRange {
       this.browsing = this.more;
       return threadOrder(got);
     }
-    this.more = this.browsing = false;
+    this.more = false;
+    this.browsing = false;
     const next = refreshTurns(loaded, got, PAGE_SIZE);
     if (!next.keptOlder) this.before = page.turns.length === PAGE_SIZE || page.trimmed ? oldestId(page.turns) : undefined;
     return next.turns;

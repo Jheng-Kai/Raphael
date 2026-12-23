@@ -6,7 +6,8 @@ import { cardDisclosureHTML, cardFailure, cardHTML, cardPromptText } from "../ca
 import { patchThread, threadLineIdentity } from "../thread-diff";
 import { ThreadRenderCache } from "../thread-render";
 import { mountTranscriptWindow } from "../transcript-window";
-import { HistoryRange, PAGE_SIZE, PagedTranscript, TurnRevisions } from "./agent-history";
+import { HistoryRange, PAGE_SIZE, PagedTranscript, TurnRevisions, type HistoryPage } from "./agent-history";
+import { LibraryVisit, type LibraryPage } from "./agent-library";
 import { composioAction, composioText } from "../composio-result";
 
 import { conversationChange, newestConversation, type ConversationInfo } from "../conversation-list";
@@ -54,7 +55,7 @@ import { createProactive } from "../proactive";
 import { cardTurns, waitingHTML } from "../proactive-cards";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
-import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn, waitingTurn } from "../conversation";
+import { TYPED, VOICE, delegatedTurn, exchangeTurn, newestMatch, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn, waitingTurn } from "../conversation";
 import { carryTyped } from "../secret-card";
 import { carryMoved } from "../typed-carry";
 import { carryEditor, lastOwnerTurnId, ownerEditable } from "../message-edit";
@@ -353,8 +354,7 @@ export function createAgent(app: AppContext, places?: {
   });
   document.addEventListener("visibilitychange", proactive.draw);
   const conversationCache = new Map<number, ConversationInfo[]>();
-  let targetTurn: number | undefined;
-  let targetQuiet = false;
+  let readingTarget: { member: number; conversation?: number; id: number; quiet: boolean } | undefined;
   const quotaHost = document.createElement("div"); quotaHost.className = "quota-chips";
   quotaHost.hidden = true;
   const modelHost = document.createElement("div"); modelHost.className = "model-chips";
@@ -446,7 +446,8 @@ export function createAgent(app: AppContext, places?: {
       members.select(member, keepDetailsTab);
       return;
     }
-    chosenConversations.set(member, id); targetTurn = turnId; targetQuiet = quiet;
+    chosenConversations.set(member, id);
+    readingTarget = turnId === undefined ? undefined : { member, conversation: id, id: turnId, quiet };
     if (changed) members.select(member, keepDetailsTab);
     else {
       switchThread(); places?.changed();
@@ -638,6 +639,7 @@ export function createAgent(app: AppContext, places?: {
   let turns: AgentTurn[] = [];
   let pendingQuestions: { member: number; conversation?: number; questions: OwnerQuestion[] } | undefined;
   let range = new HistoryRange();
+  let libraryReturn: LibraryVisit | null = null;
   let loadingEarlier = false;
   let failure: (() => string) | null = null;
   let pending = false;
@@ -792,9 +794,9 @@ export function createAgent(app: AppContext, places?: {
   const own = (): AgentTurn[] => startedTurns(turns).filter((turn) => !exchangeTurn(turn));
   mountConversationScroll(scroller);
   passWheelUnder(el.querySelector<HTMLElement>(":scope > .mb-chat > .mb-head")!, scroller.parentElement!);
-  const turnWindow = new PagedTranscript(() => range.more, () => load(false, true), () => render());
+  const turnWindow = new PagedTranscript(() => range.browsing, () => load(false, true), () => render());
   scroller.addEventListener("conversation-latest", event => {
-    if (!range.more && targetTurn === undefined) return;
+    if (!range.more && !readingTarget) return;
     event.stopImmediatePropagation();
     void loadLatest();
   });
@@ -1066,7 +1068,7 @@ export function createAgent(app: AppContext, places?: {
     const latestTurnId = newestMatch(chronological, turn => turn.source !== "proactive")?.id;
     const nextStepTurnId = range.more || outgoing.some(belongs) || hearingHere || searching || latestTurnId === answeredNextSteps.get(draftKey()) ? undefined : latestTurnId;
     const unseen = openingThread && unreadFrom !== null ? chronological.findIndex(turn => turn.id >= unreadFrom!) : -1;
-    const openingTarget = targetTurn ?? (unseen >= 0 && !unreadInTail(unseen, chronological.length) ? chronological[unseen]!.id : undefined);
+    const openingTarget = readingTarget?.id ?? (unseen >= 0 && !unreadInTail(unseen, chronological.length) ? chronological[unseen]!.id : undefined);
     if (openingTarget !== undefined && openingTarget !== openingWindowTarget && chronological.some(turn => turn.id === openingTarget)) {
       turnWindow.focus(String(openingTarget), chronological.map(turn => String(turn.id))); openingWindowTarget = openingTarget;
     }
@@ -1130,6 +1132,7 @@ export function createAgent(app: AppContext, places?: {
       const at = !waitingCard && last && mounted.some(waitingTurn) ? out.findIndex(line => line.key === last.key) + 1 : out.length;
       out.splice(at, 0, { key: `presence:${memberId()}:${conversationId()}`, html: `<li class="tn tn-presence"><div class="ra"><div class="ra-body">${livePresenceHTML(shape, tailWords.progress, tailWords.words)}</div></div></li>` });
     }
+    if (libraryReturn?.member === memberId() && libraryReturn.destination === conversationId()) libraryReturn.keepCard(out, mounted, turns);
     return out;
   }
 
@@ -1178,7 +1181,7 @@ export function createAgent(app: AppContext, places?: {
 
   const historyRevisions = new TurnRevisions();
   let renderedPage = "";
-  const pageStamp = (): string => JSON.stringify([new Date(Date.now()).toDateString(), memberId(), conversationId(), unreadFrom, pending, historyRevisions.stamp(turns), proactive.planOf(conversationId()), outgoing, hearing, question, failure !== null, range.before, range.more, loadingEarlier,
+  const pageStamp = (): string => JSON.stringify([new Date(Date.now()).toDateString(), memberId(), conversationId(), unreadFrom, pending, historyRevisions.stamp(turns), proactive.planOf(conversationId()), outgoing, hearing, question, failure !== null, range.before, range.more, loadingEarlier, libraryReturn?.revision,
     [...state.stopping], [...state.sendingNow], [...state.rerunning], answering, searching]);
   function render(follow = false): void {
     renderedPage = pageStamp();
@@ -1215,7 +1218,7 @@ export function createAgent(app: AppContext, places?: {
     hadTurns = true;
     const wasEmpty = scroller.hidden || renderedThread.length === 0;
     scroller.hidden = false;
-    const keepUp = !searching && !range.more && (follow || wasEmpty || richScrollFollows(scroller));
+    const keepUp = !searching && !range.browsing && (follow || wasEmpty || richScrollFollows(scroller));
     if (follow) turnWindow.latest();
     drawingFollows = keepUp && !turnWindow.after;
     drawDock();
@@ -1282,9 +1285,9 @@ export function createAgent(app: AppContext, places?: {
   const staleHistory = new Map<number, number>();
   const wholeReadDue = (member: number): void => { staleHistory.set(member, (staleHistory.get(member) ?? 0) + 1); };
   let readAgain = false;
-  const needsUnreadHistory = (): boolean => openingThread && targetTurn === undefined && unreadFrom !== null && range.before !== undefined && range.before > unreadFrom;
+  const needsUnreadHistory = (): boolean => openingThread && !readingTarget && unreadFrom !== null && range.before !== undefined && range.before > unreadFrom;
   function finishOpening(): void {
-    if (!openingThread || !unreadCaptured || pending || needsUnreadHistory() || !visible || scroller.hidden || targetTurn !== undefined || members.settings.isOpen()) return;
+    if (!openingThread || !unreadCaptured || pending || needsUnreadHistory() || !visible || scroller.hidden || readingTarget || members.settings.isOpen()) return;
     openingThread = false;
     releaseRichScroll(scroller);
     if (!openUnread(scroller)) followRichScroll(scroller);
@@ -1344,8 +1347,7 @@ export function createAgent(app: AppContext, places?: {
     }
   }
   function loadLatest(): Promise<void> {
-    targetTurn = undefined;
-    targetQuiet = false;
+    readingTarget = undefined;
     openingThread = false;
     holdOpening();
     return load(false, false, true);
@@ -1361,10 +1363,10 @@ export function createAgent(app: AppContext, places?: {
     else stage.setAttribute("aria-busy", "true");
     let got: AgentTurn[];
     const staleVersion = staleHistory.get(memberId());
-    const deltaRead = !earlier && !latest && (fromEvent || range.more) && loadedThread && turns.length > 0 && targetTurn === undefined && staleVersion === undefined;
+    const deltaRead = !earlier && !latest && (fromEvent || range.more) && loadedThread && turns.length > 0 && !readingTarget && staleVersion === undefined;
     const requestedIds = deltaRead ? [...new Set([...dirtyTurnIds, ...turns.filter(turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting" || turn.handoffs?.some(handoff => OPEN_HANDOFF.has(handoff.state))).map(turn => turn.id)])].slice(0, 50) : [];
     requestedIds.forEach(id => dirtyTurnIds.delete(id));
-    let page: Awaited<ReturnType<typeof api.agentHistoryList>>;
+    let page: HistoryPage;
     let params: api.AgentHistoryQuery;
     try {
       const before = earlier ? range.before : undefined;
@@ -1377,9 +1379,9 @@ export function createAgent(app: AppContext, places?: {
       const chosen = conversationId();
       params = {
           limit: PAGE_SIZE,
-          ...(deltaRead ? { after_id: range.after, turn_ids: requestedIds.filter(id => range.before === undefined || id >= range.before) } : {}),
+          ...(deltaRead ? { after_id: range.after, turn_ids: requestedIds } : {}),
           ...(chosen !== undefined ? { conversation_id: chosen } : {}),
-          ...(!earlier && targetTurn !== undefined ? { around_id: targetTurn } : {}),
+          ...(!earlier && readingTarget ? { around_id: readingTarget.id } : {}),
           ...(before === undefined ? {} : { before_id: before }),
           ...(member === RAPHAEL_ID ? {} : { member_id: member }),
         };
@@ -1394,8 +1396,7 @@ export function createAgent(app: AppContext, places?: {
         contextReading.read(roomPane.active ? undefined : chosen ?? conversationCache.get(member)?.find(item => item.is_default)?.id,
           page.turns.map(turn => `${turn.id}:${turn.status}:${turn.steps?.length ?? 0}`).join(","));
       }
-      const through = page.has_more ? page.next_after_id : undefined;
-      got = page.turns.filter(turn => (through === undefined || turn.id <= through) && (!turn.session_id || !retracted.has(turn.session_id)));
+      got = range.rows(page, retracted);
     } catch (err) {
       if (mine === loads) requestedIds.forEach(id => dirtyTurnIds.add(id));
       if (mine !== loads) {
@@ -1440,6 +1441,7 @@ export function createAgent(app: AppContext, places?: {
     if (earlier) loadingEarlier = false;
     else pending = false;
     turns = range.apply(turns, params, page, got);
+    if (page.delta && libraryReturn?.member === memberId() && libraryReturn.destination === conversationId()) libraryReturn.refresh(page);
     if (!earlier) adoptSentPictures(got);
     if (!earlier && turns.some(turn => working.has(turn.id) && turn.status !== "running" && turn.status !== "queued" && !isLive(turn.task))) scroller.dispatchEvent(new CustomEvent("conversation-news"));
     for (const turn of turns) if (turn.task && !isLive(turn.task)) state.stopping.delete(turn.task.id);
@@ -1458,20 +1460,19 @@ export function createAgent(app: AppContext, places?: {
       await readPage(true);
     }
     if (mine !== loads) return;
-    if (page.has_more && !range.browsing || dirtyTurnIds.size) scheduleRefresh();
+    if ((page.has_more && !range.browsing) || dirtyTurnIds.size) scheduleRefresh();
     finishOpening();
     greetIfSilent();
-    if (targetTurn !== undefined) {
+    if (readingTarget) {
       openingThread = false;
       holdOpening();
       releaseRichScroll(scroller);
-      const target = thread.querySelector<HTMLElement>(`[data-id="${targetTurn}"]`);
+      const target = thread.querySelector<HTMLElement>(`[data-id="${readingTarget.id}"]`);
       if (target) {
         target.scrollIntoView?.({ block: "center" });
-        if (!targetQuiet) { target.classList.add("is-search-target"); setTimeout(() => target.classList.remove("is-search-target"), 2400); }
+        if (!readingTarget.quiet) { target.classList.add("is-search-target"); setTimeout(() => target.classList.remove("is-search-target"), 2400); }
       }
-      targetTurn = undefined;
-      targetQuiet = false;
+      readingTarget = undefined;
     }
   }
 
@@ -1585,7 +1586,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function showSentMessage(): void {
-    if (range.more || targetTurn !== undefined) void loadLatest();
+    if (range.more || readingTarget) void loadLatest();
     else render(true);
   }
 
@@ -1997,6 +1998,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   function switchThread(): void {
+    if (readingTarget && (readingTarget.member !== memberId() || readingTarget.conversation !== conversationId())) readingTarget = undefined;
     rememberThread();
     drawQuotas();
     prediction.clear();
@@ -2021,7 +2023,7 @@ export function createAgent(app: AppContext, places?: {
     attachmentEpoch++;
     attachmentMedia.reset();
     resetDrop();
-    const known = targetTurn === undefined ? remembered.get(threadKey()) : undefined;
+    const known = !readingTarget ? remembered.get(threadKey()) : undefined;
     shownThread = known ? threadKey() : "";
     turns = known?.turns ?? [];
     hadTurns = false;
@@ -3029,49 +3031,50 @@ export function createAgent(app: AppContext, places?: {
     if (heldKey !== null) releaseKey();
   });
 
-  let libraryReturn: { member: number; conversation: number | undefined; bottom: boolean; top: number; window: ReturnType<typeof turnWindow.snapshot>; spoke: boolean } | null = null;
-  async function openLibraryPage(page: { id: string; title: string; conversation?: number; turn: number }): Promise<void> {
-    const back = { member: memberId(), conversation: conversationId(), bottom: atBottom(), top: scroller.scrollTop, window: turnWindow.snapshot(), spoke: false };
+  async function openLibraryPage(page: LibraryPage): Promise<void> {
+    const anchor = range.more ? turns[turnWindow.before + Math.floor((turnWindow.mounted - 1) / 2)]?.id : undefined;
+    const back = new LibraryVisit(page, memberId(), conversationId(), turnWindow.snapshot(), scroller.scrollTop, !turnWindow.after && atBottom(), anchor);
     libraryReturn = back;
     const opened = pagesHost.show(page.id, page.title, () => leaveLibraryPage(back));
-    const conversation = page.conversation ?? back.conversation;
     try {
-      if (conversation !== undefined && conversation !== back.conversation) openConversation(back.member, conversation, page.turn, true);
-      else if (!thread.querySelector(`.tn[data-id="${page.turn}"]`)) await revealTurn(page.turn);
+      if (back.destination !== undefined && back.destination !== back.conversation) openConversation(back.member, back.destination, page.turn, true);
+      else {
+        await back.readCard(turns);
+        if (libraryReturn === back && !thread.querySelector(`.tn[data-id="${page.turn}"]`)) render();
+      }
     } catch (error) {
+      if (libraryReturn !== back) return;
       pagesHost.close();
       toaster.info(describeError(error));
       return;
     }
     await opened;
   }
-  function leaveLibraryPage(back: NonNullable<typeof libraryReturn>): void {
-    if (libraryReturn === back) libraryReturn = null;
-    if (memberId() !== back.member || roomPane.active) return;
-    const away = back.conversation !== undefined && conversationId() !== back.conversation && !back.spoke;
-    const place = (): void => {
-      if (memberId() !== back.member) return;
-      if (turnWindow.restore(back.window)) { drawingFollows = false; render(); }
-      else if (away) return;
+  function leaveLibraryPage(back: LibraryVisit): void {
+    if (libraryReturn !== back) return;
+    libraryReturn = null;
+    if (memberId() !== back.member || roomPane.active || conversationId() !== back.destination) return;
+    if (back.spoke) { render(true); return; }
+    if (back.conversation === undefined || conversationId() === back.conversation) { render(); return; }
+    openConversation(back.member, back.conversation, back.anchor, true);
+    const home = range;
+    void load(false).then(() => {
+      if (range !== home || !turnWindow.restore(back.window)) return;
+      releaseRichScroll(scroller);
+      render();
       if (back.bottom) { followRichScroll(scroller); scroller.scrollTop = scroller.scrollHeight; }
-      else { releaseRichScroll(scroller); scroller.scrollTop = back.top; }
-    };
-    if (away) {
-      openConversation(back.member, back.conversation!);
-      void load(false).then(place);
-    } else if (JSON.stringify(turnWindow.snapshot()) !== JSON.stringify(back.window)) place();
+      else scroller.scrollTop = back.top;
+    });
   }
 
   async function revealTurn(id: number): Promise<void> {
     releaseRichScroll(scroller);
-    const member = memberId(), conversation = conversationId();
     if (!turns.some(turn => turn.id === id)) {
-      const page = await api.agentHistoryList({ member_id: member, conversation_id: conversation, around_id: id, limit: PAGE_SIZE });
-      if (member !== memberId() || conversation !== conversationId()) return;
-      turns = mergeTurns(turns, page.turns);
+      readingTarget = { member: memberId(), conversation: conversationId(), id, quiet: true };
+      openingWindowTarget = undefined;
+      return readPage(false);
     }
-    const keys = turns.map(turn => String(turn.id));
-    if (turnWindow.focus(String(id), keys)) { drawingFollows = false; render(); }
+    if (turnWindow.focus(String(id), turns.map(turn => String(turn.id)))) { drawingFollows = false; render(); }
   }
 
   async function jumpQuote(control: HTMLElement): Promise<void> {
@@ -3086,7 +3089,7 @@ export function createAgent(app: AppContext, places?: {
     while (!target && range.before !== undefined) {
       const before = range.before, page = await api.agentHistoryList({member_id:member,conversation_id:conversation,before_id:before,limit:PAGE_SIZE});
       if (origin !== range || member !== memberId() || conversation !== conversationId() || range.before !== before) return;
-      turns = range.apply(turns, { before_id: before }, page, page.turns);
+      turns = range.apply(turns, { before_id: before }, page, range.rows(page, retracted));
       target = source();
     }
     if (target) { await revealTurn(target.id); thread.querySelector<HTMLElement>(`.tn[data-id="${target.id}"]`)?.scrollIntoView({block:"center"}); }
@@ -3216,7 +3219,7 @@ export function createAgent(app: AppContext, places?: {
         openConversation(memberId, target.conversation_id, turnId);
         return;
       }
-      turns = mergeTurns(turns, result.turns);
+      if (target && !turns.some(turn => turn.id === turnId)) turns = range.through(turnId, result, retracted);
       await revealTurn(turnId);
       el.querySelector<HTMLElement>(`.tn[data-id="${turnId}"]`)?.scrollIntoView({ block: "center" });
     }).catch(error => toaster.info(describeError(error)));

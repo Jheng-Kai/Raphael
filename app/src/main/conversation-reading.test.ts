@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentTurn, AppContext, MainEvent, Member, MembersList } from "./types";
+import type { AgentHistoryQuery } from "./api";
 
 const api = vi.hoisted(() => Object.fromEntries([
   "statusGet", "agentHistoryList", "agentSent", "agentHistoryClear", "agentAskText", "agentRetract", "agentStop", "agentSendNow",
@@ -15,6 +16,7 @@ import { Cleared } from "./cleared";
 import { createAgent } from "./pages/agent";
 import { closeMenu } from "./ui";
 
+const PAGE_ID = "a".repeat(32);
 const member = (id: number, name: string): Member => ({
   id, name, role: "", instructions: "", avatar: "", group_id: null, model: "", tools: null, position: id, created: 0,
   unread: false, waiting: false, preview: "", last_at: null,
@@ -28,9 +30,9 @@ const turn = (id: number, of: number, more: Partial<AgentTurn> = {}): AgentTurn 
 
 let stored: AgentTurn[] = [];
 
-function historyList(q: { limit?: number; member_id?: number; before_id?: number; around_id?: number; after_id?: number; turn_ids?: number[] }) {
+function historyList(q: AgentHistoryQuery) {
   const limit = Math.min(Math.max(q.limit ?? 50, 1), 200);
-  const mine = stored.filter(item => (item.member_id ?? 0) === (q.member_id ?? 0));
+  const mine = stored.filter(item => (item.member_id ?? 0) === (q.member_id ?? 0) && (q.conversation_id === undefined || q.conversation_id === item.conversation_id));
   const newestFirst = (items: AgentTurn[]): AgentTurn[] => [...items].sort((a, b) => b.id - a.id);
   const copy = (items: AgentTurn[]): AgentTurn[] => structuredClone(items);
   if (q.after_id !== undefined) {
@@ -58,6 +60,13 @@ const shownIds = (): number[] => [...document.querySelectorAll<HTMLElement>(".pa
 const editable = (): number[] => [...document.querySelectorAll<HTMLElement>('.page-agent .owner-message [data-act="edit-message"]:not([hidden])')]
   .map(button => Number(button.closest<HTMLElement>(".tn")!.dataset.id));
 const windowTotal = (): number => Number($(".page-agent .ra-scroll").dataset.windowTotal);
+
+function holdNextRead(): () => void {
+  let finish!: () => void;
+  api.agentHistoryList.mockImplementationOnce((query: AgentHistoryQuery) =>
+    new Promise(resolve => { finish = () => resolve(historyList(query)); }));
+  return () => finish();
+}
 
 function mount(): void {
   const app = {
@@ -101,7 +110,7 @@ beforeEach(() => {
   document.body.innerHTML = "";
   for (const fn of Object.values(api)) fn.mockReset();
   stored = [turn(1, 0)];
-  api.agentHistoryList.mockImplementation(async (q: Parameters<typeof historyList>[0]) => historyList(q));
+  api.agentHistoryList.mockImplementation(async (q: AgentHistoryQuery) => historyList(q));
   api.agentQuestionOpen.mockResolvedValue(null);
   api.membersList.mockImplementation(async () => structuredClone(LIST));
   api.membersRead.mockResolvedValue({}); api.membersViewing.mockResolvedValue({});
@@ -114,13 +123,19 @@ beforeEach(() => {
   api.statusGet.mockResolvedValue({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } });
   api.roomsList.mockResolvedValue({ rooms: [] });
   api.pagesViewing.mockResolvedValue({ viewing: null });
+  api.pagesOpen.mockResolvedValue({ url: "about:blank", title: "Plan", rev: 1, height: 300, source: "html", server: null });
   api.core.mockImplementation(async (method: string, params: Record<string, unknown> = {}) => {
-    if (method === "conversations.list") return { conversations: [{ id: Number(params.member_id) * 10 + 1, member_id: params.member_id, is_default: 1, kind: "main", title: "", created_at_ms: 1, updated_at_ms: 1 }] };
+    if (method === "conversations.list") {
+      const main = { id: Number(params.member_id) * 10 + 1, member_id: params.member_id, is_default: 1, kind: "main", title: "", created_at_ms: 1, updated_at_ms: 1 };
+      return { conversations: params.member_id === 3 ? [main, { ...main, id: 32, is_default: 0, updated_at_ms: 0 }] : [main] };
+    }
     if (method === "settings.get") return { settings: {} };
     if (method === "messages.search") {
       const found = stored.filter(item => item.question === params.query);
       return { turns: found.map(item => ({ ...item, conversation_title: "" })) };
     }
+    if (method === "members.library") return { has_more: false, files: stored.flatMap(item => (item.pages ?? []).map(page => ({
+      id: `page:${page.id}`, title: page.title, kind: "page", at_ms: item.created_at_ms, day: "", turn_id: item.id, conversation_id: item.conversation_id }))) };
     return { questions: [] };
   });
 });
@@ -226,9 +241,7 @@ test("the last message of a full page has no last-message actions until the end 
   stored = thread(150);
   mount(); await flush(); await pick(4); await openFoundMessage(100);
   layOutThread();
-  let finish!: () => void;
-  api.agentHistoryList.mockImplementationOnce((query: Parameters<typeof historyList>[0]) =>
-    new Promise(resolve => { finish = () => resolve(historyList(query)); }));
+  const finish = holdNextRead();
   await scrollLater(); await scrollLater();
   expect(shownIds()).toContain(150);
   expect(editable()).toEqual([]);
@@ -242,9 +255,7 @@ test("the last message of a full page has no last-message actions until the end 
 test("a late search read cannot replace a second jump in the same conversation", async () => {
   stored = thread(500);
   mount(); await flush(); await pick(4);
-  let finish!: () => void;
-  api.agentHistoryList.mockImplementationOnce((query: Parameters<typeof historyList>[0]) =>
-    new Promise(resolve => { finish = () => resolve(historyList(query)); }));
+  const finish = holdNextRead();
   await openFoundMessage(350);
   await openFoundMessage(80);
   const second = shownIds();
@@ -257,9 +268,36 @@ test("a late search read cannot replace a second jump in the same conversation",
   expect(shownIds()).not.toContain(350);
 });
 
-test("sending from an old result shows the new message with its immediate predecessors", async () => {
-  stored = thread(400);
-  mount(); await flush(); await pick(4); await openFoundMessage(75);
+test("leaving a pending search result opens the next member at their own newest message", async () => {
+  stored = [...thread(300), ...Array.from({ length: 120 }, (_, i) => turn(501 + i, 4))];
+  mount(); await flush(); await pick(4);
+  const finish = holdNextRead();
+  await openFoundMessage(80);
+  await pick(4);
+  finish(); await flush();
+  expect(shownIds().slice(-2)).toEqual([619, 620]);
+  expect(editable()).toEqual([620]);
+});
+
+test("a routine link without a conversation number opens the linked message and reads on without a gap", async () => {
+  stored = thread(300);
+  api.agentHistoryList.mockImplementation(async (query: AgentHistoryQuery) => {
+    const page = historyList(query);
+    for (const item of page.turns) delete item.conversation_id;
+    return page;
+  });
+  mount(); await flush(); await pick(4);
+  window.dispatchEvent(new CustomEvent("raphael:open-member", { detail: { memberId: 3, turnId: 80 } }));
+  await flush(); await vi.advanceTimersByTimeAsync(50); await flush();
+  expect(shownIds().slice(-2)).toEqual([79, 80]);
+  expect(editable()).toEqual([]);
+  layOutThread();
+  await scrollLater();
+  expect(shownIds()).toContain(81);
+  expect(shownIds()).not.toContain(251);
+});
+
+async function sendMessage(): Promise<void> {
   api.agentAskText.mockImplementation(async (question: string, _files: unknown, member: number, options: { requestId: string }) => {
     stored.push(turn(401, member, { question, session_id: options.requestId }));
   });
@@ -268,6 +306,12 @@ test("sending from an old result shows the new message with its immediate predec
   input.dispatchEvent(new Event("input"));
   $<HTMLFormElement>(".page-agent .composer").requestSubmit();
   await flush(); await vi.advanceTimersByTimeAsync(500); await flush();
+}
+
+test("sending from an old result shows the new message with its immediate predecessors", async () => {
+  stored = thread(400);
+  mount(); await flush(); await pick(4); await openFoundMessage(75);
+  await sendMessage();
   expect(shownIds().slice(-3)).toEqual([399, 400, 401]);
   expect($('[data-id="401"] .owner-message').textContent).toContain("A new question");
   expect(editable()).toEqual([401]);
@@ -296,9 +340,7 @@ test("the latest button wins over a slow forward read and leaves no gap above th
   stored = thread(350);
   mount(); await flush(); await pick(4); await openFoundMessage(100);
   layOutThread();
-  let finish!: () => void;
-  api.agentHistoryList.mockImplementationOnce((query: Parameters<typeof historyList>[0]) =>
-    new Promise(resolve => { finish = () => resolve(historyList(query)); }));
+  const finish = holdNextRead();
   await scrollLater(); await scrollLater();
   stored.push(turn(351, 3));
   $(".page-agent .conversation-latest").click();
@@ -308,4 +350,134 @@ test("the latest button wins over a slow forward read and leaves no gap above th
   expect(editable()).toEqual([351]);
   await scrollEarlier(); await scrollEarlier();
   expect(shownIds()).toEqual(Array.from({ length: 65 }, (_, index) => 287 + index));
+});
+
+async function choosePage(): Promise<void> {
+  if ($(".conversation-trigger").getAttribute("aria-expanded") !== "true") $(".conversation-trigger").click();
+  await flush();
+  $('[data-det="tab"][data-tab="library"]').click(); await flush();
+  $(`[data-panel-file="page:${PAGE_ID}"]`).click();
+  await flush(); await vi.advanceTimersByTimeAsync(20); await flush();
+}
+
+async function openFromLibrary(): Promise<void> {
+  await choosePage();
+  const frame = $(".page-agent .pg-card iframe");
+  frame.dispatchEvent(new Event("load"));
+  await vi.advanceTimersByTimeAsync(20);
+  expect($(".ra-stage.is-page .pgv-frame-box iframe")).toBe(frame);
+}
+
+const withPage = (count: number, at: number): AgentTurn[] => thread(count).map(item => item.id === at
+  ? { ...item, pages: [{ id: PAGE_ID, title: "Plan", rev: 1, height: 300, source: "html" as const, server: null, fallback: "", kind: "page" as const }] } : item);
+
+async function backAndReadUp(): Promise<string[]> {
+  $("[data-page-back]").click(); await flush();
+  expect(document.querySelector(".ra-stage.is-page")).toBeNull();
+  expect(shownIds().slice(-1)).toEqual([300]);
+  const jumps = new Set<string>();
+  const note = (): void => shownIds().forEach((id, at, ids) => { if (at && id !== ids[at - 1]! + 1) jumps.add(`${id} stands right under ${ids[at - 1]}`); });
+  note();
+  for (let i = 0; i < 40 && shownIds()[0] !== 1; i++) { await scrollEarlier(); note(); }
+  expect(shownIds()[0]).toBe(1);
+  return [...jumps];
+}
+
+test("after a page of a recent message is closed, every message above can still be read", async () => {
+  stored = withPage(300, 280);
+  mount(); await flush(); await pick(3); await openFromLibrary();
+  expect(document.querySelector(".ra-stage.is-page")).not.toBeNull();
+  expect(await backAndReadUp()).toEqual([]);
+}, 30_000);
+
+test("after an old page from the Library is closed, every message above can still be read", async () => {
+  stored = withPage(300, 60);
+  mount(); await flush(); await pick(3); await openFromLibrary();
+  expect(document.querySelector(".ra-stage.is-page")).not.toBeNull();
+  expect(await backAndReadUp()).toEqual([]);
+}, 30_000);
+
+test("a Library page leaves the search result and its reading position in place through a new reply", async () => {
+  stored = withPage(400, 30);
+  mount(); await flush(); await pick(4); await openFoundMessage(200);
+  const scroller = layOutThread();
+  scroller.scrollTop = 845;
+  const first = shownIds(), line = $('.tn[data-id="200"]');
+  await openFromLibrary();
+  stored.push(turn(401, 3));
+  emit({ type: "AgentTurn", turn_id: 401, member_id: 3 });
+  await vi.advanceTimersByTimeAsync(500);
+  expect($(".ra-stage.is-page .pgv-frame-box iframe")).not.toBeNull();
+  $("[data-page-back]").click(); await flush();
+  expect(shownIds()).toEqual(first);
+  expect($('.tn[data-id="200"]')).toBe(line);
+  expect(scroller.scrollTop).toBe(845);
+  expect(editable()).toEqual([]);
+  await scrollEarlier(); await scrollEarlier();
+  expect(shownIds()[0]).toBe(148);
+  $(".page-agent .conversation-latest").click(); await flush();
+  expect(shownIds().slice(-2)).toEqual([400, 401]);
+});
+
+test("closing a Library page before its message arrives leaves the conversation alone", async () => {
+  stored = withPage(300, 45);
+  mount(); await flush(); await pick(3);
+  const first = shownIds();
+  const finish = holdNextRead();
+  await choosePage();
+  $("[data-page-back]").click(); await flush();
+  finish(); await flush();
+  expect(shownIds()).toEqual(first);
+  expect(document.querySelector(".pg-card")).toBeNull();
+  expect(api.pagesOpen).not.toHaveBeenCalled();
+  await scrollEarlier(); await scrollEarlier();
+  expect(shownIds()[0]).toBe(236);
+});
+
+test("closing a page from another conversation restores the old search window and its two directions", async () => {
+  stored = [...thread(350), { ...withPage(1, 1)[0], id: 701, conversation_id: 32 }];
+  mount(); await flush(); await pick(4); await openFoundMessage(100);
+  const scroller = layOutThread();
+  scroller.scrollTop = 725;
+  const first = shownIds();
+  await openFromLibrary();
+  expect(shownIds()).toEqual([701]);
+  expect(document.querySelector(".is-search-target")).toBeNull();
+  $("[data-page-back]").click(); await flush();
+  expect(shownIds()).toEqual(first);
+  expect(scroller.scrollTop).toBe(725);
+  await scrollEarlier(); await scrollEarlier();
+  expect(shownIds()[0]).toBe(48);
+  $(".page-agent .conversation-latest").click(); await flush();
+  expect(shownIds().slice(-1)).toEqual([350]);
+});
+
+test("an old Library page can change without adding a distant message to the conversation", async () => {
+  stored = withPage(300, 45);
+  mount(); await flush(); await pick(3);
+  const first = shownIds();
+  await openFromLibrary();
+  stored[44].pages![0].rev = 2;
+  emit({ type: "AgentTurn", turn_id: 45, member_id: 3 });
+  await vi.advanceTimersByTimeAsync(500); await flush();
+  expect($(".pg-card").dataset.pageRev).toBe("2");
+  expect(api.pagesOpen).toHaveBeenCalledTimes(2);
+  $("[data-page-back]").click(); await flush();
+  expect(shownIds()).toEqual(first);
+  expect(windowTotal()).toBe(50);
+  expect(document.querySelector(".pg-card")).toBeNull();
+});
+
+test("sending under an old Library page keeps it open and returns to the new exchange", async () => {
+  stored = withPage(400, 40);
+  mount(); await flush(); await pick(4); await openFoundMessage(155);
+  await openFromLibrary();
+  const frame = $(".pgv-frame-box iframe");
+  await sendMessage();
+  expect($(".pgv-frame-box iframe")).toBe(frame);
+  expect(api.pagesViewing).toHaveBeenCalledWith(PAGE_ID);
+  $("[data-page-back]").click(); await flush();
+  expect(shownIds().slice(-3)).toEqual([399, 400, 401]);
+  expect(editable()).toEqual([401]);
+  expect(document.querySelector(".pg-card")).toBeNull();
 });
