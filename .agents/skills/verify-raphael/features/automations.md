@@ -191,7 +191,7 @@ core/tests/brain/test_db.py (migration 49 schema parity). The frontend edit cont
 
 ## Sub-features
 
-Routines: once, daily, weekdays, weekly, monthly and every schedules, connected-app event triggers and
+Routines: once, daily, weekdays, weekly, monthly and every schedules (an every window can be kept to chosen days of the week), connected-app event triggers and
 webhooks, set by the member when the owner asks; the window reads them, and a routine's switch in the member panel turns it on or off. A once time must be in the future (up to 120 seconds past still runs); the member turns a relative time into a date and time and says it back, and a once routine is deleted as soon as its run ended or its slot was skipped: the result or the reason stays in the conversation, where its name is then plain words. The app has no calendar of
 its own (R-CAL-01): an event goes on the owner's Google Calendar through its connection, and an old
 calendar receipt in a conversation keeps its words with nothing to open (`event-calendar-line`).

@@ -6,8 +6,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, Webview, WebviewUrl, WebviewWindowBuilder,
-    ipc::Channel,
+    AppHandle, Manager, PhysicalPosition, Webview, WebviewUrl, WebviewWindowBuilder, ipc::Channel,
 };
 
 const LABEL: &str = "learned";
@@ -317,13 +316,16 @@ pub fn learned_layout(
     .scaled(scale);
     let w = bounds.width.round().min(f64::from(work.w)) as u32;
     let h = bounds.height.round() as u32;
-    window
-        .set_size(PhysicalSize::new(w, h))
-        .map_err(|e| e.to_string())?;
     let position = place(work, w, h, scale);
-    window.set_position(position).map_err(|e| e.to_string())?;
+    let target = crate::overlay::Rect {
+        x: position.x,
+        y: position.y,
+        w: w as i32,
+        h: h as i32,
+    };
+    crate::overlay::set_bounds(&window, target, scale).map_err(|e| e.to_string())?;
     crate::overlay::apply_passive_style(&window);
-    round_region(&window, w, h);
+    round_region(&window, w, h, scale);
 
     let handle = window.clone();
     window
@@ -521,10 +523,11 @@ fn foreground_monitor(app: &AppHandle) -> Option<tauri::Monitor> {
     }
 }
 
-fn round_region(window: &tauri::WebviewWindow, width: u32, height: u32) {
+fn round_region(window: &tauri::WebviewWindow, width: u32, height: u32, scale: f64) {
     #[cfg(windows)]
     {
         use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
+        let _ = scale;
         let Ok(hwnd) = window.hwnd() else {
             return;
         };
@@ -550,13 +553,12 @@ fn round_region(window: &tauri::WebviewWindow, width: u32, height: u32) {
     }
     #[cfg(target_os = "macos")]
     {
-        let scale = window.scale_factor().unwrap_or(1.0);
         let _ = width;
         crate::macos::window::round_corners(window, f64::from(height) / scale / 2.0);
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
-        let _ = (window, width, height);
+        let _ = (window, width, height, scale);
     }
 }
 

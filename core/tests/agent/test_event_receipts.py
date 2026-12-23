@@ -68,6 +68,13 @@ def test_windowed_every_confirmation_keeps_hour_wording_and_window(language, pre
     assert text.endswith(f" · {timing} · 08:00–23:00 Review")
 
 
+@pytest.mark.parametrize("language,expected", [("zh-TW", "每 2 小時 · 週一、週五"), ("ja", "2時間ごと · 月・金"), ("en", "Every 2 hours · Mon, Fri")])
+def test_an_interval_kept_to_some_days_names_them_before_its_window(language, expected):
+    schedule = {"kind": "every", "hours": 2, "days": [1, 5], "from": "09:00", "to": "18:00"}
+    text = receipt("routine_create", {"routine": {"title": "Review", "schedule": schedule}}, language)
+    assert text.endswith(f" · {expected} · 09:00–18:00 Review")
+
+
 @pytest.mark.parametrize("language,expected", [
     ("zh-TW", "當 Example 有符合 label = review 的新項目"),
     ("ja", "Example に label = review と一致する新しい項目があるとき"),
