@@ -47,6 +47,7 @@ function ideaHTML(item: ProactiveProposal, data: PaneData): string {
 }
 
 const isEnded = (task: ProactiveTask): boolean => task.state === "done";
+const startedAt = (task: ProactiveTask): number => task.started_at_ms ?? task.created_at_ms;
 const toneAttr = (task: ProactiveTask): string => task.state === "needs" ? ' data-tone="wait"' : task.state === "review" ? ' data-tone="look"' : "";
 
 function taskRowHTML(task: ProactiveTask, data: PaneData): string {
@@ -72,6 +73,7 @@ export function paneHTML(id: ProactivePane, data: PaneData): string {
   const groupOf = (task: ProactiveTask): string => data.leaving(task.id) ? "review" : isEnded(task) ? "ended" : task.state;
   const groupHTML = (kind: string): string => {
     const rows = all.filter(task => groupOf(task) === kind);
+    if (kind === "review") rows.sort((a, b) => startedAt(b) - startedAt(a) || b.id - a.id);
     return rows.length ? `<div class="rz-card" data-group="${kind}">${rows.map(task => taskRowHTML(task, data)).join("")}</div>` : "";
   };
   const ended = all.filter(task => groupOf(task) === "ended").length;

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { setLocale, t } from "./i18n";
 import { loadingHTML } from "./loading";
@@ -130,6 +132,18 @@ describe("the tasks", () => {
     expect(html).toContain('class="rz-row is-leaving"');
     expect(html).toContain('<span class="rz-row-by"><span class="rz-tick"></span></span>');
     expect(html).not.toContain('data-group="ended"');
+    const review = (id: number) => task(id, "review", { started_at_ms: id * HOUR });
+    const among = paneHTML("tasks", data({
+      overview: overview({ active: [review(6), review(5), task(3, "review", { created_at_ms: 3 * HOUR })], ended: [task(4, "done", { started_at_ms: 4 * HOUR, finished_at_ms: NOW })] }), leaving: id => id === 4,
+    }));
+    expect([...among.matchAll(/data-rz="task" data-task="(\d)"/g)].map(match => match[1])).toEqual(["6", "5", "4", "3"]);
+  });
+
+  test("a row that leaves closes up in one movement, however tall it is", () => {
+    const css = readFileSync(join(__dirname, "proactive.css"), "utf8");
+    const closing = [...css.matchAll(/^[^@\s][^{]*\{[^}]*\brz-leave\b[^}]*\}/gm)].map(found => found[0]);
+    expect(closing).toHaveLength(2);
+    for (const rule of closing) expect(rule).toContain("interpolate-size: allow-keywords");
   });
 
   test("with none it says so, and before the first read it says it is loading", () => {

@@ -71,7 +71,7 @@
 .rz-empty { margin: 0; padding: 16px 14px; font-size: var(--fs-xs); line-height: 20px; color: var(--text-3); }
 .rz-tick { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--r-pill); background: var(--ok); vertical-align: middle; animation: rz-pop 420ms ease both; }
 .rz-tick::after { content: ""; width: 5px; height: 9px; margin-top: -2px; border: solid var(--on-accent); border-width: 0 2px 2px 0; rotate: 45deg; }
-.rz-row.is-leaving { animation: rz-leave 520ms 620ms cubic-bezier(.4, 0, .2, 1) forwards; overflow: hidden; }
+.rz-row.is-leaving { interpolate-size: allow-keywords; animation: rz-leave 520ms 620ms cubic-bezier(.4, 0, .2, 1) forwards; overflow: hidden; }
 @keyframes rz-leave { to { min-height: 0; height: 0; padding-block: 0; opacity: 0; } }
 :is(.rz-row, .rz-offer).is-away { overflow: hidden; interpolate-size: allow-keywords; pointer-events: none; animation: rz-away 300ms 160ms cubic-bezier(.4, 0, 1, 1) both, rz-leave 260ms 460ms cubic-bezier(.4, 0, .2, 1) forwards; }
 @keyframes rz-away { to { opacity: 0; translate: 45% 0; } }
