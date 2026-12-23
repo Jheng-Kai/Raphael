@@ -196,31 +196,27 @@ def _earlier_outcome(step: Step) -> str:
 
 
 SKIPPED = {
-    "en": ("Skipped", "approval required", "blocked by safety rules"),
-    "zh-TW": ("未執行", "需要你的核准", "安全規則禁止"),
-    "zh-CN": ("未执行", "需要你的批准", "安全规则禁止"),
-    "ja": ("未実行", "承認が必要です", "安全ルールで禁止"),
-    "ko": ("건너뜀", "승인 필요", "안전 규칙으로 차단됨"),
-    "es": ("Omitido", "requiere aprobación", "bloqueado por seguridad"),
-    "de": ("Übersprungen", "Genehmigung erforderlich", "durch Sicherheitsregeln blockiert"),
-    "fr": ("Ignoré", "autorisation requise", "bloqué par les règles de sécurité"),
-    "it": ("Saltato", "serve approvazione", "bloccato dalle regole di sicurezza"),
-    "id": ("Dilewati", "perlu persetujuan", "diblokir aturan keamanan"),
-    "pt-BR": ("Ignorado", "requer aprovação", "bloqueado pelas regras de segurança"),
-    "ru": ("Пропущено", "требуется разрешение", "запрещено правилами безопасности"),
-    "th": ("ข้าม", "ต้องได้รับอนุญาต", "กฎความปลอดภัยบล็อกไว้"),
-    "tr": ("Atlandı", "onay gerekli", "güvenlik kuralları engelledi"),
-    "vi": ("Đã bỏ qua", "cần phê duyệt", "bị quy tắc an toàn chặn"),
+    "en": ("Skipped", "approval required"),
+    "zh-TW": ("未執行", "需要你的核准"),
+    "zh-CN": ("未执行", "需要你的批准"),
+    "ja": ("未実行", "承認が必要です"),
+    "ko": ("건너뜀", "승인 필요"),
+    "es": ("Omitido", "requiere aprobación"),
+    "de": ("Übersprungen", "Genehmigung erforderlich"),
+    "fr": ("Ignoré", "autorisation requise"),
+    "it": ("Saltato", "serve approvazione"),
+    "id": ("Dilewati", "perlu persetujuan"),
+    "pt-BR": ("Ignorado", "requer aprovação"),
+    "ru": ("Пропущено", "требуется разрешение"),
+    "th": ("ข้าม", "ต้องได้รับอนุญาต"),
+    "tr": ("Atlandı", "onay gerekli"),
+    "vi": ("Đã bỏ qua", "cần phê duyệt"),
 }
 
 
 def skipped_actions(language, denials):
-    skipped, approval, safety = SKIPPED.get(language, SKIPPED["en"])
-    lines = []
-    for tool, reason, *detail in dict.fromkeys(denials):
-        words = approval if reason == "approval_required" else safety
-        lines.append(f"{tool} ({words})" + (f" {detail[0]}" if detail and detail[0] else ""))
-    return skipped + " · " + ", ".join(lines)
+    skipped, approval = SKIPPED.get(language, SKIPPED["en"])
+    return skipped + " · " + ", ".join(f"{tool} ({approval}) {reason}".rstrip() for tool, reason in dict.fromkeys(denials))
 
 
 def report_from(final: str, language: str, *, plain: bool = False, long: bool = False, literal: bool = False,

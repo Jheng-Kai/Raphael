@@ -5191,7 +5191,7 @@ class AgentService:
         logger.info("A request between members went to the background: task %d", task_id)
         if ask.routine_id is not None:
             from ..background.service import skipped_actions
-            skipped = skipped_actions(language, [(name, "approval_required", reason) for name, reason in asking])
+            skipped = skipped_actions(language, asking)
             ask.replies.append(skipped)
             return self._finish(ask, "answer", "understood", skipped, ledger)
         who = speaker.name or RAPHAEL_NAMES[language]

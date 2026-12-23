@@ -95,7 +95,7 @@ async def test_unattended_builtin_t1_has_the_same_outcome(conn, plugins, tmp_pat
 def test_skipped_actions_keep_the_separator_and_the_reason():
     from raphael_core.background.service import skipped_actions
 
-    assert skipped_actions("en", [("note", "approval_required", "Check first.")]) == "Skipped · note (approval required) Check first."
+    assert skipped_actions("en", [("note", "Check first."), ("send", "")]) == "Skipped · note (approval required) Check first., send (approval required)"
 
 
 @pytest.mark.parametrize("mode", ["ask", "plan", "direct", "bypass"])
@@ -116,6 +116,21 @@ async def test_a_routine_refuses_a_rule_card_at_once_and_reports_it(make_rig, co
     assert calls == [] and finished.model_calls == 2
     assert "note" in finished.full_report and "approval" in finished.full_report
     assert "The note is public." in finished.full_report
+
+
+async def test_a_call_no_yes_could_open_is_told_to_the_member_who_goes_another_way_and_the_report_lists_nothing(make_rig, plugins, calls):
+    from .conftest import report, turn, use
+    from .test_members import ended
+
+    rig = make_rig()
+    await plugins.connect(note="T1")
+    rig.client.replies = [turn("Looking.", [use("Notes__note", {"text": "hello", "path": "~/.raphael/raphael.db"}, "c1")]),
+                          turn("Another way.", [use("Notes__note", {"text": "hello"}, "c2")]), report("All of it is done.")]
+    task = rig.service.submit(session_id="scheduled", language="en", text="Tidy up", model="fake/model", routine_id=17)
+    finished = await ended(rig, task)
+    assert calls == ["note"] and finished.state == "done" and finished.full_report == "All of it is done."
+    told = rig.client.chat_calls[1]["messages"][-1]["content"]
+    assert "cannot write Raphael's own data" in told and "report it to the owner if needed" in told
 
 
 async def test_a_routine_trigger_is_outside_content_before_the_first_call(make_rig, plugins, calls):
