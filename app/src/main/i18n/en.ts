@@ -1,4 +1,5 @@
 import { proactiveEn } from "./proactive-catalogs";
+import { updateEn } from "./update-catalogs";
 import { rewindEn } from "./rewind-catalogs";
 import { permissionEn } from "./permission-catalogs";
 import { tourEn } from "./tour-catalogs";
@@ -195,7 +196,6 @@ export const en = {
   "services.why.visionSame": "A member's own model reads its images; for one that cannot, the answer model reads them, or choose another here.",
   "services.why.visionModel": "This model reads images only for a member whose own model cannot.",
   "update.openReleases": "Open releases page",
-  "update.waiting": "Updates when members finish",
   "update.cancel": "Cancel update",
   "update.unavailable": "Updates are unavailable in this build",
   "update.versionError": "The signed version does not match. Old or replayed updates are refused",
@@ -2120,5 +2120,5 @@ export const en = {
   "report.allWellNoLimit": "《Notice. All is well.》",
   "usage.weeklyOpus": "Weekly limit · Opus",
   "usage.weeklySonnet": "Weekly limit · Sonnet",
-  ...tourEn, ...analysisEn, ...proactiveEn, ...rewindEn, ...permissionEn,
+  ...tourEn, ...analysisEn, ...proactiveEn, ...rewindEn, ...updateEn, ...permissionEn,
 } satisfies Messages;

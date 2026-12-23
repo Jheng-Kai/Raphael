@@ -1,4 +1,5 @@
 import { proactiveKo } from "./proactive-catalogs";
+import { updateKo } from "./update-catalogs";
 import { rewindKo } from "./rewind-catalogs";
 import { permissionKo } from "./permission-catalogs";
 import { tourKo } from "./tour-catalogs";
@@ -218,7 +219,6 @@ export const ko = {
   "services.why.visionSame": "멤버의 모델이 이미지를 읽을 수 있으면 직접 읽습니다. 읽을 수 없으면 답변 모델이 읽거나, 여기에서 다른 모델을 선택하세요.",
   "services.why.visionModel": "멤버 자신의 모델이 이미지를 읽을 수 없을 때만 이 모델이 읽습니다.",
   "update.openReleases": "릴리스 페이지 열기",
-  "update.waiting": "멤버가 작업을 마치면 업데이트합니다",
   "update.cancel": "업데이트 취소",
   "update.unavailable": "이 빌드에서는 업데이트할 수 없습니다",
   "update.versionError": "서명된 버전이 일치하지 않습니다. 이전 업데이트나 재전송된 업데이트는 거부됩니다",
@@ -2311,5 +2311,5 @@ export const ko = {
   "report.allWellNoLimit": "《알림. 모두 정상입니다.》",
   "usage.weeklyOpus": "주간 한도 · Opus",
   "usage.weeklySonnet": "주간 한도 · Sonnet",
-  ...tourKo, ...analysisKo, ...proactiveKo, ...rewindKo, ...permissionKo,
+  ...tourKo, ...analysisKo, ...proactiveKo, ...rewindKo, ...updateKo, ...permissionKo,
 } satisfies Messages;

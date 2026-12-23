@@ -2,6 +2,12 @@
 
 Connected apps and accounts, the store, skills, shared templates and the cards that set them up. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## Update requests
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-APP-UPDATE-02 | 2026-12-23 | A press during an update check installs the verified download once the check completes and work ends. Overlapping presses share one installation. An installation or receipt failure has its own message, distinct from a failed check. | cargo, vitest | hard | app/src-tauri/src/updates.rs::tests::a_press_during_a_check_continues_to_install_when_the_check_finishes; app/src-tauri/src/updates.rs::tests::concurrent_install_requests_share_the_operation_already_running; app/src/main/updates.test.ts::separates installation and receipt failures from feed errors in every language |
+
 ## An app suggested without being asked
 
 | ID | Date | Rule | Check | Gate | Evidence |
