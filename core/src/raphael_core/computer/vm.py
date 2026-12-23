@@ -2185,7 +2185,7 @@ print("!file_too_large" if len(data) > limit else base64.b64encode(data).decode(
             return
         result = await self.run_for(target, ["ps", "-a", "--filter", f"label={LABEL}.owner={self.owner}", "--format", "{{.Names}}"])
         if result.code:
-            return
+            return False
         prefix = f"raphael-computer-{self.owner}-"
         for name in result.stdout.splitlines():
             key = name.removeprefix(prefix)
@@ -2207,20 +2207,25 @@ print("!file_too_large" if len(data) > limit else base64.b64encode(data).decode(
         self.data.settle_soon()
 
     async def _monitor(self):
-        try:
-            self.relocate_soon()
-            await self.settled()
-            await self.recover()
-            while True:
-                await asyncio.sleep(30)
+        self.relocate_soon()
+        await self.settled()
+        recover = True
+        while True:
+            if recover:
+                try:
+                    recover = await self.recover() is False
+                except (OSError, TimeoutError, VmError):
+                    pass
+            await asyncio.sleep(30)
+            try:
                 if self.timezone_pending:
                     await self.refresh_timezone()
                 if self.mounts_pending and (self.mounts_task is None or self.mounts_task.done()):
                     self.refresh_mounts_soon()
                 await self.sweep()
                 self.data.settle_soon()
-        except (OSError, TimeoutError, VmError):
-            return
+            except (OSError, TimeoutError, VmError):
+                continue
 
     async def aclose(self, *, stop=True):
         await self.data.aclose()
