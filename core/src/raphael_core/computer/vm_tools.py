@@ -380,6 +380,7 @@ class VmTools:
         self.page_refs = {}
         self.payment_holds = vault_fill.PaymentHolds(conn)
         self.checkpointed, self.checkpoint_locks, self.changing, self.run_parts, self.worked = {}, {}, {}, {}, {}
+        self.last_checkpoint = {}
         self.with_jobs, self.unrecorded_beside, self.saved_loaded = {}, {}, set()
         self.file_reads = FileReads()
         self.refreshes = {}
@@ -1168,11 +1169,11 @@ class VmTools:
         if command is not None and plain_read(command):
             return None
         task = owner and owner[0] == "task"
-        ticket = (target.key, member, owner[:2] if task else turn or owner)
+        ticket = (target.state_key, member, owner[:2] if task else turn or owner)
         async with self.checkpoint_locks.setdefault(target.state_key, asyncio.Lock()):
             run, changing = self._run_name(target, turn, owner), self.changing.get(target.state_key, {})
             if ticket in self.checkpointed:
-                if run in changing and keep is None:
+                if run in changing and self.last_checkpoint.get(target.state_key) == run and keep is None:
                     return run
                 if run not in changing or self.checkpointed[ticket]:
                     run = self._next_part(target, turn, owner)
@@ -1192,6 +1193,7 @@ class VmTools:
                 logger.warning("File checkpoint skipped: %s after %.1f s (%s)", failed, time.monotonic() - began,
                                "a command" if command is not None else "a file tool")
                 self.unrecorded_beside.setdefault(target.state_key, set()).update(working)
+            self.last_checkpoint[target.state_key] = run
             self.changing[target.state_key] = {**working, run: owner}
             if failed and keep is not None:
                 raise VmError("checkpoint_unavailable")

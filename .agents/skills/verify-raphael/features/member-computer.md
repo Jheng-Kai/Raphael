@@ -2374,8 +2374,8 @@ reach the same assistant together; stored reply files return to the paired chat.
 No remote message can approve pairing or execution. Slack uses paginated polling;
 Discord uses the bounded TLS gateway and direct-message intent.
 
-Before a turn's first non-read vm_exec, the computer takes one independent bounded
-snapshot. Commands retain their original bytes and executor; gestures take none.
+The computer takes a bounded snapshot before a turn or task first changes files
+and again when it resumes after another writer on that computer. Commands retain their original bytes and executor; gestures take none.
 The pure Python guest archive stores SHA256 objects and manifests; unchanged size,
 mtime and ctime avoid rereading a file, and identical manifests add no checkpoint.
 Failures/timeouts never fail the command. Files above 20 MiB and partial walks are
