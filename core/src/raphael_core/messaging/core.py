@@ -15,7 +15,7 @@ from ..services.attachments import (
     checked,
 )
 from ..services.attachments import Attachment as File
-from .channels.base import Attachment, Channel, ChannelError, Incoming, send_through_rate_limits
+from .channels.base import Attachment, Channel, ChannelError, Incoming, delivery_allowed, send_through_rate_limits
 from .links import DELIVERY_TURN, deliverable
 from .pairing import Pairing
 from .waiting import WaitingMessages
@@ -284,7 +284,7 @@ class Switchboard:
             chat_hash(message.chat),
         )
         if code is not None:
-            await self._reply(message.chat, words(language, "pair", code=code))
+            await self._channel.send(message.chat, words(language, "pair", code=code))
 
     async def _command(self, chat: str, text: str, language: str) -> None:
         command = text.split(maxsplit=1)[0].split("@", 1)[0].lower()
@@ -424,7 +424,8 @@ class Switchboard:
         return taken
 
     async def _reply(self, chat: str, text: str) -> None:
-        await self._channel.send(chat, text)
+        with delivery_allowed(lambda: self._chat_allowed(chat)):
+            await self._channel.send(chat, text)
 
     async def _send(self, chat: str, text: str) -> None:
         send = getattr(self._channel, "send_piece", None) or self._channel.send
@@ -474,18 +475,16 @@ class Switchboard:
                 for piece in self._pieces(message):
                     step += 1
                     if step > done:
-                        await self._send(chat, piece)
+                        with delivery_allowed(lambda: self._chat_allowed(chat)):
+                            await self._send(chat, piece)
                         self._advance(turn, step)
             for file in files:
-                if not self._chat_allowed(chat):
-                    if kept:
-                        self._receipts.failed(turn, "forbidden")
-                    return False
                 step += 1
                 if step <= done:
                     continue
                 try:
-                    sent = await self._channel.send_attachment(chat, file)
+                    with delivery_allowed(lambda: self._chat_allowed(chat)):
+                        sent = await self._channel.send_attachment(chat, file)
                 except ChannelError as error:
                     if error.kind != "file_refused":
                         raise

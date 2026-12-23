@@ -6,7 +6,7 @@ import time
 from decimal import Decimal
 from html import escape
 
-from .base import ChannelError, ChannelType, Identity, Incoming, send_through_rate_limits
+from .base import ChannelError, ChannelType, Identity, Incoming, check_delivery, send_through_rate_limits
 from .work import PairedHistory, download, file_attachment, quiet_busy, receive, request, token, trusted_url
 
 ROOT = "https://slack.com/api/"
@@ -154,7 +154,9 @@ class SlackChannel(PairedHistory):
         url, identifier = upload.get("upload_url"), upload.get("file_id")
         if not trusted_url(url, FILES) or not isinstance(identifier, str):
             raise ChannelError("bad_request")
+        check_delivery()
         await request(self.http, "POST", url, content=file.data, headers={"Content-Type": "application/octet-stream"})
+        check_delivery()
         await self.api("files.completeUploadExternal", files=[{"id": identifier, "title": file.name}], channel_id=chat)
         return True
 

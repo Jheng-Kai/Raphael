@@ -17,6 +17,7 @@ from .base import (
     Deliver,
     Identity,
     Incoming,
+    check_delivery,
     send_through_rate_limits,
 )
 from .telegram_format import plain_text, telegram_messages
@@ -143,6 +144,7 @@ class TelegramApi:
         except ChannelError as error:
             if field != "photo" or error.kind != "file_refused":
                 raise
+            check_delivery()
             await self._call("sendDocument", {"chat_id": str(chat_id)}, files={"document": upload})
         return True
 
