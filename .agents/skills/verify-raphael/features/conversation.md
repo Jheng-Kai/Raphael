@@ -716,19 +716,20 @@ clearing (`confirmDelete` in member-dialogs.ts: a member, a group, a room, a con
 
 | | Raphael |
 | --- | --- |
-| box | 320 x 130 (the member's sentence fits one line) |
-| padding (top, right, bottom, left) | 12, 16, 12, 16 |
-| title | 14 px (`--fs-sm`), the app's semibold |
-| title to sentence | 8 px (`--sp-2`) |
+| box | the small dialogs' own: 442 px wide on `--float`, 20 px corners |
+| padding | 24 px at the top and the sides, 16 px at the right and under the buttons |
+| title | 17 px (`--fs-lg`), regular |
+| title to sentence | 16 px (`--sp-4`) |
+| sentence | 14 px in `--text-2` |
 | sentence to buttons | 24 px (`--sp-5`) |
-| buttons | 30 px tall (`--h-field`), 139 + 139, 8 px apart, pill |
+| buttons | 32 px tall (`--h-field`), as wide as their words, 8 px apart, at the right, pill |
 | colours | Cancel `--btn`, ordinary action `--accent` with `--on-accent`, high-impact action `--close` with `--on-close` (R-UI-184) |
 
-`delete-confirmation` asserts the shape (box 320, two buttons of one width filling it, Delete at the right in the
+`delete-confirmation` asserts the shape (box 442, the two buttons side by side at the right, Delete last in the
 red, no ×, no rule line, the focus on `common.cancel`, a sentence of two lines whose longest line takes at least three quarters of
 the box) and returns these numbers. The sentence wraps as ordinary text (`text-wrap: pretty`): `balance` cut it into two
-half-width lines with the right of the box empty. The restore and reset confirmations and
-`members.newMember` keep the 440 px shell with hairlines (`member-maker`, `member-maker-taken`).
+half-width lines with the right of the box empty. The restore and reset confirmations have the same form with
+their own primary; `members.newMember` is the small dialog with a form in it (`member-maker`, `member-maker-taken`).
 
 ```powershell
 npm run look -- member-delete-ask member-delete-ask-computer member-delete press-through-delete-dialog room-delete polish-caption-confirm member-maker member-maker-taken --theme both --width 1120,720,1920x1080
@@ -738,11 +739,10 @@ npm run look -- member-delete-ask member-delete-ask-computer member-delete press
 
 A conversation card's
 `.card-actions` stands at its right (`row-reverse`): the primary rightmost, the others and the quiet exit to its left,
-the primary still first in the markup (R-CARD-01). A confirmation (`.mb-confirm`: restore, reset) is a 440 px
-dialog: a compact semibold question over a hairline, the consequence in secondary words, a footer
-over a hairline with Cancel then the action at the right, and no × beside a Cancel (R-UI-27). The question before a
-deletion or a history clearing is the exception (R-UI-146, see
-[Delete dialog](#the-delete-dialog)). A card drawn failed keeps
+the primary still first in the markup (R-CARD-01). A confirmation (`.mb-confirm`: restore, reset) is a small
+dialog: the question at 17 px, the consequence in secondary words, Cancel then the action at the right, no
+line inside it and no × beside a Cancel (R-UI-27). The question before a deletion or a history clearing has the
+same form with a red action (R-UI-146, see [Delete dialog](#the-delete-dialog)). A card drawn failed keeps
 one ×: `cardFailure` reuses it instead of adding a second (a message that could not be sent has one). Checks:
 the card shell (`the card's buttons stand at its right`), `delete-confirmation`, card-send-failed. A card's and a
 confirmation's text buttons stand at the field height (`--h-field`), not the compact one.

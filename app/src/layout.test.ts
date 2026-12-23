@@ -56,12 +56,12 @@ describe("no sideways scrolling", () => {
       ".ra-scroll",
       ".mb-scroll",
       ".mb-det-scroll",
-      ".mb-dlg-body",
+      ".mb-dlg-body, .cs-dlg-body",
     ]) {
       const found = ruleFor(mainRules, selector);
       expect(found.length, selector).toBeGreaterThan(0);
       expect(
-        found.some((r) => /overflow-x:\s*(hidden|clip)/.test(r.body) && /overflow-y:\s*auto/.test(r.body)),
+        found.some((r) => /overflow-x:\s*(hidden|clip)/.test(r.body) && /overflow-y:\s*(auto|scroll)/.test(r.body)),
         `${selector} scrolls up and down only`,
       ).toBe(true);
     }

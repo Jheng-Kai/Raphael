@@ -82,18 +82,18 @@ describe("what is read can be selected and what is pressed cannot", () => {
     pressed('[data-dlg="close"]');
   });
 
-  test("a skill's and a plugin's description, source and document, not the title that goes back or the buttons", () => {
+  test("a skill's and a plugin's description, source and document, not the buttons beside them", () => {
     const pack = (key: string, kind: LibraryPackage["kind"]): LibraryPackage => ({
       key, name: "notes", kind, source: "example/notes", description: "Writes notes.", version: "1.0.0", enabled: true, access: "all", updatable: true,
       skills: [{ id: 1, name: "notes", description: "Writes notes.", enabled: true }],
     });
     document.body.innerHTML = skillLibraryHTML({ ...emptySkillLibraryView(), loaded: true, packages: [pack("skill:1", "single")], page: "skill:1", skill: 1, doc: { id: 1, text: "Write short notes." } });
     for (const selector of [".skl-about > p", ".skl-source > span", ".skl-doc p"]) read(selector);
-    pressed("[data-title-back]");
+    pressed(".page-bar .back-button");
     document.body.innerHTML = skillLibraryHTML({ ...emptySkillLibraryView(), loaded: true, packages: [pack("set:1", "plugin")], page: "set:1" });
     read(".skl-about > p");
     pressed(".skl-skills .skl-name");
-    pressed(".skl-page-actions button");
+    pressed(".page-bar-act button");
   });
 
   test("an app's name, description and facts, not its connect button", () => {

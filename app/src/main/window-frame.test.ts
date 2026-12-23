@@ -58,8 +58,7 @@ describe("keyboard focus and the window controls", () => {
       expect(lastOf(dimmed, "background")).toBe("transparent");
       expect(lastOf(`${dimmed} .window-button:focus-visible:not(:hover)`, "background")).toBe("transparent");
     }
-    const dialogs = readFileSync(path.join(import.meta.dirname, "members.css"), "utf8");
-    expect(dialogs.match(/\.mb-scrim \{[^}]*padding: ([^;]+);/)?.[1]).toContain("var(--window-controls-height)");
+    for (const scrim of [".mb-scrim", ".cs-scrim", ".modal-scrim"]) expect(lastOf(scrim, "padding"), scrim).toBe("var(--window-controls-height) var(--sp-5)");
   });
 
   test("the page scrolls a focused element to below the window controls that cover its top", () => {

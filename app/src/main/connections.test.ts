@@ -195,9 +195,9 @@ describe("the one view", () => {
 
   test("once a Composio key is saved Connect apps offers no setting for it: it is replaced in Settings › 安全 › 保管箱", () => {
     for (const composioCatalog of [[], "loading", "failed"] as const) {
-      const d = dom(connectionsHTML(view({ configured: true, composioCatalog: composioCatalog as ConnectionsView["composioCatalog"] }), "<h1>連結應用程式</h1>", '<button class="modal-x"></button>'));
+      const d = dom(connectionsHTML(view({ configured: true, composioCatalog: composioCatalog as ConnectionsView["composioCatalog"] }), "<h1>連結應用程式</h1>"));
       expect(d.querySelector('[data-conn="configure-composio"], [data-k="cs-key-settings"], .cs-composio-setup')).toBeNull();
-      expect([...d.querySelector(".cs-top")!.children].map(child => child.localName === "h1" ? "h1" : child.getAttribute("data-conn") ?? child.className)).toEqual(["h1", "connected", "modal-x"]);
+      expect([...d.querySelector(".cs-top")!.children].map(child => child.localName === "h1" ? "h1" : child.getAttribute("data-conn") ?? child.className)).toEqual(["h1", "connected"]);
     }
     expect(dom(connectionsHTML(view({ configured: false }))).querySelector('.cs-composio-setup [data-conn="configure-composio"]')).not.toBeNull();
   });
@@ -575,12 +575,12 @@ describe("the connected apps", () => {
     const d = dom(html);
     expect(d.querySelectorAll(".cs.cs-connected")).toHaveLength(1);
     expect(d.querySelector(".cs-apps")).toBeNull();
-    const back = d.querySelector(".cs-top > .back-title > .back-button")!;
+    const back = d.querySelector(".cs-connected > .page-bar > .back-button")!;
     expect(back.getAttribute("data-conn")).toBe("back");
     expect(back.getAttribute("title")).toBe("返回");
     expect(back.querySelector("svg.i")).not.toBeNull();
-    expect(d.querySelector(".cs-top-t > button")).toBeNull();
-    expect(d.querySelector(".cs-top-t")!.textContent).toBe("已連結");
+    expect(d.querySelector(".page-bar-t")!.innerHTML).toBe("<h2>已連結</h2>");
+    expect(d.querySelector(".page-bar-act, .close-button")).toBeNull();
     expect(d.querySelectorAll(".cs-body > .cs-grid")).toHaveLength(1);
     const [notion, files] = rows(html);
     expect(rows(html)).toHaveLength(2);
@@ -740,9 +740,9 @@ describe("a connected row and the back chevron", () => {
     expect(rule(".cs-sec-head")).toMatch(/padding-inline:\s*var\(--sp-2\)/);
   });
 
-  test("the connected list and app pages use the shared round back button", () => {
-    for (const html of [connectedList(), groupPage("ab12"), appPage("linear")]) expect(dom(html).querySelectorAll(".cs-back.back-button[data-nav-back]")).toHaveLength(1);
-    expect(dom(connectionsHTML(view())).querySelector(".cs-back")).toBeNull();
+  test("the connected list and app pages have the shared back button in the page bar", () => {
+    for (const html of [connectedList(), groupPage("ab12"), appPage("linear")]) expect(dom(html).querySelectorAll(".page-bar > .back-button[data-nav-back]")).toHaveLength(1);
+    expect(dom(connectionsHTML(view())).querySelector(".page-bar, .back-button")).toBeNull();
   });
 });
 
@@ -765,10 +765,11 @@ describe("the page of a connected app", () => {
     expect(dom(appPage("nope")).querySelector(".cs-page")).toBeNull();
   });
 
-  test("the head has the back alone, then one row of the mark on a white tile, the name, its state, its menu and its switch, and no button to connect", () => {
-    const head = page(groupPage("ab12")).querySelector(".cs-head")!;
+  test("the bar has the back and, once the page has scrolled, the mark and the name, and under it stands one row of the mark on a white tile, the name, its state, its menu and its switch, and no button to connect", () => {
+    const head = page(groupPage("ab12")).querySelector(".page-bar")!;
     expect(head.querySelector('[data-conn="back"]')).not.toBeNull();
-    expect(head.querySelector(".cs-tile, h2")).toBeNull();
+    expect(head.matches("[data-late-title]") && head.querySelector(".page-bar-t")!.textContent).toBe("Notion");
+    expect(head.querySelector(".cs-tile, h2, .page-bar-act")).toBeNull();
     const row = head.nextElementSibling!;
     expect(row.classList.contains("cs-app")).toBe(true);
     expect(row.querySelector(":scope > .cs-tile.lg .logo-mono.xl")).not.toBeNull();
