@@ -1619,7 +1619,7 @@ await page.waitForFunction(role => document.querySelector('.ms-pane #ms-role')?.
         await settleMotion(page);
       await click(page, '.modal-scrim [data-pane="general"]');
       await click(page, '[data-k="ui-language"]');
-      await click(page, `#app-popover [data-value="${locale}"]`);
+      await click(page, `#app-popover [data-choice="${locale}"]`);
       await page.waitForFunction(locale => document.documentElement.lang === locale, {}, locale);
       await pause(250);
       const panes = await page.$$eval('.modal-scrim .nav[data-pane]', nodes => nodes.map(node => node.dataset.pane));

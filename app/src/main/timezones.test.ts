@@ -13,6 +13,7 @@ test("the zone menu is the searchable picker the language menu uses: its search 
   expect(document.querySelector(".menu.lang-menu .lang-search input[type=\"search\"]")).not.toBeNull();
   expect(document.querySelector('[data-choice=""]')!.getAttribute("aria-checked")).toBe("true");
   expect(document.querySelectorAll('[aria-checked="true"]')).toHaveLength(1);
+  expect([...document.querySelectorAll(".lang-list .ck")].filter(tick => tick.querySelector("svg")).map(tick => (tick.parentElement as HTMLElement).dataset.choice)).toEqual([""]);
   const input = document.querySelector<HTMLInputElement>('input[type="search"]')!;
   input.value = "台北"; input.dispatchEvent(new Event("input"));
   expect(document.querySelectorAll("[data-choice]")).toHaveLength(1);

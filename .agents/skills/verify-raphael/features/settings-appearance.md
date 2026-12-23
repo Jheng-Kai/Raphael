@@ -56,7 +56,8 @@ Up and Down move focus through the list in that order. There are no
 group names, no search box and no line under a tab's name. Each tab is its name, then sections: a small name
 over one rounded card (`--panel`) with shared row hairlines, the name left and the control right.
 `settings.paneGeneral` holds, in order: `settings.ownerSection` (the owner's picture, name and about me), `skin.title` (theme and language), `agent.title` (the
-routines' time zone) and the start-up section (the guide). Telegram, Slack and Discord are no section here: each member's panel
+routines' time zone) and the start-up section (the guide). The interface language and the time zone open one searchable list: the
+search line, then a row each with its name, its English name or zone at the right and a check before the chosen one. Telegram, Slack and Discord are no section here: each member's panel
 sets them up in its conversation. Older links land on `settings.paneGeneral`: `appearance` scrolls to its section, and
 `messaging` and `memory` open `settings.paneGeneral` as it is. `nav.apps` ("Connect apps") stays a dialog of its own from the sidebar (R-UI-111).
 This supersedes the About-you grouping and the search notes below.

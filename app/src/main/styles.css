@@ -543,7 +543,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu button:where(:not(.lang-variant-sel)) { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--h-menu); padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--r-item); background: transparent; font-size: var(--fs-sm); line-height: calc(var(--h-menu) - 8px); text-align: left; }
 .menu > button + button:where(:not(.btn, .lang-variant-sel)) { margin-top: 2px; }
 .menu button:where(:not(.lang-variant-sel)):hover { background: var(--hover); }
-.menu:not(:has(button:hover)) .menu-choice[role="menuitemradio"][aria-checked="true"] { background: var(--hover); }
+.menu:not(.lang-menu, :has(button:hover)) .menu-choice[role="menuitemradio"][aria-checked="true"] { background: var(--hover); }
 .menu button:where(:not(.lang-variant-sel))[aria-haspopup="menu"][aria-expanded="true"] { background: var(--hover); }
 .menu:has(> button[aria-haspopup="menu"][aria-expanded="true"]) > button:hover:not([aria-expanded="true"]) { background: transparent; }
 .menu button:where(:not(.lang-variant-sel)):focus-visible { background: var(--hover); outline: none; }
@@ -675,12 +675,18 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .lang-btn.btn { gap: 6px; min-height: var(--h-ctl-sm); padding: 0 var(--sp-2) 0 calc(var(--sp-2) + 2px); border: 0; border-radius: var(--r-pill); background: transparent; font-size: var(--fs-xs); color: var(--text-2); }
 .lang-btn.btn:hover:not(:disabled), .lang-btn.btn[aria-expanded="true"] { background: var(--hover); color: var(--text); }
 .lang-btn .i { width: 16px; height: 16px; }
-.lang-menu { min-width: 220px; max-height: min(420px, 70vh); overflow-y: auto; }
+.menu.lang-menu { display: flex; flex-direction: column; width: min(324px, calc(100vw - 16px)); padding: 0; overflow: hidden; }
 .lang-search { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-1) var(--sp-1) var(--sp-2); padding: 0 var(--sp-2); height: var(--h-ctl-sm); border-radius: var(--r-sm); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--key-edge); color: var(--text-3); }
 .lang-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: var(--fs-sm); color: var(--text); }
 .lang-search .i { width: 16px; height: 16px; }
 :where(:root[data-keys]) .lang-search:focus-within { box-shadow: inset 0 0 0 2px var(--focus); }
 .lang-none { margin: 0; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); color: var(--text-3); }
+.lang-menu > .lang-search { flex: none; height: 44px; margin: 0; padding: 0 14px; border-bottom: var(--hair) solid var(--row-line); border-radius: 0; background: transparent; box-shadow: none; }
+:where(:root[data-keys]) .lang-menu > .lang-search:focus-within { box-shadow: none; }
+.lang-menu > .lang-search > .i { width: 13px; height: 13px; margin: 0 2px 0 1px; }
+.lang-menu > .lang-list { min-height: 0; max-height: 484px; padding: 6px; }
+.lang-menu .menu-choice { gap: 6px; }
+.lang-menu .msource { flex: none; margin-left: auto; padding-left: var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
 .ob-foot { --ob-pill: 44px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: var(--sp-3) var(--sp-6) var(--sp-5); }
 .ob-foot::before { content: ""; position: absolute; inset: auto 0 100% 0; height: 28px; background: linear-gradient(to bottom, color-mix(in srgb, var(--content) 0%, transparent), var(--content)); pointer-events: none; }
 .ob-foot .ob-actions { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; gap: var(--sp-2); width: min(100%, 360px); }

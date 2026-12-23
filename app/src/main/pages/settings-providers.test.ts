@@ -101,6 +101,23 @@ test("mouse Back and Forward retrace Slack, Connectors and the conversation", as
   });
 });
 
+test("the interface language opens the searchable list, a second press closes it, a redraw keeps what is typed and a choice is stored", async () => {
+  await mount("general");
+  click('.sel[data-k="ui-language"]');
+  const search = () => document.querySelector<HTMLInputElement>("#app-popover.lang-menu [data-choice-search]");
+  expect(search()).not.toBeNull();
+  expect(document.querySelector('#app-popover [aria-checked="true"]')!.getAttribute("data-choice")).toBe("en");
+  click('.sel[data-k="ui-language"]');
+  expect(search()).toBeNull();
+  click('.sel[data-k="ui-language"]');
+  search()!.value = "japanese"; search()!.dispatchEvent(new Event("input"));
+  send({ type: "SettingsChanged" }); await flush();
+  expect([...document.querySelectorAll<HTMLElement>("#app-popover [data-choice]")].map(row => [row.dataset.choice, row.querySelector(".msource")!.textContent])).toEqual([["ja", "Japanese"]]);
+  click('#app-popover [data-choice="ja"]');
+  expect(setDevice).toHaveBeenLastCalledWith({ ui_language: "ja" });
+  expect(search()).toBeNull();
+});
+
 test("mouse Back closes a plugin menu, then returns from a skill to its plugin, to the team skill list, then closes Settings", async () => {
   api.core.mockResolvedValue({ members: [], packages: [{
     key: "set:1", name: "Example plugin", kind: "plugin", source: "", description: "", version: "",

@@ -1,14 +1,14 @@
 .owner-profile { margin-top: 0; }
-.owner-profile .slist { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: start; gap: var(--sp-5); padding-block: var(--sp-4); }
-.owner-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); min-width: 0; }
+.owner-profile .slist { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: start; gap: var(--sp-4); padding-block: var(--slist-pad); }
+.owner-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
 .owner-profile .btn.owner-photo { position: relative; width: 72px; height: 72px; border: 0; padding: 0; border-radius: var(--r-pill); overflow: hidden; }
 .owner-profile .btn.owner-photo:hover:not(:disabled) { background: var(--btn); }
 .owner-photo-edit { position: absolute; inset: 0; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--photo-dim); color: var(--photo-mark); opacity: 0; transition: opacity 0.12s ease; pointer-events: none; }
 .owner-photo-edit .i { width: 20px; height: 20px; }
 .btn.owner-photo:hover:not(:disabled) .owner-photo-edit, :root[data-keys] .btn.owner-photo:focus-visible .owner-photo-edit { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .owner-photo-edit { transition: none; } }
-.owner-profile label { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); font-size: var(--fs-sm); }
-.owner-profile .field { width: 100%; min-width: 0; padding: var(--sp-2) var(--sp-2); background: var(--field, var(--content)); border: 1px solid var(--field-edge); border-radius: var(--r-sm); }
-.owner-profile textarea.field { --about-rest: calc(4lh + var(--sp-2) + 2px); resize: none; height: var(--about-rest); padding-bottom: 0; line-height: 1.5; overflow: hidden; }
-.owner-profile textarea.field:focus { field-sizing: content; height: auto; min-height: var(--about-rest); max-height: 60vh; padding-bottom: var(--sp-2); overflow-y: auto; }
+.owner-profile label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
+.owner-profile .field { width: 100%; min-width: 0; color: var(--text); }
+.owner-profile textarea.field { --about-rest: calc(4lh + 7px); resize: none; height: var(--about-rest); padding-block: 6px 0; line-height: 20px; overflow: hidden; }
+.owner-profile textarea.field:focus { field-sizing: content; height: auto; min-height: var(--about-rest); max-height: 60vh; padding-bottom: 6px; overflow-y: auto; }
 

@@ -8,6 +8,7 @@ import { DICTATION_MODES } from "../dictation";
 import { KEEP_FOREVER_DAYS, formatRetention, formatUsd } from "../format";
 import { type UsageAnalysisView, usageAnalysisHTML } from "../usage-analysis";
 import { type LanguageGroup, languageSelectHTML, normalizeLanguages } from "../languages";
+import type { LanguageChoice } from "../language-picker";
 import { type RulesView, rulesHTML } from "../safety-rules";
 import { type VaultView, emptyVaultView, vaultHTML } from "../vault";
 import { type SkillLibraryView, emptySkillLibraryView, importButtonHTML, skillLibraryHTML } from "../skill-library";
@@ -46,7 +47,7 @@ export const SIZES: Choice[] = [
   { value: "150", get label() { return t("settings.019"); }, get desc() { return t("settings.020"); } },
   { value: "194", get label() { return t("settings.021"); }, get desc() { return t("settings.022"); } },
 ];
-export const UI_LANGUAGES: Choice[] = LOCALES.map(({ id, native, english }) => ({ value: id, label: native, desc: english }));
+export const UI_LANGUAGES: (Choice & LanguageChoice)[] = LOCALES.map(({ id, native, english }) => ({ value: id, label: native, english }));
 
 export const RETENTIONS: Choice[] = [1, 7, 30, 365, KEEP_FOREVER_DAYS].map((days) => ({
   value: String(days),
