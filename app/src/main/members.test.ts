@@ -204,7 +204,10 @@ describe("a routine's schedule", () => {
     expect(routineText({ schedule: { kind: "weekly", days: [3, 1, 1], time: "08:30" } })).toBe("每週一、週三 08:30");
     expect(routineText({ schedule: { kind: "every", hours: 3 } })).toBe("每隔 3 小時");
     expect(routineText({ schedule: { kind: "every", hours: 1 } })).toBe("每小時");
+    expect(routineText({ schedule: { kind: "every", hours: 3, days: [1, 2, 3, 4, 5], from: "09:00", to: "18:00" } })).toBe("每隔 3 小時 · 每個工作日 · 09:00–18:00");
+    expect(routineText({ schedule: { kind: "every", minutes: 30, days: [1, 3], from: "09:00", to: "18:00" } })).toBe("每隔 30 分鐘 · 週一、週三 · 09:00–18:00");
     setLocale("en");
+    expect(routineText({ schedule: { kind: "every", hours: 3, days: [0, 6], from: "09:00", to: "18:00" } })).toBe("Every 3 hours · Sunday, Saturday · 09:00–18:00");
     expect(routineText({ schedule: { kind: "weekly", days: [0], time: "20:00" } })).toBe("Every Sunday at 20:00");
   });
 });

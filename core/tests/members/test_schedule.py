@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from raphael_core.members.schedule import Schedule, ScheduleError, next_run, parse_schedule
+from raphael_core.members.schedule import Schedule, ScheduleError, first_eligible_slot, next_run, parse_schedule
 
 TZ = timezone(timedelta(hours=8))
 
@@ -21,6 +21,10 @@ def ms(*parts):
         ),
         ({"kind": "every", "hours": 1}, Schedule("every", hours=1)),
         ({"kind": "every", "hours": 24}, Schedule("every", hours=24)),
+        (
+            {"kind": "every", "hours": 2, "days": [5, 1, 1], "from": "09:00", "to": "18:00"},
+            Schedule("every", hours=2, days=(1, 5), from_time="09:00", to_time="18:00"),
+        ),
     ],
 )
 def test_a_schedule_is_taken_and_written_back(value, expected):
@@ -48,6 +52,9 @@ def test_a_schedule_is_taken_and_written_back(value, expected):
         {"kind": "every", "hours": 25},
         {"kind": "every", "hours": 1.5},
         {"kind": "every", "hours": True},
+        {"kind": "every", "hours": 2, "days": [1, 2]},
+        {"kind": "every", "hours": 2, "days": [7], "from": "09:00", "to": "18:00"},
+        {"kind": "every", "hours": 2, "days": "weekdays", "from": "09:00", "to": "18:00"},
     ],
 )
 def test_a_schedule_out_of_range_is_refused(value):
@@ -93,6 +100,27 @@ def test_window_reanchors_each_local_day_and_keeps_its_last_time():
         at = next_run(schedule, at, tz=TZ)
         actual.append(at)
     assert actual == [ms(2026, 10, 23, hour) for hour in (8, 11, 14, 17, 20, 23)] + [ms(2026, 10, 24, 8)]
+
+
+def test_a_window_kept_to_working_days_rests_on_the_others():
+    schedule = parse_schedule({"kind": "every", "hours": 4, "days": [1, 2, 3, 4, 5], "from": "09:00", "to": "18:00"})
+    at = ms(2026, 10, 23, 12)
+    actual = []
+    for _ in range(4):
+        at = next_run(schedule, at, tz=TZ)
+        actual.append(at)
+    assert actual == [ms(2026, 10, 23, 13), ms(2026, 10, 23, 17), ms(2026, 10, 26, 9), ms(2026, 10, 26, 13)]
+    assert first_eligible_slot(schedule, ms(2026, 10, 23, 17), ms(2026, 10, 24, 10), tz=TZ) == ms(2026, 10, 26, 9)
+
+
+def test_a_window_on_one_day_waits_out_the_week_in_which_its_hour_does_not_exist():
+    from zoneinfo import ZoneInfo
+    zone = ZoneInfo("America/New_York")
+    stamp = lambda text: int(datetime.fromisoformat(text).replace(tzinfo=zone).timestamp() * 1000)
+    sundays = parse_schedule({"kind": "every", "minutes": 30, "days": [0], "from": "02:00", "to": "02:30"})
+    assert next_run(sundays, stamp("2026-03-01T10:00"), tz=zone) == stamp("2026-03-15T02:00")
+    late = parse_schedule({"kind": "every", "minutes": 30, "days": [0], "from": "02:00", "to": "02:30", "start_date": "2026-03-10", "until": "2026-03-14"})
+    assert next_run(late, stamp("2026-03-01T10:00"), tz=zone) is None
 
 
 @pytest.mark.parametrize("window", [

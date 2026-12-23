@@ -287,6 +287,19 @@ async def test_routine_waiting_status_comes_from_its_real_background_question_st
     assert (await rig.call("routines.runs", {"routine_id":routine["id"]}))["runs"][0]["status"] == "running"
 
 
+async def test_an_interval_on_working_days_starts_nothing_on_the_weekend(rig):
+    from .conftest import TZ
+    routine = await make(rig, schedule={"kind": "every", "hours": 4, "days": [5, 1, 2, 3, 4], "from": "09:00", "to": "16:00"})
+    assert routine["schedule"]["days"] == [1, 2, 3, 4, 5]
+    ran = []
+    for _ in range(4 * 24):
+        if rig.service.tick():
+            ran.append(datetime.fromtimestamp(rig.wall.now / 1000, TZ).strftime("%a %H"))
+            rig.background.store.finish(rig.background.attached[-1][0], "done", prefix="", text="Done", detail=None, reason=None)
+        rig.wall.now += HOUR
+    assert ran == ["Fri 09", "Fri 13", "Mon 09", "Mon 13"]
+
+
 async def test_a_routine_missed_while_the_core_was_off_runs_once_within_twelve_hours(rig):
     hourly = await make(rig, schedule={"kind": "every", "hours": 1})
     rig.wall.now += 5 * HOUR

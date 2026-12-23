@@ -163,6 +163,7 @@ const DAY_KEYS: readonly MessageKey[] = ["members.day0", "members.day1", "member
 const tr = t as unknown as (key: MessageKey) => string;
 
 export const dayName = (n: number): string => tr(DAY_KEYS[((n % 7) + 7) % 7]);
+const dayNames = (days: readonly number[]): string => [...new Set(days)].sort((a, b) => a - b).map(dayName).join(t("members.daysJoin"));
 
 export function connectionName(id: string): string {
   const key = id.replace(/^composio:/i, "").toLowerCase();
@@ -177,11 +178,8 @@ function triggerSentence(routine: RoutineTrigger, showWindow = true): { icon: "r
   if (when) return {icon:"link", verb:t("trigger.eventVerb"), object:`${routine.app_name || connectionName(when.app)}${when.filter.equals ? ` · ${when.filter.equals}` : ""}`};
   if (!s) return {icon:"link", verb:t("auto.onEvent"), object:""};
   if (s.kind === "monthly") return {icon:"repeat", verb:t("trigger.monthVerb"), object:t("trigger.dateObject", {p0:s.day,p1:s.time})};
-  if (s.kind === "every") return {icon:"repeat", verb:!s.minutes && s.hours === 1 ? t("members.everyHour") : t("trigger.every"), object:(!s.minutes && s.hours === 1 ? "" : s.minutes ? t("trigger.minuteObject",{p0:s.minutes}) : t("trigger.hours",{p0:s.hours ?? 1})) + (showWindow && s.from ? ` · ${s.from}–${s.to}` : "")};
-  if (s.kind === "weekly") {
-    const days = [...new Set(s.days)].sort((a,b)=>a-b).map(dayName).join(t("members.daysJoin"));
-    return {icon:"repeat", verb:t("members.weeklyAt", {p0:days,p1:""}).trim(), object:s.time};
-  }
+  if (s.kind === "every") return {icon:"repeat", verb:!s.minutes && s.hours === 1 ? t("members.everyHour") : t("trigger.every"), object:(!s.minutes && s.hours === 1 ? "" : s.minutes ? t("trigger.minuteObject",{p0:s.minutes}) : t("trigger.hours",{p0:s.hours ?? 1})) + (showWindow && s.from ? `${s.days ? ` · ${s.days.join() === "1,2,3,4,5" ? t("trigger.weekdays") : dayNames(s.days)}` : ""} · ${s.from}–${s.to}` : "")};
+  if (s.kind === "weekly") return {icon:"repeat", verb:t("members.weeklyAt", {p0:dayNames(s.days),p1:""}).trim(), object:s.time};
   if (s.kind === "once") return {icon:"clock", verb:t("trigger.once"), object:`${s.start_date ?? ""} ${s.time}`.trim()};
   return {icon:"repeat", verb:t(s.kind === "daily" ? "trigger.daily" : "trigger.weekdays"), object:s.time};
 }

@@ -18,8 +18,8 @@ use std::{
 
 use serde::Serialize;
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, PhysicalRect, PhysicalSize, Webview, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder, ipc::Channel,
+    AppHandle, Manager, PhysicalPosition, PhysicalRect, PhysicalSize, Position, Size, Webview,
+    WebviewUrl, WebviewWindow, WebviewWindowBuilder, ipc::Channel,
 };
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -197,6 +197,25 @@ impl From<&PhysicalRect<i32, u32>> for Rect {
             h: rect.size.height as i32,
         }
     }
+}
+
+fn bounds(target: Rect, scale: f64, points: bool) -> (Size, Position) {
+    let size = PhysicalSize::new(target.w as u32, target.h as u32);
+    let position = PhysicalPosition::new(target.x, target.y);
+    if points {
+        (
+            size.to_logical::<f64>(scale).into(),
+            position.to_logical::<f64>(scale).into(),
+        )
+    } else {
+        (size.into(), position.into())
+    }
+}
+
+pub(crate) fn set_bounds(window: &WebviewWindow, target: Rect, scale: f64) -> tauri::Result<()> {
+    let (size, position) = bounds(target, scale, cfg!(target_os = "macos"));
+    window.set_size(size)?;
+    window.set_position(position)
 }
 
 const WINDOW_WIDTH: f64 = 540.0;
@@ -744,13 +763,14 @@ impl Overlay {
                 "there is no primary monitor",
             ))
         })?;
+        let scale = monitor.scale_factor();
         let mut placement = placement(
             Rect::from(monitor.work_area()),
             self.emblem_px.load(Ordering::Relaxed),
-            monitor.scale_factor(),
+            scale,
         );
         if self.question_open.load(Ordering::Relaxed) {
-            placement = confirmation_placement(placement, monitor.scale_factor());
+            placement = confirmation_placement(placement, scale);
         }
         let target = placement.window;
         let Some(native) = self.current_window() else {
@@ -758,17 +778,13 @@ impl Overlay {
         };
         let position = native.window.outer_position()?;
         let size = native.window.outer_size()?;
-        if (position.x, position.y, size.width, size.height)
-            == (target.x, target.y, target.w as u32, target.h as u32)
+        if (!cfg!(target_os = "macos") || native.window.scale_factor()? == scale)
+            && (position.x, position.y, size.width, size.height)
+                == (target.x, target.y, target.w as u32, target.h as u32)
         {
             return Ok(placement);
         }
-        native
-            .window
-            .set_size(PhysicalSize::new(target.w as u32, target.h as u32))?;
-        native
-            .window
-            .set_position(PhysicalPosition::new(target.x, target.y))?;
+        set_bounds(&native.window, target, scale)?;
         apply_passive_style(&native.window);
         Ok(placement)
     }
@@ -1342,6 +1358,41 @@ mod tests {
     }
 
     #[test]
+    fn a_window_last_on_another_mac_screen_still_gets_this_screens_size_and_place() {
+        let work = Rect {
+            x: 0,
+            y: 25,
+            w: 1920,
+            h: 1055,
+        };
+        for (screen, last_on) in [(1.0, 2.0), (2.0, 1.0), (2.0, 2.0)] {
+            let target = place(work, 120, screen);
+            let (size, position) = bounds(target, screen, true);
+            let size = size.to_logical::<f64>(last_on);
+            let position = position.to_logical::<f64>(last_on);
+            assert_eq!(
+                (position.x, position.y, size.width, size.height),
+                (
+                    f64::from(target.x) / screen,
+                    f64::from(target.y) / screen,
+                    f64::from(target.w) / screen,
+                    f64::from(target.h) / screen,
+                ),
+                "a {screen}x screen, last on a {last_on}x one"
+            );
+        }
+        let target = place(work, 120, 1.5);
+        let (size, position) = bounds(target, 1.5, false);
+        assert_eq!(
+            (position, size),
+            (
+                Position::Physical(PhysicalPosition::new(target.x, target.y)),
+                Size::Physical(PhysicalSize::new(target.w as u32, target.h as u32)),
+            )
+        );
+    }
+
+    #[test]
     fn overlay_api_can_be_held_as_a_trait_object() {
         fn assert_usable(_: Option<Arc<dyn OverlayApi>>) {}
         fn assert_implemented<T: OverlayApi>() {}
@@ -1658,7 +1709,7 @@ mod tests {
         let layout = learned.split("pub fn learned_layout(").nth(1).unwrap();
         let layout = layout.split("\n}\n").next().unwrap();
         assert!(
-            layout.find(".set_size(").unwrap()
+            layout.find("set_bounds(").unwrap()
                 < layout
                     .find("crate::overlay::apply_passive_style(&window)")
                     .unwrap(),

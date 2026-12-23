@@ -297,7 +297,14 @@ pub(crate) fn cursor_position(window: &WebviewWindow) -> Option<PhysicalPosition
             f64::from(point.y),
         ))
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let main = window.primary_monitor().ok()??.scale_factor();
+        let own = window.scale_factor().ok()?;
+        let point = window.cursor_position().ok()?;
+        Some(point.to_logical::<f64>(main).to_physical(own))
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     window.cursor_position().ok()
 }
 

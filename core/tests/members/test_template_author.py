@@ -82,6 +82,7 @@ EVENT = {"app": "composio:gmail", "event": {"tool": "mcp:composio-gmail/GMAIL_FE
 @pytest.mark.parametrize("schedule,when", [
     ({"kind": "every", "hours": 7}, None),
     ({"kind": "every", "minutes": 30, "from": "09:00", "to": "18:00"}, None),
+    ({"kind": "every", "days": [1, 3], "hours": 2, "from": "09:00", "to": "18:00"}, None),
     ({"kind": "weekly", "days": [1, 4], "time": "08:15"}, None),
     ({"kind": "monthly", "day": 31, "time": "18:00"}, None),
     ({"kind": "daily", "timezone": "Asia/Taipei", "time": "07:13"}, None),
