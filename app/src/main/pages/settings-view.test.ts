@@ -342,7 +342,7 @@ describe("the tabs", () => {
         if (id === "connections") expect(html).toMatch(/<div class="cs-bar">.*?<\/div><button type="button" class="sel cs-add"[^>]*data-k="conn-add"/s);
         const headerStart = id === "connections" ? '<div class="cs cs-apps"><header class="cs-top">' : '<header class="set-head">';
         expect(html.startsWith(headerStart + head)).toBe(true);
-        expect(html).toMatch(/class="btn icon close-button modal-x"[^>]*data-k="settings-close"/);
+        expect(html).not.toContain("close-button");
         expect(html).not.toContain("models-refresh");
         expect(html).not.toContain('class="purpose"');
       }
@@ -811,7 +811,7 @@ describe("dictation history retention", () => {
     expect(tab("dictation")).not.toContain('data-act="data-clear"');
   });
 
-  test("a choice in a Settings row is its value and a chevron, with no box", () => {
+  test("a choice in a Settings row is its value and a chevron in the shared chip: a line and no fill of its own", () => {
     const window = new Window({ settings: { disableCSSFileLoading: true } });
     try {
       const css = ["styles.css", "settings-polish.css"].map(file => readFileSync(path.resolve(import.meta.dirname, "..", file), "utf8").replace(/@import[^;]+;/g, "")).join("\n");
@@ -819,7 +819,7 @@ describe("dictation history retention", () => {
       window.document.body.innerHTML = `<div class="modal-body">${tab("dictation")}</div>`;
       const style = window.getComputedStyle(window.document.querySelector('.modal-body [data-k="retention"]')!);
       expect(["transparent", "rgba(0, 0, 0, 0)"]).toContain(style.backgroundColor);
-      expect(["transparent", "rgba(0, 0, 0, 0)"]).toContain(style.borderTopColor);
+      expect([style.height, style.borderTopWidth, style.borderTopLeftRadius, style.fontSize]).toEqual(["32px", "1px", "8px", "13px"]);
     } finally { window.happyDOM.abort(); }
   });
 

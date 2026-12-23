@@ -4,21 +4,21 @@
 
 R-UI-147: a member's theme is not only its message bubble; the toggle buttons take its colour too. A member's colour is its slime's (`owner-bubble.ts` `memberColor`; the first member's is that of the slime the owner dressed it in, the first blue slime's until then). The conversation
 already wears it on the owner's bubble and on send, stop and the computer (`--member-bubble`, `--member-accent` on `.mb-chat`).
-`memberSwitch` (owner-bubble.ts) turns the same colour into the track of a switch that is on, its outline and its knob:
-`drawFaces` in pages/agent.ts sets `--member-switch`, `--member-accent` and `--member-knob` and the mark `data-member-switch`
+`memberSwitch` (owner-bubble.ts) turns the same colour into the track of a switch that is on and its knob:
+`drawFaces` in pages/agent.ts sets `--member-switch` and `--member-knob` and the mark `data-member-switch`
 on the member's panel (`.mb-det`) and its settings page (`.ms-pane`'s host), and styles.css gives
 `[data-member-switch] .tg[aria-checked="true"]` those. On the white theme the track is the bubble's colour, on the black theme
-the lighter colour send wears (the bubble's darker shade would sink into the black panel); the outline is send's colour. The
+the lighter colour send wears (the bubble's darker shade would sink into the black panel), with no outline. The
 knob follows the bubble's rule for light colours: white, dark on a yellow or white-ish slime (whose bubble takes dark words;
-on the black theme dark wherever white does not stand 3:1 off the track). The off state is untouched, and the Settings
-dialog, Home, the store and Connect apps carry no mark. A routine is only read in the panel (its view has no switch), so
+on the black theme dark wherever white does not stand 3:1 off the track). A switch that is off is the grey of `--tg-off`, and the Settings
+dialog, Home, the store and Connect apps carry no mark: theirs are blue when on (`--tg-on`). A routine is only read in the panel (its view has no switch), so
 no routine editor has switches to colour.
 
 The scenes: member-switch (the panel's routine), member-switch-yellow and member-switch-white (light slimes, with the
 check `member-switch-light`), member-switch-raphael, member-switch-tools, member-switch-tools-yellow,
-member-switch-skills, member-switch-notify and member-switch-notify-off (the settings page) and settings-switch-neutral (Settings keeps the accent).
-`member-switch` asserts the track is the conversation's bubble colour (white theme) or send colour (black theme), the outline
-is send's colour, the knob stands 3:1 off the track and follows the white-or-dark rule, and an off switch is as before
+member-switch-skills, member-switch-notify and member-switch-notify-off (the settings page) and settings-switch-neutral (Settings keeps the ordinary blue).
+`member-switch` asserts the track is the conversation's bubble colour (white theme) or send colour (black theme) with no
+outline, the knob stands 3:1 off the track and follows the white-or-dark rule, and an off switch is as before
 (`member-switch-off`).
 
 ```powershell
@@ -1039,9 +1039,9 @@ Markdown. A single skill defaults to every member. A multi-skill import defaults
 an empty audience. Each member's details summarize assigned, switched-on packages
 under `members.skills.list.library`. Private skills keep their own edit controls.
 A plugin opens on a page of its own in the tab (R-SKILL-17). Its name is the main heading beside
-the round back button. On plugin and standalone skill pages the latest mark or Update button stands immediately
-to the right of the title, before the space leading to the trash and close (R-SKILL-42). The source line shows only
-the source and version. It lines up with the back button, as do the description and the equal-height skill rows.
+the shared back button. On plugin and standalone skill pages the latest mark or Update button stands in the page's bar
+just before the trash (R-SKILL-42). The source line shows only
+the source and version. It shares the page's left edge with the description and the equal-height skill rows.
 See [the Settings feature map](settings-appearance.md#team-skills-r-skill-17) for the layout and Details scenes.
 
 The owner RPCs are `skills.library.list`, `import`, `update` and `delete` under the

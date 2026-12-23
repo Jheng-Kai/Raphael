@@ -20,9 +20,9 @@ const token = (body: string, name: string): string | undefined => new RegExp(`--
 const SURFACES: [file: string, selector: string, scope: string, layer: "dialog" | "float"][] = [
   ["styles.css", ".menu", ".menu", "float"],
   ["styles.css", ".modal", ".modal", "dialog"],
-  ["members.css", ".mb-dialog", ".mb-dialog", "dialog"],
+  ["styles.css", ".mb-dialog, .cs-dialog", ".mb-dialog", "dialog"],
   ["members.css", ".menu.side-search", ".menu", "dialog"],
-  ["connections.css", ".cs-dialog", ".cs-dialog", "dialog"],
+  ["styles.css", ".mb-dialog, .cs-dialog", ".cs-dialog", "dialog"],
   ["avatar.css", ".av-crop", ".av-crop", "dialog"],
   ["composer-brain.css", ".cb-card", ".cb-card", "float"],
   ["agent.css", ".link-hover", ".link-hover", "float"],
@@ -42,14 +42,15 @@ describe("everything that floats", () => {
   test("the tokens are fixed greys in the dark theme and a white surface in the light one", () => {
     expect(token(dark, "dialog")).toBe("#121212");
     expect(token(dark, "float")).toBe("#1f1f1f");
-    expect(token(dark, "float-edge")).toBe("#2b2b2b");
-    expect(token(dark, "float-ctl")).toBe("#282828");
-    expect(token(dark, "float-hover")).toBe("#292929");
+    expect(token(dark, "float-edge")).toBe("#393939");
+    expect(token(dark, "float-ctl")).toBe("#303030");
+    expect(token(dark, "float-hover")).toBe("#303030");
+    expect(token(dark, "float-pressed")).toBe("#2a2a2a");
     expect(token(dark, "float-sel")).toBe("#f5f5f5");
     expect(token(dark, "float-on-sel")).toBe("#0a0a0a");
     expect(token(light, "dialog")).toBe("#fcfcfc");
     expect(token(light, "float")).toBe("#ffffff");
-    expect(token(light, "float-edge")).toBe("#e5e5e5");
+    expect(token(light, "float-edge")).toBe("#e0e0e0");
     expect(token(light, "float-sel")).toBe("#0a0a0a");
     expect(token(light, "float-on-sel")).toBe("#ffffff");
     expect(token(light, "menu")).toBe("var(--float)");
@@ -66,7 +67,10 @@ describe("everything that floats", () => {
     expect(scope, "the shared scope of the floating surfaces").toBeDefined();
     const listed = scope![1]!.split(",").map((part) => part.trim());
     const body = scope![2]!;
-    for (const pair of ["--btn: var(--float-ctl)", "--hover: var(--float-hover)", "--edge: var(--float-edge)", "--line: var(--float-edge)", "--panel: var(--float)", "--rise: var(--float-rise)", "--field: var(--float-rise)"]) expect(body).toContain(pair);
+    for (const pair of ["--hover: var(--float-hover)", "--pressed: var(--float-pressed)", "--edge: var(--float-edge)", "--line: var(--row-line)", "--panel: var(--float)", "--rise: var(--float-rise)", "--field: var(--well)"]) expect(body).toContain(pair);
+    expect(body, "a button is a share of the words' colour on every surface").not.toContain("--btn:");
+    for (const [name, share] of [["fill", 8], ["fill-hover", 12], ["fill-press", 16]] as const) expect(token(light, name)).toBe(`color-mix(in srgb, var(--text) ${share}%, transparent)`);
+    expect([token(light, "btn"), token(light, "btn-hover"), token(light, "btn-pressed")]).toEqual(["var(--fill)", "var(--fill-hover)", "var(--fill-press)"]);
     for (const [file, selector, name, layer] of SURFACES) {
       expect(listed, `${selector} is in the scope`).toContain(name);
       const rule = ruleOf(file, selector);
@@ -105,7 +109,7 @@ describe("inner cards on a floating surface", () => {
   const rule = (file: string, selector: string): string => ruleOf(file, selector);
 
   test("a card stands on the surface with a hairline, a field and a control on the control fill", () => {
-    expect(rule("styles.css", ":is(.modal-body, .svc-page, .ms-pane) .slist")).toMatch(/border:\s*1px solid var\(--float-edge\)[^}]*background:\s*var\(--panel\)/);
+    expect(rule("styles.css", ":is(.modal-body, .svc-page, .ms-pane) .slist")).toMatch(/border-radius:\s*var\(--r-card\);\s*border:\s*var\(--hair\) solid var\(--chip-edge\)[^}]*background:\s*var\(--panel\)/);
     expect(rule("styles.css", ".modal-nav")).toMatch(/background:\s*transparent/);
     expect(rule("styles.css", ".field")).toMatch(/background:\s*var\(--field, var\(--panel\)\)/);
     expect(rule("members.css", ".mb-fin")).toMatch(/background:\s*var\(--field, var\(--panel\)\)/);

@@ -130,7 +130,7 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
   headings as before), behind a back chevron. Mouse Back and Esc step back from an app's page, then from that list, then close the dialog at its root.
 - A connected row is pressable: the mark, the name, the line and the gap open the app's page (the page the main view's row opens),
   the switch only turns the app on or off; a row under the pointer has the pointer and `--float-hover` clear of its words, in the main view's rows too (scene `connect-apps-row-hover`). The back chevron (the
-  list's title row and every app's page) uses the shared 36 px back button with an 18 px glyph, on the ✕'s line and beside the separate title in the connected list. Scenes
+  list's title row and every app's page) uses the shared back button, a 20 px chevron in a 36 px place, at the left of the page's bar (R-UI-182), on the ✕'s line; the connected list's title is in the middle of that bar. Scenes
   `connect-apps-connected-rows` (a real press on each part of a row, the keyboard, the switch, the hover) and `connect-app-from-row`; the check
   `connect-back` is on every scene that shows the chevron.
 - The owner's own list (Gmail, Google Calendar and Google Drive from Composio, an MCP server of their own, Notion, Hugging Face and GitHub built in,
@@ -140,7 +140,7 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
   (`pressThrough`). A page that draws itself again from under a press loses it, so `load()` draws only when the reading changes what the dialog drew (`drawn`).
 - The check mark with `conn.tab.installed` of a main-view row is pressable (the row opens the app's page from anywhere but `conn.connect`): `connected-owner-state-press`, check `app-state-press`.
   On an app's own page it stays words: its destination would be the page itself.
-- An app's page replaces the view. The shared round back and close buttons stand alone on the header's centre line. On the row under it are the mark on a 56 px white tile, the name and,
+- An app's page replaces the view. The way back stands alone in the page's bar, on the line of the dialog's close; the bar takes the mark and the name once the page's own have scrolled away (`data-late-title`). On the row under it are the mark on a 56 px white tile, the name and,
   ending the row on the same centre line, `conn.connect` (white, round) or, when connected, a check mark with `conn.tab.installed` and its ⋯ before its rightmost switch; a paragraph; accounts; for a connected app
   a `conn.toolsHeading` ("Tools") card (kind switches, the folded tool list); a `conn.info` ("Information") card (`conn.info.provider`, `conn.info.category`, `conn.info.signIn`, `conn.server`, `conn.toolsHeading`) of 38 px rows; the latest actions and
   the `conn.tryIt` ("Try it"), sign-in and refresh buttons. After a sign-in from a page the page stays and shows the connected state. `conn.tryIt` opens the conversation with its
@@ -181,8 +181,8 @@ Marks and inner cards:
 Three layers in every dialog (R-FLOAT-03): the outermost, outside the dialog, is the deepest colour, then the inner layer, then the content:
 
 - The window under the scrim is the darkest, the dialog and its nav (`--dialog`: dark #121212, light #fcfcfc) the middle, and the cards
-  and groups on it (`--float`: dark #1f1f1f with a #2b2b2b hairline, light white with #e5e5e5) the lightest, in the same order of lightness in both themes.
-  Menus and popovers stand on `--float`. Settings' groups (`.slist`) and an app's `conn.info` and `conn.toolsHeading` boxes (`.cs-box`) are the cards; the `conn.connect` buttons and
+  and groups on it (`--panel`, with a `--chip-edge` hairline: dark #393939, light #d6d6d6, and 16 px corners) the lightest, in the same order of lightness in both themes.
+  Menus, popovers and the small dialogs (`.mb-dialog`, `.cs-dialog`, 442 px wide) stand on `--float` (dark #1f1f1f, light white). Settings' groups (`.slist`) and an app's `conn.info` and `conn.toolsHeading` boxes (`.cs-box`) are the cards; the `conn.connect` buttons and
   chips of the list are `--float-ctl` on the dialog itself.
 - The `dialog-layers` check (`DIALOG_LAYER_SCENES` in `scenes/index.mjs`: `profile`, `appearance`, `models`, `usage`, `safety`, `connect-apps`,
   `connect-apps-connected`, `connect-app-oauth`, `connect-app-connected`) reads the computed colours of the scrim over the page, the dialog, its nav and a
@@ -1069,7 +1069,7 @@ look, judge, native providers and live models are outside this offline repair.
 ## One button per row, one way back, one mark, a search that finds the name (R-UI-154, R-UI-155, R-APPS-SEARCH-01, R-APPS-MARK-01)
 
 A row of Connect Apps is one button with `conn.connect`, a check mark with `conn.tab.installed` or its switch on its fill, whose round corners the list never cuts; the connected
-list's chevron and title are one back button; a search orders apps by how well their names answer it; the @ menu draws the logo the list draws.
+list has the shared back button at the left of its bar and its title in the middle; a search orders apps by how well their names answer it; the @ menu draws the logo the list draws.
 A publisher is never a name in that order: every managed app has Composio as its publisher, so a search for 「composio」 ranked two
 thousand apps level with one another; it counts only with the ids and other names that hold the query (`storeNameRank`). A search
 that Composio's name starts with (three letters or more) puts Composio itself first (`composioRowHTML`): a check mark with `conn.tab.installed` when its key is

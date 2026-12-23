@@ -60,7 +60,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     if (row && !row.contains(element)) return null;
     const foot = top.closest?.('.ra-stage.is-page > .ra-dock');
     if (foot && !foot.contains(element)) return null;
-    const head = top.closest?.('.modal-scrim .modal-body :is(.set-content > .set-head, .cs > .cs-top, .cs-page > .cs-head, .skl-page > .skl-pack, .skl-page > .set-head, .vault-page > .set-head)');
+    const head = top.closest?.('.modal > :is(.modal-bar, .modal-x), .modal-body .page-bar');
     if (head && !head.contains(element)) return null;
     const layer = fixedLayer(top);
     return layer && !layer.contains(element) ? null : top;
@@ -481,26 +481,40 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
       if (grid || namedRow || row.matches(`${PRESSABLE}, header, form, section, [role="dialog"]`) || style.flexDirection.startsWith("column")) break;
     }
   }
+  const DIALOG = '.modal, .mb-dialog, .cs-dialog';
   const headerSelector = 'header, [role="banner"], .mb-dlg-head, .cs-dlg-head, .mb-det-head, .dialog-header, .modal-header, [data-dialog-header]';
   const frame = button => {
     const style = win.getComputedStyle(button);
     return [style.borderTopLeftRadius, style.borderTopWidth, style.borderTopStyle, style.borderTopColor, style.boxShadow];
   };
+  const roundPlace = button => {
+    const box = button.getBoundingClientRect();
+    return button.matches("button.close-button") && button.querySelector("svg") && Math.abs(box.width - 36) <= 1 && Math.abs(box.height - 36) <= 1
+      && parseFloat(win.getComputedStyle(button).borderTopLeftRadius) >= box.height / 2;
+  };
+  for (const dialog of doc.querySelectorAll(DIALOG)) {
+    if (!shown(dialog)) continue;
+    const around = dialog.getBoundingClientRect(), closes = [...dialog.querySelectorAll(".close-button")].filter(close => close.closest(DIALOG) === dialog && shown(close));
+    const report = (element, reason) => productRules.push({ ...describe(element), rule: "R-UI-179", reason });
+    if (closes.length > 1) report(closes[1], "A dialog has more than one close");
+    for (const close of closes) {
+      const box = close.getBoundingClientRect(), style = win.getComputedStyle(close);
+      if (!roundPlace(close)) report(close, "The dialog's close is not the shared round button");
+      if (Math.abs(around.right - centreX(box) - (centreY(box) - around.top)) > 2 || around.right - centreX(box) > 34) report(close, "The close stands away from its dialog's top right corner");
+      if (!close.matches(":hover, :focus-visible") && (style.boxShadow && style.boxShadow !== "none" || (parsed(style.backgroundColor)?.a ?? 0) > 0)) report(close, "The dialog's close has a ground of its own at rest");
+    }
+  }
   for (const header of doc.querySelectorAll(headerSelector)) {
     if (!shown(header)) continue;
     const title = [...header.querySelectorAll('h1, h2, h3, [role="heading"], .card-title')].find(shown);
     const back = [...header.querySelectorAll(".back-button:not(.back-link)")].find(shown);
     const controls = [...header.querySelectorAll('button, [role="button"], a[href]')].filter(shown);
-    const closes = controls.filter(control => control.matches(".close-button") || /^[×✕✖✗]$/.test(control.textContent.trim())
+    const closes = header.closest(DIALOG) ? [] : controls.filter(control => control.matches(".close-button") || /^[×✕✖✗]$/.test(control.textContent.trim())
       || control.querySelector('svg path[d="M18 6 6 18"]'));
     const report = (element, reason) => productRules.push({ ...describe(element), rule: "R-UI-179", reason });
     for (const close of closes) {
       const box = close.getBoundingClientRect(), rim = frame(close);
-      if (!close.matches("button.close-button") || !close.querySelector("svg")
-        || Math.abs(box.width - 36) > 1 || Math.abs(box.height - 36) > 1 || parseFloat(rim[0]) < box.height / 2
-        || (!rim[4] || rim[4] === "none") && (!parseFloat(rim[1]) || rim[2] === "none" || !parsed(rim[3])?.a)) {
-        report(close, "The header close is missing its shared round button or frame");
-      }
+      if (!roundPlace(close)) report(close, "The header close is not the shared round button");
       const other = back?.getBoundingClientRect();
       if (other && (Math.abs(box.width - other.width) > 1 || Math.abs(box.height - other.height) > 1
         || frame(back).some((value, i) => value !== rim[i]) || Math.abs(centreY(box) - centreY(other)) > 1)) {

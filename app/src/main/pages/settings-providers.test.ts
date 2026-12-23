@@ -114,10 +114,9 @@ test("mouse Back closes a plugin menu, then returns from a skill to its plugin, 
     expect(document.querySelector("#app-popover")).toBeNull();
     expect(page.pane()).toBe("skills");
     click('[data-skl="open"][data-key="set:1"]');
-    const header = page.el.querySelector(".skl-page header")!;
+    const header = page.el.querySelector(".skl-page > .page-bar")!;
     expect(header.querySelector('#set-title')?.textContent).toBe("Example plugin");
-    expect(header.querySelector('.close-button')).not.toBeNull();
-    expect(page.el.querySelectorAll('.close-button')).toHaveLength(1);
+    expect([...page.el.querySelectorAll('.close-button')].map(button => button.matches(".modal > .modal-x"))).toEqual([true]);
     click('[data-skl="open-skill"][data-id="1"]');
     expect(page.el.querySelector(".skl-doc-page #set-title")?.textContent).toBe("example");
     back();
@@ -205,12 +204,12 @@ test.each(navInputs)("Back on a vault page with a private draft asks whether to 
   expect(closeSettings).not.toHaveBeenCalled();
 });
 
-test("a press on a vault page's title with a change not saved asks once, and one 不儲存 leaves the page", async () => {
+test("a press on a vault page's way back with a change not saved asks once, and one 不儲存 leaves the page", async () => {
   await mount("safety");
   click('[data-vault="new"]');
   click('#app-popover [data-value="contact"]');
   page.el.querySelector<HTMLInputElement>("#vault-value-address")!.value = "typed";
-  click(".vault-page-head h1");
+  click('.vault-page > .page-bar [data-k="vault-back"]');
   expect(document.querySelectorAll(".mb-dialog.vault-unsaved")).toHaveLength(1);
   click('.vault-unsaved [data-dlg="discard"]');
   expect(document.querySelector(".vault-unsaved")).toBeNull();
@@ -579,7 +578,7 @@ test("Models contains no spending and Usage mounts its allowances once, plainly,
   expect(node.querySelector("button.icon")).toBeNull();
   expect(page.el.querySelector('[data-act="models-refresh"], .models-refresh')).toBeNull();
   const header = page.el.querySelector(".set-content > .set-head")!;
-  expect(Array.from(header.querySelectorAll("button")).map(button => button.dataset.act)).toEqual(["close"]);
+  expect(header.querySelector("button")).toBeNull();
   expect(header.nextElementSibling?.classList.contains("usage-page")).toBe(true);
   expect(page.el.querySelector(".ua-card, .ua-chart, .run-tiles, .run-bill, [data-ua-range], .foot")).toBeNull();
   setLocale("ja"); await flush();
