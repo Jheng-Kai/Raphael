@@ -18,6 +18,7 @@ from raphael_core.brain.db import connect
 from raphael_core.protocol import INVALID_PARAMS, RpcError
 from second_conversation import another_conversation
 
+from .test_message_edits import team_rig
 from .test_narration import chat, typed, use
 from .test_plugins import plugins, calls  # noqa: F401
 from .test_service import make_rig  # noqa: F401
@@ -690,6 +691,21 @@ def test_a_dashboard_keeps_its_figures_charts_and_halves():
     assert "<th>Claude</th><th>Raphael</th>" in html and "<td>Done</td><td>63</td><td>0</td>" in html
     assert "<li>TAIEX: <b>23,412</b> +1.35%</li>" in html
     assert report_fallback("Daily overview", kept).split("\n")[1] == "Taichung 29°C · TAIEX 23,412 · Rain 90%"
+
+
+@pytest.mark.parametrize("chart_first", [True, False])
+async def test_chart_and_team_render_in_either_order(team_rig, client, chart_first):
+    rig = team_rig
+    chart = DASHBOARD["sections"][1]
+    team = {"kind": "team", "nodes": [{"id": "o", "owner": True}, {"id": "pm", "member_id": rig.member}],
+            "edges": [{"from": "o", "to": "pm"}]}
+    sections = [chart, team] if chart_first else [team, chart]
+    client.chats = [chat("", ("show_page", {"title": "Progress", "report": {"sections": sections}})), chat('{"text":"Here it is."}')]
+    await typed(rig)
+    pages = (await rig.turns())[0]["pages"]
+    assert len(pages) == 1, _tool_reply(client)
+    html = rig.service.pages.store.get(pages[0]["id"])["html"]
+    assert "<th>Claude</th><th>Raphael</th>" in html and "Owner → PM" in html
 
 
 def _chart(**changes):
