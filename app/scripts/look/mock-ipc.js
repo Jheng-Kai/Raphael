@@ -2859,7 +2859,7 @@ export function installMock(fixture, config = {}, target = window) {
         (state.windowCalls ??= []).push({ command: command.slice("plugin:window|".length), args });
         return;
       }
-      if (command === "keyboard_has_altgr") return false;
+      if (["keyboard_has_altgr", "plugin:window|is_fullscreen"].includes(command)) return false;
       if (command === "accessibility_access") return variant.accessibility ?? null;
       if (command === "owner_clipboard_text") return null;
       if (command === "owner_clipboard_sequence") return null;

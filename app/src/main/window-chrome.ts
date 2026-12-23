@@ -9,7 +9,13 @@ export interface WindowChromeWindow {
   startDragging(): Promise<void>;
   startResizeDragging(direction: ResizeDirection): Promise<void>;
   isMaximized(): Promise<boolean>;
-  onResized(handler: () => void): Promise<() => void>;
+  isFullscreen(): Promise<boolean>;
+  onResized(handler: (event: { payload: { height: number } }) => void): Promise<() => void>;
+}
+
+interface WindowState {
+  maximized: boolean;
+  fullscreen: boolean;
 }
 
 const DIRECTIONS = new Set<ResizeDirection>([
@@ -78,29 +84,32 @@ export function showMaximized(chrome: ParentNode, maximized: boolean): void {
 export function installWindowChrome(
   target: EventTarget,
   window: WindowChromeWindow,
-  render: (maximized: boolean) => void,
+  render: (state: WindowState) => void,
   report: (error: unknown) => void = (error) => console.warn("window chrome request failed", error),
 ): () => void {
   let active = true;
-  let maximized = false;
   let generation = 0;
   let handledDoubleClick = false;
   let unlisten: (() => void) | undefined;
-  let drawn: boolean | undefined;
+  let drawn: WindowState | undefined;
+  let height = 0;
+  let fullHeight = 0;
   let settling: ReturnType<typeof setTimeout> | undefined;
   const run = (operation: () => Promise<unknown>): void => {
     void operation().catch((error) => { if (active) report(error); });
   };
   const refresh = async (): Promise<void> => {
     const request = ++generation;
-    const state = await window.isMaximized();
+    const [maximized, saidFull] = await Promise.all([window.isMaximized(), window.isFullscreen()]);
     if (!active || request !== generation) return;
-    maximized = state;
-    if (state === drawn) return;
-    drawn = state;
-    render(state);
+    fullHeight = saidFull ? Math.max(fullHeight, height) : 0;
+    const fullscreen = saidFull && height === fullHeight;
+    if (drawn?.maximized === maximized && drawn.fullscreen === fullscreen) return;
+    drawn = { maximized, fullscreen };
+    render(drawn);
   };
-  const resized = (): void => {
+  const resized = (event: { payload: { height: number } }): void => {
+    height = event.payload.height;
     clearTimeout(settling);
     settling = setTimeout(() => run(refresh), RESIZE_SETTLE_MS);
   };
@@ -125,7 +134,7 @@ export function installWindowChrome(
     const node = element(event);
     const direction = node?.closest<HTMLElement>("[data-window-resize]")?.dataset.windowResize as ResizeDirection | undefined;
     if (direction && DIRECTIONS.has(direction)) {
-      if (!maximized) {
+      if (!drawn?.maximized) {
         event.preventDefault();
         run(() => window.startResizeDragging(direction));
       }

@@ -7,6 +7,7 @@ function apply(): void {
 
 export function setPageZoom(factor: number): void {
   pageZoom = factor;
+  document.documentElement.style.setProperty("--page-zoom", String(factor));
   apply();
 }
 
