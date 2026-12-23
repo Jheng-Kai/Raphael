@@ -402,7 +402,7 @@ class NarratedLoop:
             self.messages.insert(insert, {"role": "tool", "tool_call_id": call["id"], "content": content})
         if images := image_parts(result):
             waited = next(call["function"]["name"] for call in calls if call["id"] == self.waiting_call)
-            self.messages[:] = with_screenshots(self.messages, [(self.waiting_call, waited, images)])
+            self.messages[:] = with_screenshots(self.messages, [(self.waiting_call, waited, images)], batch_start=batch)
         self.response = None
 
     def reply(self, outcome: Outcome) -> Reply:
