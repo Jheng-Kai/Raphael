@@ -102,6 +102,11 @@ An unexpected failure reaches the active member as an internal note. Missing Doc
 keeps the action to ask Raphael for setup, and a member's Docker call answers that Docker is absent so it
 does the step on this PC (local commands, the owner's files, Raphael Chrome) without changing its saved choice
 (R-COMP-CHOICE-01). Saved logins, contacts and cards fill in Raphael Chrome as in Docker (R-VAULT-02, R-VAULT-03).
+Raphael Chrome offers payment takeover on the filled page or a related page first, then on the member's
+named or current page. Done ends the hold. The hold also ends when Chrome confirms the filled page is gone
+and the member has no other page or possible payment popup. Unrelated owner tabs without openers can stay
+open. After a restart, the owner must close any unidentified nonblank page in Raphael Chrome before the
+member can reopen its browser. Losing the connection alone keeps the hold. Docker still requires the owner to finish.
 The last watcher leaving stops the screencast. Tabs remain open through idle time
 and after member work ends. Closing the last member tab leaves Chrome running.
 A crash is recovered on the next use. App shutdown closes relay connections and
