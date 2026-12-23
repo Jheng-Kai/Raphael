@@ -495,6 +495,10 @@ export function menuPlacement(
     const room = Math.max(0, lower - upper), height = Math.min(size.height, room);
     return { left: Math.max(8, Math.min((viewport.width - size.width) / 2, viewport.width - size.width - 8)), top: Math.max(upper, Math.min((viewport.height - height) / 2, lower - height)), maxHeight: room };
   }
+  if (alignment === "pointer") {
+    const floor = Math.max(upper, viewport.height - 12), room = floor - upper;
+    return { left: Math.max(8, Math.min((anchor.left ?? anchor.right) + 2, viewport.width - size.width - 8)), top: Math.max(upper, Math.min(anchor.top - 4, floor - Math.min(size.height, room))), maxHeight: room };
+  }
   if (alignment === "right") {
     const room = Math.max(0, lower - upper), height = Math.min(size.height, room);
     return { left: Math.max(8, Math.min(anchor.right + 8, viewport.width - size.width - 8)), top: Math.max(upper, Math.min(anchor.bottom - height, lower - height)), maxHeight: room };
@@ -519,10 +523,10 @@ export function submenuPlacement(
   size: { width: number; height: number },
   viewport: { width: number; height: number; headerBottom: number },
 ): { left: number; top: number; maxHeight: number } {
-  const upper = viewport.headerBottom + 8, lower = Math.max(upper, viewport.height - 8);
-  const right = anchor.right;
+  const upper = viewport.headerBottom + 8, lower = Math.max(upper, viewport.height - 12);
+  const right = anchor.right + 4;
   return {
-    left: Math.max(8, Math.min(right + size.width <= viewport.width - 8 ? right : anchor.left - size.width, viewport.width - size.width - 8)),
+    left: Math.max(8, Math.min(right + size.width <= viewport.width - 8 ? right : anchor.left - 4 - size.width, viewport.width - size.width - 8)),
     top: Math.max(upper, Math.min(anchor.top, lower - Math.min(size.height, lower - upper))),
     maxHeight: lower - upper,
   };
@@ -532,18 +536,19 @@ export function placeMenu(reuseCompletionAnchor = false): void {
   if (!menu) return;
   const { el, anchor } = menu;
   const r = (reuseCompletionAnchor ? menu.completionRect : undefined) ?? menu.anchorRect?.() ?? menu.rect;
+  const edge = el.clientLeft || 0;
   if (menu.completion) {
     menu.completionRect = r;
     const style = getComputedStyle(el);
     const token = (name: string, fallback: number): number => parseFloat(style.getPropertyValue(name)) || fallback;
     const headerBottom = token("--window-controls-height", 32);
-    const padding = token("--sp-1", 4) * 2;
-    const cap = padding + (el.classList.contains("described") ? token("--h-row", 48) * 7 : token("--h-menu", 28) * 7.5);
-    const height = Math.min(cap, el.scrollHeight + el.offsetHeight - el.clientHeight);
-    const box = menuPlacement(r, { width: el.offsetWidth, height }, { width: innerWidth, height: innerHeight, headerBottom }, menu.placement === "start" ? "start" : "end");
-    el.style.maxHeight = `${Math.min(cap, box.maxHeight)}px`;
-    el.style.left = `${box.left}px`;
-    el.style.top = `${box.top}px`;
+    const pad = token("--menu-pad", 6), gap = token("--menu-gap", 2), row = token("--h-menu", 32);
+    const cap = el.classList.contains("described") ? pad * 2 + (token("--h-row", 48) + gap) * 7 - gap : pad + (row + gap) * 7 + row / 2;
+    const height = Math.min(cap, el.scrollHeight);
+    const box = menuPlacement(r, { width: el.offsetWidth - edge * 2, height }, { width: innerWidth, height: innerHeight, headerBottom }, menu.placement === "start" ? "start" : "end");
+    el.style.maxHeight = `${Math.min(cap, box.maxHeight) + edge * 2}px`;
+    el.style.left = `${box.left - edge}px`;
+    el.style.top = `${box.top - edge}px`;
     return;
   }
   const headerBottom = document.getElementById("window-chrome")?.getBoundingClientRect().bottom ?? 0;
@@ -552,17 +557,14 @@ export function placeMenu(reuseCompletionAnchor = false): void {
   el.style.maxHeight = "";
   const cap = el.classList?.contains("menu-scroll") ? Math.min(room, parseFloat(getComputedStyle(el).maxHeight) || room) : room;
   el.style.maxHeight = `${cap}px`;
-  const size = { width: el.offsetWidth, height: el.offsetHeight }, viewport = { width: innerWidth, height: innerHeight, headerBottom };
-  const placement = menu.placement === "beside" ? submenuPlacement(r, size, viewport) : menuPlacement(r, size, viewport, menu.placement === "start" || menu.placement === "below" || menu.placement === "pointer" || menu.placement === "above" || menu.placement === "center" || menu.placement === "right" || menu.placement === "middle" ? menu.placement : "end");
+  const size = { width: el.offsetWidth - edge * 2, height: el.offsetHeight - edge * 2 }, viewport = { width: innerWidth, height: innerHeight, headerBottom };
+  const first = menu.placement === "beside" ? el.querySelector<HTMLElement>("button, [data-menu-row]") : null;
+  const inset = first ? first.getBoundingClientRect().top - el.getBoundingClientRect().top - edge : 0;
+  const placement = menu.placement === "beside" ? submenuPlacement({ left: r.left + edge, right: r.right - edge, top: r.top - inset }, size, viewport) : menuPlacement(r, size, viewport, menu.placement === "start" || menu.placement === "below" || menu.placement === "pointer" || menu.placement === "above" || menu.placement === "center" || menu.placement === "right" || menu.placement === "middle" ? menu.placement : "end");
   if (cap < room) placement.maxHeight = Math.min(placement.maxHeight, cap);
-  if (menu.placement === "beside") {
-    const first = el.querySelector<HTMLElement>("button, [data-menu-row]");
-    const inset = first ? first.getBoundingClientRect().top - el.getBoundingClientRect().top : 0;
-    placement.top = Math.max(headerBottom + 8, placement.top - inset);
-  }
-  el.style.maxHeight = `${placement.maxHeight}px`;
-  el.style.left = `${placement.left}px`;
-  el.style.top = `${placement.top}px`;
+  el.style.maxHeight = `${placement.maxHeight + edge * 2}px`;
+  el.style.left = `${placement.left - edge}px`;
+  el.style.top = `${placement.top - edge}px`;
 }
 
 interface MenuPoint { x: number; y: number }
@@ -751,13 +753,14 @@ function openCompletion(anchor: HTMLElement, choices: Choice[], pick: (value: st
     offsets = []; ends = [];
     if (options.length <= 64) return;
     const style = getComputedStyle(el), token = (name: string, fallback: number) => parseFloat(style.getPropertyValue(name)) || fallback;
-    const row = token("--h-menu", 28), small = token("--fs-xs", 13), pad = token("--sp-1", 4);
-    const heading = small * 1.6 + pad * 3 + 1;
+    const row = token("--h-menu", 32), described = token("--h-row", 48), gap = token("--menu-gap", 2);
     let offset = 0;
     options.forEach((option, index) => {
+      const heads = !!option.group && option.group !== options[index - 1]?.group;
+      if (index && !heads) offset += gap;
       offsets.push(offset);
-      if (option.group && option.group !== options[index - 1]?.group) offset += heading;
-      offset += row + (option.desc ? small * 1.4 : 0) + (option.desc && option.source ? row - pad * 2 : 0);
+      if (heads) offset += 26;
+      offset += option.desc ? described + (option.source ? 16 : 0) : row;
       ends.push(offset);
     });
   }

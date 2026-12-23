@@ -539,19 +539,21 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .modal { --content: var(--dialog); --hover: var(--fill); --pressed: var(--fill-hover); }
 :is(.menu, .modal, .mb-dialog, .cs-dialog, .av-crop, .cb-card) :is(.tpl-card, .tpl-alert, .tpr-list, .tpr-box, .secret-row, .handoff-detail, .cs-box) { background: var(--panel); border: 1px solid var(--float-edge); }
 
-.menu { position: fixed; z-index: 130; min-width: max(202px, var(--menu-from, 0px)); max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-x: hidden; overflow-y: auto; padding: 6px; border-radius: var(--r-card); background: var(--float); border: 1px solid var(--float-edge); box-shadow: var(--pop); }
+.menu { --menu-pad: 6px; --menu-gap: 2px; position: fixed; z-index: 130; min-width: max(202px, var(--menu-from, 0px)); max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-x: hidden; overflow-y: auto; padding: var(--menu-pad); border-radius: calc(var(--r-card) + 1px); background: var(--float); border: 1px solid var(--float-edge); box-shadow: var(--pop); }
 .menu button:where(:not(.lang-variant-sel)) { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--h-menu); padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--r-item); background: transparent; font-size: var(--fs-sm); line-height: calc(var(--h-menu) - 8px); text-align: left; }
-.menu > button + button:where(:not(.btn, .lang-variant-sel)) { margin-top: 2px; }
+.menu > button + button:where(:not(.btn, .lang-variant-sel)) { margin-top: var(--menu-gap); }
 .menu button:where(:not(.lang-variant-sel)):hover { background: var(--hover); }
 .menu:not(:has(button:hover)) .menu-choice[role="menuitemradio"][aria-checked="true"] { background: var(--hover); }
 .menu button:where(:not(.lang-variant-sel))[aria-haspopup="menu"][aria-expanded="true"] { background: var(--hover); }
 .menu:has(> button[aria-haspopup="menu"][aria-expanded="true"]) > button:hover:not([aria-expanded="true"]) { background: transparent; }
 .menu button:where(:not(.lang-variant-sel)):focus-visible { background: var(--hover); outline: none; }
 :where(:root[data-keys]) .menu button:where(:not(.lang-variant-sel)):focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
-.menu .ck { width: 16px; height: 16px; flex: none; color: var(--accent-text); }
+.menu .ck { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; width: 16px; height: 16px; flex: none; color: var(--text-2); }
+.menu button[aria-checked="true"] .ck { color: var(--text); }
+.menu button[aria-haspopup="menu"] > svg.i:last-child { width: 18px; height: 18px; margin-right: -5px; color: var(--text-3); }
 .menu .menu-action .ck:empty { display: none; }
-.menu .menu-group-scroll { max-height: min(calc(var(--h-menu) * 7.5), 42vh); overflow-y: auto; overscroll-behavior: contain; }
-.menu .menu-choice-row { display: flex; align-items: center; border-radius: var(--r-sm); }
+.menu .menu-group-scroll { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; row-gap: var(--menu-gap); max-height: min(calc((var(--h-menu) + var(--menu-gap)) * 7 + var(--h-menu) / 2), 42vh); overflow-y: auto; overscroll-behavior: contain; }
+.menu .menu-choice-row { display: flex; align-items: center; border-radius: var(--r-item); }
 .menu .menu-choice-row:hover { background: var(--hover); }
 .menu .menu-choice-row .menu-choice { flex: 1; min-width: 0; }
 .menu .menu-choice-row > .menu-secondary {
@@ -561,39 +563,38 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu .menu-choice-row:is(:hover, :has(:focus-visible)) > .menu-secondary { opacity: 1; pointer-events: auto; }
 .menu .menu-choice-row > .menu-secondary:is(:hover, :focus-visible) { color: var(--text); }
 .menu .menu-secondary .i { width: 16px; height: 16px; }
-.menu .ck svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.menu .ck svg { display: block; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .menu .mt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu .mlead { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; color: var(--text-3); }
 .menu .mlead .av { --av: 20px !important; }
 .menu .mlead .mono { width: 20px; height: 20px; margin: 0; color: var(--text-2); }
 .menu .mlead .logo-mono[style] { color: var(--brand); }
-.menu .mlead ~ .mtag { flex: none; margin-left: var(--sp-3); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
-.menu .mtrail { flex: none; margin-left: auto; padding-left: var(--sp-3); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+.menu .mlead ~ .mtag { flex: none; margin-left: var(--sp-3); font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; }
+.menu .mtrail { flex: none; margin-left: auto; padding-left: var(--sp-3); font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; }
 .menu .menu-action-detail { min-width: 0; max-width: 56%; overflow: hidden; text-overflow: ellipsis; }
 .menu.team-mentions-menu { width: 360px; }
-.menu.menu-scroll { max-height: calc(var(--h-menu) * 7.5 + var(--sp-1) * 2); overflow-y: auto; overscroll-behavior: contain; }
-.menu.menu-scroll.described { max-height: calc(var(--h-row) * 7 + var(--sp-1) * 2); }
+.menu.menu-scroll { max-height: calc((var(--h-menu) + var(--menu-gap)) * 7 + var(--h-menu) / 2 + var(--menu-pad) + 2px); overflow-y: auto; overscroll-behavior: contain; }
+.menu.menu-scroll.described { max-height: calc((var(--h-row) + var(--menu-gap)) * 7 - var(--menu-gap) + var(--menu-pad) * 2 + 2px); }
 .menu.team-mentions-menu .mt { flex: 0 1 auto; }
 .menu.team-mentions-menu .mlead { width: 16px; height: 16px; }
 .menu.team-mentions-menu .mlead .av { --av: 16px !important; }
 .menu.team-mentions-menu .mlead .mono { width: 16px; height: 16px; }
 .menu.team-mentions-menu .mlead .mono svg { width: 16px; height: 16px; }
 .menu.detailed { min-width: 340px; }
-.menu .md { flex: none; margin-left: var(--sp-4); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+.menu .md { flex: none; margin-left: var(--sp-4); font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; }
 .menu button[aria-checked="true"] .md { color: var(--text-2); }
 .menu.described { min-width: 260px; max-width: min(340px, calc(100vw - 16px)); }
-.menu.described button { align-items: flex-start; }
-.menu.described .ck { margin-top: 2px; }
-.menu .mtd { display: flex; flex: 1; flex-direction: column; gap: 0; min-width: 0; }
-.menu .mtd .mt { white-space: normal; }
-.menu .mdesc { font-size: var(--fs-xs); line-height: 1.4; color: var(--text-3); text-wrap: pretty; }
+.menu.menu-submenu { min-width: 182px; }
+.menu .mtd { display: flex; flex: 1; flex-direction: column; min-width: 0; padding-block: 2px; }
+.menu .mtd .mt { white-space: normal; line-height: 20px; }
+.menu .mdesc { font-size: var(--fs-2xs); line-height: 16px; color: var(--text-2); text-wrap: pretty; }
 .menu-head { padding: var(--sp-1) var(--sp-2) 6px; font-size: var(--fs-2xs); line-height: 16px; color: var(--text-3); text-align: left; }
 .completion-menu { contain: layout; overflow-anchor: none; }
 .completion-menu button.is-active { background: var(--hover); }
 .completion-menu button:hover:not(.is-active) { background: transparent; }
 .completion-menu .mdesc, .completion-menu.is-virtual .mtd .mt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.menu .msource { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-3); }
-.menu-sep { height: 0; margin: var(--sp-1) var(--sp-2); border-top: var(--hair) solid var(--row-line); }
+.menu .msource { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2xs); line-height: 16px; color: var(--text-3); }
+.menu-sep { height: 0; margin: 6px var(--sp-2); border-top: var(--hair) solid var(--float-edge); }
 .menu .menu-action { color: var(--text); }
 .menu .menu-action[aria-disabled="true"] { color: var(--text-3); cursor: default; }
 .menu .mmark { display: inline-flex; flex: none; align-items: center; justify-content: center; }

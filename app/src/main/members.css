@@ -196,7 +196,6 @@
 .menu.mb-avpop, .menu.mb-menu { max-width: min(360px, calc(100vw - 16px)); }
 
 .menu.mb-avpop { min-width: 200px; }
-.menu.mb-menu { min-width: 180px; }
 .mb-presets { display: grid; grid-template-columns: repeat(4, var(--pa-preset)); gap: 6px; padding: 6px; }
 .menu.mb-avpop .mb-preset { width: var(--pa-preset); height: var(--pa-preset); min-height: var(--pa-preset); padding: 0; justify-content: center; border-radius: var(--r-pill); overflow: hidden; }
 .mb-av-pic { display: inline-flex; flex: none; width: var(--av); height: var(--av); border-radius: var(--r-pill); overflow: hidden; }
@@ -210,7 +209,7 @@
 @media (min-width: 1280px) {
   .page-agent .btn.mb-tool .i, :is(.page-agent, .side) .mb-item .btn.mb-more .i, .page-agent .mb-det-head .btn.icon:where(:not(.back-button, .close-button)) .i, .page-agent .mb-dh .btn.icon .i, .mb-dialog .btn.icon:where(:not(.back-button, .close-button)) .i { width: 20px; height: 20px; }
   .sys .i { width: 20px; height: 20px; }
-  .menu.mb-avpop :is(.ck, .ck svg, svg.i), .menu.mb-menu :is(.ck, .ck svg, svg.i) { width: 20px; height: 20px; }
+  .menu.mb-avpop :is(.ck, .ck svg, svg.i) { width: 20px; height: 20px; }
 }
 
 @media (max-width: 1119px) {
