@@ -116,6 +116,6 @@ describe("a turn with a computer card", () => {
     const html = turnHTML(resumed, emptyTimelineState(), false, LOOK);
     expect(html).not.toContain("owner-message");
     expect(html).not.toContain("data-resumed");
-    expect(visible(html)).toContain(resumed.text);
+    expect(html.replace(/<[^>]+>/g, "")).toContain(resumed.text);
   });
 });
