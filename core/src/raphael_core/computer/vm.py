@@ -2017,7 +2017,7 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
         return f"{GUEST}/members/{target.key}" if target.container == "shared" else GUEST
 
     async def execute(self, target, command, timeout=60, *, background=False, keys=None, member_workspace=False, work_folder=None,
-                      run=None, redact=None):
+                      run=None, redact=None, job_owner=("", 0, None)):
         if not isinstance(command, str) or not command.strip() or len(command) > 16_000:
             raise VmError("bad_arguments")
         if keys is not None and (not isinstance(keys, dict) or not keys or not all(
@@ -2036,7 +2036,7 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
         else:
             in_workspace = f"mkdir -p {workspace} && cd {workspace} && {command}"
         if background:
-            return await self.jobs.start(target, in_workspace, timeout, keys, folder=workspace, run=run)
+            return await self.jobs.start(target, in_workspace, timeout, keys, folder=workspace, run=run, owner=job_owner)
         token = secrets.token_hex(16)
         script = 'echo $$ > "$1"; shift; exec timeout --signal=TERM --kill-after=2 "$@"'
         pidfile = f"/tmp/raphael-exec-{token}.pid"
@@ -2249,6 +2249,8 @@ print("!file_too_large" if len(data) > limit else base64.b64encode(data).decode(
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
             self.task = None
+        if stop:
+            await asyncio.gather(*self.jobs.stop_matching(lambda job: True))
         for target in list(self.units()) if stop else []:
             try:
                 await self.stop(target)

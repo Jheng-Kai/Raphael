@@ -1450,6 +1450,9 @@ class VmTools:
                     if work_folder:
                         carried["work_folder"] = work_folder
                     if background:
+                        from .local_tools import _CONTEXT
+                        task = owner[1] if owner[0] == "task" else task_id
+                        carried["job_owner"] = (_CONTEXT.get()[3], turn[0], task)
                         if changing:
                             self.with_jobs.setdefault(target.state_key, set()).add(changing)
                             carried["run"] = changing
@@ -2438,7 +2441,14 @@ class VmTools:
         if self.host_computer is not None:
             self.host_computer.finish_work(turn_id=turn_id)
 
+    def stop_session(self, session, *, turn_id=None):
+        self.vm.jobs.stop_matching(lambda job: job.task is None and job.session == session and (turn_id is None or job.turn == turn_id))
+
+    async def stop_task(self, task_id):
+        await asyncio.gather(*self.vm.jobs.stop_matching(lambda job: job.task == task_id))
+
     async def aclose(self):
+        await self.vm.jobs.drain()
         if self.host_computer is not None:
             await self.host_computer.aclose()
         for task in list(self.refreshes.values()):

@@ -43,3 +43,23 @@ async def test_a_shared_job_blocks_eviction_until_its_exit_or_deadline(desktop, 
     else:
         vm.clock = lambda: 3610
     assert not vm.unit_busy(target)
+
+
+def test_guest_stop_selects_only_the_matching_timeout_group(tmp_path, monkeypatch):
+    import os
+    import signal
+    import sys
+    from raphael_core.computer.vm_jobs import STOP
+
+    marker = tmp_path / "stop"
+    for pid, program, token in ((61, "timeout", marker), (62, "timeout", tmp_path / "other"), (63, "sh", marker)):
+        folder = tmp_path / str(pid)
+        folder.mkdir()
+        (folder / "cmdline").write_bytes(b"\0".join([program.encode(), b"30", os.fsencode(token), b""]))
+    stopped = []
+    monkeypatch.setattr(sys, "argv", ["stop", str(marker)])
+    monkeypatch.setattr(os, "getpgid", lambda pid: pid, raising=False)
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: stopped.append((pid, sig)), raising=False)
+    monkeypatch.setattr(signal, "SIGKILL", 9, raising=False)
+    exec(STOP.replace('"/proc"', repr(str(tmp_path))), {})
+    assert stopped == [(61, 9)] and marker.exists()
