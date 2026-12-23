@@ -511,6 +511,8 @@ class LocalVm:
         self.held_since = {}
         self.locks, self.targets = {}, {}
         self.task = None
+        from .vm_jobs import VmJobs
+        self.jobs = VmJobs(self)
         self.busy = lambda key: False
         self.mount_busy = lambda target: bool(self.unit_active(target) or self.unit_busy(target))
         self.native_busy = lambda target: False
@@ -587,7 +589,7 @@ class LocalVm:
         return any(other.key in self.held for other in self.unit_targets(target))
 
     def unit_busy(self, target, *, excluding=None):
-        return any(self.busy(other.key) for other in self.unit_targets(target) if other.key != excluding)
+        return self.jobs.busy(target) or any(self.busy(other.key) for other in self.unit_targets(target) if other.key != excluding)
 
     def units(self):
         return {(target.remote, target.name): target for target in self.targets.values()}.values()
@@ -2037,7 +2039,7 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
         else:
             in_workspace = f"mkdir -p {workspace} && cd {workspace} && {command}"
         if background:
-            return await self._detached(target, in_workspace, timeout, keys, folder=workspace, run=run)
+            return await self.jobs.start(target, in_workspace, timeout, keys, folder=workspace, run=run)
         token = secrets.token_hex(16)
         script = 'echo $$ > "$1"; shift; exec timeout --signal=TERM --kill-after=2 "$@"'
         pidfile = f"/tmp/raphael-exec-{token}.pid"
@@ -2055,23 +2057,6 @@ exec /opt/venv/bin/python /opt/raphael-desktop/wallpaper.py --watch'''
             raise
         finally:
             await asyncio.shield(self.run_for(target, exec_args(target, ["rm", "-f", pidfile])))
-
-    async def _detached(self, target, command, timeout, keys=None, *, folder, run=None):
-        from . import job_log
-        from .checkpoints import JOB_MARK
-        job = secrets.token_hex(6)
-        base = f"{folder}/.raphael-jobs/{job}"
-        shell = "env -u DISPLAY sh" if target.container else "sh"
-        script = ('mkdir -p "$1" || exit; { timeout --signal=TERM --kill-after=2 "$2" ' + shell + ' -lc "$3"; echo $? > "$5"; } 2>&1 '
-                  '| "$6" -c "$7" "$4" "$8" "$9" "${10}" "${11}"')
-        args = exec_args(target, ["sh", "-c", script, "sh", f"{folder}/.raphael-jobs", str(timeout), command, f"{base}.log", f"{base}.exit",
-                                  GUEST_PYTHON, inspect.getsource(job_log), str(JOB_LOG_MAX - JOB_LOG_END), str(JOB_LOG_END),
-                                  JOB_LOG_GAP.format(size=JOB_LOG_END), ",".join(keys or ()), *([JOB_MARK + run] if run else [])],
-                         detached=True, env=tuple(keys or ()))
-        result = await self.run_for(target, args, timeout=30, **({"env": keys} if keys else {}))
-        if result.code:
-            raise VmError("start_failed")
-        return {"job": job, "log": f"{base}.log", "exit_file": f"{base}.exit"}
 
     async def read_file(self, target, guest_path, *, limit):
         path = PurePosixPath(guest_path) if isinstance(guest_path, str) else PurePosixPath("/")

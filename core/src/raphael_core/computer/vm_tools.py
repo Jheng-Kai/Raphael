@@ -353,7 +353,6 @@ class VmTools:
         self.names = lambda member_id: None
         self.lease_since, self.lease_used, self.stale = {}, {}, set()
         self.commands = {}
-        self.detached_commands = {}
         self.audit = AuditLog(conn) if conn is not None else None
         self.conn = conn
         self.host_computer = None
@@ -711,19 +710,9 @@ class VmTools:
     def _mount_busy(self, target):
         start = self.mount_start.get()
         own_start = start is not None and start[0] == target.key
-        return self.vm.unit_active(target) > int(own_start) or any(
-            self.detached_busy(peer) or start != (peer.key, True) and self.vm.busy(peer.key)
+        return self.vm.unit_active(target) > int(own_start) or self.vm.jobs.busy(target) or any(
+            start != (peer.key, True) and self.vm.busy(peer.key)
             for peer in self.vm.unit_targets(target))
-
-    def detached_busy(self, target):
-        now = time.monotonic()
-        jobs = [(deadline, receipt) for deadline, receipt in self.detached_commands.get(target.key, ())
-                if deadline > now and (receipt is None or not receipt.is_file())]
-        if jobs:
-            self.detached_commands[target.key] = jobs
-        else:
-            self.detached_commands.pop(target.key, None)
-        return bool(jobs)
 
     def offered(self):
         return self.offered_for(0)
@@ -1465,9 +1454,6 @@ class VmTools:
                             self.with_jobs.setdefault(target.state_key, set()).add(changing)
                             carried["run"] = changing
                         data = await self.vm.execute(target, arguments["command"], wait, background=True, **carried)
-                        folder = self.vm.member_workspace(target) if member_workspace else target.workspace
-                        receipt = None if target.remote else folder / ".raphael-jobs" / f"{data['job']}.exit"
-                        self.detached_commands.setdefault(target.key, []).append((time.monotonic() + wait + 5, receipt))
                     else:
                         data = await self.vm.execute(target, arguments["command"], wait, **carried)
                     result = PluginResult(True, None, json.dumps(data), data.get("truncated", False))
