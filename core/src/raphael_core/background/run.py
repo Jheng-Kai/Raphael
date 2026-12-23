@@ -1366,7 +1366,8 @@ class TaskRun:
         from ..agent.owner_questions import BACKGROUND_TOOLS
         from ..agent.harness_tools import ROUTINE_TOOLS
         from ..agent.team_admin import TEAM_READS
-        owner_tool = ref.name in BACKGROUND_TOOLS or ref.name in ROUTINE_TOOLS or ref.name in CONNECTION_TOOLS or ref.name in TEAM_READS
+        owner_tool = (ref.name in BACKGROUND_TOOLS or ref.name in ROUTINE_TOOLS or ref.name in CONNECTION_TOOLS or ref.name in TEAM_READS
+                      or ref.name == "proposal_create")
 
         async def work():
             if approval is not None and ref.name not in WEB_ACTIONS:
@@ -1422,7 +1423,7 @@ class TaskRun:
             from ..agent.team_admin import TEAM_READS
             from ..management import BACKGROUND_MEMBER_TOOLS, BACKGROUND_READS
             if (name in CONNECTION_TOOLS or name in ROUTINE_TOOLS or name in BACKGROUND_MEMBER_TOOLS or name in TEAM_READS
-                    or name in BACKGROUND_READS):
+                    or name in BACKGROUND_READS or name == "proposal_create"):
                 return await self._owner_tool(name, arguments, approval=approval, action=action) if self._owner_tool else ToolResult(name, False, None, "unavailable")
             from ..memory.growth import TOOLS as GROWTH_TOOLS
             if name in GROWTH_TOOLS:

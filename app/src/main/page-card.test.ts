@@ -365,7 +365,7 @@ test("the page runs to the window's foot under a floating composer: the dock is 
   expect(css).toMatch(/:root\[data-page-tone="light"\] \.window-chrome \.window-button \{ color: var\(--caption-ink-on-light\); \}/);
   expect(css).toMatch(/:root\[data-page-tone="dark"\] \.window-chrome \.window-button \{ color: var\(--caption-ink-on-dark\); \}/);
   expect(css).toMatch(/\.window-button:not\(\.window-close\):hover[^{]*\{ background: color-mix\(in srgb, currentColor 14%, transparent\); \}/);
-  expect(css).toMatch(/\[data-page-tone="mixed"\] \.window-chrome\[data-conversation-caption\] \.window-controls \{[^}]*background: var\(--surface-2\);/);
+  expect(css).toMatch(/\[data-page-tone="mixed"\] \.window-chrome\[data-conversation-caption\] \.window-controls \{[^}]*background: var\(--rise\);/);
   expect(css).not.toMatch(/has\(\.mb-chat\[data-conversation-page\]\) \.window-chrome/);
   expect(css).toMatch(/\.ra-stage\.is-page \.rp-scroll \{[^}]*padding-bottom: var\(--pgv-under\);/);
   expect(css).toMatch(/\.pgv-status \{[^}]*position: absolute;[^}]*bottom: calc\(var\(--pgv-dock, 0px\) \+ var\(--sp-1\)\);[^}]*pointer-events: none;/);

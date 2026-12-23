@@ -477,6 +477,8 @@ def take_snapshot(
                    *((*sorted(BACKGROUND_TOOLS), *sorted(ROUTINE_TOOLS)) if not interactive else ())))
     for name in everywhere:
         native(name, HARNESS_DEFINITIONS[name])
+    if not interactive and not child and not speaker.depth:
+        snapshot.work["proposal_create"] = HARNESS_DEFINITIONS["proposal_create"]
     for name in () if interactive or child else sorted(TEAM_READS):
         if routine:
             own(name, harness_tool(name).tier, HARNESS_DEFINITIONS[name])

@@ -1,3 +1,4 @@
+import { proactivePtBR } from "./proactive-catalogs";
 import { rewindPtBR } from "./rewind-catalogs";
 import { permissionPtBR } from "./permission-catalogs";
 import { tourPtBR } from "./tour-catalogs";
@@ -202,20 +203,6 @@ export const ptBR = {
   "services.automatic": "Automático",
   "services.why.searchAuto": "Um membro com assinatura pesquisa com ela. Os outros usam os serviços configurados e depois os gratuitos.",
   "services.freeNote": "Quando nada do que você configurou responde, as palavras pesquisadas vão para o Exa e depois para o Parallel, de graça e sem chave.",
-  "services.members": "O que cada membro usa",
-  "services.ownSearch": "Pesquisa própria do {p0}",
-  "services.free": "{p0}, grátis",
-  "services.asksFirst": "{p0}; cada pesquisa pergunta a você antes",
-  "services.apiOnly": "{p0}; a pesquisa do OpenRouter exige um membro com modelo do OpenRouter",
-  "services.refused": "Uma regra impede este membro de pesquisar na web",
-  "services.test": "Testar",
-  "services.testMember": "Testar a pesquisa usada por {p0}",
-  "services.answered": "{p0} respondeu",
-  "services.noAnswer": "Nenhuma pesquisa respondeu",
-  "services.setUp": "Abra um serviço acima, adicione a chave ou o endereço e teste de novo.",
-  "services.cause.limit": "limite atingido",
-  "services.cause.unset": "não configurado",
-  "services.cause.failed": "nenhuma resposta útil",
   "services.useThis": "Usar {p0}",
   "services.why.searchOpenrouter": "Pesquisa com a chave OpenRouter, sem outro cadastro; cada busca é cobrada.",
   "services.why.searchBrave": "Buscador do Brave com cota mensal gratuita; requer uma chave de API Brave.",
@@ -1926,7 +1913,7 @@ export const ptBR = {
   "members.profile.enable": "Ativado",
   "members.profile.draft": "Preparar rascunhos de e-mail e Slack para eu enviar",
   "members.profile.notify": "Notificar ao concluir ou precisar de informação",
-  "members.profile.noRoutines": "Peça na conversa para criar uma rotina",
+  "members.profile.noRoutines": "Nenhuma rotina ainda",
   "members.sidePin": "Fixar",
   "members.sideUnpin": "Desafixar",
   "members.sideUnread": "Marcar como não lida",
@@ -2323,5 +2310,5 @@ export const ptBR = {
   "report.allWellNoLimit": "《Aviso. Tudo certo.》",
   "usage.weeklyOpus": "Limite semanal · Opus",
   "usage.weeklySonnet": "Limite semanal · Sonnet",
-  ...tourPtBR, ...analysisPtBR, ...rewindPtBR, ...permissionPtBR,
+  ...tourPtBR, ...analysisPtBR, ...proactivePtBR, ...rewindPtBR, ...permissionPtBR,
 } satisfies Messages;

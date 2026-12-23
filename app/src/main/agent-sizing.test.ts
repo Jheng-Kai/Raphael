@@ -101,9 +101,9 @@ describe("the page's responsive sizes", () => {
     }
   });
 
-  test("the panel overlays compact chat and the sidebar becomes an 88 px rail of faces under 900 px", () => {
+  test("the panel overlays compact chat and the sidebar becomes an 88 px rail of faces under 768 px", () => {
     expect(members).toMatch(/@media \(max-width: 1119px\) \{[^@]*\.mb-det \{ position: absolute;[^}]*width: var\(--panel-live, var\(--pa-det\)\)/);
-    expect(read("sidebar.css")).toContain("@media (max-width: 899px) { :root { --sidebar-width: 88px; } }");
+    expect(read("sidebar.css")).toContain("@media (max-width: 767px) { :root { --sidebar-width: 88px; } }");
     expect(read("sidebar.css")).not.toContain("translateX(-100%)");
   });
 

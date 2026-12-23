@@ -6,9 +6,12 @@ import httpx
 from .common import ServiceError
 
 MAX_RESPONSE_BYTES = 24 * 1024 * 1024
+KEY_REFUSALS = (b'API_KEY_INVALID', b'SUBSCRIPTION_TOKEN_INVALID')
 
 
 def response_failure(status, raw=b''):
+    if any(code in raw for code in KEY_REFUSALS):
+        return 'auth'
     try:
         error = json.loads(raw).get('error', {})
         code = error.get('code') or error.get('type') if isinstance(error, dict) else None

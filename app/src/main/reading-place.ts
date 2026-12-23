@@ -37,7 +37,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     const now = lineWidth();
     if (!now || now === width) return;
     width = now;
-    if (drag) return;
+    if (drag || scroller.closest("[data-rz-view]")) return;
     if (moved()) take();
     else {
       const keep = anchor, want = offset, atBottom = bottom;

@@ -56,8 +56,7 @@ def _bare(schema):
 
 ROUTINE_UPDATE_FIELDS = {
     **{key: value for key, value in ROUTINE_FIELDS.items() if key != "precheck"}, "prompt": {"type": "string", "description": _AS_CREATE},
-    "schedule": {**_bare(SCHEDULE), "description": _AS_CREATE},
-    "when": {"oneOf": [{**_bare(WHEN), "description": _AS_CREATE}, ROUTINE_FIELDS["when"]["oneOf"][1]]},
+    "schedule": {**_bare(SCHEDULE), "description": _AS_CREATE}, "when": {"type": "object", "description": _AS_CREATE},
 }
 
 
@@ -158,9 +157,9 @@ DEFINITIONS = {
     "routine_update": definition("Update the current speaker's routine by id; give only changed fields.", {"id": {"type": "integer"}, **ROUTINE_UPDATE_FIELDS}, ["id"]),
     "routine_delete": definition("Delete the current speaker's routine by id.", {"id": {"type": "integer"}}, ["id"]),
     "computer": definition("Operate the owner's own computer (not yours) for the owner at the keyboard, using the guarded desktop loop and its permission questions. For an explicitly requested desktop task only; prefer showing web content in this chat. When the task reaches a sign-in, a password or a payment it is the owner's to do: a card in this chat hands the computer over, this call returns at once saying it is paused, and the task carries on by itself, once, when the owner gives the computer back. Then end your turn with one short sentence, and never claim the task's result before it is done.", {"request": {"type": "string"}}, ["request"]),
-    FIND_APP: definition("Search the public app catalog by name, slug, description or alias. Read-only: returns id, name, provider and connected state, never account data. An app that is not connected and needs more than a sign-in says what in `needs`: \"key\" (the owner's own API key or token) or \"own_app\" (a developer app of the owner's own), or \"own_server\" (the owner's server address and access token). Use its exact id with connect_app when the request needs an unconnected app.", {"query": {"type": "string", "maxLength": 200}}, ["query"]),
-    CONNECT_APP: definition("Show the owner a card in this chat to connect an app this request needs that is not connected, or whose sign-in expired. Use an exact catalog id returned by find_app or listed in TeamContextSnapshot. Only the owner signs in, even in full-permission mode. The owner connects from the card (a sign-in, or the form for the key, developer app or own server the app needs, which goes to the secure vault: you never see it, and you never ask for one in chat); then this request resumes by itself, once, with the app's tools. Explain every field in the owner's language and plain words, one step at a time; say where to find a value only as the setup guide or a page you read says. The card shows only the catalog's guide link and the steps you pass as guide, in the owner's language, with source: the provider page you read them on. For n8n, enable MCP access in n8n settings and copy the MCP server address and access token to the card. When the owner asks to connect their OWN Google account (their own Google Cloud client, not Composio), use the app id google: its card walks the Google Cloud steps and takes the Client ID and Client secret, and signs in in the browser. When a card fails, the failure names the cause and what is missing and where: tell the owner what it means and the one thing to do; never repeat the failed card automatically or only tell the owner to press again. Answer follow-up questions here, never send complex setup to Settings, then end your turn; never claim the app's data before it is connected.", {
-        "app": {"type": "string"},
+    FIND_APP: definition("Search the public app catalog by name, slug, description or alias. Read-only: returns id, name, provider and connected state, never account data. One that needs more than a sign-in says what in `needs`: \"key\" (the owner's API key or token), \"own_app\" (a developer app of theirs) or \"own_server\" (their server's address and token). Use its exact id with connect_app when the request needs the app.", {"query": {"type": "string", "maxLength": 200}}, ["query"]),
+    CONNECT_APP: definition("Show the owner a card in this chat to connect an app this request needs that is not connected, or whose sign-in expired. Use an exact id from find_app or TeamContextSnapshot. Only the owner signs in, even in full-permission mode. The owner connects from the card (a sign-in, or a form for the key, developer app or own server it needs, kept in the secure vault: never ask for one in chat): end your turn, and this request resumes by itself, once, with the app's tools. The card shows only the catalog's guide link and the steps you pass as guide, in the owner's language, with source, the provider page you read. For the owner's OWN Google account (their own Google Cloud client, not Composio) use the app id google: its card walks the Google Cloud steps, takes the Client ID and secret and signs in in the browser. A failed card names the cause, what is missing and where: tell the owner what it means and the one thing to do; never show it again by yourself or only say to press again. suggest: true is for an app the request did not need but that would have lifted a limit you met: finish the work first; one a reply.", {
+        "app": {"type": "string"}, "suggest": {"type": "boolean"},
         "guide": {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "string"}, "maxItems": 8},
                                                    "source": {"type": "string"}}, "required": ["steps", "source"]}}, ["app"]),
     REQUEST_SECRET: definition(for_this_system("Show one secure card for a connection (optional secret, composio for Composio), site (HTTPS login origin) or program key (variable name and short purpose, replace: true to renew). Ask for user names, e-mails and sites in chat, never secrets. Use the login reference with fill_login or key name with local_exec keys (vm_exec keys only on Docker). End the turn on showing a card. Saving resumes it."), {"connection": {"type": "string"}, "secret": {"type": "string"}, "site": {"type": "string"}, "key": {"type": "string"}, "purpose": {"type": "string"}, "replace": {"type": "boolean"}}, []),
@@ -193,6 +192,37 @@ DEFINITIONS[NEXT_STEP] = definition(
     ["question", "options"],
 )
 DEFINITIONS[NEXT_STEP]["parameters"]["additionalProperties"] = False
+
+_PLAN_STEPS = {
+    "type": "array", "maxItems": 8,
+    "description": "In order; each reads the result before it. member: the exact name of whoever suits it best. "
+                   "new_member: only if nobody suits; the owner is asked first.",
+    "items": {"type": "object", "properties": {
+        "goal": {"type": "string"}, "note": {"type": "string"}, "member": {"type": "string"},
+        "new_member": {"type": "object", "description": "Optional: instructions, group, tools, routine, limits.",
+                       "properties": {"name": {"type": "string"}, "role": {"type": "string"}}, "required": ["name", "role"]}},
+        "required": ["goal"]},
+}
+PROACTIVE_TOOLS = frozenset(("proposal_create", "task_plan"))
+DEFINITIONS["proposal_create"] = definition(
+    "Leave the owner a proposal instead of acting: work worth doing that they did not ask for (kind task, with steps), or a "
+    "routine worth adding to a member (kind routine). It shows as a card under this reply and in their proposals; nothing "
+    "runs or is scheduled until they start it. Give a short title, the task's name, and as reason one sentence in your own voice on what you would do and why now (\"Two price lists changed, so I can compare them for you\"). Propose "
+    "only what the facts you read support, never a repeat of an earlier proposal, at most three a run.",
+    {"kind": {"type": "string", "enum": ["task", "routine"]}, "title": {"type": "string", "maxLength": 80},
+     "reason": {"type": "string", "maxLength": 240}, "steps": _PLAN_STEPS,
+     "routine": {"type": "object", "properties": {
+         "member": {"type": "string"}, "title": {"type": "string"}, "prompt": {"type": "string"}, "schedule": _bare(SCHEDULE),
+         "note": {"type": "string", "maxLength": 200, "description": "What it will not do, in one line."}},
+         "required": ["member", "title", "prompt", "schedule"]}},
+    ["kind", "title"])
+DEFINITIONS["task_plan"] = definition(
+    "Plan multi-step work as a checklist, each step run in the background by one member: work the owner asked for, or, "
+    "offered in one sentence after your answer, work their words show coming (a trip, a deadline, a meeting); one a reply, "
+    "never on small talk. It waits as a card the owner starts; the same title replaces it. start: true, once they agreed, "
+    "starts it now.",
+    {"title": {"type": "string"}, "goal": {"type": "string", "description": "In your voice, one sentence: what you would do, why now."},
+     "steps": _PLAN_STEPS, "start": {"type": "boolean"}}, [])
 
 DEFINITIONS[ASK_OWNER] = definition(
     "Ask by card when only the owner knows a blocking fact or a decision is theirs and fits two to four choices; decide the rest yourself, and never ask what the app "
@@ -232,13 +262,15 @@ TIERS = {name: Tier.T0 if name in (ASK_OWNER, "self_check", "raphael_help", "sho
 ROUTINE_TOOLS = frozenset(name for name in DEFINITIONS if name.startswith("routine_"))
 DEFINITIONS.update(ADMIN_TOOLS)
 TIERS.update(ADMIN_TIERS)
-TIERS.update({"connections_list": Tier.T0, NEXT_STEP: Tier.T0})
+TIERS.update({"connections_list": Tier.T0, NEXT_STEP: Tier.T0, **{name: Tier.T0 for name in PROACTIVE_TOOLS}})
 
 
 def definitions_for(speaker):
     from ..management import MANAGEMENT_TOOLS
     for name, item in DEFINITIONS.items():
         if name in MANAGEMENT_TOOLS and speaker.depth:
+            continue
+        if name in PROACTIVE_TOOLS and speaker.depth:
             continue
         if name in MEMBER_ONLY_TOOLS and speaker.id == 0:
             continue
@@ -249,4 +281,4 @@ def definitions_for(speaker):
 
 def tool(name: str) -> PluginTool:
     item = DEFINITIONS[name]
-    return PluginTool(key=name, server="Raphael", name=name, description=item["description"], schema=item["parameters"], tier=COMMANDS[name].tier if name in COMMANDS else TIERS[name], deferred=name == SLACK_DRAFT)
+    return PluginTool(key=name, server="Raphael", name=name, description=item["description"], schema=item["parameters"], tier=COMMANDS[name].tier if name in COMMANDS else TIERS[name], deferred=name in (SLACK_DRAFT, "proposal_create"))

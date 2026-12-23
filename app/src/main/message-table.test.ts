@@ -88,6 +88,18 @@ test("a table in a reply is a card with quiet column names, rows parted by hairl
   expect(css).not.toContain("border-inline-end: 1px solid var(--line)");
 });
 
+test("a table with no chart to switch to keeps no empty row for Copy: it lies over the corner, shown under the pointer, with the focus or on a touch screen", () => {
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "message-rich.css"), "utf8");
+  const alone = '.message-table > .rich-head:not(:has([data-rich-act="table-chart"]))';
+  expect(css).toMatch(/\.message-table \{ position: relative; \}/);
+  const rule = css.slice(css.indexOf(`${alone} {`)).split("}")[0]!;
+  for (const part of ["position: absolute;", "inset: var(--sp-1) var(--sp-1) auto auto;", "background: var(--panel);", "opacity: 0;"]) expect(rule).toContain(part);
+  expect(css.indexOf(".message-table:is(:hover, :focus-within) > .rich-head { opacity: 1; }")).toBeGreaterThan(css.indexOf(`${alone} {`));
+  expect(css).toContain(`@media (hover: none) { ${alone} { opacity: 1; } }`);
+  expect(mounted(TABLE).querySelector('.message-table > .rich-head [data-rich-act="table-chart"]')).not.toBeNull();
+  expect(mounted("| A | B |\n| - | - |\n| x | y |").querySelector('.message-table > .rich-head [data-rich-act="copy-table"]')).not.toBeNull();
+});
+
 test("a table with seven short columns stays compact instead of reserving a fixed width per column", () => {
   const root = mounted("| A | B | C | D | E | F | G |\n| - | - | - | - | - | - | - |\n| 1 | 2 | 3 | 4 | 5 | 6 | 7 |");
   const table = root.querySelector<HTMLTableElement>(".message-table .rich-scroll > table")!;

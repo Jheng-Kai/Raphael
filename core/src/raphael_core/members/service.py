@@ -254,6 +254,9 @@ class MembersService:
         self._notify = notify
         self._imports: dict[str, SimpleNamespace] = {}
         self.timezone_seen: Callable[[str], None] | None = None
+        self.routine_text: Callable[[Any], str | None] | None = None
+        self.routine_held: Callable[[Any], bool] | None = None
+        self.routine_silent: Callable[[Any], bool] | None = None
         self.computer_data = None
         self.remove_messaging = None
         self.deleting: set[int] = set()
@@ -472,13 +475,13 @@ class MembersService:
             return None
         return None if speaker is None else speaker.name
 
-    def turn_arrived(self, turn_id: int) -> None:
+    def turn_arrived(self, turn_id: int, *, notice: bool = True) -> None:
         try:
             self._finish_run(turn_id)
             turn = self._history.get(turn_id)
-            if turn is not None and turn.scope != "private":
+            if turn is not None and (turn.scope != "private" or self._history.silent(turn_id)):
                 return
-            if turn is not None:
+            if turn is not None and notice:
                 self._deliver_turn(turn)
             if turn is None or (turn.source == "voice" and turn.member_id == 0):
                 return
@@ -1322,7 +1325,7 @@ class MembersService:
         unfinished: dict[int, list[dict]] = {}
         for turn in self._history.unfinished():
             unfinished.setdefault(turn.member_id or 0, []).append({"turn_id": turn.id, "conversation_id": turn.conversation_id or None})
-        main = dict(self._conn.execute("SELECT member_id, id FROM conversations WHERE kind='standard'"))
+        main = dict(self._conn.execute("SELECT member_id, id FROM conversations WHERE kind='standard' AND task=0"))
         for member in members:
             member["main_conversation_id"] = main.get(member["id"])
             member["unread_threads"] = threads.get(member["id"], [])
@@ -1981,9 +1984,11 @@ class MembersService:
         if item.rpc.startswith("routines."):
             identifier = arguments.get("id")
             routine = self.store.routine(identifier) if type(identifier) is int else None
+        if item.rpc.startswith("proactive."):
+            identifier = arguments.get("task_id", arguments.get("id"))
         names: list[str] = []
         notes: list[str] = []
-        if item.rpc.startswith("members.") or name.startswith(("member_history", "member_routine", "member_skill", "member_command", "memory_")):
+        if item.rpc.startswith("members.") or name.startswith(("member_history", "member_routine", "member_skill", "member_command", "memory_", "task_hand_on")):
             member_id = (arguments.get("member_id", routine.member_id if routine else None)
                          if item.rpc.startswith(("routines.", "members.skills", "members.commands")) or name.startswith("member_history")
                          else arguments.get("member_id", arguments.get("id")))
@@ -1991,7 +1996,8 @@ class MembersService:
         else:
             who = None
         table = ("member_groups" if item.rpc.startswith("groups.") else "rooms" if item.rpc.startswith("rooms.")
-                 else "conversations" if item.rpc.startswith("conversations.") else "routines" if item.rpc.startswith("routines.") else None)
+                 else "conversations" if item.rpc.startswith("conversations.") else "routines" if item.rpc.startswith("routines.")
+                 else "proactive_tasks" if name.startswith("task_") else "proactive_proposals" if name.startswith("idea_") else None)
         if table and type(identifier) is int:
             record = self._conn.execute(f"SELECT * FROM {table} WHERE id=?", (identifier,)).fetchone()
             if record:
@@ -2320,18 +2326,21 @@ class MembersService:
                 used.add(approval.pending_id)
                 self._management_approvals = used
 
+    def zone(self):
+        from zoneinfo import ZoneInfo
+
+        name = self._settings.get("routine_timezone") or self._settings.get("routine_detected_timezone")
+        return ZoneInfo(name) if name else self._tz
+
     async def admin_tool(self, member_id: int, name: str, arguments: dict, *, interactive: bool = False, approval=None) -> dict:
         from ..agent.team_admin import own_memory
         from ..management import REGISTRY, resolve
         self.authorize_management(member_id, name, arguments, interactive=interactive, approval=approval)
         if name == "team_work":
-            from zoneinfo import ZoneInfo
             from .team_work import read
             if "member_id" in arguments and type(arguments["member_id"]) is not int:
                 raise invalid_params("member_id must identify an existing member")
-            zone_name = self._settings.get("routine_timezone") or self._settings.get("routine_detected_timezone")
-            zone = ZoneInfo(zone_name) if zone_name else self._tz
-            return read(self._conn, await self._list({}), zone, self._now_ms(),
+            return read(self._conn, await self._list({}), self.zone(), self._now_ms(),
                         arguments.get("member_id"), arguments.get("days", 14))
         if name == "team_overview":
             roster = await self._list({})
@@ -2435,10 +2444,12 @@ class MembersService:
         from .event_catalog import available_events, connected_apps, pick_event
         connections = self._connections()
         routines = self.store.routines(member_id)
-        failed = {row[0] for row in self._conn.execute(
-            "SELECT routine_id FROM routine_runs r WHERE finished IS NOT NULL AND status IN ('error','expired') AND id="
-            "(SELECT MAX(id) FROM routine_runs x WHERE x.routine_id=r.routine_id AND x.finished IS NOT NULL)")}
-        result = {"routines": [{**routine_view(r), **({"last_failed": True} if r.id in failed else {})} for r in routines], "events": available_events(connections, self._language()),
+        last = dict(self._conn.execute(
+            "SELECT r.routine_id, CASE WHEN r.status IN ('error','expired') THEN 'last_failed'"
+            " WHEN r.status='done' AND t.status='withdrawn' THEN 'last_found_nothing' END AS mark"
+            " FROM routine_runs r LEFT JOIN agent_turns t ON t.id=r.turn_id WHERE mark IS NOT NULL AND r.id="
+            "(SELECT MAX(id) FROM routine_runs x WHERE x.routine_id=r.routine_id AND x.finished IS NOT NULL)").fetchall())
+        result = {"routines": [{**routine_view(r), **({last[r.id]: True} if r.id in last else {})} for r in routines], "events": available_events(connections, self._language()),
                   "event_apps": [c.get("name", c["id"]) for c in connected_apps(connections)]}
         if "event" in params:
             result.update(await pick_event(self, self._routine_member(params), params["event"], params.get("value", ""), params.get("contains", "")))
@@ -2466,21 +2477,25 @@ class MembersService:
         turn = self._history.get(turn_id)
         if turn is None or turn.status in ("queued", "running", "confirm"):
             return
+        status = turn.status
+        if status == "withdrawn" and (work := self._conn.execute(
+                "SELECT state FROM worker_tasks WHERE turn_id=? ORDER BY id DESC LIMIT 1", (turn_id,)).fetchone()) is not None:
+            status = work[0]
         summary = _line(turn.text or turn.detail or "")
-        if turn.status == "error":
+        if status == "error":
             cause = self._conn.execute("SELECT reason, report_detail FROM worker_tasks WHERE turn_id=? ORDER BY id DESC LIMIT 1", (turn_id,)).fetchone()
             if cause is not None and (cause[0] or "").startswith("worker_") and cause[1]:
                 summary = f"{summary} ({' '.join(cause[1].split())[:160]})"
         with self._conn:
             self._conn.execute(
                 "UPDATE routine_runs SET finished = ?, status = ?, summary = ?, cost = ? WHERE id = ?",
-                (self._now_ms(), turn.status, summary, turn.cost_usd, run["id"]),
+                (self._now_ms(), status, summary, turn.cost_usd, run["id"]),
             )
             newest = self._conn.execute("SELECT 1 FROM routine_runs WHERE routine_id=? AND id>? LIMIT 1", (run["routine_id"], run["id"])).fetchone() is None
-            if newest and turn.status in ("error", "expired"):
+            if newest and status in ("error", "expired"):
                 self._conn.execute("UPDATE routines SET last_error=?, precheck_hash=NULL WHERE id=?",
                                    (_line((turn.text or turn.detail or "").strip().split("\n\n")[0]), run["routine_id"]))
-            elif newest and turn.status == "done":
+            elif newest and status == "done":
                 self._conn.execute("UPDATE routines SET last_error='' WHERE id=?", (run["routine_id"],))
         routine = self.store.routine(run["routine_id"])
         if routine is not None and not self._retire_once(routine, self._now_ms()):
@@ -2916,6 +2931,9 @@ class MembersService:
             if claim_id is not None:
                 self._skip_slot(routine, claim_id, "refused")
             return None
+        if claim_id is not None and self.routine_held is not None and self.routine_held(routine):
+            self._skip_slot(routine, claim_id, "held")
+            return None
         speaker = self.store.speaker(routine.member_id)
         if speaker is None:
             if claim_id is not None:
@@ -2968,11 +2986,12 @@ class MembersService:
         try:
             task_id = self._background.submit(
                 session_id=session_id,
-                text=routine.prompt if text is None else text,
+                text=(self.routine_text and self.routine_text(routine) or routine.prompt) if text is None else text,
                 language=language,
                 model=model,
                 member_id=routine.member_id,
                 routine_id=routine.id,
+                silent=claim_id is not None and self.routine_silent is not None and self.routine_silent(routine),
                 prepare_routine_turn=prepare_turn,
             )
         except Refused as refused:

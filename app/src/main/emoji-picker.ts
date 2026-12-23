@@ -1,5 +1,6 @@
 import { emojiSections, searchEmoji, type Emoji, type EmojiSection } from "./emoji-data";
 import { t } from "./i18n";
+import { spinnerHTML } from "./loading";
 import { closeMenu, esc, ico, openPopover } from "./ui";
 
 export const QUICK_REACTIONS = ["👍", "😂", "👎", "❤️", "🎉"] as const;
@@ -52,7 +53,7 @@ export function openEmojiPicker(anchor: HTMLElement, chosen: readonly string[], 
   const el = openPopover(
     anchor,
     `<label class="emoji-find">${ico("search")}<input type="search" autocomplete="off" spellcheck="false" placeholder="${esc(t("chat.emojiSearch"))}" aria-label="${esc(t("chat.emojiSearch"))}"></label>` +
-      `<div class="emoji-grid" role="listbox" aria-label="${esc(t("chat.react"))}"><p class="emoji-none" role="status">${esc(t("common.loading"))}</p></div>` +
+      `<div class="emoji-grid" role="listbox" aria-label="${esc(t("chat.react"))}"><p class="emoji-none">${spinnerHTML()}</p></div>` +
       `<div class="emoji-foot" aria-hidden="true"><span class="emoji-foot-char"></span><span class="emoji-foot-name"></span></div>`,
     { className: "menu emoji-picker", role: "dialog", label: t("chat.react"), placement: "start", onKey: (event) => move(event),
       navigation: { restore: () => {

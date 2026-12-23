@@ -6,6 +6,7 @@ import pytest
 from raphael_core.agent.conversations import Conversations
 from raphael_core.agent.history import AgentHistory
 from raphael_core.brain import db
+from second_conversation import main_conversation
 
 
 def migrate(conn):
@@ -54,7 +55,7 @@ def test_v68_moves_every_conversation_record_and_keeps_quick_and_target_context(
     conn = legacy
     target = conversation(conn, 1, 10, True)
     extra = [conversation(conn, 1, 30), conversation(conn, 1, 20)]
-    chief = Conversations(conn).main()
+    chief = main_conversation(conn)
     chief_extra = conversation(conn, 0, 50)
     quick = conversation(conn, 0, 5, kind="quick")
     fallback = [conversation(conn, 2, 20), conversation(conn, 2, 40), conversation(conn, 2, 40)]

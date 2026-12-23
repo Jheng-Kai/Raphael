@@ -47,14 +47,14 @@ describe("everything that floats", () => {
     expect(token(dark, "float-hover")).toBe("#292929");
     expect(token(dark, "float-sel")).toBe("#f5f5f5");
     expect(token(dark, "float-on-sel")).toBe("#0a0a0a");
-    expect(token(light, "dialog")).toBe("#f5f5f5");
+    expect(token(light, "dialog")).toBe("#fcfcfc");
     expect(token(light, "float")).toBe("#ffffff");
     expect(token(light, "float-edge")).toBe("#e5e5e5");
     expect(token(light, "float-sel")).toBe("#0a0a0a");
     expect(token(light, "float-on-sel")).toBe("#ffffff");
     expect(token(light, "menu")).toBe("var(--float)");
     expect(token(dark, "menu")).toBe("var(--float)");
-    for (const name of ["dialog", "float", "float-edge", "float-ctl", "float-ctl-hover", "float-hover", "float-pressed", "float-sel", "float-on-sel"]) {
+    for (const name of ["dialog", "float", "float-edge", "float-ctl", "float-ctl-hover", "float-hover", "float-pressed", "float-rise", "float-sel", "float-on-sel"]) {
       expect(token(light, name), `light --${name}`).toBeTruthy();
       expect(token(dark, name), `dark --${name}`).toBeTruthy();
     }
@@ -66,7 +66,7 @@ describe("everything that floats", () => {
     expect(scope, "the shared scope of the floating surfaces").toBeDefined();
     const listed = scope![1]!.split(",").map((part) => part.trim());
     const body = scope![2]!;
-    for (const pair of ["--btn: var(--float-ctl)", "--hover: var(--float-hover)", "--edge: var(--float-edge)", "--line: var(--float-edge)", "--panel: var(--float)", "--field: var(--float-ctl)"]) expect(body).toContain(pair);
+    for (const pair of ["--btn: var(--float-ctl)", "--hover: var(--float-hover)", "--edge: var(--float-edge)", "--line: var(--float-edge)", "--panel: var(--float)", "--rise: var(--float-rise)", "--field: var(--float-rise)"]) expect(body).toContain(pair);
     for (const [file, selector, name, layer] of SURFACES) {
       expect(listed, `${selector} is in the scope`).toContain(name);
       const rule = ruleOf(file, selector);

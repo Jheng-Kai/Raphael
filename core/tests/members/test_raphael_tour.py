@@ -65,6 +65,14 @@ async def test_a_tour_whose_welcome_is_missing_is_sent_back_for_it(chain, client
     assert len(sent_back) == 1 and "Your welcome is missing" in sent_back[0] and "greeting" not in sent_back[0]
 
 
+async def test_the_welcome_travels_in_the_call_of_its_card(chain, client):
+    rig = chain
+    _, turn = await tour(rig, client, line="", card={"words": WELCOME, **CARD})
+    assert (turn["status"], turn["text"], len(client.chat_calls)) == ("done", WELCOME, 1)
+    assert [item["question"] for item in turn["owner_questions"]] == [CARD["question"]]
+    assert "welcome" in client.chat_calls[0]["tools"][0]["function"]["parameters"]["properties"]["words"]["description"]
+
+
 async def test_a_conversation_with_an_owner_message_in_it_begins_no_tour(chain, client):
     rig = chain
     client.chats.append(live_said("Noted."))

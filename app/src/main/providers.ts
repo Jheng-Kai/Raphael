@@ -3,6 +3,7 @@ import { keepEditedField } from "./nav-layers";
 import * as api from "./api";
 import { isTopLayer, registerDismissal } from "./dismissals";
 import { t } from "./i18n";
+import { spinnerHTML } from "./loading";
 import { confirmDelete } from "./member-dialogs";
 import { providerMark } from "./provider-marks";
 import type { MainEvent, ModelProvider, ProviderKind, ProviderField, ProviderPatch, ProviderModel, ProviderTest } from "./types";
@@ -199,7 +200,7 @@ export function providersHTML(v: ProvidersView): string {
     `</div>`);
   const add = btn(`<span class="ic">${ico("plus")}</span><span class="lbl"><span class="t">${esc(t("providers.add"))}</span><span class="d">${esc(t("providers.addNote"))}</span></span><span class="chev" aria-hidden="true">${ico("right")}</span>`, "row row-open pv-open pv-create", ` data-pv="directory" data-k="pv-directory" aria-haspopup="dialog"${v.state === "ready" && !v.busy ? "" : " disabled"}`);
   return `<section class="sgroup pv"><h2>${esc(t("models.providers"))}</h2>` +
-    (v.state === "ready" ? "" : `<p class="note" role="status">${esc(t(v.state === "failed" ? "providers.error" : "providers.loading"))}</p>`) +
+    (v.state === "ready" ? "" : v.state === "failed" ? `<p class="note" role="status">${esc(t("providers.error"))}</p>` : `<p class="note">${spinnerHTML(t("providers.loading"))}</p>`) +
     `<div class="slist">${v.state === "ready" ? rows.join("") : ""}${add}</div>` +
     (v.error && !v.open && !v.adding ? `<p class="note" role="alert">${esc(errorText(v.error))}</p>` : "") +
     (v.state === "failed" ? btn(esc(t("providers.retry")), "", ' data-pv="retry" data-k="pv-retry"') : "") + `</section>`;

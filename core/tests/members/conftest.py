@@ -31,18 +31,19 @@ class FakeBackground:
         self.refuse = None
 
     def submit(self, *, session_id, text, language, model, member_id=0, routine_id=None, attachments=(),
-               prepare_routine_turn=None, **_):
+               prepare_routine_turn=None, rerun_of=None, silent=False, **_):
         if self.refuse:
             raise Refused(self.refuse)
         with self.conn:
             turn_id = prepare_routine_turn() if prepare_routine_turn else None
             task_id = self.store.create(session_id=session_id, language=language, text=text, member_id=member_id,
-                                        routine_id=routine_id, turn_id=turn_id, in_transaction=True)
+                                        routine_id=routine_id, turn_id=turn_id, rerun_of=rerun_of, in_transaction=True)
         if turn_id is not None:
             self.attached.append((task_id, turn_id))
         self.submitted.append(
             {"session_id": session_id, "text": text, "language": language, "model": model,
-             "member_id": member_id, "routine_id": routine_id, **({"attachments": list(attachments)} if attachments else {})}
+             "member_id": member_id, "routine_id": routine_id, **({"silent": True} if silent else {}),
+             **({"attachments": list(attachments)} if attachments else {})}
         )  # fmt: skip
         return task_id
 

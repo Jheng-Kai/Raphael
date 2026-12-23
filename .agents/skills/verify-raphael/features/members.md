@@ -81,8 +81,8 @@ Member 0 is Raphael only: the app's guide and keeper. Its name is the language's
 its look the first blue slime (`RAPHAEL_SLIME`), never a picture and never the owner's own photo; the roster flags it `raphael: true`
 and sends it no role, picture, place or folder. It is not a row of the sidebar (no row, tile, hidden-folder entry or menu), not a
 choice of any picker (the narrow dropdown, the command palette's numbers, the search card, the chief's hand-over, a pinned tile's
-replacement, a group chat's) and not a room member. It has an entry of its own in the account menu
-([navigation](navigation.md#the-account-menu)) that opens its conversation space in the same chat view (`go("agent", "raphael")`): the
+replacement, a group chat's) and not a room member. It has an entry of its own leading the sidebar's top row (the account menu has none; see
+[Automations](automations.md#raphaels-proposals-and-tasks)) that opens its conversation space in the same chat view (`go("agent", "raphael")`): the
 details panel lists no conversations (it has the one, like every slime; its Alt+Space questions are turns of it), the
 share button is hidden and nothing stands in its place in the header (R-UI-183), and its face and name in the panel and on its settings page are shown, not edited. Its settings page keeps
 tools, skills and commands, personality and instructions, notifications and the cover. Raphael stays the app's and the voice's name
@@ -91,16 +91,16 @@ among the people the menu offers).
 
 The chief of staff is a slime of the owner's like the others: the first slime ever made, or the one handed the role (`members.set_primary`),
 or nobody when there is no slime (`team_context.primary_id` null). Its row leads the sidebar with the crown; its panel and page are
-every slime's, except that its role is labelled `rooms.chief` ("Chief of staff") where the owner's text would stand. The app opens on the chief's
-conversation, and on Raphael's when there is none; the conversation of a slime that goes (hidden, deleted) is replaced by the chief's, else
+every slime's, except that its role is labelled `rooms.chief` ("Chief of staff") where the owner's text would stand. The app opens on
+Raphael's conversation; the conversation of a slime that goes (hidden, deleted) is replaced by the chief's, else
 the next slime's, else Raphael's.
-Scenes: `raphael-entry` (the menu entry), `raphael-space` (Raphael's space: its one conversation, no ⋯ and nothing to change),
+Scenes: `raphael-entry` (the account menu has no entry of Raphael's), `raphael-space` (Raphael's space: its one conversation, no ⋯ and nothing to change),
 `chief-space` and `raphael-route-back` (the chief's view, the crown, the share button), `no-slimes` (the empty
 boot: Raphael's conversation, an empty list with its plus, no crown) and `no-chief` (slimes without a chief: none leads); the checks
 `raphael-not-in-sidebar`, `raphael-entry`, `raphael-space`, `chief-space`, `no-slimes` and `no-chief`. The fixture lists Raphael as
 member 0 with `raphael: true`, the slimes from id 1, the chief in `team_context` (the first slime unless a scene's `primaryMember` says
 another, or null), one conversation for member 0 and rooms of slimes only; every scene begins in Raphael's space (the runner
-enters it through the account menu) unless its fixture says `start: "app"`.
+enters it through its entry at the sidebar's top) unless its fixture says `start: "app"`.
 ```powershell
 npm run look -- raphael-entry raphael-space chief-space raphael-route-back no-slimes no-chief --theme both --width 1120,720,1920x1080
 ```
@@ -219,7 +219,7 @@ The owner's primary contact (P15b-1, the last section) takes the top display slo
 
 ## How to get to it (user POV)
 
-The fixed sidebar is present on every page. Its chief uses the same compact row as colleagues. Folders preserve their collapsed state; drag members between folders or reorder folders. Below 900px the list is not hidden behind a menu button or a drawer: it is the 88px rail of faces (see Rows, width, rail and foot below). No separate Team page remains.
+The fixed sidebar is present on every page. Its chief uses the same compact row as colleagues. Folders preserve their collapsed state; drag members between folders or reorder folders. Below 768px the list is not hidden behind a menu button or a drawer: it is the 88px rail of faces (see Rows, width, rail and foot below). No separate Team page remains.
 
 Both sides are resized by dragging (R-UI-110): there is no fold button and no handle is drawn, only the cursor changes over the edge and a thin line shows while it moves. The list's right edge drags it from 240 to 400 px; narrower than 176 px it folds to the 88 px rail, and the rail dragged out opens it at the width it was let go. Both edges write their width as a property that is not inherited, on the elements that read it (R-PERF-25), and hold the window's cursor with one shield element (R-PERF-26); `sidebar-resize-smooth`, `sidebar-resize-reading`, `panel-resize-smooth` and `panel-resize-reading` drag them with a real pointer over a long conversation (read at its bottom and in its middle) and measure the frames; while an edge is held the conversation takes the width it has, keeps its left edge in its pane and keeps the line read where it stands, so no word is covered by the panes (R-PERF-27). The details panel's left edge drags it from 300 to 720 px; narrower than 240 px it closes, and the header's name opens it again at its kept width. Widths and the fold are kept in the browser's storage. Each edge is a keyboard separator (arrows; Enter folds the list or closes the panel); Ctrl+B still folds the list. On the rail the update button is a 28 px circle like the plus and the Connections icon.
 
@@ -238,8 +238,8 @@ npm run look -- sidebar-resize-smooth sidebar-resize-reading sidebar-resize-busy
 Measured at 1120 x 900: a row is a 54 px highlight with 12 px
 corners, 12 px in from the list's edges and 58 px from the next (before: 48 px, inset 8, 50 px apart), the 40 px face centred on it,
 the name 14 px over a 13 px line (ink 14 and 12 on a Chinese line), a folder's label 13 px with 26 px over it and 18 px
-under it to its first row. The list is 280 px wide at every window width from 900 px up, and the conversation keeps at least 424 px
-while a side is dragged; a dragged width (240 to 400 px) keeps winning. Under 900 px the list is the rail of faces,
+under it to its first row. The list is 280 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
+while a side is dragged; a dragged width (240 to 400 px) keeps winning. Under 768 px the list is the rail of faces,
 88 px wide, with no menu button, drawer or scrim: each face 36 px on a 54 px square (lit for the open conversation) 58 px apart, a faint line
 under Raphael's row and between folders, the unread dot on the face's corner, the name as the face's tooltip, a right click opens the row menu,
 and at its foot the plus alone (the plus opens the list's own menu; the rail has no search), the Connections icon

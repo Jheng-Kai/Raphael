@@ -26,6 +26,7 @@ import { bindUsageReadings } from "./usage-analysis";
 import { modelDisplayName } from "./model-picker";
 import { knownCatalog } from "./brain-lists";
 import type { ContextRequest } from "./usage-analytics-types";
+import { createProactiveSettings } from "./proactive-settings";
 
 export type DetailsTab = "details" | "library" | "computer" | "analysis";
 const TAB_WORDS = { details: "members.panelTab.details", library: "members.panelTab.library", computer: "members.panelTab.computer", analysis: "analysis.tab" } as const;
@@ -73,6 +74,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
 
   let tab: DetailsTab = "details";
   const shownTabs = (): DetailsTab[] => detailsTabs(host.app.device().detailed_analysis === true);
+  const preset = createProactiveSettings({ redraw: () => draw(), changed: () => void loadRoutines() });
   let readingsBound = false;
   window.addEventListener("raphael:device", () => draw());
   let work: PanelWork | null = null, workFailed = false, workEpoch = 0;
@@ -122,8 +124,10 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     const head = `<div class="mb-dh"><span>${esc(t("members.routines"))}</span></div>`;
     if (routines === "loading") return head + `<div class="mb-card mb-card-wait"><span class="spin" role="status" aria-label="${esc(t("common.loading"))}"></span></div>`;
     if (routines === "failed") return head + `<div class="mb-card mb-card-wait">${noticeHTML("routines")}</div>`;
-    if (!routines.length) return head + `<p class="mb-card mp-empty">${esc(t("members.profile.noRoutines"))}</p>`;
-    return head + `<div class="mb-rts mb-card">${routines.map(routineRowHTML).join("")}</div>`;
+    const builtin = host.member().id === RAPHAEL_ID ? preset.routineIds() : [];
+    const rows = routines.filter(routine => !builtin.includes(routine.id));
+    if (!rows.length) return head + `<p class="mb-card mp-empty">${esc(t("members.profile.noRoutines"))}</p>`;
+    return head + `<div class="mb-rts mb-card">${rows.map(routineRowHTML).join("")}</div>`;
   }
 
   const KINDS: readonly MessagingKind[] = ["telegram", "slack", "discord"];
@@ -155,6 +159,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     const reading = tab === "analysis" ? host.context?.() : null;
     const signature = JSON.stringify([stableMember(member), face, host.list()?.groups, routines, work, workFailed, tab, pages, libraryFilter, getLocale(),
       tab === "analysis" ? reading ?? String(reading) : null,
+      member.id === RAPHAEL_ID ? preset.stamp() : null,
       tab === "details" ? channelViews(member.id).map(([kind, view]) => [kind, { ...view, token: "" }]) : null,
       (["setup-telegram", "setup-slack", "setup-discord"] as const).map((intent) => askPending(member.id, intent))]);
     if (drawn === signature) return;
@@ -178,7 +183,20 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       if (!body.querySelector('.mb-panel-routines')) {
         patchHTML(body, `<section class="mb-panel-routines" data-k="panel-routines"></section><section class="mb-panel-suggest" data-k="panel-suggest"></section>`);
       }
-      patchHTML(body.querySelector('.mb-panel-routines')!, routinesHTML());
+      const routinesSection = body.querySelector<HTMLElement>('.mb-panel-routines')!;
+      patchHTML(routinesSection, routinesHTML());
+      const builtinHTML = member.id === RAPHAEL_ID ? preset.html() : "";
+      let section = body.querySelector<HTMLElement>(".mb-panel-proactive");
+      if (!builtinHTML) section?.remove();
+      else {
+        if (!section) {
+          section = document.createElement("section");
+          section.className = "mb-panel-proactive";
+          section.dataset.k = "panel-proactive";
+          routinesSection.after(section);
+        }
+        patchHTML(section, builtinHTML);
+      }
       const suggest = body.querySelector<HTMLElement>('.mb-panel-suggest');
       if (suggest) patchHTML(suggest, suggestHTML());
     } else if (tab === 'library') {
@@ -197,6 +215,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     if (el.hidden) return;
     const mine = ++routineLoads;
     const id = host.member().id;
+    if (id === RAPHAEL_ID) void preset.load();
     try {
       const { routines: read } = await api.routinesList(id);
       if (mine !== routineLoads || id !== host.member().id) return;
@@ -231,6 +250,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     }
     const channelKind = target.closest<HTMLElement>(".member-msg [data-msg-kind]")?.dataset.msgKind as MessagingKind | undefined;
     if (channelKind && !target.closest('[data-det="setup"]') && channelsOf(host.member().id)[channelKind]?.click(target)) return;
+    if (preset.click(target)) return;
     const act = target.closest<HTMLElement>("[data-det]");
     if (!act || (act as HTMLButtonElement).disabled) return;
     const member = host.member();

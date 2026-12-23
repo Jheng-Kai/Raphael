@@ -1,3 +1,4 @@
+import { proactiveEs } from "./proactive-catalogs";
 import { rewindEs } from "./rewind-catalogs";
 import { permissionEs } from "./permission-catalogs";
 import { tourEs } from "./tour-catalogs";
@@ -202,20 +203,6 @@ export const es = {
   "services.automatic": "Automático",
   "services.why.searchAuto": "Un miembro con suscripción busca con ella. Los demás usan los servicios que hayas configurado y después los gratuitos.",
   "services.freeNote": "Si nada de lo que configuraste responde, las palabras buscadas van a Exa y luego a Parallel, gratis y sin clave.",
-  "services.members": "Qué usa cada miembro",
-  "services.ownSearch": "Búsqueda propia de {p0}",
-  "services.free": "{p0}, gratis",
-  "services.asksFirst": "{p0}; cada búsqueda te pregunta antes",
-  "services.apiOnly": "{p0}; la búsqueda de OpenRouter necesita un miembro con un modelo de OpenRouter",
-  "services.refused": "Una regla impide que este miembro busque en la web",
-  "services.test": "Probar",
-  "services.testMember": "Probar la búsqueda que usa {p0}",
-  "services.answered": "{p0} respondió",
-  "services.noAnswer": "Ninguna búsqueda respondió",
-  "services.setUp": "Abre un servicio de arriba, añade su clave o dirección y vuelve a probar.",
-  "services.cause.limit": "límite alcanzado",
-  "services.cause.unset": "sin configurar",
-  "services.cause.failed": "sin respuesta útil",
   "services.useThis": "Usar {p0}",
   "services.why.searchOpenrouter": "Busca con la clave de OpenRouter, sin otro registro; se cobra cada búsqueda.",
   "services.why.searchBrave": "Buscador de Brave con cuota mensual gratuita; requiere una clave API de Brave.",
@@ -1926,7 +1913,7 @@ export const es = {
   "members.profile.enable": "Activado",
   "members.profile.draft": "Preparar borradores de correo y Slack para que yo los envíe",
   "members.profile.notify": "Avisar al terminar o si se necesita información",
-  "members.profile.noRoutines": "Pídelo en la conversación para crear una rutina",
+  "members.profile.noRoutines": "Aún no hay rutinas",
   "members.sidePin": "Fijar",
   "members.sideUnpin": "Desfijar",
   "members.sideUnread": "Marcar como no leído",
@@ -2323,5 +2310,5 @@ export const es = {
   "report.allWellNoLimit": "《Aviso. Todo va bien.》",
   "usage.weeklyOpus": "Límite semanal · Opus",
   "usage.weeklySonnet": "Límite semanal · Sonnet",
-  ...tourEs, ...analysisEs, ...rewindEs, ...permissionEs,
+  ...tourEs, ...analysisEs, ...proactiveEs, ...rewindEs, ...permissionEs,
 } satisfies Messages;

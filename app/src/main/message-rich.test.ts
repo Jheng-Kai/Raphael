@@ -79,6 +79,26 @@ test("a diagram retains its render across text updates and rerenders for changed
   delete document.documentElement.dataset.theme;
 });
 
+test("a diagram is drawn in the colours painted where it stands, a mixed one too, in a form the drawing knows", async () => {
+  const root = document.createElement("div"); document.body.append(root);
+  root.innerHTML = replyContentHTML("```mermaid\nflowchart LR\n  Painted --> Here\n```");
+  const block = root.querySelector<HTMLElement>(".message-code")!;
+  vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 600, 400));
+  vi.spyOn(block, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 600, 40));
+  const painted: Record<string, string> = { "var(--panel)": "rgb(241, 241, 241)", "var(--surface-2)": "color(srgb 0.909804 0.909804 0.909804)", "var(--text)": "rgb(28, 28, 28)", "var(--text-2)": "rgb(82, 82, 82)", "var(--edge)": "color(srgb 0.878431 0.878431 0.878431)" };
+  const real = window.getComputedStyle.bind(window);
+  const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((node, pseudo) => {
+    const color = node.parentElement === block && painted[(node as HTMLElement).style?.color];
+    return color ? { color } as CSSStyleDeclaration : real(node, pseudo);
+  });
+  const before = vi.mocked(renderDiagram).mock.calls.length;
+  mountRichContent(root);
+  await vi.waitFor(() => expect(vi.mocked(renderDiagram).mock.calls.length).toBe(before + 1));
+  expect(vi.mocked(renderDiagram).mock.lastCall![1]).toEqual({ panel: "rgb(241, 241, 241)", surface: "#e8e8e8", text: "rgb(28, 28, 28)", muted: "rgb(82, 82, 82)", edge: "#e0e0e0" });
+  expect(block.querySelector(":scope > i")).toBeNull();
+  spy.mockRestore();
+});
+
 async function drawnDiagram(source: string): Promise<HTMLElement> {
   const root = document.createElement("div"); document.body.append(root);
   root.innerHTML = replyContentHTML("```mermaid\n" + source + "\n```");
@@ -634,4 +654,21 @@ test("colored code and a drawn diagram ask the conversation to measure its bubbl
   await vi.waitFor(() => expect(root.querySelector('[data-highlighted="true"]')).not.toBeNull());
   await vi.waitFor(() => expect(root.querySelector(".diagram-view svg")).not.toBeNull());
   expect(measured.mock.calls.length).toBeGreaterThanOrEqual(2);
+});
+
+test("a list standing in the thread's place stays where it is read while the thread behind it changes, and the thread follows again once it is back", () => {
+  const thread = stickThread();
+  const page = document.createElement("div");
+  thread.root.before(page); page.append(thread.root);
+  page.dataset.rzView = "library";
+  thread.root.scrollTop = 0;
+  thread.change({ height: 2400 });
+  thread.root.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: false }));
+  preserveRichScroll(thread.root, () => {}, true);
+  expect(thread.view.top).toBe(0);
+  expect(richScrollFollows(thread.root)).toBe(true);
+  delete page.dataset.rzView;
+  thread.change({ height: 2500 });
+  expect(thread.gap()).toBe(0);
+  page.remove();
 });

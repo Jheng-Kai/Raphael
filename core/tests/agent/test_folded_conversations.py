@@ -2,13 +2,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from raphael_core.agent.conversations import Conversations
 from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.owner_questions import OwnerQuestions
 from raphael_core.brain import db
 from raphael_core.protocol import INVALID_PARAMS, RpcError
 from .test_narration import chat
 from .test_service import Rig
+from second_conversation import main_conversation
 
 
 @pytest.fixture
@@ -16,7 +16,7 @@ async def folded(tmp_path, monkeypatch, client, actions):
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 67)
         conn = db.connect(tmp_path / "folded.db")
-    main = Conversations(conn).main()
+    main = main_conversation(conn)
     extra = conn.execute("INSERT INTO conversations(member_id,title,created_at_ms,updated_at_ms) VALUES(0,'Old',1,2)").lastrowid
     history = AgentHistory(conn)
     with conn:

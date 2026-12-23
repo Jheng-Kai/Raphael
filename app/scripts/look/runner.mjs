@@ -278,8 +278,8 @@ export async function run(options) {
         await page.goto(`${origin}/${scene.entry ?? ""}`, { waitUntil: "domcontentloaded", timeout: 20000 });
         await page.waitForSelector(scene.ready ?? (scene.entry === "overlay.html" ? "#progress:not([hidden])" : scene.fixture.onboarding ? '#ob:not([hidden]) [data-ob="next"]' : '.page-agent:not([hidden]) .conversation-trigger'), { visible: true, timeout: 10000 });
         if (!scene.entry && !scene.fixture.onboarding && scene.fixture.start !== "app") {
-          await perform(page, { action: "account-menu", item: "raphael" }, directory);
-          await page.waitForFunction(() => !document.querySelector('.mb-col [aria-current="true"]'), { timeout: 10000 });
+          await perform(page, { action: "raphael" }, directory);
+          await page.waitForFunction(() => !document.querySelector('.mb-col [aria-current="true"]:not(.rz-entry)'), { timeout: 10000 });
         }
         for (const step of scene.steps) {
           const trace = process.env.LOOK_TRACE === "1" && step.measure

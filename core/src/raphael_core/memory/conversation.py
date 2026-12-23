@@ -6,7 +6,7 @@ from contextlib import nullcontext
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
-from ..agent.attribution import labelled_lines, turn_speakers, unfinished_note
+from ..agent.attribution import is_task_step, labelled_lines, turn_speakers, unfinished_note
 from ..agent.history import COMPACT_ROUTE, AgentHistory, Turn, is_readable, is_unfinished
 from ..agent.conversations import Conversations
 from ..agent.ledger import Ledger
@@ -97,7 +97,7 @@ def turn_text(turn: Turn, *, detail: bool, untrusted: bool = False) -> str:
     if unfinished:
         said = unfinished_note(turn)
     requester, speaker = turn_speakers(turn)
-    heading = "(Between assistants)\n" if turn.route == "exchange" else "(Routine)\n" if turn.route == "routine" else ""
+    heading = "(Between assistants)\n" if turn.route == "exchange" else "(Routine)\n" if turn.route == "routine" and not is_task_step(turn) else ""
     if turn.additions and replies:
         failure = {turn.text, compose(turn.prefix, turn.text, None)} if turn.status == "error" else set()
         dialogue = [labelled_lines(speaker, reply) if line not in failure else "" for line, reply in zip(turn.messages, replies)]

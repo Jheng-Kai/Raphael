@@ -21,7 +21,7 @@ test("authored Windows paths display as native paths in bare, code and Markdown 
   const text = 'Report /D:/Team/report.md, `D:/Team/notes.txt` and [folder](</D:/Team/Some Folder>).\n\n```\nD:/Team/example.txt\n```';
   el.innerHTML = messageHTML(text, "", true);
   expect([...el.querySelectorAll("code[data-message-path]")].map(code => code.textContent)).toEqual([
-    "D:\\Team\\report.md", "D:\\Team\\notes.txt", "D:\\Team\\Some Folder",
+    "D:\\Team\\report.md", "D:\\Team\\notes.txt", "Some Folder",
   ]);
   expect(el.querySelector("pre code")?.textContent).toBe("D:/Team/example.txt");
   expect(el.querySelector('[role="link"]')).toBeNull();
@@ -38,8 +38,8 @@ test("a link to a file by its file:// address shows the path it names, which a t
   const path = el.querySelector<HTMLElement>(".message-table td code[data-message-path]");
   expect(path?.dataset.messagePath).toBe("/Users/me/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw");
   expect(path?.closest("td")?.classList.contains("short")).toBe(false);
-  expect(messageHTML("[報告](file:///Users/me/My%20Files/report.md)", "", true)).toContain(">/Users/me/My Files/report.md</code>");
-  expect(messageHTML("[D](file:///D:/Team/a.txt)", "", true)).toContain(">D:\\Team\\a.txt</code>");
+  expect(messageHTML("[報告](file:///Users/me/My%20Files/report.md)", "", true)).toContain('title="/Users/me/My Files/report.md">report.md</code>');
+  expect(messageHTML("[D](file:///D:/Team/a.txt)", "", true)).toContain('title="D:\\Team\\a.txt">a.txt</code>');
   expect(messageHTML("[x](file://server/share/a.txt)", "", true)).not.toContain("data-message-path");
 });
 
@@ -47,13 +47,13 @@ test("a file linked under its own name shows that name, with its whole path as t
   const el = document.createElement("div");
   el.innerHTML = messageHTML("實驗紀錄（[`.lab`](file:///Users/me/HeHe/.lab)）\n\n- [firebase-defines.json](file:///Users/me/HeHe/.lab/firebase-defines.json)、" +
     "[ios.xcconfig](file:///Users/me/HeHe/.lab/ios.xcconfig)\n- [Antigravity](file:///Users/me/Library/Application%20Support/Antigravity/)\n" +
-    "- [uv 快取](file:///Users/me/.cache/uv)", "", true);
+    "- [uv 快取](file:///Users/me/.cache/uv)、[/Users/me/notes/a.md](file:///Users/me/notes/a.md)", "", true);
   const codes = [...el.querySelectorAll<HTMLElement>("code[data-message-path]")];
-  expect(codes.map(code => code.textContent)).toEqual([".lab", "firebase-defines.json", "ios.xcconfig", "Antigravity", "/Users/me/.cache/uv"]);
+  expect(codes.map(code => code.textContent)).toEqual([".lab", "firebase-defines.json", "ios.xcconfig", "Antigravity", "uv", "a.md"]);
   expect(codes.map(code => code.dataset.messagePath)).toEqual(["/Users/me/HeHe/.lab", "/Users/me/HeHe/.lab/firebase-defines.json",
-    "/Users/me/HeHe/.lab/ios.xcconfig", "/Users/me/Library/Application Support/Antigravity/", "/Users/me/.cache/uv"]);
-  expect(codes.slice(0, 4).map(code => code.title)).toEqual(codes.slice(0, 4).map(code => code.dataset.messagePath));
-  expect(el.textContent).toContain("uv 快取 /Users/me/.cache/uv");
+    "/Users/me/HeHe/.lab/ios.xcconfig", "/Users/me/Library/Application Support/Antigravity/", "/Users/me/.cache/uv", "/Users/me/notes/a.md"]);
+  expect(codes.map(code => code.title)).toEqual(codes.map(code => code.dataset.messagePath));
+  expect(el.textContent).toContain("uv 快取 uv");
   expect(el.textContent).not.toMatch(/\]\(|file:|%20|`/);
 });
 
@@ -222,10 +222,10 @@ test("URLs stop at CJK punctuation, and a bare link is a chip that says its site
   expect(el.textContent).toContain("（颱風警報）。");
 });
 
-test("a link to a file on a computer shows its path, not the markdown around it", () => {
+test("a link to a file on a computer shows its label and the file's name, never the markdown or the folders around it", () => {
   const el = document.createElement("div");
   el.innerHTML = messageHTML("檔案在 [index.html](/home/cua/team/office/index.html)，也可以用 [報告](C:\\Users\\me\\report.pdf)。", "", true);
-  expect(el.textContent).toBe("檔案在 index.html，也可以用 報告 C:\\Users\\me\\report.pdf。");
+  expect(el.textContent).toBe("檔案在 index.html，也可以用 報告 report.pdf。");
   expect(el.querySelectorAll("code")).toHaveLength(1);
   expect(el.querySelector("a")).toBeNull();
 });
@@ -233,9 +233,9 @@ test("a link to a file on a computer shows its path, not the markdown around it"
 test("a link in <...> or with a title is read as CommonMark reads it, whatever model wrote it", () => {
   const el = document.createElement("div");
   el.innerHTML = messageHTML('[開啟新聞課](<D:\\Lessons\\daily lesson.html>) 與 [範本](<D:\\x\\template.html> "範本")，來源 [NHK](https://www3.nhk.or.jp/news/ "NHK")。', "", true);
-  expect(el.textContent).toBe("開啟新聞課 D:\\Lessons\\daily lesson.html 與 範本 D:\\x\\template.html，來源 NHK。");
+  expect(el.textContent).toBe("開啟新聞課 daily lesson.html 與 範本 template.html，來源 NHK。");
   expect(el.innerHTML).not.toContain("](");
-  expect([...el.querySelectorAll("code")].map(code => code.textContent)).toEqual(["D:\\Lessons\\daily lesson.html", "D:\\x\\template.html"]);
+  expect([...el.querySelectorAll("code")].map(code => code.textContent)).toEqual(["daily lesson.html", "template.html"]);
   expect(el.querySelector("a")!.dataset.url).toBe("https://www3.nhk.or.jp/news/");
 });
 

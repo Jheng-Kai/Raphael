@@ -80,6 +80,54 @@ _ROWS = {
         "Excluir a rotina e seu agendamento", "Eliminare la routine e la sua pianificazione",
         "Удалить регулярную задачу и её расписание", "Xóa tác vụ định kỳ và lịch của nó", "ลบงานประจำและกำหนดเวลา",
         "Hapus rutinitas beserta jadwalnya", "Rutini ve zamanlamasını sil"),
+    "Delete the task and its conversation": (
+        "删除任务及其对话", "작업과 그 대화 삭제", "Eliminar la tarea y su conversación",
+        "Supprimer la tâche et sa conversation", "Die Aufgabe und ihre Unterhaltung löschen",
+        "Excluir a tarefa e sua conversa", "Eliminare l'attività e la sua conversazione",
+        "Удалить задачу и её разговор", "Xóa nhiệm vụ và cuộc trò chuyện của nó", "ลบงานและบทสนทนาของงานนั้น",
+        "Hapus tugas beserta percakapannya", "Görevi ve sohbetini sil"),
+    "Start the idea": (
+        "开始这个提议", "이 제안 시작", "Empezar la propuesta", "Commencer la proposition", "Den Vorschlag starten",
+        "Começar a proposta", "Iniziare la proposta", "Начать предложение", "Bắt đầu đề xuất này", "เริ่มข้อเสนอนี้",
+        "Mulai usulan ini", "Öneriyi başlat"),
+    "Skip the idea": (
+        "跳过这个提议", "이 제안 건너뛰기", "Omitir la propuesta", "Passer la proposition", "Den Vorschlag überspringen",
+        "Pular a proposta", "Saltare la proposta", "Пропустить предложение", "Bỏ qua đề xuất này", "ข้ามข้อเสนอนี้",
+        "Lewati usulan ini", "Öneriyi geç"),
+    "Not interested in the idea": (
+        "对这个提议不感兴趣", "이 제안에 관심 없음", "No interesa la propuesta", "Pas intéressé par la proposition",
+        "Kein Interesse am Vorschlag", "Sem interesse na proposta", "Nessun interesse per la proposta",
+        "Предложение неинтересно", "Không quan tâm đề xuất này", "ไม่สนใจข้อเสนอนี้", "Tidak tertarik pada usulan ini",
+        "Öneriyle ilgilenmiyorum"),
+    "Change whether you like ideas like this": (
+        "更改是否喜欢这类提议", "이런 제안을 좋아하는지 변경", "Cambiar si te gustan estas propuestas",
+        "Changer si vous aimez ce genre de proposition", "Ändern, ob dir solche Vorschläge gefallen",
+        "Mudar se você gosta de propostas assim", "Cambiare se ti piacciono proposte così",
+        "Изменить, нравятся ли такие предложения", "Thay đổi việc bạn có thích đề xuất kiểu này không",
+        "เปลี่ยนว่าคุณชอบข้อเสนอแบบนี้หรือไม่", "Ubah apakah Anda suka usulan seperti ini",
+        "Bu tür önerileri beğenip beğenmediğini değiştir"),
+    "Mark the task as done": (
+        "把这个任务标为完成", "이 작업을 완료로 표시", "Marcar la tarea como completada", "Marquer la tâche comme terminée",
+        "Die Aufgabe als erledigt markieren", "Marcar a tarefa como concluída", "Segnare l'attività come completata",
+        "Отметить задачу выполненной", "Đánh dấu nhiệm vụ là hoàn thành", "ทำเครื่องหมายว่างานเสร็จสิ้น",
+        "Tandai tugas sebagai selesai", "Görevi tamamlandı olarak işaretle"),
+    "Give the task's stuck step to another member": (
+        "把任务卡住的步骤交给其他成员", "작업의 막힌 단계를 다른 멤버에게 맡기기", "Dar el paso atascado de la tarea a otro miembro",
+        "Confier l'étape bloquée de la tâche à un autre membre", "Den festgefahrenen Schritt der Aufgabe einem anderen Mitglied geben",
+        "Dar a etapa travada da tarefa a outro membro", "Affidare il passaggio bloccato dell'attività a un altro membro",
+        "Передать застрявший шаг задачи другому участнику", "Giao bước bị kẹt của nhiệm vụ cho thành viên khác",
+        "มอบขั้นตอนที่ติดอยู่ของงานให้สมาชิกคนอื่น", "Berikan langkah tugas yang macet kepada anggota lain",
+        "Görevin takılan adımını başka bir üyeye ver"),
+    "Handling ideas and tasks": (
+        "正在处理提议和任务", "제안과 작업을 처리하는 중", "Gestionando propuestas y tareas", "Gestion des propositions et des tâches",
+        "Vorschläge und Aufgaben werden bearbeitet", "Cuidando de propostas e tarefas", "Gestione di proposte e attività",
+        "Обработка предложений и задач", "Đang xử lý đề xuất và nhiệm vụ", "กำลังจัดการข้อเสนอและงาน",
+        "Menangani usulan dan tugas", "Öneriler ve görevlerle ilgileniliyor"),
+    "Handled ideas and tasks": (
+        "处理了提议和任务", "제안과 작업을 처리함", "Propuestas y tareas gestionadas", "Propositions et tâches gérées",
+        "Vorschläge und Aufgaben bearbeitet", "Propostas e tarefas cuidadas", "Proposte e attività gestite",
+        "Предложения и задачи обработаны", "Đã xử lý đề xuất và nhiệm vụ", "จัดการข้อเสนอและงานแล้ว",
+        "Usulan dan tugas ditangani", "Öneriler ve görevlerle ilgilenildi"),
     "Delete this program key from the shared vault": (
         "删除共用的程序密钥", "공유 보관함에서 이 프로그램 키 삭제", "Eliminar esta clave de programa de la bóveda compartida",
         "Supprimer cette clé de programme du coffre partagé", "Diesen Programmschlüssel aus dem gemeinsamen Tresor löschen",

@@ -1,5 +1,6 @@
 import * as api from "./api";
 import { t } from "./i18n";
+import { spinnerHTML } from "./loading";
 import { describeError } from "./format";
 import { openDialog } from "./member-dialogs";
 import type { McpPreview } from "./types";
@@ -21,7 +22,7 @@ export function openMcpImport(discover: boolean, changed: () => void): void {
   async function read(): Promise<void> {
     if (busy) return;
     busy = true; add.disabled = true;
-    status.textContent = t("usage.loading");
+    status.innerHTML = spinnerHTML();
     try {
       preview = discover ? await api.integrationsDiscover() : await api.integrationsPreview(dialog.el.querySelector<HTMLTextAreaElement>("[data-mcp-json]")!.value);
       status.innerHTML = preview.candidates.length ? `<div class="mcp-candidates">` + preview.candidates.map(c =>

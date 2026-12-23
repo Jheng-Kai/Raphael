@@ -94,6 +94,9 @@ Settings has no tour entry;
    The choice's list and a service's page are the Settings pages (R-SVC-PAGE-01): `onboarding-abilities-choice` and
    `onboarding-abilities-still` run the `service-alignment` check on them.
 
+When the last step ends with an answer model chosen, Raphael begins its own welcome in its own conversation without being opened
+(R-RAPHAEL-05), and the first look around for ideas to begin with follows a minute after it (R-PROACTIVE-12).
+
 R-GUIDE-02: the store's apps (the built-in catalog, Composio's state and Composio's apps) are read in the background from the
 welcome on, so the services step opens on its tiles and never on a lone spinner (`onboarding-services` checks
 `onboarding-services-ready` the moment the step is drawn); the spinner stays only for a read that has not answered yet.
@@ -150,7 +153,7 @@ the offer leaves it unanswered. The account menu has no route to relaunch the to
 lines, progress labels and confirmation copy come from fifteen `tour.*` catalogues.
 
 - **The offer** (`tour-offer`, `tour-offer-returning`, `tour-offer-skip`, `tour-offer-escape`):
-  Raphael grows from the account button and touches down at 250 ms, revealing its blue light.
+  Raphael grows from its own entry at the sidebar's top (from the account button while there is no entry) and touches down under it at 250 ms, revealing its blue light.
   The bubble appears after the landing settles, at 430 ms. The offer says about two minutes. Start begins immediately.
   `tour-offer-settings-open` opens Settings over the offer and checks its portrait, light and
   buttons are hidden, its controls are inert and the answer is still unwritten.
@@ -174,12 +177,12 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   | `tour-step-7`, `tour-step-7-seen` | Press the model name inside the lit menu | The model list |
   | `tour-step-8` | Press the account avatar | (its menu opens and the tour moves on into it) |
   | `tour-step-9`, `tour-step-9-seen` | Press `nav.dictation` ("Dictation") in the lit account menu | The dictation page, beside the dimmed sidebar |
-  | `tour-step-10`, `tour-step-10-seen` | Press Raphael's row in the account menu the tour opened again | Raphael's own conversation, which stays open to the end |
+  | `tour-step-10`, `tour-step-10-seen` | Press Raphael's entry at the sidebar's top | Raphael's own conversation, which stays open to the end |
   | `tour-step-11` | Hold the quick-ask keys together (practised: they start nothing) | Each large 3D key sinks and lights while held; all down makes the real quick-ask corner say Raphael's introduction as a notice and vanish (nothing recorded), and Finish shows |
 
   A missing action is skipped at entry. Nothing moves on by the clock: a press the app does not react to leaves the step
   as it was. `tour.gotIt` closes what the step opened through the window's own path; after the dictation page it
-  brings the conversation back and opens the account menu again for the next row, and a resize that closed a menu opens
+  brings the conversation back for the next step, and a resize that closed a menu opens
   it again. No line of the tour ends with a full stop. The keys are practised while the last step shows (`hotkeys_practice`), and the practice ends however the tour ends.
 - **Ending early** (`tour-end-ask`, `tour-close`): every step has the shared round End tour
   button at the top right and in the Tab order. End tour and Skip use the compact shared
@@ -199,7 +202,7 @@ lines, progress labels and confirmation copy come from fifteen `tour.*` catalogu
   whole pixels, and only the light breathes over 2.6 s. The words being left fade where they stand; the new ones appear
   after landing. Reduced motion places both immediately.
 - **The goodbye** (`tour-end`, `tour-end-closed`): Finish clears the dim, Raphael returns to
-  the sidebar foot and hops twice as the farewell appears. Each hop is 12 px high and
+  its entry at the sidebar's top and hops twice as the farewell appears. Each hop is 12 px high and
   takes 150 ms. The farewell fades 4.5 s after it appears. Reduced motion skips both hops.
 - **The checks**: `page-unshifted` checks the app root and the zero scroll offsets in
   `after-onboarding`, the offer scenes, `tour-step-1`, `tour-step-5`, every `-seen` scene and

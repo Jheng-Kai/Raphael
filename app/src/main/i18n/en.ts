@@ -1,3 +1,4 @@
+import { proactiveEn } from "./proactive-catalogs";
 import { rewindEn } from "./rewind-catalogs";
 import { permissionEn } from "./permission-catalogs";
 import { tourEn } from "./tour-catalogs";
@@ -179,20 +180,6 @@ export const en = {
   "services.automatic": "Automatic",
   "services.why.searchAuto": "A member on a subscription searches with it. Others use the services you have set up, then free ones.",
   "services.freeNote": "When nothing you set up answers, the search words go to Exa, then Parallel, for free and without a key.",
-  "services.members": "What each member uses",
-  "services.ownSearch": "{p0}’s own search",
-  "services.free": "{p0}, free",
-  "services.asksFirst": "{p0}; every search asks you first",
-  "services.apiOnly": "{p0}; OpenRouter search needs a member on an OpenRouter model",
-  "services.refused": "A rule keeps this member from searching the web",
-  "services.test": "Test",
-  "services.testMember": "Test the search {p0} uses",
-  "services.answered": "{p0} answered",
-  "services.noAnswer": "No search answered",
-  "services.setUp": "Open a service above, add its key or address, then test again.",
-  "services.cause.limit": "over its limit",
-  "services.cause.unset": "not set up",
-  "services.cause.failed": "no usable answer",
   "services.useThis": "Use {p0}",
   "services.why.searchOpenrouter": "Searches with the OpenRouter key, nothing else to sign up for; each search is billed.",
   "services.why.searchBrave": "Brave's own search engine with a free monthly allowance; needs a Brave API key.",
@@ -1744,7 +1731,7 @@ export const en = {
   "memberSettings.savePosition": "Save position",
   "memberSettings.dragToReposition": "Drag the image to reposition",
   "members.profile.retry": "Retry",
-  "members.profile.noRoutines": "Ask in the conversation to set up a routine",
+  "members.profile.noRoutines": "No routines yet",
   "members.sidePin": "Pin",
   "members.sideUnpin": "Unpin",
   "members.sideUnread": "Mark unread",
@@ -2132,5 +2119,5 @@ export const en = {
   "report.allWellNoLimit": "《Notice. All is well.》",
   "usage.weeklyOpus": "Weekly limit · Opus",
   "usage.weeklySonnet": "Weekly limit · Sonnet",
-  ...tourEn, ...analysisEn, ...rewindEn, ...permissionEn,
+  ...tourEn, ...analysisEn, ...proactiveEn, ...rewindEn, ...permissionEn,
 } satisfies Messages;

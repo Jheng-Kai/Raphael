@@ -6,7 +6,8 @@ import { raphaelName } from "../raphael";
 import type { AppContext, DeviceSettings } from "../types";
 import { closeMenu, holdMenuOpen } from "../ui";
 import { CAPTION_CONTROLS, createView, type Pressed, type TourView, type ViewModel } from "./view";
-import { COMPOSER, LAYERS, MODEL_TRIGGER, STEPS, askKeys, boxOf, firstShown, pressableBoxes, spotOf, type Layer } from "./steps";
+import type { Side } from "./place";
+import { COMPOSER, LAYERS, MODEL_TRIGGER, RAPHAEL_ENTRY, STEPS, askKeys, boxOf, firstShown, pressableBoxes, spotOf, type Layer } from "./steps";
 
 export type TourHost = Pick<AppContext, "closeSettings" | "onEvent" | "go"> & {
   device(): DeviceSettings;
@@ -64,15 +65,21 @@ export function createTour(host: TourHost): Tour {
   let frame = 0;
 
   const sidebarFoot = () => firstShown("#nav .side-foot", { includeInert: true });
-  const anchorSpot = () => {
+  const home = () => firstShown(RAPHAEL_ENTRY);
+  const footSpot = () => {
     const foot = sidebarFoot() ?? account();
     return foot ? { ...spotOf(foot, 0), dim: false } : null;
   };
+  const anchorSpot = () => {
+    const entry = home();
+    return entry ? { ...spotOf(entry, 0), dim: false } : footSpot();
+  };
+  const homeSide = (): Side[] => home() ? ["below"] : ["above"];
   const origin = () => {
-    const button = account();
+    const button = home() ?? account();
     return button ? spotOf(button, 0).box : anchorSpot()?.box ?? null;
   };
-  const keepControlsClear = () => [sidebarFoot(), firstShown(COMPOSER, { includeInert: true })]
+  const keepControlsClear = () => [home() ?? sidebarFoot(), firstShown(COMPOSER, { includeInert: true })]
     .flatMap(element => element ? [boxOf(element)] : []);
   const stepNow = () => STEPS[at];
   const layer = (id?: Layer) => id ? firstShown(LAYERS[id], { includeInert: true }) : null;
@@ -94,10 +101,10 @@ export function createTour(host: TourHost): Tour {
       return {
         mode: "offer", text: t("tour.offer"), label,
         buttons: [{ id: "skip", label: t("tour.skip") }, { id: "start", label: t("tour.start"), primary: true }],
-        locate: anchorSpot, prefer: ["above"], align: "start", origin, keepControlsClear,
+        locate: anchorSpot, prefer: homeSide(), align: "start", origin, keepControlsClear,
       };
     }
-    if (phase === "bye") return { mode: "bye", text: t("tour.bye"), label, buttons: [], celebrate: true, locate: anchorSpot, prefer: ["above"], align: "start", origin, keepControlsClear };
+    if (phase === "bye") return { mode: "bye", text: t("tour.bye"), label, buttons: [], celebrate: true, locate: anchorSpot, prefer: homeSide(), align: "start", origin, keepControlsClear };
     const step = stepNow()!;
     const progress = { current: at + 1, total: STEPS.length, label: t("tour.progress", { current: at + 1, total: STEPS.length }) };
     if (seeing && step.seen) {
@@ -131,7 +138,7 @@ export function createTour(host: TourHost): Tour {
       },
       ...(step.layer ? { lit: () => { const el = layer(step.layer); return el ? framed(el, 4) : null; } } : {}),
       layer: openLayer,
-      ...(step.id === "account" ? { anchor: () => anchorSpot()?.box ?? null } : {}),
+      ...(step.id === "account" ? { anchor: () => footSpot()?.box ?? null } : {}),
       prefer: step.prefer, align: step.id === "account" ? "start" : "center", origin,
       keepControlsClear: () => {
         const panel = openLayer();

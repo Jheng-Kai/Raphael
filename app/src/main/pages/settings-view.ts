@@ -215,7 +215,7 @@ export function visionPickerLook(v: SettingsView): ModelPickerLook {
     providers: v.providers?.providers,
     loading: v.catalog === "loading",
     favorites: v.brain?.model_favorites?.answer ?? [],
-    lead: { id: "", name: t("services.sameAsAnswer") },
+    lead: { id: "", name: t("services.sameAsAnswer"), source: "" },
     showPrice: false,
     disabled: v.brain === null,
   };

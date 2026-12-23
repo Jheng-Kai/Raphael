@@ -3,10 +3,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from raphael_core.agent.conversations import Conversations
 from raphael_core.agent.drafts import DraftStore
 from raphael_core.agent.history import AgentHistory
 from raphael_core.brain import db
 from raphael_core.members.service import MembersService
+from second_conversation import main_conversation
 
 from .test_drafts import NAMES, desk, make, turn_in  # noqa: F401
 from .test_narration import chat, typed
@@ -84,11 +86,12 @@ def test_an_installed_database_learns_to_keep_them(monkeypatch, tmp_path):
     path = tmp_path / "installed.db"
     with monkeypatch.context() as old:
         old.setattr(db, "LATEST_VERSION", 126)
+        old.setattr(Conversations, "main", lambda self, member_id=0: main_conversation(self.conn, member_id))
         conn = db.connect(path)
-    store = DraftStore(conn, lambda: 5)
-    draft = make(store, conn)
-    store.revise(draft, send_via=draft.send_via, to=draft.to, cc=draft.cc, subject=draft.subject, body="New", by_owner=False,
-                 turn_id=turn_in(conn))
+        store = DraftStore(conn, lambda: 5)
+        draft = make(store, conn)
+        store.revise(draft, send_via=draft.send_via, to=draft.to, cc=draft.cc, subject=draft.subject, body="New", by_owner=False,
+                     turn_id=turn_in(conn))
     conn.close()
     upgraded = db.connect(path)
     upgraded.row_factory = sqlite3.Row

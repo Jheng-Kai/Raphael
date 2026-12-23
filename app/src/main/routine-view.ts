@@ -5,7 +5,9 @@ import { linkedText } from "./message-content";
 import type { Member, Routine } from "./types";
 import { esc, st } from "./ui";
 
-export function routineViewHTML(routine: Routine, members: readonly Member[]): string {
+type Shown = Pick<Routine, "title" | "prompt" | "schedule"> & Partial<Routine>;
+
+export function routineViewHTML(routine: Shown, members: readonly Member[]): string {
   const member = members.find(item => item.id === routine.member_id);
   const status = routine.when || routine.last_error ? routineStatus(routine) : "";
   const failed = !!(routine.last_failed && routine.last_error);
@@ -17,6 +19,6 @@ export function routineViewHTML(routine: Routine, members: readonly Member[]): s
     `</div>`;
 }
 
-export function openRoutineView(routine: Routine, members: readonly Member[]): Dialog {
+export function openRoutineView(routine: Shown, members: readonly Member[]): Dialog {
   return openDialog({ title: routine.title, body: routineViewHTML(routine, members), cls: "rv-dialog", actions: {}, onAct: () => {} });
 }

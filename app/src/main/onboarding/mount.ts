@@ -15,7 +15,7 @@ import { composioKeyProblem, ownServerApps, ownServerForm } from "../connections
 import { openConnectionSetup } from "../connection-setup";
 import { modelPickerHTML, mountModelPicker, type ModelPickerLook } from "../model-picker";
 import { createServices, onboardingAbilitiesHTML } from "../services";
-import { cleanName, isMemberNameTaken, primaryIdOf } from "../members";
+import { cleanName, isMemberNameTaken, primaryIdOf, RAPHAEL_ID } from "../members";
 import { pickSlime } from "../slime";
 import { selectSlimeTab, slimeKeys } from "../slime-tabs";
 import type { AppContext, BrainSettings, MainEvent, ModelCatalog, StoreService } from "../types";
@@ -121,7 +121,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       providers: providers.view().providers,
       loading: catalog === "loading",
       favorites: brain?.model_favorites?.answer ?? [],
-      lead: { id: "", name: t("services.sameAsAnswer") },
+      lead: { id: "", name: t("services.sameAsAnswer"), source: "" },
       showPrice: false,
       disabled: brain === null,
     };
@@ -360,6 +360,11 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     steps.step("back", step => { flow = { ...flow, step }; render(); });
   }
 
+  async function greetFromRaphael(): Promise<void> {
+    const { settings } = await api.settingsGet();
+    if (settings.agent_model?.split("?effort=")[0]) await api.membersGreet(RAPHAEL_ID);
+  }
+
   async function finish(): Promise<void> {
     finishing = true;
     paintFoot();
@@ -371,6 +376,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       paintFoot();
       return;
     }
+    void greetFromRaphael().catch(() => undefined);
     leave({ finished: true });
   }
 

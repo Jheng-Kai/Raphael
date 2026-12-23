@@ -142,6 +142,7 @@ def cells(registry=(), catalog=(), *, servers=()):
         "computer": ("operate", "take-over", "done", "stop", "apps", "open", "look", "act", "hand-over"),
         "settings-quick": ("settings-inventory", "confirm", "deny", "expired", "edited-inputs", "quick-model", "approve", "ask-owner", "next-step"),
         "diagnostics": ("self-check", "help"),
+        "proactive": ("propose", "plan"),
     }
     from ..agent.commands import COMMANDS
     operations["commands"] = tuple(COMMANDS)

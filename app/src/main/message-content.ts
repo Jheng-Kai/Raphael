@@ -22,16 +22,16 @@ const LOCAL_PATH = /^(?:\/(?!\/)|[A-Za-z]:[\\/])/;
 const drivePath = (path: string): string => !IS_MAC && /^\/?[A-Za-z]:[\\/]/.test(path)
   ? path.replace(/^\/(?=[A-Za-z]:)/, "").replace(/\//g, "\\") : path;
 
-function fileUrlPath(target: string): { path: string; hasSuffix: boolean; lines: string } | null {
-  const match = /^file:\/\/(?:localhost)?(\/[^?#]*)(\?[^#]*)?(?:#(.*))?$/i.exec(target);
+function fileUrlPath(target: string): { path: string; lines: string } | null {
+  const match = /^file:\/\/(?:localhost)?(\/[^?#]*)(?:\?[^#]*)?(?:#(.*))?$/i.exec(target);
   if (!match) return null;
-  const [, pathname, search, fragment] = match;
+  const [, pathname, fragment] = match;
   try {
     const path = decodeURIComponent(pathname);
     if (!LOCAL_PATH.test(path) || /[\u0000-\u001f]/.test(path)) return null;
     const line = /^L(\d+)(?:C\d+)?(?:-L(\d+)(?:C\d+)?)?$/.exec(fragment ?? "");
     const lines = line ? `:${line[1]}${line[2] ? `-${line[2]}` : ""}` : "";
-    return { path: path.replace(/^\/(?=[A-Za-z]:[\\/])/, ""), hasSuffix: search !== undefined || fragment !== undefined, lines };
+    return { path: path.replace(/^\/(?=[A-Za-z]:[\\/])/, ""), lines };
   } catch { return null; }
 }
 
@@ -220,9 +220,8 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
             flush();
             const said = drivePath(label.trim().replace(/^(`+)(.+)\1$/, "$2").trim());
             const folder = target.replace(/[\\/]+$/, ""), base = folder.slice(Math.max(folder.lastIndexOf("/"), folder.lastIndexOf("\\")) + 1);
-            const name = (file?.hasSuffix || said === base) && base ? base : undefined;
             const words = said && said !== base && said !== drivePath(target) ? inline(label, query, true, urls, depth + 1, mentions, files, owner) + " " : "";
-            out += words + pathHTML(target, query, true, name, file?.lines); at = end; continue;
+            out += words + pathHTML(target, query, true, base || undefined, file?.lines); at = end; continue;
           }
         }
         else { plain += text.slice(at + 1, middle) + " "; at = middle + 2; continue; }

@@ -82,21 +82,38 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
 export function openMediaLightbox(button: HTMLElement, src: string, pictures = samePictures(button), at = pictures.indexOf(button)): void {
   const multiple = at >= 0 && pictures.length > 1;
   const bar = multiple ? `<div class="lb-foot">${iconButton("left", turnLabel("prev"), ' data-lb="prev"')}<span role="status"></span>${iconButton("right", turnLabel("next"), ' data-lb="next"')}</div>` : "";
+  const page = document.documentElement.dataset;
+  let tone: string | undefined;
   const card = openLightbox(button, button.dataset.title ?? "", `<img class="lb-img" alt="">${bar}`, {
+    onClose: () => { if (tone) page.pageTone = tone; else delete page.pageTone; },
     reopen: () => openMediaLightbox(button, src, pictures, at),
     returnFocus: () => button,
   });
+  tone = page.pageTone;
+  page.pageTone = "dark";
   const img = card.querySelector<HTMLImageElement>(".lb-img")!, close = card.querySelector<HTMLButtonElement>(".lb-close")!;
   const foot = card.querySelector<HTMLElement>(".lb-foot");
   const resetZoom = zoomPicture(card, img);
-  const updateSide = (side: "prev" | "next", disabled: boolean): void => {
-    foot!.querySelector<HTMLButtonElement>(`[data-lb="${side}"]`)!.disabled = disabled;
-    const edge = card.querySelector(`.lb-edge[data-lb="${side}"]`);
-    if (disabled) edge?.remove();
-    else if (!edge) {
+  const beside = (side: string): HTMLElement | undefined => pictures[at + (side === "prev" ? -1 : 1)];
+  const updateSide = (side: "prev" | "next"): void => {
+    const picture = beside(side), strip = `.lb-edge[data-lb="${side}"]`;
+    foot!.querySelector<HTMLButtonElement>(`[data-lb="${side}"]`)!.disabled = !picture;
+    if (!picture) { card.querySelector(strip)?.remove(); return; }
+    if (!card.querySelector(strip)) {
       if (side === "prev") card.insertAdjacentHTML("afterbegin", edgeButton(side));
       else img.insertAdjacentHTML("beforebegin", edgeButton(side));
     }
+    const edge = card.querySelector(strip)!, known = knownSrc(picture);
+    const peek = (shown: string): void => {
+      if (beside(side) !== picture) return;
+      const image = new Image();
+      image.alt = "";
+      image.src = shown;
+      edge.replaceChildren(image);
+    };
+    edge.replaceChildren();
+    if (known) peek(known);
+    else void mediaUrl(pictureId(picture), readStored).then(peek, () => {});
   };
   const draw = (): void => {
     const focused = document.activeElement, title = button.dataset.title ?? "", id = pictureId(button);
@@ -112,22 +129,22 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
     }
     if (!foot) return;
     foot.querySelector("span")!.textContent = `${at + 1} / ${pictures.length}`;
-    updateSide("prev", at === 0);
-    updateSide("next", at === pictures.length - 1);
+    updateSide("prev");
+    updateSide("next");
     if (focused?.matches(".lb-foot button:disabled")) foot.querySelector<HTMLButtonElement>("button:not(:disabled)")!.focus();
     else if (focused && !focused.isConnected) (focused.matches(".lb-copy") ? card.querySelector<HTMLElement>(".lb-copy") ?? close : close).focus();
   };
   draw();
   let turn = 0;
   const step = (side: string): void => {
-    const index = at + (side === "prev" ? -1 : 1), next = pictures[index];
+    const next = beside(side);
     if (!foot || !next) return;
     const mine = ++turn;
     const show = (shown: string): void => {
       if (mine !== turn || !card.isConnected) return;
       button = next;
       src = shown;
-      at = index;
+      at = pictures.indexOf(next);
       card.parentElement!.classList.add("again");
       resetZoom();
       draw();

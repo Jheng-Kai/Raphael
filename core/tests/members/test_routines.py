@@ -15,7 +15,7 @@ ONCE = {"kind": "once", "start_date": "2026-10-23", "time": "09:00"}
 
 
 async def test_routine_after_fold_appends_to_the_same_main_with_existing_turns(tmp_path, monkeypatch):
-    from raphael_core.agent.conversations import Conversations
+    from second_conversation import main_conversation
     from raphael_core.brain import db
     from .conftest import Rig
 
@@ -25,7 +25,7 @@ async def test_routine_after_fold_appends_to_the_same_main_with_existing_turns(t
     member_id = connection.execute(
         "INSERT INTO members(name,position,created_at_ms) VALUES('Researcher',0,1)"
     ).lastrowid
-    main = Conversations(connection).main(member_id)
+    main = main_conversation(connection, member_id)
     extra = connection.execute("INSERT INTO conversations(member_id,title,created_at_ms,updated_at_ms) VALUES(?,'Old',1,2)", (member_id,)).lastrowid
     history = AgentHistory(connection)
     with connection:

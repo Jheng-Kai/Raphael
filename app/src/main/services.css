@@ -32,8 +32,6 @@
 .svc-line .field { flex: 1; min-width: 0; width: auto; }
 .svc-line:has(> .field) .btn { min-height: var(--h-field); }
 .svc-line .val { flex: 1; color: var(--text-2); font-size: var(--fs-sm); }
-.svc-pick { display: grid; grid-template-columns: minmax(0, 1fr); }
-.svc-pick .mp-slot, .svc-pick .sel { width: 100%; max-width: none; }
 
 
 .svc-page { display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -53,7 +51,6 @@
 .svc-card .ctl .field input { min-width: 0; width: 100%; }
 .svc-card .ctl .btn:not(.icon) { min-height: var(--h-field); }
 .svc-card .ctl .sel { width: 232px; max-width: 100%; justify-content: space-between; }
-.svc-card .ctl .svc-pick { width: 272px; max-width: 100%; }
 .svc-card > :is(.svc-tested, .svc-note) { margin: 0; padding: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
 .svc-card > .svc-tested.ok { color: var(--ok); }
 .svc-card > .svc-tested.err { color: var(--err); }

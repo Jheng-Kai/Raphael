@@ -1,3 +1,4 @@
+import { proactiveTh } from "./proactive-catalogs";
 import { rewindTh } from "./rewind-catalogs";
 import { permissionTh } from "./permission-catalogs";
 import { tourTh } from "./tour-catalogs";
@@ -202,20 +203,6 @@ export const th = {
   "services.automatic": "อัตโนมัติ",
   "services.why.searchAuto": "สมาชิกที่ใช้แพ็กเกจสมาชิกจะค้นหาด้วยแพ็กเกจนั้น คนอื่นใช้บริการที่คุณตั้งค่าไว้ แล้วจึงใช้บริการฟรี",
   "services.freeNote": "เมื่อบริการที่คุณตั้งค่าไว้ไม่ตอบกลับ คำค้นหาจะถูกส่งไปที่ Exa แล้วจึงไปที่ Parallel โดยฟรีและไม่ต้องใช้คีย์",
-  "services.members": "สมาชิกแต่ละคนใช้อะไร",
-  "services.ownSearch": "การค้นหาของ {p0} เอง",
-  "services.free": "{p0} ฟรี",
-  "services.asksFirst": "{p0} โดยถามคุณก่อนทุกครั้ง",
-  "services.apiOnly": "{p0} เพราะการค้นหาของ OpenRouter ใช้ได้เฉพาะสมาชิกที่ใช้โมเดล OpenRouter",
-  "services.refused": "มีกฎที่ไม่ให้สมาชิกคนนี้ค้นหาเว็บ",
-  "services.test": "ทดสอบ",
-  "services.testMember": "ทดสอบการค้นหาของ {p0}",
-  "services.answered": "{p0} ตอบกลับแล้ว",
-  "services.noAnswer": "ไม่มีบริการค้นหาใดตอบกลับ",
-  "services.setUp": "เปิดบริการด้านบน ใส่คีย์หรือที่อยู่ แล้วทดสอบอีกครั้ง",
-  "services.cause.limit": "เกินขีดจำกัด",
-  "services.cause.unset": "ยังไม่ได้ตั้งค่า",
-  "services.cause.failed": "ไม่มีคำตอบที่ใช้ได้",
   "services.useThis": "ใช้ {p0}",
   "services.why.searchOpenrouter": "ค้นหาด้วยคีย์ OpenRouter ไม่ต้องสมัครเพิ่ม คิดค่าบริการทุกครั้งที่ค้นหา",
   "services.why.searchBrave": "เครื่องมือค้นหาของ Brave มีโควตาฟรีรายเดือน ต้องใช้คีย์ API ของ Brave",
@@ -1926,7 +1913,7 @@ export const th = {
   "members.profile.enable": "เปิดใช้งาน",
   "members.profile.draft": "เตรียมร่างอีเมลและ Slack ให้ฉันส่งเอง",
   "members.profile.notify": "แจ้งเมื่อเสร็จหรือต้องการข้อมูล",
-  "members.profile.noRoutines": "ขอในการสนทนาเพื่อสร้างงานประจำ",
+  "members.profile.noRoutines": "ยังไม่มีงานประจำ",
   "members.sidePin": "ปักหมุด",
   "members.sideUnpin": "เลิกปักหมุด",
   "members.sideUnread": "ทำเครื่องหมายว่ายังไม่อ่าน",
@@ -2323,5 +2310,5 @@ export const th = {
   "report.allWellNoLimit": "《แจ้งให้ทราบ. ทุกอย่างปกติ》",
   "usage.weeklyOpus": "วงเงินรายสัปดาห์ · Opus",
   "usage.weeklySonnet": "วงเงินรายสัปดาห์ · Sonnet",
-  ...tourTh, ...analysisTh, ...rewindTh, ...permissionTh,
+  ...tourTh, ...analysisTh, ...proactiveTh, ...rewindTh, ...permissionTh,
 } satisfies Messages;

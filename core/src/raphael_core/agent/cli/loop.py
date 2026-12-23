@@ -663,11 +663,11 @@ class CliLoop:
         return in_language(text, self.owner_language)
 
     def _progress(self, card=False):
-        said = self._buffer.strip()
+        said = self._unthought(self._buffer).strip()
         if said:
             self.last_speech = said
         if not (said and self._fits(said) and (card or self._update_due()) and self._shown_as_update(said)):
-            if (line := public_line(self._buffer, "auto")) and self._fits(line):
+            if (line := public_line(said, "auto")) and self._fits(line):
                 self.progress(line[:400])
         self._buffer = ""
         self._completed_buffer, self._separated = False, []
@@ -1607,7 +1607,7 @@ class CliLoop:
                     if self._publish_reply is not None:
                         parts = message_parts(self._buffer)
                         for complete in parts[:-1]:
-                            self._separated.extend(self._publish(complete) or [])
+                            self._separated.extend(self._publish(self._unthought(complete)) or [])
                         self._buffer = parts[-1]
                 elif event.kind == "message" and (self._publish_reply is not None or self._only):
                     key = (self._attempts, event.data.get("id"))

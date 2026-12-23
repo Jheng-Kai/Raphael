@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from raphael_core.agent.actions import _WORDS, sentence
+from raphael_core.agent.actions import _OWN_TOOLS, _WORDS, sentence
 from raphael_core.agent.cli.loop import _FILE_CHANGE
 from raphael_core.messaging.words import question_text
 from raphael_core.ui_languages import LANGUAGES
@@ -49,6 +49,16 @@ def test_an_action_label_is_said_in_every_language_and_never_raises(kind, langua
     assert present.strip() and past.strip() and "{" not in present + past
     if language in NEW_LANGUAGES:
         assert (present, past) != sentence(tool, args, "en", server=server), (kind, language)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("tool", _OWN_TOOLS)
+def test_a_look_up_says_what_is_looked_at_in_every_language(tool, language):
+    said = sentence(f"mcp__raphael__{tool}", {"query": "Sample private words"}, language)
+    assert said == sentence(tool, {}, language) and said != sentence("some_tool", {}, language)
+    assert all(said) and "Sample" not in "".join(said)
+    if language in NEW_LANGUAGES:
+        assert not set(said) & set(sentence(tool, {}, "en")), (tool, language)
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

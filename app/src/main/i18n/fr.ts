@@ -1,3 +1,4 @@
+import { proactiveFr } from "./proactive-catalogs";
 import { rewindFr } from "./rewind-catalogs";
 import { permissionFr } from "./permission-catalogs";
 import { tourFr } from "./tour-catalogs";
@@ -202,20 +203,6 @@ export const fr = {
   "services.automatic": "Automatique",
   "services.why.searchAuto": "Un membre avec abonnement cherche avec celui-ci. Les autres utilisent les services configurés, puis des services gratuits.",
   "services.freeNote": "Si rien de ce que vous avez configuré ne répond, les mots cherchés vont à Exa, puis à Parallel, gratuitement et sans clé.",
-  "services.members": "Ce que chaque membre utilise",
-  "services.ownSearch": "Recherche intégrée de {p0}",
-  "services.free": "{p0}, gratuit",
-  "services.asksFirst": "{p0} ; chaque recherche vous demande d’abord",
-  "services.apiOnly": "{p0} ; la recherche OpenRouter exige un membre sur un modèle OpenRouter",
-  "services.refused": "Une règle empêche ce membre de chercher sur le web",
-  "services.test": "Tester",
-  "services.testMember": "Tester la recherche de {p0}",
-  "services.answered": "{p0} a répondu",
-  "services.noAnswer": "Aucune recherche n’a répondu",
-  "services.setUp": "Ouvrez un service ci-dessus, ajoutez sa clé ou son adresse, puis testez à nouveau.",
-  "services.cause.limit": "limite atteinte",
-  "services.cause.unset": "non configuré",
-  "services.cause.failed": "aucune réponse utilisable",
   "services.useThis": "Utiliser {p0}",
   "services.why.searchOpenrouter": "Recherche avec la clé OpenRouter, sans autre inscription ; chaque recherche est facturée.",
   "services.why.searchBrave": "Moteur de recherche Brave avec quota mensuel gratuit ; nécessite une clé API Brave.",
@@ -1926,7 +1913,7 @@ export const fr = {
   "members.profile.enable": "Activé",
   "members.profile.draft": "Préparer des brouillons d’e-mails et Slack que j’enverrai",
   "members.profile.notify": "Notifier à la fin ou si une réponse est nécessaire",
-  "members.profile.noRoutines": "Demandez-le dans la conversation pour créer une routine",
+  "members.profile.noRoutines": "Aucune routine",
   "members.sidePin": "Épingler",
   "members.sideUnpin": "Désépingler",
   "members.sideUnread": "Marquer comme non lu",
@@ -2323,5 +2310,5 @@ export const fr = {
   "report.allWellNoLimit": "《Avis. Tout va bien.》",
   "usage.weeklyOpus": "Limite hebdomadaire · Opus",
   "usage.weeklySonnet": "Limite hebdomadaire · Sonnet",
-  ...tourFr, ...analysisFr, ...rewindFr, ...permissionFr,
+  ...tourFr, ...analysisFr, ...proactiveFr, ...rewindFr, ...permissionFr,
 } satisfies Messages;

@@ -15,18 +15,20 @@ const OPENING = new RegExp(`^《(?:${PREFIXES.join("|")})[。.：:]\\s*`, "iu");
 export function plainReplies(texts: readonly string[]): string[] {
   const plain = texts.map(replyBody);
   let open = -1;
-  const close = (end: number): void => {
-    if (open >= 0 && end >= open && plain[end].trimEnd().endsWith("》")) plain[end] = plain[end].trimEnd().slice(0, -1);
+  const closed = (end: number): boolean => {
+    let depth = 1, at = open;
+    for (; at < end; at++) if ((depth += plain[at].split("《").length - plain[at].split("》").length) <= 0) break;
+    if (!plain[at].trimEnd().endsWith("》")) return depth <= 0;
+    plain[at] = plain[at].trimEnd().slice(0, -1);
+    return true;
   };
   plain.forEach((text, index) => {
     const opening = OPENING.exec(text.trimStart());
-    if (!opening) return;
-    if (open >= 0 && index > open && !plain[index - 1]!.trimEnd().endsWith("》")) return;
-    close(index - 1);
+    if (!opening || (open >= 0 && !closed(index - 1))) return;
     open = index;
     plain[index] = text.trimStart().slice(opening[0].length);
   });
-  close(texts.length - 1);
+  if (open >= 0) closed(texts.length - 1);
   return plain.map((text, index) => OPENING.test(texts[index].trimStart()) && text !== texts[index] ? replyBody(text) : text);
 }
 

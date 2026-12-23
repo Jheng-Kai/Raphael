@@ -226,7 +226,7 @@ class TaskStore:
                                    "WHERE id=? AND EXISTS (SELECT 1 FROM worker_tasks WHERE id=? AND dispatch_policy='alarm')",
                                    (cursor.lastrowid, rerun_of))
                 self._conn.execute("UPDATE worker_tasks SET (mode,done_when,requires_artifact,schedule_provenance)="
-                    "(SELECT mode,done_when,requires_artifact,json_remove(schedule_provenance,'$.origin_routine_id') "
+                    "(SELECT mode,done_when,requires_artifact,json_remove(schedule_provenance,'$.origin_routine_id','$.silent') "
                     "FROM worker_tasks WHERE id=?) "
                     "WHERE id=? AND EXISTS (SELECT 1 FROM worker_tasks WHERE id=?)",
                     (rerun_of, cursor.lastrowid, rerun_of))
@@ -870,7 +870,8 @@ class TaskStore:
         rows = self._conn.execute(
             f"SELECT {_TASK_COLUMNS} FROM worker_tasks WHERE text != '' AND member_id = ? AND mode IS NOT 'delegate'"
             " AND scope='private'"
-            " AND (turn_id IS NULL OR EXISTS(SELECT 1 FROM agent_turns t WHERE t.id=worker_tasks.turn_id AND t.scope='private'))"
+            " AND (turn_id IS NULL OR EXISTS(SELECT 1 FROM agent_turns t WHERE t.id=worker_tasks.turn_id AND t.scope='private'"
+            " AND t.status != 'withdrawn'))"
             " AND (state IN ('queued', 'running', 'waiting') OR finished_at_ms >= ?)"
             " ORDER BY CASE WHEN state = 'running' THEN 0 ELSE 1 END, id DESC LIMIT ?",
             (member_id, since_ms, limit),

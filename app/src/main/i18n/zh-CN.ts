@@ -1,3 +1,4 @@
+import { proactiveZhCN } from "./proactive-catalogs";
 import { rewindZhCN } from "./rewind-catalogs";
 import { permissionZhCN } from "./permission-catalogs";
 import { tourZhCN } from "./tour-catalogs";
@@ -202,20 +203,6 @@ export const zhCN = {
   "services.automatic": "自动",
   "services.why.searchAuto": "用订阅方案的成员，用订阅自带的搜索；其他成员先用你设置好的服务，再用免费的。",
   "services.freeNote": "你设置的搜索都没有回应时，搜索的字会先传给 Exa，再传给 Parallel，免费也不用密钥。",
-  "services.members": "每个成员用什么搜索",
-  "services.ownSearch": "{p0} 自带的搜索",
-  "services.free": "{p0}（免费）",
-  "services.asksFirst": "{p0}，每次搜索都先问你",
-  "services.apiOnly": "{p0}，OpenRouter 的搜索只给用 OpenRouter 模型的成员",
-  "services.refused": "有一条规则不让这位成员搜索网络",
-  "services.test": "测试",
-  "services.testMember": "测试 {p0} 用的搜索",
-  "services.answered": "{p0} 有回应",
-  "services.noAnswer": "没有任何搜索有回应",
-  "services.setUp": "打开上面任一个服务，填入密钥或网址，再测试一次。",
-  "services.cause.limit": "已达用量上限",
-  "services.cause.unset": "尚未设置",
-  "services.cause.failed": "没有可用的回应",
   "services.useThis": "使用 {p0}",
   "services.why.searchOpenrouter": "用 OpenRouter 密钥搜索，不用另外申请；每次搜索另外计费。",
   "services.why.searchBrave": "Brave 自己的搜索引擎，每月有免费额度；需要 Brave 的 API 密钥。",
@@ -1926,7 +1913,7 @@ export const zhCN = {
   "members.profile.enable": "激活",
   "members.profile.draft": "邮件与 Slack 先拟成草稿，由我发送",
   "members.profile.notify": "完成或需要回复时通知我",
-  "members.profile.noRoutines": "直接在对话中提出，就能创建例行任务",
+  "members.profile.noRoutines": "还没有例行任务",
   "members.sidePin": "置顶",
   "members.sideUnpin": "取消置顶",
   "members.sideUnread": "标为未读",
@@ -2323,5 +2310,5 @@ export const zhCN = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每周额度 · Opus",
   "usage.weeklySonnet": "每周额度 · Sonnet",
-  ...tourZhCN, ...analysisZhCN, ...rewindZhCN, ...permissionZhCN,
+  ...tourZhCN, ...analysisZhCN, ...proactiveZhCN, ...rewindZhCN, ...permissionZhCN,
 } satisfies Messages;

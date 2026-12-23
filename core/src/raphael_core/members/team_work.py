@@ -5,6 +5,7 @@ from unicodedata import normalize
 
 from ..agent.history import UNFINISHED
 from ..agent.owner_questions import OwnerQuestions
+from ..brain.runs import TASK_TITLE
 from ..home_digest import _ended
 from ..memory.scan import _findings, find_secret, preview_continues_secret
 from ..protocol import invalid_params
@@ -62,7 +63,7 @@ def _turn_reason(conn, turn_id):
 
 _TITLES = {
     "routine_run": "SELECT m.title FROM routine_runs r JOIN routines m ON m.id=r.routine_id WHERE r.id=?",
-    "task": "SELECT COALESCE(NULLIF(text,''), report_text) FROM worker_tasks WHERE id=?",
+    "task": TASK_TITLE,
     "turn": "SELECT COALESCE(NULLIF(question,''), text) FROM agent_turns WHERE id=?",
 }
 
@@ -123,7 +124,9 @@ def read(conn, roster, zone, now_ms, member_id=None, days=14):
                 value["reason"] = _text(reason)
             bucket["recent"].append(value)
 
-    for row in conn.execute("SELECT * FROM worker_tasks WHERE state IN ('queued','running','waiting','failed','interrupted','limit')"):
+    for row in conn.execute(
+        "SELECT * FROM worker_tasks WHERE state IN ('queued','running','waiting','failed','interrupted','limit')"
+        " AND reason IS NOT 'restart_resumed' AND json_extract(schedule_provenance,'$.silent') IS NULL"):
         keep(row["member_id"], "unfinished", row["created_at_ms"], f"task:{row['id']}",
              {"title": _text(row["text"]), "state": row["state"], "since": at(row["created_at_ms"])})
     for row in conn.execute(
@@ -154,7 +157,9 @@ def read(conn, roster, zone, now_ms, member_id=None, days=14):
         question(row["member_id"], row["turn_id"], title, parent["created_at_ms"], f"owner:{row['id']}")
 
     for row in conn.execute("SELECT * FROM routines"):
-        last = conn.execute("SELECT * FROM routine_runs WHERE routine_id=? ORDER BY started DESC,id DESC LIMIT 1", (row["id"],)).fetchone()
+        last = conn.execute("SELECT r.* FROM routine_runs r LEFT JOIN agent_turns t ON t.id=r.turn_id WHERE r.routine_id=?"
+                            " AND (r.status='done' OR t.status IS NOT 'withdrawn') ORDER BY r.started DESC,r.id DESC LIMIT 1",
+                            (row["id"],)).fetchone()
         timestamp = (last["finished"] if last["finished"] is not None else last["started"]) if last else None
         schedule = _json(row["schedule"])
         error = row["last_error"] or (last["summary"] if last and last["status"] in ("error", "failed") else "")

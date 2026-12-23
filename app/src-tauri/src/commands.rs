@@ -133,6 +133,10 @@ pub enum MainEvent {
     ConversationsChanged {
         member_id: u64,
     },
+    ProactiveChanged {
+        task_id: u64,
+        conversation_id: u64,
+    },
     QuotaChanged,
     QuotaWarning {
         provider: String,
@@ -443,7 +447,6 @@ const ALLOWED_METHODS: &[&str] = &[
     "attachments.info",
     "services.set_key",
     "services.clear_key",
-    "services.test_search",
     "members.list",
     "conversations.list",
     "conversations.clear",
@@ -516,6 +519,17 @@ const ALLOWED_METHODS: &[&str] = &[
     "background.questions.list",
     "background.waiting.list",
     "background.answer",
+    "proactive.overview",
+    "proactive.task",
+    "proactive.proposal_start",
+    "proactive.proposal_like",
+    "proactive.proposal_skip",
+    "proactive.proposal_dismiss",
+    "proactive.task_finish",
+    "proactive.task_delete",
+    "proactive.step_answer",
+    "proactive.step_assign",
+    "proactive.builtin_set",
 ];
 
 const MEMORY_DOCUMENT_MAX: usize = 64_000;
@@ -1236,6 +1250,13 @@ pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<
         "members.changed" => Some(MainEvent::MembersChanged),
         "conversations.changed" => Some(MainEvent::ConversationsChanged {
             member_id: params.get("member_id").and_then(Value::as_u64).unwrap_or(0),
+        }),
+        "proactive.changed" => Some(MainEvent::ProactiveChanged {
+            task_id: params.get("task_id").and_then(Value::as_u64).unwrap_or(0),
+            conversation_id: params
+                .get("conversation_id")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
         }),
         "quota.changed" => Some(MainEvent::QuotaChanged),
         "quota.warning" => {
@@ -2852,6 +2873,52 @@ mod tests {
     }
 
     #[test]
+    fn proactive_methods_are_main_window_methods_and_a_change_names_only_its_task() {
+        for method in [
+            "proactive.overview",
+            "proactive.task",
+            "proactive.proposal_start",
+            "proactive.proposal_like",
+            "proactive.proposal_skip",
+            "proactive.proposal_dismiss",
+            "proactive.task_finish",
+            "proactive.task_delete",
+            "proactive.step_answer",
+            "proactive.step_assign",
+            "proactive.builtin_set",
+        ] {
+            assert!(is_allowed_method(method), "{method}");
+        }
+        for method in [
+            "proactive",
+            "proactive.",
+            "proactive.propose",
+            "proactive.plan",
+            "proactive.proposal_open",
+            "proactive.task_start",
+        ] {
+            assert!(!is_allowed_method(method), "{method}");
+        }
+        let event = main_event_from(
+            &notification(
+                "proactive.changed",
+                json!({"task_id": 4, "conversation_id": 9, "title": "private"}),
+            ),
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            json!({"type": "ProactiveChanged", "task_id": 4, "conversation_id": 9})
+        );
+        let bare = main_event_from(&notification("proactive.changed", json!({})), true).unwrap();
+        assert_eq!(
+            serde_json::to_value(bare).unwrap(),
+            json!({"type": "ProactiveChanged", "task_id": 0, "conversation_id": 0})
+        );
+    }
+
+    #[test]
     fn connector_change_events_never_forward_private_payloads() {
         let event = main_event_from(
             &notification(
@@ -2974,12 +3041,7 @@ mod tests {
 
     #[test]
     fn the_main_window_reads_and_sets_the_services_by_their_names_only() {
-        for method in [
-            "services.status",
-            "services.set_key",
-            "services.clear_key",
-            "services.test_search",
-        ] {
+        for method in ["services.status", "services.set_key", "services.clear_key"] {
             assert!(is_allowed_method(method), "{method}");
         }
         for method in [
@@ -3659,7 +3721,6 @@ mod tests {
             "services.status",
             "services.set_key",
             "services.clear_key",
-            "services.test_search",
             "speech.say",
             "speech.voices",
             "speech.models",

@@ -1,3 +1,4 @@
+import { proactiveKo } from "./proactive-catalogs";
 import { rewindKo } from "./rewind-catalogs";
 import { permissionKo } from "./permission-catalogs";
 import { tourKo } from "./tour-catalogs";
@@ -202,20 +203,6 @@ export const ko = {
   "services.automatic": "자동",
   "services.why.searchAuto": "구독을 쓰는 멤버는 구독에 포함된 검색을 쓰고, 다른 멤버는 설정한 서비스를 먼저, 다음으로 무료 서비스를 씁니다.",
   "services.freeNote": "설정한 검색이 모두 응답하지 않으면 검색어가 Exa, 다음으로 Parallel로 전송됩니다. 무료이며 키가 필요 없습니다.",
-  "services.members": "멤버별로 쓰는 검색",
-  "services.ownSearch": "{p0} 자체 검색",
-  "services.free": "{p0}(무료)",
-  "services.asksFirst": "{p0}, 검색할 때마다 먼저 물어봅니다",
-  "services.apiOnly": "{p0}, OpenRouter 검색은 OpenRouter 모델을 쓰는 멤버만 쓸 수 있습니다",
-  "services.refused": "규칙에 따라 이 멤버는 웹 검색을 할 수 없습니다",
-  "services.test": "테스트",
-  "services.testMember": "{p0}의 검색 테스트",
-  "services.answered": "{p0} 응답함",
-  "services.noAnswer": "응답한 검색이 없습니다",
-  "services.setUp": "위의 서비스를 열어 키나 주소를 입력한 뒤 다시 테스트하세요.",
-  "services.cause.limit": "사용 한도 초과",
-  "services.cause.unset": "설정되지 않음",
-  "services.cause.failed": "쓸 수 있는 응답 없음",
   "services.useThis": "{p0} 사용",
   "services.why.searchOpenrouter": "OpenRouter 키로 검색합니다. 추가 가입은 필요 없으며 검색마다 요금이 청구됩니다.",
   "services.why.searchBrave": "Brave 자체 검색 엔진으로 월별 무료 사용량이 있습니다. Brave API 키가 필요합니다.",
@@ -1926,7 +1913,7 @@ export const ko = {
   "members.profile.enable": "사용",
   "members.profile.draft": "내가 보낼 이메일과 Slack 초안 준비",
   "members.profile.notify": "완료되거나 입력이 필요할 때 알림",
-  "members.profile.noRoutines": "대화에서 요청하면 루틴을 만들 수 있습니다",
+  "members.profile.noRoutines": "아직 정기 작업 없음",
   "members.sidePin": "고정",
   "members.sideUnpin": "고정 해제",
   "members.sideUnread": "읽지 않음으로 표시",
@@ -2323,5 +2310,5 @@ export const ko = {
   "report.allWellNoLimit": "《알림. 모두 정상입니다.》",
   "usage.weeklyOpus": "주간 한도 · Opus",
   "usage.weeklySonnet": "주간 한도 · Sonnet",
-  ...tourKo, ...analysisKo, ...rewindKo, ...permissionKo,
+  ...tourKo, ...analysisKo, ...proactiveKo, ...rewindKo, ...permissionKo,
 } satisfies Messages;

@@ -79,6 +79,7 @@ DEFAULTS: dict[str, Any] = {
     "web_read_enabled": True,
     "vision_enabled": True,
     "pdf_enabled": True,
+    "proactive_routines": {},
 }
 
 AGENT_TEXT_MAX_CHARS = 100
@@ -134,6 +135,8 @@ def _allowed(key: str, value: Any) -> Any:
         raise ValueError("Task cost must be a positive finite number")
     if key == "routine_webhook_port" and not 0 <= value <= 65535:
         raise ValueError("Webhook port must be between 0 and 65535")
+    if key == "proactive_routines" and (set(value) - {"brief", "patrol"} or any(type(item) is not int or item <= 0 for item in value.values())):
+        raise ValueError("Built-in routines are kept by key and routine id")
     choices = ("none", "minimal", "low", "medium", "high", "xhigh", "max") if key == "quick_effort" else _CHOICES.get(key)
     if choices is not None and value not in choices:
         raise ValueError(f"Setting {key!r} must be one of {', '.join(str(c) for c in choices)}")

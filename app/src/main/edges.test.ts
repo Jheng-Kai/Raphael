@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 
@@ -22,7 +22,7 @@ const rule = (css: string, selector: string): string => {
 };
 
 test("in both themes a pill's or a round button's rim is a shade off its fill, never the fill itself", () => {
-  for (const body of [light, dark]) expect(token(body, "edge-rim")).not.toBe(token(body, "surface-2"));
+  for (const body of [light, dark]) expect(token(body, "edge-rim")).not.toBe(token(body, "rise"));
   expect(token(dark, "edge-rim")).toBe(token(dark, "float-edge"));
   for (const body of [light, dark]) expect(token(body, "ans-edge")).not.toBe(token(body, "panel"));
 });
@@ -34,9 +34,74 @@ test("the Connections pill wears the rim in the list and none on the rail, and t
   expect(rule(styles, ".page-agent .cmp-bar .btn.cmp-attach, .page-agent .cmp-bar .btn.cmp-voice")).toContain("background: var(--float-ctl); box-shadow: inset 0 0 0 1px var(--key-edge)");
 });
 
+test("what stands on the page by itself is a step lighter than the page in both themes, with a washed edge, and grows a little deeper under the pointer", () => {
+  const lightness = (hex: string): number => parseInt(hex.slice(1, 3), 16);
+  for (const body of [light, dark]) {
+    for (const ground of ["content", "side"]) expect(lightness(token(body, "rise")!), ground).toBeGreaterThan(lightness(token(body, ground)!));
+    expect(token(body, "float-ctl-hover")).not.toBe(token(body, "float-ctl"));
+  }
+  const standing: Record<string, string[]> = {
+    "sidebar.css": [".side .btn.icon.mb-tool[data-col]", ".side .side-foot .sidebar-apps"],
+    "conversations.css": [".conversation-trigger .mb-pill::before", ".peer-pill"],
+    "agent.css": [".page-agent .btn.conversation-latest", ".composer"],
+    "member-panel.css": [".mb-det .mb-card"],
+    "proactive.css": [".rz-card"],
+    "styles.css": [".btn.icon.close-button, .btn.icon.back-button"],
+  };
+  for (const [file, selectors] of Object.entries(standing)) for (const selector of selectors) expect(rule(read(file), selector), selector).toContain("background: var(--rise)");
+  const heads = ":is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon";
+  expect(rule(styles, `${heads}, .page-agent .cmp-bar .btn.cmp-attach, .page-agent .cmp-bar .btn.cmp-voice`)).toContain("background: var(--rise); box-shadow: inset 0 0 0 1px var(--edge-rim)");
+  expect(rule(styles, `${heads}:is(:hover, [aria-expanded="true"]):not(:disabled)`)).toContain("background: var(--rise-wash)");
+  expect(rule(styles, ['attach', 'voice'].map(name => `.page-agent .cmp-bar .btn.cmp-${name}:is(:hover, [aria-expanded="true"]):not(:disabled)`).join(", "))).toContain("background: var(--float-ctl-hover)");
+  expect(rule(read("members.css"), ".mb-det")).toContain("background: var(--content)");
+});
+
+test("of a plain row of tabs only the chosen one has a fill, a dialog's title is 18 px, and the sidebar's list fades out above its foot", () => {
+  expect(rule(styles, ".tabs.plain .tab")).toBe(" background: transparent; ");
+  expect(rule(styles, ".tabs.plain .tab:hover")).toBe(" background: var(--wash); ");
+  expect(rule(styles, '.tabs.plain .tab[aria-selected="true"]')).toBe(" background: color-mix(in srgb, var(--text) 8%, transparent); ");
+  expect(styles).toContain("--fs-lg: 18px;");
+  expect(rule(styles, ".modal-body h1")).toContain("font: 500 var(--fs-lg)/1.3 var(--display)");
+  expect(rule(read("connections.css"), ".cs-results, .cs-connected > .cs-body")).toBe(" margin-inline-start: calc(-1 * var(--sp-2)); ");
+  const sidebar = read("sidebar.css");
+  expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
+  expect(rule(sidebar, ".side")).toMatch(/--side-fade: 48px;.* gap: 0;/);
+  expect(rule(sidebar, ".side .side-foot")).toContain("padding: 0 4px 8px 8px");
+});
+
+test("the header's name and its round buttons are centred in the first row's height, so a second row beneath it never moves them", () => {
+  expect(rule(read("members.css"), ".page-head.mb-head")).toContain("grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: 100%; align-items: center");
+  for (const file of ["conversations.css", "proactive.css"]) expect(read(file)).not.toMatch(/\.mb-head[^{]*\{[^}]*grid-template(?:-rows)?:/);
+});
+
+test("a task's line stands beneath Raphael's own name without moving it, and its checklist is no wider than the conversation, so both stay centred there", () => {
+  const css = read("proactive.css"), line = rule(css, ".rz-task-pill");
+  expect(line).toContain("position: absolute; top: calc(var(--pa-top) - var(--sp-1)); left: 50%; translate: -50%");
+  expect(line).toContain("width: max-content; max-width: calc(100% - 2 * var(--sp-4))");
+  expect(css).not.toMatch(/\.mb-head[^{]*\{[^}]*grid-template-columns/);
+  expect(css).not.toMatch(/\.conversation-trigger[^{]*\{[^}]*display: none/);
+  expect(rule(css, ".rz-plan-pop")).toContain("width: min(560px, calc(100vw - var(--sidebar-width) - 2 * var(--sp-4)))");
+});
+
+test("a waiting effect appears only once a read has taken 0.4 s, and with reduced motion it stands still", () => {
+  expect(rule(styles, ":is(.page-loading, .settings-loading, .settings-skeleton)")).toBe(" animation: wait-shown 200ms ease-out 400ms both; ");
+  expect(rule(read("agent.css"), '.spin[role="status"]')).toContain("wait-shown 200ms ease-out 400ms both");
+  expect(styles).toContain("@keyframes wait-shown { from { opacity: 0; } }");
+  expect(styles).toContain("*, *::before, *::after { transition: none !important; animation: none !important; }");
+});
+
+test("whatever has to be waited for moves: only a status inside a row that stands there anyway, or the heading over a skeleton, says it in words alone", () => {
+  const still = readdirSync(__dirname, { recursive: true, encoding: "utf8" })
+    .filter(file => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+    .flatMap(file => readFileSync(join(__dirname, file), "utf8").split("\n")
+      .filter(line => /"[a-z]+\.loading"/.test(line) && !/loadingHTML\(|spinnerHTML\(|class="spin"/.test(line) && !line.trimStart().startsWith('"'))
+      .map(() => file.replace(/\\/g, "/")));
+  expect([...new Set(still)].sort()).toEqual(["cli-brains.ts", "conversation-find.ts", "loading.ts", "model-picker.ts", "onboarding/screens.ts", "pages/settings-view.ts"]);
+});
+
 test("under the pointer the sidebar's rows, tiles, folder headings and round buttons take a 6 percent wash of the words' colour, the owner's face 4 percent, and a heading's arrow is no button of its own", () => {
   expect(token(light, "wash")).toBe("color-mix(in srgb, var(--text) 6%, transparent)");
-  expect(token(light, "surface-2-wash")).toBe("color-mix(in srgb, var(--text) 6%, var(--surface-2))");
+  expect(token(light, "rise-wash")).toBe("color-mix(in srgb, var(--text) 6%, var(--rise))");
   expect(token(light, "icon-ink")).toBe("color-mix(in srgb, var(--text) 90%, transparent)");
   expect(token(light, "wash-soft")).toBe("color-mix(in srgb, var(--text) 4%, transparent)");
   const sidebar = read("sidebar.css"), conversations = read("conversations.css");
@@ -44,9 +109,9 @@ test("under the pointer the sidebar's rows, tiles, folder headings and round but
   expect(rule(sidebar, ".side .sidebar-account:is(:hover, :active)")).toContain("background: var(--wash-soft)");
   expect(rule(sidebar, '.side .nav.mb-row[aria-current="true"]')).toContain("color-mix(in srgb, var(--text) 8%, transparent)");
   expect(rule(sidebar, ".side .mb-ghead .btn.icon, .side .mb-ghead .btn.icon:is(:hover, :active):not(:disabled)")).toContain("background: transparent; color: var(--text-2)");
-  expect(rule(sidebar, ".side .btn.icon.mb-tool[data-col]:hover:not(:disabled)")).toBe(" background: var(--surface-2-wash); color: var(--icon-ink); ");
-  expect(rule(sidebar, ".side .sidebar-apps:is(:hover, :active)")).toContain("background: var(--surface-2-wash)");
-  expect(rule(conversations, ".page-agent .btn.conversation-trigger:is(:hover, :focus-visible) .mb-pill::before")).toContain("background: var(--surface-2-wash)");
+  expect(rule(sidebar, ".side .btn.icon.mb-tool[data-col]:hover:not(:disabled)")).toBe(" background: var(--rise-wash); color: var(--icon-ink); ");
+  expect(rule(sidebar, ".side .sidebar-apps:is(:hover, :active)")).toContain("background: var(--rise-wash)");
+  expect(rule(conversations, ".page-agent .btn.conversation-trigger:is(:hover, :focus-visible) .mb-pill::before")).toContain("background: var(--rise-wash)");
 });
 
 test("the list stands apart by a hairline of the words' colour at 6 percent, and the rail draws one faint line at each break, none for an empty folder, over a bare plus and Connections icon", () => {

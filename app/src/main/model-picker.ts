@@ -2,6 +2,7 @@ import * as api from "./api";
 import { noticeHTML } from "./missing";
 import "./model-picker.css";
 import { getLocale, t } from "./i18n";
+import { spinnerHTML } from "./loading";
 import {
   type LocalView,
   deleteWords,
@@ -830,7 +831,8 @@ class MountedPicker implements ModelPicker {
         list.rows = all.filter((row) => !favorites.includes(row));
         listEl.innerHTML = `<h4>${esc(t("chooser.favorites"))}</h4>${first}<h4>${esc(t("chooser.all"))}</h4>${listHTML(list, this.draft, pickerModels(this.o), !!this.o.onFavorite)}`;
       } else listEl.innerHTML = listHTML(list, this.draft, pickerModels(this.o), !!this.o.onFavorite);
-      if (!list.rows.length) listEl.innerHTML = `<p class="mc-empty">${esc(t((source.cli?.available || source.account?.signed_in) && !source.models.length ? "missing.models" : this.o.loading ? "common.loading" : "chooser.empty"))}</p>`;
+      const missing = (source.cli?.available || source.account?.signed_in) && !source.models.length;
+      if (!list.rows.length) listEl.innerHTML = `<p class="mc-empty">${!missing && this.o.loading ? spinnerHTML() : esc(t(missing ? "missing.models" : "chooser.empty"))}</p>`;
     }
     if (source.group === "subscriptions" && !source.models.length && (source.cli?.available || source.account?.signed_in)) {
       listEl.innerHTML += btn(esc(t("page.retry")), "sm", ' data-dlg="reload"') + noticeHTML("noModels", "models");

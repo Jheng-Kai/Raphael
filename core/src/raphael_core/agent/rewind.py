@@ -5,12 +5,13 @@ from ..protocol import BUSY, RpcError, invalid_params
 from ..services.attachment_store import turn_scope
 from ..services.attachments import AttachmentError
 from .card_context import PLATFORMS
+from .history import silent_sql
 
 def candidate(turn):
     return (turn.scope == "private" and turn.source in ("app", "voice")
             and turn.status not in ("queued", "withdrawn") and not turn.steering
             and turn.route not in ("owner_input", "greeting", "routine", "draft")
-            and not turn.session_id.startswith(("setup-", "page-"))
+            and not turn.session_id.startswith(("setup-", "page-", "proactive:"))
             and bool(turn.question.strip() or turn.attachments))
 
 
@@ -18,7 +19,7 @@ def cut(conn, turn):
     return conn.execute(
         "SELECT t.id,t.source,t.status,t.scope,t.peer_id,COALESCE(json_extract(i.payload_json,'$.read_id'),t.id) AS position"
         " FROM agent_turns t LEFT JOIN agent_inbox i ON i.turn_id=t.id"
-        " WHERE t.conversation_id=? AND t.scope IN ('private','exchange') AND position>=? ORDER BY position",
+        f" WHERE t.conversation_id=? AND t.scope IN ('private','exchange') AND position>=? AND NOT {silent_sql('t')} ORDER BY position",
         (turn.conversation_id, turn.read_id or turn.id)).fetchall()
 
 
@@ -38,6 +39,7 @@ def rewind_blocker(service, turn, rows):
             " SELECT 1 FROM channel_receipts WHERE turn_id IN cut"
             " UNION ALL SELECT 1 FROM member_template_cards WHERE turn_id IN cut"
             " UNION ALL SELECT 1 FROM routine_runs WHERE turn_id IN cut"
+            " UNION ALL SELECT 1 FROM proactive_tasks WHERE plan_turn_id IN cut OR run_turn_id IN cut OR report_turn_id IN cut"
             " UNION ALL SELECT 1 FROM worker_tasks WHERE source_turn_id IN cut AND member_id IS NOT ?"
             " UNION ALL SELECT 1 FROM email_drafts WHERE (origin_turn_id IN cut) <> (turn_id IN cut)"
             " UNION ALL SELECT 1 FROM room_messages WHERE turn_id IN cut"
@@ -71,10 +73,11 @@ def rewind_blocker(service, turn, rows):
         return "card"
     if service._background_busy(scope) or conn.execute(
             "SELECT 1 FROM worker_tasks w JOIN agent_turns t ON t.id IN (w.turn_id,w.source_turn_id)"
-            f" WHERE t.conversation_id=? AND w.state NOT IN ({','.join('?' * len(FINAL_STATES))})",
+            f" WHERE t.conversation_id=? AND w.state NOT IN ({','.join('?' * len(FINAL_STATES))}) AND NOT {silent_sql('t')}",
             (conversation, *FINAL_STATES)).fetchone():
         return "background"
-    if conn.execute("SELECT 1 FROM agent_turns WHERE conversation_id=? AND status='running'", (conversation,)).fetchone():
+    if conn.execute("SELECT 1 FROM agent_turns WHERE conversation_id=? AND status='running'"
+                    f" AND NOT {silent_sql('agent_turns')}", (conversation,)).fetchone():
         return "running"
     if conn.execute("SELECT 1 FROM worker_tasks WHERE dispatch_policy='alarm' AND state='queued' AND idempotency_key=?",
                     (BackgroundService._alarm_key(turn),)).fetchone():

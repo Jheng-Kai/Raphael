@@ -99,12 +99,15 @@
     "type": "function",
     "function": {
       "name": "connect_app",
-      "description": "Show the owner a card in this chat to connect an app this request needs that is not connected, or whose sign-in expired. Use an exact catalog id returned by find_app or listed in TeamContextSnapshot. Only the owner signs in, even in full-permission mode. The owner connects from the card (a sign-in, or the form for the key, developer app or own server the app needs, which goes to the secure vault: you never see it, and you never ask for one in chat); then this request resumes by itself, once, with the app's tools. Explain every field in the owner's language and plain words, one step at a time; say where to find a value only as the setup guide or a page you read says. The card shows only the catalog's guide link and the steps you pass as guide, in the owner's language, with source: the provider page you read them on. For n8n, enable MCP access in n8n settings and copy the MCP server address and access token to the card. When the owner asks to connect their OWN Google account (their own Google Cloud client, not Composio), use the app id google: its card walks the Google Cloud steps and takes the Client ID and Client secret, and signs in in the browser. When a card fails, the failure names the cause and what is missing and where: tell the owner what it means and the one thing to do; never repeat the failed card automatically or only tell the owner to press again. Answer follow-up questions here, never send complex setup to Settings, then end your turn; never claim the app's data before it is connected.",
+      "description": "Show the owner a card in this chat to connect an app this request needs that is not connected, or whose sign-in expired. Use an exact id from find_app or TeamContextSnapshot. Only the owner signs in, even in full-permission mode. The owner connects from the card (a sign-in, or a form for the key, developer app or own server it needs, kept in the secure vault: never ask for one in chat): end your turn, and this request resumes by itself, once, with the app's tools. The card shows only the catalog's guide link and the steps you pass as guide, in the owner's language, with source, the provider page you read. For the owner's OWN Google account (their own Google Cloud client, not Composio) use the app id google: its card walks the Google Cloud steps, takes the Client ID and secret and signs in in the browser. A failed card names the cause, what is missing and where: tell the owner what it means and the one thing to do; never show it again by yourself or only say to press again. suggest: true is for an app the request did not need but that would have lifted a limit you met: finish the work first; one a reply.",
       "parameters": {
         "type": "object",
         "properties": {
           "app": {
             "type": "string"
+          },
+          "suggest": {
+            "type": "boolean"
           },
           "guide": {
             "type": "object",
@@ -213,7 +216,7 @@
     "type": "function",
     "function": {
       "name": "find_app",
-      "description": "Search the public app catalog by name, slug, description or alias. Read-only: returns id, name, provider and connected state, never account data. An app that is not connected and needs more than a sign-in says what in `needs`: \"key\" (the owner's own API key or token) or \"own_app\" (a developer app of the owner's own), or \"own_server\" (the owner's server address and access token). Use its exact id with connect_app when the request needs an unconnected app.",
+      "description": "Search the public app catalog by name, slug, description or alias. Read-only: returns id, name, provider and connected state, never account data. One that needs more than a sign-in says what in `needs`: \"key\" (the owner's API key or token), \"own_app\" (a developer app of theirs) or \"own_server\" (their server's address and token). Use its exact id with connect_app when the request needs the app.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -973,99 +976,8 @@
             "description": "As in routine_create."
           },
           "when": {
-            "oneOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "app": {
-                    "type": "string"
-                  },
-                  "event": {
-                    "type": "object",
-                    "properties": {
-                      "tool": {
-                        "type": "string"
-                      },
-                      "arguments": {
-                        "type": "object"
-                      },
-                      "items": {
-                        "type": "string"
-                      },
-                      "id": {
-                        "type": "string"
-                      },
-                      "since": {
-                        "type": "object",
-                        "properties": {
-                          "arg": {
-                            "type": "string"
-                          },
-                          "format": {
-                            "type": "string",
-                            "enum": [
-                              "iso"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "arg",
-                          "format"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "required": [
-                      "tool",
-                      "arguments",
-                      "items",
-                      "id"
-                    ]
-                  },
-                  "filter": {
-                    "type": "object",
-                    "properties": {
-                      "field": {
-                        "type": "string"
-                      },
-                      "equals": {
-                        "type": "string"
-                      },
-                      "operator": {
-                        "type": "string",
-                        "enum": [
-                          "equals",
-                          "contains"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "field",
-                      "equals"
-                    ]
-                  }
-                },
-                "required": [
-                  "app",
-                  "event",
-                  "filter"
-                ],
-                "description": "As in routine_create."
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "webhook": {
-                    "type": "boolean",
-                    "const": true
-                  }
-                },
-                "required": [
-                  "webhook"
-                ],
-                "additionalProperties": false
-              }
-            ]
+            "type": "object",
+            "description": "As in routine_create."
           },
           "enabled": {
             "type": "boolean"
@@ -1619,6 +1531,67 @@
       "parameters": {
         "type": "object",
         "properties": {}
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "task_plan",
+      "description": "Plan multi-step work as a checklist, each step run in the background by one member: work the owner asked for, or, offered in one sentence after your answer, work their words show coming (a trip, a deadline, a meeting); one a reply, never on small talk. It waits as a card the owner starts; the same title replaces it. start: true, once they agreed, starts it now.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string",
+            "description": "In your voice, one sentence: what you would do, why now."
+          },
+          "steps": {
+            "type": "array",
+            "maxItems": 8,
+            "description": "In order; each reads the result before it. member: the exact name of whoever suits it best. new_member: only if nobody suits; the owner is asked first.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "goal": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "member": {
+                  "type": "string"
+                },
+                "new_member": {
+                  "type": "object",
+                  "description": "Optional: instructions, group, tools, routine, limits.",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "role"
+                  ]
+                }
+              },
+              "required": [
+                "goal"
+              ]
+            }
+          },
+          "start": {
+            "type": "boolean"
+          }
+        },
+        "required": []
       }
     }
   },

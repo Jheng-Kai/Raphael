@@ -7,7 +7,7 @@ import { clearLayerForward } from "./nav-history";
 
 const api = vi.hoisted(() => ({
   servicesStatus: vi.fn(), servicesSetKey: vi.fn(), servicesClearKey: vi.fn(),
-  speechModels: vi.fn(), speechVoices: vi.fn(), speechTest: vi.fn(), searchTest: vi.fn(),
+  speechModels: vi.fn(), speechVoices: vi.fn(), speechTest: vi.fn(),
 }));
 const dialogs = vi.hoisted(() => ({ confirmDelete: vi.fn() }));
 vi.mock("./api", () => api);
@@ -29,14 +29,13 @@ import {
   servicesPageOpen,
 } from "./services";
 import { bindTabPages } from "./pages/settings";
-import type { BrainSettings, SearchMember, ServicesStatus, SpeechProvider } from "./types";
+import type { BrainSettings, ServicesStatus, SpeechProvider } from "./types";
 import { ico, toaster } from "./ui";
 import { genericGlyph } from "./service-mark";
 
 interface Over {
   search?: string;
   choice?: string;
-  members?: SearchMember[];
   read?: string;
   braveKey?: boolean;
   jinaKey?: boolean;
@@ -57,7 +56,6 @@ function status(over: Over = {}): ServicesStatus {
       enabled: on("search"),
       service: over.search ?? "brave",
       choice: over.choice ?? over.search ?? "brave",
-      members: over.members ?? [],
       options: [
         { id: "openrouter", needs_key: false, has_key: false, key_optional: false },
         { id: "brave", needs_key: true, has_key: over.braveKey ?? false, key_optional: false },
@@ -382,8 +380,8 @@ describe("the page of a capability", () => {
     expect(pageOf("pdf")).toContain("内蔵");
   });
 
-  test("while the core has not said, the page says so; a failure says so", () => {
-    expect(visible(pageOf("search", null, { status: "loading" }))).toContain("讀取中");
+  test("while the core has not said, the page's place moves; a failure says so", () => {
+    expect(pageOf("search", null, { status: "loading" })).toContain('<div class="page-loading" role="status" aria-label="讀取中…">');
     expect(visible(pageOf("search", null, { status: "failed" }))).toContain("無法讀取服務設定");
   });
 
@@ -523,7 +521,7 @@ describe("the page of one service", () => {
     expect(same).not.toContain("data-model-picker");
     const model = pageOf("vision", "model");
     expect(parsed(model).cards[0]!.rows.map(row => row.label)).toEqual(["模型"]);
-    expect(model).toContain(`<div class="svc-pick">${PICKER}</div>`);
+    expect(model).toContain(`<div class="ctl">${PICKER}</div>`);
     expect(model).not.toContain("<input");
     expect(model).toContain('<h2 class="cs-dlg-name" id="svc-dlg-title">指定模型</h2>');
   });
@@ -1026,125 +1024,24 @@ describe("what the section does", () => {
   });
 });
 
-describe("what each member searches with", () => {
-  const members: SearchMember[] = [
-    { id: 0, name: "Ada", own: "claude", service: "", why: "" },
-    { id: 4, name: "Bo", own: "", service: "exa-free", why: "" },
-    { id: 5, name: "Cy", own: "", service: "brave", why: "asks" },
-    { id: 6, name: "Di", own: "", service: "tavily", why: "api_only" },
-    { id: 7, name: "Ed", own: "", service: "brave", why: "refused" },
-  ];
-  const shown = (over: Partial<ServicesView> = {}): HTMLElement => {
-    const host = document.createElement("div");
-    host.innerHTML = pageOf("search", null, { status: status({ choice: "auto", members }), ...over });
-    return host;
-  };
-  const details = (host: HTMLElement): string[] => [...host.querySelectorAll("[data-svc-members] .row .d")].map((d) => visible(d.innerHTML));
+describe("the search page", () => {
+  const shown = (over: Partial<ServicesView> = {}): string => visible(pageOf("search", null, { status: status({ choice: "auto" }), ...over }));
 
   test("automatic comes first, is always usable and says where the search words go without a key (R-SEARCH-03)", () => {
     setLocale("en");
     const rows = serviceRows("search", status({ choice: "auto" }), BRAIN);
     expect(rows[0]).toMatchObject({ id: "auto", chosen: true, usable: true });
     expect(rows.filter((row) => row.chosen)).toHaveLength(1);
-    expect(visible(shown().innerHTML)).toContain("the search words go to Exa, then Parallel, for free and without a key");
-    expect(visible(shown({ status: status({ search: "searxng", members }) }).innerHTML)).not.toContain("the search words go to");
+    expect(shown()).toContain("the search words go to Exa, then Parallel, for free and without a key");
+    expect(shown({ status: status({ search: "searxng" }) })).not.toContain("the search words go to");
+    expect(shown({ status: status({ choice: "auto", enabled: { search: false } }) })).not.toContain("the search words go to");
     expect(canTurnOn("search", status({ choice: "auto" }), BRAIN)).toBe(true);
   });
 
-  test("each member's row names the search it really uses and why (R-SEARCH-03)", () => {
-    setLocale("en");
-    expect(details(shown())).toEqual([
-      "Claude Code’s own search", "Exa, free", "Brave; every search asks you first", "Tavily; OpenRouter search needs a member on an OpenRouter model",
-      "A rule keeps this member from searching the web",
-    ]);
-  });
-
-  test("with search turned off there is nothing to test", () => {
-    expect(shown({ status: status({ members, enabled: { search: false } }) }).querySelector("[data-svc-members]")).toBeNull();
-  });
-
-  test("a test says who answered, what failed before it and, when nothing answered, how to set one up (R-SEARCH-03)", () => {
-    setLocale("en");
-    const host = shown({ searchTests: {
-      0: { ok: true, own: "claude", tried: {} },
-      4: "testing",
-      5: { ok: true, service: "parallel-free", tried: { brave: "auth", "exa-free": "rate_limit" } },
-      6: { error: "network", tried: { tavily: "missing_secret", "exa-free": "network" } },
-    } });
-    const [ada, bo, cy, di] = details(host);
-    expect(ada).toContain("Claude Code’s own search answered");
-    expect(bo).toContain("Testing…");
-    expect(host.querySelector<HTMLButtonElement>('[data-svc="search-test"][data-id="4"]')!.disabled).toBe(true);
-    expect(cy).toContain("Parallel, free answered · Brave: Invalid key · Exa, free: over its limit");
-    expect(di).toContain("No search answered · Tavily: not set up · Exa, free: no usable answer · Open a service above, add its key or address, then test again.");
-  });
-
-  test("a member whom a rule keeps from searching has no test, and a test past the monthly limit says so (R-SEARCH-03)", () => {
-    setLocale("en");
-    const host = shown({ searchTests: { 6: { error: "monthly_budget", tried: { openrouter: "monthly_budget" } } } });
-    const rows = details(host);
-    expect(rows[4]).toBe("A rule keeps this member from searching the web");
-    expect(host.querySelector('[data-svc="search-test"][data-id="7"]')).toBeNull();
-    expect(rows[3]).toContain("No search answered · OpenRouter: Monthly limit reached");
-  });
-
-  test("a test that ends after the service changed says nothing about the new one (R-SEARCH-03)", async () => {
-    const root = document.createElement("div");
-    document.body.append(root);
-    api.servicesStatus.mockResolvedValue(status({ choice: "auto", members, braveKey: true }));
-    let answer!: (value: unknown) => void;
-    api.searchTest.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
-    const panel = createServices({ root, visible: () => true, brain: () => BRAIN, changeSetting: async () => undefined,
-      redraw: () => { root.innerHTML = servicesHTML(panel.view(), PICKER, BRAIN); } });
-    await panel.load();
-    const press = (selector: string): boolean => panel.click(root.querySelector(selector)!);
-    press('[data-svc="open"][data-id="search"]');
-    press('[data-svc="search-test"][data-id="4"]');
-    press('[data-svc="service"][data-service="brave"]');
-    press('[data-svc="use"]');
-    await flush();
-    answer({ ok: true, own: "claude", tried: {} });
-    await flush();
-    expect(panel.view().searchTests).toEqual({});
-  });
-
-  test.each([["changed", {}], ["kept its name but the service changed", {}], ["stayed", { 4: { ok: true, own: "claude", tried: {} } }]])("a test that ends after the member's route %s is shown only for the route it ran on (R-SEARCH-03)", async (change, kept) => {
-    const root = document.createElement("div");
-    api.servicesStatus.mockResolvedValue(status({ choice: "auto", members }));
-    let answer!: (value: unknown) => void;
-    api.searchTest.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
-    const panel = createServices({ root, visible: () => true, brain: () => BRAIN, changeSetting: async () => undefined,
-      redraw: () => { root.innerHTML = servicesHTML(panel.view(), PICKER, BRAIN); } });
-    await panel.load();
-    panel.click(root.querySelector('[data-svc="open"][data-id="search"]')!);
-    panel.click(root.querySelector('[data-svc="search-test"][data-id="4"]')!);
-    const moved = members.map((row) => row.id === 4 && change === "changed" ? { ...row, own: "", service: "", why: "refused" } : row);
-    api.servicesStatus.mockResolvedValue(status({ choice: change.startsWith("kept") ? "searxng" : "auto", members: moved }));
-    await panel.load();
-    answer({ ok: true, own: "claude", tried: {} });
-    await flush();
-    expect(panel.view().searchTests).toEqual(kept);
-  });
-
-  test("the test button runs that member's search once, keeps the others, and forgets the result on leaving", async () => {
-    const root = document.createElement("div");
-    document.body.append(root);
-    api.servicesStatus.mockResolvedValue(status({ choice: "auto", members }));
-    let answer!: (value: unknown) => void;
-    api.searchTest.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
-    const panel = createServices({ root, visible: () => true, brain: () => BRAIN, changeSetting: async () => undefined,
-      redraw: () => { root.innerHTML = servicesHTML(panel.view(), PICKER, BRAIN); } });
-    await panel.load();
-    const press = (selector: string): boolean => panel.click(root.querySelector(selector)!);
-    press('[data-svc="open"][data-id="search"]');
-    press('[data-svc="search-test"][data-id="4"]');
-    press('[data-svc="search-test"][data-id="4"]');
-    expect(api.searchTest).toHaveBeenCalledExactlyOnceWith(4);
-    answer({ ok: true, service: "exa-free", tried: {} });
-    await flush();
-    expect(details(root)[1]).toContain(t("services.answered", { p0: t("services.free", { p0: "Exa" }) }));
-    press('[data-svc="close"]');
-    press('[data-svc="open"][data-id="search"]');
-    expect(root.querySelector("[data-svc-members] .svc-tested")).toBeNull();
+  test("it lists the services only, no members and nothing to test (R-SEARCH-03)", () => {
+    const host = document.createElement("div");
+    host.innerHTML = pageOf("search", null, { status: status({ choice: "auto" }) });
+    expect(host.querySelectorAll(".sgroup")).toHaveLength(1);
+    expect([...host.querySelectorAll("[data-svc]")].map((node) => node.getAttribute("data-svc")).filter((act) => act !== "service")).toEqual(["close", "toggle"]);
   });
 });

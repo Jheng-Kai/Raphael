@@ -22,6 +22,12 @@ describe("plainReplies", () => {
     expect(plainReplies(["《了。已建立。》", "《答。好的》"])).toEqual(["已建立。", "好的"]);
   });
 
+  test("a line that closed itself loses its own closing mark, whatever comes after it", () => {
+    expect(plainReplies(["《答。交給阿文了。》", "寫好了。"])).toEqual(["交給阿文了。", "寫好了。"]);
+    expect(plainReplies(["《答。看完了。》", "推薦你看《三體》", "《告。加入清單。》"])).toEqual(["看完了。", "推薦你看《三體》", "加入清單。"]);
+    expect(plainReplies(["《答。推薦你看《三體》", "明天提醒你。"])).toEqual(["推薦你看《三體》", "明天提醒你。"]);
+  });
+
   test("a frame quoted inside a line that is still open is the line's words: the outermost wins", () => {
     expect(plainReplies(["《答。前言", "《答。請問這個介面支援串流嗎？》", "結尾》"])).toEqual(["前言", "《答。請問這個介面支援串流嗎？》", "結尾"]);
     expect(plainReplies(["《答。第一則》", "《答。第二則》"])).toEqual(["第一則", "第二則"]);

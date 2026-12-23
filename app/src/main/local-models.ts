@@ -1,5 +1,6 @@
 import { GB, MB } from "./format";
 import { t } from "./i18n";
+import { spinnerHTML } from "./loading";
 import type { ConfirmWords } from "./member-dialogs";
 import type { LocalModel } from "./types";
 import { btn, esc, iconButton } from "./ui";
@@ -119,7 +120,7 @@ function rowHTML(model: LocalModel, view: LocalView, selectionOnly: boolean): st
 }
 
 export function localListHTML(view: LocalView, selectionOnly = false): string {
-  if (view.models === "loading") return `<p class="mp-empty" role="status">${esc(t("common.loading"))}</p>`;
+  if (view.models === "loading") return `<p class="mp-empty">${spinnerHTML()}</p>`;
   if (view.models === "failed" || Array.isArray(view.models) && !view.models.length) return `<p class="mp-empty" role="status">${esc(t("local.unavailable"))}</p>`;
   return view.models.map((model) => rowHTML(model, view, selectionOnly)).join("");
 }

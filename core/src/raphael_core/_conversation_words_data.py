@@ -205,6 +205,36 @@ _ROWS = {
         "{name} กำลังจำกัดคำขอ จะลองใหม่ใน {seconds} วินาที",
         "{name} sedang membatasi permintaan; mencoba lagi dalam {seconds} detik",
         "{name} istekleri sınırlıyor; {seconds} sn sonra yeniden denenecek"),
+    "Finding the right tools": (
+        "正在寻找合适的工具", "알맞은 도구를 찾는 중", "Buscando las herramientas adecuadas", "Recherche des outils adaptés", "Passende Werkzeuge werden gesucht", "Procurando as ferramentas certas",
+        "Ricerca degli strumenti adatti", "Подбираются подходящие инструменты", "Đang tìm công cụ phù hợp", "กำลังหาเครื่องมือที่เหมาะสม", "Mencari alat yang tepat", "Uygun araçlar aranıyor"),
+    "Found the right tools": (
+        "找了合适的工具", "알맞은 도구를 찾음", "Herramientas adecuadas encontradas", "Outils adaptés trouvés", "Passende Werkzeuge gefunden", "Ferramentas certas encontradas",
+        "Strumenti adatti trovati", "Подходящие инструменты подобраны", "Đã tìm công cụ phù hợp", "หาเครื่องมือที่เหมาะสมแล้ว", "Alat yang tepat ditemukan", "Uygun araçlar bulundu"),
+    "Checking past conversations": (
+        "正在查看过去的对话", "지난 대화를 확인하는 중", "Consultando conversaciones anteriores", "Consultation des conversations passées", "Frühere Unterhaltungen werden durchgesehen", "Consultando conversas anteriores",
+        "Consultazione delle conversazioni passate", "Просматриваются прошлые разговоры", "Đang xem các cuộc trò chuyện trước", "กำลังดูบทสนทนาที่ผ่านมา", "Memeriksa percakapan sebelumnya", "Geçmiş sohbetlere bakılıyor"),
+    "Checked past conversations": (
+        "查看了过去的对话", "지난 대화를 확인함", "Conversaciones anteriores consultadas", "Conversations passées consultées", "Frühere Unterhaltungen durchgesehen", "Conversas anteriores consultadas",
+        "Conversazioni passate consultate", "Прошлые разговоры просмотрены", "Đã xem các cuộc trò chuyện trước", "ดูบทสนทนาที่ผ่านมาแล้ว", "Percakapan sebelumnya diperiksa", "Geçmiş sohbetlere bakıldı"),
+    "Checking the team's work": (
+        "正在查看团队的工作", "팀의 작업을 확인하는 중", "Consultando el trabajo del equipo", "Consultation du travail de l’équipe", "Die Arbeit des Teams wird durchgesehen", "Consultando o trabalho da equipe",
+        "Consultazione del lavoro del team", "Просматривается работа команды", "Đang xem công việc của nhóm", "กำลังดูงานของทีม", "Memeriksa pekerjaan tim", "Ekibin işlerine bakılıyor"),
+    "Checked the team's work": (
+        "查看了团队的工作", "팀의 작업을 확인함", "Trabajo del equipo consultado", "Travail de l’équipe consulté", "Die Arbeit des Teams durchgesehen", "Trabalho da equipe consultado",
+        "Lavoro del team consultato", "Работа команды просмотрена", "Đã xem công việc của nhóm", "ดูงานของทีมแล้ว", "Pekerjaan tim diperiksa", "Ekibin işlerine bakıldı"),
+    "Reading a skill": (
+        "正在读取技能", "스킬을 읽는 중", "Leyendo una habilidad", "Lecture d’une compétence", "Ein Skill wird gelesen", "Lendo uma habilidade",
+        "Lettura di una skill", "Читается навык", "Đang đọc kỹ năng", "กำลังอ่านสกิล", "Membaca skill", "Beceri okunuyor"),
+    "Read a skill": (
+        "读取了技能", "스킬을 읽음", "Habilidad leída", "Compétence lue", "Einen Skill gelesen", "Habilidade lida",
+        "Skill letta", "Навык прочитан", "Đã đọc kỹ năng", "อ่านสกิลแล้ว", "Skill dibaca", "Beceri okundu"),
+    "Checking memory": (
+        "正在查看记忆", "기억을 확인하는 중", "Consultando la memoria", "Consultation de la mémoire", "Das Gedächtnis wird durchgesehen", "Consultando a memória",
+        "Consultazione della memoria", "Просматривается память", "Đang xem bộ nhớ", "กำลังดูความจำ", "Memeriksa memori", "Belleğe bakılıyor"),
+    "Checked memory": (
+        "查看了记忆", "기억을 확인함", "Memoria consultada", "Mémoire consultée", "Das Gedächtnis durchgesehen", "Memória consultada",
+        "Memoria consultata", "Память просмотрена", "Đã xem bộ nhớ", "ดูความจำแล้ว", "Memori diperiksa", "Belleğe bakıldı"),
 }
 
 CONVERSATION_WORDS = {source: dict(zip(_ORDER, row, strict=True)) for source, row in _ROWS.items()}

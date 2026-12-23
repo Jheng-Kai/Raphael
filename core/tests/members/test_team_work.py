@@ -200,6 +200,25 @@ async def test_routine_latest_run_missing_run_and_deduplicated_finished_work(rig
         {"title": "Paused", "enabled": False, "schedule": "daily", "last_status": "", "last_at": "", "last_error": "Stored poll error"}]
 
 
+async def test_work_a_restart_goes_on_with_and_a_patrol_that_left_nothing_are_no_trouble_to_report(rig):
+    task(rig.conn, title="Went on after the restart", state="interrupted", reason="restart_resumed")
+    task(rig.conn, title="Cut for good", state="interrupted", reason="restart")
+    rid = routine(rig.conn, title="Patrol")
+    for age, state in ((3000, "done"), (2000, "interrupted"), (1000, "cancelled")):
+        at = NOW_MS - age
+        _, tid = turn(rig.conn, at=at, title="Patrol", status="withdrawn", source="routine")
+        task(rig.conn, at=at, title="Look around", state=state, turn_id=tid, routine_id=rid, schedule_provenance='{"silent": true}')
+        run(rig.conn, rid, started=at, finished=at, status=state, turn_id=tid)
+    assert [row["last_status"] for row in member(await report(rig))["routines"]] == ["done"]
+    for removed in ("", "routine_runs", "routines"):
+        if removed:
+            rig.conn.execute(f"DELETE FROM {removed}")
+        result = member(await report(rig))
+        assert result["finished"]["count"] == 0
+        assert [row["title"] for row in result["failed"]["recent"]] == ["Cut for good"]
+        assert [row["title"] for row in result["unfinished"]] == ["Cut for good"]
+
+
 async def test_waiting_questions_all_sources_and_terminal_tasks_excluded(rig):
     turn(rig.conn, status="confirm", text="Confirm change", at=NOW_MS - 2000)
     _, tid = turn(rig.conn, at=NOW_MS - 1000)

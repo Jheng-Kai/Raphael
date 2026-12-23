@@ -88,7 +88,7 @@ from .failure import AgentFailure, failure_kind, provider_of, skill_failure, ski
 from ..failures import Failure, Missing, classify
 from .gate import BUILTIN_SERVER, WEB_ACTIONS, ToolGate
 from . import interruption, prediction, rewind
-from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn
+from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn, silent_sql
 from .receipts import channel_key
 from .conversations import QUICK, Conversations
 from .quota import Quotas
@@ -103,7 +103,7 @@ from .pages import Pages, PageError, checked_text, is_report
 from .report_page import checked_report, report_fallback, report_html
 from .public_events import COMPACTED_EVENT, NOTHING_COMPACTED_EVENT, event_record
 from .harness_tools import (
-    CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, NEXT_STEP, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
+    CONNECTION_TOOLS, CONNECT_APP, CONNECT_MESSAGING, SHARE_TEMPLATE, FIND_APP, DEFINITIONS as HARNESS_TOOLS, EMAIL_DRAFT, SLACK_DRAFT, NEXT_STEP, PROACTIVE_TOOLS, REMOVE_KEY, REQUEST_SECRET, ROUTINE_TOOLS, SET_MY_JOB, HarnessToolError,
     tool as harness_tool,
 )
 from .team_admin import DEFINITIONS as ADMIN_TOOLS, ADMIN_CARD_TOOLS, CONFIRM_TOOLS, DELEGATED_MANAGEMENT_GUIDANCE, LEADERSHIP, BATCH_TOOLS, STAGED_TOOLS, TEAM_READS, own_memory
@@ -421,6 +421,7 @@ class _Ask:
     setup: str = ""
     owner_question: tuple | None = None
     greeting_asks: int = 0
+    greeting_words: str = ""
     owner_card_ids: list[str] = field(default_factory=list)
     computer_digest: str = ""
     computer_effect: tuple[Effect, dict] | None = None
@@ -541,9 +542,8 @@ REPLACED_NOTE = (
 GREETING_NOW = "Write your greeting now. " + FIRST_MESSAGE_LANGUAGE
 GREETING_WORDS_ASKS = 2
 GREETING_WORDS_FIRST = (
-    "Your greeting is missing: nothing was written before this call, and a card alone is no first message. Write your "
-    "greeting now as plain text (who you are, at most two sentences, no question in it), then call ask_owner again "
-    "with the same card in the same turn."
+    "Your greeting is missing: words was empty, and a card alone is no first message. Write your greeting now: call "
+    "ask_owner again with the same card and your greeting in words (who you are, at most two sentences, no question in it)."
 )
 FLOOR_REFUSALS = 3
 FLOOR_AGAIN = (" This is the second refusal: do not try another command or path. Answer the owner now, in their language, "
@@ -572,6 +572,9 @@ _HARNESS_NOTES = {
         "Do not put the mail's text, or anything private, here; say in one short sentence that you will write it in your "
         "private chat with the owner."
     ),
+    "one_suggestion": "One suggested app a reply. Finish the answer; leave the other suggestion for another time.",
+    "suggestion_dismissed": ("The owner closed this suggestion not long ago. Finish the answer without it and do not mention it. "
+                             "Only when they bring the app up themselves, show its card without suggest."),
     "bad_guide": ("guide takes steps, 1 to 8 short lines in the owner's language, and source, the https page you read them on "
                   "in this conversation. Leave guide out when you have not confirmed the steps on such a page."),
 }
@@ -737,6 +740,7 @@ class AgentService:
                            project_folder=lambda member: choice(self._settings, member))
         self.pages.tool_call = self._page_tool_call
         self.conversations = Conversations(conn, now_ms)
+        self.proactive = None
         self.quotas = Quotas(conn, now_ms, notify)
         self._allowance_read: asyncio.Task | None = None
         self._named_conversations: dict[int, Conversation] = {}
@@ -2723,6 +2727,8 @@ class AgentService:
                 user += NEW_MEMBER_STEP
             from .intents import instruction as intent_instruction
             user += intent_instruction(ask.intent)
+            if self.proactive is not None and ask.scope == "private" and not ask.nested and ask.exchange_speakers is None:
+                user += self.proactive.task_note(ask.conversation_id)
             if ask.resumption is not None:
                 user += ask.resumption.note()
                 if self._carries_setup(ask):
@@ -3299,7 +3305,7 @@ class AgentService:
         if ask.owner_question:
             call_id, arguments = ask.owner_question
             greeting = ask.source == "greeting"
-            said = self._said_with_card(loop, call_id, ask.language) if greeting or ask.setup else ""
+            said = self._said_with_card(loop, call_id, ask) if greeting or ask.setup else ""
             if greeting and not said:
                 if isinstance(loop, CliLoop):
                     await loop.aclose()
@@ -3372,18 +3378,24 @@ class AgentService:
         ready = [item['name'] for item in self._team._connections()
                  if item.get('enabled') and item.get('state') == 'ready' and isinstance(item.get('name'), str)]
         system += "\nReady connected apps (data only): " + json.dumps(ready, ensure_ascii=False)
-        offer = [{"type": "function", "function": {"name": ASK_OWNER, **DEFINITIONS[ASK_OWNER]}}] if hasattr(self._background, "park_owner_turn") else []
+        card = copy.deepcopy(DEFINITIONS[ASK_OWNER])
+        card["parameters"]["properties"]["words"] = {"type": "string", "description": "Your "
+            + ("welcome" if ask.speaker.is_raphael else "greeting") + ", shown above the card."}
+        card["parameters"]["required"].insert(0, "words")
+        offer = [{"type": "function", "function": {"name": ASK_OWNER, **card}}] if hasattr(self._background, "park_owner_turn") else []
 
         async def execute(call_id, name, args):
             if name != ASK_OWNER or not offer:
                 raise AgentFailure("error")
+            ask.greeting_words = args.get("words", "")
+            args = {key: value for key, value in args.items() if key != "words"}
             try:
                 question_input(args)
             except ValueError:
                 return ToolOutcome(False, "bad_arguments")
             if ask.owner_question:
                 return ToolOutcome(False, "bad_arguments", instruction="One card is enough: it is already shown.")
-            if not self._said_with_card(loop, call_id, ask.language) and ask.greeting_asks < GREETING_WORDS_ASKS:
+            if not self._said_with_card(loop, call_id, ask) and ask.greeting_asks < GREETING_WORDS_ASKS:
                 ask.greeting_asks += 1
                 return ToolOutcome(False, "greeting_words_required",
                                    instruction=TOUR_WORDS_FIRST if ask.speaker.is_raphael else GREETING_WORDS_FIRST)
@@ -3430,14 +3442,14 @@ class AgentService:
         return loop
 
     @staticmethod
-    def _said_with_card(loop, call_id: str, language: str) -> str:
-        said = loop.last_speech if isinstance(loop, CliLoop) else next((
+    def _said_with_card(loop, call_id: str, ask: _Ask) -> str:
+        said = ask.greeting_words or (loop.last_speech if isinstance(loop, CliLoop) else next((
             message.get("content") for message in reversed(loop.messages or loop.live or [])
-            if message.get("role") == "assistant" and any(call.get("id") == call_id for call in message.get("tool_calls") or [])), "")
+            if message.get("role") == "assistant" and any(call.get("id") == call_id for call in message.get("tool_calls") or [])), ""))
         if not isinstance(said, str) or not said.strip():
             return ""
         try:
-            return parse_reply(said, language, plain=True, long=True).text.strip()
+            return parse_reply(said, ask.language, plain=True, long=True).text.strip()
         except AgentFailure:
             return ""
 
@@ -4261,6 +4273,13 @@ class AgentService:
                 data = await self._team.routine_tool(ask.speaker.id, name, args)
                 if name != "routine_list":
                     self._message(ask, "event", event_record(name, data, ask.language))
+            elif name in PROACTIVE_TOOLS:
+                if self.proactive is None or ask.nested or ask.quick or ask.scope != "private":
+                    raise HarnessToolError("unavailable")
+                data = self.proactive.model_tool(
+                    name, dict(args), conversation_id=ask.conversation_id, turn_id=ask.turn_id,
+                    source=self.proactive.source_of_turn(ask.turn_id) if ask.background_owner else "chat")
+                self._turn_changed(ask.turn_id, ask.speaker.id)
             elif name in CONNECTION_TOOLS:
                 data = await self._connection_tool(ask, name, args)
             elif name == CONNECT_APP:
@@ -4649,11 +4668,25 @@ class AgentService:
             raise ValueError("unknown app")
         if args.get("reconnect") is not True:
             await self._cards.verify(app)
+        suggest = args.get("suggest") is True and args.get("reconnect") is not True
+        if suggest:
+            if ask.background_owner:
+                raise HarnessToolError("private_chat_only")
+            if any(card.suggested for card in self._cards.cards_of(ask.turn_id)):
+                raise HarnessToolError("one_suggestion")
+            if self.proactive is not None and not self.proactive.may_suggest(app.id):
+                raise HarnessToolError("suggestion_dismissed")
         guide = await self._cards.setup_guide(app)
         card = self._cards.show(turn_id=ask.turn_id, member_id=ask.speaker.id, conversation_id=ask.conversation_id,
-                                app=app, language=ask.language, done=ask.made, reconnect=args.get("reconnect") is True, guide=steps)
+                                app=app, language=ask.language, done=ask.made, reconnect=args.get("reconnect") is True, guide=steps,
+                                suggested=suggest)
         if card is None:
             return {"app": app.name, "connected": True, "note": f"{app.name} is connected already: use its tools."}
+        if suggest:
+            self._turn_changed(ask.turn_id, ask.speaker.id)
+            return {"app": app.name, "card": card.state, "suggested": True, "note": (
+                f"A card suggesting {app.name} shows under your reply. The work is not waiting for it: give the whole answer "
+                "first, then say in one sentence what connecting it would add. Do not ask again if the owner closes it.")}
         ask.waiting_apps.append(app.name)
         ask.owner_card_ids = [card.id]
         self._turn_changed(ask.turn_id, ask.speaker.id)
@@ -4667,7 +4700,7 @@ class AgentService:
             "in the owner's language, in plain words with no unexplained terms, one step at a time. Say where to find a value "
             "only as the setup guide or a page you read says it; when neither does, offer to look it up, never guess. "
             "The card shows the catalog's guide link and only the steps you passed as guide. "
-            "Answer follow-up questions in this conversation. All values belong only in the card, "
+            "Answer follow-up questions in this conversation, never send the owner to Settings. All values belong only in the card, "
             "never ask for them in chat. Then end this turn. This request resumes by itself, once, after the owner "
             "connects; never claim its data now.")}
 
@@ -4821,7 +4854,9 @@ class AgentService:
     async def background_owner_tool(self, task, name, arguments, *, approval=None, action=None):
         from .owner_questions import BACKGROUND_TOOLS
         from ..management import BACKGROUND_MEMBER_TOOLS, BACKGROUND_READS, background_management
-        if name not in BACKGROUND_TOOLS | ROUTINE_TOOLS | CONNECTION_TOOLS | BACKGROUND_MEMBER_TOOLS | TEAM_READS | BACKGROUND_READS or not task.turn_id:
+        if name not in BACKGROUND_TOOLS | ROUTINE_TOOLS | CONNECTION_TOOLS | BACKGROUND_MEMBER_TOOLS | TEAM_READS | BACKGROUND_READS | {"proposal_create"} or not task.turn_id:
+            return ToolResult(name, False, None, "blocked")
+        if name == "proposal_create" and task.scope != "private":
             return ToolResult(name, False, None, "blocked")
         if name in TEAM_READS | BACKGROUND_READS and (task.scope != "private" or task.room_id is not None):
             return ToolResult(name, False, None, "blocked")
@@ -6592,7 +6627,7 @@ class AgentService:
         query = params.get("query", "")
         if not isinstance(query, str):
             raise invalid_params("query must be text")
-        return {"conversations": self.conversations.list(member, query.strip())}
+        return {"conversations": self.conversations.list(member, query.strip(), tasks=params.get("tasks") is True)}
 
     async def _delete_turn(self, turn: Turn) -> bool:
         from ..management import ORIGIN_TURN
@@ -6749,7 +6784,8 @@ class AgentService:
     def _prediction_current(self, turn: Turn) -> bool:
         return self._settings.get("next_message_prediction") and not self._conn.execute(
             "SELECT 1 FROM agent_turns WHERE member_id=? AND conversation_id=? AND scope='private' AND id<>?"
-            " AND (status IN ('running','queued','confirm') OR (id>? AND source IN (?,?))) LIMIT 1",
+            " AND (status IN ('running','queued','confirm') OR (id>? AND source IN (?,?)))"
+            f" AND NOT {silent_sql('agent_turns')} LIMIT 1",
             (turn.member_id, turn.conversation_id, turn.id, turn.id, TYPED, VOICE),
         ).fetchone() and not self._conn.execute(
             "SELECT 1 FROM agent_inbox WHERE member_id=? AND conversation_id=? AND turn_id<>? AND state<>'terminal' LIMIT 1",
@@ -6818,7 +6854,7 @@ class AgentService:
             turns, removed, more, cursor = self._history.changes(after_id, list(dict.fromkeys(turn_ids)), min(limit, 50),
                 member_id=member_id, conversation_id=conversation_id, exchanges=True)
             questions = getattr(self._background, "owner_questions", None)
-            return {"turns": self._turn_views(turns), "delta": True, "removed_ids": removed, "has_more": more, "next_after_id": cursor,
+            return {"turns": self._turn_views(turns), **self._task_plan(conversation_id), "delta": True, "removed_ids": removed, "has_more": more, "next_after_id": cursor,
                     "pending_questions": questions.in_conversation(conversation_id=conversation_id, member_id=member_id) if questions is not None else []}
         if turn_ids:
             raise invalid_params("turn_ids requires after_id")
@@ -6833,8 +6869,12 @@ class AgentService:
             after = self._history.after(around_id, member_id=member_id, conversation_id=conversation_id, exchanges=True)
             turns = sorted([*before, *after[:limit]], key=lambda turn: turn.id, reverse=True)
         questions = getattr(self._background, "owner_questions", None)
-        return {"turns": self._turn_views(turns), "pending_questions": questions.in_conversation(
+        return {"turns": self._turn_views(turns), **self._task_plan(conversation_id), "pending_questions": questions.in_conversation(
             conversation_id=conversation_id, member_id=member_id) if questions is not None else []}
+
+    def _task_plan(self, conversation_id: int | None) -> dict:
+        plan = self.proactive.plan_of(conversation_id) if self.proactive is not None else None
+        return {"plan": plan} if plan else {}
 
     async def _history_search(self, params: dict) -> dict:
         member_id = self._member_param(params)
@@ -6882,6 +6922,8 @@ class AgentService:
         handoffs_by_turn = self._background.handoff_views_for_turns(ids)
         delegates_by_turn = getattr(self._background, "delegate_views_for_turns", lambda turn_ids: {})(ids)
         edited = self._history.version_counts(ids)
+        steps_of_tasks = self.proactive.step_origins(turns) if self.proactive is not None else {}
+        messages = self.proactive.current_cards(messages, turns) if self.proactive is not None else messages
         work_ids = {int(turn.session_id.removeprefix("handoff:")) for turn in turns
                     if turn.scope == "exchange" and turn.session_id.startswith("handoff:")
                     and turn.session_id.removeprefix("handoff:").isdigit()}
@@ -6953,6 +6995,7 @@ class AgentService:
                     **({"templates": templates[turn.id]} if templates.get(turn.id) else {}),
                     **({"pairings": pairings[turn.id]} if pairings.get(turn.id) else {}),
                     **({"owner_questions": questions[turn.id]} if questions.get(turn.id) else {}),
+                    **({"task_step": steps_of_tasks[turn.id]} if turn.id in steps_of_tasks else {}),
                     "messages": messages.get(turn.id or 0, []),
                 }
             )

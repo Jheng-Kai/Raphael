@@ -10,6 +10,7 @@ from weakref import WeakKeyDictionary
 import httpx
 
 from .attachments import PDF_TYPE, checked
+from .backend_http import response_failure
 from .common import ServiceError, fit
 from .fetch import PageFetcher, checked_url, decoded
 from ..worker.html import html_to_text
@@ -128,14 +129,9 @@ def _results(items: Any, title: str, url: str, snippet: Callable[[dict], Any]) -
     return found
 
 
-def _status_error(status: int) -> ServiceError:
-    if status in (401, 403):
-        return ServiceError("auth")
-    if status == 402:
-        return ServiceError("credits")
-    if status == 429:
-        return ServiceError("rate_limit")
-    return ServiceError("http_error")
+def _status_error(status: int, raw: bytearray) -> ServiceError:
+    kind = response_failure(status, raw)
+    return ServiceError(kind if kind in ("auth", "credits", "rate_limit") else "http_error")
 
 
 async def _call(
@@ -152,7 +148,12 @@ async def _call(
             if response.status_code == 429:
                 raise _RateLimited(response.headers.get("Retry-After"))
             if not response.is_success:
-                raise _status_error(response.status_code)
+                refusal = bytearray()
+                async for chunk in response.aiter_bytes():
+                    refusal.extend(chunk)
+                    if len(refusal) > 64 * 1024:
+                        break
+                raise _status_error(response.status_code, refusal)
             raw = bytearray()
             async for chunk in response.aiter_bytes():
                 raw.extend(chunk)

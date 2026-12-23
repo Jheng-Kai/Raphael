@@ -59,7 +59,7 @@ class Activity:
         return self.task_source(member_id) if self.task_source else self.task_states.get(member_id, ())
 
     def describe(self, member_id, waiting=None, *, tasks=None):
-        tasks = self.task_list(member_id) if tasks is None else tasks
+        tasks = [task for task in (self.task_list(member_id) if tasks is None else tasks) if not task.get("silent")]
         state = self.state(member_id, tasks=tasks, waiting=waiting)
         return state, self.label(member_id, state, tasks=tasks)
 
@@ -210,13 +210,15 @@ def tool_step(name, *, scope=None):
     return decorate
 
 
-def member_turn(member, *, status=None, waiting=None, background=False):
+def member_turn(member, *, status=None, waiting=None, background=False, silent=None):
     def decorate(function):
         @wraps(function)
         async def observed(self, *args, **kwargs):
             if background:
                 while not self.activity.turns_allowed.is_set():
                     await self.activity.turns_allowed.wait()
+            if silent and silent(self, *args, **kwargs):
+                return await function(self, *args, **kwargs)
             with self.activity.turn(member(self, *args, **kwargs)) as run:
                 result = await function(self, *args, **kwargs)
                 if status:

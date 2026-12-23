@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
 
@@ -40,6 +42,11 @@ describe("the setup", () => {
     expect(html).toContain('data-msg="connect"');
     expect(html).not.toContain('<p class="foot">');
     expect(visible(html)).toBe(`Telegram BotFather ${t("msg.tg.step1")} 機器人權杖 連接`);
+  });
+
+  test("every platform's mark takes the same room, so the names stand in one line", () => {
+    const sized = [...readFileSync(join(__dirname, "messaging.css"), "utf8").matchAll(/^([^{\n]*\.mono[^{\n]*)\{[^}]*\bwidth:/gm)].map(found => found[1].trim());
+    expect(sized).toEqual([".msg .mono.md"]);
   });
 
   test("the first row carries Telegram's mark and a dot that says it is not connected", () => {

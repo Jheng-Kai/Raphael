@@ -17,6 +17,14 @@ def save_metrics(conn, kind, run_id, started, finished, calls):
     conn.commit()
 
 
+TASK_TITLE = (
+    "SELECT COALESCE(NULLIF(CASE WHEN w.session_id LIKE 'proactive:%' THEN COALESCE(NULLIF(a.question,''), s.goal, p.title) ELSE w.text END,''), w.report_text, '')"
+    " FROM worker_tasks w LEFT JOIN agent_turns a ON a.id=w.turn_id LEFT JOIN proactive_steps s"
+    " ON s.worker_task_id=w.id LEFT JOIN proactive_tasks p"
+    " ON p.id=CAST(substr(w.session_id, 11) AS INTEGER) WHERE w.id=?"
+)
+
+
 class RunAnalytics:
     def __init__(self, conn, now_ms, providers=None, *, spend=None, settings=None):
         self.conn, self.now_ms, self.providers = conn, now_ms, providers
@@ -104,7 +112,7 @@ class RunAnalytics:
                     ).fetchone() or ("",)
                 rows.append({"kind": kind, "id": item["id"], "at_ms": item["created_at_ms"], "started_at_ms": started,
                              "duration_ms": duration, "member_id": mid, "member_name": member, "avatar": avatar,
-                             "title": item["question"] if kind == "turn" else (routine[0] if routine else item["text"]),
+                             "title": item["question"] if kind == "turn" else (routine[0] if routine else self.conn.execute(TASK_TITLE, (item["id"],)).fetchone()[0]),
                              "model": model, "provider": self._provider(model), "routine": routine[0] if routine else "",
                              "cost_usd": item["cost_usd"], "tokens": metric["tokens"] if metric else None, "model_spans": spans,
                              "ai_steps": max(metric["ai_steps"], models) if metric else models, "tools": tools,

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import { routineSentenceHTML } from "./members";
@@ -16,6 +18,11 @@ test.each(["en", "zh-TW", "ja"] as const)("trigger sentences weight the verb and
   expect(document.querySelector('.routine-object')!.textContent).toContain('08:00');
   const webhook = routineSentenceHTML({schedule:null,when:{webhook:true}} as Pick<Routine,'schedule'|'when'>);
   expect(webhook).toContain('POST');
+});
+
+test("a schedule breaks between its parts, never inside a word such as the zone's name", () => {
+  const css = readFileSync(join(__dirname, "automations.css"), "utf8");
+  expect(css).toMatch(/^\.routine-object \{[^}]*word-break: keep-all; overflow-wrap: anywhere;[^}]*\}/m);
 });
 
 test("a one-time sentence shows a clock and its local date and time", () => {
@@ -36,4 +43,16 @@ test("a routine transcript line names the routine and opens the exact routine", 
   expect(document.querySelector('button[data-act="open-routine"]')?.getAttribute('data-routine')).toBe('4');
   expect(document.querySelector('.routine-origin')?.textContent).toContain('Sample routine');
   expect(document.body.textContent).not.toContain('POST');
+});
+
+test("a step of Raphael's own, in the task's conversation, is headed by its goal and has nothing to open", () => {
+  const step = (conversation_id: number, of: number | null = 40): string => routineLineHTML({ id: 12, conversation_id, question: "Draft the sample text", task_step: { task_id: 5, conversation_id: of } } as unknown as AgentTurn);
+  document.body.innerHTML = step(40);
+  expect(document.querySelector(".routine-origin")?.textContent).toBe("Draft the sample text");
+  expect(document.querySelector("button")).toBeNull();
+  document.body.innerHTML = step(7);
+  expect(document.querySelector('button[data-rz="open-task"]')?.getAttribute("data-conversation")).toBe("40");
+  const named = document.querySelector(".routine-origin")!.textContent;
+  document.body.innerHTML = step(7, null);
+  expect([document.querySelector(".routine-origin")!.textContent, document.querySelector("button")]).toEqual([named, null]);
 });

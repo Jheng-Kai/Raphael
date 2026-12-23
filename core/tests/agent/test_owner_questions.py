@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from .conftest import unseen_run
 from .test_service import make_rig  # noqa: F401
 from .test_narration import chat, typed
 from background.conftest import Rig as BackgroundRig, plugins, report, until  # noqa: F401
@@ -366,12 +367,17 @@ async def test_the_chiefs_pending_question_is_available_outside_the_loaded_page(
     assert not background.service.owner_questions.in_conversation(conversation_id=conversation_id, member_id=1)
 
 
-async def test_a_dismissed_or_latest_question_stays_where_it_is(wired, client):
+@pytest.mark.parametrize("quiet", [False, True], ids=["alone", "beside a routine run the owner is shown nothing of"])
+async def test_a_dismissed_or_latest_question_stays_where_it_is(wired, client, quiet):
     agent, background = wired
     client.chats = [chat("I need your date.", ("ask_owner", {"question": "Which day?", "options": ["Monday"]}))]
     await typed(agent, "Arrange a visit")
     [asked] = await agent.turns()
     [question] = asked["owner_questions"]
+    if quiet:
+        unseen_run(agent.conn, agent.history.add(
+            session_id="routine:1", question="Patrol", route="routine", prefix="", text="", status="running", source="routine",
+            conversation_id=agent.service.conversations.main(0)))
     assert (await background.rpc.call("owner_questions.bring", {"id": question["id"]}))["turn_id"] == asked["id"]
     background.client.replies = [report("No date chosen.")]
     await background.rpc.call("owner_questions.answer", {"id": question["id"], "answer": None})

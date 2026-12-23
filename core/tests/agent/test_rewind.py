@@ -17,14 +17,15 @@ from raphael_core.connectors.secret_cards import SecretCardStore
 from raphael_core.protocol import BUSY, INVALID_PARAMS, RpcError
 from raphael_core.services.attachment_store import AttachmentStore
 from second_conversation import another_conversation
+from .conftest import unseen_run
 from .test_conversation_cleanup import exchange
 from .test_narration import chat, typed
 from .test_service import make_rig, until
 
 
-def rewind(rig, turn, last, position=None):
+def rewind(rig, turn, last, position=None, conversation=None):
     seen = position if position is not None else rig.history.get(last).read_id or last
-    return rig.call("agent.history.rewind", dict(member_id=0, conversation_id=rig.service.conversations.main(),
+    return rig.call("agent.history.rewind", dict(member_id=0, conversation_id=conversation or rig.service.conversations.main(),
                                                 turn_id=turn, expected_last_turn_id=last, expected_last_position=seen))
 
 
@@ -312,6 +313,7 @@ async def test_every_column_that_points_at_a_message_is_decided_for_going_back(m
                "connection_proposals.turn_id", "email_drafts.origin_turn_id", "email_drafts.turn_id", "handback_cards.turn_id",
                "member_template_cards.turn_id", "messaging_pairing_cards.turn_id", "owner_questions.turn_id", "permission_cards.turn_id",
                "room_exchanges.active_turn", "room_messages.turn_id", "room_reply_intents.turn_id", "secret_cards.turn_id",
+               "proactive_tasks.plan_turn_id", "proactive_tasks.report_turn_id", "proactive_tasks.run_turn_id",
                "task_outbox.destination_turn_id", "worker_tasks.source_turn_id", "worker_tasks.turn_id"}
     removed_or_kept = {"agent_messages.after_turn_id", "agent_messages.turn_id", "agent_steps.turn_id", "agent_turn_versions.turn_id",
                        "computer_suggestions.turn_id", "conversation_context_summaries.through_turn_id", "agent_inbox.steered_into",
@@ -332,6 +334,27 @@ async def test_every_column_that_points_at_a_message_is_decided_for_going_back(m
     assert [column for column in checked if column.split(".")[0] not in source] == []
 
 
+@pytest.mark.parametrize("pointer", ["plan_turn_id", "run_turn_id", "report_turn_id"])
+async def test_a_task_of_raphaels_keeps_its_start_its_list_and_its_result(make_rig, conn, pointer):
+    rig = make_rig()
+    task = rig.service.conversations.create_task("Compare prices")
+    start, target, held, last = (rig.history.add(session_id=session, question=question, prefix="", text="Answer", status="done",
+        route="answer", source="app", conversation_id=task) for session, question in (
+            ("proactive:1:run", "Start"), ("a", "Use another list"), ("b", "Shorter"), ("c", "Thanks")))
+    with conn:
+        conn.execute(f"INSERT INTO proactive_tasks(title,conversation_id,{pointer},created_at_ms) VALUES ('Compare prices',?,?,0)", (task, held))
+    with pytest.raises(RpcError) as error:
+        await rewind(rig, target, last, conversation=task)
+    assert error.value.message == "shared" and rig.history.get(target) and rig.history.get(held)
+    with conn:
+        conn.execute(f"UPDATE proactive_tasks SET {pointer}=?", (start,))
+    with pytest.raises(RpcError) as error:
+        await rewind(rig, start, last, conversation=task)
+    assert error.value.code == INVALID_PARAMS and not going_back.candidate(rig.history.get(start))
+    await rewind(rig, target, last, conversation=task)
+    assert rig.history.get(start) and not any(rig.history.get(turn) for turn in (target, held, last))
+
+
 async def test_cancelling_a_message_the_member_already_read_keeps_it(make_rig, conn):
     rig = make_rig()
     host = rig.seed("Working", "Answer")
@@ -341,6 +364,17 @@ async def test_cancelling_a_message_the_member_already_read_keeps_it(make_rig, c
                      "created_at_ms) VALUES (?,'steer',0,?,1,'terminal','steered',?,'{}',0)", (steer, rig.service.conversations.main(), host))
     assert await rig.call("agent.history.retract", {"member_id": 0, "session_id": "steer", "turn_id": steer}) == {"deleted": 0, "read": True}
     assert rig.history.get(steer) and rig.history.get(host)
+
+
+@pytest.mark.parametrize("state", ["running", "withdrawn"])
+async def test_a_routine_run_the_owner_is_shown_nothing_of_never_holds_going_back(make_rig, conn, state):
+    rig = make_rig()
+    kept, target, last = rig.seed("Kept", "Z"), rig.seed("First", "A"), rig.seed("Last", "B")
+    quiet = rig.history.add(session_id="routine:1", question="Patrol", route="routine", prefix="", text="", status=state,
+                            source="routine", conversation_id=rig.service.conversations.main())
+    unseen_run(conn, quiet)
+    assert (await rewind(rig, target, last))["draft"]["text"] == "First"
+    assert [turn.id for turn in rig.history.list(limit=10)] == [kept] and rig.history.get(quiet)
 
 
 async def test_expired_cards_do_not_hold_going_back(make_rig, conn):

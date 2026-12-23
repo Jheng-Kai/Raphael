@@ -1,3 +1,4 @@
+import { proactiveJa } from "./proactive-catalogs";
 import { rewindJa } from "./rewind-catalogs";
 import { permissionJa } from "./permission-catalogs";
 import { tourJa } from "./tour-catalogs";
@@ -179,20 +180,6 @@ export const ja = {
   "services.automatic": "自動",
   "services.why.searchAuto": "サブスクリプションのメンバーは付属の検索を使い、ほかのメンバーは設定済みのサービス、次に無料のサービスを使います。",
   "services.freeNote": "設定した検索がどれも応答しないとき、検索語は Exa、次に Parallel へ送られます。無料でキーも不要です。",
-  "services.members": "各メンバーが使う検索",
-  "services.ownSearch": "{p0} 付属の検索",
-  "services.free": "{p0}（無料）",
-  "services.asksFirst": "{p0}、検索のたびに確認します",
-  "services.apiOnly": "{p0}、OpenRouter の検索は OpenRouter のモデルを使うメンバー専用です",
-  "services.refused": "ルールにより、このメンバーはウェブ検索できません",
-  "services.test": "テスト",
-  "services.testMember": "{p0} が使う検索をテスト",
-  "services.answered": "{p0} が応答しました",
-  "services.noAnswer": "どの検索も応答しませんでした",
-  "services.setUp": "上のサービスを開いてキーかアドレスを入力し、もう一度テストしてください。",
-  "services.cause.limit": "利用上限に達しています",
-  "services.cause.unset": "未設定",
-  "services.cause.failed": "使える応答なし",
   "services.useThis": "{p0} を使用",
   "services.why.searchOpenrouter": "OpenRouter キーで検索します。追加の登録は不要ですが、検索ごとに課金されます。",
   "services.why.searchBrave": "Brave 独自の検索エンジン。毎月の無料枠があります。Brave の API キーが必要です。",
@@ -1744,7 +1731,7 @@ export const ja = {
   "memberSettings.savePosition": "位置を保存",
   "memberSettings.dragToReposition": "画像をドラッグして位置を調整",
   "members.profile.retry": "再試行",
-  "members.profile.noRoutines": "会話で頼むと、定期タスクを作成できます",
+  "members.profile.noRoutines": "定期タスクはまだありません",
   "members.sidePin": "ピン留め",
   "members.sideUnpin": "ピン留めを解除",
   "members.sideUnread": "未読にする",
@@ -2132,5 +2119,5 @@ export const ja = {
   "report.allWellNoLimit": "《告。全システム正常。》",
   "usage.weeklyOpus": "週間枠 · Opus",
   "usage.weeklySonnet": "週間枠 · Sonnet",
-  ...tourJa, ...analysisJa, ...rewindJa, ...permissionJa,
+  ...tourJa, ...analysisJa, ...proactiveJa, ...rewindJa, ...permissionJa,
 } satisfies Messages;

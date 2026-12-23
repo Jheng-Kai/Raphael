@@ -96,6 +96,7 @@ DELETE_TRIES = 3
 DELETE_RETRY_S = 0.2
 LEVEL_HZ = 30.0
 PROGRESS_INTERVAL_S = 0.1
+CONNECTING = frozenset({"integrations.connect", "connectors.connect", "connectors.google.connect"})
 SHUTDOWN_PATIENCE_S = 3.0
 STARTUP_GRACE_S = 8
 
@@ -911,10 +912,6 @@ class App(Router):
         for tools in (self.agent._tools, self.background._tools):
             tools.withholding = self.login_vault.withholding
         self.agent.register(self)
-        from .agent.search_routes import SearchRoutes
-        self.search_routes = SearchRoutes(self.agent, self.members)
-        self.search_routes.register(self)
-        self.services.search_members = self.search_routes.members
         self.desktop_viewer.problem_note = self.agent.computer_view_problem
         self.register("integrations.card_close", self.agent.close_waiting_card)
         self.rooms.turn_view = lambda turn: self.agent._turn_views([turn])[0]
@@ -952,6 +949,17 @@ class App(Router):
         self.background.use_cli(self.agent._cli_brains, self.agent.quotas.record)
         self.members.add_waiting_source(self.background.waiting_member_cards)
         self.members.add_waiting_source(self.handbacks.store.waiting)
+        from .proactive.service import ProactiveService
+        self.proactive = ProactiveService(
+            self._conn, history=self.agent._history, background=self.background, members=self.members,
+            settings=SettingsStore(self._conn), notify=self.notify,
+            language=lambda: self.agent.language, call=self.call)
+        self.proactive.register(self)
+        self.agent.proactive = self.background.proactive = self.cards.proactive = self.proactive
+        self.members.routine_text = self.proactive.routine_text
+        self.members.routine_held = self.proactive.routine_held
+        self.members.routine_silent = self.proactive.routine_silent
+        self.members.add_waiting_source(self.proactive.waiting_cards)
         self.handbacks.needs_owner = self.members.needs_input
         self.background.use_member_names(self.members.name_of)
         self.desktop_viewer.task_artifact = self.background.artifact_path
@@ -1186,6 +1194,7 @@ class App(Router):
             ("close the level meter", close_meter),
             ("stop the account usage refresh", self.brain.aclose),
             ("end the messaging connections", self.messaging.aclose),
+            ("stop making Raphael's built-in routines", self.proactive.aclose),
             ("stop the routines' scheduler", self.members.aclose),
             ("end the background tasks", self.background.aclose),
             ("stop the list of apps' renewal", self.connectors.aclose),
@@ -1407,7 +1416,23 @@ class App(Router):
                 asyncio.get_running_loop().call_soon(self.agent.sync_owner_cards)
             self.members.turn_arrived(params["turn_id"])
             self.rooms.turn_arrived(params["turn_id"])
+            self._tell_proactive("look_soon", True)
         self.notify(method, params)
+
+    async def call(self, method: str, params: dict | None = None) -> Any:
+        result = await super().call(method, params)
+        if method in CONNECTING and result.get("connected") is True:
+            self._tell_proactive("look_soon")
+        return result
+
+    def _tell_proactive(self, name: str, *arguments: object) -> None:
+        proactive = getattr(self, "proactive", None)
+        if proactive is None:
+            return
+        try:
+            asyncio.get_running_loop().call_soon(getattr(proactive, name), *arguments)
+        except RuntimeError:
+            getattr(proactive, name)(*arguments)
 
     def _worker_notice(self, method: str, params: dict) -> None:
         self.notify(method, params)
@@ -1416,6 +1441,8 @@ class App(Router):
                 self.members.needs_input(params["member_id"])
             self._tell_chat_to_answer_here(params.get("task_id"))
             return
+        if method == "worker.changed":
+            self._tell_proactive("worker_changed", params.get("task_id"), params.get("state"))
         if method == "worker.changed" and params.get("state") in FINAL_STATES:
             ended = self.background.task(params["task_id"]) if type(params.get("task_id")) is int else None
             if ended is not None and ended.turn_id:
@@ -1491,7 +1518,7 @@ class App(Router):
             return
         self._deferred_started = True
         starts = [self.vm.start_monitor, self.agent.prewarm, self.memory.start, self.members.start, self.rooms.start,
-                  self.connectors.start_watch]
+                  self.connectors.start_watch, self.proactive.start_routines]
         if self.cli_records is not None:
             starts.append(self.cli_records.start)
         for start in starts:

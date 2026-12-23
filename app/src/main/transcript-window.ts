@@ -86,7 +86,7 @@ export function mountTranscriptWindow(scroll: HTMLElement, thread: HTMLElement, 
     scroll.dataset.windowBefore = String(window.before); scroll.dataset.windowLater = String(window.after);
   };
   const extend = async (earlier: boolean): Promise<void> => {
-    if (expanding || scroll.closest("[hidden]")) return;
+    if (expanding || scroll.closest("[hidden], [data-rz-view]")) return;
     expanding = true;
     const viewport = scroll.getBoundingClientRect();
     const nodes = [...thread.children].filter(node => node.classList.contains("tn")) as HTMLElement[];

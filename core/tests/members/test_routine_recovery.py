@@ -529,7 +529,8 @@ async def test_routine_run_finishes_after_exit_at_worker_start(tmp_path, monkeyp
             await worker.aclose()
 
 
-async def test_a_queued_routine_run_older_than_the_window_does_not_start_after_restart(tmp_path):
+@pytest.mark.parametrize("silent,ends", [(False, "cancelled"), (True, "withdrawn")], ids=["shown", "silent"])
+async def test_a_queued_routine_run_older_than_the_window_does_not_start_after_restart(tmp_path, silent, ends):
     from raphael_core.agent.gate import ToolGate
     from raphael_core.agent.tools import Tools
     from raphael_core.background.service import BackgroundService
@@ -541,6 +542,7 @@ async def test_a_queued_routine_run_older_than_the_window_does_not_start_after_r
 
     async with open_scheduler(tmp_path) as rig:
         worker = install(rig)
+        rig.service.routine_silent = lambda routine: silent
         try:
             routine = await make(rig, member_id=0)
             rig.wall.now = slot = routine["next_run"]
@@ -561,7 +563,7 @@ async def test_a_queued_routine_run_older_than_the_window_does_not_start_after_r
             [stored] = rig.conn.execute("SELECT run_id, skipped_at, reason FROM routine_slots WHERE scheduled=?", (slot,))
             assert stored["run_id"] is None and stored["skipped_at"] is not None
             assert stored["reason"] == "outside_window"
-            assert rig.conn.execute("SELECT status FROM agent_turns WHERE id=?", (task["turn_id"],)).fetchone()[0] == "cancelled"
+            assert rig.conn.execute("SELECT status FROM agent_turns WHERE id=?", (task["turn_id"],)).fetchone()[0] == ends
             assert rig.service.store.run_count(routine["id"]) == 0
             assert rig.service.store.routine(routine["id"]).last_error == ""
             [run] = (await rig.call("routines.runs", {"routine_id": routine["id"]}))["runs"]

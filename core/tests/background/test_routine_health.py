@@ -35,7 +35,7 @@ def test_a_routine_has_every_read_only_tool_its_member_has_in_the_conversation()
         return {name for name in names if name in READS or name in snapshot.refs and snapshot.refs[name].tier == Tier.T0
                 or name in snapshot.work and _native_tool(name).tier == Tier.T0}
 
-    needs_the_owner_at_the_screen = {"show", "computer"}
+    needs_the_owner_at_the_screen = {"show", "computer", "task_plan"}
     assert reads(conversation) - needs_the_owner_at_the_screen <= reads(routine) | set(routine.refs)
 
 

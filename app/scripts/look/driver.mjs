@@ -146,7 +146,7 @@ async function primaryKey(page) {
 }
 
 export async function perform(page, step, evidenceDirectory) {
-  if (step.wide && await page.evaluate(() => matchMedia("(max-width: 859px)").matches)) return { action: step.action, skipped: "narrow" };
+  if (step.wide && await page.evaluate(() => matchMedia("(max-width: 767px)").matches)) return { action: step.action, skipped: "narrow" };
   let stableAssertion;
   const visible = async (selector, timeout = 6000) => {
     try { return (await page.waitForFunction(findVisibleElement, { timeout }, selector)).asElement(); }
@@ -635,6 +635,12 @@ export async function perform(page, step, evidenceDirectory) {
         const viewport = page.viewport();
         await page.mouse.move(Math.round((viewport?.width ?? 1120) / 2), 1);
       }
+      break;
+    }
+    case "raphael": {
+      await click('#nav .rz-entry');
+      const viewport = page.viewport();
+      await page.mouse.move(Math.round((viewport?.width ?? 1120) / 2), 1);
       break;
     }
     case "member-column": {
@@ -1200,7 +1206,7 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "member":
-      if (step.id === 0) { await click('#nav .sidebar-account'); await visible('#app-popover.account-menu'); await click('#app-popover.account-menu [data-account="raphael"]'); }
+      if (step.id === 0) await click('#nav .rz-entry');
       else await click(`.mb-col [data-member="${step.id}"]`);
       break;
     case "room": await click(`[data-room="${step.id}"]`); break;

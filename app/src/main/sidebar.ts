@@ -66,7 +66,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   const search = column.querySelector<HTMLElement>('[data-col="search"]')!;
   const add = column.querySelector<HTMLElement>('[data-col="add"]')!;
   const foot = nav.querySelector<HTMLElement>(".side-foot")!;
-  const compactWindow = matchMedia("(max-width: 899px)");
+  const compactWindow = matchMedia("(max-width: 767px)");
   let collapsed = false;
   try { collapsed = localStorage.getItem("raphael.sidebar.collapsed") === "true"; } catch { }
   let width: number | null = savedWidth(WIDTH_KEY, MIN_WIDTH, MAX_WIDTH);

@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 
 const css = readFileSync(new URL("../src/main/styles.css", import.meta.url), "utf8");
+const richCss = readFileSync(new URL("../src/main/message-rich.css", import.meta.url), "utf8");
+const washes = Object.fromEntries([...richCss.matchAll(/--(surface-2|hover|pressed): color-mix\(in srgb, var\(--text\) (\d+)%, var\(--reply-surface\)\)/g)].map(([, name, share]) => [name, Number(share) / 100]));
 const overlayCss = readFileSync(new URL("../src/overlay/overlay.css", import.meta.url), "utf8");
 const tokens = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]));
 const light = tokens(css.match(/:root\s*\{([\s\S]*?)\n\}/)[1]);
@@ -25,7 +27,8 @@ const ratio = (a, b) => {
   if (!Number.isFinite(result)) throw new Error(`Invalid contrast pair: ${a}, ${b}`);
   return result;
 };
-const surfaces = ["side", "content", "panel", "surface-2", "menu", "btn", "key", "hover", "pressed", "selected", "accent-soft", "float", "dialog", "float-ctl", "float-ctl-hover", "float-hover", "float-pressed"];
+const blend = (over, share, under) => "#" + [1, 3, 5].map((at) => Math.round(parseInt(over.slice(at, at + 2), 16) * share + parseInt(under.slice(at, at + 2), 16) * (1 - share)).toString(16).padStart(2, "0")).join("");
+const surfaces = ["side", "content", "panel", "surface-2", "rise", "menu", "btn", "key", "hover", "pressed", "selected", "accent-soft", "float", "dialog", "float-ctl", "float-ctl-hover", "float-hover", "float-pressed"];
 const report = {};
 for (const [theme, palette] of Object.entries({ light, dark })) {
   const contrast = {};
@@ -42,6 +45,11 @@ for (const [theme, palette] of Object.entries({ light, dark })) {
     if (words < 4.5 || (theme === "dark" ? delta < 8 : delta >= 0)) process.exitCode = 1;
     return [name, { deltaL: +delta.toFixed(2), words: +words.toFixed(2) }];
   }));
+  contrast.replyParts = Object.fromEntries(Object.entries({ card: 0, ...washes }).map(([name, share]) => {
+    const inks = name === "pressed" ? ["text"] : ["text", "text-2", "text-3", "accent-text", "ok", "warn", "err"];
+    return [name, Math.min(...inks.map((ink) => +ratio(palette[ink], blend(palette.text, share, palette["reply-surface"])).toFixed(2)))];
+  }));
+  if (Object.keys(washes).length !== 3 || Object.values(contrast.replyParts).some((value) => value < 4.5)) process.exitCode = 1;
   const fills = ["accent", "accent-hover", "accent-pressed"];
   const minimum = Math.min(...fills.map((fill) => ratio(palette["on-accent"], palette[fill])));
   contrast["on-accent"] = { foreground: palette["on-accent"], fill: palette.accent, ratio: +ratio(palette["on-accent"], palette.accent).toFixed(2), minimum: +minimum.toFixed(2) };

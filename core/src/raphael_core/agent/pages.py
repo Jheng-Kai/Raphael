@@ -114,7 +114,7 @@ THEME = {
     theme: {**dict(zip(("bg", "surface", "fg", "fg-2", "muted", "line", "accent", "on-accent", "link", "ok", "warn", "err"),
                        colors)), **{f"chart-{n}": value for n, value in enumerate(CHART[theme], 1)}}
     for theme, colors in (
-        ("light", ("#fcfcfc", "#f7f7f7", "#1c1c1c", "#404040", "#595959", "#ebebeb", "#0a0a0a", "#ffffff", "#1f63d1",
+        ("light", ("#fcfcfc", "#f7f7f7", "#1c1c1c", "#525252", "#5d5d5d", "#ebebeb", "#0a0a0a", "#ffffff", "#1f63d1",
                    "#15703f", "#80560f", "#b3261e")),
         ("dark", ("#121212", "#161616", "#f5f5f5", "#a8a8a8", "#999999", "#262626", "#f5f5f5", "#0a0a0a", "#4d9bff",
                   "#9fd7b5", "#edc677", "#ff9aa9")))

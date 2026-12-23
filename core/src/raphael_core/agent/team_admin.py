@@ -83,7 +83,7 @@ DELEGATED_MANAGEMENT_GUIDANCE = (
 
 LEADERSHIP = (
     "\nDiscover tools to create and change members, "
-    "groups, routines, skills and commands. Change a model or effort only when the owner explicitly asks, never to recover from a failure. Tell the owner what failed. "
+    "groups, routines, skills, commands, ideas and tasks. Change a model or effort only when the owner explicitly asks, never to recover from a failure. Tell the owner what failed. "
     "For pending approval, collect every requested change before your final reply. Pending creates lack IDs. "
     "Use returned IDs to hand off work in this turn. Report results briefly with new names and roles."
 )

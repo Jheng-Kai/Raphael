@@ -658,6 +658,7 @@ export function installMock(fixture, config = {}, target = window) {
   if (variant.connectorCard) {
     const turn = structuredClone(variant.connectorCard === "google" ? ownGoogleTurn(data) : data.connectorTurns[variant.connectorCard]);
     if (variant.connectorState) turn.connectors[0].state = variant.connectorState;
+    if (variant.connectorSuggested) turn.connectors[0].suggested = true;
     if (variant.connectorFailure) Object.assign(turn.connectors[0], { state: "failed", detail: null, retry: true, fix: null }, variant.connectorFailure);
     if (variant.connectorMember) Object.assign(turn, { member_id: variant.connectorMember,
       conversation_id: data.conversations.find(item => item.member_id === variant.connectorMember && item.is_default).id, prefix: "" });
@@ -1265,6 +1266,236 @@ export function installMock(fixture, config = {}, target = window) {
     };
     requestAnimationFrame(poll);
   };
+  const proactive = (() => {
+    const stage = variant.proactive ?? "", minute = 60000;
+    const nameOf = id => data.members.find(member => member.id === id)?.name ?? "";
+    const kept = { proposals: [], tasks: [], routines: {}, question: null };
+    const BUILTIN_LOCALES = ["zh-TW", "en", "ja", "zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr"];
+    const BUILTIN = {
+      brief: [["晨間簡報", "Morning brief", "朝のブリーフィング", "晨间简报", "아침 브리핑", "Resumen matutino", "Point du matin", "Morgenbriefing", "Resumo da manhã", "Briefing del mattino", "Утренняя сводка", "Bản tin buổi sáng", "สรุปยามเช้า", "Ringkasan pagi", "Sabah özeti"], { kind: "daily", time: "08:30" },
+        "看看昨天到現在有什麼變化：郵件、日曆、任務、成員最近做的事。寫一則短簡報：發生了什麼、今天有什麼在等我、哪些事有風險。"],
+      patrol: [["定時巡查", "Patrol", "定期巡回", "定时巡查", "정기 순찰", "Ronda", "Ronde", "Rundgang", "Ronda", "Ronda", "Обход", "Tuần tra định kỳ", "ตรวจตราตามเวลา", "Patroli", "Devriye"], { kind: "every", hours: 3, from: "09:00", to: "22:00" },
+        "看看上次巡查之後有什麼新的事：郵件、未來三天的日曆、成員還沒做完的事。有新的事需要我才說。"],
+    };
+    const builtinTitle = key => BUILTIN[key][0][Math.max(0, BUILTIN_LOCALES.indexOf(data.device.ui_language))];
+    const main = () => { mainConversation(0); return data.conversations.find(item => item.member_id === 0 && item.is_default).id; };
+    const step = (id, goal, note, member, state = "todo", more = {}) => ({ id, position: id % 10, goal, note, kind: "work", state, result: "",
+      member_id: member, member_name: nameOf(member), attempts: state === "todo" ? 0 : 1, tried: [], ...more });
+    const hire = id => ({ ...step(id, "建立市場觀察員", "需要你同意", null), kind: "create_member", member_name: "市場觀察員",
+      draft: { name: "市場觀察員", role: "追蹤競品定價與公開消息", instructions: "每次只整理有來源的變動，附上連結", group: "專案工作", tools: ["網頁搜尋", "讀取網頁"], routine: "", limits: "不對外發信，不購買任何東西" } });
+    const focusSteps = member => [step(11, "讀三份訪談摘要，列出共同痛點", "只讀取，不修改原檔", 1),
+      member ? hire(12) : step(12, "對照需求清單，標出還沒涵蓋的缺口", "", 2), step(13, "把缺口排出優先順序", "", 2), step(14, "整理成一頁結果", "", 0)];
+    const marketSteps = () => [hire(51), { ...step(52, "整理三家競品這個月的定價變動", "只看公開資訊", null), member_name: "市場觀察員" }];
+    const turn = (id, conversation, text, at, more = {}) => ({ id, session_id: `proactive-${id}`, member_id: 0, conversation_id: conversation, created_at_ms: at,
+      created_at: new Date(at).toISOString(), question: "", route: "proactive", source: "proactive", prefix: "", text, detail: null, status: "done", cost_usd: 0, model: null,
+      steps: [], attachments: [], messages: [{ seq: 1, kind: "reply", text, at_ms: at }], ...more });
+    const event = (seq, at, body) => ({ seq, kind: "event", text: JSON.stringify(body), at_ms: at });
+    const waitingOf = task => {
+      if (task.state !== "needs") return undefined;
+      const held = task.steps.find(item => item.state === "wait" || item.state === "fail");
+      if (!held) return undefined;
+      if (held.state === "wait" && held.kind === "create_member") return { kind: "create_member", step_id: held.id, text: `這件事需要新史萊姆「${held.draft.name}」，要建立嗎？`, fields: held.draft };
+      if (held.state === "wait") return kept.question ? { kind: "question", step_id: held.id, member_id: held.member_id, member_name: held.member_name, question: kept.question }
+        : { kind: "elsewhere", step_id: held.id, member_id: held.member_id, member_name: held.member_name };
+      return { kind: "stuck", step_id: held.id, step_kind: held.kind, text: `「${held.goal}」沒有完成：${held.result || "執行時出錯"}。請選擇接下來交給誰`,
+        candidates: held.kind !== "work" ? [] : data.members.filter(member => member.id !== 0).slice(0, 6).map(member => ({ id: member.id, name: member.name, tried: held.tried.includes(member.id) })) };
+    };
+    const standsOf = task => {
+      if (task.state === "needs") return waitingOf(task)?.text ?? kept.question?.text ?? `${nameOf(2)} 在自己的對話裡等你回覆`;
+      if (task.state !== "running") return RESULT;
+      const held = task.steps.find(item => item.state !== "done");
+      return held ? `${held.member_name} · ${held.goal}` : `${nameOf(0)} · 整理結果`;
+    };
+    const view = (task, full = true) => {
+      const people = [...new Set(task.steps.filter(item => item.kind === "work" && item.member_id !== null).map(item => item.member_id))];
+      const found = full ? waitingOf(task) : undefined;
+      return { id: task.id, title: task.title, goal: task.goal, state: task.state, conversation_id: task.conversation_id, proposal_id: task.proposal_id, plan_turn_id: task.plan_turn_id,
+        run_turn_id: task.run_turn_id, created_at_ms: task.created_at_ms, started_at_ms: task.started_at_ms, finished_at_ms: task.finished_at_ms,
+        done: task.steps.filter(item => item.state === "done").length, total: task.steps.length, members: people.map(id => ({ id, name: nameOf(id) })),
+        ...(full ? { steps: task.steps.map(({ draft, tried, ...shown }) => shown) } : { status: standsOf(task) }), ...(found ? { waiting: found } : {}) };
+    };
+    const changed = task => {
+      notify("ProactiveChanged", task ? { task_id: task.id, conversation_id: task.conversation_id } : { task_id: 0, conversation_id: 0 });
+      if (task) for (const id of [task.plan_turn_id, task.run_turn_id]) if (id) notify("AgentTurn", { turn_id: id, member_id: 0 });
+    };
+    const card = (text, at, body, more = {}) => {
+      const made = turn(nextId(data.turns), main(), text, at, more);
+      made.messages.push(event(2, at, { ...body, text }));
+      data.turns.push(made);
+      return made;
+    };
+    const feed = (task, kind, at) => card(standsOf(task), at,
+      { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: kind });
+    const create = (task, held) => {
+      const made = { ...(data.members.find(other => other.id !== 0) ?? {}), id: nextId(data.members), name: held.draft.name, role: held.draft.role, blurb: "", activity: "idle", unread: false, waiting: false };
+      data.members.push(made);
+      Object.assign(held, { state: "done", result: `已建立 ${made.name}`, member_id: made.id });
+      for (const item of task.steps) if (item.kind === "work" && item.member_id === null) Object.assign(item, { member_id: made.id, member_name: made.name });
+      notify("MembersChanged", { member_id: made.id });
+    };
+    const next = (task, agreed = false) => {
+      const first = task.steps.find(item => item.state === "todo");
+      task.state = "running";
+      if (first?.kind === "create_member" && agreed) { create(task, first); next(task); }
+      else if (first?.kind === "create_member") { first.state = "wait"; task.state = "needs"; }
+      else if (first) Object.assign(first, { state: "running", attempts: 1 });
+    };
+    const launch = (id, title, goal, steps, at, proposal = null, agreed = false) => {
+      const conversation = nextId(data.conversations);
+      data.conversations.push({ id: conversation, member_id: 0, title, is_default: false, kind: "standard", task: id, created_at_ms: at, updated_at_ms: at });
+      const run = turn(nextId(data.turns), conversation, "開始了", at, { question: "開始", route: "answer", source: "app" });
+      data.turns.push(run);
+      const task = { id, title, goal, state: "running", conversation_id: conversation, plan_turn_id: null, run_turn_id: run.id,
+        created_at_ms: at, started_at_ms: at, finished_at_ms: null, steps, proposal_id: proposal };
+      next(task, agreed);
+      kept.tasks.push(task);
+      return task;
+    };
+    const remove = task => {
+      kept.tasks = kept.tasks.filter(item => item !== task);
+      data.turns = data.turns.filter(turn => turn.conversation_id !== task.conversation_id);
+      kept.question = null;
+    };
+    const report = (task, at, text, page = null) => {
+      for (const item of task.steps) if (item.state !== "done") Object.assign(item, { state: "done", result: item.result || "已完成", attempts: Math.max(1, item.attempts) });
+      Object.assign(task, { state: "review", page });
+      data.turns.push(turn(nextId(data.turns), task.conversation_id, text, at, page ? { pages: [{ id: page, title: task.title, kind: "report", height: 320, rev: 1 }] } : {}));
+    };
+    const finish = (task, at) => { Object.assign(task, { state: "done", finished_at_ms: at }); };
+    const RESULT = "三份訪談有四個共同痛點，其中兩個還沒寫進需求清單，週三先確認這兩個就好";
+    const overview = () => {
+      const ended = kept.tasks.filter(task => task.state === "done").sort((a, b) => (b.finished_at_ms ?? 0) - (a.finished_at_ms ?? 0));
+      const active = kept.tasks.filter(task => !ended.includes(task)), open = kept.proposals.filter(item => item.state === "open");
+      return { proposals: open.map(({ state, plan, ...shown }) => shown),
+        active: active.map(task => view(task, false)), ended: ended.map(task => view(task, false)),
+        counts: { proposals: open.length, active: active.length, waiting: active.filter(task => task.state === "needs").length },
+        builtin: Object.entries(BUILTIN).map(([key, [, schedule, prompt]]) => {
+          const routine = data.routines.find(item => item.id === kept.routines[key]);
+          return { key, title: routine?.title ?? builtinTitle(key), schedule: routine?.schedule ?? schedule, prompt, enabled: !!routine?.enabled, routine_id: routine?.id ?? null };
+        }) };
+    };
+    if (stage) {
+      for (const [key, [, schedule]] of Object.entries(BUILTIN)) {
+        const made = { id: nextId(data.routines), member_id: 0, title: builtinTitle(key), prompt: "", schedule: { ...schedule }, enabled: true, last_run: null, next_run: data.now + 86400000 };
+        data.routines.push(made); kept.routines[key] = made.id;
+      }
+      const at = data.now - 40 * minute, day = 86400000;
+      const shown = steps => steps.map(item => ({ goal: item.goal, note: item.note, kind: item.kind, member_id: item.member_id, member_name: item.member_name }));
+      const add = (id, kind, title, reason, source, more) => kept.proposals.push({ id, kind, title, reason, source, created_at_ms: at - id * minute, liked: false, state: "open", ...more });
+      if (stage === "ideas") add(1, "task", "整理訪談重點，準備週三的原型檢查", "這週有三份訪談摘要還沒併進需求清單", "patrol", { steps: shown(focusSteps(false)), plan: focusSteps(false) });
+      add(2, "routine", "每週五整理本週進度", "你連續三週在週五下午問同一件事：這週完成了哪些、還有哪些沒做完、下週要先做什麼", "brief",
+        { routine: { member_id: 2, member_name: nameOf(2), title: "每週五進度回顧", prompt: "整理本週完成的事、還沒完成的事和下週的重點，只讀取，不對外發送。", schedule: { kind: "weekly", days: [5], time: "17:00" } } });
+      add(3, "task", "追蹤競品的定價變動", "團隊裡還沒有負責市場資訊的史萊姆", "patrol", { steps: shown(marketSteps()), plan: marketSteps() });
+      const other = launch(2, "比較三套日文教材的章節安排", "找出最適合每天三十分鐘的一套", [step(21, "列出三套教材的章節", "", 3), step(22, "比較每章的份量與難度", "", 3), step(23, "寫下建議", "", 0)], data.now - 170 * minute);
+      Object.assign(other.steps[0], { state: "done", result: "已列出" }); Object.assign(other.steps[1], { state: "running", attempts: 1 });
+      const past = launch(3, "上週的研究摘要", "把上週的研究整理成一頁", [step(31, "彙整來源", "", 1), step(32, "寫成摘要", "", 0)], data.now - 2 * day + minute);
+      report(past, data.now - 2 * day + 30 * minute, "上週的研究整理成一頁了，點開就能讀", "page-document");
+      finish(past, data.now - 2 * day + 45 * minute);
+      const idea = kept.proposals.find(item => item.source !== "chat");
+      card("可以先準備這件事", data.now - 20 * minute, { type: "proposal_card", proposal_id: idea.id, title: idea.title, reason: idea.reason },
+        { question: "接下來可以先做什麼？", route: "answer", source: "typed" });
+      if (stage !== "ideas") {
+        const focus = launch(1, "整理訪談重點，準備週三的原型檢查", "這週有三份訪談摘要還沒併進需求清單", focusSteps(stage === "member"), at + minute);
+        const [first, second] = focus.steps;
+        Object.assign(first, { state: "done", result: "找到四個共同痛點" });
+        if (stage === "running") Object.assign(second, { state: "running", attempts: 1 });
+        if (stage === "member") { second.state = "wait"; focus.state = "needs"; }
+        if (stage === "question") {
+          Object.assign(second, { state: "wait", attempts: 1 }); focus.state = "needs";
+          const ask = structuredClone(data.permissionTurns.local.turn.permissions[0]);
+          Object.assign(ask, { service: nameOf(2), source: "background", expires_at_ms: data.now + 30 * minute });
+          kept.question = { id: ask.id, task_id: 930, member_id: 2, prefix: "問", text: ask.summary, tier: "T2", created_at_ms: data.now, expires_at_ms: ask.expires_at_ms, permission: ask };
+        }
+        if (stage === "elsewhere") { Object.assign(second, { state: "wait", attempts: 1 }); focus.state = "needs"; }
+        if (stage === "stuck") { Object.assign(second, { state: "fail", attempts: 2, result: "用量達到上限", tried: [2] }); focus.state = "needs"; }
+        if (stage === "review") report(focus, data.now - 5 * minute, RESULT);
+        if (focus.state === "needs" || focus.state === "review") feed(focus, focus.state, data.now - 4 * minute);
+      }
+    }
+    const need = (found, message) => { if (!found) throw new Error(`[-32602] Invalid params: ${message}`); return found; };
+    const call = (method, p) => {
+      if (method === "proactive.overview") return overview();
+      if (method === "proactive.builtin_set") {
+        const [, schedule] = need(BUILTIN[p.key], "key is brief or patrol; enabled is true or false"), title = builtinTitle(p.key);
+        const routine = data.routines.find(item => item.id === kept.routines[p.key]);
+        if (!routine && p.enabled) {
+          const made = { id: nextId(data.routines), member_id: 0, title, prompt: "", schedule: { ...schedule }, enabled: true, last_run: null, next_run: data.now + 86400000 };
+          data.routines.push(made); kept.routines[p.key] = made.id;
+        } else if (routine) routine.enabled = p.enabled;
+        notify("RoutinesChanged", { member_id: 0 }); changed();
+        return { builtin: overview().builtin };
+      }
+      if (method.startsWith("proactive.proposal_")) {
+        const proposal = need(kept.proposals.find(item => item.id === p.id), "there is no such proposal");
+        if (method === "proactive.proposal_dismiss") { proposal.state = "dismissed"; changed(); return { dismissed: true }; }
+        if (method === "proactive.proposal_skip") { proposal.state = "skipped"; changed(); return { skipped: true }; }
+        if (method === "proactive.proposal_like") { need(typeof p.liked === "boolean", "liked must be true or false"); proposal.liked = p.liked; changed(); const { state, plan, ...shown } = proposal; return { proposal: shown }; }
+        if (method !== "proactive.proposal_start") return unsupported(method);
+        if (proposal.kind === "routine") {
+          need(proposal.state === "open", "This proposal has already been answered");
+          const { member_id, title, prompt, schedule } = proposal.routine;
+          const routine = { id: nextId(data.routines), member_id, title, prompt, schedule, enabled: true, last_run: null, next_run: data.now + 86400000 };
+          data.routines.push(routine); proposal.state = "accepted";
+          notify("RoutinesChanged", { member_id }); changed();
+          return { routine };
+        }
+        const begun = kept.tasks.find(item => item.proposal_id === proposal.id);
+        if (proposal.state !== "open") return { task: view(need(begun, "This proposal has already been answered")) };
+        proposal.state = "accepted";
+        const task = launch(nextId(kept.tasks), proposal.title, proposal.reason, structuredClone(proposal.plan), Date.now(), proposal.id, true);
+        const said = card("開始了", Date.now(), { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: "running" },
+          { question: "開始", quote: { author: proposal.title, text: proposal.reason } });
+        notify("ConversationsChanged", { member_id: 0 }); changed(task); notify("AgentTurn", { turn_id: said.id, member_id: 0 });
+        return { task: view(task) };
+      }
+      const task = need(kept.tasks.find(item => item.id === p.task_id) ?? kept.tasks.find(item => item.conversation_id === p.conversation_id), "there is no such task");
+      if (method === "proactive.task") return { task: view(task) };
+      if (method === "proactive.task_finish") { if (task.state === "review") finish(task, Date.now()); changed(task); return { task: view(task) }; }
+      if (method === "proactive.task_delete") { remove(task); notify("ConversationsChanged", { member_id: 0 }); changed(task); return { deleted: true }; }
+      const held = need(task.steps.find(item => item.id === p.step_id), "there is no such step in this task");
+      if (method === "proactive.step_answer") {
+        if (held.kind !== "create_member" || held.state !== "wait" || task.state !== "needs") return { task: view(task), status: "gone" };
+        if (p.approved) { create(task, held); next(task); }
+        else { Object.assign(held, { state: "fail", result: "你沒有同意" }); task.state = "needs"; }
+        changed(task);
+        return { task: view(task), status: p.approved ? "approved" : "denied" };
+      }
+      if (method === "proactive.step_assign") {
+        need(data.members.some(member => member.id === p.member_id), "member_id must identify an existing member");
+        if (held.state !== "fail" || held.kind !== "work" || task.state !== "needs") return { task: view(task), status: "gone" };
+        Object.assign(held, { state: "running", attempts: 1, result: "", member_id: p.member_id, member_name: nameOf(p.member_id), tried: [...held.tried, p.member_id] });
+        task.state = "running"; changed(task);
+        return { task: view(task), status: "assigned" };
+      }
+      return unsupported(method);
+    };
+    const answer = p => {
+      if (!kept.question || p.question_id !== kept.question.id) return null;
+      const task = kept.tasks.find(item => item.state === "needs" && item.steps.some(held => held.state === "wait" && held.kind === "work"));
+      kept.question = null;
+      if (task) {
+        const held = task.steps.find(item => item.state === "wait");
+        if (p.approved) { held.state = "running"; task.state = "running"; }
+        else Object.assign(held, { state: "fail", result: "你沒有同意", tried: [held.member_id] });
+        changed(task);
+      }
+      return { status: p.approved ? "approved" : "denied" };
+    };
+    state.proactiveFinish = id => {
+      const task = kept.tasks.find(item => item.id === id), at = Date.now();
+      report(task, at, RESULT);
+      kept.question = null;
+      notify("AgentTurn", { turn_id: data.turns.at(-1).id, member_id: 0 });
+      notify("AgentTurn", { turn_id: feed(task, "review", at).id, member_id: 0 });
+      changed(task);
+    };
+    state.proactiveTasks = () => kept.tasks.map(task => ({ ...view(task), status: standsOf(task) }));
+    state.proactiveProposals = () => kept.proposals.map(({ plan, ...shown }) => shown);
+    const library = () => kept.tasks.filter(task => task.page).map(task => ({ id: `page:${task.page}`, title: task.title, name: task.title, kind: "page",
+      at_ms: task.finished_at_ms, day: new Date(task.finished_at_ms).toISOString().slice(0, 10), turn_id: task.run_turn_id, conversation_id: task.conversation_id }));
+    const planOf = conversation => { const task = kept.tasks.find(item => item.conversation_id === conversation); return task ? { plan: view(task) } : {}; };
+    return { call, answer, library, planOf, seeded: !!stage };
+  })();
   async function core(method, p = {}) {
     if (variant.newerDatabase) throw "[1007] newer_database";
     switch (method) {
@@ -1483,6 +1714,7 @@ export function installMock(fixture, config = {}, target = window) {
       }
       case "dictionary.delete": data.dictionary = data.dictionary.filter(item => item.id !== p.id); return { deleted: true };
       case "members.library": {
+        if (proactive.seeded && p.member_id === 0) return { files: proactive.library(), has_more: false };
         if (!variant.memberPanelFiles) return { files: [], has_more: false };
         if (variant.memberPanelFiles === "core") return data.coreLibrary;
         const sample = data.memberPanelSample, now = Date.now(), limit = p.limit ?? 12;
@@ -1733,7 +1965,7 @@ export function installMock(fixture, config = {}, target = window) {
         notify("MembersChanged", { member_id: 0 }); return { group };
       }
       case "groups.delete": data.groups = data.groups.filter(item => item.id !== p.id); notify("MembersChanged", { member_id: 0 }); return { deleted: true };
-      case "conversations.list": mainConversation(p.member_id ?? 0); return { conversations: byMember(data.conversations, p).map(c=>({...c,turn_count:data.turns.filter(t=>t.conversation_id===c.id).length})) };
+      case "conversations.list": mainConversation(p.member_id ?? 0); return { conversations: byMember(data.conversations, p).filter(c => p.tasks === true || !c.task).map(c=>({...c,turn_count:data.turns.filter(t=>t.conversation_id===c.id).length})) };
       case "conversations.clear": { const member = data.conversations.find(item => item.id === p.id).member_id; data.turns = data.turns.filter(item => item.conversation_id !== p.id); notify("ConversationsChanged", { member_id: member }); notify("AgentTurn", { turn_id: 0, member_id: member }); return { cleared: 1 }; }
       case "agent.history.list": {
         const turns = byMember(data.turns, p).filter(turn => p.conversation_id === undefined || turn.conversation_id === p.conversation_id);
@@ -1742,9 +1974,9 @@ export function installMock(fixture, config = {}, target = window) {
             const ids = p.turn_ids ?? [], changed = turns.filter(turn => ids.includes(turn.id));
             return { turns: [...new Map([...fresh.slice(0,limit), ...changed].map(turn => [turn.id,turn])).values()].sort((a,b) => b.id-a.id), delta: true,
               has_more: fresh.length > limit, next_after_id: fresh.slice(0,limit).at(-1)?.id ?? p.after_id, removed_ids: ids.filter(id => !turns.some(turn => turn.id === id)),
-              pending_questions: turns.flatMap(turn => turn.owner_questions ?? []).filter(question => question.kind === "ask_owner" && question.state === "asked") };
+              pending_questions: turns.flatMap(turn => turn.owner_questions ?? []).filter(question => question.kind === "ask_owner" && question.state === "asked"), ...proactive.planOf(p.conversation_id) };
           }
-        return { turns: turns.filter(turn=>!p.before_id||turn.id<p.before_id).sort((a,b)=>b.id-a.id).slice(0,p.limit??50), pending_questions: turns.flatMap(turn => turn.owner_questions ?? []).filter(question => question.kind === "ask_owner" && question.state === "asked") };
+        return { turns: turns.filter(turn=>!p.before_id||turn.id<p.before_id).sort((a,b)=>b.id-a.id).slice(0,p.limit??50), pending_questions: turns.flatMap(turn => turn.owner_questions ?? []).filter(question => question.kind === "ask_owner" && question.state === "asked"), ...proactive.planOf(p.conversation_id) };
       }
       case "agent.history.sent": {
         const typed = variant.typedHistory ?? data.turns.filter(turn => (turn.scope ?? "private") === "private" && turn.source === "app" && turn.route !== "draft" && turn.question.trim()).slice().reverse().map(turn => turn.question);
@@ -1885,6 +2117,8 @@ export function installMock(fixture, config = {}, target = window) {
         return { status: question.state };
       }
       case "background.answer": {
+        const mine = proactive.answer(p);
+        if (mine) return mine;
         if (!localQuestion || p.question_id !== localQuestion.id || p.digest !== localQuestion.permission.digest) throw new Error("Unknown local question");
         if (p.always) data.settings.local_commands_mode = "always";
         if (p.never) data.settings.local_commands_mode = "never";
@@ -2342,6 +2576,9 @@ export function installMock(fixture, config = {}, target = window) {
       case "secrets.clear_openrouter_key": keyRemoved = true; return {};
       case "history.clear": { const deleted=data.history.length; data.history=[]; return {deleted}; }
       case "agent.history.clear": { const before=data.turns.length;data.turns=data.turns.filter(t=>t.member_id!==(p.member_id??0));return {deleted:before-data.turns.length}; }
+      case "proactive.overview": case "proactive.task": case "proactive.proposal_start": case "proactive.proposal_like": case "proactive.proposal_skip": case "proactive.proposal_dismiss":
+      case "proactive.task_finish": case "proactive.task_delete": case "proactive.step_answer": case "proactive.step_assign": case "proactive.builtin_set":
+        return proactive.call(method, p);
       default: return unsupported(method);
     }
   }

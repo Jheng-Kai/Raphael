@@ -1,3 +1,4 @@
+import { proactiveRu } from "./proactive-catalogs";
 import { rewindRu } from "./rewind-catalogs";
 import { permissionRu } from "./permission-catalogs";
 import { tourRu } from "./tour-catalogs";
@@ -202,20 +203,6 @@ export const ru = {
   "services.automatic": "Автоматически",
   "services.why.searchAuto": "Участник с подпиской ищет через неё. Остальные используют настроенные сервисы, затем бесплатные.",
   "services.freeNote": "Если ничего из настроенного не отвечает, слова запроса передаются в Exa, затем в Parallel, бесплатно и без ключа.",
-  "services.members": "Чем ищет каждый участник",
-  "services.ownSearch": "Встроенный поиск {p0}",
-  "services.free": "{p0}, бесплатно",
-  "services.asksFirst": "{p0}; перед каждым поиском спрашивает вас",
-  "services.apiOnly": "{p0}; поиск OpenRouter доступен только участнику с моделью OpenRouter",
-  "services.refused": "Правило не позволяет этому участнику искать в интернете",
-  "services.test": "Проверить",
-  "services.testMember": "Проверить поиск участника {p0}",
-  "services.answered": "{p0} отвечает",
-  "services.noAnswer": "Ни один поиск не ответил",
-  "services.setUp": "Откройте сервис выше, добавьте ключ или адрес и проверьте снова.",
-  "services.cause.limit": "лимит исчерпан",
-  "services.cause.unset": "не настроено",
-  "services.cause.failed": "нет пригодного ответа",
   "services.useThis": "Использовать {p0}",
   "services.why.searchOpenrouter": "Поиск с ключом OpenRouter без дополнительной регистрации; каждый запрос платный.",
   "services.why.searchBrave": "Поиск Brave с бесплатной месячной квотой; нужен ключ API Brave.",
@@ -1926,7 +1913,7 @@ export const ru = {
   "members.profile.enable": "Включено",
   "members.profile.draft": "Готовить черновики писем и Slack для моей отправки",
   "members.profile.notify": "Уведомлять о завершении или необходимости ответа",
-  "members.profile.noRoutines": "Попросите в беседе, чтобы создать регулярную задачу",
+  "members.profile.noRoutines": "Регулярных задач пока нет",
   "members.sidePin": "Закрепить",
   "members.sideUnpin": "Открепить",
   "members.sideUnread": "Пометить непрочитанным",
@@ -2323,5 +2310,5 @@ export const ru = {
   "report.allWellNoLimit": "《Уведомление. Всё в порядке.》",
   "usage.weeklyOpus": "Недельный лимит · Opus",
   "usage.weeklySonnet": "Недельный лимит · Sonnet",
-  ...tourRu, ...analysisRu, ...rewindRu, ...permissionRu,
+  ...tourRu, ...analysisRu, ...proactiveRu, ...rewindRu, ...permissionRu,
 } satisfies Messages;

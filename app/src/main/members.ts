@@ -196,7 +196,7 @@ export function routineText(routine: RoutineTrigger): string {
   return `${sentence.verb} ${sentence.object}`.trim();
 }
 
-export function routineStatus(routine: Routine): string {
+export function routineStatus(routine: Pick<Routine, "when" | "last_error"> & Partial<Routine>): string {
   if (!routine.when || routine.when.webhook) return routine.last_error ?? "";
   const date = (value: number | null | undefined): string => value ? `${formatDate(value)} ${formatClock(value)}` : t("auto.notYet");
   return t("auto.triggerStatus", { p0: date(routine.last_checked), p1: date(routine.last_run) }) + (routine.last_error ? `\n${routine.last_error}` : "");

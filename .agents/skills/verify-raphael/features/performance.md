@@ -29,6 +29,13 @@ Rich content retains its MutationObserver code list and finds nearby blocks by
 halving; disclosure changes rebuild it. The overlay emblem caps animation-loop
 updates at 60 per second while its simulation uses elapsed time.
 
+What was read is not loaded again in front of the owner (R-UI-203). The conversation page keeps the turns of the last 12 conversations it
+drew (`rememberThread` in `pages/agent.ts`): opening one again draws them in the same frame and then reads what is new, and only a
+conversation never read shows `.ra-wait`. The composer is never hidden. Every waiting effect (`.page-loading`, `.settings-loading`,
+`.settings-skeleton`, a `.spin` with a status role) fades in after 0.4 s, so a quick read shows its content alone, and every real wait has
+one that moves (`loading.ts`: the lines for a list or a page, a spinner for a small place); clearing the
+conversations empties what is kept.
+
 R-PERF-25 and R-PERF-26 cover the two edges the owner drags and the panes they open and close. The list's width and the details
 panel's are written for each pointer move as `--side-live` and `--panel-live` (`live-size.ts`), custom properties registered as not
 inherited and set only on the grid of the panes, the caption strip, a scrim, the panel and its page. A property on the
@@ -56,7 +63,7 @@ npm run look -- slime-states slime-gallery slime-liquid-sheet slime-liquid-still
 ```
 
 Pane drags and toggles: `npm run look -- sidebar-resize-smooth sidebar-resize-reading sidebar-resize-busy sidebar-toggle-smooth panel-resize-smooth panel-resize-reading panel-resize-busy panel-toggle-smooth --theme both --width 1120,720,1920x1080`.
-The list's scenes skip below 900 px, where it is the rail with no edge. Each scene's report carries the frames and the work behind them.
+The list's scenes skip below 768 px, where it is the rail with no edge. Each scene's report carries the frames and the work behind them.
 
 Run judge against that same selected run. The implementation brief delegates look
 and judge to the integrator; unit tests do not establish rendered acceptance.

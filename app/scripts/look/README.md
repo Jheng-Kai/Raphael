@@ -330,8 +330,7 @@ conversations, work/replies/attachments, team/rooms, schedules/runs, usage/CLI a
 MCP servers, providers/models and dictation data. Browser dates are fixed to the fixture's
 `now`, in Asia/Taipei. Change data in that file, not in a second mock.
 
-The normal entry waits for the conversation's header (the app opens on the chief of staff's conversation, or Raphael's when the fixture has
-no slime), and the runner then goes into Raphael's space the way the owner does, by the account menu's own entry, unless the scene's fixture
+The normal entry waits for the conversation's header (the app opens on Raphael's conversation), and the runner then goes into Raphael's space the way the owner does, by its entry at the sidebar's top, unless the scene's fixture
 says `start: "app"`. Every other page is reached
 through the real account menu at the sidebar's foot (`accountMenu` / `page()` in scenes/steps.mjs, the driver's `account-menu` action),
 and the foot scenes (scenes/foot.mjs) cover the face, the pill, the menu, its usage submenu, the rail and the hover.

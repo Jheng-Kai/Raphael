@@ -307,6 +307,41 @@ export interface AgentTurn {
   drafts?: MailDraft[];
   pages?: PageCard[];
   owner_questions?: OwnerQuestion[];
+  task_step?: { task_id: number; conversation_id: number | null };
+}
+
+export type ProactiveStepState = "todo" | "running" | "wait" | "done" | "fail";
+export interface ProactiveStep {
+  id: number; position: number; goal: string; note: string; kind: "work" | "create_member";
+  state: ProactiveStepState; result: string; member_id: number | null; member_name: string; attempts: number;
+}
+export interface ProactiveQuestion {
+  id: string; task_id: number; member_id: number; prefix: string; text: string; tier: string | null;
+  created_at_ms: number; expires_at_ms: number; permission?: PermissionCard;
+}
+export type ProactiveWaiting =
+  | { kind: "create_member"; step_id: number; text: string; fields: Record<string, string | string[]> }
+  | { kind: "question"; step_id: number; member_id: number; member_name: string; question: ProactiveQuestion }
+  | { kind: "elsewhere"; step_id: number; member_id: number; member_name: string }
+  | { kind: "stuck"; step_id: number; step_kind: "work" | "create_member"; text: string; candidates: { id: number; name: string; tried: boolean }[] };
+export type ProactiveTaskState = "running" | "needs" | "review" | "done";
+export interface ProactiveTask {
+  id: number; title: string; goal: string; state: ProactiveTaskState; conversation_id: number; proposal_id: number | null;
+  plan_turn_id: number | null; run_turn_id: number | null;
+  created_at_ms: number; started_at_ms: number | null; finished_at_ms: number | null;
+  done: number; total: number; members: { id: number; name: string }[]; status?: string;
+  steps?: ProactiveStep[]; waiting?: ProactiveWaiting;
+}
+export interface ProactiveProposal {
+  id: number; kind: "task" | "routine"; title: string; reason: string; source: "chat" | "patrol" | "brief"; created_at_ms: number; liked: boolean;
+  steps?: { goal: string; note: string; kind: "work" | "create_member"; member_id: number | null; member_name: string }[];
+  routine?: { member_id: number; member_name: string; title: string; prompt: string; schedule: RoutineSchedule };
+}
+export interface ProactiveBuiltin { key: "brief" | "patrol"; title: string; schedule: RoutineSchedule; prompt: string; enabled: boolean; routine_id: number | null }
+export interface ProactiveOverview {
+  proposals: ProactiveProposal[]; active: ProactiveTask[]; ended: ProactiveTask[];
+  counts: { proposals: number; active: number; waiting: number };
+  builtin: ProactiveBuiltin[];
 }
 
 export interface OwnerQuestion {
@@ -448,6 +483,7 @@ export interface ConnectorCard {
   google?: { redirect: string; scopes: string[]; configured: boolean };
   account?: string;
   guide?: ConnectGuide;
+  suggested?: boolean;
 }
 
 export interface ConnectGuide {
@@ -633,25 +669,8 @@ export interface ServiceChoice {
   options: ServiceOption[];
 }
 
-export interface SearchMember {
-  id: number;
-  name: string;
-  own: string;
-  service: string;
-  why: string;
-}
-
 export interface SearchStatus extends ServiceChoice {
   choice?: string;
-  members?: SearchMember[];
-}
-
-export interface SearchTest {
-  ok?: boolean;
-  error?: string;
-  own?: string;
-  service?: string;
-  tried?: Record<string, string>;
 }
 
 export type SpeechProvider = "edge" | "openai" | "elevenlabs" | "fish_audio" | "gemini";
@@ -744,6 +763,7 @@ export type MainEvent =
   | { type: "SetupMissing"; missing: import("./missing").Missing }
   | { type: "DictationPasted"; text: string }
   | { type: "ConversationsChanged"; member_id: number }
+  | { type: "ProactiveChanged"; task_id: number; conversation_id: number }
   | { type: "QuotaChanged" }
   | { type: "QuotaWarning"; provider: "codex" | "claude" | "gemini"; period: import("./usage-analytics-types").CliAllowanceWindow["period"]; remaining_percent: number; resets_at?: number }
   | { type: "ActionModeChanged" }

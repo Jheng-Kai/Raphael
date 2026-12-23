@@ -356,7 +356,8 @@ Speech and room-scope tool work are not sequential.
 ## A new member's set-up by cards
 
 The greeting turn (`AgentService._greeting_loop`) offers exactly `ask_owner` (an API loop's one tool; a CLI loop's MCP list, with its native tools
-still denied) and parks the card through the ordinary `BackgroundService.park_owner_turn`: the member's words with the card are written as a reply
+still denied), with one field more than elsewhere: `words`, the greeting itself, so that it and its card come in one call (words written before the
+call count too when the field is empty). It parks the card through the ordinary `BackgroundService.park_owner_turn`: those words are written as a reply
 before the card is asked, so the thread reads them in that order. The parked task of a greeting is never continued. When its question is settled,
 `BackgroundService._greeting_answered` ends the task without touching the turn; an answer calls the handler `AgentService.begin_setup`, which runs
 a turn of its own (session `setup-<greeting turn>-…`, source `app`, the answer as its words, `setup` in its view) with `SETUP_STEPS` beside the answer.

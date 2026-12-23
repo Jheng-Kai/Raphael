@@ -106,11 +106,11 @@ test("a failed bring stays pending and can be retried", async () => {
 
 test("a member's conversation and a room press the same row, and nothing else calls the bring request", () => {
   const source = (file: string): string => readFileSync(join(__dirname, file), "utf8");
-  for (const file of ["./pages/agent.ts", "./group-chats.ts"]) {
+  for (const [file, then] of [["./pages/agent.ts", "{ proactive.leavePane(); return load("], ["./group-chats.ts", "refresh("]] as const) {
     const text = source(file);
     expect(text, file).toMatch(/import \{ mountPendingQuestions \} from "\.\.?\/pending-questions"/);
     expect(text.match(/mountPendingQuestions\(/g), file).toHaveLength(1);
-    expect(text, file).toMatch(/mountPendingQuestions\(thread, \w+, \(\) => (?:refresh|load)\(/);
+    expect(/mountPendingQuestions\(thread, \w+, \(\) => (.*)/.exec(text)?.[1].startsWith(then), file).toBe(true);
   }
   const callers = readdirSync(__dirname, { recursive: true, encoding: "utf8" })
     .filter(file => /\.ts$/.test(file) && !/\.test\.ts$/.test(file) && /ownerQuestionBring\(/.test(source(file)));

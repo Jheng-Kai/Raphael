@@ -155,7 +155,7 @@ export default [
     ...settings("tools"), click('[data-k="svc-open:read"]'), wait('[data-k="svc-svc:jina"]'), click('[data-k="svc-svc:jina"]'), wait("#svc-key-jina"), check("service-alignment"),
   ], { servicePages: "empty" }),
   scene("tools-vision-provider", "The image model page: the model picker is a row of one card, then the one primary action", [
-    ...settings("tools"), click('[data-k="svc-open:vision"]'), wait('[data-k="svc-svc:model"]'), click('[data-k="svc-svc:model"]'), wait(".svc-card .svc-pick"), check("service-alignment"),
+    ...settings("tools"), click('[data-k="svc-open:vision"]'), wait('[data-k="svc-svc:model"]'), click('[data-k="svc-svc:model"]'), wait(".svc-card .mp-slot"), check("service-alignment"),
   ]),
   scene("tools-forward", "A step back from a provider's page to the list and out of the capability, then forward twice, reopens the list and then the provider", [
     ...settings("tools"), click('[data-k="svc-open:search"]'), wait('[data-k="svc-svc:brave"]'), click('[data-k="svc-svc:brave"]'), wait("#svc-key-brave"),
@@ -319,5 +319,5 @@ export default [
     click('[data-svc="open"][data-id="vision"]'), wait('.ob-card #svc-dialog'), { action: "wait-still" }, key("Escape"), waitGone('#svc-dialog'), check("onboarding-abilities-still-closed"),
   ], { onboarding: true }), motion: true },
   scene("onboarding-slime-crown", "First-run step 1: the first slime in a brown headband slime wears one crown on its head, large", [click('[data-ob="next"]'), wait('#ob-first-name'), type('#ob-first-name', '小藍'), click('.ob-first-picker [data-slime-tab="brown"]'), click('.ob-first-picker [data-slime-character="headband-brown"]'), wait('.ob-first-face .slime-surface[style*="#8E7254"]'), check('chief-crown')], { onboarding: true }),
-  scene("after-onboarding", "Finishing the guide opens the conversation of the slime the owner named, the app's start", [...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), click('[data-ob="next"]'), wait(".page-agent:not([hidden]) .conversation-trigger"), wait('.mb-col .mb-chief[aria-current="true"]'), check("sidebar-shell"), check("first-slime-named"), check("guide-window-kept"), check("page-unshifted")], { onboarding: true }),
+  scene("after-onboarding", "Finishing the guide opens Raphael's conversation, the app's start, with the slime the owner named leading the sidebar", [...named, click('[data-ob="next"]'), click('[data-ob="next"]'), wait('[data-ob-abilities] .svc-item'), click('[data-ob="next"]'), wait(".page-agent:not([hidden]) .conversation-trigger"), wait('.mb-col .mb-chief'), wait('.rz-entry[aria-current="true"]'), check("sidebar-shell"), check("first-slime-named"), check("guide-window-kept"), check("page-unshifted")], { onboarding: true }),
 ];

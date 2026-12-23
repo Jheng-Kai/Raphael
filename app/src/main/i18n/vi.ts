@@ -1,3 +1,4 @@
+import { proactiveVi } from "./proactive-catalogs";
 import { rewindVi } from "./rewind-catalogs";
 import { permissionVi } from "./permission-catalogs";
 import { tourVi } from "./tour-catalogs";
@@ -202,20 +203,6 @@ export const vi = {
   "services.automatic": "Tự động",
   "services.why.searchAuto": "Thành viên dùng gói đăng ký sẽ tìm bằng gói đó. Thành viên khác dùng dịch vụ bạn đã thiết lập, rồi đến dịch vụ miễn phí.",
   "services.freeNote": "Khi không dịch vụ nào bạn thiết lập trả lời, từ khóa tìm kiếm được gửi đến Exa, rồi Parallel, miễn phí và không cần khóa.",
-  "services.members": "Mỗi thành viên dùng gì",
-  "services.ownSearch": "Tìm kiếm riêng của {p0}",
-  "services.free": "{p0}, miễn phí",
-  "services.asksFirst": "{p0}; mỗi lần tìm đều hỏi bạn trước",
-  "services.apiOnly": "{p0}; tìm kiếm OpenRouter cần thành viên dùng mô hình OpenRouter",
-  "services.refused": "Một quy tắc không cho thành viên này tìm kiếm trên web",
-  "services.test": "Kiểm tra",
-  "services.testMember": "Kiểm tra tìm kiếm của {p0}",
-  "services.answered": "{p0} đã trả lời",
-  "services.noAnswer": "Không dịch vụ tìm kiếm nào trả lời",
-  "services.setUp": "Mở một dịch vụ ở trên, thêm khóa hoặc địa chỉ rồi kiểm tra lại.",
-  "services.cause.limit": "đã hết hạn mức",
-  "services.cause.unset": "chưa thiết lập",
-  "services.cause.failed": "không có câu trả lời dùng được",
   "services.useThis": "Dùng {p0}",
   "services.why.searchOpenrouter": "Tìm bằng khóa OpenRouter, không cần đăng ký thêm; tính phí mỗi lần tìm.",
   "services.why.searchBrave": "Công cụ tìm kiếm Brave có hạn mức miễn phí hằng tháng; cần khóa API Brave.",
@@ -1926,7 +1913,7 @@ export const vi = {
   "members.profile.enable": "Đã bật",
   "members.profile.draft": "Soạn nháp email và Slack để tôi gửi",
   "members.profile.notify": "Thông báo khi hoàn tất hoặc cần phản hồi",
-  "members.profile.noRoutines": "Hãy yêu cầu trong cuộc trò chuyện để tạo tác vụ định kỳ",
+  "members.profile.noRoutines": "Chưa có tác vụ định kỳ",
   "members.sidePin": "Ghim",
   "members.sideUnpin": "Bỏ ghim",
   "members.sideUnread": "Đánh dấu chưa đọc",
@@ -2323,5 +2310,5 @@ export const vi = {
   "report.allWellNoLimit": "《Thông báo. Mọi thứ ổn.》",
   "usage.weeklyOpus": "Hạn mức hằng tuần · Opus",
   "usage.weeklySonnet": "Hạn mức hằng tuần · Sonnet",
-  ...tourVi, ...analysisVi, ...rewindVi, ...permissionVi,
+  ...tourVi, ...analysisVi, ...proactiveVi, ...rewindVi, ...permissionVi,
 } satisfies Messages;

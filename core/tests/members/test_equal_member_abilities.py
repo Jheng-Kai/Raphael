@@ -15,6 +15,7 @@ from .test_answering import client, setup, typed, live_said  # noqa: F401
 async def test_template_createagent_creates_members_and_same_events_for_both_contacts(setup, client, monkeypatch, brain):
     rig, team = setup
     team.members.register(rig.rpc)
+    team.members.greeting = None
     actor = team.members.store.create_member(name="Template member", role="Writer",
         instructions="Use template CreateAgent to create bots when the owner asks.")
     rig.settings.set("action_mode", "direct")

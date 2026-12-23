@@ -69,6 +69,14 @@ test("a connected tool its service will refuse for a while says why and when it 
   expect(reasonText(step({ server: "Notes", outcome: "error", reason: "plan_excluded" }))).toContain("方案不包含");
 });
 
+test("a quote the owner picked jumps to what it quotes, and an idea Raphael quoted for the owner's Start stays still and is not sent again", () => {
+  const quote = { author: "Sample idea", text: "Why it helps" };
+  for (const [source, tag, again] of [["app", "BUTTON", "true"], ["proactive", "SPAN", "false"]] as const) {
+    document.body.innerHTML = turnHTML(turn(93, { source, question: "Start", quote }), emptyTimelineState(), false, { ...LOOK, regenerateTurnId: 93 });
+    expect([document.querySelector(".bubble .message-quote")?.tagName, document.querySelector<HTMLElement>(".ra [data-regenerate]")?.dataset.regenerate]).toEqual([tag, again]);
+  }
+});
+
 test("queued owner bubbles contain withdraw and send now, with no queued words or live presence", () => {
   setLocale("en");
   document.body.innerHTML = turnHTML(turn(91, { status: "queued", text: "", messages: [], model: null }), emptyTimelineState(), false, LOOK);
@@ -129,6 +137,13 @@ test("terminal tasks add no centred status row, and failed replies own their rer
   expect(draw({ text: "", messages: [], task: { id: 74, state: "done" } as AgentTask })).toBeNull();
   expect(draw({ text: "The sample report is ready.", task: { id: 74, state: "failed" } as AgentTask })).toBeNull();
   expect(document.querySelector('.chat-message .message-actions [data-act="rerun"]')).not.toBeNull();
+});
+
+test("a failed step of a task has no retry of its own: its task asks who goes on", () => {
+  const step = turn(76, { text: "The source was unreachable.", status: "error", route: "routine", source: "routine", task: { id: 76, state: "failed" } as AgentTask });
+  const retry = (over: Partial<AgentTurn> = {}): Element | null => { document.body.innerHTML = turnHTML({ ...step, ...over }, emptyTimelineState(), false, LOOK); return document.querySelector(".rerun"); };
+  expect(retry()).not.toBeNull();
+  expect(retry({ task_step: { task_id: 5, conversation_id: 40 } })).toBeNull();
 });
 
 test("a finished turn of a member whose computer changed files shows its reply and no file card (R-CARD-15)", () => {
@@ -1222,4 +1237,46 @@ test("owner skill and URL links preserve literal words and a skipped skill is on
   expect(bubble.textContent).toContain("/unknown");
   expect(document.querySelectorAll("[data-skill-notice], .owner-skill-notice")).toHaveLength(0);
   expect(document.body.textContent).not.toContain("Could not load");
+});
+
+describe("words first, then the cards that go with them", () => {
+  const event = (seq: number, payload: object) => ({ seq, kind: "event" as const, at_ms: seq, text: JSON.stringify(payload) });
+  const file = (seq: number) => ({ seq, kind: "media" as const, at_ms: seq, text: JSON.stringify({ attachment: { id: `${"b".repeat(32)}.txt`, name: "notes.txt", mime: "text/plain", size: 7 } }) });
+  const reply = (seq: number, text: string) => ({ seq, kind: "reply" as const, at_ms: seq, text });
+  const idea = event(1, { type: "proposal_card", proposal_id: 2, title: "Weekly summary" });
+  const base: AgentTurn = { id: 61, created_at_ms: 0, question: "Look around", text: "", prefix: "", route: "answer", source: "app", session_id: "words-first", status: "running", detail: null, steps: [], task: null, messages: [] };
+  const words = (turn: AgentTurn, state = emptyTimelineState(), revealing = false): string[] => {
+    const root = document.createElement("div");
+    root.innerHTML = turnHTML(turn, state, false, { face: () => "", revealing: () => revealing });
+    return [...root.querySelectorAll(".message-text, .me-file-t, .permission-card")].map(found => found.classList.contains("permission-card") ? "permission" : found.textContent!.trim()).slice(1);
+  };
+
+  test("a proposal made while the reply is being written waits for it, and stays once shown", () => {
+    const state = emptyTimelineState();
+    const done: AgentTurn = { ...base, status: "done", text: "One idea for you.", messages: [idea, reply(2, "One idea for you.")] };
+    expect(words({ ...base, messages: [idea] }, state)).toEqual([]);
+    expect(words(done, state, true)).toEqual(["One idea for you."]);
+    expect(words(done, state)).toEqual(["One idea for you.", "Weekly summary"]);
+    expect(words({ ...done, status: "running" }, state)).toEqual(["One idea for you.", "Weekly summary"]);
+    expect(words({ ...done, session_id: "again", status: "running", text: "", messages: [idea] }, state)).toEqual([]);
+  });
+
+  test("a message that waited its turn holds its cards like any other once it runs", () => {
+    const state = emptyTimelineState();
+    words({ ...base, status: "queued" }, state);
+    expect(words({ ...base, messages: [idea] }, state)).toEqual([]);
+  });
+
+  test("a file stands under the words said after it, one with none after it last, and a file alone is shown", () => {
+    const said = [reply(1, "Looking."), file(2), reply(3, "Here are the notes."), reply(4, "Anything else?")];
+    expect(words({ ...base, status: "done", text: "Anything else?", messages: said })).toEqual(["Looking.", "Here are the notes.", "notes.txt", "Anything else?"]);
+    expect(words({ ...base, messages: said.slice(0, 2) })).toEqual(["Looking."]);
+    expect(words({ ...base, status: "done", text: "Looking.", messages: said.slice(0, 2) })).toEqual(["Looking.", "notes.txt"]);
+    expect(words({ ...base, status: "done", messages: [file(1)] })).toEqual(["notes.txt"]);
+  });
+
+  test("a card the work waits at shows at once, with what was held behind it", () => {
+    const permission = { id: "p1", source: "ask", kind: "tool", service: "Sample", tool: "send", summary: "Send a review", reason: null, digest: "digest", always: false, state: "pending", expires_at_ms: 0 } as PermissionCard;
+    expect(words({ ...base, permissions: [permission], messages: [idea] })).toEqual(["permission", "Weekly summary"]);
+  });
 });

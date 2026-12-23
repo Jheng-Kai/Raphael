@@ -1,0 +1,96 @@
+import { scene, raphael, click, hover, key, wait, waitGone, check, lookCall, drag, wide, waitCall } from "./steps.mjs";
+
+const chiefOpen = [click(".mb-col .mb-chief"), wait('.mb-col .mb-chief[aria-current="true"]')];
+const space = [raphael(), wait('.conversation-head[data-rz-mode="nav"] .rz-tab[data-view="feed"][aria-selected="true"]')];
+const tab = view => [click(`.rz-tab[data-view="${view}"]`), wait(`.rz-pane[data-view="${view}"]:not([hidden])`)];
+const task = id => [...space, ...tab("tasks"), click(`.rz-pane[data-view="tasks"] [data-rz="task"][data-task="${id}"]`), wait('.conversation-head[data-rz-mode="task"] .rz-task-pill')];
+const step = (state, id) => [click(".rz-task-pill"), wait(`.rz-plan-pop .rz-steps li${id ? `[data-step="${id}"]` : ""}[data-state="${state}"]`)];
+const ready = [wait('.rz-task-pill small[data-tone="look"]'), ...step("done")];
+const at = stage => ({ start: "app", proactive: stage });
+const idea = id => `.rz-pane[data-view="ideas"] [data-rz="idea"][data-idea="${id}"]`;
+const preview = id => [...space, ...tab("ideas"), click(idea(id)), wait(".rz-preview")];
+const more = act => [click('.rz-preview [data-dlg="more"]'), wait(".menu .menu-action"), click(`.menu .menu-action[data-action="${["like", "skip", "dismiss"].indexOf(act)}"]`)];
+const begun = '.thread .rz-link[data-rz="open-task"][data-rz-state="running"]';
+const row = id => `.rz-pane[data-view="tasks"] .rz-row[data-task="${id}"]`;
+const fold = '.rz-pane[data-view="tasks"] [data-rz="fold"]';
+
+export default [
+  scene("proactive-feed", "Raphael's space opens on the feed: its header is a slime's with the three tabs right beneath it, the thread and the composer are the ones it always had, a task that waits and a new proposal each leave a card in the thread, and the sidebar's top has Raphael's own entry",
+    [...space, wait(".thread .rz-link"), check("proactive-feed"), check("proactive-entry")], at("member")),
+  scene("proactive-entry-away", "From a slime's conversation the entry at the sidebar's top carries an orange dot while a task waits for the owner, and opens Raphael's space",
+    [...chiefOpen, wait('.rz-entry .mb-dot.is-wait'), check("proactive-entry-away"), click(".rz-entry"), wait('.conversation-head[data-rz-mode="nav"]'), check("proactive-entry")], at("member")),
+  scene("proactive-entry-rail", "With the sidebar folded to its rail, Raphael's entry is its face alone in a flat square as wide and as round as the rail's other buttons, and the pointer brightens it with the rows' wash",
+    [...chiefOpen, click('.mb-chat:not([hidden]) .cmp-input'), { ...key("b"), ctrl: true }, wait("html[data-sidebar-collapsed]"), wait('.rz-entry .mb-dot.is-wait'), hover("#nav .rz-entry"), check("proactive-entry-rail")], at("member")),
+  scene("proactive-ideas", "The proposals tab lists what waits to be started, each with its reason and who would take it; a row is one press that opens it, and nothing runs from here",
+    [...space, ...tab("ideas"), check("proactive-ideas")], at("ideas")),
+  scene("proactive-idea-preview", "Opening a proposal shows a preview over the list: its title, why, what is included with who takes each step, and a ⋯ menu beside Start; nothing is made or started yet",
+    [...preview(1), check("proactive-preview")], at("ideas")),
+  scene("proactive-idea-new-member", "A proposal that needs somebody new says in its preview which slime it will create; opening it creates nobody",
+    [...preview(3), check("proactive-preview-new")], at("ideas")),
+  scene("proactive-idea-new-start", "Start on that preview is the owner's yes: the slime is created at once with no second card, and the task goes on with it",
+    [...preview(3), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), click(begun), wait(".rz-task-pill"), ...step("running", 52), check("proactive-new-started")], at("ideas")),
+  scene("proactive-feed-idea", "A proposal's card in the feed opens the same preview",
+    [...space, click('.thread .rz-link[data-rz="open-ideas"][data-proposal="1"]'), wait(".rz-preview"), check("proactive-preview")], at("ideas")),
+  scene("proactive-idea-start", "Start in the preview makes the task and returns to the feed, where the owner's Start quotes the idea and Raphael's reply carries the task's card; the idea leaves Ideas, and the card opens the task's own conversation whose pill opens the list with the first step running",
+    [...preview(1), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), wait(begun), check("proactive-started-feed"), click(begun),
+      wait('.conversation-head[data-rz-mode="task"] .rz-task-pill'), ...step("running"), check("proactive-started")], at("ideas")),
+  scene("proactive-idea-like", "The preview's ⋯ menu says the owner likes this kind of proposal: the menu closes, the preview stays open and nothing starts",
+    [...preview(1), ...more("like"), waitCall("proactive.proposal_like"), waitGone(".menu"), check("proactive-idea-liked")], at("ideas")),
+  scene("proactive-idea-skip", "Skip, in the preview's ⋯ menu, puts the proposal away at once: it slides out of the list and off the tab's count, says nothing about its kind and starts nothing",
+    [...preview(3), ...more("skip"), waitGone(".rz-preview"), waitGone(idea(3)), check("proactive-idea-skipped")], at("ideas")),
+  scene("proactive-idea-dismiss", "Not interested, in the same menu, puts the proposal away in the same way: it slides out of the list and off the tab's count, and starts nothing",
+    [...preview(3), ...more("dismiss"), waitGone(".rz-preview"), waitGone(idea(3)), check("proactive-idea-dismissed")], at("ideas")),
+  scene("proactive-running", "A running task ticks its steps in its own conversation: finished steps are checked with their result, one step is running, and the header counts them",
+    [...task(1), ...step("running"), check("proactive-running")], at("running")),
+  scene("proactive-needs-member", "A step nobody suits asks to create the member first: the card lists the name, role, group, tools and limits, stands on the left edge of the reply above it, and waits for the owner",
+    [...task(1), wait('.thread .rz-ask[data-rz-waiting="create_member"]'), check("proactive-member-card"), check("proactive-align")], at("member")),
+  scene("proactive-member-create", "Agreeing creates the member, ticks the step and lets the task go on with the new member taking the next step",
+    [...task(1), click('.thread .rz-ask [data-rz="approve"]'), waitGone(".thread .rz-ask"), ...step("done", 12), check("proactive-member-created")], at("member")),
+  scene("proactive-member-decline", "Declining creates nobody, and the task waits for the owner to choose who tries the step next",
+    [...task(1), click('.thread .rz-ask [data-rz="decline"]'), waitGone('.thread .rz-ask[data-rz-waiting="create_member"]'), wait('.thread .rz-ask[data-rz-waiting="stuck"]'), check("proactive-member-declined")], at("member")),
+  scene("proactive-question", "A step that needs the owner's approval shows the worker's own permission card inside the task's conversation, on the left edge of the reply above it",
+    [...task(1), wait('.thread .rz-question .conversation-card'), check("proactive-question"), check("proactive-align")], at("question")),
+  scene("proactive-question-allow", "Allowing once answers the worker through the existing approval path and the step runs again",
+    [...task(1), click('.thread .rz-question [data-act="perm-once"]'), waitGone(".thread .rz-question"), ...step("running", 12), check("proactive-question-allowed")], at("question")),
+  scene("proactive-question-deny", "Denying leaves the step failed and asks who should try next",
+    [...task(1), click('.thread .rz-question [data-act="perm-deny"]'), wait('.thread .rz-ask[data-rz-waiting="stuck"]'), check("proactive-stuck"), check("proactive-align")], at("question")),
+  scene("proactive-stuck", "When nobody is left to retry a step the task waits: the card says what failed, offers each member with the ones already tried marked, and has no button that ends the task",
+    [...task(1), wait('.thread .rz-ask[data-rz-waiting="stuck"]'), check("proactive-stuck"), check("proactive-align")], at("stuck")),
+  scene("proactive-reassign", "Picking another member hands the failed step to them and the task runs again",
+    [...task(1), click('.thread .rz-ask [data-rz="assign"][data-member="1"]'), waitGone(".thread .rz-ask"), ...step("running", 12), check("proactive-reassigned")], at("stuck")),
+  scene("proactive-elsewhere", "A member waiting in its own conversation is named by a card that opens that conversation",
+    [...task(1), wait('.thread .rz-ask[data-rz-waiting="elsewhere"]'), check("proactive-elsewhere"), check("proactive-align")], at("elsewhere")),
+  scene("proactive-review", "A task whose steps are all done has Raphael's result as an ordinary message in its conversation and waits for the owner to look at it: the header's pill opens the ticked checklist, and the feed has a card that opens the task",
+    [...task(1), ...ready, check("proactive-review")], at("review")),
+  scene("proactive-result", "A task whose last step ends while its checklist is open has every step ticked there and gets Raphael's result, and only the owner's Done is left to finish it",
+    [...task(1), ...step("running"), lookCall("proactiveFinish", 1), wait('.rz-plan-pop .rz-steps:not(:has(li:not([data-state="done"])))'), check("proactive-review")], at("running")),
+  scene("proactive-finish", "Done, in a task's row, is the owner's own press that finishes it: the row moves to the ended ones and nothing else runs",
+    [...space, ...tab("tasks"), click(`${row(1)} [data-rz="task-finish"]`), waitGone('.rz-pane[data-view="tasks"] [data-group="review"] [data-task="1"]'), check("proactive-finished")], at("review")),
+  scene("proactive-delete", "Delete, in the same row, asks first and then removes the task with its conversation",
+    [...space, ...tab("tasks"), hover(row(1)), click(`${row(1)} [data-rz="task-delete"]`), wait(".mb-delete"), click('.mb-delete [data-dlg="delete"]'), waitGone('.rz-pane[data-view="tasks"] [data-task="1"]'), check("proactive-deleted")], at("review")),
+  scene("proactive-tasks", "The tasks tab groups every task by what it needs: waiting for the owner first, then the results to look at, then running, each with its slimes in one picture and, under its title, where it is in words, and the ended ones folded to one line that counts them",
+    [...space, ...tab("tasks"), check("proactive-tasks")], at("member")),
+  scene("proactive-tasks-look", "A result the owner has not looked at stands in a group of its own, with its Done in the row, and what each row says or offers ends on one line",
+    [...space, ...tab("tasks"), check("proactive-tasks")], at("review")),
+  scene("proactive-tasks-ended", "The folded line opens to the tasks that are done",
+    [...space, ...tab("tasks"), click(fold), wait('.rz-card[data-group="ended"]'), check("proactive-tasks-ended")], at("member")),
+  scene("proactive-page", "A page a member made in a task opens over the task's conversation with one back button, the page's own, and none of the task's buttons; back returns to the task, whose own back is there again",
+    [...space, ...tab("tasks"), click(fold), click('.rz-card[data-group="ended"] [data-rz="task"][data-task="3"]'), wait('.conversation-head[data-rz-mode="task"] .rz-task-pill'),
+      click('.thread .pg-link[data-page="page-document"]'), wait(".pgv:not([hidden]) .rp-table"), check("proactive-page"), click(".mb-head [data-page-back]"), waitGone(".pgv:not([hidden])"), check("proactive-page-closed")], at("running")),
+  scene("proactive-back", "Back from a task returns to the tab it was opened from, and sending a message from a tab returns to the feed's thread",
+    [...task(2), click('.rz-back'), wait('.rz-pane[data-view="tasks"]:not([hidden])'), check("proactive-back")], at("running")),
+  scene("proactive-routine", "A routine proposal opens the same preview, saying when the routine runs and for whom; only the owner's Add creates the routine, and the proposal is then settled",
+    [...preview(2), check("proactive-routine-dialog")], at("running")),
+  scene("proactive-routine-accept", "The owner's Add in that preview creates the one routine and the proposal leaves the list",
+    [...preview(2), click('.rz-preview [data-dlg="start"]'), waitGone(".rz-preview"), waitGone('.rz-pane[data-view="ideas"] [data-idea="2"]'), check("proactive-routine-added")], at("running")),
+  scene("proactive-suggest", "A connection Raphael suggests is the ordinary connector card marked as a suggestion, with a close button that means not now",
+    [raphael(), wait('.thread .connector-card[data-suggested]'), check("proactive-suggest")], { start: "app", connectorCard: "gmail", connectorSuggested: true }),
+  scene("proactive-details", "Raphael's panel keeps its details, its library and its computer, and its details list the two built-in routines as switches that start on",
+    [...space, { action: "open-details" }, wait(".mb-det:not([hidden]) .mb-panel-proactive .rz-builtin"), check("proactive-details")], at("running")),
+  scene("proactive-builtin-off", "Switching a built-in routine off is the owner's own act: it turns that one routine off and nothing else",
+    [...space, { action: "open-details" }, wait('.mb-det [data-rz-builtin="brief"][aria-checked="true"]'), click('.mb-det [data-rz-builtin="brief"]'), wait('.mb-det [data-rz-builtin="brief"][aria-checked="false"]'), check("proactive-builtin-off")], at("running")),
+  scene("proactive-tabs-narrow", "In a conversation squeezed by a wide details panel, in a language of long words, the header's left button keeps its room, and the three tabs beneath the header stay inside the conversation",
+    [...space, { action: "open-details" }, wide(drag(".page-agent .det-edge", -900)), check("proactive-tabs-narrow")], { ...at("member"), composerLongRow: { language: "vi" } }),
+  scene("proactive-slime-unchanged", "A slime's conversation has none of this: no tabs, no task header, its panel keeps the library tab",
+    [...chiefOpen, { action: "open-details" }, wait(".mb-det:not([hidden]) .mb-panel-identity"), check("proactive-slime-unchanged")], at("running")),
+];

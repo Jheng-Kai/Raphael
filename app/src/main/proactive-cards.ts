@@ -1,0 +1,164 @@
+import { backgroundQuestionHTML } from "./background-questions";
+import { cardHTML, waitingCloseHTML } from "./card";
+import { t } from "./i18n";
+import type { MessageKey } from "./i18n/zh-TW";
+import { plainLine } from "./members";
+import type { AgentTurn, ProactiveStep, ProactiveTask, ProactiveTaskState, ProactiveWaiting } from "./types";
+import { btn, esc, ico } from "./ui";
+
+export interface PlanLook {
+  face(id: number, size: number): string;
+  answering?(key: string): boolean;
+}
+
+const STATE_WORDS: Record<ProactiveTaskState, MessageKey> = {
+  running: "proactive.busy", needs: "proactive.needs", review: "proactive.review", done: "proactive.done",
+};
+const FIELD_WORDS: Record<string, MessageKey> = {
+  name: "proactive.field.name", role: "proactive.field.role", instructions: "proactive.field.instructions", group: "proactive.field.group",
+  tools: "proactive.field.tools", routine: "proactive.field.routine", limits: "proactive.field.limits",
+};
+
+const plain = (key: MessageKey): string => (t as (key: MessageKey) => string)(key);
+
+export const taskStateText = (state: ProactiveTaskState): string => plain(STATE_WORDS[state] ?? "proactive.busy");
+
+export const taskCountText = (task: Pick<ProactiveTask, "state" | "done" | "total">): string =>
+  task.state === "running" ? t("proactive.count", { p0: task.done, p1: task.total }) : taskStateText(task.state);
+
+export const taskStandsText = (task: Pick<ProactiveTask, "state" | "done" | "total">): string =>
+  task.state === "running" ? `${taskStateText(task.state)} ${taskCountText(task)}` : taskStateText(task.state);
+
+function whoHTML(step: Pick<ProactiveStep, "kind" | "member_id" | "member_name">, look: PlanLook): string {
+  const mark = step.member_id === null ? `<span class="rz-new">${ico("plus")}</span>` : look.face(step.member_id, 16);
+  return `<span class="rz-step-who">${mark}${step.member_name ? `<span>${esc(step.member_name)}</span>` : ""}</span>`;
+}
+
+function stepNote(step: ProactiveStep): string {
+  if (step.state === "todo") return step.note;
+  if (step.state === "running") return t("proactive.stepRunning");
+  if (step.state === "wait") return t("proactive.stepWaiting");
+  return plainLine(step.result) || step.note;
+}
+
+export const livePlan = (plan: ProactiveTask): boolean => plan.state === "running" || plan.state === "needs";
+
+export function stepsHTML(plan: ProactiveTask, look: PlanLook): string {
+  const steps = plan.steps ?? [];
+  if (!steps.length) return "";
+  const rows = steps.map(step =>
+    `<li class="message-task" data-state="${step.state}" data-step="${step.id}">` +
+    `<input type="checkbox" disabled${step.state === "done" ? " checked" : ""} aria-label="${esc(step.goal)}">` +
+    `<span class="rz-step"><b>${esc(step.goal)}</b><small>${esc(stepNote(step))}</small></span>${whoHTML(step, look)}</li>`).join("");
+  return `<div class="chat-message rz-steps-host"><section class="rich-block message-tasks rz-steps" data-rz-steps="${plan.id}" data-rz-state="${esc(plan.state)}" aria-label="${esc(plan.title)}"><ul>${rows}</ul></section></div>`;
+}
+
+const fieldHTML = (label: string, value: string): string =>
+  `<div class="card-field"><span>${esc(label)}</span><span>${esc(value)}</span></div>`;
+
+function createCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaiting, { kind: "create_member" }>, busy: boolean): string {
+  const ids = ` data-task="${task.id}" data-step="${waiting.step_id}"${busy ? " disabled" : ""}`;
+  const rows = Object.entries(FIELD_WORDS).map(([field, key]) => {
+    const raw = waiting.fields[field];
+    const value = Array.isArray(raw) ? raw.join(", ") : raw ?? "";
+    return value ? fieldHTML(plain(key), value) : "";
+  }).join("");
+  return cardHTML({
+    title: waiting.text, status: "waiting", statusText: t("cards.needsYou"), statusInHeading: true,
+    content: `<div class="card-well">${rows}</div>`,
+    actions: btn(esc(t("proactive.create")), "sm pri", ` data-rz="approve"${ids}`),
+    close: waitingCloseHTML(` data-rz="decline"${ids}`, t("proactive.decline")),
+    cls: "permission-card rz-ask", attrs: ` data-rz-waiting="create_member" data-rz-key="${task.id}:${waiting.step_id}"`,
+  });
+}
+
+function stuckCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaiting, { kind: "stuck" }>, busy: boolean): string {
+  const off = busy ? " disabled" : "";
+  const ids = ` data-task="${task.id}" data-step="${waiting.step_id}"`;
+  const people = waiting.candidates.map(person =>
+    btn(esc(t("proactive.assign", { p0: person.name })) + (person.tried ? `<small>${esc(t("proactive.tried"))}</small>` : ""), "sm",
+      ` data-rz="assign" data-member="${person.id}"${ids}${off}`)).join("");
+  return cardHTML({
+    title: t("proactive.stuckTitle"), status: "waiting", statusText: t("cards.needsYou"), statusInHeading: true, body: waiting.text,
+    actions: people,
+    cls: "permission-card rz-ask rz-stuck", attrs: ` data-rz-waiting="stuck" data-rz-key="${task.id}:${waiting.step_id}"`,
+  });
+}
+
+function elsewhereCardHTML(task: ProactiveTask, waiting: Extract<ProactiveWaiting, { kind: "elsewhere" }>): string {
+  return cardHTML({
+    title: t("proactive.elsewhere", { p0: waiting.member_name }), status: "waiting", statusText: t("cards.needsYou"),
+    actions: btn(esc(t("proactive.openChat")), "sm pri", ` data-rz="open-member" data-member="${waiting.member_id}"`),
+    cls: "permission-card rz-ask", attrs: ` data-rz-waiting="elsewhere" data-rz-key="${task.id}:${waiting.step_id}"`,
+  });
+}
+
+export function waitingHTML(plan: ProactiveTask, look: PlanLook): string {
+  const waiting = plan.waiting;
+  if (!waiting) return "";
+  const busy = !!look.answering?.(`${plan.id}:${waiting.step_id}`) || !!look.answering?.(`task:${plan.id}`);
+  if (waiting.kind === "create_member") return createCardHTML(plan, waiting, busy);
+  if (waiting.kind === "stuck") return stuckCardHTML(plan, waiting, busy);
+  if (waiting.kind === "elsewhere") return elsewhereCardHTML(plan, waiting);
+  const asker = { face: look.face(waiting.member_id, 22), name: waiting.member_name || null };
+  return `<div class="rz-question" data-rz-waiting="question" data-rz-key="${plan.id}:${waiting.step_id}">${backgroundQuestionHTML(waiting.question, busy, asker)}</div>`;
+}
+
+export interface FeedEvent { type?: string; task_id?: number; conversation_id?: number; proposal_id?: number; title?: string; state?: string; reason?: string }
+
+export function feedEvent(text: string): FeedEvent | null {
+  try {
+    const event = JSON.parse(text) as FeedEvent;
+    if (event?.type === "task_card" && Number.isSafeInteger(event.task_id) && Number.isSafeInteger(event.conversation_id) && typeof event.title === "string") return event;
+    if (event?.type === "proposal_card" && Number.isSafeInteger(event.proposal_id) && typeof event.title === "string") return event;
+  } catch { }
+  return null;
+}
+
+export type TaskStateOf = (taskId: number) => ProactiveTaskState | undefined;
+
+export type ProposalAway = "asked" | "leaving" | "gone";
+export interface ProposalStands { away?: ProposalAway; start?: string; makes?: string; task?: ProactiveTask }
+export type ProposalOf = (proposalId: number) => ProposalStands;
+
+const feedLinkHTML = (attrs: string, icon: "steps" | "sparkle", title: string, kind: string, reason = ""): string =>
+  `<button type="button" class="btn attachment-file rz-link"${attrs}>${ico(icon)}` +
+  `<span class="attachment-name"><span class="me-file-t">${esc(title)}</span><small class="rz-link-kind">${esc(kind)}</small>${reason ? `<small>${esc(plainLine(reason))}</small>` : ""}</span></button>`;
+
+const proposalStands = (event: FeedEvent, proposalOf?: ProposalOf): ProposalStands | undefined =>
+  event.proposal_id === undefined ? undefined : proposalOf?.(event.proposal_id);
+const taskIdOf = (event: FeedEvent, proposalOf?: ProposalOf): number | undefined => event.task_id ?? proposalStands(event, proposalOf)?.task?.id;
+
+export function feedCardHTML(event: FeedEvent, stateOf?: TaskStateOf, proposalOf?: ProposalOf): string {
+  const stands = proposalStands(event, proposalOf), task = stands?.task;
+  if (event.type === "task_card" || task) {
+    const id = task?.id ?? event.task_id!, told = event.state ?? "";
+    const state = stateOf?.(id) ?? task?.state ?? (told in STATE_WORDS ? told as ProactiveTaskState : "running");
+    return feedLinkHTML(` data-rz="open-task" data-task="${id}" data-conversation="${task?.conversation_id ?? event.conversation_id}" data-rz-state="${state}"`, "steps", event.title!, taskStateText(state));
+  }
+  if (stands?.away === "gone") return "";
+  const id = ` data-proposal="${event.proposal_id}"`;
+  return `<div class="rz-offer${stands?.away === "leaving" ? " is-away" : ""}">` +
+    feedLinkHTML(` data-rz="open-ideas"${id}`, "sparkle", event.title!, [t("proactive.idea"), stands?.makes].filter(Boolean).join(" · "), event.reason) +
+    (stands?.start && !stands.away ? btn(esc(stands.start), "pri", ` data-rz="start-idea"${id}`) : "") + `</div>`;
+}
+
+export const feedEvents = (turn: AgentTurn): FeedEvent[] => (turn.messages ?? []).filter(message => message.kind === "event")
+  .map(message => feedEvent(message.text)).filter((event): event is FeedEvent => event !== null);
+
+export const cardTurns = (turns: readonly AgentTurn[], proposalOf?: ProposalOf): ReadonlyMap<number, number> => {
+  const latest = new Map<number, number>();
+  for (const turn of turns) for (const event of feedEvents(turn)) {
+    const task = taskIdOf(event, proposalOf);
+    if (task !== undefined) latest.set(task, Math.max(latest.get(task) ?? 0, turn.id));
+  }
+  return latest;
+};
+
+const cardStands = (event: FeedEvent, turn: AgentTurn, proposalOf?: ProposalOf, cardTurn?: ReadonlyMap<number, number>): boolean => {
+  const task = taskIdOf(event, proposalOf);
+  return task === undefined || (cardTurn?.get(task) ?? turn.id) === turn.id;
+};
+
+export const feedCardsHTML = (turn: AgentTurn, stateOf?: TaskStateOf, proposalOf?: ProposalOf, cardTurn?: ReadonlyMap<number, number>): string =>
+  feedEvents(turn).filter(event => cardStands(event, turn, proposalOf, cardTurn)).map(event => feedCardHTML(event, stateOf, proposalOf)).join("");

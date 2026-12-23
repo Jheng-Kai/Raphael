@@ -27,7 +27,7 @@ from raphael_core.brain.spend import SpendTracker
 from raphael_core.protocol import INVALID_PARAMS, RpcError
 from raphael_core.router import Router as RpcRouter
 
-from .conftest import FakeBackground, classification, completion, decision
+from .conftest import FakeBackground, classification, completion, decision, unseen_run
 
 KEY = "sk-or-v1-test"
 NOW_MS = int(datetime(2026, 10, 20, 6, 5, tzinfo=timezone.utc).timestamp() * 1000)
@@ -310,6 +310,14 @@ async def test_next_prediction_skips_a_cold_final_request_or_a_queued_turn(rig, 
     assert rig.service.turn(turn["turn_id"]).status == "done"
     assert await predict(rig, turn["turn_id"]) == {"text": ""}
     assert len(client.chat_calls) == 2 and not client.text_calls
+
+
+async def test_next_prediction_goes_on_beside_a_routine_run_the_owner_is_shown_nothing_of(rig, client):
+    quiet = seed_prediction_turn(rig, "Patrol", "", session_id="routine:1", route="routine", source="routine", status="running")
+    unseen_run(rig.conn, quiet)
+    client.chats.extend([prediction_reply(), prediction_reply("Write the first section")])
+    turn = await prediction_ask(rig)
+    assert await predict(rig, turn["turn_id"]) == {"text": "Write the first section"}
 
 
 @pytest.mark.parametrize("change", ["edited", "queue", "disabled"])

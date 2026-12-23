@@ -853,7 +853,7 @@ class MemberStore:
         with self._conn:
             cursor = self._conn.execute(
                 "DELETE FROM member_unread WHERE member_id = ? AND (? IS NULL OR conversation_id = ?"
-                " OR (conversation_id = 0 AND EXISTS (SELECT 1 FROM conversations WHERE id = ? AND kind = 'standard')))",
+                " OR (conversation_id = 0 AND EXISTS (SELECT 1 FROM conversations WHERE id = ? AND kind = 'standard' AND task = 0)))",
                 (member_id, conversation_id, conversation_id, conversation_id),
             )
         return cursor.rowcount > 0

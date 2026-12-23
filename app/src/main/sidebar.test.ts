@@ -225,11 +225,12 @@ test("a slow drag through the fold point folds the list once and opens it once, 
   document.documentElement.removeAttribute("data-sidebar-collapsed");
 });
 
-test("a window under 900 px shows the rail of faces: no menu button or drawer, and only the plus in its foot", () => {
+test("a window under 768 px shows the rail of faces: no menu button or drawer, and only the plus in its foot", () => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-sidebar-collapsed");
   document.documentElement.removeAttribute("data-sidebar-narrow");
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn() }));
+  const asked = vi.fn((_query: string) => ({ matches: true, addEventListener: vi.fn() }));
+  vi.stubGlobal("matchMedia", asked);
   const read = vi.spyOn(api, "integrationsInventory").mockResolvedValue({ state: "complete", count: 0, apps: [] } as never);
   try {
     document.body.innerHTML = '<div class="window-chrome"></div><nav id="nav"></nav><main id="main"></main>';
@@ -238,6 +239,7 @@ test("a window under 900 px shows the rail of faces: no menu button or drawer, a
     createSidebar(nav, column);
     expect(document.documentElement.hasAttribute("data-sidebar-collapsed")).toBe(true);
     expect(document.documentElement.hasAttribute("data-sidebar-narrow")).toBe(true);
+    expect(asked).toHaveBeenCalledWith("(max-width: 767px)");
     expect(document.querySelector('[data-sidebar="open"], .sidebar-toggle, .sidebar-scrim')).toBeNull();
     expect(nav.inert).toBe(false);
     expect([...nav.querySelectorAll(".side-foot [data-col]")].map(button => button.getAttribute("data-col"))).toEqual(["add"]);
@@ -293,10 +295,10 @@ test("owner profile updates the existing outgoing face as well as the footer ide
   document.body.replaceChildren();
 });
 
-test("the rail is 88 px, and under 900 px there is no drawer: the list stays in its column", () => {
+test("the rail is 88 px, and under 768 px there is no drawer: the list stays in its column", () => {
   const css = readFileSync("src/main/sidebar.css", "utf8");
   expect(css).toContain(':root[data-sidebar-collapsed] { --sidebar-width: 88px; }');
-  expect(css).toContain("@media (max-width: 899px) { :root { --sidebar-width: 88px; } }");
+  expect(css).toContain("@media (max-width: 767px) { :root { --sidebar-width: 88px; } }");
   expect(css).not.toMatch(/translateX\(-100%\)|sidebar-scrim|sidebar-toggle|data-sidebar-open/);
 });
 
@@ -311,7 +313,7 @@ test("a row is a 54 px highlight 58 px from the next, and the foot is one row", 
   expect(css).toMatch(/\n\.sidebar-foot-row \{ display: flex; align-items: center;/);
   expect(css).toMatch(/:root\[data-sidebar-collapsed\] \.sidebar-foot-row \{ display: contents; \}/);
   expect(css).toMatch(/\.side \.sidebar-account \{[^}]*width: 36px; height: 36px/);
-  expect(css).toMatch(/\.sidebar-apps \{[^}]*height: 36px[^}]*border-radius: var\(--r-pill\); background: var\(--surface-2\)/);
+  expect(css).toMatch(/\.sidebar-apps \{[^}]*height: 36px[^}]*border-radius: var\(--r-pill\); background: var\(--rise\)/);
   expect(css).toMatch(/--marks-spread: 3px; --marks-lift: 1px; --marks-scale: 1; --marks-turn: 8deg; --marks-time-in: 300ms; --marks-ease-in: var\(--marks-spring\); --marks-time-out: 300ms; --marks-ease-out: var\(--marks-spring\)/);
   expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{[^@]*\.sidebar-apps:hover \.sidebar-app-mark \{[^}]*transform: translate\(/);
   expect(css).not.toMatch(/sidebar-account-name|sidebar-dictation|sidebar-home/);

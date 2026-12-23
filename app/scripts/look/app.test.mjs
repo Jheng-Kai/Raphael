@@ -25,7 +25,8 @@ describe("real app entry with the shared look fixture", () => {
   };
   it("boots and navigates all primary destinations and settings without unmocked calls", async () => {
     expect(document.querySelector('.page-home, #nav [data-go]')).toBeNull();
-    expect(document.querySelector('.mb-chief[aria-current="true"]')).not.toBeNull();
+    expect(document.querySelector('.rz-entry[aria-current="true"]')).not.toBeNull();
+    expect(document.querySelector('.mb-chief[aria-current="true"]')).toBeNull();
     document.querySelector('.mb-chief').click();
     await vi.waitFor(() => expect(document.querySelector(".page-agent:not([hidden]) .conversation-trigger")).not.toBeNull());
     await vi.waitFor(() => expect(document.querySelector(".conversation-caption")).toBeNull());

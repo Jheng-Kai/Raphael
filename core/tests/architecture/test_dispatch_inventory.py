@@ -312,9 +312,9 @@ RISK = {
         "connect_messaging", "connections_list", "email_draft", "find_app", "history_search", "local_time", "map",
         "finance_card", "sports_scores", "stock_quote",
         "mcp:computer/computer_status", "mcp:local/local_job", "mcp:owner_files/glob",
-        "mcp:owner_files/grep", "mcp:owner_files/read_file", "next_step", "raphael_help", "read_attachment", "request_secret",
+        "mcp:owner_files/grep", "mcp:owner_files/read_file", "next_step", "proposal_create", "raphael_help", "read_attachment", "request_secret",
         "routine_list", "self_check", "session_read", "session_search", "set_my_job", "share_template", "show",
-        "show_items", "show_page", "show_trip", "slack_draft", "team_overview", "team_work", "update_page", "weather", "web_read", "web_search",
+        "show_items", "show_page", "show_trip", "slack_draft", "task_plan", "team_overview", "team_work", "update_page", "weather", "web_read", "web_search",
     },
     Tier.T1: {
         "add_mcp_server", "answer_work", "ask_member",
@@ -322,7 +322,7 @@ RISK = {
         "connection_tool",
         "connection_tools", "connector_update", "conversation_list", "copy_text", "create_member", "delegate_task",
         "dictionary_add", "dictionary_import", "dictionary_list", "dictionary_manage", "group_create", "group_rename",
-        "group_update", "handoff", "lock_screen", "manage_connection", "mcp:media/image_generate",
+        "group_update", "handoff", "idea_dismiss", "idea_like", "idea_skip", "idea_start", "lock_screen", "manage_connection", "mcp:media/image_generate",
         "mcp:media/text_to_speech", "mcp:media/video_generate", "media_next", "media_play_pause", "media_previous",
         "member_avatar", "member_command_save", "member_commands_list", "member_cover", "member_create",
         "member_duplicate", "member_library_list", "member_manage", "member_read", "member_routine_create",
@@ -340,7 +340,7 @@ RISK = {
         "settings_update", "settings_video_model", "settings_vision_enabled",
         "settings_vision_model", "settings_web_read_enabled", "settings_web_read_service",
         "settings_web_search_enabled", "settings_web_search_service", "skill_manage", "skill_read", "skills_list",
-        "stop_work", "volume_down", "volume_mute", "volume_up", "work_status",
+        "stop_work", "task_board", "task_finish", "task_hand_on", "task_manage", "task_read", "volume_down", "volume_mute", "volume_up", "work_status",
     },
     Tier.T2: {
         "cli_permission", "computer_act_final", "computer_use_app", "mcp:local/local_exec", "mcp:owner_files/edit_file",
@@ -351,7 +351,7 @@ RISK = {
         "dictionary_delete", "group_delete", "management_batch", "member_command_delete", "member_delete",
         "member_history_clear", "member_history_delete", "member_library_delete", "member_library_import",
         "member_library_update", "member_primary", "member_routine_delete", "member_skill_delete", "memory_clear",
-        "memory_summary_clear", "remove_key", "room_delete", "room_members", "routine_delete",
+        "memory_summary_clear", "remove_key", "room_delete", "room_members", "routine_delete", "task_delete",
     },
 }
 MEMBER_COMPUTER = {

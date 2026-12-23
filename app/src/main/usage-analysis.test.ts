@@ -269,9 +269,9 @@ describe("a period with nothing in it", () => {
     expect(host.querySelectorAll("[data-ua-range]")).toHaveLength(2);
   });
 
-  test("while the first reading is out it says so, and one that failed says so, with the period still there", () => {
+  test("while the first reading is out its place moves, and one that failed says so, with the period still there", () => {
     const loading = draw({ data: null });
-    expect(texts(loading, ".ua-line")).toEqual(["正在載入用量…"]);
+    expect(loading.querySelector('.page-loading[role="status"]')?.getAttribute("aria-label")).toBe("正在載入用量…");
     expect(loading.querySelectorAll("[data-ua-section]")).toHaveLength(1);
     const failed = draw({ data: "failed" });
     expect(texts(failed, ".ua-line")).toEqual(["讀不到這段時間的紀錄，等一下再打開看看。"]);
@@ -353,9 +353,9 @@ describe("花費去向", () => {
     expect(host.querySelectorAll(".ua-slice")).toHaveLength(8);
   });
 
-  test("nothing spent, a reading still out and one that failed each say so in one quiet line, and with no reader of parts there is no section", () => {
+  test("nothing spent and a reading that failed each say so in one quiet line, one still out moves in its place, and with no reader of parts there is no section", () => {
     expect(texts(draw({ parts: { range: "7d", parts: [] } }), "[data-ua-section=parts] .ua-line")).toEqual(["這段時間沒有花費。"]);
-    expect(texts(draw({ parts: null }), "[data-ua-section=parts] .ua-line")).toEqual(["正在載入用量…"]);
+    expect(draw({ parts: null }).querySelector("[data-ua-section=parts] .page-loading")?.getAttribute("aria-label")).toBe("正在載入用量…");
     expect(texts(draw({ parts: "failed" }), "[data-ua-section=parts] .ua-line")).toEqual(["讀不到這段時間的紀錄，等一下再打開看看。"]);
     expect(draw().querySelector("[data-ua-section=parts]")).toBeNull();
   });

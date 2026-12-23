@@ -122,6 +122,7 @@ def test_the_defaults_are_the_documented_ones():
         "local_commands_mode": "ask",
         "local_commands_seen": False,
         "computer_vm_idle_minutes": 15,
+        "proactive_routines": {},
     }
 
 

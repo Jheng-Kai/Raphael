@@ -1,4 +1,4 @@
-import { cardCloseHTML, cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingOwnerQuestion } from "./card";
+import { cardCloseHTML, cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML, waitingOwnerQuestion } from "./card";
 import { NAME, eventLineHTML } from "./event-line";
 import { asksGoogleClient, googleSetupHTML } from "./google-card";
 import { getLocale, t } from "./i18n";
@@ -113,16 +113,18 @@ export function connectorCardHTML(card: ConnectorCard, waiting?: OwnerQuestion, 
     ? cardDisclosureHTML(`reason-${card.id}`, `<p class="card-body">${linkedText(card.detail)}</p>`, t("card.details"), t("card.details")) : "";
   const google = card.needs === "own_google";
   const asking = asksMore(card) || google;
+  const offered = !!card.suggested && card.state === "pending";
   return cardHTML({
     title: asking && ["pending", "failed", "cancelled"].includes(card.state) ? t("cards.connect", { p0: card.name }) : card.name, mark: google ? appMarkHTML("Google", undefined, "google") : appMarkHTML(card.app, card.logo),
     status: connected ? "done" : card.state === "failed" ? "failed" : card.state === "expired" || card.state === "cancelled" ? "ready" : "waiting",
-    statusText: connected ? t("cards.connected") : card.state === "authorizing" ? t("card.authorizing") : asking && card.state === "pending" ? cardPromptText("key") : card.state === "pending" ? cardPromptText("connect") : card.state === "expired" ? t("cards.expired") : card.state === "cancelled" ? t(card.error === "skipped" ? "ownerQuestion.left" : "cards.cancelled") : undefined,
+    statusText: connected ? t("cards.connected") : card.state === "authorizing" ? t("card.authorizing") : offered ? t("proactive.suggest") : asking && card.state === "pending" ? cardPromptText("key") : card.state === "pending" ? cardPromptText("connect") : card.state === "expired" ? t("cards.expired") : card.state === "cancelled" ? t(card.suggested ? "proactive.notNow" : card.error === "skipped" ? "ownerQuestion.left" : "cards.cancelled") : undefined,
     body: closed || card.state === "authorizing" ? undefined : state || t("cards.connectWhy"),
     content: closed ? "" : note + reason + (asksGoogleClient(card) ? googleSetupHTML(card) : asksMore(card) && ["pending", "failed"].includes(card.state) ? setupSlotHTML(card) : ""),
     actions: connected ? btn(`${ico("check")}${esc(t("cards.connected"))}`, "sm", " disabled") : closed ? "" : actionHTML(card),
-    ...(waiting || ["pending", "failed", "authorizing"].includes(card.state) ? { close: cardCloseHTML(card.id), statusInHeading: true } : {}),
+    ...(waiting || ["pending", "failed", "authorizing"].includes(card.state)
+      ? { close: offered ? waitingCloseHTML(` data-card-close="${esc(card.id)}"`, t("proactive.notNow")) : cardCloseHTML(card.id), statusInHeading: true } : {}),
     ...(stopped && closed ? { hideStatus: true } : {}),
-    attrs: ` data-connector="${esc(card.id)}" data-card-state="${esc(card.state)}"`,
+    attrs: ` data-connector="${esc(card.id)}" data-card-state="${esc(card.state)}"${card.suggested ? " data-suggested" : ""}`,
   });
 }
 

@@ -878,7 +878,7 @@ describe("the page of a connected app", () => {
 
   test("tools being read, or not to be read, say so and offer to read them again", () => {
     const loading = dom(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools: [], tools_state: "loading" }, custom] }));
-    expect(loading.querySelector('[role="status"]')!.textContent).toBe("讀取中…");
+    expect(loading.querySelector('.page-loading[role="status"]')!.getAttribute("aria-label")).toBe("讀取中…");
     expect(loading.querySelector('[data-conn="kind"]')).toBeNull();
     const again = dom(groupPage("ab12", { groups: [{ ...notes, source: "composio", tools_state: "loading" }, custom] }));
     expect(again.querySelector('[role="status"]')).toBeNull();

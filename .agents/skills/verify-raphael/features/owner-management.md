@@ -22,13 +22,13 @@ Rooms, exchanges and background work cannot acquire administration. Quick voice
 creation retains its existing owner entry only when its speaker is the live primary.
 
 The authoritative action-to-RPC/schema/tier table is core/src/raphael_core/management.py.
-Settings use one whitelisted settings_update tool; member_manage, room_manage
-and dictionary_manage select only their own table rows and revalidate the selected
-schema on the server. The initial UI inventory and resulting rows are recorded in .fold/ui-actions.md.
+Settings use one whitelisted settings_update tool; member_manage, room_manage,
+dictionary_manage and task_manage (Raphael's ideas and tasks, R-PROACTIVE-04) select
+only their own table rows and revalidate the selected schema on the server. The initial UI inventory and resulting rows are recorded in .fold/ui-actions.md.
 Architecture guards read the app API and Rust allowlist and classify settings per
 key. Owner-only reasons are beside the registry; no generic RPC or setting writer
 is exposed. Every destructive row, primary transfer and retention shortening
-requires a one-time exact-action approval even in bypass. Member deletion retains
+requires a one-time exact-action approval in every mode but bypass (Allow all). Member deletion retains
 the existing T3 gold hold-to-confirm card; other destructive actions reuse it.
 
 Offline: tests/members/test_management.py covers current/stale primary refusal,
@@ -52,7 +52,7 @@ Live/provider checks require separate authorization and prove a different bounda
 
 ## Management discovery follow-up
 
-The primary's default turn hides all 35 management definitions in Snapshot.management.
+The primary's default turn hides every management definition in Snapshot.management.
 find_tools returns the matching definitions (name, description, input schema) and the
 model calls one with use_tool; the request's words only rank what find_tools returns
 and never list a tool (fixed tool list, below). Non-primary speakers discover only the

@@ -166,9 +166,17 @@ def _anything(step: Step) -> bool:
     return True
 
 
+def silent_sql(table: str) -> str:
+    return (
+        f"({table}.status IN ('running', 'withdrawn') AND EXISTS (SELECT 1 FROM worker_tasks quiet"
+        f" WHERE quiet.turn_id = {table}.id AND json_extract(quiet.schedule_provenance, '$.silent')))"
+    )
+
+
 def _thread(member_id: int, conversation_id: int | None, exchanges: bool) -> tuple[str, list[object]]:
     scopes = f"(scope = 'private' OR ({_OWN_EXCHANGES}))" if exchanges else "scope = 'private'"
-    where, params = f"{scopes} AND status != 'withdrawn' AND member_id = ?", [member_id]
+    where = f"{scopes} AND status != 'withdrawn' AND NOT {silent_sql('agent_turns')} AND member_id = ?"
+    params: list[object] = [member_id]
     if conversation_id is not None:
         where += " AND conversation_id = ?"
         params.append(conversation_id)
@@ -671,14 +679,23 @@ class AgentHistory:
             f"SELECT {_COLUMNS} FROM agent_turns WHERE id IN"
             " (SELECT MAX(id) FROM agent_turns WHERE scope = 'private' GROUP BY member_id)"
         ).fetchall()
-        return {turn.member_id: turn for turn in map(_to_turn, rows)}
+        latest = {turn.member_id: turn for turn in map(_to_turn, rows)}
+        for turn in [turn for turn in latest.values() if turn.status == "withdrawn" or self.silent(turn.id)]:
+            del latest[turn.member_id]
+            latest.update((shown.member_id, shown) for shown in self.list(1, member_id=turn.member_id))
+        return latest
+
+    def silent(self, turn_id: int | None) -> bool:
+        return self._conn.execute(
+            f"SELECT 1 FROM agent_turns WHERE id = ? AND {silent_sql('agent_turns')}", (turn_id,)).fetchone() is not None
 
     def unfinished(self) -> list[Turn]:
         rows = self._conn.execute(
             f"SELECT {_COLUMNS} FROM agent_turns WHERE scope = 'private' AND status IN ('expired', 'interrupted', 'error')"
             " AND NOT EXISTS (SELECT 1 FROM worker_tasks w WHERE w.turn_id = agent_turns.id)"
             " AND NOT EXISTS (SELECT 1 FROM agent_turns later WHERE later.conversation_id = agent_turns.conversation_id"
-            f" AND later.id > {_READ_ORDER} AND later.scope = 'private' AND later.status != 'withdrawn' AND later.route <> 'owner_input')"
+            f" AND later.id > {_READ_ORDER} AND later.scope = 'private' AND later.status != 'withdrawn' AND later.route <> 'owner_input'"
+            f" AND NOT {silent_sql('later')})"
         ).fetchall()
         return [turn for turn in map(_to_turn, rows) if unfinished_cause(turn)
                 and self.latest_request(turn.member_id, turn.conversation_id).id == turn.id]

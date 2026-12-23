@@ -1,20 +1,20 @@
-import { scene, accountMenu, click, wait, check } from "./steps.mjs";
+import { scene, accountMenu, raphael, click, wait, check } from "./steps.mjs";
 
 const atStart = { start: "app" };
-const chiefOpen = wait('.mb-col .mb-chief[aria-current="true"]');
+const chiefOpen = [click(".mb-col .mb-chief"), wait('.mb-col .mb-chief[aria-current="true"]')];
 const details = [{ action: "open-details" }, wait(".mb-det:not([hidden]) .mb-panel-identity")];
-const raphaelOpen = [accountMenu("raphael"), wait(".page-agent:not([hidden]) .conversation-trigger"), ...details, wait('.tn[data-id="90"]')];
+const raphaelOpen = [raphael(), wait(".page-agent:not([hidden]) .conversation-trigger"), ...details, wait('.tn[data-id="90"]')];
 const tourCard = '[data-owner-question^="greeting-card-"][data-card-state="asked"]';
 
 export default [
-  scene("raphael-entry", "The account menu has Raphael's own entry after 聽寫, apart from the rows above and from 設定 by a hairline each, with its blue slime where the others have their icon",
-    [chiefOpen, accountMenu(), wait('#app-popover.account-menu [data-account="raphael"]'), check("raphael-entry")], atStart),
+  scene("raphael-entry", "The account menu holds usage, dictation and, after a hairline, settings: Raphael is entered from the sidebar's top, not from here",
+    [...chiefOpen, accountMenu(), wait('#app-popover.account-menu [data-account="settings"]'), check("raphael-entry")], atStart),
   scene("raphael-space", "Raphael's entry opens its conversation space in the same chat view: its one conversation with what was typed and what was said at the key, a ⋯ in place of the share button, a face with nothing to change, and no row of the sidebar is the open one",
-    [chiefOpen, ...raphaelOpen, check("raphael-space"), check("sidebar-shell"), check("raphael-not-in-sidebar")], atStart),
+    [...chiefOpen, ...raphaelOpen, check("raphael-space"), check("sidebar-shell"), check("raphael-not-in-sidebar")], atStart),
   scene("chief-space", "The chief of staff opens as a slime like the others: the crown, a share button, a face to change, and no ⋯ of Raphael's",
-    [chiefOpen, ...details, check("chief-space"), check("raphael-not-in-sidebar")], atStart),
+    [...chiefOpen, ...details, check("chief-space"), check("raphael-not-in-sidebar")], atStart),
   scene("raphael-route-back", "Opening Raphael and then a slime's row is one place after another: the sidebar's selection follows, the chief's conversation comes back as a slime's",
-    [chiefOpen, accountMenu("raphael"), wait(".page-agent:not([hidden]) .conversation-trigger"), click(".mb-col .mb-chief"), wait('.mb-col .mb-chief[aria-current="true"]'), ...details, check("chief-space")], atStart),
+    [...chiefOpen, raphael(), wait(".page-agent:not([hidden]) .conversation-trigger"), click(".mb-col .mb-chief"), wait('.mb-col .mb-chief[aria-current="true"]'), ...details, check("chief-space")], atStart),
   scene("no-slimes", "With no slime at all the app opens on Raphael's conversation, the sidebar's list is empty with its plus, and nothing wears a crown",
     [wait(".page-agent:not([hidden]) .conversation-trigger"), check("no-slimes"), check("sidebar-shell")], { ...atStart, onlyRaphael: true }),
   scene("raphael-tour", "An empty conversation of Raphael's begins its guided tour on its own: its welcome and one card of what to do first, never the old greeting",

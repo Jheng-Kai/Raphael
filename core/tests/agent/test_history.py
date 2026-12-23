@@ -8,6 +8,8 @@ from raphael_core.agent.steps import Step
 from raphael_core.brain.db import connect
 from raphael_core.memory.conversation import Conversation
 
+from .conftest import unseen_run
+
 
 class Clock:
     def __init__(self, now_ms=1_000):
@@ -315,6 +317,29 @@ def test_a_failure_read_before_the_last_answered_request_is_no_longer_unfinished
     work_off(inbox, history, friday)
     assert history.latest_request(0, 1).id == friday
     assert history.unfinished() == []
+
+
+def test_a_withdrawn_turn_is_never_the_latest_even_without_its_task(history, clock):
+    said = add(history, clock, "Hello")
+    add(history, clock, "Patrol", route="routine", source="routine", prefix="", text="", status="withdrawn")
+    assert [turn.id for turn in history.list(member_id=0)] == [said] and history.latest_by_member()[0].id == said
+
+
+@pytest.mark.parametrize("status", ["running", "withdrawn"])
+def test_a_run_the_owner_is_shown_nothing_of_is_in_no_list_and_never_the_latest(conn, history, clock, status):
+    [broken] = waiting(history, clock, "Friday")
+    with conn:
+        conn.execute("UPDATE agent_turns SET status = 'interrupted' WHERE id = ?", (broken,))
+    before = [turn.id for turn in history.unfinished()]
+    quiet = add(history, clock, "Patrol", route="routine", source="routine", prefix="", text="", status=status)
+    unseen_run(conn, quiet)
+    assert history.silent(quiet) and not history.silent(broken)
+    assert [turn.id for turn in history.list(member_id=0)] == [broken] and history.latest_by_member()[0].id == broken
+    assert [turn.id for turn in history.unfinished()] == before == [broken]
+    with conn:
+        conn.execute("UPDATE agent_turns SET status = 'done', text = 'Two lists changed.' WHERE id = ?", (quiet,))
+    assert not history.silent(quiet) and history.unfinished() == []
+    assert [turn.id for turn in history.list(member_id=0)] == [quiet, broken] and history.latest_by_member()[0].id == quiet
 
 
 def test_a_request_that_did_not_finish_is_told_what_it_already_did(history, clock):

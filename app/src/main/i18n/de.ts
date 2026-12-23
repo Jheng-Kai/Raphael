@@ -1,3 +1,4 @@
+import { proactiveDe } from "./proactive-catalogs";
 import { rewindDe } from "./rewind-catalogs";
 import { permissionDe } from "./permission-catalogs";
 import { tourDe } from "./tour-catalogs";
@@ -202,20 +203,6 @@ export const de = {
   "services.automatic": "Automatisch",
   "services.why.searchAuto": "Mitglieder mit Abo suchen damit. Andere nutzen die eingerichteten Dienste, danach kostenlose.",
   "services.freeNote": "Antwortet nichts von dem, was du eingerichtet hast, gehen die Suchwörter kostenlos und ohne Schlüssel an Exa, dann an Parallel.",
-  "services.members": "Was jedes Mitglied nutzt",
-  "services.ownSearch": "Eigene Suche von {p0}",
-  "services.free": "{p0}, kostenlos",
-  "services.asksFirst": "{p0}; jede Suche fragt dich zuerst",
-  "services.apiOnly": "{p0}; die OpenRouter-Suche braucht ein Mitglied mit OpenRouter-Modell",
-  "services.refused": "Eine Regel lässt dieses Mitglied nicht im Web suchen",
-  "services.test": "Testen",
-  "services.testMember": "Suche von {p0} testen",
-  "services.answered": "{p0} hat geantwortet",
-  "services.noAnswer": "Keine Suche hat geantwortet",
-  "services.setUp": "Öffne oben einen Dienst, trage Schlüssel oder Adresse ein und teste erneut.",
-  "services.cause.limit": "Limit erreicht",
-  "services.cause.unset": "nicht eingerichtet",
-  "services.cause.failed": "keine brauchbare Antwort",
   "services.useThis": "{p0} verwenden",
   "services.why.searchOpenrouter": "Sucht mit dem OpenRouter-Schlüssel ohne weitere Anmeldung; jede Suche wird berechnet.",
   "services.why.searchBrave": "Braves Suchmaschine mit kostenlosem Monatskontingent; benötigt einen Brave-API-Schlüssel.",
@@ -1926,7 +1913,7 @@ export const de = {
   "members.profile.enable": "Aktiviert",
   "members.profile.draft": "E-Mail- und Slack-Entwürfe zum eigenen Senden vorbereiten",
   "members.profile.notify": "Bei Abschluss oder nötiger Eingabe benachrichtigen",
-  "members.profile.noRoutines": "Bitte im Gespräch darum, eine Routine einzurichten",
+  "members.profile.noRoutines": "Noch keine Routinen",
   "members.sidePin": "Anheften",
   "members.sideUnpin": "Lösen",
   "members.sideUnread": "Als ungelesen markieren",
@@ -2323,5 +2310,5 @@ export const de = {
   "report.allWellNoLimit": "《Hinweis. Alles in Ordnung.》",
   "usage.weeklyOpus": "Wochenlimit · Opus",
   "usage.weeklySonnet": "Wochenlimit · Sonnet",
-  ...tourDe, ...analysisDe, ...rewindDe, ...permissionDe,
+  ...tourDe, ...analysisDe, ...proactiveDe, ...rewindDe, ...permissionDe,
 } satisfies Messages;

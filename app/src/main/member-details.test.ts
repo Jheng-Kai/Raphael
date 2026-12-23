@@ -505,7 +505,7 @@ describe("the panel's sections share one card pattern", () => {
 
   test("the stylesheet gives every card one frame, padding and row height, and keeps no second list style", () => {
     const css = readFileSync(join(__dirname, "member-panel.css"), "utf8");
-    expect(css).toMatch(/\.mb-det \.mb-card \{[^}]*padding: var\(--mb-card-pad\)[^}]*border: 1px solid var\(--edge\)[^}]*background: var\(--surface-2\)/);
+    expect(css).toMatch(/\.mb-det \.mb-card \{[^}]*padding: var\(--mb-card-pad\)[^}]*border: 1px solid var\(--edge-rim\)[^}]*background: var\(--rise\)/);
     expect(css).toMatch(/--mb-row-h:/);
     for (const selector of [".mb-routine-row", ".mb-det .member-msg .slist > .row", ".lib-row.btn"]) {
       const rule = css.split("\n").find(line => line.startsWith(selector + " {"));
@@ -514,5 +514,35 @@ describe("the panel's sections share one card pattern", () => {
     expect(css).not.toMatch(/\.mb-rts \{[^}]*color-mix/);
     expect(css).not.toMatch(/\.mp-empty \{[^}]*color-mix/);
     expect(css).not.toMatch(/\.lib-card \{/);
+  });
+});
+
+describe("Raphael's panel", () => {
+  test("keeps its Library tab, and lists its built-in routines switched on, once and apart from its other routines, which no slime's panel has", async () => {
+    let builtin: object[] = [
+      { key: "brief", title: "晨間簡報", schedule: { kind: "daily", time: "08:30" }, enabled: true, routine_id: 900 },
+      { key: "patrol", title: "巡查", schedule: { kind: "every", hours: 3, from: "09:00", to: "22:00" }, enabled: true, routine_id: ROUTINE.id },
+    ];
+    api.core.mockImplementation(async (method: string) => {
+      if (method === "proactive.builtin_set") builtin = [builtin[0]!, { ...builtin[1], enabled: false }];
+      return method.startsWith("proactive.") ? { builtin } : {};
+    });
+    current = 0;
+    const panel = mount(); await flush();
+    const tabs = (): (string | undefined)[] => [...panel.el.querySelectorAll<HTMLElement>(".mb-tabs [data-tab]")].map(tab => tab.dataset.tab);
+    expect(tabs()).toContain("details");
+    expect(tabs()).toContain("library");
+    const section = (): HTMLElement => panel.el.querySelector<HTMLElement>(".mb-panel-routines + .mb-panel-proactive")!;
+    expect([...section().querySelectorAll("[data-rz-builtin]")].map(toggle => toggle.getAttribute("aria-checked"))).toEqual(["true", "true"]);
+    expect(panel.el.querySelector(".mb-panel-limits, .rz-limit, input[type=\"number\"]")).toBeNull();
+    expect([...panel.el.querySelectorAll(".mb-panel-proactive")].map(part => [...part.children].map(child => child.classList[0]))).toEqual([["mb-dh", "mb-rts"]]);
+    expect(panel.el.querySelector(".mb-panel-routines")?.textContent).not.toContain(ROUTINE.title);
+    section().querySelector<HTMLElement>('[data-rz-builtin="patrol"]')!.click(); await flush();
+    expect(api.core).toHaveBeenCalledWith("proactive.builtin_set", { key: "patrol", enabled: false });
+    expect(section().querySelector('[data-rz-builtin="patrol"]')?.getAttribute("aria-checked")).toBe("false");
+    expect(panel.el.querySelector(".mb-panel-routines")?.textContent).not.toContain(ROUTINE.title);
+    current = 3; panel.showMember(); await flush();
+    expect(panel.el.querySelector(".mb-panel-proactive")).toBeNull();
+    expect(tabs()).toContain("library");
   });
 });

@@ -1,3 +1,4 @@
+import { proactiveId } from "./proactive-catalogs";
 import { rewindId } from "./rewind-catalogs";
 import { permissionId } from "./permission-catalogs";
 import { tourId } from "./tour-catalogs";
@@ -202,20 +203,6 @@ export const id = {
   "services.automatic": "Otomatis",
   "services.why.searchAuto": "Anggota dengan langganan mencari lewat langganan itu. Yang lain memakai layanan yang sudah kamu siapkan, lalu yang gratis.",
   "services.freeNote": "Jika tidak ada yang kamu siapkan menjawab, kata pencarian dikirim ke Exa, lalu Parallel, gratis dan tanpa kunci.",
-  "services.members": "Yang dipakai tiap anggota",
-  "services.ownSearch": "Pencarian bawaan {p0}",
-  "services.free": "{p0}, gratis",
-  "services.asksFirst": "{p0}; setiap pencarian bertanya dulu kepadamu",
-  "services.apiOnly": "{p0}; pencarian OpenRouter memerlukan anggota dengan model OpenRouter",
-  "services.refused": "Sebuah aturan mencegah anggota ini mencari di web",
-  "services.test": "Uji",
-  "services.testMember": "Uji pencarian yang dipakai {p0}",
-  "services.answered": "{p0} menjawab",
-  "services.noAnswer": "Tidak ada pencarian yang menjawab",
-  "services.setUp": "Buka layanan di atas, tambahkan kunci atau alamatnya, lalu uji lagi.",
-  "services.cause.limit": "mencapai batas",
-  "services.cause.unset": "belum diatur",
-  "services.cause.failed": "tidak ada jawaban yang bisa dipakai",
   "services.useThis": "Gunakan {p0}",
   "services.why.searchOpenrouter": "Mencari dengan kunci OpenRouter tanpa pendaftaran lain; setiap pencarian berbayar.",
   "services.why.searchBrave": "Mesin pencari Brave dengan kuota bulanan gratis; perlu kunci API Brave.",
@@ -1926,7 +1913,7 @@ export const id = {
   "members.profile.enable": "Aktif",
   "members.profile.draft": "Siapkan draf email dan Slack untuk saya kirim",
   "members.profile.notify": "Beri tahu saat selesai atau perlu masukan",
-  "members.profile.noRoutines": "Minta di percakapan untuk membuat rutinitas",
+  "members.profile.noRoutines": "Belum ada rutinitas",
   "members.sidePin": "Sematkan",
   "members.sideUnpin": "Lepas sematan",
   "members.sideUnread": "Tandai belum dibaca",
@@ -2323,5 +2310,5 @@ export const id = {
   "report.allWellNoLimit": "《Pemberitahuan. Semua baik.》",
   "usage.weeklyOpus": "Batas mingguan · Opus",
   "usage.weeklySonnet": "Batas mingguan · Sonnet",
-  ...tourId, ...analysisId, ...rewindId, ...permissionId,
+  ...tourId, ...analysisId, ...proactiveId, ...rewindId, ...permissionId,
 } satisfies Messages;

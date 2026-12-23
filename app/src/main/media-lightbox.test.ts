@@ -71,19 +71,61 @@ const press = (key: string): void => { document.querySelector(".media-lightbox .
 
 const foot = (): HTMLElement | null => document.querySelector(".media-lightbox .lb-foot");
 
-test("a single picture has no foot bar and the edge strips of a set have labels without icons", () => {
+test("a single picture has no foot bar, and each edge strip of a set is named and shows only the picture beside", () => {
   document.body.innerHTML = `<div class="me">${pictureButton("one.png")}</div>`;
-  const first = document.querySelector<HTMLElement>(".attachment-picture")!;
-  openMediaLightbox(first, "one.png");
+  openMediaLightbox(document.querySelector<HTMLElement>(".attachment-picture")!, "one.png");
   expect(foot()).toBeNull();
   expect(edges()).toEqual([]);
   closeMediaLightbox();
 
-  first.insertAdjacentHTML("afterend", pictureButton("two.png") + pictureButton("three.png"));
+  document.body.innerHTML = `<div class="me">${pictureButton("one.png")}${pictureButton("two.png")}${pictureButton("three.png")}</div>`;
   openMediaLightbox(document.querySelectorAll<HTMLElement>(".attachment-picture")[1]!, "two.png");
   expect(edges()).toEqual([`prev:${t("agent.previousImage")}`, `next:${t("agent.nextImage")}`]);
-  for (const strip of document.querySelectorAll(".lb-edge")) expect(strip.innerHTML).toBe("");
+  const beside = (): string[] => [...document.querySelectorAll(".media-lightbox .lb-edge")].map(strip => [...strip.children].map(child => `${child.localName}:${child.getAttribute("src")}`).join());
+  expect(beside()).toEqual(["img:one.png", "img:three.png"]);
   expect(foot()).not.toBeNull();
+  press("ArrowRight");
+  expect(beside()).toEqual(["img:two.png"]);
+  press("ArrowLeft"); press("ArrowLeft");
+  expect(beside()).toEqual(["img:two.png"]);
+});
+
+test("a stored picture beside is asked for by its id and shown in its strip only while it is still the one beside", async () => {
+  const api = await import("./api");
+  const stored = (letter: string): string => letter.repeat(32) + ".png";
+  const storedButton = (id: string): string => `<button type="button" class="btn attachment-picture" data-act="attachment-image" data-attachment="${id}"><img alt=""></button>`;
+  const answers = new Map<string, (url: string) => void>();
+  vi.mocked(api.attachmentSource).mockImplementation(id => new Promise(resolve => answers.set(id, resolve)));
+  document.body.innerHTML = `<div class="me">${pictureButton("one.png")}${pictureButton("two.png")}${storedButton(stored("7"))}</div>`;
+  openMediaLightbox(document.querySelectorAll<HTMLElement>('[data-act="attachment-image"]')[1]!, "two.png");
+  const strip = (): string | null | undefined => document.querySelector(".media-lightbox .lb-next img")?.getAttribute("src");
+  expect(strip()).toBeUndefined();
+  press("ArrowLeft");
+  expect(strip()).toBe("two.png");
+  answers.get(stored("7"))!("late.png");
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(strip()).toBe("two.png");
+  press("ArrowRight");
+  expect(strip()).toBe("late.png");
+  vi.mocked(api.attachmentSource).mockImplementation(async id => `full-${id}`);
+});
+
+test("while a picture is open the window's own buttons are drawn for a dark page, and closing it, or opening another over it, gives the page its tone back", () => {
+  const root = document.documentElement.dataset;
+  document.body.innerHTML = `<div class="me">${pictureButton("one.png")}</div>`;
+  const button = document.querySelector<HTMLElement>(".attachment-picture")!;
+  openMediaLightbox(button, "one.png");
+  expect(root.pageTone).toBe("dark");
+  openMediaLightbox(button, "one.png");
+  expect(root.pageTone).toBe("dark");
+  closeMediaLightbox();
+  expect(root.pageTone).toBeUndefined();
+  root.pageTone = "light";
+  openMediaLightbox(button, "one.png");
+  expect(root.pageTone).toBe("dark");
+  closeMediaLightbox();
+  expect(root.pageTone).toBe("light");
+  delete root.pageTone;
 });
 
 test("the foot arrows follow the picture in order and turn in place with the position and both end stops", () => {
@@ -349,23 +391,27 @@ test("the wheel zooms over the edges too, and a zoom while an edge holds the foc
   expect(document.activeElement).toBe(card.querySelector('[data-lb="close"]'));
 });
 
-test("the foot sits clear of the picture with bare arrows and the edge strips have no hover fill", () => {
+test("the viewer is dark in both themes, with bare close and copy at the window's top right, the foot below the picture, and the pictures beside pale until pointed at", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8");
-  expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge { position: fixed; top: var(--window-controls-height); bottom: 0; z-index: 1; display: grid; place-items: center; width: 72px;");
+  const rule = (selector: string): string => { const at = css.indexOf(`\n${selector} {`); expect(at, selector).toBeGreaterThan(-1); return css.slice(at).split("}")[0]!; };
+  const scrim = rule(".mb-scrim.media-lightbox");
+  for (const part of ["--lb-rail: calc(36px + 2 * var(--sp-2));", "--focus: var(--photo-mark);", "padding: calc(var(--window-controls-height) + var(--lb-rail)) var(--lb-side) var(--lb-rail);",
+    "background: color-mix(in srgb, var(--photo-ground) 96%, transparent);"]) expect(scrim).toContain(part);
+  expect(rule(".media-lightbox .lb-img")).toContain("max-width: min(1400px, calc(100vw - 2 * var(--lb-side))); max-height: calc(100vh - var(--window-controls-height) - 2 * var(--lb-rail));");
+  expect(rule(".media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy)")).toContain("position: fixed; top: calc(var(--window-controls-height) + var(--sp-2)); right: var(--sp-3);");
+  expect(rule(".media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *)")).toContain("background: transparent; box-shadow: none; color: var(--photo-edge);");
+  expect(rule(".media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *):hover:not(:disabled)")).toContain("background: transparent; color: var(--photo-mark);");
+  const strip = rule(".media-lightbox .lb-card > .btn.lb-edge");
+  for (const part of ["position: fixed;", "top: calc(var(--window-controls-height) + var(--lb-rail)); bottom: var(--lb-rail);", "width: var(--lb-side);", "overflow: hidden;"]) expect(strip).toContain(part);
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-prev { left: 0; }");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-next { right: 0; }");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:is(:hover, :active):not(:disabled) { background: transparent; }");
   expect(css).toContain(".media-lightbox .lb-card > .btn.lb-edge:focus-visible { outline-offset: -2px; }");
-  expect(css).not.toContain(".lb-edge > .i");
-  expect(css).toContain(".mb-scrim.media-lightbox:has(.lb-foot) { --lb-foot-height: 36px; padding-bottom: calc(var(--sp-4) + var(--lb-foot-height)); }");
-  expect(css).toContain(".media-lightbox .lb-card:has(> .lb-foot) .lb-img { max-width: min(1400px, calc(100vw - 2 * 72px)); max-height: calc(100vh - var(--window-controls-height) - 3 * var(--sp-4) - var(--lb-foot-height)); }");
-  expect(css).toMatch(/\.lb-close \{[^}]*top: var\(--sp-2\)/);
-  expect(css).toContain(".media-lightbox .lb-foot { position: fixed; left: 50%; bottom: var(--sp-2); translate: -50% 0;");
-  expect(css).toMatch(/\.lb-foot \{[^}]*height: var\(--lb-foot-height\)/);
-  expect(css).toContain(".media-lightbox .lb-foot .btn.icon > .i { width: 20px; height: 20px; }");
-  expect(css).not.toMatch(/\[data-zoomed\][^{]*\.lb-foot\s*\{[^}]*display: none/);
-  const shared = readFileSync(join(__dirname, "styles.css"), "utf8");
-  expect(shared).toContain(".btn.icon:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }");
-  expect(shared).toContain(".btn.icon:active:not(:disabled) { background: transparent; border-color: transparent; color: color-mix(in srgb, var(--text) 85%, transparent); }");
   expect(css).toContain(".media-lightbox .lb-card[data-zoomed] > .btn.lb-edge { display: none; }");
+  const opacity = (selector: string): number => Number(/opacity: ([\d.]+);/.exec(rule(selector))?.[1]);
+  expect(opacity(".media-lightbox .lb-edge > img")).toBeLessThan(0.35);
+  expect(opacity(".media-lightbox .lb-edge:is(:hover, :focus-visible) > img")).toBeGreaterThan(opacity(".media-lightbox .lb-edge > img") + 0.15);
+  expect(opacity(".media-lightbox .lb-edge:is(:hover, :focus-visible) > img")).toBeLessThan(0.7);
+  expect(rule(".media-lightbox .lb-foot")).toContain("position: fixed; left: 50%; bottom: var(--sp-2); translate: -50% 0;");
+  expect(css).not.toMatch(/\[data-zoomed\][^{]*\.lb-foot\s*\{[^}]*display: none/);
 });

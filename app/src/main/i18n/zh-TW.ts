@@ -1,3 +1,4 @@
+import { proactiveZh } from "./proactive-catalogs";
 import { rewindZh } from "./rewind-catalogs";
 import { permissionZh } from "./permission-catalogs";
 import { tourZh } from "./tour-catalogs";
@@ -177,20 +178,6 @@ export const zhTW = {
   "services.automatic": "自動",
   "services.why.searchAuto": "用訂閱方案的成員，用訂閱自帶的搜尋；其他成員先用你設定好的服務，再用免費的。",
   "services.freeNote": "你設定的搜尋都沒有回應時，搜尋的字會先傳給 Exa，再傳給 Parallel，免費也不用金鑰。",
-  "services.members": "每個成員用什麼搜尋",
-  "services.ownSearch": "{p0} 自帶的搜尋",
-  "services.free": "{p0}（免費）",
-  "services.asksFirst": "{p0}，每次搜尋都先問你",
-  "services.apiOnly": "{p0}，OpenRouter 的搜尋只給用 OpenRouter 模型的成員",
-  "services.refused": "有一條規則不讓這位成員搜尋網路",
-  "services.test": "測試",
-  "services.testMember": "測試 {p0} 用的搜尋",
-  "services.answered": "{p0} 有回應",
-  "services.noAnswer": "沒有任何搜尋有回應",
-  "services.setUp": "打開上面任一個服務，填入金鑰或網址，再測試一次。",
-  "services.cause.limit": "已達用量上限",
-  "services.cause.unset": "尚未設定",
-  "services.cause.failed": "沒有可用的回應",
   "services.useThis": "使用 {p0}",
   "services.why.searchOpenrouter": "用 OpenRouter 金鑰搜尋，不用另外申請；每次搜尋另外計費。",
   "services.why.searchBrave": "Brave 自己的搜尋引擎，每月有免費額度；需要 Brave 的 API 金鑰。",
@@ -1742,7 +1729,7 @@ export const zhTW = {
   "memberSettings.savePosition": "儲存位置",
   "memberSettings.dragToReposition": "拖曳圖片調整位置",
   "members.profile.retry": "重試",
-  "members.profile.noRoutines": "直接在對話中提出，就能建立例行任務",
+  "members.profile.noRoutines": "還沒有例行任務",
   "members.sidePin": "釘選",
   "members.sideUnpin": "取消釘選",
   "members.sideUnread": "標為未讀",
@@ -2130,7 +2117,7 @@ export const zhTW = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每週額度 · Opus",
   "usage.weeklySonnet": "每週額度 · Sonnet",
-  ...tourZh, ...analysisZh, ...rewindZh, ...permissionZh,
+  ...tourZh, ...analysisZh, ...proactiveZh, ...rewindZh, ...permissionZh,
 } as const;
 export type MessageKey = keyof typeof zhTW;
 export type Messages = Record<MessageKey, string>;

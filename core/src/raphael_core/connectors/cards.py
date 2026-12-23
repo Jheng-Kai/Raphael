@@ -164,7 +164,7 @@ def _unpack(error: str) -> tuple[str, str]:
 
 
 _COLUMNS = ("id, turn_id, member_id, conversation_id, app, language, reconnect, state, error, tool_count, done,"
-            " created_at_ms, expires_at_ms, resumed_at_ms, app_name, provider, app_logo, guide")
+            " created_at_ms, expires_at_ms, resumed_at_ms, app_name, provider, app_logo, guide, suggested")
 
 
 @dataclass(frozen=True)
@@ -187,6 +187,7 @@ class Card:
     provider: str = "google"
     app_logo: str = ""
     guide: str = ""
+    suggested: bool = False
 
     @property
     def name(self):
@@ -208,6 +209,7 @@ class Card:
                 "error": error or None, "reconnect": self.reconnect, "tool_count": self.tool_count,
                 "expires_at_ms": self.expires_at_ms, "resumed": self.resumed,
                 **({"guide": json.loads(self.guide)} if self.guide else {}),
+                **({"suggested": True} if self.suggested else {}),
                 **({"detail": self.detail or None, "retry": CAUSES[error].retry, "fix": CAUSES[error].fix or None} if failed else {}),
                 **({"missing": missing.wire()} if self.state != "expired" and (missing := _card_missing(error)) else {})}
 
@@ -232,7 +234,7 @@ def _card(row: sqlite3.Row) -> Card:
                 bool(row["reconnect"]), row["state"], row["error"], row["tool_count"],
                 tuple((key, digest) for key, digest in json.loads(row["done"])),
                 row["created_at_ms"], row["expires_at_ms"], row["resumed_at_ms"] is not None, row["app_name"], row["provider"], row["app_logo"],
-                row["guide"])
+                row["guide"], bool(row["suggested"]))
 
 
 class CardStore:
@@ -245,16 +247,17 @@ class CardStore:
 
     def open(self, *, turn_id: int, member_id: int, conversation_id: int | None, app: str, language: str,
              reconnect: bool, done: Iterable[tuple[str, str]] = (), app_name: str = "", provider: str = "google", app_logo: str = "",
-             guide: dict | None = None) -> Card:
+             guide: dict | None = None, suggested: bool = False) -> Card:
         now = self._now_ms()
         written = json.dumps(guide, ensure_ascii=False) if guide else ""
         with self._conn:
             self._conn.execute(
                 "INSERT OR IGNORE INTO connect_cards (id, turn_id, member_id, conversation_id, app, language, reconnect,"
-                " state, done, created_at_ms, updated_at_ms, expires_at_ms, app_name, provider, app_logo, guide)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)",
+                " state, done, created_at_ms, updated_at_ms, expires_at_ms, app_name, provider, app_logo, guide, suggested)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (secrets.token_hex(8), turn_id, member_id, conversation_id, app, language, int(reconnect),
-                 json.dumps(sorted(set(done))), now, now, now + self._wait_ms, app_name, provider, app_logo, written))
+                 json.dumps(sorted(set(done))), now, now, now + self._wait_ms, app_name, provider, app_logo, written,
+                 int(suggested)))
             if written:
                 self._conn.execute("UPDATE connect_cards SET guide=?, updated_at_ms=? WHERE turn_id=? AND app=?",
                                    (written, now, turn_id, app))
@@ -297,8 +300,8 @@ class CardStore:
     def claim_resume(self, turn_id: int) -> bool:
         with self._conn:
             return self._conn.execute(
-                "UPDATE connect_cards SET resumed_at_ms=? WHERE turn_id=? AND resumed_at_ms IS NULL"
-                " AND NOT EXISTS (SELECT 1 FROM connect_cards WHERE turn_id=? AND state!='connected')",
+                "UPDATE connect_cards SET resumed_at_ms=? WHERE turn_id=? AND resumed_at_ms IS NULL AND suggested=0"
+                " AND NOT EXISTS (SELECT 1 FROM connect_cards WHERE turn_id=? AND state!='connected' AND suggested=0)",
                 (self._now_ms(), turn_id, turn_id)).rowcount > 0
 
 
@@ -324,6 +327,7 @@ class ConnectorCards:
         self._login: tuple[str, asyncio.Task] | None = None
         self._owner_cancelled = False
         self._tasks: set[asyncio.Task] = set()
+        self.proactive = None
 
     def register(self, router) -> None:
         router.register("integrations.card_connect", self._connect)
@@ -403,12 +407,13 @@ class ConnectorCards:
             logger.warning("Could not read an app's accounts: %s", type(exc).__name__)
 
     def show(self, *, turn_id: int, member_id: int, conversation_id: int | None, app: App, language: str,
-             done: Iterable[tuple[str, str]] = (), reconnect: bool = False, guide: dict | None = None) -> Card | None:
+             done: Iterable[tuple[str, str]] = (), reconnect: bool = False, guide: dict | None = None,
+             suggested: bool = False) -> Card | None:
         if self.ready_tools(app) and not reconnect:
             return None
         return self.store.open(turn_id=turn_id, member_id=member_id, conversation_id=conversation_id,
                                app=app.id, language=language, reconnect=reconnect or self._expired(app), done=done,
-                               app_name=app.name, provider=app.provider, app_logo=app.logo, guide=guide)
+                               app_name=app.name, provider=app.provider, app_logo=app.logo, guide=guide, suggested=suggested)
 
     def _needs_of(self, app: App) -> str:
         if app.provider in ("own_server", "own_google"):
@@ -583,6 +588,8 @@ class ConnectorCards:
         moved = self.store.move(card.id, "cancelled", error=error)
         if moved is not None:
             self._cancel_sign_in(card.id)
+            if moved.suggested and self.proactive is not None:
+                self.proactive.suggestion_dismissed(moved.app)
             self._changed(moved)
         return moved
 

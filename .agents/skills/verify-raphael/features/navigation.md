@@ -4,20 +4,20 @@
 
 ### Product contract (R-SIDE-01 and R-SIDE-02)
 
-There is no Home page. The app opens on the chief's conversation, with nobody named and no thread read until the roster
-says who the chief is, so Raphael's conversation never shows first (R-RAPHAEL-UI-05). A conversation, room or settings page
+There is no Home page. The app opens on Raphael's conversation, with nobody named and no thread read until the roster
+has been read (R-RAPHAEL-UI-05). A conversation, room or settings page
 opened before the roster arrives stays open, a message sent meanwhile goes to the conversation the roster opens, and the
 navigation history starts at that place. The app has no calendar of its own (R-CAL-01). A daily
 report is something the owner asks Raphael for, not a page. The foot of the sidebar is the owner's face and the Connections
 pill; dictation sits beside it in the account menu, and the pill has an effect on hover.
 
-- **The start.** The app opens on the chief of staff's conversation, the top row of the sidebar selected (Raphael's without one,
-  R-RAPHAEL-UI-05), at start and on a first run after the guide (`START_PAGE` in `navigation-pages.ts`). The tray's first item,
+- **The start.** The app opens on Raphael's conversation, its entry at the sidebar's top the open place and no slime's row selected
+  (R-RAPHAEL-UI-05), at start and on a first run after the guide (`START_PAGE` in `navigation-pages.ts`). The tray's first item,
   "Open Raphael", returns to the conversation page with the conversation that was open. The
   guide itself has its own flow (onboarding.md). There is no house button and no page button in the sidebar: the only places a row stands selected are the
   open conversation's own (away from the conversation page none is).
 - **The foot (list).** One row at the bottom of the list: the owner's round face (32px; a real button named by the owner;
-  it opens the account menu) and, taking the rest of the row, the `nav.apps` ("Connect apps") pill (36px, fully round, `--surface-2`, no frame, no
+  it opens the account menu) and, taking the rest of the row, the `nav.apps` ("Connect apps") pill (36px, fully round, `--rise` with a faint rim, no
   tooltip): its words (medium weight) and the connected apps' marks (up to three) are one group centred in it, the marks right after the
   words, each on a white tile (`.sidebar-app-mark`, 14 x 16px, radius 4px, `--marks-tile`) with the tiles touching at rest. The update notice stays above
   the row. The words never wrap; the marks that do not fit are dropped, last first (`fitMarks` in `sidebar.ts`, on every resize of the
@@ -34,7 +34,7 @@ pill; dictation sits beside it in the account menu, and the pill has an effect o
   a hairline, `nav.settings` ("Settings"). Enter or Space on the face opens it with the focus on the first row, the arrows move, Esc closes it (the submenu alone
   first) and returns the focus to the face, a press outside closes it, the face again closes it (R-UI-124). It uses the app's menu tokens.
 - **The member search.** The search button, Ctrl+Shift+F and the palette's Search (on the rail, which has no button, Ctrl+Shift+F) open one card in the middle of the dimmed window, across and down at every size (R-MENU-04): 560 px wide (the window's less 24), 480 px tall (the window's less 96), so the words typed never move it, always below the window controls and inside the window. `sidebar-search` (button, typing never moves it), `sidebar-search-rail` (Ctrl+Shift+F on the rail) and `shortcut-search` (the palette) each check it with `search-card-middle`.
-- **The rail.** Under 900px, or dragged narrow, the foot is a column: the plus alone (no search on the rail; Ctrl+Shift+F still opens it), the apps icon (Lucide `grid-2x2-plus`, accessible name
+- **The rail.** Under 768px, or dragged narrow, the foot is a column: the plus alone (no search on the rail; Ctrl+Shift+F still opens it), the apps icon (Lucide `grid-2x2-plus`, accessible name
   only, no tooltip), then the face (named on hover, as the other faces of the rail). The menu is the same, opening beside the rail and covering none of its buttons.
 - **What the numbers are.** `usage.allowances` (`api.usageAllowances()`), `chatgpt.status` and `status.get` (OpenRouter's own reading of the key), each read at each opening of the menu, shown at once from
   the last readings and landing as they arrive (a slow Codex read never holds back the others); a reading that fails changes only its own provider's block. What each reading means is decided once in `usage-blocks.ts`,
@@ -42,7 +42,7 @@ pill; dictation sits beside it in the account menu, and the pill has an effect o
 
 ## How to get to it (user POV)
 
-Open the app: the chief of staff's conversation (Raphael's when there is no slime). Press the round face at the bottom left (the bottom of the rail): `models.usage`, `nav.dictation`, Raphael (its own conversation; the guided tour presses the dictation row and this row in turn, onboarding.md), `nav.settings`. The
+Open the app: Raphael's conversation. Press the round face at the bottom left (the bottom of the rail): `models.usage`, `nav.dictation`, Raphael (its own conversation; the guided tour presses the dictation row and this row in turn, onboarding.md), `nav.settings`. The
 pill beside it is `nav.apps` ("Connect apps").
 
 ## Driving it with look
@@ -57,7 +57,7 @@ connected (gmail, notion, googlecalendar), foot-apps-one has Slack (slack, gmail
 starter stands once), foot-apps-two has Slack and GitHub (github, slack, gmail) and foot-apps-three has three apps (linear, github, slack: no starter stays). On the rail
 there are no marks.
 start-conversation and foot-rest measure the foot at rest in both shapes (the list's one row: face 32px, pill 36px and round on
-`--surface-2`, 8px between, the pill to the foot's right edge, one row of two, words whole; the rail's column with the 36px icon button
+`--rise`, 8px between, the pill to the foot's right edge, one row of two, words whole; the rail's column with the 36px icon button
 and the face) and fail on any Home, house, microphone or page button; foot-account-menu measures the menu (four rows, 用量, 聽寫, Raphael and 設定, with distinct Lucide
 icons, Raphael's own slime on its row, a hairline each side of Raphael, placement above the face or right of it on the rail, inside the window, the chevron at the
 right and no number, menu tokens); foot-usage-submenu and foot-usage-two the submenu (its place at the menu's edge and level with its row, one block per

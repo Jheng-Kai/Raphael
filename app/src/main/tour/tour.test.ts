@@ -120,6 +120,27 @@ test("the offer introduces Raphael and has Skip and Start, with no dim", async (
   expect(find(".tour").dataset.dim).toBe("none");
 });
 
+test("the offer stands under Raphael's entry at the sidebar's top, and above the sidebar's foot only while there is no entry", async () => {
+  const sized = (size: number) => function (this: HTMLElement) { return this.classList.contains("tour-bubble") ? size : 0; };
+  const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(sized(260));
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(sized(110));
+  try {
+    const first = harness();
+    await offer(first.tour);
+    expect(bubble().dataset.side).toBe("above");
+    expect(parseFloat(bubble().style.top)).toBeLessThan(856 - 110);
+    first.tour.stop();
+    const { tour } = harness();
+    find("#nav").insertAdjacentHTML("afterbegin", '<div class="mb-top"><button type="button" class="rz-entry">Raphael</button></div>');
+    place(find(".rz-entry"), 8, 12, 120, 40);
+    await offer(tour);
+    expect(bubble().dataset.side).toBe("below");
+    expect(parseFloat(bubble().style.top)).toBe(52 + 12);
+  } finally {
+    width.mockRestore(); height.mockRestore();
+  }
+});
+
 test.each(["modal-scrim", "mb-scrim", "cs-scrim"])("the offer hides under %s and returns unanswered when it closes", async scrimClass => {
   const { tour, device, setDevice } = harness();
   const scrim = document.createElement("div");
@@ -345,16 +366,21 @@ function wireSteps(showConversation: (shown: boolean) => void) {
       });
     }
   });
-  const rows = ["dictation", "raphael", "settings"];
+  find("#nav").insertAdjacentHTML("afterbegin", '<div class="mb-top"><button type="button" class="rz-entry">Raphael</button></div>');
+  place(find(".rz-entry"), 8, 12, 120, 40);
+  find(".rz-entry").addEventListener("click", () => {
+    find("#main").querySelectorAll(".page-dictation").forEach(page => page.remove());
+    find(".page-agent").setAttribute("data-raphael", "");
+    showConversation(true);
+  });
+  const rows = ["dictation", "settings"];
   find(".sidebar-account").addEventListener("click", () => {
     if (find(".account-menu")) { closeMenu(); return; }
     const menu = openPopover(find(".sidebar-account"), rows.map(id => `<button data-account="${id}">${id}</button>`).join(""), { className: "menu account-menu", role: "menu" });
     place(menu, 12, 600, 240, 240);
     for (const [index, row] of [...menu.querySelectorAll<HTMLElement>("button")].entries()) place(row, 16, 606 + index * 32, 232, 30);
-    menu.addEventListener("click", event => {
-      const id = (event.target as HTMLElement).closest<HTMLElement>("[data-account]")?.dataset.account;
+    menu.addEventListener("click", () => {
       closeMenu();
-      if (id === "raphael") { find(".page-agent").setAttribute("data-raphael", ""); return; }
       const page = document.createElement("div");
       page.className = "page page-dictation";
       find("#main").append(page);
@@ -378,7 +404,7 @@ test("every step is one action, and what it opens is lit and explained until 好
     () => find(".mp-trigger").click(),
     () => find('[data-cb-act="models"]').click(),
     () => find(".sidebar-account").click(),
-    row("dictation"), row("raphael"),
+    row("dictation"), () => find("#nav .rz-entry").click(),
   ];
 
   await begin(tour);
@@ -412,7 +438,8 @@ test("every step is one action, and what it opens is lit and explained until 好
     expect(stepId()).toBe(step.id);
     await press("gotIt");
   }
-  expect(go.mock.calls).toEqual([["agent"], ["agent"]]);
+  expect(go.mock.calls).toEqual([["agent"]]);
+  expect(find(".page-dictation")).toBeNull();
   expect(find(".ms-pane")).toBeNull();
   expect(find(".mb-det")?.hidden).toBe(true);
   expect(find(".page-agent").hasAttribute("data-raphael")).toBe(true);

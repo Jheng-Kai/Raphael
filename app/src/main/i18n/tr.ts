@@ -1,3 +1,4 @@
+import { proactiveTr } from "./proactive-catalogs";
 import { rewindTr } from "./rewind-catalogs";
 import { permissionTr } from "./permission-catalogs";
 import { tourTr } from "./tour-catalogs";
@@ -202,20 +203,6 @@ export const tr = {
   "services.automatic": "Otomatik",
   "services.why.searchAuto": "Aboneliği olan üye onunla arar. Diğerleri kurduğun hizmetleri, sonra ücretsiz olanları kullanır.",
   "services.freeNote": "Kurduklarının hiçbiri yanıt vermezse arama sözcükleri önce Exa’ya, sonra Parallel’e gider; ücretsizdir ve anahtar gerekmez.",
-  "services.members": "Her üyenin kullandığı arama",
-  "services.ownSearch": "{p0} kendi araması",
-  "services.free": "{p0}, ücretsiz",
-  "services.asksFirst": "{p0}; her aramada önce sana sorulur",
-  "services.apiOnly": "{p0}; OpenRouter araması OpenRouter modeli kullanan bir üye ister",
-  "services.refused": "Bir kural bu üyenin web'de arama yapmasını engelliyor",
-  "services.test": "Test et",
-  "services.testMember": "{p0} aramasını test et",
-  "services.answered": "{p0} yanıt verdi",
-  "services.noAnswer": "Hiçbir arama yanıt vermedi",
-  "services.setUp": "Yukarıdan bir hizmet aç, anahtarını veya adresini ekle ve yeniden test et.",
-  "services.cause.limit": "sınırına ulaştı",
-  "services.cause.unset": "ayarlanmadı",
-  "services.cause.failed": "kullanılabilir yanıt yok",
   "services.useThis": "{p0} kullan",
   "services.why.searchOpenrouter": "OpenRouter anahtarıyla arar, başka kayıt gerekmez; her arama ücretlidir.",
   "services.why.searchBrave": "Brave’in aylık ücretsiz kotalı arama motoru; Brave API anahtarı gerekir.",
@@ -1926,7 +1913,7 @@ export const tr = {
   "members.profile.enable": "Etkin",
   "members.profile.draft": "Göndermem için e-posta ve Slack taslakları hazırla",
   "members.profile.notify": "Tamamlanınca veya bilgi gerekince bildir",
-  "members.profile.noRoutines": "Rutin oluşturmak için konuşmada isteyin",
+  "members.profile.noRoutines": "Henüz rutin yok",
   "members.sidePin": "Sabitle",
   "members.sideUnpin": "Sabitlemeyi kaldır",
   "members.sideUnread": "Okunmadı olarak işaretle",
@@ -2323,5 +2310,5 @@ export const tr = {
   "report.allWellNoLimit": "《Bildirim. Her şey yolunda.》",
   "usage.weeklyOpus": "Haftalık limit · Opus",
   "usage.weeklySonnet": "Haftalık limit · Sonnet",
-  ...tourTr, ...analysisTr, ...rewindTr, ...permissionTr,
+  ...tourTr, ...analysisTr, ...proactiveTr, ...rewindTr, ...permissionTr,
 } satisfies Messages;
