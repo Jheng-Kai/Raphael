@@ -1,5 +1,11 @@
 # Raphael product rules: conversation and members
 
+## Reading a long conversation
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-READING-01 | 2026-12-23 | A message opened from search has its neighbours on both sides. Scroll from there to the first or newest message without a gap, even as replies arrive. Adding earlier messages keeps the line being read in place. A second jump supersedes the first. Only the real last eligible message offers Edit or Regenerate. The latest button and sending go straight to the newest messages. | vitest | hard | app/src/main/conversation-reading.test.ts::reading forward from a search result reaches every later message as the conversation grows; app/src/main/conversation-reading.test.ts::a message found in the search opens a conversation that still scrolls up to its first message; app/src/main/conversation-reading.test.ts::prepending history keeps the first visible message at its screen position; app/src/main/conversation-reading.test.ts::the last message of a full page has no last-message actions until the end is known; app/src/main/conversation-reading.test.ts::a late search read cannot replace a second jump in the same conversation; app/src/main/conversation-reading.test.ts::the latest button wins over a slow forward read and leaves no gap above the newest page; app/src/main/conversation-reading.test.ts::sending from an old result shows the new message with its immediate predecessors |
+
 ## Go back to an earlier message
 
 | ID | Date | Rule | Check | Severity | Evidence |

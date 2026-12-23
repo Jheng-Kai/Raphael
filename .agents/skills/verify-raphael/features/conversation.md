@@ -3609,9 +3609,9 @@ for that owner turn while still holding the lock or expect a busy reply.
 R-PERF-14 through R-PERF-21 separate native latency budgets from deterministic
 rendering and reading contracts. `transcript-window.ts` owns the private/room
 25/20/100-turn policy and the 300px sentinel margin. Stable keys preserve a reader
-across history prepends, capped windows and bottom arrivals. Existing history
-before/around paging remains unchanged. A turn contains owner words, reply, work
-and cards, so its cold window is smaller than a message-only transcript.
+across history prepends, capped windows and bottom arrivals. A private search result opens
+with history on both sides. Read on in either direction, or use latest or send to return
+to the newest page (R-READING-01). A turn includes the owner's words, reply, work and cards.
 
 Search indexes loaded wire records and mounts the selected result's surrounding
 window before highlighting. Explicit quote jumps, member links and pending-question
