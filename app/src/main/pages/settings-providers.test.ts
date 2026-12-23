@@ -284,7 +284,7 @@ test("快速提問 picks its effort inside the model list, as the answer model d
   expect(page.el.querySelector('[data-row="quick-model"]')!.textContent).toContain("Raphael's quick question");
   expect(page.el.querySelector('[data-row="quick-model"] .models-purpose-note')).toBeNull();
   expect(page.el.querySelector('[data-k="quick-model"] .mp-tname')!.textContent).toBe("Fast");
-  expect(page.el.querySelector('[data-k="quick-model"] .mp-source')!.textContent).toContain("Codex");
+  expect(page.el.querySelector('[data-row="quick-model"] .lbl .mp-from')!.textContent).toContain("Codex");
   expect(page.el.querySelector('[data-price="quick-model"]')!.textContent).toBe(t("brains.subscription"));
   expect(page.el.querySelector('[data-row="quick-model"] [data-k="quick-effort"]')).toBeNull();
   click('[data-k="quick-model"]');
@@ -464,7 +464,7 @@ test("keeps drawing and video unset until the owner chooses their separate paid 
     expect(row).not.toBeNull();
     expect(row!.textContent).toContain("Not set");
     expect(row!.textContent).toContain("paid API");
-    expect(row!.querySelector('.mp-source')!.textContent).toBe("");
+    expect(row!.querySelector('.lbl .mp-from')!.textContent).toBe("");
   }
   expect(api.settingsSet).not.toHaveBeenCalled();
 });
@@ -528,12 +528,16 @@ test("models in use precede subscription accounts and providers, login uses the 
   expect(api.brainsCliLogin).toHaveBeenCalledWith("claude");
   api.brainsCli.mockResolvedValue({ clis: [{ ...claude, logged_in: true, available: true, version: "2.1", models: [{ id: "cli:claude:sonnet", name: "Claude Sonnet", is_default: true }] }] });
   send({ type: "BrainsChanged" }); await flush();
-  expect(page.el.querySelector('.cli-card:not([data-chatgpt-card])')!.textContent).toContain("Signed in · v2.1");
+  expect(page.el.querySelector('.cli-card:not([data-chatgpt-card])')!.textContent).toContain("Signed in\u00a0· v2.1");
   expect(page.el.querySelector('[data-cli="claude"]')).toBeNull();
   click('[data-model-picker="answer"] .mp-trigger');
   expect(document.querySelector('[data-source="cli:claude"]')).not.toBeNull();
+  const source = (): string => page.el.querySelector('[data-row="quick-model"] .lbl .mp-from')!.textContent!;
+  expect(source()).not.toContain("Claude Code");
+  api.settingsSet.mockImplementation(async (key: string, value: string) => ({ settings: { [key]: value } }));
   click('[data-source="cli:claude"]'); click('.mp-opt[data-id="cli:claude:sonnet"]'); click('[data-dlg="use"]'); await flush();
   expect(api.settingsSet).toHaveBeenCalledWith("quick_model", "cli:claude:sonnet");
+  expect(source()).toContain("Claude Code");
   click('[data-model-picker="cleanup"] .mp-trigger');
   expect(document.querySelector('[data-source="cli:claude"]')).toBeNull();
 });

@@ -94,10 +94,12 @@ export type IconName = keyof typeof ICON;
 export const ico = (name: IconName): string =>
   `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 
+export const dotted = (text: string): string => text.replace(/ · /g, "\u00a0· ");
+
 export function row(t: string, d = "", ctl = "", o: { cls?: string; attrs?: string } = {}): string {
   return (
     `<div class="row${o.cls ? " " + o.cls : ""}"${o.attrs ?? ""}>` +
-    `<div class="lbl"><div class="t">${t}</div>${d ? `<div class="d">${d}</div>` : ""}</div>` +
+    `<div class="lbl"><div class="t">${t}</div>${d ? `<div class="d">${dotted(d)}</div>` : ""}</div>` +
     (ctl ? `<div class="ctl">${ctl}</div>` : "") +
     `</div>`
   );

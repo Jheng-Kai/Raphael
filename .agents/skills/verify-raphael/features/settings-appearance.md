@@ -208,10 +208,10 @@ The footer opens account settings; connected apps live only in Connections.
 
 
 Models in use includes one Quick questions row directly below Raphael's answer.
-The model uses the shared provider/model card and chooser, with the shortcut's
-purpose and price on the left, or above the picker at narrow widths. An empty quick model displays and inherits the answer
+The model uses the shared dropdown (the maker's mark and the model's name) and chooser, with the shortcut's
+purpose, the provider and the price on the left, or above the dropdown at narrow widths. An empty quick model displays and inherits the answer
 model. Quick effort is chosen inside the chooser, in the same effort row as the answer
-model's (never a separate control beside the card); a newly chosen
+model's (never a separate control beside the dropdown); a newly chosen
 model starts at low, and under `chooser.same` ("Same as answer") the row is the answer model's. The core
 still saves the quick model and its effort apart (`quick_model`, `quick_effort`).
 API effort metadata and CLI effort mappings follow their existing catalogs. Every effort
@@ -258,7 +258,7 @@ npm run look -- chatgpt-signed-out chatgpt-signed-in chooser-chatgpt-signed-out 
 npm run look -- model-choices-answer model-choices-cleanup model-choices-stt model-choices-local model-choices-local-selected settings-local-stt --theme both --width 1120,720,1920x1080
 ```
 
-Speech to text on this PC (`settings-local-stt`, the fixture flag `localSpeech`, R-MODEL-07) reads the local model's name over `picker.tabLocal` ("Local") with no mark: the
+Speech to text on this PC (`settings-local-stt`, the fixture flag `localSpeech`, R-MODEL-07) reads the local model's name in its dropdown with no mark, and `picker.tabLocal` ("Local") under the row's name: the
 cloud model kept for later lends it neither its name nor its maker's mark, and the name lines up with the other unmarked choices.
 
 Claude Code's tab of the chooser (`chooser-claude-models`, R-MODEL-04) lists what Claude Code

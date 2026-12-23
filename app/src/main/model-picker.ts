@@ -15,7 +15,7 @@ import { genericMark } from "./service-mark";
 import { CLIS, cliModels } from "./cli-brains";
 import { knownClis } from "./brain-lists";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, ModelCatalog, ModelRole, ModelProvider } from "./types";
-import { CHECK, btn, esc, ico, openMenu, sel } from "./ui";
+import { CHECK, btn, dotted, esc, ico, openMenu, row, sel } from "./ui";
 import { confirmDelete, openDialog, type Dialog } from "./member-dialogs";
 
 export type PickerSort = "price" | "name" | "newest";
@@ -86,7 +86,7 @@ export function priceDescription(model: CatalogModel, role: PickerRole): string 
 }
 
 export function priceHTML(text: string): string {
-  return text.split(" · ").map((part, index) => `<span class="price-part">${index ? "· " : ""}${esc(part)}</span>`).join(" ");
+  return text.split(" · ").map((part, index, parts) => `<span class="price-part">${esc(part)}${index < parts.length - 1 ? "\u00a0·" : ""}</span>`).join(" ");
 }
 
 function mediaPrice(model: CatalogModel): string {
@@ -555,6 +555,14 @@ function buttonHTML(o: ModelPickerLook): string {
 }
 
 export const modelPickerHTML = (o: ModelPickerLook): string => `<span class="mp-slot" data-model-picker="${o.role}">${buttonHTML(o)}</span>`;
+
+function sourceHTML(o: ModelPickerLook): string {
+  const { source, off } = modelPickerSelection(o);
+  return `<span class="mp-from${off ? " is-off" : ""}">${esc(dotted(source))}</span>`;
+}
+
+export const modelRowHTML = (o: ModelPickerLook, price = "", { label = o.label, cls = "row-model", attrs = "" } = {}): string =>
+  row(esc(label), `${sourceHTML(o)} ${price}`, modelPickerHTML(o), { cls, attrs });
 const mounted = new WeakMap<HTMLElement, MountedPicker>();
 let opened: MountedPicker | null = null;
 export function mountModelPicker(container: HTMLElement, options: ModelPickerOptions): ModelPicker {
@@ -653,7 +661,7 @@ export function listHTML(list: PickerList, selected = list.current, models: read
     const price = lead ? "" : chooserPrice(model, models, list.role);
     return `<div class="mc-item"><button type="button" role="radio" class="mc-row mp-opt${lead ? " mp-lead" : ""}" aria-checked="${chosen}" data-model="${esc(model.id)}" data-id="${esc(model.id)}"${chosen ? ' data-current="true"' : ""}${!usable ? ' disabled aria-disabled="true"' : ""}>` +
       `<span class="mc-radio" aria-hidden="true"></span>${lead ? "" : modelMark(model)}<span class="mc-model"><span class="mc-model-line"><strong>${esc(model.name)}</strong></span>` +
-      `<span class="mc-description">${esc(sub)}</span></span>${price ? `<span class="mc-price num">${priceHTML(price)}</span>` : ""}</button>` +
+      `<span class="mc-description">${esc(dotted(sub))}</span></span>${price ? `<span class="mc-price num">${priceHTML(price)}</span>` : ""}</button>` +
       (stars && !lead ? `<button type="button" class="mp-star" data-star="${esc(model.id)}" aria-pressed="${starred}" aria-label="${esc(t(starred ? "picker.favRemove" : "picker.favAdd", { p0: model.name }))}">${ico("star")}</button>` : "") + `</div>`;
   }).join("");
 }
@@ -714,6 +722,8 @@ class MountedPicker implements ModelPicker {
 
   private paintButton(): void {
     const face = buttonFace(this.o); this.button.innerHTML = face.inner;
+    const source = this.button.closest(".row")?.querySelector(".mp-from");
+    if (source) source.outerHTML = sourceHTML(this.o);
     this.button.setAttribute("aria-label", face.label); this.button.disabled = !!this.o.disabled;
     this.button.setAttribute("aria-expanded", String(this.isOpen));
   }

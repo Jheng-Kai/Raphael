@@ -1,11 +1,11 @@
 .mp-slot { display: inline-flex; min-width: 0; max-width: 100%; }
-.sel.mp-trigger { min-width: 190px; max-width: min(330px, 100%); height: auto; min-height: 54px; padding: var(--sp-2) var(--sp-3); text-align: left; gap: var(--sp-2); }
-.sel.mp-trigger:hover:not(:disabled) { background: var(--hover); }
-.sel.mp-trigger > .mono { flex: 0 0 28px; width: 28px; height: 28px; }
-.mp-ttext { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; flex: 1; gap: var(--sp-1); }
-.mp-tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); line-height: 1.35; }
-.mp-source { color: var(--text-3); font-size: var(--fs-xs); line-height: 1.35; }
-.mp-source:empty { display: none; }
+.mp-trigger > .mono { width: 16px; height: 16px; margin-right: var(--sp-1); }
+.mp-trigger > .mono > svg { width: 16px; height: 16px; }
+.mp-trigger .mp-source { display: none; }
+.mp-ttext { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; text-align: start; }
+.mp-tname { overflow: hidden; font-weight: inherit; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.mp-from.is-off { color: var(--warn); }
+.mp-from:not(:empty):has(+ * > .price-part:not(:empty))::after { content: "\a0·"; }
 .mb-dialog.model-chooser { padding: 0; gap: 0; width: min(680px, calc(100vw - 32px)); max-width: none; height: min(580px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .model-chooser .mb-dlg-head { flex: none; min-height: 68px; padding: var(--sp-4) var(--sp-5); gap: var(--sp-3); border-bottom: 1px solid var(--line); }
 .model-chooser .mb-dlg-head h2 { flex: none; margin: 0; }

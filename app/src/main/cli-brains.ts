@@ -5,7 +5,7 @@ import { getLocale, t } from "./i18n";
 import { providerMark } from "./provider-marks";
 import { confirmDelete, openDialog } from "./member-dialogs";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, MainEvent } from "./types";
-import { btn, esc, iconButton } from "./ui";
+import { btn, dotted, esc, iconButton } from "./ui";
 import { CLIS } from "./cli-list";
 
 export { CLIS };
@@ -55,7 +55,7 @@ const askDisconnect = (name: string): Promise<boolean> =>
   confirmDelete(name, { words: { title: t("confirm.disconnectTitle", { p0: name }), hint: t("brains.disconnectHint", { p0: name }), action: t("brains.disconnect") } });
 const accountRow = (mark: string, name: string, status: string, action: string, directory: boolean, attrs = ""): string =>
   `<div class="${directory ? "pv-card" : "row row-open"} cli-card"${attrs}><span class="ic">${providerMark(mark)}</span>` +
-  `<span class="tx lbl"><span class="nm t">${esc(name)}</span><span class="ds d">${esc(status)}</span></span>${action}</div>`;
+  `<span class="tx lbl"><span class="nm t">${esc(name)}</span><span class="ds d">${esc(dotted(status))}</span></span>${action}</div>`;
 
 function chatgptCardHTML(v: CliBrainsView, k = ""): string {
   const account = v.chatgpt;

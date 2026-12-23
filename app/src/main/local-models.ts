@@ -3,7 +3,7 @@ import { t } from "./i18n";
 import { spinnerHTML } from "./loading";
 import type { ConfirmWords } from "./member-dialogs";
 import type { LocalModel } from "./types";
-import { btn, esc, iconButton } from "./ui";
+import { btn, dotted, esc, iconButton } from "./ui";
 
 export interface LocalView {
   models: LocalModel[] | "loading" | "failed";
@@ -107,7 +107,7 @@ function rowHTML(model: LocalModel, view: LocalView, selectionOnly: boolean): st
     `<button type="button" class="lm-main"${selectionOnly ? ' role="radio"' : ""} data-act="use" data-name="${esc(model.name)}"${state.kind === "active" ? ' aria-current="true"' : ""}${busy ? " disabled" : ""} aria-label="${esc(label)}">` +
     `<span class="mc-radio" aria-hidden="true"></span>` +
     `<span class="mp-main"><span class="mp-line"><span class="mp-name">${esc(model.title)}</span></span>` +
-    `<span class="mp-sub">${esc(sub)}</span>${bar}</span><span class="lm-state mc-price num" data-state>${esc(stateText(state))}</span></button>`;
+    `<span class="mp-sub">${esc(dotted(sub))}</span>${bar}</span><span class="lm-state mc-price num" data-state>${esc(stateText(state))}</span></button>`;
   let action = "";
   if (fetching) {
     action = btn(esc(t("local.cancel")), "sm", ` data-act="cancel" aria-label="${esc(t("local.cancelDownload", { p0: model.title }))}"`);

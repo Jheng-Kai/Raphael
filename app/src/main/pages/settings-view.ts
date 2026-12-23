@@ -16,7 +16,7 @@ import { AUTO_MICROPHONE, microphoneChoices } from "../microphone";
 import type { AccessNeeded } from "../api";
 import { accessibilityNote, missingHTML } from "../missing";
 import type { LocalView } from "../local-models";
-import { type ModelPickerLook, modelDisplayName, modelPickerHTML, modelsFor, onPlan, planRef, priceDescription, priceHTML, splitEffort } from "../model-picker";
+import { type ModelPickerLook, modelDisplayName, modelRowHTML, modelsFor, onPlan, planRef, priceDescription, priceHTML, splitEffort } from "../model-picker";
 import { type ServicesView, servicesHTML, servicesPageOpen } from "../services";
 import { type ProvidersView, providersHTML, providersAddHTML, emptyProvidersView } from "../providers";
 import { type CliBrainsView, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView } from "../cli-brains";
@@ -24,7 +24,7 @@ import { pricingNote } from "../pricing";
 import { type HotkeyField, shortcutCaps, shortcutsFor, speechInUse } from "../hotkey-recording";
 import type { AudioDevices, BrainSettings, DeviceSettings, LocalModel, ModelCatalog, ModelRole, SettingsPane, Status } from "../types";
 import { micRow } from "../setup-rows";
-import { type Choice, type IconName, btn, esc, headerCloseButton, ico, iconBtn, note, row, sel, settingsSection as section, st, tabs, tg } from "../ui";
+import { type Choice, type IconName, btn, dotted, esc, headerCloseButton, ico, iconBtn, note, row, sel, settingsSection as section, st, tabs, tg } from "../ui";
 
 const DEFAULT_MODELS = { cleanup: "openai/gpt-6-luna", answer: "openai/gpt-6-luna", stt: "elevenlabs/scribe-v2" } as const;
 export const APPEARANCES: Choice[] = [
@@ -137,8 +137,7 @@ export const quickPickerLook = (v: SettingsView): ModelPickerLook => ({
   lead: { id: "", name: t("services.sameAsAnswer") },
 });
 const quickRow = (v: SettingsView): string =>
-  row(t("settings.quickModel"), priceSpan(v, "quick-model", "price num"),
-    modelPickerHTML(quickPickerLook(v)), { cls: "row-model", attrs: ' data-row="quick-model"' });
+  modelRowHTML(quickPickerLook(v), priceSpan(v, "quick-model", "price num"), { attrs: ' data-row="quick-model"' });
 export const workerCostCap = (v: SettingsView): string => String(v.brain?.worker_cost_cap_usd ?? 0.2);
 const catalogOf = (v: SettingsView): ModelCatalog | null => (typeof v.catalog === "object" ? v.catalog : null);
 
@@ -227,12 +226,13 @@ export function mediaRowPrice(v: SettingsView, role: "image" | "video"): string 
   const models = catalogOf(v) ? modelsFor(catalogOf(v)!, role) : [];
   const model = models.find(m => m.id === chosen);
   if (model && onPlan(model)) return t("brains.subscription");
-  return [model ? priceDescription(model, role) : chosen ? t("media.unavailable") : t("media.unset"), t("media.paid")].filter(Boolean).join(" · ") +
+  return [model ? priceDescription(model, role) : chosen ? t("media.unavailable") : "", t("media.paid")].filter(Boolean).join(" · ") +
     (!chosen && !models.length && v.catalog !== "loading" ? ` · ${t("media.none")}` : "");
 }
-const modelRow = (v: SettingsView, { role, k, label }: (typeof MODEL_ROWS)[number]): string =>
-  row(label(), role === "image" || role === "video" ? `<span data-media-price="${role}">${priceHTML(mediaRowPrice(v, role))}</span>` : priceSpan(v, k, "price num"),
-    modelPickerHTML(modelPickerLook(v, role)), { cls: "row-model", attrs: ` data-row="${k}"` });
+const modelRow = (v: SettingsView, { role, k }: (typeof MODEL_ROWS)[number]): string =>
+  modelRowHTML(modelPickerLook(v, role),
+    role === "image" || role === "video" ? `<span data-media-price="${role}">${priceHTML(mediaRowPrice(v, role))}</span>` : priceSpan(v, k, "price num"),
+    { attrs: ` data-row="${k}"` });
 
 export const limitOf = (v: Pick<SettingsView, "spend" | "brain">): number | null => {
   const limit = v.spend ? v.spend.limit_usd : v.brain?.monthly_limit_usd ?? null;
@@ -252,7 +252,7 @@ function spendCardHTML(v: SettingsView): string {
   return `<section class="sgroup usage-month"><div class="spend-card" data-row="raphael-spend">` +
     label +
     `<p class="spend-value"><strong class="num">${esc(formatUsd(spend.month_usd))}</strong></p>` +
-    `<p class="spend-note">${esc(note)}</p>` +
+    `<p class="spend-note">${esc(dotted(note))}</p>` +
     (share !== null ? `<div class="spend-bar" role="progressbar" aria-label="${esc(t("common.monthlyLimit"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${share}"><i style="width:${share}%"></i></div>` : "") +
     gear + `</div></section>`;
 }
@@ -347,7 +347,7 @@ function dictationHTML(v: SettingsView): string {
 function toolsHTML(v: SettingsView): string {
   const page = servicesPageOpen(v.services);
   return (page ? "" : settingsHeaderHTML(v)) + coreNote(v) +
-    (v.services ? servicesHTML(v.services, modelPickerHTML(visionPickerLook(v)), v.brain, (id) => modelDisplayName(catalogOf(v), id)) : "");
+    (v.services ? servicesHTML(v.services, modelRowHTML(visionPickerLook(v), "", { label: t("speech.model"), cls: "svc-row" }), v.brain, (id) => modelDisplayName(catalogOf(v), id)) : "");
 }
 
 function skillsHTML(v: SettingsView): string {
