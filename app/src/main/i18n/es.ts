@@ -554,7 +554,7 @@ export const es = {
   "missing.docker": "El ordenador necesita Docker Desktop. Descárgalo e instálalo desde la pestaña Ordenador.",
   "missing.hidden": "Ahora no se pueden leer los personajes y grupos ocultos. Si vuelve a fallar, reinicia Raphael.",
   "missing.routines": "Ahora no se pueden leer las rutinas. Abre de nuevo los detalles y vuelve a intentarlo.",
-  "missing.startup": "Raphael no terminó de iniciar y los ajustes no están disponibles. Cierra la ventana y reinicia; informa si persiste.",
+  "missing.startup": "Raphael no pudo iniciarse, así que los ajustes no están disponibles.",
   "missing.newerDatabase": "Estos datos se crearon con una versión más reciente de Raphael. Actualiza Raphael para abrirlos.",
   "missing.databaseRecovery": "Raphael no pudo abrir sus datos. Cierra Raphael antes de mover o restaurar archivos.",
   "missing.databaseRecoveryPath": "Archivo de base de datos: {p0}",

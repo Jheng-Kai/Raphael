@@ -554,7 +554,7 @@ export const ko = {
   "missing.docker": "컴퓨터에 Docker Desktop이 필요합니다. 컴퓨터 탭에서 다운로드하여 설치하세요.",
   "missing.hidden": "숨긴 캐릭터와 그룹을 지금 읽을 수 없습니다. 다시 시도해도 실패하면 Raphael을 다시 시작하세요.",
   "missing.routines": "지금 정기 작업을 읽을 수 없습니다. 세부 정보를 다시 열고 다시 시도하세요.",
-  "missing.startup": "Raphael을 시작하지 못해 설정을 사용할 수 없습니다. 창을 닫고 재시작하세요. 계속되면 문제를 보고하세요.",
+  "missing.startup": "Raphael을 시작하지 못해 설정을 열 수 없습니다.",
   "missing.newerDatabase": "이 데이터는 더 최신 버전의 Raphael에서 생성되었습니다. Raphael을 업데이트한 후 열어 주세요.",
   "missing.databaseRecovery": "Raphael에서 데이터를 열지 못했습니다. 파일을 이동하거나 복원하기 전에 Raphael을 종료하세요.",
   "missing.databaseRecoveryPath": "데이터베이스 파일: {p0}",

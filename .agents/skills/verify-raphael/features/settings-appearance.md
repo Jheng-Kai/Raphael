@@ -150,7 +150,8 @@ Checks go on even when a download is ready; a newer signed download replaces it 
 A check or press with a ready download looks for a newer version first and uses the ready download if checking or
 downloading fails. The selected download is verified again before installation. Active or waiting members defer
 the installation until idle, keeping the selected download; the sidebar row's cancel keeps the current version
-until the next check. An unknown roster defers installation. A core that refused a newer database
+until the next check. An unknown roster defers installation while the core can still start. A failed launch or exhausted
+retries allow installation. A core that refused a newer database
 starts no members, so that startup screen installs at once, with a hopping slime and one line, and reports
 a current version, an unavailable updater or a failed check in one line with one action. On a Mac the updater replaces the app bundle and
 the shell requests a restart. The signed artifact must include the manifest's version. One startup receipt

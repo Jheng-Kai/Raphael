@@ -554,7 +554,7 @@ export const vi = {
   "missing.docker": "Máy tính cần Docker Desktop. Hãy tải và cài đặt từ thẻ Máy tính.",
   "missing.hidden": "Hiện không đọc được các nhân vật và nhóm đã ẩn. Nếu vẫn thất bại, hãy khởi động lại Raphael.",
   "missing.routines": "Hiện không đọc được các việc định kỳ. Hãy mở lại phần chi tiết rồi thử lại.",
-  "missing.startup": "Raphael chưa khởi động xong nên cài đặt không khả dụng. Đóng cửa sổ rồi khởi động lại; báo lỗi nếu vẫn xảy ra.",
+  "missing.startup": "Raphael không khởi động được nên bạn chưa thể mở phần cài đặt.",
   "missing.newerDatabase": "Dữ liệu này được tạo bằng phiên bản Raphael mới hơn. Hãy cập nhật Raphael để mở dữ liệu.",
   "missing.databaseRecovery": "Raphael không thể mở dữ liệu. Hãy đóng Raphael trước khi di chuyển hoặc khôi phục tệp.",
   "missing.databaseRecoveryPath": "Tệp cơ sở dữ liệu: {p0}",

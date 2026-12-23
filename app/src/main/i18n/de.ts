@@ -554,7 +554,7 @@ export const de = {
   "missing.docker": "Der Computer braucht Docker Desktop. Lade es im Tab „Computer“ herunter und installiere es.",
   "missing.hidden": "Ausgeblendete Charaktere und Gruppen können gerade nicht gelesen werden. Wenn es erneut fehlschlägt, starte Raphael neu.",
   "missing.routines": "Die Routinen können gerade nicht gelesen werden. Öffne die Details erneut und versuche es noch einmal.",
-  "missing.startup": "Raphael konnte nicht vollständig starten, Einstellungen sind nicht verfügbar. Fenster schließen und neu starten; anhaltendes Problem melden.",
+  "missing.startup": "Raphael konnte nicht starten. Die Einstellungen sind nicht verfügbar.",
   "missing.newerDatabase": "Diese Daten wurden mit einer neueren Version von Raphael erstellt. Aktualisiere Raphael, um sie zu öffnen.",
   "missing.databaseRecovery": "Raphael konnte seine Daten nicht öffnen. Schließe Raphael, bevor du Dateien verschiebst oder wiederherstellst.",
   "missing.databaseRecoveryPath": "Datenbankdatei: {p0}",

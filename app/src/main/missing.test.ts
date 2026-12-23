@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import { accessibilityNote, missingHTML, bindMissing, clearCoreDown, showCoreDown, type Missing } from "./missing";
-import { setLocale, t } from "./i18n";
+import { LOCALES, setLocale, t } from "./i18n";
 
 const missing: Missing = { resource: "searxng", requirement: "url", state: "missing", repair: "search" };
 test("a core that stopped is said once at the top of the main area until it is ready again, never as a toast (R-TOAST-01)", () => {
@@ -24,6 +24,32 @@ test("a core that stopped is said once at the top of the main area until it is r
   expect(document.querySelector(".core-down")).toBeNull();
   document.body.innerHTML = "";
 });
+test("the restart action stays visible through guide redraws and moves to the main area after the guide", async () => {
+  const down: Missing = { resource: "app", requirement: "startup", state: "broken", repair: null };
+  document.body.innerHTML = '<div class="wbody" hidden><main id="main"></main></div><div id="ob"><div class="ob-body"><div class="ob-col"></div></div></div>';
+  try {
+    setLocale("en");
+    showCoreDown(down);
+    expect(document.querySelector("#ob [data-restart-app]")?.textContent).toBe("Restart Raphael");
+    const guide = document.getElementById("ob")!;
+    guide.innerHTML = '<div class="ob-body"><div class="ob-col"></div></div>';
+    setLocale("ja");
+    await Promise.resolve();
+    expect(guide.querySelector("[data-restart-app]")?.textContent).toBe("Raphael を再起動");
+    guide.querySelector(".ob-col")!.replaceChildren();
+    expect(guide.querySelectorAll("[data-restart-app]")).toHaveLength(1);
+    guide.hidden = true;
+    document.querySelector<HTMLElement>(".wbody")!.hidden = false;
+    await Promise.resolve();
+    expect(document.querySelectorAll(".core-down")).toHaveLength(1);
+    expect(document.querySelector(".wbody > .core-down")?.textContent).toContain(t("missing.startup"));
+  } finally {
+    clearCoreDown();
+    document.body.innerHTML = "";
+    setLocale("zh-TW");
+  }
+});
+
 test("moved recovery copy names Tools, Safety and the Computer tab in every language", () => {
   for (const [locale, panel] of [["zh-TW", "電腦分頁"], ["en", "Computer tab"], ["ja", "「コンピューター」タブ"]] as const) {
     setLocale(locale);
@@ -106,15 +132,40 @@ test("following a toast repair clears the notice before opening the existing for
 });
 
 
-test("early startup failure names unavailable settings and recovery without a dead action", () => {
-  for (const [language, words] of [["zh-TW", "目前無法開啟設定"], ["en", "settings are unavailable"], ["ja", "設定を開けません"]]) {
-    setLocale(language);
-    const root = document.createElement("div");
-    root.innerHTML = missingHTML({resource: "app", requirement: "startup", state: "broken", repair: null});
-    expect(root.textContent).toContain(words);
-    expect(root.querySelector("button")).toBeNull();
+test("a failed start offers one restart in every language and lets a failed request be retried", async () => {
+  const api = await import("./api");
+  const restart = vi.spyOn(api, "updateControl").mockRejectedValueOnce(new Error("unavailable"))
+    .mockImplementation(() => new Promise(() => {}));
+  const root = document.createElement("div");
+  const go = vi.fn();
+  const stop = bindMissing(root, go);
+  try {
+    for (const { id } of LOCALES) {
+      setLocale(id);
+      root.innerHTML = missingHTML({ resource: "app", requirement: "startup", state: "broken", repair: null });
+      expect(root.querySelector("span")?.textContent).toBe(t("missing.startup"));
+      expect(root.querySelectorAll("button")).toHaveLength(1);
+      const label = root.querySelector("button")!.textContent;
+      expect(label?.trim()).toBeTruthy();
+      if (id === "en") {
+        expect(label).toBe("Restart Raphael");
+        expect(root.textContent).toContain("settings are unavailable");
+        expect(root.textContent).not.toContain("Close the window");
+      }
+    }
+    const button = root.querySelector("button")!;
+    button.click();
+    expect(button.disabled).toBe(true);
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    button.click();
+    button.click();
+    expect(restart.mock.calls).toEqual([["restart"], ["restart"]]);
+    expect(go).not.toHaveBeenCalled();
+  } finally {
+    stop();
+    restart.mockRestore();
+    setLocale("zh-TW");
   }
-  setLocale("zh-TW");
 });
 
 test("a dictionary notice that could not be delivered names the dictionary and offers no repair", () => {
