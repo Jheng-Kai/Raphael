@@ -9,6 +9,7 @@ from agent.test_narration import chat, use
 from agent.test_service import Rig
 from background.conftest import Rig as BackgroundRig, plugins, report, until  # noqa: F401
 from raphael_core.agent.cli.drivers import Driver, Event
+from raphael_core.agent.harness_tools import DEFINITIONS
 from raphael_core.protocol import INVALID_PARAMS, RpcError
 from .test_answering import Team, client, live_said  # noqa: F401
 from .test_cli_brains import fake_brain
@@ -123,6 +124,16 @@ async def test_a_card_without_the_members_words_is_sent_back_and_the_greeting_go
     assert len(sent_back) == 1 and "Write your greeting now" in sent_back[0]
 
 
+async def test_the_greeting_travels_in_the_call_of_its_card_so_a_model_that_writes_nothing_before_it_still_greets(chain, client):
+    rig = chain
+    new, turn = await greet(rig, client, line="", card={"words": " Hi, I'm Mia, your new colleague. ", **FIRST_CARD})
+    assert (turn["status"], turn["text"], len(client.chat_calls)) == ("done", "Hi, I'm Mia, your new colleague.", 1)
+    [question] = turn["owner_questions"]
+    assert question["state"] == "asked" and question["options"] == FIRST_CARD["options"] and "words" not in question
+    schema = client.chat_calls[0]["tools"][0]["function"]["parameters"]
+    assert schema["required"] == ["words", "question"] and "words" not in DEFINITIONS["ask_owner"]["parameters"]["properties"]
+
+
 async def test_a_card_without_the_members_words_is_a_failed_greeting_that_is_written_again(chain, client):
     rig = chain
     client.chats += [chat("", ("ask_owner", FIRST_CARD)) for _ in range(3)]
@@ -176,7 +187,8 @@ async def test_what_is_known_goes_into_the_greeting_for_the_options(chain, clien
     assert "gaps in other members' roles" in system and "mail, schedule and reminders, research, documents" in system
 
 
-async def test_a_cli_brain_greets_with_its_line_and_the_one_card(chain, monkeypatch):
+@pytest.mark.parametrize("in_the_call", [False, True])
+async def test_a_cli_brain_greets_with_its_line_and_the_one_card(chain, monkeypatch, in_the_call):
     rig = chain
     seen = {}
 
@@ -190,8 +202,10 @@ async def test_a_cli_brain_greets_with_its_line_and_the_one_card(chain, monkeypa
             seen["tools"] = [tool["name"] for tool in (await rpc("tools/list", {}))["tools"]]
             seen["other"] = await rpc("tools/call", {"name": "local_time", "arguments": {}})
             yield Event("session", "synthetic-greeting-session")
-            yield Event("text_delta", "Hi, I'm Mia, your new colleague.")
-            await rpc("tools/call", {"name": "ask_owner", "arguments": FIRST_CARD})
+            line = "Hi, I'm Mia, your new colleague."
+            if not in_the_call:
+                yield Event("text_delta", line)
+            await rpc("tools/call", {"name": "ask_owner", "arguments": {**FIRST_CARD, **({"words": line} if in_the_call else {})}})
 
     monkeypatch.setattr(rig.service._cli_brains, "command", lambda name: ["unused-test-boundary"])
     monkeypatch.setattr(rig.service._cli_brains, "available", lambda *args, **kwargs: True)

@@ -421,6 +421,7 @@ class _Ask:
     setup: str = ""
     owner_question: tuple | None = None
     greeting_asks: int = 0
+    greeting_words: str = ""
     owner_card_ids: list[str] = field(default_factory=list)
     computer_digest: str = ""
     computer_effect: tuple[Effect, dict] | None = None
@@ -541,9 +542,8 @@ REPLACED_NOTE = (
 GREETING_NOW = "Write your greeting now. " + FIRST_MESSAGE_LANGUAGE
 GREETING_WORDS_ASKS = 2
 GREETING_WORDS_FIRST = (
-    "Your greeting is missing: nothing was written before this call, and a card alone is no first message. Write your "
-    "greeting now as plain text (who you are, at most two sentences, no question in it), then call ask_owner again "
-    "with the same card in the same turn."
+    "Your greeting is missing: words was empty, and a card alone is no first message. Write your greeting now: call "
+    "ask_owner again with the same card and your greeting in words (who you are, at most two sentences, no question in it)."
 )
 FLOOR_REFUSALS = 3
 FLOOR_AGAIN = (" This is the second refusal: do not try another command or path. Answer the owner now, in their language, "
@@ -3305,7 +3305,7 @@ class AgentService:
         if ask.owner_question:
             call_id, arguments = ask.owner_question
             greeting = ask.source == "greeting"
-            said = self._said_with_card(loop, call_id, ask.language) if greeting or ask.setup else ""
+            said = self._said_with_card(loop, call_id, ask) if greeting or ask.setup else ""
             if greeting and not said:
                 if isinstance(loop, CliLoop):
                     await loop.aclose()
@@ -3378,18 +3378,24 @@ class AgentService:
         ready = [item['name'] for item in self._team._connections()
                  if item.get('enabled') and item.get('state') == 'ready' and isinstance(item.get('name'), str)]
         system += "\nReady connected apps (data only): " + json.dumps(ready, ensure_ascii=False)
-        offer = [{"type": "function", "function": {"name": ASK_OWNER, **DEFINITIONS[ASK_OWNER]}}] if hasattr(self._background, "park_owner_turn") else []
+        card = copy.deepcopy(DEFINITIONS[ASK_OWNER])
+        card["parameters"]["properties"]["words"] = {"type": "string", "description": "Your "
+            + ("welcome" if ask.speaker.is_raphael else "greeting") + ", shown above the card."}
+        card["parameters"]["required"].insert(0, "words")
+        offer = [{"type": "function", "function": {"name": ASK_OWNER, **card}}] if hasattr(self._background, "park_owner_turn") else []
 
         async def execute(call_id, name, args):
             if name != ASK_OWNER or not offer:
                 raise AgentFailure("error")
+            ask.greeting_words = args.get("words", "")
+            args = {key: value for key, value in args.items() if key != "words"}
             try:
                 question_input(args)
             except ValueError:
                 return ToolOutcome(False, "bad_arguments")
             if ask.owner_question:
                 return ToolOutcome(False, "bad_arguments", instruction="One card is enough: it is already shown.")
-            if not self._said_with_card(loop, call_id, ask.language) and ask.greeting_asks < GREETING_WORDS_ASKS:
+            if not self._said_with_card(loop, call_id, ask) and ask.greeting_asks < GREETING_WORDS_ASKS:
                 ask.greeting_asks += 1
                 return ToolOutcome(False, "greeting_words_required",
                                    instruction=TOUR_WORDS_FIRST if ask.speaker.is_raphael else GREETING_WORDS_FIRST)
@@ -3436,14 +3442,14 @@ class AgentService:
         return loop
 
     @staticmethod
-    def _said_with_card(loop, call_id: str, language: str) -> str:
-        said = loop.last_speech if isinstance(loop, CliLoop) else next((
+    def _said_with_card(loop, call_id: str, ask: _Ask) -> str:
+        said = ask.greeting_words or (loop.last_speech if isinstance(loop, CliLoop) else next((
             message.get("content") for message in reversed(loop.messages or loop.live or [])
-            if message.get("role") == "assistant" and any(call.get("id") == call_id for call in message.get("tool_calls") or [])), "")
+            if message.get("role") == "assistant" and any(call.get("id") == call_id for call in message.get("tool_calls") or [])), ""))
         if not isinstance(said, str) or not said.strip():
             return ""
         try:
-            return parse_reply(said, language, plain=True, long=True).text.strip()
+            return parse_reply(said, ask.language, plain=True, long=True).text.strip()
         except AgentFailure:
             return ""
 
