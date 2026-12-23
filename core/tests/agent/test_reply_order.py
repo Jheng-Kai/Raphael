@@ -102,3 +102,59 @@ async def test_an_edit_sent_as_the_answer_lands_is_still_answered(make_rig, clie
     assert (turn.question, turn.status, turn.text) == ("Edited", "done", "The answer to the edit.")
     assert len(client.chat_calls) == 2
     assert [version["question"] for version in rig.history.versions(turn.id)] == ["Original"]
+
+
+@pytest.mark.parametrize("action", ["stop", "retract"])
+@pytest.mark.parametrize("queued", [False, True])
+async def test_a_stopped_edit_puts_the_earlier_message_back_in_its_place(make_rig, client, action, queued):
+    rig = make_rig()
+    writing, go, editing = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def tool_turn(**kwargs):
+        writing.set()
+        await go.wait()
+        return chat("Looking.", ("local_time", {}))
+
+    async def never(**kwargs):
+        editing.set()
+        await asyncio.Event().wait()
+
+    client.chats = [tool_turn, chat("The answer to A, B and C."), chat("The answer to the new C."), never]
+    task = asyncio.create_task(typed(rig, "Message A"))
+    await asyncio.wait_for(writing.wait(), 3)
+    await typed(rig, "Message B")
+    last = await typed(rig, "Message C")
+    go.set()
+    await task
+    await until(lambda: not rig.service._drains)
+
+    async def edit(text, session):
+        return await rig.call("agent.ask", {"session_id": session, "text": text, "ui_language": "en", "source": "app",
+                                            "member_id": 0, "replace_turn_id": last["turn_id"]})
+
+    await edit("New message C", "edit-1")
+    await until(lambda: not rig.service._drains)
+    turn_id = last["turn_id"]
+    position = rig.history.get(turn_id).read_id
+    before = shown(rig)
+    assert before.index("Message A") < before.index("Message B") < before.index("New message C")
+    if queued:
+        rig.service.activity.turns_allowed.clear()
+    second = asyncio.create_task(edit("Third message C", "edit-2"))
+    try:
+        if queued:
+            assert (await second)["status"] == "queued"
+        else:
+            await asyncio.wait_for(editing.wait(), 3)
+        await rig.call("agent.history." + action, {"session_id": "edit-2", "member_id": 0, "turn_id": turn_id})
+    finally:
+        second.cancel()
+        await asyncio.gather(second, return_exceptions=True)
+    assert shown(rig) == before
+    assert rig.history.get(turn_id).read_id == position
+    await rig.aclose()
+    restarted = make_rig()
+    restarted.service.start()
+    await until(lambda: not restarted.service._drains)
+    assert shown(restarted) == before
+    assert len(client.chat_calls) == (3 if queued else 4)

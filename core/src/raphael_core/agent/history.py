@@ -285,8 +285,12 @@ class AgentHistory:
                     self._conn.execute("UPDATE pages SET version=? WHERE turn_id=? AND version IS NULL", (len(versions), old.id))
                 self._set_pages_aside(old.id)
                 waiting = self._conn.execute(
-                    "SELECT 1 FROM agent_inbox WHERE turn_id=? AND state IN ('queued','steering')", (old.id,),
+                    "SELECT json_extract(payload_json,'$.original_read_id') FROM agent_inbox"
+                    " WHERE turn_id=? AND state IN ('queued','steering')", (old.id,),
                 ).fetchone()
+                position = waiting[0] if waiting else old.read_id or old.id
+                if versions and admission is not None and position is not None:
+                    admission = json.dumps({**json.loads(admission), "original_read_id": position}, ensure_ascii=False)
                 if waiting:
                     self._conn.execute("UPDATE agent_inbox SET state='terminal', outcome='cancelled', settled_at_ms=?"
                                        " WHERE turn_id=?", (self._now_ms(), old.id))
@@ -904,6 +908,10 @@ class AgentHistory:
             if not versions:
                 return take_back and self._delete(turn_id)
             last = versions.pop()
+            previous = self._conn.execute(
+                "SELECT seq, json_extract(payload_json,'$.original_read_id') AS read_id FROM agent_inbox WHERE turn_id=?",
+                (turn_id,),
+            ).fetchone()
             turn = self.get(turn_id)
             self._set_pages_aside(turn_id)
             self._delete(turn_id)
@@ -914,6 +922,16 @@ class AgentHistory:
                 f" VALUES (?, ?, ?, {', '.join('?' for _ in fields)})",
                 (turn_id, turn.member_id, turn.conversation_id, *(last[key] for key in fields)),
             )
+            if previous and previous["read_id"] is not None:
+                outcome = ("failed" if last["status"] in ("error", "expired") else
+                           "cancelled" if last["status"] in ("cancelled", "denied", "superseded") else "completed")
+                self._conn.execute(
+                    "INSERT INTO agent_inbox(turn_id,request_id,member_id,conversation_id,seq,state,outcome,"
+                    "payload_json,created_at_ms,settled_at_ms) VALUES (?,?,?,?,?,'terminal',?,?,?,?)",
+                    (turn_id, last["session_id"], turn.member_id, turn.conversation_id, previous["seq"], outcome,
+                     json.dumps({"read_id": previous["read_id"], "text": last["question"]}, ensure_ascii=False),
+                     last["created_at_ms"], self._now_ms()),
+                )
             self._insert_versions(turn_id, versions)
             self._bring_pages_back(turn_id, turn_id, current=last["version"])
             self._conn.executemany(
