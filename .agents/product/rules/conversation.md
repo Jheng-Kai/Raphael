@@ -1,5 +1,11 @@
 # Raphael product rules: conversation and members
 
+## Telegram file delivery
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-MSG-FILE-01 | 2026-12-23 | Telegram gets a refused photo as a document with the original bytes. When Telegram refuses a file, the chat gets its name and where to open it in Raphael, then the remaining files. An uncertain delivery or a rate limit never triggers a second upload as a document. | pytest | hard | core/tests/messaging/test_telegram_photos.py::test_a_long_screenshot_and_the_report_after_it_arrive_or_the_chat_is_told; core/tests/messaging/test_telegram_photos.py::test_only_a_definite_file_refusal_falls_back_and_continues |
+
 ## Go back to an earlier message
 
 | ID | Date | Rule | Check | Severity | Evidence |

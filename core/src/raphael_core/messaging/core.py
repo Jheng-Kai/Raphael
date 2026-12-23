@@ -482,14 +482,26 @@ class Switchboard:
                         self._receipts.failed(turn, "forbidden")
                     return False
                 step += 1
-                if step > done and not await self._channel.send_attachment(chat, file):
-                    language = self._language()
-                    note = with_ui_words({"zh-TW": f"「{file.name}」超過 Telegram 的檔案大小限制，請在 Raphael 的原對話中開啟附件。",
-                            "ja": f"「{file.name}」は Telegram のサイズ制限を超えています。Raphael の元の会話で添付ファイルを開いてください。",
-                            "en": f'"{file.name}" exceeds Telegram’s file size limit. Open the attachment in the original conversation in Raphael.'}, lambda _ui_language: ui_word('"{p0}" exceeds Telegram’s file size limit. Open the attachment in the original conversation in Raphael.', _ui_language).format(p0=file.name))
-                    await self._reply(chat, note.get(language, note["en"]).replace("Telegram", self._channel.kind.title()))
-                if step > done:
-                    self._advance(turn, step)
+                if step <= done:
+                    continue
+                try:
+                    sent = await self._channel.send_attachment(chat, file)
+                except ChannelError as error:
+                    if error.kind != "file_refused":
+                        raise
+                    note = with_ui_words({
+                        "zh-TW": "Telegram 無法接收「{name}」，請在 Raphael 的原對話中開啟附件。",
+                        "ja": "Telegram で「{name}」を送信できませんでした。Raphael の元の会話で添付ファイルを開いてください。",
+                        "en": 'Telegram could not accept "{name}". Open the attachment in the original conversation in Raphael.'})
+                    await self._reply(chat, note.get(self._language(), note["en"]).format(name=file.name))
+                else:
+                    if not sent:
+                        language = self._language()
+                        note = with_ui_words({"zh-TW": f"「{file.name}」超過 Telegram 的檔案大小限制，請在 Raphael 的原對話中開啟附件。",
+                                "ja": f"「{file.name}」は Telegram のサイズ制限を超えています。Raphael の元の会話で添付ファイルを開いてください。",
+                                "en": f'"{file.name}" exceeds Telegram’s file size limit. Open the attachment in the original conversation in Raphael.'}, lambda _ui_language: ui_word('"{p0}" exceeds Telegram’s file size limit. Open the attachment in the original conversation in Raphael.', _ui_language).format(p0=file.name))
+                        await self._reply(chat, note.get(language, note["en"]).replace("Telegram", self._channel.kind.title()))
+                self._advance(turn, step)
         except ChannelError as error:
             logger.warning("%s: could not send a report (%s)", self._channel.kind, error.kind)
             if kept:
