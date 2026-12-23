@@ -357,7 +357,7 @@ async def _run_task(
             retrying = False
             try:
                 turn = await ask()
-                if turn.finish_reason == LENGTH and turn.calls:
+                if cut_tool_turn(turn):
                     pending = owner_input.drain() if owner_input else []
                     messages.extend(pending)
                     try:
@@ -381,6 +381,8 @@ async def _run_task(
                 messages.append({"role": "assistant", "content": REPETITION_LOOP_INTERRUPTED})
                 messages.append(harness_message(LOOPED))
                 continue
+            if cut_tool_turn(turn) and turn.content.strip() and (answered := getattr(host, "answered", None)):
+                await answered(turn.content)
             name_calls(turn, messages, call_ids)
             messages.append(assistant_message(turn))
             if not turn.calls:
@@ -614,6 +616,10 @@ async def _wrap_up(
     except Exception:
         return "", None
     return turn.content.strip(), INCOMPLETE if turn.finish_reason == LENGTH else None
+
+
+def cut_tool_turn(turn) -> bool:
+    return bool(turn.calls) and getattr(turn, "finish_reason", "") == LENGTH
 
 
 def _looped(turn: Turn) -> bool:

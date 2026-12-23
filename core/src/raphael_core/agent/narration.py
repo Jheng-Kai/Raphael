@@ -15,7 +15,7 @@ from ..conversation_language import in_language
 from ..background.run import estimate_cost, summary_reply
 from ..worker.context import CONTEXT_OVERFLOW, MIN_OUTPUT, is_context_overflow, provider_window, reply_reserve, request_output_limit, smaller_output, tool_tokens, total_tokens
 from ..worker.makeup import prompt_parts
-from ..worker.loop import ESCALATION, INCOMPLETE, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, assistant_message, name_calls, run_task, tool_escalation
+from ..worker.loop import ESCALATION, INCOMPLETE, REPLY_TOKENS, UNLIMITED, Call, Outcome, Stop, ToolOutcome, Turn, assistant_message, cut_tool_turn, name_calls, run_task, tool_escalation
 from ..worker.owner_input import harness_message
 from ..worker.tool_guardrails import ToolGuardrails
 from .answers import MESSAGE_RULES, Reply, incomplete_reply, loose_reply, parse_reply, public_reply
@@ -143,6 +143,7 @@ class NarratedLoop:
         self.response: dict | None = None
         self.seen: list[ToolResult] = []
         self.batch_calls = []
+        self._held_tool_turn = None
         self.call_ids: set[str] = set()
         self.guardrails = ToolGuardrails(escalates=True)
         self._escalation: Outcome | None = None
@@ -262,6 +263,24 @@ class NarratedLoop:
             self.last_failure = classify(error)
             raise Stop("failed", self.last_failure.kind) from None
         self.record_answer(request, answer, began, estimate, sent, sent_tools)
+        self._held_tool_turn = answer if cut_tool_turn(answer) else None
+        if self._held_tool_turn is None:
+            self._narrate(answer)
+        name_calls(answer, messages, self.call_ids)
+        if snapshot := getattr(self, "snapshot", None):
+            snapshot.prepare_calls(answer)
+        self.batch_calls = answer.calls
+        turn = Turn(answer.content, [
+            Call(call.id, call.name, call.arguments, call.raw_arguments) for call in answer.calls
+        ], responses_output=getattr(answer, "responses_output", []), finish_reason=getattr(answer, "finish_reason", ""),
+            prompt_tokens=answer.prompt_tokens, tools=list(tools), anthropic_output=getattr(answer, "anthropic_output", []),
+            reasoning_output=getattr(answer, "reasoning_output", {}))
+
+        if not turn.calls and (usage := getattr(answer, "usage", None)) and usage.cache_read:
+            self.cached_request = (answer.model, [*sent, assistant_message(turn)], sent_tools, options)
+        return turn
+
+    def _narrate(self, answer) -> None:
         if (thought := " ".join(getattr(answer, "reasoning", "").split())) and self._fits(thought):
             self.thinking(thought[-240:])
         if answer.content.strip():
@@ -284,19 +303,6 @@ class NarratedLoop:
                 text = public_line(_public_text(prose, 60), "auto")
                 if text and self._fits(text):
                     self.progress(text)
-        name_calls(answer, messages, self.call_ids)
-        if snapshot := getattr(self, "snapshot", None):
-            snapshot.prepare_calls(answer)
-        self.batch_calls = answer.calls
-        turn = Turn(answer.content, [
-            Call(call.id, call.name, call.arguments, call.raw_arguments) for call in answer.calls
-        ], responses_output=getattr(answer, "responses_output", []), finish_reason=getattr(answer, "finish_reason", ""),
-            prompt_tokens=answer.prompt_tokens, tools=list(tools), anthropic_output=getattr(answer, "anthropic_output", []),
-            reasoning_output=getattr(answer, "reasoning_output", {}))
-
-        if not turn.calls and (usage := getattr(answer, "usage", None)) and usage.cache_read:
-            self.cached_request = (answer.model, [*sent, assistant_message(turn)], sent_tools, options)
-        return turn
 
     def record_answer(self, request, answer, began, estimate, sent, tools):
         request.paid(
@@ -326,6 +332,10 @@ class NarratedLoop:
         return in_language(text, self.owner_language)
 
     async def answered(self, text: str, *, incomplete: bool = False) -> None:
+        if self._held_tool_turn is not None:
+            turn, self._held_tool_turn = self._held_tool_turn, None
+            self._narrate(turn)
+            return
         if not text.strip() or self.publish_reply is None:
             return
         try:
