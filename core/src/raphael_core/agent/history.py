@@ -3,6 +3,7 @@ from __future__ import annotations
 from contextlib import nullcontext
 
 import json
+import logging
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -19,6 +20,8 @@ from .conversations import Conversations
 from .public_events import event_text
 from .receipts import clear_detached_receipts, detach_receipts
 from .actions import is_action
+
+logger = logging.getLogger(__name__)
 
 VOICE = "voice"
 UNFINISHED = ("error", "denied", "expired", "cancelled")
@@ -461,7 +464,11 @@ class AgentHistory:
         return turns
 
     def added_messages(self, turn_id: int) -> list[str]:
-        added, _ = self._steered_words([turn_id])
+        try:
+            added, _ = self._steered_words([turn_id])
+        except sqlite3.Error as exc:
+            logger.warning("Could not read the messages added during the turn: %s", type(exc).__name__)
+            return []
         return [words for _, words, _ in added.get(turn_id, [])]
 
     def _steered_words(self, turn_ids: Iterable[int]) -> tuple[dict[int, list[Addition]], dict[int, int]]:
