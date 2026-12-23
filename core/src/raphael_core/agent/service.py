@@ -1346,7 +1346,7 @@ class AgentService:
 
     def _close_waiting_question(self, ask) -> bool:
         questions = getattr(self._background, "owner_questions", None)
-        if questions is None or ask.conversation_id is None or self._compacts(ask):
+        if ask.place or questions is None or ask.conversation_id is None or self._compacts(ask):
             return False
         return questions.close_for_message(said=ask.original_text or ask.text, conversation_id=ask.conversation_id, member_id=ask.speaker.id,
                                            source=None if ask.attachments else ask.source)
