@@ -753,11 +753,11 @@ function openCompletion(anchor: HTMLElement, choices: Choice[], pick: (value: st
     offsets = []; ends = [];
     if (options.length <= 64) return;
     const style = getComputedStyle(el), token = (name: string, fallback: number) => parseFloat(style.getPropertyValue(name)) || fallback;
-    const row = token("--h-menu", 32), described = token("--h-row", 48), gap = token("--menu-gap", 2);
+    const row = token("--h-menu", 32), described = token("--h-row", 48), gap = token("--menu-gap", 2), headGap = token("--menu-head-gap", 10);
     let offset = 0;
     options.forEach((option, index) => {
       const heads = !!option.group && option.group !== options[index - 1]?.group;
-      if (index && !heads) offset += gap;
+      if (index) offset += heads ? headGap : gap;
       offsets.push(offset);
       if (heads) offset += 26;
       offset += option.desc ? described + (option.source ? 16 : 0) : row;

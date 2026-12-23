@@ -54,9 +54,9 @@
 .skl-doc .rich-block { margin: 0 0 var(--sp-3); }
 
 .skl-access-menu { max-height: none; overflow: visible; min-width: 220px; }
-.skl-access-list { max-height: calc(6 * var(--h-menu)); overflow-x: hidden; overflow-y: auto; }
-.skl-access-menu .lang-none { padding-inline: var(--sp-2); }
-.skl-access-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.skl-access-list { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; row-gap: var(--menu-gap); max-height: calc((var(--h-menu) + var(--menu-gap)) * 6 - var(--menu-gap)); overflow-x: hidden; overflow-y: auto; }
+.skl-access-menu .menu-sep:has(+ .lang-search) { display: none; }
+.skl-access-menu > .lang-search { margin: var(--menu-pad) calc(-1 * var(--menu-pad)); border-top: var(--hair) solid var(--dialog-edge); }
 .skl-access-foot [aria-disabled="true"] { color: var(--text-3); cursor: default; }
 .skl-access-foot [aria-disabled="true"]:hover { background: transparent; }
 

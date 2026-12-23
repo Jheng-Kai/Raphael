@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { closeMenu, esc, ico, openPopover } from "./ui";
+import { CHECK, closeMenu, esc, ico, openPopover } from "./ui";
 import { findsName } from "./find-match";
 
 export interface LanguageChoice { value: string; label: string; english?: string }
@@ -23,7 +23,7 @@ export function openLanguagePicker(anchor: HTMLElement, languages: readonly Lang
       findsName([language.label, language.english ?? "", language.value], wanted));
     return found.length
       ? found.map(language => `<button type="button" class="menu-choice" role="menuitemradio" tabindex="-1" data-choice="${esc(language.value)}" aria-checked="${language.value === current}">` +
-        `<span class="mt">${esc(language.label)}</span>${language.english && language.english !== language.label ? `<small class="msource">${esc(language.english)}</small>` : ""}</button>`).join("")
+        `<span class="ck">${language.value === current ? CHECK : ""}</span><span class="mt">${esc(language.label)}</span>${language.english && language.english !== language.label ? `<small class="msource">${esc(language.english)}</small>` : ""}</button>`).join("")
       : `<p class="lang-none">${esc(words.none)}</p>`;
   };
   const search = searchable

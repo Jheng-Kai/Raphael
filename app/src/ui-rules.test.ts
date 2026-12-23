@@ -570,7 +570,7 @@ describe("translations", () => {
 });
 
 describe("icons", () => {
-  const SIZES = new Set(["16px", "18px", "20px"]);
+  const SIZES = new Set(["16px", "18px", "20px", "var(--menu-icon)", "var(--menu-mark)"]);
   const NOT_ICONS = new Set([".slime-cels > svg", ".slime-prop-cels > svg", ".slime-blink-cels > svg", ".window-button svg", ".rs-spark > svg", ".rc-svg", ".rc-disc > svg"]);
   const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
   const cssFiles = [...mainFiles.filter((f) => f.endsWith(".css")), ...overlaySheets];
@@ -585,14 +585,16 @@ describe("icons", () => {
       ),
     );
 
-  test("an icon is shown at 16 to 20 px, a menu's own at 15, never smaller", () => {
+  test("an icon is shown at 16 to 20 px, in a menu at 15 and its check and search marks at 13, never smaller", () => {
     const bad = iconRules().flatMap(({ file, selector, body }) =>
       [...body.matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/g)]
-        .filter(([, , value]) => !SIZES.has(value.trim()) && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(value.trim() === "15px" && ["styles.css: .menu .ck svg", "agent.css: .emoji-find .i"].includes(`${file}: ${selector}`)) && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
+        .filter(([, , value]) => !SIZES.has(value.trim()) && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
         .map(([, prop, value]) => `${file}: ${selector} { ${prop}: ${value.trim()} }`),
     );
     expect(iconRules().length).toBeGreaterThan(10);
     expect(bad).toEqual([]);
+    const defined = cssFiles.flatMap((file) => [...strip(read(file)).matchAll(/([^{}]+)\{[^{}]*?--menu-icon: ([^;]+); --menu-mark: ([^;]+);/g)].map(([, selector, icon, mark]) => [rel(file), selector!.trim(), icon, mark]));
+    expect(defined).toEqual([["styles.css", ".menu", "15px", "13px"]]);
   });
 
   test("an icon keeps the stroke of 2 it is drawn for", () => {

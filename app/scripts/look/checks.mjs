@@ -5952,17 +5952,18 @@ export function checkRendered(name, context = {}) {
   if (name === "language-variant-hover") {
     const clear = colour => colour === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(colour) || /\/\s*0\)$/.test(colour);
     const hovered = document.querySelector('.lang-panel [data-variant-menu="zh"]'), resting = document.querySelector('.lang-panel [data-variant-menu="en"]');
-    require(hovered?.matches(':hover') && hovered.matches('.sel') && resting?.matches('.sel'), "the written forms are the settings rows' dropdown, and the pointer is on 中文's");
-    const cardResting = getComputedStyle(document.querySelector('.modal-scrim .slist [data-k="mode"]')), cardLit = getComputedStyle(document.querySelector('.modal-scrim .slist [data-k="languages"]'));
+    require(hovered?.matches(':hover') && hovered.matches('.sel') && resting?.matches('.sel'), "the written forms are dropdowns, and the pointer is on 中文's");
+    const toned = value => { const probe = document.createElement('span'); probe.style.color = value; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; };
+    const card = getComputedStyle(document.querySelector('.modal-scrim .slist [data-k="mode"]'));
     const on = getComputedStyle(hovered), off = getComputedStyle(resting);
     for (const [style, what] of [[on, "under the pointer"], [off, "at rest"]]) {
       const framed = ['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(style[`border${side}Width`]) > 0 && !clear(style[`border${side}Color`]));
       require(clear(style.backgroundColor) && !framed && style.boxShadow === 'none', `no fill or frame ${what} (${style.backgroundColor}, ${style.borderTopWidth} ${style.borderTopColor}, ${style.boxShadow})`);
     }
-    require(off.color === cardResting.color && off.fontSize === cardResting.fontSize && off.fontWeight === cardResting.fontWeight, `at rest it is written as the card's dropdowns (${off.color} ${off.fontSize} ${off.fontWeight} against ${cardResting.color} ${cardResting.fontSize} ${cardResting.fontWeight})`);
-    require(on.color !== off.color && on.color === cardLit.color, `under the pointer its words brighten as a card dropdown's do (${on.color} against ${off.color}, the card's ${cardLit.color})`);
+    require(off.color === toned('var(--text-2)') && off.fontSize === card.fontSize && off.fontWeight === card.fontWeight, `at rest it is written in the card dropdowns' size and the secondary colour (${off.color} ${off.fontSize} ${off.fontWeight} against ${toned('var(--text-2)')} ${card.fontSize} ${card.fontWeight})`);
+    require(on.color !== off.color && on.color === toned('var(--text)'), `under the pointer its words brighten to the text colour (${on.color} against ${off.color})`);
     const chevron = hovered.querySelector('svg.i'), cardChevron = document.querySelector('.modal-scrim .slist [data-k="mode"] svg.i');
-    require(visible(chevron) && Math.round(chevron.getBoundingClientRect().width) === Math.round(cardChevron.getBoundingClientRect().width) && getComputedStyle(chevron).color === getComputedStyle(cardChevron).color, "its chevron is the card dropdowns' chevron");
+    require(visible(chevron) && Math.round(chevron.getBoundingClientRect().width) === Math.round(cardChevron.getBoundingClientRect().width), "its chevron is the card dropdowns' chevron");
     const row = hovered.closest('.lang-row'), box = hovered.getBoundingClientRect(), language = row.querySelector('.lang-item .mt').getBoundingClientRect();
     require(box.right <= row.getBoundingClientRect().right + 0.5 && language.right <= box.left - 4 && hovered.querySelector('span').scrollWidth <= hovered.querySelector('span').clientWidth + 1, "it ends its row, never covers the language's name, and its words are whole");
     require(!clear(getComputedStyle(row).backgroundColor), "its row lights behind it");

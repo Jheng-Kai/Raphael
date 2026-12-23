@@ -404,7 +404,7 @@ test("the access menu is short however many characters there are: the whole team
   expect(many.menu.querySelectorAll(".skl-access-list [data-member]")).toHaveLength(25);
   expect(many.menu.querySelector('.skl-access-foot [data-access="none"]')?.textContent).toBe("移除所有人");
   const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
-  expect(css).toMatch(/\.skl-access-list \{[^}]*max-height: calc\(6 \* var\(--h-menu\)\)[^}]*overflow-y: auto/);
+  expect(css).toMatch(/\.skl-access-list \{[^}]*row-gap: var\(--menu-gap\); max-height: calc\(\(var\(--h-menu\) \+ var\(--menu-gap\)\) \* 6 - var\(--menu-gap\)\)[^}]*overflow-y: auto/);
 });
 
 test("the menu's search keeps what is ticked, and finds a character by its name", async () => {

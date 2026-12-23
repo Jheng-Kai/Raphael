@@ -121,8 +121,8 @@ export function variantMenuHTML(groups: LanguageGroup[], selected: string[], gro
     const guidance = variantNote(variant);
     const on = selected.includes(variant.id);
     return `<button type="button" role="menuitemradio" tabindex="-1" class="lang-variant" data-variant="${esc(variant.id)}" aria-checked="${on}">` +
-      `<span class="ck">${on ? CHECK : ""}</span><span class="mtd"><span class="mt"${variantLang(variant)}>${esc(variantName(variant))}</span>` +
-      (guidance ? `<span class="mdesc">${esc(guidance)}</span>` : "") + `</span></button>`;
+      `<span class="mtd"><span class="mt"${variantLang(variant)}>${esc(variantName(variant))}</span>` +
+      (guidance ? `<span class="mdesc">${esc(guidance)}</span>` : "") + `</span><span class="ck">${on ? CHECK : ""}</span></button>`;
   }).join("");
 }
 
