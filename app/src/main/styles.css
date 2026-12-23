@@ -312,7 +312,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .field input::-ms-reveal { display: none; }
 .field.search { padding-inline: var(--sp-3); border-color: var(--row-line); border-radius: var(--r-pill); background: var(--rise); }
 .field.search:focus-within { border-color: var(--line-focus); }
-.field.search > .i { color: var(--text-3); }
+.field.search > .i { width: 14px; height: 14px; color: color-mix(in srgb, var(--text) 48%, transparent); }
 .field:has(> .field-eye) { padding-right: var(--sp-1); }
 .field .field-eye { flex: none; width: 28px; height: 28px; min-height: 28px; }
 .field .pre { color: var(--text-3); }
@@ -562,6 +562,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu .menu-choice-row > .menu-secondary:is(:hover, :focus-visible) { color: var(--text); }
 .menu .menu-secondary .i { width: 16px; height: 16px; }
 .menu .ck svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.menu .ck .tick { stroke-width: 1.6; }
+.menu .menu-choice > .mt ~ .ck { margin-right: -2px; }
 .menu .mt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu .mlead { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; color: var(--text-3); }
 .menu .mlead .av { --av: 20px !important; }
