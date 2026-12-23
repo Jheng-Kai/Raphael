@@ -50,7 +50,7 @@ import type { BackgroundQuestions } from "../background-questions";
 import { RAPHAEL_ID, faceHTML, memberPlaceholder, unreadFromIn } from "../members";
 import { createMembers } from "../members-shell";
 import { createProactive } from "../proactive";
-import { cardTurns, waitingHTML } from "../proactive-cards";
+import { cardTurns, livePlan, planHTML } from "../proactive-cards";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
 import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn, waitingTurn } from "../conversation";
@@ -800,7 +800,7 @@ export function createAgent(app: AppContext, places?: {
   const atBottom = (): boolean => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= BOTTOM_SLACK_PX;
   const newestId = (): number => turns.reduce((max, turn) => Math.max(max, turn.id), 0);
   const isEmpty = (): boolean =>
-    !turns.some(visibleTurn) && !outgoing.some(belongs) && !hearingBelongs();
+    !turns.some(visibleTurn) && !outgoing.some(belongs) && !hearingBelongs() && !(turns.length && proactive.planOf(conversationId()));
 
   const latestAnsweredId = (): number => turns.filter(turn => (turn.question.trim() || sourceOf(turn) === "continuation") && sourceOf(turn) !== "routine" && sourceOf(turn) !== "member" && turn.route !== "exchange" && !delegatedTurn(turn) && (turn.text.trim() || turn.messages?.some(m => m.kind === "reply"))).reduce((id, turn) => Math.max(id, turn.id), 0);
   const look = (): TurnLook => {
@@ -1071,9 +1071,9 @@ export function createAgent(app: AppContext, places?: {
     const standing = standingPresence(chronological, shape);
     const standingWants = standing ? presenceWant(standing, shape) : null;
     const kept = searching || mounted[mounted.length - 1] !== chronological[chronological.length - 1] ? undefined : proactive.planOf(conversationId());
-    const waitingCard = kept ? waitingHTML(kept, { face: members.faceOf, answering: proactive.answering }) : "";
-    const additions = sentHere.length > 1 || active && sentHere.length > 0 || !!waitingCard && (sentHere.length > 0 || hearingHere);
-    const tailPresence = additions || !!standing && (!!waitingCard || !sentHere.length && !hearingHere && last?.kind === "turn" && last.turn.id !== standing.id &&
+    const plan = kept && livePlan(kept) ? planHTML(kept, { face: members.faceOf, answering: proactive.answering }) : "";
+    const additions = sentHere.length > 1 || active && sentHere.length > 0 || !!plan && (sentHere.length > 0 || hearingHere);
+    const tailPresence = additions || !!standing && (!!plan || !sentHere.length && !hearingHere && last?.kind === "turn" && last.turn.id !== standing.id &&
       standingWants === "words" && mounted.some(turn => turn.id === standing.id));
     const tail = tailPresence || sentHere.length > 0 || hearingHere;
     const cardTurn = cardTurns(turns, proactive.proposalOf);
@@ -1120,9 +1120,9 @@ export function createAgent(app: AppContext, places?: {
     if (pendingAt !== undefined && (!lastAt || new Date(pendingAt).toDateString() !== new Date(lastAt).toDateString())) out.push({ key: `time:pending:${pendingAt}`, html: dayHTML(dayLabel(pendingAt, state.nowMs)) });
     for (const sent of sentHere) out.push({ key: sent.key, html: pendingTurnHTML(sent.text, TYPED, shape, sent.files, { id: sent.requestId, time: sent.sentAt, quote: sent.quote }, state.nowMs, state.expandedMessages.has(`pending:${sent.requestId}:question`), !additions && !hearingHere, tailWords) });
     if (hearingBelongs()) out.push({ key: "hearing", html: pendingTurnHTML(null, VOICE, shape, [], { time: hearing!.since }, state.nowMs, false, !additions, tailWords) });
-    if (waitingCard) out.push({ key: `plan:${kept!.id}`, html: `<li class="tn tn-plan"><div class="ra"><div class="ra-body">${waitingCard}</div></div></li>` });
+    if (plan) out.push({ key: `plan:${kept!.id}`, html: `<li class="tn tn-plan"><div class="ra"><div class="ra-body">${plan}</div></div></li>` });
     if (tailPresence) {
-      const at = !waitingCard && last && mounted.some(waitingTurn) ? out.findIndex(line => line.key === last.key) + 1 : out.length;
+      const at = !plan && last && mounted.some(waitingTurn) ? out.findIndex(line => line.key === last.key) + 1 : out.length;
       out.splice(at, 0, { key: `presence:${memberId()}:${conversationId()}`, html: `<li class="tn tn-presence"><div class="ra"><div class="ra-body">${livePresenceHTML(shape, tailWords.progress, tailWords.words)}</div></div></li>` });
     }
     return out;

@@ -374,12 +374,11 @@ it.each(["keys", "apps"])("hit-tests the dim at the window edges of the %s step"
   }
 });
 
-it("measures a task's waiting card against the reply above it and rejects any other left edge or width", () => {
+it("measures a task's waiting card against the checklist above it and rejects any other left edge or width", () => {
   const browser = new Window();
   const { document } = browser;
   document.body.innerHTML = `<div class="page-agent"><header class="conversation-head"></header><div class="thread"><div class="ra-body">
-      <div class="chat-message" id="reply"><p>Reply</p></div>
-    </div><div class="ra-body">
+      <div class="chat-message rz-steps-host" id="list"><section class="rz-steps">Steps</section></div>
       <section class="conversation-card rz-ask" id="card"></section>
     </div></div></div>`;
   const place = (selector, left, width = 480) => {
@@ -388,7 +387,7 @@ it("measures a task's waiting card against the reply above it and rejects any ot
     element.getBoundingClientRect = () => ({ left, right: left + width, width, top: 0, bottom: 40, height: 40 });
   };
   const lay = (card, width) => {
-    place("#reply", 300, 700); place("#reply > p", 300, 420);
+    place("#list", 300, 700); place("#list > section", 300, 420);
     place("#card", card, width);
   };
   vi.stubGlobal("document", document);
@@ -396,13 +395,13 @@ it("measures a task's waiting card against the reply above it and rejects any ot
   const check = () => checkRendered("proactive-align");
   try {
     lay(300);
-    expect(check()).toEqual({ check: "proactive-align", viewport: 1440, card: 300, reply: 300, difference: 0 });
+    expect(check()).toEqual({ check: "proactive-align", viewport: 1440, card: 300, list: 300, difference: 0 });
     lay(312);
-    expect(check).toThrow("the card's frame starts on the left edge of the reply above it: 312 against 300 (12 px)");
+    expect(check).toThrow("the card's frame starts on the left edge of the checklist above it: 312 against 300 (12 px)");
     lay(300.6);
     expect(check).toThrow("(0.6 px)");
-    lay(300); place("#reply > p", 288, 420);
-    expect(check).toThrow("the card's frame starts on the left edge of the reply above it: 300 against 288 (12 px)");
+    lay(300); place("#list > section", 288, 420);
+    expect(check).toThrow("the card's frame starts on the left edge of the checklist above it: 300 against 288 (12 px)");
     lay(300, 520);
     expect(check).toThrow("at the shared card width");
     lay(300);

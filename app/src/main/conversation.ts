@@ -80,8 +80,10 @@ export const delegatedTurn = (turn: AgentTurn): boolean =>
 export const ownerTurn = (turn: AgentTurn): boolean =>
   sourceOf(turn) !== "routine" && sourceOf(turn) !== "member" && turn.route !== "exchange" && !delegatedTurn(turn);
 
+const TASK_START = /^proactive:\d+:run$/;
+
 export function visibleTurn(turn: AgentTurn): boolean {
-  if (turn.scope === "room" || turn.scope === "quarantine") return false;
+  if (turn.scope === "room" || turn.scope === "quarantine" || TASK_START.test(turn.session_id ?? "")) return false;
   if (exchangeTurn(turn)) return !!(turn.question.trim() ||
     (turn.status !== "running" && turn.status !== "confirm" && (turn.detail || turn.text).trim()));
   return !!(turn.question.trim() || turn.text.trim() || turn.detail?.trim() ||

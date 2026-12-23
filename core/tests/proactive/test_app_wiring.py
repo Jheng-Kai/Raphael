@@ -199,7 +199,7 @@ async def test_closing_the_app_in_the_middle_of_a_task_goes_on_with_that_run_alo
         turns = (await again.call("agent.history.list", {"member_id": researcher}))["turns"]
         assert [turn["task_step"]["task_id"] for turn in turns if turn["question"] == STEPS[0]["goal"]] == [task["id"]]
         told = (await again.call("agent.history.list", {"conversation_id": task["conversation_id"]}))["turns"]
-        assert [(turn["status"], bool(turn["text"])) for turn in told if turn["route"] == "proactive"] == [("done", True)]
+        assert [(turn["status"], bool(turn["text"])) for turn in told if turn["id"] != task["run_turn_id"]] == [("done", True)]
     finally:
         await again.aclose()
 
@@ -227,19 +227,19 @@ async def test_signing_in_again_runs_only_a_stuck_steps_last_attempt_and_the_tas
     assert [turn["task_step"]["task_id"] for turn in turns if turn["question"] == STEPS[0]["goal"]] == [task["id"]]
 
 
-async def test_a_new_install_starts_with_the_brief_and_the_patrol_on_and_nothing_proposed(app):
+async def test_a_new_install_starts_with_the_patrol_on_the_brief_off_and_nothing_proposed(app):
     app.proactive.start_routines()
     app.proactive.start_routines()
     await app.proactive._starting
     overview = await app.call("proactive.overview")
-    assert [(item["key"], item["enabled"]) for item in overview["builtin"]] == [("brief", True), ("patrol", True)]
+    assert [(item["key"], item["enabled"]) for item in overview["builtin"]] == [("brief", False), ("patrol", True)]
     routines = (await app.call("routines.list", {"member_id": 0}))["routines"]
     assert sorted(item["id"] for item in routines) == sorted(item["routine_id"] for item in overview["builtin"])
-    assert all(item["enabled"] and item["next_run"] for item in routines)
+    assert all(item["enabled"] == bool(item["next_run"]) for item in routines)
     assert overview["proposals"] == [] and overview["active"] == [] and overview["ended"] == []
     app._conn.execute("UPDATE routines SET next_run_ms = ?", (app.members._now_ms(),))
     app.members.tick()
-    assert app._conn.execute("SELECT COUNT(*) FROM routine_slots WHERE reason = 'held'").fetchone()[0] == 2
+    assert app._conn.execute("SELECT COUNT(*) FROM routine_slots WHERE reason = 'held'").fetchone()[0] == 1
     assert app._conn.execute("SELECT COUNT(*) FROM agent_turns").fetchone()[0] == 0
     app.proactive.propose(kind="task", title="Review sample request", steps=STEPS, source="brief")
     patrol = next(item["routine_id"] for item in overview["builtin"] if item["key"] == "patrol")
@@ -252,7 +252,8 @@ async def test_a_new_install_starts_with_the_brief_and_the_patrol_on_and_nothing
 async def with_a_patrol(app):
     app.proactive.start_routines()
     await app.proactive._starting
-    app.proactive.say_turn(app.agent.conversations.main(0), "s0", "Hi", question="Hello", source="app")
+    app.proactive._history.add(session_id="s0", question="Hello", route="answer", prefix="", text="Hi", status="done", source="app",
+                               member_id=0, conversation_id=app.agent.conversations.main(0))
     return app.proactive._settings.get("proactive_routines")["patrol"]
 
 
@@ -390,8 +391,9 @@ async def all_quiet(app):
     await until(read)
 
 
-async def test_a_patrol_due_with_the_morning_brief_leaves_the_word_to_it_and_the_next_one_runs(app):
+async def test_a_patrol_due_with_the_brief_leaves_the_word_to_it_and_the_next_one_runs(app):
     patrol = await with_a_patrol(app)
+    await app.call("proactive.builtin_set", {"key": "brief", "enabled": True})
     brief = app.proactive._settings.get("proactive_routines")["brief"]
 
     def due(*routines):

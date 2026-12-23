@@ -10,15 +10,16 @@ name and nothing else: the face moves while it works, and its light is a slime's
 waits, a failure, a finished task, something new). A proposal waits in the proposals tab until the owner starts it from its preview, or
 puts it away from the preview's ⋯ menu: Skip and Not interested slide it out of the list and the feed at once, and it stays gone.
 Background work leaves no card in the conversation; a proposal made while the owner talks stands as a card there too, with its own Start,
-and is its task's card once started. In Raphael's space Start shows the feed, where it quotes the idea and Raphael's short reply carries the
-task's card; in a slime's conversation the owner stays where they are. The idea leaves the proposals tab at once. Raphael says there that a task started, what it waits for and its outcome, each once and without
+and is its task's card once started. In Raphael's space Start shows the feed, where it quotes the idea and carries the
+task's card, with no words of Raphael's; in a slime's conversation the owner stays where they are. The idea leaves the proposals tab at once. Raphael says there what a task waits for and its outcome, each once and without
 the task's title, which stands on its card alone; the card is only under the latest of them. A card of the feed looks like an attached
 file, with its mark and a line that says what it is.
 A task has a conversation of its own, with Raphael: the header keeps Raphael's face and name, and beneath them stands the task's title
-with its state in words. Its plan is a checklist that this line opens, centred beneath it, at any time;
-it ticks while it is open, as the steps run in the background, one member each. In that member's conversation the step is headed as a
-task of Raphael's, never as a routine, and pressing that line opens the task. What a task waits for is one card at the very end of the
-conversation: a new slime to create, a stuck step to hand on, a member's own permission question, or a member waiting in its own
+with its state in words. Its plan is a checklist: while the task works or waits it stands last in the
+conversation, which opens with it alone, and once every step is done it folds into this line, which opens it, centred beneath it, at any time;
+it ticks as the steps run in the background, one member each. In that member's conversation the step is headed as a
+task of Raphael's, never as a routine, and pressing that line opens the task. What a task waits for is one card right beneath the
+checklist: a new slime to create, a stuck step to hand on, a member's own permission question, or a member waiting in its own
 conversation. When every step is done Raphael writes the result as a message in that conversation, and the task waits for the owner to
 look: only their Done finishes it. In the tasks tab a row is its slimes in one picture, its title and where the task is in words (who does
 which step, what it waits for, or what came of it); a result to look at has that Done in its row, and every row has its Delete, which stops
@@ -28,11 +29,11 @@ Every slime can do all of this too, on request, in its private conversation (`ta
 mark done, hand on, delete), under the usual approvals; nothing of it is offered to a run nobody is talking to.
 
 Closing the app in the middle of a step or of the result goes on with that one run at the next start, by the same member. The panel lists
-the two built-in routines, both made switched on, with a switch each and no number to tune; a row opens to when it runs and its
+the two built-in routines, the patrol made switched on and the brief switched off, with a switch each and no number to tune; a row opens to when it runs and its
 instructions, in the app's language. The first patrol comes a minute after the first conversation pauses and leaves a few ideas to begin with, and
 connecting an app brings the next one within a minute. A brief or a patrol that starts by itself is not seen while it works; with nothing new it leaves nothing in the
 conversation, no unread dot and no notice, and with something new or a failure it is shown like any routine's run. One due with the
-morning brief leaves the word to it. Nothing greets the owner for coming back.
+brief leaves the word to it. Nothing greets the owner for coming back.
 
 How to get to it: press Raphael's entry at the top of the sidebar, then a tab; a proposal's row or its card in the feed opens its preview,
 its ⋯ or a right-click on the row starts, rates or puts it away, whose Start returns to the feed and takes the idea out of the list; a task's row or
@@ -45,12 +46,12 @@ npm run look -- proactive-feed proactive-entry-away proactive-entry-rail proacti
 ```
 
 The fixture is the mock IPC's own (`variant.proactive`): made-up proposals, tasks, steps and members, and no core,
-model, scheduler or connected app runs. `proactive-align` measures the waiting card's left edge against the reply
+model, scheduler or connected app runs. `proactive-align` measures the waiting card's left edge against the checklist
 above it, and fails on any difference of half a pixel or more.
 `proactive-result` drives a running task to its end and checks the header, Raphael's result and the checklist the header's line opens;
 `proactive-finish` presses Done and `proactive-delete` Delete in a task's row. `proactive-page` opens a page inside a task and checks that one back button is left.
 `proactive-slime-unchanged` checks that a slime's header has no tabs. Core behaviour (proposal limits, the steps' order, the next member after a failure, approvals, deleting a task, the written result, a run cut off by closing the app, the built-in
-routines made once and switched on, their words and their silence without a model) is in
+routines made once, the patrol switched on and the brief off, their words and their silence without a model) is in
 `core/tests/proactive/test_proactive.py` and `test_proactive_rules.py`, what a slime does with them for the owner in `test_task_manage.py`, and `test_app_wiring.py` runs a task and a patrol through the
 real background engine with the offline model (`core/tests/background/test_silent_routine.py` has the endings of a run that may stay
 silent); a PNG cannot prove any of it.

@@ -341,7 +341,7 @@ describe("Raphael's conversation", () => {
     expect(host.openConversation).toHaveBeenLastCalledWith(70);
   });
 
-  test("a task's checklist opens from its pill, centred beneath it, keeps up with the work while it is open, and the pill marks the end", async () => {
+  test("a task's checklist opens from its pill at any time, centred beneath it, keeps up with the work while it is open, and at the end the one in the conversation folds into the pill, every step ticked", async () => {
     const steps = (state: "done" | "running") => [{ id: 1, position: 1, goal: "Step 1", note: "", kind: "work", state: "done", result: "", member_id: 3, member_name: "小晴", attempts: 1 },
       { id: 2, position: 2, goal: "Step 2", note: "", kind: "work", state, result: "", member_id: 3, member_name: "小晴", attempts: 1 }] as ProactiveTask["steps"];
     answers["proactive.overview"] = () => overview({ active: [task(7, "running", { conversation_id: 70 })], counts: { proposals: 0, active: 1, waiting: 0 } });
@@ -349,6 +349,7 @@ describe("Raphael's conversation", () => {
     await proactive.load();
     proactive.keepPlan(70, task(7, "running", { conversation_id: 70, steps: steps("running") }));
     proactive.draw();
+    $("#column").insertAdjacentHTML("beforeend", '<ul class="thread"><li class="tn tn-plan"><section data-rz-steps="7" class="rz-steps"></section></li></ul>');
     const pill = $<HTMLButtonElement>(".rz-task-pill");
     expect([pill.hidden, pill.dataset.rz, pill.getAttribute("aria-expanded")]).toEqual([false, "plan", "false"]);
     pill.getBoundingClientRect = () => ({ left: 500, right: 700, width: 200, top: 12, bottom: 48, height: 36 }) as DOMRect;
@@ -357,9 +358,10 @@ describe("Raphael's conversation", () => {
     const pop = $(".rz-plan-pop"), shown = (): (string | undefined)[] => [...pop.querySelectorAll<HTMLElement>(".message-task")].map(row => row.dataset.state);
     expect([pill.getAttribute("aria-expanded"), pop.getAttribute("role"), pop.style.left]).toEqual(["true", "dialog", "320px"]);
     expect(shown()).toEqual(["done", "running"]);
-    expect(pill.classList.contains("is-took")).toBe(false);
+    expect([pill.classList.contains("is-took"), document.querySelector(".rz-plan-ghost")]).toEqual([false, null]);
     proactive.keepPlan(70, task(7, "review", { conversation_id: 70, steps: steps("done") }));
     expect([$(".rz-plan-pop") === pop, shown()]).toEqual([true, ["done", "done"]]);
+    expect([...document.querySelectorAll("body > .rz-plan-ghost.rz-steps[aria-hidden]")].map(list => [...list.querySelectorAll("input")].map(box => box.checked))).toEqual([[true, true]]);
     expect(pill.classList.contains("is-took")).toBe(true);
     pill.dispatchEvent(new Event("animationend"));
     expect(pill.classList.contains("is-took")).toBe(false);

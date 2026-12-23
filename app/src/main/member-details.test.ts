@@ -518,9 +518,9 @@ describe("the panel's sections share one card pattern", () => {
 });
 
 describe("Raphael's panel", () => {
-  test("keeps its Library tab, and lists its built-in routines switched on, once and apart from its other routines, which no slime's panel has", async () => {
+  test("keeps its Library tab, and lists its built-in routines with their switches, once and apart from its other routines, which no slime's panel has", async () => {
     let builtin: object[] = [
-      { key: "brief", title: "晨間簡報", schedule: { kind: "daily", time: "08:30" }, enabled: true, routine_id: 900 },
+      { key: "brief", title: "今天的重點", schedule: { kind: "daily", time: "08:30" }, enabled: false, routine_id: 900 },
       { key: "patrol", title: "巡查", schedule: { kind: "every", hours: 3, from: "09:00", to: "22:00" }, enabled: true, routine_id: ROUTINE.id },
     ];
     api.core.mockImplementation(async (method: string) => {
@@ -533,7 +533,7 @@ describe("Raphael's panel", () => {
     expect(tabs()).toContain("details");
     expect(tabs()).toContain("library");
     const section = (): HTMLElement => panel.el.querySelector<HTMLElement>(".mb-panel-routines + .mb-panel-proactive")!;
-    expect([...section().querySelectorAll("[data-rz-builtin]")].map(toggle => toggle.getAttribute("aria-checked"))).toEqual(["true", "true"]);
+    expect([...section().querySelectorAll("[data-rz-builtin]")].map(toggle => toggle.getAttribute("aria-checked"))).toEqual(["false", "true"]);
     expect(panel.el.querySelector(".mb-panel-limits, .rz-limit, input[type=\"number\"]")).toBeNull();
     expect([...panel.el.querySelectorAll(".mb-panel-proactive")].map(part => [...part.children].map(child => child.classList[0]))).toEqual([["mb-dh", "mb-rts"]]);
     expect(panel.el.querySelector(".mb-panel-routines")?.textContent).not.toContain(ROUTINE.title);

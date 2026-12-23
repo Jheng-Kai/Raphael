@@ -1273,8 +1273,8 @@ export function installMock(fixture, config = {}, target = window) {
     const kept = { proposals: [], tasks: [], routines: {}, question: null };
     const BUILTIN_LOCALES = ["zh-TW", "en", "ja", "zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr"];
     const BUILTIN = {
-      brief: [["晨間簡報", "Morning brief", "朝のブリーフィング", "晨间简报", "아침 브리핑", "Resumen matutino", "Point du matin", "Morgenbriefing", "Resumo da manhã", "Briefing del mattino", "Утренняя сводка", "Bản tin buổi sáng", "สรุปยามเช้า", "Ringkasan pagi", "Sabah özeti"], { kind: "daily", time: "08:30" },
-        "看看昨天到現在有什麼變化：郵件、日曆、任務、成員最近做的事。寫一則短簡報：發生了什麼、今天有什麼在等我、哪些事有風險。"],
+      brief: [["今天的重點", "Today's highlights", "今日のポイント", "今天的重点", "오늘의 핵심", "Lo importante de hoy", "L'essentiel du jour", "Das Wichtigste heute", "Destaques de hoje", "L'essenziale di oggi", "Главное на сегодня", "Điểm chính hôm nay", "สรุปวันนี้", "Yang penting hari ini", "Bugünün öne çıkanları"], { kind: "daily", time: "08:30" },
+        "看看昨天到現在有什麼變化：郵件、日曆、任務、成員最近做的事。用一則短訊息告訴我重點：發生了什麼、今天有什麼在等我、哪些事有風險。"],
       patrol: [["定時巡查", "Patrol", "定期巡回", "定时巡查", "정기 순찰", "Ronda", "Ronde", "Rundgang", "Ronda", "Ronda", "Обход", "Tuần tra định kỳ", "ตรวจตราตามเวลา", "Patroli", "Devriye"], { kind: "every", hours: 3, from: "09:00", to: "22:00" },
         "看看上次巡查之後有什麼新的事：郵件、未來三天的日曆、成員還沒做完的事。有新的事需要我才說。"],
     };
@@ -1321,7 +1321,7 @@ export function installMock(fixture, config = {}, target = window) {
     };
     const card = (text, at, body, more = {}) => {
       const made = turn(nextId(data.turns), main(), text, at, more);
-      made.messages.push(event(2, at, { ...body, text }));
+      made.messages.push(event(2, at, { ...body, text: text || body.title }));
       data.turns.push(made);
       return made;
     };
@@ -1344,7 +1344,7 @@ export function installMock(fixture, config = {}, target = window) {
     const launch = (id, title, goal, steps, at, proposal = null, agreed = false) => {
       const conversation = nextId(data.conversations);
       data.conversations.push({ id: conversation, member_id: 0, title, is_default: false, kind: "standard", task: id, created_at_ms: at, updated_at_ms: at });
-      const run = turn(nextId(data.turns), conversation, "開始了", at, { question: "開始", route: "answer", source: "app" });
+      const run = turn(nextId(data.turns), conversation, "", at, { session_id: `proactive:${id}:run`, question: "開始", messages: [] });
       data.turns.push(run);
       const task = { id, title, goal, state: "running", conversation_id: conversation, plan_turn_id: null, run_turn_id: run.id,
         created_at_ms: at, started_at_ms: at, finished_at_ms: null, steps, proposal_id: proposal };
@@ -1377,7 +1377,7 @@ export function installMock(fixture, config = {}, target = window) {
     };
     if (stage) {
       for (const [key, [, schedule]] of Object.entries(BUILTIN)) {
-        const made = { id: nextId(data.routines), member_id: 0, title: builtinTitle(key), prompt: "", schedule: { ...schedule }, enabled: true, last_run: null, next_run: data.now + 86400000 };
+        const made = { id: nextId(data.routines), member_id: 0, title: builtinTitle(key), prompt: "", schedule: { ...schedule }, enabled: key === "patrol", last_run: null, next_run: data.now + 86400000 };
         data.routines.push(made); kept.routines[key] = made.id;
       }
       const at = data.now - 40 * minute, day = 86400000;
@@ -1444,8 +1444,8 @@ export function installMock(fixture, config = {}, target = window) {
         if (proposal.state !== "open") return { task: view(need(begun, "This proposal has already been answered")) };
         proposal.state = "accepted";
         const task = launch(nextId(kept.tasks), proposal.title, proposal.reason, structuredClone(proposal.plan), Date.now(), proposal.id, true);
-        const said = card("開始了", Date.now(), { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: "running" },
-          { question: "開始", quote: { author: proposal.title, text: proposal.reason } });
+        const said = card("", Date.now(), { type: "task_card", task_id: task.id, conversation_id: task.conversation_id, title: task.title, state: "running" },
+          { question: "開始", messages: [], quote: { author: proposal.title, text: proposal.reason } });
         notify("ConversationsChanged", { member_id: 0 }); changed(task); notify("AgentTurn", { turn_id: said.id, member_id: 0 });
         return { task: view(task) };
       }

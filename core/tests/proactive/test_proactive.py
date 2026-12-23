@@ -42,18 +42,17 @@ async def test_an_idea_waits_until_the_owner_starts_it_runs_in_its_own_conversat
     assert [row["id"] for row in desk.conversations.list(0)] == [main]
     assert task["conversation_id"] in [row["id"] for row in desk.conversations.list(0, tasks=True)]
     turns = desk.turns(task["conversation_id"])
-    assert [(turn["question"], turn["text"], turn["source"]) for turn in turns] == [
-        ("Start", "Started.", "app")]
+    assert [(turn["question"], turn["text"], turn["source"]) for turn in turns] == [("Start", "", "proactive")]
     assert task["run_turn_id"] == turns[0]["id"] and task["plan_turn_id"] is None and desk.events(turns[0]["id"]) == []
     assert [(step["goal"], step["state"]) for step in task["steps"]] == [
         ("Collect the three sample price lists", "running"), ("Write the comparison copy", "todo")]
     assert [item["member_id"] for item in desk.work()] == [researcher]
     said = desk.turns(main)[-1]
     assert [turn["id"] for turn in desk.turns(main)] == [patrol, said["id"]] and (said["question"], said["text"], said["source"]) == (
-        "Start", "Started.", "proactive")
+        "Start", "", "proactive")
     assert desk.history.get(said["id"]).quote == {"author": "Compare sample prices", "text": "Two lists changed"}
     assert desk.events(said["id"]) == [{"type": "task_card", "task_id": task["id"], "conversation_id": task["conversation_id"],
-                                        "title": "Compare sample prices", "state": "running", "text": said["text"]}]
+                                        "title": "Compare sample prices", "state": "running", "text": "Compare sample prices"}]
     overview = await desk.rig.call("proactive.overview")
     assert overview["proposals"] == [] and overview["counts"] == {"proposals": 0, "active": 1, "waiting": 0}
     again = (await desk.rig.call("proactive.proposal_start", {"id": proposal.id}))["task"]
@@ -74,7 +73,7 @@ async def test_started_steps_run_one_after_another_and_raphael_writes_the_result
     task = await desk.task()
     assert task["state"] == "running"
     run = desk.turns(task["conversation_id"])[-1]
-    assert (run["question"], run["text"], run["source"]) == ("Start", "Started.", "app")
+    assert (run["question"], run["text"], run["source"]) == ("Start", "", "proactive")
     assert [item["member_id"] for item in desk.work()] == [researcher]
     assert "Your step (1 of 2): Collect the three sample price lists" in desk.work()[0]["text"]
     assert [step["state"] for step in task["steps"]] == ["running", "todo"]
@@ -105,7 +104,7 @@ async def test_started_steps_run_one_after_another_and_raphael_writes_the_result
     task = await desk.view(task)
     assert task["state"] == "review" and task["finished_at_ms"] is None and "page_id" not in task
     assert [turn["text"] for turn in desk.turns(task["conversation_id"])] == [
-        "Started.", "The second list is the cheapest at 10 a month."]
+        "", "The second list is the cheapest at 10 a month."]
     feed = desk.turns(main)[-1]
     assert feed["text"] == "The second list is the cheapest at 10 a month."
     assert desk.events(feed["id"])[0] | {"text": ""} == {

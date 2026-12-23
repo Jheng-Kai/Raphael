@@ -15,6 +15,7 @@ import { backButton as backHTML, closeMenu, esc, openMenu, openPopover, patchHTM
 
 export type { ProactiveView } from "./proactive-panes";
 const CHEER_MS = 1900;
+const FOLD_MS = 460;
 const AWAY_MS = 760;
 
 export interface ProactiveHost {
@@ -128,6 +129,23 @@ export function createProactive(host: ProactiveHost): Proactive {
     drops.innerHTML = "<b></b>" + Array.from({ length: 9 }, (_, index) => `<i style="--a:${index * 40 + 8}deg;--d:${22 + (index % 3) * 7}px;--w:${index * 22}ms"></i>`).join("");
     document.body.append(drops);
     setTimeout(() => drops.remove(), 1100);
+  }
+
+  function foldPlan(plan: ProactiveTask): void {
+    const list = document.querySelector<HTMLElement>(`.tn-plan [data-rz-steps="${plan.id}"]`);
+    if (!list || pill.hidden || reducedMotion()) return;
+    const from = list.getBoundingClientRect(), to = pill.getBoundingClientRect(), { backgroundColor, borderColor } = getComputedStyle(list);
+    const made = document.createElement("template");
+    made.innerHTML = stepsHTML(plan, { face: host.face });
+    const ghost = made.content.querySelector<HTMLElement>(".rz-steps")!;
+    ghost.classList.add("rz-plan-ghost"); ghost.setAttribute("aria-hidden", "true");
+    Object.assign(ghost.style, { backgroundColor, borderColor, left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+    ghost.style.setProperty("--dx", `${to.left + to.width / 2 - from.left - from.width / 2}px`);
+    ghost.style.setProperty("--dy", `${to.top + to.height / 2 - from.top - from.height / 2}px`);
+    ghost.style.setProperty("--sx", String(Math.min(1, to.width / Math.max(1, from.width))));
+    ghost.style.setProperty("--sy", String(Math.min(1, to.height / Math.max(1, from.height))));
+    document.body.append(ghost);
+    setTimeout(() => ghost.remove(), FOLD_MS);
   }
 
   let planPop: HTMLElement | null = null;
@@ -360,7 +378,7 @@ export function createProactive(host: ProactiveHost): Proactive {
       if (conversation === undefined || !plan) return;
       const before = plans.get(conversation);
       plans.set(conversation, plan);
-      if (before && livePlan(before) && !livePlan(plan) && shownTask()?.id === plan.id) pill.classList.add("is-took");
+      if (before && livePlan(before) && !livePlan(plan) && shownTask()?.id === plan.id) { foldPlan(plan); pill.classList.add("is-took"); }
       drawPlan();
     },
     planOf: conversation => conversation === undefined ? undefined : plans.get(conversation),
