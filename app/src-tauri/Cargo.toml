@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "2.29.1"
+version = "3.0.0"
 description = "Raphael: a tray app for dictation and voice assistance"
 license = "MIT"
 edition = "2024"
