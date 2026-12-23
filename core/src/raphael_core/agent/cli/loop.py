@@ -70,7 +70,7 @@ RATE_LIMIT_WAITS_S = RETRY_WAITS
 ROOM_RATE_LIMIT_WAITS_S = (30.0, 60.0, 120.0, 240.0)
 CLI_SILENCE_S = MODEL_SILENCE_S
 CLI_TOOL_S = 7200.0
-NATIVE_READS = frozenset(("Read", "Glob", "Grep", "LS", "ToolSearch", "WebSearch", "WebFetch", "TodoWrite",
+NATIVE_READS = frozenset(("Read", "read", "Glob", "Grep", "LS", "ToolSearch", "WebSearch", "WebFetch", "TodoWrite",
                           "webSearch", "search_web"))
 OWN_SEARCH = ("Search the web with your own built-in web search: it is the one action you take without a Raphael tool. Use "
               "Raphael's web_search only when yours fails, finds nothing useful, or the search needs ask_first. "
@@ -1135,7 +1135,8 @@ class CliLoop:
 
     @property
     def acted(self):
-        return bool(self._made()) or any(item["name"] not in NATIVE_READS for item in self._native_records())
+        return bool(self._made()) or any(item["name"] not in NATIVE_READS and not item.get("rejected")
+                                         for item in self._native_records())
 
     def _heard(self):
         self._heard_at = asyncio.get_running_loop().time()
@@ -1700,6 +1701,8 @@ class CliLoop:
                         self._schedule_native_steers()
                     if key in stream_records:
                         stream_records[key]["status"] = "completed" if event.data.get("ok") else "failed"
+                        if event.data.get("rejected"):
+                            stream_records[key]["rejected"] = True
                     if event.data.get("effect") and event.data.get("ok"):
                         self.event(_FILE_CHANGE[fixed_language(self.language)])
                 elif event.kind == "error":

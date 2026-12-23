@@ -175,7 +175,10 @@ class Cursor(Brain):
                     if mcp:
                         driver._last_tool_error = None if ok else redact(json.dumps(result or "CLI tool failed", ensure_ascii=False),
                                                                          secrets=driver._diagnostic_secrets, limit=1800)
-                    yield Event("tool_end", data={"id": packet.get("call_id"), "name": name, "ok": ok})
+                    data = {"id": packet.get("call_id"), "name": name, "ok": ok}
+                    if isinstance(result.get("rejected"), dict) and "success" not in result:
+                        data["rejected"] = True
+                    yield Event("tool_end", data=data)
             elif kind == "result":
                 if packet.get("session_id"):
                     driver.session = packet["session_id"]

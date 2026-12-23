@@ -323,7 +323,7 @@ async def test_cursor_streams_its_answer_tools_session_and_usage_with_only_rapha
     assert [event.text for event in events if event.kind == "message"] == ["Let me look.", "DoneDone."]
     assert [event.data for event in events if event.kind in ("tool_start", "tool_end")] == [
         {"id": "c1", "name": "routine_list", "server": "raphael"}, {"id": "c1", "name": "routine_list", "ok": True},
-        {"id": "c2", "name": "read", "server": ""}, {"id": "c2", "name": "read", "ok": False}]
+        {"id": "c2", "name": "read", "server": ""}, {"id": "c2", "name": "read", "ok": False, "rejected": True}]
     assert [event.data for event in events if event.kind == "usage"] == [USAGE]
     assert {event.text for event in events if event.kind == "session"} == {"next"}
     assert events[-1] == Event("final", "DoneDone.")
