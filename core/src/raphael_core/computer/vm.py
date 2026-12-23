@@ -154,7 +154,7 @@ class Docker:
             raise ValueError("Computer host must be a simple SSH config alias")
         return [docker_cli(), *(["--host", f"ssh://{self.alias}"] if self.alias else []), *args]
 
-    async def __call__(self, args, *, timeout=15, limit=MAX_OUTPUT, progress=None, input=None, env=None, redact=None, ends=False):
+    async def __call__(self, args, *, timeout=15, limit=MAX_OUTPUT, progress=None, input=None, env=None, redact=None, ends=False, stdout=None):
         from .desktop_host import NO_WINDOW
         process = await asyncio.create_subprocess_exec(
             *self.argv(args), stdin=asyncio.subprocess.DEVNULL if input is None else asyncio.subprocess.PIPE,
@@ -179,6 +179,9 @@ class Docker:
             kept, last, size = bytearray(), bytearray(), 0
             pending = b""
             while chunk := await stream.read(65536):
+                if stdout is not None and stream is process.stdout:
+                    stdout(chunk)
+                    continue
                 size += len(chunk)
                 room = max(0, limit * 4 - len(kept))
                 kept.extend(chunk[:room])

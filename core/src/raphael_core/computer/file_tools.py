@@ -705,83 +705,110 @@ def _paged(entries, offset, limit, cut):
 
 
 class Search:
-    def __init__(self, base, out, cut):
-        self.base, self.out, self.cut = base, out, cut
+    def __init__(self, mode, offset, limit):
+        self.mode, self.offset, self.limit = mode, offset, limit
+        self.separator = b"\0" if mode == "files_with_matches" else b"\n"
+        self.base, self.pending = None, b""
+        self.rows, self.total, self.occurrences = [], 0, 0
+        self.room = SEARCH_CHARS
 
-    def items(self, separator):
-        rows = self.out.split(separator)
-        if rows and (self.cut or rows[-1] == ""):
-            rows.pop()
-        return [row for row in rows if row]
+    def feed(self, chunk):
+        data = self.pending + chunk
+        if self.base is None:
+            base, end, rest = data.partition(b"\n")
+            if end:
+                self.base = base.decode("utf-8", "replace")
+                data = rest
+        if self.base is None:
+            self.pending = data
+        else:
+            rows = data.split(self.separator)
+            self.pending = rows.pop()
+            for row in rows:
+                if row:
+                    self.add(row)
+        if len(self.pending) > SEARCH_CHARS:
+            raise Refused("search_failed", "A search result was too long. Narrow the search.")
+
+    def add(self, row):
+        if self.mode == "count":
+            _, separator, count = row.partition(b"\0")
+            if not separator:
+                return
+            if count.isdigit():
+                self.occurrences += int(count)
+        self.total += 1
+        if self.total <= self.offset or self.limit and len(self.rows) >= self.limit or self.room <= 0:
+            return
+        value = row.decode("utf-8", "replace")
+        self.room -= len(value) + 1
+        if self.room >= 0 or not self.rows:
+            self.rows.append(value)
+
+    def more(self):
+        end = self.offset + len(self.rows)
+        if end < self.total:
+            return [f"[Showing results {self.offset + 1}-{end} of {self.total:,}. Call again with offset {end} for the next ones.]"]
+        return []
 
 
-async def search(vm, target, path, flags):
+async def search(vm, target, path, flags, page):
     folder = guest_path(path or GUEST)
     result = await vm.run_for(target, exec_args(target, ["sh", "-c", SEARCH, "sh", folder, *flags]),
-                              timeout=SEARCH_SECONDS + 5, limit=SEARCH_CHARS)
+                              timeout=SEARCH_SECONDS + 5, limit=SEARCH_CHARS, stdout=page.feed)
     if result.code == 3:
         raise Refused("path_missing", f"Path does not exist: {folder}")
     if result.code == 124:
         raise Refused("search_timeout", f"The search took longer than {SEARCH_SECONDS} seconds. Narrow path, glob or type.")
-    base, _, out = result.stdout.partition("\n")
-    if result.code not in (0, 1) and not out.strip("\0\n"):
+    if page.pending and page.base is not None and not result.truncated:
+        page.add(page.pending)
+    if result.code not in (0, 1) and not page.total:
         words = result.stderr.strip()[:QUOTE_CHARS] or f"ripgrep ended with code {result.code}."
         raise Refused("search_failed", words)
-    return Search(base or folder, out if result.code != 1 else "", result.truncated)
+    return page
 
 
 async def glob_files(vm, target, arguments):
     try:
-        found = await search(vm, target, arguments.get("path"), ["--files", "--hidden", "--null", "--sortr=modified",
-                                                                  *_skipping(arguments["pattern"])])
+        flags = ["--files", "--hidden", "--null", "--sortr=modified", *_skipping(arguments["pattern"])]
+        found = await search(vm, target, arguments.get("path"), flags, Search("files_with_matches", 0, GLOB_LIMIT))
     except Refused as error:
         return _refusal(error)
-    files = [_absolute(found.base, row) for row in found.items("\0")]
-    if not files:
+    if not found.rows:
         return PluginResult(True, text="No files found")
-    text = "\n".join(files[:GLOB_LIMIT])
-    if len(files) > GLOB_LIMIT or found.cut:
+    text = "\n".join(_absolute(found.base, row) for row in found.rows)
+    if found.more():
         text += "\n(Results are truncated. Consider using a more specific path or pattern.)"
     return PluginResult(True, text=text)
 
 
 async def grep_files(vm, target, arguments):
     mode, flags = grep_flags(arguments)
+    page = Search(mode, arguments.get("offset", 0), arguments.get("head_limit", HEAD_LIMIT))
     try:
-        found = await search(vm, target, arguments.get("path"), flags)
+        await search(vm, target, arguments.get("path"), flags, page)
     except Refused as error:
         return _refusal(error)
-    offset, limit = arguments.get("offset", 0), arguments.get("head_limit", HEAD_LIMIT)
+    plural = "s" if page.total != 1 else ""
     if mode == "files_with_matches":
-        files = [_absolute(found.base, row) for row in found.items("\0")]
-        if not files:
+        if not page.rows:
             return PluginResult(True, text="No files found")
-        page, note = _paged(files, offset, limit, found.cut)
-        head = f"Found {len(files):,}{'+' if found.cut else ''} file{'s' if len(files) != 1 else ''}"
-        return PluginResult(True, text="\n".join([head, *page, *([note] if note else [])]))
+        files = [_absolute(page.base, row) for row in page.rows]
+        return PluginResult(True, text="\n".join([f"Found {page.total:,} file{plural}", *files, *page.more()]))
+    if not page.rows:
+        return PluginResult(True, text="No matches found")
     rows = []
-    for row in found.items("\n"):
+    for row in page.rows:
         name, separator, rest = row.partition("\0")
         if not separator:
-            if mode == "content":
-                rows.append(row)
+            rows.append(row)
             continue
-        where = _absolute(found.base, name)
-        if mode == "count":
-            rows.append((where, int(rest) if rest.isdigit() else 0))
-            continue
+        where = _absolute(page.base, name)
         numbered = _NUMBERED.match(rest)
         rows.append(f"{where}{numbered.group(2) if numbered else ':'}{rest}")
-    if not rows:
-        return PluginResult(True, text="No matches found")
-    page, note = _paged(rows, offset, limit, found.cut)
     if mode == "count":
-        counted = rows
-        text = "\n".join(f"{where}:{count}" for where, count in page)
-        text += (f"\n\nFound {sum(count for _, count in counted):,} total occurrences across {len(counted):,} "
-                 f"file{'s' if len(counted) != 1 else ''}.")
-        return PluginResult(True, text=text + (f"\n{note}" if note else ""))
-    return PluginResult(True, text="\n".join([*page, *([note] if note else [])]))
+        rows.append(f"\nFound {page.occurrences:,} total occurrences across {page.total:,} file{plural}.")
+    return PluginResult(True, text="\n".join([*rows, *page.more()]))
 
 
 async def call(vm, target, name, arguments, reads, run, checkpoint, history=None, allowed=None, refused=None, guard=None, redact=None):
