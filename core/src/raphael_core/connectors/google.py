@@ -4,9 +4,12 @@ import contextlib
 import hashlib
 import secrets
 import time
-from email.message import EmailMessage
+from email.errors import HeaderParseError
+from email.header import decode_header, make_header
+from email.message import EmailMessage, Message
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
+from ..worker.html import html_to_text
 from .http import ConnectorFailure, PrivateHttp
 
 PREFIX = "connectors:google:"
@@ -226,7 +229,82 @@ class GoogleClient:
             options["json"]["id"] = hashlib.sha256(idempotency_key.encode()).hexdigest()
         from ..integrations.client import TOOL_DISPATCH
 
-        return await self._api(method, url, check_access=check_access, on_dispatch=TOOL_DISPATCH.get(), **options)
+        data = await self._api(method, url, check_access=check_access, on_dispatch=TOOL_DISPATCH.get(), **options)
+        if tool != "gmail_get_message":
+            return data
+
+        async def load_body(identifier):
+            return await self._api("GET", url + "/attachments/" + quote(identifier, safe=""), check_access=check_access)
+
+        return await _read_mail(data, load_body)
+
+
+def _headers(part):
+    return {item["name"].lower(): item["value"] for item in part.get("headers", [])
+            if isinstance(item, dict) and isinstance(item.get("name"), str) and isinstance(item.get("value"), str)}
+
+
+def _header_text(value):
+    try:
+        return str(make_header(decode_header(value)))
+    except (HeaderParseError, LookupError, ValueError):
+        return value
+
+
+def _part_text(data, charset):
+    if not isinstance(data, str):
+        return ""
+    try:
+        raw = base64.b64decode(data + "=" * (-len(data) % 4), altchars=b"-_", validate=True)
+    except ValueError:
+        return ""
+    try:
+        return raw.decode(charset or "utf-8").strip()
+    except (LookupError, UnicodeError):
+        return raw.decode("utf-8", errors="replace").strip()
+
+
+async def _read_mail(data, load_body):
+    payload = data.get("payload") or {}
+    headers = _headers(payload)
+    names = ("From", "To", "Cc", "Bcc", "Reply-To", "Date", "Subject", "Message-ID", "In-Reply-To", "References")
+    result = {key: data[key] for key in ("id", "threadId", "labelIds", "snippet", "internalDate") if key in data}
+    result["headers"] = {name: _header_text(headers[name.lower()]) for name in names if name.lower() in headers}
+    attachments = []
+
+    async def read(part, *, files_only=False):
+        fields = _headers(part)
+        info = Message()
+        info["Content-Type"] = fields.get("content-type") or part.get("mimeType", "text/plain")
+        info["Content-Disposition"] = fields.get("content-disposition", "")
+        filename = part.get("filename") or info.get_filename()
+        if filename or info.get_content_disposition() == "attachment":
+            if filename:
+                attachments.append(_header_text(filename))
+            return ""
+        kind = info.get_content_type()
+        parts = [child for child in part.get("parts", []) if isinstance(child, dict)]
+        if parts:
+            alternative = kind == "multipart/alternative"
+            if alternative:
+                parts.sort(key=lambda child: child.get("mimeType") != "text/plain")
+            texts = []
+            for child in parts:
+                text = await read(child, files_only=files_only or (alternative and bool(texts)))
+                if text:
+                    texts.append(text)
+            return "\n".join(texts)
+        if files_only or kind not in ("text/plain", "text/html"):
+            return ""
+        body = part.get("body") or {}
+        if not body.get("data") and body.get("attachmentId"):
+            body = await load_body(body["attachmentId"])
+        text = _part_text(body.get("data"), info.get_content_charset())
+        return html_to_text(text)[1] if kind == "text/html" else text
+
+    result["body"] = await read(payload)
+    result["attachments"] = attachments
+    return result
 
 
 def _mail(args: dict) -> dict:
