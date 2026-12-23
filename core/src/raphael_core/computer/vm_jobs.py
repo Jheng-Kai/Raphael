@@ -8,6 +8,22 @@ if TYPE_CHECKING:
     from .vm import Target
 
 
+def cleanup_script(shared):
+    members = (
+        'members=${1%/*}/members; '
+        'if test -d "$members" && ! test -L "$members"; then '
+        'for member in "$members"/????????????????; do '
+        'case "${member##*/}" in *[!0-9a-f]*) continue;; esac; '
+        'test ! -L "$member" && test -d "$member/.raphael-jobs" || continue; '
+        'clean "$member/.raphael-jobs" || status=$?; done; fi; '
+    ) if shared else ""
+    return ('status=0; '
+            'find /tmp -xdev -mindepth 1 -type f ! -path "/tmp/.*" -mmin +4320 -amin +4320 -delete || status=$?; '
+            'clean() { find "$1" -maxdepth 1 -type f \\( -name "*.log" -o -name "*.exit" \\) -mmin +10080 -delete; }; '
+            '{ mkdir -p -- "$1" && clean "$1"; } || status=$?; '
+            + members + 'exit "$status"')
+
+
 @dataclass
 class Job:
     target: "Target"

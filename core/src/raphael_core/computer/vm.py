@@ -324,11 +324,8 @@ def build_args(context, previous=None):
 
 
 def scratch_args(target):
-    script = ('status=0; '
-              'find /tmp -xdev -mindepth 1 -type f ! -path "/tmp/.*" -mmin +4320 -amin +4320 -delete || status=$?; '
-              '{ mkdir -p -- "$1" && '
-              'find "$1" -maxdepth 1 -type f \\( -name "*.log" -o -name "*.exit" \\) -mmin +10080 -delete; } || status=$?; '
-              'exit "$status"')
+    from .vm_jobs import cleanup_script
+    script = cleanup_script(target.container == "shared")
     return exec_args(target, ["sh", "-c", script, "sh", f"{GUEST}/.raphael-jobs"])
 
 
