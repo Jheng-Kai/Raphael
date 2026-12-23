@@ -83,10 +83,10 @@ describe("a conversation's header is the window's top row", () => {
     expect(agent).toContain("--pa-top-end: calc(var(--window-controls-width) + var(--window-controls-gap));");
   });
 
-  test("on a Mac the row's right end keeps no room for caption buttons, which macOS draws at the top left, only the panel's padding", () => {
+  test("on a Mac the row's right end keeps no room for caption buttons, which macOS draws at the top left, only the 12 px the round buttons keep from the edge", () => {
     const mac = styles.replace(/\/\*[\s\S]*?\*\//g, "").match(/:root\[data-platform="macos"\] \{([^}]*)\}/)?.[1] ?? "";
     expect(mac).toMatch(/--window-controls-width:\s*0px;/);
-    expect(mac).toMatch(/--window-controls-gap:\s*var\(--sp-4\);/);
+    expect(mac).toMatch(/--window-controls-gap:\s*var\(--sp-3\);/);
     expect(agent).toMatch(/--pa-dpad:\s*var\(--sp-4\);/);
   });
 
