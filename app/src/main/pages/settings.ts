@@ -70,6 +70,7 @@ import {
 } from "../ui";
 import { AUTO_MICROPHONE } from "../microphone";
 import { optionalRead } from "../startup-reads";
+import { markScrolled } from "../scroll-marks";
 import {
   APPEARANCES,
   quickModels,
@@ -93,6 +94,8 @@ import {
   visionPickerLook,
   paneHTML,
   paneListHTML,
+  paneTitle,
+  settingsCloseHTML,
   localView,
   priceTexts,
   priceMarkup,
@@ -153,14 +156,14 @@ export function createSettings(app: AppContext): SettingsPage {
     `<nav class="modal-nav" aria-label="${esc(t("nav.settings"))}">` +
     `<div class="set-list"></div>` +
     `</nav>` +
+    settingsCloseHTML() +
+    `<div class="modal-bar" aria-hidden="true"><span></span></div>` +
     `<div class="modal-body"></div>` +
     `</div>`;
+  const frame = el.querySelector<HTMLElement>(".modal")!;
+  const barTitle = el.querySelector<HTMLElement>(".modal-bar > span")!;
   const body = el.querySelector<HTMLElement>(".modal-body")!;
-  body.addEventListener("click", event => {
-    const target = event.target as Element;
-    if (target.closest(".back-button")) return;
-    target.closest(".back-title")?.querySelector<HTMLButtonElement>(".back-button:not(:disabled)")?.click();
-  });
+  const followScroll = markScrolled(body, frame);
   const navList = el.querySelector<HTMLElement>(".set-list")!;
   let pane: SettingsPane = "general";
   let usageTab: UsageTab = "overview";
@@ -403,6 +406,10 @@ export function createSettings(app: AppContext): SettingsPage {
       if (input && !input.disabled) input.value = value;
     }
     body.scrollTop = scroll;
+    const paged = body.querySelector(".page-bar") !== null;
+    frame.toggleAttribute("data-paged", paged);
+    barTitle.textContent = paged ? "" : paneTitle(pane);
+    followScroll();
     el.querySelectorAll<HTMLElement>("[data-pane]").forEach((b) => b.setAttribute("aria-current", b.dataset.pane === pane ? "page" : "false"));
     if ((el.dataset.standalone ?? "") !== (pane === STANDALONE_PANE ? pane : "")) {
       if (pane === STANDALONE_PANE) el.dataset.standalone = pane; else delete el.dataset.standalone;
@@ -433,6 +440,7 @@ export function createSettings(app: AppContext): SettingsPage {
 
   function translateNav(): void {
     el.querySelector(".modal-nav")!.setAttribute("aria-label", t("nav.settings"));
+    for (const name of ["aria-label", "title"]) el.querySelector(".modal-x")!.setAttribute(name, t("common.close"));
     paintNav();
   }
   translateNav();

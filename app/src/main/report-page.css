@@ -154,7 +154,7 @@
 .rc-frame:not(.is-bare) > .rc-plot, .rc-frame:not(.is-bare) > .rc-x { grid-column: 2; }
 :where(:root[data-keys]) .rc-plot:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: var(--r-sm); }
 .rc-grid { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); }
-.rc-grid.is-zero, .rc-base { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--btn-edge); }
+.rc-grid.is-zero, .rc-base { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--chip-edge); }
 .rc-x { position: relative; grid-row: 2; height: calc(var(--fs-2xs) * 1.5 + var(--sp-2)); }
 .rc-xl { position: absolute; top: var(--sp-2); transform: translateX(-50%); max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.5; }
 .rc-xl.is-first { transform: none; }
@@ -166,7 +166,7 @@
 .rc-dot { position: absolute; inset: 0; pointer-events: none; }
 .rc-dot > span { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: var(--r-pill); background: var(--c); box-shadow: 0 0 0 2px var(--content); }
 .rc-end { position: absolute; transform: translate(calc(-100% - 6px), calc(-100% - 4px)); color: var(--text); font-size: var(--fs-2xs); font-weight: var(--weight-medium); line-height: 1; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
-.rc-cross { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--btn-edge); pointer-events: none; }
+.rc-cross { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--chip-edge); pointer-events: none; }
 
 .rc-band { position: absolute; top: 0; bottom: 0; }
 .rc-band::before { content: ""; position: absolute; inset: 0 2px; border-radius: var(--r-sm); background: var(--hover); opacity: 0; }

@@ -17,7 +17,7 @@ import { serviceIconOf } from "./service-icons";
 import { entryIcon, iconHTML, markLogo } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
 import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, NewConnection, StoreService, Words } from "./types";
-import { type Choice, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, revealButton, row, sel, st, tg, toaster } from "./ui";
+import { type Choice, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, pageBar, revealButton, row, sel, st, tg, toaster } from "./ui";
 import { pickFramedPicture } from "./avatar-settings";
 
 const LOGIN_STOP_MS = 600_000;
@@ -384,10 +384,10 @@ const closeButton = (): string => headerCloseButton(t("common.close"), ' data-co
 function keyDialogHTML(v: ConnectionsView): string {
   return `<div class="cs-scrim" data-conn="scrim" data-dialog="composio-key"><div class="cs-dialog" id="cs-dialog" role="dialog" aria-modal="true" aria-labelledby="cs-dlg-title" tabindex="-1" data-trap>` +
     `<div class="cs-dlg-head">${composioMark()}<h2 class="cs-dlg-name" id="cs-dlg-title">Composio</h2><span class="sp"></span>${closeButton()}</div>` +
-    `<div class="cs-key-form"><label for="conn-key">${esc(t("plugins.keyPrompt"))}</label><p class="note">${esc(t("missing.composioGuide"))}</p>` +
+    `<div class="cs-dlg-body cs-key-form"><label for="conn-key">${esc(t("plugins.keyPrompt"))}</label><p class="note">${esc(t("missing.composioGuide"))}</p>` +
     `<span class="field"><input type="password" id="conn-key" autocomplete="new-password" spellcheck="false"${v.keyBusy ? " disabled" : ""}${v.keyError ? ' aria-invalid="true" aria-describedby="conn-key-error"' : ""}>${revealButton()}</span>` +
-    (v.keyError ? `<p id="conn-key-error" role="alert">${esc(keyErrorMessage(v.keyError))}</p>` : "") + dialogNoticeHTML(v) +
-    actionRow({ primary: { label: esc(t("plugins.saveKey")), attrs: ` data-conn="save-key"${v.keyBusy ? " disabled" : ""}` } }) + `</div></div></div>`;
+    (v.keyError ? `<p id="conn-key-error" role="alert">${esc(keyErrorMessage(v.keyError))}</p>` : "") + dialogNoticeHTML(v) + `</div>` +
+    actionRow({ cls: "cs-dlg-act", primary: { label: esc(t("plugins.saveKey")), attrs: ` data-conn="save-key"${v.keyBusy ? " disabled" : ""}` } }) + `</div></div>`;
 }
 
 export function bodyHTML(v: ConnectionsView): string {
@@ -477,7 +477,7 @@ export const connectionsAddHTML = (): string =>
   `<button type="button" class="sel cs-add" aria-haspopup="menu" aria-expanded="false" data-k="conn-add">` +
   `<span>${esc(t("conn.addMenu"))}</span>${ico("down")}</button>`;
 
-const backHTML = (link = false): string => backButton(t("conn.back"), ' data-conn="back" data-k="cs-back"', link ? "cs-back back-link" : "cs-back");
+const backHTML = (): string => backButton(t("conn.back"), ' data-conn="back" data-k="cs-back"');
 
 function serviceSwitch(g: ConnectionGroup, attrs: string): string {
   return tg(g.enabled, t("conn.switch", { p0: g.name }), attrs);
@@ -660,7 +660,7 @@ function toolsHTML(g: ConnectionGroup, v: ConnectionsView, busy: boolean, loggin
     `</div>${v.toolsOpen ? `<div class="cs-plugin-tools">${kinds.map(kind => `<section><h3>${esc(kindName(kind))}</h3><div class="cs-box cs-tool-list">${usable.filter(tool => tool.kind === kind).map(tool => toolRow(g, tool, busy)).join("")}</div></section>`).join("")}</div>` : ""}</section>`;
 }
 
-function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined, v: ConnectionsView, close: string): string {
+function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined, v: ConnectionsView): string {
   const name = g?.name ?? s!.name;
   const key = g?.id ?? s!.id;
   const busy = v.busy.has(key);
@@ -674,7 +674,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
     : loggingIn
       ? `<span class="cs-wait" role="status">${esc(t(s!.auth === "none" ? "conn.connecting" : "conn.loggingIn"))}</span>` + btn(esc(t("conn.cancel")), "cs-connect", ' data-conn="cancel-login"')
       : btn(esc(t("conn.connect")), "pri cs-connect", ` data-conn="join" data-id="${esc(s!.id)}"`);
-  const head = `<header class="cs-head">${backHTML()}${close}</header>`;
+  const head = pageBar(backHTML(), `<span class="ic">${mark}</span><span>${esc(name)}</span>`, "", " data-late-title");
   const title = `<div class="cs-app">${tileHTML(mark, "lg")}<h2 class="big" id="cs-page-title">${esc(name)}</h2><div class="cs-join">${action}</div></div>`;
   const about = `<p class="cs-desc">${linkedText(g?.description || (s ? words(s.about) : t("conn.customServer")))}</p>`;
   const secrets = g ? [...g.env, ...g.headers] : [];
@@ -713,7 +713,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
       (secrets.length ? `<span>${ico("lock")}<span class="code">${esc(secrets.join(", "))}</span></span>` : "") + `</div>`
     : "";
   return (
-    `<div class="cs-summary">${head}${title}</div>` + about + lead + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
+    head + title + about + lead + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
     (g ? accountsHTML(g) : "") +
     (tryItems ? `<section class="cs-sec"><h3>${esc(t("conn.try"))}</h3><ul class="cs-say">${tryItems}</ul></section>` : "") +
     (g ? toolsHTML(g, v, busy, loggingIn) : "") +
@@ -732,7 +732,7 @@ function pairsHTML(f: ConnectionForm): string {
   return fld(label, adder, t(f.id ? "mcp.keepSecrets" : "conn.form.secretNote"));
 }
 
-function formHTML(f: ConnectionForm, close: string, mark: string): string {
+function formHTML(f: ConnectionForm, mark: string): string {
   const off = f.busy;
   const disabled = off ? " disabled" : "";
   const fields =
@@ -748,7 +748,7 @@ function formHTML(f: ConnectionForm, close: string, mark: string): string {
     ? `<button type="button" class="btn conn-icon" data-conn="icon-menu" data-id="${esc(f.id)}" aria-haspopup="menu" aria-label="${esc(t("mcp.icon"))}"${disabled}><span class="cs-tile">${mark}</span></button>`
     : "";
   return (
-    `<header class="cs-top">${backButton(t("conn.back"), ' data-conn="form-back"', "cs-back")}<h2 class="big cs-top-t" id="set-title" tabindex="-1">${esc(t(f.id ? "mcp.edit" : "mcp.add"))}</h2>${close}</header>` +
+    pageBar(backButton(t("conn.back"), ' data-conn="form-back"'), `<h2 id="set-title" tabindex="-1">${esc(t(f.id ? "mcp.edit" : "mcp.add"))}</h2>`) +
     `<div class="add-grid">` +
     `<div class="conn-who">${icon}${fld(t("conn.form.name"), fieldHTML(t("conn.form.nameHint"), f.name, { id: "conn-name", label: t("conn.form.name"), disabled: off }), "", "conn-name")}</div>` +
     fld(t("conn.form.type"), typeSel) +
@@ -778,20 +778,20 @@ function openTarget(v: ConnectionsView): { entry?: StoreService; group?: Connect
 
 const quietHeading = (heading: string): string => (heading ? `<div class="cs-vh">${heading}</div>` : "");
 
-export function connectionsHTML(v: ConnectionsView, heading = "", close = ""): string {
+export function connectionsHTML(v: ConnectionsView, heading = ""): string {
   const key = v.keyOpen ? keyDialogHTML(v) : "";
   if (v.form) {
     const edited = v.form.id && Array.isArray(v.groups) ? v.groups.find((g) => g.id === v.form!.id) : undefined;
-    return `<div class="cs cs-form">${formHTML(v.form, close, edited ? groupIcon(edited, v, "md") : "")}</div>`;
+    return `<div class="cs cs-form">${formHTML(v.form, edited ? groupIcon(edited, v, "md") : "")}</div>`;
   }
   const target = openTarget(v);
-  if (target) return `<div class="cs cs-page">${quietHeading(heading)}${appPageHTML(target.entry, target.group, v, close)}</div>` + key;
+  if (target) return `<div class="cs cs-page">${quietHeading(heading)}${appPageHTML(target.entry, target.group, v)}</div>` + key;
   if (v.screen === "connected" && Array.isArray(v.groups) && v.groups.length) {
-    return `<div class="cs cs-connected"><header class="cs-top"><span class="back-title">${backHTML(true)}<h2 class="cs-top-t" data-title-back>${esc(t("conn.tab.installed"))}</h2></span>${close}</header>${quietHeading(heading)}` +
+    return `<div class="cs cs-connected">${pageBar(backHTML(), `<h2>${esc(t("conn.tab.installed"))}</h2>`)}${quietHeading(heading)}` +
       `<div class="cs-body" data-cs-body>${installedHTML(v)}</div></div>` + key;
   }
   const unread = v.groups === "failed" ? `<div class="alert core-note">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ' data-conn="retry-connections"')}</div>` : "";
-  return `<div class="cs cs-apps"><header class="cs-top">${heading}${haveChipHTML(v)}${close}</header>${unread}${barHTML(v)}${chipsHTML(v)}` +
+  return `<div class="cs cs-apps"><header class="cs-top">${heading}${haveChipHTML(v)}</header>${unread}${barHTML(v)}${chipsHTML(v)}` +
     `<div class="cs-results" data-cs-scroll><div class="cs-body" data-cs-body>${bodyHTML(v)}</div></div></div>` + key;
 }
 

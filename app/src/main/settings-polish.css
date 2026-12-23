@@ -16,15 +16,10 @@
 
 .data-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
 .data-heading h2 { margin: 0; }
-.modal-body .sgroup > .data-heading { margin-bottom: var(--sp-2); padding-right: var(--sp-4); }
+.modal-body .sgroup > .data-heading { margin-bottom: var(--sp-2); }
 .modal-body > h1 + .sgroup, .modal-body > h1 + div > .sgroup:first-child { margin-top: var(--sp-5); }
 .set-messaging > .sgroup { margin-top: var(--sp-2); }
 .set-messaging > h2 + .sgroup { margin-top: 0; }
 .set-account > h2 + .sgroup { margin-top: 0; }
 
-.modal-body .slist .ctl .sel, .lang-row > .sel { width: auto; max-width: 100%; justify-content: flex-end; gap: var(--sp-1); padding-inline: var(--sp-2); border-color: transparent; background-color: transparent; color: var(--text-2); }
-.modal-body .slist .ctl .sel:hover:not(:disabled), .modal-body .slist .ctl .sel[aria-expanded="true"], .lang-row > .sel:hover:not(:disabled), .lang-row > .sel[aria-expanded="true"] { border-color: transparent; background-color: transparent; color: var(--text); }
-.modal-body .slist .ctl .sel:disabled:hover { border-color: transparent; }
 .lang-row > .sel { flex: none; max-width: calc(52% + var(--sp-6)); margin-inline-end: var(--sp-1); }
-.modal-body .slist .ctl .sel.mp-trigger { justify-content: flex-start; padding-inline: var(--sp-3); border-color: var(--btn-edge); background-color: var(--btn); color: var(--text); }
-.modal-body .slist .ctl .sel.mp-trigger:hover:not(:disabled) { background-color: var(--hover); }

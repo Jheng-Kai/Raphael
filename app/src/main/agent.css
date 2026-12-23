@@ -65,9 +65,7 @@
   --pa-dfs: var(--fs-sm);
   --pa-rt-t: var(--fs-sm);
   --pa-rt-s: var(--fs-xs);
-  --pa-dlg-w: 420px;
-  --pa-dlg-pad: 18px;
-  --pa-dlg-h2: 16px;
+  --pa-dlg-pad: var(--sp-5);
   --pa-dlg-lab: 76px;
   --pa-new-av: 64px;
   --pa-preset: 40px;
@@ -792,7 +790,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .owner-message:has(.me-files) > .message-reactions { right: auto; left: calc(anchor(left) - 15px); }
 .chat-message:not(:has(> .message-quote, > .owner-content > .me-files + .bubble)):has(.message-reactions) { margin-top: var(--sp-2); }
 :is(.chat-message + .chat-message, [data-seq] + [data-seq] > .chat-message, .tn.is-owner-only + .tn > .me:first-child > .chat-message):not(:has(> .message-quote, > .owner-content > .me-files + .bubble)):has(.message-reactions) { margin-top: calc(var(--sp-5) - var(--sp-1)); }
-.message-reactions .btn.reaction { justify-content: center; width: 30px; height: 30px; min-height: 30px; padding: 0; border: 1px solid var(--btn-edge); border-radius: var(--r-pill); background: var(--surface-2); color: var(--text); font-size: var(--fs-md); line-height: 1; box-shadow: 0 0 0 2px var(--content); }
+.message-reactions .btn.reaction { justify-content: center; width: 30px; height: 30px; min-height: 30px; padding: 0; border: 1px solid var(--chip-edge); border-radius: var(--r-pill); background: var(--surface-2); color: var(--text); font-size: var(--fs-md); line-height: 1; box-shadow: 0 0 0 2px var(--content); }
 .menu-reactions { display: flex; justify-content: space-between; gap: 2px; padding: 2px 2px var(--sp-1); margin-bottom: var(--sp-1); border-bottom: 1px solid var(--line); }
 .menu-reactions .btn.reaction { flex: 1; justify-content: center; min-height: 32px; padding: 0; border-color: transparent; background: transparent; font-size: var(--fs-lg); border-radius: var(--r-sm); }
 .menu-reactions .btn.reaction:hover:not(:disabled) { border-color: transparent; background: var(--surface-2); }

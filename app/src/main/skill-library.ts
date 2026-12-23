@@ -10,7 +10,7 @@ import { raphaelName } from "./raphael";
 import { replyContentHTML } from "./message-content";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer, keepEditedField } from "./nav-layers";
-import { actionRow, backButton, btn, closeMenu, esc, fieldHTML, ico, iconBtn, openPopover, tg, toaster } from "./ui";
+import { actionRow, backButton, btn, closeMenu, esc, fieldHTML, ico, iconBtn, openPopover, pageBar, tg, toaster } from "./ui";
 import "./skill-library.css";
 
 export type Access = "all" | number[];
@@ -129,16 +129,15 @@ function packageSectionHTML(kind: "plugins" | "skills", packages: LibraryPackage
     '<div class="slist skl-list">' + packages.map(p => packageHTML(p, v)).join("") + '</div></section>';
 }
 
-const pageHeadHTML = (title: string, controls: string, headerClose: string, update: string, renaming = false): string =>
-  `<header class="set-head skl-page-head"><div class="skl-page-title"><span class="back-title">` +
-  backButton(t("chooser.back"), ' data-skl="back" data-k="skl-back"', "back-link") +
-  (renaming
+const pageHeadHTML = (title: string, actions: string, attrs = "", renaming = false): string => pageBar(
+  backButton(t("chooser.back"), ' data-skl="back" data-k="skl-back"'),
+  renaming
     ? `<span class="skl-rename" id="set-title">${fieldHTML(t("skillLib.rename"), title, { id: "skl-rename", max: 100 })}</span>`
-    : `<h1 class="skl-page-name" id="set-title" tabindex="-1" data-title-back>${esc(title)}</h1>`) + `</span>${update}` +
-  (controls ? `<div class="skl-page-actions">${controls}</div>` : "") + `</div>${headerClose}</header>`;
+    : `<h1 class="skl-page-name" id="set-title" tabindex="-1">${esc(title)}</h1>`,
+  actions, attrs);
 
-const packageHeadHTML = (p: LibraryPackage, v: SkillLibraryView, headerClose: string, title = p.name): string =>
-  `<div class="skl-pack" data-skl-pack="${esc(p.key)}">${pageHeadHTML(title, removeHTML(p, v), headerClose, updateHTML(p, v))}</div>`;
+const packageHeadHTML = (p: LibraryPackage, v: SkillLibraryView, title = p.name): string =>
+  pageHeadHTML(title, updateHTML(p, v) + removeHTML(p, v), ` data-skl-pack="${esc(p.key)}"`);
 
 function aboutHTML(description: string, p?: LibraryPackage): string {
   const source = p?.source || p?.version ? `<p class="skl-source">${p?.source ? `<span>${esc(p.source)}</span>` : ""}` +
@@ -153,19 +152,19 @@ function skippedHTML(v: SkillLibraryView, key?: string): string {
   return `<div class="skl-skipped" role="status"><p>${esc(t("skillLib.leftOut", { count: skipped.items.length }))}</p><ul>${items}</ul></div>`;
 }
 
-function packagePageHTML(p: LibraryPackage, v: SkillLibraryView, headerClose: string, notice: string): string {
+function packagePageHTML(p: LibraryPackage, v: SkillLibraryView, notice: string): string {
   const skills = p.skills.map(skill => pluginSkillHTML(p, skill, v)).join("");
   return `<section class="skl skl-page" data-skl-page="${esc(p.key)}" aria-labelledby="set-title">` +
-    packageHeadHTML(p, v, headerClose) + notice + skippedHTML(v, p.key) +
+    packageHeadHTML(p, v) + notice + skippedHTML(v, p.key) +
     aboutHTML(p.description, p) + `<div class="slist skl-skills">${skills}</div></section>`;
 }
 
 export const documentBody = (text: string): string => text.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").trim();
 
-function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryView, headerClose: string, notice: string): string {
+function skillPageHTML(p: LibraryPackage, skill: LibrarySkill, v: SkillLibraryView, notice: string): string {
   const alone = !isPlugin(p), renaming = v.renaming?.id === skill.id ? v.renaming : null;
-  const head = alone ? packageHeadHTML(p, v, headerClose, skill.name)
-    : pageHeadHTML(renaming?.name ?? skill.name, `<div class="ctl">${skillRenameHTML(p, skill, v)}${skillRemoveHTML(p, skill, v)}</div>`, headerClose, "", !!renaming);
+  const head = alone ? packageHeadHTML(p, v, skill.name)
+    : pageHeadHTML(renaming?.name ?? skill.name, skillRenameHTML(p, skill, v) + skillRemoveHTML(p, skill, v), "", !!renaming);
   const doc = v.doc?.id === skill.id ? documentBody(v.doc.text) : null;
   const body = doc !== null ? (doc ? replyContentHTML(doc) : "")
     : v.docFailed ? `<p class="d skl-empty" role="alert">${esc(t("skillLib.failed"))}</p>` : `<p class="d skl-empty">${esc(t("vault.busy"))}</p>`;
@@ -220,12 +219,12 @@ function importBodyHTML(v: SkillLibraryView): string {
     `</div>`;
 }
 
-export function skillLibraryHTML(v: SkillLibraryView, { listHeader = "", pageClose = "", notice = "" }:
-  { listHeader?: string; pageClose?: string; notice?: string } = {}): string {
+export function skillLibraryHTML(v: SkillLibraryView, { listHeader = "", notice = "" }:
+  { listHeader?: string; notice?: string } = {}): string {
   const page = v.page ? v.packages.find(p => p.key === v.page) : undefined;
   const skill = v.skill === null ? undefined : page?.skills.find(item => item.id === v.skill);
-  if (page && skill) return skillPageHTML(page, skill, v, pageClose, notice);
-  if (hasPage(page)) return packagePageHTML(page, v, pageClose, notice);
+  if (page && skill) return skillPageHTML(page, skill, v, notice);
+  if (hasPage(page)) return packagePageHTML(page, v, notice);
   const list = v.failed ? `<p class="d skl-empty" role="alert">${esc(t("skillLib.loadFailed"))}</p>`
     : !v.loaded ? `<p class="d skl-empty">${esc(t("vault.busy"))}</p>`
     : v.packages.length ? packageSectionHTML("plugins", v.packages.filter(isPlugin), v) +

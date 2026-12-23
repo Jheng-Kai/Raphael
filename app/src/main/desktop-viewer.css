@@ -211,7 +211,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .menu.computer-location-popover .row > .lbl { flex: none; min-width: 0; }
 .menu.computer-location-popover .row > .ctl { width: 100%; margin-left: 0; justify-content: flex-start; }
 .menu.computer-location-popover .field { width: 100%; max-width: 100%; min-width: 0; }
-.menu.computer-location-popover > .btn { border: 1px solid var(--btn-edge); background: var(--btn); }
+.menu.computer-location-popover > .btn { border: 1px solid var(--chip-edge); background: transparent; }
 .computer-location-purpose, .computer-location-error { margin: var(--sp-2) 0; font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; white-space: normal; }
 .computer-location-purpose { color: var(--text-3); }
 .computer-location-error { color: var(--err); }

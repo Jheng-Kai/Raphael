@@ -11,7 +11,7 @@ import type { MessageKey } from "./i18n/zh-TW";
 import type { ServiceIconId } from "./service-icons";
 import { speechFailure } from "./reply-speech";
 import type { BrainSettings, ServiceOption, ServicesStatus, SpeechOption, SpeechVoice } from "./types";
-import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, row, sel, settingsSection, st, tg, toaster } from "./ui";
+import { type IconName, actionRow, btn, esc, fieldHTML, ico, backButton, iconBtn, iconButton, openMenu, pageBar, row, sel, settingsSection, st, tg, toaster } from "./ui";
 
 export const CAPABILITIES = [
   { kind: "search", icon: "search", enabled: "web_search_enabled", setting: "web_search_service", on: true, label: () => t("services.search"), about: () => t("services.searchAbout") },
@@ -258,16 +258,14 @@ function urlRowHTML(option: ServiceOption, v: ServicesView, url: string): string
     btn(esc(t("services.save")), "", ` data-svc="url" data-service="${esc(option.id)}"${off}`), ` data-svc-line="${esc(option.id)}"`);
 }
 
-function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
+function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames): string {
   const status = loaded(v);
   const name = entry.label();
   const on = isOn(entry.kind, status, brain);
   const head =
-    `<div class="cs-dlg-head svc-head">` +
-    backButton(t("conn.back"), ' data-svc="close" data-k="svc-close" data-nav-back data-page-back') +
-    `<h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>` +
-    tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${entry.kind}" data-k="svc-dlg-toggle"${status && v.busy === null ? "" : " disabled"}`) +
-    pageClose + `</div>`;
+    pageBar(backButton(t("conn.back"), ' data-svc="close" data-k="svc-close" data-nav-back data-page-back'),
+      `<h2 id="svc-dlg-title">${esc(name)}</h2>`,
+      tg(on, t("services.switch", { p0: name }), ` data-svc="toggle" data-id="${entry.kind}" data-k="svc-dlg-toggle"${status && v.busy === null ? "" : " disabled"}`));
   if (!status) {
     const body = v.status === "failed" ? `<div class="alert core-note" role="alert">${st("err", t("services.loadFailed"))}</div>` : loadingHTML(t("conn.loading"));
     return head + body;
@@ -288,7 +286,7 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
   return head + settingsSection(t("services.installed"), rows, foot, " data-svc-providers");
 }
 
-function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
+function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames): string {
   const status = loaded(v);
   const row = serviceRows(entry.kind, status, brain, names).find((r) => r.id === service);
   const speech = entry.kind === "speech" ? status?.speech?.options.find(o => o.id === service) : undefined;
@@ -296,11 +294,8 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
   const name = row?.name ?? (service === VISION_SAME ? t("services.sameAsAnswer") : service === VISION_MODEL ? t("services.visionModel") : serviceName(service));
   const on = isOn(entry.kind, status, brain);
   const head =
-    `<div class="cs-dlg-head svc-head sub">` +
-    backButton(t("conn.back"), ' data-svc="back" data-k="svc-back" data-nav-back data-page-back') +
-    `<span class="ic">${serviceMark(service, name)}</span><h2 class="cs-dlg-name" id="svc-dlg-title">${esc(name)}</h2><span class="sp"></span>` +
-    pageClose +
-    `</div>`;
+    pageBar(backButton(t("conn.back"), ' data-svc="back" data-k="svc-back" data-nav-back data-page-back'),
+      `<span class="ic">${serviceMark(service, name)}</span><h2 id="svc-dlg-title">${esc(name)}</h2>`);
   let cards = "";
   if (entry.kind === "vision") {
     if (service === VISION_MODEL) cards = cardHTML(settingRow(t("speech.model"), visionPicker));
@@ -321,11 +316,11 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
   return head + (why ? `<p class="cs-desc svc-why">${esc(why)}</p>` : "") + cards + (entry.kind === "vision" && service === VISION_SAME && !row?.usable ? noticeHTML("sameVision") : "") + acts;
 }
 
-function pageHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames, pageClose: string): string {
+function pageHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames): string {
   const open = v.open;
   const entry = open ? capability(open.kind) : undefined;
   if (!open || !entry) return "";
-  const inner = open.service === null ? listViewHTML(entry, v, brain, names, pageClose) : subViewHTML(entry, open.service, v, visionPicker, brain, names, pageClose);
+  const inner = open.service === null ? listViewHTML(entry, v, brain, names) : subViewHTML(entry, open.service, v, visionPicker, brain, names);
   const slide = v.slide === "in" ? " slide-in" : v.slide === "out" ? " slide-out" : "";
   const shown = open.service === null ? open.kind : `${open.kind}:${open.service}`;
   return (
@@ -380,8 +375,8 @@ function speechTestHTML(v: ServicesView): string {
   return "";
 }
 
-export function servicesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames = shortModel, pageClose = ""): string {
-  if (v.open && capability(v.open.kind)) return pageHTML(v, visionPicker, brain, names, pageClose);
+export function servicesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
+  if (v.open && capability(v.open.kind)) return pageHTML(v, visionPicker, brain, names);
   const rows = CAPABILITIES.map((entry) => settingsItemHTML(entry, v, brain, names));
   return settingsSection(t("services.title"), rows, "", " data-svc-section") + servicesLoadError(v);
 }

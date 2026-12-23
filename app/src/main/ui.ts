@@ -219,6 +219,10 @@ export const backButton = (label: string, attrs = "", cls = ""): string =>
 export const headerCloseButton = (label: string, attrs = "", cls = ""): string =>
   iconButton("x", label, attrs, "close-button" + (cls ? " " + cls : ""));
 
+export const pageBar = (back: string, title: string, actions = "", attrs = ""): string =>
+  `<header class="page-bar"${attrs}>${back}<div class="page-bar-t">${title}</div>` +
+  `${actions ? `<div class="page-bar-act">${actions}</div>` : ""}</header>`;
+
 export const sendGlyph = (): string => `<svg class="cmp-plane" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 20.85 12.92a1 1 0 0 0 0-1.84L3.4 3.6a1 1 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91Z"/></svg>`;
 
 export const iconBtn = (name: IconName, label: string, attrs = "", cls = "", options: { danger?: boolean } = {}): string => iconButton(name, label, attrs, `row${cls ? " " + cls : ""}`, options);
@@ -256,7 +260,7 @@ export interface FieldOptions {
 
 export function fieldHTML(placeholder: string, value = "", o: FieldOptions = {}): string {
   return (
-    `<label class="field"${o.w ? ` style="width:${o.w}px"` : ""}${o.invalid ? " data-invalid" : ""}>` +
+    `<label class="field${o.icon === "search" ? " search" : ""}"${o.w ? ` style="width:${o.w}px"` : ""}${o.invalid ? " data-invalid" : ""}>` +
     (o.icon ? ico(o.icon) : "") +
     (o.pre ? `<span class="pre">${esc(o.pre)}</span>` : "") +
     `<input ${o.id ? `id="${o.id}" ` : ""}type="${o.type ?? "text"}" value="${esc(value)}" placeholder="${esc(placeholder)}" ` +

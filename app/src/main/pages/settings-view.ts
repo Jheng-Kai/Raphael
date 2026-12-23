@@ -284,8 +284,8 @@ const microphoneNote = (v: SettingsView): string =>
 export const headingHTML = (v: SettingsView): string =>
   `<h1 id="set-title" tabindex="-1">${esc(paneTitle(v.pane))}</h1>`;
 
-const settingsCloseHTML = (): string => headerCloseButton(t("common.close"), ' data-act="close" data-k="settings-close" data-nav-back', "modal-x");
-const settingsHeaderHTML = (v: SettingsView, action = ""): string => `<header class="set-head">${headingHTML(v)}${action}${settingsCloseHTML()}</header>`;
+export const settingsCloseHTML = (): string => headerCloseButton(t("common.close"), ' data-act="close" data-k="settings-close" data-nav-back', "modal-x");
+const settingsHeaderHTML = (v: SettingsView, action = ""): string => `<header class="set-head">${headingHTML(v)}${action}</header>`;
 
 const coreNote = (v: SettingsView): string => (v.brain === null ? `<div class="alert core-note">${st("err", t("settings.052"))}</div>` : "");
 
@@ -346,22 +346,22 @@ function dictationHTML(v: SettingsView): string {
 function toolsHTML(v: SettingsView): string {
   const page = servicesPageOpen(v.services);
   return (page ? "" : settingsHeaderHTML(v)) + coreNote(v) +
-    (v.services ? servicesHTML(v.services, modelPickerHTML(visionPickerLook(v)), v.brain, (id) => modelDisplayName(catalogOf(v), id), page ? settingsCloseHTML() : "") : "");
+    (v.services ? servicesHTML(v.services, modelPickerHTML(visionPickerLook(v)), v.brain, (id) => modelDisplayName(catalogOf(v), id)) : "");
 }
 
 function skillsHTML(v: SettingsView): string {
   return skillLibraryHTML(v.skillLibrary ?? emptySkillLibraryView(), {
-    listHeader: settingsHeaderHTML(v, importButtonHTML()), pageClose: settingsCloseHTML(), notice: coreNote(v),
+    listHeader: settingsHeaderHTML(v, importButtonHTML()), notice: coreNote(v),
   });
 }
 
 function safetyHTML(v: SettingsView): string {
-  if (v.vault?.kind) return coreNote(v) + vaultHTML(v.vault, settingsCloseHTML());
+  if (v.vault?.kind) return coreNote(v) + vaultHTML(v.vault);
   return settingsHeaderHTML(v) + coreNote(v) + vaultHTML(v.vault ?? emptyVaultView()) + (v.rules ? rulesHTML(v.rules) : "");
 }
 
 function connectionsTabHTML(v: SettingsView): string {
-  return connectionsHTML(v.connections, headingHTML(v), settingsCloseHTML());
+  return connectionsHTML(v.connections, headingHTML(v));
 }
 
 export function retentionChoices(v: SettingsView): Choice[] {
