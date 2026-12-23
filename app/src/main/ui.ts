@@ -547,7 +547,7 @@ export function placeMenu(reuseCompletionAnchor = false): void {
     return;
   }
   const headerBottom = document.getElementById("window-chrome")?.getBoundingClientRect().bottom ?? 0;
-  if (anchor.classList?.contains("sel")) el.style.minWidth = `${Math.round(r.width)}px`;
+  if (anchor.classList?.contains("sel")) el.style.setProperty("--menu-from", `${Math.round(r.width)}px`);
   const room = Math.max(0, innerHeight - headerBottom - 16);
   el.style.maxHeight = "";
   const cap = el.classList?.contains("menu-scroll") ? Math.min(room, parseFloat(getComputedStyle(el).maxHeight) || room) : room;
