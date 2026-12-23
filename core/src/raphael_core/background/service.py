@@ -16,6 +16,8 @@ from typing import Any
 
 from ..agent.interruption import RESUME_NOTE
 from ..agent.answers import Reply, incomplete_reply, owner_script, parse_reply, pending_replies
+from ..agent.attribution import STEP_SESSION, is_task_step, performer
+from ..agent.conversations import Conversations
 from ..agent import delegate as delegation
 from ..brain.textnorm import authored_chinese
 from ..languages import chinese_variant
@@ -430,6 +432,7 @@ class BackgroundService:
         self.owner_steer_refused: Callable[[int, tuple[int, int]], None] | None = None
         self.owner_unread: Callable[[list[int]], None] | None = None
         self.conversation_free: Callable[[tuple[int, int]], None] | None = None
+        self.answering: Callable[[int], bool] = lambda member_id: False
         self._questions = Confirmations(clock, timeout_s=QUESTION_WAIT_S)
         self._paused: dict[int, _Paused] = {}
         from ..agent.owner_questions import OwnerQuestions
@@ -586,16 +589,16 @@ class BackgroundService:
         for task_id, run in list(self._runs.items()):
             task = self._store.get(task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if (task and task.state == RUNNING and task.member_id == member_id and task.room_id is None
-                    and origin is not None and origin.conversation_id == conversation_id and not self._history.silent(origin.id)):
+            if (task and task.state == RUNNING and task.room_id is None and origin is not None and origin.member_id == member_id
+                    and origin.conversation_id == conversation_id and not self._history.silent(origin.id)):
                 yield run
 
     def _waiting_in(self, member_id, conversation_id):
         for paused in list(self._paused.values()):
             task = self._store.get(paused.task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if (paused.answer is None and task and task.member_id == member_id and task.room_id is None
-                    and origin is not None and origin.conversation_id == conversation_id):
+            if (paused.answer is None and task and task.room_id is None and origin is not None and origin.member_id == member_id
+                    and origin.conversation_id == conversation_id):
                 yield paused
 
     def joinable(self, member_id, conversation_id):
@@ -604,19 +607,25 @@ class BackgroundService:
     def _holding(self, member_id, conversation_id):
         live = [*self._runs, *self._active, *(task_id for task_id, paused in self._paused.items() if paused.answer is None)]
         live += [row[0] for row in self._metrics_conn.execute(
-            "SELECT id FROM worker_tasks WHERE member_id=? AND room_id IS NULL AND turn_id IS NOT NULL"
-            " AND state IN ('queued','running')", (member_id,))]
+            "SELECT w.id FROM worker_tasks w JOIN agent_turns t ON t.id=w.turn_id WHERE t.member_id=? AND w.room_id IS NULL"
+            " AND w.state IN ('queued','running')", (member_id,))]
         held = []
         for task_id in dict.fromkeys(live):
             task = self._store.get(task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if (task and task.member_id == member_id and task.room_id is None
-                    and origin is not None and origin.conversation_id == conversation_id and not self._history.silent(origin.id)):
+            if (task and task.room_id is None and origin is not None and origin.member_id == member_id
+                    and origin.conversation_id == conversation_id and not self._history.silent(origin.id)):
                 held.append(task_id)
         return held
 
     def busy(self, member_id, conversation_id):
-        return bool(self._holding(member_id, conversation_id))
+        return self.out(member_id) or bool(self._holding(member_id, conversation_id))
+
+    def out(self, member_id) -> bool:
+        return self._metrics_conn.execute(
+            "SELECT 1 FROM worker_tasks w JOIN agent_turns t ON t.id=w.turn_id WHERE w.member_id=? AND t.member_id<>w.member_id"
+            " AND t.scope='private' AND w.room_id IS NULL AND w.state IN ('queued','running','waiting') LIMIT 1",
+            (member_id,)).fetchone() is not None
 
     async def stop_conversation(self, member_id, conversation_id) -> bool:
         cancelled = self.cancel_conversation_alarm(member_id, conversation_id)
@@ -632,9 +641,27 @@ class BackgroundService:
         return True
 
     def _freed(self, task):
-        origin = self._history.get(task.turn_id) if task is not None and task.turn_id and task.room_id is None else None
-        if origin is not None and origin.conversation_id is not None and self.conversation_free is not None and not self._closing:
-            self.conversation_free((task.member_id, origin.conversation_id))
+        if task is None or task.room_id is not None or self.conversation_free is None or self._closing:
+            return
+        origin = self._history.get(task.turn_id) if task.turn_id else None
+        if origin is not None and origin.conversation_id is not None:
+            self.conversation_free((origin.member_id, origin.conversation_id))
+        if task.member_id and (origin is None or origin.member_id != task.member_id):
+            self.conversation_free((task.member_id, self._main_conversation(task.member_id)))
+
+    def of_task(self, task: Task | None) -> bool:
+        origin = self._history.get(task.turn_id) if task is not None and task.turn_id else None
+        return origin is not None and is_task_step(origin)
+
+    def _main_conversation(self, member_id: int) -> int:
+        return Conversations(self._metrics_conn, self._now_ms).main(member_id)
+
+    def _source(self, turn_id: int | None) -> Turn | None:
+        turn = self._history.get(turn_id) if turn_id else None
+        if turn is None or performer(turn) == turn.member_id:
+            return turn
+        return dataclasses.replace(turn, member_id=performer(turn), peer_id=None,
+                                   conversation_id=self._main_conversation(performer(turn)))
 
     async def steer(self, member_id, conversation_id, text, ticket=None, *, harness_note=False):
         for run in self._running_in(member_id, conversation_id):
@@ -685,7 +712,7 @@ class BackgroundService:
         for task_id, loop in self._cli_loops.items():
             task = self._store.get(task_id)
             origin = self._history.get(task.turn_id) if task and task.turn_id else None
-            if task and task.member_id == member_id and origin is not None and origin.conversation_id == conversation_id:
+            if origin is not None and origin.member_id == member_id and origin.conversation_id == conversation_id:
                 tickets.extend(loop.unacknowledged_steers())
         return tuple(tickets)
 
@@ -694,8 +721,9 @@ class BackgroundService:
         if entry is None or entry[0].task_id != task_id:
             return
         task = self._store.get(task_id)
-        if self.owner_read is not None and task is not None and task.turn_id is not None:
-            self.owner_read(ticket, task.member_id, task.turn_id)
+        host = self._history.get(task.turn_id) if task is not None and task.turn_id is not None else None
+        if self.owner_read is not None and host is not None:
+            self.owner_read(ticket, host.member_id, host.id)
             if (turn := self._history.get(ticket)) and turn.question:
                 entry[0].memory_messages.append(turn.question)
         del self._handed[ticket]
@@ -871,6 +899,7 @@ class BackgroundService:
         moved = self._history.add(session_id=f"{origin.session_id}:asked-{question['id']}", question="", route=origin.route,
                                   prefix=origin.prefix, text="", status="done", source=origin.source, model=origin.model,
                                   member_id=origin.member_id, conversation_id=origin.conversation_id,
+                                  peer_id=origin.peer_id if is_task_step(origin) else None,
                                   scope=origin.scope, room_id=origin.room_id, thread_id=origin.thread_id)
         with self._metrics_conn:
             self._metrics_conn.execute("UPDATE owner_questions SET turn_id=? WHERE id=?", (moved, question["id"]))
@@ -1196,7 +1225,7 @@ class BackgroundService:
                 or minutes and not note.strip() or set(arguments) - {"minutes", "note"}):
             return ToolResult("set_alarm", False, None, "bad_arguments",
                               instruction="Give 1 to 60 whole minutes and a note of up to 500 characters, or 0 to cancel.")
-        source = self._history.get(source_turn_id) if source_turn_id else None
+        source = self._source(source_turn_id)
         if source is None or source.member_id != speaker.id or source.scope not in ("private", "room", "exchange"):
             return ToolResult("set_alarm", False, None, "source_unavailable")
         current = self._store.for_turns([source.id]).get(source.id)
@@ -1270,7 +1299,7 @@ class BackgroundService:
                 self._gate.check_for(action or approval.action, name, arguments, approval)
         except (NotApproved, UnknownTool):
             return refused('blocked')
-        source = self._history.get(source_turn_id) if source_turn_id else None
+        source = self._source(source_turn_id)
         if source is None or source.member_id != speaker.id or source.scope not in ('private','room','exchange'):
             return refused('source_unavailable')
         source_task = self._store.for_turns([source.id]).get(source.id)
@@ -1329,7 +1358,7 @@ class BackgroundService:
             return refused('handoff_depth_limit')
         model = getattr(target, 'model', None) or self._settings.get('agent_model')
         try:
-            files = files_to_pass(self._attachment_store, arguments, source)
+            files = files_to_pass(self._attachment_store, arguments, self._history.get(source.id))
             task_id, duplicate = self._store.accept_handoff(source=source,parent=parent,assignee=member,
                 model=model,request=request.strip(),stage=stage.strip(),mode=mode,done_when=done_when.strip(),language=language,
                 requires_artifact=requires_artifact or bool(deliverables),deliverables=deliverables,
@@ -1393,7 +1422,7 @@ class BackgroundService:
             return refused("nested")
         if self._host.disabled:
             return refused("worker_disabled")
-        source = self._history.get(source_turn_id) if source_turn_id else None
+        source = self._source(source_turn_id)
         if source is None or source.member_id != speaker.id or source.scope != "private":
             return refused("source_unavailable")
         current = self._speaker(speaker.id)
@@ -2018,6 +2047,8 @@ class BackgroundService:
             else:
                 if work >= MAX_PARALLEL or task.member_id in busy or (routine and routines >= ROUTINE_PARALLEL):
                     continue
+                if task.member_id and self.of_task(task) and self.answering(task.member_id):
+                    continue
                 if routine and (hold := self._cli_stagger(task)):
                     self._wake_pump(hold)
                     continue
@@ -2028,6 +2059,9 @@ class BackgroundService:
             running = asyncio.ensure_future(self._carry_out(task_id))
             self._active[task_id] = (running, task.member_id)
             running.add_done_callback(lambda future, task_id=task_id: self._over(task_id, future))
+
+    def wake(self) -> None:
+        self._ensure_pump()
 
     def _delegate_parallel(self) -> int:
         try:
@@ -2973,7 +3007,7 @@ class BackgroundService:
                 view['thread_id'] = main[0] if main else None
             if thread_id is not None and view['thread_id'] != thread_id:
                 continue
-            if (room_id is not None and view["room_id"] != room_id) or (member_id is not None and view["room_id"] is not None):
+            if (room_id is not None and view["room_id"] != room_id) or (member_id is not None and (view["room_id"] is not None or self.of_task(task))):
                 continue
             own, lead = card_words(paused.run.language, paused.waiting.screening,
                                    paused.waiting.arguments.get("description") if is_local(paused.waiting.ref.key) else None)
@@ -3011,7 +3045,7 @@ class BackgroundService:
                 continue
             task = self._store.get(question["task_id"])
             turn = self._history.get(task.turn_id) if task and task.turn_id else None
-            cards.append((question["member_id"], question["id"], turn.conversation_id if turn else None))
+            cards.append((turn.member_id if turn else question["member_id"], question["id"], turn.conversation_id if turn else None))
         return cards
 
     async def _waiting_list(self, params: dict) -> dict:
@@ -3281,7 +3315,7 @@ class BackgroundService:
                 if task.scope != "private":
                     return []
                 origin = self._history.get(task.turn_id) if task.turn_id else None
-                if origin is not None and origin.scope != "private":
+                if origin is not None and (origin.scope != "private" or origin.session_id.startswith(STEP_SESSION)):
                     return []
             return self._history.recent(
                 CONTEXT_TURNS, member_id=task.member_id, unfinished=True, changes=self._gate.step_changes, without=task.turn_id,
@@ -3345,7 +3379,7 @@ class BackgroundService:
             return None
         if turn is None:
             return None
-        return owner_words_language(self._history, member_id=task.member_id, conversation_id=turn.conversation_id,
+        return owner_words_language(self._history, member_id=turn.member_id, conversation_id=turn.conversation_id,
                                     profile=" ".join((speaker.instructions, speaker.role, speaker.personality, speaker.name)))
 
     def _take_handback(self, task: Task, lines: Sequence[str]) -> list[str]:
@@ -3777,7 +3811,7 @@ class BackgroundService:
         return files
 
     def _write_rerun_turn(self, old: Task, earlier: Turn | None, new_id: int, *, restart: bool = False):
-        source = self._history.get(old.source_turn_id) if old.source_turn_id else None
+        source = self._source(old.source_turn_id)
         exchange_id = None
         if old.mode == 'work' and source and source.member_id != old.member_id:
             exchange_id = self._store._work_exchange(new_id,source,old.member_id,old.text,old.model_ref,
@@ -3787,7 +3821,7 @@ class BackgroundService:
         routine_run = old.routine_id is not None and earlier is not None and earlier.route == "routine"
         latest = self._is_latest_run(earlier.id, old.routine_id) if routine_run else None
         room_turn = restart and earlier is not None and earlier.route == "room"
-        of_task = old.session_id.startswith("proactive:")
+        of_task = old.session_id.startswith(STEP_SESSION)
         kept = routine_run or room_turn or of_task and earlier is not None
         working = kept or old.mode == "work"
         turn_id = history.add(
@@ -3799,7 +3833,7 @@ class BackgroundService:
             status="running" if working else "done",
             conversation_id=earlier.conversation_id if earlier is not None else None,
             source=VOICE if earlier is None else earlier.source,
-            member_id=old.member_id,
+            member_id=earlier.member_id if earlier is not None else old.member_id,
             peer_id=earlier.peer_id if earlier is not None else None,
             scope=earlier.scope if earlier is not None else "private",
             room_id=earlier.room_id if earlier is not None else None,

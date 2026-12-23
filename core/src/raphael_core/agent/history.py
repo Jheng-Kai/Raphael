@@ -152,6 +152,12 @@ def _to_turn(row: sqlite3.Row) -> Turn:
 
 _EXCHANGES = "scope = 'exchange' AND peer_id IS NOT NULL"
 _OWN_EXCHANGES = _EXCHANGES
+
+
+def performer_sql(table: str) -> str:
+    return f"(CASE WHEN {table}.route='routine' THEN COALESCE({table}.peer_id,{table}.member_id) ELSE {table}.member_id END)"
+
+
 def readable_sql(table: str = "") -> str:
     return (
         f"({table}route <> '{COMPACT_ROUTE}' AND ({table}status = 'done' OR ({table}status IN ({', '.join(repr(status) for status in _CONTEXT_UNFINISHED)})"
@@ -194,7 +200,7 @@ def _filters(
              " AND NOT EXISTS (SELECT 1 FROM routine_runs r WHERE r.turn_id=t.id)))")
     params = []
     if member_id is not None:
-        where += " AND t.member_id = ?"
+        where += f" AND ? IN (t.member_id, {performer_sql('t')})"
         params.append(member_id)
     if conversation_id is not None:
         where += " AND t.conversation_id = ?"
@@ -584,14 +590,15 @@ class AgentHistory:
         ).fetchone()
         return None if row is None else _to_turn(row)
 
-    def sent(self, limit: int, *, member_id: int | None = None, room_id: int | None = None) -> list[str]:
+    def sent(self, limit: int, *, member_id: int | None = None, room_id: int | None = None,
+             conversation_id: int | None = None) -> list[str]:
         typed = ("SELECT created_at_ms AS at, question AS text FROM agent_turns WHERE scope = 'private' AND source = 'app'"
                  " AND status != 'withdrawn' AND route <> 'draft' AND trim(question) <> ''")
         said = "SELECT created AS at, text FROM room_messages WHERE member_id IS NULL AND trim(text) <> ''"
         if room_id is not None:
             union, params = f"{said} AND room_id = ?", [room_id]
         elif member_id is not None:
-            union, params = f"{typed} AND member_id = ?", [member_id]
+            union, params = f"{typed} AND member_id = ? AND (? IS NULL OR conversation_id = ?)", [member_id, conversation_id, conversation_id]
         else:
             union, params = f"{typed} UNION ALL {said}", []
         rows = self._conn.execute(f"SELECT text FROM ({union}) ORDER BY at DESC LIMIT ?", (*params, limit * 4)).fetchall()

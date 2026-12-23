@@ -10,6 +10,7 @@ from dataclasses import replace
 
 from ..brain.db import NEXT_AGENT_TURN_ID
 from ..brain.model_ref import cli_name
+from ..agent.attribution import performer
 from ..agent.history import AgentHistory
 from ..agent.persona import normalize_language, phrase
 from ..agent.reaction_asks import ReactionAsks
@@ -332,7 +333,7 @@ class RoomsService:
         if not isinstance(text, str) or not text.strip() or len(text) > MAX_MESSAGE:
             raise invalid_params("text must contain 1 to 10000 characters")
         source = self._history.get(source_turn_id) if source_turn_id else None
-        if source is None or source.member_id != member_id or source.scope not in ('private','room','exchange'):
+        if source is None or performer(source) != member_id or source.scope not in ('private','room','exchange'):
             raise invalid_params("a source turn is required")
         files = files_to_pass(self._attachment_store, arguments, source)
         request = f"post_{source_turn_id}_{hashlib.sha256(text.strip().encode()).hexdigest()[:24]}"
@@ -389,7 +390,7 @@ class RoomsService:
                 raise invalid_params('agenda must contain 1 to 9000 characters')
             source = self._history.get(source_turn_id)
             if (not source or source.scope != 'private' or source.source == 'member'
-                    or self._members.speaker(source.member_id or 0) is None):
+                    or self._members.speaker(performer(source)) is None):
                 raise invalid_params('only an owner-private conversation may start a meeting')
             roles = self._roles(self._meeting_roles(arguments.get('roles', {}), ids), ids)
             if target_room is not None:
@@ -400,7 +401,7 @@ class RoomsService:
                 room = next((self._view(r) for r in self._conn.execute('SELECT * FROM rooms WHERE is_team=0 ORDER BY id')
                              if set(self._ids(dict(r))) == set(ids) or
                              (arguments.get('name') == r['name'] and set(ids).issubset(self._ids(dict(r))))), None)
-            poster = source.member_id or 0
+            poster = performer(source)
             if poster not in (room['member_ids'] if room else ids):
                 raise invalid_params("only a room member may post")
             if room and room['membership_state'] != 'ready':

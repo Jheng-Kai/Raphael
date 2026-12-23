@@ -43,6 +43,8 @@
 
 .page-agent[data-rz-view] .ra-col > :is(.ra-older, .thread, .ra-none, .sr-slot, .thread-window-sentinel) { display: none; }
 .page-agent[data-rz-view] .ra-stage > :is(.card-float, .conversation-latest) { display: none; }
+.composer[inert] { opacity: .5; }
+.rz-out > .i { color: var(--text-3); }
 .rz-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; padding: 18px 0 28px; }
 .pending-questions:not([hidden]) + .ra-scroll .rz-pane { padding-top: 0; }
 .rz-h { margin: 10px 4px -4px; font-size: var(--fs-2xs); line-height: 18px; color: var(--text-2); }

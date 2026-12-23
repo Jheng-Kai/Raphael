@@ -107,9 +107,8 @@ async def test_every_read_of_a_tasks_conversation_brings_its_plan_and_no_other_c
     assert fresh["delta"] is True and fresh["plan"] == task
     main = await app.call("agent.history.list", {"member_id": 0, "conversation_id": app.agent.conversations.main(0)})
     assert "plan" not in main and not any("plan" in turn for turn in (*whole["turns"], *main["turns"]))
-    worked = task["steps"][0]["member_id"]
-    steps = (await app.call("agent.history.list", {"member_id": worked}))["turns"]
-    assert [turn["task_step"] for turn in steps if "task_step" in turn] == [{"task_id": task["id"], "conversation_id": task["conversation_id"]}]
+    assert [turn["task_step"]["member_id"] for turn in reversed(whole["turns"]) if "task_step" in turn] == [
+        step["member_id"] for step in task["steps"]]
 
 
 async def in_chat(app, title):
@@ -131,17 +130,16 @@ async def test_a_new_member_is_made_only_on_the_owners_yes_and_then_does_its_ste
     assert yes["status"] == "approved" and made is not None
     done = await settled(app, agreed)
     assert done["state"] == "review" and [step["member_id"] for step in done["steps"]] == [made.id, made.id]
-    assert [tuple(row) for row in app._conn.execute("SELECT member_id, state FROM worker_tasks ORDER BY id")] == [
-        (made.id, "done"), (0, "done")]
+    assert [tuple(row) for row in app._conn.execute("SELECT member_id, state FROM worker_tasks ORDER BY id")] == [(made.id, "done")]
 
 
-async def test_a_step_waiting_on_a_card_in_its_members_chat_says_so_and_goes_on_once_it_is_answered(app):
+async def test_a_step_waiting_on_its_card_says_so_and_goes_on_once_it_is_answered(app):
     app.background._client = ScriptedModel(
         turn("", [use("ask_owner", {"question": "Which sample list first?", "options": ["The first", "The second"]}, "c1")]),
         report("Three lists collected."), report("The copy is written."), report("Both steps are finished."))
     task = await settled(app, await started(app))
     assert task["state"] == "needs" and [step["state"] for step in task["steps"]] == ["wait", "todo"]
-    assert (task["waiting"]["kind"], task["waiting"]["member_name"]) == ("elsewhere", "Sample Researcher")
+    assert (task["waiting"]["kind"], task["waiting"]["member_name"]) == ("card", "Sample Researcher")
     [asked] = app.background.owner_questions.pending()
     await app.call("owner_questions.answer", {"id": asked["id"], "answer": "The first"})
     done = await settled(app, task, past=("needs", "running"))
@@ -196,10 +194,11 @@ async def test_closing_the_app_in_the_middle_of_a_task_goes_on_with_that_run_alo
         researcher, writer = (step["member_id"] for step in done["steps"])
         assert runs == ([(researcher, "interrupted"), (researcher, "done"), (writer, "done"), (0, "done")] if nth == 1 else
                         [(researcher, "done"), (writer, "done"), (0, "interrupted"), (0, "done")])
-        turns = (await again.call("agent.history.list", {"member_id": researcher}))["turns"]
-        assert [turn["task_step"]["task_id"] for turn in turns if turn["question"] == STEPS[0]["goal"]] == [task["id"]]
-        told = (await again.call("agent.history.list", {"conversation_id": task["conversation_id"]}))["turns"]
-        assert [(turn["status"], bool(turn["text"])) for turn in told if turn["id"] != task["run_turn_id"]] == [("done", True)]
+        told = (await again.call("agent.history.list", {"member_id": 0, "conversation_id": task["conversation_id"]}))["turns"]
+        assert [(turn["task_step"]["member_id"] if "task_step" in turn else 0, turn["status"], bool(turn["text"]))
+                for turn in reversed(told) if turn["id"] != task["run_turn_id"]] == [
+                    (researcher, "done", True), (writer, "done", True), (0, "done", True)]
+        assert (await again.call("agent.history.list", {"member_id": researcher}))["turns"] == []
     finally:
         await again.aclose()
 

@@ -2,7 +2,7 @@
 
 ## Raphael's proposals and tasks
 
-R-PROACTIVE-01 to R-PROACTIVE-12 (there is no 09) and R-PROACTIVE-UI-01 to R-PROACTIVE-UI-05. Raphael's header is a slime's
+R-PROACTIVE-01 to R-PROACTIVE-13 (there is no 09) and R-PROACTIVE-UI-01 to R-PROACTIVE-UI-05. Raphael's header is a slime's
 pill with three tabs always shown beneath it (the feed, which is the conversation itself, then proposals and tasks), and Raphael
 has an entry of its own at the top of the sidebar, flat like the slimes' rows and a square on the folded rail (on a Mac it has a row
 of its own, below the window's buttons that macOS draws at the top left); the account menu has none. The entry is Raphael's face and
@@ -17,10 +17,13 @@ file, with its mark and a line that says what it is.
 A task has a conversation of its own, with Raphael: the header keeps Raphael's face and name, and beneath them stands the task's title
 with its state in words. Its plan is a checklist: while the task works or waits it stands last in the
 conversation, which opens with it alone, and once every step is done it folds into this line, which opens it, centred beneath it, at any time;
-it ticks as the steps run in the background, one member each. In that member's conversation the step is headed as a
-task of Raphael's, never as a routine, and pressing that line opens the task. What a task waits for is one card right beneath the
-checklist: a new slime to create, a stuck step to hand on, a member's own permission question, or a member waiting in its own
-conversation. When every step is done Raphael writes the result as a message in that conversation, and the task waits for the owner to
+it ticks as the steps run in the background, one member each. Each member comes into the task's conversation to do its step: the step's
+line has its face, name and goal, its words, files, pages, cards and moving face stand there, words typed there reach it and Stop there
+ends the step, and the Computer tab shows that member's own screen. Until the step ends the member is out: its own conversation shows one
+notice above a composer that takes nothing, with a button that opens the task, the work-status list names the task beside its face, and what
+waits there goes out once it is back (R-PROACTIVE-13). What a task waits for is one card right beneath the
+checklist: a new slime to create, a stuck step to hand on or a member's own permission question; a question, an app to connect or a secret
+has its card on the step's own line. When every step is done Raphael writes the result as a message in that conversation, and the task waits for the owner to
 look: only their Done finishes it. In the tasks tab a row is its slimes in one picture, its title and where the task is in words (who does
 which step, what it waits for, or what came of it); a result to look at has that Done in its row, and every row has its Delete, which stops
 a task at once and removes it with its conversation.
@@ -52,7 +55,7 @@ above it, and fails on any difference of half a pixel or more.
 `proactive-finish` presses Done and `proactive-delete` Delete in a task's row. `proactive-page` opens a page inside a task and checks that one back button is left.
 `proactive-slime-unchanged` checks that a slime's header has no tabs. Core behaviour (proposal limits, the steps' order, the next member after a failure, approvals, deleting a task, the written result, a run cut off by closing the app, the built-in
 routines made once, the patrol switched on and the brief off, their words and their silence without a model) is in
-`core/tests/proactive/test_proactive.py` and `test_proactive_rules.py`, what a slime does with them for the owner in `test_task_manage.py`, and `test_app_wiring.py` runs a task and a patrol through the
+`core/tests/proactive/test_proactive.py` and `test_proactive_rules.py`, what a slime does with them for the owner in `test_task_manage.py`, a member out in a task in `test_dispatched.py`, and `test_app_wiring.py` runs a task and a patrol through the
 real background engine with the offline model (`core/tests/background/test_silent_routine.py` has the endings of a run that may stay
 silent); a PNG cannot prove any of it.
 

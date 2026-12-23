@@ -536,7 +536,7 @@ export interface TurnLook {
   signinTurnId?: number;
   nextStepTurnId?: number;
   face: (loop: boolean) => string;
-  liveFace?: () => string;
+  liveFace?: (doer?: number) => string;
   activityLabel?: string;
   query?: string;
   skills?: ReadonlyMap<string, number>;
@@ -551,9 +551,14 @@ export interface TurnLook {
   part?: TurnPart;
 }
 
-export function routineLineHTML(turn: AgentTurn, hasRoutine?: TimelineState["hasRoutine"]): string {
+export const turnDoer = (turn: AgentTurn): number => turn.task_step?.member_id ?? turn.member_id ?? 0;
+
+export function routineLineHTML(turn: AgentTurn, hasRoutine?: TimelineState["hasRoutine"], look?: Pick<TurnLook, "memberFace">): string {
   const title = turn.question.trim();
-  if (turn.task_step && turn.task_step.conversation_id === turn.conversation_id) return `<div class="routine-origin">${ico("steps")}<span>${esc(title)}</span></div>`;
+  if (turn.task_step && turn.task_step.conversation_id === turn.conversation_id) {
+    const doer = turnDoer(turn), face = doer ? look?.memberFace?.(doer, 20) : "";
+    return `<div class="routine-origin">${face ? `${face}<b>${esc(turn.task_step.member_name ?? "")}</b>` : ico("steps")}<span>${esc(title)}</span></div>`;
+  }
   if (turn.task_step) {
     const { task_id, conversation_id } = turn.task_step;
     const line = ico("steps") + `<span>${esc(t("proactive.stepLine", { p0: raphaelName() }))}${title ? ` · ${esc(title)}` : ""}</span>`;
@@ -626,7 +631,7 @@ function messageBlockHTML(turn: AgentTurn, key: string, text: string, time: numb
   const actions = messageActionsHTML(time, regenerate, undefined, reply && !earlier, retry);
   const firstActions = finished ? actions.replace(copy, copy + readAloudActionHTML()) : actions;
   const content = reply ? replyContentHTML(text, query, turn.status === "running", undefined, state.files, partActionsHTML(finished), firstActions, mentions) : `<div class="ans progress"><div class="message-text">${messageHTML(text, query)}</div></div>`;
-  return `<div class="chat-message${expanded ? " is-expanded" : ""}" data-message="${esc(key)}"${reply ? ` data-reply="true"${turn.status === "running" ? "" : ` data-path-member="${turn.member_id ?? 0}"`}` : ""}>` +
+  return `<div class="chat-message${expanded ? " is-expanded" : ""}" data-message="${esc(key)}"${reply ? ` data-reply="true"${turn.status === "running" ? "" : ` data-path-member="${turnDoer(turn)}"`}` : ""}>` +
     (reply && origin && sourceOf(turn) === "routine" && !turn.task_step ? routineLineHTML(turn, state.hasRoutine) : "") +
     withReactions(content, turn.reactions?.[key]) +
     (reply && last && !earlier ? usageActionHTML(turn) + signinActionHTML(turn, state, latestFailure) : "") +
@@ -669,11 +674,11 @@ function rerunActionHTML(turn: AgentTurn, state: TimelineState, regenerate: bool
 }
 
 
-export function livePresenceHTML(look: TurnLook, progress?: string, showAction = true): string {
-  const face = look.liveFace?.() ?? look.face(true);
+export function livePresenceHTML(look: TurnLook, progress?: string, showAction = true, doer?: number): string {
+  const face = look.liveFace?.(doer) ?? look.face(true);
   const current = face.replace(/\sdata-(?:tooltip|presence-member)="[^"]*"/g, "");
   if (!showAction) return `<div class="live-presence" role="status">${face}</div>`;
-  const text = progress?.trim() || look.activityLabel?.trim() || t("work.thinking");
+  const text = progress?.trim() || !doer && look.activityLabel?.trim() || t("work.thinking");
   return `<div class="live-presence" role="status" data-tooltip="${esc(text)}">${current}<span class="live-action shimmer">${esc(text)}</span></div>`;
 }
 
@@ -1069,7 +1074,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const held = !state.cardsShown.has(asRun);
   const carded: AgentTurn = held ? { ...turn, connectors: turn.connectors?.filter(card => !card.suggested), connection_proposals: [], pairings: [], templates: [], drafts: [], pages: [] } : turn;
   if (handed) {
-    const name = turn.member_id ? look.memberName?.(turn.member_id) : raphaelName();
+    const name = turnDoer(turn) ? look.memberName?.(turnDoer(turn)) : raphaelName();
     const cards = ownerQuestionsHTML(turn, true) + connectorCardsHTML(turn) + secretCardsHTML(turn) + chatCardsHTML(turn) + computerCardsHTML(turn) +
       permissionCardsHTML(turn, look.answerable, name) + ownerQuestionsHTML(turn, false);
     return `<li class="tn" data-id="${id}" data-status="${esc(turn.status)}"${live ? ' data-live="true"' : ""}>` + receivedLineHTML(turn, look) +
@@ -1081,7 +1086,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
         actions: btn(esc(t("cards.retry")), "sm pri", ' data-act="continue-turn"') }) : "";
   const textAnswer = turn.unfinished_cause || turn.status === "confirm" || settledDraft || turn.route === "draft" || !turn.text.trim() || cardAsks(turn, turn.text)
     ? "" : messageBlockHTML(turn, "reply", turn.text, turn.created_at_ms, query, state, true, regenerate, true, true, turn.id === look.signinTurnId, look.mentions);
-  const name = turn.member_id ? look.memberName?.(turn.member_id) : raphaelName();
+  const name = turnDoer(turn) ? look.memberName?.(turnDoer(turn)) : raphaelName();
   const part = look.part, first = part?.from === undefined && part?.owner !== "answer", ends = part?.until === undefined;
   const queued = (turn.status === "queued" || !!turn.steering) && !earlierVersion(turn) && !state.sendingNow.has(turn.id);
   const cancellable = live || turn.status === "confirm" || turn.task?.state === "waiting";
@@ -1107,7 +1112,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
       : "") +
     turnEventsHTML(turn, look) + mailHandedLinesHTML(turn, look);
   if (part?.owner === "question") return head ? line(" is-owner-only", head) : "";
-  const stepLine = turn.task_step && part?.from === undefined ? routineLineHTML(turn) : "";
+  const stepLine = turn.task_step && part?.from === undefined ? routineLineHTML(turn, undefined, look) : "";
   if (!ends) {
     const stretch = hasMsgs ? turnMessagesHTML(turn, state, query, regenerate, revealing, "", waitingForOwner, turn.id === look.signinTurnId, part, look.mentions) : "";
     if (!stretch && !head) return "";
@@ -1127,21 +1132,21 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
     permissionCardsHTML(turn, look.answerable, name) + mailCardsHTML(carded, look) + pageCardsHTML(carded) + (held ? "" : feedCardsHTML(turn, look.taskState, look.proposalOf, look.cardTurn)) +
     ownerQuestionsHTML(turn, false) + unfinished +
     (turn.status === "confirm" ? `<div class="turn-question" data-question-turn="${id}"></div>` : "") +
-    (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words") : "") +
+    (want && !look.deferPresence && (look.presenceTurnId === undefined || look.presenceTurnId === turn.id) ? livePresenceHTML(look, latestProgress(turn), want === "words", turn.task_step?.member_id) : "") +
     `</div></div>`) +
     (held ? "" : [...publicEventsHTML(turn, true).values()].join("")));
 }
 
 export const dayHTML = (label: string): string => `<li class="day"><span>${esc(label)}</span></li>`;
 
-export function pendingTurnHTML(question: string | null, _source: string, look: TurnLook, files: readonly TurnAttachment[] = [], request?: { id?: string; time: number; quote?: MessageQuote }, nowMs = Date.now(), expanded = false, showPresence = true, tail?: { progress?: string; words?: boolean }): string {
+export function pendingTurnHTML(question: string | null, _source: string, look: TurnLook, files: readonly TurnAttachment[] = [], request?: { id?: string; time: number; quote?: MessageQuote }, nowMs = Date.now(), expanded = false, showPresence = true, tail?: { progress?: string; words?: boolean; doer?: number }): string {
   void nowMs;
   const words =
     question === null ? `<span class="shimmer">${esc(t("agent.hearing"))}</span>` : question.trim() === "" ? "" : ownerMessageHTML(question.trim(), "", look.mentions ?? [], look.skills);
   return (
     `<li class="tn is-pending is-owner-only"${request?.id ? ` data-session="${esc(request.id)}"` : ""}>` +
     `<div class="me"><div class="chat-message owner-message${expanded ? " is-expanded" : ""}" data-message="question" data-expandable="true">${bubbleHTML(words, files, request?.quote, messageExpandHTML(question ?? "", expanded))}${request?.id ? messageActionsHTML(request.time, false, "cancel") : ""}</div></div>` +
-    (showPresence ? `<div class="ra"><div class="ra-body">${livePresenceHTML(look, tail?.progress, tail?.words ?? true)}</div></div>` : "") + `</li>`
+    (showPresence ? `<div class="ra"><div class="ra-body">${livePresenceHTML(look, tail?.progress, tail?.words ?? true, tail?.doer)}</div></div>` : "") + `</li>`
   );
 }
 

@@ -14,6 +14,7 @@ from ..clock import wall_clock_ms
 from ..frame_navigation import FRAME_NAVIGATION
 from ..memory.scan import find_secret
 from ..protocol import INTERNAL_ERROR, NOT_FOUND, RpcError, invalid_params
+from .history import performer_sql
 from .page_style import BASE
 
 HTML_BYTES = 256 * 1024
@@ -467,7 +468,7 @@ class PageStore:
         inputs, result = json.dumps(tool_input or {}, ensure_ascii=False), json.dumps(tool_result or {}, ensure_ascii=False)
         checked_text(inputs, "tool_input", 64 * 1024)
         checked_text(result, "tool_result", 256 * 1024)
-        turn = self.conn.execute("SELECT member_id, conversation_id FROM agent_turns WHERE id=?", (turn_id,)).fetchone()
+        turn = self.conn.execute(f"SELECT {performer_sql('t')} AS member_id, conversation_id FROM agent_turns t WHERE id=?", (turn_id,)).fetchone()
         if turn is None or turn["member_id"] != member_id or turn["conversation_id"] != conversation_id:
             raise PageError("gone", "The page's conversation is gone")
         page_id, now = secrets.token_urlsafe(24), self.now_ms()

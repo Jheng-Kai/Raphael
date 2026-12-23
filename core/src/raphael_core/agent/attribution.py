@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from .history import Turn, is_readable
 
 WHY_CHARS = 120
+STEP_SESSION = "proactive:"
 
 
 def unfinished_note(turn: Turn) -> str:
@@ -26,13 +27,17 @@ def from_colleague(turn: Turn) -> bool:
 
 
 def is_task_step(turn: Turn) -> bool:
-    return turn.route == "routine" and turn.session_id.startswith("proactive:")
+    return turn.route == "routine" and turn.session_id.startswith(STEP_SESSION)
+
+
+def performer(turn: Turn) -> int:
+    return turn.peer_id if is_task_step(turn) and turn.peer_id is not None else turn.member_id
 
 
 def turn_speakers(turn: Turn) -> tuple[str, str]:
     if turn.route == "exchange":
         return "requesting assistant", "responding assistant"
-    speaker = f"assistant (member {turn.member_id})" if turn.member_id else "Raphael"
+    speaker = f"assistant (member {performer(turn)})" if performer(turn) else "Raphael"
     if turn.source == "alarm":
         return speaker, speaker
     if turn.route == "routine" or turn.source == "routine":

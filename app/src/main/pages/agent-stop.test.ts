@@ -1317,6 +1317,24 @@ test.each([
   expect(api.membersGreet).not.toHaveBeenCalled();
 });
 
+test("a member's step in a task is headed by that member, whose face works below the checklist and beside its own words", async () => {
+  const step = (more: Partial<AgentTurn>) => at(32, { source: "routine", route: "routine", question: "Collect the list",
+    task_step: { task_id: 5, conversation_id: 1, member_id: 3, member_name: "Sample" }, ...more });
+  const face = () => $(".live-presence .slime-surface").dataset.slimeReuse!.split(":").slice(-1)[0];
+  turns = [step({})];
+  api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan() }));
+  mount(); await flush();
+  expect(shownLines()).toEqual(["32", "plan", "face"]);
+  expect($(".thread .routine-origin b").textContent).toBe("Sample");
+  expect($(".thread .routine-origin > span:last-child").textContent).toBe("Collect the list");
+  expect(presences()).toHaveLength(1);
+  expect(face()).toBe("3");
+  turns = [step({ status: "done", text: "Three lists", messages: reply("Three lists") }), at(33)];
+  await refresh({ type: "AgentTurn", turn_id: 33, member_id: 0 });
+  expect($('.tn[data-id="32"] [data-path-member]').dataset.pathMember).toBe("3");
+  expect(face()).toBe("0");
+});
+
 test("closing the search brings a task's checklist back at once", async () => {
   turns = [at(31, { status: "done", text: "Sample note", messages: reply("Sample note") })];
   api.agentHistoryList.mockImplementation(async () => ({ turns, plan: plan() }));

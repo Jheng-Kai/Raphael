@@ -213,6 +213,18 @@ def test_a_delivered_picture_whose_mime_is_unknown_is_still_media(conn):
     assert [(item['name'], item['kind']) for item in snapshot(conn, 0)['files']] == [('Sketch', 'image')]
 
 
+def test_what_a_member_makes_in_a_task_is_in_its_own_library_and_a_page_opens_with_no_conversation(conn):
+    history, step = turn(conn, at=3000, source='routine', peer_id=3)
+    conn.execute("UPDATE agent_turns SET route='routine' WHERE id=?", (step,))
+    media(history, step, name='launch-film.mp4', key='d' * 32 + '.mp4', mime='video/mp4')
+    conversation = conn.execute('SELECT conversation_id FROM agent_turns WHERE id=?', (step,)).fetchone()[0]
+    PageStore(conn, now_ms=lambda: 3000).write(turn_id=step, member_id=3, conversation_id=conversation, title='Shot list', html='<p>1</p>')
+    files = snapshot(conn, 3)['files']
+    assert sorted((item['name'], item['turn_id'], item['conversation_id']) for item in files) == [
+        ('Shot list', None, None), ('launch-film.mp4', step, conversation)]
+    assert snapshot(conn, 0)['files'] == []
+
+
 def test_a_file_the_member_hands_over_from_its_own_background_work_is_in_the_library(conn):
     history, work = turn(conn, member=3, at=3000, source='worker', peer_id=3)
     media(history, work, name='launch-film.mp4', key='d' * 32 + '.mp4', mime='video/mp4')

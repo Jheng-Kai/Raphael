@@ -51,6 +51,7 @@ export interface Proactive {
   follow(event: MainEvent): void;
   overview(): ProactiveOverview | null;
   taskOf(conversation: number | undefined): ProactiveTask | undefined;
+  outIn(member: number): ProactiveTask | undefined;
   taskState(taskId: number): ProactiveTaskState | undefined;
   proposalOf(proposalId: number): ProposalStands;
   click(event: MouseEvent): boolean;
@@ -371,7 +372,7 @@ export function createProactive(host: ProactiveHost): Proactive {
   onLocaleChange(draw);
 
   return {
-    view: () => view, go, draw, load, follow, overview: () => overview, taskOf, taskState: id => taskById(id)?.state, proposalOf, click,
+    view: () => view, go, draw, load, follow, overview: () => overview, taskOf, outIn: member => overview?.active.find(task => task.out === member), taskState: id => taskById(id)?.state, proposalOf, click,
     answering: key => busy.has(key),
     stamp: (turn, cardTurn) => feedCardsHTML(turn, id => taskById(id)?.state, proposalOf, cardTurn),
     keepPlan: (conversation, plan) => {

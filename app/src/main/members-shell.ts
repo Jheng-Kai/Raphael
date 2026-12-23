@@ -43,7 +43,7 @@ const REFRESH_DELAY_MS = 300;
 
 export interface MembersHost {
   onOpenConversation?(member: number, conversation: number, turn?: number): void;
-  onOpenPage?(member: number, page: { id: string; title: string; conversation?: number; turn: number }): void;
+  onOpenPage?(member: number, page: { id: string; title: string; conversation?: number; turn?: number }): void;
   conversationOf?(member: number): number | undefined;
   app: AppContext;
   onSelect(id: number, sameThread?: boolean): void;

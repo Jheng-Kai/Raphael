@@ -110,6 +110,7 @@ describe("a member's panel", () => {
     const files = [
       { id: 'page:abc', title: 'Tokyo list', name: 'Tokyo list', kind: 'page', at_ms: Date.now(), day: '2026-11-14', turn_id: 41, conversation_id: 12 },
       { id: 'page:def', title: 'No conversation', name: 'No conversation', kind: 'page', at_ms: Date.now() - 1000, day: '2026-11-14', turn_id: 42 },
+      { id: 'page:ghi', title: 'Made in a task', name: 'Made in a task', kind: 'page', at_ms: Date.now() - 2000, day: '2026-11-14', turn_id: null, conversation_id: null },
     ];
     api.core.mockImplementation(async method => method === 'members.library' ? { files, has_more: false } : {});
     const panel = mount(); await flush();
@@ -118,7 +119,9 @@ describe("a member's panel", () => {
     panel.select('library'); await flush();
     panel.el.querySelector<HTMLElement>('[data-panel-file="page:abc"]')!.click();
     panel.el.querySelector<HTMLElement>('[data-panel-file="page:def"]')!.click();
-    expect(openPage.mock.calls).toEqual([[{ id: 'abc', title: 'Tokyo list', conversation: 12, turn: 41 }], [{ id: 'def', title: 'No conversation', conversation: undefined, turn: 42 }]]);
+    panel.el.querySelector<HTMLElement>('[data-panel-file="page:ghi"]')!.click();
+    expect(openPage.mock.calls).toEqual([[{ id: 'abc', title: 'Tokyo list', conversation: 12, turn: 41 }], [{ id: 'def', title: 'No conversation', conversation: undefined, turn: 42 }],
+      [{ id: 'ghi', title: 'Made in a task', conversation: undefined, turn: undefined }]]);
     expect(openTurn).not.toHaveBeenCalled();
     host.openPage = undefined;
     panel.el.querySelector<HTMLElement>('[data-panel-file="page:abc"]')!.click();

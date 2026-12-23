@@ -50,7 +50,7 @@ import type { BackgroundQuestions } from "../background-questions";
 import { RAPHAEL_ID, faceHTML, memberPlaceholder, unreadFromIn } from "../members";
 import { createMembers } from "../members-shell";
 import { createProactive } from "../proactive";
-import { cardTurns, livePlan, planHTML } from "../proactive-cards";
+import { cardTurns, livePlan, outHTML, planHTML } from "../proactive-cards";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
 import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn, waitingTurn } from "../conversation";
@@ -101,10 +101,11 @@ import {
   safeMediaSrc,
   signinOf,
   stepsOpen,
+  turnDoer,
   turnHTML,
   wantsRefresh,
 } from "../timeline";
-import type { PageArgument, AgentQuestion, AgentTurn, AppContext, CliBrainId, GroupDraft, MemberDraft, MessageQuote, OwnerQuestion, Page, TurnAttachment, WireAttachment } from "../types";
+import type { PageArgument, AgentQuestion, AgentTurn, AppContext, CliBrainId, GroupDraft, Member, MemberDraft, MessageQuote, OwnerQuestion, Page, TurnAttachment, WireAttachment } from "../types";
 import { closeAndPress } from "../dismissals";
 import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
 import { askInChat } from "../chat-ask";
@@ -287,10 +288,11 @@ export function createAgent(app: AppContext, places?: {
   el.prepend(members.column);
   el.append(members.details);
   el.append(members.settings.el);
-  const desktop = mountDesktopViewer(members.details, () => members.current(), {
+  let screenOf = (): number => members.current();
+  const desktop = mountDesktopViewer(members.details, () => screenOf(), {
     timeline: el.querySelector<HTMLElement>(".thread")!, conversation: () => conversationId(),
-    name: () => members.nameOf(members.current()),
-    face: () => members.faceOf(members.current(), 22),
+    name: () => members.nameOf(screenOf()),
+    face: () => members.faceOf(screenOf(), 22),
     closePanel: () => members.setDetails(false),
     openPanel: () => { if (!members.settings.isOpen()) members.computer(); }, panelVisible: () => members.detailsOpen() && members.details.dataset.detailsTab === 'computer',
     detailsOpen: () => members.detailsOpen(),
@@ -327,9 +329,10 @@ export function createAgent(app: AppContext, places?: {
     roster: () => members.roster(),
     face: member => faceHTML(member, 22, { moving: true }),
     task: conversation => proactive.taskOf(conversation ?? undefined)?.title,
+    out: member => proactive.outIn(member)?.conversation_id,
     open: (member, conversation) => {
       if (conversation === null) members.select(member);
-      else openConversation(member, conversation);
+      else openConversation(proactive.taskOf(conversation) ? RAPHAEL_ID : member, conversation);
     },
   });
   const raphaelMember = () => members.roster().find(member => member.id === RAPHAEL_ID);
@@ -347,10 +350,11 @@ export function createAgent(app: AppContext, places?: {
     openConversation: id => openConversation(RAPHAEL_ID, id),
     openRaphael: () => app.go("agent", "raphael"),
     openMember: id => members.select(id),
-    redraw: () => { presentationVersion++; if (visible && !scroller.hidden) render(); },
+    redraw: () => { presentationVersion++; statusLight.draw(); drawComposerTask(); if (visible && !scroller.hidden) { render(); desktop.sync(); } },
     refresh: () => scheduleRefresh(),
     reread: () => { wholeReadDue(RAPHAEL_ID); scheduleRefresh(); },
   });
+  screenOf = () => (members.current() === RAPHAEL_ID ? proactive.taskOf(conversationId())?.out : undefined) ?? members.current();
   document.addEventListener("visibilitychange", proactive.draw);
   const conversationCache = new Map<number, ConversationInfo[]>();
   let targetTurn: number | undefined;
@@ -358,6 +362,7 @@ export function createAgent(app: AppContext, places?: {
   const quotaHost = document.createElement("div"); quotaHost.className = "quota-chips";
   quotaHost.hidden = true;
   const modelHost = document.createElement("div"); modelHost.className = "model-chips";
+  const outHost = document.createElement("div"); outHost.className = "model-chips";
   let quotas: { provider: string; reset_at_ms: number | null }[] = [];
   let lows: (QuotaWarning & { until?: number })[] = [];
   const quotaClosed = new Set<string>();
@@ -811,10 +816,10 @@ export function createAgent(app: AppContext, places?: {
     const shared = { unfinishedTurnId, unfinishedError: unfinishedError && unfinishedError.id === unfinishedTurnId ? unfinishedError.text : undefined, regenerateTurnId: busy ? undefined : latest, revealing: (id: number) => pacing.waiting(id), waitingForOwner: desktop.waitingForOwner, memberName: members.nameOf, memberFace: (id: number, size = 18) => members.faceOf(id, size), memberAccent: members.accentOf, mentions: members.mentionTargets(),
       skills: new Map(slashMenu.skills().filter(skill => skill.enabled).map(skill => [(skill.slash_name ?? skill.name).toLowerCase(), skill.id])),
       answerable: (cardId: string) => question?.id === cardId && !answering, taskState: proactive.taskState, proposalOf: proactive.proposalOf };
-    if (inRaphael()) return { ...shared, face: moving => faceHTML(members.member(), 26, { moving }), liveFace: () => faceHTML(members.member(), 28, { moving: true }), activityLabel: members.member().activity_label };
     const member = members.member();
-    return { ...shared, face: moving => faceHTML(member, 26, { moving }), liveFace: () => faceHTML(member, 28, { moving: true }), activityLabel: member.activity_label };
+    return { ...shared, face: moving => faceHTML(member, 26, { moving }), liveFace: doer => faceHTML(person(doer), 28, { moving: true }), activityLabel: member.activity_label };
   };
+  const person = (id: number | undefined): Member => members.roster().find(one => one.id === id) ?? members.member();
   function setQuestion(next: AgentQuestion | null): void {
     if (next) questions.set(next.id, { prompt: next, owner: next.member_id ?? questions.get(next.id)?.owner ?? askingMember ?? RAPHAEL_ID });
     else if (question) { questions.delete(question.id); answeringQuestions.delete(question.id); }
@@ -1079,7 +1084,7 @@ export function createAgent(app: AppContext, places?: {
     const cardTurn = cardTurns(turns, proactive.proposalOf);
     const turnLook = { ...shape, cardTurn, deferPresence: tailPresence, presenceTurnId: tail ? null : standing?.id ?? null };
     const compacting = sentHere.some(sent => appCommandOf(sent.text) === "compact");
-    const tailWords = { progress: compacting ? t("work.compacting") : standing ? latestProgress(standing) : undefined, words: compacting || !standing || standingWants === "words" };
+    const tailWords = { progress: compacting ? t("work.compacting") : standing ? latestProgress(standing) : undefined, words: compacting || !standing || standingWants === "words", doer: standing?.task_step?.member_id };
     const latestFailedTurnId = newestMatch(chronological, turn => turn.status === "error" || !!turn.task && ["failed", "interrupted", "cancelled", "limit"].includes(turn.task.state))?.id;
     const signinTurnId = latestAnsweredId();
     windowMount.sync();
@@ -1101,7 +1106,7 @@ export function createAgent(app: AppContext, places?: {
           return renderedTurns.line(item.key, shown === turn ? historyRevisions.get(turn) ?? turn : shown, [presentationVersion, getLocale(), shape.mentions, turnLook.query ?? "", details.has(turn.id),
             state.open.get(turn.id), state.thinkingOpen.get(turn.id), expanded, task !== undefined && state.stopping.has(task), state.sendingNow.has(turn.id), task !== undefined && state.rerunning.has(task),
             state.workStartedAt.get(turn.id), state.signin.get(turn.id), view.messages?.length, pacing.waiting(turn.id), desktop.waitingForOwner(turn.id),
-            turnLook.presenceTurnId === turn.id, fileLinks(turn, state.files), live ? shape.activityLabel : "", live ? members.member().activity ?? "" : "", turn.permissions?.some(card => shape.answerable?.(card.id)), turn.id === latestFailedTurnId, turn.id === signinTurnId, turn.id === shape.unfinishedTurnId, turn.id === shape.unfinishedTurnId && shape.unfinishedError,
+            turnLook.presenceTurnId === turn.id, fileLinks(turn, state.files), live ? shape.activityLabel : "", live ? person(turnDoer(turn)).activity ?? "" : "", turn.permissions?.some(card => shape.answerable?.(card.id)), turn.id === latestFailedTurnId, turn.id === signinTurnId, turn.id === shape.unfinishedTurnId, turn.id === shape.unfinishedTurnId && shape.unfinishedError,
             item.together?.map(earlier => `${earlier.id}:${earlier.status}:${earlier.messages?.length ?? 0}`).join(",") ?? "",
             editing, shown.version ?? 0, nextStep, proactive.stamp(turn, cardTurn),
             item.part ? `${item.part.from ?? ""}-${item.part.until ?? ""}-${item.part.owner ?? ""}` : "", tailPresence],
@@ -1123,7 +1128,7 @@ export function createAgent(app: AppContext, places?: {
     if (plan) out.push({ key: `plan:${kept!.id}`, html: `<li class="tn tn-plan"><div class="ra"><div class="ra-body">${plan}</div></div></li>` });
     if (tailPresence) {
       const at = !plan && last && mounted.some(waitingTurn) ? out.findIndex(line => line.key === last.key) + 1 : out.length;
-      out.splice(at, 0, { key: `presence:${memberId()}:${conversationId()}`, html: `<li class="tn tn-presence"><div class="ra"><div class="ra-body">${livePresenceHTML(shape, tailWords.progress, tailWords.words)}</div></div></li>` });
+      out.splice(at, 0, { key: `presence:${memberId()}:${conversationId()}`, html: `<li class="tn tn-presence"><div class="ra"><div class="ra-body">${livePresenceHTML(shape, tailWords.progress, tailWords.words, tailWords.doer)}</div></div></li>` });
     }
     return out;
   }
@@ -2188,7 +2193,7 @@ export function createAgent(app: AppContext, places?: {
     const pending = outgoing.find(item => item.requestId === control.closest<HTMLElement>("[data-session]")?.dataset.session);
     if (!source && !pending) return;
     composerQuote = { text: source ? messagePlainText(source.text, source.markdown) : pending!.text,
-      author: !source || source.key === "question" ? t("chat.you") : members.nameOf(source.turn.member_id ?? memberId()) };
+      author: !source || source.key === "question" ? t("chat.you") : members.nameOf(source.turn.task_step?.member_id ?? source.turn.member_id ?? memberId()) };
     drawQuote(); focusComposer();
   }
 
@@ -2512,6 +2517,11 @@ export function createAgent(app: AppContext, places?: {
     voiceButton.setAttribute("aria-label", t("agent.voice"));
     voiceButton.disabled = !task && conversationId() === undefined;
     drawTaskSlot(composer, task ? question ? "waiting" : task.state : "idle", task !== null && stoppingComposerTasks.has(task.key));
+    const out = task ? undefined : proactive.outIn(memberId());
+    composer.inert = !!out;
+    patchHTML(outHost, out ? outHTML(out) : "");
+    if (!out) outHost.remove();
+    else if (outHost.nextElementSibling !== composer) composer.before(outHost);
     watchStop();
   }
 
@@ -3044,14 +3054,16 @@ export function createAgent(app: AppContext, places?: {
   });
 
   let libraryReturn: { member: number; conversation: number | undefined; bottom: boolean; top: number; window: ReturnType<typeof turnWindow.snapshot>; spoke: boolean } | null = null;
-  async function openLibraryPage(page: { id: string; title: string; conversation?: number; turn: number }): Promise<void> {
+  async function openLibraryPage(page: { id: string; title: string; conversation?: number; turn?: number }): Promise<void> {
     const back = { member: memberId(), conversation: conversationId(), bottom: atBottom(), top: scroller.scrollTop, window: turnWindow.snapshot(), spoke: false };
     libraryReturn = back;
     const opened = pagesHost.show(page.id, page.title, () => leaveLibraryPage(back));
     const conversation = page.conversation ?? back.conversation;
     try {
-      if (conversation !== undefined && conversation !== back.conversation) openConversation(back.member, conversation, page.turn, true);
-      else if (!thread.querySelector(`.tn[data-id="${page.turn}"]`)) await revealTurn(page.turn);
+      if (page.turn !== undefined) {
+        if (conversation !== undefined && conversation !== back.conversation) openConversation(back.member, conversation, page.turn, true);
+        else if (!thread.querySelector(`.tn[data-id="${page.turn}"]`)) await revealTurn(page.turn);
+      }
     } catch (error) {
       pagesHost.close();
       toaster.info(describeError(error));
