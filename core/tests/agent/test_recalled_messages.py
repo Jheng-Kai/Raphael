@@ -37,3 +37,34 @@ async def test_a_later_request_remembers_the_passage_quoted_during_or_between_tu
     last = prompt(client.chat_calls[-1])
     assert "Use this one" in last
     assert "night train" in last
+
+
+async def stopped_work(make_rig, client, stop):
+    rig = make_rig()
+    looking = asyncio.Event()
+
+    async def never(**kwargs):
+        looking.set()
+        await asyncio.Event().wait()
+
+    client.chats = [chat('{"messages":["I will sort the wiki now."]}', ("local_time", {})), never if stop else chat("Sorted."), chat("You stopped it.")]
+    task = asyncio.create_task(typed(rig, "Sort the wiki"))
+    if stop:
+        await asyncio.wait_for(looking.wait(), 2)
+        turn = rig.history.list(limit=1)[0]
+        await rig.call("agent.history.stop", {"session_id": turn.session_id, "member_id": 0, "turn_id": turn.id})
+    await asyncio.gather(task, return_exceptions=True)
+    await until(lambda: not rig.service._drains)
+    await typed(rig, "Why did the work end?")
+    return prompt(client.chat_calls[-1])
+
+
+async def test_a_later_request_distinguishes_stopped_work_from_a_failure(make_rig, client):
+    told = await stopped_work(make_rig, client, True)
+    assert "Sort the wiki" in told and "I will sort the wiki now." in told
+    assert "it was stopped" in told and "it failed" not in told
+
+
+async def test_a_later_request_keeps_finished_work_complete(make_rig, client):
+    told = await stopped_work(make_rig, client, False)
+    assert "Sorted." in told and "it was stopped" not in told and "it failed" not in told
