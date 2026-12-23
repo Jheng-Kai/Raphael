@@ -44,3 +44,30 @@ async def test_words_sent_between_answers_keep_their_order(make_rig, client):
     await typed(rig, "Message B")
     await until(lambda: not rig.service._drains)
     assert shown(rig) == ["Message A", "The answer to A.", "Message B", "The answer to B."]
+
+
+async def test_stop_gives_back_a_message_the_answer_never_saw(make_rig, client):
+    rig = make_rig()
+    writing, go, again = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def first(**kwargs):
+        writing.set()
+        await go.wait()
+        return chat("The answer to A.")
+
+    async def second(**kwargs):
+        again.set()
+        await asyncio.Event().wait()
+
+    client.chats = [first, second]
+    task = asyncio.create_task(typed(rig, "Message A"))
+    await asyncio.wait_for(writing.wait(), 2)
+    await typed(rig, "Message B")
+    go.set()
+    await asyncio.wait_for(again.wait(), 2)
+    turn = next(t for t in rig.history.list(limit=9) if t.question == "Message A")
+    result = await rig.call("agent.history.stop", {"session_id": turn.session_id, "member_id": 0, "turn_id": turn.id})
+    await asyncio.gather(task, return_exceptions=True)
+    assert [item["text"] for item in result.get("returned", [])] == ["Message B"], shown(rig)
+    assert shown(rig) == ["Message A", "The answer to A."]
+    assert "Message B" in str(client.chat_calls[1]["messages"])
