@@ -9,7 +9,6 @@ from typing import Any
 
 from ..brain.openrouter import OpenRouterError
 from ..brain.providers.base import ModelProvider
-from ..brain.reasoning import REASONING_PARTS
 from ..brain.textnorm import authored_chinese
 from ..conversation_language import detect_language
 from ..memory.reflection import ACTIONS as MEMORY_ACTIONS
@@ -17,6 +16,9 @@ from ..memory.reflection import TARGETS as MEMORY_TARGETS
 from ..memory.reflection import Edit as MemoryEdit
 from ..memory.store import MemorySnapshot
 from ..worker.makeup import text_parts
+from ..worker.reply_json import (
+    KNOWN_KEYS, PROTOCOL_KEYS, STRONG_KEYS, authored_json, decode_reply, exact_envelope, typed_fields,
+)
 from .attribution import owner_lines
 from .failure import AgentFailure, failure_kind
 from .history import Turn
@@ -373,11 +375,8 @@ def _unpointed(text: str) -> tuple[str, bool]:
     return (re.sub(r"\n{3,}", "\n\n", text).strip(), True) if pointed else (text, False)
 
 
-_PROTOCOL_KEYS = frozenset({"prefix", "text", "messages", "detail", "memory", "need"})
-_KNOWN_KEYS = _PROTOCOL_KEYS | {"thinking", "progress"}
-_STRONG_KEYS = frozenset({"thinking", "progress", "memory", "need"})
-_TAIL_START = re.compile(r'"\s*,\s*"(?:' + "|".join(sorted(_PROTOCOL_KEYS)) + r')"\s*:')
-_OBJECT_OPEN = re.compile(r'\{\s*"(?:' + "|".join(sorted(_KNOWN_KEYS)) + r')"\s*:')
+_TAIL_START = re.compile(r'"\s*,\s*"(?:' + "|".join(sorted(PROTOCOL_KEYS)) + r')"\s*:')
+_OBJECT_OPEN = re.compile(r'\{\s*"(?:' + "|".join(sorted(KNOWN_KEYS)) + r')"\s*:')
 _FENCE = re.compile(r"```(?:json)?[ \t]*\n(.*?)\n?```", re.S)
 _LINE_OBJECT = re.compile(r"(?m)^[ \t]*\{")
 _CUT = object()
@@ -499,8 +498,8 @@ def _spoken(item: dict, *, final: bool) -> list[str]:
 
 def _protocol_objects(objects: list[dict], *, strict: bool = False) -> bool:
     final, earlier = objects[-1], objects[:-1]
-    return (any(item.keys() & _STRONG_KEYS for item in objects) and all(item.keys() <= _KNOWN_KEYS for item in earlier)
-            and bool(final.keys() & _KNOWN_KEYS) and not (strict and not final.keys() <= _KNOWN_KEYS))
+    return (any(item.keys() & STRONG_KEYS for item in objects) and all(item.keys() <= KNOWN_KEYS for item in earlier)
+            and bool(final.keys() & KNOWN_KEYS) and not (strict and not final.keys() <= KNOWN_KEYS))
 
 
 def _compose(lead: list[dict], words: str, trailing: list[dict], after: str = "") -> dict:
@@ -517,7 +516,7 @@ def _unfenced(text: str) -> str:
     def swap(match: re.Match) -> str:
         body = match[1].strip()
         objects, end, cut = _object_run(body, 0)
-        if objects and not cut and not body[end:].strip() and any(item.keys() & _STRONG_KEYS for item in objects):
+        if objects and not cut and not body[end:].strip() and any(item.keys() & STRONG_KEYS for item in objects):
             return "\n" + body + "\n"
         return match[0]
     return _FENCE.sub(swap, text).strip()
@@ -529,10 +528,10 @@ def _read_envelope(text: str, *, edges: bool = True, strict: bool = False) -> di
     if cut and not edges:
         return None
     if cut:
-        return None if lead and not all(item.keys() <= _KNOWN_KEYS for item in lead) else _CUT
+        return None if lead and not all(item.keys() <= KNOWN_KEYS for item in lead) else _CUT
     if not edges:
         return _single_or_run(lead, strict) if lead and not text[end:].strip() else None
-    if lead and not (_protocol_objects(lead) or all(item.keys() <= _KNOWN_KEYS for item in lead)):
+    if lead and not (_protocol_objects(lead) or all(item.keys() <= KNOWN_KEYS for item in lead)):
         return None
     fences, counted = 0, 0
     for match in _LINE_OBJECT.finditer(text):
@@ -560,18 +559,6 @@ def _single_or_run(objects: list[dict], strict: bool) -> dict | None:
     return _compose(objects[:-1], "", objects[-1:])
 
 
-def _exact_envelope(obj: Any) -> bool:
-    return isinstance(obj, dict) and ("text" in obj or "messages" in obj) and obj.keys() <= _KNOWN_KEYS and _typed(obj)
-
-
-def _typed(obj: dict) -> bool:
-    return all(
-        isinstance(item, list) and all(isinstance(part, str) for part in item) if key == "messages" else
-        isinstance(item, list) if key == "memory" else
-        isinstance(item, (dict, str)) if key == "need" else isinstance(item, str)
-        for key, item in obj.items())
-
-
 def _inner_envelope(value: str) -> dict | None:
     try:
         inner = _LENIENT.decode(value)
@@ -590,64 +577,20 @@ def _nested_envelope(body: str) -> dict | None:
         return read if isinstance(read, dict) else None
     if isinstance(value, str):
         return _inner_envelope(value)
-    if isinstance(value, dict) and value.keys() & _REPLY_FIELDS and not _authored_json(value):
+    if isinstance(value, dict) and value.keys() & _REPLY_FIELDS and not authored_json(value):
         return _normalize_envelope(value)
     return None
 
 
-def _reply_json(value: str):
-    text = value.strip()
-    envelope = text
-    fenced = re.fullmatch(r"```(?:json)?\s*\n(.*?)\n?```", text, re.S)
-    if fenced and any(line.lstrip().startswith("```") for line in fenced[1].splitlines()):
-        fenced = None
-    if fenced:
-        envelope = fenced[1].strip()
-    try:
-        obj = _LENIENT.decode(envelope)
-    except ValueError:
-        obj = None
-    return envelope, bool(fenced), obj
-
-
-def _protocol_metadata(obj: dict) -> bool:
-    fields = {key: obj[key] for key in obj.keys() & _STRONG_KEYS}
-    return any(key in obj for key in REASONING_PARTS) or bool(fields and _typed(fields))
-
-
-def _authored_json(obj: Any, *, fenced: bool = False) -> bool:
-    if isinstance(obj, list):
-        return not any(isinstance(item, dict) and _protocol_metadata(item) for item in obj)
-    if not isinstance(obj, dict) or not obj or _exact_envelope(obj) or _protocol_metadata(obj):
-        return False
-    if fenced:
-        return True
-    if isinstance(obj.get("text"), str) or isinstance(obj.get("messages"), str):
-        return False
-    if "messages" in obj and _typed({"messages": obj["messages"]}):
-        return False
-    return not obj.keys() <= _KNOWN_KEYS or not _typed(obj)
-
-
-def missing_reply_words(value: str) -> bool:
-    _, fenced, obj = _reply_json(value)
-    if _authored_json(obj, fenced=fenced):
-        return False
-    if isinstance(obj, dict):
-        reply = _normalize_envelope(obj)
-        return not (_one_line_text(reply.get("text")).strip() or _spoken(reply, final=True))
-    return isinstance(obj, list)
-
-
 def _reply_input(value: str, default_prefix: str | None = None, *, literal: bool = False) -> dict:
     text = value.strip()
-    envelope, fenced, obj = _reply_json(value)
+    envelope, fenced, obj = decode_reply(value)
     if obj is None and not fenced and (recovered := _broken_reply(text)) is not None:
         return recovered
-    if _authored_json(obj, fenced=fenced):
+    if authored_json(obj, fenced=fenced):
         return {"text": value, "prefix": default_prefix}
     if literal:
-        if _exact_envelope(obj) and not (fenced and obj.keys() == {"text"}):
+        if exact_envelope(obj) and not (fenced and obj.keys() == {"text"}):
             return _normalize_envelope({key: item for key, item in obj.items() if key not in ("memory", "need")})
         if isinstance(read := _read_envelope(envelope, edges=False, strict=True), dict):
             return {key: item for key, item in read.items() if key not in ("memory", "need")}
@@ -683,7 +626,7 @@ def _without_protocol_tail(text: str) -> str:
             rest = json.loads('{"_":0' + text[match.start() + 1:], strict=False)
         except ValueError:
             continue
-        if isinstance(rest, dict) and set(rest) - {"_"} <= _PROTOCOL_KEYS:
+        if isinstance(rest, dict) and set(rest) - {"_"} <= PROTOCOL_KEYS:
             return text[:match.start()].rstrip()
     return text
 
@@ -704,8 +647,8 @@ def _shape(data: Any) -> str:
         return f"text chars={len(data)} stripped={len(data.strip())}"
     if isinstance(data, Mapping):
         fields = {key: (f"list[{len(value)}]" if isinstance(value, list) else f"str[{len(value)}]" if isinstance(value, str)
-                        else type(value).__name__) for key, value in data.items() if key in _PROTOCOL_KEYS}
-        return f"object fields={json.dumps(fields)} other_fields={sum(key not in _PROTOCOL_KEYS for key in data)}"
+                        else type(value).__name__) for key, value in data.items() if key in PROTOCOL_KEYS}
+        return f"object fields={json.dumps(fields)} other_fields={sum(key not in PROTOCOL_KEYS for key in data)}"
     return type(data).__name__
 
 
@@ -809,8 +752,8 @@ def _cut_input(text: str, default_prefix: str | None) -> str | dict:
             obj = _LENIENT.decode(closed)
         except ValueError:
             continue
-        known = _typed({key: item for key, item in obj.items() if key in _KNOWN_KEYS})
-        return closed if known and (not fence or _exact_envelope(obj) or obj.keys() & _STRONG_KEYS) else literal
+        known = typed_fields({key: item for key, item in obj.items() if key in KNOWN_KEYS})
+        return closed if known and (not fence or exact_envelope(obj) or obj.keys() & STRONG_KEYS) else literal
     return _closed(body)
 
 

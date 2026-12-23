@@ -24,7 +24,7 @@ async def test_introduced_configuration_survives(make_rig):
 
 
 @pytest.mark.parametrize("answer", [
-    '{"project":"alpha","count":3}', '[{"count":1},{"count":2}]', '[]',
+    '{"project":"alpha","count":3}', '[{"count":1},{"count":2}]',
     '```json\n[{"text":"Example"}]\n```', '```json\n{"text":"Example","id":3}\n```',
     '{"messages":[{"role":"user","content":"Hi"}]}',
 ])
@@ -32,7 +32,7 @@ async def test_json_data_is_a_complete_answer(make_rig, answer):
     await configuration(make_rig(), answer)
 
 
-@pytest.mark.parametrize("empty", ['{}', '{"text":" "}', '{"messages":[]}', '{"thinking":"Checking."}',
+@pytest.mark.parametrize("empty", ['{}', '[]', '```json\n[]\n```', '{"text":" "}', '{"messages":[]}', '{"thinking":"Checking."}',
                                    '{"reasoning":"Hidden."}', '[{"thinking":"Hidden."}]',
                                    '{"messages":[],"extra":"metadata"}',
                                    '```json\n{"progress":"Working.","messages":[""]}\n```'])
