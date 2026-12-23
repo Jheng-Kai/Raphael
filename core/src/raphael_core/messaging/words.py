@@ -113,20 +113,26 @@ def plain_replies(texts: Sequence[str]) -> list[str]:
     plain = list(texts)
     open_at = -1
 
-    def close(end: int) -> None:
-        if open_at >= 0 and end >= open_at and plain[end].rstrip().endswith("》"):
-            plain[end] = plain[end].rstrip()[:-1]
+    def closed(end: int) -> bool:
+        depth, at = 1, open_at
+        while at < end:
+            depth += plain[at].count("《") - plain[at].count("》")
+            if depth <= 0:
+                break
+            at += 1
+        if not plain[at].rstrip().endswith("》"):
+            return depth <= 0
+        plain[at] = plain[at].rstrip()[:-1]
+        return True
 
     for index, text in enumerate(texts):
         found = opening.match(text.lstrip())
-        if found is None:
+        if found is None or (open_at >= 0 and not closed(index - 1)):
             continue
-        if open_at >= 0 and index > open_at and not texts[index - 1].rstrip().endswith("》"):
-            continue
-        close(index - 1)
         open_at = index
         plain[index] = text.lstrip()[found.end():]
-    close(len(texts) - 1)
+    if open_at >= 0:
+        closed(len(texts) - 1)
     return plain
 
 

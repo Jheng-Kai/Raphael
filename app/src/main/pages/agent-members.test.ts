@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({ statusGet: vi.fn(async () => ({ openrouter: { st
   agentStop: vi.fn(),
   agentQuestionOpen: vi.fn(),
   agentQuestionAnswer: vi.fn(),
+  ownerQuestionBring: vi.fn(async () => ({ turn_id: 2 })),
   agentVoice: vi.fn(),
   cancelSession: vi.fn(),
   workerCancel: vi.fn(),
@@ -2660,6 +2661,22 @@ describe("Raphael apart from the slimes", () => {
     await pick(4);
     expect(pillName()).toBe("行程管家");
     expect($('[data-act="share-member"]').hidden).toBe(false);
+    agent.hide();
+  });
+
+  test("a waiting question's row on Ideas and Tasks leads back to the conversation that holds it", async () => {
+    api.membersList.mockResolvedValue(roster(3)); readConversations();
+    api.agentHistoryList.mockResolvedValue({ turns: [], pending_questions: [{ id: "first", task_id: 7, turn_id: 2, member_id: 0, kind: "ask_owner", card_id: "",
+      question: "先做哪一件事？", options: [], free_text: true, state: "asked", result: null }] });
+    const agent = mount(); await flush();
+    for (const view of ["ideas", "tasks"]) {
+      $(`[data-rz="view"][data-view="${view}"]`).click();
+      expect(agent.el.dataset.rzView).toBe(view);
+      await vi.waitFor(() => expect($(".pending-questions:not([hidden]) .pending-question:not(:disabled)")).not.toBeNull());
+      $(".pending-question").click();
+      await vi.waitFor(() => expect(agent.el.dataset.rzView).toBeUndefined());
+      expect(api.ownerQuestionBring).toHaveBeenLastCalledWith("first");
+    }
     agent.hide();
   });
 

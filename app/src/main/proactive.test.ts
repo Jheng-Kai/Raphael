@@ -216,6 +216,14 @@ describe("Raphael's conversation", () => {
     expect([proactive.view(), latest.mock.calls.length, host.openConversation.mock.calls.length]).toEqual(["feed", 1, 0]);
   });
 
+  test("a proposal's card in the chat names the slime its Start creates, as its preview does", async () => {
+    const steps = [{ goal: "建立小記", note: "", kind: "create_member" as const, member_id: null, member_name: "小記" }, { goal: "寫範本", note: "", kind: "work" as const, member_id: null, member_name: "小記" }];
+    answers["proactive.overview"] = () => overview({ proposals: [idea(1), idea(2, { steps })], counts: { proposals: 2, active: 0, waiting: 0 } });
+    const { proactive } = mount();
+    await proactive.load();
+    expect([1, 2].map(id => proactive.proposalOf(id).makes)).toEqual(["", t("proactive.willCreate", { p0: "小記" })]);
+  });
+
   test("a routine proposal's preview says when it runs and for whom: closing adds nothing, and Add starts it without leaving the list", async () => {
     const routine = { member_id: 4, member_name: "小森", title: "每週五進度回顧", prompt: "整理本週進度", schedule: { kind: "weekly" as const, days: [5], time: "17:00" } };
     answers["proactive.overview"] = () => overview({ proposals: [idea(2, { kind: "routine", steps: undefined, routine })], counts: { proposals: 1, active: 0, waiting: 0 } });

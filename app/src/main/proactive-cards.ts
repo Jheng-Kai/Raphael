@@ -119,7 +119,7 @@ export function feedEvent(text: string): FeedEvent | null {
 export type TaskStateOf = (taskId: number) => ProactiveTaskState | undefined;
 
 export type ProposalAway = "asked" | "leaving" | "gone";
-export interface ProposalStands { away?: ProposalAway; start?: string; task?: ProactiveTask }
+export interface ProposalStands { away?: ProposalAway; start?: string; makes?: string; task?: ProactiveTask }
 export type ProposalOf = (proposalId: number) => ProposalStands;
 
 const feedLinkHTML = (attrs: string, icon: "steps" | "sparkle", title: string, kind: string, reason = ""): string =>
@@ -140,7 +140,7 @@ export function feedCardHTML(event: FeedEvent, stateOf?: TaskStateOf, proposalOf
   if (stands?.away === "gone") return "";
   const id = ` data-proposal="${event.proposal_id}"`;
   return `<div class="rz-offer${stands?.away === "leaving" ? " is-away" : ""}">` +
-    feedLinkHTML(` data-rz="open-ideas"${id}`, "sparkle", event.title!, t("proactive.idea"), event.reason) +
+    feedLinkHTML(` data-rz="open-ideas"${id}`, "sparkle", event.title!, [t("proactive.idea"), stands?.makes].filter(Boolean).join(" · "), event.reason) +
     (stands?.start && !stands.away ? btn(esc(stands.start), "pri", ` data-rz="start-idea"${id}`) : "") + `</div>`;
 }
 

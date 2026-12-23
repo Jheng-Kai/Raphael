@@ -1,7 +1,24 @@
 // @vitest-environment happy-dom
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { TRANSCRIPT_WINDOW } from "./transcript-window";
-import { unreadInTail } from "./unread-divider";
+import { openUnread, unreadInTail } from "./unread-divider";
+
+const opened = (line: number, header = ""): number => {
+  document.body.innerHTML = '<div class="ra-scroll"><ol class="thread"><li class="thread-new"></li></ol></div>';
+  const scroller = document.querySelector<HTMLElement>(".ra-scroll")!;
+  scroller.style.setProperty("scroll-padding-top", header);
+  Object.defineProperties(scroller, { scrollHeight: { value: 1500 }, clientHeight: { value: 500 } });
+  vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue({ top: 0 } as DOMRect);
+  vi.spyOn(scroller.querySelector(".thread-new")!, "getBoundingClientRect").mockReturnValue({ top: line } as DOMRect);
+  openUnread(scroller);
+  return scroller.scrollTop;
+};
+
+test("a conversation with news opens with their line right under its header, so a tall header never covers the first one", () => {
+  expect([opened(700), opened(700, "60px"), opened(700, "104px")]).toEqual([676, 640, 596]);
+  expect(opened(1080, "104px")).toBe(976);
+  expect(opened(1200, "104px")).toBe(1500);
+});
 
 test("a first unseen turn inside the newest window leaves the window alone", () => {
   expect(unreadInTail(36 - 16, 36)).toBe(true);

@@ -9,9 +9,10 @@ export function unreadLine(boundary: number): ThreadLine {
 
 export function openUnread(scroller: HTMLElement): boolean {
   const line = scroller.querySelector<HTMLElement>(".thread-new");
-  const top = line ? line.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop : 0;
-  const atLine = !!line && scroller.scrollHeight - top > scroller.clientHeight;
-  scroller.scrollTop = atLine ? Math.max(0, top - 24) : scroller.scrollHeight;
+  const header = parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 24;
+  const top = line ? line.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - header : 0;
+  const atLine = !!line && scroller.scrollHeight - scroller.clientHeight > top;
+  scroller.scrollTop = atLine ? Math.max(0, top) : scroller.scrollHeight;
   return atLine;
 }
 

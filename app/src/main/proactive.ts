@@ -6,7 +6,7 @@ import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
 import { RAPHAEL_ID, faceHTML } from "./members";
 import { PANES, entryLight, newestIdea, paneHTML, tabsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
-import { ideaActions, openPreview, startLabel, type PreviewHooks } from "./proactive-preview";
+import { ideaActions, newcomers, openPreview, startLabel, type PreviewHooks } from "./proactive-preview";
 import { raphaelName } from "./raphael";
 import { confirmDelete } from "./member-dialogs";
 import { lightHTML, lightName } from "./sidebar-light";
@@ -255,7 +255,7 @@ export function createProactive(host: ProactiveHost): Proactive {
   const ideaOf = (id: number): ProactiveProposal | undefined => overview?.proposals.find(item => item.id === id);
   function proposalOf(id: number): ProposalStands {
     const open = ideaOf(id);
-    return { away: away.get(id), start: open && startLabel(open), task: open ? undefined : allTasks().find(task => task.proposal_id === id) };
+    return { away: away.get(id), start: open && startLabel(open), makes: open && newcomers(open), task: open ? undefined : allTasks().find(task => task.proposal_id === id) };
   }
 
   let picking = false;

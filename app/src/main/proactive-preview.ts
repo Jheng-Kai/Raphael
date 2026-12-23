@@ -25,11 +25,14 @@ function stepsHTML(proposal: ProactiveProposal, face: PreviewHooks["face"]): str
   }).join("") + `</ol>`;
 }
 
-function newcomersHTML(proposal: ProactiveProposal): string {
+export function newcomers(proposal: ProactiveProposal): string {
   const names = (proposal.steps ?? []).filter(step => step.kind === "create_member").map(step => step.member_name || t("proactive.newMember"));
-  if (!names.length) return "";
-  const list = new Intl.ListFormat(getLocale(), { style: "long", type: "conjunction" }).format(names);
-  return `<p class="rz-preview-new"><span class="rz-new">${ico("plus")}</span><span>${esc(t("proactive.willCreate", { p0: list }))}</span></p>`;
+  return names.length ? t("proactive.willCreate", { p0: new Intl.ListFormat(getLocale(), { style: "long", type: "conjunction" }).format(names) }) : "";
+}
+
+function newcomersHTML(proposal: ProactiveProposal): string {
+  const words = newcomers(proposal);
+  return words && `<p class="rz-preview-new"><span class="rz-new">${ico("plus")}</span><span>${esc(words)}</span></p>`;
 }
 
 export function previewBodyHTML(proposal: ProactiveProposal, face: PreviewHooks["face"]): string {

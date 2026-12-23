@@ -35,7 +35,7 @@
 .mb-det .mb-routine-row > .mb-rt.btn:hover:not(:disabled) { background: transparent; }
 .mb-routine-row > .mb-tool { flex: none; opacity: 0; }
 .mb-routine-row:is(:hover, :focus-within) > .mb-tool, .mb-routine-row > .mb-tool[aria-expanded="true"] { opacity: 1; }
-.mb-routine-row .mb-rt-main > span { white-space: normal; overflow-wrap: anywhere; }
+.mb-routine-row .mb-rt-main span { white-space: normal; overflow-wrap: anywhere; }
 
 .mb-dialog.rv-dialog { width: min(560px, calc(100vw - 32px)); overflow-y: auto; }
 .rv { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); min-width: 0; }

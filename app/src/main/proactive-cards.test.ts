@@ -145,6 +145,8 @@ describe("a card in Raphael's feed", () => {
     const drawn = (stands: ProposalStands): string[] => [...feedCardHTML(card, undefined, () => stands).matchAll(/data-rz="([\w-]+)"[^>]*data-(?:task|proposal)="(\d+)"/g)].map(found => `${found[1]} ${found[2]}`);
     expect(drawn({ start: "開始" })).toEqual(["open-ideas 5", "start-idea 5"]);
     expect(feedCardHTML(card, undefined, () => ({ start: "<開始>" }))).toContain("&lt;開始&gt;");
+    const kind = (stands: ProposalStands): string | undefined => /rz-link-kind">([^<]*)</.exec(feedCardHTML(card, undefined, () => stands))?.[1];
+    expect([kind({ start: "開始" }), kind({ start: "開始", makes: "會新建史萊姆：<小記>" })]).toEqual([t("proactive.idea"), `${t("proactive.idea")} · 會新建史萊姆：&lt;小記&gt;`]);
     expect([drawn({}), drawn({ start: "開始", away: "asked" }), drawn({ away: "gone" })]).toEqual([["open-ideas 5"], ["open-ideas 5"], []]);
     expect(drawn({ task: task({ id: 8, conversation_id: 80 }) })).toEqual(["open-task 8"]);
     const started = feedCardHTML(card, id => id === 8 ? "review" : undefined, () => ({ task: task({ id: 8, conversation_id: 80 }) }));

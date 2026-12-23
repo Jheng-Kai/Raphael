@@ -112,6 +112,9 @@ def test_a_book_title_that_ends_a_piece_does_not_close_the_reply_early():
 def test_the_displayed_line_of_a_reply_opens_only_where_no_line_is_open():
     assert plain_replies(["《答。前言", "《答。範例》", "結尾》"]) == ["前言", "《答。範例》", "結尾"]
     assert plain_replies(["《了。已建立。》", "《答。好的》"]) == ["已建立。", "好的"]
+    assert plain_replies(["《答。交給阿文了。》", "寫好了。"]) == ["交給阿文了。", "寫好了。"]
+    assert plain_replies(["《答。看完了。》", "推薦你看《三體》", "《告。加入清單。》"]) == ["看完了。", "推薦你看《三體》", "加入清單。"]
+    assert plain_replies(["《答。推薦你看《三體》", "明天提醒你。"]) == ["推薦你看《三體》", "明天提醒你。"]
     assert plain_replies(["《答。第一段", "第二段", "第三段》"]) == ["第一段", "第二段", "第三段"]
     assert plain_replies(["推薦你看《三體》", "《三體》是一部小說。"]) == ["推薦你看《三體》", "《三體》是一部小說。"]
 

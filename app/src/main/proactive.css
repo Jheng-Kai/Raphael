@@ -40,6 +40,7 @@
 .page-agent[data-rz-view] .ra-col > :is(.ra-older, .thread, .ra-none, .sr-slot, .thread-window-sentinel) { display: none; }
 .page-agent[data-rz-view] .ra-stage > :is(.card-float, .conversation-latest) { display: none; }
 .rz-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; padding: 18px 0 28px; }
+.pending-questions:not([hidden]) + .ra-scroll .rz-pane { padding-top: 0; }
 .rz-h { margin: 10px 4px -4px; font-size: var(--fs-2xs); line-height: 18px; color: var(--text-2); }
 .btn.rz-fold { justify-self: start; gap: 6px; min-height: var(--h-ctl-sm); margin: 4px 0 0; padding: 0 4px; border: 0; background: none; box-shadow: none; font-size: var(--fs-2xs); color: var(--text-2); }
 .btn.rz-fold:hover:not(:disabled) { background: none; color: var(--text); }
