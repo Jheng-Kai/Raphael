@@ -34,8 +34,9 @@ https://github.com/user-attachments/assets/94f0c9a9-8427-4785-8725-7b629eb214db
 ## Why Raphael
 
 - **A team, not a single chatbot.** Each member has a role and a memory of its own. Members hand work to each other, talk in group chats and keep going while you do something else.
+- **It finds the next piece of work.** Raphael looks around each morning and through the day, offers small tasks that would help you, and carries the ones you start to their end.
 - **Real computers, with you in charge.** A member can work on a desktop of its own or on this computer. You watch it live, take over when a sign-in is needed, and choose how often it asks first.
-- **Your models, your files.** Use a ChatGPT, Claude Code, Codex or Antigravity subscription, or an API key. There is no Raphael account, server or telemetry, and everything Raphael keeps is a file you can read.
+- **Your models, your files.** Use a ChatGPT, Claude Code, Codex, Antigravity, Cursor or GitHub Copilot subscription, or an API key. There is no Raphael account, server or telemetry, and everything Raphael keeps is a file you can read.
 
 ## Features
 
@@ -63,6 +64,26 @@ Put members in a room. Each one reads the conversation and decides for itself wh
 <tr>
 <td width="50%" valign="top">
 
+### 💡 Ideas
+
+<img src=".github/readme/ideas.webp" alt="The Ideas page: pieces of work Raphael found, each with its steps and Start" width="100%">
+
+Each morning and every three hours of the day, Raphael looks for small work it could do for you: a review that waits, a question left unanswered, a deadline ahead. Every idea shows its steps, and nothing is done until you press **Start**. Both looks have a switch in Raphael's panel.
+
+</td>
+<td width="50%" valign="top">
+
+### ✅ Tasks
+
+<img src=".github/readme/tasks.webp" alt="The Tasks page: what waits for an answer, what is running and what is ready" width="100%">
+
+What you start becomes a task with a conversation of its own. Its steps run one after another, each by the member that fits it, and it goes on after a restart. One page shows what is running, what waits for your answer and what is ready.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
 ### 🖥️ Computers of their own
 
 <img src=".github/readme/computer.webp" alt="A member's desktop, live in the conversation, with Take over" width="100%">
@@ -76,7 +97,7 @@ A member can work on a desktop of its own, which starts only when you allow it, 
 
 <img src=".github/readme/models.webp" alt="Choosing a provider in a conversation: subscriptions and an API key" width="100%">
 
-Sign in with ChatGPT, add an OpenRouter key, or run members on your Claude Code, Codex or Antigravity subscription. Each member answers with the model you chose for it, never a substitute.
+Sign in with ChatGPT, add an OpenRouter key, or run members on your Claude Code, Codex, Antigravity, Cursor or GitHub Copilot subscription. Each member answers with the model you chose for it, never a substitute.
 
 </td>
 </tr>
@@ -118,7 +139,7 @@ Raphael runs on Windows and on macOS with Apple silicon. There is no Linux build
 Download `Raphael-<version>-windows-x64-setup.exe` from the [latest release](https://github.com/Jheng-Kai/Raphael/releases/latest) and run it. It installs for the current user and needs no administrator rights.
 
 - Windows 10 or 11, x64.
-- At least one model: a ChatGPT account, an [OpenRouter](https://openrouter.ai) key, or a signed-in Claude Code, Codex or Antigravity CLI.
+- At least one model: a ChatGPT account, an [OpenRouter](https://openrouter.ai) key, or a signed-in Claude Code, Codex, Antigravity, Cursor or GitHub Copilot CLI.
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/), only if members should use computers of their own.
 
 The installer is not code-signed, so Windows SmartScreen may warn about an unknown publisher. Choose **More info › Run anyway**.
@@ -135,7 +156,7 @@ Download `Raphael-<version>-macos-arm64.dmg` from the [latest release](https://g
 
 ### First steps
 
-1. Connect a model: sign in with ChatGPT, add an API key, or pick a Claude Code, Codex or Antigravity CLI you are signed in to.
+1. Connect a model: sign in with ChatGPT, add an API key, or pick a Claude Code, Codex, Antigravity, Cursor or GitHub Copilot CLI you are signed in to. Raphael then says hello, and its first ideas are ready about two minutes later.
 2. Press the **+** at the top of the sidebar and choose **New teammate**. Give it a name, and its conversation opens with a greeting and a card asking what it should take on first.
 3. Give it work in the chat. Choose a project folder under the message box when it should work on your files, and turn on its computer from its panel when it should use a desktop.
 
@@ -188,7 +209,7 @@ flowchart LR
 ```
 
 - The **shell** owns what needs the operating system: global hotkeys, pasting into other apps, the tray, the windows and the dictation overlay. It starts the core as a child process.
-- The **core** owns members, memory, tools, speech and the agent loop. A member on an API model runs in Raphael's own loop; a member on Claude Code, Codex or Antigravity runs that CLI, which reaches Raphael's tools over MCP.
+- The **core** owns members, memory, tools, speech and the agent loop. A member on an API model runs in Raphael's own loop; a member on a CLI subscription runs that CLI, which reaches Raphael's tools over MCP.
 - **Memory** is one shared `USER.md` about you and a `MEMORY.md` per member, plain Markdown you can open and edit.
 
 ### Project layout
