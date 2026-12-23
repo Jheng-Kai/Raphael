@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
-const read = (name: string): string => readFileSync(join(__dirname, name), "utf8");
+const read = (name: string): string => readFileSync(join(__dirname, name), "utf8").replace(/\r\n/g, "\n");
 const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const agent = strip(read("agent.css"));
 const members = strip(read("members.css"));
