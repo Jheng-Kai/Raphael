@@ -46,7 +46,7 @@ from .discovery import NAMES, brain_ref, brain_effort, older_session_brains, ses
 from .drivers import KEEPS_SESSION, RESUME_AGAIN, Driver
 from .brains import BRAINS
 from .compact import summarize_session
-from .context import changed_sections, context_tokens, fresh_user, line_hashes, resumed_user, should_compact
+from .context import context_tokens, fresh_user, line_hashes, record_hashes, resumed_user, should_compact
 from .process import secure_directory
 from .native_diagnostics import capture as native_capture
 from ..interruption import RESUME_NOTE
@@ -1109,6 +1109,7 @@ class CliLoop:
         if not self.resume_session or not self._session_current() or not self._session or self.resume_user is None:
             return
         state = {"turn": max([self.turn_id or 0, *(identifier for identifier, _ in self.context_turns)]),
+                 **record_hashes(self.context_turns, self.context_summary),
                  "sections": {name: line_hashes(text) for name, text in getattr(self, "_fresh_sections", self.context_sections).items()},
                  "tokens": context_tokens(self._usage),
                  "estimated_tokens": self._context_state.get("estimated_tokens", 0) + estimate_tokens(self._submitted_user),
@@ -1213,13 +1214,13 @@ class CliLoop:
                         self._rewind_at = self._context_state.pop("rewind_at", None)
                         self._skills_pending = self._context_state.get("restore_skills", False)
                         self._context_window = self._saved_window = self._context_state.get("window")
-                        if self.interrupted_turn and self._context_state.get("turn") == self.interrupted_turn:
-                            self.user = "\n\n".join([RESUME_NOTE, *changed_sections(self.context_sections, self._context_state)])
-                        elif not self._context_state and not (self.interrupted_turn and self.interrupted_history):
+                        if not self._context_state and not (self.interrupted_turn and self.interrupted_history):
                             self._forget_session()
                             self._session = None
                         else:
-                            self.user = resumed_user(self.resume_user, self.context_sections, self.context_turns, self._context_state,
+                            continued = self.interrupted_turn and self._context_state.get("turn") == self.interrupted_turn
+                            self.user = resumed_user(RESUME_NOTE if continued else self.resume_user,
+                                                     self.context_sections, self.context_turns, self._context_state,
                                                      summary=self.context_summary, summary_through_turn_id=self.context_summary_through)
                     self._submitted_user = self.user
                     self._turn_user = self.user

@@ -1,5 +1,11 @@
 # Raphael product rules: conversation and members
 
+## Changes to records in a saved CLI session
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-CLI-17 | 2026-12-23 | A resumed CLI member receives changed conversation records and new card outcomes once, including outcomes for turns folded into a summary. Moving a card into the summary or dropping an older fact from it sends no update. The saved session keeps hashes. A session without them starts tracking changes without replaying old records. | pytest | hard | core/tests/agent/test_cli_records.py::test_a_resumed_cli_member_hears_that_its_draft_was_discarded; core/tests/agent/test_cli_records.py::test_an_api_member_hears_that_its_draft_was_discarded; core/tests/agent/test_cli_records.py::test_an_earlier_record_that_changed_is_sent_once_even_on_try_again; core/tests/agent/test_cli_records.py::test_a_card_that_moves_into_a_summary_only_reports_new_facts; core/tests/agent/test_cli_records.py::test_an_older_session_starts_tracking_records_without_replaying_them |
+
 ## Go back to an earlier message
 
 | ID | Date | Rule | Check | Severity | Evidence |
