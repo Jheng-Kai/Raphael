@@ -186,7 +186,7 @@ export function createView(on: (pressed: Pressed) => void, onTargetPress: (el: E
       align: next.align,
     };
     if (!layer) return placeGroup(input);
-    const header = layer.querySelector<HTMLElement>(".cs-top, .set-head, .mb-dlg-head, .cb-head");
+    const header = layer.querySelector<HTMLElement>(".cs-top, .set-head, .page-bar, .mb-dlg-head, .cb-head");
     if (header) {
       const title = header.querySelector("h1, h2, h3");
       if (title && title.textContent) {
