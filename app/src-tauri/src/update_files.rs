@@ -19,6 +19,11 @@ const GEAR: [u32; 256] = gear();
 const GAP: u64 = 16 * 1024;
 const SPAN: u64 = 4 * 1024 * 1024;
 const LANES: usize = 4;
+const OWN: &str = if cfg!(target_os = "macos") {
+    ""
+} else {
+    "core"
+};
 #[cfg(not(target_os = "macos"))]
 const NEXT: &str = ".next";
 #[cfg(not(target_os = "macos"))]
@@ -176,8 +181,18 @@ impl Parts {
         if !index.files.iter().all(|file| inside(&file.path)) {
             return Err(io::Error::other("a file outside the app"));
         }
+        let own = files_under(&home.join(OWN))?
+            .into_iter()
+            .map(|file| Path::new(OWN).join(file))
+            .chain(
+                index
+                    .files
+                    .iter()
+                    .map(|file| file.path.clone())
+                    .filter(|file| !file.starts_with(OWN) && home.join(file).is_file()),
+            );
         let (mut whole, mut local) = (HashMap::new(), HashMap::new());
-        for file in files_under(&home)? {
+        for file in own {
             let bytes = fs::read(home.join(&file))?;
             let mut from = 0;
             while from < bytes.len() {
@@ -216,7 +231,7 @@ impl Parts {
         let named: HashSet<_> = index.files.iter().map(|file| file.path.clone()).collect();
         let stale = whole
             .keys()
-            .filter(|path| path.starts_with("core") && !named.contains(*path))
+            .filter(|path| !named.contains(*path))
             .cloned()
             .collect();
         let mut files = index.files;
@@ -784,6 +799,25 @@ mod tests {
         assert_eq!(contents(&release.home()), before);
         release.ranges = true;
         assert!(release.prepare().await.0.is_some());
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn data_kept_in_the_apps_folder_is_neither_read_nor_moved() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let release = Release::new();
+        let home = release.home();
+        write(&home, "WebView2/in-use", b"stays");
+        let held = fs::OpenOptions::new()
+            .write(true)
+            .share_mode(0)
+            .open(home.join("WebView2/in-use"))
+            .unwrap();
+        let (parts, _) = release.prepare().await;
+        parts.unwrap().put_in_place(VERSION).unwrap();
+        drop(held);
+        assert_eq!(fs::read(home.join("WebView2/in-use")).unwrap(), b"stays");
     }
 
     #[cfg(windows)]
