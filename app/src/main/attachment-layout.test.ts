@@ -72,8 +72,9 @@ test("the actions of a message with pictures stand against its bubble, never aga
   const message = root.querySelector(".owner-message")!;
   expect([...message.querySelectorAll(".me-files + .bubble")]).toHaveLength(1);
   expect(css).toContain(".owner-message:has(.me-files + .bubble) { anchor-scope: --owner-bubble; column-gap: 0; }");
-  expect(css).toContain(".owner-message:has(.me-files + .bubble) .bubble { anchor-name: --owner-bubble; margin-inline-start: calc(var(--h-ctl-sm) + var(--sp-1)); }");
-  expect(css).toContain('.owner-message:has(.me-files + .bubble):has([data-act="edit-message"]:not([hidden])) .bubble { margin-inline-start: calc(2 * (var(--h-ctl-sm) + var(--sp-1))); }');
+  expect(css).toContain(".owner-message:has(.me-files + .bubble) .bubble { anchor-name: --owner-bubble; }");
+  expect(css).toContain(".owner-message > .owner-content:has(.me-files + .bubble) { box-sizing: border-box; padding-inline-start: calc(var(--h-ctl-sm) + var(--sp-1)); }");
+  expect(css).toContain('.owner-message:has([data-act="edit-message"]:not([hidden])) > .owner-content:has(.me-files + .bubble) { padding-inline-start: calc(2 * (var(--h-ctl-sm) + var(--sp-1))); }');
   const beside = (edit: boolean) => [...parse(messageActionsHTML(0, false, "own", true, "", edit)).querySelectorAll<HTMLElement>(".btn:not([data-overflow])")].map(button => button.dataset.act);
   expect(beside(false)).toEqual(["copy-message"]);
   expect(beside(true)).toEqual(["copy-message", "edit-message"]);
