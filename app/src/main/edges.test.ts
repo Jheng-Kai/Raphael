@@ -55,13 +55,13 @@ test("what stands on the page by itself is a step lighter than the page in both 
   expect(rule(read("members.css"), ".mb-det")).toContain("background: var(--content)");
 });
 
-test("of a plain row of tabs only the chosen one has a fill, a dialog's title is 17 px and a page's 23 px, and the sidebar's list fades out above its foot", () => {
+test("of a plain row of tabs only the chosen one has a fill, a dialog's title is 17 px and a page's 22 px, and the sidebar's list fades out above its foot", () => {
   expect(rule(styles, ".tabs.plain .tab")).toBe(" background: transparent; ");
   expect(rule(styles, ".tabs.plain .tab:hover")).toBe(" background: var(--wash); ");
   expect(rule(styles, '.tabs.plain .tab[aria-selected="true"]')).toBe(" background: color-mix(in srgb, var(--text) 8%, transparent); ");
-  expect(styles).toContain("--fs-lg: 17px; --fs-h1: 23px;");
+  expect(styles).toContain("--fs-lg: 17px; --fs-h1: 22px;");
   expect(rule(styles, ".mb-dlg-head > h2, .cs-dlg-head > h2")).toContain("font: 400 var(--fs-lg)/22px var(--display)");
-  expect(rule(styles, ".modal-body h1")).toContain("font: 400 var(--fs-h1)/1.3 var(--display)");
+  expect(rule(styles, ".modal-body h1")).toContain("font: 400 var(--fs-h1)/28px var(--display)");
   expect(rule(read("connections.css"), ".cs-results, .cs-connected > .cs-body")).toBe(" margin-inline-start: calc(-1 * var(--sp-2)); ");
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
