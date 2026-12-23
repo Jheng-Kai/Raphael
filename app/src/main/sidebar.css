@@ -10,7 +10,7 @@
 .side .mb-top { justify-content: flex-end; min-height: 60px; margin-top: calc(-1 * var(--sp-2)); padding: 12px 4px 12px 0; gap: 10px; }
 .side .btn.mb-tool { flex: none; width: 36px; min-height: 36px; border-radius: var(--r-sm); }
 .side .mb-scroll { padding: 4px 0 var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); }
-.side .mb-sec:has(> .mb-ghead) { margin-top: 6px; }
+.side .mb-sec:has(> .mb-ghead) { margin-top: var(--sp-3); }
 .side .mb-list > .mb-sec:first-child { margin-top: 0; }
 .side .mb-ghead { min-height: 30px; margin-bottom: var(--sp-1); padding-top: 2px; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
 .side .mb-sec:is([data-open="false"], :has(.mb-gclip:empty)) > .mb-ghead { margin-bottom: 0; }
@@ -73,7 +73,7 @@
 .side .mb-sec[draggable="true"] > .mb-ghead { cursor: grab; }
 .side .mb-ghead .btn.icon, .side .mb-ghead .btn.icon:is(:hover, :active):not(:disabled) { background: transparent; color: var(--text-2); }
 .side .mb-gcount { position: absolute; right: 8px; pointer-events: none; }
-.side .mb-ghead:is(:hover, :focus-within) .mb-gcount { opacity: 0; }
+.side .mb-ghead:is(:hover, :focus-within) .mb-gcount, .side .mb-sec[data-open="true"] > .mb-ghead .mb-gcount { opacity: 0; }
 .side .mb-ghead .mb-fold { opacity: 0; }
 .side .mb-ghead:is(:hover, :focus-within) .mb-fold { opacity: 1; }
 .side .au-rooms-section { border: 0; margin: 0; padding: 0; }

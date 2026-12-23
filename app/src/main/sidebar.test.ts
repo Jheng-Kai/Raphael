@@ -256,7 +256,7 @@ test("the list has the stylesheet's own width until it is dragged, and a dragged
   column.innerHTML = '<div class="mb-top"><button data-col="search"></button><button data-col="add"></button></div>';
   createSidebar(nav, column);
   expect(live()).toBe("");
-  expect(readFileSync("src/main/styles.css", "utf8")).toContain("--sidebar-width: 280px;");
+  expect(readFileSync("src/main/styles.css", "utf8")).toContain("--sidebar-width: 300px;");
   const edge = nav.querySelector<HTMLElement>(".side-edge")!;
   edge.setPointerCapture = vi.fn(); edge.hasPointerCapture = () => true; edge.releasePointerCapture = vi.fn();
   edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 348, bubbles: true }));

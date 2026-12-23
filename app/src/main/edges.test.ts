@@ -132,6 +132,12 @@ test("the list stands apart by a hairline of the words' colour at 6 percent, and
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot .sidebar-account")).toContain("width: var(--side-row); min-height: 0; height: var(--side-row)");
 });
 
+test("a folder has 12 px of air above it and tells how many it holds only while it is folded", () => {
+  const sidebar = read("sidebar.css");
+  expect(rule(sidebar, ".side .mb-sec:has(> .mb-ghead)")).toBe(" margin-top: var(--sp-3); ");
+  expect(rule(sidebar, '.side .mb-ghead:is(:hover, :focus-within) .mb-gcount, .side .mb-sec[data-open="true"] > .mb-ghead .mb-gcount')).toBe(" opacity: 0; ");
+});
+
 test("an empty place for a computer card under a reply takes no room, so a starting turn is as tall as the message being sent", () => {
   expect(read("agent.css")).toContain(".ra-body > [data-desktop-slot]:empty { display: none; }");
 });
