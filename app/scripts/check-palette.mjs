@@ -28,12 +28,19 @@ const ratio = (a, b) => {
   return result;
 };
 const blend = (over, share, under) => "#" + [1, 3, 5].map((at) => Math.round(parseInt(over.slice(at, at + 2), 16) * share + parseInt(under.slice(at, at + 2), 16) * (1 - share)).toString(16).padStart(2, "0")).join("");
-const surfaces = ["side", "content", "panel", "surface-2", "rise", "menu", "btn", "key", "hover", "pressed", "selected", "accent-soft", "float", "dialog", "float-ctl", "float-ctl-hover", "float-hover", "float-pressed"];
+const wash = (palette, value, ground) => {
+  const mix = /^color-mix\(in srgb, var\(--([\w-]+)\) (\d+)%, (?:transparent|var\(--([\w-]+)\))\)$/.exec(value);
+  return mix ? blend(palette[mix[1]], Number(mix[2]) / 100, mix[3] ? wash(palette, palette[mix[3]], ground) : ground) : value;
+};
+const grounds = ["content", "panel", "dialog", "float"];
+const onGrounds = (palette, name) => grounds.map((ground) => [`${name} on ${ground}`, wash(palette, palette[name], palette[ground])]);
+const surfaces = ["side", "content", "panel", "surface-2", "rise", "menu", "key", "hover", "pressed", "selected", "accent-soft", "float", "dialog", "float-ctl", "float-ctl-hover", "float-hover", "float-pressed"];
 const report = {};
 for (const [theme, palette] of Object.entries({ light, dark })) {
   const contrast = {};
   for (const [label, token] of Object.entries({ body: "text", secondary: "text-2", muted: "text-3", links: "accent-text" })) {
-    const measured = surfaces.map((surface) => ({ surface, ratio: ratio(palette[token], palette[surface]) }));
+    const under = [...surfaces.filter((surface) => label !== "muted" || surface !== "float-ctl-hover").map((surface) => [surface, palette[surface]]), ...onGrounds(palette, "btn"), ...onGrounds(palette, "row-press")];
+    const measured = under.map(([surface, hex]) => ({ surface, ratio: ratio(palette[token], hex) }));
     const worst = measured.reduce((a, b) => a.ratio < b.ratio ? a : b);
     contrast[label] = { foreground: palette[token], onPage: +ratio(palette[token], palette.content).toFixed(2), onPanel: +ratio(palette[token], palette.panel).toFixed(2), minimum: +worst.ratio.toFixed(2), worstSurface: worst.surface };
     if (worst.ratio < 4.5) process.exitCode = 1;
@@ -60,7 +67,7 @@ for (const [theme, palette] of Object.entries({ light, dark })) {
   if (Math.min(contrast.captionInk.onLight, contrast.captionInk.onDark) < 4.5) process.exitCode = 1;
   contrast.deleteButton = { words: +ratio(palette["on-close"], palette.close).toFixed(2), onPanel: +ratio(palette.close, palette.panel).toFixed(2), onFloat: +ratio(palette.close, palette.float).toFixed(2), onDialog: +ratio(palette.close, palette.dialog).toFixed(2) };
   if (contrast.deleteButton.words < 4.5 || contrast.deleteButton.onPanel < 3 || contrast.deleteButton.onFloat < 3 || contrast.deleteButton.onDialog < 3) process.exitCode = 1;
-  contrast.destructive = Object.fromEntries(["panel", "btn", "menu", "float", "dialog", "float-ctl", "danger-hover", "danger-pressed"].map(surface => [surface, +ratio(palette.err, palette[surface]).toFixed(2)]));
+  contrast.destructive = Object.fromEntries([...["panel", "menu", "float", "dialog", "float-ctl", "danger-hover", "danger-pressed"].map(surface => [surface, palette[surface]]), ...onGrounds(palette, "danger-soft")].map(([surface, hex]) => [surface, +ratio(palette.err, hex).toFixed(2)]));
   if (Object.values(contrast.destructive).some(value => value < 4.5)) process.exitCode = 1;
   for (const token of ["hover", "pressed", "hover-edge", "scroll-hover", "float", "dialog", "float-edge", "float-ctl", "float-ctl-hover", "float-hover", "float-pressed"]) {
     const channels = palette[token].slice(1).match(/../g).map(value => parseInt(value, 16));

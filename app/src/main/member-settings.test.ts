@@ -299,7 +299,7 @@ describe("the page of a member", () => {
         const button = $(`[data-ms="edit"][data-field="${field}"]`);
         const card = button.parentElement!;
         const edge = getComputedStyle(card).borderTopWidth;
-        expect(edge).toBe("1px");
+        expect(edge).toBe("0.5px");
         document.documentElement.setAttribute("data-keys", "");
         await press(`[data-ms="edit"][data-field="${field}"]`);
         const box = $<HTMLTextAreaElement>(`#ms-${field}`);

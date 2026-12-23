@@ -379,11 +379,15 @@ describe("buttons", () => {
     expect(all).not.toMatch(/icon-btn|class="link"|class="quiet"/);
   });
 
-  test("page back controls use one shared round button", () => {
+  test("page back and close controls use one shared button: a 20 px glyph in a round 36 px place that fills only under the pointer", () => {
     for (const file of sources.filter(file => file !== join(MAIN, "ui.ts"))) {
       expect(read(file), file).not.toMatch(/\bicon(?:Button|Btn)\("left", t\("[^"]*(?:back|Back)"\)/);
     }
-    expect(read(join(MAIN, "styles.css"))).toMatch(/\.btn\.icon\.back-button\s*\{[^}]*width: 36px;[^}]*height: 36px;[^}]*border-radius: var\(--r-pill\)/);
+    const styles = read(join(MAIN, "styles.css"));
+    const shared = /^\.btn\.icon:is\(\.back-button, \.close-button\)\s*\{([^}]*)\}/m.exec(styles)?.[1] ?? "";
+    expect(shared).toMatch(/width: 36px;[^}]*height: 36px;[^}]*border-radius: var\(--r-pill\)/);
+    expect(shared).not.toMatch(/background|box-shadow|border:/);
+    expect(styles).toMatch(/^\.btn\.icon:is\(\.back-button, \.close-button\) \.i \{ width: 20px; height: 20px; \}/m);
   });
 
   test("icon-only controls have no hover/active surface and keep keyboard focus", () => {
@@ -419,7 +423,7 @@ describe("buttons", () => {
       "sidebar.css: .side .btn.icon.mb-tool[data-col]:hover:not(:disabled)", "sidebar.css: .side .btn.icon.mb-tool[data-col]:active:not(:disabled)",
       'sidebar.css: :root[data-sidebar-collapsed] .side .side-foot :is(.btn.icon[data-col="add"], .sidebar-apps, .sidebar-update-btn):is(:hover, :active):not(:disabled)',
       ...[':is(:hover, [aria-expanded="true"]):not(:disabled)', ":active:not(:disabled)"].flatMap(state => [
-        `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon${state}`,
+        `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon${state}`,
         `styles.css: .page-agent .cmp-bar .btn.cmp-attach${state}`,
         `styles.css: .page-agent .cmp-bar .btn.cmp-voice${state}`,
       ]),
@@ -716,7 +720,7 @@ describe("selection and arrival", () => {
   });
 });
 
-test("a Settings section's title stands on its card's left edge: no stylesheet insets it like the card's content", () => {
+test("a Settings section's title starts where its card's words start: every stylesheet insets it by the card's own padding", () => {
   const TITLES = /\.sgroup\s*>\s*(?:h2|\.data-heading\s*>\s*h2)|\.run-allowance\s*>\s*header\s+h2|\.set-messaging\s*>\s*h2/;
   const inset: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
@@ -726,11 +730,15 @@ test("a Settings section's title stands on its card's left edge: no stylesheet i
       for (const [, property, value] of body!.matchAll(/(margin(?:-left|-inline(?:-start)?)?|padding(?:-left|-inline(?:-start)?)?)\s*:\s*([^;]+)/g)) {
         const parts = value!.trim().split(/\s+/);
         const left = /-(?:left|inline-start)$/.test(property!) ? parts[0] : /-inline$/.test(property!) ? parts[0] : parts[parts.length === 4 ? 3 : parts.length >= 2 ? 1 : 0];
-        if (left && !/^0(?:px)?$/.test(left) && !/^auto$/.test(left)) inset.push(`${rel(file)}: ${selectors!.trim()} { ${property}: ${value!.trim()} }`);
+        if (left && left !== "var(--card-pad)" && !(left === "0" && selectors!.includes(".data-heading"))) inset.push(`${rel(file)}: ${selectors!.trim()} { ${property}: ${value!.trim()} }`);
       }
     }
   }
   expect(inset).toEqual([]);
+  const shared = read(join(MAIN, "styles.css"));
+  expect(shared).toMatch(/^\.sgroup > h2 \{ margin: 0 0 var\(--sp-2\) var\(--card-pad\); \}$/m);
+  expect(shared).toMatch(/^\.modal-body \.sgroup > \.data-heading \{ padding-inline: var\(--card-pad\); \}$/m);
+  expect(shared).toMatch(/^:is\(\.modal-body, \.svc-page, \.ms-pane\) \.slist \{ --slist-pad: var\(--card-pad\);/m);
 });
 
 test("navigable Settings rows share an edge-to-edge hover layer (R-UI-187)", () => {

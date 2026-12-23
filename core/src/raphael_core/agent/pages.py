@@ -116,8 +116,8 @@ THEME = {
     for theme, colors in (
         ("light", ("#fcfcfc", "#f7f7f7", "#1c1c1c", "#525252", "#5d5d5d", "#ebebeb", "#0a0a0a", "#ffffff", "#1f63d1",
                    "#15703f", "#80560f", "#b3261e")),
-        ("dark", ("#121212", "#161616", "#f5f5f5", "#a8a8a8", "#999999", "#262626", "#f5f5f5", "#0a0a0a", "#4d9bff",
-                  "#9fd7b5", "#edc677", "#ff9aa9")))
+        ("dark", ("#121212", "#161616", "#f5f5f5", "#aeaeae", "#999999", "#262626", "#f5f5f5", "#0a0a0a", "#4d9bff",
+                  "#9fd7b5", "#edc677", "#ee706c")))
 }
 FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'
 

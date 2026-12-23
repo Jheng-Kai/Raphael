@@ -129,7 +129,7 @@ test("every outside service, the voices too, wears its maker's logo, and only Ra
       expect(picture.querySelector(".logo-generic"), `${kind} ${row.id}`).toBeNull();
       const page = document.createElement("div");
       page.innerHTML = pageOf(kind, row.id, { status: all });
-      expect(page.querySelector(".svc-head .ic .logo"), `${kind} ${row.id} page`).not.toBeNull();
+      expect(page.querySelector(".page-bar-t > .ic .logo"), `${kind} ${row.id} page`).not.toBeNull();
     }
   }
   expect(outside).toBe(14);
@@ -301,7 +301,7 @@ describe("the page of a capability", () => {
   test("stands in the tab in place of the list: a page named by the capability, with no scrim and no dialog", () => {
     const html = pageOf("search");
     expect(html).toMatch(/^<section class="svc-page" id="svc-dialog" data-svc-page="search" data-page-forward="search" data-tab-page aria-labelledby="svc-dlg-title" tabindex="-1">/);
-    expect(html).toContain('<h2 class="cs-dlg-name" id="svc-dlg-title">搜尋網路</h2>');
+    expect(html).toContain('<h2 id="svc-dlg-title">搜尋網路</h2>');
     expect(html).not.toMatch(/cs-scrim|role="dialog"|aria-modal|data-trap|data-dialog/);
     expect(html).not.toContain("data-svc-section");
     expect(draw()).not.toContain("svc-page");
@@ -314,18 +314,16 @@ describe("the page of a capability", () => {
     expect(servicesPageOpen(view({ open: { kind: "search", service: "brave" } }))).toBe(true);
   });
 
-  test("has a back button, the name with no icon before it, a switch, and the settings' close that the tab hands it", () => {
-    const close = '<button type="button" data-act="close" data-k="settings-close">x</button>';
-    const d = servicesHTML(view({ open: { kind: "search", service: null } }), PICKER, BRAIN, undefined, close);
-    expect(d).toMatch(/<div class="svc-view"><div class="cs-dlg-head svc-head"><button type="button" class="btn icon back-button" aria-label="返回" title="返回"[^>]*data-svc="close"[^>]*data-k="svc-close"[^>]*data-page-back>/);
-    expect(d).toMatch(/data-page-back>[\s\S]*?<\/button><h2 class="cs-dlg-name" id="svc-dlg-title">搜尋網路<\/h2>/);
+  test("has a back button, the name with no icon before it and a switch, and leaves the close to the dialog", () => {
+    const d = pageOf("search");
+    expect(d).toMatch(/<div class="svc-view"><header class="page-bar"><button type="button" class="btn icon back-button" aria-label="返回" title="返回"[^>]*data-svc="close"[^>]*data-k="svc-close"[^>]*data-page-back>/);
+    expect(d).toMatch(/data-page-back>[\s\S]*?<\/button><div class="page-bar-t"><h2 id="svc-dlg-title">搜尋網路<\/h2><\/div><div class="page-bar-act">/);
     expect(d).not.toContain("svc-ic");
     expect(d).toMatch(/role="switch" aria-checked="true" aria-label="開啟 搜尋網路" data-svc="toggle" data-id="search" data-k="svc-dlg-toggle"/);
     const at = (needle: string): number => d.indexOf(needle);
     expect(at('data-k="svc-close"')).toBeLessThan(at(`id="svc-dlg-title"`));
     expect(at(`id="svc-dlg-title"`)).toBeLessThan(at('data-k="svc-dlg-toggle"'));
-    expect(at('data-k="svc-dlg-toggle"')).toBeLessThan(at('data-k="settings-close"'));
-    expect(pageOf("search")).not.toContain("close-button");
+    expect(d).not.toContain("close-button");
   });
 
   test("lists the services under 「已安裝」, each a mark, a name with its state, what choosing it means, a chevron; a check on the one in use only", () => {
@@ -367,7 +365,7 @@ describe("the page of a capability", () => {
       const card = page.querySelector("[data-svc-providers] > h2 + .slist")!;
       expect(card.children.length, kind).toBeGreaterThan(0);
       expect([...card.children].every(row => row.matches('button.row.row-open[data-svc="service"]')), kind).toBe(true);
-      expect(page.querySelector('.svc-head [role="switch"]'), kind).not.toBeNull();
+      expect(page.querySelector('.page-bar-act [role="switch"]'), kind).not.toBeNull();
     }
   });
 
@@ -393,15 +391,13 @@ describe("the page of a capability", () => {
 });
 
 describe("the page of one service", () => {
-  test("has a back button to the list and the service's name, and the settings' close the tab hands it", () => {
+  test("has a back button to the list and the service's name after its mark, and leaves the close to the dialog", () => {
     const d = pageOf("search", "brave");
-    expect(d).toMatch(/<div class="cs-dlg-head svc-head sub"><button type="button" class="btn icon back-button" aria-label="返回" title="返回"[^>]*data-svc="back"[^>]*data-k="svc-back"[^>]*data-page-back>/);
-    expect(d).toContain('<h2 class="cs-dlg-name" id="svc-dlg-title">Brave</h2>');
+    expect(d).toMatch(/<header class="page-bar"><button type="button" class="btn icon back-button" aria-label="返回" title="返回"[^>]*data-svc="back"[^>]*data-k="svc-back"[^>]*data-page-back>/);
+    expect(d).toMatch(/<div class="page-bar-t"><span class="ic">.*?<\/span><h2 id="svc-dlg-title">Brave<\/h2><\/div><\/header>/s);
     expect(d).not.toContain("已安裝");
     expect(d).not.toContain('data-svc="close"');
-    const close = '<button type="button" data-act="close" data-k="settings-close">x</button>';
-    const withClose = servicesHTML(view({ open: { kind: "search", service: "brave" } }), PICKER, BRAIN, undefined, close);
-    expect(withClose.indexOf('data-k="svc-back"')).toBeLessThan(withClose.indexOf('data-k="settings-close"'));
+    expect(d).not.toContain("close-button");
   });
 
   const parsed = (html: string) => {
@@ -472,9 +468,9 @@ describe("the page of one service", () => {
         const { doc, cards, primaries } = parsed(html);
         const order = [...doc.querySelector(".svc-view")!.children].map(child =>
           child.matches(".slist.svc-card") ? "svc-card" : child.classList[0]);
-        expect(order[0], `${kind}:${option.id}`).toBe("cs-dlg-head");
-        const head = doc.querySelector(".svc-head")!;
-        expect(head.querySelector(".back-button + .ic + #svc-dlg-title"), `${kind}:${option.id}`).not.toBeNull();
+        expect(order[0], `${kind}:${option.id}`).toBe("page-bar");
+        const head = doc.querySelector(".page-bar")!;
+        expect(head.querySelector(".back-button + .page-bar-t > .ic + #svc-dlg-title"), `${kind}:${option.id}`).not.toBeNull();
         expect(head.querySelector(".ic > .mono"), `${kind}:${option.id}`).not.toBeNull();
         expect(order[order.length - 1], `${kind}:${option.id}`).toBe("action-row");
         expect(order.filter(name => name === "svc-card"), `${kind}:${option.id}`).toHaveLength(cards.length);
@@ -523,7 +519,7 @@ describe("the page of one service", () => {
     expect(parsed(model).cards[0]!.rows.map(row => row.label)).toEqual(["模型"]);
     expect(model).toContain(`<div class="ctl">${PICKER}</div>`);
     expect(model).not.toContain("<input");
-    expect(model).toContain('<h2 class="cs-dlg-name" id="svc-dlg-title">指定模型</h2>');
+    expect(model).toContain('<h2 id="svc-dlg-title">指定模型</h2>');
   });
 
   test("uses text buttons, icon buttons in rows and the shared header icon buttons", () => {
