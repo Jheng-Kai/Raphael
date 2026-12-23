@@ -1,5 +1,4 @@
 import asyncio
-import json
 import math
 import re
 import time
@@ -412,7 +411,8 @@ async def _run_task(
                     untried = [n for n in dict.fromkeys(t["function"]["name"] for t in tools) if n not in tried]
                     messages.append(harness_message(failure_ledger(failed_calls, untried)))
                     continue
-                if not owner_denied and not _missing_words(said) and (check := code_check.finishing()):
+                missing = _missing_words(said)
+                if not owner_denied and not missing and (check := code_check.finishing()):
                     unchecked = said, detail
                     messages.append(harness_message(check))
                     continue
@@ -422,16 +422,16 @@ async def _run_task(
                         await answered(said, incomplete=detail == INCOMPLETE)
                     messages.extend(pending)
                     continue
-                if _missing_words(said):
+                if missing:
                     reporting = True
                     said, detail = await _wrap_up(host, messages, cancelled, clock, keeper=keeper, instruction=FINAL_REPORT)
                     model_calls += 1
                     if cancelled.is_set():
                         raise Stop("cancelled")
-                    if not said and unchecked:
+                    if _missing_words(said):
+                        if not unchecked:
+                            return Outcome("stopped", "", "missing_terminal", "no_answer", model_calls, tool_calls)
                         said, detail = unchecked
-                    if not said:
-                        return Outcome("stopped", "", "missing_terminal", "no_answer", model_calls, tool_calls)
                 return Outcome("done", said, None, detail, model_calls, tool_calls)
             last_failed = False
             dispatched = False
@@ -574,22 +574,14 @@ def _settled(messages: Sequence[dict]) -> list[dict]:
 
 
 def _missing_words(text):
-    if not text.strip():
-        return True
     candidate = text.strip()
-    for opening in ("```json\n", "```\n"):
-        if candidate.startswith(opening) and candidate.endswith("```"):
-            candidate = candidate[len(opening):-3].strip()
-            break
-    try:
-        value = json.loads(candidate)
-    except ValueError:
+    if not candidate:
+        return True
+    if not candidate.startswith(("{", "[", "```")):
         return False
-    if isinstance(value, dict):
-        messages = value.get('messages')
-        return not (isinstance(value.get('text'), str) and value['text'].strip()
-                    or isinstance(messages, list) and any(isinstance(item, str) and item.strip() for item in messages))
-    return isinstance(value, list)
+    from ..agent.answers import missing_reply_words
+
+    return missing_reply_words(candidate)
 
 
 async def _wrap_up(
