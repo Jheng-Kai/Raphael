@@ -32,7 +32,7 @@ describe("the page's responsive sizes", () => {
   });
 
   test("the global sidebar is fixed and the details retain responsive width", () => {
-    expect(read("styles.css")).toContain("--sidebar-width: 280px;");
+    expect(read("styles.css")).toContain("--sidebar-width: 300px;");
     expect(block![2]).toContain("--pa-det: 320px;");
     expect(members).toContain(".page.page-agent { position: relative; max-width: none; height: 100%; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr);");
     expect(members).toContain('.page.page-agent[data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr) max(300px, min(var(--panel-live, var(--pa-det)), calc(100% - var(--pa-conv-min)))); }');

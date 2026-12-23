@@ -4023,7 +4023,7 @@ export function checkRendered(name, context = {}) {
     require(getComputedStyle(nav.querySelector('.side-foot')).borderTopWidth==='0px','footer has no separator');
     require(!document.querySelector('.sidebar-toggle, .sidebar-close, .sidebar-scrim, [data-sidebar="open"]'), "there is no menu button, drawer or scrim");
     const dragged = Number(localStorage.getItem('raphael.sidebar.width')) || 0;
-    const listWidth = rail ? 88 : dragged ? Math.min(dragged, Math.max(240, innerWidth - 424)) : 280;
+    const listWidth = rail ? 88 : dragged ? Math.min(dragged, Math.max(240, innerWidth - 424)) : 300;
     require(Math.abs(nav.getBoundingClientRect().width - listWidth) < 1 && Math.abs(main.getBoundingClientRect().left - listWidth) < 1, `the list keeps its width: ${nav.getBoundingClientRect().width} not ${listWidth}`);
     if (compact) require(rail && !nav.inert && !main.inert, "a narrow window shows the rail of faces, and nothing is inert");
     const chief = column.querySelector('.mb-chief'), top = chief ?? column.querySelector('.mb-row[data-member]');
@@ -4303,7 +4303,7 @@ export function checkRendered(name, context = {}) {
     if(label){
       require(getComputedStyle(label).fontSize==='13px',"a folder's label is 13px");
       const section=label.closest('.mb-sec'),prev=section.previousElementSibling,centre=box(label).top+box(label).height/2;
-      if(prev)near(centre-box(prev).bottom,26,'a label stands 26px under the row above it');
+      if(prev)near(centre-box(prev).bottom,32,'a label stands 32px under the row above it');
       near(box(section.querySelector('.mb-row')).top-centre,18,'a label stands 18px over its first row');
     }
     const foot=nav.querySelector('.side-foot'),account=foot.querySelector('.sidebar-account'),pill=foot.querySelector('.sidebar-apps'),words=pill.querySelector('.nav-t');
@@ -5159,7 +5159,7 @@ export function checkRendered(name, context = {}) {
     const nav = document.querySelector('#nav'), width = nav.getBoundingClientRect().width, stored = Number(localStorage.getItem('raphael.sidebar.width'));
     require(!document.documentElement.hasAttribute('data-sidebar-collapsed') && width >= 240 && width <= 400, "the list is open, between 240 and 400 px");
     require(Math.abs(width - stored) <= 1 && Math.abs(width - parseFloat(document.querySelector('.wbody').style.getPropertyValue('--side-live'))) <= 1, "the width the edge was let go at is the list's, and is kept");
-    require(width > 280, "the list is wider than its default");
+    require(width > 300, "the list is wider than its default");
     const main = document.querySelector('#main').getBoundingClientRect();
     require(Math.abs(main.left - width) <= 2, "the conversation starts where the list ends");
     require(!document.querySelector('[data-sidebar="collapse"]') && visible(nav.querySelector('.mb-top [data-col="search"]')), "no fold button, and search stands at the top of the wider list");
@@ -5172,7 +5172,7 @@ export function checkRendered(name, context = {}) {
     if (innerWidth >= 1120) {
       require(pane.width >= 423.5, `the conversation keeps 424px: ${JSON.stringify(widths)}`);
       require(panel.width >= 299.5 && panel.width <= 720, `the panel keeps its own range: ${JSON.stringify(widths)}`);
-      require(Math.abs(nav.width - 280) < 1, `the list gave way last, not first: ${JSON.stringify(widths)}`);
+      require(Math.abs(nav.width - 300) < 1, `the list gave way last, not first: ${JSON.stringify(widths)}`);
     }
     return { check: name, ...widths };
   }

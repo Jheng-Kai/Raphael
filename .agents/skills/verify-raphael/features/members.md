@@ -237,11 +237,11 @@ npm run look -- sidebar-resize-smooth sidebar-resize-reading sidebar-resize-busy
 
 Measured at 1120 x 900: a row is a 54 px highlight with 12 px
 corners, 12 px in from the list's edges and 58 px from the next (before: 48 px, inset 8, 50 px apart), the 40 px face centred on it,
-the name 14 px over a 13 px line (ink 14 and 12 on a Chinese line), a folder's label 13 px with 26 px over it and 18 px
-under it to its first row. The list is 280 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
+the name 14 px over a 13 px line (ink 14 and 12 on a Chinese line), a folder's label 13 px with 32 px over it and 18 px
+under it to its first row. The list is 300 px wide at every window width from 768 px up, and the conversation keeps at least 424 px
 while a side is dragged; a dragged width (240 to 400 px) keeps winning. Under 768 px the list is the rail of faces,
 88 px wide, with no menu button, drawer or scrim: each face 36 px on a 54 px square (lit for the open conversation) 58 px apart, a faint line
-under Raphael's row and between folders, the unread dot on the face's corner, the name as the face's tooltip, a right click opens the row menu,
+under Raphael's row and between folders, the unread dot on the face's corner, a card beside the face under the pointer (below), a right click opens the row menu,
 and at its foot the plus alone (the plus opens the list's own menu; the rail has no search), the Connections icon
 and the owner's face (the account menu). Folders folded in the list stay folded in the rail, and a folder's heading and the hidden folder are not reachable there
 (widen the window). The wide list's foot is one row (R-SIDE-01): the owner's 32 px face and the 36 px Connections pill, with no tooltip,
