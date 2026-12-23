@@ -1492,6 +1492,27 @@ test("a member whose own reply still runs keeps its composer, with its Stop, unt
   agent.hide();
 });
 
+test("a question of its own that still waits does not keep the composer of a member that is out open", async () => {
+  sentOut();
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(33, { member_id: 3, session_id: "own", text: "Which one first?", task: { id: 9, state: "waiting", started_at_ms: 1, finished_at_ms: null } })] });
+  const agent = mount(); await flush(); await pick(3);
+  expect(outLine()).not.toBeNull();
+  expect($(".composer").inert).toBe(true);
+  agent.hide();
+});
+
+test("a new member that is out greets once it is back", async () => {
+  const task = sentOut();
+  api.agentHistoryList.mockResolvedValue({ turns: [] });
+  const agent = mount(); await flush(); await pick(3);
+  expect(outLine()).not.toBeNull();
+  expect(api.membersGreet).not.toHaveBeenCalled();
+  task.out = null;
+  send({ type: "ProactiveChanged", task_id: 5, conversation_id: 40 }); await flush();
+  expect(api.membersGreet).toHaveBeenCalledExactlyOnceWith(3);
+  agent.hide();
+});
+
 test("regenerating the latest member reply asks the same question in that member's thread", async () => {
   const agent = mount(); await flush(); await pick(3);
   document.querySelector<HTMLButtonElement>('.tn[data-id="30"] .ra [data-act="more-message"]')!.click();
