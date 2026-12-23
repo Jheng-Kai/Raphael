@@ -13,6 +13,7 @@ from urllib.parse import urljoin, urlsplit
 from . import safety, vault_fill
 from .logins import origin
 from .host_browser import VIEWPORT, BrowserError
+from .host_keys import as_typed, let_go
 
 
 PRIVATE_FORM = """() => {
@@ -30,19 +31,8 @@ PRIVATE_FORM = """() => {
     return "";
 }"""
 
-ELEMENT_ACTION = r"""function(action, text, replace, identity, matchLabel, site) {
+ELEMENT_ACTION = r"""function(action, text, replace, matchLabel, site) {
     if (!this.isConnected || !this.getClientRects().length) return "browser_ref_changed";
-    const labelledBy = this.getAttribute("aria-labelledby")?.split(/\s+/).map(
-        id => this.ownerDocument.getElementById(id)?.textContent).filter(Boolean).join(" ");
-    // A select's accessible name never comes from its options: an unlabelled one is named "", not their text, and
-    // a label around it names it by its own words alone.
-    const around = this.labels?.[0]?.cloneNode(true);
-    around?.querySelectorAll("select, textarea").forEach(control => control.remove());
-    const label = labelledBy || this.getAttribute("aria-label") || around?.textContent ||
-        (this.matches("select") ? "" : this.innerText) ||
-        (this.matches('input[type="submit"], input[type="button"]') ? this.value : "") ||
-        this.getAttribute("title") || this.getAttribute("placeholder") || "";
-    if (label.trim().replace(/\s+/g, " ") !== identity) return "browser_ref_changed";
     if (this.closest('[disabled], [aria-disabled="true"], [inert]')) return "browser_element_disabled";
     if (action === "click") {
         if (this.matches('input[type="file"]') || this.control?.matches('input[type="file"]'))
@@ -296,6 +286,10 @@ def ax_value(node, key):
     return node.get(key, {}).get("value", "")
 
 
+def ax_words(node):
+    return ax_value(node, "role"), str(ax_value(node, "name"))[:400]
+
+
 def tree_frames(tree, parent, attachments, known):
     for child in tree.get("childFrames", ()):
         info = child["frame"]
@@ -413,7 +407,7 @@ async def snapshot(browser, tab, arguments, *, retry=None, filling=False):
                     continue
             elif len(refs) >= REF_LIMIT or query and query not in f"{role} {label}".casefold():
                 continue
-            row = {"role": role, "name": str(label)[:400], "frame": frame_name, "actions": []}
+            row = {**dict(zip(("role", "name"), ax_words(node))), "frame": frame_name, "actions": []}
             if backend:
                 ref = f"p{prefix}:{len(refs)}"
                 row["ref"] = ref
@@ -559,7 +553,7 @@ async def type_saved_fields(browser, tab, fields, check_page, *, skip_empty):
             tab.vault_private = True
 
         delivered = await on_ref(browser, tab, backend, ELEMENT_ACTION,
-                                 ("saved", text, True, row["name"], False, origin(url)), before_call=authorize)
+                                 ("saved", text, True, False, origin(url)), before_call=authorize, row=row)
         if delivered is not True:
             raise ValueError()
 
@@ -569,7 +563,7 @@ async def type_saved_fields(browser, tab, fields, check_page, *, skip_empty):
         tab.refs.clear()
 
 
-async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False, before_call=None):
+async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False, before_call=None, row=None):
     command = partial(browser.command, tab)
     try:
         if isinstance(backend, FrameNode):
@@ -579,6 +573,7 @@ async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False
         else:
             _, context = await evaluate(browser, tab, "true")
         element = await command("DOM.resolveNode", {"backendNodeId": backend, "executionContextId": context})
+        shown = [] if row is None else (await command("Accessibility.getPartialAXTree", {"backendNodeId": backend, "fetchRelatives": False}))["nodes"]
     except BrowserError as error:
         if str(error) != "chrome_command_failed":
             raise
@@ -586,6 +581,8 @@ async def on_ref(browser, tab, backend, function, arguments=(), *, gesture=False
     if not (object_id := element["object"].get("objectId")):
         raise BrowserError("browser_ref_changed")
     try:
+        if row is not None and (row["role"], row["name"]) not in map(ax_words, shown):
+            raise BrowserError("browser_ref_changed")
         if before_call:
             before_call()
         result = await command("Runtime.callFunctionOn", {
@@ -623,7 +620,7 @@ async def ref_action(browser, tab, action, arguments, approver, entry):
     if cleared and (tab.document, tab.url) != page:
         raise BrowserError("browser_page_changed")
     error = await on_ref(browser, tab, backend, ELEMENT_ACTION,
-                         (action, text, arguments.get("replace", False), row["name"], match_label), gesture=action == "click")
+                         (action, text, arguments.get("replace", False), match_label), gesture=action == "click", row=row)
     if error:
         raise BrowserError(error)
     tab.refs.clear()
@@ -724,9 +721,7 @@ def key_event(arguments):
             "windowsVirtualKeyCode": virtual, "modifiers": sum(MODIFIERS[mod] for mod in modifiers)}
     if not modifiers and key == "space":
         args["text"] = " "
-    if not modifiers and key == "enter":
-        args["text"] = "\r"
-    return chord, args
+    return chord, as_typed(args)
 
 
 HISTORY_STEPS = {("alt", "left"): -1, ("alt", "right"): 1}
@@ -797,7 +792,7 @@ async def viewport_action(browser, tab, name, arguments, approver):
         await browser.command(tab, "Input.insertText", {"text": arguments["text"]})
     elif keys is not None:
         await browser.command(tab, "Input.dispatchKeyEvent", {**keys, "type": "keyDown" if "text" in keys else "rawKeyDown"})
-        await browser.command(tab, "Input.dispatchKeyEvent", {**keys, "type": "keyUp", "text": ""})
+        await browser.command(tab, "Input.dispatchKeyEvent", {**let_go(keys), "text": ""})
     elif name == "scroll":
         direction = arguments["direction"]
         horizontal = direction in ("left", "right")

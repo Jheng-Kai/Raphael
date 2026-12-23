@@ -3,6 +3,8 @@ import json
 import math
 from contextlib import suppress
 
+from .host_keys import as_typed, let_go
+
 
 class Screencast:
     def __init__(self, browser, tab):
@@ -202,12 +204,10 @@ class HostInputGate:
                 return False
             args = {"type": kind, "key": key, "code": code, "windowsVirtualKeyCode": virtual, "modifiers": modifiers}
             if kind == "keyDown":
-                if value:
-                    args["text"] = value
-                else:
+                args = {**args, "text": value} if value else as_typed(args)
+                if "text" not in args:
                     args["type"] = "rawKeyDown"
-                self.keys[code] = {**args, "type": "keyUp", "modifiers": 0}
-                self.keys[code].pop("text", None)
+                self.keys[code] = {**let_go(args), "modifiers": 0}
             else:
                 self.keys.pop(code, None)
             await self.command("Input.dispatchKeyEvent", args)
