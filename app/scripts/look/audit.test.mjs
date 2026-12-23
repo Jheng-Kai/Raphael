@@ -166,10 +166,48 @@ describe("rendered look checks", () => {
       expect(violations()).toHaveLength(1);
     } finally { browser.happyDOM.abort(); }
   });
-  it("rejects an unframed or misaligned header close and a bare close glyph", () => {
+  it("rejects a close away from its dialog's corner, two of them and a bare close glyph", () => {
     const browser = new Window();
     const { document: doc } = browser;
-    doc.body.innerHTML = '<div role="dialog"><header><button class="back-button"></button><h2>Title</h2><button class="close-button"><svg></svg></button></header></div>';
+    doc.body.innerHTML = '<div class="modal" role="dialog"><button class="close-button"><svg></svg></button><header><h2>Title</h2></header></div>';
+    const rect = (left, top, width, height) => ({ left, right: left + width, top, bottom: top + height, width, height });
+    for (const node of doc.querySelectorAll("*")) node.getBoundingClientRect = () => rect(0, 0, 400, 100);
+    const dialog = doc.querySelector(".modal"), close = doc.querySelector("button");
+    close.style.borderTopLeftRadius = "999px";
+    let at = [356, 8, 36, 36];
+    close.getBoundingClientRect = () => rect(...at);
+    const reasons = () => auditDocument(doc, { width: 720, height: 480 }).productRules.filter(item => item.rule === "R-UI-179").map(item => item.reason);
+    try {
+      expect(reasons()).toEqual([]);
+      for (const away of [[340, 8, 36, 36], [356, 30, 36, 36], [320, 44, 36, 36]]) {
+        at = away;
+        expect(reasons()).toEqual(["The close stands away from its dialog's top right corner"]);
+      }
+      at = [360, 8, 30, 30];
+      expect(reasons()).toContain("The dialog's close is not the shared round button");
+      at = [356, 8, 36, 36];
+      close.style.boxShadow = "inset 0 0 0 1px rgb(0, 0, 0)";
+      expect(reasons()).toEqual(["The dialog's close has a ground of its own at rest"]);
+      close.style.boxShadow = "none";
+      close.style.backgroundColor = "rgb(48, 48, 48)";
+      expect(reasons()).toEqual(["The dialog's close has a ground of its own at rest"]);
+      close.style.backgroundColor = "transparent";
+      const second = close.cloneNode(true);
+      second.getBoundingClientRect = () => rect(...at);
+      doc.querySelector("header").append(second);
+      expect(reasons()).toEqual(["A dialog has more than one close"]);
+      second.remove();
+      const glyph = doc.createElement("span");
+      glyph.textContent = "×";
+      glyph.getBoundingClientRect = () => rect(300, 10, 36, 36);
+      dialog.querySelector("header").append(glyph);
+      expect(reasons()).toEqual(["A bare close glyph stands in a dialog header"]);
+    } finally { browser.happyDOM.abort(); }
+  });
+  it("rejects a panel's close that differs from its way back or leaves the title's line", () => {
+    const browser = new Window();
+    const { document: doc } = browser;
+    doc.body.innerHTML = '<aside><header><button class="back-button"></button><h2>Title</h2><button class="close-button"><svg></svg></button></header></aside>';
     const rect = (left, top, width, height) => ({ left, right: left + width, top, bottom: top + height, width, height });
     for (const node of doc.querySelectorAll("*")) node.getBoundingClientRect = () => rect(0, 0, 400, 100);
     const [back, close] = doc.querySelectorAll("button");
@@ -200,14 +238,8 @@ describe("rendered look checks", () => {
       top = 12;
       expect(violations().map(item => item.reason)).toContain("The header close does not share the title's vertical centre");
       top = 10;
-      close.style.boxShadow = "none";
-      expect(violations().map(item => item.reason)).toContain("The header close is missing its shared round button or frame");
-      close.remove();
-      const glyph = doc.createElement("span");
-      glyph.textContent = "×";
-      glyph.getBoundingClientRect = () => rect(350, 10, 36, 36);
-      doc.querySelector("header").append(glyph);
-      expect(violations().map(item => item.reason)).toContain("A bare close glyph stands in a dialog header");
+      close.style.borderTopLeftRadius = "4px";
+      expect(violations().map(item => item.reason)).toContain("The header close is not the shared round button");
     } finally { browser.happyDOM.abort(); }
   });
   it("accepts the complete 1Password brand while still rejecting an untranslated Password label", () => {

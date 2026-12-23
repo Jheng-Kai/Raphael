@@ -169,7 +169,7 @@ it("lists a key a member asked for, filters it like the other entries, and offer
 it("removes an entry from its page: the trash asks in the red dialog deleting a member uses, and only its red button removes", async () => {
   const { root } = await setup();
   await openPage(root, "contact");
-  const trash = root.querySelector<HTMLElement>('.vault-page-head [data-vault="remove"]')!;
+  const trash = root.querySelector<HTMLElement>('.page-bar [data-vault="remove"]')!;
   expect(trash.getAttribute("aria-label")).toBe("移除");
   expect(trash.classList.contains("danger")).toBe(true);
   trash.click();
@@ -199,7 +199,7 @@ it("opens an entry's page with its values as saved, masked behind an eye, and sa
   expect(root.querySelector<HTMLElement>('.vault-row [data-vault="edit"][data-id="login"]')!.textContent).toContain("<Travel>");
   await openPage(root, "login");
   expect(api.core).toHaveBeenCalledWith("vault.reveal", { id: "login" });
-  expect(root.querySelector(".vault-page-head .back-title h1")!.textContent).toBe("<Travel>");
+  expect(root.querySelector(".page-bar > .page-bar-t > h1")!.textContent).toBe("<Travel>");
   expect(root.querySelector(".vault-list, .tabs")).toBeNull();
   const username = root.querySelector<HTMLInputElement>("#vault-value-username")!, password = root.querySelector<HTMLInputElement>("#vault-value-password")!;
   expect([username.value, password.value]).toEqual(["ada@example.test", "old-secret"]);
@@ -232,7 +232,7 @@ it("goes back to the list from its arrow, and forgets what the page held", async
   const { root, controller } = await setup();
   await openPage(root, "card");
   expect(controller.paged()).toBe(true);
-  click(root, '.vault-page-head [data-k="vault-back"]');
+  click(root, '.page-bar [data-k="vault-back"]');
   expect(root.querySelector(".vault-page")).toBeNull();
   expect(controller.paged()).toBe(false);
   expect(controller.view().values).toBeUndefined();
@@ -286,7 +286,7 @@ it("lists the Composio key as every entry, with no member menu or switch, shows 
   expect(api.connectorsSetKey).toHaveBeenLastCalledWith("comp_good");
   await vi.waitFor(() => expect(root.querySelector('[data-vault-system="composio"]')).toBeNull());
   await openPage(root, "composio");
-  root.querySelector<HTMLElement>('.vault-page-head [data-vault="remove"]')!.click();
+  root.querySelector<HTMLElement>('.page-bar [data-vault="remove"]')!.click();
   const dialog = document.querySelector<HTMLElement>(".mb-dialog.mb-delete")!;
   expect(dialog.querySelector("h2")!.textContent).toBe("移除「Composio」？");
   expect(dialog.querySelector(".mb-dlg-body")!.textContent).toBe("移除後，透過 Composio 連結的應用程式都會中斷，之後需要重新填入金鑰並連結。");
@@ -310,16 +310,16 @@ it("opens the Composio key's page when a card leads here, and nothing without a 
 it("puts 儲存 at the bottom right of the page's fields, not in its header, and asks before a change that is not saved is left", async () => {
   const { root, controller } = await setup();
   await openPage(root, "login");
-  const head = root.querySelector<HTMLElement>(".vault-page > .set-head")!;
+  const head = root.querySelector<HTMLElement>(".vault-page > .page-bar")!;
   expect([...head.querySelectorAll<HTMLElement>("[data-vault]")].map(el => el.dataset.vault)).toEqual(["cancel", "remove"]);
   const actions = root.querySelector<HTMLElement>(".vault-form > .action-row.vault-actions:last-child")!;
   expect([...actions.children].map(el => [el.getAttribute("data-vault"), el.textContent])).toEqual([["save", "儲存"]]);
-  click(root, '.vault-page-head [data-k="vault-back"]');
+  click(root, '.page-bar [data-k="vault-back"]');
   expect(root.querySelector(".vault-page")).toBeNull();
   expect(document.querySelector(".vault-unsaved")).toBeNull();
   await openPage(root, "login");
   root.querySelector<HTMLInputElement>("#vault-value-password")!.value = "typed";
-  click(root, '.vault-page-head [data-k="vault-back"]');
+  click(root, '.page-bar [data-k="vault-back"]');
   const dialog = document.querySelector<HTMLElement>(".mb-dialog.vault-unsaved")!;
   expect(dialog.querySelector("h2")!.textContent).toBe("要儲存變更嗎？");
   expect([...dialog.querySelectorAll<HTMLElement>(".mb-dlg-act .btn")].map(b => b.textContent)).toEqual(["不儲存", "儲存"]);

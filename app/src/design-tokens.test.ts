@@ -32,16 +32,16 @@ test("type and radius literals outside styles.css cannot grow beyond the frozen 
   for (const [key, count] of Object.entries(found)) expect(count, key).toBeLessThanOrEqual(legacy[key] ?? 0);
 });
 
-test("the shared scale has six type sizes, six spaces and three radius sizes", () => {
+test("the shared scale has six type sizes, six spaces and six radius sizes", () => {
   const css = readFileSync(join(source, "main/styles.css"), "utf8");
   const values = (prefix: string) => [...css.matchAll(new RegExp(`--${prefix}-[\\w-]+:\\s*([\\d.]+)px;`, "g"))].map(match => Number(match[1]));
-  expect(values("fs")).toEqual([12, 13, 14, 15, 18, 22]);
+  expect(values("fs")).toEqual([12, 13, 14, 15, 17, 23]);
   expect(values("sp")).toEqual([4, 8, 12, 16, 24, 32]);
-  expect([...new Set(values("r"))]).toEqual([8, 12, 999]);
+  expect([...new Set(values("r"))]).toEqual([8, 10, 12, 16, 20, 999]);
 });
 
 test("the settings dialog cannot use a pill radius that clips its navigation and close control", () => {
   const css = readFileSync(join(source, "main/styles.css"), "utf8");
   const modal = css.match(/^\.modal \{([^}]+)\}/m)![1];
-  expect(modal).toContain("border-radius: var(--r-lg)");
+  expect(modal).toContain("border-radius: var(--r-dialog)");
 });

@@ -102,20 +102,18 @@ it.each(["light", "dark"])("checks the sidebar release row's colour and alignmen
   }
 });
 
-it("checks that a busy skill update stays on the title line before the actions", () => {
+it("checks that a busy skill update stands in the page's bar, on the title's line and before the trash", () => {
   const browser = new Window();
   const { document } = browser;
   document.body.innerHTML = `<div class="modal-scrim"><section class="skl-page">
-    <header class="skl-page-head"><div class="skl-page-title" style="column-gap: 8px">
-      <span class="back-title"><h1 class="skl-page-name" style="text-overflow: ellipsis">Notes</h1></span>
-      <button class="btn sm skl-update" data-skl="refresh" data-key="set:1" disabled aria-busy="true" style="flex-shrink: 0"><span class="spin" aria-hidden="true"></span>更新</button>
-      <div class="skl-page-actions"><button data-skl="remove" disabled></button></div>
-    </div></header><p class="skl-source">owner/notes</p>
+    <header class="page-bar"><div class="page-bar-t"><h1 class="skl-page-name" style="text-overflow: ellipsis">Notes</h1></div>
+      <div class="page-bar-act"><button class="btn sm skl-update" data-skl="refresh" data-key="set:1" disabled aria-busy="true"><span class="spin" aria-hidden="true"></span>更新</button>
+        <button data-skl="remove" disabled></button></div></header><p class="skl-source">owner/notes</p>
   </section></div>`;
   const rect = (left, top = 0) => ({ left, right: left + 60, top, bottom: top + 24, width: 60, height: 24 });
   const update = document.querySelector(".skl-update");
   document.querySelector("h1").getBoundingClientRect = () => rect(40);
-  document.querySelector(".skl-page-actions").getBoundingClientRect = () => rect(280);
+  document.querySelector('[data-skl="remove"]').getBoundingClientRect = () => rect(280);
   update.getBoundingClientRect = () => rect(108);
   vi.stubGlobal("document", document);
   vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
@@ -123,11 +121,13 @@ it("checks that a busy skill update stays on the title line before the actions",
   try {
     expect(check()).toEqual({ check: "skill-library-refresh" });
     update.getBoundingClientRect = () => rect(108, 30);
-    expect(check).toThrow("beside the title");
-    update.getBoundingClientRect = () => rect(220);
-    expect(check).toThrow("beside the title");
+    expect(check).toThrow("on the title's line");
+    update.getBoundingClientRect = () => rect(80);
+    expect(check).toThrow("on the title's line");
+    update.getBoundingClientRect = () => rect(260);
+    expect(check).toThrow("on the title's line");
     document.querySelector(".skl-source").append(update);
-    expect(check).toThrow("beside the title");
+    expect(check).toThrow("in the page's bar");
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();
@@ -140,19 +140,19 @@ it("checks the Tools card and rejects a highlighted row without keyboard focus",
   document.body.innerHTML = `<style>
       :root { --panel: rgb(248, 248, 248); }
       .slist { background: var(--panel); border: 1px solid; }
-      .slist > .row { min-height: 52px; background: rgba(0, 0, 0, 0); box-shadow: none; }
-    </style><div class="modal-body"><div class="set-content">
-      <header class="set-head"><h1 id="set-title">Tools</h1><button class="close-button">Close</button></header>
+      .slist > .row { min-height: 56px; background: rgba(0, 0, 0, 0); box-shadow: none; }
+    </style><div class="modal"><button class="close-button modal-x">Close</button><div class="modal-body"><div class="set-content">
+      <header class="set-head"><h1 id="set-title">Tools</h1></header>
       <section class="sgroup" data-svc-section><h2>Services</h2><div class="slist">
         ${["search", "read", "vision", "pdf", "speech"].map(id => `<div class="row row-open" data-id="${id}">
           <div class="lbl"><div class="t">${id}</div><div class="d">Current provider</div></div>
           <div class="ctl"><button class="tg" role="switch"></button><button class="btn icon row" data-svc="open"></button></div>
         </div>`).join("")}
-      </div></section></div></div>`;
-  for (const element of document.querySelectorAll(".set-content *")) {
+      </div></section></div></div></div>`;
+  for (const element of document.querySelectorAll(".modal-x, .set-content *")) {
     const left = element.matches(".ctl, .ctl > *") ? 120 : 0;
     const right = element.matches(".lbl, .lbl > *") ? 100 : 200;
-    element.getBoundingClientRect = () => ({ left, right, width: right - left, height: 52 });
+    element.getBoundingClientRect = () => ({ left, right, width: right - left, height: 56 });
   }
   vi.stubGlobal("document", document);
   vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
