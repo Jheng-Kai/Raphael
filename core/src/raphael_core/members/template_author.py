@@ -66,6 +66,10 @@ def public_findings(value):
     return result
 
 
+def names_local_file(text):
+    return bool(LOCAL.search(text))
+
+
 def whole(text):
     edge = "[A-Za-z0-9_]"
     return (f"(?<!{edge})" if re.match(edge, text) else "") + re.escape(text) + (f"(?!{edge})" if re.search(edge + r"\Z", text) else "")
@@ -105,7 +109,7 @@ def public_copy(source, draft, *, final):
     for routine in source["routines"]:
         copy = {**routine, "title": " ".join(public(routine["title"]).split())[:TITLE_MAX], "prompt": public(routine["prompt"])}
         trigger = json.dumps(routine["when"], ensure_ascii=False)
-        if LOCAL.search(routine["prompt"]):
+        if names_local_file(routine["prompt"]):
             leave_out("local", routine["title"])
         elif not re.search(r"\w", private.sub("", routine["prompt"])) or public(trigger) != trigger or blocked(copy):
             leave_out("private", routine["title"])
