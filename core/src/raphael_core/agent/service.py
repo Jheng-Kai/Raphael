@@ -1258,7 +1258,7 @@ class AgentService:
             ask.text = _LOOK_AT_THIS[said or ask.language]
         self._last_language = ask.language
         self._yield_reactions((speaker.id, conversation_id))
-        if resumption is None and not ask.quick and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
+        if not ask.place and resumption is None and not ask.quick and ask.source in _OWNER_TEXT_SOURCES and self._close_waiting_question(ask):
             self._record(ask, "owner_input", "", "", "done", None, Ledger(self._spend))
             return {"status": "done", "turn_id": ask.turn_id, "prefix": "", "text": "", "steered": True}
         if ask.resume_turn_id is not None or resumption is None and (ask.place or not ask.quick and ask.source in (_OWNER_TEXT_SOURCES | {VOICE})):
@@ -1346,7 +1346,7 @@ class AgentService:
 
     def _close_waiting_question(self, ask) -> bool:
         questions = getattr(self._background, "owner_questions", None)
-        if ask.place or questions is None or ask.conversation_id is None or self._compacts(ask):
+        if questions is None or ask.conversation_id is None or self._compacts(ask):
             return False
         return questions.close_for_message(said=ask.original_text or ask.text, conversation_id=ask.conversation_id, member_id=ask.speaker.id,
                                            source=None if ask.attachments else ask.source)
@@ -1728,10 +1728,9 @@ class AgentService:
         self._release_steering(scope)
         if scope in self._taking_back or self._background_busy(scope):
             return None
-        queued = self._queued(scope)
-        if queued and self._queued_compact(queued[0]) and self._card_waits(scope):
+        if self._card_waits(scope):
             words = self._next_words(scope)
-            if words is None:
+            if words is None or json.loads(words["payload_json"]).get("attachments"):
                 return None
             self._inbox.promote(words['turn_id'])
         return self._inbox.claim(scope, aside=self._held_by_background())
