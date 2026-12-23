@@ -341,7 +341,7 @@ async def _run_task(
         model_calls += 1
         return turn
 
-    retrying = False
+    retrying = reporting = False
     try:
         while True:
             if owner_input:
@@ -421,6 +421,7 @@ async def _run_task(
                     messages.extend(pending)
                     continue
                 if _missing_words(said):
+                    reporting = True
                     said, detail = await _wrap_up(host, messages, cancelled, clock, keeper=keeper, instruction=FINAL_REPORT)
                     model_calls += 1
                     if cancelled.is_set():
@@ -528,7 +529,7 @@ async def _run_task(
         if stop.kind == "failed" and unchecked:
             return Outcome("done", unchecked[0], None, unchecked[1], model_calls, tool_calls)
         summary, detail = "", stop.detail
-        if stop.kind.startswith("limit_"):
+        if stop.kind.startswith("limit_") and not reporting:
             summary, cut = await _wrap_up(host, messages, cancelled, clock, keeper=keeper)
             detail = cut or detail
         return Outcome("stopped", summary, stop.kind, detail, model_calls, tool_calls)
@@ -605,6 +606,10 @@ async def _wrap_up(
     options = {"max_tokens": max_tokens} if needs_room else {}
     try:
         turn = await _until(host.chat(asked, [], **options), cancelled, clock() + WRAP_UP_S, clock)
+    except Stop:
+        if instruction == FINAL_REPORT:
+            raise
+        return "", None
     except Exception:
         return "", None
     return turn.content.strip(), INCOMPLETE if turn.finish_reason == LENGTH else None
