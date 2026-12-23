@@ -20,11 +20,15 @@ export function prepareUpdateFeed(directory, version, notes) {
   for (const [platform, suffix] of [["windows-x86_64", "windows-x64-setup.exe"], ["darwin-aarch64", "macos-arm64.app.tar.gz"]]) {
     const name = `Raphael-${version}-${suffix}`;
     const path = join(directory, name);
-    const artifact = statSync(path);
-    if (!artifact.isFile() || !artifact.size) throw new Error(`Missing updater artifact: ${name}`);
+    for (const part of ["", ".files.json", ".pack"]) {
+      const artifact = statSync(path + part);
+      if (!artifact.isFile() || !artifact.size) throw new Error(`Missing updater artifact: ${name}${part}`);
+    }
+    const url = `https://github.com/Jheng-Kai/Raphael/releases/download/v${version}/${name}`;
     platforms[platform] = {
       signature: versionedSignature(path + ".sig", version),
-      url: `https://github.com/Jheng-Kai/Raphael/releases/download/v${version}/${name}`,
+      url,
+      files: { index: `${url}.files.json`, signature: versionedSignature(path + ".files.json.sig", version), pack: `${url}.pack` },
     };
   }
   const feed = { version, notes, pub_date: new Date().toISOString(), platforms };

@@ -6,7 +6,15 @@
 ; CLI changes): the box on the uninstall confirmation page is ticked, and this is not an update. A
 ; silent or passive (/P) uninstall never shows that page, and an update runs the old uninstaller
 ; with /UPDATE, so all three keep the data.
+; An update that replaces only the changed files can add files under core\_internal that the uninstaller
+; does not list, and leaves the replaced ones in .old until the next start.
 !macro NSIS_HOOK_POSTUNINSTALL
+  RmDir /r "$INSTDIR\core\_internal"
+  RmDir "$INSTDIR\core"
+  RmDir /r "$INSTDIR\.next"
+  RmDir /r "$INSTDIR\.old"
+  Delete "$INSTDIR\.swapping"
+  RmDir "$INSTDIR"
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
     SetShellVarContext current

@@ -17,10 +17,21 @@ test("publication requires both version-bound assets and never writes a partial 
   const writeFeed = () => prepareUpdateFeed(directory, "1.2.3", notes);
   const path = join(directory, "latest.json");
   try {
+    const list = name => name + ".files.json";
     writeFileSync(join(directory, win), "Windows fixture");
     writeFileSync(join(directory, win + ".sig"), signature(win, "1.2.3"));
+    assert.throws(writeFeed, /ENOENT.*files\.json/);
+    writeFileSync(join(directory, list(win)), "{}");
+    assert.throws(writeFeed, /ENOENT.*pack/);
+    writeFileSync(join(directory, win + ".pack"), "");
+    assert.throws(writeFeed, /Missing updater artifact: .*pack/);
+    writeFileSync(join(directory, win + ".pack"), "Windows pieces");
+    writeFileSync(join(directory, list(win) + ".sig"), signature(list(win), "1.2.2"));
+    assert.throws(writeFeed, /bind this release version/);
+    writeFileSync(join(directory, list(win) + ".sig"), signature(list(win), "1.2.3"));
     assert.throws(writeFeed, /ENOENT/);
-    writeFileSync(join(directory, mac), "Mac fixture");
+    for (const part of ["", ".files.json", ".pack"]) writeFileSync(join(directory, mac + part), "Mac fixture");
+    writeFileSync(join(directory, list(mac) + ".sig"), signature(list(mac), "1.2.3"));
     assert.throws(writeFeed, /ENOENT/);
     writeFileSync(join(directory, mac + ".sig"), signature(mac, "1.2.2"));
     assert.throws(writeFeed, /bind this release version/);
@@ -32,9 +43,11 @@ test("publication requires both version-bound assets and never writes a partial 
     assert.equal(feed.version, "1.2.3");
     assert.deepEqual(Object.keys(feed.platforms).sort(), ["darwin-aarch64", "windows-x86_64"]);
     for (const [platform, name] of [["darwin-aarch64", mac], ["windows-x86_64", win]]) {
+      const url = "https://github.com/Jheng-Kai/Raphael/releases/download/v1.2.3/" + name;
       assert.deepEqual(feed.platforms[platform], {
-        url: "https://github.com/Jheng-Kai/Raphael/releases/download/v1.2.3/" + name,
+        url,
         signature: signature(name, "1.2.3"),
+        files: { index: url + ".files.json", signature: signature(name + ".files.json", "1.2.3"), pack: url + ".pack" },
       });
     }
     assert.throws(writeFeed, /EEXIST/);

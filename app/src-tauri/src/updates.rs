@@ -1,17 +1,18 @@
 use crate::{
-    core_process::{CoreApi, CoreProcess, startup_database_refusal},
+    core_process::{CoreApi, CoreProcess, PACKAGED_CORE, startup_database_refusal},
     device_settings::DeviceStore,
+    update_files::Parts,
 };
 use semver::Version;
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 use tauri::{AppHandle, Manager, Webview};
 use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 use tokio::sync::Mutex;
 
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(120);
-const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
+pub(crate) const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
 const CHECK_EVERY: Duration = Duration::from_secs(300);
 const FIRST_CHECK: Duration = Duration::from_secs(60);
 const IDLE_POLL: Duration = Duration::from_secs(2);
@@ -45,11 +46,16 @@ impl View {
         }
     }
 }
+#[derive(Clone)]
+enum Package {
+    Installer(Arc<Vec<u8>>),
+    Files(Arc<Parts>),
+}
 #[derive(Default)]
 struct Pending {
     view: View,
     update: Option<Update>,
-    bytes: Option<Arc<Vec<u8>>>,
+    package: Option<Package>,
 }
 impl Pending {
     fn cancel(&mut self) {
@@ -108,16 +114,31 @@ fn newer_version(found: &str, ready: &str) -> bool {
     }
 }
 
+fn home() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let home = tauri_plugin_updater::extract_path_from_executable(&exe).ok()?;
+    let core = if cfg!(target_os = "macos") {
+        "Contents/Resources/core"
+    } else {
+        "core"
+    };
+    home.join(core)
+        .join(PACKAGED_CORE)
+        .is_file()
+        .then_some(home)
+}
+
 async fn prepare_update(
     state: &Updates,
     build: impl FnOnce() -> Result<Updater, &'static str>,
+    home: Option<PathBuf>,
 ) -> Result<bool, String> {
     let ready = {
         let mut pending = state.pending.lock().await;
         if matches!(pending.view.state, "waiting" | "installing") {
             return Ok(false);
         }
-        let ready = pending.bytes.is_some();
+        let ready = pending.package.is_some();
         if !ready {
             pending.view = View {
                 state: "checking",
@@ -153,20 +174,30 @@ async fn prepare_update(
     }
     drop(pending);
 
-    let bytes = match download_while_moving(&update, DOWNLOAD_STALL).await {
-        Ok(bytes) => bytes,
-        Err(_) if ready => return Ok(true),
-        Err(error) => return Err(error.into()),
+    let parts = match home {
+        Some(home) => Parts::prepare(&update, home).await,
+        None => None,
+    };
+    let package = match parts {
+        Some(parts) => Package::Files(Arc::new(parts)),
+        None => match download_while_moving(&update, DOWNLOAD_STALL).await {
+            Ok(bytes) => Package::Installer(Arc::new(bytes)),
+            Err(_) if ready => return Ok(true),
+            Err(error) => return Err(error.into()),
+        },
     };
     *state.pending.lock().await = Pending {
         view: View::for_update(&update, "ready"),
         update: Some(update),
-        bytes: Some(Arc::new(bytes)),
+        package: Some(package),
     };
     Ok(true)
 }
 
-async fn download_while_moving(update: &Update, stall: Duration) -> Result<Vec<u8>, &'static str> {
+pub(crate) async fn download_while_moving(
+    update: &Update,
+    stall: Duration,
+) -> Result<Vec<u8>, &'static str> {
     let mut update = update.clone();
     update.timeout = None;
     let moved = Arc::new(tokio::sync::Notify::new());
@@ -243,16 +274,18 @@ fn install_decision(waiting: bool, pressed: bool, ready: bool, idle: bool) -> In
 async fn apply_ready(
     state: &Updates,
     store: &DeviceStore,
-    apply: impl FnOnce(&Update, &[u8]) -> Result<(), String> + Send + 'static,
+    apply: impl FnOnce(&Update, &Package) -> Result<(), String> + Send + 'static,
 ) -> Result<(), String> {
-    let (update, bytes) = {
+    let (update, package) = {
         let pending = state.pending.lock().await;
         (
             pending.update.clone().ok_or("unavailable")?,
-            pending.bytes.clone().ok_or("unavailable")?,
+            pending.package.clone().ok_or("unavailable")?,
         )
     };
-    update.verify(&bytes).map_err(|error| error_kind(&error))?;
+    if let Package::Installer(bytes) = &package {
+        update.verify(bytes).map_err(|error| error_kind(&error))?;
+    }
     let previous = {
         let mut settings = store.lock().await;
         let previous = std::mem::replace(&mut settings.update_receipt, update.version.clone());
@@ -262,7 +295,7 @@ async fn apply_ready(
         }
         previous
     };
-    let result = tokio::task::spawn_blocking(move || apply(&update, &bytes))
+    let result = tokio::task::spawn_blocking(move || apply(&update, &package))
         .await
         .unwrap_or_else(|_| Err("install".into()));
     if result.is_err() {
@@ -273,13 +306,34 @@ async fn apply_ready(
     result
 }
 
-async fn install(app: &AppHandle, state: &Updates) -> Result<(), String> {
-    apply_ready(state, &app.state::<DeviceStore>(), |update, bytes| {
-        update
-            .install(bytes)
-            .map_err(|error| error_kind(&error).into())
-    })
-    .await
+fn put_in_place(update: &Update, package: &Package) -> Result<(), String> {
+    match package {
+        Package::Installer(bytes) => update
+            .install(bytes.as_slice())
+            .map_err(|error| error_kind(&error).into()),
+        Package::Files(parts) => parts.put_in_place(&update.version).map_err(|error| {
+            log::warn!("the changed files could not be put in place: {error}");
+            "install".into()
+        }),
+    }
+}
+
+async fn install(
+    state: &Updates,
+    store: &DeviceStore,
+    apply: impl Fn(&Update, &Package) -> Result<(), String> + Copy + Send + 'static,
+) -> Result<(), String> {
+    let placed = apply_ready(state, store, apply).await;
+    let whole = {
+        let pending = state.pending.lock().await;
+        match (&pending.update, &pending.package) {
+            (Some(update), Some(Package::Files(_))) if placed.is_err() => update.clone(),
+            _ => return placed,
+        }
+    };
+    let bytes = download_while_moving(&whole, DOWNLOAD_STALL).await?;
+    state.pending.lock().await.package = Some(Package::Installer(Arc::new(bytes)));
+    apply_ready(state, store, apply).await
 }
 
 async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Result<(), String> {
@@ -291,7 +345,7 @@ async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Re
         if pressed {
             pending.view.error.clear();
         }
-        (pending.view.state == "waiting", pending.bytes.is_some())
+        (pending.view.state == "waiting", pending.package.is_some())
     };
     let core = app.try_state::<Arc<CoreProcess>>();
     let restart = match &core {
@@ -309,7 +363,7 @@ async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Re
         InstallDecision::Install => {
             pending.view.state = "installing";
             drop(pending);
-            install(app, state).await
+            install(state, &app.state::<DeviceStore>(), put_in_place).await
         }
         InstallDecision::Wait => {
             pending.view.state = "waiting";
@@ -370,7 +424,7 @@ async fn operate(app: &AppHandle, action: &str) -> View {
         return state.pending.lock().await.view.clone();
     };
     let result = async {
-        if prepare_update(&state, || build_updater(app)).await? && pressed {
+        if prepare_update(&state, || build_updater(app), home()).await? && pressed {
             consider_install(app, &state, true).await?;
         }
         Ok(())
@@ -444,7 +498,7 @@ pub fn start(app: &AppHandle) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     use std::{
@@ -460,14 +514,14 @@ mod tests {
     const READY_BYTES: &[u8] = b"synthetic installer; never executed";
     const NEW_BYTES: &[u8] = b"new synthetic installer; never executed";
 
-    struct SignedArtifacts {
+    pub(crate) struct SignedArtifacts {
         directory: tempfile::TempDir,
         key: PathBuf,
         cli: PathBuf,
     }
 
     impl SignedArtifacts {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             let directory = tempfile::tempdir().unwrap();
             let key = directory.path().join("test.key");
             let cli = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -489,7 +543,7 @@ mod tests {
             }
         }
 
-        fn sign(&self, version: &str, bytes: &[u8]) -> String {
+        pub(crate) fn sign(&self, version: &str, bytes: &[u8]) -> String {
             let payload = self.directory.path().join(format!("{version}.exe"));
             std::fs::write(&payload, bytes).unwrap();
             assert!(
@@ -509,7 +563,7 @@ mod tests {
                 .to_owned()
         }
 
-        fn updater(&self, address: SocketAddr, target: &str) -> Updater {
+        pub(crate) fn updater(&self, address: SocketAddr, target: &str) -> Updater {
             let public = std::fs::read_to_string(self.key.with_extension("key.pub")).unwrap();
             let mut context = tauri::test::mock_context(tauri::test::noop_assets());
             context.package_info_mut().version = Version::new(2, 0, 0);
@@ -728,9 +782,11 @@ mod tests {
         let bad = FakeFeed::serve("2.0.1", &artifacts.sign("2.0.1", READY_BYTES), |_| {
             NEW_BYTES
         });
-        let failure = prepare_update(&state, || {
-            Ok(artifacts.updater(bad.address, "windows-x86_64"))
-        })
+        let failure = prepare_update(
+            &state,
+            || Ok(artifacts.updater(bad.address, "windows-x86_64")),
+            None,
+        )
         .await;
         assert_eq!(failure, Err("verification".into()));
         record_error(&state, failure.map(|_| ())).await;
@@ -749,9 +805,13 @@ mod tests {
         let Some(_operation) = state.begin(action).await else {
             return false;
         };
-        prepare_update(state, || Ok(artifacts.updater(address, "windows-x86_64")))
-            .await
-            .unwrap()
+        prepare_update(
+            state,
+            || Ok(artifacts.updater(address, "windows-x86_64")),
+            None,
+        )
+        .await
+        .unwrap()
     }
 
     async fn ready_download() -> (Updates, SignedArtifacts, FakeFeed) {
@@ -783,10 +843,26 @@ mod tests {
         .await;
         assert_eq!(result, Err("failed".into()));
         assert!(store.get().await.update_receipt.is_empty());
-        assert_eq!(
-            &state.pending.lock().await.bytes.as_ref().unwrap()[..],
-            READY_BYTES
+        assert_eq!(installer(&*state.pending.lock().await), Some(READY_BYTES));
+    }
+
+    #[tokio::test]
+    async fn files_that_cannot_be_put_in_place_install_the_whole_update_instead() {
+        let (state, artifacts, feed) = ready_download().await;
+        let store = DeviceStore::new(
+            artifacts.directory.path().join("device.json"),
+            Default::default(),
         );
+        state.pending.lock().await.package = Some(Package::Files(Arc::default()));
+        let result = install(&state, &store, |update, package| match package {
+            Package::Files(_) => Err("install".into()),
+            Package::Installer(bytes) => update.verify(bytes).map_err(|_| "unverified".into()),
+        })
+        .await;
+        assert_eq!(result, Ok(()));
+        assert_eq!(store.get().await.update_receipt, "2.0.1");
+        assert_eq!(installer(&*state.pending.lock().await), Some(READY_BYTES));
+        feed.assert_requests(&["/latest.json", "/windows-x86_64", "/windows-x86_64"]);
     }
 
     #[tokio::test]
@@ -798,6 +874,13 @@ mod tests {
         assert!(store.get().await.update_receipt.is_empty());
     }
 
+    fn installer(pending: &Pending) -> Option<&[u8]> {
+        match pending.package.as_ref()? {
+            Package::Installer(bytes) => Some(bytes),
+            Package::Files(_) => None,
+        }
+    }
+
     async fn assert_update(state: &Updates, status: &str, version: &str, bytes: &[u8]) {
         let pending = state.pending.lock().await;
         assert_eq!(pending.view.state, status);
@@ -806,8 +889,8 @@ mod tests {
         assert!(pending.view.error.is_empty());
         let update = pending.update.as_ref().unwrap();
         assert_eq!(update.version, version);
-        assert_eq!(pending.bytes.as_deref().map(Vec::as_slice), Some(bytes));
-        update.verify(pending.bytes.as_deref().unwrap()).unwrap();
+        assert_eq!(installer(&pending), Some(bytes));
+        update.verify(bytes).unwrap();
     }
 
     #[tokio::test]
@@ -877,13 +960,15 @@ mod tests {
         let missing = || trickle("404 Not Found", b"", Duration::ZERO, None);
         let absent = Updates::default();
         assert_eq!(
-            prepare_update(&absent, || Ok(
-                artifacts.updater(missing(), "windows-x86_64")
-            ))
+            prepare_update(
+                &absent,
+                || Ok(artifacts.updater(missing(), "windows-x86_64")),
+                None
+            )
             .await,
             Err("feed".into())
         );
-        assert!(absent.pending.lock().await.bytes.is_none());
+        assert!(absent.pending.lock().await.package.is_none());
         assert!(prepare_from(&state, AUTOMATIC_CHECK, &artifacts, missing()).await);
         let mut update = artifacts
             .updater(feed.address, "windows-x86_64")

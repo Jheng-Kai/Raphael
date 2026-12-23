@@ -31,9 +31,12 @@ function inputs() {
   mkdirSync(fixtureDirectory, { recursive: true });
   const root = mkdtempSync(join(fixtureDirectory, "case-"));
   temporaryRoots.push(root);
-  writeFileSync(join(root, "app_0.1.0_x64-setup.exe"), Buffer.from([0x4d, 0x5a, 0x00, 0x0d, 0x0a, 0xff]));
+  const installer = join(root, "app_0.1.0_x64-setup.exe");
+  writeFileSync(installer, Buffer.from([0x4d, 0x5a, 0x00, 0x0d, 0x0a, 0xff]));
+  writeFileSync(installer + ".files.json", '{"files":[]}\n');
+  writeFileSync(installer + ".pack", Buffer.from([0x63, 0x00, 0x0d, 0x0a]));
   writeFileSync(join(root, "notices.txt"), "Notices\r\nwith CRLF\r\n");
-  return { root, installer: join(root, "app_0.1.0_x64-setup.exe"), notices: join(root, "notices.txt"), output: join(root, "release-assets") };
+  return { root, installer, notices: join(root, "notices.txt"), output: join(root, "release-assets") };
 }
 
 const sha256 = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
@@ -53,9 +56,9 @@ describe("release assets", { timeout: 30_000 }, () => {
     const { root } = inputs();
     const assets = join(root, "release-assets");
     mkdirSync(assets);
-    const kept = ["Raphael-0.1.0-macos-arm64.app.tar.gz", "Raphael-0.1.0-macos-arm64.app.tar.gz.sig", "Raphael-0.1.0-macos-arm64.dmg",
-      "Raphael-0.1.0-windows-x64-setup.exe", "Raphael-0.1.0-windows-x64-setup.exe.sig", "latest.json"];
-    for (const name of [...kept, "BUILD-INFO.txt", "SHA256SUMS.txt", "SHA256SUMS-macos.txt", "SHA256SUMS-updater.txt",
+    const updated = ["Raphael-0.1.0-macos-arm64.app.tar.gz", "Raphael-0.1.0-windows-x64-setup.exe"];
+    const kept = [...updated.flatMap(name => ["", ".sig", ".files.json", ".pack"].map(part => name + part)), "Raphael-0.1.0-macos-arm64.dmg", "latest.json"];
+    for (const name of [...kept, ...updated.map(name => name + ".files.json.sig"), "BUILD-INFO.txt", "SHA256SUMS.txt", "SHA256SUMS-macos.txt", "SHA256SUMS-updater.txt",
       "THIRD_PARTY_NOTICES.txt", "THIRD_PARTY_NOTICES-macos.txt"]) writeFileSync(join(assets, name), name);
     const run = workflowRun("Publish verified release assets");
     expect(run.indexOf("rm -f BUILD-INFO.txt")).toBeGreaterThan(run.lastIndexOf("sha256sum --check"));
@@ -134,12 +137,13 @@ ${workflowRun("Publish verified release assets")}
       if (result.status !== 0) throw new Error("The ephemeral test signer failed.");
     };
     run(["generate", "--ci", "-p", "", "-w", key]);
-    run(["sign", "--app-version", "0.1.0", "-p", "", "-f", key, installer]);
+    const sign = path => run(["sign", "--app-version", "0.1.0", "-p", "", "-f", key, path]);
+    for (const path of [installer, installer + ".files.json"]) sign(path);
     prepareReleaseAssets({ installer, notices, signature: installer + ".sig", version: "0.1.0", output, env, tools });
     expect(existsSync(join(output, "latest.json"))).toBe(false);
     const mac = join(output, "Raphael-0.1.0-macos-arm64.app.tar.gz");
-    writeFileSync(mac, "synthetic Mac updater");
-    run(["sign", "--app-version", "0.1.0", "-p", "", "-f", key, mac]);
+    for (const part of ["", ".files.json", ".pack"]) writeFileSync(mac + part, "synthetic Mac updater");
+    for (const path of [mac, mac + ".files.json"]) sign(path);
     prepareUpdateFeed(output, "0.1.0", "Synthetic release notes");
     const manifest = JSON.parse(readFileSync(join(output, "latest.json"), "utf8"));
     expect(manifest.notes).toBe("Synthetic release notes");
@@ -147,7 +151,13 @@ ${workflowRun("Publish verified release assets")}
     expect(manifest.platforms["windows-x86_64"].signature).toBe(readFileSync(installer + ".sig", "utf8").trim());
     expect(manifest.platforms["darwin-aarch64"].url).toBe("https://github.com/Jheng-Kai/Raphael/releases/download/v0.1.0/Raphael-0.1.0-macos-arm64.app.tar.gz");
     expect(manifest.platforms["darwin-aarch64"].signature).toBe(readFileSync(mac + ".sig", "utf8").trim());
-    expect(readFileSync(join(output, "SHA256SUMS.txt"), "utf8")).toContain("Raphael-0.1.0-windows-x64-setup.exe.sig");
+    for (const [platform, path] of [["windows-x86_64", installer], ["darwin-aarch64", mac]]) {
+      const { url, files } = manifest.platforms[platform];
+      expect(files).toEqual({ index: url + ".files.json", signature: readFileSync(path + ".files.json.sig", "utf8").trim(), pack: url + ".pack" });
+    }
+    for (const part of [".sig", ".files.json", ".files.json.sig", ".pack"]) {
+      expect(readFileSync(join(output, "SHA256SUMS.txt"), "utf8")).toContain(`Raphael-0.1.0-windows-x64-setup.exe${part}\n`);
+    }
     expect(readFileSync(join(output, "BUILD-INFO.txt"), "utf8")).not.toContain("updater feed: skipped");
     expect(() => prepareReleaseAssets({ installer, notices, signature:installer+".sig",version:"9.9.9",output:join(root,"replay"),env,tools })).toThrow("bind this release version");
   });
@@ -180,8 +190,11 @@ ${workflowRun("Publish verified release assets")}
     const native = join(scripts, "..", "src-tauri");
     expect(JSON.parse(readFileSync(join(native, "tauri.release.conf.json"), "utf8")).bundle.createUpdaterArtifacts).toBe(true);
     expect(JSON.parse(readFileSync(join(native, "tauri.release-no-updater.conf.json"), "utf8"))).toEqual({ bundle: { createUpdaterArtifacts: false } });
-    expect(workflowStep("Sign updater artifact with its version")).toContain("if: steps.build.outputs.updater == 'signed'");
-    expect(workflowRun("Sign updater artifact with its version")).toContain("signer sign --app-version $env:RELEASE_VERSION");
+    for (const step of ["Sign updater artifacts with their version", "Sign the list of the macOS app's files"]) {
+      expect(workflowStep(step)).toContain("if: steps.build.outputs.updater == 'signed'");
+    }
+    expect(workflowRun("Sign updater artifacts with their version")).toContain("signer sign --app-version $env:RELEASE_VERSION");
+    expect(workflow.indexOf("- name: Verify installed application")).toBeLessThan(workflow.indexOf("- name: Sign updater artifacts with their version"));
     expect(workflowStep("Verify installed application")).not.toContain("if:");
     expect(workflowStep("Verify installed application")).toContain("verify-windows-install.ps1");
     expect(workflowStep("Prepare release assets and checksums")).toContain("UPDATER_MODE: ${{ steps.build.outputs.updater }}");
@@ -243,7 +256,7 @@ function Get-ChildItem { [pscustomobject]@{ FullName = $env:TEST_INSTALLER } }
 ${workflowRun("Build Windows installer")}
 $env:UPDATER_MODE = (Get-Content $env:GITHUB_OUTPUT | Select-Object -Last 1).Split('=')[1]
 if ($env:UPDATER_MODE -eq 'signed') {
-${workflowRun("Sign updater artifact with its version")}
+${workflowRun("Sign updater artifacts with their version")}
 }
 ${workflowRun("Prepare release assets and checksums")}
 `;
@@ -253,12 +266,13 @@ ${workflowRun("Prepare release assets and checksums")}
     expect(result.status, result.stderr).toBe(0);
     const calls = result.stdout.split(/\r?\n/).filter(line => line.startsWith("CALL:")).map(line => JSON.parse(line.slice(5)));
     const signed = mode === "signed";
-    expect(calls).toHaveLength(signed ? 3 : 2);
+    expect(calls).toHaveLength(signed ? 4 : 2);
     const pubkeyConfig = join(root, "updater-pubkey.conf.json");
     expect(calls[0].argv).toEqual(["scripts/tauri.mjs", "build", "--config", "src-tauri/tauri.release.conf.json", "--config", signed ? pubkeyConfig : "src-tauri/tauri.release-no-updater.conf.json", "--bundles", "nsis", "--ci", "--locked"]);
     if (signed) expect(JSON.parse(readFileSync(pubkeyConfig, "utf8"))).toEqual({ plugins: { updater: { pubkey: publicKey } } });
     expect(calls[0]).toMatchObject({ privateKey: signed, publicKey: signed });
-    if (signed) expect(calls[1].argv).toEqual(["scripts/tauri.mjs", "signer", "sign", "--app-version", "0.1.0", installer]);
+    if (signed) expect(calls.slice(1, 3).map(call => call.argv)).toEqual([installer, installer + ".files.json"]
+      .map(path => ["scripts/tauri.mjs", "signer", "sign", "--app-version", "0.1.0", path]));
     const assets = calls.at(-1).argv;
     expect(assets.slice(0, 5)).toEqual(["app/scripts/prepare-release-assets.mjs", "--installer", installer, "--updater", mode]);
     expect(assets.includes("--signature")).toBe(signed);
