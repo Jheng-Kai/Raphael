@@ -609,11 +609,13 @@ class CheckpointStore:
 
     def _doubts(self, data, file, sure, now):
         after, run, spans = file["after"], data.get("run"), data.get("spans", [])
-        changed = (after or {}).get("mtime", 0)
-        placed = (after or {}).get("ctime", changed)
+        if after is None:
+            return {"unsure": True}
+        changed = after.get("mtime", 0)
+        placed = after.get("ctime", changed)
         if run in self.ago and spans and not data.get("job") and spans[-1][1] + END_SLACK < min(changed, placed) and changed <= now:
             return {"later": True}
-        during = changed <= placed and all(any(start <= at <= end + END_SLACK for start, end in spans) for at in (changed, placed)) if after else spans
+        during = changed <= placed and all(any(start <= at <= end + END_SLACK for start, end in spans) for at in (changed, placed))
         if not sure or not during or any(Path(file["path"]).is_relative_to(root) for root in self.apart):
             return {"unsure": True}
         return {}
