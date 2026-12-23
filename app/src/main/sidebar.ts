@@ -8,8 +8,9 @@ import type { AppContext } from "./types";
 import { onOwnerProfile, ownerFaceHTML, ownerName } from "./owner-avatar";
 import { esc, ico } from "./ui";
 import { openAccountMenu } from "./account-menu";
-import { evenWidth, mountEdge, savedWidth, saveWidth } from "./edge-drag";
+import { mountEdge, savedWidth, saveWidth } from "./edge-drag";
 import { setLive, useLive } from "./live-size";
+import { evenWidth } from "./pixel-grid";
 import { mountUpdateNotice } from "./update-notice";
 
 const MIN_WIDTH = 240, MAX_WIDTH = 400;
@@ -73,15 +74,14 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   const edge = document.createElement("div");
   edge.className = "side-edge";
   nav.append(edge);
-  const fitWidth = (): number => clampWidth(innerWidth - CONVERSATION_MIN);
   useLive("--side-live", nav.parentElement);
   useLive("--side-live", document.getElementById("window-chrome"));
   const rail = (): boolean => collapsed || compactWindow.matches;
   const placeWidth = (): void => {
     const own = !rail() && width !== null;
-    const shown = own ? Math.min(width!, fitWidth()) : null;
+    const shown = own ? clampWidth(Math.min(width!, innerWidth - CONVERSATION_MIN)) : null;
     setLive("--side-live", shown === null ? null : `${shown}px`);
-    edge.setAttribute("aria-valuenow", String(shown ?? (Math.round(nav.getBoundingClientRect().width) || (rail() ? RAIL_WIDTH : width ?? 0))));
+    edge.setAttribute("aria-valuenow", String(Math.round(shown ?? (nav.getBoundingClientRect().width || (rail() ? RAIL_WIDTH : width ?? 0)))));
     edge.setAttribute("aria-valuemin", String(RAIL_WIDTH));
     edge.setAttribute("aria-valuemax", String(MAX_WIDTH));
   };

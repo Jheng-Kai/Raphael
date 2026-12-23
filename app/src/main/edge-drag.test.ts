@@ -59,7 +59,7 @@ test("the details panel's edge does the same, in a window of any width and up to
 test("a reply, its cards and an owner's bubble are whole pixels wide at every width of the conversation", () => {
   const agent = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
   const block = /@supports \(margin-left: round\(down, 1px, 1px\)\) \{([\s\S]*?)\n\}/.exec(agent)?.[1] ?? "";
-  expect(block).toContain(".ra { max-width: round(down, 88%, 1px); }");
-  expect(block).toContain(".ra-body { --reply-width: round(down, min(var(--pa-bw), 88cqi, 100cqi - 82px), 1px); }");
-  expect(block).toContain(".bubble, .owner-message { max-width: round(down, min(var(--pa-bw), 88%, 100% - 82px), 1px); }");
+  expect(block).toContain(".ra { max-width: round(down, 88%, var(--px)); }");
+  expect(block).toContain(".ra-body { --reply-width: round(down, min(var(--pa-bw), 88cqi, 100cqi - 82px), var(--px)); }");
+  expect(block).toContain(".bubble, .owner-message { max-width: round(down, min(var(--pa-bw), 88%, 100% - 82px), var(--px)); }");
 });

@@ -12,8 +12,6 @@ export interface EdgeOptions {
 
 const STEP = 16;
 
-export const evenWidth = (width: number): number => 2 * Math.round(width / 2);
-
 export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
   edge.setAttribute("role", "separator");
   edge.setAttribute("aria-orientation", "vertical");
