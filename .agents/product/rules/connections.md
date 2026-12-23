@@ -2,6 +2,12 @@
 
 Connected apps and accounts, the store, skills, shared templates and the cards that set them up. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## Connected apps and the owner's Google account
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-GOOGLE-01 | 2026-12-23 | Google access tokens age during sleep. A 401 from an API gets one renewal and retry after checking the new scopes. A 403 ends that call alone. Only a missing or invalid refresh grant marks the connection expired. | pytest | hard | core/tests/test_google_refresh.py::test_elapsed_time_during_sleep_counts_towards_token_expiry; core/tests/test_google_refresh.py::test_a_rejected_access_token_is_renewed_once_and_mail_is_read; core/tests/test_google_refresh.py::test_a_calendar_the_owner_may_only_read_does_not_end_the_google_sign_in; core/tests/test_google_refresh.py::test_a_second_unauthorized_response_ends_the_call_without_a_third_attempt; core/tests/test_google_refresh.py::test_a_renewal_with_less_access_cannot_repeat_a_write; core/tests/test_google_refresh.py::test_only_a_lost_grant_requires_a_new_google_sign_in |
+
 ## An app suggested without being asked
 
 | ID | Date | Rule | Check | Gate | Evidence |

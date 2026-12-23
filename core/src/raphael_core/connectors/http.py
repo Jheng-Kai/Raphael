@@ -79,12 +79,12 @@ class PrivateHttp:
             raise ConnectorFailure("network", stage="request") from None
         return response
 
-    async def json(self, method: str, url: str, **kwargs: Any) -> dict:
+    async def json(self, method: str, url: str, *, forbidden: str = "auth", **kwargs: Any) -> dict:
         hide = [value for value in kwargs.pop("hide", ()) if isinstance(value, str) and value]
         response = await self.response(method, url, **kwargs)
         if response.status_code >= 300:
             diagnostic = None
-            kind = {400: "invalid_request", 401: "auth", 403: "auth", 404: "gone", 409: "conflict", 422: "invalid_request", 429: "rate_limit"}.get(
+            kind = {400: "invalid_request", 401: "auth", 403: forbidden, 404: "gone", 409: "conflict", 422: "invalid_request", 429: "rate_limit"}.get(
                 response.status_code, "http_error")
             try:
                 data = response.json()

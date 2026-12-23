@@ -105,10 +105,10 @@ class Loopback:
 
 
 class GoogleClient:
-    def __init__(self, vault, *, transport=None, now=time.monotonic, listener=Loopback) -> None:
+    def __init__(self, vault, *, transport=None, now=None, listener=Loopback) -> None:
         self.vault = vault
         self.http = PrivateHttp(transport=transport)
-        self.now = now
+        self.now = now or time.time
         self.listener = listener
         self._access = ""
         self._expires = 0.0
@@ -168,9 +168,9 @@ class GoogleClient:
         self._accept(data, require_refresh=True)
         return self.scopes or []
 
-    async def access_token(self) -> str:
+    async def access_token(self, *, rejected=None) -> str:
         async with self._refresh_lock:
-            if self._access and self.now() < self._expires:
+            if self._access and self._access != rejected and self.now() < self._expires:
                 return self._access
             refresh = self.vault.get(PREFIX + "refresh_token")
             if not refresh:
@@ -185,13 +185,26 @@ class GoogleClient:
                 raise
             return self._access
 
+    async def _api(self, method, url, *, check_access=None, **options):
+        token = await self.access_token()
+        for attempt in range(2):
+            if check_access is not None:
+                await check_access()
+            try:
+                return await self.http.json(method, url, headers={"Authorization": "Bearer " + token},
+                                            forbidden="denied", **options)
+            except ConnectorFailure as error:
+                if attempt or error.status != 401:
+                    raise
+                token = await self.access_token(rejected=token)
+
     async def account_address(self) -> str:
         if not {SCOPE + "gmail.readonly", SCOPE + "gmail.modify"} & set(self.scopes or []):
             return ""
         try:
-            data = await self.http.json("GET", GMAIL + "/profile", headers={"Authorization": "Bearer " + await self.access_token()})
+            data = await self._api("GET", GMAIL + "/profile")
         except ConnectorFailure as error:
-            if error.kind == "auth" and error.status == 403:
+            if error.kind == "denied" and error.status == 403:
                 raise ConnectorFailure("api_disabled", 403) from None
             return ""
         address = data.get("emailAddress")
@@ -207,15 +220,13 @@ class GoogleClient:
         for name in ("client_id", "client_secret", "refresh_token"):
             self.vault.delete(PREFIX + name)
 
-    async def call(self, tool: str, args: dict, *, idempotency_key: str | None = None) -> dict:
-        token = await self.access_token()
+    async def call(self, tool: str, args: dict, *, idempotency_key: str | None = None, check_access=None) -> dict:
         method, url, options = api_request(tool, args)
         if idempotency_key and tool == "calendar_create_event":
             options["json"]["id"] = hashlib.sha256(idempotency_key.encode()).hexdigest()
         from ..integrations.client import TOOL_DISPATCH
 
-        return await self.http.json(method, url, headers={"Authorization": "Bearer " + token},
-                                    on_dispatch=TOOL_DISPATCH.get(), **options)
+        return await self._api(method, url, check_access=check_access, on_dispatch=TOOL_DISPATCH.get(), **options)
 
 
 def _mail(args: dict) -> dict:
