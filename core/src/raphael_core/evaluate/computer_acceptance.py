@@ -1480,7 +1480,7 @@ class Acceptance:
                 current = page(await tool("get_browser_state", address))
                 await hub._type_page_fields(target, member, address['target_id'],
                     [(field(current, 'Name')['ref'], name), (field(current, 'Secret')['ref'], 'acceptance-secret')], check_page, private=True)
-                require((target.key, address['target_id'], address['tab_id']) in hub.private_pages, "Expected a private mark")
+                require((target.key, address['target_id'], address['tab_id']) in hub.vm.private_pages.on(target), "Expected a private mark")
             def hidden(result):
                 require(not result.blocks and 'no screenshot was returned' in result.text, "Expected private picture withheld with notice")
             await fill_private()
@@ -1528,9 +1528,9 @@ class Acceptance:
                     break
                 require(time.monotonic() < until, f"Expected a measured closed-tab refusal, observed {closed.kind!r}: {closed.text[:2000]!r}")
                 await asyncio.sleep(.05)
-            if (target.key, address['target_id'], address['tab_id']) in hub.private_pages:
+            if (target.key, address['target_id'], address['tab_id']) in hub.vm.private_pages.on(target):
                 hidden(await tool("get_window_state", {**window, "include_screenshot": True}))
-            require((target.key, address['target_id'], address['tab_id']) not in hub.private_pages, "Closed-tab mark survived its probe")
+            require((target.key, address['target_id'], address['tab_id']) not in hub.vm.private_pages.on(target), "Closed-tab mark survived its probe")
             require((await tool("get_window_state", {**window, "include_screenshot": True})).blocks, "Expected pictures after tab closure")
             return "Product form: prefilled name replaced, password masked/nonempty, iframe refused; private window/desktop pictures withheld across same-origin navigation, restored after another origin and tab closure" + (
                 "; moved private window withheld on peer seat" if peer is not None else "")

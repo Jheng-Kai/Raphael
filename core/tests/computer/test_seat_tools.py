@@ -113,7 +113,7 @@ async def test_a_moved_private_window_withholds_peer_product_pictures(seat_tools
     assert hidden.ok and not hidden.blocks and 'no screenshot was returned' in hidden.text
     own = await call(hub, 1, 'get_desktop_state', {})
     assert own.ok and not own.blocks
-    hub.private_pages.clear()
+    vm.private_pages.discard(first, (first.key, 'private-target', 'private-tab'))
     assert (await call(hub, 2, name, args)).blocks
 
 
