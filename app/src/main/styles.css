@@ -539,10 +539,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .modal { --content: var(--dialog); --hover: var(--fill); --pressed: var(--fill-hover); }
 :is(.menu, .modal, .mb-dialog, .cs-dialog, .av-crop, .cb-card) :is(.tpl-card, .tpl-alert, .tpr-list, .tpr-box, .secret-row, .handoff-detail, .cs-box) { background: var(--panel); border: 1px solid var(--float-edge); }
 
-.menu { position: fixed; z-index: 130; min-width: 202px; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-x: hidden; overflow-y: auto; padding: 6px; border-radius: var(--r-card); background: var(--float); border: 1px solid var(--float-edge); box-shadow: var(--pop); }
+.menu { position: fixed; z-index: 130; min-width: max(202px, var(--menu-from, 0px)); max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-x: hidden; overflow-y: auto; padding: 6px; border-radius: var(--r-card); background: var(--float); border: 1px solid var(--float-edge); box-shadow: var(--pop); }
 .menu button:where(:not(.lang-variant-sel)) { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--h-menu); padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--r-item); background: transparent; font-size: var(--fs-sm); line-height: calc(var(--h-menu) - 8px); text-align: left; }
 .menu > button + button:where(:not(.btn, .lang-variant-sel)) { margin-top: 2px; }
 .menu button:where(:not(.lang-variant-sel)):hover { background: var(--hover); }
+.menu:not(:has(button:hover)) .menu-choice[role="menuitemradio"][aria-checked="true"] { background: var(--hover); }
 .menu button:where(:not(.lang-variant-sel))[aria-haspopup="menu"][aria-expanded="true"] { background: var(--hover); }
 .menu:has(> button[aria-haspopup="menu"][aria-expanded="true"]) > button:hover:not([aria-expanded="true"]) { background: transparent; }
 .menu button:where(:not(.lang-variant-sel)):focus-visible { background: var(--hover); outline: none; }
