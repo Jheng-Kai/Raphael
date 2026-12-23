@@ -158,14 +158,12 @@ def test_api_cli_and_review_skill_contracts_share_the_name_rule():
     from raphael_core.management import DEFINITIONS, REGISTRY
     from raphael_core.members.skill_names import SKILL_NAME_RULE
     from raphael_core.members.skill_review import SYSTEM
-    from raphael_core.members.template_author import SYSTEM as TEMPLATE_SYSTEM
     definition = worker_definition("skill_manage")
     snapshot = take_snapshot(None, team=["skill_manage"], interactive=True)
     offered = next(t["function"] for t in snapshot.definitions if t["function"]["name"] == "skill_manage")
     assert offered == definition["function"]
     assert SKILL_NAME_RULE in json.dumps(definition)
     assert SKILL_NAME_RULE in SYSTEM
-    assert SKILL_NAME_RULE in TEMPLATE_SYSTEM
     assert SKILL_NAME_RULE in REGISTRY["member_skill_import"].description
     assert SKILL_NAME_RULE in REGISTRY["member_skill_update"].description
     assert SKILL_NAME_RULE in DEFINITIONS["member_manage"]["description"]

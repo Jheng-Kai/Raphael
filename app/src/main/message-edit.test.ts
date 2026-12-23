@@ -61,7 +61,7 @@ describe("which message 編輯 takes", () => {
       question: "Which one?", options: [], free_text: true, state: "answered", result: { state: "answered", answer: "This one" }, ...more });
     const given: Partial<AgentTurn>[] = [{ messages: reply("answer") }, { drafts: [{ id: "d", mode: "handed", state: "draft", holder_id: 2, holder_name: "Mira" }] },
       { pages: [{ id: "p", title: "Plan", rev: 1, height: 320, source: "html", server: null, fallback: "" }] },
-      { templates: [{ id: "t", state: "draft", name: "Mira", avatar: "", description: "", counts: { skills: 0, routines: 0 }, connections: [], findings: [] }] },
+      { templates: [{ id: "t", state: "draft", name: "Mira", avatar: "", description: "", skills: 0, routines: [], connections: [], findings: [], left_out: [] }] },
       { owner_questions: [question({})] }];
     for (const more of given) expect(gaveTurn(turn(1, { status: "running", ...more })), JSON.stringify(more)).toBe(true);
     const waiting: Partial<AgentTurn>[] = [{}, { drafts: [], pages: [], templates: [] }, { owner_questions: [question({ state: "asked", result: null })] },

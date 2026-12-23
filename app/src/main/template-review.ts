@@ -3,8 +3,8 @@ import { bindNavLayer } from "./nav-layers";
 import { t } from "./i18n";
 import type { Dialog } from "./member-dialogs";
 import { linkedText } from "./message-content";
-import { connectionName, skillContents, type MemberTemplate } from "./member-templates";
-import { routineSentenceHTML } from "./members";
+import { skillContents, type MemberTemplate } from "./member-templates";
+import { connectionName, routineSentenceHTML } from "./members";
 import { appMarkHTML } from "./connector-card";
 import { esc, ico, backButton } from "./ui";
 

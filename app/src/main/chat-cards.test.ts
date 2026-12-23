@@ -14,7 +14,7 @@ import type { AgentTurn, PairingCard, SecretCard, TemplateCard } from "./types";
 import { t } from "./i18n";
 
 const pairing = (over: Partial<PairingCard> = {}): PairingCard => ({ id: "pair-1", platform: "slack", member_id: 3, code: "SL7Q2K", who: "Sam", expires_at_ms: 0, state: "pending", ...over });
-const template = (over: Partial<TemplateCard> = {}): TemplateCard => ({ id: "tpl-1", state: "draft", name: "Editor", avatar: "slime:horn-lavender", description: "Checks sources.", counts: { skills: 2, routines: 1 }, connections: ["Gmail", "Notion"], findings: [], ...over });
+const template = (over: Partial<TemplateCard> = {}): TemplateCard => ({ id: "tpl-1", state: "draft", name: "Editor", avatar: "slime:horn-lavender", description: "Checks sources.", skills: 2, routines: [], connections: ["Gmail", "Notion"], findings: [], left_out: [], ...over });
 const dom = (html: string): HTMLElement => { const host = document.createElement("div"); host.innerHTML = html; document.body.append(host); return host; };
 const turn = (over: Partial<AgentTurn>): AgentTurn => ({ id: 1, ...over }) as AgentTurn;
 
@@ -44,6 +44,22 @@ describe("cards a member shows in its conversation for the panel's buttons", () 
     expect(host.querySelector(".card-actions .pri")?.textContent).toBe(t("cards.templateSave"));
     expect(blocked.querySelector<HTMLButtonElement>('[data-act="template-save"]')!.disabled).toBe(true);
     expect(blocked.querySelector<HTMLButtonElement>('[data-act="template-view"]')!.disabled).toBe(false);
+  });
+
+  test("the template card names each routine with its schedule, and each thing left out with why", () => {
+    const rows = (over: Partial<TemplateCard>): (string | null | undefined)[][] => [...dom(chatCardsHTML(turn({ templates: [template(over)] }))).querySelectorAll(".tpl-row")]
+      .map((row) => [row.querySelector("b")?.textContent, row.querySelector("span")?.textContent]);
+    expect(rows({})).toEqual([]);
+    expect(rows({
+      routines: [{ title: "Guide <check>", schedule: { kind: "every", hours: 7, time: "" }, when: null },
+        { title: "Mail check", schedule: null, when: { app: "composio:gmail", event: { tool: "FETCH", arguments: {}, items: "messages", id: "id" }, filter: { field: "subject", equals: "Weekly guide" } } }],
+      left_out: [{ kind: "local", name: "Check run" }, { kind: "private", name: "references/people.md" }],
+    })).toEqual([
+      ["Guide <check>", `${t("trigger.every")} ${t("trigger.hours", { p0: 7 })}`],
+      ["Mail check", `${t("trigger.eventVerb")} Gmail · Weekly guide`],
+      ["Check run", t("cards.templateLeftLocal")],
+      ["references/people.md", t("cards.templateLeftPrivate")],
+    ]);
   });
 
   test("saving the template writes the core's snapshot to a file, and only then is the card saved", async () => {

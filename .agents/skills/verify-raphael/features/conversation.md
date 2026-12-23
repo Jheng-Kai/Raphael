@@ -4097,7 +4097,7 @@ Run from `app/src-tauri`. Not proved here: the real microphone and the overlay w
 The panel's `members.setUp` and share send an intent into the member's conversation (chat-ask.ts). The member answers with
 cards there: a bot token card (secret-card.ts `platform`: where to make the bot through a fixed link, Slack's scopes
 as code, one masked field, the token straight to the vault), a pairing card for someone messaging that bot (code,
-Allow first, then Deny; `messaging.pairing.answer`) and a template card (what it brings, no face; Save file and View contents on the core’s snapshot, or Copy link when the service is available; a key inside stops saving and sharing). chat-cards.ts draws the last two.
+Allow first, then Deny; `messaging.pairing.answer`) and a template card (what it brings, each routine with its schedule, and what was left out with why, R-STORE-09, no face; Save file and View contents on the core’s snapshot, or Copy link when the service is available; a key inside stops saving and sharing). chat-cards.ts draws the last two.
 
 ```powershell
 npm run look -- chat-setup-cards chat-pairing-allowed chat-pairing-bottom --theme both --width 1120,720,1920x1080

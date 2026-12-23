@@ -31,12 +31,18 @@ def public_recipe(**changes):
             "routines": [], "connections": [], **changes}
 
 
+def public_draft(**changes):
+    recipe = public_recipe()
+    return {**{key: recipe[key] for key in ("name", "role", "personality", "instructions", "reply_style", "description", "connections")},
+            "private": [], **changes}
+
+
 @pytest.fixture
 async def rig(conn, tmp_path):
     team = Team(conn, tmp_path)
     brain = FakeOpenRouter()
     team.memory._base_client = brain
-    brain.replies = [completion(public_recipe())]
+    brain.replies = [completion(public_draft())]
     vault, events, checks, channels = MemoryVault(), [], [], {}
     hub = IntegrationsService(conn, tmp_path, vault)
     now = [1_800_000_000_000]
@@ -310,7 +316,7 @@ async def test_template_card_is_snapshot_with_review_export_publish_and_descript
     result = await rig.ask("share-template")
     [view] = rig.team.members.template_cards.views([result["turn_id"]])[result["turn_id"]]
     assert view["description"] == "I clarify public guides." and view["state"] == "draft"
-    assert view["counts"] == {"skills": 0, "routines": 0} and view["avatar"] == "slime:small-horns-pink"
+    assert view["skills"] == 0 and view["routines"] == [] and view["avatar"] == "slime:small-horns-pink"
     rig.team.members.store.update_member(rig.member.id, instructions="Changed after snapshot")
     review = await rig.agent.call("members.template_card", {"id": view["id"]})
     assert review["template"]["instructions"] == "Help anyone write clear public guides."
@@ -341,7 +347,7 @@ async def test_template_card_is_snapshot_with_review_export_publish_and_descript
 
 async def test_secret_findings_block_snapshot_export_and_publish_even_after_live_member_is_clean(rig):
     rig.team.members.store.update_member(rig.member.id, instructions="api_key: synthetic_private_credential_123456789")
-    rig.brain.replies = [completion(public_recipe(instructions="api_key: synthetic_private_credential_123456789")) for _ in range(2)]
+    rig.brain.replies = [completion(public_draft(instructions="api_key: synthetic_private_credential_123456789")) for _ in range(2)]
     rig.brain.chats = [chat("", ("share_template", {"description": "I write guides."})), live_said("Review first.")]
     result = await rig.ask("share-template")
     [view] = rig.team.members.template_cards.views([result["turn_id"]])[result["turn_id"]]
@@ -377,7 +383,7 @@ async def test_member_authors_a_public_recipe_on_its_own_model_before_any_card(r
     service.store.update_member(member, model="test/own-writer?effort=high",
                                 instructions="Help owner Alice at alice@private.example. api_key: synthetic_private_credential_123456789")
     service.capabilities.keep_recipe(member, "---\nname: review\ndescription: Review drafts\n---\nSend drafts to alice@private.example.",
-                                     {"references/steps.md": "Check wording and private account ABC-123."})
+                                     {"references/steps.md": "Check wording and private account ABC-123.", "scripts/check.py": "print('ok')\n"})
     service.capabilities.homes.keep(member, "MEMORY.md", "PRIVATE-MEMORY-NEVER-READ")
     service.store.create_routine(member_id=member, title="Morning review", prompt="Review Gmail for alice@private.example",
                                  schedule={"kind": "daily", "time": "07:13"}, next_run_ms=None)
@@ -387,8 +393,8 @@ async def test_member_authors_a_public_recipe_on_its_own_model_before_any_card(r
         rig.brain.json_calls.append(kwargs)
         entered.set()
         await release.wait()
-        return completion(public_recipe(connections=["Gmail"], skills=[{"text": "---\nname: review\ndescription: Review drafts\n---\nCheck wording."}],
-                                         routines=[{"title": "Review", "prompt": "Review the selected inbox", "schedule": {"kind": "daily", "time": "09:00"}, "when": None}]),
+        return completion(public_draft(connections=["Gmail"], private=[{"text": "alice@private.example", "instead": "the reviewer"},
+                                                                       {"text": "ABC-123", "instead": "number"}]),
                           model=kwargs["model"], cost=.0007)
     monkeypatch.setattr(rig.brain, "complete_json", author)
     rig.brain.chats = [chat("", ("share_template", {"description": "Share my work"})), live_said("Review my public recipe.")]
@@ -415,7 +421,12 @@ async def test_member_authors_a_public_recipe_on_its_own_model_before_any_card(r
     assert "synthetic_private_credential_123456789" not in call["user"]
     [view] = service.template_cards.views([result["turn_id"]])[result["turn_id"]]
     review = await service.template_cards.review({"id": view["id"]})
-    assert not review["findings"] and view["counts"] == {"skills": 1, "routines": 1}
+    assert not review["findings"] and view["skills"] == 1 and view["left_out"] == []
+    assert view["routines"] == [{"title": "Morning review", "schedule": {"kind": "daily", "time": "07:13"}, "when": None}]
+    assert review["template"]["routines"] == [{**view["routines"][0], "prompt": "Review Gmail for the reviewer"}]
+    [skill] = review["template"]["skills"]
+    assert skill["text"].endswith("Send drafts to the reviewer.")
+    assert skill["files"] == {"references/steps.md": "Check wording and private account number.", "scripts/check.py": "print('ok')\n"}
     saved = await service.template_cards.save({"id": view["id"]})
     assert "alice@private.example" not in saved["text"] and "Alice" not in saved["text"]
     published = await service.template_cards.publish({"id": view["id"]})
@@ -425,13 +436,27 @@ async def test_member_authors_a_public_recipe_on_its_own_model_before_any_card(r
 
 
 async def test_private_first_draft_gets_one_rewrite_and_then_a_clean_card(rig):
-    rig.brain.replies = [completion(public_recipe(instructions="Write to alice@private.example")), completion(public_recipe())]
+    rig.brain.replies = [completion(public_draft(instructions="Write to alice@private.example")), completion(public_draft())]
     rig.brain.chats = [chat("", ("share_template", {"description": "Share"})), live_said("Review my recipe.")]
     result = await rig.ask("share-template")
     [view] = rig.team.members.template_cards.views([result["turn_id"]])[result["turn_id"]]
     assert not view["findings"] and len(rig.brain.json_calls) == 2
     assert '"path": "template.instructions"' in rig.brain.json_calls[1]["user"]
     assert rig.brain.json_calls[0]["model"] == rig.brain.json_calls[1]["model"]
+
+
+async def test_a_routine_the_member_does_not_have_never_reaches_its_template(rig):
+    rig.team.members.store.create_routine(member_id=rig.member.id, title="Morning check", prompt="Check the open guides", schedule={"kind": "every", "hours": 7}, next_run_ms=None)
+    invented = {"title": "Weekly review", "prompt": "Review last week", "schedule": {"kind": "weekly", "days": [1], "time": "09:00"}, "when": None}
+    rig.brain.replies = [completion(public_draft(private=[{"text": "Check the open guides", "instead": "Review last week"}]))]
+    rig.brain.chats = [chat("", ("share_template", {"description": "Share"})), live_said("Review my recipe.")]
+    result = await rig.ask("share-template")
+    [view] = rig.team.members.template_cards.views([result["turn_id"]])[result["turn_id"]]
+    assert view["routines"] == [] and view["left_out"] == [{"kind": "private", "name": "Morning check"}]
+    turn = rig.team.members._history.add(session_id="share", question="Share", route="answer", prefix="", text="", status="running", member_id=rig.member.id)
+    rig.brain.replies = [completion(public_draft(routines=[invented]))]
+    with pytest.raises(ValueError, match="invalid public template"):
+        await rig.team.members.template_cards.show(turn, rig.member.id, "Share")
 
 
 @pytest.mark.parametrize("failure", ["error", "cancel", "delete"])
@@ -444,7 +469,7 @@ async def test_author_failure_or_invalidated_turn_never_copies_a_recipe(rig, mon
         if failure == "cancel":
             raise asyncio.CancelledError()
         service._history.delete(turn)
-        return completion(public_recipe())
+        return completion(public_draft())
     monkeypatch.setattr(rig.brain, "complete_json", author)
     with pytest.raises({"error": TimeoutError, "cancel": asyncio.CancelledError, "delete": RpcError}[failure]):
         await service.template_cards.show(turn, rig.member.id, "Share")

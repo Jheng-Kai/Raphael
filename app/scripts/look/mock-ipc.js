@@ -710,7 +710,8 @@ export function installMock(fixture, config = {}, target = window) {
     const turn = (id, question, text, extra) => ({ ...base, id, member_id: 1, conversation_id: 11, question, text, steps: [], messages: [], secrets: [], ...extra });
     data.turns.push(turn(141, "幫我設定 Slack", "我需要一個 Slack 機器人權杖：照卡片上的步驟建立機器人，再把權杖貼進來。", { secrets: [{ id: "card-slack", name: "Slack", secret: "bot_token", state: "pending", error: null, expires_at_ms: data.now + 600000, resumed: false, platform: "slack", link: "https://api.slack.com/apps" }],
       pairings: [{ id: "pair-1", platform: "slack", member_id: 1, code: "SL7Q2K", who: "Sam", expires_at_ms: data.now + 300000, state: "pending" }] }));
-    data.turns.push(turn(142, "把你自己打包成範本，讓別人也能用", "範本做好了，可以先看內容，再儲存成檔案。", { templates: [{ id: "tpl-1", state: "draft", name: "研究與資訊整理", avatar: "slime:horn-lavender", description: "幫人查證來源、整理成一份能直接讀的研究摘要。", counts: { skills: 2, routines: 1 }, connections: ["Gmail", "Notion"], findings: [] }] }));
+    data.turns.push(turn(142, "把你自己打包成範本，讓別人也能用", "範本做好了，可以先看內容，再儲存成檔案。", { templates: [{ id: "tpl-1", state: "draft", name: "研究與資訊整理", avatar: "slime:horn-lavender", description: "幫人查證來源、整理成一份能直接讀的研究摘要。", skills: 2, routines: [{ title: "每週整理", schedule: { kind: "weekly", days: [0], time: "09:00" }, when: null }], connections: ["Gmail", "Notion"], findings: [],
+      left_out: [{ kind: "local", name: "跑本機檢查" }] }] }));
     if (variant.templateShare) data.turns.at(-1).templates[0].shareable = true;
     if (variant.legacyTemplate) Object.assign(data.turns.at(-1).templates[0], {
       state: "published", url: "https://github.example/compare", folder: "C:/Raphael/template-exports/3f9a1c07d2e84b56", folder_id: "3f9a1c07d2e84b56",

@@ -134,7 +134,8 @@
 .ra-body > .conversation-card, [data-desktop-slot] > .conversation-card { margin-top: 12px; }
 .card-actions-inline { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .pair-code .code { font-family: var(--mono); font-size: var(--fs-lg); letter-spacing: 0.14em; }
-.template-facts { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); color: var(--text-2); }
+.template-card .tpl-row-t > span { -webkit-line-clamp: unset; }
+.template-facts { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); color: var(--text-2); }
 .template-where { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); color: var(--text-2); }
 .template-path { overflow-wrap: anywhere; user-select: text; }
 
