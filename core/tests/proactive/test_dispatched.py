@@ -132,6 +132,7 @@ async def test_what_was_said_in_the_tasks_chat_goes_into_the_next_steps_brief_an
     heard = [json.dumps(made["messages"]) for made in app.background._client.chat_calls]
     assert [("- Put the newest first." in text) for text in heard] == [False, False, True, True]
     assert "in this task's conversation" not in heard[0]
+    assert [("by no title" in text) for text in heard] == [True, True, True, False]
 
 
 async def test_stop_in_the_tasks_chat_ends_the_step_and_in_the_members_own_chat_leaves_it_running(app):
