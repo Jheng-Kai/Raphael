@@ -215,5 +215,5 @@
 
 .message-mark { padding: 0 0.12em; border-radius: var(--r-sm); background: var(--selection); color: var(--on-selection); }
 .owner-message .message-text .message-mark:not(.rich-block *) { background: color-mix(in srgb, black 22%, transparent); color: inherit; }
-.message-text > :first-child, .owner-message .message-text > :first-child { margin-top: 0; }
-.message-text > :last-child, .owner-message .message-text > :last-child { margin-bottom: 0; }
+.message-text > :first-child, :is(.ans, .owner-message, .message-details) .message-text > :first-child { margin-top: 0; }
+.message-text > :last-child, :is(.ans, .owner-message, .message-details) .message-text > :last-child { margin-bottom: 0; }
