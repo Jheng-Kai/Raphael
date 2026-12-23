@@ -541,14 +541,13 @@ closes the editor only, never the work, while Escape in the composer stays the w
 **The edit stands where its message stood.** With routine turns
 newer than the owner's message, an edit written at the end of the thread would move away from its message, and when the message was the newest the new row
 would take the old row's id (the table reuses the id of a deleted last row), which the app would hide by id until the member had finished answering, so the message
-would vanish for the whole turn. `agent.ask` with `replace_turn_id` writes the edit with the id and `created_at_ms` of the turn it replaces (`place` in
+would vanish for the whole turn. `agent.ask` with `replace_turn_id` writes the edit with the id, `created_at_ms` and read position of the turn it replaces (`place` in
 `AgentHistory.add`, `_Ask.place`), unless that row is still there (a message that only waited in the queue is withdrawn, not deleted: the edit is then
 written at the end). The app keeps the old message in its place while the edit is on its way (`Outgoing.replaces`, `lines()` in `pages/agent.ts`)
 and does not follow the reader to the end; `settlePending` takes a turn that names the request as the edit whatever its time. The retraction forgets the
 brain's resume session and the summary because they hold the old words, and `MembersService.forget_delivery` so the edit's "finished" is told again
 (its key is the id and the time, which the edit shares with the message).
-Unchecked: an edit sent while the member is working on a later message is steered into that work by the queue (as any message), and then stands in its
-place as a message without a reply of its own.
+An edit to a message the member has read waits for its own turn. The inbox keeps `original_read_id` until the edit starts, so the thread and the next request keep the same order even after a routine posts results.
 
 ```powershell
 npm run look -- message-edit-open message-edit-long message-edit-armed message-edit-cancelled message-edit-sent message-edit-placed message-edit-picture message-edit-draft message-edit-draft-sent chat actions message-hugs-bubble reaction-owner reaction-row member-text --theme both --width 1120,720,1920x1080

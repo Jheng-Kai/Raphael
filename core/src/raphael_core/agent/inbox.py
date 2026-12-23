@@ -63,7 +63,8 @@ class AgentInbox:
         self.conn.execute("UPDATE agent_turn_sequence SET last_id=last_id+1")
         self.conn.execute(
             "UPDATE agent_inbox SET payload_json=json_set(payload_json,'$.read_id',"
-            "(SELECT last_id FROM agent_turn_sequence)) WHERE turn_id=?", (turn_id,),
+            "COALESCE(json_extract(payload_json,'$.original_read_id'),(SELECT last_id FROM agent_turn_sequence)))"
+            " WHERE turn_id=?", (turn_id,),
         )
 
     def claim(self, scope, *, aside=()):
@@ -102,8 +103,10 @@ class AgentInbox:
 
     def transfer(self, turn_id):
         with self.conn:
-            if not self.conn.execute("UPDATE agent_inbox SET state='steering',boot_id=? WHERE turn_id=? AND state='queued'",
-                                     (self.boot_id, turn_id)).rowcount:
+            if not self.conn.execute(
+                "UPDATE agent_inbox SET state='steering',boot_id=? WHERE turn_id=? AND state='queued'"
+                " AND json_extract(payload_json,'$.original_read_id') IS NULL", (self.boot_id, turn_id),
+            ).rowcount:
                 return False
             self.conn.execute("UPDATE agent_turns SET status='done',route='owner_input' WHERE id=?", (turn_id,))
             return True

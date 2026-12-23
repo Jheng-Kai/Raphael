@@ -1464,8 +1464,7 @@ class AgentService:
             self._replace_cards(active)
             return self._steering_receipt(ask)
         steer = getattr(self._background, "steer", None)
-        if may_steer and steer is not None:
-            self._inbox.transfer(ask.turn_id)
+        if may_steer and steer is not None and self._inbox.transfer(ask.turn_id):
             self._handing.add(ask.turn_id)
             try:
                 steered = await steer(ask.speaker.id, ask.conversation_id, _steered_words(ask), ticket=ask.turn_id)

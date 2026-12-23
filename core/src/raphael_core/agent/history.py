@@ -289,7 +289,7 @@ class AgentHistory:
                     " WHERE turn_id=? AND state IN ('queued','steering')", (old.id,),
                 ).fetchone()
                 position = waiting[0] if waiting else old.read_id or old.id
-                if versions and admission is not None and position is not None:
+                if admission is not None and position is not None:
                     admission = json.dumps({**json.loads(admission), "original_read_id": position}, ensure_ascii=False)
                 if waiting:
                     self._conn.execute("UPDATE agent_inbox SET state='terminal', outcome='cancelled', settled_at_ms=?"

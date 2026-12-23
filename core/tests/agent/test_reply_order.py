@@ -158,3 +158,38 @@ async def test_a_stopped_edit_puts_the_earlier_message_back_in_its_place(make_ri
     await until(lambda: not restarted.service._drains)
     assert shown(restarted) == before
     assert len(client.chat_calls) == (3 if queued else 4)
+
+
+async def test_editing_a_message_already_read_by_running_work_answers_the_edit_once(make_rig, client):
+    rig = make_rig()
+    writing, read, finish = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def first(**kwargs):
+        writing.set()
+        await read.wait()
+        return chat("First answer.")
+
+    async def second(**kwargs):
+        await finish.wait()
+        return chat("Second answer.")
+
+    client.chats = [first, second, chat("Updated answer."), chat("Another answer.")]
+    work = asyncio.create_task(typed(rig, "First question"))
+    try:
+        await asyncio.wait_for(writing.wait(), 3)
+        extra = await typed(rig, "Original follow-up")
+        read.set()
+        await until(lambda: len(client.chat_calls) == 2)
+        turn_id = extra["turn_id"]
+        position = rig.history.get(turn_id).read_id
+        await rig.call("agent.ask", dict(session_id="edit", text="Updated follow-up", ui_language="en",
+                                        source="app", member_id=0, replace_turn_id=turn_id))
+    finally:
+        read.set()
+        finish.set()
+        await work
+    await until(lambda: not rig.service._drains)
+    assert len(client.chat_calls) == 3
+    assert "Updated follow-up" in str(client.chat_calls[-1]["messages"])
+    turn = rig.history.get(turn_id)
+    assert (turn.question, turn.text, turn.read_id) == ("Updated follow-up", "Updated answer.", position)

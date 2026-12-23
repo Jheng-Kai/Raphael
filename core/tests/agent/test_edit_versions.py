@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from raphael_core.memory.conversation import Conversation
 from raphael_core.protocol import RpcError
 from .test_message_edits import routine, say, team_rig, thread  # noqa: F401
 from .test_service import make_rig  # noqa: F401
@@ -264,3 +265,28 @@ async def test_edit_and_delete_select_one_answer_in_a_reused_session(team_rig, c
     assert result == {"deleted": 1}
     [remaining] = (await listed(rig))["turns"]
     assert (remaining["id"], remaining["question"], said(remaining)) == (earlier["turn_id"], "Earlier question", ["Earlier answer"])
+
+
+async def routine_order(rig, client, edit):
+    first = (await say(rig, client, "first", "Plan the hike", "First plan"))["turn_id"]
+    order = [first, routine(rig, "r7", "Morning"), routine(rig, "r8", "Evening")]
+    if edit:
+        result = await say(rig, client, "edit", "Plan the walk", "Updated", replace_turn_id=first)
+        assert result["turn_id"] == first
+    turns = (await listed(rig))["turns"]
+    display = sorted(turns, key=lambda t: t.get("read_id", t["id"]))
+    memory = Conversation(rig.conn, client, member_id=rig.member, conversation_id=rig.conversation)
+    context = [t.id for t in memory.context().turns]
+    await say(rig, client, "next", "What came first?", "The plan")
+    prompt = str(client.chat_calls[-1]["messages"])
+    words = ["Plan the walk" if edit else "Plan the hike", "Morning", "Evening"]
+    model_order = sorted(words, key=prompt.index)
+    assert ([t["id"] for t in display], context, model_order) == (order, order, words)
+
+
+async def test_an_edit_stays_before_later_routines_in_the_thread_and_the_next_request(team_rig, client):
+    await routine_order(team_rig, client, True)
+
+
+async def test_a_message_stays_before_later_routines_in_the_thread_and_the_next_request(team_rig, client):
+    await routine_order(team_rig, client, False)
