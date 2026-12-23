@@ -15,7 +15,7 @@ import { connectedApps, createToolSwitches, toolOn, type ToolChoices } from "./m
 import { skillOriginLabel } from "./skill-source";
 import { slimeColorOf } from "./slime";
 import type { AppContext, LibraryRef, Member, MemberCommand, MemberPatch, MemberSkill, MembersList, WireAttachment } from "./types";
-import { type IconName, actionRow, btn, closeMenu, esc, ico, iconBtn, backButton as roundBackButton, headerCloseButton, iconButton, openMenuOnArrow, openPopover, patchHTML, tg, toaster } from "./ui";
+import { actionRow, btn, closeMenu, esc, ico, iconBtn, backButton as roundBackButton, headerCloseButton, iconButton, openMenuOnArrow, openPopover, patchHTML, tg, toaster } from "./ui";
 
 function memberTint(member: Member): string {
   return member.id === RAPHAEL_ID ? "var(--raphael-color)" : slimeColorOf({ id: member.id, avatar: memberSlime(member) });
@@ -49,13 +49,14 @@ type Loaded<T> = T | "loading" | "failed";
 
 type Category = "computer" | "tools" | "skills" | "soul" | "notify";
 const CATEGORIES = [
-  { id: "computer", icon: "monitor", label: "members.panelTab.computer" },
-  { id: "tools", icon: "plug", label: "settings.paneTools" },
-  { id: "skills", icon: "sparkle", label: "members.profile.skills" },
-  { id: "soul", icon: "smile", label: "members.profile.soul" },
-  { id: "notify", icon: "bell", label: "memberSettings.notify" },
-] as const satisfies readonly { id: Category; icon: IconName; label: MessageKey }[];
+  { id: "computer", label: "members.panelTab.computer" },
+  { id: "tools", label: "settings.paneTools" },
+  { id: "skills", label: "members.profile.skills" },
+  { id: "soul", label: "members.profile.soul" },
+  { id: "notify", label: "memberSettings.notify" },
+] as const satisfies readonly { id: Category; label: MessageKey }[];
 const DEFAULT_CATEGORY = CATEGORIES[0].id;
+const FACE = 64;
 const tr = t as unknown as (key: MessageKey) => string;
 
 export const coverPosition = (member: Member): number =>
@@ -144,8 +145,8 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     `<div class="row ms-row"${key ? ` data-k="${key}"` : ""}><span class="ms-label">${esc(label)}</span>${control}</div>`;
 
   function idHTML(member: Member): string {
-    if (member.id === RAPHAEL_ID) return `<span class="ms-face">${faceHTML(member, 96)}</span><h1 class="ms-name">${esc(member.name)}</h1>`;
-    const face = `<button type="button" class="btn mb-face-edit ms-face" data-ms="avatar" data-k="ms-face" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("members.changeAvatar"))}">${faceHTML(member, 96)}<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span></button>`;
+    if (member.id === RAPHAEL_ID) return `<span class="ms-face">${faceHTML(member, FACE)}</span><h1 class="ms-name">${esc(member.name)}</h1>`;
+    const face = `<button type="button" class="btn mb-face-edit ms-face" data-ms="avatar" data-k="ms-face" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("members.changeAvatar"))}">${faceHTML(member, FACE)}<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span></button>`;
     const name = `<input class="mb-edit ms-name" id="ms-name" data-member="${member.id}" type="text" value="${esc(member.name)}" aria-label="${esc(t("members.name"))}" autocomplete="off" spellcheck="false">`;
     return face + name +
       `<input class="mb-edit ms-role" id="ms-role" data-member="${member.id}" type="text" maxlength="${ROLE_MAX}" value="${esc(member.role)}" placeholder="${esc(t("members.role"))}" aria-label="${esc(t("members.role"))}" autocomplete="off" spellcheck="false">`;
@@ -231,7 +232,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
 
   function mainHTML(member: Member): string {
     const nav = CATEGORIES.map(item =>
-      `<button type="button" class="nav" data-ms="cat" data-cat="${item.id}" data-k="ms-cat:${item.id}" aria-current="${item.id === category ? "page" : "false"}">${ico(item.icon)}<span>${esc(tr(item.label))}</span></button>`).join("");
+      `<button type="button" class="nav" data-ms="cat" data-cat="${item.id}" data-k="ms-cat:${item.id}" aria-current="${item.id === category ? "page" : "false"}"><span>${esc(tr(item.label))}</span></button>`).join("");
     return `<div class="ms-layout"><nav class="ms-nav" aria-label="${esc(t("computer.settings"))}">${nav}</nav>` +
       `<div class="ms-content" data-cat="${category}">${categoryHTML(member)}</div></div>`;
   }
@@ -354,17 +355,17 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     const meta = [skill.description, skillOriginLabel(skill)].filter(Boolean).join(" · ");
     return subHead(skill.name, shared ? "" : iconBtn("trash", t("members.profile.delete"), ' data-ms="skill-delete"', "", { danger: true })) +
       `<p class="ms-meta">${esc(meta)}</p>` +
-      `<textarea id="ms-skill-text" class="mb-fin mb-ta ms-text" rows="14" spellcheck="false" aria-label="${esc(t("skills.instructions"))}"${shared || skillBusy ? " disabled" : ""}>${esc(text)}</textarea>` +
-      (shared ? "" : actionRow({ cls: "ms-actions", primary: { label: esc(t("skills.save")), kind: "sm", attrs: ` data-ms="skill-save" data-k="ms-skill-save"${skillBusy ? " disabled" : ""}` } }));
+      `<div class="ms-fields"><label for="ms-skill-text"><span>${esc(t("skills.instructions"))}</span><textarea id="ms-skill-text" class="mb-fin mb-ta ms-text" rows="14" spellcheck="false"${shared || skillBusy ? " disabled" : ""}>${esc(text)}</textarea></label></div>` +
+      (shared ? "" : actionRow({ cls: "ms-actions", primary: { label: esc(t("skills.save")), attrs: ` data-ms="skill-save" data-k="ms-skill-save"${skillBusy ? " disabled" : ""}` } }));
   }
 
   function commandHTML(): string {
-    const field = (id: string, value: string, label: string, max: number): string => `<input id="${id}" class="mb-fin" maxlength="${max}" value="${esc(value)}" placeholder="${esc(label)}" aria-label="${esc(label)}" autocomplete="off">`;
+    const field = (id: string, value: string, label: string, max: number): string => `<label for="${id}"><span>${esc(label)}</span><input id="${id}" class="mb-fin" maxlength="${max}" value="${esc(value)}" autocomplete="off"></label>`;
     return subHead(command.id === null ? t("memberSettings.add", { p0: t("members.panelCommands") }) : `/${command.name}`,
       command.id === null ? "" : iconBtn("trash", t("members.profile.delete"), ' data-ms="command-delete"', "", { danger: true })) +
       `<div class="ms-fields">${field("ms-command-name", command.name, t("members.profile.commandName"), 32)}${field("ms-command-description", command.description, t("members.profile.commandDescription"), 200)}` +
-      `<textarea id="ms-command-template" class="mb-fin mb-ta" rows="6" maxlength="8000" placeholder="${esc(t("members.profile.commandTemplate", { input: "{input}" }))}" aria-label="${esc(t("members.profile.commandTemplate", { input: "{input}" }))}">${esc(command.template)}</textarea></div>` +
-      actionRow({ cls: "ms-actions", primary: { label: esc(t("members.profile.saveCommand")), kind: "sm", attrs: ' data-ms="command-save" data-k="ms-command-save"' } });
+      `<label for="ms-command-template"><span>${esc(t("members.profile.commandTemplate", { input: "{input}" }))}</span><textarea id="ms-command-template" class="mb-fin mb-ta" rows="6" maxlength="8000">${esc(command.template)}</textarea></label></div>` +
+      actionRow({ cls: "ms-actions", primary: { label: esc(t("members.profile.saveCommand")), attrs: ' data-ms="command-save" data-k="ms-command-save"' } });
   }
 
   function viewHTML(member: Member): string {
@@ -378,7 +379,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     const member = host.member();
     const sameMember = drawnFor === member.id;
     if (reposition && (!sameMember || (member.cover?.kind !== "image" && !reposition.picture))) { reposition = null; delete cover.dataset.repositioning; }
-    const face = faceHTML(member, 96).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
+    const face = faceHTML(member, FACE).replace(/--slime-(?:delay|since):[^;"\s]+;?| data-slime-mounted="[\d.]+"/g, "");
     const signature = JSON.stringify([stableMember(member), face, view, category, [...editing], [...saving], switches.now(member), adding, skills, library, commands, toolChoices, skillText, skillBusy, command, getLocale(),
       reposition ? [reposition.from, !!reposition.picture] : null]);
     if (drawn === signature) return;
@@ -398,7 +399,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     const selection = textField && typeof textField.selectionStart === "number" ? [textField.selectionStart, textField.selectionEnd!, textField.selectionDirection] as const : null;
     const top = scroll.scrollTop;
     if (!sameMember || !(typingIn === "ms-name" || typingIn === "ms-role")) patchHTML(idSlot, view.kind === "main" ? idHTML(member) : "");
-    else patchHTML(idSlot.querySelector<HTMLElement>(".ms-face")!, faceHTML(member, 96) + `<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span>`);
+    else patchHTML(idSlot.querySelector<HTMLElement>(".ms-face")!, faceHTML(member, FACE) + `<span class="mb-face-pencil" aria-hidden="true">${ico("pencil")}</span>`);
     for (const [id, value] of [["ms-name", member.name], ["ms-role", member.role]]) {
       const input = idSlot.querySelector<HTMLInputElement>(`#${id}`);
       if (input && (!sameMember || id !== typingIn) && input.value !== value) input.value = value;
@@ -660,7 +661,6 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
     else goBack();
   });
   onLocaleChange(draw);
-  scroll.addEventListener("scroll", () => { el.toggleAttribute("data-scrolled", scroll.scrollTop > 8); }, { passive: true });
 
   return {
     el,
@@ -678,7 +678,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
       skills = "loading"; commands = "loading"; toolChoices = "loading"; reposition = null; delete cover.dataset.repositioning;
       drawn = ""; drawnFor = null;
       draw();
-      scroll.scrollTop = 0; el.removeAttribute("data-scrolled");
+      scroll.scrollTop = 0;
       el.focus({ preventScroll: true });
       void load();
     },

@@ -48,16 +48,16 @@ the owner's picture (`members.set_cover`, `members.update {cover}`), changed fro
 icon at the cover's lower right whose menu shows the patterns as small covers and `members.fromPc` ("From this PC…"); the picture
 stays put under the pointer and cannot be dragged out of the window, as no picture in the app can (R-UI-119).
 Over the picture, the window caption uses the shared square buttons and their usual hover fills, including red for Close (R-UI-141).
-The face sits large across the cover's lower edge with the panel's dim-and-pencil edit (the same picker), the
-name and the role typed in place (Raphael's name is the language's own and its face the first blue slime: shown, not typed, with no role and no picture to change, R-RAPHAEL-UI-03). Under them the settings are kinds in a
-column on the left, as Settings' own, each an icon and a name, and only the chosen kind is shown beside
-it; a page narrower than 680 px puts the
-kinds in a row of small pills that wrap above it. What the panel beside the page shows (routines,
+The face (64 px) sits across the cover's lower edge with the panel's dim-and-pencil edit (the same picker), the
+name and the role typed in place (Raphael's name is the language's own and its face the first blue slime: shown, not typed, with no role and no picture to change, R-RAPHAEL-UI-03). Under them the settings are kinds in one
+row of 28 px pills, each its name alone, and only the chosen kind is shown under the row; on a page narrower than
+680 px the pills wrap. The page is one column of 859 px, and its round buttons float over what scrolls under
+them. What the panel beside the page shows (routines,
 messaging) is not here. The kinds are the same for every member and for Raphael, in the owner's order
 (memory is not among them, see [No memory on screen](#no-memory-on-screen)): Computer, Tools (the mail and Slack drafts switch,
 then the final connector card, with each app's own mark and its switch over the member's `tools` list),
 `members.profile.skills` ("Skills & commands"; skills as names with switches, a press opens the skill's own view, a plus adds one from a link, delete
-waits in a ⋯ and asks in the red dialog; commands), `members.profile.soul` ("Personality & instructions"; personality and instructions, R-PANEL-07: two quiet rows of
+is the red trash beside the view's name and asks in the red dialog; commands), `members.profile.soul` ("Personality & instructions"; personality and instructions, R-PANEL-07: two quiet rows of
 their words, whole, each with a pencil; a press opens a field in the row's place. The card keeps its frame and its
 line lengths, keyboard focus follows the card edge, and an empty field leaves room before its hint for the caret. Enter on
 one line, Ctrl+Enter or leaving it saves without a word (a spinner for the pencil meanwhile), Escape restores; nothing written is one quiet line of

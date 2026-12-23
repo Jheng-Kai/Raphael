@@ -16,6 +16,8 @@
   --pa-dot: 7px;
   --pa-chat-pad: 16px;
   --pa-colw: var(--layout-thread-max);
+  --pa-page-w: 859px;
+  --pa-page-name: 26px;
   --pa-bw: 560px;
   --pa-pic: calc(4 * var(--sp-5));
   --pa-ctl: 30px;

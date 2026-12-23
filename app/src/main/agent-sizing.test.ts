@@ -6,7 +6,7 @@ const read = (name: string): string => readFileSync(join(__dirname, name), "utf8
 const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const agent = strip(read("agent.css"));
 const members = strip(read("members.css"));
-const both = agent + "\n" + members + "\n" + strip(read("conversations.css")) + "\n" + strip(read("message-rich.css"));
+const both = agent + "\n" + members + "\n" + strip(read("conversations.css")) + "\n" + strip(read("message-rich.css")) + "\n" + strip(read("member-settings.css"));
 
 const block = /(\.page-agent, \.side, \.mb-scrim[^{]*)\{([^{}]*)\}/.exec(agent);
 
