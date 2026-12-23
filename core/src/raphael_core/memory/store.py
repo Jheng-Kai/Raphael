@@ -171,7 +171,10 @@ class MemoryFile:
 
     def _raw(self) -> str:
         path = self._path()
-        return path.read_text(encoding="utf-8-sig") if path.exists() else ""
+        try:
+            return path.read_text(encoding="utf-8-sig")
+        except FileNotFoundError:
+            return ""
 
     def read(self) -> str:
         try:
@@ -181,9 +184,10 @@ class MemoryFile:
             return ""
 
     def entries(self) -> list[str]:
-        entries = parse_entries(self.read())
-        if self.metadata is not None:
-            from .entry_metadata import LEGACY_UNTIL, checked_until
+        if self.metadata is None:
+            return parse_entries(self.read())
+        from .entry_metadata import LEGACY_UNTIL, checked_until
+        try:
             with self.homes.locked(self.member_id):
                 entries = parse_entries(self._raw())
                 migrated = []
@@ -207,8 +211,10 @@ class MemoryFile:
                     self.metadata.set_until(text, until)
                 if migrated != entries:
                     self._persist(migrated)
-                entries = migrated
-        return entries
+                return migrated
+        except (OSError, ValueError) as exc:
+            logger.warning("Could not read a memory file: %s", type(exc).__name__)
+            return []
 
     def revision(self) -> str:
         return hashlib.sha256(self.read().encode("utf-8")).hexdigest()
@@ -450,7 +456,9 @@ class MemoryFile:
             self.metadata.sync(before, entries)
 
     def stale_entries(self, today: date, max_unused_days=90):
-        return self.metadata.stale(self.entries(), today, max_unused_days) if self.metadata is not None else []
+        if self.metadata is None or not (entries := self.entries()):
+            return []
+        return self.metadata.stale(entries, today, max_unused_days)
 
     def prune_stale(self, today: date, max_unused_days=90):
         entries = self.stale_entries(today, max_unused_days)

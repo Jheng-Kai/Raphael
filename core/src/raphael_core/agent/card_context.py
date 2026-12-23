@@ -154,6 +154,32 @@ def card_outcomes(conn: sqlite3.Connection, turn_ids: Iterable[int], now_ms: int
     return found
 
 
+def waiting_card_outcomes(conn: sqlite3.Connection, turn_ids: Iterable[int], now_ms: int) -> set[tuple[int, str]]:
+    conditions = {
+        "connect_cards": "c.state IN ('pending','failed','authorizing')",
+        "secret_cards": "c.state IN ('pending','failed')",
+        "messaging_pairing_cards": "c.state='pending'",
+        "permission_cards": "c.state='pending' AND (c.source!='ask' OR t.status='confirm')",
+        "worker_questions": "c.state='waiting'",
+        "handback_cards": "c.state='control'",
+        "email_drafts": "c.state IN ('draft','failed') AND NOT c.handed",
+        "owner_questions": "c.result IS NULL",
+        "connection_proposals": "c.state NOT IN ('enabled','cancelled')",
+        "member_template_cards": "c.state='draft'",
+    }
+    ids = json.dumps(list(turn_ids))
+    waiting = set()
+    for table, condition in conditions.items():
+        fields = ", ".join("c." + name.strip() for name in _FIELDS[table].split(","))
+        rows = conn.execute(
+            f"SELECT c.turn_id, t.status AS turn_status, {fields} FROM {_source(table)} c JOIN agent_turns t ON t.id=c.turn_id"
+            f" WHERE c.turn_id IN (SELECT value FROM json_each(?)) AND c.member_id=t.member_id AND {condition}", (ids,))
+        for row in rows:
+            if "expires_at_ms" not in row.keys() or not 0 < row["expires_at_ms"] <= now_ms:
+                waiting.add((row["turn_id"], _fact(table, row, now_ms)))
+    return waiting
+
+
 def outcomes_text(facts: list[str]) -> str:
     if not facts:
         return ""
