@@ -1,0 +1,297 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import * as api from "./api";
+import { writeDraftWords } from "./composer-drafts";
+import { createRoomsSection } from "./group-chats";
+import { setLocale, t } from "./i18n";
+import { columnHTML, type ColumnView } from "./member-column";
+import { ownerName } from "./owner-avatar";
+import { createSidebar } from "./sidebar";
+import { followSlimeRoster } from "./slime";
+import type { Member, MembersList } from "./types";
+import { closeMenu, openMenu } from "./ui";
+
+const root = document.documentElement;
+const member = (id: number, more: Partial<Member> = {}): Member => ({
+  id, name: `Sample ${id}`, role: "", instructions: "", avatar: "", group_id: null, model: "", tools: null, position: id, created: 0, unread: false, waiting: false, preview: "", last_at: null, ...more,
+});
+const LIST: MembersList = {
+  members: [
+    member(1, { name: "Ada", preview: "The draft is ready" }),
+    member(2, { name: "Bo", preview: "Which day suits you?", waiting: true }),
+    member(3, { name: "Cy" }),
+    member(4, { name: "Dee", preview: "Notes are filed", pinned: true }),
+  ],
+  groups: [],
+};
+const view = (list = LIST): ColumnView => ({ list, current: 0, previews: new Map(list.members.map(m => [m.id, m.preview ?? ""])), folded: new Set(), fresh: new Set() });
+const ENTRY = '<button type="button" class="nav rz-entry" aria-label="Raphael" data-line="Three things for today" data-line-kind=""><span class="av" data-presence-member="0" aria-hidden="true"></span><b>Raphael</b></button>';
+
+const nav = (): HTMLElement => document.getElementById("nav")!;
+const card = (): HTMLElement => document.getElementById("rail-card")!;
+const words = (): string[] | null => card().hidden ? null : [...card().children].map(part => part.textContent!).filter(Boolean);
+const row = (id: number): HTMLElement => document.querySelector<HTMLElement>(`.mb-row[data-member="${id}"]`)!;
+const room = (): HTMLElement => document.querySelector<HTMLElement>('.mb-row[data-room="7"]')!;
+const entry = (): HTMLElement => document.querySelector<HTMLElement>(".rz-entry")!;
+const point = (at: Element, type = "pointerover", more: PointerEventInit = {}): void => { at.dispatchEvent(new PointerEvent(type, { bubbles: type !== "pointerleave", ...more })); };
+const pass = async (ms: number): Promise<void> => { await vi.advanceTimersByTimeAsync(ms); };
+const see = async (at: Element): Promise<string[] | null> => { point(nav(), "pointerleave"); await pass(400); point(at); await pass(150); return words(); };
+const tab = (at: HTMLElement): void => { root.setAttribute("data-keys", ""); at.focus(); };
+
+async function mount(folded = true, list = LIST): Promise<void> {
+  localStorage.setItem("raphael.sidebar.collapsed", String(folded));
+  document.body.innerHTML = '<div class="window-chrome"></div><nav id="nav" class="side"></nav><main id="main"><textarea></textarea></main>';
+  const column = document.createElement("aside");
+  column.innerHTML = `<div class="mb-top">${ENTRY}<button data-col="search"></button><button data-col="add"></button></div><div class="mb-scroll"><div class="mb-list">${columnHTML(view(list))}</div></div>`;
+  column.querySelector(".mb-list")!.append(createRoomsSection());
+  createSidebar(nav(), column);
+  await pass(0);
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  localStorage.clear(); setLocale("en"); root.removeAttribute("data-keys");
+  vi.spyOn(api, "integrationsInventory").mockResolvedValue({ state: "complete", count: 0, apps: [] } as never);
+  vi.spyOn(api, "membersList").mockResolvedValue(LIST);
+  vi.spyOn(api, "roomsList").mockResolvedValue({ rooms: [{ id: 7, name: "Launch", member_ids: [1, 3], group_id: null, created: 1, is_team: 0, preview: "Pages are up", preview_member_id: 1 }] } as never);
+  followSlimeRoster([0, 1, 2, 3, 4].map(id => ({ id, activity: "idle", activity_label: "" })));
+  await mount();
+});
+afterEach(() => { closeMenu(); vi.useRealTimers(); vi.restoreAllMocks(); root.removeAttribute("data-sidebar-collapsed"); root.removeAttribute("data-keys"); document.body.replaceChildren(); });
+
+describe("the rail's card (R-SIDE-10)", () => {
+  test("says the name and the latest line of every kind of face, in the words of the open list, and only the name where nothing was said yet", async () => {
+    expect(await see(row(1).querySelector(".av")!)).toEqual(["Ada", "The draft is ready"]);
+    expect(await see(row(2))).toEqual(["Bo", t("members.waiting", { p0: "Which day suits you?" })]);
+    expect(await see(row(3))).toEqual(["Cy"]);
+    expect(await see(row(4))).toEqual(["Dee", "Notes are filed"]);
+    expect(await see(room().querySelector(".room-avatar")!)).toEqual(["Launch", "Ada：Pages are up"]);
+    expect(await see(entry())).toEqual(["Raphael", "Three things for today"]);
+    expect(await see(document.querySelector(".sidebar-account")!)).toEqual([ownerName()]);
+    for (const at of [row(1), row(2), room()]) { await see(at); expect(words()![1]).toBe(at.querySelector(".mb-row-p")!.textContent); }
+  });
+
+  test("words not yet sent stand in for the last line, on a tile as on a row", async () => {
+    for (const id of [1, 4]) writeDraftWords(`member:${id}:main`, { text: "See you" });
+    await mount();
+    for (const id of [1, 4]) expect((await see(row(id)))![1]).toBe(t("members.draft", { p0: "See you" }));
+  });
+
+  test("waits a moment on the first face, none on the next, and waits again once it has been away", async () => {
+    point(row(1)); await pass(149);
+    expect(words()).toBeNull();
+    await pass(1);
+    expect(words()).toEqual(["Ada", "The draft is ready"]);
+    point(row(3));
+    expect(words()).toEqual(["Cy"]);
+    point(nav(), "pointerleave");
+    expect(words()).toBeNull();
+    await pass(299); point(row(1));
+    expect(words()![0]).toBe("Ada");
+    point(nav(), "pointerleave"); await pass(300); point(row(1));
+    expect(words()).toBeNull();
+  });
+
+  test("a pointer that only passes over a face opens nothing, moving within a face does not start the wait again, and the space between two sections closes it", async () => {
+    point(row(1)); await pass(100); point(nav(), "pointerleave"); await pass(1000);
+    expect(words()).toBeNull();
+    point(row(1)); await pass(100); point(row(1).querySelector("b")!, "pointermove", { movementX: 2 }); await pass(50);
+    expect(words()).not.toBeNull();
+    point(document.querySelector(".mb-list")!);
+    expect(words()).toBeNull();
+  });
+
+  test("a member at work has its action on a line of its own; a question to the owner and a group's faces show none", async () => {
+    followSlimeRoster([0, 1, 2].map(id => ({ id, activity: "searching", activity_label: "Searching the web" })));
+    expect(await see(row(1))).toEqual(["Ada", "Searching the web", "The draft is ready"]);
+    expect(await see(entry())).toEqual(["Raphael", "Searching the web", "Three things for today"]);
+    expect(await see(row(2))).toEqual(["Bo", t("members.waiting", { p0: "Which day suits you?" })]);
+    expect(room().querySelector("[data-tooltip]")).not.toBeNull();
+    expect(await see(room())).toEqual(["Launch", "Ada：Pages are up"]);
+  });
+
+  test("follows what the face says while it is open, and leaves with a face that goes", async () => {
+    await see(row(1));
+    (row(1).querySelector(".mb-row-p")!.firstChild as Text).data = "Two lines left";
+    await pass(1);
+    expect(words()).toEqual(["Ada", "Two lines left"]);
+    followSlimeRoster([{ id: 1, activity: "typing", activity_label: "Writing" }]);
+    await pass(1);
+    expect(words()).toEqual(["Ada", "Writing", "Two lines left"]);
+    await see(row(4));
+    row(4).dataset.line = "Filed again";
+    await pass(1);
+    expect(words()).toEqual(["Dee", "Filed again"]);
+    row(4).closest(".mb-item")!.remove();
+    await pass(1);
+    expect(words()).toBeNull();
+  });
+
+  test.each([
+    ["a press", () => point(document.body, "pointerdown")],
+    ["a key", () => document.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))],
+    ["Escape", () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))],
+    ["a drag", () => row(1).dispatchEvent(new Event("dragstart", { bubbles: true }))],
+  ])("%s puts it away until the pointer comes to another face", async (_, act) => {
+    await see(row(1)); act();
+    expect(words()).toBeNull();
+    point(row(1), "pointermove", { movementX: 2 }); point(row(1).querySelector("b")!); await pass(1000);
+    expect(words()).toBeNull();
+    point(row(3), "pointermove", { movementX: 2 }); await pass(150);
+    expect(words()).toEqual(["Cy"]);
+    act(); point(nav(), "pointerleave"); await pass(1000);
+    point(row(3), "pointermove", { movementX: 2 }); await pass(150);
+    expect(words()).toEqual(["Cy"]);
+  });
+
+  test("while the owner types, a list that moves under a resting pointer opens nothing", async () => {
+    document.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    expect(await see(row(3))).toBeNull();
+    point(row(3), "pointermove", { movementX: 2 }); await pass(150);
+    expect(words()).toEqual(["Cy"]);
+  });
+
+  test("Escape stays free for whatever else it closes, and a modifier alone changes nothing", async () => {
+    await see(row(1));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+    expect(words()).not.toBeNull();
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }), after = vi.fn();
+    document.addEventListener("keydown", after, { once: true });
+    document.body.dispatchEvent(escape);
+    expect([words(), escape.defaultPrevented]).toEqual([null, false]);
+    expect(after).toHaveBeenCalledOnce();
+  });
+
+  test("a scroll closes it and the first face after it waits again", async () => {
+    await see(row(1));
+    document.querySelector(".mb-scroll")!.dispatchEvent(new Event("scroll"));
+    expect(words()).toBeNull();
+    point(row(3)); await pass(149);
+    expect(words()).toBeNull();
+    await pass(1);
+    expect(words()).toEqual(["Cy"]);
+  });
+
+  test("the window losing its focus or changing its size closes it", async () => {
+    for (const type of ["blur", "resize"]) {
+      expect(await see(row(1)), type).not.toBeNull();
+      window.dispatchEvent(new Event(type));
+      expect(words(), type).toBeNull();
+    }
+  });
+
+  test("the open list has none, and unfolding the rail closes it", async () => {
+    await see(row(1));
+    window.dispatchEvent(new Event("raphael:toggle-sidebar"));
+    expect(root.hasAttribute("data-sidebar-collapsed")).toBe(false);
+    expect(words()).toBeNull();
+    expect(await see(row(3))).toBeNull();
+    tab(row(1)); await pass(1000);
+    expect(words()).toBeNull();
+  });
+
+  test("an open menu keeps it away", async () => {
+    openMenu(row(1), [{ value: "one", label: "One" }], "one", () => undefined);
+    expect(document.getElementById("app-popover")).not.toBeNull();
+    expect(await see(row(3))).toBeNull();
+    closeMenu();
+    expect(await see(row(1))).not.toBeNull();
+  });
+});
+
+describe("the rail's card by keyboard and to a screen reader (R-SIDE-10)", () => {
+  test("Tab opens it at once, a script's focus never does, and it leaves with the focus", async () => {
+    row(1).focus(); await pass(1000);
+    expect(words()).toBeNull();
+    tab(row(3));
+    expect(words()).toEqual(["Cy"]);
+    tab(row(1));
+    expect(words()![0]).toBe("Ada");
+    document.querySelector("textarea")!.focus(); await pass(1000);
+    expect(words()).toBeNull();
+  });
+
+  test("a resting pointer does not take it from the face the keyboard is on, moving it does", async () => {
+    tab(row(1));
+    point(row(3)); point(row(3), "pointermove"); point(nav(), "pointerleave"); await pass(1000);
+    expect(words()![0]).toBe("Ada");
+    point(row(3), "pointermove", { movementX: 2 }); await pass(150);
+    expect(words()).toEqual(["Cy"]);
+  });
+
+  test("a scroll that brings the focused face into view shows it again where the face came to rest", async () => {
+    tab(row(1));
+    document.querySelector(".mb-scroll")!.dispatchEvent(new Event("scroll"));
+    expect(words()).toBeNull();
+    await pass(150);
+    expect(words()![0]).toBe("Ada");
+  });
+
+  test("the name is never said twice: the face is described only by what it does not say itself", async () => {
+    followSlimeRoster([{ id: 1, activity: "searching", activity_label: "Searching the web" }]);
+    const said = (): string[] => [...card().children].filter(part => part.getAttribute("aria-hidden") !== "true").map(part => part.textContent!).filter(Boolean);
+    for (const [at, more] of [[row(1), ["Searching the web"]], [row(2), []], [row(3), []], [room(), []], [row(4), ["Notes are filed"]], [entry(), ["Three things for today"]]] as const) {
+      await see(at);
+      expect(at.getAttribute("aria-describedby"), words()![0]).toBe(more.length ? "rail-card" : null);
+      expect(said(), words()![0]).toEqual(more.length ? more : []);
+      point(nav(), "pointerleave");
+      expect(at.hasAttribute("aria-describedby")).toBe(false);
+    }
+    expect(card().getAttribute("role")).toBe("tooltip");
+  });
+
+  test("a redraw that drops the description puts it back", async () => {
+    await see(row(4));
+    row(4).removeAttribute("aria-describedby");
+    await pass(1);
+    expect(row(4).getAttribute("aria-describedby")).toBe("rail-card");
+  });
+});
+
+describe("where the rail's card stands (R-SIDE-10)", () => {
+  const box = (at: HTMLElement, more: Partial<DOMRect>): void => { vi.spyOn(at, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, ...more } as DOMRect); };
+  test("level with its face, 8 px right of the rail, and 8 px inside the window at both ends", async () => {
+    box(nav(), { right: 88, width: 88 }); box(card(), { width: 200, height: 74 });
+    for (const [top, want] of [[300, 290], [4, 8], [innerHeight - 30, innerHeight - 82]] as const) {
+      box(row(1), { top, height: 54 });
+      await see(row(1));
+      expect([card().style.left, card().style.top], String(top)).toEqual(["96px", `${want}px`]);
+    }
+  });
+
+  test("no wider than its words: a last line that breaks in two takes its longer half", async () => {
+    vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(function (this: Range) {
+      return { width: ({ Ada: 23.4, "The draft is ready": 101.2 } as Record<string, number>)[this.toString()] ?? 0 } as DOMRect;
+    });
+    await see(row(1));
+    expect(card().style.width).toBe("102px");
+  });
+
+  test("one tip at a time: the ordinary tip leaves every face of the rail to the card, and keeps the open list", async () => {
+    const open = (): Element[] => [...document.querySelectorAll('[role="tooltip"]:not([hidden])')];
+    followSlimeRoster([0, 1, 3].map(id => ({ id, activity: "searching", activity_label: "Searching the web" })));
+    for (const at of [row(1), entry(), room()]) {
+      await see(at.querySelector("[data-tooltip]")!);
+      expect(open()).toEqual([card()]);
+      expect(at.querySelector("[aria-describedby]")).toBeNull();
+    }
+    window.dispatchEvent(new Event("raphael:toggle-sidebar"));
+    point(row(1).querySelector("[data-tooltip]")!);
+    expect(open().map(tip => tip.textContent)).toEqual(["Searching the web"]);
+  });
+
+  test("a small surface of the app's own tips: hugs short words, one line for the name, two for the last line, out of the pointer's way and still", () => {
+    const css = readFileSync("src/main/sidebar.css", "utf8"), tips = readFileSync("src/main/agent.css", "utf8"), chrome = readFileSync("src/main/styles.css", "utf8");
+    const rule = (selector: string): string => css.split("\n").find(line => line.startsWith(`${selector} {`))!;
+    expect(card().classList.contains("message-tooltip")).toBe(true);
+    expect(tips).toMatch(/\.message-tooltip \{[^}]*position: fixed;[^}]*pointer-events: none;[^}]*background: var\(--float\);[^}]*box-shadow: var\(--pop\);/);
+    expect(rule(".message-tooltip.rail-card")).toMatch(/box-sizing: content-box; width: max-content; max-width: 238px;/);
+    expect(rule(".rail-card > b")).toMatch(/font-size: var\(--fs-sm\); font-weight: var\(--weight-medium\);.*text-overflow: ellipsis; white-space: nowrap;/);
+    expect(rule(".rail-card > *")).toContain("overflow: hidden; font-size: var(--fs-xs);");
+    expect(rule(".rail-card > span")).toMatch(/-webkit-line-clamp: 2; color: var\(--text-2\); text-wrap: balance;/);
+    expect(css.match(/^.*rail-card.*$/gm)!.join("\n")).not.toMatch(/transition|animation|#[0-9a-f]{3}|rgb/);
+    const layer = (sheet: string, selector: string): number => Number(new RegExp(`${selector.replace(/\./g, "\\.")} \\{[^}]*z-index: (\\d+)`).exec(sheet)?.[1]);
+    expect(layer(css, ".message-tooltip.rail-card")).toBeGreaterThan(layer(chrome, ".window-chrome"));
+  });
+});

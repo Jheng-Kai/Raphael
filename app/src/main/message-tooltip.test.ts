@@ -111,17 +111,18 @@ test("a hover near the top stays below its target and completely inside the view
   vi.restoreAllMocks();
 });
 
-test("a collapsed member rail shares one tooltip with the name before the live action", async () => {
-  document.documentElement.setAttribute("data-sidebar-collapsed", "");
-  document.body.innerHTML = '<section><button class="mb-row" data-tooltip="Sample"><b>Sample</b><span data-presence-member="1" data-tooltip="Checking">Face</span></button></section>';
-  const host = document.querySelector("section")!, face = host.querySelector<HTMLElement>("span")!;
+test("a face's live action is a tip in the open list and left to the card on the rail, where a button beside the faces keeps its own", async () => {
+  document.body.innerHTML = '<section><button class="mb-row"><b>Sample</b><span data-presence-member="1" data-tooltip="Checking">Face</span></button><button class="rz-entry"><span data-tooltip="Checking">Face</span></button><button id="own" data-tooltip="Update">Icon</button></section>';
+  const host = document.querySelector("section")!, faces = [...host.querySelectorAll<HTMLElement>("span")];
   messageTooltip(host);
-  face.dispatchEvent(new Event("pointerover", {bubbles: true}));
   const tip = host.querySelector<HTMLElement>('[role="tooltip"]')!;
-  expect(tip.textContent).toBe("Sample\nChecking");
-  face.dataset.tooltip = "Waiting for a colleague";
+  const said = (at: Element): string | null => { at.dispatchEvent(new Event("pointerover", {bubbles: true})); return tip.hidden ? null : tip.textContent; };
+  expect(faces.map(said)).toEqual(["Checking", "Checking"]);
+  faces[1]!.dataset.tooltip = "Waiting for a colleague";
   await new Promise(resolve => setTimeout(resolve, 0));
-  expect(tip.textContent).toBe("Sample\nWaiting for a colleague");
-  expect(host.querySelectorAll('[role="tooltip"]:not([hidden])')).toHaveLength(1);
+  expect(tip.textContent).toBe("Waiting for a colleague");
+  document.documentElement.setAttribute("data-sidebar-collapsed", "");
+  expect(faces.map(said)).toEqual([null, null]);
+  expect(said(host.querySelector("#own")!)).toBe("Update");
   document.documentElement.removeAttribute("data-sidebar-collapsed");
 });

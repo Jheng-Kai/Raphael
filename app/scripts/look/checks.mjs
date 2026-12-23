@@ -2300,12 +2300,12 @@ export function checkRendered(name, context = {}) {
     }
     if (name === "presence-states-sidebar") for (const [id, state] of [[1,"thinking"],[2,"working"],[3,"blocked"]]) require(document.querySelector(`[data-member="${id}"] .slime`)?.dataset.state === state, `sidebar member ${id} shows ${state}`);
     if (["presence-hover-action", "presence-sidebar-hover", "presence-rail-hover"].includes(name)) {
-      const tips = [...document.querySelectorAll('[role="tooltip"]')].filter(visible);
-      const nameFirst = name !== "presence-hover-action" && document.documentElement.hasAttribute("data-sidebar-collapsed");
-      const member = window.__look.data.members.find(member => member.id === 1);
-      require(tips.length === 1 && tips[0].textContent === `${nameFirst ? member.name + "\n" : ""}Comparing sample sources`, "one open tooltip follows the public action, with the rail name first");
+      const tips = [...document.querySelectorAll('[role="tooltip"]')].filter(visible), onRail = name !== "presence-hover-action" && document.documentElement.hasAttribute("data-sidebar-collapsed");
+      const row = document.querySelector('.side .mb-row[data-member="1"]'), said = onRail ? [row.querySelector("b").textContent, "Comparing sample sources", row.querySelector(".mb-row-p")?.textContent ?? ""] : ["Comparing sample sources"];
+      require(tips.length === 1 && (onRail ? [...tips[0].children].map(part => part.textContent) : [tips[0].textContent]).join("\n") === said.join("\n"), "one open tooltip follows the public action, and on the rail it is the card: the name, the action, then the row's own last line");
       const box = tips[0].getBoundingClientRect(), chrome = document.querySelector('.window-chrome').getBoundingClientRect();
       require(box.left >= 8 && box.right <= innerWidth - 8 && box.top >= chrome.bottom + 8 && box.bottom <= innerHeight - 8, "the complete tooltip stays inside the viewport and clear of window controls");
+      if (onRail) { const rail = document.getElementById("nav").getBoundingClientRect(), face = row.getBoundingClientRect(); require(Math.abs(box.left - rail.right - 8) < 1 && Math.abs(box.top + box.height / 2 - face.top - face.height / 2) < 1, "the card stands 8 px right of the rail, level with its face"); }
       if (name === "presence-sidebar-hover" && innerWidth < 768) {
         const add = document.querySelector('[data-col="add"]'), control = add.getBoundingClientRect();
         require(control.top >= chrome.bottom && add.contains(document.elementFromPoint(control.x + control.width / 2, control.y + control.height / 2)), "the rail's add button stays below the chrome and receives pointer input");

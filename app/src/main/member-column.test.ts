@@ -568,6 +568,19 @@ describe("words not yet sent (R-SIDE-05)", () => {
     expect(line.classList.contains("is-wait")).toBe(false);
   });
 
+  test("a pinned tile keeps the line a row would show, for the rail's card (R-SIDE-10)", () => {
+    const tile = (more: Partial<Member> = {}, last = ""): string[] => {
+      const list = { members: [member(0, { raphael: true }), member(1, { pinned: true, ...more })], groups: [] };
+      const { line, lineKind } = dom(columnHTML(view({ list, previews: new Map([[1, last]]) }))).querySelector<HTMLElement>(".mb-tile")!.dataset;
+      return [line!, lineKind!];
+    };
+    expect(tile()).toEqual(["", ""]);
+    expect(tile({}, '回他\n"OK" & 明天見')).toEqual(['回他 "OK" & 明天見', ""]);
+    expect(tile({ waiting: true }, "移動 12 個檔案")).toEqual([t("members.waiting", { p0: "移動 12 個檔案" }), "is-wait"]);
+    writeDraftWords("member:1:main", { text: "還沒送出" });
+    expect(tile({ waiting: true }, "移動 12 個檔案")).toEqual([t("members.draft", { p0: "還沒送出" }), "is-draft"]);
+  });
+
   test("typing in a composer redraws only its row's line in the mounted column", () => {
     const host = { view: () => ({ list: LIST, current: 1, previews, fresh: new Set() }), select: vi.fn(), newMember: vi.fn(), newGroup: vi.fn(),
       moveMember: vi.fn(), deleteMember: vi.fn(), renameGroup: vi.fn(), editSources: vi.fn(), deleteGroup: vi.fn(), memberAction: vi.fn() } as never;

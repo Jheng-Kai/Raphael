@@ -4,6 +4,8 @@ let listening = false;
 const KEEPS_ECHOES = ".page-dictation, .page-dict";
 const words = (text: string): string => text.replace(/\s+/g, " ").trim();
 
+export const typingNow = (): boolean => typing;
+
 export function echoesItsText(element: HTMLElement, tip: string): boolean {
   const said = words(tip);
   if (!said || element.closest(KEEPS_ECHOES)) return false;
@@ -38,16 +40,9 @@ export function messageTooltip(host: HTMLElement): () => void {
   tip.hidden = true;
   host.append(tip);
   let target: HTMLElement | null = null;
-  const wordsFor = (): string => {
-    if (!target) return "";
-    const row = document.documentElement.hasAttribute("data-sidebar-collapsed") ? target.closest<HTMLElement>(".mb-row") : null;
-    const name = row?.querySelector("b")?.textContent ?? "";
-    const action = row?.querySelector<HTMLElement>("[data-presence-member]")?.dataset.tooltip ?? target.dataset.tooltip ?? "";
-    return row && name ? [name, action === name ? "" : action].filter(Boolean).join("\n") : action;
-  };
   const observer = new MutationObserver(() => {
     if (!target) return;
-    const words = wordsFor();
+    const words = target.dataset.tooltip ?? "";
     if (!words || !target.isConnected || echoesItsText(target, words)) { hide(); return; }
     if (tip.textContent !== words) { tip.textContent = words; place(); }
   });
@@ -74,14 +69,14 @@ export function messageTooltip(host: HTMLElement): () => void {
     if (button === target) return;
     hide();
     if (!button || !button.dataset.tooltip || !host.contains(button) || host.querySelector('[data-cancel-armed="true"]')) return;
-    const said = (() => { target = button; const value = wordsFor(); target = null; return value; })();
-    if (echoesItsText(button, said)) return;
+    const inRail = document.documentElement.hasAttribute("data-sidebar-collapsed") && button.closest(".mb-row, .rz-entry");
+    if (inRail || echoesItsText(button, button.dataset.tooltip)) return;
     target = button;
-    tip.textContent = said;
+    tip.textContent = button.dataset.tooltip;
     tip.hidden = false;
     button.setAttribute("aria-describedby", tip.id);
     place();
-    observer.observe(button.closest(".mb-row") ?? button, {subtree: true, attributes: true, attributeFilter: ["data-tooltip"]});
+    observer.observe(button, {attributes: true, attributeFilter: ["data-tooltip"]});
   };
   host.addEventListener("pointerover", show);
   host.addEventListener("pointermove", event => {
