@@ -6568,8 +6568,8 @@ export function checkRendered(name, context = {}) {
           require(label.right <= control.left + 1, `the label of "${row.textContent.trim().slice(0, 20)}" and its control do not overlap (${Math.round(label.right)} / ${Math.round(control.left)})`);
           require(control.right <= box.right + 1 && control.left >= box.left - 1, `the control of "${row.textContent.trim().slice(0, 20)}" stays inside its row`);
           for (const part of row.querySelectorAll('.ctl > *')) {
-            const at = part.getBoundingClientRect();
-            require(at.left >= control.left - 1 && at.right <= control.right + 1, `${part.className || part.tagName} stays inside the row's control`);
+            const at = part.getBoundingClientRect(), bleed = part.matches('.btn.icon:last-child') ? (at.width - 16) / 2 : 0;
+            require(at.left >= control.left - 1 && at.right <= control.right + bleed + 1, `${part.className || part.tagName} stays inside the row's control`);
           }
         }
         for (const card of cards) {

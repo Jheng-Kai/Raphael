@@ -498,6 +498,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .slist > .btn.row-open:is(:hover, :active):not(:disabled) { background: transparent; }
 .slist > .row > .lbl { min-width: 12em; }
 .slist > .row > .ctl { flex: 0 1 auto; min-width: 0; max-width: 100%; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.slist > .row > .btn.icon:last-child, .slist > .row > .ctl > .btn.icon:last-child { margin-right: calc((16px - var(--h-ctl)) / 2); }
+.slist > .row > .btn.icon.row:last-child, .slist > .row > .ctl > .btn.icon.row:last-child { margin-right: calc((16px - var(--h-ctl-sm)) / 2); }
 .slist .d { max-width: 60ch; }
 .slist .ctl .sel { max-width: 100%; justify-content: space-between; }
 .slist > .row > .ctl .btn:not(.icon) { min-height: var(--h-ctl); padding: 3px calc(var(--sp-3) - 1px); font-size: var(--fs-xs); line-height: calc(var(--h-ctl) - 8px); }
