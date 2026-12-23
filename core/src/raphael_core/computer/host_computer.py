@@ -368,6 +368,32 @@ class HostComputerTools:
         files = OwnerFiles(self.files.reads, scope)
         return await getattr(files, name)(args)
 
+    async def release_closed_payment(self, member, payment_holds, *, can_start):
+        browser = self.browser
+        target = f"host-{member}"
+        if any(tab.member == member for tab in browser.tabs.values()):
+            return
+        async with browser.lock:
+            filled = self.payment_tabs.get(member)
+            if target not in payment_holds or any(tab.member == member for tab in browser.tabs.values()):
+                return
+            try:
+                if browser.cdp is None or browser.cdp.reader.done():
+                    if not can_start:
+                        return
+                    await browser.start()
+                cdp = browser.cdp
+                if cdp is None or cdp.reader.done() or member in browser.owned_targets.values():
+                    return
+                async with asyncio.timeout(2):
+                    listing = await cdp.call("Target.getTargets")
+                if (cdp is browser.cdp and not cdp.reader.done() and self.payment_tabs.get(member) is filled
+                        and vault_fill.payment_pages_gone(browser, member, filled, listing)):
+                    payment_holds.discard(target)
+                    self.payment_tabs.pop(member, None)
+            except (BrowserError, OSError, TimeoutError, TypeError, KeyError):
+                return
+
     async def call(self, key, arguments, *, member, scope, turn_id, conversation_id, private, approver, language, announce,
                    logins=None, payment_holds=None):
         owner, tool = self.routes[key]
@@ -386,14 +412,26 @@ class HostComputerTools:
         if name == "vault_entries":
             return vault_fill.choices(logins)
         target = f"host-{member}"
+        if payment_holds is not None and target in payment_holds:
+            await self.release_closed_payment(member, payment_holds, can_start=name in ("browser_open", "request_takeover"))
         payment = payment_holds is not None and target in payment_holds
         if payment:
+            tabs = [tab for tab in self.browser.member_tabs(member) if self.browser.live(tab)]
             if name == "request_takeover" and arguments["reason"] == "payment":
-                pending = self.payment_tabs.get(member)
-                if pending and self.browser.live(pending):
+                if not tabs:
+                    return PluginResult(False, "owner_payment_required", vault_fill.PAYMENT_PAGE)
+                filled = self.payment_tabs.get(member)
+                pending = filled
+                if filled is not None and not self.browser.live(filled):
+                    pending = self.browser.handback_tab(filled) or next(
+                        (tab for tab in tabs if self.browser.related_tabs(filled, tab)), None)
+                if pending is None and not (arguments.get("target_id") or arguments.get("tab_id")):
+                    pending = self.browser.selected(member)
+                if pending is not None:
                     arguments = {**arguments, "target_id": pending.id, "tab_id": pending.id}
             elif name not in READS | PAGE_READS | {"browser_tabs"} or "close" in arguments:
-                return PluginResult(False, "owner_payment_required", vault_fill.PAYMENT)
+                hint = vault_fill.PAYMENT if tabs else vault_fill.PAYMENT_PAGE
+                return PluginResult(False, "owner_payment_required", hint)
         if name == "attachment_to_computer":
             return await place_attachment(self.attachments, arguments, self.folders(member)[1],
                                           reach=lambda folder: self.write_reach(folder, member))
