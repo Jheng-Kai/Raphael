@@ -108,15 +108,17 @@ class AgentInbox:
             self.conn.execute("UPDATE agent_turns SET status='done',route='owner_input' WHERE id=?", (turn_id,))
             return True
 
-    def settle(self, turn_id, outcome):
+    def settle(self, turn_id, outcome, *, claim=None):
+        condition = "state!='terminal'"
+        params = (outcome, self.now_ms(), turn_id)
+        if claim is not None:
+            condition = "state='started' AND request_id=? AND boot_id=?"
+            params += (claim["request_id"], claim["boot_id"])
         with self.conn:
-            row = self.get(turn_id)
-            if not row or row['state'] == 'terminal':
-                return
-            self.conn.execute(
-                "UPDATE agent_inbox SET state='terminal',outcome=?,settled_at_ms=? WHERE turn_id=?",
-                (outcome, self.now_ms(), turn_id),
-            )
+            return bool(self.conn.execute(
+                "UPDATE agent_inbox SET state='terminal',outcome=?,settled_at_ms=? "
+                f"WHERE turn_id=? AND {condition}", params,
+            ).rowcount)
 
     def stopping(self, session_id, *, turn_id=None):
         with self.conn:

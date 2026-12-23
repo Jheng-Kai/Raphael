@@ -1683,22 +1683,19 @@ class AgentService:
                     asyncio.get_running_loop().call_soon(checkpoint.set_result, None)
                     await checkpoint
                     current = self._inbox.get(turn_id)
-                    if current is None or current['request_id'] != row['request_id'] or current['state'] != 'started':
-                        result = self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
-                    elif self._was_cancelled(ask.session_id):
-                        self._inbox.settle(turn_id, 'cancelled')
+                    if (current is None or current['request_id'] != row['request_id'] or current['state'] != 'started'
+                            or self._was_cancelled(ask.session_id)):
                         result = self._done(0, ask.language, "understood", phrase(ask.language, "denied"), silent=True)
                     else:
                         result = await self._run_ask(ask)
-                        turn = self._history.get(turn_id)
-                        outcome = ('cancelled' if self._was_cancelled(ask.session_id) or (turn and turn.status == 'superseded')
-                                   else 'failed' if turn and turn.status in ('error','expired') else 'completed')
-                        self._inbox.settle(turn_id, outcome)
                     turn = self._history.get(turn_id)
-                    if turn and turn.status == 'queued' and self._was_cancelled(ask.session_id):
+                    outcome = ('cancelled' if self._was_cancelled(ask.session_id) or (turn and turn.status == 'superseded')
+                               else 'failed' if turn and turn.status in ('error','expired') else 'completed')
+                    settled = self._inbox.settle(turn_id, outcome, claim=row)
+                    if settled and turn and turn.status == 'queued' and outcome == 'cancelled':
                         self._history.resolve(turn_id, prefix='', text='', detail=None, status='cancelled', cost_usd=0)
                         self._turn_changed(turn_id, scope[0])
-                    if (ask.source in _PLATFORMS and not ask.direct_reply and self.report_platform_reply
+                    if (settled and ask.source in _PLATFORMS and not ask.direct_reply and self.report_platform_reply
                             and result.get("turn_id")):
                         try:
                             await self.report_platform_reply(ask.session_id, ask.language, result)
@@ -1708,14 +1705,13 @@ class AgentService:
                         waiter.set_result(result)
                 except asyncio.CancelledError:
                     if not self._closing:
-                        self._inbox.settle(turn_id, 'cancelled')
+                        self._inbox.settle(turn_id, 'cancelled', claim=row)
                     if first and not waiter.done():
                         waiter.cancel()
                     raise
                 except Exception as error:
                     logger.warning("Queued turn failed: %s", type(error).__name__)
-                    self._inbox.settle(turn_id, 'failed')
-                    if self._history.get(turn_id):
+                    if self._inbox.settle(turn_id, 'failed', claim=row):
                         self._history.resolve(turn_id, prefix='', text='', detail=None, status='error', cost_usd=0)
                         self._turn_changed(turn_id, scope[0])
                     if first and not waiter.done():

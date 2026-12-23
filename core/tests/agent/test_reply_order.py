@@ -1,5 +1,7 @@
 import asyncio
 
+import pytest
+
 from .test_narration import chat, typed
 from .test_service import make_rig, until  # noqa: F401
 
@@ -71,3 +73,32 @@ async def test_stop_gives_back_a_message_the_answer_never_saw(make_rig, client):
     assert [item["text"] for item in result.get("returned", [])] == ["Message B"], shown(rig)
     assert shown(rig) == ["Message A", "The answer to A."]
     assert "Message B" in str(client.chat_calls[1]["messages"])
+
+
+@pytest.mark.parametrize("restart", [False, True])
+async def test_an_edit_sent_as_the_answer_lands_is_still_answered(make_rig, client, monkeypatch, restart):
+    rig = make_rig()
+    run = rig.service._run_ask
+
+    async def edit_on_return(ask):
+        result = await run(ask)
+        if ask.session_id == "live":
+            if restart:
+                rig.service.activity.turns_allowed.clear()
+            edit = await rig.call("agent.ask", dict(session_id="edit", text="Edited", ui_language="en",
+                                                   source="app", member_id=0, replace_turn_id=ask.turn_id))
+            assert edit == {"status": "queued", "turn_id": ask.turn_id}
+        return result
+
+    monkeypatch.setattr(rig.service, "_run_ask", edit_on_return)
+    client.chats = [chat("The first answer."), chat("The answer to the edit.")]
+    original = await asyncio.wait_for(typed(rig, "Original"), 3)
+    if restart:
+        await rig.aclose()
+        rig = make_rig()
+        rig.service.start()
+    await until(lambda: not rig.service._drains)
+    turn = rig.history.get(original["turn_id"])
+    assert (turn.question, turn.status, turn.text) == ("Edited", "done", "The answer to the edit.")
+    assert len(client.chat_calls) == 2
+    assert [version["question"] for version in rig.history.versions(turn.id)] == ["Original"]
