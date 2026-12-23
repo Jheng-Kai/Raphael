@@ -626,7 +626,8 @@ class TaskRun:
         except Exception as exc:
             logger.warning("The task's model failed unexpectedly: %s", worker_trace(exc, frames_kept=12, size=1200))
             self._step(kind="model", outcome="error", ms=_ms(began), reason="error")
-            raise stopped("failed", "error") from None
+            detail = classify(exc, record=False).kind if wrap_up else "error"
+            raise stopped("failed", detail) from None
         self.touch()
         cost = turn.cost_usd
         if not turn.usage_known:

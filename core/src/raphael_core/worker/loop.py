@@ -16,6 +16,7 @@ from .guards import (
     result_limit,
     wrap_untrusted,
 )
+from .reply_json import missing_reply_words
 from .repetition_guard import (
     REPETITION_LOOP_INTERRUPTED,
     STOP_PATH_MIN_CHARS,
@@ -408,7 +409,7 @@ async def _run_task(
                     untried = [n for n in dict.fromkeys(t["function"]["name"] for t in tools) if n not in tried]
                     messages.append(harness_message(failure_ledger(failed_calls, untried)))
                     continue
-                missing = _missing_words(said)
+                missing = missing_reply_words(said)
                 if not owner_denied and not missing and (check := code_check.finishing()):
                     unchecked = said, detail
                     messages.append(harness_message(check))
@@ -425,7 +426,7 @@ async def _run_task(
                     model_calls += 1
                     if cancelled.is_set():
                         raise Stop("cancelled")
-                    if _missing_words(said):
+                    if missing_reply_words(said):
                         if not unchecked:
                             return Outcome("stopped", "", "missing_terminal", "no_answer", model_calls, tool_calls)
                         said, detail = unchecked
@@ -570,17 +571,6 @@ def _settled(messages: Sequence[dict]) -> list[dict]:
     return out
 
 
-def _missing_words(text):
-    candidate = text.strip()
-    if not candidate:
-        return True
-    if not candidate.startswith(("{", "[", "```")):
-        return False
-    from ..agent.answers import missing_reply_words
-
-    return missing_reply_words(candidate)
-
-
 async def _wrap_up(
     host: Host, messages: Sequence[dict], cancelled: asyncio.Event, clock: Callable[[], float],
     *, keeper: ContextKeeper, instruction: str = WRAP_UP,
@@ -594,8 +584,8 @@ async def _wrap_up(
     options = {"max_tokens": max_tokens} if max_tokens is not None else {}
     try:
         turn = await _until(host.chat(asked, [], **options), cancelled, clock() + WRAP_UP_S, clock)
-    except Stop:
-        if instruction == FINAL_REPORT:
+    except Stop as stop:
+        if instruction == FINAL_REPORT and (stop.kind, stop.detail) != ("failed", "unknown"):
             raise
         return "", None
     except Exception:
