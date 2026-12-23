@@ -30,8 +30,7 @@ export const taskStandsText = (task: Pick<ProactiveTask, "state" | "done" | "tot
   task.state === "running" ? `${taskStateText(task.state)} ${taskCountText(task)}` : taskStateText(task.state);
 
 function whoHTML(step: Pick<ProactiveStep, "kind" | "member_id" | "member_name">, look: PlanLook): string {
-  const fresh = step.kind === "create_member" || step.member_id === null;
-  const mark = fresh ? `<span class="rz-new">${ico("plus")}</span>` : look.face(step.member_id ?? 0, 16);
+  const mark = step.member_id === null ? `<span class="rz-new">${ico("plus")}</span>` : look.face(step.member_id, 16);
   return `<span class="rz-step-who">${mark}${step.member_name ? `<span>${esc(step.member_name)}</span>` : ""}</span>`;
 }
 

@@ -1057,7 +1057,7 @@ export function createAgent(app: AppContext, places?: {
     const chronological = threadOrder([...shown, ...held]);
     state.files = knownFiles(chronological);
     const hearingHere = hearingBelongs();
-    const latestTurnId = chronological[chronological.length - 1]?.id;
+    const latestTurnId = newestMatch(chronological, turn => turn.source !== "proactive")?.id;
     const nextStepTurnId = outgoing.some(belongs) || hearingHere || searching || latestTurnId === answeredNextSteps.get(draftKey()) ? undefined : latestTurnId;
     const unseen = openingThread && unreadFrom !== null ? chronological.findIndex(turn => turn.id >= unreadFrom!) : -1;
     const openingTarget = targetTurn ?? (unseen >= 0 && !unreadInTail(unseen, chronological.length) ? chronological[unseen]!.id : undefined);

@@ -46,11 +46,14 @@ describe("a task's checklist", () => {
     expect(html).toMatch(/<small>結果 找到 12 則 見 清單<\/small>/);
   });
 
-  test("a step for a slime not yet made wears a plus instead of a face", () => {
+  test("a step for a slime not yet made wears a plus instead of a face, and its own face once it is made", () => {
     const html = stepsHTML(task({ steps: [step(11, { kind: "create_member", member_id: null, member_name: "市場觀察員" })] }), LOOK);
     expect(html).toContain('<span class="rz-new">');
     expect(html).toContain("<span>市場觀察員</span>");
     expect(html).not.toContain("data-face");
+    const made = stepsHTML(task({ steps: [step(11, { kind: "create_member", state: "done", member_id: 4, member_name: "市場觀察員" })] }), LOOK);
+    expect(made).toContain("data-face");
+    expect(made).not.toContain("rz-new");
   });
 
   test("a running task counts its steps, every other state says its word, and away from its group a running one says so too", () => {

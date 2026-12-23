@@ -49,8 +49,9 @@ BUILTIN = {
 REPORT_PROMPT = (
     "Every step of a task the owner started with you is finished. Write the owner the result as one message in this "
     "conversation. Open with one or two plain sentences that say the outcome itself, before any heading or list: they also "
-    "stand alone in your own conversation with the owner. Then give what matters from the steps (figures, decisions, links, "
-    "file names), merged into one text rather than a list of who did what, and say plainly what is missing or uncertain. "
+    "stand alone in your own conversation with the owner, so they never point at the text under them. Then give what matters "
+    "from the steps (figures, decisions, links, file names), merged into one text rather than a list of who did what, and "
+    "say plainly what is missing or uncertain. "
     "When this conversation already holds an earlier result, say only what is new or changed. Use only the reports below: "
     "start no further work and make no page or file. "
 )

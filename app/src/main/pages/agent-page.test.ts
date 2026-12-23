@@ -126,6 +126,16 @@ test("the latest finished turn shows only its last next step below the reply and
   agent.hide();
 });
 
+test("a task's result that arrives by itself leaves the next step where it was asked", async () => {
+  const asked = turn(1, { text: "The task has started.", messages: [nextStep(1, "Delete the older task?", "Delete it", "Keep it")] });
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(2, { question: "", source: "proactive", route: "proactive", text: "The sample list is ready." }), asked] });
+  const agent = mount(); await flush();
+  const card = agent.el.querySelector<HTMLElement>(".next-step")!;
+  expect(card.closest("[data-id]")?.getAttribute("data-id")).toBe("1");
+  expect(card.querySelector("p")?.textContent).toBe("Delete the older task?");
+  agent.hide();
+});
+
 test.each([
   ["running", [turn(1, { status: "running", messages: [nextStep(1, "Ready?", "Continue")] })]],
   ["a newer queued message", [turn(2, { status: "queued" }), turn(1, { messages: [nextStep(1, "Ready?", "Continue")] })]],
