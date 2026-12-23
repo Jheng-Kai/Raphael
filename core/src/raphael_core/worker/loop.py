@@ -413,11 +413,9 @@ async def _run_task(
                     unchecked = said, detail
                     messages.append(harness_message(check))
                     continue
-                pending = owner_input.drain(finishing=True) if owner_input else []
-                if pending:
+                if owner_input and not owner_input.close_if_empty():
                     if (answered := getattr(host, "answered", None)) is not None:
                         await answered(said, incomplete=detail == INCOMPLETE)
-                    messages.extend(pending)
                     continue
                 if missing:
                     reporting = True
