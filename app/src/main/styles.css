@@ -85,7 +85,7 @@
   --accent-ring: rgba(255, 255, 255, 0.2); --conversation-glow: transparent; --focus: #eeeeee;
   --selected: #202020; --selection: #454545; --on-selection: #ffffff;
   --bubble: var(--pressed); --on-bubble: var(--text); --on-tint-light: #ffffff; --on-tint-dark: #0a0a0a;
-  --ok: #9fd7b5; --warn: #edc677; --err: #ff9aa9; --warn-soft: #2a251c; --warn-edge: #5b4e32;
+  --ok: #6cc885; --warn: #edc677; --err: #ef716c; --warn-soft: #2a251c; --warn-edge: #5b4e32;
   --wait: #ff9f43;
   --computer-active: #b98aff;
   --raphael-color: #5cc4ff;
