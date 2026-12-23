@@ -66,13 +66,15 @@ class AgentInbox:
             "(SELECT last_id FROM agent_turn_sequence)) WHERE turn_id=?", (turn_id,),
         )
 
+    def queued(self, scope):
+        return self.conn.execute(
+            "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' ORDER BY seq", scope,
+        )
+
     def claim(self, scope, *, aside=()):
         aside = sorted(aside)
         with self.conn:
-            row = self.conn.execute(
-                "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' ORDER BY seq LIMIT 1",
-                scope,
-            ).fetchone()
+            row = self.queued(scope).fetchone()
             if not row:
                 return None
             apart = f" AND turn_id NOT IN ({','.join('?' * len(aside))})" if aside else ""

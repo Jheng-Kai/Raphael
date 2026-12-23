@@ -1509,13 +1509,8 @@ class AgentService:
             self._card_state(card_id, "denied")
             self._start_narrated(resolution.pending, None, followup, replaced=True)
 
-    def _queued(self, scope):
-        return self._conn.execute(
-            "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' ORDER BY seq", scope,
-        ).fetchall()
-
     def _next_words(self, scope, *, before=None):
-        return next((row for row in self._queued(scope) if (before is None or row['seq'] < before) and not self._queued_compact(row)), None)
+        return next((row for row in self._inbox.queued(scope) if (before is None or row['seq'] < before) and not self._queued_compact(row)), None)
 
     def _queued_compact(self, row):
         payload = json.loads(row['payload_json'])
@@ -1729,7 +1724,12 @@ class AgentService:
         self._release_steering(scope)
         if scope in self._taking_back or self._background_busy(scope):
             return None
-        if self._card_waits(scope):
+        try:
+            waiting = self._card_waits(scope)
+        except sqlite3.Error as exc:
+            logger.warning("Could not check for a waiting permission card: %s", type(exc).__name__)
+            waiting = False
+        if waiting:
             words = self._next_words(scope)
             if words is None or json.loads(words["payload_json"]).get("attachments"):
                 return None

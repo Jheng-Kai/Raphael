@@ -345,7 +345,10 @@ class Conversation:
                 lines.append(((turn.id, fact), line, estimate_tokens(line + "\n")))
         waiting = set()
         if sum(cost for _, _, cost in lines) > min(limit, available):
-            waiting = waiting_card_outcomes(self._conn, (turn.id for turn in cards), self._now_ms())
+            try:
+                waiting = waiting_card_outcomes(self._conn, (turn.id for turn in cards), self._now_ms())
+            except sqlite3.Error as exc:
+                logger.warning("Could not read the waiting cards from earlier turns: %s", type(exc).__name__)
             available -= sum(cost for key, _, cost in lines if key in waiting)
         left = min(limit, available)
         kept = []
