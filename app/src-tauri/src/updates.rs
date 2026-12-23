@@ -1,6 +1,7 @@
 use crate::{
     core_process::{CoreApi, CoreProcess, startup_database_refusal},
     device_settings::DeviceStore,
+    dictation::DeskHandle,
 };
 use semver::Version;
 use serde::Serialize;
@@ -52,6 +53,22 @@ struct Pending {
     bytes: Option<Arc<Vec<u8>>>,
 }
 impl Pending {
+    fn begin_install(&mut self, pressed: bool, idle: bool, desk: Option<&DeskHandle>) -> bool {
+        let idle = idle && !desk.is_some_and(|desk| desk.0.dictation_active());
+        let waiting = self.view.state == "waiting";
+        match install_decision(waiting, pressed, self.bytes.is_some(), idle) {
+            InstallDecision::Install => {
+                self.view.state = "installing";
+                true
+            }
+            InstallDecision::Wait => {
+                self.view.state = "waiting";
+                false
+            }
+            InstallDecision::None => false,
+        }
+    }
+
     fn cancel(&mut self) {
         if self.view.state == "waiting" {
             self.view.state = "ready";
@@ -294,8 +311,11 @@ async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Re
         (pending.view.state == "waiting", pending.bytes.is_some())
     };
     let core = app.try_state::<Arc<CoreProcess>>();
+    let active = app
+        .try_state::<DeskHandle>()
+        .is_some_and(|desk| desk.0.dictation_active());
     let restart = match &core {
-        Some(core) if (waiting || pressed) && ready => Some(core.hold_restart().await),
+        Some(core) if (waiting || pressed) && ready && !active => Some(core.hold_restart().await),
         _ => None,
     };
     let idle = match (&core, &restart) {
@@ -303,25 +323,16 @@ async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Re
         _ => false,
     };
     let mut pending = state.pending.lock().await;
-    let waiting = pending.view.state == "waiting";
-    let decision = install_decision(waiting, pressed, ready, idle);
-    let result = match decision {
-        InstallDecision::Install => {
-            pending.view.state = "installing";
-            drop(pending);
-            install(app, state).await
-        }
-        InstallDecision::Wait => {
-            pending.view.state = "waiting";
-            return Ok(());
-        }
-        InstallDecision::None => {
-            drop(pending);
-            Ok(())
-        }
+    let desk = app.try_state::<DeskHandle>();
+    let installing = pending.begin_install(pressed, idle, desk.as_deref());
+    drop(pending);
+    let result = if installing {
+        install(app, state).await
+    } else {
+        Ok(())
     };
     if idle && let Some(core) = &core {
-        if decision == InstallDecision::Install && result.is_ok() {
+        if installing && result.is_ok() {
             core.stop_after_update().await;
             app.request_restart();
         } else {
@@ -441,6 +452,16 @@ pub fn start(app: &AppHandle) {
         })
         .await;
     });
+}
+
+#[cfg(test)]
+pub(crate) fn ready_install(desk: DeskHandle) -> impl FnMut(bool) -> bool {
+    let mut pending = Pending {
+        bytes: Some(Arc::new(vec![1])),
+        ..Default::default()
+    };
+    pending.view.state = "ready";
+    move |pressed| pending.begin_install(pressed, true, Some(&desk))
 }
 
 #[cfg(test)]
