@@ -1452,6 +1452,11 @@ class CliLoop:
         for index, (model, row, fields) in enumerate(rows):
             self.ledger.add(model=model, cost_usd=0, usage=row, ms=ms if index == len(rows) - 1 else 0, **fields)
         self._metered = self._metered or bool(rows)
+        if self.resume_session and (marks := self._usage_marks.get(self._session)) and self._session_current():
+            saved = self.sessions.get_context(self.member_id, self.model, self._session, self.conversation_id)
+            if saved and saved.get("model_usage") != marks:
+                self.sessions.put_context(self.member_id, self.model, self._session,
+                                          {**saved, "model_usage": marks}, self.conversation_id)
 
     def _claude_rows(self, usage, main, *, resumed):
         heard = [(key, entry) for key, entry in self._requests.items() if key not in self._recorded]
