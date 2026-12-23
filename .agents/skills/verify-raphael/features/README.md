@@ -525,19 +525,17 @@ messages at 20 px and the composer at 32 at 720, and 29 against 43 at 1120). The
 (`.ra-col` in `.ra-scroll`), the search field over it (`.ra-find`) and the members' conversation laid over it
 (`.peer-thread` in `.peer-scroll`) each take the composer's sides, `--pa-dock-x`. The members' conversation keeps the
 conversation's own sides (`.mb-chat`'s, 16 px under 900 px), and a group's side thread holds its composer at the sides
-of its messages and header (24 px). In the thread the owner's messages end 8 px in from the column's right edge and a reply
-begins 8 px in from its left (`.ra-col`'s padding); in the members' conversation and a side thread they reach the edges.
+of its messages and header (24 px). Inside the column the owner's messages end at its right edge and a reply begins at its left edge.
 In a group's side thread the faces stand inside that column, the owner's at its right and the member's at its
 left with its words beside it; in the group itself they hang in the gutter outside it, so its words and
-cards begin and the owner's bubble ends at those same 8 px (the judge read the face's 32 px slot as
+cards begin where the composer does and the owner's bubble ends at its far edge (the judge read the face's 32 px slot as
 the messages starting inside the composer, page-room-draft and owner-card-room-page). The group's scroll holds the pane's
 own side padding for this (`--room-pad`), and its faces are 24 px, 20 px under 900 px, so they fit the gutter. A reply's
-bubbles and the cards between them share the limit in R-FORM-05, with actions beside the words. A date spans the room
-between those 8 px. `checkRendered("thread-edges")` runs on every main-entry scene
+bubbles and the cards between them share the limit in R-FORM-05, with actions beside the words. A date spans the column. `checkRendered("thread-edges")` runs on every main-entry scene
 beside `content-width` and measures exactly this within 1 px: each column box, the owner's last mark and the leftmost
 reply against their composer, in the thread the right edge of each reply that wraps and each date; in a group also its words and cards (`.ra-body`), and that each hung face stands beside the
 column, inside the scroll (it measured the reply's box, which held the face's slot, and passed while the judge failed it). A chat wide enough holds both in the same centred 768 px column; 1280x800 is the
-designed window, where the `max-height: 860px` block holds the thread's sides too. The selected scenes are under
+designed window. The selected scenes are under
 [Conversation](conversation.md#one-column-with-the-composer).
 
 The look runner invokes `checkRendered("content-width")` on **every main-entry scene**

@@ -141,11 +141,11 @@ the screen moves, a held place stays held and a scroll of the person's own in th
 harness renders in Chromium, so it runs the repaint without proving the WebKit one; that is checked in the Mac app.
 
 The composer floats over the thread (R-UI-193): `.ra-dock` lies `--pa-dock-bottom` above the foot of `.ra-stage`, transparent and passing
-presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot, and clips its last `--pa-cmp-r`,
-so a message scrolled down shows beside the composer's upper corners and in its gutters while its lower corners and the strip under it hide
-the message. The composer itself, its attach and send
+presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot. The scroll area's mask fades the
+thread out over the last `--ra-fade` (46 px, 40 px in a window under 700 px tall) above the composer and is empty from the composer's top edge
+down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. The composer itself, its attach and send
 rounds and its mode, folder and model pills each stand on a hairline at rest (R-UI-118, R-UI-16). `mountConversationScroll` writes the dock's height to `--ra-dock` on the stage, and the scroll area pads its end
-with it plus `--ra-foot`, so a thread at its end rests its last line above the composer and Jump to latest stands above it.
+with it plus `--ra-foot`, so a thread at its end rests its last line above the composer, clear of the fade, and Jump to latest (32 px) stands 5 px above it.
 
 While an edge of the window is dragged (R-PERF-27) the conversation takes the width and the place it has at every moment: nothing holds a
 column at an old width or an old place, so no word is covered by the list or the panel, and the bubbles move with the edge. `followLines` (`reading-place.ts`) is called by `edge-drag.ts` when the edge is
@@ -791,14 +791,13 @@ Scenes: missing-search, missing-provider, missing-pdf, generated-image-missing.
 
 ## One column with the composer
 
-R-UI-45 (at every width the messages stand 8 px in from the composer's sides): a conversation's column
+R-UI-45 (at every width the messages and the composer begin and end at the same x): a conversation's column
 starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread, the search field
 over it and the members' conversation laid over it take the composer's sides (`--pa-dock-x`); a group's side thread
-holds its composer at the sides of its messages and header. In the thread the bubbles, the cards and the dates stand 8 px in
-from both edges of that column (`.ra-col`'s padding); in the members' conversation and a side thread they reach the edges.
+holds its composer at the sides of its messages and header. The bubbles, the cards and the dates reach both edges of that column.
 Bubbles and the cards between them align as in R-FORM-05. In a group's side thread a message keeps its face at the
 column's left; in the group itself the faces hang in the gutter beside the column
-(`.au-room-pane`'s `--room-pad`), so its words and cards begin at those same 8 px: `thread-edges` measures the reply's box, the words (`.ra-body`) and the faces, including the face's slot checked by page-room-draft and owner-card-room-page. `thread-edges` checks every
+(`.au-room-pane`'s `--room-pad`), so its words and cards begin where the composer does: `thread-edges` measures the reply's box, the words (`.ra-body`) and the faces, including the face's slot checked by page-room-draft and owner-card-room-page. `thread-edges` checks every
 main-entry scene. The selected matrix covers the private, quick,
 group, side-thread and members' conversations, the search field, and the empty and details states:
 
