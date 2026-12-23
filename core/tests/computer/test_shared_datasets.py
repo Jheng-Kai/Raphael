@@ -5,11 +5,13 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from raphael_core.brain.settings import SettingsStore
 from raphael_core.computer import dataset_runtime, datasets
 from raphael_core.computer.host_computer import HostComputerTools
-from raphael_core.computer.vm import GUEST
-from raphael_core.computer.vm_tools import BROWSER_OPEN, VmTools
+from raphael_core.computer.vm import GUEST, LocalVm
+from raphael_core.computer.vm_tools import BROWSER_OPEN, VmTools, vm_scope
 from raphael_core.services.attachment_store import AttachmentStore
+from .test_file_tools import GuestRuntime
 from .test_seat_tools import seat_tools, call
 from .test_seat_wiring import shared_vm
 from .test_vm import Bridge, EmptyHub, container
@@ -149,3 +151,156 @@ async def test_only_the_members_own_chart_skips_workspace_translation(seat_tools
     other = f".raphael-data/members/{vm.target(2).key}"
     for relative in ("資料 表.csv", f"{folder}/sales.duckdb", f"{other}/chart-sales.svg", f"{folder}/imports/chart-sales.svg"):
         assert hub.member_file_path(target, f"{GUEST}/{relative}", 1) == f"{vm.guest_workspace(target)}/{relative}"
+
+
+class ImportDatabase:
+    def __init__(self):
+        self.opened = []
+
+    def execute(self, sql, given=()):
+        if "read_csv" in sql or "read_parquet" in sql:
+            self.opened.append(Path(given[0]).read_text(encoding="utf-8"))
+        return SimpleNamespace(fetchone=lambda: (len(self.opened),), fetchall=lambda: [], description=[])
+
+
+@pytest.mark.parametrize("mode,stale,host", [
+    ("shared", True, False), ("shared", False, False), ("shared", True, True), ("per-bot", False, False),
+])
+async def test_a_dataset_reads_the_file_the_member_wrote(shared_vm, tmp_path, conn, monkeypatch, mode, stale, host):
+    vm, _ = shared_vm
+    vm.settings.set("computer_vm_mode", mode)
+    runtime = GuestRuntime(tmp_path / "guest")
+    vm.run = runtime
+    target = await vm.seat(1)
+    runtime.raw = container(vm, target, runtime)
+    hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
+    hub.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
+    await hub.prepare(1)
+    root = target.workspace
+    runtime.folders[GUEST] = root
+    root.mkdir(parents=True, exist_ok=True)
+    name = "銷售 資料/月 報.csv"
+    if stale:
+        (root / name).parent.mkdir()
+        (root / name).write_text("total\n10\n", encoding="utf-8")
+    encoded = []
+    monkeypatch.setattr(datasets, "command_for", lambda args: encoded.append(args) or "runtime")
+    monkeypatch.setattr(vm, "execute", AsyncMock(return_value={"exit_code": 0, "output": "{}"}))
+    try:
+        writer = next(t for t in hub.offered_for(1) if t.name == "write_file" and (t.key in hub.host_computer.routes) == host)
+        with vm_scope(("turn", 1, 1), turn_id=1):
+            written = await hub.call(writer.key, {"path": name, "content": "total\n100\n"}, approver="auto")
+        assert written.ok, written.text
+        sources = [name, f"{GUEST}/{name}", f"{vm.guest_workspace(target)}/{name}"]
+        result = await call(hub, 1, "dataset", {"action": "import", "dataset": "sales", "sources": sources})
+        assert result.ok, result.text
+        database = ImportDatabase()
+        dataset_runtime.import_files(database, encoded[0], root, dataset_runtime.data_folder(encoded[0], root))
+        assert database.opened == ["total\n100\n"] * 3
+    finally:
+        await hub.aclose()
+
+
+@pytest.mark.parametrize("mode", ["shared", "per-bot"])
+async def test_project_imports_keep_workspace_and_attachment_sources(tmp_path, conn, monkeypatch, mode):
+    import shlex
+    from raphael_core.services.attachments import Attachment
+
+    settings = SettingsStore(conn)
+    settings.set("computer_vm_mode", mode)
+    runtime = GuestRuntime(tmp_path / "guest")
+    root = runtime.folders[GUEST].resolve()
+    project = root.parent / "projects" / "季度 計畫"
+    project.mkdir(parents=True)
+    settings.set("project_folders", [str(project)])
+    settings.set("member_work_folder", {"1": str(project)})
+    vm = LocalVm(tmp_path / "data", settings=settings, conn=conn, runner=runtime)
+    target = await vm.seat(1)
+    [(guest, _)] = target.projects
+    runtime.folders[guest] = project
+    runtime.raw = container(vm, target, runtime)
+    hub = VmTools(EmptyHub(), vm, attachments=AttachmentStore(tmp_path), bridge=Bridge)
+    hub.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
+    await hub.prepare(1)
+    name = "月 報.csv"
+    workspace = Path(runtime.host(vm.guest_workspace(target)))
+    workspace.mkdir(parents=True, exist_ok=True)
+    (workspace / name).write_text("n\n10\n", encoding="utf-8")
+    (project / name).write_text("n\n20\n", encoding="utf-8")
+    saved = hub.attachments.save(Attachment(name, "text/csv", b"n\n30\n"))
+    encoded = []
+    monkeypatch.setattr(datasets, "command_for", lambda args: encoded.append(args) or "runtime")
+
+    async def execute(target, command, timeout, **kwargs):
+        if command != "runtime":
+            script = shlex.split(command)[2].replace(repr(GUEST), repr(str(root)))
+            exec(script, {})
+        return {"exit_code": 0, "output": "{}"}
+
+    monkeypatch.setattr(vm, "execute", execute)
+    try:
+        sources = [name, f"{guest}/{name}", f"{GUEST}/{name}", "attachment:" + saved.stored_id]
+        result = await call(hub, 1, "dataset", {"action": "import", "dataset": "sales", "sources": sources})
+        assert result.ok, result.text
+        args, = encoded
+        args["sources"] = [runtime.host(s) if s.startswith("/") else s for s in args["sources"]]
+        database = ImportDatabase()
+        folder = dataset_runtime.data_folder(args, root)
+        with monkeypatch.context() as guest_process:
+            guest_process.chdir(project)
+            dataset_runtime.import_files(database, args, root, folder)
+            assert database.opened == ["n\n20\n", "n\n20\n", "n\n10\n", "n\n30\n"]
+            guest_process.chdir(workspace)
+            with pytest.raises(ValueError):
+                dataset_runtime.import_files(ImportDatabase(), args, root, folder)
+    finally:
+        await hub.aclose()
+
+
+async def test_a_member_cannot_choose_the_shared_root_for_an_import():
+    execute = AsyncMock()
+    request = {"action": "import", "dataset": "sales", "sources": ["sales.csv"], "shared_root": True}
+    result = await datasets.run_dataset(request, execute, member_key="a" * 16)
+    assert not result.ok and result.kind == "bad_arguments"
+    execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("source", [
+    "../sales.csv", "/etc/sales.csv", "C:\\sales.csv", "https://example.com/sales.csv",
+    f"{GUEST}/members/{'b' * 16}/sales.csv", "/home/cua/projects/Other/sales.csv",
+])
+async def test_a_dataset_refuses_sources_outside_the_work_folders_before_execution(source):
+    execute = AsyncMock()
+    request = {"action": "import", "dataset": "sales", "sources": [source]}
+    result = await datasets.run_dataset(request, execute, member_key="a" * 16, work_folder="/home/cua/projects/Chosen")
+    assert not result.ok and result.kind == "bad_arguments"
+    execute.assert_not_awaited()
+
+
+def test_a_missing_member_source_never_uses_the_root_copy_or_a_link_to_it(tmp_path):
+    args = {"action": "import", "dataset": "sales", "member_key": "a" * 16, "sources": ["sales.csv"]}
+    root = tmp_path.resolve()
+    folder = dataset_runtime.data_folder(args, root)
+    stale = root / "sales.csv"
+    stale.write_text("n\n10\n", encoding="utf-8")
+    link = root / "members" / ("a" * 16) / "sales.csv"
+    link.parent.mkdir(parents=True)
+    with pytest.raises(ValueError, match="Source unavailable"):
+        dataset_runtime.import_files(ImportDatabase(), args, root, folder)
+    try:
+        link.symlink_to(stale)
+    except OSError:
+        pytest.skip("This host cannot make links")
+    with pytest.raises(ValueError, match="Source unavailable"):
+        dataset_runtime.import_files(ImportDatabase(), args, root, folder)
+
+
+async def test_without_docker_a_dataset_does_not_run_on_the_owners_computer(seat_tools, conn, monkeypatch):
+    hub, vm, _ = seat_tools
+    hub.host_computer = HostComputerTools(vm, conn, BROWSER_OPEN)
+    vm.desktop = SimpleNamespace(installed=lambda: False)
+    monkeypatch.setattr(vm, "execute", AsyncMock())
+    assert "dataset" not in {t.name for t in hub.host_computer.offered(1)}
+    result = await call(hub, 1, "dataset", {"action": "import", "dataset": "sales", "sources": ["sales.csv"]})
+    assert not result.ok and result.kind == "docker_missing"
+    vm.execute.assert_not_awaited()

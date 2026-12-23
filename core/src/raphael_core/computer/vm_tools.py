@@ -575,9 +575,7 @@ class VmTools:
         definitions.update(vm_exec=EXEC, attach_file=ATTACH, copy_from_owner=COPY_FROM_OWNER, request_takeover=TAKEOVER,
                            **VAULT_TOOLS, browser_open=BROWSER_OPEN,
                            browser_tabs={**BROWSER_TABS, "description": BROWSER_TABS["description"] + " " + VM_CONTRACT}, run_steps=RUN_STEPS)
-        definitions["attachment_to_computer"] = ATTACHMENT_TO_COMPUTER
-        definitions.update(file_tools.DEFINITIONS)
-        definitions["dataset"] = datasets.DEFINITION
+        definitions.update(attachment_to_computer=ATTACHMENT_TO_COMPUTER, **file_tools.DEFINITIONS, dataset=datasets.DEFINITION)
         keys = []
         for name, definition in definitions.items():
             key = tool_key(f"computer-{target.key}", name)
@@ -1068,7 +1066,7 @@ class VmTools:
                 progress(with_ui_words({"zh-TW": "仍在讀取電腦畫面", "ja": "画面を読み取り中です", "en": "Still reading the computer screen"}, lambda _ui_language: ui_word('Still reading the computer screen', _ui_language)).get(language, "Still reading the computer screen"))
         notice = asyncio.create_task(announce()) if reading else None
         try:
-            result = await self._call(key, arguments, approver=approver, task_id=task_id, pool=pool)
+            result = await self._call(key, arguments, member=member, approver=approver, task_id=task_id, pool=pool)
         finally:
             _REPAIRS.reset(repair_budget)
             if notice:
@@ -1267,7 +1265,7 @@ class VmTools:
         return (target.key in self.payment_holds or any(key in pages for key in keys)
                 or await self._shared_private_picture(target))
 
-    async def _call(self, key, arguments, *, approver, task_id=None, pool=None):
+    async def _call(self, key, arguments, *, member, approver, task_id=None, pool=None):
         if key not in self.tools:
             return await self.delegate.call(key, arguments, approver=approver, task_id=task_id, pool=pool)
         tool, target = self.tools[key], self.routes[key]
@@ -1276,13 +1274,14 @@ class VmTools:
         if tool.name == "dataset":
             async def execute(name, args):
                 return await self.call(tool_key(f"computer-{target.key}", name), args, approver=approver, task_id=task_id, pool=pool)
-            return await datasets.run_dataset(arguments, execute, self.attachments,
+            current = self.vm.target(member)
+            work = self.member_file_path(current, ".", member) if self.host_computer is not None or current.projects else GUEST
+            return await datasets.run_dataset(arguments, execute, self.attachments, work_folder=work,
                                               member_key=target.key if target.container == "shared" else None)
         result, owner, changing, since, ended = PluginResult(False, "blocked"), None, None, 0.0, []
         ENDED.set(ended)
         try:
             scope = _SCOPE.get()
-            member = scope[1] if scope and scope[0] == "turn" else 0
             if task_id and self.conn is not None:
                 row = self.conn.execute("SELECT member_id FROM worker_tasks WHERE id=?", (task_id,)).fetchone()
                 if row is None:

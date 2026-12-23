@@ -9,6 +9,7 @@ import secrets
 from pathlib import PurePosixPath
 
 from ..agent.plugins import PluginResult
+from .vm import GUEST
 from .vm_catalog import NOTICES
 
 SCHEMA = {"type": "object", "properties": {
@@ -54,15 +55,37 @@ os.execv(str(python),[str(python),'-c',RUNNER,DATA])
     return "python3 -c " + shlex.quote(bootstrap)
 
 
-async def run_dataset(arguments, call, store=None, *, member_key=None):
+def source_path(source, workspace, work):
+    path = PurePosixPath(source)
+    if (".." in path.parts or ":" in source or "\\" in source or "\0" in source
+            or path.suffix.lower() not in (".csv", ".xlsx", ".parquet")):
+        raise ValueError
+    if path.is_relative_to(GUEST) and not path.is_relative_to(GUEST + "/members"):
+        path = workspace / path.relative_to(GUEST)
+    else:
+        path = work / path
+    if path.is_relative_to(workspace):
+        return str(path.relative_to(GUEST))
+    if path.is_relative_to(work):
+        return str(path)
+    raise ValueError
+
+
+async def run_dataset(arguments, call, store=None, *, member_key=None, work_folder=None):
     from jsonschema import Draft202012Validator
     if not Draft202012Validator(SCHEMA).is_valid(arguments):
         return PluginResult(False, "bad_arguments")
     arguments = {**arguments, "sources": list(arguments.get("sources", []))}
+    workspace = PurePosixPath(GUEST)
     if member_key is not None:
         if not isinstance(member_key, str) or not re.fullmatch(r'[0-9a-f]{16}', member_key):
             return PluginResult(False, 'bad_arguments')
         arguments['member_key'] = member_key
+        if work_folder == GUEST:
+            arguments["shared_root"] = True
+        else:
+            workspace = workspace / "members" / member_key
+    work = PurePosixPath(work_folder) if work_folder else workspace
     folder = data_path(member_key)
     uploads = []
     for index, source in enumerate(arguments["sources"]):
@@ -76,10 +99,11 @@ async def run_dataset(arguments, call, store=None, *, member_key=None):
                 arguments['sources'][index] = destination
             except Exception:
                 return PluginResult(False, 'bad_arguments')
-    for source in arguments.get("sources", []):
-        path = PurePosixPath(source)
-        if ".." in path.parts or ":" in source or "\\" in source or path.is_absolute() and not source.startswith("/home/cua/workspace/") or path.suffix.lower() not in (".csv", ".xlsx", ".parquet"):
-            return PluginResult(False, "bad_arguments")
+        else:
+            try:
+                arguments["sources"][index] = source_path(source, workspace, work)
+            except ValueError:
+                return PluginResult(False, "bad_arguments")
     command = command_for(arguments)
     if len(command) > 16000:
         return PluginResult(False, 'bad_arguments', 'Use a shorter query or fewer sources per import.')
