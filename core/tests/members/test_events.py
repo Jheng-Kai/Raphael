@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from raphael_core.agent.gate import ToolGate
+from raphael_core.agent.history import AgentHistory
 from raphael_core.agent.plugins import PluginResult, PluginTool
 from raphael_core.agent.policy import Tier
 from raphael_core.members.events import POLL_MS, BURST
@@ -183,7 +184,16 @@ async def test_disk_restart_keeps_baseline_and_pending_burst(rig, tmp_path):
         second_conn.close()
 
 
-async def test_crash_after_task_submit_recovers_without_duplicate(rig, monkeypatch):
+def use_earlier_event_session(rig, routine, item_id):
+    session = f"routine:{routine['id']}:event:" + hashlib.sha256(item_id.encode()).hexdigest()
+    [(task, turn)] = rig.background.attached
+    with rig.conn:
+        rig.conn.execute("UPDATE worker_tasks SET session_id=? WHERE id=?", (session, task))
+        rig.conn.execute("UPDATE agent_turns SET session_id=? WHERE id=?", (session, turn))
+
+
+@pytest.mark.parametrize("earlier", [False, True])
+async def test_crash_after_task_submit_recovers_without_duplicate(rig, monkeypatch, earlier):
     hub, routine = await setup(rig)
     await rig.service.poll_events()
     hub.items += [{"id": "crash", "sender": "client@example.com"}]
@@ -197,6 +207,8 @@ async def test_crash_after_task_submit_recovers_without_duplicate(rig, monkeypat
     rig.wall.now += POLL_MS
     await rig.service.poll_events()
     assert len(rig.background.submitted) == 1
+    if earlier:
+        use_earlier_event_session(rig, routine, "crash")
     monkeypatch.setattr(rig.service, "_run", run)
     rig.wall.now += POLL_MS * 2
     await rig.service.poll_events()
@@ -475,3 +487,32 @@ async def test_changing_the_event_source_during_a_read_discards_the_old_result(r
     await rig.service.poll_events()
     assert not rig.background.submitted
     assert not rig.service.store.routine(routine["id"]).poll_initialized
+
+
+@pytest.mark.parametrize("second_id, earlier", [(42, False), (43, False), (42, True)])
+async def test_event_numbers_are_local_to_the_watched_project(rig, second_id, earlier):
+    hub, routine = await setup(rig)
+    for project, number in (("A", 42), ("B", second_id)):
+        when = routine["when"]
+        when["event"]["arguments"] = {"project": project}
+        await rig.call("routines.update", {"id": routine["id"], "when": when})
+        hub.items = [{"id": 41, "sender": "client@example.com"}]
+        await rig.service.poll_events()
+        assert hub.calls[-1][1] == {"project": project}
+        hub.items.append({"id": number, "project": project, "sender": "client@example.com"})
+        rig.wall.now += POLL_MS
+        await rig.service.poll_events()
+        if project == "A":
+            if earlier:
+                use_earlier_event_session(rig, routine, str(number))
+            [(task, turn)] = rig.background.attached
+            rig.background.store.start(task)
+            rig.background.store.finish(task, "done", prefix="", text="Ready", detail=None, reason=None)
+            AgentHistory(rig.conn).resolve(turn, prefix="", text="Ready", status="done")
+            rig.service.turn_arrived(turn)
+    rig.wall.now += POLL_MS
+    await rig.service.poll_events()
+    assert rig.conn.execute("SELECT state FROM routine_receipts WHERE item_id=?", (str(second_id),)).fetchone()[0] == "fired"
+    assert len(rig.background.submitted) == 2
+    assert len({task["session_id"] for task in rig.background.submitted}) == 2
+    assert '"project": "B"' in rig.background.submitted[-1]["text"]
