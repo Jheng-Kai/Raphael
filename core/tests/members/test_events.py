@@ -421,3 +421,57 @@ async def test_truncated_poll_still_refuses_items_without_recording_or_firing(ri
     assert not current.poll_initialized and current.poll_failures == 1 and current.last_error
     assert rig.background.submitted == []
     assert rig.conn.execute("SELECT COUNT(*) FROM routine_receipts").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("during", [False, True], ids=["before", "during"])
+async def test_event_dispatch_uses_the_latest_instructions_and_title(rig, during):
+    hub, routine = await setup(rig)
+    await rig.service.poll_events()
+    hub.items.append({"id": "new", "sender": "client@example.com"})
+    entered, release = asyncio.Event(), asyncio.Event()
+    read = hub.call
+
+    async def held(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        return await read(*args, **kwargs)
+
+    hub.call = held
+    change = {"id": routine["id"], "prompt": "Prepare a redacted summary", "title": "Mail summary"}
+    if not during:
+        await rig.call("routines.update", change)
+    rig.wall.now += POLL_MS
+    pending = asyncio.create_task(rig.service.poll_events())
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        if during:
+            await rig.call("routines.update", change)
+    finally:
+        release.set()
+        await pending
+    rig.wall.now += POLL_MS
+    await rig.service.poll_events()
+    [task] = rig.background.submitted
+    assert task["text"].splitlines()[0] == change["prompt"]
+    assert routine["prompt"] not in task["text"]
+    [(_, turn)] = rig.background.attached
+    assert rig.service._history.get(turn).question == change["title"]
+
+
+async def test_changing_the_event_source_during_a_read_discards_the_old_result(rig):
+    hub, routine = await setup(rig)
+    await rig.service.poll_events()
+    read = hub.call
+
+    async def change_source(*args, **kwargs):
+        when = routine["when"]
+        when["event"]["arguments"] = {"project": "archive"}
+        await rig.call("routines.update", {"id": routine["id"], "when": when})
+        hub.items.append({"id": "new", "sender": "client@example.com"})
+        return await read(*args, **kwargs)
+
+    hub.call = change_source
+    rig.wall.now += POLL_MS
+    await rig.service.poll_events()
+    assert not rig.background.submitted
+    assert not rig.service.store.routine(routine["id"]).poll_initialized

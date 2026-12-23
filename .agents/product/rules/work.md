@@ -2,6 +2,12 @@
 
 Group rooms, colleagues, routines, connected-app events, owner work and quotas. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## Changes during routine checks
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-EV-03 | 2026-12-23 | A matching event uses the title and instructions saved when the read finishes. A result from a source the routine no longer watches starts no work. | pytest | hard | core/tests/members/test_events.py::test_event_dispatch_uses_the_latest_instructions_and_title; core/tests/members/test_events.py::test_changing_the_event_source_during_a_read_discards_the_old_result |
+
 ## Handed work and alarms
 
 | ID | Date | Rule | Check | Severity | Evidence |
