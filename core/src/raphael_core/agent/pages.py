@@ -137,17 +137,25 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
     && !el.matches('input[type=password i], input[type=file i], input[type=hidden i], input[type=submit i], input[type=button i], input[type=reset i], input[type=image i], [autocomplete~="off" i], [data-raphael-forget]');
   const all = () => [...document.querySelectorAll(FIELD)].filter(kept);
   const keyOf = (el, index) => el.id ? '#' + el.id : el.name ? 'name:' + el.name + (el.type === 'radio' || el.type === 'checkbox' ? '=' + el.value : '') : 'at:' + index;
+  const eachField = visit => {
+    const counts = new Map();
+    all().forEach((el, index) => {
+      const key = keyOf(el, index), count = counts.get(key) || 0;
+      counts.set(key, count + 1);
+      visit(el, count ? 'repeat:' + count + ':' + key : key);
+    });
+  };
   const valueOf = el => el.isContentEditable ? el.innerHTML : el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.multiple ? [...el.selectedOptions].map(o => o.value) : el.value;
   const save = () => { clearTimeout(timer); timer = setTimeout(() => {
-    const fields = {}; all().forEach((el, index) => { fields[keyOf(el, index)] = valueOf(el); });
+    const fields = {}; eachField((el, key) => { fields[key] = valueOf(el); });
     post('state', {state: {fields, storage: Object.fromEntries(store), custom}}); }, 400); };
   const applied = new Set();
   const restore = () => {
     const values = saved.fields && typeof saved.fields === 'object' ? saved.fields : {};
     restoring = true;
     try {
-      all().forEach((el, index) => {
-        const key = keyOf(el, index), value = values[key];
+      eachField((el, key) => {
+        const value = values[key];
         if (applied.has(key) || !(key in values)) return;
         applied.add(key);
         if (el.isContentEditable) { if (typeof value === 'string') el.innerHTML = value; }

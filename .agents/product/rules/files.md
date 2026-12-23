@@ -6,6 +6,7 @@ Attachments, files a member reads and writes, and pages. Part of [the product ru
 
 | ID | Date | Rule | Check | Severity | Evidence |
 | --- | --- | --- | --- | --- | --- |
+| R-PAGE-25 | 2026-12-23 | Fields with the same saved name keep separate values in page order. The first still reads the value saved by an earlier version. An explicit field ID keeps its own value. | vitest | critical | app/src/main/page-fields.test.ts::fields with the same name reopen with their own values; app/src/main/page-fields.test.ts::the first field with a repeated name reads the value saved by an earlier version; app/src/main/page-fields.test.ts::a repeated name stays separate from a literal numbered name and a field with an id |
 | R-PAGE-24 | 2026-12-23 | Charts and team diagrams can appear in either order in a report. Each keeps its own labels and member names. | pytest | hard | core/tests/agent/test_pages.py::test_chart_and_team_render_in_either_order |
 | R-PAGE-23 | 2026-12-23 | The next turn reads the current title and summary of a revised report. Replacing the report with HTML clears its summary. An HTML page keeps its own fallback text across HTML edits. | pytest | hard | core/tests/agent/test_pages.py::test_next_turn_reads_the_revised_report_summary; core/tests/agent/test_pages.py::test_html_replacement_clears_only_a_report_fallback |
 
