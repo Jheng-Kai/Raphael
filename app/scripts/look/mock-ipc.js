@@ -1294,7 +1294,7 @@ export function installMock(fixture, config = {}, target = window) {
       if (task.state !== "needs") return undefined;
       const held = task.steps.find(item => item.state === "wait" || item.state === "fail");
       if (!held) return undefined;
-      if (held.state === "wait" && held.kind === "create_member") return { kind: "create_member", step_id: held.id, text: `這件事需要一位新的人選「${held.draft.name}」，要建立嗎？`, fields: held.draft };
+      if (held.state === "wait" && held.kind === "create_member") return { kind: "create_member", step_id: held.id, text: `這件事需要新史萊姆「${held.draft.name}」，要建立嗎？`, fields: held.draft };
       if (held.state === "wait") return kept.question ? { kind: "question", step_id: held.id, member_id: held.member_id, member_name: held.member_name, question: kept.question }
         : { kind: "elsewhere", step_id: held.id, member_id: held.member_id, member_name: held.member_name };
       return { kind: "stuck", step_id: held.id, step_kind: held.kind, text: `「${held.goal}」沒有完成：${held.result || "執行時出錯"}。請選擇接下來交給誰`,
@@ -1385,7 +1385,7 @@ export function installMock(fixture, config = {}, target = window) {
       if (stage === "ideas") add(1, "task", "整理訪談重點，準備週三的原型檢查", "這週有三份訪談摘要還沒併進需求清單", "patrol", { steps: shown(focusSteps(false)), plan: focusSteps(false) });
       add(2, "routine", "每週五整理本週進度", "你連續三週在週五下午問同一件事：這週完成了哪些、還有哪些沒做完、下週要先做什麼", "brief",
         { routine: { member_id: 2, member_name: nameOf(2), title: "每週五進度回顧", prompt: "整理本週完成的事、還沒完成的事和下週的重點，只讀取，不對外發送。", schedule: { kind: "weekly", days: [5], time: "17:00" } } });
-      add(3, "task", "追蹤競品的定價變動", "團隊裡還沒有負責市場資訊的人選", "patrol", { steps: shown(marketSteps()), plan: marketSteps() });
+      add(3, "task", "追蹤競品的定價變動", "團隊裡還沒有負責市場資訊的史萊姆", "patrol", { steps: shown(marketSteps()), plan: marketSteps() });
       const other = launch(2, "比較三套日文教材的章節安排", "找出最適合每天三十分鐘的一套", [step(21, "列出三套教材的章節", "", 3), step(22, "比較每章的份量與難度", "", 3), step(23, "寫下建議", "", 0)], data.now - 170 * minute);
       Object.assign(other.steps[0], { state: "done", result: "已列出" }); Object.assign(other.steps[1], { state: "running", attempts: 1 });
       const past = launch(3, "上週的研究摘要", "把上週的研究整理成一頁", [step(31, "彙整來源", "", 1), step(32, "寫成摘要", "", 0)], data.now - 2 * day + minute);

@@ -343,7 +343,7 @@ async def test_a_plan_started_in_the_chat_first_asks_to_create_the_member(desk):
         ("create_member", "Create Sample Counsel", "Sample Counsel"), ("work", "Check the sample contract", "Sample Counsel")]
     assert task["state"] == "needs" and task["steps"][0]["state"] == "wait" and desk.work() == []
     assert task["waiting"] == {
-        "kind": "create_member", "step_id": task["steps"][0]["id"], "text": "This needs someone new, “Sample Counsel”. Create them?",
+        "kind": "create_member", "step_id": task["steps"][0]["id"], "text": "This needs a new slime, “Sample Counsel”. Create it?",
         "fields": {"name": "Sample Counsel", "role": "contract review", "instructions": "", "group": "Legal",
                    "tools": ["web_search"], "routine": "A weekly contract check",
                    "limits": "Never sends anything to the other party"}}
