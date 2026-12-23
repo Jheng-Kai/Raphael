@@ -159,3 +159,11 @@ test("latest wears the member's colour and its arrow the words of that member's 
   expect(agent).toContain(`${marked}:is(:hover, :active):not(:disabled) {`);
   expect(agent).not.toMatch(/conversation-latest\[data-news\][^{]*\{[^}]*color-mix/);
 });
+
+test("a dropdown whose menu is open is lit: the neutral fill, a brighter rim and its arrow in the colour of its words", () => {
+  const open = '.sel[aria-expanded="true"]:not(:disabled)';
+  expect(rule(styles, open)).toBe(" border-color: var(--line-lit); background-color: var(--fill); ");
+  expect(rule(styles, `${open} > .i`)).toBe(" color: var(--text); ");
+  expect(rule(styles, ".sel:hover:not(:disabled)")).toBe(" background-color: var(--wash); ");
+  for (const body of [light, dark]) expect(token(body, "line-lit")).not.toBe(token(body, "chip-edge"));
+});

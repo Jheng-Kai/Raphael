@@ -250,9 +250,11 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 [data-member-switch] .tg[aria-checked="true"]::after { background: var(--member-knob); }
 .sel { display: inline-flex; align-items: center; gap: 2px; height: var(--h-field); max-width: 260px; padding: 0 3px 0 var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--chip-edge); background: transparent; font-size: var(--fs-xs); color: var(--text); }
 .sel > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sel:is(:hover, [aria-expanded="true"]):not(:disabled) { background-color: var(--wash); }
+.sel:hover:not(:disabled) { background-color: var(--wash); }
+.sel[aria-expanded="true"]:not(:disabled) { border-color: var(--line-lit); background-color: var(--fill); }
 .sel:disabled { opacity: 0.55; cursor: default; }
 .sel .i { color: var(--text-2); }
+.sel[aria-expanded="true"]:not(:disabled) > .i { color: var(--text); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-height: var(--h-ctl); padding: 3px calc(var(--sp-3) - 1px); border-radius: var(--r-pill); border: 1px solid var(--btn-edge); background: var(--btn); font-size: var(--fs-xs); line-height: calc(var(--h-ctl) - 8px); color: var(--text); white-space: nowrap; }
 .btn:hover:not(:disabled) { background: var(--btn-hover, var(--hover)); }
 .btn:active:not(:disabled) { background: var(--btn-pressed, var(--pressed)); filter: none; }
