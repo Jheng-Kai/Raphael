@@ -39,6 +39,8 @@ def _routine_line(name: str, data: dict, language: str) -> str:
     words = with_ui_words({"zh-TW": ("已建立例行任務", "已更新例行任務", "已刪除例行任務", "每天", "每週", "每小時"), "en": ("Routine created", "Routine updated", "Routine deleted", "Daily", "Weekly", "Every hour"), "ja": ("定期タスクを作成しました", "定期タスクを更新しました", "定期タスクを削除しました", "毎日", "毎週", "毎時")})[language]
     action = words[0 if name == "routine_create" else 1 if name == "routine_update" else 2]
     kind = schedule.get("kind")
+    names = with_ui_words({"zh-TW": tuple("週" + day for day in "日一二三四五六"), "ja": "日月火水木金土", "en": ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")})[language]
+    days = with_ui_words({"zh-TW": "、", "ja": "・", "en": ", "})[language].join(names[day] for day in sorted(set(schedule.get("days", []))))
     if routine.get("when") == {"webhook": True}:
         timing = with_ui_words({"zh-TW": "Webhook 收到 POST", "en": "When a webhook receives POST", "ja": "Webhook が POST を受信"})[language]
     elif when := routine.get("when"):
@@ -54,11 +56,8 @@ def _routine_line(name: str, data: dict, language: str) -> str:
         weekdays = with_ui_words({"zh-TW": "平日", "ja": "平日", "en": "Weekdays at"})[language]
         timing = f"{weekdays} {schedule.get('time', '')}"
     elif kind == "weekly":
-        days = schedule.get("days", [])
-        names = with_ui_words({"zh-TW": tuple("週" + day for day in "日一二三四五六"), "ja": "日月火水木金土", "en": ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")})[language]
-        joiner = with_ui_words({"zh-TW": "、", "ja": "・", "en": ", "})[language]
         prefix = "每" if language in ("zh-TW", "zh-CN") else words[4] + ("" if language == "ja" else " ")
-        timing = prefix + joiner.join(names[day] for day in sorted(set(days))) + " " + str(schedule.get("time", ""))
+        timing = prefix + days + " " + str(schedule.get("time", ""))
     elif kind == "monthly":
         day, time = schedule.get("day", 1), schedule.get("time", "")
         timing = with_ui_words({"zh-TW": f"每月 {day} 日 {time}", "en": f"Monthly on day {day} at {time}", "ja": f"毎月 {day} 日 {time}"}, lambda _ui_language: ui_word('Monthly on day {p0} at {p1}', _ui_language).format(p0=day, p1=time))[language]
@@ -68,7 +67,7 @@ def _routine_line(name: str, data: dict, language: str) -> str:
         if minutes := schedule.get("minutes"):
             timing = with_ui_words({"zh-TW": f"每 {minutes} 分鐘", "en": f"Every {minutes} minutes", "ja": f"{minutes}分ごと"}, lambda _ui_language: ui_word('Every {p0} minutes', _ui_language).format(p0=minutes))[language]
         if schedule.get("from"):
-            timing += f" · {schedule['from']}–{schedule['to']}"
+            timing += (f" · {days}" if days else "") + f" · {schedule['from']}–{schedule['to']}"
     else:
         timing = words[3] + " " + str(schedule.get("time", ""))
     if schedule:

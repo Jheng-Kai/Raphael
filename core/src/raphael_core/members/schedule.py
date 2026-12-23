@@ -40,7 +40,7 @@ class Schedule:
             value["timezone"] = self.timezone
         if self.time:
             value["time"] = self.time
-        if self.kind == "weekly":
+        if self.days:
             value["days"] = list(self.days)
         if self.kind == "every":
             value["minutes" if self.minutes else "hours"] = self.minutes or self.hours
@@ -118,7 +118,10 @@ def _parse_kind(value: Any) -> Schedule:
         if "from" in value or "to" in value:
             if not all(isinstance(time, str) and _TIME.fullmatch(time) for time in (first, last)) or first >= last:
                 raise ScheduleError("from and to must be HH:MM, with from before to")
-        return Schedule("every", hours=hours or 0, minutes=minutes or 0, from_time=first, to_time=last)
+        days = _days(value["days"]) if value.get("days") else ()
+        if days and not first:
+            raise ScheduleError("every on some days of the week needs from and to")
+        return Schedule("every", days=days, hours=hours or 0, minutes=minutes or 0, from_time=first, to_time=last)
     time = value.get("time")
     if not isinstance(time, str) or not _TIME.fullmatch(time):
         raise ScheduleError("time must be HH:MM")
@@ -129,13 +132,16 @@ def _parse_kind(value: Any) -> Schedule:
         return Schedule(kind, time=time, day=day)
     if kind in ("once", "daily", "weekdays"):
         return Schedule(kind, time=time)
-    days = value.get("days")
-    if not isinstance(days, list) or not days:
+    return Schedule("weekly", time=time, days=_days(value.get("days")))
+
+
+def _days(value: Any) -> tuple[int, ...]:
+    if not isinstance(value, list) or not value:
         raise ScheduleError("days must be a list of days of the week")
-    picked = {_whole(day) for day in days}
+    picked = {_whole(day) for day in value}
     if None in picked or not picked <= set(range(7)):
         raise ScheduleError("a day of the week is a whole number from 0 (Sunday) to 6")
-    return Schedule("weekly", time=time, days=tuple(sorted(picked)))  # type: ignore[arg-type]
+    return tuple(sorted(picked))  # type: ignore[type-var]
 
 
 def _local(ms: int, tz: tzinfo | None) -> datetime:
@@ -191,8 +197,10 @@ def _next(schedule: Schedule, after_ms: int, *, tz: tzinfo | None = None) -> int
             first = datetime.fromisoformat(schedule.start_date).replace(tzinfo=tz)
             start = max(start, first)
         first_minute, last_minute = [int(time[:2]) * 60 + int(time[3:]) for time in (schedule.from_time, schedule.to_time)]
-        for offset in range(3):
+        for offset in range(15):
             day = (start + timedelta(days=offset)).replace(hour=0, minute=0, second=0, microsecond=0)
+            if schedule.days and _js_day(day) not in schedule.days:
+                continue
             for minute in range(first_minute, last_minute + 1, schedule.interval_minutes):
                 moment = day + timedelta(minutes=minute)
                 if not _exists(moment):
@@ -200,7 +208,7 @@ def _next(schedule: Schedule, after_ms: int, *, tz: tzinfo | None = None) -> int
                 due = _ms(moment)
                 if due > after_ms:
                     return due
-        raise AssertionError("a window is due by the next local day")
+        raise AssertionError("a window is due within fifteen days")
     anchor = None
     if schedule.start_date:
         anchor = datetime.fromisoformat(schedule.start_date + "T" + (schedule.time or "00:00"))

@@ -937,7 +937,7 @@ export type RoutineSchedule = (
   | { kind: "weekdays"; time: string }
   | { kind: "weekly"; days: number[]; time: string }
   | { kind: "monthly"; day: number; time: string }
-  | { kind: "every"; hours?: number; minutes?: number; time?: string; from?: string; to?: string }
+  | { kind: "every"; hours?: number; minutes?: number; days?: number[]; time?: string; from?: string; to?: string }
 ) & { start_date?: string; max_runs?: number; until?: string; timezone?: string };
 
 export interface Room {
