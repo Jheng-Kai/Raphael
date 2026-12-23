@@ -6367,7 +6367,7 @@ class AgentService:
         row = self._inbox.get(turn_id) if turn_id is not None else self._conn.execute(
             "SELECT * FROM agent_inbox WHERE request_id=? AND member_id=? AND state IN ('queued','steering') ORDER BY seq", (session, member)).fetchone()
         turn = self._history.get(row['turn_id']) if row is not None else None
-        if row is None or turn is None or turn.scope != 'private' or row['member_id'] != member or row['request_id'] != session:
+        if row is None or turn is None or turn.scope != 'private' or row['member_id'] != member or turn.session_id != session:
             raise invalid_params('send now must identify a message of this private conversation')
         scope = (member, row['conversation_id'])
         if row['state'] == 'steering':
