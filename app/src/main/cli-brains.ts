@@ -5,7 +5,7 @@ import { getLocale, t } from "./i18n";
 import { providerMark } from "./provider-marks";
 import { confirmDelete, openDialog } from "./member-dialogs";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, MainEvent } from "./types";
-import { btn, esc, iconButton } from "./ui";
+import { actionRow, btn, esc, iconButton } from "./ui";
 import { CLIS } from "./cli-list";
 
 export { CLIS };
@@ -57,17 +57,22 @@ const accountRow = (mark: string, name: string, status: string, action: string, 
   `<div class="${directory ? "pv-card" : "row row-open"} cli-card"${attrs}><span class="ic">${providerMark(mark)}</span>` +
   `<span class="tx lbl"><span class="nm t">${esc(name)}</span><span class="ds d">${esc(status)}</span></span>${action}</div>`;
 
+export function chatgptDisconnect(v: CliBrainsView, k = ""): string {
+  return v.state === "ready" && v.chatgpt?.signed_in && !v.chatgpt.signing_in ?
+    disconnectButton("ChatGPT", ` data-chatgpt-disconnect data-k="${k}chatgpt-disconnect"`) : "";
+}
+
 function chatgptCardHTML(v: CliBrainsView, k = ""): string {
   const account = v.chatgpt;
   const signing = !!account?.signing_in;
-  const signedIn = !!account?.signed_in && !signing;
+  const disconnect = chatgptDisconnect(v, k);
   const status = v.state !== "ready" ? t(v.state === "loading" ? "common.loading" : "missing.cli") :
-    signing ? t("brains.chatgptSigning") : !signedIn ? t("brains.signedOut") :
-    account?.plan_scope_granted === false ? t("brains.chatgptNoPlan") : [t("brains.usingPlan"), account?.email].filter(Boolean).join(" · ");
+    signing ? t("brains.chatgptSigning") : !account?.signed_in ? t("brains.signedOut") :
+    !account.plan_scope_granted ? t("brains.chatgptNoPlan") : [t("brains.usingPlan"), account.email].filter(Boolean).join(" · ");
+  const signIn = btn(esc(t(k && disconnect ? "providers.connect" : "brains.chatgptSignIn")), "", ` data-chatgpt="sign-in" data-k="${k}chatgpt:sign-in"`);
   const action = v.state !== "ready" ? "" : signing ?
-    btn(esc(t("common.cancel")), "", ` data-chatgpt="cancel" data-k="${k}chatgpt:cancel"`) : signedIn && account?.plan_scope_granted !== false ?
-    disconnectButton("ChatGPT", ` data-chatgpt-disconnect data-k="${k}chatgpt-disconnect"`) :
-    btn(esc(t("brains.chatgptSignIn")), "", ` data-chatgpt="sign-in" data-k="${k}chatgpt:sign-in"`);
+    btn(esc(t("common.cancel")), "", ` data-chatgpt="cancel" data-k="${k}chatgpt:cancel"`) : !disconnect ? signIn :
+    account?.plan_scope_granted ? disconnect : actionRow({ secondary: signIn + disconnect });
   return accountRow("openai", "ChatGPT", status, action, !!k, " data-chatgpt-card");
 }
 export function cliBrainsHTML(v: CliBrainsView): string {
@@ -125,9 +130,10 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
     value = { ...value, chatgpt: { signed_in: false, ...value.chatgpt, signing_in: true }, chatgptError: "" }; host.redraw();
     try {
       const status = await api.chatgptSignIn(getLocale());
-      await api.chatgptModels().catch(() => undefined);
+      const allowed = status?.signed_in && status.plan_scope_granted;
+      if (allowed) await api.chatgptModels().catch(() => undefined);
       void api.mainWindowForward().catch(() => undefined);
-      if (status?.first_sign_in) welcome();
+      if (allowed && status.first_sign_in) welcome();
     } catch (error) {
       void api.mainWindowForward().catch(() => undefined);
       if (value.chatgpt?.signing_in) value = { ...value, chatgptError: signInFailure(error) };

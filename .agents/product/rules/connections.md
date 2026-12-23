@@ -2,6 +2,12 @@
 
 Connected apps and accounts, the store, skills, shared templates and the cards that set them up. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## ChatGPT plan permission
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-ACCT-07 | 2026-12-24 | A signed-in ChatGPT account can be disconnected in Settings, the provider directory and the guide. Without plan permission the account also offers to sign in again. Only a first sign-in with plan permission shows the welcome. | vitest | hard | app/src/main/chatgpt-account.test.ts::missing scope allows reauthorization and disconnect without claiming plan access; app/src/main/chatgpt-account.test.ts::granted scope welcomes the owner and allows disconnect; app/src/main/chatgpt-account.test.ts::the guide and provider directory offer disconnect with plan permission %s |
+
 ## Update requests
 
 | ID | Date | Rule | Check | Severity | Evidence |
