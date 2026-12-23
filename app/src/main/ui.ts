@@ -990,7 +990,7 @@ export function matchingChoices(options: Choice[], query: string): Choice[] {
   return [...groups.values()].flatMap(group => group.sort((a, b) => a.score - b.score).map(item => item.choice));
 }
 
-export const CHECK = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON.check}</svg>`;
+export const CHECK = `<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.1 12.2 5.3 4.9 8.4-9.1"/></svg>`;
 
 export const infoMs = (message: string): number => Math.min(8000, 2000 + 100 * message.length);
 const TOAST_LAYERS = [".av-crop-scrim", ".mb-scrim:not([hidden])", ":root[data-desktop-expanded] .page-agent:not([hidden]) .mb-det", ".modal-scrim:not([hidden])"];

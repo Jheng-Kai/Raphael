@@ -585,10 +585,11 @@ describe("icons", () => {
       ),
     );
 
-  test("an icon is shown at 16 or 20 px, never 12 to 15", () => {
+  test("an icon is shown at 16 or 20 px, never 12 to 15, but for the glass of a search field: 14 px in the pill, 13 px on a menu", () => {
+    const GLASS = new Map([[".field.search > .i", "14px"], [".lang-menu > .lang-search > .i", "13px"]]);
     const bad = iconRules().flatMap(({ file, selector, body }) =>
       [...body.matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/g)]
-        .filter(([, , value]) => !SIZES.has(value.trim()) && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
+        .filter(([, , value]) => !SIZES.has(value.trim()) && GLASS.get(selector) !== value.trim() && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
         .map(([, prop, value]) => `${file}: ${selector} { ${prop}: ${value.trim()} }`),
     );
     expect(iconRules().length).toBeGreaterThan(10);
