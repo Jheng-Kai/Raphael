@@ -1913,7 +1913,7 @@ export const th = {
   "members.profile.enable": "เปิดใช้งาน",
   "members.profile.draft": "เตรียมร่างอีเมลและ Slack ให้ฉันส่งเอง",
   "members.profile.notify": "แจ้งเมื่อเสร็จหรือต้องการข้อมูล",
-  "members.profile.noRoutines": "ขอในการสนทนาเพื่อสร้างงานประจำ",
+  "members.profile.noRoutines": "ยังไม่มีงานประจำ",
   "members.sidePin": "ปักหมุด",
   "members.sideUnpin": "เลิกปักหมุด",
   "members.sideUnread": "ทำเครื่องหมายว่ายังไม่อ่าน",

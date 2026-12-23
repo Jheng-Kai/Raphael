@@ -1913,7 +1913,7 @@ export const de = {
   "members.profile.enable": "Aktiviert",
   "members.profile.draft": "E-Mail- und Slack-Entwürfe zum eigenen Senden vorbereiten",
   "members.profile.notify": "Bei Abschluss oder nötiger Eingabe benachrichtigen",
-  "members.profile.noRoutines": "Bitte im Gespräch darum, eine Routine einzurichten",
+  "members.profile.noRoutines": "Noch keine Routinen",
   "members.sidePin": "Anheften",
   "members.sideUnpin": "Lösen",
   "members.sideUnread": "Als ungelesen markieren",

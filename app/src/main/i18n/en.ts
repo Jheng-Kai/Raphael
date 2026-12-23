@@ -1731,7 +1731,7 @@ export const en = {
   "memberSettings.savePosition": "Save position",
   "memberSettings.dragToReposition": "Drag the image to reposition",
   "members.profile.retry": "Retry",
-  "members.profile.noRoutines": "Ask in the conversation to set up a routine",
+  "members.profile.noRoutines": "No routines yet",
   "members.sidePin": "Pin",
   "members.sideUnpin": "Unpin",
   "members.sideUnread": "Mark unread",

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import { routineSentenceHTML } from "./members";
@@ -16,6 +18,11 @@ test.each(["en", "zh-TW", "ja"] as const)("trigger sentences weight the verb and
   expect(document.querySelector('.routine-object')!.textContent).toContain('08:00');
   const webhook = routineSentenceHTML({schedule:null,when:{webhook:true}} as Pick<Routine,'schedule'|'when'>);
   expect(webhook).toContain('POST');
+});
+
+test("a schedule breaks between its parts, never inside a word such as the zone's name", () => {
+  const css = readFileSync(join(__dirname, "automations.css"), "utf8");
+  expect(css).toMatch(/^\.routine-object \{[^}]*word-break: keep-all; overflow-wrap: anywhere;[^}]*\}/m);
 });
 
 test("a one-time sentence shows a clock and its local date and time", () => {

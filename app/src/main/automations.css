@@ -6,7 +6,7 @@
 .au-field h3 { font-size: var(--fs-xs); font-weight: var(--weight-semibold); margin: 0; }
 .routine-sentence > .i { margin-right: 6px; vertical-align: -3px; }
 .routine-sentence strong { font-weight: var(--weight-semibold); }
-.routine-object { color: var(--text-2); font-weight: 400; }
+.routine-object { color: var(--text-2); font-weight: 400; word-break: keep-all; overflow-wrap: anywhere; }
 .routine-run-link.btn { white-space: normal; height: auto; text-align: left; }
 .au-room-members { max-height: 280px; overflow-y: auto; overflow-x: hidden; }
 .au-group-dialog .mb-dlg-body { display: flex; flex-direction: column; gap: var(--sp-4); }

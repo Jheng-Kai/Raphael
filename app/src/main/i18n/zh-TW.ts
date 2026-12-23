@@ -1729,7 +1729,7 @@ export const zhTW = {
   "memberSettings.savePosition": "儲存位置",
   "memberSettings.dragToReposition": "拖曳圖片調整位置",
   "members.profile.retry": "重試",
-  "members.profile.noRoutines": "直接在對話中提出，就能建立例行任務",
+  "members.profile.noRoutines": "還沒有例行任務",
   "members.sidePin": "釘選",
   "members.sideUnpin": "取消釘選",
   "members.sideUnread": "標為未讀",

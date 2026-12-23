@@ -1913,7 +1913,7 @@ export const zhCN = {
   "members.profile.enable": "激活",
   "members.profile.draft": "邮件与 Slack 先拟成草稿，由我发送",
   "members.profile.notify": "完成或需要回复时通知我",
-  "members.profile.noRoutines": "直接在对话中提出，就能创建例行任务",
+  "members.profile.noRoutines": "还没有例行任务",
   "members.sidePin": "置顶",
   "members.sideUnpin": "取消置顶",
   "members.sideUnread": "标为未读",

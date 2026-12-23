@@ -1913,7 +1913,7 @@ export const it = {
   "members.profile.enable": "Attivato",
   "members.profile.draft": "Preparare bozze email e Slack da inviare personalmente",
   "members.profile.notify": "Notificare al termine o quando serve un intervento",
-  "members.profile.noRoutines": "Chiedilo nella conversazione per creare una routine",
+  "members.profile.noRoutines": "Nessuna routine",
   "members.sidePin": "Fissa",
   "members.sideUnpin": "Rimuovi fissaggio",
   "members.sideUnread": "Segna come non letto",

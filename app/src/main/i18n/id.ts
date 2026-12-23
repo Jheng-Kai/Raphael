@@ -1913,7 +1913,7 @@ export const id = {
   "members.profile.enable": "Aktif",
   "members.profile.draft": "Siapkan draf email dan Slack untuk saya kirim",
   "members.profile.notify": "Beri tahu saat selesai atau perlu masukan",
-  "members.profile.noRoutines": "Minta di percakapan untuk membuat rutinitas",
+  "members.profile.noRoutines": "Belum ada rutinitas",
   "members.sidePin": "Sematkan",
   "members.sideUnpin": "Lepas sematan",
   "members.sideUnread": "Tandai belum dibaca",

@@ -1913,7 +1913,7 @@ export const tr = {
   "members.profile.enable": "Etkin",
   "members.profile.draft": "Göndermem için e-posta ve Slack taslakları hazırla",
   "members.profile.notify": "Tamamlanınca veya bilgi gerekince bildir",
-  "members.profile.noRoutines": "Rutin oluşturmak için konuşmada isteyin",
+  "members.profile.noRoutines": "Henüz rutin yok",
   "members.sidePin": "Sabitle",
   "members.sideUnpin": "Sabitlemeyi kaldır",
   "members.sideUnread": "Okunmadı olarak işaretle",

@@ -1731,7 +1731,7 @@ export const ja = {
   "memberSettings.savePosition": "位置を保存",
   "memberSettings.dragToReposition": "画像をドラッグして位置を調整",
   "members.profile.retry": "再試行",
-  "members.profile.noRoutines": "会話で頼むと、定期タスクを作成できます",
+  "members.profile.noRoutines": "定期タスクはまだありません",
   "members.sidePin": "ピン留め",
   "members.sideUnpin": "ピン留めを解除",
   "members.sideUnread": "未読にする",

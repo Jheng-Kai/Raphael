@@ -1913,7 +1913,7 @@ export const es = {
   "members.profile.enable": "Activado",
   "members.profile.draft": "Preparar borradores de correo y Slack para que yo los envíe",
   "members.profile.notify": "Avisar al terminar o si se necesita información",
-  "members.profile.noRoutines": "Pídelo en la conversación para crear una rutina",
+  "members.profile.noRoutines": "Aún no hay rutinas",
   "members.sidePin": "Fijar",
   "members.sideUnpin": "Desfijar",
   "members.sideUnread": "Marcar como no leído",

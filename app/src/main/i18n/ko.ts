@@ -1913,7 +1913,7 @@ export const ko = {
   "members.profile.enable": "사용",
   "members.profile.draft": "내가 보낼 이메일과 Slack 초안 준비",
   "members.profile.notify": "완료되거나 입력이 필요할 때 알림",
-  "members.profile.noRoutines": "대화에서 요청하면 루틴을 만들 수 있습니다",
+  "members.profile.noRoutines": "아직 정기 작업 없음",
   "members.sidePin": "고정",
   "members.sideUnpin": "고정 해제",
   "members.sideUnread": "읽지 않음으로 표시",

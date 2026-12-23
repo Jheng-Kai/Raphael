@@ -1913,7 +1913,7 @@ export const vi = {
   "members.profile.enable": "Đã bật",
   "members.profile.draft": "Soạn nháp email và Slack để tôi gửi",
   "members.profile.notify": "Thông báo khi hoàn tất hoặc cần phản hồi",
-  "members.profile.noRoutines": "Hãy yêu cầu trong cuộc trò chuyện để tạo tác vụ định kỳ",
+  "members.profile.noRoutines": "Chưa có tác vụ định kỳ",
   "members.sidePin": "Ghim",
   "members.sideUnpin": "Bỏ ghim",
   "members.sideUnread": "Đánh dấu chưa đọc",

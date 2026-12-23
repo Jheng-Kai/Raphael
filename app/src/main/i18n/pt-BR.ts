@@ -1913,7 +1913,7 @@ export const ptBR = {
   "members.profile.enable": "Ativado",
   "members.profile.draft": "Preparar rascunhos de e-mail e Slack para eu enviar",
   "members.profile.notify": "Notificar ao concluir ou precisar de informação",
-  "members.profile.noRoutines": "Peça na conversa para criar uma rotina",
+  "members.profile.noRoutines": "Nenhuma rotina ainda",
   "members.sidePin": "Fixar",
   "members.sideUnpin": "Desafixar",
   "members.sideUnread": "Marcar como não lida",

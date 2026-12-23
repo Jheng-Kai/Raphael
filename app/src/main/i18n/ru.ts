@@ -1913,7 +1913,7 @@ export const ru = {
   "members.profile.enable": "Включено",
   "members.profile.draft": "Готовить черновики писем и Slack для моей отправки",
   "members.profile.notify": "Уведомлять о завершении или необходимости ответа",
-  "members.profile.noRoutines": "Попросите в беседе, чтобы создать регулярную задачу",
+  "members.profile.noRoutines": "Регулярных задач пока нет",
   "members.sidePin": "Закрепить",
   "members.sideUnpin": "Открепить",
   "members.sideUnread": "Пометить непрочитанным",
