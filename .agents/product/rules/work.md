@@ -6,6 +6,7 @@ Group rooms, colleagues, routines, connected-app events, owner work and quotas. 
 
 | ID | Date | Rule | Check | Severity | Evidence |
 | --- | --- | --- | --- | --- | --- |
+| R-RT-11 | 2026-12-23 | A one-time routine switched off during its check can still run at the same eligible time when switched back on. Only an unused time skipped because of a pause or edit can reopen. Starting work consumes that time once. | pytest | critical | core/tests/members/test_routine_changed_meanwhile.py::test_a_one_time_routine_paused_during_its_check_runs_once_when_enabled_again; core/tests/members/test_routine_changed_meanwhile.py::test_switching_a_one_time_routine_back_on_does_not_repeat_a_started_run |
 | R-EV-03 | 2026-12-23 | A matching event uses the title and instructions saved when the read finishes. A result from a source the routine no longer watches starts no work. | pytest | hard | core/tests/members/test_events.py::test_event_dispatch_uses_the_latest_instructions_and_title; core/tests/members/test_events.py::test_changing_the_event_source_during_a_read_discards_the_old_result |
 
 ## Handed work and alarms
