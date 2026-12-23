@@ -1154,6 +1154,12 @@ describe("rendered look checks", () => {
       '<div class="peer-chat"><button class="btn icon conversation-latest peer-latest" style="border:1px solid gray;background:white"></button></div><button class="btn icon conversation-latest" style="border:1px solid gray;background:white"></button>');
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-16', 'R-UI-18']);
   });
+  it("permits the hairline of the round header buttons and of no other icon", () => {
+    const button = '<button class="btn icon" style="border:0.5px solid gray"></button>';
+    const { audit } = productAudit(`<div class="page-agent"><aside class="mb-det"><div class="mb-det-head">${button}</div>${button}</aside><div class="mb-head"><div class="ra-tools">${button}</div>${button}</div></div>` +
+      `<div class="ms-bar">${button}</div><div class="ms-cover">${button}</div><div class="ms-head">${button}</div>`);
+    expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-18', 'R-UI-18', 'R-UI-18']);
+  });
   it("checks text frames and bare icon borders", () => {
     const { audit } = productAudit('<button class="btn" style="border: none">Save</button><button class="btn icon" style="border: 1px solid red">X</button><button class="btn" style="border: 1px solid red">Cancel</button><p class="desktop-docker-setup">尚未安裝 Docker <button class="btn desktop-docker-help" data-docker-help style="border: none">請 Raphael 安裝</button></p>');
     expect(audit().productRules.map(item => item.rule)).toEqual(['R-UI-18', 'R-UI-18']);
