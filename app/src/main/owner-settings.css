@@ -9,6 +9,6 @@
 @media (prefers-reduced-motion: reduce) { .owner-photo-edit { transition: none; } }
 .owner-profile label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
 .owner-profile .field { width: 100%; min-width: 0; color: var(--text); }
-.owner-profile textarea.field { --about-rest: calc(4lh + 7px); resize: none; height: var(--about-rest); padding-block: 6px 0; line-height: 20px; overflow: hidden; }
+.owner-profile textarea.field { --about-rest: calc(4lh + 10px); resize: none; height: var(--about-rest); padding-block: 6px 3px; line-height: 20px; overflow: hidden; }
 .owner-profile textarea.field:focus { field-sizing: content; height: auto; min-height: var(--about-rest); max-height: 60vh; padding-bottom: 6px; overflow-y: auto; }
 
