@@ -513,6 +513,8 @@ class LocalVm:
         self.task = None
         from .vm_jobs import VmJobs
         self.jobs = VmJobs(self)
+        from .private_pages import PrivatePages
+        self.private_pages = PrivatePages(self, conn)
         self.busy = lambda key: False
         self.mount_busy = lambda target: bool(self.unit_active(target) or self.unit_busy(target))
         self.native_busy = lambda target: False
@@ -810,7 +812,10 @@ class LocalVm:
 
     async def run_for(self, target, args, **kwargs):
         transport = await self.transport(target)
-        return await self.run([*transport, *args], **kwargs)
+        result = await self.run([*transport, *args], **kwargs)
+        if args[0] in ("stop", "restart", "rm") and args[-1] == target.name and not result.code:
+            self.private_pages.stopped(target)
+        return result
 
     async def installed(self):
         if not self.enabled or self.remote:
@@ -1215,6 +1220,8 @@ class LocalVm:
         running = raw.get("State", {}).get("Running") is True
         ready = False
         screens_pending = False
+        if raw.get("State", {}).get("Running") is False:
+            self.private_pages.stopped(target)
         if running and probe:
             version = await self.run_for(target, exec_args(target, ["sh", "-c", 'mark=$1; shift; "$@" || exit $?; test -f "$mark" || exit 42', "sh", SCREENS_READY, DRIVER, "--version"]))
             health = await self.run_for(target, exec_args(target, [DRIVER, "call", "health_report", "{}", "--socket", SOCKET]))
@@ -1545,6 +1552,7 @@ class LocalVm:
         if result.code:
             raise VmError("start_failed")
         if not already_running:
+            self.private_pages.stopped(target)
             self.wake_notice(target)
         self.last_activity[target.state_key] = self.clock()
         repaired = False
@@ -2182,7 +2190,7 @@ print("!file_too_large" if len(data) > limit else base64.b64encode(data).decode(
     async def recover(self):
         target = self.target()
         if not await self.available(target):
-            return
+            return False
         result = await self.run_for(target, ["ps", "-a", "--filter", f"label={LABEL}.owner={self.owner}", "--format", "{{.Names}}"])
         if result.code:
             return False
@@ -2209,7 +2217,7 @@ print("!file_too_large" if len(data) > limit else base64.b64encode(data).decode(
     async def _monitor(self):
         self.relocate_soon()
         await self.settled()
-        recover = True
+        recover = self.enabled
         while True:
             if recover:
                 try:

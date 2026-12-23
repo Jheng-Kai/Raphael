@@ -12,7 +12,7 @@ async def monitor(desktop, monkeypatch, hang):
     original, failed = vm.run, []
 
     async def run(args, **kwargs):
-        if hang and args[0] == "ps" and not failed:
+        if hang and args[0] == ("info" if hang == "engine" else "ps") and not failed:
             failed.append(True)
             if hang == "error":
                 return Result(1)
@@ -40,7 +40,7 @@ async def monitor(desktop, monkeypatch, hang):
         await vm.aclose(stop=False)
 
 
-@pytest.mark.parametrize("failure", ["error", "timeout"])
+@pytest.mark.parametrize("failure", ["error", "timeout", "engine"])
 async def test_one_slow_answer_from_docker_does_not_end_the_watch(desktop, monkeypatch, failure):
     assert await monitor(desktop, monkeypatch, failure)
 

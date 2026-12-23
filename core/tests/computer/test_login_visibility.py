@@ -6,6 +6,7 @@ from .fixtures.semantic_browser import measured, member_ref
 
 from raphael_core.agent.plugins import PluginResult
 from raphael_core.computer.logins import LoginVault
+from raphael_core.computer.vm import LocalVm
 from raphael_core.computer.vm_tools import VmTools, vm_scope
 from raphael_core.services.attachment_store import AttachmentStore
 from .test_login_vault import Vault
@@ -181,9 +182,9 @@ async def test_another_tab_read_or_rebind_never_lifts_the_visible_private_tab(de
         await hub.call(tools['get_browser_state'], {'target_id': 'own', 'tab_id': 'private-tab'}, approver='auto')
         result = await hub.call(tools['fill_login'], dict(reference=reference, site='https://example.com', target_id='own',
             username_ref=member_ref(hub, target, 'own', 'username'), password_ref=member_ref(hub, target, 'own', 'password')), approver='auto')
-        assert result.ok and (target.key, 'own', 'private-tab') in hub.private_pages
+        assert result.ok and (target.key, 'own', 'private-tab') in vm.private_pages.on(target)
         other = await hub.call(tools['get_browser_state'], {'target_id': 'own', 'tab_id': 'other-tab'}, approver='auto')
-        assert other.ok and (target.key, 'own', 'private-tab') in hub.private_pages
+        assert other.ok and (target.key, 'own', 'private-tab') in vm.private_pages.on(target)
         assert hub.page_tabs[target.key, 'own'] == 'other-tab'
         shown = json.loads(other.text.splitlines()[0])
         shown_refs = {row['name']: row['ref'] for row in shown['refs']}
@@ -193,28 +194,28 @@ async def test_another_tab_read_or_rebind_never_lifts_the_visible_private_tab(de
         assert again.ok and hub.page_tabs[target.key, 'own'] == 'other-tab'
         before = len(probes)
         picture = await hub.call(tools['get_window_state'], {'pid': 1, 'window_id': 1, 'include_screenshot': True}, approver='auto')
-        assert not picture.blocks and (target.key, 'own', 'private-tab') in hub.private_pages
+        assert not picture.blocks and (target.key, 'own', 'private-tab') in vm.private_pages.on(target)
         assert ('own', 'private-tab') in probes[before:]
         assert hub.page_tabs[target.key, 'own'] == 'other-tab'
         await bind_page(hub, target)
-        assert (target.key, 'own', 'private-tab') in hub.private_pages
+        assert (target.key, 'own', 'private-tab') in vm.private_pages.on(target)
         Tabs.left = clearance == 'origin'
         Tabs.gone = clearance == 'fields'
         await hub.call(tools['get_browser_state'], {'target_id': 'own', 'tab_id': 'private-tab'}, approver='auto')
         if clearance == 'fields':
-            assert (target.key, 'own', 'private-tab') in hub.private_pages
+            assert (target.key, 'own', 'private-tab') in vm.private_pages.on(target)
             assert not (await hub.call(tools['get_window_state'], {'pid': 1, 'window_id': 1, 'include_screenshot': True}, approver='auto')).blocks
-            assert (target.key, 'own', 'private-tab') in hub.private_pages
+            assert (target.key, 'own', 'private-tab') in vm.private_pages.on(target)
             Tabs.left = True
             await hub.call(tools['get_browser_state'], {'target_id': 'own', 'tab_id': 'private-tab'}, approver='auto')
-        assert not hub.private_pages
+        assert not vm.private_pages.on(target)
         assert (await hub.call(tools['get_window_state'], {'pid': 1, 'window_id': 1, 'include_screenshot': True}, approver='auto')).blocks
     await hub.aclose()
 
 
 @pytest.mark.parametrize("shared", [False, True])
 @pytest.mark.parametrize("failure", ["closed", "other-tab", "unknown", "other-message", "disconnect", "timeout", "not-error"])
-async def test_only_the_measured_closed_tab_error_retires_a_mark(desktop, tmp_path, shared, failure, monkeypatch):
+async def test_only_the_measured_closed_tab_error_retires_a_mark(desktop, tmp_path, conn, shared, failure, monkeypatch):
     from unittest.mock import AsyncMock
     hub, _, _ = await rig(desktop, tmp_path)
     target = hub.vm.target()
@@ -233,8 +234,10 @@ async def test_only_the_measured_closed_tab_error_retires_a_mark(desktop, tmp_pa
     if failure == "disconnect":
         await hub._disconnect(target.key)
     assert await hub._private_picture(target, {}) is (failure != "closed")
-    assert bool(hub.private_pages) is (failure != "closed")
+    assert bool(hub.vm.private_pages.on(target)) is (failure != "closed")
     await hub.aclose()
+    reopened = LocalVm(tmp_path, settings=hub.vm.settings, runner=hub.vm.run, conn=conn)
+    assert ((target.key, "tab", "tab-1") in reopened.private_pages.on(target)) is (failure != "closed")
 
 
 LAUNCHED_CLOSED = "cannot attach to tab target 466C6BF323FF4A3659CC45B8A2FE2C35: CDP Target.attachToTarget failed (-32602): No target with given id found"
@@ -259,7 +262,7 @@ async def test_a_launched_browsers_closed_tab_retires_a_mark_only_as_measured(de
         reply["structuredContent"]["status"] = "ok"
     monkeypatch.setattr(hub, "_driver_call", AsyncMock(return_value=reply))
     assert await hub._private_picture(target, {}) is (failure != "closed")
-    assert bool(hub.private_pages) is (failure != "closed")
+    assert bool(hub.vm.private_pages.on(target)) is (failure != "closed")
     assert (target.key in hub.private_tree) is (failure == "not-refused")
     await hub.aclose()
 
@@ -277,7 +280,7 @@ async def test_private_marks_follow_windows_on_the_same_shared_computer(desktop,
     second = vm.target(2)
     hub.page_windows[first.key, "marked"] = ("session", 10, 99)
     hub._protect_page(first, "marked", "https://example.com", ["secret-ref"], tab_id="private")
-    mark = hub.private_pages[first.key, "marked", "private"]
+    mark = vm.private_pages.on(first)[first.key, "marked", "private"]
     assert mark["window"] == 10
     hub.page_windows.pop((first.key, "marked"))
     if placement == "other-computer":
@@ -309,7 +312,7 @@ async def test_private_marks_follow_windows_on_the_same_shared_computer(desktop,
         assert "another site" in picture.text and "lost its fields" not in picture.text
         tree = json.loads(picture.text.splitlines()[0])
         assert tree["owner"] == "seat-two" and "private" not in str(tree)
-    assert (first.key, "marked", "private") in hub.private_pages
+    assert (first.key, "marked", "private") in vm.private_pages.on(first)
     await hub.aclose()
 
 

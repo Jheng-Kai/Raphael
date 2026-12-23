@@ -50,12 +50,12 @@ async def test_private_seat_teaching_withholds_text_and_pixels(seat_tools, monke
     if private == 'title':
         client.rows[1]['title'] = 'Sign in'
     elif private == 'own_mark':
-        hub.private_pages[target.key, 'page', 'tab'] = {'origins': set()}
+        vm.private_pages.on(target)[target.key, 'page', 'tab'] = {'origins': set()}
     elif private == 'payment':
         hub.payment_holds.add(target.key)
     else:
         other = vm.target(1)
-        hub.private_pages[other.key, 'page', 'tab'] = {'computer': target.physical, 'window': 20}
+        vm.private_pages.on(other)[other.key, 'page', 'tab'] = {'computer': target.physical, 'window': 20}
     capture = AsyncMock(side_effect=AssertionError('Private pixels must not be read'))
     monkeypatch.setattr(rfb_view, 'capture', capture)
     result = await recorder_for(vm, target).observe(target)
