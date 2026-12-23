@@ -15,8 +15,8 @@ export default [
   scene("context-menu-member", "A right click on a member's row opens the menu of its ⋯ at the pointer", rightClicked('.mb-col [data-member-item="2"]', [column])),
   scene("context-menu-conversation", "A right click on Raphael's header opens the menu of its ⋯: 清除對話", rightClicked(".mb-chat > .mb-head .ra-tools", [member(0)])),
   scene("context-menu-routine", "A direct routine row opens it to read without another menu", [...details, click(".mb-det .mb-rt"), wait(".rv-dialog"), check("level-routine")]),
-  scene("context-menu-connection", "A right click on a custom server's header opens the menu of its ⋯: test, edit and delete", rightClicked(".cs-page .cs-head", [
-    ...settings("connections"), click('[data-conn="connected"]'), click('[data-conn="open"][data-id="notes"]'), wait(".cs-page .cs-head"),
+  scene("context-menu-connection", "A right click on a custom server's header opens the menu of its ⋯: test, edit and delete", rightClicked(".cs-page .page-bar", [
+    ...settings("connections"), click('[data-conn="connected"]'), click('[data-conn="open"][data-id="notes"]'), wait(".cs-page .page-bar"),
   ])),
   scene("context-menu-message", "A right click on Raphael's answer opens the menu of its ⋯", rightClicked(".ra .chat-message[data-reply]")),
   scene("context-menu-key", "Shift+F10 on a focused member row opens the menu of its ⋯ under that button", [column, ...keyed, check("context-menu-key"), ...keyed]),

@@ -23,7 +23,7 @@ const rule = (css: string, selector: string): string => {
 
 test("in both themes a pill's or a round button's rim is a shade off its fill, never the fill itself", () => {
   for (const body of [light, dark]) expect(token(body, "edge-rim")).not.toBe(token(body, "rise"));
-  expect(token(dark, "edge-rim")).toBe(token(dark, "float-edge"));
+  expect(token(dark, "edge-rim")).toBe("#2b2b2b");
   for (const body of [light, dark]) expect(token(body, "ans-edge")).not.toBe(token(body, "panel"));
 });
 
@@ -46,22 +46,22 @@ test("what stands on the page by itself is a step lighter than the page in both 
     "agent.css": [".page-agent .btn.conversation-latest", ".composer"],
     "member-panel.css": [".mb-det .mb-card"],
     "proactive.css": [".rz-card"],
-    "styles.css": [".btn.icon.close-button, .btn.icon.back-button"],
   };
   for (const [file, selectors] of Object.entries(standing)) for (const selector of selectors) expect(rule(read(file), selector), selector).toContain("background: var(--rise)");
-  const heads = ":is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .mb-dlg-head, .cs-dlg-head, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon";
+  const heads = ":is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon";
   expect(rule(styles, `${heads}, .page-agent .cmp-bar .btn.cmp-attach, .page-agent .cmp-bar .btn.cmp-voice`)).toContain("background: var(--rise); box-shadow: inset 0 0 0 1px var(--edge-rim)");
   expect(rule(styles, `${heads}:is(:hover, [aria-expanded="true"]):not(:disabled)`)).toContain("background: var(--rise-wash)");
   expect(rule(styles, ['attach', 'voice'].map(name => `.page-agent .cmp-bar .btn.cmp-${name}:is(:hover, [aria-expanded="true"]):not(:disabled)`).join(", "))).toContain("background: var(--float-ctl-hover)");
   expect(rule(read("members.css"), ".mb-det")).toContain("background: var(--content)");
 });
 
-test("of a plain row of tabs only the chosen one has a fill, a dialog's title is 18 px, and the sidebar's list fades out above its foot", () => {
+test("of a plain row of tabs only the chosen one has a fill, a dialog's title is 17 px and a page's 23 px, and the sidebar's list fades out above its foot", () => {
   expect(rule(styles, ".tabs.plain .tab")).toBe(" background: transparent; ");
   expect(rule(styles, ".tabs.plain .tab:hover")).toBe(" background: var(--wash); ");
   expect(rule(styles, '.tabs.plain .tab[aria-selected="true"]')).toBe(" background: color-mix(in srgb, var(--text) 8%, transparent); ");
-  expect(styles).toContain("--fs-lg: 18px;");
-  expect(rule(styles, ".modal-body h1")).toContain("font: 500 var(--fs-lg)/1.3 var(--display)");
+  expect(styles).toContain("--fs-lg: 17px; --fs-h1: 23px;");
+  expect(rule(styles, ".mb-dlg-head > h2, .cs-dlg-head > h2")).toContain("font: 400 var(--fs-lg)/22px var(--display)");
+  expect(rule(styles, ".modal-body h1")).toContain("font: 400 var(--fs-h1)/1.3 var(--display)");
   expect(rule(read("connections.css"), ".cs-results, .cs-connected > .cs-body")).toBe(" margin-inline-start: calc(-1 * var(--sp-2)); ");
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");

@@ -28,7 +28,7 @@ test("a member's deletion asks one sentence, Cancel and Delete, and nothing abou
   expect(await answer).toBe(true);
 });
 
-test("the delete question is a small box: no ×, Cancel holds the focus, Escape and a press beside it cancel", async () => {
+test("the delete question has the small dialogs' form: no ×, Cancel holds the focus, Escape and a press beside it cancel", async () => {
   const escape = confirmDelete("小晴", { member: true });
   const dialog = document.querySelector<HTMLElement>(".mb-dialog")!;
   expect(dialog.matches(".mb-delete")).toBe(true);
@@ -38,7 +38,11 @@ test("the delete question is a small box: no ×, Cancel holds the focus, Escape 
   expect(await escape).toBe(false);
   expect(document.querySelector(".mb-dialog")).toBeNull();
   const css = readFileSync(join(__dirname, "members.css"), "utf8");
-  expect(css).toContain(".mb-dialog.mb-confirm.mb-delete { width: min(320px, 100%);");
+  expect(css).not.toMatch(/\.mb-(?:confirm|delete)[^{}]*\{[^}]*(?:width|border-radius|padding-(?:left|inline)):/);
+  const shared = readFileSync(join(__dirname, "styles.css"), "utf8");
+  expect(shared).toMatch(/^\.mb-dialog, \.cs-dialog \{[^}]*width: min\(442px, 100%\);[^}]*border-radius: var\(--r-dialog\); background: var\(--dialog\)/m);
+  expect(shared).toMatch(/^\.mb-dlg-act, \.cs-dlg-act \{ flex: none; padding: var\(--sp-5\) var\(--sp-4\) var\(--sp-4\); \}$/m);
+  expect(shared).toMatch(/^\.action-row \{[^}]*justify-content: flex-end; gap: var\(--sp-2\);/m);
   expect(css).toMatch(/\.mb-confirm\.mb-delete:not\(\.mb-ask\) \.mb-dlg-act \.btn\.pri \{[^}]*background: var\(--close\)[^}]*color: var\(--on-close\)/);
   expect(readFileSync(join(__dirname, "member-creator.ts"), "utf8")).not.toContain("mb-delete");
 });
