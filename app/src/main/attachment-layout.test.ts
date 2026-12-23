@@ -71,10 +71,14 @@ test("the actions of a message with pictures stand against its bubble, never aga
   const root = parse(pendingTurnHTML("Caption", "app", { face: () => "" }, pictures(2)));
   const message = root.querySelector(".owner-message")!;
   expect([...message.querySelectorAll(".me-files + .bubble")]).toHaveLength(1);
-  expect(css).toContain(".owner-message:has(.me-files + .bubble) { anchor-scope: --owner-bubble; column-gap: 0; }");
+  expect(css).toContain(".owner-message:has(.me-files + .bubble) { --beside: calc(var(--h-ctl-sm) + var(--sp-1)); anchor-scope: --owner-bubble; box-sizing: border-box; column-gap: 0; padding-inline-start: var(--beside); }");
+  expect(css).toContain('.owner-message:has(.me-files + .bubble):has([data-act="edit-message"]:not([hidden])) { --beside: calc(2 * (var(--h-ctl-sm) + var(--sp-1))); }');
+  expect(css).toContain('.owner-message:has(.me-files + .bubble):has([data-act="react-message"]) { --beside: calc(var(--h-ctl-sm) + var(--h-message-action) + 2 * var(--sp-1)); }');
+  expect(css).toContain('.owner-message:has(.me-files + .bubble):has([data-act="react-message"] + [data-room-act="thread"]) { --beside: calc(var(--h-ctl-sm) + 2 * var(--h-message-action) + 3 * var(--sp-1)); }');
+  expect(css).toContain(".owner-message .me-files:has(+ .bubble) { max-width: calc(100% + var(--beside)); }");
   expect(css).toContain(".owner-message:has(.me-files + .bubble) .bubble { anchor-name: --owner-bubble; }");
-  expect(css).toContain(".owner-message > .owner-content:has(.me-files + .bubble) { box-sizing: border-box; padding-inline-start: calc(var(--h-ctl-sm) + var(--sp-1)); }");
-  expect(css).toContain('.owner-message:has([data-act="edit-message"]:not([hidden])) > .owner-content:has(.me-files + .bubble) { padding-inline-start: calc(2 * (var(--h-ctl-sm) + var(--sp-1))); }');
+  expect(css).toContain(".chat-message { --h-message-action: 28px;");
+  expect(css).toContain(".message-actions .btn.icon { width: 28px;");
   const beside = (edit: boolean) => [...parse(messageActionsHTML(0, false, "own", true, "", edit)).querySelectorAll<HTMLElement>(".btn:not([data-overflow])")].map(button => button.dataset.act);
   expect(beside(false)).toEqual(["copy-message"]);
   expect(beside(true)).toEqual(["copy-message", "edit-message"]);

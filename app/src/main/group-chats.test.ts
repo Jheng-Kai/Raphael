@@ -229,6 +229,26 @@ test("mouse Back keeps the side thread's draft and Forward reopens a clean side 
   } finally { stop(); view.close(); }
 });
 
+test("an own message with pictures stands in a room and in its side thread as in a private conversation, with the room of its buttons kept (R-UI-159)", async () => {
+  const sent = { id: 12, member_id: null, text: "Compare these two.", created: 1, status: "done", attachments: [{ id: `${"a".repeat(32)}.png`, name: "plan.png", mime: "image/png", size: 2048 }] };
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4 ? { parent: sent, messages: [{ ...sent, id: 13, text: "" }] } : { messages: [sent] });
+  const view = await pane(); await flush();
+  const beside = (message: Element) => [...message.querySelectorAll<HTMLElement>(":scope > .message-actions > .btn")].map(button => [button.dataset.act ?? button.dataset.roomAct, button.classList.contains("row")]);
+  try {
+    const message = view.el.querySelector('[data-room-message="12"] .owner-message')!;
+    expect(message.querySelector(":scope > .owner-content > .me-files + .bubble")).not.toBeNull();
+    expect(beside(message)).toEqual([["copy-message", true], ["react-message", false], ["thread", false]]);
+    api.core.mockResolvedValueOnce({ thread_id: 4 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(view.el.querySelector('[data-side-message="13"]')).not.toBeNull());
+    const side = view.el.querySelector('[data-side-message="12"] .owner-message')!;
+    expect(side.querySelector(":scope > .owner-content > .me-files + .bubble")).not.toBeNull();
+    expect(beside(side)).toEqual([["react-message", false], ["copy-message", true]]);
+    expect(view.el.querySelector('[data-side-message="13"] .me-files')).not.toBeNull();
+    expect(view.el.querySelector('[data-side-message="13"] .bubble')).toBeNull();
+  } finally { api.roomMessages.mockReset(); view.close(); }
+});
+
 test("a member's message in a room and in its side thread has a Copy beside each bubble that copies that bubble alone", async () => {
   const said = "第一段\n\n```js\nx\n```\n\n第二段";
   api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
