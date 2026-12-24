@@ -3239,7 +3239,7 @@ Rules R-CARD-01 through R-CARD-04 map to `app/src/main/card.ts` and `card.css`.
 Consumers: mail/offer, durable owner question, main/background approval,
 permission, connector and inline credential setup, MCP proposal, team draft and
 settled decision, page, computer takeover and composer
-failure. Rooms reuse the same renderers and services. Background questions show the member’s name without a portrait. When inline setup replaces the last visible button its footer takes no space, including after a redraw. After repeated failures, Retry and dismissal restore the original badge, actions and × once (R-CARD-24). Only a second press of × cancels the question, closes the connection or retracts the secret request.
+failure. Rooms reuse the same renderers and services. Background questions show the member’s name without a portrait. In a side thread the docked questions give way to the pane: their list scrolls and the message box keeps its place at the pane’s foot (`room-thread.test.ts`, 2026-12-24). When inline setup replaces the last visible button its footer takes no space, including after a redraw. After repeated failures, Retry and dismissal restore the original badge, actions and × once (R-CARD-24). Only a second press of × cancels the question, closes the connection or retracts the secret request.
 
 Run the `card-*` scenes listed by `npm run look -- --list`, plus existing
 `email-draft-*`, `owner-question-*`, `admin-approval*`, `local-permission-card`,
