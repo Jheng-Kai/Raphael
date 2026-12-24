@@ -916,7 +916,7 @@ class MountedPicker implements ModelPicker {
     const name = local ? localModel?.title : lead ? this.o.lead?.name : model?.name;
     const modelSource = local ? t("picker.tabLocal") : model ? connectionName(model) : "";
     const efforts = local ? [] : this.effortModel()?.reasoning_efforts ?? [];
-    this.dialog.el.querySelector(".mc-selection")!.textContent = name ? dotted(`${t("chooser.selection")}${name}${modelSource ? ` · ${modelSource}` : ""}${efforts.includes(this.effort) ? ` · ${t("chooser.effort")} ${effortText(this.effort)}` : ""}`) : "";
+    this.dialog.el.querySelector(".mc-selection")!.textContent = name ? [`${t("chooser.selection")}${name}`, dotted([modelSource, efforts.includes(this.effort) ? `${t("chooser.effort")} ${effortText(this.effort)}` : ""].filter(Boolean).join(" · "))].filter(Boolean).join("\n") : "";
     const available = model && usableFor(model, this.o.role);
     const use = this.dialog.el.querySelector<HTMLButtonElement>('[data-dlg="use"]')!;
     use.textContent = t(local && localModel && !localModel.ready ? "chooser.downloadUse" : "chooser.use");
