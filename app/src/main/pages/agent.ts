@@ -1911,11 +1911,7 @@ export function createAgent(app: AppContext, places?: {
     if (!visible) return;
     const action = (event as CustomEvent<string>).detail;
     if (action === "find") {
-      if (roomPane.active) {
-        const input = roomPane.el.querySelector<HTMLInputElement>('.ra-find:not([hidden]) input');
-        if (input) input.focus();
-        else roomPane.find();
-      }
+      if (roomPane.active) roomPane.find();
       else finder.open();
       return;
     }

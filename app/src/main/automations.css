@@ -47,7 +47,7 @@
 .au-room-pane.mb-chat { padding-inline: 0; }
 .au-room-pane.mb-chat > .mb-head { margin-inline: var(--room-pad); }
 .au-room-pane.mb-chat > .peer-chat { padding-inline: var(--room-pad); }
-@media (min-width: 1100px) { .au-room-pane.has-side-thread.mb-chat > .page-head { margin-right: calc(440px + var(--room-pad)); } }
+:where(.main.can-split-thread) .au-room-pane.has-side-thread.mb-chat > .page-head { margin-right: calc(var(--side-thread-width) + var(--room-pad)); }
 .au-room-pane > .ra-stage > .ra-scroll, .au-room-pane .ra-dock { padding-inline: calc(var(--room-pad) + var(--pa-dock-x)); }
 .au-room-thread .tn > .ra { position: relative; }
 .au-room-thread .tn > .ra > .ra-face { --pa-ra-face: var(--room-face); position: absolute; left: calc(-1 * var(--room-gutter)); bottom: var(--face-foot); margin: 0; }

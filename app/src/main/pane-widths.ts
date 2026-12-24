@@ -4,7 +4,8 @@ import { evenWidth } from "./pixel-grid";
 
 const LIST = { key: "raphael.sidebar.width", min: 240, max: 400 };
 const PANEL = { key: "raphael.panel.width", min: 300, max: 720 };
-const RAIL = 88, CONVERSATION = 424, DOCK = 1120, OVERLAY_INSET = 16;
+export const CONVERSATION = 424;
+const RAIL = 88, DOCK = 1120, OVERLAY_INSET = 16;
 const ROW_BUTTONS = 3 * 36 + 2 * 10 + 12, WINDOW_BUTTONS = 80 + 8;
 
 export function leastListWidth(root: HTMLElement = document.documentElement): number {

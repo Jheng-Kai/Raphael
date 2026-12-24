@@ -4,7 +4,7 @@
 .mb-chat[data-chat-caption] { --row-hang: 20px; }
 .mb-chat { --row-end: calc(max(var(--sp-3), var(--pa-top-end)) - var(--row-edge)); --row-start: calc(max(var(--sp-3), var(--pa-top-start)) - var(--row-edge)); }
 .page-agent[data-det="open"]:not(.is-room, [data-det-overlay]) .mb-chat { --row-end: calc(var(--sp-3) - var(--row-edge)); }
-@media (min-width: 1100px) { .au-room-pane.has-side-thread { --row-end: calc(var(--sp-3) - var(--row-edge)); } }
+:where(.main.can-split-thread) .au-room-pane.has-side-thread { --row-end: calc(var(--sp-3) - var(--row-edge)); }
 
 .mb-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--side); border-right: 0; padding-top: calc(var(--window-controls-height) + 4px); }
 .mb-top { display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--pa-pad) 6px; }

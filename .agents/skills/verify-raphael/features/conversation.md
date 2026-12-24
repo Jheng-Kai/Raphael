@@ -916,7 +916,7 @@ the room. The mock core of `look` simulates the member's decision for `reaction-
 the tests of `core/tests/members/test_reaction_ask.py`, with fake models only. Not proved by either: a real model
 choosing well between words and a pass.
 
-Room action rows open a side thread. The main room keeps only an N-reply chip under
+Room action rows open a side thread. At 864 px of main area and above the thread takes 440 px beside the room. Below that width it covers the right side. Resize across the limit with a draft and check that the thread stays open and the room holds its place. Room Find and Reply close a covering thread, preserving its draft. A neighbouring thread stays open. The main room keeps only an N-reply chip under
 the root; rooms.messages defaults to the main thread. The existing room worker and
 thread_id carry the replies, with only the root plus that thread in member context.
 No sibling or main-room discussion joins the side context.

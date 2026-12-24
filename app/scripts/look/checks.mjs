@@ -1534,7 +1534,7 @@ export function checkRendered(name, context = {}) {
     }
     if (name === 'room-thread-chip') require(document.querySelector('.room-thread-chip')?.textContent.includes('2 則回覆'), 'only a compact reply count under the root');
     if (name === 'room-thread-open') {
-      require(visible(document.querySelector('.room-side-thread')), 'the side thread opens beside the room');
+      require(visible(document.querySelector('.room-side-thread')) && (document.querySelector('.au-room-pane > .ra-stage').getBoundingClientRect().right <= document.querySelector('.room-side-thread').getBoundingClientRect().left + 1) === !!document.querySelector('.main.can-split-thread'), 'the side thread stands beside the room only when both fit');
       require(document.querySelectorAll('.room-side-thread [data-side-message]').length===3, 'root and two replies are in the side thread');
       require(document.querySelector('.room-side-thread [data-side-message="8203"] .me .owner-message .bubble'), 'side replies retain the shared owner bubble');
       require(document.querySelectorAll('.au-room-thread [data-room-message]').length===1, 'side replies are absent from the main room');
@@ -11547,7 +11547,7 @@ export function checkRendered(name, context = {}) {
     for (const button of tools) { const b = box(button); require(b.right <= page.right + 1, "a tool stays inside its pane"); }
     const at = (x, y) => document.elementFromPoint(x, y);
     const dimmed = (pane.closest(".page-agent")?.dataset.det === "open" && !pane.classList.contains("au-room-pane") && innerWidth < 1120)
-      || (pane.classList.contains("has-side-thread") && innerWidth < 1100);
+      || (pane.classList.contains("has-side-thread") && !pane.closest(".main.can-split-thread"));
     require(head.hasAttribute("data-window-drag"), "the header's empty stretch moves the window");
     if (dimmed && !pane.classList.contains("au-room-pane")) {
       const rowBox = box(pane.closest(".page-agent").querySelector(".mb-det-scrim-row")), grab = at(Math.round(page.left + 40), 14);

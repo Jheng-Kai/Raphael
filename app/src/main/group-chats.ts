@@ -293,7 +293,8 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     return memberOf(list, id) ?? { id };
   } });
   let roomId: number | undefined;
-  let closeSideThread: (() => void) | undefined;
+  let side: AbortController | undefined;
+  const uncoverRoom = (): void => { if (!el.closest(".main.can-split-thread")) side?.abort(); };
   let sideOpening = false;
   let pendingQuestions: { room: number; questions: import("./types").OwnerQuestion[] } | undefined;
   const deliveries = new Map<number, Promise<void>>();
@@ -383,6 +384,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const messageResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureAllMessages.resize) : null;
   messageResize?.observe(thread);
   const finder = mountConversationFind({bar:el.querySelector('.ra-find')!,thread,scroll,
+    changed: open => { if (open) uncoverRoom(); },
     records: () => {
       if (!roomWindow.before && !roomWindow.after) return;
       const mentions = mentionTargets(list);
@@ -627,7 +629,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     } catch (error) { toaster.info(describeError(error)); }
     finally { loadingOlder = false; if (opened) draw(); }
   }
-  function close():void{if(!opened)return;reading.cancel();stopReplySpeech(el);closeSideThread?.();closeSideThread=undefined;if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.stopVoice();drop.reset();attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
+  function close():void{if(!opened)return;reading.cancel();stopReplySpeech(el);side?.abort();if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.stopVoice();drop.reset();attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
   const heading = el.querySelector<HTMLElement>(".au-room-heading")!;
   heading.tabIndex = 0;
   heading.setAttribute("role", "group");
@@ -650,7 +652,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     }
     else if(act==="stop"&&room&&!stopping){stopping=true;const id=room.id;draw();void api.roomStop(id).then(()=>refresh()).catch(error=>toaster.info(describeError(error))).finally(()=>{stopping=false;if(opened)draw();});}
     else if(act==="thread") openSideThread(Number(target.dataset.message));
-    else if(act==="reply"){replyTo=messages.find(m=>m.id===Number(target.dataset.message));draw();composer.input.focus();}
+    else if(act==="reply"){uncoverRoom();replyTo=messages.find(m=>m.id===Number(target.dataset.message));draw();composer.input.focus();}
     else if(act==="jump-reply") void (async () => {
       const id = Number(target.dataset.message), current = roomId;
       while (!messages.some(message => message.id === id) && canOlder && !loadingOlder) {
@@ -689,15 +691,16 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     else if(act==="older") void loadRoomEarlier().then(() => { if (messages[0] && roomWindow.focus(`message:${messages[0].id}`)) draw(); });
   });
   function openSideThread(message: number): void {
-    if (!roomId || sideOpening) return;
+    if (!roomId || (sideOpening && !side?.signal.aborted)) return;
     sideOpening = true;
     const current = roomId;
-    closeSideThread?.(); closeSideThread = undefined;
+    side?.abort();
+    const currentSide = side = new AbortController();
     void openRoomThread(el, _app, current, message, list, () => { if (opened) void refresh(); }, () => {
       if (opened && current === roomId) openSideThread(message);
-    }).then(close => {
-      if (!opened || current !== roomId) close(); else closeSideThread = close;
-    }).catch(error => toaster.info(describeError(error))).finally(() => { sideOpening = false; });
+    }, currentSide.signal).catch(error => {
+      if (!currentSide.signal.aborted) toaster.info(describeError(error));
+    }).finally(() => { if (side === currentSide) sideOpening = false; });
   }
   window.addEventListener("room-deleted",event=>{forgetRoomDraft((event as CustomEvent<number>).detail);});
   const listener=(event?: MainEvent):void=>{
@@ -723,7 +726,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     find:()=>finder.open(),
     async open(id:number){
     reading.cancel();
-    closeSideThread?.(); closeSideThread = undefined;
+    side?.abort();
     if (meetingPanel?.isConnected) closeMenu();
     meetingRow.hidden = true;
     decisions = [];
