@@ -23,6 +23,7 @@ import { adoptPicture } from "../media-cache";
 import { ATTACH_MAX, FILE_MAX_BYTES, TOTAL_MAX_BYTES, attachmentLimit, readComposerFile, attachRefusal, base64Of, bindFilePaste, draftFileHTML, fileMime, fileKind, mountStageDrop } from "../attachments";
 import { closeMediaLightbox, openMediaLightbox } from "../media-lightbox";
 import { keepReadingPlace } from "../reading-place";
+import { pendingSend } from "../composer-send";
 import { wholeLinks } from "../composer-links";
 import { mountSlashMenu } from "../slash-menu";
 import { appCommandOf, runAppCommand, sentAsMessage } from "../app-commands";
@@ -547,6 +548,7 @@ export function createAgent(app: AppContext, places?: {
     roomPane.el.querySelector(".room-picker")!.append(members.picker);
     members.show();
     void members.load();
+    fileSend.cancel();
     void roomPane.open((event as CustomEvent<{roomId:number}>).detail.roomId); proactive.draw();
   });
 
@@ -888,10 +890,11 @@ export function createAgent(app: AppContext, places?: {
     drawQuote();
   }
 
-  const sendable = (): boolean => !files.some(file => file.pending) && missingFiles.length === 0 && typedQuestion(input.value, files.length > 0) !== null;
+  const fileSend = pendingSend(sendButton, () => ({ files, text: input.value, visit: attachmentEpoch, destination: draftKey(), quote: composerQuote, page: pageDraft.pageId }));
+  const sendable = (): boolean => missingFiles.length === 0 && typedQuestion(input.value, files.length > 0) !== null;
 
   function drawFile(): void {
-    sendButton.disabled = !sendable();
+    fit();
     if (!files.length && !missingFiles.length && fileChip.hidden && !fileChip.childElementCount) return;
     const label = esc(t("agent.unattach"));
     for (const [id, chip] of fileChips) {
@@ -1605,8 +1608,8 @@ export function createAgent(app: AppContext, places?: {
   }
 
   async function send(nextStep?: { turnId?: number; text: string }): Promise<void> {
+    if (nextStep === undefined && sendable() && fileSend.defer(attachQueue, () => { if (visible && !roomPane.active) void send(); })) return;
     if (!named) await members.ready();
-    if (nextStep === undefined && (attaching || files.some(file => file.pending))) return;
     if (nextStep === undefined && missingFiles.length > 0) { toaster.info(t("chat.reattach")); return; }
     const command = nextStep === undefined && !files.length && !composerQuote ? appCommandOf(input.value) : null;
     if (command && !sentAsMessage(command)) {
@@ -1690,6 +1693,7 @@ export function createAgent(app: AppContext, places?: {
   function fit(): void {
     const disabled = !sendable();
     if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
+    fileSend.sync();
   }
 
   let example = "";
@@ -1707,7 +1711,7 @@ export function createAgent(app: AppContext, places?: {
     if (input.selectionStart !== end || input.selectionEnd !== end) input.setSelectionRange(end, end);
   }
 
-  async function attachAll(list: readonly File[]): Promise<void> {
+  function attachAll(list: readonly File[]): void {
     prediction.clear();
     const epoch = attachmentEpoch;
     const placed: { file: File; id: number; mime: string; name: string }[] = [];
@@ -1730,28 +1734,15 @@ export function createAgent(app: AppContext, places?: {
       attaching--;
       if (!attaching) composer.removeAttribute("aria-busy");
     });
-    await attachQueue;
   }
 
   function placeFile(file: File, mime: string): { file: File; id: number; mime: string; name: string } | "stop" | null {
     const name = file.name.trim() || `image.${mime.slice(mime.indexOf("/") + 1)}`;
     const refusal = attachRefusal(files.length, mime, file.size, files.reduce((sum, item) => sum + (item.size ?? 0), 0));
-    if (refusal === "count") {
-      toaster.info(t("agent.attachTooMany", { p0: ATTACH_MAX }));
-      return "stop";
-    }
-    if (refusal === "size") {
-      toaster.info(t("agent.attachTooBig", { p0: name, p1: attachmentLimit(mime) / 1024 / 1024 }));
-      return null;
-    }
-    if (refusal === "total") {
-      toaster.info(t("agent.attachTotal", { p0: TOTAL_MAX_BYTES / 1024 / 1024 }));
-      return null;
-    }
-    if (refusal === "empty") {
-      toaster.info(t("agent.attachUnreadable", { p0: name }));
-      return null;
-    }
+    if (refusal === "count") { toaster.info(t("agent.attachTooMany", { p0: ATTACH_MAX })); return "stop"; }
+    if (refusal === "size") { toaster.info(t("agent.attachTooBig", { p0: name, p1: attachmentLimit(mime) / 1024 / 1024 })); return null; }
+    if (refusal === "total") { toaster.info(t("agent.attachTotal", { p0: TOTAL_MAX_BYTES / 1024 / 1024 })); return null; }
+    if (refusal === "empty") { toaster.info(t("agent.attachUnreadable", { p0: name })); return null; }
     const id = ++fileIds;
     const preview = fileKind(mime) === "image" ? URL.createObjectURL(file) : undefined;
     files = [...files, { id, name, mime, size: file.size, data: "", pending: true, ...(preview ? { preview } : {}) }];
@@ -2975,7 +2966,7 @@ export function createAgent(app: AppContext, places?: {
   });
   cancelGesture().register(() => {
     const task = composerTask();
-    return visible && !roomPane.active && task ? {
+    return visible && !roomPane.active && !fileSend.busy && task ? {
       key: task.key, immediate: task.key.startsWith("listening:") || task.key.startsWith("voice:"), button: voiceButton, hint: t("common.cancelAgain"),
       cancel: () => { void (listening ? api.cancelSession() : stopComposerTask()).catch(error => toaster.info(describeError(error))); },
     } : null;
@@ -3345,6 +3336,7 @@ export function createAgent(app: AppContext, places?: {
       pacing.flush();
       loadedThread = false;
       visible = false;
+      fileSend.cancel();
       cancelGesture().sync();
       closeMediaLightbox();
       resetDrop();

@@ -15,6 +15,7 @@ import { closeMenu, esc, ico, iconButton, openPopover, patchHTML, pointMenu, sen
 import { SEP, openActions, type ActionItem } from "./member-column";
 import { copyPicture, copyStoredPicture } from "./picture-message";
 import { openMediaLightbox } from "./media-lightbox";
+import { pendingSend } from "./composer-send";
 import { chipSteps } from "./chip-scroll";
 import { confirmDelete } from "./member-dialogs";
 import "./agent.css";
@@ -240,7 +241,7 @@ export function wavBytes(channels: readonly Float32Array[], rate: number): Uint8
   return bytes;
 }
 
-export function createChatComposer(options: { placeholder(): string; history?(): Promise<readonly string[]>; handOver?(): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; answerPage?(pageId: string, text: string): boolean; stopTask?(): Promise<void> }) {
+export function createChatComposer(options: { placeholder(): string; history?(): Promise<readonly string[]>; handOver?(): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; answerPage?(pageId: string, text: string): boolean; quoteId?(): number | undefined; stopTask?(): Promise<void> }) {
   const el=document.createElement("form");el.className="composer";el.noValidate=true;el.innerHTML=composerHTML();
   const input=mountRichField(el.querySelector<HTMLElement>(".cmp-input")!),send=el.querySelector<HTMLButtonElement>(".cmp-send")!,voice=el.querySelector<HTMLButtonElement>(".cmp-voice")!,picker=el.querySelector<HTMLInputElement>(".cmp-picker")!;
   const learning=bindComposerLearning(input);bindComposerHistory(input,()=>options.history?.()??Promise.resolve([]));
@@ -254,8 +255,14 @@ export function createChatComposer(options: { placeholder(): string; history?():
   let fileId = 0;
   const identify = (file: WireAttachment): DraftFile => ({ wire: file, id: ++fileId });
   const readyFiles = (): WireAttachment[] => files.filter(file => !file.pending).map(file => file.wire);
-  let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null,attachQueue:Promise<void>=Promise.resolve(),attaching=0,busy=false,recording=false,starting=false,stream:MediaStream|undefined,recorder:MediaRecorder|undefined;
-  const draw=():void=>{if(disposed)return;input.placeholder=options.placeholder();input.setAttribute("aria-label",input.placeholder);send.disabled=busy||attaching>0||recording||starting||(!input.value.trim()&&!files.length);if(!recording&&!transcribing&&taskState==="idle")patchHTML(voice,ico("mic"));voice.setAttribute("aria-label",t(recording?"rooms.stopVoice":"agent.voice"));voice.setAttribute("aria-pressed",String(recording));voice.disabled=starting||transcribing||(busy&&!transcribing);drawTaskSlot(el,recording||transcribing?"recording":taskState,stoppingTask);voice.disabled ||= starting||transcribing;el.querySelector(".cmp-attach")!.setAttribute("aria-label",t("agent.attach"));drawFiles();};
+  let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null,attachQueue:Promise<void>=Promise.resolve(),busy=false,recording=false,starting=false,stream:MediaStream|undefined,recorder:MediaRecorder|undefined;
+  const pending = pendingSend(send, () => ({ files, text: input.value, visit: revision, quote: options.quoteId?.(), page: pageDraft.pageId }));
+  const syncSend = (): void => {
+    const disabled = busy || recording || starting || (!input.value.trim() && !files.length);
+    if (send.disabled !== disabled) send.disabled = disabled;
+    pending.sync();
+  };
+  const draw=():void=>{if(disposed)return;input.placeholder=options.placeholder();input.setAttribute("aria-label",input.placeholder);syncSend();if(!recording&&!transcribing&&taskState==="idle")patchHTML(voice,ico("mic"));voice.setAttribute("aria-label",t(recording?"rooms.stopVoice":"agent.voice"));voice.setAttribute("aria-pressed",String(recording));voice.disabled=starting||transcribing||(busy&&!transcribing);drawTaskSlot(el,recording||transcribing?"recording":taskState,stoppingTask);voice.disabled ||= starting||transcribing;el.querySelector(".cmp-attach")!.setAttribute("aria-label",t("agent.attach"));drawFiles();};
   const drawFiles = (): void => {
     if (drawnFiles === files) return;
     drawnFiles = files;
@@ -290,7 +297,6 @@ export function createChatComposer(options: { placeholder(): string; history?():
       placed.push({ draft, file });
     }
     if (!placed.length) return;
-    attaching++;
     draw();
     attachQueue = attachQueue.then(async () => {
       for (const { draft, file } of placed) {
@@ -313,7 +319,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
           if (draft.preview) URL.revokeObjectURL(draft.preview);
         }
       }
-    }).finally(() => { attaching--; draw(); });
+    });
   };
   const fit=():void=>{draw();};
   const settleFailure = (): void => el.querySelector(".composer-failure")?.remove();
@@ -334,7 +340,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
   };
   el.addEventListener("submit", e => {
     e.preventDefault();
-    if (send.disabled) return;
+    if (disposed || send.disabled || pending.defer(attachQueue, () => el.requestSubmit())) return;
     settleFailure();
     const text = input.value, snapshot = readyFiles(), submitted = revision;
     const sourcePage = pageDraft.pageId;
@@ -352,10 +358,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
       giveBack(text, snapshot, sourcePage);
     }).finally(() => { if (submitted === revision) { fit(); input.focus(); } });
   });
-  input.addEventListener("input", () => {
-    const disabled = busy || attaching > 0 || recording || starting || (!input.value.trim() && !files.length);
-    if (send.disabled !== disabled) send.disabled = disabled;
-  });
+  input.addEventListener("input", syncSend);
   input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();el.requestSubmit();}});
   el.querySelector<HTMLElement>(".cmp-attach")!.addEventListener("click",()=>{picker.value="";picker.click();});
   const stopMode = bindActionMode(el.querySelector<HTMLElement>(".cmp-mode")!), stopRow = bindComposerRow(el);
@@ -427,12 +430,13 @@ export function createChatComposer(options: { placeholder(): string; history?():
       discardVoice=false;recorder.start(1000);recording=true;
     })().catch(error=>{if(run!==taskRun)return;release();toaster.info(error instanceof DOMException && error.name==="NotAllowedError" ? t("chat.microphoneDenied") : describeError(error));}).finally(()=>{if(run===taskRun)starting=false;draw();});
   });
-  const stopCancel = cancelGesture().register(() => (starting || recording || transcribing || taskState !== "idle") ? { key: `composer:${revision}:${taskRun}:${recording}:${transcribing}`, immediate: starting || recording || transcribing, button: voice, hint: t("common.cancelAgain"), cancel: () => { if(starting||recording||transcribing)cancelVoice();else voice.click(); } } : null);
+  const stopCancel = cancelGesture().register(() => !pending.busy && (starting || recording || transcribing || taskState !== "idle") ? { key: `composer:${revision}:${taskRun}:${recording}:${transcribing}`, immediate: starting || recording || transcribing, button: voice, hint: t("common.cancelAgain"), cancel: () => { if(starting||recording||transcribing)cancelVoice();else voice.click(); } } : null);
   const stopLocale = onLocaleChange(() => { drawnFiles = null; draw(); });
   draw();
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
+    pending.cancel();
     leaveVoice(); revision++;
     stopCancel(); stopLocale(); stopRow(); stopMode(); pageDraft.dispose();
     richFieldOf(input)?.destroy();

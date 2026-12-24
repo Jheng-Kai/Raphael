@@ -370,7 +370,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     scroll.scrollTop=top+scroll.scrollHeight-height;
   }});
   const sendingRooms=new Set<number>(),pendingStops=new Set<number>();
-  const composer=createChatComposer({history:()=>roomId===undefined?Promise.resolve([]):api.agentSent({room_id:roomId}),stopTask:stopRoom,placeholder:()=>questionWaits([], pendingQuestions && pendingQuestions.room===roomId ? pendingQuestions.questions : []) ? t("ownerQuestion.type") : t("rooms.message"),answerPage:(id,text)=>!replyTo && answerOwnerPage(thread,id,text,()=>{void refresh();}),handOver(){
+  const composer=createChatComposer({quoteId:()=>replyTo?.id,history:()=>roomId===undefined?Promise.resolve([]):api.agentSent({room_id:roomId}),stopTask:stopRoom,placeholder:()=>questionWaits([], pendingQuestions && pendingQuestions.room===roomId ? pendingQuestions.questions : []) ? t("ownerQuestion.type") : t("rooms.message"),answerPage:(id,text)=>!replyTo && answerOwnerPage(thread,id,text,()=>{void refresh();}),handOver(){
     const id = roomId!, typed = drafts.get(id);
     keepRoomDraft(id);
     return speech => {

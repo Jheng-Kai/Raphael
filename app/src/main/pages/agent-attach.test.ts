@@ -67,6 +67,7 @@ function mount() {
   } as unknown as AppContext;
   const agent = createAgent(app);
   document.body.append(agent.el);
+  agent.el.hidden = false;
   agent.show();
   const picker = (): HTMLInputElement => agent.el.querySelector<HTMLInputElement>(".cmp-picker")!;
   const field = (): HTMLTextAreaElement => agent.el.querySelector<HTMLTextAreaElement>(".cmp-input")!;
@@ -121,7 +122,7 @@ test("Remove still targets the same file when the read finishes under its menu",
 });
 
 describe("files dropped onto the thread", () => {
-  test("send is not offered while a file is read, Enter sends nothing, and the pending image opens in the lightbox", async () => {
+  test("Send waits once for a file and the outgoing picture opens in the lightbox", async () => {
     let finishRead!: (buffer: ArrayBuffer) => void;
     let finishSend!: () => void;
     api.agentAskText.mockImplementation(() => new Promise<void>(resolve => { finishSend = resolve; }));
@@ -131,13 +132,15 @@ describe("files dropped onto the thread", () => {
     Object.defineProperty(picker(), "files", { value: [file], configurable: true });
     picker().dispatchEvent(new Event("change")); await Promise.resolve(); await Promise.resolve();
     const send = agent.el.querySelector<HTMLButtonElement>(".cmp-send")!, input = agent.el.querySelector<HTMLTextAreaElement>(".cmp-input")!;
-    expect(send.disabled).toBe(true);
-    agent.el.querySelector<HTMLFormElement>(".composer")!.requestSubmit();
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
-    finishRead(PNG.buffer); await flush();
-    expect(api.agentAskText).not.toHaveBeenCalled();
     expect(send.disabled).toBe(false);
-    agent.el.querySelector<HTMLFormElement>(".composer")!.requestSubmit(); await flush();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+    expect(send.getAttribute("aria-busy")).toBe("true");
+    expect(send.querySelector(".spin")).not.toBeNull();
+    expect(send.disabled).toBe(false);
+    send.click();
+    expect(api.agentAskText).not.toHaveBeenCalled();
+    finishRead(PNG.buffer); await flush();
+    expect(send.hasAttribute("aria-busy")).toBe(false);
     expect(api.agentAskText).toHaveBeenCalledTimes(1);
     agent.el.querySelector<HTMLButtonElement>('[data-act="attachment-image"]')!.click();
     expect(document.querySelector<HTMLImageElement>(".media-lightbox .lb-img")!.src).toBe(`data:image/png;base64,${base64Of(PNG)}`);
@@ -145,6 +148,28 @@ describe("files dropped onto the thread", () => {
     expect(document.querySelector(".media-lightbox")).toBeNull();
     finishSend(); await flush(); agent.hide();
   });
+  test.each(["edit", "remove", "leave", "failure"])("a waiting send stops on a draft change or read error (%s)", async action => {
+    const { agent, pick, field } = mount(); await flush();
+    let finish!: () => void;
+    const file = pdf();
+    Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>((resolve, reject) => {
+      finish = () => action === "failure" ? reject(new Error()) : resolve(PDF.buffer);
+    }) });
+    field().value = "Draft";
+    await pick(file);
+    const send = agent.el.querySelector<HTMLButtonElement>(".cmp-send")!;
+    send.click();
+    expect(send.getAttribute("aria-busy")).toBe("true");
+    if (action === "leave") agent.hide();
+    if (action === "edit") { field().value = "Changed"; field().dispatchEvent(new Event("input")); }
+    if (action === "remove") agent.el.querySelector<HTMLButtonElement>(".chip-x")!.click();
+    finish(); await flush();
+    expect(api.agentAskText).not.toHaveBeenCalled();
+    expect(send.hasAttribute("aria-busy")).toBe(false);
+    if (action === "failure") expect(vi.mocked(toaster.info).mock.lastCall?.[0]).toContain(file.name);
+    if (action !== "leave") agent.hide();
+  });
+
   test("a chip stands the moment a file is added, busy until its bytes are read, and a file taken away meanwhile is not sent", async () => {
     const reads: ((buffer: ArrayBuffer) => void)[] = [];
     const { agent, picker, chips } = mount(); await flush();

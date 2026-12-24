@@ -118,16 +118,46 @@ test("attachment-only delivery uses the shared composer and keeps the file on fa
  view.el.requestSubmit();await flush();expect(send).toHaveBeenLastCalledWith("",[{name:"notes.txt",mime:"text/plain",data:btoa("notes")}]);expect(view.el.querySelector<HTMLElement>(".cmp-file")!.hidden).toBe(true);
 });
 
-test("a room's chip stands the moment a file is added, busy and unsendable until its bytes are read",async()=>{
+test("a room offers Send while its file is busy and waits for its bytes",async()=>{
  const {view,send}=mount();const picker=view.el.querySelector<HTMLInputElement>(".cmp-picker")!;let read!:(buffer:ArrayBuffer)=>void;
  Object.defineProperty(picker,"files",{value:[{name:"notes.txt",type:"text/plain",size:5,arrayBuffer:()=>new Promise<ArrayBuffer>(resolve=>{read=resolve;})}]});picker.dispatchEvent(new Event("change"));
  const chip=view.el.querySelector<HTMLElement>(".cmp-file .cmp-chip")!;
  expect(chip.textContent).toContain("notes.txt");expect(chip.getAttribute("aria-busy")).toBe("true");
- expect(view.el.querySelector<HTMLButtonElement>(".cmp-send")!.disabled).toBe(true);
+ const button = view.el.querySelector<HTMLButtonElement>(".cmp-send")!;
+ view.setTaskState("running");
+ expect(button.disabled).toBe(false);
  expect(view.snapshot().files).toEqual([]);
- await flush();read(new TextEncoder().encode("notes").buffer);await flush();
- expect(view.el.querySelector(".cmp-file .cmp-chip")!.hasAttribute("aria-busy")).toBe(false);
- view.el.requestSubmit();await flush();expect(send).toHaveBeenLastCalledWith("",[{name:"notes.txt",mime:"text/plain",data:btoa("notes")}]);
+ button.click(); view.el.requestSubmit(); await flush();
+ expect(button.disabled).toBe(false);
+ expect(button.getAttribute("aria-busy")).toBe("true");
+ expect(send).not.toHaveBeenCalled();
+ read(new TextEncoder().encode("notes").buffer);await flush();
+ expect(button.hasAttribute("aria-busy")).toBe(false);
+ expect(view.el.querySelector(".cmp-chip")).toBeNull();
+ expect(send).toHaveBeenCalledExactlyOnceWith("",[{name:"notes.txt",mime:"text/plain",data:btoa("notes")}]);
+});
+
+test.each(["words", "add", "remove", "room", "failure", "close"])("a room sends no changed draft after waiting for a read (%s)", async action => {
+  const { view, send } = mount();
+  view.setDraft("Draft");
+  let finish!: () => void;
+  const file = new File(["first"], "one.txt");
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>((resolve, reject) => {
+    finish = () => action === "failure" ? reject(new Error()) : resolve(new Uint8Array([1]).buffer);
+  }) });
+  view.addFiles([file]); await flush();
+  view.el.requestSubmit();
+  expect(view.el.querySelector(".cmp-send[aria-busy=true]")).not.toBeNull();
+  if (action === "words") { view.input.value = "Changed"; view.input.dispatchEvent(new Event("input")); }
+  if (action === "add") view.addFiles([new File(["second"], "two.txt")]);
+  if (action === "remove") view.el.querySelector<HTMLButtonElement>(".chip-x")!.click();
+  if (action === "room") view.setDraft("Draft");
+  if (action === "close") view.dispose();
+  finish(); await flush();
+  expect(send).not.toHaveBeenCalled();
+  expect(view.el.querySelector(".cmp-send[aria-busy]")).toBeNull();
+  if (action === "failure") expect(document.querySelector(".toast")?.textContent).toContain("one.txt");
+  view.dispose();
 });
 
 test("plus only attaches, and the permission mode is its own named control on the model menu's card, with what each mode does", async () => {
