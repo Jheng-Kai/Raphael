@@ -62,6 +62,23 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 
 const light = (): string | undefined => $("#side > .rz-entry").querySelector<HTMLElement>(".mb-dot")?.dataset.light;
 
+test("Raphael's tabs keep one tab stop and follow arrows and both ends across redraws", async () => {
+  const { proactive } = mount();
+  await proactive.load();
+  const selected = () => $('.rz-tab[aria-selected="true"]');
+  selected().focus();
+  for (const [key, view] of [["ArrowLeft", "tasks"], ["ArrowRight", "feed"], ["ArrowRight", "ideas"], ["End", "tasks"], ["Home", "feed"]]) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    selected().dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(proactive.view()).toBe(view);
+    expect([...document.querySelectorAll<HTMLElement>(".rz-tab")].filter(tab => tab.tabIndex === 0)).toEqual([selected()]);
+    expect(document.activeElement).toBe(selected());
+    proactive.follow({ type: "MembersChanged" });
+    expect(document.activeElement).toBe(selected());
+  }
+});
+
 describe("Raphael's entry at the top of the sidebar", () => {
   test("stays hidden until the roster is read, then holds Raphael's moving face, name and light, never a count, and opens Raphael", async () => {
     answers["proactive.overview"] = () => overview({ active: [task(1, "needs"), task(2, "review"), task(3, "running")], counts: { proposals: 2, active: 3, waiting: 1 } });

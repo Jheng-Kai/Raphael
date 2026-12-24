@@ -176,14 +176,14 @@ describe("the keys", () => {
     expect(document.querySelector("#a [data-member-more]")!.getAttribute("aria-expanded")).toBe("true");
   });
 
-  test("Escape closes the menu a key opened and gives the focus back to the ⋯", () => {
+  test("Escape from a keyboard menu returns to the row even when its overflow button is hidden", () => {
     const row = document.getElementById("open-b")!;
     row.focus();
     menuKey(row);
     expect(popover()).not.toBeNull();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(popover()).toBeNull();
-    expect(document.activeElement).toBe(document.querySelector("#b [data-member-more]"));
+    expect(document.activeElement).toBe(row);
   });
 });
 

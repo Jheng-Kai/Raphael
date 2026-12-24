@@ -660,6 +660,25 @@ test("room thread uses owner bubbles and keeps room turns out of private navigat
  expect(document.querySelector('[data-room-act="turn"]')).toBeNull();expect(document.querySelector('.cmp-attach')).not.toBeNull();expect(document.querySelector('.cmp-voice')).not.toBeNull();expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
+test("the focused room pill opens its context menu with either key and regains focus", async () => {
+  const stop = installContextMenus(), view = await pane();
+  try {
+    const pill = view.el.querySelector<HTMLElement>(".au-room-heading")!;
+    expect(pill.tabIndex).toBe(0);
+    pill.focus();
+    for (const key of ["ContextMenu", "F10"]) {
+      const event = new KeyboardEvent("keydown", { key, shiftKey: key === "F10", bubbles: true, cancelable: true });
+      pill.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.querySelector('#app-popover [data-pick="members"]')).not.toBeNull();
+      expect(pill.getAttribute("aria-expanded")).toBe("true");
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(pill.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(pill);
+    }
+  } finally { stop(); view.close(); }
+});
+
 test("room header members menu saves selected identities",async()=>{
  await pane();document.querySelector<HTMLElement>('[data-room-menu]')!.click();document.querySelector<HTMLElement>('#app-popover [data-pick="members"]')!.click();
  await flush();

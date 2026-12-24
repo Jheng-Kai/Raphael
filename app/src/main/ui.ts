@@ -341,6 +341,7 @@ interface MenuState {
   onKey?: (e: KeyboardEvent) => boolean; onClose?: () => void;
   parent: MenuState | null; placement?: "beside" | "start" | "below" | "pointer" | "above" | "center" | "right" | "middle"; anchorRect?: () => DOMRect;
   at?: PointerAt;
+  invoker?: HTMLElement;
   stopHover?: () => void;
   refreshHover?: () => void;
   completion?: (choices: Choice[], pick: (value: string) => void, anchorRect?: () => DOMRect) => void;
@@ -365,19 +366,22 @@ export function releaseTip(hide: () => void): void {
   if (activeTip === hide) activeTip = null;
 }
 
-interface PointerAt { x: number; y: number; until: number }
+interface PointerAt { x: number; y: number; until: number; invoker?: HTMLElement }
 const pointedAt = new WeakMap<HTMLElement, PointerAt>();
 const POINTED_GRACE_MS = 1500;
 
-export function pointMenu(anchor: HTMLElement, at?: { x: number; y: number }): void {
+export function pointMenu(anchor: HTMLElement, at?: Omit<PointerAt, "until">): void {
   if (at) pointedAt.set(anchor, { ...at, until: performance.now() + POINTED_GRACE_MS });
   else pointedAt.delete(anchor);
 }
 
-export function pressOverflow(button: HTMLElement, at?: { x: number; y: number }): void {
+let overflowInvoker: HTMLElement | undefined;
+export function pressOverflow(button: HTMLElement, at?: { x: number; y: number }, invoker?: HTMLElement): void {
   if (!menu?.el.contains(button)) closeMenu();
-  pointMenu(button, at);
-  pressWithoutOpener(() => button.click());
+  pointMenu(button, at && { ...at, invoker });
+  overflowInvoker = invoker;
+  try { pressWithoutOpener(() => button.click()); }
+  finally { overflowInvoker = undefined; }
 }
 
 export function closeMenu(): void {
@@ -403,6 +407,10 @@ function closeMenuLevel(): void {
   closing.stopHover?.();
   closing.anchor.setAttribute("aria-expanded", "false");
   closing.anchor.removeAttribute("aria-controls");
+  if (closing.invoker?.getAttribute("aria-haspopup") === "menu") {
+    closing.invoker.setAttribute("aria-expanded", "false");
+    closing.invoker.removeAttribute("aria-controls");
+  }
   closing.el.remove();
   if (closing.at) closing.at.until = performance.now() + POINTED_GRACE_MS;
   closing.onClose?.();
@@ -431,6 +439,8 @@ function listenForMenuEvents(): void {
       closeMenu();
       return;
     }
+    if (target instanceof Element && target.tagName === "INPUT" && target.getAttribute("type") === "range" &&
+        ["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "Home", "End", "PageUp", "PageDown"].includes(e.key)) return;
     if (menu.onKey?.(e)) {
       e.preventDefault();
       return;
@@ -456,6 +466,22 @@ function listenForMenuEvents(): void {
     }
     if (e.key === "ArrowRight" && (document.activeElement as HTMLElement | null)?.getAttribute("aria-haspopup") === "menu") {
       e.preventDefault(); (document.activeElement as HTMLElement).click(); return;
+    }
+    if (!e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey && /^\p{L}$/u.test(e.key) &&
+        menu.el.getAttribute("role") === "menu" && insideMenus(target) &&
+        !menu.el.querySelector('input, textarea, [contenteditable="true"]')) {
+      const items = menuItems(menu.el), start = items.indexOf(document.activeElement as HTMLButtonElement);
+      const letter = e.key.toLocaleLowerCase();
+      for (let step = 1; step <= items.length; step++) {
+        const item = items[(start + step) % items.length];
+        if (item.getAttribute("aria-disabled") === "true") continue;
+        const name = item.querySelector(".mt")?.textContent || item.getAttribute("aria-label") || item.textContent;
+        if (name?.trimStart().toLocaleLowerCase().startsWith(letter)) {
+          e.preventDefault();
+          item.focus();
+          return;
+        }
+      }
     }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
     const items = menuItems(menu.el);
@@ -720,11 +746,16 @@ export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions
       if (focused && !pressWentThrough()) anchor.focus({ preventScroll: true });
     }
     : () => { const root = menuRootAnchor(); closeMenu(); if (!pressWentThrough()) root?.focus({ preventScroll: true }); };
-  menu = { el, anchor, rect, parent, placement: at ? "pointer" : o.placement, anchorRect: at ? () => pointRect(at) : o.anchorRect, at,
+  const invoker = at?.invoker ?? overflowInvoker;
+  menu = { el, anchor, rect, parent, invoker, placement: at ? "pointer" : o.placement, anchorRect: at ? () => pointRect(at) : o.anchorRect, at,
     stopOutside: registerDismissal(el, dismiss, undefined, parent?.el ?? anchor,
       o.navigation ?? { step: direction => direction === "forward" }), onKey: o.onKey, onClose: o.onClose };
   anchor.setAttribute("aria-expanded", "true");
   anchor.setAttribute("aria-controls", el.id);
+  if (invoker?.getAttribute("aria-haspopup") === "menu") {
+    invoker.setAttribute("aria-expanded", "true");
+    invoker.setAttribute("aria-controls", el.id);
+  }
   if (!o.deferPlacement) placeMenu();
   listenForSubmenus(menu);
   return el;
@@ -733,7 +764,13 @@ export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions
 function menuRootAnchor(): HTMLElement | undefined {
   let root = menu;
   while (root?.parent) root = root.parent;
-  return root?.anchor;
+  return root?.invoker?.isConnected ? root.invoker : root?.anchor;
+}
+
+export function closeMenuAndFocus(anchor: HTMLElement): void {
+  const target = menuRootAnchor() ?? anchor;
+  closeMenu();
+  target.focus({ preventScroll: true });
 }
 
 export interface MenuAction {

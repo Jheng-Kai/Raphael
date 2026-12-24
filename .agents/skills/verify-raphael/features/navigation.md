@@ -2,6 +2,9 @@
 
 ## Sub-features
 
+Raphael's Feed, Ideas and Tasks tabs have one Tab stop. Left and Right wrap, Home and End reach either end.
+An ordinary menu cycles through names by their first letter. Fields keep typing and the model range keeps its own keys.
+
 ### Product contract (R-SIDE-01 and R-SIDE-02)
 
 There is no Home page. The app opens on Raphael's conversation, with nobody named and no thread read until the roster

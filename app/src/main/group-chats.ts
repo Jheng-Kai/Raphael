@@ -426,6 +426,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     const follows =!drewOnce || (!roomWindow.after && richScrollFollows(scroll));
     snapshot = roomStamp();
     patchHTML(el.querySelector('.au-room-heading')!,`<div class="au-room-faces">${chiefFirst(room.member_ids.map(id => ({ id })), primaryIdOf(list)).map(({ id })=>{const m=person(id);return m?`<span class="au-room-participant" data-tooltip="${esc(memberRole(m)?`${m.name} · ${memberRole(m)}`:m.name)}">${faceHTML(m,24)}${id===primaryIdOf(list)?`<span class="au-room-crown" role="img" aria-label="${esc(t("rooms.chief"))}"></span>`:""}</span>`:"";}).join("")}</div><b>${esc(room.is_team ? t("rooms.team") : room.name)}</b>`);
+    heading.setAttribute("aria-label", room.is_team ? t("rooms.team") : room.name);
     const active=exchange&&["queued","running"].includes(exchange.state);
     composer.setTaskState(active || handoffs.some(task=>["queued","running","waiting"].includes(task.state)) ? "running" : sendingRooms.has(room.id) ? "ack" : "idle");
     let statusHTML=room.membership_state==="needs_adjustment"?btn(esc(t("rooms.adjustMembers")),"sm",' data-room-act="members"'):"";
@@ -578,6 +579,12 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     finally { loadingOlder = false; if (opened) draw(); }
   }
   function close():void{if(!opened)return;stopReplySpeech(el);closeSideThread?.();closeSideThread=undefined;if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.stopVoice();drop.reset();attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
+  const heading = el.querySelector<HTMLElement>(".au-room-heading")!;
+  heading.tabIndex = 0;
+  heading.setAttribute("role", "group");
+  heading.setAttribute("aria-haspopup", "menu");
+  heading.setAttribute("aria-expanded", "false");
+  heading.setAttribute("aria-keyshortcuts", "ContextMenu Shift+F10");
   el.querySelector('[data-room-menu]')!.addEventListener('click',e=>{if(room)roomActions(e.currentTarget as HTMLElement,room,()=>void refresh(),close);});
   el.addEventListener('click',e=>{const target=(e.target as Element).closest<HTMLElement>('[data-room-act],[data-act]');if(!target)return;const act=target.dataset.roomAct??target.dataset.act;if(["turn","copy-message","read-aloud","copy-picture","copy-code","attachment-open","attachment-image","older"].includes(act??""))e.stopPropagation();
     if(act==="private-work") openMemberThread(_app,Number(target.dataset.member),Number(target.dataset.turn));
