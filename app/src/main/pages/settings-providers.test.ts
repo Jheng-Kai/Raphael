@@ -450,6 +450,30 @@ test("a refused monthly limit is said under the field with the typed value kept,
   said.mockRestore();
 });
 
+test("a limit that was refused is not sent again by closing the popover unless it was changed", async () => {
+  api.statusGet.mockResolvedValue({ openrouter: null, spend: { month_usd: 3, today_usd: 0, limit_usd: 20, forecast_usd: 6, daily: [] } });
+  api.settingsGet.mockResolvedValue({ settings: { stt_engine: "cloud", monthly_limit_usd: 20 } });
+  api.settingsSet.mockReset().mockRejectedValue(new Error("refused"));
+  const said = vi.spyOn(toaster, "info").mockImplementation(() => {});
+  await mount("usage"); await flush();
+  const field = () => document.querySelector<HTMLInputElement>("#app-popover.usage-cap #limit-input")!;
+  const type = (value: string) => { field().value = value; field().dispatchEvent(new Event("input", { bubbles: true })); };
+  const enter = () => field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  click('[data-act="usage-cap"]');
+  type("30"); enter(); await flush();
+  field().dispatchEvent(new Event("change", { bubbles: true }));
+  enter(); await flush();
+  expect(api.settingsSet).toHaveBeenCalledTimes(2);
+  document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); await flush();
+  expect(document.querySelector("#app-popover.usage-cap")).toBeNull();
+  expect(api.settingsSet).toHaveBeenCalledTimes(2);
+  expect(said).not.toHaveBeenCalled();
+  click('[data-act="usage-cap"]');
+  type("30"); click('[data-act="usage-cap"]'); await flush();
+  expect(api.settingsSet).toHaveBeenCalledTimes(3);
+  said.mockRestore();
+});
+
 test("分析 reads its period from the core when it is opened, groups the one card without reading again, and reads 30 days when asked", async () => {
   api.membersList.mockResolvedValue({ members: [{ id: 0, name: "Raphael", avatar: "" }, { id: 2, name: "Mori", avatar: "" }], groups: [] });
   await mount("usage");
