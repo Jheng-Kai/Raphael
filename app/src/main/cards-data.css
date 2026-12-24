@@ -12,7 +12,7 @@
 .rich-form .data-summary > .btn.data-toggle { padding-inline: calc(var(--sp-2) - var(--hair)); border-radius: var(--r-item); }
 .stock-price[data-point] { border-radius: var(--r-item); }
 .data-item > .card-detail { padding-inline: var(--sp-2); }
-.rich-form [data-rich-act="card-more"] { margin-inline-start: calc(-1 * var(--sp-2)); padding-inline: calc(var(--sp-2) - var(--hair)); }
+.rich-form :is([data-rich-act="card-more"], .trip-more):not([hidden]) { display: flex; width: max-content; margin: var(--sp-2) 0 0 calc(-1 * var(--sp-2)); padding-inline: calc(var(--sp-2) - var(--hair)); }
 .btn.data-toggle { flex: 1; text-align: start; font: inherit; color: inherit; background: transparent; border-color: transparent; white-space: normal; justify-content: space-between; gap: var(--sp-3); }
 .data-toggle .i { flex: none; color: var(--text-2); }
 .data-toggle[aria-expanded=true] .i { transform: rotate(180deg); }

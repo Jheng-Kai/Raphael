@@ -213,3 +213,9 @@ test("a card's rows stand on the title's line, with a rounded wash that no hairl
     expect(readFileSync(`src/main/${sheet}.css`, "utf8")).not.toMatch(/\.(data-row|data-item|shop-item|trip-row)[^{]*\{[^}]*border-(top|inline-start):/);
   }
 });
+
+test("the pill that shows more stands a row's distance under the last row, its words on the rows' line", () => {
+  const css = readFileSync("src/main/cards-data.css", "utf8");
+  expect(css).toContain('.rich-form :is([data-rich-act="card-more"], .trip-more):not([hidden]) { display: flex; width: max-content; margin: var(--sp-2) 0 0 calc(-1 * var(--sp-2)); padding-inline: calc(var(--sp-2) - var(--hair)); }');
+  expect(readFileSync("src/main/cards-travel.css", "utf8")).not.toContain(".trip-more {");
+});

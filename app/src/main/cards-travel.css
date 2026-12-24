@@ -25,7 +25,6 @@
 .trip-cost, .trip-day { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); justify-items: start; padding-top: var(--sp-2); }
 .trip-hotel .trip-cost { margin-top: auto; }
 .trip-day { margin-block-start: var(--sp-2); gap: var(--sp-2); }
-.trip .trip-more { display: flex; margin: var(--sp-2) auto; }
 .trip-leg { padding-block: var(--sp-2); }
 .trip-flight { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr) minmax(0, 1fr); align-items: center; gap: var(--sp-2) var(--sp-3); }
 .trip-carrier { display: flex; align-items: center; gap: var(--sp-2); }
