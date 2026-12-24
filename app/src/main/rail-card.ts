@@ -21,14 +21,20 @@ export function railCard(nav: HTMLElement): () => void {
   card.hidden = true;
   nav.append(card);
   const [name, action, line] = [...card.children] as [HTMLElement, HTMLElement, HTMLElement];
-  let row: HTMLElement | null = null, over: HTMLElement | null = null, spent = false;
+  let row: HTMLElement | null = null, over: HTMLElement | null = null, spent = false, keyboard = false;
   let opening: ReturnType<typeof setTimeout> | undefined, warm: ReturnType<typeof setTimeout> | undefined;
 
   const rowOf = (event: Event): HTMLElement | null => (event.target as Element).closest<HTMLElement>(FACES);
-  const heldByKeys = (): boolean => root.hasAttribute("data-keys") && row !== null && row === document.activeElement;
+  const releaseKeyboard = (event: PointerEvent): void => {
+    if (!event.movementX && !event.movementY) return;
+    if (event.target instanceof Node && row?.contains(event.target)) { over = row; spent = true; }
+    hide();
+  };
   const cool = (): void => { clearTimeout(warm); warm = undefined; };
 
   const hide = (): void => {
+    if (keyboard) window.removeEventListener("pointermove", releaseKeyboard, true);
+    keyboard = false;
     releaseTip(hide);
     clearTimeout(opening);
     observer.disconnect();
@@ -67,7 +73,11 @@ export function railCard(nav: HTMLElement): () => void {
     if (card.hidden) card.hidden = false;
     else if (measure) card.style.removeProperty("--rail-words");
     const face = row.getBoundingClientRect(), scroll = row.closest(".mb-scroll")?.getBoundingClientRect();
-    if (!face.height || face.top >= Math.min(innerHeight, scroll?.bottom ?? innerHeight) || face.bottom <= Math.max(0, scroll?.top ?? 0)) { hide(); return; }
+    if (!face.height || face.top >= Math.min(innerHeight, scroll?.bottom ?? innerHeight) || face.bottom <= Math.max(0, scroll?.top ?? 0)) {
+      if (keyboard) card.hidden = true;
+      else hide();
+      return;
+    }
     const height = Math.min(card.getBoundingClientRect().height, innerHeight - 2 * INSET);
     const top = Math.max(INSET, Math.min(innerHeight - height - INSET, face.top + (face.height - height) / 2));
     const width = measure ? words && `${Math.ceil(textWidth(line))}px` : card.style.getPropertyValue("--rail-words");
@@ -82,37 +92,40 @@ export function railCard(nav: HTMLElement): () => void {
 
   const show = (): void => {
     draw();
-    if (!row) return;
+    if (!row || card.hidden) return;
     observer.observe(row, { subtree: true, childList: true, characterData: true,
       attributeFilter: ["aria-describedby", "aria-label", "data-line", "data-light", "data-tooltip", "hidden"] });
     for (let parent = row.parentElement; parent && parent !== nav; parent = parent.parentElement) {
       observer.observe(parent, { childList: true, attributeFilter: ["hidden", "inert", "data-open"] });
     }
   };
-  const aim = (next: HTMLElement | null, now = false): void => {
-    if (next === row) return;
+  const aim = (next: HTMLElement | null, via: "pointer" | "keyboard" | "scroll" = "pointer"): void => {
+    if (next === row && via === "pointer") return;
     hide();
     if (!next || !root.hasAttribute("data-sidebar-collapsed") || !claimTip(hide)) return;
     row = next;
-    if (now || warm) show(); else opening = setTimeout(show, FIRST_MS);
+    keyboard = via !== "pointer";
+    if (keyboard) window.addEventListener("pointermove", releaseKeyboard, true);
+    if (via === "keyboard" || warm) show(); else opening = setTimeout(show, FIRST_MS);
   };
-  const point = (event: Event): void => {
-    if (typingNow()) return;
+  const point = (event: PointerEvent): void => {
+    if (event.pointerType === "touch" || event.buttons || typingNow()) return;
     const next = rowOf(event);
     if (next !== over) { over = next; spent = false; }
     if (!spent) aim(next);
   };
 
-  nav.addEventListener("pointerover", event => { if (!heldByKeys()) point(event); });
+  nav.addEventListener("pointerover", event => { if (!keyboard) point(event); });
   nav.addEventListener("pointermove", event => { if (event.movementX || event.movementY) point(event); });
-  nav.addEventListener("pointerleave", () => { over = null; if (!heldByKeys()) hide(); });
-  nav.addEventListener("focusin", event => { if (root.hasAttribute("data-keys")) aim(rowOf(event), true); });
+  nav.addEventListener("pointerleave", () => { over = null; if (!keyboard) hide(); });
+  nav.addEventListener("focusin", event => { if (root.hasAttribute("data-keys")) aim(rowOf(event), "keyboard"); });
   nav.addEventListener("focusout", event => { if (rowOf(event) === row) hide(); });
   nav.addEventListener("scroll", () => {
-    const held = heldByKeys() ? row : null;
-    hide(); cool(); aim(held);
+    const held = keyboard ? row : null;
+    hide(); cool();
+    if (held) aim(held, "scroll");
   }, true);
-  nav.addEventListener("dragstart", putAway);
+  nav.addEventListener("dragstart", putAway, true);
   document.addEventListener("pointerdown", putAway, true);
   document.addEventListener("keydown", event => { if (!MODIFIERS.includes(event.key)) putAway(); }, true);
   for (const type of ["blur", "resize"]) window.addEventListener(type, hide);

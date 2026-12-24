@@ -173,6 +173,21 @@ describe("the rail's card (R-SIDE-10)", () => {
     expect(words()).toEqual(["Cy"]);
   });
 
+  test("touch and held buttons never open a card, even during the warm period", async () => {
+    for (const input of [{ pointerType: "touch" }, { pointerType: "mouse", buttons: 1 }, { pointerType: "pen", buttons: 2 }]) {
+      await see(row(1));
+      point(nav(), "pointerleave");
+      point(row(3), "pointerover", input);
+      expect(words()).toBeNull();
+      point(row(3), "pointermove", { ...input, movementY: 8 });
+      await pass(500);
+      expect(words()).toBeNull();
+    }
+    point(row(1), "pointerover", { pointerType: "pen" });
+    await pass(150);
+    expect(words()![0]).toBe("Ada");
+  });
+
   test("while the owner types, a list that moves under a resting pointer opens nothing", async () => {
     document.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
     expect(await see(row(3))).toBeNull();
@@ -290,6 +305,46 @@ describe("the rail's card by keyboard and to a screen reader (R-SIDE-10)", () =>
     expect(words()![0]).toBe("Ada");
     point(row(3), "pointermove", { movementX: 2 }); await pass(150);
     expect(words()).toEqual(["Cy"]);
+  });
+
+  test("real pointer movement anywhere releases keyboard ownership without moving the focus", async () => {
+    const away = document.querySelector("main")!;
+    away.addEventListener("pointermove", event => event.stopPropagation());
+    tab(row(4));
+    point(away, "pointermove");
+    expect(words()![0]).toBe("Dee");
+    point(away, "pointermove", { movementY: 1 });
+    expect(document.activeElement).toBe(row(4));
+    expect(words()).toBeNull();
+    expect(row(4).hasAttribute("aria-describedby")).toBe(false);
+    document.querySelector(".mb-scroll")!.dispatchEvent(new Event("scroll"));
+    await pass(200);
+    expect(words()).toBeNull();
+    tab(row(1));
+    point(row(1), "pointermove", { movementX: 3 });
+    await pass(300);
+    expect(words()).toBeNull();
+    point(row(3), "pointerover");
+    await pass(150);
+    expect(words()).toEqual(["Cy"]);
+  });
+
+  test("pointer motion cancels the delayed return of a keyboard card", async () => {
+    tab(row(4));
+    document.querySelector(".mb-scroll")!.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new PointerEvent("pointermove", { movementX: 2 }));
+    await pass(200);
+    expect(words()).toBeNull();
+  });
+
+  test("a focus that starts offscreen waits for the scroll to reveal its face", async () => {
+    vi.mocked(row(4).getBoundingClientRect).mockReturnValue(new DOMRect(17, -200, 54, 54));
+    tab(row(4));
+    expect(words()).toBeNull();
+    vi.mocked(row(4).getBoundingClientRect).mockReturnValue(new DOMRect(17, 20, 54, 54));
+    document.querySelector(".mb-scroll")!.dispatchEvent(new Event("scroll"));
+    await pass(150);
+    expect(words()![0]).toBe("Dee");
   });
 
   test("a scroll that brings the focused face into view shows it again where the face came to rest", async () => {

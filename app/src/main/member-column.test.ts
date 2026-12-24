@@ -5,6 +5,7 @@ import { openNewGroupChat } from "./group-chats";
 import { installContextMenus } from "./context-menu";
 import { setLocale, t } from "./i18n";
 import { writeDraftWords } from "./composer-drafts";
+import { railCard } from "./rail-card";
 import { closeMenu } from "./ui";
 vi.mock("./group-chats", () => ({ createRoomsSection: () => document.createElement("section"), openNewGroupChat: vi.fn() }));
 import type { Member, MembersList } from "./types";
@@ -456,6 +457,29 @@ describe("the column, used", () => {
     name.dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }));
     name.dispatchEvent(new Event('dragend', { bubbles: true }));
     section.querySelector<HTMLElement>('[data-group-fold]')!.click(); expect(section.dataset.open).toBe('false');
+  });
+
+  test("a row drag closes the rail card before the column takes the drag", () => {
+    const column = mount(), nav = document.createElement("nav");
+    document.body.append(nav); nav.append(column.el);
+    const hide = railCard(nav), root = document.documentElement;
+    root.setAttribute("data-sidebar-collapsed", "");
+    root.setAttribute("data-keys", "");
+    const row = nav.querySelector<HTMLElement>('[data-member="1"]')!, card = nav.querySelector<HTMLElement>(".rail-card")!;
+    row.getBoundingClientRect = () => new DOMRect(17, 120, 54, 54);
+    nav.querySelector(".mb-scroll")!.getBoundingClientRect = () => new DOMRect(0, 100, 88, 400);
+    try {
+      row.focus();
+      expect(card.hidden).toBe(false);
+      row.dispatchEvent(new Event("dragstart", { bubbles: true, cancelable: true }));
+      expect(row.closest(".is-dragged")).not.toBeNull();
+      expect(card.hidden).toBe(true);
+      row.dispatchEvent(new Event("dragend", { bubbles: true }));
+    } finally {
+      hide();
+      root.removeAttribute("data-sidebar-collapsed");
+      root.removeAttribute("data-keys");
+    }
   });
 
   test("member drops and folder reorder use the shared persistence callbacks", () => {
