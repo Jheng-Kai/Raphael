@@ -176,6 +176,27 @@ async def test_spend_keeps_api_paid_apart_from_the_subscription_equivalent_and_c
     assert ada["share"] == pytest.approx(2.85 / 3.35)
 
 
+async def test_every_cost_grouping_has_one_total_and_a_cost_of_no_living_member_is_other(conn):
+    for i in range(1, 7):
+        conn.execute("INSERT INTO members (id,name,role,position,created_at_ms) VALUES (?,?,'Writer',0,?)",
+                     (i, f"Member {i}", NOW))
+
+    def row(cost, member):
+        conn.execute("INSERT INTO spend (created_at_ms,purpose,model,cost_usd,prompt_tokens,completion_tokens,member_id)"
+                     " VALUES (?,'agent','vendor/model',?,1,2,?)", (NOW, cost, member))
+
+    for member, cost in ((0, 9), (1, 8), (2, 7), (3, 6), (4, 5), (5, 4), (6, 3), (99, 2), (None, 1)):
+        row(cost, member)
+    costs = (await router_for(conn).call("usage.analytics", {"range": "7d"}))["cost_by"]
+    assert {key: value["total"] for key, value in costs.items()} == dict.fromkeys(
+        ("purpose", "model", "provider", "billing", "member"), 45)
+    series = costs["member"]["series"]
+    assert [(s["key"], s["label"], s["total"]) for s in series] == [
+        ("0", "Raphael", 9), ("1", "Member 1", 8), ("2", "Member 2", 7), ("3", "Member 3", 6), ("4", "Member 4", 5),
+        ("__other__", "__other__", 10)]
+    assert sum(s["values"][-1] for s in series) == 45
+
+
 async def test_tools_count_real_steps_by_own_day_exclude_models_and_keep_connection_names(conn):
     tid = turn(conn)
     task = conn.execute("INSERT INTO worker_tasks (created_at_ms,state,session_id,language,text)"
