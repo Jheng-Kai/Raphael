@@ -37,8 +37,16 @@
 .skl-count .i { width: 16px; height: 16px; }
 .skl-open:is(:hover, :focus-visible) .skl-count .i { color: var(--text); }
 .slist > .row.skl-entry > .ctl { position: relative; flex: none; flex-wrap: nowrap; }
-.skl-access { max-width: 200px; }
+.slist .ctl .sel.skl-access { max-width: 200px; }
 .skl-access > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.skl-list { container-type: inline-size; }
+@container (max-width: 380px) {
+  .modal-body .slist > .row.skl-entry.skl-pack { flex-wrap: wrap; }
+  .skl .skl-pack > .btn:is(.skl-open, .skl-doc-open) { position: static; flex: 1 0 100%; height: auto; padding: 0; }
+  .skl-pack > .btn > .skl-label { max-width: 100%; }
+  .slist > .row.skl-pack > .ctl { margin-left: 0; }
+}
 
 .skl-head-words { flex: 1; min-width: 0; }
 .modal-body .skl-head h1 { margin: 0; padding: 0; overflow-wrap: anywhere; font: var(--weight-regular) var(--fs-lg)/24px var(--display); }
@@ -65,7 +73,7 @@
 
 @media (max-width: 800px) {
   .skl-pack { --skl-control-space: calc(140px + 2 * var(--h-ctl) + 3 * var(--sp-2)); }
-  .skl-access { max-width: 140px; }
+  .slist .ctl .sel.skl-access { max-width: 140px; }
   .modal-body .set-head > .skl-head-import { margin-right: var(--sp-3); }
 }
 .skl-rename { display: block; min-width: 0; }

@@ -1049,7 +1049,7 @@ test("the skills pages keep their measured sizes", () => {
     /^\.skl-zone \{[^}]*min-height: calc\(5 \* var\(--sp-6\)\); padding: var\(--sp-5\) var\(--sp-4\);/m,
     /^\.skl-zone-icon \{[^}]*width: var\(--h-ctl-lg\); height: var\(--h-ctl-lg\);/m,
     /^\.skl-pack \{ --skl-control-space: calc\(200px \+ 2 \* var\(--h-ctl\) \+ 3 \* var\(--sp-2\)\); \}/m,
-    /^\.skl-access \{ max-width: 200px; \}/m,
+    /^\.slist \.ctl \.sel\.skl-access \{ max-width: 200px; \}/m,
     /^\.skl-doc \{ max-width: 76ch; margin-inline: var\(--card-pad\); padding-bottom: var\(--sp-6\); \}/m,
     /^\.skl-access-menu \{[^}]*min-width: 220px;/m,
   ]) expect(css).toMatch(sized);
