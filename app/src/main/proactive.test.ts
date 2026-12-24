@@ -139,8 +139,10 @@ describe("Raphael's entry at the top of the sidebar", () => {
     state.member = { ...state.member, preview: "今天有\n三件事" }; proactive.draw();
     expect(line()).toEqual(["今天有 三件事", ""]);
     writeDraftWords("member:0:main", { text: "好" });
+    $("#side").dispatchEvent(new Event("sidebar-draw"));
     expect(line()).toEqual([t("members.draft", { p0: "好" }), "is-draft"]);
     writeDraftWords("member:0:main");
+    $("#side").dispatchEvent(new Event("sidebar-draw"));
     expect(line()).toEqual(["今天有 三件事", ""]);
     state.member = { ...state.member, waiting: true }; proactive.draw();
     expect(line()).toEqual([t("members.waiting", { p0: "今天有 三件事" }), "is-wait"]);

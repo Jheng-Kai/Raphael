@@ -91,7 +91,7 @@ it("a × in a card's head is always shown and ends the head at the right padding
 
 it("a card's buttons stand at the card's right padding, not only at the end of their own row", () => {
   const browser = new Window(), doc = browser.document;
-  doc.body.innerHTML = '<section class="conversation-card"><header class="card-head"><b>Page</b><span class="card-status">Failed</span></header><div class="card-actions"><button class="btn pri">Retry</button></div></section>';
+  doc.body.innerHTML = '<section class="conversation-card"><header class="card-head"><b>Page</b><span class="card-status">Failed</span></header><footer class="card-actions"><button class="btn pri">Retry</button></footer></section>';
   const places = { "card-status": { left: 400, right: 480 }, "card-actions": { left: 0, right: 80 }, "btn pri": { left: 0, right: 80 } };
   for (const element of doc.querySelectorAll('*')) {
     element.checkVisibility = () => true;
@@ -103,6 +103,10 @@ it("a card's buttons stand at the card's right padding, not only at the end of t
     expect(() => checkRendered("card-shell")).toThrow("the card's buttons stand at its right");
     places["card-actions"] = { left: 0, right: 480 };
     places["btn pri"] = { left: 400, right: 480 };
+    expect(() => checkRendered("card-shell")).not.toThrow();
+    doc.querySelector("button").checkVisibility = () => false;
+    expect(() => checkRendered("card-shell")).toThrow("a footer without a visible action");
+    doc.querySelector("footer").checkVisibility = () => false;
     expect(() => checkRendered("card-shell")).not.toThrow();
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
@@ -474,5 +478,58 @@ it("the checklist check rejects a row that blocks selecting the task words", () 
     expect(() => checkRendered("form-tasks")).not.toThrow();
     doc.querySelector("li").style.userSelect = "none";
     expect(() => checkRendered("form-tasks")).toThrow("task words");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("failed mail shows one explanation above the fields", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section data-mail-card data-mail-state="failed"><header class="card-head"></header><textarea data-mail-field="body"></textarea><p role="alert" class="card-failure-note">Check delivery</p><button data-act="mail-send"></button></section>';
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", { __look: { calls: [], sent: [] } });
+  try {
+    const note = doc.querySelector("p");
+    note.checkVisibility = () => true;
+    note.getBoundingClientRect = () => ({width: 160, height: 20});
+    expect(() => checkRendered("card-mail-failed")).toThrow("one reason");
+    doc.querySelector("header").after(note);
+    expect(() => checkRendered("card-mail-failed")).not.toThrow();
+    doc.querySelector("section").append(note.cloneNode(true));
+    expect(() => checkRendered("card-mail-failed")).toThrow("one reason");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("connected drafts stay readable without opening a disclosure", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section data-permission-card><div class="card-well"><div class="card-field"></div><div class="card-field">#規劃</div><div class="card-field">123.456</div><p class="card-body" style="white-space:pre-wrap;overflow-wrap:anywhere">請確認範例排程，並回覆方便討論的時間。</p></div></section>';
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", { __look: { calls: [] } });
+  vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
+  try {
+    const body = doc.querySelector("p");
+    body.checkVisibility = () => true;
+    body.getBoundingClientRect = () => ({width: 160, height: 40});
+    expect(() => checkRendered("card-message")).not.toThrow();
+    body.style.whiteSpace = "normal";
+    expect(() => checkRendered("card-message")).toThrow("line breaks");
+    body.style.whiteSpace = "pre-wrap";
+    body.style.overflowWrap = "normal";
+    expect(() => checkRendered("card-message")).toThrow("wraps");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
+
+it("an unreadable stored picture stays named and actionable in the thread", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="ra-body"><button class="attachment-picture"><img data-attachment hidden alt="Plan.png"><span class="picture-error"><bdi>Plan.png</bdi><span>Could not load. Try again.</span></span></button></div>';
+  vi.stubGlobal("document", doc);
+  try {
+    const note = doc.querySelector(".picture-error");
+    note.checkVisibility = () => true;
+    note.getBoundingClientRect = () => ({width: 96, height: 96});
+    expect(() => checkRendered("generated-image-failed")).not.toThrow();
+    doc.querySelector("button").disabled = true;
+    expect(() => checkRendered("generated-image-failed")).toThrow("another try");
+    doc.querySelector("button").disabled = false;
+    doc.querySelector("bdi").remove();
+    expect(() => checkRendered("generated-image-failed")).toThrow("name");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });

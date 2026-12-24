@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test, vi } from "vitest";
-const api=vi.hoisted(()=>({roomTranscribe:vi.fn(),core:vi.fn(),savePicture:vi.fn(),saveAttachment:vi.fn(),attachmentSource:vi.fn(async()=>"")}));
+const api=vi.hoisted(()=>({roomTranscribe:vi.fn(),ownerQuestionAnswer:vi.fn(),core:vi.fn(),savePicture:vi.fn(),saveAttachment:vi.fn(),attachmentSource:vi.fn(async()=>"")}));
 vi.mock("./api",()=>api);
 import { createChatComposer, drawTaskSlot, permissionWordFits, wavBytes } from "./chat-composer";
 import { richFieldOf } from "./composer-rich-field";
@@ -57,13 +57,54 @@ test("each page append undoes and redoes with its page and leaves adjacent typin
   view.dispose();
 });
 
-test("a page's pending question is answered only after the owner submits the composer", () => {
- const answerPage=vi.fn(()=>true),send=vi.fn().mockResolvedValue(undefined);
- const view=createChatComposer({placeholder:()=>"Message",send,answerPage});document.body.append(view.el);
- view.placePageText("p1","Chosen date");
- expect(answerPage).not.toHaveBeenCalled();expect(send).not.toHaveBeenCalled();
- view.el.requestSubmit();
- expect(answerPage).toHaveBeenCalledExactlyOnceWith("p1","Chosen date");expect(send).not.toHaveBeenCalled();
+function pageComposer() {
+  const thread = document.createElement("ol");
+  thread.innerHTML = '<li data-owner-page="p1" data-card-state="asked" data-owner-question="original"></li>';
+  const send = vi.fn().mockResolvedValue(undefined), settled = vi.fn();
+  const view = createChatComposer({ placeholder: () => "Message", send, pages: { thread, opened: () => "p1", settled: () => settled } });
+  document.body.append(view.el);
+  return { thread, send, view, settled };
+}
+
+test("a page's pending question is answered only after the owner submits the composer", async () => {
+  const { thread, send, view, settled } = pageComposer();
+  let reject!: (error: Error) => void;
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValue({status: "answered"});
+  view.placePageText("p1", "Chosen date");
+  expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
+  view.el.requestSubmit();
+  view.el.requestSubmit();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith("original", "Chosen date");
+  expect(view.snapshot()).toMatchObject({ text: "Chosen date", pageId: "p1" });
+  reject(new Error("core is not running"));
+  await flush();
+  expect(view.snapshot()).toMatchObject({ text: "Chosen date", pageId: "p1", failed: true });
+  expect(view.el.querySelector(".composer-failure .card-failure-note")).not.toBeNull();
+  expect(thread.querySelector("[data-card-retry]")).toBeNull();
+  thread.replaceChildren();
+  view.el.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  await flush();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledTimes(2);
+  expect(api.ownerQuestionAnswer).toHaveBeenLastCalledWith("original", "Chosen date");
+  expect(view.snapshot()).toEqual({ text: "", files: [] });
+  expect(settled.mock.calls).toEqual([[false], [true]]);
+  expect(send).not.toHaveBeenCalled();
+  view.dispose();
+});
+
+test("an unaccepted answer stays in the page composer and a late success keeps newer words", async () => {
+  const { view } = pageComposer();
+  api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "cancelled" }).mockResolvedValueOnce({ status: "answered" });
+  view.setDraft("Answer");
+  view.el.requestSubmit();
+  await flush();
+  expect(view.snapshot()).toMatchObject({ text: "Answer", failed: true });
+  view.el.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  view.input.value = "New words";
+  view.input.dispatchEvent(new Event("input"));
+  await flush();
+  expect(view.snapshot()).toEqual({ text: "New words", files: [] });
+  view.dispose();
 });
 
 test("room sends clear immediately and accept more messages while delivery is pending", async () => {

@@ -341,7 +341,7 @@ test("the link opens the report in the thread's place with the composer below, a
   expect(back.hidden).toBe(false);
   expect(view.querySelector("[data-report-act=close], .rp-close")).toBeNull();
   back.click();
-  expect(stage.classList.contains("is-page") || !view.hidden || !back.hidden).toBe(false);
+  expect(stage.classList.contains("is-page") || !view.hidden || back.isConnected).toBe(false);
   expect(document.activeElement).toBe(link);
 });
 

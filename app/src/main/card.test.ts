@@ -22,7 +22,7 @@ const cards = {
   computer: () => computerCardHTML({ id: "computer", state: "control", app: "Browser", reason: "sign_in", note: null, seq: 1, error: null, expires_at_ms: 0 }),
   permission: () => permissionCardHTML({ id: "permission", source: "ask", kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "digest", always: true, state: "pending", expires_at_ms: 0 }),
   question: () => ownerQuestionHTML(question),
-  background: () => backgroundQuestionHTML({ id: "background", task_id: 1, member_id: 1, prefix: "", text: "Save the note?", tier: null, created_at_ms: 0, expires_at_ms: 0 }, false, { name: "Alex", face: '<i class="av"></i>' }),
+  background: () => backgroundQuestionHTML({ id: "background", task_id: 1, member_id: 1, prefix: "", text: "Save the note?", tier: null, created_at_ms: 0, expires_at_ms: 0 }, false, "Alex"),
 };
 
 test("each card asks for its own kind of owner input in all three languages", () => {
@@ -143,6 +143,36 @@ test("a failed card says why under its title and keeps its retry at the foot, on
   expect(notes[0]!.getAttribute("role")).toBe("alert");
   card.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
   expect(card.querySelector(".card-failure-note")).toBeNull();
+  expect(card.querySelectorAll(".card-status")).toHaveLength(1);
+  expect(card.querySelector(".card-status.is-waiting")).not.toBeNull();
+  expect(card.querySelector(".card-close, .card-failure")).toBeNull();
+});
+
+test("repeated failures restore the original actions and leave no old dismiss handler", () => {
+  document.body.innerHTML = cardHTML({ title: "Approve", status: "ready", statusText: "Review", close: '<button class="card-close"></button>', actions: '<button>Allow</button>' });
+  const card = document.querySelector<HTMLElement>(".conversation-card")!;
+  const close = card.querySelector<HTMLButtonElement>(".card-close")!;
+  const allow = card.querySelector("footer button")!;
+  const old = vi.fn(), retry = vi.fn(), dismiss = vi.fn();
+  const original = card.innerHTML;
+  cardFailure(card, old, old);
+  const replaced = card.querySelector<HTMLButtonElement>("[data-card-retry]")!;
+  cardFailure(card, retry, dismiss);
+  replaced.click();
+  expect(old).not.toHaveBeenCalled();
+  expect(card.querySelector("footer")!.hidden).toBe(true);
+  card.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(card.innerHTML).toBe(original);
+  expect(card.querySelector("footer button")).toBe(allow);
+  close.click();
+  expect(dismiss).not.toHaveBeenCalled();
+  cardFailure(card, old, old);
+  cardFailure(card, retry, dismiss);
+  close.click();
+  expect(old).not.toHaveBeenCalled();
+  expect(dismiss).toHaveBeenCalledTimes(1);
+  expect(card.innerHTML).toBe(original);
 });
 
 test("a status that does not fit beside a card's title takes a line of its own under it, and never squeezes the title", () => {

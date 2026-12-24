@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { setLocale, t } from "./i18n";
 import { cardTurns, feedCardHTML, feedCardsHTML, feedEvent, stepsHTML, taskCountText, taskStandsText, waitingHTML, type PlanLook, type ProposalOf, type ProposalStands } from "./proactive-cards";
 import type { AgentTurn, ProactiveStep, ProactiveTask, ProactiveTaskState } from "./types";
@@ -106,7 +106,9 @@ describe("what a task waits for", () => {
 
   test("a member's question is answered in the task, under that member's name", () => {
     const question = { id: "q1", task_id: 930, member_id: 4, prefix: "", text: "要寄出這封信嗎", tier: null, created_at_ms: 0, expires_at_ms: 0 };
-    const html = waitingHTML(task({ state: "needs", waiting: { kind: "question", step_id: 12, member_id: 4, member_name: "小森", question } }), LOOK);
+    const face = vi.fn(LOOK.face);
+    const html = waitingHTML(task({ state: "needs", waiting: { kind: "question", step_id: 12, member_id: 4, member_name: "小森", question } }), { face });
+    expect(face).not.toHaveBeenCalled();
     expect(html.startsWith('<div class="rz-question" data-rz-waiting="question" data-rz-key="5:12">')).toBe(true);
     expect(html).toContain(t("cards.permission", { p0: "小森" }));
     expect(html).toContain("要寄出這封信嗎");

@@ -1,6 +1,5 @@
-import { cardDisclosureHTML, cardFailure, cardHTML, stoppedTurn } from "./card";
+import { cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, stoppedTurn } from "./card";
 import { connectionProposal } from "./api";
-import { describeError } from "./format";
 import { t } from "./i18n";
 import { connectionMarkHTML } from "./secret-card";
 import type { AgentTurn, ConnectionProposal } from "./types";
@@ -29,8 +28,9 @@ export function mcpProposalHTML(card: ConnectionProposal, configure?: string, st
   const settled = card.state === "enabled" || card.state === "cancelled";
   const content = `<div class="card-well mcp-fields" data-mcp-transport="${card.fields.transport}">${form}</div>${groups}`;
   return cardHTML({ title: card.fields.name, mark: connectionMarkHTML(card.fields.name), status: card.error ? "failed" : card.state === "enabled" ? "done" : card.state === "tested" || card.state === "cancelled" ? "ready" : "waiting",
-    statusText: card.error ? t("cards.failed") : t(stateKeys[card.state]), body: card.error ? t("cards.retained") : card.state === "approval" ? t("mcp.approval") : settled ? undefined : t("cards.mcpReview"),
-    content: (settled ? cardDisclosureHTML(card.id, content) : content) + `<div class="mcp-error" role="alert"${card.error ? "" : " hidden"}>${card.error ? esc(t(card.error === "missing_secret" ? "mcp.missingSecret" : card.error === "local_disabled" ? "mcp.localDisabled" : "mcp.failed")) : ""}</div>`,
+    statusText: card.error ? t("cards.failed") : t(stateKeys[card.state]), body: card.error ? undefined : card.state === "approval" ? t("mcp.approval") : settled ? undefined : t("cards.mcpReview"),
+    failure: card.error ? t(card.error === "missing_secret" ? "mcp.missingSecret" : card.error === "local_disabled" ? "mcp.localDisabled" : "mcp.failed") : undefined,
+    content: settled ? cardDisclosureHTML(card.id, content) : content,
     actions, cls: `service-card mcp-proposal${settled ? "" : " has-form"}`, ...(stopped && card.state === "cancelled" && !card.error ? { hideStatus: true } : {}), attrs: ` data-mcp-proposal="${esc(card.id)}" data-mcp-revision="${card.revision}" data-mcp-fields="${esc(JSON.stringify(card.fields))}" data-card-state="${card.state}"`,
   });
 }
@@ -68,10 +68,8 @@ export function mountMcpProposals(thread: HTMLElement, changed: () => void): voi
       if (operation !== "edit" && !(edited && operation === "enable")) await connectionProposal({ id, revision, operation, ...(button.dataset.mcpChoice ? { local_choice: button.dataset.mcpChoice } : {}) });
       changed();
     })().catch(error => {
-      const notice = card.querySelector<HTMLElement>('[role="alert"]')!;
-      notice.textContent = describeError(error); notice.hidden = false;
       card.querySelectorAll<HTMLButtonElement>("button").forEach(control => { control.disabled = false; });
-      cardFailure(card, () => button.click());
+      cardFailure(card, () => button.click(), undefined, cardFailureReason(error));
     }).finally(() => busy.delete(id));
   });
 }

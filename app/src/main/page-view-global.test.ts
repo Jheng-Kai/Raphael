@@ -7,7 +7,7 @@ import { mountPageView } from "./page-view";
 import { reportHTML } from "./report-page";
 import type { Report } from "./types";
 
-const read = (name: string): string => readFileSync(join(__dirname, name), "utf8");
+const read = (name: string): string => readFileSync(join(__dirname, name), "utf8").replace(/\r\n/g, "\n");
 const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const view = strip(read("page-view.css"));
 
@@ -119,4 +119,21 @@ test("a report is laid out once when it opens: the view is measured while it is 
   expect(source.indexOf("pages.open({ id, title: opened.title, kind: \"report\"")).toBeGreaterThan(0);
   expect(source.indexOf("pages.open({ id, title: opened.title, kind: \"report\"")).toBeLessThan(source.indexOf("host.innerHTML = `<div class=\"rp-scroll\""));
   expect(source).toMatch(/if \(place > 0\) page\.scrollTop = place;/);
+});
+
+test("the page in an absolute side thread keeps the entire pane and its header above the shared grid", () => {
+  const { pane } = mount(true);
+  pane.classList.add("has-side-thread");
+  document.head.insertAdjacentHTML("afterbegin", `<style>${read("agent.css")}${read("automations.css")}</style>`);
+  const stage = document.createElement("aside");
+  stage.className = "room-side-thread ra-stage is-page";
+  stage.innerHTML = '<header data-window-drag><b>Thread</b><button></button></header><div class="room-side-scroll ra-scroll"></div><div class="pgv"></div><div class="room-thread-dock ra-dock"></div>';
+  pane.append(stage);
+  const style = getComputedStyle(stage);
+  expect(style.position).toBe("absolute");
+  expect(style.display).toBe("grid");
+  expect(style.gridRow).toBe("auto");
+  expect(getComputedStyle(stage.querySelector("header")!).display).toBe("flex");
+  expect(getComputedStyle(stage.querySelector(".ra-scroll")!).visibility).toBe("hidden");
+  expect(getComputedStyle(stage.querySelector(".ra-dock")!).position).toBe("relative");
 });

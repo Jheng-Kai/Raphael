@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 
 const api = vi.hoisted(() => ({ core: vi.fn() }));
 vi.mock("./api", () => api);
@@ -36,7 +36,7 @@ test("a failed answer to a background permission shows its failure on the permis
   const question: BackgroundQuestion = { ...QUESTION, permission: { id: "q-1", source: "background", kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "digest", always: true, state: "pending", expires_at_ms: 0 } };
   api.core.mockImplementation(async (method: string) => {
     if (method === "background.questions.list") return { questions: [question] };
-    throw new Error("Synthetic answer failure");
+    throw new Error("core is not running");
   });
   const questions = createBackgroundQuestions({ memberId: () => 0 });
   document.body.append(questions.element);
@@ -44,6 +44,8 @@ test("a failed answer to a background permission shows its failure on the permis
   questions.element.querySelector<HTMLButtonElement>('[data-act="perm-once"]')!.click();
   await vi.waitFor(() => expect(questions.element.querySelector("[data-card-retry]")).not.toBeNull());
   const card = questions.element.querySelector<HTMLElement>(".permission-card")!;
+  expect(card.querySelector(".card-failure-note")?.textContent).toBe(t("format.010"));
+  expect(card.textContent).not.toContain(t("cards.retained"));
   expect(card.querySelector(":scope > .card-failure [data-card-retry]")).not.toBeNull();
   expect([...questions.element.querySelectorAll<HTMLElement>(".card-actions")].filter(row => !row.hidden && !row.closest("[hidden]"))).toHaveLength(1);
   questions.element.remove();
@@ -75,9 +77,8 @@ describe("the card of a question of the background", () => {
     expect(html).not.toContain("/brand/app-emblem-light-64.webp");
   });
 
-  test("in a member's thread it is that member's: their face and name, plain words, no 《》 and no emblem", () => {
-    const face = '<span class="av mb-av mb-av-letter bgq-face" aria-hidden="true">小</span>';
-    const html = backgroundQuestionHTML({ ...QUESTION, member_id: 3, prefix: "問" }, false, { face, name: "小幫手" });
+  test("a background question names its member without drawing a face or an emblem", () => {
+    const html = backgroundQuestionHTML({ ...QUESTION, member_id: 3, prefix: "問" }, false, "小幫手");
     expect(visible(html)).toBe("小幫手想要執行動作 需要你允許 是否讓「Notes」執行「note」（買牛奶）？ 允許一次 拒絕");
     expect(html).not.toContain("《");
     expect(html).not.toContain("/brand/");

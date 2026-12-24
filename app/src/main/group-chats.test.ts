@@ -9,7 +9,7 @@ import * as chatComposer from "./chat-composer";
 import * as richScroll from "./message-rich";
 import * as ui from "./ui";
 import * as timeline from "./timeline";
-const api=vi.hoisted(()=>({membersList:vi.fn(),roomsCreate:vi.fn(),roomsList:vi.fn(),roomMessages:vi.fn(),roomSend:vi.fn(),roomsDelete:vi.fn(),roomsUpdate:vi.fn(),roomStop:vi.fn(),core:vi.fn(),pagesOpen:vi.fn(),pagesViewing:vi.fn(async()=>({viewing:null})),ownerQuestionBring:vi.fn(),openTeamFile:vi.fn().mockResolvedValue(undefined),agentSent:vi.fn(async()=>["typed in this room"])}));
+const api=vi.hoisted(()=>({membersList:vi.fn(),roomsCreate:vi.fn(),roomsList:vi.fn(),roomMessages:vi.fn(),roomSend:vi.fn(),roomsDelete:vi.fn(),roomsUpdate:vi.fn(),roomStop:vi.fn(),core:vi.fn(),pagesOpen:vi.fn(),pagesViewing:vi.fn(async()=>({viewing:null})),ownerQuestionAnswer:vi.fn(),ownerQuestionBring:vi.fn(),openTeamFile:vi.fn().mockResolvedValue(undefined),agentSent:vi.fn(async()=>["typed in this room"])}));
 vi.mock("./api",()=>api);
 import { configureRooms, openNewGroupChat, openGroupChat, openRoomsMenu, createRoomsSection, createRoomPane, clearRoomSelection } from "./group-chats";
 import { getLocale, setLocale, t } from "./i18n";
@@ -398,7 +398,23 @@ test("a page in a room's side thread opens instead of staying in its loading sta
   await flush();
   try {
     expect(api.pagesOpen).toHaveBeenCalledWith("side-page", expect.anything());
-    expect(view.el.querySelector(".room-side-thread .pg-card .pg-frame")).not.toBeNull();
+    const pane = view.el.querySelector<HTMLElement>(".room-side-thread")!;
+    const header = view.el.querySelector(":scope > .mb-head")!, before = header.innerHTML;
+    const frame = pane.querySelector<HTMLIFrameElement>(".pg-card .pg-frame")!;
+    frame.dispatchEvent(new Event("load"));
+    pane.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+    expect(pane.matches(".ra-stage.is-page")).toBe(true);
+    expect(pane.querySelector(":scope > .pgv .pgv-frame-box > iframe")).toBe(frame);
+    expect(pane.querySelector(":scope > .ra-dock > .composer")).not.toBeNull();
+    expect(pane.querySelector(":scope > .ra-scroll")).not.toBeNull();
+    expect(header.innerHTML).toBe(before);
+    pane.querySelector<HTMLButtonElement>("header [data-page-back]")!.click();
+    expect(pane.querySelector(".pg-card .pg-frame")).toBe(frame);
+    expect(pane.matches(".ra-stage")).toBe(false);
+    pane.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+    pane.querySelector<HTMLButtonElement>("[data-thread-close]")!.click();
+    expect(pane.isConnected).toBe(false);
+    expect(header.innerHTML).toBe(before);
   } finally { api.roomMessages.mockReset(); view.close(); }
 });
 
@@ -1245,4 +1261,47 @@ test("paged room Find counts owner and member cells without table punctuation or
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     expect(view.el.querySelector('[data-room-message="1"] td mark.is-current')?.textContent).toBe("Frame");
   } finally { view.close(); }
+});
+
+test("a room and a side thread retry their own page answers above the visible composer", async () => {
+  const page = { id: "project", title: "Project", rev: 1, height: 320, source: "html", server: null };
+  api.pagesOpen.mockResolvedValue({ ...page, url: "http://127.0.0.1:9/project" });
+  const message = (id: number) => ({ id, member_id: 1, text: "Choose", created: id, status: "done", turn: {
+    id, pages: [page], owner_questions: [{ id: "choose-" + id, member_id: 1, turn_id: id, kind: "show_page",
+      card_id: page.id, state: "asked", question: "Which project?", options: [], free_text: true }],
+  } });
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => ({ messages: [message(thread ? 22 : 11)] }));
+  const view = await pane();
+  try {
+    for (const side of [false, true]) {
+      if (side) {
+        api.core.mockResolvedValueOnce({ thread_id: 84 });
+        view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+        await vi.waitFor(() => expect(view.el.querySelector(".room-side-thread .pg-frame")).not.toBeNull());
+      }
+      const stage = view.el.querySelector<HTMLElement>(side ? ".room-side-thread" : ":scope > .ra-stage")!;
+      stage.querySelector<HTMLIFrameElement>(".pg-frame")!.dispatchEvent(new Event("load"));
+      stage.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+      const form = stage.querySelector<HTMLFormElement>(":scope > .ra-dock .composer")!;
+      const input = form.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+      const id = side ? "choose-22" : "choose-11";
+      const words = side ? "Second project" : "First project";
+      input.value = words;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      api.ownerQuestionAnswer.mockRejectedValueOnce(new Error("core is not running")).mockResolvedValueOnce({ status: "answered" });
+      form.requestSubmit();
+      await flush();
+      expect(api.ownerQuestionAnswer).toHaveBeenLastCalledWith(id, words);
+      expect(input.value).toBe(words);
+      expect(form.querySelector(".composer-failure")?.textContent).toContain(t("format.010"));
+      form.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+      await flush();
+      expect(api.ownerQuestionAnswer).toHaveBeenLastCalledWith(id, words);
+      expect(input.value).toBe("");
+      expect(form.querySelector(".composer-failure")).toBeNull();
+      if (!side) view.el.querySelector<HTMLButtonElement>(".mb-head [data-page-back]")!.click();
+    }
+    expect(api.ownerQuestionAnswer).toHaveBeenCalledTimes(4);
+    expect(api.roomSend).not.toHaveBeenCalled();
+  } finally { api.roomMessages.mockReset(); view.close(); }
 });

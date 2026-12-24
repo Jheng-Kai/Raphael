@@ -1,5 +1,5 @@
 import * as api from "./api";
-import { cardFailure } from "./card";
+import { cardFailure, cardFailureReason } from "./card";
 import { t } from "./i18n";
 import { mailDirty, readMail } from "./mail-card";
 import { type Choice, openMenu } from "./ui";
@@ -46,7 +46,7 @@ export function mountMailActions(thread: HTMLElement, fail: (error: unknown) => 
         latest.set(id, { digest, version, fields: { to, cc, subject, body, via: from.key } });
         return result.saved || result.draft.digest === base;
       } catch (error) {
-        if (!cardFailure(card, () => { void save(id); })) fail(error);
+        if (!cardFailure(card, () => { void save(id); }, undefined, cardFailureReason(error))) fail(error);
         return false;
       }
     });
@@ -70,7 +70,7 @@ export function mountMailActions(thread: HTMLElement, fail: (error: unknown) => 
       if (current.dataset.mailState === "failed" && (latest.get(id)?.version ?? 0) <= Number(current.dataset.version)) await api.mailSend(id, digestOf(current), Number(current.dataset.version));
       else await api.mailSend(id, digestOf(current));
     } catch (error) {
-      if (!cardFailure(card, () => { void send(button); })) fail(error);
+      if (!cardFailure(card, () => { void send(button); }, undefined, cardFailureReason(error))) fail(error);
     } finally {
       for (const each of buttons) if (each.isConnected) each.disabled = false;
     }
@@ -85,7 +85,7 @@ export function mountMailActions(thread: HTMLElement, fail: (error: unknown) => 
     try {
       await call(id);
     } catch (error) {
-      if (!cardFailure(node, () => { void callOn(button, root, call); })) fail(error);
+      if (!cardFailure(node, () => { void callOn(button, root, call); }, undefined, cardFailureReason(error))) fail(error);
       for (const each of buttons) if (each.isConnected) each.disabled = false;
     }
   }

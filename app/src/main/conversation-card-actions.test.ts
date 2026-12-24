@@ -90,3 +90,21 @@ test("in a room a computer run's permission answers from its card, and a questio
   thread.querySelector<HTMLButtonElement>('[data-card="p1"][data-act="perm-once"]')!.click();
   await vi.waitFor(() => expect(api.permissionAnswer).toHaveBeenCalledExactlyOnceWith("allow", "p1", "digest"));
 });
+
+test("a stored messaging key resumes the task without asking for the key again", async () => {
+  for (const platform of ["telegram", "slack", "discord"] as const) {
+    const stored = { ...key, id: platform, platform, key: false, state: "saved" as const };
+    const thread = room(secretCardHTML({ ...stored, error: "resume_failed" }));
+    expect(thread.querySelector(".card-status.is-failed")?.textContent).toBe(t("cards.failed"));
+    expect(thread.querySelector(".card-head + .card-body")?.textContent).toBe(t("card.keyNotResumed"));
+    expect(thread.querySelector("input, [data-act=card-save]")).toBeNull();
+    api.cardResume.mockResolvedValueOnce({ resumed: true });
+    const resume = thread.querySelector<HTMLButtonElement>("footer [data-act=card-resume]")!;
+    resume.click(); resume.click();
+    await vi.waitFor(() => expect(resume.disabled).toBe(false));
+    expect(secretCardHTML(stored)).not.toContain("card-resume");
+    expect(secretCardHTML({ ...stored, state: "resumed", resumed: true })).not.toContain("card-resume");
+  }
+  expect(api.cardResume.mock.calls).toEqual([["telegram"], ["slack"], ["discord"]]);
+  expect(api.cardSave).not.toHaveBeenCalled();
+});

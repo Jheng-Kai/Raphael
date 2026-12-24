@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ownerQuestionHTML } from "./permission-card";
-import { answerOwnerPage, mountOwnerQuestions } from "./owner-questions";
+import { pageAnswerFor, mountOwnerQuestions } from "./owner-questions";
 import { dropAnswer } from "./typed-answers";
 import type { OwnerQuestion } from "./types";
 
@@ -92,13 +92,12 @@ describe("owner question card", () => {
   });
 
   it("answers an operable page's waiting task before starting another message", async () => {
-    const api = await import("./api"), changed = vi.fn();
+    const api = await import("./api");
     const thread = document.createElement("div");
     thread.innerHTML = ownerQuestionHTML({ ...question, kind: "show_page", card_id: "page1" });
-    expect(answerOwnerPage(thread, "page1", "Chosen date", changed)).toBe(true);
-    await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
+    expect(await pageAnswerFor(thread, "page1")!("Chosen date")).toBe(true);
     expect(api.ownerQuestionAnswer).toHaveBeenCalledWith("q1", "Chosen date");
-    expect(answerOwnerPage(thread, "another-page", "Text", changed)).toBe(false);
+    expect(pageAnswerFor(thread, "another-page")).toBeUndefined();
   });
 
   it("puts a page question's field first and its done button at the card's foot", () => {
@@ -115,10 +114,10 @@ describe("owner question card", () => {
     vi.mocked(api.ownerQuestionAnswer).mockRejectedValueOnce(new Error("Unavailable"));
     const thread = document.createElement("div"); document.body.append(thread);
     thread.innerHTML = ownerQuestionHTML({...question, kind:"show_page", card_id:"page1"});
-    answerOwnerPage(thread, "page1", "Chosen date", vi.fn());
-    await vi.waitFor(() => expect(thread.querySelector("[data-card-retry]")).not.toBeNull());
-    thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
-    await vi.waitFor(() => expect(api.ownerQuestionAnswer).toHaveBeenCalledTimes(2));
+    const answer = pageAnswerFor(thread, "page1")!;
+    await expect(answer("Chosen date")).rejects.toThrow();
+    thread.innerHTML = ownerQuestionHTML({ ...question, id: "new", kind: "show_page", card_id: "page1" });
+    expect(await answer("Chosen date")).toBe(true);
     expect(api.ownerQuestionAnswer).toHaveBeenLastCalledWith("q1", "Chosen date");
   });
 });

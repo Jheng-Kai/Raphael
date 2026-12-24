@@ -3011,14 +3011,15 @@ export function checkRendered(name, context = {}) {
     require(!window.__look.calls.some(c => c.method === 'settings.set' && ['image_model','video_model'].includes(c.params.key)), 'viewing or repair never chooses a paid model');
     return {check:name};
   }
-  if (name === 'generated-image' || name === 'generated-video') {
-    const selector = name === 'generated-image' ? 'img[data-attachment]' : 'video[data-attachment]';
-    const element = document.querySelector('.ra-body ' + selector);
+  if (['generated-image', 'generated-image-failed', 'generated-video'].includes(name)) {
+    const selector = name === 'generated-video' ? 'video[data-attachment]' : 'img[data-attachment]', element = document.querySelector('.ra-body ' + selector);
+    if (name === 'generated-image-failed') { const button = element?.closest('.attachment-picture'), note = button?.querySelector('.picture-error');
+      require(element?.hidden && visible(note) && !button.disabled && note.textContent.includes(element.alt) && note.lastElementChild?.textContent && !document.querySelector('.media-lightbox'), 'the picture keeps its name and offers another try in place'); return {check:name};
+    }
     require(document.querySelectorAll(selector).length === 1, 'the generated output is not also fabricated as owner input');
     require(visible(element) && element.src === `http://raphael-media.localhost/${element.dataset.attachment}`, name === 'generated-image' ? 'the stored image is loaded by its id from the media protocol' : 'the stored video streams by its id from the media protocol');
     require(!window.__look.calls.some(c => c.method === 'attachments.get'), 'no stored copy crosses IPC as base64');
-    require(name !== 'generated-image' || element.naturalWidth > 0, 'the image decoded');
-    require(name !== 'generated-video' || (!element.controls && element.readyState >= 1 && element.closest('.mp[data-mp="video"]')?.querySelector('[data-mp-act="toggle"]')), 'our own video player has playable metadata');
+    require(name === 'generated-image' ? element.naturalWidth > 0 : !element.controls && element.readyState >= 1 && element.closest('.mp[data-mp="video"]')?.querySelector('[data-mp-act="toggle"]'), 'the image decodes or our video player has playable metadata');
     return {check:name,id:element.dataset.attachment};
   }
   if (['video-player-rest', 'video-player-hover', 'video-player-playing', 'video-player-space'].includes(name)) {
@@ -3424,7 +3425,7 @@ export function checkRendered(name, context = {}) {
     }
     if (name.startsWith('card-mail-')) {
       const card=document.querySelector('[data-mail-card]'), sends=calls.filter(call=>call.method==='integrations.draft_send');
-      if(name.endsWith('failed')) require(card.dataset.mailState==='failed' && card.querySelector('[data-mail-field=body]') && !card.querySelector('[data-act=mail-send]').disabled && window.__look.sent.length===0, 'failed mail is still editable with a usable retry');
+      if(name.endsWith('failed')) require(card.dataset.mailState==='failed' && visible(card.querySelector('.card-head + .card-failure-note')) && card.querySelectorAll('[role=alert]').length===1 && card.querySelector('[data-mail-field=body]') && !card.querySelector('[data-act=mail-send]').disabled && window.__look.sent.length===0, 'failed mail gives one reason above the editable draft and offers retry');
       else require(card.dataset.mailState==='sent' && sends.length===2 && sends[1].params.retry_version===1 && window.__look.sent.length===1, 'an explicit version-bound retry sends once');
     }
     if (name === 'card-task-no-file-card') {
@@ -3444,8 +3445,8 @@ export function checkRendered(name, context = {}) {
       require(calls.length >= 1 && calls.length <= 2 && calls.every(call => call.id === calls[0].id), 'only the original approval is answered, and once answered its card leaves the conversation');
       return {check:name};
     }
-    require(visible(card.querySelector('.card-detail')) && card.querySelectorAll('.card-field').length === 3, 'workspace, recipient and thread use real field rows');
-    require(card.textContent.includes('#規劃') && card.textContent.includes('123.456') && card.textContent.includes('請確認範例排程，並回覆方便討論的時間。'), 'the exact connected message remains available');
+    const body = card.querySelector('.card-well > .card-body:last-child'); require(visible(body) && getComputedStyle(body).whiteSpace === 'pre-wrap' && getComputedStyle(body).overflowWrap === 'anywhere' && card.querySelectorAll('.card-field').length === 3, 'the draft keeps line breaks and wraps under its three delivery fields');
+    require(card.textContent.includes('#規劃') && card.textContent.includes('123.456') && body.textContent.includes('請確認範例排程，並回覆方便討論的時間。'), 'the exact connected message remains available');
     require(!card.querySelector('pre') && !card.textContent.includes('"body":'), 'draft fields never become raw JSON');
     if (card.querySelector('[data-card-retry]')) require(calls.length === 1 && card.dataset.cardState === 'pending' && visible(card.querySelector('.card-status.is-failed')), 'failed approval retains the unanswered original draft');
     else require(calls.length === 0, 'reviewing a draft never approves it');
@@ -3520,8 +3521,8 @@ export function checkRendered(name, context = {}) {
         const css = getComputedStyle(node);
         require(!(['auto','scroll'].includes(css.overflowY) && node.scrollHeight > node.clientHeight + 2), `no inner scrollbar: ${node.className}`);
       }
-      const primary = [...card.querySelectorAll('.card-actions,.sc-form,.question-submit')].filter(visible);
-      for (const row of primary) {
+      for (const row of [...card.querySelectorAll('.card-actions,.sc-form,.question-submit')].filter(visible)) {
+        if (row.matches("footer")) require([...row.children].some(visible), "a footer without a visible action takes no space");
         const buttons = [...row.querySelectorAll('button')].filter(visible), pri = buttons.find(button => button.classList.contains('pri'));
         if (pri) {
           require(buttons[0] === pri, 'primary button is first');
@@ -9568,10 +9569,9 @@ export function checkRendered(name, context = {}) {
       return { check: name };
     }
     if (name === "page-dashboard-lines") {
-      const chart = root.querySelector('[data-report-chart="6"]');
+      const chart = root.querySelector('[data-report-chart="6"]'), tip = chart.querySelector(".rc-tip");
       require(chart.querySelectorAll(".rc-line").length === 4 && chart.querySelectorAll(".rc-dot:not(.rc-hover)").length === 3, "three lines, one of them in two stretches around its gap, each with its last point");
-      require(chart.querySelector(".rc-cross") && chart.querySelectorAll(".rc-hover").length >= 2, "a hairline down the plot and each line's point there");
-      const tip = chart.querySelector(".rc-tip");
+      require(chart.querySelector(".rc-cross") && chart.querySelectorAll(".rc-hover").length >= 2 && !root.querySelector('[data-report-chart]:not([data-report-chart="6"]) :is(.is-on,.rc-cross,.rc-hover,.rc-tip)'), "only the current plot has a hairline, highlighted points and values");
       require(tip && visible(tip) && tip.querySelectorAll(".rc-tr").length === 3, "the box names each line with its value");
       return { check: name };
     }

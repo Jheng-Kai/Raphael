@@ -1,6 +1,6 @@
 import * as api from "./api";
 import { mountInlineConnectionSetup } from "./connection-setup";
-import { cardFailure } from "./card";
+import { cardFailure, cardFailureReason } from "./card";
 import { chatCardAction } from "./chat-cards";
 import { describeError } from "./format";
 import { t } from "./i18n";
@@ -16,7 +16,7 @@ async function answerRunPermission(act: HTMLButtonElement): Promise<void> {
   try {
     await api.permissionAnswer(choice, act.dataset.card ?? "", card?.dataset.digest ?? "");
   } catch (error) {
-    if (!cardFailure(card, () => { void answerRunPermission(act); })) toaster.info(describeError(error));
+    if (!cardFailure(card, () => { void answerRunPermission(act); }, undefined, cardFailureReason(error))) toaster.info(describeError(error));
     for (const button of buttons) button.disabled = false;
   }
 }
@@ -24,7 +24,7 @@ async function answerRunPermission(act: HTMLButtonElement): Promise<void> {
 export function mountConversationCardActions(thread: HTMLElement, manageConnections: () => void): void {
   mountInlineConnectionSetup(thread, async (id, fields) => {
     const result = await api.cardConnect(id, fields);
-    return { connected: result.started || !["pending", "failed", "cancelled"].includes(result.card.state) };
+    return { connected: result.started || !["pending", "failed", "cancelled"].includes(result.card.state), error: result.card.error ?? undefined };
   });
   mountMailActions(thread, error => toaster.info(describeError(error)), text => toaster.info(text));
   const fieldsChanged = (event: Event): void => {
@@ -65,6 +65,6 @@ export function mountConversationCardActions(thread: HTMLElement, manageConnecti
       call = api.cardSave(id, value).then(result => { if (result.saved) { input.value = ""; if (user) user.value = ""; } });
     } else return;
     button.disabled = true;
-    void call.catch(error => { if (!cardFailure(button.closest(".conversation-card"), retry)) toaster.info(describeError(error)); }).finally(() => { button.disabled = false; });
+    void call.catch(error => { if (!cardFailure(button.closest(".conversation-card"), retry, undefined, cardFailureReason(error))) toaster.info(describeError(error)); }).finally(() => { button.disabled = false; });
   });
 }

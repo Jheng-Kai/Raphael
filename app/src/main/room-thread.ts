@@ -8,6 +8,7 @@ import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, 
 import { mountRichContent, preserveRichScroll } from "./message-rich";
 import { mountStageDrop } from "./attachments";
 import { createAttachmentMedia } from "./attachment-media";
+import { openMediaLightbox } from "./media-lightbox";
 import { patchThread } from "./thread-diff";
 import { conversationCardsHTML, copyActionHTML, messageActionsHTML, filesHTML, partActionsHTML, pictureActionsHTML, withFilesHTML } from "./timeline";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "./reply-speech";
@@ -29,13 +30,13 @@ import { roomOrder } from "./room-order";
 import { sendToRoom } from "./room-outbox";
 import { copyButton, copyRich, esc, headerCloseButton, toaster } from "./ui";
 
-interface SideDraft { text: string; files: WireAttachment[]; failed?: boolean }
+interface SideDraft { pageId?: string; text: string; files: WireAttachment[]; failed?: boolean }
 const waiting = new Map<number, SideDraft>(), openThreads = new Map<number, (back: SideDraft) => void>();
 
 function giveBack(thread: number, back: SideDraft): void {
   const here = openThreads.get(thread), held = waiting.get(thread);
   if (here) here(back);
-  else if (back.text || back.files.length) waiting.set(thread, { text: [held?.text, back.text].filter(Boolean).join("\n\n"), files: [...held?.files ?? [], ...back.files], failed: back.failed || held?.failed });
+  else if (back.text || back.files.length) waiting.set(thread, { pageId: held?.pageId ?? back.pageId, text: [held?.text, back.text].filter(Boolean).join("\n\n"), files: [...held?.files ?? [], ...back.files], failed: back.failed || held?.failed });
 }
 
 export async function openRoomThread(host: HTMLElement, app: AppContext, roomId: number, messageId: number, people: MembersList, changed: () => void, reopen?: () => void): Promise<() => void> {
@@ -84,7 +85,28 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     composer.setTaskState(history.messages.some(message => message.status === "running") || ["queued", "running"].includes(history.exchange?.state ?? "") ? "running" : "idle");
     await questions.load();
   };
+  const dock = pane.querySelector<HTMLElement>(".room-thread-dock")!;
+  const pageLayout = (open: boolean): void => {
+    pane.classList.toggle("ra-stage", open);
+    scroll.classList.toggle("ra-scroll", open);
+    dock.classList.toggle("ra-dock", open);
+  };
+  const pagesHost = mountPages(scroll, { place: (id, text) => composer.placePageText(id, text),
+    shell: { fold: () => pageLayout(true), unfold: () => pageLayout(false) },
+    people: () => ({ nameOf: id => people.members.find(person => person.id === id)?.name ?? "", colorOf: id => memberColor(people.members.find(person => person.id === id) ?? { id }) }) });
   const composer = createChatComposer({
+    pages: {
+      thread: pane, opened: () => pagesHost.shown()?.id,
+      settled: text => accepted => {
+        if (alive) {
+          if (accepted) void refresh().catch(error => toaster.info(describeError(error), composer.el));
+        } else {
+          const draft = waiting.get(side);
+          if (draft?.text !== text) return;
+          if (accepted) waiting.delete(side); else draft.failed = true;
+        }
+      },
+    },
     history: () => api.agentSent({ room_id: roomId }),
     placeholder: () => t("rooms.threadReply"),
     handOver: () => {
@@ -97,6 +119,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     },
     send: async (text, files) => {
       if (!text.trim() && !files.length) return;
+      void pagesHost.sent();
       composer.setTaskState("running");
       await deliver({ text, files });
       if (alive) { await refresh().catch(error => toaster.info(describeError(error), composer.el)); changed(); }
@@ -114,14 +137,12 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   }
   const held = waiting.get(side);
   waiting.delete(side);
-  if (held) composer.setDraft(held.text, held.files, undefined, held.failed);
-  openThreads.set(side, back => composer.giveBack(back.text, back.files, undefined, !!back.failed));
-  pane.querySelector(".room-thread-dock")!.append(composer.el);
+  if (held) composer.setDraft(held.text, held.files, held.pageId, held.failed);
+  openThreads.set(side, back => composer.giveBack(back.text, back.files, back.pageId, !!back.failed));
+  dock.append(composer.el);
   const drop = mountStageDrop(pane, () => composer.el, files => { if (alive) composer.addFiles(files); });
-  const pagesHost = mountPages(scroll, { place: (id, text) => composer.placePageText(id, text),
-    people: () => ({ nameOf: id => people.members.find(person => person.id === id)?.name ?? "", colorOf: id => memberColor(people.members.find(person => person.id === id) ?? { id }) }) });
   const questions = createBackgroundQuestions({ memberId: () => 0, roomId: () => roomId, threadId: () => side, changed });
-  pane.querySelector(".room-thread-dock")!.prepend(questions.element);
+  dock.prepend(questions.element);
   mountConversationCardActions(pane, () => app.go("settings", "connections"));
   const stopOwner = mountOwnerQuestions(pane, () => { void refresh().catch(error => toaster.info(describeError(error), composer.el)); });
   const stopRich = mountRichContent(scroll);
@@ -130,9 +151,10 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     return message ? { reactions: message.reactions ?? [], react: (emoji, active) => api.core("rooms.react", { room_id: roomId, message_id: message.id, emoji, active }) } : null;
   }, () => { void refresh().catch(error => toaster.info(describeError(error), composer.el)); }, error => toaster.info(describeError(error), composer.el));
   pane.addEventListener("click", event => {
-    const button = (event.target as Element).closest<HTMLElement>('[data-act="copy-message"], [data-act="copy-picture"], [data-act="attachment-open"], [data-act="read-aloud"]');
+    const button = (event.target as Element).closest<HTMLElement>('[data-act="copy-message"], [data-act="copy-picture"], [data-act="attachment-open"], [data-act="attachment-image"], [data-act="read-aloud"]');
     if (!button) return;
     event.stopPropagation();
+    if (button.dataset.act === "attachment-image") { media.show(button, src => openMediaLightbox(button, src)); return; }
     if (button.dataset.act === "attachment-open") { void api.openAttachment(button.dataset.id ?? "").catch(error => toaster.info(describeError(error), composer.el)); return; }
     if (button.dataset.act === "copy-picture") {
       const picture = pictureIdAt(button);

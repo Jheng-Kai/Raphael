@@ -1,5 +1,5 @@
 import "./page-card.css";
-import { cardFailure, cardHTML, cardStatusHTML, failedClose } from "./card";
+import { cardFailure, cardFailureReason, cardHTML, cardStatusHTML, failedClose } from "./card";
 import * as api from "./api";
 import { pageIcon } from "./attachments";
 import { describeError } from "./format";
@@ -91,6 +91,8 @@ const themeNow = (): "dark" | "light" => (document.documentElement.dataset.theme
 interface Live {
   id: string;
   rev: number;
+  theme: ReturnType<typeof themeNow>;
+  request?: { rev: number; theme: ReturnType<typeof themeNow> };
   frame: HTMLIFrameElement;
   height: number | null;
   area: HTMLElement | null;
@@ -201,27 +203,49 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     live.settle = setTimeout(() => reveal(live), SETTLE_MS);
   }
 
-  async function open(live: Live): Promise<void> {
-    live.ready = false;
-    live.failed = null;
+  function cancelReplacement(live: Live): void {
+    live.request = undefined;
+    live.next?.remove();
+    live.next = null;
+    live.nextHeight = null;
+    live.nextTone = null;
     clearTimeout(live.drawTimer);
-    setBodyState(live, "loading");
-    try {
-      const opened = await api.pagesOpen(live.id, themeNow());
-      if (frames.get(live.id) !== live) return;
-      live.opened = opened;
-      live.frame.title = opened.title;
-      live.frame.src = opened.url;
-      live.drawTimer = setTimeout(() => {
-        if (frames.get(live.id) !== live || live.ready || live.failed) return;
-        live.failed = "draw";
-        setBodyState(live, "failed");
-      }, DRAW_MS);
-    } catch {
-      if (frames.get(live.id) !== live) return;
-      live.failed = "open";
-      setBodyState(live, "failed");
+  }
+
+  async function open(live: Live, rev = live.rev): Promise<void> {
+    cancelReplacement(live);
+    const request = live.request = { rev, theme: themeNow() };
+    const current = () => frames.get(live.id) === live && live.request === request;
+    if (!live.ready) {
+      live.failed = null;
+      setBodyState(live, "loading");
     }
+    let opened: PageOpened;
+    try { opened = await api.pagesOpen(live.id, request.theme); }
+    catch {
+      if (!current()) return;
+      live.request = undefined;
+      if (!live.ready) { live.failed = "open"; setBodyState(live, "failed"); }
+      return;
+    }
+    if (!current()) return;
+    const commit = (): void => {
+      live.request = undefined;
+      live.opened = opened;
+      live.rev = request.rev;
+      live.theme = request.theme;
+    };
+    if (live.expanded) { replaceInPlace(live, opened, commit); return; }
+    commit();
+    live.ready = false;
+    setBodyState(live, "loading");
+    live.frame.title = opened.title;
+    live.frame.src = opened.url;
+    live.drawTimer = setTimeout(() => {
+      if (frames.get(live.id) !== live || live.ready || live.failed) return;
+      live.failed = "draw";
+      setBodyState(live, "failed");
+    }, DRAW_MS);
   }
 
   function drawn(live: Live): void {
@@ -246,31 +270,23 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   }
 
   function make(id: string, rev: number): Live {
-    const live = { id, rev, height: null, area: null, box: null, foot: 0, head: 0, roomWatch: null, opened: null, ready: false, failed: null, drawTimer: undefined, expanded: false, reading: 0, next: null, nextHeight: null, nextTone: null, refused: false, tone: null, settle: undefined } as unknown as Live;
+    const live = { id, rev, theme: themeNow(), height: null, area: null, box: null, foot: 0, head: 0, roomWatch: null, opened: null, ready: false, failed: null, drawTimer: undefined, expanded: false, reading: 0, next: null, nextHeight: null, nextTone: null, refused: false, tone: null, settle: undefined } as unknown as Live;
     live.frame = newFrame(live);
     frames.set(id, live);
     return live;
   }
 
-  async function replaceInPlace(live: Live): Promise<void> {
-    let opened: PageOpened;
-    try { opened = await api.pagesOpen(live.id, themeNow()); } catch { return; }
-    const box = live.frame.parentElement;
-    if (frames.get(live.id) !== live || !box) return;
-    if (!live.expanded) { void open(live); return; }
-    live.next?.remove();
-    live.opened = opened;
-    live.nextHeight = null;
-    live.nextTone = null;
+  function replaceInPlace(live: Live, opened: PageOpened, commit: () => void): void {
+    const box = live.box!;
     const next = newFrame(live);
     live.next = next;
     next.removeAttribute("inert");
     next.title = opened.title;
     next.style.visibility = "hidden";
-    let done = false;
     const swap = (): void => {
-      if (done || live.next !== next) return;
-      done = true;
+      if (live.next !== next || frames.get(live.id) !== live) return;
+      clearTimeout(live.drawTimer);
+      commit();
       live.next = null;
       const old = live.frame;
       live.frame = next;
@@ -280,9 +296,17 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       next.style.visibility = "";
       old.remove();
     };
-    next.addEventListener("load", () => { if (live.reading > 0) placeAt(live, live.reading, next); requestAnimationFrame(swap); setTimeout(swap, 250); });
-    moveFrame(next, box);
+    const failed = (): void => { if (live.next === next) cancelReplacement(live); };
+    live.drawTimer = setTimeout(failed, DRAW_MS);
+    next.addEventListener("load", () => {
+      if (live.next !== next) return;
+      if (live.reading > 0) placeAt(live, live.reading, next);
+      clearTimeout(live.drawTimer);
+      requestAnimationFrame(swap);
+      live.drawTimer = setTimeout(swap, 250);
+    }, { once: true });
     next.src = opened.url;
+    moveFrame(next, box);
   }
 
   function sync(): void {
@@ -303,9 +327,10 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       applyHeight(live);
       if (live.failed) setBodyState(live, "failed");
       else if (live.ready) setBodyState(live, "ready");
-      if (live.rev !== rev) { live.rev = rev; void (live.expanded ? replaceInPlace(live) : open(live)); }
+      const target = live.request ?? live;
+      if (target.rev !== rev || target.theme !== themeNow()) void open(live, rev);
     }
-    for (const [id, live] of [...frames]) if (!seen.has(id)) { clearTimeout(live.drawTimer); frames.delete(id); }
+    for (const [id, live] of [...frames]) if (!seen.has(id)) { cancelReplacement(live); frames.delete(id); }
     followPage();
   }
 
@@ -364,7 +389,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     let safe: URL;
     try { safe = new URL(url); } catch { return; }
     if (safe.protocol !== "https:") return;
-    const open = (): void => { void api.openExternalUrl(safe.href).catch(() => { if (live.expanded) toaster.show(t("cards.failed")); else cardFailure(cardOf(live), open); }); };
+    const open = (): void => { void api.openExternalUrl(safe.href).catch(error => { if (live.expanded) toaster.show(t("cards.failed")); else cardFailure(cardOf(live), open, undefined, cardFailureReason(error)); }); };
     whenPressed(live, "page.askOpen", safe.href, open);
   }
 
@@ -480,10 +505,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
         live.roomWatch?.disconnect();
         live.roomWatch = null;
         if (live.foot > 0 || live.head > 0) { live.foot = 0; live.head = 0; tellRoom(live); }
-        live.next?.remove();
-        live.next = null;
-        live.nextHeight = null;
-        live.nextTone = null;
+        cancelReplacement(live);
         showTone(null);
         const home = cardOf(live)?.querySelector<HTMLElement>(".pg-body");
         if (home) moveFrame(live.frame, home);
@@ -517,7 +539,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     const card = (target ?? from).closest<HTMLElement>(".pg-card");
     const live = card ? frames.get(card.dataset.page!) : undefined;
     if (!card || !live) return;
-    if (target?.dataset.pageAct === "retry") void open(live);
+    if (target?.dataset.pageAct === "retry") void open(live, Number(card.dataset.pageRev));
     else if (target?.dataset.pageAct === "expand" || (!target && from.closest(".pg-card > .card-head") && !from.closest("button"))) enlarge(card);
   }, { signal });
   thread.addEventListener("keydown", event => {
@@ -531,7 +553,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   const themes = new MutationObserver(() => {
     if (themeNow() === theme) return;
     theme = themeNow();
-    for (const live of frames.values()) void (live.expanded ? replaceInPlace(live) : open(live));
+    for (const live of frames.values()) void open(live, live.request?.rev ?? Number(cardOf(live)?.dataset.pageRev ?? live.rev));
   });
   themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
@@ -581,7 +603,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     if (signal.aborted) return;
     controller.abort(); stopInput();
     changes.disconnect(); themes.disconnect();
-    reports?.close(); pageView?.close();
+    reports?.close(); pageView?.dispose();
     for (const live of frames.values()) {
       clearTimeout(live.drawTimer); clearTimeout(live.settle);
       live.roomWatch?.disconnect();
