@@ -1528,7 +1528,7 @@ export const zhTW = {
   "rules.err.too_many": "規則已達上限",
   "bgq.gone": "這個問題已經結束",
   "backend.memoryBody": "記憶太長了",
-  "msg.loadFailed": "無法讀取 {p0} 設定。",
+  "msg.loadFailed": "無法讀取 {p0} 的連線狀態。",
   "msg.tg.step1": "請在 Telegram 的 BotFather 傳送 /newbot 建立機器人，再把取得的權杖貼到這裡並按「連接」。",
   "msg.createBot": "建立機器人",
   "msg.slack.setup": "建立應用程式後，加入機器人權限：im:read、im:history、chat:write、files:read、files:write，安裝到工作區後貼上機器人的權杖。請用一對一訊息配對；群組訊息不會進入。",

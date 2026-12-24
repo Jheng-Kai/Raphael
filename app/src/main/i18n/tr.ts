@@ -1763,7 +1763,7 @@ export const tr = {
   "rules.err.too_many": "Daha fazla kural eklenemiyor",
   "bgq.gone": "Bu soru sona erdi",
   "backend.memoryBody": "Bu bellek çok uzun",
-  "msg.loadFailed": "{p0} ayarları okunamadı.",
+  "msg.loadFailed": "{p0} bağlantı durumu okunamadı.",
   "msg.tg.step1": "Telegram'da BotFather'a /newbot gönderip bir bot oluşturun, ardından belirtecini buraya yapıştırıp Bağlan'a basın.",
   "msg.createBot": "Bot oluştur",
   "msg.slack.setup": "Bot Token Scopes olarak im:read, im:history, chat:write, files:read ve files:write ile bir uygulama oluşturun. Çalışma alanına yükleyip Bot User OAuth Token'ı yapıştırın. Doğrudan mesajla eşleştirin; grup mesajları alınmaz.",

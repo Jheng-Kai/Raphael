@@ -1763,7 +1763,7 @@ export const th = {
   "rules.err.too_many": "เพิ่มกฎอีกไม่ได้",
   "bgq.gone": "คำถามนี้จบแล้ว",
   "backend.memoryBody": "ความจำนี้ยาวเกินไป",
-  "msg.loadFailed": "อ่านการตั้งค่า {p0} ไม่ได้",
+  "msg.loadFailed": "อ่านสถานะการเชื่อมต่อของ {p0} ไม่ได้",
   "msg.tg.step1": "ส่ง /newbot ถึง BotFather ใน Telegram สร้างบอต แล้ววางโทเค็นที่นี่และกดเชื่อมต่อ",
   "msg.createBot": "สร้างบอต",
   "msg.slack.setup": "สร้างแอปโดยกำหนด Bot Token Scopes เป็น im:read, im:history, chat:write, files:read และ files:write ติดตั้งในเวิร์กสเปซแล้ววาง Bot User OAuth Token จับคู่ผ่านข้อความส่วนตัว ข้อความกลุ่มจะไม่ถูกส่งเข้ามา",

@@ -1763,7 +1763,7 @@ export const fr = {
   "rules.err.too_many": "Impossible d’ajouter d’autres règles",
   "bgq.gone": "Cette question est terminée",
   "backend.memoryBody": "Cette mémoire est trop longue",
-  "msg.loadFailed": "Impossible de lire les réglages de {p0}.",
+  "msg.loadFailed": "Impossible de lire l’état de la connexion à {p0}.",
   "msg.tg.step1": "Envoyez /newbot à BotFather sur Telegram, créez un bot, collez son jeton ici puis appuyez sur Connecter.",
   "msg.createBot": "Créer un bot",
   "msg.slack.setup": "Créez une application avec les Bot Token Scopes im:read, im:history, chat:write, files:read et files:write. Installez-la dans l’espace de travail et collez son Bot User OAuth Token. Associez-la par message privé ; les messages de groupe ne sont pas transmis.",

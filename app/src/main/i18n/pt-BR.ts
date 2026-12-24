@@ -1763,7 +1763,7 @@ export const ptBR = {
   "rules.err.too_many": "Não é possível adicionar mais regras",
   "bgq.gone": "Esta pergunta terminou",
   "backend.memoryBody": "Esta memória é longa demais",
-  "msg.loadFailed": "Não foi possível ler as configurações de {p0}.",
+  "msg.loadFailed": "Não foi possível ler o status da conexão com o {p0}.",
   "msg.tg.step1": "Envie /newbot ao BotFather no Telegram, crie um bot, cole o token aqui e pressione Conectar.",
   "msg.createBot": "Criar um bot",
   "msg.slack.setup": "Crie um aplicativo com Bot Token Scopes im:read, im:history, chat:write, files:read e files:write. Instale no workspace e cole o Bot User OAuth Token. Faça o pareamento por mensagem direta; mensagens de grupo não entram.",

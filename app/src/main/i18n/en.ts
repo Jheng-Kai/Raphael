@@ -1530,7 +1530,7 @@ export const en = {
   "rules.err.too_many": "No more rules can be added",
   "bgq.gone": "This question is over",
   "backend.memoryBody": "This memory is too long",
-  "msg.loadFailed": "Could not read the settings for {p0}.",
+  "msg.loadFailed": "Could not read the connection status for {p0}.",
   "msg.tg.step1": "Send /newbot to BotFather in Telegram, create a bot, then paste its token here and press Connect.",
   "msg.createBot": "Create a bot",
   "msg.slack.setup": "Create an app with Bot Token Scopes im:read, im:history, chat:write, files:read and files:write. Install it to the workspace and paste its Bot User OAuth Token. Pair in a direct message; group messages do not enter.",

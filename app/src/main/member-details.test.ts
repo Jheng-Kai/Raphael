@@ -593,6 +593,24 @@ test("opening a Library picture gives the viewer and its image the file title", 
   viewer.querySelector<HTMLButtonElement>(".lb-close")!.click();
 });
 
+test("an unknown first chat status offers Retry until the platform confirms setup is needed", async () => {
+  api.memberMessagingStatus.mockImplementation(async (_id, kind) => {
+    if (kind === "discord") throw new Error("offline");
+    return kind === "slack" ? {} : null;
+  });
+  const panel = mount();
+  await flush();
+  const platforms = panel.el.querySelector(".member-msg")!;
+  expect(platforms.querySelectorAll('[data-msg="retry"]')).toHaveLength(3);
+  expect(platforms.querySelectorAll('[role="alert"]')).toHaveLength(3);
+  expect(platforms.querySelector('[data-det="setup"], [role="switch"]')).toBeNull();
+  api.memberMessagingStatus.mockResolvedValueOnce({connected: false, pending: []});
+  platforms.querySelector<HTMLButtonElement>('[data-msg-kind="discord"] [data-msg="retry"]')!.click();
+  await flush();
+  expect(platforms.querySelectorAll('[data-msg="retry"]')).toHaveLength(2);
+  expect(platforms.querySelector('[data-intent="setup-discord"]')).not.toBeNull();
+});
+
 test("a failed messaging read replaces stale setup or connection state and retries that platform alone", async () => {
   const off = {connected: false, enabled: false, bot: null, allowed: [], pending: []};
   const linked = {...off, connected: true, bot: {username: "sample"}};

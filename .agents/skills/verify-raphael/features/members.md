@@ -6,7 +6,7 @@ Close Details, switch members and refresh connections. There are no Library, rou
 
 ## Retrying a messaging status
 
-In member-panel-details fail one messaging read, initially and after connecting. That platform has a failure line and Retry, with no Set up or connection switch. Retry shows a spinner, then the returned state. The other platforms stay usable (R-PANEL-12).
+In member-panel-details fail one messaging read, initially and after connecting. That platform has a connection status error and Retry. Set up appears only after a read confirms the platform is disconnected. Retry shows a spinner, then the returned state. The other platforms stay usable (R-PANEL-12).
 
 ## Library picture names
 

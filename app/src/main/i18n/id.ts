@@ -1763,7 +1763,7 @@ export const id = {
   "rules.err.too_many": "Tidak dapat menambah aturan lagi",
   "bgq.gone": "Pertanyaan ini sudah selesai",
   "backend.memoryBody": "Ingatan ini terlalu panjang",
-  "msg.loadFailed": "Pengaturan {p0} tidak dapat dibaca.",
+  "msg.loadFailed": "Status koneksi {p0} tidak dapat dibaca.",
   "msg.tg.step1": "Kirim /newbot ke BotFather di Telegram, buat bot, lalu tempel tokennya di sini dan tekan Hubungkan.",
   "msg.createBot": "Buat bot",
   "msg.slack.setup": "Buat aplikasi dengan Bot Token Scopes im:read, im:history, chat:write, files:read dan files:write. Pasang di ruang kerja lalu tempel Bot User OAuth Token. Pasangkan lewat pesan langsung; pesan grup tidak diterima.",

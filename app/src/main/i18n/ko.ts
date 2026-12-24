@@ -1763,7 +1763,7 @@ export const ko = {
   "rules.err.too_many": "규칙을 더 추가할 수 없습니다",
   "bgq.gone": "이 질문은 종료되었습니다",
   "backend.memoryBody": "이 기억은 너무 깁니다",
-  "msg.loadFailed": "{p0} 설정을 읽을 수 없습니다.",
+  "msg.loadFailed": "{p0} 연결 상태를 읽을 수 없습니다.",
   "msg.tg.step1": "Telegram의 BotFather에 /newbot을 보내 봇을 만든 후 토큰을 여기에 붙여넣고 연결을 누르세요.",
   "msg.createBot": "봇 만들기",
   "msg.slack.setup": "Bot Token Scopes에 im:read, im:history, chat:write, files:read, files:write를 설정하여 앱을 만드세요. 워크스페이스에 설치하고 Bot User OAuth Token을 붙여넣으세요. DM에서 페어링하며 그룹 메시지는 전달되지 않습니다.",
