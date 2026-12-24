@@ -684,7 +684,7 @@ export function replyTextParts(text: string): string[] {
   const parts: string[] = [];
   let words: string[] = [], drawn = "";
   const flush = (): void => { if (drawn) parts.push(words.join("\n\n")); words = []; drawn = ""; };
-  for (const block of replyBlocks(text)) {
+  for (const block of parseMessageBlocks(composioText(text))) {
     if (standsAlone(block)) { flush(); continue; }
     words.push(block.type === "code" ? fenced(block) : block.source);
     drawn += blockHTML(block, "", new Set());
