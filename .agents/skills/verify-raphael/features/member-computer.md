@@ -1426,7 +1426,7 @@ Synthetic zh-TW matrix, both themes and 1120/720/1920x1080:
 npm run look -- computer-maintenance-menu computer-maintenance-restart computer-maintenance-update computer-maintenance-repair computer-maintenance-reset computer-maintenance-reset-done computer-sleep-menu computer-state-sleeping computer-state-waking computer-state-updating computer-state-repairing computer-low-disk desktop-panel takeover-menu --theme both --width 1120,720,1920x1080
 ```
 
-Compare the maintenance rows and sleep choice with other grouped settings cards. The Reset row and the shared dialog's primary action are red. The dialog names the affected scope. `desktop-viewer.test.ts` covers the state and maintenance controls, the captured reset target and the idle preference.
+Compare the maintenance rows and sleep choice with other grouped settings cards. Refuse a sleep change, check the failure message and try again from the last confirmed duration (R-COMP-CHOICE-01). The Reset row and the shared dialog's primary action are red. The dialog names the affected scope. `desktop-viewer.test.ts` covers the state and maintenance controls, the captured reset target and the idle preference.
 
 The existing read-only SSH repair consumer also remains mapped separately; it is
 not part of the selected lifecycle capture:

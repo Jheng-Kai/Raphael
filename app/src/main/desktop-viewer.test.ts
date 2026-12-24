@@ -68,6 +68,28 @@ test('a reset confirmation cannot act on another member after navigation',async(
   document.querySelector<HTMLButtonElement>('[data-dlg="delete"]')!.click();await flush();
   expect(api.desktopMaintain).not.toHaveBeenCalled();
 });
+test("a refused sleep change reports the error and keeps the confirmed time available to retry", async () => {
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({...maintenanceState, idle_minutes: 15});
+  mounted.show(); await flush();
+  const sleep = () => mounted.computerSettings.querySelector<HTMLButtonElement>('[data-computer-sleep]')!;
+  const before = sleep().title;
+  api.settingsSet.mockRejectedValueOnce(new Error("core is not running"));
+  sleep().click();
+  document.querySelector<HTMLButtonElement>('.menu [data-value="60"]')!.click();
+  expect(sleep().disabled).toBe(true);
+  sleep().click();
+  expect(document.querySelector('.menu [data-value="5"]')).toBeNull();
+  await flush();
+  expect(document.querySelector('.toast[role="status"]')?.textContent).toBe(t('format.010'));
+  expect(sleep().title).toBe(before);
+  expect(sleep().disabled).toBe(false);
+  api.settingsSet.mockResolvedValue({settings: {computer_vm_idle_minutes: 5}});
+  sleep().click();
+  document.querySelector<HTMLButtonElement>('.menu [data-value="5"]')!.click(); await flush();
+  expect(sleep().title).toBe(t('desktop.sleepMinutes', {p0: 5}));
+  expect(api.settingsSet).toHaveBeenCalledTimes(2);
+});
 test.each([5,15,60,0])('sleep dropdown persists %s without starting or deleting a computer',async value=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue(maintenanceState);mounted.show();await flush();mounted.computerSettings.querySelector<HTMLButtonElement>('[data-computer-sleep]')!.click();
   api.settingsSet.mockResolvedValue({settings:{computer_vm_idle_minutes:value}});
