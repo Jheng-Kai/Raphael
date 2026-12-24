@@ -2,7 +2,7 @@ import { openReactionBar, quickReactionsHTML } from "./emoji-picker";
 import { DRAG_PX, overflowAt } from "./context-menu";
 import { TEXT_ENTRY } from "./dismissals";
 import { t } from "./i18n";
-import { closeMenu, esc, iconButton, openMenu } from "./ui";
+import { closeMenu, esc, iconButton, openMenu, pointMenu } from "./ui";
 
 export const reactionControlHTML = (): string => iconButton("smile", t("chat.react"), ' data-act="react-message" aria-expanded="false"').replace(" title=", " data-tooltip=");
 export const ownReaction = (reactions: readonly string[] | undefined): readonly string[] => (reactions ?? []).slice(-1);
@@ -65,7 +65,11 @@ export function mountRowMenu(host: HTMLElement): void {
     if (!actions.length) return;
     event.preventDefault();
     if (event.button === 2 && from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > DRAG_PX) return;
-    const at = event.button === 2 ? new DOMRect(event.clientX, event.clientY, 0, 0) : undefined;
-    openMenu(message, [], "", () => {}, undefined, actions, { className: "mb-menu", ...(at ? { anchorRect: () => at } : {}) });
+    const control = "button:not(:disabled, [hidden]), a[href], [tabindex='0'], input:not(:disabled)";
+    const invoker = focused instanceof HTMLElement && focused !== document.body && !focused.closest("#app-popover, #app-submenu") ? focused
+      : target.closest<HTMLElement>(control) ?? line?.querySelector<HTMLElement>(".message-actions button:not([hidden])") ?? shared?.querySelector<HTMLElement>(control);
+    const edge = keyboard ? (line?.querySelector(".ans") ?? message.querySelector(".bubble, .attachment-picture") ?? message).getBoundingClientRect() : null;
+    pointMenu(message, { x: edge?.right ?? event.clientX, y: edge ? edge.top + edge.height / 2 : event.clientY, invoker: invoker ?? undefined });
+    openMenu(message, [], "", () => {}, undefined, actions, { className: "mb-menu" });
   });
 }
