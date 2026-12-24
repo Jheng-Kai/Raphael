@@ -205,7 +205,7 @@
 .modal-body .cs-form > .page-bar { position: relative; top: 0; flex: none; margin: 0; }
 .cs-form-body { flex: 1; min-height: 0; padding: var(--sp-5) calc(var(--body-pad) - var(--bar-w)) var(--sp-5) var(--body-pad); overflow-x: hidden; overflow-y: scroll; scroll-padding-block: var(--sp-5); }
 .cs-form .fld > .flabel { font-size: var(--fs-2xs); line-height: 16px; color: var(--text-3); }
-.cs-form :is(.field, .fld .sel) { height: calc(var(--h-field) + var(--sp-3) + 1px); padding-inline: calc(var(--sp-4) + 1px); border: var(--hair) solid var(--tile-edge); border-radius: var(--r-card); background: var(--float); font-size: var(--fs-sm); }
+.cs-form :is(.field, .fld .sel) { height: calc(var(--h-field) + var(--sp-3) + 1px); padding-inline: calc(var(--sp-4) + 1px); border: var(--hair) solid light-dark(var(--field-edge), var(--tile-edge)); border-radius: var(--r-card); background: var(--float); font-size: var(--fs-sm); }
 .cs-form .fld .sel { padding-right: var(--card-pad); }
 .cs-form .fld .sel:is(:hover, [aria-expanded="true"]):not(:disabled) { background: color-mix(in srgb, var(--text) 5%, var(--float)); }
 .cs-form textarea.field { display: block; height: auto; min-height: 104px; padding-block: var(--sp-3); resize: vertical; font-family: var(--mono); font-size: var(--fs-xs); line-height: 20px; white-space: pre; }

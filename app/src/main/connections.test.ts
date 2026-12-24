@@ -2651,3 +2651,8 @@ test("unknown connections use the generic app mark at both sizes without exposin
     }
   }
 });
+
+test("the fields of one's own server have the edge of every other field in light, and the card's edge in dark", () => {
+  const css = readFileSync(join(__dirname, "connections.css"), "utf8");
+  expect(css).toMatch(/\.cs-form :is\(\.field, \.fld \.sel\) \{[^}]*border: var\(--hair\) solid light-dark\(var\(--field-edge\), var\(--tile-edge\)\);/);
+});
