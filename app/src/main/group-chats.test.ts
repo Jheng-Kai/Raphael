@@ -287,6 +287,24 @@ test("a member's message in a room and in its side thread has a Copy beside each
   } finally { rich.mockRestore(); api.roomMessages.mockReset(); view.close(); }
 });
 
+test.each([["words", "Words"], ["a code block", "Words\n\n```js\nconst a = 1;\n```"], ["a table", "Words\n\n| a |\n| --- |\n| 1 |"], ["a picture", "Words\n\n![Picture](https://images.example/a.png)"]])
+("a reply that ends with %s has all its buttons in one row beside its last bubble, in a room and its side thread", async (_, said) => {
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
+    ? { parent: { id: 12, member_id: 1, text: said, created: 1, status: "done" }, messages: [] }
+    : { messages: [{ id: 12, member_id: 1, text: said, created: 1, status: "done" }] });
+  const view = await pane(); await flush();
+  const rows = (message: Element) => [...message.querySelectorAll(".message-actions")].map(row => [...row.querySelectorAll<HTMLElement>(":scope > button")].map(button => button.dataset.roomAct ?? button.dataset.act));
+  try {
+    const message = view.el.querySelector('[data-room-message="12"] .chat-message')!;
+    expect(rows(message)).toEqual([["copy-message", "read-aloud", "react-message", "thread", "reply"]]);
+    expect(message.querySelector(":scope > .ans-line > .shared-actions")).not.toBeNull();
+    api.core.mockResolvedValueOnce({ thread_id: 4 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(view.el.querySelector('.room-side-thread [data-side-message="12"]')).not.toBeNull());
+    expect(rows(view.el.querySelector('.room-side-thread [data-side-message="12"] .chat-message')!)).toEqual([["copy-message", "read-aloud", "react-message"]]);
+  } finally { api.roomMessages.mockReset(); view.close(); }
+});
+
 test("a right click on a message in a room or its side thread opens the menu of the buttons beside it", async () => {
   api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
     ? { parent: { id: 12, member_id: 1, text: "Words", created: 1, status: "done" }, messages: [] }
@@ -652,6 +670,28 @@ test("a reply quotes its source just above its bubble: who said it and its first
  const gone=document.querySelector('[data-room-message="3"] .room-quote.is-missing')!;
  expect([gone.tagName,gone.textContent]).toEqual(['SPAN','Source unavailable']);
  expect(document.querySelector('.au-room-meta, .au-room-reply')).toBeNull();
+});
+
+const RECEIPT = JSON.stringify({ tool_slug: "GMAIL_FETCH_EMAILS", successful: true, data: { subject: "Renewal notice" } });
+const RECEIPT_WORDS = "Gmail \u00b7 Completed: Renewal notice";
+
+test("a quote of a connected app's result holds the words that message shows", async () => {
+ api.roomMessages.mockResolvedValue({messages:[
+  {id:1,member_id:1,text:RECEIPT,created:0,status:'done'},
+  {id:2,member_id:2,text:'Noted',created:1,status:'done',reply_reference:{message_id:1,author_kind:'member',author_member_id:1}},
+ ]});await pane();
+ const shown=document.querySelector('[data-room-message="1"] .ans')!.textContent!.trim();
+ expect(shown).toContain('Renewal notice');
+ expect(shown).not.toContain('GMAIL_FETCH_EMAILS');
+ expect(document.querySelector('[data-room-message="2"] .quote-text')!.textContent).toBe(shown);
+});
+
+test("the list's last line shows a connected app's result as the message does", async () => {
+ api.roomsList.mockResolvedValue({rooms:[{...room,preview:RECEIPT,preview_member_id:1}]});
+ const section=createRoomsSection();document.body.append(section);await flush();
+ const line=section.querySelector('[data-room="1"] .mb-row-p')!.textContent!;
+ expect(line).toContain(RECEIPT_WORDS);
+ expect(line).not.toContain('tool_slug');
 });
 
 test("a quote of a message not loaded says it is an earlier one, and the name before it is never cut while there is room",async()=>{
@@ -1249,6 +1289,31 @@ test("generated group names fit the field without splitting a visible character"
       document.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
     }
   }
+});
+
+test("a pairing card drawn again while its answer is on the way keeps its buttons held, in a group and in its side thread", async () => {
+  const turn = { id: 22, pairings: [{ id: "pair", member_id: 1, platform: "telegram", code: "12345", who: "Alex", state: "pending" }] };
+  const said = { id: 22, member_id: 1, text: "Question", created: 1, status: "done", turn };
+  let round = 0;
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => {
+    const message = { ...said, turn: { ...turn, pairings: [{ ...turn.pairings[0]!, code: `code-${round++}` }] } };
+    return thread === 4 ? { parent: message, messages: [] } : { messages: [message] };
+  });
+  api.core.mockImplementation(async (method: string) => method.startsWith("messaging.") ? new Promise(() => {}) : { thread_id: 4 });
+  const view = await pane(); await flush();
+  const allow = (place: string) => view.el.querySelector<HTMLButtonElement>(`${place} [data-act="pairing-allow"]`)!;
+  try {
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(allow(".room-side-thread")).not.toBeNull());
+    for (const place of [".au-room-thread", ".room-side-thread"]) {
+      const first = allow(place);
+      first.click();
+      if (place === ".au-room-thread") await view.refresh(); else event({ type: "RoomsChanged", room_id: 1 });
+      await flush();
+      expect(first.isConnected).toBe(false);
+      expect(allow(place).disabled).toBe(true);
+    }
+  } finally { api.core.mockReset(); api.roomMessages.mockReset(); view.close(); }
 });
 
 test("grouping checks each adjacent pair once and never draws cards for a cached row", async () => {

@@ -1407,7 +1407,7 @@ styles.css, for a right click anywhere on the message, Shift+F10 and the Menu ke
 the reactions above `chat.reply` and `chat.copy` on every sent message (the owner's too, kept as `owner`), `chat.regenerate` on the
 latest answer, and on the owner's last `chat.edit`, with `common.cancel` while no real bubble answers it yet (R-UI-190). Every message `ownerEditable` could take carries a hidden
 `chat.edit`; `showLastEdit` in pages/agent.ts shows the last one's after each draw, so a message that stops being
-the last is not drawn again. The room's reactions, thread and reply controls follow Copy and Read aloud beside the last bubble
+the last is not drawn again. The room's reactions, thread and reply controls stand in one box with the last bubble's Copy and Read aloud
 at every width under a pointer (see [Team and rooms](team-and-rooms.md)).
 `chat.regenerate` answers the same message again where it stands (R-UI-170): the thread keeps one message,
 the answer before stays as its version (‹ ›), and its pictures go as their stored copies, drawn at
@@ -2857,7 +2857,7 @@ selection `composer-rich-toolbar.ts`, Markdown `composer-rich-markdown.ts`, past
 after the words changed), so drafts, history, dictation, the @ and / menus, the attachments and the send are unchanged. The owner's
 bubble, in a conversation, a group and a side thread, draws the owner's Markdown as a reply does (`ownerMessageHTML`); a reply
 gains toggles and equations; the sidebar's draft line stays plain words (`plainWords`). Headings and bold words weigh 600
-(`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 but a card's title (`ui-rules.test.ts`).
+(`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 but a card's title (`ui-rules.test.ts`). A press on a button of the conversation may leave the focus on its scrolling area with the text cursor still in the box; Enter and Shift+Enter then act as in the box (`composer-rich-enter.ts`, R-COMPOSER-ENTER-01).
 
 Switching slimes focuses the composer with a single caret at the end of the restored draft, including an empty draft.
 If loading hides the composer, it takes focus when it returns unless the owner has moved focus elsewhere.

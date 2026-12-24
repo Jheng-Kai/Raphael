@@ -9,6 +9,7 @@ import { literalSlice, normalizePastedHTML } from "./composer-rich-paste";
 import { composerExtensions, isBlankLine } from "./composer-rich-extensions";
 import { composerBehavior } from "./composer-rich-behavior";
 import { composerToolbar } from "./composer-rich-toolbar";
+import { bindComposerEnter } from "./composer-rich-enter";
 import { RICH, richFieldOf, type RichChip, type RichField } from "./composer-rich-handle";
 import { messageUrl } from "./markdown-text";
 import "./composer-rich.css";
@@ -140,6 +141,7 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
     event.stopImmediatePropagation();
   });
   host.toggleAttribute("data-empty", true);
+  bindComposerEnter(host.ownerDocument);
 
   const reset = (markdown: string): void => {
     settle();

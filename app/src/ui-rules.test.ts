@@ -38,7 +38,7 @@ test("reply bubbles, block cards and the table minimum share one width (R-FORM-0
   const agent = read(join(MAIN, "agent.css")), rich = read(join(MAIN, "message-rich.css"));
   expect(agent).toMatch(/\.ra-body \{[^}]*container-type: inline-size;/);
   expect(agent).toContain("--reply-width: min(var(--pa-bw), 88cqi, 100cqi - 82px);");
-  expect(rich).toMatch(/\.au-room-pane\.has-side-thread \.chat-message:has\(> \.ans-line\) > \.message-actions[^{]*\{[^}]*grid-column: 1; grid-row: auto;/);
+  expect(rich).toMatch(/\.au-room-pane\.has-side-thread \.ans-line:has\(> \.shared-actions\)[^{]*\{[^}]*flex-direction: column;/);
   expect(rich).toMatch(/\.ans-line > \.ans \{[^}]*max-width: var\(--reply-width/);
   expect(rich).toMatch(/> \.rich-block \{ width: var\(--reply-width[^}]*max-width: 100%;/);
   expect(rich).toMatch(/\.ans > \.message-text > \* \{ max-width: calc\(var\(--reply-width, 100%\) - 2 \* var\(--pa-bpx, 0px\)\);/);
@@ -597,7 +597,7 @@ describe("icons", () => {
 
   test("an icon is shown at 16 to 20 px, in a menu at 15, never smaller but for the marks named here", () => {
     const GLASS = new Map([[".field.search > .i", "14px"], [".ra-find-ic .i", "14px"]]);
-    const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"], [".sys.event-line > .i", "var(--fs-xs)"]]);
+    const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"], [".sys.event-line > .i", "var(--fs-xs)"], [".sys.event-line .event-lead > .i", "var(--fs-xs)"]]);
     const bad = iconRules().flatMap(({ file, selector, body }) =>
       [...body.matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/g)]
         .filter(([, , value]) => !SIZES.has(value.trim()) && GLASS.get(selector) !== value.trim() && SMALL_MARK.get(selector) !== value.trim() && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))

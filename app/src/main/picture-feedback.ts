@@ -3,6 +3,8 @@ import { spinnerHTML } from "./loading";
 
 export function pictureFeedback(button: HTMLElement, name: string, state: "failed" | "loading" | "ready"): void {
   let note = button.querySelector<HTMLElement>(".picture-error");
+  const tile = !!button.closest(".attachment-thumbs");
+  if (tile) delete button.dataset.tooltip;
   if (state === "ready") {
     if (note) {
       note.remove();
@@ -26,9 +28,11 @@ export function pictureFeedback(button: HTMLElement, name: string, state: "faile
     if (!status.firstElementChild) status.innerHTML = spinnerHTML();
     return;
   }
-  const words = t("members.panelReadFailed");
+  const sentence = t("members.panelReadFailed"), full = [name, sentence].filter(Boolean).join(" · ");
+  const words = tile ? t("cards.retry") : sentence;
   button.removeAttribute("aria-busy");
-  button.setAttribute("aria-label", [name, words].filter(Boolean).join(" · "));
+  button.setAttribute("aria-label", full);
+  if (tile) button.dataset.tooltip = full;
   status.setAttribute("role", "status");
   if (status.textContent !== words) status.textContent = words;
 }

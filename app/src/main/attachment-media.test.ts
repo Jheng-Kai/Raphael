@@ -6,6 +6,8 @@ import { createAttachmentMedia } from "./attachment-media";
 import { sentFileHTML } from "./attachments";
 import { t } from "./i18n";
 import { knownMediaUrl, resetMediaCache } from "./media-cache";
+import { pictureFeedback } from "./picture-feedback";
+import { readFileSync } from "node:fs";
 
 vi.mock("./api", () => ({ attachmentSource: vi.fn(async (id: string) => `http://raphael-media.localhost/${id}`) }));
 
@@ -360,4 +362,19 @@ test.each(["data-id", "data-room-message", "data-side-message"])("a viewer retry
     expect(decode).toHaveBeenCalledTimes(3);
     expect(attachmentSource).toHaveBeenCalledTimes(3);
   } finally { closeMediaLightbox(); media.reset(); }
+});
+
+test("a small tile that could not be read says Try again under its name and keeps the whole sentence in its name and tip", () => {
+  const root = document.createElement("div");
+  root.innerHTML = `<div class="attachment-thumbs"><button data-act="attachment-image"></button></div>`;
+  document.body.append(root);
+  const tile = root.querySelector("button")!, full = `photo.png · ${t("members.panelReadFailed")}`;
+  pictureFeedback(tile, "photo.png", "failed");
+  expect(tile.querySelector(".picture-error > span")!.textContent).toBe(t("cards.retry"));
+  expect([tile.getAttribute("aria-label"), tile.dataset.tooltip]).toEqual([full, full]);
+  pictureFeedback(tile, "photo.png", "ready");
+  expect(tile.dataset.tooltip).toBeUndefined();
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".attachment-thumbs .picture-error { max-height: 100%; overflow: hidden; padding: var(--sp-1); overflow-wrap: normal; word-break: keep-all; text-align: center; }");
+  expect(css).not.toContain(".attachment-thumbs > .attachment-image:has(.picture-error) { height: auto;");
 });

@@ -115,10 +115,65 @@ interface Failure {
 const failures = new WeakMap<Element, Map<string, Failure>>();
 const displayed = new WeakMap<Element, Failure>();
 
-function currentControl(card: HTMLElement, failure: Failure): HTMLElement | undefined {
+function currentControl(card: HTMLElement, failure: Pick<Failure, "control">): HTMLElement | undefined {
   if (!failure.control.length) return card;
   return [...card.querySelectorAll<HTMLButtonElement>("button")].find(button =>
     failure.control.every(([name, value]) => button.dataset[name] === value));
+}
+
+interface Hold {
+  control: Failure["control"];
+  disabled: Set<HTMLButtonElement | HTMLTextAreaElement>;
+}
+
+const holds = new WeakMap<Element, Map<string, Hold>>();
+const HELD = "button:not(.card-close, [data-card-disclosure]), [data-owner-answer-input]";
+const cardRoot = (host: Element, button: Element): Element => button.closest(".thread, .bgq-list, .rz-pane") ?? host;
+const cardsIn = (root: Element): Map<string | undefined, HTMLElement> =>
+  new Map([...root.querySelectorAll<HTMLElement>(".conversation-card, [data-owner-question]")].map(card => [cardKey(card), card]));
+const controlOf = (button: HTMLElement): Failure["control"] =>
+  CONTROL_KEYS.flatMap(name => button.dataset[name] === undefined ? [] : [[name, button.dataset[name]]]);
+
+export function holdCard(host: Element, button: HTMLElement): () => void {
+  const root = cardRoot(host, button);
+  const card = button.closest<HTMLElement>(".conversation-card, [data-owner-question]");
+  const key = card && cardKey(card), control = controlOf(button);
+  if (!key || !control.length) return () => {};
+  const waiting = holds.get(root) ?? new Map<string, Hold>();
+  holds.set(root, waiting);
+  const hold: Hold = { control, disabled: waiting.get(key)?.disabled ?? new Set() };
+  const taken = new Set([...hold.disabled].map(nameOf));
+  waiting.set(key, hold);
+  return () => {
+    if (waiting.get(key) !== hold) return;
+    const pressed = new Map([...card.querySelectorAll<HTMLButtonElement | HTMLTextAreaElement>(HELD)].map(each => [nameOf(each), each.disabled]));
+    hold.disabled.forEach(each => { each.disabled = !taken.has(nameOf(each)) && (pressed.get(nameOf(each)) ?? false); });
+    waiting.delete(key);
+  };
+}
+
+const nameOf = (control: HTMLElement): string => JSON.stringify([control.tagName, controlOf(control)]);
+
+function release(waiting: Map<string, Hold> | undefined, key: string): void {
+  waiting?.get(key)?.disabled.forEach(each => { each.disabled = false; });
+  waiting?.delete(key);
+}
+
+function keepHeld(root: Element): void {
+  const waiting = holds.get(root);
+  if (!waiting?.size) return;
+  const cards = cardsIn(root);
+  for (const [key, hold] of waiting) {
+    const card = cards.get(key);
+    const pressed = card && currentControl(card, hold);
+    if (!pressed) continue;
+    markSent(card, pressed);
+    for (const each of card.querySelectorAll<HTMLButtonElement | HTMLTextAreaElement>(HELD)) {
+      if (each.disabled) continue;
+      each.disabled = true;
+      hold.disabled.add(each);
+    }
+  }
 }
 
 export function markSent(card: Element, control?: Element | null): void {
@@ -127,9 +182,10 @@ export function markSent(card: Element, control?: Element | null): void {
 }
 
 export function carryCardFailures(root: Element): void {
+  keepHeld(root);
   const pending = failures.get(root);
   if (!pending?.size) return;
-  const cards = new Map([...root.querySelectorAll<HTMLElement>(".conversation-card, [data-owner-question]")].map(card => [cardKey(card), card]));
+  const cards = cardsIn(root);
   for (const [key, failure] of pending) {
     const card = cards.get(key);
     const pressed = card && currentControl(card, failure);
@@ -161,16 +217,17 @@ function focusAgain(root: Element, pressed: HTMLElement, key: string | undefined
 }
 
 export function cardAttempt(host: Element, button: HTMLElement, retry?: Failure["retry"]): (message?: string) => boolean {
-  const root = button.closest(".thread, .bgq-list, .rz-pane") ?? host;
+  const root = cardRoot(host, button);
   const card = button.closest<HTMLElement>(".conversation-card, [data-owner-question]");
   const key = card && cardKey(card);
-  const control: Failure["control"] = CONTROL_KEYS.flatMap(name => button.dataset[name] === undefined ? [] : [[name, button.dataset[name]]]);
+  const control = controlOf(button);
   if (card && key && failures.get(root)?.delete(key)) clearFailures.get(card)?.();
   if (card) markSent(card, button);
   const focused = document.activeElement === button;
   return message => {
     if (focused) setTimeout(() => focusAgain(root, button, key || undefined, control));
     if (!key) return false;
+    release(holds.get(root), key);
     const pending = failures.get(root) ?? new Map<string, Failure>();
     failures.set(root, pending);
     pending.set(key, { control, retry, message });

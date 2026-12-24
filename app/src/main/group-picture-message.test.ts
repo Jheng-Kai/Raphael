@@ -40,8 +40,9 @@ test("a member's picture in a room has its message's actions beside it, and its 
   expect(picture.querySelector(".attachment-picture img[data-attachment]")).not.toBeNull();
   const words = view.el.querySelector<HTMLElement>('[data-room-message="12"] .chat-message[data-room-part]')!;
   const acts = (message: Element) => [...message.querySelectorAll<HTMLElement>(":scope > .message-actions > button")].map(button => button.dataset.roomAct ?? button.dataset.act);
-  expect(acts(words)).toEqual(["react-message", "thread", "reply"]);
+  expect(acts(words)).toEqual([]);
   expect(words.querySelectorAll(':scope > .ans-line > .part-actions > [data-act="copy-message"] + [data-act="read-aloud"]')).toHaveLength(1);
+  expect([...words.querySelectorAll<HTMLElement>(":scope > .ans-line > .message-actions > button")].map(button => button.dataset.roomAct ?? button.dataset.act)).toEqual(["copy-message", "read-aloud", "react-message", "thread", "reply"]);
   expect(acts(picture)).toEqual(["copy-picture", "react-message", "thread", "reply"]);
   picture.querySelector<HTMLElement>('[data-act="copy-picture"]')!.click(); await flush();
   expect(api.core).toHaveBeenCalledWith("attachments.get", { id: ID });

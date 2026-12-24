@@ -1,5 +1,5 @@
 import { ownerQuestionAnswer } from "./api";
-import { cardAttempt, cardFailureReason } from "./card";
+import { cardAttempt, cardFailureReason, holdCard } from "./card";
 import { t } from "./i18n";
 import { mountMcpProposals } from "./mcp-proposal";
 import { chosenOptions, syncQuestionCard } from "./owner-question-sync";
@@ -72,7 +72,7 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void, la
       : button.dataset.ownerAnswer === "choices" ? [...chosenOptions(card), ...(typed ? [typed] : [])]
       : button.dataset.ownerOption ?? typed;
     if (answer === "" || (Array.isArray(answer) && !answer.length)) return;
-    const failed = cardAttempt(thread, button);
+    const failed = cardAttempt(thread, button), answered = holdCard(thread, button);
     busy.add(id);
     const held = [...card.querySelectorAll<HTMLButtonElement>("button")].filter(control => !control.disabled);
     held.forEach(control => { control.disabled = true; });
@@ -89,7 +89,7 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void, la
       if (field) field.disabled = false;
       syncQuestionCard(card);
       failed(cardFailureReason(error));
-    }).finally(() => { busy.delete(id); });
+    }).finally(() => { busy.delete(id); answered(); });
   });
   return () => observer.disconnect();
 }

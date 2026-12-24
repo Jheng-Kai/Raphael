@@ -1,4 +1,4 @@
-import { cardDisclosureHTML, cardAttempt, cardFailureReason, cardHTML, stoppedTurn } from "./card";
+import { cardDisclosureHTML, cardAttempt, cardFailureReason, holdCard, cardHTML, stoppedTurn } from "./card";
 import { connectionProposal } from "./api";
 import { t } from "./i18n";
 import { connectionMarkHTML } from "./secret-card";
@@ -55,7 +55,7 @@ export function mountMcpProposals(thread: HTMLElement, changed: () => void): voi
     const names = (text: string | undefined): string[] => (text ?? "").split(",").map(name => name.trim()).filter(Boolean);
     const publicFields = { name: fields.name, transport: card.querySelector<HTMLElement>("[data-mcp-transport]")!.dataset.mcpTransport,
       command: fields.command ?? "", args: fields.args ? fields.args.split("\n") : [], url: fields.url ?? "", env: names(fields.env), headers: names(fields.headers) };
-    const failed = cardAttempt(thread, button);
+    const failed = cardAttempt(thread, button), answered = holdCard(thread, button);
     busy.add(id);
     card.querySelectorAll<HTMLButtonElement>("button").forEach(control => { control.disabled = true; });
     void (async () => {
@@ -71,6 +71,6 @@ export function mountMcpProposals(thread: HTMLElement, changed: () => void): voi
     })().catch(error => {
       card.querySelectorAll<HTMLButtonElement>("button").forEach(control => { control.disabled = false; });
       failed(cardFailureReason(error));
-    }).finally(() => busy.delete(id));
+    }).finally(() => { busy.delete(id); answered(); });
   });
 }

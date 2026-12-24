@@ -5,7 +5,7 @@ import { shopCaption, shopHTML } from "./cards-shop";
 import { travelHTML } from "./cards-travel";
 import { getLocale, t } from "./i18n";
 import { ICON } from "./icon-set";
-import { esc, ico } from "./ui";
+import { dotted, esc, ico } from "./ui";
 
 import { answerFormText, boardLine, chartLine, mapLine, type AnswerForm, type MapPoint } from "../shared/answer-forms";
 
@@ -62,6 +62,8 @@ function heat(value: number, units: string): string {
   return `hsl(${Math.round(h0 + (h1 - h0) * ((at - t0) / (t1 - t0 || 1)))} 78% 55%)`;
 }
 
+const tied = (words: string): string => words.replace(/ (?=[+\-−]?\d)|(?<=\d) (?=\p{L})/gu, "\u00a0");
+
 function forecastHTML(form: Forecast): string {
   const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const first = form.days[0]!, current = form.now;
@@ -71,7 +73,7 @@ function forecastHTML(form: Forecast): string {
     const lines = [
       [current.feels === undefined ? "" : t("forms.feels", { p0: degrees(current.feels) }), t("forms.highLow", { p0: degrees(todayRow.high), p1: degrees(todayRow.low) })],
       [current.wind ? t("forms.wind", { p0: current.wind }) : "", current.humidity === undefined ? "" : t("forms.humidity", { p0: formatPercent(current.humidity) })],
-    ].map(line => line.filter(Boolean).join(" · ")).filter(Boolean);
+    ].map(line => dotted(line.filter(Boolean).map(tied).join(" · "))).filter(Boolean);
     parts.push(`<div class="wx-now">${glyph(skyOf(current.condition, now.getHours()), "lg")}<b class="wx-temp">${esc(degrees(current.temp))}</b>` +
       `<div class="wx-now-words"><strong>${esc(current.condition)}</strong>${lines.map(line => `<span>${esc(line)}</span>`).join("")}</div></div>`);
   }
