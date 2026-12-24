@@ -3,7 +3,7 @@ import { eventRead } from './event-read';
 import { RECALL } from "./composer-history";
 import { getLocale, t } from "./i18n";
 import type { MemberCommand, MemberSkill } from "./types";
-import { completionAnchor } from "./text-position";
+import { composerEdge } from "./composer-edge";
 import { closeMenu, matchingChoices, menuIsOpenFor, openMenu, type Choice } from "./ui";
 import { findsName } from "./find-match";
 import { slashTrigger, type SlashTrigger } from "./completion-trigger";
@@ -58,7 +58,7 @@ export function mountSlashMenu(input: HTMLTextAreaElement | HTMLInputElement, op
       input.setSelectionRange(at, at);
       input.focus();
       input.dispatchEvent(new Event("input", { bubbles: true }));
-    }, undefined, [], { placement: "start", anchorRect: completionAnchor(input, start), completion: true, className: "slash-menu" });
+    }, undefined, [], { placement: "start", anchorRect: () => composerEdge(input), completion: true, className: "slash-menu" });
   }
   function indexChoices(): void {
     locale = getLocale();

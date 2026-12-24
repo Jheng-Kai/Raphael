@@ -1,3 +1,4 @@
+import { composerEdge } from "./composer-edge";
 import { dialogStops } from "./dialog-focus";
 import { onLocaleChange, t, translatedMessage } from "./i18n";
 import type { LayerNavigation } from "./nav-layers";
@@ -895,13 +896,18 @@ function openCompletion(anchor: HTMLElement, choices: Choice[], pick: (value: st
     onClose: () => { anchor.removeEventListener("keydown", keydown, true); anchor.removeAttribute("aria-activedescendant"); resize?.disconnect(); },
   });
   const state = menu!;
-  if (isSlash) el.style.minWidth = `${Math.min(360, state.rect.width, innerWidth - 16)}px`;
-  if (placement.className === "team-mentions-menu") el.dataset.teamMentions = "true";
   const composer = anchor.closest?.(".composer");
+  const fitWidth = (): void => {
+    if (!composer && !isSlash) return;
+    const width = `${Math.min(360, composerEdge(anchor).width, innerWidth - 16)}px`;
+    if (isSlash) el.style.minWidth = width;
+    if (composer) el.style.maxWidth = width;
+  };
+  fitWidth();
+  if (placement.className === "team-mentions-menu") el.dataset.teamMentions = "true";
   const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => {
     if (menu !== state) return;
-    const box = anchor.getBoundingClientRect();
-    if (isSlash) el.style.minWidth = `${Math.min(360, box.width, innerWidth - 16)}px`;
+    fitWidth();
     placeMenu();
   });
   resize?.observe(anchor, { box: "border-box" });

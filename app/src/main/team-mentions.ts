@@ -10,7 +10,7 @@ import type { MentionTarget } from "./mention-text";
 import { serviceIconOf } from "./service-icons";
 import type { AppState, MembersList } from "./types";
 import { closeMenu, ico, matchingChoices, menuIsOpenFor, openMenu, type Choice } from "./ui";
-import { completionAnchor } from "./text-position";
+import { composerEdge } from "./composer-edge";
 
 const inEveryLanguage = (key: "team.everyone" | "agent.title"): string[] => Object.values(catalogs).map(catalog => catalog[key]);
 const EVERYONE = inEveryLanguage("team.everyone");
@@ -92,7 +92,7 @@ export function teamMentions(input: HTMLTextAreaElement, list: MembersList, allo
     input.dispatchEvent(new Event("input", { bubbles: true }));
   };
   openMenu(input, choices, "", pick, undefined, [],
-    { placement: "start", anchorRect: completionAnchor(input, match.index), completion: true, className: "team-mentions-menu" });
+    { placement: "start", anchorRect: () => composerEdge(input), completion: true, className: "team-mentions-menu" });
 }
 
 export interface TeamMentionsSource extends MentionMenuOptions { list: MembersList | null; allowed?: number[] }
