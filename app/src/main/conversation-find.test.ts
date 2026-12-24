@@ -150,10 +150,20 @@ test("paged find reveals the source cell through a chart and a folded row and ke
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     if (word === "Frame") toggle.click();
   }
-  find.close(); find.dispose();
+  find.close();
+  expect(thread.querySelector<HTMLElement>("tbody tr")!.hidden).toBe(true);
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  find.open();
+  input.value = "Price"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
   thread.firstElementChild!.innerHTML = reply;
+  find.refresh();
   await new Promise(resolve => setTimeout(resolve, 40));
   expect(thread.querySelector<HTMLElement>(".rich-scroll")!.hidden).toBe(false);
+  expect(thread.querySelector("mark.is-current")?.textContent).toBe("Price");
+  find.dispose();
+  expect(thread.querySelector<HTMLElement>(".rich-scroll")!.hidden).toBe(true);
+  thread.querySelector<HTMLButtonElement>('[data-rich-act="table-chart"]')!.click();
 });
 
 test("disposing Find releases the opener and stops the previous bar from handling input", async () => {
@@ -194,4 +204,64 @@ test("opening find leaves the message being read where it was", () => {
   message.getBoundingClientRect = () => ({ top: bar.hidden ? 100 : 144, bottom: bar.hidden ? 140 : 184 }) as DOMRect;
   mountConversationFind({ bar, thread: document.querySelector("ol")!, scroll, load: async () => {} }).open();
   expect(scroll.scrollTop).toBe(244);
+});
+
+test("closing Find restores folds, work and whole words while holding the message now being read", async () => {
+  document.body.innerHTML = '<aside></aside><main><ol><li class="chat-message"><div class="message-text"><p>due <span class="whole-word">2026-12-18</span> noon</p>' +
+    '<details class="message-details" data-source="closed"><summary>Title</summary><p>due 2026-12-18 noon</p></details>' +
+    '<details open><summary>Open</summary><p>Keep</p></details></div></li>' +
+    '<li class="work-section" data-thinking-turn="5"><div class="work-body" hidden><div class="timeline-event"><span class="event-line">due 2026-12-18 noon</span></div></div></li>' +
+    '<li class="chat-message is-expanded"><div class="message-text">Reading</div></li></ol></main>';
+  const thread = document.querySelector("ol")!, scroll = document.querySelector("main")!;
+  const first = thread.querySelector<HTMLElement>(".chat-message")!, last = thread.lastElementChild as HTMLElement;
+  const original = thread.querySelector(".whole-word")!, fold = thread.querySelector("details")!;
+  const stop = mountRichContent(scroll);
+  const find = mountConversationFind({ bar: document.querySelector("aside")!, thread, scroll, load: async () => {} });
+  find.open();
+  const input = document.querySelector("input")!;
+  input.value = "due 2026-12-18 noon"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  expect(document.querySelector(".ra-find-count")!.textContent).toBe("3/3");
+  expect(thread.querySelector<HTMLElement>(".work-body")!.hidden).toBe(false);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true }));
+  expect(fold.open).toBe(true);
+  expect(first.classList.contains("is-search-expanded")).toBe(true);
+  scroll.scrollTop = 250;
+  scroll.getBoundingClientRect = () => new DOMRect(0, 0, 500, 300);
+  first.getBoundingClientRect = () => new DOMRect(0, -250, 500, 100);
+  last.getBoundingClientRect = () => new DOMRect(0, fold.open ? 10 : -28, 500, 90);
+  find.close();
+  expect(first.classList.contains("is-search-expanded")).toBe(false);
+  expect(last.classList.contains("is-expanded")).toBe(true);
+  expect(fold.open).toBe(false);
+  expect(thread.querySelectorAll("details")[1]!.open).toBe(true);
+  expect(thread.querySelector<HTMLElement>(".work-body")!.hidden).toBe(true);
+  expect(thread.querySelector(".whole-word")).toBe(original);
+  expect(thread.querySelector("p")!.textContent).toBe("due 2026-12-18 noon");
+  expect(scroll.scrollTop).toBe(212);
+  find.dispose(); stop();
+});
+
+test("late syntax highlighting leaves the current code match in place and appears on close", async () => {
+  const reply = replyContentHTML("```js\nconst total = 42;\n```");
+  document.body.innerHTML = `<aside></aside><main>${reply}</main>`;
+  const thread = document.querySelector("main")!, block = thread.querySelector<HTMLElement>(".message-code")!;
+  const find = mountConversationFind({ bar: document.querySelector("aside")!, thread, scroll: thread, load: async () => {} });
+  find.open();
+  const input = document.querySelector("input")!;
+  input.value = "total = 42"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  const mark = thread.querySelector("mark.is-current")!;
+  expect(mark.textContent).toBe("total = 42");
+  thread.getBoundingClientRect = block.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
+  const stop = mountRichContent(thread);
+  await vi.waitFor(() => expect(block.dataset.highlighted).toBe("true"));
+  expect(thread.querySelector("mark.is-current")).toBe(mark);
+  find.close();
+  expect(thread.querySelector("code .hljs-keyword")?.textContent).toBe("const");
+  expect(thread.querySelector("mark")).toBeNull();
+  find.open(); input.value = "total = 42"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 260));
+  expect(thread.querySelector("mark.is-current")?.textContent).toBe("total = 42");
+  find.dispose(); stop();
 });

@@ -3,7 +3,7 @@ import type { ChatPlace } from "../place-history";
 import { visibilityGate, windowVisible } from "../window-visibility";
 import { mergeDrafts, readDraftWords, writeDraftWords, type ComposerDraft, type ComposerFile } from "../composer-drafts";
 import { cardDisclosureHTML, cardFailure, cardHTML, cardPromptText } from "../card";
-import { patchThread, threadLineIdentity } from "../thread-diff";
+import { patchThread } from "../thread-diff";
 import { sameWire, ThreadRenderCache } from "../thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "../transcript-window";
 import { composioAction, composioText } from "../composio-result";
@@ -1885,12 +1885,6 @@ export function createAgent(app: AppContext, places?: {
     records: () => turnWindow.before || turnWindow.after ? turns.map(turn => ({ key: `turn:${turn.id}`,
       texts: [turn.question, ...(turn.messages?.length ? turn.messages.filter(message => ["reply", "event"].includes(message.kind)).map(message => messagePlainText(message.text, true, composioAction(turn))) : [messagePlainText(turn.text, true, composioAction(turn))])] })) : undefined,
     reveal: key => { if (turnWindow.focus(key.replace(/^turn:/, ""))) render(); },
-    revealWork: id => {
-      state.thinkingOpen.set(id, true);
-      const shown = lines().filter(line => line.turnId === id), drawn = thread.querySelectorAll(`.tn[data-id="${id}"]`);
-      const line = shown[shown.length - 1], node = drawn[drawn.length - 1];
-      if (line && node) drawnHTML.set(node, threadLineIdentity(line.html));
-    },
     changed: open => {
       if (open === searching) return;
       searching = open;

@@ -1,17 +1,19 @@
 import { revealTableCell } from "./message-table";
+import { markFindRuns, setFindDisclosure } from "./conversation-find-text";
 import { bindNavLayer } from "./nav-layers";
 import { onLocaleChange, t } from "./i18n";
 import { describeError } from "./format";
 import { esc, ico, iconButton } from "./ui";
 
 export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElement; thread: HTMLElement; scroll: HTMLElement; load(current: () => boolean): Promise<void>; changed?(open: boolean): void;
-  records?(): { key: string; texts: string[] }[] | undefined; reveal?(key: string): void; revealWork?(id: number): void;
+  records?(): { key: string; texts: string[] }[] | undefined; reveal?(key: string): void;
 }) {
   const controller = new AbortController(), { signal } = controller;
   let opened = false, query = "", index = -1, epoch = 0, complete = false, positioned = false;
   let marks: HTMLElement[] = [], timer: ReturnType<typeof setTimeout> | undefined;
   let results: { key: string; occurrence: number }[] | undefined, resultIndex = -1, mounting = false;
-  let painted: {query: string; text: string | null; marks: HTMLElement[]} | undefined;
+  let painted: {query: string; text: string | null; clear(): void} | undefined;
+  const restore = new Map<HTMLElement, () => void>();
   o.bar.className = "ra-find";
   o.bar.hidden = true;
   o.bar.innerHTML = `<span class="ra-find-ic">${ico("search")}</span><input type="search" class="ra-find-input" autocomplete="off" spellcheck="false" aria-label="${esc(t("agent.search"))}" placeholder="${esc(t("agent.search"))}">` +
@@ -30,9 +32,13 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     if (complete) position();
   });
   function clear(): void {
-    painted = undefined;
-    for (const mark of o.thread.querySelectorAll('mark[data-find-match]')) mark.replaceWith(...mark.childNodes);
-    o.thread.normalize(); marks = [];
+    painted?.clear(); painted = undefined; marks = [];
+    for (const node of restore.keys()) if (!o.thread.contains(node)) restore.delete(node);
+  }
+  function restoreFolds(): void {
+    for (const undo of restore.values()) undo();
+    restore.clear();
+    o.thread.querySelectorAll(".is-search-expanded").forEach(message => message.classList.remove("is-search-expanded"));
   }
   function position(scroll = false): void {
     if (results) {
@@ -45,17 +51,21 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     count.textContent = !query ? "" : total ? `${current + 1}/${total}` : t("chat.findEmpty");
     for (const button of o.bar.querySelectorAll<HTMLButtonElement>('[data-find="next"], [data-find="previous"]')) button.disabled = !complete || !total;
     const mark = marks[index];
-    if (mark && (scroll || mark.closest(".message-table"))) {
-      if (mark.closest(".message-table")) revealTableCell(mark);
+    if (mark) {
+      if (mark.closest(".message-table")) revealTableCell(mark, restore);
       const message = mark.closest<HTMLElement>('.chat-message, .timeline-event, .event-group');
       const work = mark.closest<HTMLElement>('.work-body');
       if (work?.hidden) {
         const section = work.closest<HTMLElement>('[data-thinking-turn]')!;
-        o.revealWork?.(Number(section.dataset.thinkingTurn));
+        restore.set(work, () => { work.hidden = true; section.classList.remove("is-open"); });
         work.hidden = false; section.classList.add('is-open');
       }
       for (let group = mark.closest('details'); group; group = group.parentElement?.closest('details') ?? null) {
-        if (!group.open && !group.querySelector(':scope > summary')?.contains(mark)) group.open = true;
+        if (!group.open && !group.querySelector(':scope > summary')?.contains(mark)) {
+          const opened = group;
+          setFindDisclosure(opened, true);
+          restore.set(opened, () => { if (opened.open) setFindDisclosure(opened, false); });
+        }
       }
       message?.classList.add("is-search-expanded");
       if (scroll) mark.scrollIntoView?.({ block: "center", inline: "nearest" });
@@ -63,44 +73,20 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
   }
   function refresh(newest = false): void {
     if (mounting) return;
-    if (opened && complete && painted?.query === query && painted.text === o.thread.textContent && painted.marks.every(mark => o.thread.contains(mark))) return;
+    if (opened && complete && painted?.query === query && painted.text === o.thread.textContent && marks.every(mark => o.thread.contains(mark))) return;
     clear();
     if (!opened || !query || !complete) { if (!query) position(); return; }
-    for (const word of o.thread.querySelectorAll(".whole-word")) word.replaceWith(...word.childNodes);
-    o.thread.normalize();
-    const words = query.toLocaleLowerCase();
-    const walker = document.createTreeWalker(o.thread, NodeFilter.SHOW_TEXT);
-    const nodes: Text[] = [];
-    while (walker.nextNode()) {
-      const node = walker.currentNode as Text, parent = node.parentElement;
-      if (!parent || parent.closest(".table-chart, .message-chart, svg, .rich-head")) continue;
-      let hidden = parent.closest("[hidden]");
-      while (hidden?.matches(".rich-scroll, tr, tbody, thead") && hidden.closest(".message-table")) {
-        hidden = hidden.parentElement?.closest("[hidden]") ?? null;
-      }
-      const event = parent.closest('.event-line');
-      if (parent.closest('.message-text, .message-code code, .message-table td, .message-table th, .event-line') && (!parent.closest('button, .work-section') || event) && (!hidden || !o.thread.contains(hidden) || event && hidden.classList.contains('work-body'))) nodes.push(node);
-    }
-    for (const node of nodes) {
-      const text = node.data, lower = text.toLocaleLowerCase(), fragment = document.createDocumentFragment();
-      let start = 0, at = lower.indexOf(words);
-      if (at < 0) continue;
-      while (at >= 0) {
-        fragment.append(text.slice(start, at));
-        const mark = document.createElement('mark'); mark.dataset.findMatch = String(marks.length); mark.textContent = text.slice(at, at + query.length);
-        marks.push(mark); fragment.append(mark); start = at + query.length; at = lower.indexOf(words, start);
-      }
-      fragment.append(text.slice(start)); node.replaceWith(fragment);
-    }
+    const found = markFindRuns(o.thread, query);
+    marks = found.marks;
     index = newest ? marks.length - 1 : Math.min(Math.max(index, 0), marks.length - 1);
     position(newest);
-    painted = {query, text: o.thread.textContent, marks: [...marks]};
+    painted = { query, text: o.thread.textContent, clear: found.clear };
   }
   async function search(): Promise<void> {
     const mine = ++epoch;
     query = input.value.trim(); complete = false; results = undefined;
     clear();
-    if (!query) { complete = true; positioned = false; position(); return; }
+    if (!query) { held(inView(), restoreFolds); complete = true; positioned = false; position(); return; }
     count.textContent = t("settings.loading");
     try {
       await o.load(() => opened && mine === epoch);
@@ -141,9 +127,9 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     bindNavLayer(o.bar, close, { restore: () => () => open() }); opened = true; o.changed?.(true); held(inView(), () => { o.bar.hidden = false; }); o.button?.setAttribute('aria-expanded', 'true'); input.focus({preventScroll:true});
   }
   function close(focus = true): void {
-    const anchor = marks[index]?.closest<HTMLElement>('.chat-message, .timeline-event, .event-group') ?? inView();
+    const anchor = inView() ?? marks[index]?.closest<HTMLElement>('.chat-message, .timeline-event, .event-group') ?? undefined;
     held(anchor, () => {
-      epoch++; clearTimeout(timer); opened = false; positioned = false; query = ""; input.value = ""; results = undefined; clear();
+      epoch++; clearTimeout(timer); opened = false; positioned = false; query = ""; input.value = ""; results = undefined; clear(); restoreFolds();
       o.changed?.(false);
       o.bar.hidden = true; o.button?.setAttribute('aria-expanded', 'false');
     });

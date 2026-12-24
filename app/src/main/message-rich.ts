@@ -1,3 +1,4 @@
+import { findToggled, setCodeColors } from "./conversation-find-text";
 import { copyMessageSelection } from "./message-selection";
 import { NEAR_BOTTOM_PX } from "./conversation-scroll";
 import { travelAction } from "./cards-travel";
@@ -321,7 +322,7 @@ export function mountRichContent(root: HTMLElement): () => void {
   }, { capture: true, signal });
   root.addEventListener("toggle", event => {
     const toggle = event.target;
-    if (!(toggle instanceof HTMLDetailsElement) || !toggle.matches(".message-details") || !toggle.dataset.source) return;
+    if (!(toggle instanceof HTMLDetailsElement) || !toggle.matches(".message-details") || !toggle.dataset.source || findToggled(toggle)) return;
     if (toggleStates.size >= 200) toggleStates.delete(toggleStates.keys().next().value!);
     toggleStates.set(toggle.dataset.source, toggle.open);
   }, { capture: true, signal });
@@ -360,7 +361,7 @@ export function mountRichContent(root: HTMLElement): () => void {
   const applyTables = (scope: HTMLElement): void => {
     for (const block of [scope, ...scope.querySelectorAll<HTMLElement>(".message-table")]) {
       const key = block.matches(".message-table") ? tableKey(block) : undefined;
-      if (key && tableCharts.has(key) && block.querySelector(".table-chart")) showChart(block, true);
+      if (key && tableCharts.has(key) && block.querySelector(".table-chart") && !block.querySelector("mark.is-current")) showChart(block, true);
     }
   };
   root.addEventListener("click", event => {
@@ -450,7 +451,8 @@ export function mountRichContent(root: HTMLElement): () => void {
           states.set(block, source);
           void import("./message-highlight").then(({ highlight }) => {
             const html = highlight(source, language);
-            if (block.isConnected && html) redrawn(() => { block.querySelector("code")!.innerHTML = html; }, true);
+            if (signal.aborted || !block.isConnected) return;
+            if (html) redrawn(() => setCodeColors(block.querySelector("code")!, html), true);
             block.dataset.highlighted = "true";
           }).catch(() => { });
         }
