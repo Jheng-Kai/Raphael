@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentStep, AgentTurn, AppContext, MainEvent, Member, ProactiveStep, ProactiveTask, TurnMessage } from "../types";
 
 const api = vi.hoisted(() => Object.fromEntries([
-  "agentHistoryList", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
+  "agentHistoryList", "agentQuestionOpen", "agentQuestionAnswer", "agentAskText", "agentVoice", "agentVoiceComposed", "agentVoiceDraft", "agentStop", "agentSendNow", "agentRetract", "cancelSession", "workerCancel",
   "membersList", "membersPresets", "membersRead", "membersViewing", "membersToolChoices", "toolsetsList",
   "routinesList", "modelsCatalog", "providersList", "brainsCli", "core", "roomsList", "statusGet",
   "membersGreet", "ownerQuestionAnswer",
@@ -1510,4 +1510,32 @@ test.each(["away", "back"])("a member keeps a file that finishes reading while t
   expect($(".cmp-chip").hasAttribute("aria-busy")).toBe(false);
   $<HTMLFormElement>(".composer").requestSubmit(); await flush();
   expect(api.agentAskText.mock.calls[0][1]).toEqual([{ name: "later.png", mime: "image/png", data: expect.any(String) }]);
+});
+
+test.each(["recording", "transcribing", "back", "here"])("member dictation joins a page draft without sending while %s", async when => {
+  writeDraftWords("member:0:1", { text: "Page words", pageId: "pick" });
+  api.agentVoiceDraft.mockResolvedValue(true);
+  mount(); await flush();
+  const button = $(".cmp-voice");
+  pointer(button, "pointerdown"); await vi.advanceTimersByTimeAsync(300); await flush();
+  emit({ type: "Dictation", phase: "listening", agent: true, member_id: 0 });
+  if (when === "recording") await choose(3);
+  pointer(button, "pointerup"); pointerClick(button); await flush();
+  expect(api.agentVoiceDraft).toHaveBeenCalledExactlyOnceWith(0, 1, expect.any(Function));
+  expect(api.agentVoiceComposed).not.toHaveBeenCalled();
+  emit({ type: "Dictation", phase: "processing", agent: true, member_id: 0 });
+  if (when === "transcribing" || when === "back") await choose(3);
+  if (when === "back") { await choose(0); await compose("Edited words"); }
+  api.agentVoiceDraft.mock.calls[0][2]("spoken words");
+  emit({ type: "Dictation", phase: "pasted", agent: true, member_id: 0 });
+  if (when === "recording" || when === "transcribing") {
+    expect($<HTMLTextAreaElement>(".cmp-input").value).toBe("");
+    await choose(0);
+  }
+  expect($<HTMLTextAreaElement>(".cmp-input").value).toBe(when === "back" ? "Edited words spoken words" : "Page words spoken words");
+  expect($(".cmp-page-note").hidden).toBe(false);
+  if (when === "back") expect(document.querySelector(".cmp-file .cmp-chip")).not.toBeNull();
+  expect(document.querySelector('[data-key="hearing"]')).toBeNull();
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
 });

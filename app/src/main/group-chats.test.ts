@@ -9,7 +9,7 @@ import * as chatComposer from "./chat-composer";
 import * as richScroll from "./message-rich";
 import * as ui from "./ui";
 import * as timeline from "./timeline";
-const api=vi.hoisted(()=>({membersList:vi.fn(),roomsCreate:vi.fn(),roomsList:vi.fn(),roomMessages:vi.fn(),roomSend:vi.fn(),roomsDelete:vi.fn(),roomsUpdate:vi.fn(),roomStop:vi.fn(),core:vi.fn(),pagesOpen:vi.fn(),pagesViewing:vi.fn(async()=>({viewing:null})),ownerQuestionAnswer:vi.fn(),ownerQuestionBring:vi.fn(),openTeamFile:vi.fn().mockResolvedValue(undefined),agentSent:vi.fn(async()=>["typed in this room"])}));
+const api=vi.hoisted(()=>({membersList:vi.fn(),roomsCreate:vi.fn(),roomsList:vi.fn(),roomMessages:vi.fn(),roomSend:vi.fn(),roomTranscribe:vi.fn(),roomsDelete:vi.fn(),roomsUpdate:vi.fn(),roomStop:vi.fn(),core:vi.fn(),pagesOpen:vi.fn(),pagesViewing:vi.fn(async()=>({viewing:null})),ownerQuestionAnswer:vi.fn(),ownerQuestionBring:vi.fn(),openTeamFile:vi.fn().mockResolvedValue(undefined),agentSent:vi.fn(async()=>["typed in this room"])}));
 vi.mock("./api",()=>api);
 import { configureRooms, openNewGroupChat, openGroupChat, openRoomsMenu, createRoomsSection, createRoomPane, clearRoomSelection } from "./group-chats";
 import { getLocale, setLocale, t } from "./i18n";
@@ -1649,4 +1649,89 @@ test("a file removed after reopening a thread stays removed when its read finish
     expect(api.roomSend).not.toHaveBeenCalled();
     expect(document.querySelector(".toast")).toBeNull();
   } finally { view.close(); }
+});
+
+async function finishRecording(form: HTMLFormElement) {
+  let finish!: (result: { text: string }) => void;
+  api.roomTranscribe.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [] }) } });
+  vi.stubGlobal("MediaRecorder", class {
+    state = "inactive";
+    onstop?: () => void;
+    start() { this.state = "recording"; }
+    stop() { this.state = "inactive"; this.onstop?.(); }
+  });
+  vi.stubGlobal("AudioContext", class {
+    decodeAudioData = async () => ({ numberOfChannels: 1, sampleRate: 16000, getChannelData: () => new Float32Array([0]) });
+    close = async () => {};
+  });
+  const button = form.querySelector<HTMLButtonElement>(".cmp-voice")!;
+  button.click(); await flush(); button.click(); await flush();
+  expect(api.roomTranscribe).toHaveBeenCalledOnce();
+  return async () => { finish({ text: "spoken words" }); await flush(); };
+}
+
+test.each([
+  ["closed thread", true, false], ["reopened thread", true, true],
+  ["closed room", false, false], ["reopened room", false, true],
+] as const)("dictation joins the page draft without sending in a %s", async (_, side, reopen) => {
+  const create = vi.spyOn(chatComposer, "createChatComposer");
+  const { view, open } = await questionPane(side, 110);
+  try {
+    const first = await open();
+    const composer = create.mock.results[create.mock.results.length - 1].value;
+    expect(composer.placePageText("pick", "Page words")).toBe(true);
+    const read = slowFile(first.form, "cover.png");
+    const finish = await finishRecording(first.form);
+    first.close();
+    const next = reopen ? await open() : undefined;
+    next?.type("Edited page words");
+    await finish();
+    read.finish(); await flush();
+    const back = next ?? await open();
+    expect(back.input.value).toBe(reopen ? "Edited page words spoken words" : "Page words spoken words");
+    expect(back.form.querySelector<HTMLElement>(".cmp-page-note")!.hidden).toBe(false);
+    expect(back.form.querySelectorAll(".cmp-chip")).toHaveLength(1);
+    expect(api.roomSend).not.toHaveBeenCalled();
+    expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
+    back.form.requestSubmit(); await flush();
+    expect(api.roomSend).toHaveBeenCalledTimes(1);
+    expect(api.roomSend.mock.calls[0][4][0].data).toBe(btoa("notes"));
+  } finally { view.close(); create.mockRestore(); vi.unstubAllGlobals(); }
+});
+
+test.each([true, false])("ordinary dictation still sends after leaving and waits for the file (side %s)", async side => {
+  const { view, open } = await questionPane(side, 111);
+  try {
+    const first = await open();
+    first.type("Owner words");
+    const read = slowFile(first.form, "cover.png");
+    const finish = await finishRecording(first.form);
+    first.close();
+    await finish();
+    expect(api.roomSend).not.toHaveBeenCalled();
+    read.finish(); await flush();
+    expect(api.roomSend).toHaveBeenCalledTimes(1);
+    expect(api.roomSend.mock.calls[0][1]).toBe("Owner words spoken words");
+    expect(api.roomSend.mock.calls[0][4][0].data).toBe(btoa("notes"));
+    expect(api.roomSend.mock.calls[0][6]).toBe(side ? 111 : undefined);
+    expect((await open()).input.value).toBe("");
+  } finally { view.close(); vi.unstubAllGlobals(); }
+});
+
+test("a failed read prevents an incomplete dictation from being sent after leaving", async () => {
+  const { view, open } = await questionPane(true, 112);
+  try {
+    const first = await open();
+    first.type("Typed");
+    const read = slowFile(first.form);
+    const finish = await finishRecording(first.form);
+    first.close();
+    read.fail(); await flush();
+    await finish();
+    expect(api.roomSend).not.toHaveBeenCalled();
+    const back = await open();
+    expect(back.input.value).toBe("Typed spoken words");
+    expect(back.form.querySelector(".cmp-chip")).toBeNull();
+  } finally { view.close(); vi.unstubAllGlobals(); }
 });

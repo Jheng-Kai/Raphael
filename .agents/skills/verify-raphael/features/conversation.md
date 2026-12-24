@@ -2428,7 +2428,7 @@ slot Send even while work runs, so the owner can always send another message; th
 fills the slot in every state, Escape shows the Stop it arms, and `.cmp-voice` stays the selector the native `voice-keys` journey clicks.
 A room keeps its browser recorder but uses the same recording/send slot: the next press transcribes and sends the spoken
 words together with the typed draft once. Escape discards recording or pending transcription; Stop represents sent work only.
-Room speech uses the shared dictation finalizer and dictionary learning (`chat-composer.test.ts`).
+With words placed by a page, the same press in any conversation adds speech to that draft and waits for the owner's Send. Room speech uses the shared dictation finalizer and dictionary learning (`chat-composer.test.ts`).
 See [Polish of Settings, Data and conversations](owner-polish.md) for the group recording comparison and shared conversation-find matrix.
 
 ```powershell
@@ -3745,7 +3745,7 @@ MCP success is {status: "placed"}; generated pages receive
 reported as sent/placed. Input source, length and rate checks remain. A page's
 waiting task continues only after the owner submits the reviewed composer; normal
 messages retain their existing send flow. Transcription never auto-submits a page
-draft. HTTPS links, tools/call with the existing core gate, resize, retry and frame
+draft. Leave a conversation, room or side thread during transcription. Return before and after it finishes. The spoken words join the latest draft once, with the page note, files and quote intact. Only an explicit Send starts a turn or answers a question. HTTPS links, tools/call with the existing core gate, resize, retry and frame
 carry remain; an open page stays open when it places text (the composer under it holds the words).
 
 Tests: page-card.test.ts, chat-composer.test.ts, composer-drafts.test.ts,

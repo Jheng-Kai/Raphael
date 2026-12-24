@@ -1063,6 +1063,7 @@ pub async fn agent_ask_text(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn agent_voice_composed(
     app: AppHandle,
     webview: Webview,
@@ -1071,15 +1072,13 @@ pub fn agent_voice_composed(
     member_id: Option<u64>,
     conversation_id: u64,
     quote: Option<Value>,
+    draft: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<bool, String> {
     require_main(&webview)?;
     let attachments = typed_attachments(attachments)?;
     let quote = typed_quote(quote)?;
     let text = typed_question_with(&text, true)?.to_owned();
-    let desk = app
-        .try_state::<DeskHandle>()
-        .map(|desk| desk.inner().clone())
-        .ok_or(AGENT_OFF)?;
+    let desk = app.try_state::<DeskHandle>().ok_or(AGENT_OFF)?;
     Ok(desk.0.voice_composed(
         member_id.unwrap_or(0),
         conversation_id,
@@ -1087,6 +1086,7 @@ pub fn agent_voice_composed(
             text,
             attachments,
             quote,
+            draft: draft.map(|id| id.channel_on(webview)),
         },
     ))
 }

@@ -515,3 +515,17 @@ it("a repeated owner answer is accepted only for the same stored result", async 
   expect(await answer("Tuesday")).toEqual({ status: "answered", accepted: false });
   expect(await answer(" Monday ")).toEqual({ status: "answered", accepted: true });
 });
+
+it("a member recording returns speech to its draft without adding a turn", async () => {
+  const target = {}, { data } = installMock(fixture, { fixture: { ownerVoice: "answer" } }, target);
+  const { invoke } = target.__TAURI_INTERNALS__;
+  const { id: conversationId, member_id: memberId } = data.conversations[0];
+  const count = data.turns.length, heard = vi.fn();
+  const draft = {};
+  Object.defineProperty(draft, "onmessage", { value: heard, enumerable: false });
+  await invoke("window_hotkey", { kind: "agent_down", memberId, conversationId });
+  await invoke("agent_voice_composed", { memberId, conversationId, text: "", draft });
+  await invoke("window_hotkey", { kind: "agent_up", memberId, conversationId });
+  expect(heard).toHaveBeenCalledExactlyOnceWith(data.conversationSamples.voiceReply.question);
+  expect(data.turns).toHaveLength(count);
+});

@@ -2612,7 +2612,7 @@ export function installMock(fixture, config = {}, target = window) {
       if (command === "overlay_frame") return;
       if (command === "overlay_confirm") return;
       if (command === "overlay_cancel") { state.overlayChannel?.onmessage({type:"hide"});return; }
-      if (command === "agent_voice_composed") return true;
+      if (command === "agent_voice_composed") { state.voiceDraft = args.draft; return true; }
       if (command === "agent_retract") {
         data.turns=data.turns.filter(turn=>turn.session_id!==args.sessionId&&turn.id!==args.turnId);
         pendingReplies.get(args.sessionId)?.();pendingReplies.delete(args.sessionId);
@@ -2631,11 +2631,11 @@ export function installMock(fixture, config = {}, target = window) {
         const member = args.memberId ?? 0;
         if (!data.conversations.some(c => c.id === args.conversationId && c.member_id === member)) throw new Error("Composer voice must name its own conversation");
         notify("Dictation", { phase: args.kind === "agent_down" ? "listening" : "processing", agent: true, member_id: member });
+        if (args.kind === "agent_up" && state.voiceDraft) { state.voiceDraft.onmessage(data.conversationSamples.voiceReply.question); state.voiceDraft = null; return notify("Dictation", { phase: "pasted", agent: true, member_id: member }); }
         if (args.kind === "agent_up" && variant.ownerVoice === "answer") {
           const turn = { ...copy(data.conversationSamples.voiceReply), id: Math.max(0, ...data.turns.map(item => item.id)) + 1, created_at_ms: Date.now(), member_id: member, conversation_id: args.conversationId };
           data.turns.push(turn); notify("AgentTurn", { turn_id: turn.id, member_id: member });
-        }
-        return;
+        } return;
       }
       if (command === "window_hotkey" && (args.kind === "cancel" || args.kind === "cancel_key")) {
         if (variant.stopVoice) notify("Dictation", { phase: "cancelled", agent: true, member_id: variant.stopVoiceMember ?? 0 });

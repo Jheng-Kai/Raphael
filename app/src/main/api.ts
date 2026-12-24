@@ -208,6 +208,8 @@ export const agentAskText = (text: string, attachments: WireAttachment[] = [], m
     ...(memberId ? { memberId } : {}),
     ...options,
   });
+export const agentVoiceDraft = (memberId: number, conversationId: number, receive: (speech: string) => void): Promise<boolean> =>
+  invoke("agent_voice_composed", { text: "", memberId, conversationId, draft: new Channel<string>(receive) });
 export const agentVoiceComposed = (text: string, attachments: WireAttachment[], memberId: number, conversationId: number, quote?: import("./types").MessageQuote): Promise<boolean> =>
   invoke("agent_voice_composed", {
     text,

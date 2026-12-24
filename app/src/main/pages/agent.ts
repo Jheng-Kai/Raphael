@@ -1,6 +1,7 @@
 import { bindNavLayer } from "../nav-layers";
 import type { ChatPlace } from "../place-history";
 import { visibilityGate, windowVisible } from "../window-visibility";
+import { appendSpeech, withSpeech } from "../spoken-draft";
 import { mergeDrafts, readDraftWords, writeDraftWords, type ComposerDraft, type ComposerFile } from "../composer-drafts";
 import { cardAttempt, cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, cardPromptText } from "../card";
 import { patchThread } from "../thread-diff";
@@ -1758,18 +1759,34 @@ export function createAgent(app: AppContext, places?: {
   function handOverComposer(member: number): void {
     const conversation = voiceConversation;
     if (!listening || voiceMember !== member || conversation === undefined || handedRun === listeningRun) return;
-    if (member !== memberId() || conversation !== conversationId() || missingFiles.length > 0) return;
-    if (typedQuestion(wholeLinks(input.value), true) === null) { toaster.info(t("agent.tooLong")); return; }
-    if (!input.value.trim() && !files.length && !composerQuote) return;
+    const key = draftKey(member, conversation);
+    const fromPage = () => key === composerKey ? pageDraft.pageId : savedDraft(key)?.pageId;
+    if (!fromPage()) {
+      if (key !== composerKey || missingFiles.length > 0) return;
+      if (typedQuestion(wholeLinks(input.value), true) === null) { toaster.info(t("agent.tooLong")); return; }
+      if (!input.value.trim() && !files.length && !composerQuote) return;
+    }
     handedRun = listeningRun;
     const handing = (async (): Promise<void> => {
-      if (files.some(file => file.pending)) await filesReady(files);
-      if (member !== memberId() || conversation !== conversationId()) return;
+      if (!fromPage() && files.some(file => file.pending)) await filesReady(files);
+      if (fromPage()) {
+        try {
+          await api.agentVoiceDraft(member, conversation, speech => {
+            if (key !== composerKey) keepDraft(key, withSpeech(savedDraft(key) ?? { text: "", files: [], missing: [] }, speech));
+            else { appendSpeech(input, speech); correctionLearning.seed(input.value, speech); saveComposerDraft(); }
+          });
+        } catch (error) {
+          await api.cancelSession().catch(() => {});
+          toaster.info(describeError(error));
+        }
+        return;
+      }
+      if (key !== composerKey) return;
       const sending = files, quote = composerQuote, draft: ComposerDraft = { text: input.value, files: sending, missing: [], quote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId };
       let taken = false;
       try { taken = await api.agentVoiceComposed(typedQuestion(wholeLinks(input.value), true) ?? "", wireAttachments(sending), member, conversation, quote); }
       catch (err) { toaster.info(describeError(err)); }
-      if (!taken) return;
+      if (!taken || key !== composerKey || pageDraft.pageId || draft.text !== input.value || sending !== files || quote !== composerQuote) return;
       voiceDraft = { draft, member, conversation };
       clearTimeout(draftTimer); discardComposerDraft(composerKey);
       correctionLearning.clear();

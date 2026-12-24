@@ -1,3 +1,4 @@
+import { handOverSpeech, withSpeech } from "./spoken-draft";
 import { keepFileReads } from "./composer-files";
 import { keepPageAnswer, type SentAnswer } from "./page-answers";
 import { continuesRoomMessage, roomMessageParts } from "./room-message";
@@ -422,12 +423,16 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       if (refreshThread) void refresh();
     },
   }, handOver(){
-    const id = roomId!, typed = drafts.get(id);
-    keepRoomDraft(id);
-    return speech => {
-      const words: RoomDraft = { ...typed, files: typed?.files ?? [], text: [typed?.text, speech].filter(Boolean).join(" ") };
-      if (speech) void deliver(id, words).catch(error => { giveBack(id, words, true); toaster.info(describeError(error)); }); else giveBack(id, words);
+    const id = roomId!, typed = drafts.get(id) ?? { text: "", files: [] };
+    if (typed.pageId) return speech => {
+      if (!speech) return;
+      if (roomId === id) { composer.say(speech); saveRoomDraft(); }
+      else keepRoomDraft(id, withSpeech(waitingDraft(id) ?? { text: "", files: [] }, speech));
     };
+    keepRoomDraft(id);
+    return handOverSpeech(typed, words => {
+      void deliver(id, words).catch(error => { giveBack(id, words, true); toaster.info(describeError(error)); });
+    }, words => giveBack(id, words));
   },async send(text,files){
     if (!roomId) return;
     void pagesHost.sent();

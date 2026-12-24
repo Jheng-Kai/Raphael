@@ -18,6 +18,7 @@ import { closeMenu, esc, ico, iconButton, openPopover, patchHTML, pointMenu, sen
 import { SEP, openActions, type ActionItem } from "./member-column";
 import { copyPicture, copyStoredPicture } from "./picture-message";
 import { openMediaLightbox } from "./media-lightbox";
+import { appendSpeech } from "./spoken-draft";
 import { pendingSend } from "./composer-send";
 import { chipSteps } from "./chip-scroll";
 import { confirmDelete } from "./member-dialogs";
@@ -449,8 +450,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
     draw();
   };
   const say = (text: string): void => {
-    const end = input.value.length;
-    input.setRangeText((end ? " " : "") + text, end, end, "end");
+    appendSpeech(input, text);
     learning.seed(input.value, text);
   };
   voice.addEventListener("click",()=>{

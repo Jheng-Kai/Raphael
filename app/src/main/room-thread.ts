@@ -1,3 +1,4 @@
+import { handOverSpeech, withSpeech } from "./spoken-draft";
 import { keepFileReads } from "./composer-files";
 import * as api from "./api";
 import { keepPageAnswer, type SentAnswer } from "./page-answers";
@@ -33,11 +34,11 @@ import { sendToRoom } from "./room-outbox";
 import { copyButton, copyRich, esc, headerCloseButton, toaster } from "./ui";
 
 interface SideDraft { answer?: SentAnswer; pageId?: string; text: string; files: WireAttachment[]; failed?: boolean }
-const waiting = new Map<number, SideDraft>(), openThreads = new Map<number, (back: SideDraft) => void>();
+const waiting = new Map<number, SideDraft>(), openThreads = new Map<number, ReturnType<typeof createChatComposer>>();
 
 function giveBack(thread: number, back: SideDraft): void {
   const here = openThreads.get(thread), held = waiting.get(thread);
-  if (here) here(back);
+  if (here) here.giveBack(back.text, back.files, back.pageId, !!back.failed);
   else if (back.text || back.files.length || back.answer) {
     const draft = { ...held, ...back, pageId: held?.pageId ?? back.pageId, text: [held?.text, back.text].filter(Boolean).join("\n\n"), files: [...held?.files ?? [], ...back.files], failed: back.failed || held?.failed };
     waiting.set(thread, draft);
@@ -117,11 +118,18 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     placeholder: () => t("rooms.threadReply"),
     handOver: () => {
       const typed = composer.snapshot();
-      composer.setDraft("");
-      return speech => {
-        const words = { ...typed, text: [typed.text, speech].filter(Boolean).join(" ") };
-        if (speech) void deliver(words).then(changed, () => {}); else giveBack(side, words);
+      if (typed.pageId) return speech => {
+        if (!speech) return;
+        const here = openThreads.get(side);
+        if (here) here.say(speech);
+        else {
+          const held = waiting.get(side);
+          if (held) held.text = withSpeech(held, speech).text;
+          else giveBack(side, { text: speech, files: [] });
+        }
       };
+      composer.setDraft("");
+      return handOverSpeech(typed, words => { void deliver(words).then(changed, () => {}); }, words => giveBack(side, words));
     },
     send: async (text, files) => {
       if (!text.trim() && !files.length) return;
@@ -144,7 +152,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   const held = waiting.get(side);
   waiting.delete(side);
   if (held) composer.setDraft(held.text, held.files, held.pageId, held.failed, held.answer);
-  openThreads.set(side, back => composer.giveBack(back.text, back.files, back.pageId, !!back.failed));
+  openThreads.set(side, composer);
   dock.append(composer.el);
   const drop = mountStageDrop(pane, () => composer.el, files => { if (alive) composer.addFiles(files); });
   const questions = createBackgroundQuestions({
