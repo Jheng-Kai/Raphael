@@ -344,7 +344,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .loading-line { display: block; height: 64px; border-radius: var(--r-lg); background: var(--surface-2); animation: ob-pulse 1.8s ease-in-out infinite; }
 .loading-line:last-child { width: 68%; }
 .wgrid .page-loading { grid-column: 1 / -1; }
-:is(.page-loading, .settings-loading, .settings-skeleton) { animation: wait-shown 200ms ease-out 400ms both; }
+:is(.page-loading, .settings-loading, .settings-skeleton) { animation: wait-shown 200ms ease-out 400ms backwards; }
 @keyframes wait-shown { from { opacity: 0; } }
 
 .dash-empty { margin-top: var(--sp-5); padding: var(--sp-5); border-radius: var(--r-lg); border: 1px dashed var(--chip-edge); }

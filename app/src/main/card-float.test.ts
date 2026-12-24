@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { core } from "./api";
 import { cardCloseHTML, cardHTML } from "./card";
 import { mountCardFloat, waitingCard } from "./card-float";
@@ -207,4 +209,21 @@ test("the floating card stands centred under the pill, as wide as it was, and ne
   };
   expect(at(670)).toEqual(["540px", "420px"]);
   expect(at(1020)).toEqual(["772px", "420px"]);
+});
+
+test("an animation that only says where it starts never fills past its end, so no turn holds a floating card", () => {
+  const sheets = (readdirSync(__dirname, { recursive: true }) as string[])
+    .filter(name => name.endsWith(".css")).map(name => [name, readFileSync(join(__dirname, name), "utf8")] as const);
+  const startOnly = new Set<string>();
+  for (const [, css] of sheets) {
+    for (const [, name, body] of css.matchAll(/@keyframes ([\w-]+) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)) {
+      if (/^\s*from \{[^{}]*\}\s*$/.test(body!)) startOnly.add(name!);
+    }
+  }
+  expect([...startOnly]).toEqual(expect.arrayContaining(["ra-turn-in", "ra-step-in", "peer-in"]));
+  const filling = sheets.flatMap(([file, css]) => [...css.matchAll(/animation:([^;}]*)/g)]
+    .flatMap(([, value]) => value!.split(/,(?![^(]*\))/))
+    .filter(one => /\b(both|forwards)\b/.test(one) && one.trim().split(/\s+/).some(word => startOnly.has(word)))
+    .map(one => `${file}: ${one.trim()}`));
+  expect(filling).toEqual([]);
 });

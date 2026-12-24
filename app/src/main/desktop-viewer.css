@@ -148,7 +148,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-preparation progress::-moz-progress-bar { background: var(--desktop-frame-text); }
 .desktop-panel[data-expanded] .desktop-boot-face > .av { --av: 96px; }
 @media (prefers-reduced-motion: no-preference) {
-  [data-desktop-stream]:not([hidden]) { animation: desktop-stream-in 240ms ease-out both; }
+  [data-desktop-stream]:not([hidden]) { animation: desktop-stream-in 240ms ease-out backwards; }
   @keyframes desktop-stream-in { from { opacity: 0; } to { opacity: 1; } }
 }
 
