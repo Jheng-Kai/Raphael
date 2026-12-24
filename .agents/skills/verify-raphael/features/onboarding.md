@@ -61,8 +61,9 @@ Settings has no tour entry;
    gateways and clouds, this computer), each kind by name. OpenRouter is a gateway among the others. The two store steps use a 900 px column.
    Every tile is one row, as a store's app is (a tile is never tall, an email never
    breaks over two lines and OpenRouter's heavy mark does not sit unevenly): the mark at 20 px in a 36 px soft
-   square, the name over one quiet line that ends in … instead of wrapping (ChatGPT signed in shows
-   only its account), and on the right its one button, then the check of a ready tile (black edge in
+   square, the name over one quiet line that ends in … instead of wrapping and the controls on the right.
+   ChatGPT with plan permission shows the account and Disconnect. Without permission the signed-in tile
+   spans the grid so the explanation fits beside Connect and Disconnect. Only a ready tile gets the check (black edge in
    light, lifted fill in dark; the check carries the word a reader hears). Three tiles to a row where
    each gets at least 256 px, two in a 720 px window. Every provider, OpenRouter included, has `providers.connect` ("Connect"),
    which opens the same editor as Settings › `providers.title` ("Models") › `providers.add` ("Add a provider") (`onboarding-provider-editor`: Connect tests the setup form, saves on success and shows the models, R-PROV-TEST-01); the guide has no key tile of its own

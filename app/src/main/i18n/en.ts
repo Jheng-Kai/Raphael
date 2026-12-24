@@ -1,6 +1,7 @@
 import { proactiveEn } from "./proactive-catalogs";
 import { updateEn } from "./update-catalogs";
 import { rewindEn } from "./rewind-catalogs";
+import { accountEn } from "./account-catalogs";
 import { permissionEn } from "./permission-catalogs";
 import { tourEn } from "./tour-catalogs";
 import { analysisEn } from "./analysis-catalogs";
@@ -9,7 +10,6 @@ import { homeEn } from "./home-catalogs";
 import { reviewEn } from "./review-catalogs";
 import { missingEn } from "./missing-catalogs";
 import type { Messages } from './zh-TW';
-
 export const en = {
   "settings.nextMessagePrediction": "Suggest the next message",
   "settings.memoryBackground": "Review memory in the background",
@@ -2120,5 +2120,5 @@ export const en = {
   "report.allWellNoLimit": "《Notice. All is well.》",
   "usage.weeklyOpus": "Weekly limit · Opus",
   "usage.weeklySonnet": "Weekly limit · Sonnet",
-  ...tourEn, ...analysisEn, ...proactiveEn, ...rewindEn, ...updateEn, ...permissionEn,
+  ...tourEn, ...analysisEn, ...proactiveEn, ...rewindEn, ...accountEn, ...updateEn, ...permissionEn,
 } satisfies Messages;

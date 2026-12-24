@@ -1,11 +1,11 @@
 import { proactiveFr } from "./proactive-catalogs";
 import { updateFr } from "./update-catalogs";
 import { rewindFr } from "./rewind-catalogs";
+import { accountFr } from "./account-catalogs";
 import { permissionFr } from "./permission-catalogs";
 import { tourFr } from "./tour-catalogs";
 import { analysisFr } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const fr = {
   "settings.nextMessagePrediction": "Suggérer le prochain message",
   "settings.memoryBackground": "Organiser la mémoire en arrière-plan",
@@ -2311,5 +2311,5 @@ export const fr = {
   "report.allWellNoLimit": "《Avis. Tout va bien.》",
   "usage.weeklyOpus": "Limite hebdomadaire · Opus",
   "usage.weeklySonnet": "Limite hebdomadaire · Sonnet",
-  ...tourFr, ...analysisFr, ...proactiveFr, ...rewindFr, ...updateFr, ...permissionFr,
+  ...tourFr, ...analysisFr, ...proactiveFr, ...rewindFr, ...accountFr, ...updateFr, ...permissionFr,
 } satisfies Messages;

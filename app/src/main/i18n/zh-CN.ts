@@ -1,11 +1,11 @@
 import { proactiveZhCN } from "./proactive-catalogs";
 import { updateZhCN } from "./update-catalogs";
 import { rewindZhCN } from "./rewind-catalogs";
+import { accountZhCN } from "./account-catalogs";
 import { permissionZhCN } from "./permission-catalogs";
 import { tourZhCN } from "./tour-catalogs";
 import { analysisZhCN } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const zhCN = {
   "settings.nextMessagePrediction": "建议下一条消息",
   "settings.memoryBackground": "在后台整理记忆",
@@ -2311,5 +2311,5 @@ export const zhCN = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每周额度 · Opus",
   "usage.weeklySonnet": "每周额度 · Sonnet",
-  ...tourZhCN, ...analysisZhCN, ...proactiveZhCN, ...rewindZhCN, ...updateZhCN, ...permissionZhCN,
+  ...tourZhCN, ...analysisZhCN, ...proactiveZhCN, ...rewindZhCN, ...accountZhCN, ...updateZhCN, ...permissionZhCN,
 } satisfies Messages;

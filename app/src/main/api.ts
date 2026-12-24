@@ -161,7 +161,7 @@ export const brainsCli = (): Promise<{ clis: CliBrain[] }> => core("brains.cli")
 export const chatgptStatus = (): Promise<ChatGptStatus> => core("chatgpt.status");
 export const chatgptSignIn = (language: string): Promise<ChatGptStatus> => core("chatgpt.sign_in", { enable_plan: true, language });
 export const chatgptCancel = (): Promise<{ cancelled: boolean }> => core("chatgpt.cancel");
-export const chatgptSignOut = (): Promise<{ signed_out: boolean }> => core("chatgpt.sign_out");
+export const chatgptSignOut = (): Promise<{ signed_out: boolean; remote_revocation_confirmed: boolean; warning: string }> => core("chatgpt.sign_out");
 export const chatgptModels = (): Promise<{ models: unknown[] }> => core("chatgpt.models");
 export const brainsCliLogin = (id: CliBrainId, options: { again?: boolean; cancel?: boolean } = {}): Promise<{ started: boolean; reconnected?: boolean; running?: boolean }> => core("brains.cli_login", { id, ...options });
 export const brainsCliDisconnect = (id: CliBrainId): Promise<{ disconnected: true }> => core("brains.cli_disconnect", { id });

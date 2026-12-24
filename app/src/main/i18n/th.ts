@@ -1,11 +1,11 @@
 import { proactiveTh } from "./proactive-catalogs";
 import { updateTh } from "./update-catalogs";
 import { rewindTh } from "./rewind-catalogs";
+import { accountTh } from "./account-catalogs";
 import { permissionTh } from "./permission-catalogs";
 import { tourTh } from "./tour-catalogs";
 import { analysisTh } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const th = {
   "settings.nextMessagePrediction": "แนะนำข้อความถัดไป",
   "settings.memoryBackground": "จัดระเบียบความจำเบื้องหลัง",
@@ -2311,5 +2311,5 @@ export const th = {
   "report.allWellNoLimit": "《แจ้งให้ทราบ. ทุกอย่างปกติ》",
   "usage.weeklyOpus": "วงเงินรายสัปดาห์ · Opus",
   "usage.weeklySonnet": "วงเงินรายสัปดาห์ · Sonnet",
-  ...tourTh, ...analysisTh, ...proactiveTh, ...rewindTh, ...updateTh, ...permissionTh,
+  ...tourTh, ...analysisTh, ...proactiveTh, ...rewindTh, ...accountTh, ...updateTh, ...permissionTh,
 } satisfies Messages;

@@ -1,11 +1,11 @@
 import { proactiveRu } from "./proactive-catalogs";
 import { updateRu } from "./update-catalogs";
 import { rewindRu } from "./rewind-catalogs";
+import { accountRu } from "./account-catalogs";
 import { permissionRu } from "./permission-catalogs";
 import { tourRu } from "./tour-catalogs";
 import { analysisRu } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const ru = {
   "settings.nextMessagePrediction": "Предлагать следующее сообщение",
   "settings.memoryBackground": "Упорядочивать память в фоне",
@@ -2311,5 +2311,5 @@ export const ru = {
   "report.allWellNoLimit": "《Уведомление. Всё в порядке.》",
   "usage.weeklyOpus": "Недельный лимит · Opus",
   "usage.weeklySonnet": "Недельный лимит · Sonnet",
-  ...tourRu, ...analysisRu, ...proactiveRu, ...rewindRu, ...updateRu, ...permissionRu,
+  ...tourRu, ...analysisRu, ...proactiveRu, ...rewindRu, ...accountRu, ...updateRu, ...permissionRu,
 } satisfies Messages;
