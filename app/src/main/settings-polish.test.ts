@@ -28,7 +28,7 @@ test("the About page's mark starts on the text line and its two row icons end on
 });
 
 test("a notice of a settings page and a quiet line of an empty chart stand on the page's text line", () => {
-  expect(css("styles.css")).toContain(".set-content > .missing-note { padding-inline: var(--card-pad); }");
+  expect(css("styles.css").replace(/\r\n/g, "\n")).toContain(".set-content > .missing-note { padding-inline: var(--card-pad) 0; }\n.modal-body .set-content > .missing-note { border-inline-end-width: 0; }");
   expect(css("usage-analysis.css")).toContain(".sgroup.ua > .ua-line { padding-inline: var(--card-pad); }");
 });
 

@@ -470,7 +470,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 :is(.modal-body, .svc-page, .ms-pane, .mb-dlg-body) :is(h1:where(:not(.cs-app h1):not(.skl-doc h1):not(.cs-top h1)), .sgroup > h2, .sgroup > h3, .sgroup > .data-heading, .sgroup > .foot, .vault-heading h2, .vault > .dim, .vault-words > .dim, .run-allowance > header h2, .pv-directory h3, .pv-group-note, .set-content > .missing-note, .svc-view > .svc-why, .about-brand, .ms-head, .tpl-sec > h4, .tpr-field h4, .cs-page h3, .cs-page .cs-app, .skl-page .cs-app, .cs-page .cs-desc, .skl-page .cs-desc, .cs-page > .note, .skl-page .skl-skipped, .skl-doc) { border-inline: var(--hair) solid transparent; }
 .modal-body .sgroup > .data-heading { padding-inline-start: var(--card-pad); border-inline-end-width: 0; }
 .set-content { width: 100%; max-width: none; }
-.set-content > .missing-note { padding-inline: var(--card-pad); }
+.set-content > .missing-note { padding-inline: var(--card-pad) 0; }
+.modal-body .set-content > .missing-note { border-inline-end-width: 0; }
 .modal-scrim[data-standalone] .cs-card { max-width: none; }
 .modal-body h1:not(:where(.message-text *)) { font: 400 var(--fs-h1)/28px var(--display); margin: 0 0 0 var(--card-pad); }
 .modal-body h1:focus { outline: none; }
