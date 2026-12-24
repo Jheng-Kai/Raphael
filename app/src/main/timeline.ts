@@ -19,7 +19,7 @@ import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secr
 import { mcpProposalsHTML } from "./mcp-proposal";
 import { liveAction, pastStep, workAction, workActions } from "./work-actions";
 
-import { getLocale, t } from "./i18n";
+import { t } from "./i18n";
 import { knownCatalog } from "./brain-lists";
 import { modelDisplayName } from "./model-picker";
 import { composioAction, composioText, isComposioTool } from "./composio-result";
@@ -35,7 +35,7 @@ import type { MentionTarget } from "./mention-text";
 import { quoteHTML } from "./message-quote";
 import { mediaAttachment, mediaPicture, mediaVideo } from "./picture-message";
 import { earlierVersion, gaveTurn, ownerEditable, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
-import { formatUsd } from "./format";
+import { formatUsd, listText } from "./format";
 import { formatPerMtok } from "./pricing";
 import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
 import { appLogo } from "./app-logos";
@@ -1047,7 +1047,7 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
     const people = [...group.names.values()].slice(0, 3);
     const slots = people.map((_, index) => `\u0000${index}\u0000`);
     if (group.names.size > 3) slots.push(t("event.groupOthers", {p0: group.names.size - 3}));
-    const names = new Intl.ListFormat(getLocale(), {style: "long", type: "conjunction"}).format(slots);
+    const names = listText(slots);
     return [group.seq, `<details class="handoff-event event-group" data-event-group="${turn.id}:${group.seq}"><summary>${eventPeopleHTML(t("event.group", {p0: group.lines.length, p1: names}), people)}</summary><div class="handoff-detail">${group.lines.join("")}</div></details>`];
   }));
 }
