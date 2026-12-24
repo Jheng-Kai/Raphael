@@ -1081,6 +1081,69 @@ test("General does not render or inspect remembered projects", async () => {
   expect(api.settingsSet).not.toHaveBeenCalled();
 });
 
+test("Models says that the Keychain key is missing and where the file is until dismissed", async () => {
+  await mount();
+  const path = "/example/Vault <one> & two/secrets.saved-example.bin";
+  send({ type: "KeychainKeyMissing", path });
+  send({ type: "KeychainKeyMissing", path });
+  await flush();
+  const notes = page.el.querySelectorAll(".keychain-missing");
+  expect(notes).toHaveLength(1);
+  expect(notes[0].textContent).toContain("Enter your keys and sign in again.");
+  expect(notes[0].textContent).toContain(path);
+  expect(notes[0].querySelector("one")).toBeNull();
+  expect(document.querySelector(".toast, .keychain-refused")).toBeNull();
+  click('[data-pane="general"]');
+  click('[data-pane="models"]');
+  expect(page.el.querySelector(".keychain-missing")?.textContent).toContain(path);
+  click('[data-act="keychain-dismiss"]');
+  expect(page.el.querySelector(".keychain-missing")).toBeNull();
+  expect(api.keychainAskAgain).not.toHaveBeenCalled();
+});
+
+test("a missing Keychain key outside Models tells the owner at once and stays in Settings", async () => {
+  await mount("general");
+  page.hide();
+  const path = "/example/secrets.saved-example.bin";
+  send({ type: "KeychainKeyMissing", path });
+  expect(document.querySelector(".toast")?.textContent).toContain(path);
+  setLocale("zh-TW");
+  await page.show("models");
+  await flush();
+  expect(page.el.querySelector(".keychain-missing")?.textContent).toContain(t("keychain.missing", { path }));
+});
+
+test("a missing Keychain key reaches the owner over an open provider dialog", async () => {
+  await mount();
+  click('[data-pv="directory"]');
+  const path = "/example/secrets.saved-example.bin";
+  send({ type: "KeychainKeyMissing", path });
+  await flush();
+  expect(page.el.querySelector("#pv-dialog")).not.toBeNull();
+  expect(page.el.querySelector(".toast")?.textContent).toContain(path);
+  const moved = "/example/secrets.saved-later.bin";
+  send({ type: "KeychainKeyMissing", path: moved });
+  await flush();
+  expect(page.el.querySelectorAll(".toast")).toHaveLength(1);
+  click('[data-pv="close"]');
+  expect(page.el.querySelector(".keychain-missing")?.textContent).toContain(moved);
+});
+
+test("a window opened later still learns of a missing Keychain key and dismisses it once", async () => {
+  const path = "/example/secrets.saved-before-launch.bin";
+  api.secretsStatus.mockResolvedValue({ has_key: false, locked_file: path });
+  await mount();
+  expect(page.el.querySelector(".keychain-missing")?.textContent).toContain(path);
+  click('[data-act="keychain-dismiss"]');
+  page.hide();
+  await page.show("models");
+  await flush();
+  expect(page.el.querySelector(".keychain-missing")).toBeNull();
+  const next = "/example/secrets.saved-later.bin";
+  send({ type: "KeychainKeyMissing", path: next });
+  expect(page.el.querySelector(".keychain-missing")?.textContent).toContain(next);
+});
+
 test("a refused Keychain stands at the top of Models with 再問一次 until the core is asked again, and never floats over the window (R-PRIV-KEYCHAIN-01)", async () => {
   await mount("models");
   expect(page.el.querySelector(".keychain-refused")).toBeNull();

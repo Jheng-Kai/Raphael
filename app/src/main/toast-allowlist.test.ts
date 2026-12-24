@@ -12,7 +12,7 @@ const failureKeys = [
   "card.busy", "cards.failed", "cards.templateLinkFailed",
   "cards.templateUnshareFailed", "chat.microphoneDenied", "chat.reattach", "chat.voiceEmpty",
   "chat.voiceFailed", "common.limitInvalid", "dictionary.020", "dictionary.021", "dictionary.024", "dictionary.029",
-  "dictionary.030", "dictionary.031", "dictionary.032", "dictionary.033", "languages.002",
+  "dictionary.030", "dictionary.031", "dictionary.032", "dictionary.033", "keychain.missing", "languages.002",
   "languages.003", "languages.unavailable", "local.deleteFailed", "local.failed",
   "mcp.testFailed", "members.nameEmpty", "members.nameTaken", "members.profile.badCommand",
   "members.profile.noRoutines", "members.sourceBad", "msg.tg.codeGone",

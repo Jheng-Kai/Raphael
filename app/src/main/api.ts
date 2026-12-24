@@ -308,7 +308,7 @@ export const settingsGet = (): Promise<{ settings: BrainSettings }> => core("set
 export const settingsSet = (key: keyof BrainSettings, value: string | number | boolean | string[] | number[] | Record<string, string | string[] | undefined> | null): Promise<{ settings: BrainSettings }> =>
   core("settings.set", { key, value });
 export const languagesList = (): Promise<{ groups: LanguageGroup[] }> => core("languages.list");
-export const secretsStatus = (): Promise<{ has_key: boolean }> => core("secrets.status");
+export const secretsStatus = (): Promise<{ has_key: boolean; locked_file?: string }> => core("secrets.status");
 export const secretsSetOpenrouterKey = (key: string): Promise<KeyCheck> => core("secrets.set_openrouter_key", { key });
 export const secretsClearOpenrouterKey = (): Promise<Record<string, never>> => core("secrets.clear_openrouter_key");
 

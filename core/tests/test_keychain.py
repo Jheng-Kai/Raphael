@@ -383,13 +383,13 @@ def test_a_refusal_of_the_master_key_stands_until_asked_again(asking, sealed, mo
     assert asking.read("app", "key") == "synthetic"
 
 
-@pytest.mark.parametrize("damage", ["wrong key", "missing key", "box", "names", "moved"])
+@pytest.mark.parametrize("damage", ["wrong key", "invalid key", "box", "names", "moved"])
 def test_an_unreadable_file_and_its_key_are_never_replaced(asking, sealed, memory_keyring, damage):
     asking.write("app", "key", "synthetic")
     if damage == "wrong key":
         memory_keyring.set_password("Raphael Safe Storage", str(sealed.parent), base64.b64encode(bytes(32)).decode())
-    elif damage == "missing key":
-        memory_keyring.delete_password("Raphael Safe Storage", str(sealed.parent))
+    elif damage == "invalid key":
+        memory_keyring.set_password("Raphael Safe Storage", str(sealed.parent), "invalid")
     else:
         data = json.loads(sealed.read_bytes())
         if damage == "box":

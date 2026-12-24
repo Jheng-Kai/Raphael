@@ -550,6 +550,10 @@ a secret is read when it is used, once in a run; a Deny stands until `keychain.a
 `keychain.ask_again`; Settings › Models shows one line at its top with `keychain.askAgain` (`keychainNote`), never a toast. On Windows every
 call goes straight to Credential Manager, which never asks.
 On macOS the secrets live in `secrets.bin`, sealed with one master key item, and old items move on first use (R-PRIV-KEYCHAIN-02).
+If the master item is missing, a line at the top of Settings › Models asks for the keys again and names the
+encrypted file until it is dismissed, and a notice says it once when that line is out of view. Reading leaves the
+file alone. The next save or removal keeps it under a unique name and starts a new one (R-PRIV-KEYCHAIN-03).
+The refusal line and Ask again remain separate.
 
 ```powershell
 npm run look -- keychain-refused keychain-asked --theme both --width 1120,720,1920x1080

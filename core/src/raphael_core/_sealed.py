@@ -86,7 +86,7 @@ _writers = threading.Lock()
 class SealedFile:
     def __init__(self, path: Path):
         self.path = path.absolute()
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._stamp = None
         self._document = Document({}, {}, None)
 
@@ -117,6 +117,24 @@ class SealedFile:
                 with self.path.with_suffix(".lock").open("a+b") as lock:
                     fcntl.flock(lock, fcntl.LOCK_EX)
                     yield self.load(force=True)
+
+    @contextmanager
+    def set_aside(self) -> Iterator[Path]:
+        with self._lock:
+            with tempfile.NamedTemporaryFile(dir=self.path.parent, prefix=f"{self.path.stem}.saved-",
+                                             suffix=self.path.suffix, delete=False) as reserved:
+                backup = Path(reserved.name)
+            try:
+                os.replace(self.path, backup)
+            except OSError:
+                backup.unlink()
+                raise
+            try:
+                yield backup
+            except BaseException:
+                os.replace(backup, self.path)
+                self._stamp = None
+                raise
 
     def save(self, cipher: AESGCM, values: Values, moved: Index) -> None:
         names = {s: sorted(accounts) for s, accounts in values.items()}
