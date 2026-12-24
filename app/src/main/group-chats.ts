@@ -647,7 +647,10 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       measureAllMessages();
     }
     else if(act==="stop"&&room&&!stopping){stopping=true;const id=room.id;draw();void api.roomStop(id).then(()=>refresh()).catch(error=>toaster.info(describeError(error))).finally(()=>{stopping=false;if(opened)draw();});}
-    else if(act==="thread") openSideThread(Number(target.dataset.message));
+    else if (act === "thread") {
+      target.focus({ preventScroll: true });
+      openSideThread(Number(target.dataset.message));
+    }
     else if(act==="reply"){uncoverRoom();replyTo=messages.find(m=>m.id===Number(target.dataset.message));draw();composer.input.focus();}
     else if(act==="jump-reply") void (async () => {
       const id = Number(target.dataset.message), current = roomId;

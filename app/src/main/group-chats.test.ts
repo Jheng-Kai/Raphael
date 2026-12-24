@@ -1337,7 +1337,12 @@ test("room Find keeps a neighbouring thread and uncovers the room when the threa
     expect(input.isConnected).toBe(false);
     expect(document.activeElement).toBe(field);
     expect(field.value).toBe("Parent");
-    expect((await open()).value).toBe("Unsent");
+    const reopened = await open();
+    expect(reopened.value).toBe("Unsent");
+    expect(reopened.closest(".room-side-thread")!.contains(document.activeElement)).toBe(true);
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="reply"]')!.click();
+    expect(reopened.isConnected).toBe(false);
+    expect(view.el.querySelector(".ra-dock")!.contains(document.activeElement)).toBe(true);
   } finally { view.close(); }
 });
 
@@ -1350,6 +1355,16 @@ test("a side thread still opening cannot take focus back from room Find", async 
     view.find();
     await flush();
     expect(view.el.querySelector(".room-side-thread")).toBeNull();
+    expect(document.activeElement).toBe(view.el.querySelector(".ra-find input"));
+    const main = document.createElement("main");
+    main.className = "main can-split-thread";
+    document.body.append(main);
+    main.append(view.el);
+    api.core.mockResolvedValueOnce({ thread_id: 84 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    view.find();
+    await flush();
+    expect(view.el.querySelector(".room-side-thread")).not.toBeNull();
     expect(document.activeElement).toBe(view.el.querySelector(".ra-find input"));
   } finally { view.close(); }
 });
