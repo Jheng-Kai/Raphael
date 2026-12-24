@@ -42,7 +42,7 @@ test("enabled empty providers remain in the proper group and disabled providers 
 });
 test("price fallback requires exact maker plus model identity, otherwise it is blank", () => {
   const direct = model("gpt-5", "p3"), router = { ...model("openai/gpt-5"), input_per_mtok: 1.25, output_per_mtok: 10 };
-  expect(chooserPrice(direct, [router], "answer")).toBe("$1.25 / $10");
+  expect(chooserPrice(direct, [router], "answer")).toBe("US$1.25 / US$10");
   expect(chooserPrice({ ...direct, id: "gpt-5-mini" }, [router], "answer")).toBe("");
   expect(chooserPrice({ ...direct, provider: "Other" }, [router], "answer")).toBe("");
   expect(chooserPrice(direct, [], "answer")).toBe("");

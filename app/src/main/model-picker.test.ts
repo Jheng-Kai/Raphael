@@ -35,8 +35,8 @@ test("a drawing or video model is priced by the picture or the call, or says not
   setLocale("zh-TW");
   for (const role of ["image", "video"] as const) {
     const model = llm("test/media", { input_per_mtok: null, output_per_mtok: null });
-    expect(chooserPrice({ ...model, per_image: .04 }, [], role)).toBe("每張 $0.04");
-    expect(chooserPrice({ ...model, per_request: .12 }, [], role)).toBe("每次請求 $0.12");
+    expect(chooserPrice({ ...model, per_image: .04 }, [], role)).toBe("每張 US$0.04");
+    expect(chooserPrice({ ...model, per_request: .12 }, [], role)).toBe("每次請求 US$0.12");
     expect(chooserPrice({ ...model, input_per_mtok: 0, output_per_mtok: 0, image_output_per_mtok: 9.82 }, [], role)).toBe("");
   }
 });
@@ -129,10 +129,10 @@ const rows = (state: Partial<{ query: string; sort: "price" | "name" | "newest";
 
 describe("prices", () => {
   test("a language model shows its prices in and out per million tokens, which the list's heading names", () => {
-    expect(priceText(LUNA, "cleanup")).toBe("$0.10 / $0.50");
-    expect(priceText(DEAR, "answer")).toBe("$20 / $80");
-    expect(priceText(llm("a/b", { input_per_mtok: null }), "cleanup")).toBe("? / $2.00");
-    expect(priceDescription(LUNA, "cleanup")).toBe("輸入 $0.10 / 輸出 $0.50 約每百萬字");
+    expect(priceText(LUNA, "cleanup")).toBe("US$0.10 / US$0.50");
+    expect(priceText(DEAR, "answer")).toBe("US$20 / US$80");
+    expect(priceText(llm("a/b", { input_per_mtok: null }), "cleanup")).toBe("? / US$2.00");
+    expect(priceDescription(LUNA, "cleanup")).toBe("輸入 US$0.10 / 輸出 US$0.50 約每百萬字");
   });
 
   test("a free model is free, a router's price varies, and a model without one says so", () => {
@@ -149,19 +149,19 @@ describe("prices", () => {
   });
 
   test("a speech model is priced per minute, or per million tokens when it is priced by the token", () => {
-    expect(priceText(SCRIBE, "stt")).toBe("每分鐘 $0.0037");
-    expect(priceText(WHISPER, "stt")).toBe("每分鐘 $0.00020");
-    expect(priceText(MAI, "stt")).toBe("每分鐘 $0.0017");
-    expect(priceText(GEMINI, "stt")).toBe("$2.00 / $12 約每百萬字");
-    expect(priceDescription(GEMINI, "stt")).toBe("$2.00 / $12 約每百萬字");
+    expect(priceText(SCRIBE, "stt")).toBe("每分鐘 US$0.0037");
+    expect(priceText(WHISPER, "stt")).toBe("每分鐘 US$0.00020");
+    expect(priceText(MAI, "stt")).toBe("每分鐘 US$0.0017");
+    expect(priceText(GEMINI, "stt")).toBe("US$2.00 / US$12 約每百萬字");
+    expect(priceDescription(GEMINI, "stt")).toBe("US$2.00 / US$12 約每百萬字");
   });
 
   test("the prices speak the language of the window", () => {
     setLocale("en");
-    expect(priceText(SCRIBE, "stt")).toBe("$0.0037 per minute");
+    expect(priceText(SCRIBE, "stt")).toBe("US$0.0037 per minute");
     expect(priceText(FREE, "cleanup")).toBe("Free");
     expect(priceText(ROUTER, "cleanup")).toBe("Price varies");
-    expect(priceDescription(LUNA, "cleanup")).toBe("Input $0.10 / output $0.50 per million words (approx.)");
+    expect(priceDescription(LUNA, "cleanup")).toBe("Input US$0.10 / output US$0.50 per million words (approx.)");
   });
 
   test("a price is drawn in parts that never break inside, and reads as the text does", () => {
@@ -169,7 +169,7 @@ describe("prices", () => {
     const html = priceHTML(`${first} · ${second}`);
     expect(html).toBe(`<span class="price-part">${first}</span> <span class="price-part">·\u00a0${second}</span>`);
     expect(html.replace(/<[^>]+>/g, "")).toBe(`${first} ·\u00a0${second}`);
-    expect(priceHTML(priceText(LUNA, "cleanup"))).toBe('<span class="price-part">$0.10 / $0.50</span>');
+    expect(priceHTML(priceText(LUNA, "cleanup"))).toBe('<span class="price-part">US$0.10 / US$0.50</span>');
     expect(priceHTML("<b>x</b> · $1")).toBe('<span class="price-part">&lt;b&gt;x&lt;/b&gt;</span> <span class="price-part">·\u00a0$1</span>');
     expect(priceHTML("$0.04 · 按使用量計費", true)).toBe('<span class="price-part">$0.04</span> <span class="price-part price-words">·\u00a0按使用量計費</span>');
     expect(readFileSync("src/main/model-picker.css", "utf8").replace(/\r\n/g, "\n")).toMatch(/^\[data-media-price\] \.price-words \{ display: inline; \}$/m);
