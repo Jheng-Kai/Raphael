@@ -1,0 +1,67 @@
+import { t } from "./i18n";
+
+const q = <T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string): T => root.querySelector<T>(selector)!;
+
+export function mountDesktopFoot(panel: HTMLElement, changed: () => void): () => void {
+  const shell = q(panel, ".desktop-shell"), foot = q(shell, ".desktop-foot");
+  const bar = q(foot, ".desktop-bar"), dock = q(bar, ".desktop-dock"), mode = q(dock, ".desktop-mode");
+  const label = q(mode, ".desktop-mode-label"), actions = q(bar, ".desktop-actions"), discard = q(actions, '[data-desktop="discard-teach"]');
+
+  const room = (): number => {
+    const style = getComputedStyle(shell);
+    return shell.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+  };
+  const actionsWidth = (of: HTMLElement): number =>
+    of.offsetWidth ? of.offsetWidth + (parseFloat(getComputedStyle(of).marginLeft) || 0) : 0;
+
+  function crowded(available: number): boolean {
+    const probe = bar.cloneNode(true) as HTMLElement;
+    probe.setAttribute("data-measure", "");
+    probe.setAttribute("aria-hidden", "true");
+    probe.inert = true;
+    q(probe, ".desktop-mode").setAttribute("data-compact", "");
+    const texts: Record<string, string> = { take: t("desktop.take"), return: t("desktop.done") };
+    for (const button of probe.querySelectorAll<HTMLButtonElement>("button")) {
+      const name = button.dataset.desktop!;
+      button.hidden = name === "discard-teach";
+      button.removeAttribute("data-in-menu");
+      if (name in texts) button.textContent = texts[name];
+      delete button.dataset.desktop;
+      button.dataset.probe = name;
+    }
+    const probeActions = q(probe, ".desktop-actions");
+    probeActions.style.display = "flex";
+    foot.append(probe);
+    const widest = Math.max(...(["teach.review", "teach.stop"] as const).map(key => {
+      q(probe, '[data-probe="teach"]').textContent = t(key);
+      return q(probe, ".desktop-dock").offsetWidth + actionsWidth(probeActions);
+    }));
+    probe.remove();
+    return widest > available;
+  }
+
+  function fit(): void {
+    const before = discard.hasAttribute("data-in-menu");
+    discard.removeAttribute("data-in-menu");
+    mode.removeAttribute("data-compact");
+    label.removeAttribute("title");
+    if (panel.hasAttribute("data-expanded") && !panel.hidden) {
+      const available = room();
+      const two = crowded(available);
+      shell.toggleAttribute("data-two-rows", two);
+      const menuOffered = !q(dock, '[data-desktop="menu"]').hidden;
+      const spills = (): boolean => two ? actions.offsetWidth > available : dock.offsetWidth + actionsWidth(actions) > available;
+      if (menuOffered && !discard.hidden && spills()) discard.setAttribute("data-in-menu", "");
+      if (two ? dock.offsetWidth > available : spills()) {
+        mode.setAttribute("data-compact", "");
+        label.title = label.textContent ?? "";
+      }
+    } else shell.removeAttribute("data-two-rows");
+    if (before !== discard.hasAttribute("data-in-menu")) changed();
+  }
+
+  const resized = new ResizeObserver(fit);
+  resized.observe(shell);
+  document.fonts?.addEventListener?.("loadingdone", fit);
+  return fit;
+}

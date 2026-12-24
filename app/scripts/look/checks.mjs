@@ -3220,13 +3220,13 @@ export function checkRendered(name, context = {}) {
     const stage = [...panel.querySelectorAll('.desktop-screen, .desktop-review')].find(visible);
     require(stage, 'the screen or the box in its place is shown');
     const s = stage.getBoundingClientRect(), round = box => [box.left, box.top, box.right, box.bottom].map(Math.round).join(',');
-    const toolbar = stage.querySelector('.host-browser-toolbar');
+    const toolbar = stage.querySelector('.host-browser-toolbar'), controls = panel.querySelector('.desktop-shell[data-two-rows]') ? 80 : 36;
     require(Math.abs(s.width / (s.height - (toolbar?.getBoundingClientRect().height ?? 0)) - 1280 / 900) < 0.02, `${stage.className} keeps the screen's proportions (${round(s)})`);
     require(Math.abs((s.left + s.right) / 2 - innerWidth / 2) <= 2, `${stage.className} is centred in the window (${round(s)})`);
     const foot = panel.querySelector('.desktop-foot'), lines = foot.querySelector('.desktop-notes'), bar = foot.querySelector('.desktop-bar');
     const items = [lines, bar].filter(visible), b = bar.getBoundingClientRect(), box = foot.getBoundingClientRect();
-    require(visible(bar.querySelector('.desktop-mode')) && Math.abs(b.height - 36) <= 1, 'one row of controls stays under the screen');
-    require(Math.abs(box.height - 88.6) <= 1 && Math.abs(box.top - s.bottom - 8) <= 1 && box.bottom <= innerHeight + 1, 'the foot reserves two lines and one row of controls below the screen');
+    require(visible(bar.querySelector('.desktop-mode')) && Math.abs(b.height - controls) <= 1 && bar.scrollWidth <= bar.clientWidth, 'the controls keep their reserved rows under the screen with none out of sight');
+    require(Math.abs(box.height - controls - 52.6) <= 1 && Math.abs(box.top - s.bottom - 8) <= 1 && box.bottom <= innerHeight + 1, 'the foot reserves two lines and its rows of controls below the screen');
     require(Math.abs(box.width - s.width) <= 1 && b.left >= 0 && b.right <= innerWidth + 1, 'the foot follows the screen width and the controls stay in the window');
     if (visible(lines)) {
       require(lines.getBoundingClientRect().bottom <= b.top && lines.scrollWidth <= lines.clientWidth + 1, 'the notes wrap above the controls');

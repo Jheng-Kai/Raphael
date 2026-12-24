@@ -16,6 +16,7 @@ import { mountComputerLocation } from "./computer-location";
 import { mountComputerLifecycle } from "./computer-lifecycle";
 import { screenMeasured } from "./frame-zoom";
 import { computerStateLabel, computerUpdateLine } from './computer-state';
+import { mountDesktopFoot } from "./desktop-foot";
 
 type ComputerTransport = "host" | "docker";
 
@@ -61,7 +62,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     `<button type="button" class="btn desktop-open" data-desktop="enlarge" hidden><span class="desktop-open-pill">${ico("open")}<span></span></span></button></div>` +
     `<div class="desktop-under"><p class="desktop-docker-setup" hidden></p><p class="desktop-caption" role="status" hidden></p></div></div><div class="desktop-review" hidden></div>` +
     `<div class="desktop-foot"><div class="desktop-notes" role="group" tabindex="0"><p class="desktop-request" role="status" hidden></p><p class="desktop-notice" role="status" hidden></p><p class="desktop-recording" role="status" hidden></p><div class="desktop-teach-missing" hidden></div><div class="desktop-try" hidden><input class="mb-fin" data-teach-input maxlength="4000">${btn("", "sm", ' data-desktop="try-teach"')}</div></div>` +
-    `<div class="desktop-bar" data-chip-scroll><div class="desktop-dock"><div class="desktop-mode"><span class="desktop-mode-label" role="status">${ico("eye")}<span></span></span>${btn("", "sm", ' data-desktop="take" hidden')}${btn("", "sm", ' data-desktop="return"')}</div>${iconButton("more", t("chat.more"), ' data-desktop="menu" aria-haspopup="menu" aria-expanded="false"')}</div>` +
+    `<div class="desktop-bar"><div class="desktop-dock"><div class="desktop-mode"><span class="desktop-mode-label" role="status">${ico("eye")}<span></span></span>${btn("", "sm", ' data-desktop="take" hidden')}${btn("", "sm", ' data-desktop="return"')}</div>${iconButton("more", t("chat.more"), ' data-desktop="menu" aria-haspopup="menu" aria-expanded="false"')}</div>` +
     `<div class="desktop-actions">${btn("", "sm danger", ' data-desktop="discard-teach" hidden')}${btn("", "sm", ' data-desktop="teach"')}</div></div></div></div>`;
   const computerSettings = document.createElement("div");
   computerSettings.className = "ms-computer-settings";
@@ -149,6 +150,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   const takeoverBar = panel.querySelector<HTMLElement>('.desktop-takeover-bar')!;
   const collapseButton = panel.querySelector<HTMLButtonElement>('[data-desktop="collapse"]')!;
   const backButton = panel.querySelector<HTMLButtonElement>('[data-desktop="back"]')!;
+  const fitFoot = mountDesktopFoot(panel, () => { if (menuIsOpenFor(more)) closeMenu(); });
   function placeStripButtons(expanded: boolean): void {
     const strip = document.querySelector<HTMLElement>('.window-chrome'), controls = strip?.querySelector('.window-controls');
     if (expanded && strip && controls) {
@@ -408,6 +410,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       }
     }
     setFrameExpanded(expanded);
+    fitFoot();
   }
   function closeLease(opened: DesktopSession, ordered = true): void {
     const pending = (ordered ? closePending : Promise.resolve()).then(() => api.desktopClose(opened.session)).catch(() => {});
@@ -995,8 +998,9 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
   }
   more.addEventListener('click', () => openActions(more, [
     ...teach.hidden ? [] : [{ id: 'teach', label: teach.textContent ?? t('teach.start'), icon: 'steps' as const, disabled: teach.disabled }],
+    ...discardTeach.hasAttribute('data-in-menu') ? [{ id: 'discard', label: t('teach.discard'), icon: 'trash' as const, disabled: discardTeach.disabled, danger: true }] : [],
     { id: 'send-file', label: t('desktop.sendFile'), icon: 'attach' },
-  ], id => { if (id === 'send-file') picker.click(); else teach.click(); }));
+  ], id => { if (id === 'send-file') picker.click(); else if (id === 'discard') discardTeach.click(); else teach.click(); }));
   bindNavLayer(review, () => backButton.click(), {
     step: () => state?.control === 'owner' || keepEditedField(review),
     restore: () => () => {

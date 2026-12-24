@@ -969,5 +969,10 @@ it("checks the fixed computer foot with and without overflowing notes", () => {
     notes.tabIndex = 0;
     place("foot", 603, 132);
     expect(check).toThrow("reserves two lines");
+    place("foot", 603, 88.6);
+    const bar = document.querySelector(".desktop-bar");
+    Object.defineProperty(bar, "scrollWidth", {value: 796, configurable: true});
+    Object.defineProperty(bar, "clientWidth", {value: 636, configurable: true});
+    expect(check).toThrow("out of sight");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });

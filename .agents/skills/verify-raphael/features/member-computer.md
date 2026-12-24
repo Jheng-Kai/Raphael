@@ -834,7 +834,9 @@ not over it or in a far corner, and there is no file-changes view
 review (`.desktop-review`) and one foot (`.desktop-foot`)
 share one width. Fit the 1280 × 900 picture after reserving the foot and, when present, the browser toolbar.
 The 88.6 px foot follows an 8 px gap. Tab into the 44.6 px notes to scroll a long request, caption or warning,
-then check the 36 px controls after another 8 px gap. The bar scrolls sideways if needed. The pill (`.desktop-dock`) sits on
+then check the 36 px controls after another 8 px gap. The bar never scrolls (`desktop-foot.ts` measures): what
+does not fit moves into ⋯ (discard first), then the watching label keeps only its mark, and a window too narrow for
+the language's longest set of controls reserves a second row, with the demonstration's pill under the other. The pill (`.desktop-dock`) sits on
 the screen's centre line and the demonstration's pill (`.desktop-actions`: Discard quiet, review or Stop
 recording filled) right beside it. The review takes the screen's place in a box of its
 size that scrolls on its own.
@@ -848,8 +850,8 @@ with its tool `file_history`. `computer-menu-teach-only` opens the menu in the l
 
 `computer-foot-layout` (checks.mjs) asserts on every listed scene: the screen or its box keeps the
 proportions and is centred. The foot starts 8 px below it. Its notes wrap and scroll by keyboard,
-including the sign-in caption. The controls have a 36 px row. With room the first pill is centred.
-The row uses the available width for a second pill, scrolling sideways if the two cannot fit.
+including the sign-in caption. The controls have one 36 px row, two where reserved, and the bar's `scrollWidth`
+is not larger than its `clientWidth`. With room the first pill is centred.
 
 ```powershell
 npm run look -- desktop-teach-failed desktop-teach-recording desktop-teach-draft desktop-teach-saved desktop-teach-shared desktop-teach-discard desktop-teach-try computer-menu-teach-only takeover-bar takeover-menu desktop-watch desktop-viewer desktop-owner desktop-panel desktop-unavailable --theme both --width 1120,720,1920x1080
