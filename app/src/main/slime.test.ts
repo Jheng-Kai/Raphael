@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { faceHTML } from "./members";
 import { GAZE_ROWS, PROP_ROWS, celCount, gazeRows, loopState } from "./slime-motion";
 import { DOTS } from "./slime-dots";
-import { EYES, changeEyes, eyesHTML, gazeToward } from "./slime-eyes";
+import { EYES, changeEyes, eyesHTML, gazeToward, lookAgain } from "./slime-eyes";
 import { crownedId, crownPrimary } from "./crown";
 import { catalogs, getLocale, setLocale } from "./i18n";
 import { defaultSlimeAvatar, followSlimeRoster, isDark, handOver, isSlimeAvatar, newMemberSlime, parseSlime, pickSlime, seasonalHat, setSlimeState, showSlime, SLIME_GROUPS, slimeCharactersHTML, slimeFaceHTML, slimeGroupName, slimeGroupOf, slimeGroupSwatch, slimePickerHTML, slimeSVG, type SlimeState } from "./slime";
@@ -1159,7 +1159,6 @@ function watching(html: string, look: (faces: HTMLElement[]) => void): void {
 
 const picture = slimeSVG({ character: "horns-red" }, { now: plain.now });
 test.each([
-  ["a row of the member list", `<div class="mb-item"><button class="mb-row">${picture}<span>紅</span></button><button id="on">…</button></div>`],
   ["the header's name", `<button class="mb-title">${picture}<span id="on">紅</span></button>`],
   ["a group chat's heading", `<div class="au-room-heading"><b id="on">小組</b><div class="au-room-faces"><span class="au-room-participant">${picture}</span></div></div>`],
   ["a turn of the conversation", `<li class="tn"><div class="live-presence">${picture}</div><p id="on">一句話</p></li>`],
@@ -1193,6 +1192,61 @@ test("of several faces only those of the thing under the pointer look: one choic
     expect(looking()).toEqual([0]);
     pointAt(document.querySelector("#room")!, 300, 120);
     expect(looking()).toEqual([faces.length - 3, faces.length - 2, faces.length - 1]);
+  });
+});
+
+const CHOICES = ":is(.mb-item, .au-room-row, .rz-entry, .mb-preset-slime, .template-starter)";
+const gazeOf = (face: HTMLElement): string[] => [face.style.getPropertyValue("--slime-gaze-x"), face.style.getPropertyValue("--slime-gaze-y")];
+const eyesOf = (face: Element): string | undefined => face.querySelector<SVGElement>(".slime-shape:last-child")!.dataset.eyes;
+const moving = slimeSVG({ character: "horns-red" }, { now: plain.now, moving: true, state: "working" });
+
+test.each([
+  ["a row of the member list", `<div class="mb-item"><button class="mb-row">${moving}<span>紅</span></button><button id="on">…</button></div>`],
+  ["a group chat's row", `<div class="au-room-row"><button class="mb-row">${picture}<span id="on">組</span></button></div>`],
+  ["the first member's button", `<button class="rz-entry">${picture}<span id="on">紅</span></button>`],
+  ["a choice of the picker", `<button class="mb-preset mb-preset-slime" aria-pressed="true"><span id="on">紅</span>${picture}</button>`],
+  ["a starter", `<button class="template-starter">${picture}<span id="on">紅</span></button>`],
+])("a face of %s looks aside at rest and straight ahead while the pointer is anywhere on it", (_, html) => {
+  watching(html, ([face]) => {
+    expect(face!.hasAttribute("data-slime-gazing")).toBe(false);
+    for (const x of [300, 104]) {
+      pointAt(document.querySelector("#on")!, x, 20);
+      expect(face!.hasAttribute("data-slime-gazing")).toBe(true);
+      expect(gazeOf(face!)).toEqual(["0px", "0px"]);
+    }
+  });
+  expect(css).toContain(`${CHOICES} .slime:is([data-state="idle"], [data-state="working"]) .slime-follow { translate: 8px -2.5px; }`);
+  expect(css).toContain(`${CHOICES.replace(":is", ":where")} .slime-loop-eyes[data-state="working"] { translate: calc(8px * var(--slime-face-scale)`);
+});
+
+test("the one whose conversation is open looks straight ahead and stays awake until another becomes current", () => {
+  const asleep = slimeSVG({ character: "horns-red" }, { now: plain.now, state: "sleeping" });
+  watching(`<div class="mb-item"><button aria-current="true">${asleep}</button></div><div class="mb-item"><button aria-current="false">${asleep}</button></div>`, ([first, second]) => {
+    const [a, b] = [...document.querySelectorAll("button")];
+    lookAgain();
+    expect([eyesOf(first!), eyesOf(second!)]).toEqual(["idle", "sleeping"]);
+    pointAt(a!, 300, 120);
+    pointAt(document.querySelector("#away")!, 300, 120);
+    expect(eyesOf(first!)).toBe("idle");
+    a!.setAttribute("aria-current", "false");
+    b!.setAttribute("aria-current", "true");
+    lookAgain();
+    expect([eyesOf(first!), eyesOf(second!)]).toEqual(["sleeping", "idle"]);
+  });
+  expect(css).toContain(':is(.mb-item, .au-room-row) [aria-current="true"] .slime[data-state] .slime-follow, .rz-entry[aria-current="true"] .slime[data-state] .slime-follow { translate: 0px 0px; }');
+});
+
+test.each([
+  ["the details panel", `<aside class="mb-det"><span class="mb-panel-identity"><button>${picture}</button></span><section><button id="on">分頁</button></section></aside>`],
+  ["the settings page", `<div class="ms-pane"><div class="ms-id">${picture}</div><div class="ms-main"><label id="on">名稱</label></div></div>`],
+])("the face heading %s follows the pointer from any place in it", (_, html) => {
+  watching(html, ([face]) => {
+    pointAt(document.querySelector("#on")!, 300, 120);
+    expect(parseFloat(gazeOf(face!)[0]!)).toBeGreaterThan(8);
+    pointAt(document.querySelector("#on")!, 104, 120);
+    expect(parseFloat(gazeOf(face!)[0]!)).toBeLessThan(0);
+    pointAt(document.querySelector("#away")!, 300, 120);
+    expect(face!.hasAttribute("data-slime-gazing")).toBe(false);
   });
 });
 

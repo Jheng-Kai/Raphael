@@ -74,15 +74,20 @@ export function gazeToward(dx: number, dy: number, size: number, { side, up, dow
   return { x: whole(dx * pull * side), y: whole(dy * pull * (dy < 0 ? up : down)) };
 }
 
-const ROWS = ".mb-item, .au-room-row, .au-room-heading, .room-row, .room-board-member, .mb-panel-identity, .ms-id, .rv-who";
+const ROWS = ".mb-item, .au-room-row, .au-room-heading, .room-row, .room-board-member, .rv-who";
+const CHOICES = ".mb-item, .au-room-row, .rz-entry, .mb-preset-slime, .template-starter";
+const AREAS = [[".mb-panel-identity", ".mb-det"], [".ms-id", ".ms-pane"]] as const;
+const CURRENT = '[aria-current="true"]';
 const HOLDERS = "button, a, li, tr, article, .conversation-card, [role='dialog'], .ob";
 const SURFACE = ".slime-surface";
-const placeOf = (face: Element): Element => face.closest(ROWS) ?? face.closest(HOLDERS) ?? face;
+const areaOf = (face: Element): Element | null => AREAS.reduce<Element | null>((found, [subject, area]) => found ?? (face.closest(subject) && face.closest(area)), null);
+const placeOf = (face: Element): Element => areaOf(face) ?? face.closest(ROWS) ?? face.closest(HOLDERS) ?? face;
+const PLACES = `${ROWS}, ${HOLDERS}, ${SURFACE}, ${AREAS.map(([, area]) => area).join(", ")}`;
 
 function facesAt(target: Element | null): Set<HTMLElement> {
   const faces = new Set<HTMLElement>();
   for (let place = target; place; place = place.parentElement) {
-    if (!place.matches(`${ROWS}, ${HOLDERS}, ${SURFACE}`)) continue;
+    if (!place.matches(PLACES)) continue;
     const held = place.matches(SURFACE) ? [place as HTMLElement] : place.querySelectorAll<HTMLElement>(`${SURFACE}:not([data-offscreen])`);
     for (const face of held) if (placeOf(face) === place) faces.add(face);
   }
@@ -94,7 +99,7 @@ let gazeFrame = 0;
 let gazing = new Set<HTMLElement>();
 
 function openEyes(face: HTMLElement, open: boolean): void {
-  if (face.dataset.state === "sleeping") changeEyes(face.querySelector(".slime-gaze")!, open ? "idle" : "sleeping");
+  if (face.dataset.state === "sleeping") changeEyes(face.querySelector(".slime-gaze")!, open || face.closest(CURRENT) ? "idle" : "sleeping");
 }
 
 function gaze(): void {
@@ -111,7 +116,7 @@ function gaze(): void {
   if (!pointer) return;
   for (const face of faces) {
     const box = face.getBoundingClientRect();
-    const eyes = still ? { x: 0, y: 0 } : gazeToward(pointer.x - (box.left + box.width / 2), pointer.y - (box.top + box.height / 2), box.width, EYES[face.dataset.state as SlimeState].reach);
+    const eyes = still || face.closest(CHOICES) ? { x: 0, y: 0 } : gazeToward(pointer.x - (box.left + box.width / 2), pointer.y - (box.top + box.height / 2), box.width, EYES[face.dataset.state as SlimeState].reach);
     face.style.setProperty("--slime-gaze-x", `${eyes.x}px`);
     face.style.setProperty("--slime-gaze-y", `${eyes.y}px`);
     if (face.dataset.slimeGazing !== undefined) continue;
@@ -121,6 +126,7 @@ function gaze(): void {
 }
 
 export function lookAgain(): void {
+  for (const face of document.querySelectorAll<HTMLElement>(`${SURFACE}[data-state="sleeping"]`)) openEyes(face, gazing.has(face));
   if (gazing.size && !gazeFrame) gazeFrame = requestAnimationFrame(gaze);
 }
 

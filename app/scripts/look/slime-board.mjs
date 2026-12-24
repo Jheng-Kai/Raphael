@@ -280,7 +280,10 @@ export async function slimePointer(page, selector) {
   });
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const leave = () => page.evaluate(() => document.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: null })));
-  const aside = glance => /^-?3px -0.5px$/.test(glance);
+  const aside = glance => {
+    const [x = 0, y = 0] = glance === "none" ? [] : glance.split(" ").map(parseFloat);
+    return x > 3 && y < -1;
+  };
   await leave();
   await pause(400);
   const rest = await read();
@@ -295,11 +298,11 @@ export async function slimePointer(page, selector) {
   await page.mouse.move(rest.middle.x + size * 0.4, rest.middle.y + size * 0.4);
   await pause(400);
   const toward = await read();
-  if (!(toward.x > 1 && toward.y > 0.5)) throw new Error(`A slime does not look down and right at the pointer on its lower right: ${toward.glance}`);
+  if (!toward.looksBack) throw new Error(`A slime in the list follows the pointer instead of looking straight ahead: ${toward.glance}`);
   await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2);
   await pause(400);
   const along = await read();
-  if (!(along.x >= toward.x && Math.abs(along.y) < 1)) throw new Error(`A slime does not look along its row at the pointer on the far end of it: ${along.glance}`);
+  if (!along.looksBack) throw new Error(`A slime does not stay looking straight ahead with the pointer on the far end of its row: ${along.glance}`);
   await page.mouse.move(0, 0);
   await leave();
   await pause(400);

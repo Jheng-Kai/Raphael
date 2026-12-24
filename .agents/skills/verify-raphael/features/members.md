@@ -502,7 +502,7 @@ A slime moves in two places only: a member's row or tile in the left list while 
 
 | State | Eyes |
 | --- | --- |
-| idle, arriving | two open eyes, resting ones a little to the side |
+| idle, arriving | two open eyes, resting ones to the side |
 | sleeping | two lids; open while the pointer is on what holds the slime |
 | thinking | no face: the slime turns into three dots (below); the header's picture keeps its open eyes, raised and to a side |
 | working | narrowed eyes |
@@ -517,7 +517,7 @@ Each change is a blink of 220 ms (`changeEyes`); with reduced motion the shapes 
 
 Thinking (`slime-dots.ts`, `slime.css`): a slime that moves stays as it is for 400 ms, then its body shrinks into a dot that parts into three (360 ms), and the three light one after another, one round in 1.3 s. When the thought ends, at whatever moment, the dots go back into the body (320 ms). The dots are three HTML elements over the resting vector, so thinking has no strips; a redraw or a return to sight carries on from the same moment. A very dark body in the dark theme and a very pale one in the light theme have their dots mixed with the text's colour (`data-shade`). With reduced motion the dots stand still. A press does not squash a thinking slime. To see it: send a message and watch the member's row and the line under the message; a reply that comes within 400 ms shows no dots.
 
-The pointer: move it over a member's row, a group's row (all its faces look), the folded sidebar, the header's pill, a group chat's heading, a message in a group chat, the line of a reply, the details panel's head, the settings page's face, a card and the slime picker (only the choice under the pointer). The eyes turn to it, by whole pixels, and ease back when it leaves; the body does not move (`followPointer`, `ROWS` and `HOLDERS` name what counts as holding a slime). `slime-pointer` checks one row of the list: aside at rest, straight at the pointer on the face, along the row at its far end, aside again.
+Where they look (`CHOICES` and `AREAS` in `slime-eyes.ts`): a row or tile of the left list, the first member's button beside the search, a picker choice and a starter look up and to the right at rest and working, and straight ahead while the pointer is anywhere on them; the open conversation's slime always looks straight ahead and stays awake. A sleeping one only opens its eyes. The details panel's and the settings page's face follow the pointer anywhere in the panel or page. Elsewhere (the header's pill, a group chat's heading, a message, the line of a reply, a card) the eyes turn to the pointer while it is on what holds the slime. Only the eyes move. `slime-pointer` checks one row of the list: aside at rest, straight ahead anywhere on it, aside again.
 
 ## How a slime moves, and why it stays sharp
 

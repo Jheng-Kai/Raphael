@@ -27,6 +27,12 @@
 .slime-follow { transition: translate 220ms cubic-bezier(0.25, 0.8, 0.3, 1); }
 .slime[data-state="idle"] .slime-follow { translate: var(--slime-aside, -3px) -0.5px; }
 .slime[data-state="thinking"] .slime-follow { translate: -3px -5px; }
+:is(.mb-item, .au-room-row, .rz-entry, .mb-preset-slime, .template-starter) .slime:is([data-state="idle"], [data-state="working"]) .slime-follow { translate: 8px -2.5px; }
+:where(.mb-item, .au-room-row, .rz-entry, .mb-preset-slime, .template-starter) .slime:is([data-state="idle"], [data-state="working"]) .slime-own-eyes { translate: 2.8px -0.875px; }
+:where(.mb-item, .au-room-row, .rz-entry, .mb-preset-slime, .template-starter) .slime-loop-eyes[data-state="working"] { translate: calc(8px * var(--slime-face-scale) * var(--slime-unit)) calc(-2.5px * var(--slime-face-scale) * var(--slime-unit)); }
+:is(.mb-item, .au-room-row) [aria-current="true"] .slime[data-state] .slime-follow, .rz-entry[aria-current="true"] .slime[data-state] .slime-follow { translate: 0px 0px; }
+:is(.mb-item, .au-room-row) [aria-current="true"] .slime[data-state] .slime-own-eyes, .rz-entry[aria-current="true"] .slime[data-state] .slime-own-eyes { translate: 0px 0px; }
+:is(.mb-item, .au-room-row) [aria-current="true"] .slime-surface > .slime-loop-eyes, .rz-entry[aria-current="true"] .slime-surface > .slime-loop-eyes { translate: 0px 0px; }
 .slime-surface[data-slime-still], .slime-surface[data-slime-still] * { animation: none !important; transition: none !important; }
 .slime-rim { display: none; }
 :root[data-theme="dark"] .slime-rim[data-rim="dark"], :root:not([data-theme="dark"]) .slime-rim[data-rim="light"] { display: inline; }
@@ -67,6 +73,8 @@
   .slime-shape, .slime-loop-eyes { --slime-eye-stroke: calc(max(1, round(calc(var(--eye-w) * var(--slime-face-scale) * var(--slime-unit)), 1)) / var(--slime-unit) / var(--slime-face-scale)); }
   .slime-face { transform: none; translate: calc(var(--slime-face-dx) * 1px) calc(var(--slime-face-dy) * 1px); scale: var(--slime-face-scale); }
   [data-eyes="working"] { --eye-w: 6; }
+  :is(.mb-item, .au-room-row, .rz-entry, .mb-preset-slime, .template-starter) .slime:is([data-state="idle"], [data-state="working"]) .slime-follow { translate: calc(round(calc(8 * var(--slime-face-scale) * var(--slime-unit)), 1) / var(--slime-unit) / var(--slime-face-scale) * 1px) calc(round(calc(2.5 * var(--slime-face-scale) * var(--slime-unit)), 1) / var(--slime-unit) / var(--slime-face-scale) * -1px); }
+  :where(.mb-item, .au-room-row, .rz-entry, .mb-preset-slime, .template-starter) .slime-loop-eyes[data-state="working"] { translate: calc(round(calc(8 * var(--slime-face-scale) * var(--slime-unit)), 1) * 1px) calc(round(calc(2.5 * var(--slime-face-scale) * var(--slime-unit)), 1) * -1px); }
 }
 
 .slime-surface[data-offscreen], .slime-surface[data-offscreen] * { animation: none !important; }
