@@ -38,7 +38,7 @@ function replyOpening(thread: HTMLElement | null) {
   const last = bubbles[bubbles.length - 1];
   const item = last?.closest<HTMLElement>(".tn");
   const owner = item ?? last?.closest(".chat-message") ?? thread;
-  const key = item?.dataset.id ?? item?.dataset.roomMessage ?? item?.dataset.key;
+  const key = item?.dataset.id ?? item?.dataset.roomMessage ?? item?.dataset.sideMessage ?? item?.dataset.key;
   let text = "";
   function read(node: Node): void {
     if (node.nodeType === Node.TEXT_NODE) { text += node.textContent; return; }
@@ -53,14 +53,14 @@ function replyOpening(thread: HTMLElement | null) {
     if (owner?.contains(bubble) || item?.dataset.id && bubble.closest<HTMLElement>(".tn")?.dataset.id === item.dataset.id) read(bubble);
     if (text.length >= 240) break;
   }
-  return { key, words: text.replace(/\s+/g, " ").trim().slice(0, 240) };
+  return { key, speaker: last?.closest(".ra")?.querySelector(":scope > .ra-face"), words: text.replace(/\s+/g, " ").trim().slice(0, 240) };
 }
 
-export interface PageShell { fold(): void; unfold(): void }
+export interface PageShell { fold(): void; unfold(): void; face?(size: number): string }
 
 export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   const pane = stage.parentElement;
-  const thread = stage.querySelector<HTMLElement>(".thread");
+  const thread = stage.querySelector<HTMLElement>(".room-side-scroll > .thread, .ra-scroll > .thread") ?? stage.querySelector<HTMLElement>(".thread");
   let view: HTMLElement | null = null;
   let body: HTMLElement;
   let status: HTMLElement;
@@ -70,7 +70,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   let pill: HTMLElement | null = null;
   const closing: (() => void)[] = [];
   let current: PageViewOpen | null = null;
-  let awaiting: (ReturnType<typeof replyOpening> & { face?: string }) | null = null;
+  let awaiting: { key?: string; words: string } | null = null;
   let observer: MutationObserver | null = null;
   let frame = 0;
   const dock = stage.querySelector<HTMLElement>(":scope > .ra-dock");
@@ -79,7 +79,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
 
   const faceOf = (presence: Element | null | undefined): string => {
     const face = presence?.querySelector(":scope > .av")?.cloneNode(true) as HTMLElement | undefined;
-    if (!face) return "";
+    if (!face) return shell?.face?.(19) ?? "";
     face.style.setProperty("--av", "19px");
     face.querySelector("[data-offscreen]")?.removeAttribute("data-offscreen");
     return face.outerHTML;
@@ -88,14 +88,15 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   function drawStatus(): void {
     frame = 0;
     if (!current || !view) return;
-    const working = thread?.querySelector<HTMLElement>(".live-presence .live-action")?.textContent?.trim();
+    const action = thread?.querySelector(".live-presence .live-action");
+    const working = action?.textContent?.trim();
     let html = "";
-    if (awaiting) awaiting.face ||= faceOf(thread?.querySelector(".live-presence"));
-    const strip = (kind: string, words: string): string => `<div class="pgv-join"><div class="pgv-strip${kind}">${awaiting?.face ?? ""}${words}</div></div>`;
-    if (awaiting && working) html = strip(" live-presence pgv-live", `<span class="live-action shimmer">${esc(working)}</span>`);
+    const strip = (kind: string, speaker: Element | null | undefined, words: string): string =>
+      `<div class="pgv-join"><div class="pgv-strip${kind}">${faceOf(speaker)}${words}</div></div>`;
+    if (awaiting && working) html = strip(" live-presence pgv-live", action?.closest(".live-presence"), `<span class="live-action shimmer">${esc(working)}</span>`);
     else if (awaiting) {
-      const { key, words } = replyOpening(thread);
-      if (words && (key !== awaiting.key || words !== awaiting.words)) html = strip("", `<p class="pgv-reply">${esc(words)}</p>`);
+      const { key, words, speaker } = replyOpening(thread);
+      if (words && (key !== awaiting.key || words !== awaiting.words)) html = strip("", speaker, `<p class="pgv-reply">${esc(words)}</p>`);
     }
     status.hidden = !html;
     const same = status.dataset.drawn === html;
@@ -239,7 +240,8 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     sent() {
       const id = current?.id ?? null;
       if (current) {
-        awaiting = replyOpening(thread);
+        const { key, words } = replyOpening(thread);
+        awaiting = { key, words };
         if (thread) (observer ??= new MutationObserver(schedule)).observe(thread, { childList: true, subtree: true, characterData: true });
         schedule();
       }

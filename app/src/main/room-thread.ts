@@ -110,6 +110,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     },
     send: async (text, files) => {
       if (!text.trim() && !files.length) return;
+      void pagesHost.sent();
       composer.setTaskState("running");
       await deliver({ text, files });
       if (alive) { await refresh().catch(error => toaster.info(describeError(error), composer.el)); changed(); }
