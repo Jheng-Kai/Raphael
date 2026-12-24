@@ -24,7 +24,8 @@
 .rich-form :is(.data-row, .data-item, .wx-day + .wx-day, .map-row + .map-row, .trip-list > .trip-row + .trip-row)::before { content: ""; position: absolute; top: 0; inset-inline: var(--sp-2); border-top: 1px solid var(--line); }
 .rich-form :is(:is(.trip-rail, .trip-compare) > .trip-row + .trip-row, .shop-item + .shop-item)::before { content: ""; position: absolute; inset-block: var(--sp-2); inset-inline-start: 0; border-inline-start: 1px solid var(--line); }
 .rich-form :is(.data-row, .data-item, .map-row, .trip-row, .shop-item):is(:hover, :focus-within, :hover + *, :focus-within + *)::before, .rich-form .wx-day:is([aria-current], [aria-current] + *)::before { border-color: transparent; }
-.rich-form :is(.data-row, .data-item, .stock-price[data-point], .wx-days, .map-list, .shop-row, .trip-list, .trip-rail, .trip-compare) { margin-inline: calc(-1 * var(--sp-2)); }
+.rich-form :is(.data-row, .data-item, .stock-price[data-point], .wx-days, .map-list, .shop-row, .trip-list) { margin-inline: calc(-1 * var(--sp-2)); }
+.rich-block.rich-form :is(.shop-rail, .shop-compare, .trip-rail, .trip-compare) { margin-inline: calc(-1 * var(--sp-4)); padding-inline: var(--sp-2); scroll-padding-inline: var(--sp-2); }
 .rich-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: var(--h-ctl); margin: 0 0 var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }
 .rich-head:only-child { margin: 0; }
 .rich-head > span { min-width: 0; }
