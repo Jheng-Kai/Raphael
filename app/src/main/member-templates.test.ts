@@ -353,6 +353,14 @@ test("the preview and the review are the wider dialog, their cards keep the hair
   style.remove();
 });
 
+test("the store's columns follow the store's own width, so no card is narrower than 256 px", () => {
+  const css = readFileSync(join(__dirname, "member-store.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("\n.member-store { width: min(840px, 100%); min-width: 0; container: member-store / inline-size; }\n");
+  expect(css).toContain(".store-grid, .store-featured { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--sp-6); }");
+  expect(css).toContain("\n@container member-store (width < 544px) { .store-grid, .store-featured { grid-template-columns: minmax(0, 1fr); } }\n");
+  expect(css).not.toContain("@media (max-width");
+});
+
 test("a long word without spaces breaks inside the preview and the review", () => {
   const css = readFileSync(join(__dirname, "member-store.css"), "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain("\n.tpl-hero, .tpr-hero, .tpl-apps, .tpr-app { overflow-wrap: anywhere; }\n.tpl-app > span, .tpr-app > b { min-width: 0; }\n");
