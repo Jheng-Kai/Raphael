@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import { createSidebar } from "./sidebar";
 
@@ -80,4 +80,33 @@ test("a centred column lands on whole pixels, so it moves by whole pixels while 
   }
   expect(block).toContain("margin-inline: var(--col-lead) 0;");
   expect(agent).toContain(".ra-col { max-width: var(--pa-colw); margin: 0 auto; }");
+});
+
+test("every row centred at the column's width takes its lead from the message box's rounding", () => {
+  const sheets = readdirSync("src/main", { recursive: true, encoding: "utf8" }).filter(file => file.endsWith(".css"));
+  const rules = sheets.flatMap(file => [...strip(file).replace(/@(media|supports|container)[^{]*\{/g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .flatMap(([, selectors, body]) => selectors!.split(/,(?![^()]*\))/).map(selector => ({ subject: selector.trim().split(/[\s>~+]+/).reverse()[0]!, body: body! }))));
+  const columnWide = /(?:^|[;\s])(?:max-)?width:[^;]*var\(--(?:pa-colw|layout-thread-max)\)/;
+  const centred = /(?:^|;)\s*(?:margin(?:-inline)?:[^;]*\bauto\b|align-self:\s*center)/;
+  const sized = new Set(rules.filter(rule => columnWide.test(rule.body)).map(rule => rule.subject));
+  const found = [...new Set(rules.filter(rule => sized.has(rule.subject) && centred.test(rule.body)).map(rule => rule.subject))].sort();
+  const leads: Record<string, string> = {
+    ".ask-card": ".ra-dock > .ask-card",
+    ".au-room-controls": ".ra-dock > .au-room-controls",
+    ".composer": ".ra-dock > .composer",
+    ".draft-panel": ".ra-dock > .draft-panel",
+    ".model-chips": ".ra-dock > .model-chips",
+    ".page-loading": ".ra-wait > .page-loading",
+    ".peer-thread": ".peer-thread",
+    ".pending-questions": ".ra-stage > .pending-questions",
+    ".quota-chips": "",
+    ".ra-bgq": ".ra-dock > .ra-bgq",
+    ".ra-col": ".ra-col",
+    ".rp-doc": ".rp-doc",
+  };
+  expect(found).toEqual(Object.keys(leads).sort());
+  const block = /@supports \(margin-left: round\(down, 1px, 1px\)\) \{([\s\S]*?)\n\}/.exec(strip("agent.css"))?.[1] ?? "";
+  for (const selector of Object.values(leads).filter(Boolean)) expect(block, selector).toContain(`.page-agent ${selector}`);
+  expect(block).toContain(".page-agent .ra-stage > .pending-questions { align-self: flex-start; margin-inline: max(0px, round(down, calc((100% - var(--pa-colw)) / 2 - var(--q-inset)) + var(--px-slack), var(--px))) 0; }");
+  expect(strip("conversations.css")).toContain(".composer > .quota-chips { gap: 0; max-width: none; margin: 0; }");
 });

@@ -9,6 +9,7 @@ import { entryIcon } from "./service-mark";
 import type { Member, MemberPatch, MemberSkill, MainEvent } from "./types";
 import { type IconName, closeMenu, closeMenuAndFocus, esc, ico, openPopover, placeMenu, toaster } from "./ui";
 import { primaryKey } from "../shared/platform";
+import { composerEdge } from "./composer-edge";
 import "./composer-plus.css";
 
 export interface ComposerPlusHost {
@@ -186,8 +187,8 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
 
   const MENU_EDGE = 1;
   function atComposerEdge(): DOMRect {
-    const row = form.getBoundingClientRect(), own = button.getBoundingClientRect();
-    return new DOMRect(row.left + MENU_EDGE, own.top, row.width, own.height);
+    const edge = composerEdge(button, button.getBoundingClientRect());
+    return new DOMRect(edge.left + MENU_EDGE, edge.top, edge.width, edge.height);
   }
 
   function open(): void {

@@ -1520,7 +1520,7 @@ npm run look -- plain-bot-chat centred-system-events --theme both --width 1120,7
 
 Keep reports and result PNGs: answer/attachment, expanded work, open menus/dialogs,
 quoted draft and highlighted search target. Inspect action-menu placement and
-composer clearance at 720. Slash commands use the slash's measured text rectangle, start-aligned above the line with a below-line fallback. The slash-commands scene checks its left edge within 24px of the character. The chat scene also checks 15px message type on a 22px line,
+composer clearance at 720. The lists after @ and / stand 8px above the message box, their left edge on the box's (R-MENU-02), with a fallback under it. The `thread-edges` check measures that edge within half a pixel on every main-entry scene that leaves a list or the + menu open. The chat scene also checks 15px message type on a 22px line,
 bubble corners of half that line and the padding (19px), an answer with only a hairline (R-UI-162) and the original Raphael emblem and other members' 40px faces. Owner
 messages use the bubble colors; assistant messages use a raised surface. Every thread reads plainly
 (R-UI-42): the core stores Raphael's replies and progress as its 《prefix。…》 line, split over messages when long,

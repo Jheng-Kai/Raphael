@@ -7460,6 +7460,13 @@ export function checkRendered(name, context = {}) {
       }
       edges.push({ where, left: round(box.left), right: round(box.right), composer: [round(dock.left), round(dock.right)], owner: owner.length, replies: replies.length, hung });
     };
+    for (const layer of document.querySelectorAll('#app-popover.completion-menu, #app-popover.composer-plus')) {
+      const composer = document.querySelector('[aria-controls="app-popover"]')?.closest('.composer');
+      if (!composer || !shown(layer)) continue;
+      const box = layer.getBoundingClientRect(), dock = composer.getBoundingClientRect();
+      require(Math.abs(box.left - dock.left) <= 0.5 && box.width <= dock.width + 0.5, `what is open over the message box begins on its left edge and is no wider: ${round(box.left)}-${round(box.right)} against ${round(dock.left)}-${round(dock.right)}`);
+      edges.push({ where: "the open list", left: round(box.left), right: round(box.right), composer: [round(dock.left), round(dock.right)] });
+    }
     for (const dock of document.querySelectorAll('.ra-dock, .room-thread-dock')) {
       const composer = dock.querySelector(':scope > .composer');
       if (!shown(composer)) continue;
@@ -8520,23 +8527,15 @@ export function checkRendered(name, context = {}) {
     const at = name === "team-mentions" ? input.value.lastIndexOf('@', input.selectionStart) : name === "slash-after-words" ? input.value.lastIndexOf('/', input.selectionStart) : 0;
     if (name === "slash-after-words") require(at > 0 && menu.classList.contains('slash-menu'), "the slash menu opens for a slash after other words");
     require(at >= 0, "a completion character is present");
-    const before = input.value.slice(0, at), prefix = before.split('\n').at(-1);
-    const style = getComputedStyle(input), field = input.getBoundingClientRect(), box = menu.getBoundingClientRect();
-    const context = document.createElement('canvas').getContext('2d');
-    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    const spacing = parseFloat(style.letterSpacing) || 0;
-    const expected = field.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft) + context.measureText(prefix).width + prefix.length * spacing - input.scrollLeft;
-    require(Math.abs(box.left - expected) <= 24, `menu starts beside the completion character: ${box.left} versus ${expected}`);
-    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
-    const lineTop = field.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop) + (before.split('\n').length - 1) * lineHeight - input.scrollTop;
-    require(box.bottom <= lineTop + 4 || box.top >= lineTop + lineHeight - 4, "the menu sits above or below its text line");
+    const box = menu.getBoundingClientRect(), dock = input.closest('.composer').getBoundingClientRect();
+    require(box.bottom <= dock.top - 7.5 || box.top >= dock.bottom, "the menu stands clear of the message box");
     require(box.left >= 8 && box.right <= innerWidth - 8, "the menu stays inside the viewport");
     for (const item of menu.querySelectorAll('button')) {
       require(!item.querySelector('.ck'), "text completions do not reserve an empty icon/check column");
       const lead = item.querySelector('.mlead'), first = lead ?? item.querySelector('.mt'), itemBox = item.getBoundingClientRect();
       require(first && first.getBoundingClientRect().left - itemBox.left <= 12 && (!lead || lead.childElementCount > 0), "a completion starts at the row padding with its face, mark or text");
     }
-    return { check: name, menuLeft: box.left, characterX: expected, delta: Math.abs(box.left - expected) };
+    return { check: name, menuLeft: box.left };
   }
   if (name === "slash-app-first") {
     const rows = [...document.querySelectorAll('#app-popover.slash-menu [data-value]')];

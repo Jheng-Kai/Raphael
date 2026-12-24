@@ -1,21 +1,5 @@
 import { richFieldOf } from "./composer-rich-handle";
-const anchors = new WeakMap<HTMLInputElement | HTMLTextAreaElement, { prefix: string; rect: () => DOMRect }>();
-
-const BOX_GAP = 4;
-
-export function completionAnchor(input: HTMLInputElement | HTMLTextAreaElement, position: number): () => DOMRect {
-  const prefix = input.value.slice(0, position + 1), last = anchors.get(input);
-  if (last?.prefix === prefix) return last.rect;
-  const rect = () => {
-    const caret = textPositionRect(input, position, input.closest(".cmp-field") ?? document.body);
-    const box = input.closest(".composer")?.getBoundingClientRect();
-    return box ? new DOMRect(caret.left, box.top - BOX_GAP, caret.width, box.height + BOX_GAP) : caret;
-  };
-  anchors.set(input, { prefix, rect });
-  return rect;
-}
-
-export function textPositionRect(input: HTMLTextAreaElement | HTMLInputElement, position: number, parent: Element = document.body): DOMRect {
+export function textPositionRect(input: HTMLTextAreaElement | HTMLInputElement, position: number): DOMRect {
   const rich = richFieldOf(input);
   if (rich) return rich.caretRect(position);
   const style = getComputedStyle(input), bounds = input.getBoundingClientRect();
@@ -32,7 +16,7 @@ export function textPositionRect(input: HTMLTextAreaElement | HTMLInputElement, 
   const at = Math.max(0, Math.min(position, input.value.length));
   mirror.textContent = input.value.slice(0, at);
   marker.textContent = input.value.slice(at) || ".";
-  mirror.append(marker); parent.append(mirror);
+  mirror.append(marker); document.body.append(mirror);
   try {
     const origin = mirror.getBoundingClientRect();
     const text = marker.getClientRects()[0] ?? marker.getBoundingClientRect();
