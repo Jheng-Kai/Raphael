@@ -85,6 +85,9 @@ const rowHTML = (e: VaultEntry, disabled: string): string =>
   `<div class="row row-open skl-entry skl-pack vault-row" data-vault-row="${esc(e.id)}">` +
   `<button type="button" class="btn skl-open" data-vault="edit" data-id="${esc(e.id)}"${disabled}><span class="vault-tile" aria-hidden="true">${ico(KIND_ICONS[e.kind])}</span>${libraryLabelHTML(e.label, dotted([e.origin, e.hint].filter(Boolean).join(" · ")))}<span class="chev" aria-hidden="true">${ico("right")}</span></button></div>`;
 
+const lastRead = new Map<string, number>();
+const countOf = (entries: VaultEntry[], id: string): number => entries.filter(entry => id === "all" || entry.kind === id).length;
+
 export function vaultHTML(v: VaultView): string {
   if (v.kind) return pageHTML(v);
   const disabled = v.busy ? " disabled" : "";
@@ -98,7 +101,7 @@ export function vaultHTML(v: VaultView): string {
   return `<section class="vault" aria-label="${esc(word("title"))}"><div class="vault-heading"><div class="vault-words"><h2>${esc(word("title"))}</h2><p class="dim">${esc(word("about"))}</p></div>` +
     `<div class="vault-actions">${action(v, "import")}${action(v, "new")}</div></div><input type="file" id="vault-file" accept=".csv,text/csv" hidden${disabled}>` +
     errorHTML(v) + saidHTML(v) + preview +
-    (v.loaded || !v.loadFailed ? tabs(filters.map(id => ({ id, label: word(id), count: v.loaded ? v.entries.filter(e => id === "all" || e.kind === id).length : "\u2007", attrs: ` data-vault="filter" data-kind="${id}" data-k="vault-filter-${id}"${disabled}` })), v.filter, { kind: "filter", label: word("title"), plain: true }) : "") +
+    (v.loaded || !v.loadFailed ? tabs(filters.map(id => ({ id, label: word(id), count: v.loaded ? countOf(v.entries, id) : "\u2007".repeat(String(lastRead.get(id) ?? 0).length), attrs: ` data-vault="filter" data-kind="${id}" data-k="vault-filter-${id}"${disabled}` })), v.filter, { kind: "filter", label: word("title"), plain: true }) : "") +
     (failed ? `<div class="vault-list">${failed}</div>` : "") +
     (failed && !rows ? "" : `<div class="vault-list${rows ? " slist skl" : ""}">${rows || `<p class="empty-card">${esc(v.loaded ? word("empty") : word("busy"))}</p>`}</div>`) + `</section>`;
 }
@@ -117,6 +120,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
       if (state.filter === "key" && !state.entries.some(entry => entry.kind === "key")) state.filter = "all";
       state.composioApps = !!composio?.connectors.some(c => c.kind === "composio");
       state.loaded = true;
+      for (const id of ["all", "login", "contact", "card", "key"]) lastRead.set(id, countOf(state.entries, id));
     } catch { if (request === epoch) state.loadFailed = true; }
     if (request === epoch) redraw();
   };
