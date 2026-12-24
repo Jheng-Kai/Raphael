@@ -256,7 +256,16 @@ test("a store that is not open says so plainly, asks nothing of any entry and sh
   expect(store.el.querySelector("[data-store-closed]")!.textContent).toBe(t("store.notOpen"));
   expect(store.el.querySelector<HTMLElement>(".store-categories")!.hidden).toBe(true);
   expect(store.el.querySelector<HTMLElement>("[data-store-search]")!.closest<HTMLElement>(".field.search")!.hidden).toBe(true);
-  expect(store.el.querySelector<HTMLElement>('[data-dlg="templates"]')!.hidden).toBe(false);
+  const templates = store.el.querySelector<HTMLElement>('[data-dlg="templates"]')!;
+  expect(templates.hidden).toBe(false);
+  expect(templates.previousElementSibling).toBe(store.el.querySelector(".mb-dlg-head h2"));
+  expect(store.el.querySelector<HTMLElement>(".store-bar")!.hidden).toBe(true);
+  expect(document.activeElement).toBe(templates);
+  const css = readFileSync(join(__dirname, "member-store.css"), "utf8");
+  expect(css).toContain('.store-dialog .mb-dlg-head > [data-dlg="templates"] { flex: none; min-height: var(--h-field); margin-left: auto; }');
+  expect(css).toContain(".member-store[data-closed] .store-results { margin-top: var(--sp-1); }");
+  templates.click();
+  expect(document.querySelectorAll(".template-starters")).toHaveLength(1);
   expect(store.el.querySelectorAll(".store-entry")).toHaveLength(0);
   expect(api.core).toHaveBeenCalledTimes(1);
 });

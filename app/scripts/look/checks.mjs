@@ -308,7 +308,7 @@ export function checkRendered(name, context = {}) {
     } else if (name === "store-closed") {
       const results = document.querySelector(".store-results");
       require(results.textContent.trim() === "商店還沒開放" && visible(results.querySelector("[data-store-closed]")), "the store says it is not open yet, and nothing else");
-      require(!visible(document.querySelector("[data-store-search]")) && !visible(document.querySelector(".store-categories")), "no search or categories for a store with nothing in it");
+      require(!visible(document.querySelector("[data-store-search]")) && !visible(document.querySelector(".store-categories")), "no search or categories for a store with nothing in it"); require(visible(document.querySelector('.store-dialog .mb-dlg-head > [data-dlg="templates"]')), "the template button stands on the title's line");
       require(!document.querySelector(".store-entry") && !document.body.textContent.includes("離線"), "no entries and no offline claim");
     } else if (["store-empty", "store-offline"].includes(name)) {
       require(document.querySelector(".store-results").textContent.includes("商店目前沒有內容"), "calm empty copy");
