@@ -121,6 +121,13 @@ test.each([["de", "08:00 ("], ["en", "08:00 ("], ["zh-TW", "08:00（"], ["ja", "
   expect(routineSentence({ schedule: { kind: "daily", time: "08:00", timezone: "Asia/Taipei" } }).object).toContain(opening);
 });
 
+test("an import warning names its section as a section, in every language", () => {
+  for (const { id } of LOCALES) {
+    setLocale(id);
+    for (const key of ["store.injection", "store.secret"] as const) expect(t(key, { p0: "X 2" }), `${id} ${key}`).toMatch(/[「“«„] ?X 2 ?[」”»“]/);
+  }
+});
+
 test("a share that is used is written by the language and named with one word", () => {
   for (const { id } of LOCALES) {
     for (const key of ["overview.used", "usage.left", "usage.limitUsed", "local.stateDownloading", "report.allWell", "report.limitSoon"]) {
