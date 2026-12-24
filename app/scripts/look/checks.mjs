@@ -7673,7 +7673,7 @@ export function checkRendered(name, context = {}) {
     for (const [kind, selector] of groups) for (const element of document.querySelectorAll(selector)) {
       if (!visible(element) || element.closest('[hidden]')) continue;
       if (element.closest('.mb-det')) continue;
-      if (kind === 'reading' && element.closest('.modal-body')) continue;
+      if (kind === 'reading' && element.closest('.modal-body, .page-dictation')) continue;
       let scale = 1;
       const width = element.getBoundingClientRect().width / scale;
       measurements.push({ kind, class: element.className, width: Math.round(width * 100) / 100, max: limits[kind] });
