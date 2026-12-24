@@ -12,7 +12,8 @@
 .vault-editor .vault-actions { justify-content: flex-end; }
 .vault-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .vault-preview { max-height: 260px; overflow-x: hidden; overflow-y: auto; }
-.vault-preview .room-row { padding-block: var(--sp-1); }
+.vault-preview { margin-inline: calc(-1 * var(--sp-2)); }
+.vault-preview .room-row { padding: var(--sp-1) var(--sp-2); }
 .vault-preview .room-row-name { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .vault-preview .room-row-name > * { overflow: hidden; text-overflow: ellipsis; }
 .vault-preview .room-row-name small { font-size: var(--fs-xs); color: var(--text-3); }

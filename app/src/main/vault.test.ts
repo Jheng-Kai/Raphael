@@ -372,3 +372,9 @@ it("draws a page again with what was typed when Settings is drawn again for anot
   click(document, '.vault-unsaved [data-dlg="discard"]');
   expect(controller.view().draft).toBeNull();
 });
+
+it("the rows of an import stand on the line of the words above them, their fill reaching past it", () => {
+  const css = readFileSync("src/main/vault.css", "utf8");
+  expect(css).toContain(".vault-preview { margin-inline: calc(-1 * var(--sp-2)); }");
+  expect(css).toContain(".vault-preview .room-row { padding: var(--sp-1) var(--sp-2); }");
+});
