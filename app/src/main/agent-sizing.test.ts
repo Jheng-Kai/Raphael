@@ -215,7 +215,7 @@ test("in a conversation between members a small face stands level with the last 
   expect(peer).toMatch(/\.page-agent \.tn\.peer-line > \.ra \{ --pa-ra-face: 24px;[^}]*align-items: end;/);
   expect(peer).toContain(".peer-line .ra:has(> .ra-body > .chat-message:last-child) > .ra-face { margin-block-end: calc(var(--pa-br) - var(--pa-ra-face) / 2); }");
   const close = /\.btn\.peer-close \{ height: (\d+px);/.exec(peer)![1]!;
-  expect(peer).toContain(`.peer-chat > .btn.peer-latest { bottom: calc(var(--sp-4) + 4px + ${close} + 12px); }`);
+  expect(peer).toContain(`.peer-chat > .btn.peer-latest { bottom: calc(var(--sp-4) + 4px + ${close} + 6px); }`);
   expect(peer).toContain(".peer-foot { display: flex; justify-content: center; padding: var(--sp-3) 0 calc(var(--sp-4) + 4px); }");
   expect(peer.match(/\.peer-latest[^{]*\{/g)).toHaveLength(1);
   expect(strip(read("peer-chat.ts"))).toContain('"conversation-latest peer-latest"');

@@ -863,11 +863,11 @@ test("the card's head is the bolt, the level over the model, and the way back to
   expect(card(".cb-now-top")).toMatch(/display: grid; grid-template-columns: 32px minmax\(0, 1fr\) 32px; align-items: start;/);
   expect(card(".cb-now-top > .cb-pick")).toBe(" { grid-column: 2; }");
   expect(card(".cb-now-top > .cb-reset")).toBe(" { grid-column: 3; }");
-  expect(card(".menu .cb-src, .menu .cb-fast, .menu .cb-reset, .menu .cb-persist")).toMatch(/width: 32px;.*height: 32px;.*border-radius: var\(--r-item\); background: transparent; color: var\(--text-3\);/);
-  expect(card('.menu .cb-fast:hover, .menu .cb-reset:hover, .menu .cb-fast[aria-pressed="true"]')).toBe(" { background: var(--hover); }");
-  expect(card(".menu .cb-fast:hover, .menu .cb-reset:hover")).toBe(" { color: var(--text); }");
-  expect(card('.menu .cb-fast[aria-pressed="true"] .i')).toMatch(/fill: currentColor;/);
-  expect(card('.menu .cb-fast[aria-pressed="true"]:not(.is-off)')).toBe(" { color: var(--effort-ink); }");
+  expect(card(".menu.cb-menu .cb-src, .menu.cb-menu .cb-fast, .menu.cb-menu .cb-reset, .menu.cb-menu .cb-persist")).toMatch(/width: 32px;.*height: 32px;.*border-radius: var\(--r-item\); background: transparent; color: var\(--text-2\);/);
+  expect(card('.menu.cb-menu .cb-fast:hover, .menu.cb-menu .cb-reset:hover, .menu.cb-menu .cb-fast[aria-pressed="true"]')).toBe(" { background: var(--hover); }");
+  expect(card(".menu.cb-menu .cb-fast:hover, .menu.cb-menu .cb-reset:hover")).toBe(" { color: var(--text); }");
+  expect(card('.menu.cb-menu .cb-fast[aria-pressed="true"] .i')).toMatch(/fill: currentColor;/);
+  expect(card('.menu.cb-menu .cb-fast[aria-pressed="true"]:not(.is-off)')).toBe(" { color: var(--effort-ink); }");
   expect(card(".menu .cb-pick:hover, .menu .cb-pick:focus-visible")).toBe(" { background: transparent; }");
   expect(card(".menu .cb-pick")).toMatch(/align-content: center;.*min-height: var\(--h-menu\);/);
   expect(card(".cb-effort")).toMatch(/min-height: 1lh; color: var\(--effort-ink\); font-size: var\(--fs-md\); font-weight: var\(--weight-medium\);/);
@@ -979,10 +979,10 @@ test("a member in the persistent mode with fast mode on has both marks on the ca
 
 test("the persistent switch is the thumb's white face at the track's end, and switched on turns the track violet under it, the level's name and a running bolt", () => {
   const card = (selector: string): string => said("composer-brain.css", selector);
-  expect(card(".menu .cb-persist")).toContain("border-radius: var(--r-pill); background: var(--on-tint-light);");
-  expect(card(".menu .cb-persist")).toContain("color: var(--on-tint-dark);");
-  expect(card(".menu .cb-persist:hover")).toBe(" { background: color-mix(in srgb, var(--on-tint-light) 92%, var(--on-tint-dark)); }");
-  expect(card('.menu .cb-persist[aria-pressed="true"]')).toBe(" { color: var(--persist-mark); }");
+  expect(card(".menu.cb-menu .cb-persist")).toContain("border-radius: var(--r-pill); background: var(--on-tint-light);");
+  expect(card(".menu.cb-menu .cb-persist")).toContain("color: var(--on-tint-dark);");
+  expect(card(".menu.cb-menu .cb-persist:hover")).toBe(" { background: color-mix(in srgb, var(--on-tint-light) 92%, var(--on-tint-dark)); }");
+  expect(card('.menu.cb-menu .cb-persist[aria-pressed="true"]')).toBe(" { color: var(--persist-mark); }");
   expect(card(".cb-ruler:has(> .cb-persist)")).toBe(" { grid-template-columns: minmax(0, 1fr) 32px; column-gap: var(--sp-2); }");
   expect(card(".cb-now[data-persistent] .cb-ruler > .mc-depth")).toBe(" { grid-column: 1 / -1; }");
   expect(card(".cb-now[data-persistent] .cb-effort")).toBe(" { color: var(--persistent); }");
@@ -992,8 +992,49 @@ test("the persistent switch is the thumb's white face at the track's end, and sw
   const styles = sheet("styles.css");
   expect([...styles.matchAll(/^\s*--persistent: (#[0-9a-f]{6});$/gm)].map(match => match[1])).toEqual(["#6a3ad6", "#a98bff"]);
   expect(styles).toContain("--persist-mark: #6a3ad6; --persist-deep: color-mix(in srgb, var(--persist-mark) 65%, #000000); --persist-full: #7d4be8;");
-  expect(said("agent.css", ".cmp-model .sel.mp-trigger .mp-ttext .mp-tlevel[data-persistent]")).toBe(" { color: var(--persistent); }");
+  expect(said("agent.css", ".cmp-model .sel.mp-trigger .mp-ttext + .mp-tlevel[data-persistent]")).toBe(" { color: var(--persistent); }");
   expect(sheet("composer-brain.css")).not.toMatch(/\.cmp-model \.cb-/);
+});
+
+const weight = (selector: string): number => {
+  const bare = selector.replace(/:(?:is|not|has)\(([^()]*)\)/g, (_, inner: string) => inner.split(",")[0]!);
+  const classes = bare.match(/\.[\w-]+|\[[^\]]*\]|(?<!:):[\w-]+/g)?.length ?? 0;
+  const elements = bare.replace(/\[[^\]]*\]|::?[\w-]+|\.[\w-]+/g, " ").match(/(?<![\w-])[a-z][\w-]*/g)?.length ?? 0;
+  return classes * 100 + elements;
+};
+
+test("the card's buttons keep their own ink: every colour rule of theirs outweighs the menu row's, which comes later", () => {
+  const row = ".menu .menu-action";
+  expect(sheet("styles.css")).toContain(`\n${row} { color: var(--text); }`);
+  const inked = [...sheet("composer-brain.css").matchAll(/^([^@{\n]+)\{([^}]*)\}/gm)]
+    .filter(([, , body]) => /(?<![\w-])color:/.test(body!))
+    .flatMap(([, selectors]) => selectors!.split(/,(?![^()]*\))/).map(selector => selector.trim()))
+    .filter(selector => /\.cb-(?:src|fast|reset|persist)(?![\w-])[^\s>]*$/.test(selector));
+  expect(inked.length).toBeGreaterThan(6);
+  expect(inked.filter(selector => weight(selector) <= weight(row))).toEqual([]);
+  expect(said("composer-brain.css", ".menu.cb-menu .cb-src, .menu.cb-menu .cb-fast, .menu.cb-menu .cb-reset, .menu.cb-menu .cb-persist")).toContain("color: var(--text-2);");
+});
+
+test("the persistent level's words on the composer's model button are violet at rest, under the pointer and while the card is open", async () => {
+  state.clis = [CODEX([ASTRA])];
+  state.agent_model = "cli:codex:gpt-6.3-astra?effort=persistent";
+  const { slot } = await opened();
+  slot.className = "cmp-model";
+  const word = slot.querySelector(".mp-tlevel")!;
+  expect(slot.querySelector(".mp-trigger")!.getAttribute("aria-expanded")).toBe("true");
+  const violet = ".cmp-model .sel.mp-trigger .mp-ttext + .mp-tlevel[data-persistent]";
+  const open = '.cmp-model .sel.mp-trigger:is(:hover, [aria-expanded="true"]):not(:disabled) .mp-tlevel';
+  expect([word.matches(violet), word.matches(open.replace(":is(:hover, [aria-expanded=\"true\"])", "[aria-expanded]"))]).toEqual([true, true]);
+  const rules = sheet("agent.css");
+  expect(weight(violet)).toBeGreaterThanOrEqual(weight(open));
+  expect(rules.indexOf(`\n${violet} {`)).toBeGreaterThan(rules.indexOf(`\n${open} {`));
+});
+
+test("the head of the model list draws its mark at 16 px with the same room either side", () => {
+  expect(said("composer-brain.css", ".cb-switch .mono")).toMatch(/width: 16px; height: 16px; margin: 0;/);
+  expect(said("composer-brain.css", ".menu .cb-switch")).toMatch(/gap: var\(--sp-2\);.*padding: 0 var\(--sp-2\);/);
+  expect(said("composer-brain.css", ".cb-pick-name .i")).toMatch(/width: 14px; height: 14px; margin-inline-start: 2px;/);
+  expect(said("composer-brain.css", ".cb-pick-name .mono")).toContain("margin: 0 6px 0 0;");
 });
 
 test("the way back to the default level is there only when the level differs, gives the model's own level back out of any other, and leaves the fast switch alone", async () => {
@@ -1037,7 +1078,7 @@ test("a new level patches the slider it stands on, so the thumb, the points and 
 
 test("an effort slider's dot is drawn inside a box that is whole device pixels at every page zoom, so all come out alike", () => {
   const css = readFileSync(join(__dirname, "model-picker.css"), "utf8");
-  expect(css).toContain(".mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--mc-dot-ink, var(--on-tint-light)) 0 1.6px, transparent 2.4px); }");
+  expect(css).toContain(".mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--mc-dot-ink, color-mix(in srgb, var(--on-tint-light) 55%, transparent)) 0 1.6px, transparent 2.4px); }");
   expect(css).toContain(".mc-dots { position: absolute; inset: 0 6px;");
 });
 

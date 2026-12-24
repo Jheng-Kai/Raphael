@@ -138,7 +138,7 @@
 .mc-track[data-empty]::before { display: none; }
 .mc-track[data-empty] .mc-range::-webkit-slider-thumb { visibility: hidden; }
 .mc-dots { position: absolute; inset: 0 6px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
-.mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--mc-dot-ink, var(--on-tint-light)) 0 1.6px, transparent 2.4px); }
+.mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--mc-dot-ink, color-mix(in srgb, var(--on-tint-light) 55%, transparent)) 0 1.6px, transparent 2.4px); }
 .mc-dot[data-on="true"] ~ .mc-dot, .mc-track:is([data-empty], :has(.mc-range:disabled)) .mc-dot { --mc-dot-ink: var(--text-3); }
 .mc-dot[data-dot=""] { opacity: 0.35; }
 .mc-dot[data-on="true"] { visibility: hidden; }

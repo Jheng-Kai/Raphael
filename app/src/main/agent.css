@@ -473,7 +473,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .cmp-model .sel.mp-trigger:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .cmp-model .sel.mp-trigger[aria-expanded="true"]:not(:disabled) { color: var(--text); }
 .cmp-model .sel.mp-trigger:is(:hover, [aria-expanded="true"]):not(:disabled) .mp-tlevel { color: var(--text); }
-.cmp-model .sel.mp-trigger .mp-ttext .mp-tlevel[data-persistent] { color: var(--persistent); }
+.cmp-model .sel.mp-trigger .mp-ttext + .mp-tlevel[data-persistent] { color: var(--persistent); }
 .cmp-model .mp-source, .cmp-model .mp-trigger .mono { display: none; }
 .cmp-model .mp-ttext { flex: 0 1 auto; min-width: 0; max-width: 170px; overflow: hidden; }
 .cmp-model .mp-trigger .i { flex: none; width: 16px; height: 16px; }
