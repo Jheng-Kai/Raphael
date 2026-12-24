@@ -1,4 +1,5 @@
 import { proactivePtBR } from "./proactive-catalogs";
+import { updatePtBR } from "./update-catalogs";
 import { rewindPtBR } from "./rewind-catalogs";
 import { permissionPtBR } from "./permission-catalogs";
 import { tourPtBR } from "./tour-catalogs";
@@ -218,7 +219,6 @@ export const ptBR = {
   "services.why.visionSame": "O modelo de cada membro lê as próprias imagens; se não puder, o modelo de resposta lê, ou escolha outro aqui.",
   "services.why.visionModel": "Este modelo lê imagens só para um membro cujo modelo não consegue.",
   "update.openReleases": "Abrir página de versões",
-  "update.waiting": "A atualização começa quando os membros terminarem",
   "update.cancel": "Cancelar atualização",
   "update.unavailable": "Esta compilação não oferece atualizações",
   "update.versionError": "A versão assinada não corresponde. Atualizações antigas ou repetidas são recusadas",
@@ -2311,5 +2311,5 @@ export const ptBR = {
   "report.allWellNoLimit": "《Aviso. Tudo certo.》",
   "usage.weeklyOpus": "Limite semanal · Opus",
   "usage.weeklySonnet": "Limite semanal · Sonnet",
-  ...tourPtBR, ...analysisPtBR, ...proactivePtBR, ...rewindPtBR, ...permissionPtBR,
+  ...tourPtBR, ...analysisPtBR, ...proactivePtBR, ...rewindPtBR, ...updatePtBR, ...permissionPtBR,
 } satisfies Messages;

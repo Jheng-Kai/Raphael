@@ -1,6 +1,7 @@
 use crate::{
     core_process::{CoreApi, CoreProcess, startup_database_refusal},
     device_settings::DeviceStore,
+    dictation::DeskHandle,
 };
 use semver::Version;
 use serde::Serialize;
@@ -8,7 +9,7 @@ use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 use tauri::{AppHandle, Manager, Webview};
 use tauri_plugin_updater::{Update, Updater, UpdaterExt};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, MutexGuard};
 
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(120);
 const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
@@ -52,6 +53,22 @@ struct Pending {
     bytes: Option<Arc<Vec<u8>>>,
 }
 impl Pending {
+    fn begin_install(&mut self, pressed: bool, idle: bool, desk: Option<&DeskHandle>) -> bool {
+        let idle = idle && !desk.is_some_and(|desk| desk.0.dictation_active());
+        let waiting = self.view.state == "waiting";
+        match install_decision(waiting, pressed, self.bytes.is_some(), idle) {
+            InstallDecision::Install => {
+                self.view.state = "installing";
+                true
+            }
+            InstallDecision::Wait => {
+                self.view.state = "waiting";
+                false
+            }
+            InstallDecision::None => false,
+        }
+    }
+
     fn cancel(&mut self) {
         if self.view.state == "waiting" {
             self.view.state = "ready";
@@ -62,6 +79,13 @@ impl Pending {
 pub(crate) struct Updates {
     pending: Mutex<Pending>,
     operation: Mutex<()>,
+    install_request: Mutex<()>,
+}
+
+struct Operation<'a> {
+    _operation: MutexGuard<'a, ()>,
+    _request: Option<MutexGuard<'a, ()>>,
+    checked: bool,
 }
 
 enum Prepare {
@@ -70,23 +94,36 @@ enum Prepare {
 }
 
 impl Updates {
-    async fn begin(&self, action: Prepare) -> Option<tokio::sync::MutexGuard<'_, ()>> {
-        if let Ok(operation) = self.operation.try_lock() {
-            return Some(operation);
-        }
-        if matches!(action, Prepare::Install) {
-            drop(self.operation.lock().await);
-        }
-        None
+    async fn begin(&self, action: Prepare) -> Option<Operation<'_>> {
+        let request = match action {
+            Prepare::Check => None,
+            Prepare::Install => match self.install_request.try_lock() {
+                Ok(request) => Some(request),
+                Err(_) => {
+                    drop(self.install_request.lock().await);
+                    return None;
+                }
+            },
+        };
+        let (operation, checked) = match self.operation.try_lock() {
+            Ok(operation) => (operation, false),
+            Err(_) if request.is_some() => (self.operation.lock().await, true),
+            Err(_) => return None,
+        };
+        Some(Operation {
+            _operation: operation,
+            _request: request,
+            checked,
+        })
     }
 }
 
-fn error_kind(error: &tauri_plugin_updater::Error) -> &'static str {
+fn error_kind(error: &tauri_plugin_updater::Error, fallback: &'static str) -> &'static str {
     use tauri_plugin_updater::Error;
     match error {
         Error::MissingSignedVersion | Error::SignedVersionMismatch { .. } => "version",
         Error::Minisign(_) | Error::Base64(_) | Error::SignatureUtf8(_) => "verification",
-        _ => "feed",
+        _ => fallback,
     }
 }
 
@@ -127,7 +164,10 @@ async fn prepare_update(
         ready
     };
     let candidate = match build() {
-        Ok(updater) => updater.check().await.map_err(|error| error_kind(&error)),
+        Ok(updater) => updater
+            .check()
+            .await
+            .map_err(|error| error_kind(&error, "feed")),
         Err(error) => Err(error),
     };
     let mut pending = state.pending.lock().await;
@@ -175,7 +215,7 @@ async fn download_while_moving(update: &Update, stall: Duration) -> Result<Vec<u
     tokio::pin!(download);
     loop {
         tokio::select! {
-            result = &mut download => return result.map_err(|error| error_kind(&error)),
+            result = &mut download => return result.map_err(|error| error_kind(&error, "feed")),
             moving = tokio::time::timeout(stall, moved.notified()) => {
                 if moving.is_err() {
                     return Err("feed");
@@ -243,7 +283,7 @@ fn install_decision(waiting: bool, pressed: bool, ready: bool, idle: bool) -> In
 async fn apply_ready(
     state: &Updates,
     store: &DeviceStore,
-    apply: impl FnOnce(&Update, &[u8]) -> Result<(), String> + Send + 'static,
+    apply: impl FnOnce(&Update, &[u8]) -> tauri_plugin_updater::Result<()> + Send + 'static,
 ) -> Result<(), String> {
     let (update, bytes) = {
         let pending = state.pending.lock().await;
@@ -252,7 +292,9 @@ async fn apply_ready(
             pending.bytes.clone().ok_or("unavailable")?,
         )
     };
-    update.verify(&bytes).map_err(|error| error_kind(&error))?;
+    update
+        .verify(&bytes)
+        .map_err(|error| error_kind(&error, "verification"))?;
     let previous = {
         let mut settings = store.lock().await;
         let previous = std::mem::replace(&mut settings.update_receipt, update.version.clone());
@@ -264,7 +306,8 @@ async fn apply_ready(
     };
     let result = tokio::task::spawn_blocking(move || apply(&update, &bytes))
         .await
-        .unwrap_or_else(|_| Err("install".into()));
+        .map_err(|_| "install".to_owned())
+        .and_then(|result| result.map_err(|error| error_kind(&error, "install").into()));
     if result.is_err() {
         let mut settings = store.lock().await;
         settings.update_receipt = previous;
@@ -275,9 +318,7 @@ async fn apply_ready(
 
 async fn install(app: &AppHandle, state: &Updates) -> Result<(), String> {
     apply_ready(state, &app.state::<DeviceStore>(), |update, bytes| {
-        update
-            .install(bytes)
-            .map_err(|error| error_kind(&error).into())
+        update.install(bytes)
     })
     .await
 }
@@ -294,8 +335,11 @@ async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Re
         (pending.view.state == "waiting", pending.bytes.is_some())
     };
     let core = app.try_state::<Arc<CoreProcess>>();
+    let active = app
+        .try_state::<DeskHandle>()
+        .is_some_and(|desk| desk.0.dictation_active());
     let restart = match &core {
-        Some(core) if (waiting || pressed) && ready => Some(core.hold_restart().await),
+        Some(core) if (waiting || pressed) && ready && !active => Some(core.hold_restart().await),
         _ => None,
     };
     let idle = match (&core, &restart) {
@@ -303,25 +347,16 @@ async fn consider_install(app: &AppHandle, state: &Updates, pressed: bool) -> Re
         _ => false,
     };
     let mut pending = state.pending.lock().await;
-    let waiting = pending.view.state == "waiting";
-    let decision = install_decision(waiting, pressed, ready, idle);
-    let result = match decision {
-        InstallDecision::Install => {
-            pending.view.state = "installing";
-            drop(pending);
-            install(app, state).await
-        }
-        InstallDecision::Wait => {
-            pending.view.state = "waiting";
-            return Ok(());
-        }
-        InstallDecision::None => {
-            drop(pending);
-            Ok(())
-        }
+    let desk = app.try_state::<DeskHandle>();
+    let installing = pending.begin_install(pressed, idle, desk.as_deref());
+    drop(pending);
+    let result = if installing {
+        install(app, state).await
+    } else {
+        Ok(())
     };
     if idle && let Some(core) = &core {
-        if decision == InstallDecision::Install && result.is_ok() {
+        if installing && result.is_ok() {
             core.stop_after_update().await;
             app.request_restart();
         } else {
@@ -366,11 +401,16 @@ async fn operate(app: &AppHandle, action: &str) -> View {
         Prepare::Install
     };
     let pressed = asks_to_install(&action);
-    let Some(_operation) = state.begin(action).await else {
+    let Some(operation) = state.begin(action).await else {
         return state.pending.lock().await.view.clone();
     };
     let result = async {
-        if prepare_update(&state, || build_updater(app)).await? && pressed {
+        let ready = if operation.checked {
+            state.pending.lock().await.bytes.is_some()
+        } else {
+            prepare_update(&state, || build_updater(app)).await?
+        };
+        if ready && pressed {
             consider_install(app, &state, true).await?;
         }
         Ok(())
@@ -434,13 +474,26 @@ pub fn start(app: &AppHandle) {
         scheduled_checks(IDLE_POLL, IDLE_POLL, || async {
             let state = app.state::<Updates>();
             let waiting = state.pending.lock().await.view.state == "waiting";
-            if waiting && let Ok(_operation) = state.operation.try_lock() {
+            if waiting
+                && let Ok(_request) = state.install_request.try_lock()
+                && let Ok(_operation) = state.operation.try_lock()
+            {
                 let result = consider_install(&app, &state, false).await;
                 record_error(&state, result).await;
             }
         })
         .await;
     });
+}
+
+#[cfg(test)]
+pub(crate) fn ready_install(desk: DeskHandle) -> impl FnMut(bool) -> bool {
+    let mut pending = Pending {
+        bytes: Some(Arc::new(vec![1])),
+        ..Default::default()
+    };
+    pending.view.state = "ready";
+    move |pressed| pending.begin_install(pressed, true, Some(&desk))
 }
 
 #[cfg(test)]
@@ -646,7 +699,7 @@ mod tests {
                 assert_eq!(result.is_ok(), case == "valid", "{case}");
                 if let Err(error) = result {
                     assert_eq!(
-                        error_kind(&error),
+                        error_kind(&error, "feed"),
                         if case == "replay" {
                             "version"
                         } else {
@@ -661,6 +714,17 @@ mod tests {
     }
 
     const AUTOMATIC_CHECK: Prepare = Prepare::Check;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_press_during_a_check_continues_to_install_when_the_check_finishes() {
+        let state = Updates::default();
+        let check = state.begin(Prepare::Check).await.unwrap();
+        let press = state.begin(Prepare::Install);
+        tokio::pin!(press);
+        assert!(tokio::time::timeout(IDLE_POLL, &mut press).await.is_err());
+        drop(check);
+        assert!(press.await.unwrap().checked);
+    }
 
     #[tokio::test(start_paused = true)]
     async fn concurrent_install_requests_share_the_operation_already_running() {
@@ -778,10 +842,10 @@ mod tests {
         let result = apply_ready(&state, &store, move |_, _| {
             assert_eq!(during.pending.try_lock().unwrap().view.state, "installing");
             assert_eq!(settings.try_get().unwrap().update_receipt, "2.0.1");
-            Err("failed".into())
+            Err(tauri_plugin_updater::Error::InvalidUpdaterFormat)
         })
         .await;
-        assert_eq!(result, Err("failed".into()));
+        assert_eq!(result, Err("install".into()));
         assert!(store.get().await.update_receipt.is_empty());
         assert_eq!(
             &state.pending.lock().await.bytes.as_ref().unwrap()[..],

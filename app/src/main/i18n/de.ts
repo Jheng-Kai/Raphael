@@ -1,4 +1,5 @@
 import { proactiveDe } from "./proactive-catalogs";
+import { updateDe } from "./update-catalogs";
 import { rewindDe } from "./rewind-catalogs";
 import { permissionDe } from "./permission-catalogs";
 import { tourDe } from "./tour-catalogs";
@@ -218,7 +219,6 @@ export const de = {
   "services.why.visionSame": "Das Modell eines Mitglieds liest seine Bilder selbst; kann es das nicht, liest sie das Antwortmodell, oder wähle hier ein anderes.",
   "services.why.visionModel": "Dieses Modell liest Bilder nur für ein Mitglied, dessen eigenes Modell das nicht kann.",
   "update.openReleases": "Release-Seite öffnen",
-  "update.waiting": "Das Update startet, sobald die Mitglieder fertig sind",
   "update.cancel": "Update abbrechen",
   "update.unavailable": "In diesem Build ist die Updatefunktion nicht verfügbar",
   "update.versionError": "Die signierte Version stimmt nicht überein. Alte oder wiederholte Updates werden abgelehnt",
@@ -2311,5 +2311,5 @@ export const de = {
   "report.allWellNoLimit": "《Hinweis. Alles in Ordnung.》",
   "usage.weeklyOpus": "Wochenlimit · Opus",
   "usage.weeklySonnet": "Wochenlimit · Sonnet",
-  ...tourDe, ...analysisDe, ...proactiveDe, ...rewindDe, ...permissionDe,
+  ...tourDe, ...analysisDe, ...proactiveDe, ...rewindDe, ...updateDe, ...permissionDe,
 } satisfies Messages;

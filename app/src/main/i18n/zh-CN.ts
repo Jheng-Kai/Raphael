@@ -1,4 +1,5 @@
 import { proactiveZhCN } from "./proactive-catalogs";
+import { updateZhCN } from "./update-catalogs";
 import { rewindZhCN } from "./rewind-catalogs";
 import { permissionZhCN } from "./permission-catalogs";
 import { tourZhCN } from "./tour-catalogs";
@@ -218,7 +219,6 @@ export const zhCN = {
   "services.why.visionSame": "成员的模型看得懂图就自己看；看不懂的，由回答模型看，或在这里另选一个模型。",
   "services.why.visionModel": "成员自己的模型看不懂图时，才由这个模型看。",
   "update.openReleases": "打开发布页",
-  "update.waiting": "成员忙完后就会更新",
   "update.cancel": "取消更新",
   "update.unavailable": "此版本无法使用更新功能",
   "update.versionError": "更新签章的版本不符，已拒绝安装旧版或重播的更新",
@@ -2311,5 +2311,5 @@ export const zhCN = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每周额度 · Opus",
   "usage.weeklySonnet": "每周额度 · Sonnet",
-  ...tourZhCN, ...analysisZhCN, ...proactiveZhCN, ...rewindZhCN, ...permissionZhCN,
+  ...tourZhCN, ...analysisZhCN, ...proactiveZhCN, ...rewindZhCN, ...updateZhCN, ...permissionZhCN,
 } satisfies Messages;

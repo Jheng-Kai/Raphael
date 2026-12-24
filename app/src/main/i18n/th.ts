@@ -1,4 +1,5 @@
 import { proactiveTh } from "./proactive-catalogs";
+import { updateTh } from "./update-catalogs";
 import { rewindTh } from "./rewind-catalogs";
 import { permissionTh } from "./permission-catalogs";
 import { tourTh } from "./tour-catalogs";
@@ -218,7 +219,6 @@ export const th = {
   "services.why.visionSame": "โมเดลของสมาชิกอ่านภาพเอง หากอ่านไม่ได้ โมเดลตอบจะอ่านแทน หรือเลือกโมเดลอื่นที่นี่",
   "services.why.visionModel": "โมเดลนี้อ่านภาพเฉพาะให้สมาชิกที่โมเดลของตัวเองอ่านไม่ได้",
   "update.openReleases": "เปิดหน้าเผยแพร่",
-  "update.waiting": "จะอัปเดตเมื่อสมาชิกทำงานเสร็จ",
   "update.cancel": "ยกเลิกการอัปเดต",
   "update.unavailable": "บิลด์นี้ไม่รองรับการอัปเดต",
   "update.versionError": "เวอร์ชันที่ลงนามไม่ตรงกัน ปฏิเสธการอัปเดตเก่าหรือที่ส่งซ้ำ",
@@ -2311,5 +2311,5 @@ export const th = {
   "report.allWellNoLimit": "《แจ้งให้ทราบ. ทุกอย่างปกติ》",
   "usage.weeklyOpus": "วงเงินรายสัปดาห์ · Opus",
   "usage.weeklySonnet": "วงเงินรายสัปดาห์ · Sonnet",
-  ...tourTh, ...analysisTh, ...proactiveTh, ...rewindTh, ...permissionTh,
+  ...tourTh, ...analysisTh, ...proactiveTh, ...rewindTh, ...updateTh, ...permissionTh,
 } satisfies Messages;

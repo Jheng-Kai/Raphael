@@ -1,4 +1,5 @@
 import { proactiveJa } from "./proactive-catalogs";
+import { updateJa } from "./update-catalogs";
 import { rewindJa } from "./rewind-catalogs";
 import { permissionJa } from "./permission-catalogs";
 import { tourJa } from "./tour-catalogs";
@@ -195,7 +196,6 @@ export const ja = {
   "services.why.visionSame": "メンバーのモデルが画像を読めるなら自分で読みます。読めないときは回答モデルが読むか、ここで別のモデルを選べます。",
   "services.why.visionModel": "メンバー自身のモデルが画像を読めないときだけ、このモデルが読みます。",
   "update.openReleases": "リリースページを開く",
-  "update.waiting": "メンバーの作業が終わり次第、更新します",
   "update.cancel": "更新を取り消す",
   "update.unavailable": "このビルドでは更新できません",
   "update.versionError": "署名のバージョンが一致しません。古い更新や再送された更新を拒否しました",
@@ -2120,5 +2120,5 @@ export const ja = {
   "report.allWellNoLimit": "《告。全システム正常。》",
   "usage.weeklyOpus": "週間枠 · Opus",
   "usage.weeklySonnet": "週間枠 · Sonnet",
-  ...tourJa, ...analysisJa, ...proactiveJa, ...rewindJa, ...permissionJa,
+  ...tourJa, ...analysisJa, ...proactiveJa, ...rewindJa, ...updateJa, ...permissionJa,
 } satisfies Messages;

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 import * as api from "./api";
+import { updateErrorText } from "./updates";
 import { mountUpdateNotice } from "./update-notice";
 import { databaseRecovery, mountDatabaseRecovery, mountNewerDataUpdate } from "./missing";
 import { toaster } from "./ui";
@@ -178,4 +179,14 @@ it("lets the owner install an update while recovery instructions remain visible"
     expect(panel.textContent).toContain(t("missing.databaseRecovery"));
     expect(panel.textContent).toContain(t("update.restart"));
   } finally { stop(); }
+});
+
+it("separates installation and receipt failures from feed errors in every language", () => {
+  for (const { id } of LOCALES) {
+    setLocale(id);
+    expect(updateErrorText("install")).not.toBe(t("update.feedError"));
+    expect(updateErrorText("storage")).toBe(updateErrorText("install"));
+    expect(updateErrorText("version")).toBe(t("update.versionError"));
+    expect(updateErrorText("verification")).toBe(t("update.signatureError"));
+  }
 });
