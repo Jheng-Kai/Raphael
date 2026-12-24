@@ -804,7 +804,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .emoji-find .i { width: var(--menu-icon); height: var(--menu-icon); }
 .emoji-find input { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-xs); outline: none; }
 .emoji-find input::-webkit-search-cancel-button { display: none; }
-.emoji-grid { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--sp-3) var(--sp-2); scrollbar-width: thin; }
+.emoji-grid { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--sp-3) var(--sp-2); scrollbar-width: none; }
 .emoji-block { content-visibility: auto; contain-intrinsic-size: auto calc(4 * 30px - 2px); }
 .emoji-block + .emoji-block { margin-top: 2px; }
 .emoji-sec h4 { margin: 0; padding: 11px 0 3px; font-size: var(--fs-2xs); line-height: 16px; font-weight: var(--weight-regular); color: var(--text-2); }
