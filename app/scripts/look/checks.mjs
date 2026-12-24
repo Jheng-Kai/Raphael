@@ -2745,7 +2745,7 @@ export function checkRendered(name, context = {}) {
       require(pane.querySelector('.ra-find-count').textContent === `${proof.total}/${proof.total}`, 'the full paginated history starts at its newest exact word');
       require(document.querySelectorAll('mark.is-current').length === 1, 'one exact word is the current target');
       { const current = getComputedStyle(document.querySelector('mark.is-current')), page = getComputedStyle(pane.querySelector('.thread') ?? pane); require(current.outlineStyle === 'none' && current.textDecorationLine === 'none', `the current target has no frame and no underline (${current.outlineStyle}, ${current.textDecorationLine})`); require(current.backgroundColor === page.color || current.backgroundColor !== getComputedStyle(document.querySelector('mark[data-find-match]:not(.is-current)') ?? document.body).backgroundColor, `the current target is the words in reverse (${current.backgroundColor})`); }
-      require([...document.querySelectorAll('mark[data-find-match]:not(.is-current)')].every(el=>getComputedStyle(el).textDecorationStyle==='dotted'), 'other exact matches remain visible even on owner bubbles');
+      require([...document.querySelectorAll('mark[data-find-match]:not(.is-current)')].every(el=>![getComputedStyle(document.querySelector('mark.is-current')).backgroundColor,'rgba(0, 0, 0, 0)','transparent',''].includes(getComputedStyle(el).backgroundColor)), 'other exact matches carry their own fill, not the current one, even on owner bubbles');
       require(pane.querySelectorAll('button').length === 3, 'real previous, next and close controls');
     }
     if (name === 'polish-room-recording') {
@@ -5204,10 +5204,10 @@ export function checkRendered(name, context = {}) {
       require(Math.max(...middles) - Math.min(...middles) <= 2 && bar.scrollWidth <= bar.clientWidth + 1, `one row, nothing scrolled or wrapped: ${JSON.stringify(shown)}`);
       require(slot, "the voice or send button is shown");
       const end = box(slot);
-      require(end.width >= 31.5 && end.height >= 31.5 && end.left >= inner.left - 0.5 && end.right <= inner.right + 0.5, `the voice or send button is whole inside the composer: ${JSON.stringify(shown)}`);
+      require(end.width >= 27.5 && end.height >= 27.5 && end.left >= inner.left - 0.5 && end.right <= inner.right + 0.5, `the voice or send button is whole inside the composer: ${JSON.stringify(shown)}`);
       require(Math.abs(end.right - box(bar).right) <= 1 && rects.at(-1).control === 'cmp-pair', `the voice or send button stands at the row's right end: ${JSON.stringify(shown)}`);
       const attach = form.querySelector('.cmp-attach'), mode = form.querySelector('.cmp-mode'), shield = mode?.querySelector('svg.i'), word = mode?.querySelector('span');
-      require(box(attach).width >= 31.5 && box(attach).height >= 31.5, `the + keeps its 32px: ${JSON.stringify(round(box(attach)))}`);
+      require(box(attach).width >= 27.5 && box(attach).height >= 27.5, `the + keeps its 28px: ${JSON.stringify(round(box(attach)))}`);
       const result = { composer: Math.round(outer.width), controls: rects.map(rect => [rect.control, Math.round(rect.width)]) };
       if (mode) {
         const own = box(mode), mark = box(shield), letters = word && box(word);
@@ -5217,7 +5217,7 @@ export function checkRendered(name, context = {}) {
         const model = form.querySelector('.cmp-model .mp-trigger'), modelName = model?.querySelector('.mp-tname'), chevron = model?.querySelector(':scope > svg.i');
         if (model) {
           const trigger = box(model), arrow = box(chevron);
-          require(trigger.height >= 31.5 && visible(chevron) && arrow.width >= 15.5 && arrow.left >= trigger.left - 0.5 && arrow.right <= trigger.right + 0.5, `the model keeps its chevron whole: ${JSON.stringify(round(trigger))}`);
+          require(trigger.height >= 27.5 && visible(chevron) && arrow.width >= 15.5 && arrow.left >= trigger.left - 0.5 && arrow.right <= trigger.right + 0.5, `the model keeps its chevron whole: ${JSON.stringify(round(trigger))}`);
           const shortened = modelName.scrollWidth > modelName.clientWidth + 0.5, slot = form.querySelector('.cmp-model'), gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
           const whole = shortened ? modelName.scrollWidth : box(modelName).width, size = parseFloat(getComputedStyle(modelName).fontSize);
           const modelNeed = trigger.width - box(modelName).width + Math.min(whole, 6 * size);
@@ -7525,7 +7525,7 @@ export function checkRendered(name, context = {}) {
       const chat = stage.parentElement, thread = stage.querySelector(':scope > .ra-scroll > .ra-col');
       const find = chat.querySelector(':scope > .ra-find'), peer = chat.querySelector(':scope > .peer-chat .peer-thread');
       if (shown(thread)) align("the thread", composer, thread);
-      if (shown(find)) align("the search field", composer, find);
+      if (shown(find)) { const at = find.getBoundingClientRect(), pane = chat.getBoundingClientRect(); require(at.width <= 316 && at.left >= pane.left && at.right <= pane.right, `the search box floats inside the conversation: ${round(at.left)}-${round(at.right)} against ${round(pane.left)}-${round(pane.right)}`); }
       if (shown(peer)) align("the members' conversation", composer, peer);
     }
     for (const pane of document.querySelectorAll('.room-side-thread')) {
