@@ -206,8 +206,11 @@ test("covering the panel with settings stops polling and refreshes and resumes e
 test("settings pause Library thumbnails and restore the same filter without a second read", async () => {
   vi.useFakeTimers();
   const watched = new Set<Element>();
+  let deliver!: (entries: Partial<IntersectionObserverEntry>[]) => void;
   vi.stubGlobal("IntersectionObserver", class {
+    constructor(callback: typeof deliver) { deliver = callback; }
     observe(node: Element) { watched.add(node); }
+    unobserve(node: Element) { watched.delete(node); }
     disconnect() { watched.clear(); }
   });
   const {shell} = mount(1120);
@@ -219,9 +222,13 @@ test("settings pause Library thumbnails and restore the same filter without a se
   await vi.advanceTimersByTimeAsync(0);
   shell.details.querySelector<HTMLButtonElement>('[data-lib-filter="media"]')!.click();
   expect(watched.size).toBe(1);
+  const [target] = watched;
   shell.openSettings();
   expect(watched.size).toBe(0);
   api.core.mockClear();
+  deliver([{ target, isIntersecting: true }]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(api.core).not.toHaveBeenCalledWith("attachments.get", expect.anything());
   shell.closeSettings();
   await vi.advanceTimersByTimeAsync(0);
   expect(library()).toEqual([1]);

@@ -92,7 +92,9 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
     const generation = epoch;
     void mediaUrl(id, read).then(url => { if (generation === epoch) apply(id, url); }, () => {});
   };
+  let observing = false;
   const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
+    if (!observing) return;
     for (const entry of entries) if (entry.isIntersecting) {
       observer!.unobserve(entry.target);
       load(entry.target.querySelector("audio") ?? entry.target);
@@ -100,6 +102,7 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
   }, { root, rootMargin: "240px" }) : null;
   return {
     sync(): void {
+      observing = true;
       observer?.disconnect();
       for (const player of players) if (!root.contains(player)) { player.pause(); players.delete(player); }
       for (const player of root.querySelectorAll<HTMLMediaElement>("audio,video")) players.add(player);
@@ -134,6 +137,7 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
       }
     },
     reset(): void {
+      observing = false;
       epoch++;
       reading.clear(); failed.clear();
       for (const player of players) player.pause();
