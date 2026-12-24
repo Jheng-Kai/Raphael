@@ -414,7 +414,7 @@ test("several files that fail to read in one room choice produce one notice and 
   const {view, send} = mount();
   view.setDraft("Keep this");
   const files = ["one.txt", "two.txt", "three.txt"].map(name => {
-    const file = new File(["data"], name);
+    const file = new File(name === "two.txt" ? [] : ["data"], name);
     vi.spyOn(file, "arrayBuffer").mockRejectedValue(new Error());
     return file;
   });

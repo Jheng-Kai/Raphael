@@ -1716,13 +1716,13 @@ export function createAgent(app: AppContext, places?: {
     prediction.clear();
     const epoch = attachmentEpoch;
     const choice = chooseFiles(list, files, composer);
-    const placed = choice.accepted.map(({ file, name, mime }) => {
+    const placed = choice.accepted.map(({ file, name, mime, failed }) => {
       const id = ++fileIds;
       const preview = fileKind(mime) === "image" ? URL.createObjectURL(file) : undefined;
       files = [...files, { id, name, mime, size: file.size, data: "", pending: true, ...(preview ? { preview } : {}) }];
       const missing = missingFiles.findIndex(item => item.name === name && item.mime === mime);
       if (missing >= 0) missingFiles.splice(missing, 1);
-      return { file, id, mime, name };
+      return { file, id, mime, name, failed };
     });
     if (!placed.length) return;
     drawFile();
@@ -1732,7 +1732,7 @@ export function createAgent(app: AppContext, places?: {
     attachQueue = attachQueue.then(async () => {
       for (const place of placed) {
         if (epoch !== attachmentEpoch) break;
-        await readPlaced(place, epoch, choice.unreadable);
+        await readPlaced(place, epoch);
       }
       if (epoch === attachmentEpoch) choice.report();
     }).finally(() => {
@@ -1741,7 +1741,7 @@ export function createAgent(app: AppContext, places?: {
     });
   }
 
-  async function readPlaced(place: { file: File; id: number; mime: string; name: string }, epoch: number, unreadable: string[]): Promise<void> {
+  async function readPlaced(place: { file: File; id: number; mime: string; name: string; failed(): void }, epoch: number): Promise<void> {
     const kept = (): boolean => epoch === attachmentEpoch && files.some(file => file.id === place.id);
     let attached: WireAttachment;
     try {
@@ -1750,7 +1750,7 @@ export function createAgent(app: AppContext, places?: {
       if (!kept()) return;
       files = files.filter(file => file.id !== place.id);
       drawFile();
-      unreadable.push(place.name);
+      place.failed();
       return;
     }
     if (!kept()) return;

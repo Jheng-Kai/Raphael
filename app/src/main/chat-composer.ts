@@ -308,18 +308,18 @@ export function createChatComposer(options: { placeholder(): string; history?():
     }));
   };
   const addFiles = (list: readonly File[]): void => {
-    const mine = revision, placed: { draft: DraftFile; file: File }[] = [];
+    const mine = revision, placed: { draft: DraftFile; file: File; failed(): void }[] = [];
     const choice = chooseFiles(list, files.map(f => f.wire), el);
-    for (const { file, name, mime } of choice.accepted) {
+    for (const { file, name, mime, failed } of choice.accepted) {
       const draft: DraftFile = { ...identify({ name, mime, data: "", size: file.size }), pending: true };
       if (fileKind(mime) === "image") draft.preview = URL.createObjectURL(file);
       files = [...files, draft];
-      placed.push({ draft, file });
+      placed.push({ draft, file, failed });
     }
     if (!placed.length) return;
     draw();
     attachQueue = attachQueue.then(async () => {
-      for (const { draft, file } of placed) {
+      for (const { draft, file, failed } of placed) {
         const { id, wire: { name, mime } } = draft;
         const kept = (): boolean => mine === revision && files.some(f => f.id === id);
         try {
@@ -333,7 +333,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
           if (kept()) {
             files = files.filter(f => f.id !== id);
             draw();
-            choice.unreadable.push(name);
+            failed();
           }
         } finally {
           if (draft.preview) URL.revokeObjectURL(draft.preview);
