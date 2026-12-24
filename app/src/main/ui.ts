@@ -1326,7 +1326,7 @@ class Toaster implements Notifier {
     if (!notice.announced) window.setTimeout(() => {
       if (next !== this.current || !this.visible || notice.announced) return;
       this.status = next.parentElement!.querySelector<HTMLElement>(".toast-status")!;
-      this.status.textContent = next.textContent;
+      this.status.textContent = spokenParts(next);
       notice.announced = true;
     }, 0);
     if (notice.composer && typeof ResizeObserver !== "undefined") {
@@ -1391,6 +1391,10 @@ class Toaster implements Notifier {
 }
 
 export const toaster = new Toaster();
+
+function spokenParts(node: Node): string {
+  return node.nodeType === Node.TEXT_NODE ? node.textContent!.trim() : [...node.childNodes].map(spokenParts).filter(Boolean).join(" ");
+}
 
 export async function copyText(text: string): Promise<void> {
   try {
