@@ -493,8 +493,7 @@ describe("a row of the apps", () => {
     expect([...card.children].map((c) => c.tagName)).toEqual(["BUTTON", "BUTTON"]);
     const main = card.querySelector<HTMLElement>("button.cs-main")!;
     expect(main.dataset).toMatchObject({ conn: "open-store", id: "linear", k: "cs-store:linear" });
-    expect(main.querySelector(".ds")!.textContent).toBe("Linear的一句話");
-    expect(main.hasAttribute("title")).toBe(false);
+    expect([main.querySelector(".ds")!.textContent, main.hasAttribute("title")]).toEqual(["Linear的一句話", false]);
     expect(main.querySelector(".nm")!.textContent).toBe("Linear");
     expect(main.querySelector(".cs-tile")!.getAttribute("aria-hidden")).toBe("true");
     const connect = card.querySelector<HTMLButtonElement>("button.cs-connect")!;
