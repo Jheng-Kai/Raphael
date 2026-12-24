@@ -7,7 +7,7 @@ import { cardAction } from "./cards-data";
 import { mountShopCards, toggleOptions } from "./cards-shop";
 import { mapTiles } from "./message-forms";
 import { mountMessagePaths } from "./message-paths";
-import { rememberChart, tableCharts } from "./message-table";
+import { setTableChart, showChart, tableCharts, tableKey } from "./message-table";
 import { closeMenu, copyButton, copyRich, esc, iconButton, openMenu, toaster } from "./ui";
 import { DRAG_PX, overflowAt } from "./context-menu";
 import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
@@ -71,7 +71,6 @@ function nameAnchor(state: ReadingAnchor): void {
   state.repeat = owner && state.node ? Math.max(0, alike(owner, state.content).indexOf(state.node)) : 0;
 }
 const REPLY = '[data-reply="true"], .au-room-message > .ra';
-const TABLE_LINES = ["id", "roomMessage", "sideMessage", "peerKey"];
 function replyKey(node: HTMLElement): string | undefined {
   const turn = node.closest<HTMLElement>(".tn");
   const id = turn?.dataset.id ?? (turn?.dataset.roomMessage ? `room:${turn.dataset.roomMessage}` : undefined);
@@ -323,15 +322,6 @@ export function mountRichContent(root: HTMLElement): void {
     const label = node.getAttribute("data-point") ?? "";
     if (label) node.dispatchEvent(new CustomEvent<RichPoint>(RICH_POINT, { bubbles: true, detail: { label, text: node.getAttribute("data-point-text") || label } }));
   };
-  const tableKey = (block: HTMLElement): string | undefined => {
-    const line = block.closest<HTMLElement>(".tn"), id = line && TABLE_LINES.map(name => line.dataset[name] && `${name}:${line.dataset[name]}`).find(Boolean);
-    return id ? `${id}:${[...line.querySelectorAll(".message-table")].indexOf(block)}` : undefined;
-  };
-  const showChart = (block: HTMLElement, shown: boolean): void => {
-    block.querySelector('[data-rich-act="table-chart"]')!.setAttribute("aria-pressed", String(shown));
-    block.querySelector<HTMLElement>(".rich-scroll")!.hidden = shown;
-    block.querySelector<HTMLElement>(".table-chart")!.hidden = !shown;
-  };
   const applyTables = (scope: HTMLElement): void => {
     for (const block of [scope, ...scope.querySelectorAll<HTMLElement>(".message-table")]) {
       const key = block.matches(".message-table") ? tableKey(block) : undefined;
@@ -511,12 +501,11 @@ export function mountRichContent(root: HTMLElement): void {
       case "trip-photo":
       case "trip-more": redrawn(() => travelAction(block, target), true); break;
       case "table-chart": {
-        const shown = target.getAttribute("aria-pressed") !== "true", key = tableKey(block);
-        if (key) rememberChart(key, shown);
+        const shown = target.getAttribute("aria-pressed") !== "true";
         redrawn(() => {
           const state = readingAnchor(root);
           holdAt(root, state, block);
-          showChart(block, shown);
+          setTableChart(block, shown);
           if (root.scrollHeight - root.clientHeight - root.scrollTop <= AT_BOTTOM_PX) selectAnchor(root, state);
         }, true);
         break;

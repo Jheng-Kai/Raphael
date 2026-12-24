@@ -1,3 +1,4 @@
+import { revealTableCell } from "./message-table";
 import { bindNavLayer } from "./nav-layers";
 import { onLocaleChange, t } from "./i18n";
 import { describeError } from "./format";
@@ -18,7 +19,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     iconButton("down", t("chat.findNext"), ' data-find="next"', "ra-tool") +
     iconButton("x", t("agent.searchClose"), ' data-find="close"', "ra-tool");
   const input = o.bar.querySelector<HTMLInputElement>("input")!, count = o.bar.querySelector<HTMLElement>(".ra-find-count")!;
-  onLocaleChange(() => {
+  const stopLocale = onLocaleChange(() => {
     if (o.button) { o.button.title = t("agent.search"); o.button.setAttribute("aria-label", t("agent.search")); }
     input.placeholder = t("agent.search"); input.setAttribute("aria-label", t("agent.search"));
     for (const [action, label] of [["previous", t("chat.findPrevious")], ["next", t("chat.findNext")], ["close", t("agent.searchClose")]]) {
@@ -42,8 +43,10 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     const total = results?.length ?? marks.length, current = results ? resultIndex : index;
     count.textContent = !query ? "" : total ? `${current + 1}/${total}` : t("chat.findEmpty");
     for (const button of o.bar.querySelectorAll<HTMLButtonElement>('[data-find="next"], [data-find="previous"]')) button.disabled = !complete || !total;
-    if (scroll && marks[index]) {
-      const mark = marks[index], message = mark.closest<HTMLElement>('.chat-message, .timeline-event, .event-group');
+    const mark = marks[index];
+    if (mark && (scroll || mark.closest(".message-table"))) {
+      if (mark.closest(".message-table")) revealTableCell(mark);
+      const message = mark.closest<HTMLElement>('.chat-message, .timeline-event, .event-group');
       const work = mark.closest<HTMLElement>('.work-body');
       if (work?.hidden) {
         const section = work.closest<HTMLElement>('[data-thinking-turn]')!;
@@ -54,7 +57,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
         if (!group.open && !group.querySelector(':scope > summary')?.contains(mark)) group.open = true;
       }
       message?.classList.add("is-search-expanded");
-      mark.scrollIntoView?.({ block: "center", inline: "nearest" });
+      if (scroll) mark.scrollIntoView?.({ block: "center", inline: "nearest" });
     }
   }
   function refresh(newest = false): void {
@@ -69,9 +72,13 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     const nodes: Text[] = [];
     while (walker.nextNode()) {
       const node = walker.currentNode as Text, parent = node.parentElement;
-      const hidden = parent?.closest('[hidden]');
-      const event = parent?.closest('.event-line');
-      if (parent?.closest('.message-text, .message-code code, .message-table td, .message-table th, .event-line') && (!parent.closest('button, .work-section, .rich-head, svg') || event) && (!hidden || !o.thread.contains(hidden) || event && hidden.classList.contains('work-body'))) nodes.push(node);
+      if (!parent || parent.closest(".table-chart, .message-chart, svg, .rich-head")) continue;
+      let hidden = parent.closest("[hidden]");
+      while (hidden?.matches(".rich-scroll, tr, tbody, thead") && hidden.closest(".message-table")) {
+        hidden = hidden.parentElement?.closest("[hidden]") ?? null;
+      }
+      const event = parent.closest('.event-line');
+      if (parent.closest('.message-text, .message-code code, .message-table td, .message-table th, .event-line') && (!parent.closest('button, .work-section') || event) && (!hidden || !o.thread.contains(hidden) || event && hidden.classList.contains('work-body'))) nodes.push(node);
     }
     for (const node of nodes) {
       const text = node.data, lower = text.toLocaleLowerCase(), fragment = document.createDocumentFragment();
@@ -155,5 +162,5 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
     if (event.key === 'Enter') { event.preventDefault(); move(event.shiftKey ? -1 : 1); }
   });
-  return { open, close, refresh: () => refresh(), isOpen: () => opened };
+  return { open, close, refresh: () => refresh(), isOpen: () => opened, dispose() { stopLocale(); epoch++; clearTimeout(timer); opened = false; clear(); } };
 }
