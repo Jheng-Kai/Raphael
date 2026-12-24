@@ -149,7 +149,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-panel[data-expanded] .desktop-notes > p { max-width: min(100%, 520px); font-size: var(--fs-sm); line-height: var(--desktop-leading); }
 .desktop-panel[data-expanded] .desktop-notes > .desktop-try { width: min(100%, 480px); }
 .desktop-panel[data-expanded] .desktop-notes > .desktop-teach-missing { max-width: min(100%, 520px); text-align: left; }
-.desktop-bar { grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) max-content 1fr; align-items: center; column-gap: var(--sp-2); width: max-content; min-width: 100%; max-width: 100cqw; }
+.desktop-bar { grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) max-content minmax(max-content, 1fr); align-items: center; column-gap: var(--sp-2); width: max-content; min-width: 100%; max-width: 100cqw; }
 :root[data-desktop-expanded] .side { visibility: hidden; }
 .window-chrome > .btn.icon[data-desktop="collapse"] { position: absolute; top: calc(var(--window-controls-height) + var(--sp-3)); right: var(--sp-3); width: 36px; min-width: 36px; height: 36px; min-height: 36px; margin: 0; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); }
 .window-chrome > .btn.icon[data-desktop="collapse"]:hover:not(:disabled) { background: var(--fill); color: var(--text); }

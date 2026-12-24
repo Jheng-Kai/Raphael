@@ -1408,7 +1408,7 @@ test('an engine recovery reply cannot update another member after navigation', a
 test('a stream that never connects stays silent, waits after a while, and one press reopens it', async () => {
   panelOpen = true; mounted.show(); await flush();
   expectBareScreen(panel()); expect(panel().dataset.desktopState).toBe('connecting');
-  expect(shownText(panel())).not.toContain(t('desktop.connecting'));
+  expect(shownText(panel().querySelector('.desktop-screen')!).trim()).toBe('');
   await vi.advanceTimersByTimeAsync(20_000); await flush();
   expectBareScreen(panel());
   expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
