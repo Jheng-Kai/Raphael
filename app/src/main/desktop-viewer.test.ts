@@ -1589,7 +1589,9 @@ test("the large screen keeps its size as each kind of note appears and disappear
   document.head.append(style);
   try {
     expect(notes.tabIndex).toBe(0);
-    expect(getComputedStyle(notes).overflowY).toBe("auto");
+    expect(getComputedStyle(notes).overflowY).toBe("scroll");
+    expect(getComputedStyle(notes).paddingLeft).toBe("8px");
+    expect([notes.getAttribute("role"), notes.getAttribute("aria-label")]).toEqual(["group", t("members.panelTab.computer")]);
     expect(style.textContent).toContain("width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900)");
     const screen = shell.querySelector<HTMLElement>(".desktop-screen")!;
     const footBox = shell.querySelector<HTMLElement>(".desktop-foot")!;
