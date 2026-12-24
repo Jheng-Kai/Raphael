@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { spinnerHTML } from "./loading";
 
 export function pictureFeedback(button: HTMLElement, name: string, state: "failed" | "loading" | "ready"): void {
   let note = button.querySelector<HTMLElement>(".picture-error");
@@ -13,14 +14,21 @@ export function pictureFeedback(button: HTMLElement, name: string, state: "faile
   if (!note) {
     note = document.createElement("span");
     note.className = "picture-error";
-    note.setAttribute("role", "status");
     note.append(document.createElement("bdi"), document.createElement("span"));
     button.append(note);
   }
-  const words = t(state === "loading" ? "common.loading" : "members.panelReadFailed");
-  if (state === "loading") button.setAttribute("aria-busy", "true");
-  else button.removeAttribute("aria-busy");
-  button.setAttribute("aria-label", [name, words].filter(Boolean).join(" · "));
   if (note.firstElementChild!.textContent !== name) note.firstElementChild!.textContent = name;
-  if (note.lastElementChild!.textContent !== words) note.lastElementChild!.textContent = words;
+  const status = note.lastElementChild!;
+  if (state === "loading") {
+    button.setAttribute("aria-busy", "true");
+    button.setAttribute("aria-label", name);
+    status.removeAttribute("role");
+    if (!status.firstElementChild) status.innerHTML = spinnerHTML();
+    return;
+  }
+  const words = t("members.panelReadFailed");
+  button.removeAttribute("aria-busy");
+  button.setAttribute("aria-label", [name, words].filter(Boolean).join(" · "));
+  status.setAttribute("role", "status");
+  if (status.textContent !== words) status.textContent = words;
 }

@@ -200,6 +200,7 @@ test("unreadable pictures keep their name and retry a fresh read and decode only
     media.show(button, open);
     media.show(button, open);
     expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(button.querySelector(".spin")?.getAttribute("aria-label")).toBe(t("common.loading"));
     await settle();
     expect(attachmentSource).toHaveBeenCalledTimes(2);
     expect(open).not.toHaveBeenCalled();

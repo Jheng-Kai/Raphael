@@ -434,6 +434,7 @@ test("a failed picture in the viewer keeps its name and can be retried in place"
   vi.mocked(api.attachmentSource).mockResolvedValueOnce("new-address");
   retry.focus();
   retry.click();
+  expect(retry.querySelector(".spin")?.getAttribute("aria-label")).toBe(t("common.loading"));
   await vi.waitFor(() => expect(shown()).toBe("new-address"));
   expect(img.hidden).toBe(false);
   expect(retry.isConnected).toBe(false);
