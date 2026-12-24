@@ -69,8 +69,8 @@
 .cs-card .btn.cs-main, .cs-linked .btn.cs-main { flex: 1; min-width: 0; justify-content: flex-start; gap: calc(var(--sp-2) + 2px); align-self: stretch; padding: 0; border: 0; border-radius: var(--r-md); background: transparent; text-align: left; white-space: normal; }
 .cs-card .btn.cs-main:is(:hover, :active):not(:disabled), .cs-linked .btn.cs-main:is(:hover, :active):not(:disabled) { background: transparent; }
 .cs-card .btn.cs-main:focus-visible, .cs-linked .btn.cs-main:focus-visible { outline: none; }
-:where(:root[data-keys]) .cs-card .btn.cs-main:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
-:where(:root[data-keys]) .cs-linked .btn.cs-main:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+:where(:root[data-keys]) .cs-card:has(> .btn.cs-main:focus-visible) { box-shadow: 0 0 0 2px var(--focus); }
+:where(:root[data-keys]) .cs-linked:has(> .btn.cs-main:focus-visible) { box-shadow: 0 0 0 2px var(--focus); }
 .cs-main .tx { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; font-size: var(--fs-xs); line-height: 19px; }
 .cs-main .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-main .sub, .cs-main .ds { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

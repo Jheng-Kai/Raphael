@@ -740,6 +740,7 @@ describe("a connected row and the back chevron", () => {
     expect(rule(".cs-card, .cs-linked")).toMatch(/min-height: 64px; margin-inline: calc\(-1 \* var\(--sp-3\)\); padding-inline: var\(--sp-3\); border-radius: var\(--r-card\); cursor: pointer;/);
     expect(rule(".cs-card:hover, .cs-linked:hover")).toBe(".cs-card:hover, .cs-linked:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }");
     expect(rule(".cs-card:has(> .btn.cs-main:active), .cs-linked:has(> .btn.cs-main:active)")).toMatch(/\{ background: var\(--fill\); \}$/);
+    for (const row of [".cs-card", ".cs-linked"]) expect(rule(`:where(:root[data-keys]) ${row}:has(> .btn.cs-main:focus-visible)`), row).toContain("box-shadow: 0 0 0 2px var(--focus)");
     expect(rule(".cs-card .btn.cs-main:is(:hover, :active):not(:disabled), .cs-linked .btn.cs-main:is(:hover, :active):not(:disabled)")).toMatch(/background:\s*transparent/);
     expect(rule(".cs-sec-head")).not.toMatch(/padding|margin-inline/);
   });
