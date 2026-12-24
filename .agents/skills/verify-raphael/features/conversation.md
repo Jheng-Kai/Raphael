@@ -2859,6 +2859,9 @@ bubble, in a conversation, a group and a side thread, draws the owner's Markdown
 gains toggles and equations; the sidebar's draft line stays plain words (`plainWords`). Headings and bold words weigh 600
 (`--weight-bold`) in the field and in every message, and nothing else in the app is heavier than 500 but a card's title (`ui-rules.test.ts`).
 
+A press on a button of the conversation may leave the focus on its scrolling area with the text cursor still in the box;
+Enter and Shift+Enter then act as in the box (`composer-rich-enter.ts`, R-COMPOSER-ENTER-01).
+
 Switching slimes focuses the composer with a single caret at the end of the restored draft, including an empty draft.
 If loading hides the composer, it takes focus when it returns unless the owner has moved focus elsewhere.
 Sending, changing conversations, restoring a draft or recalling history starts a fresh editor state. Empty words give one
