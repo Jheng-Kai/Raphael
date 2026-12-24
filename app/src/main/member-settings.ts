@@ -6,6 +6,7 @@ import * as api from "./api";
 import { describeError } from "./format";
 import { onLocaleChange, getLocale, t } from "./i18n";
 import { openMemberAvatarMenu } from "./member-avatar-menu";
+import { markScrolled } from "./scroll-marks";
 import type { MessageKey } from "./i18n/zh-TW";
 import { confirmDelete, pickPicture, readPicture } from "./member-dialogs";
 import { PERSONALITY_MAX, RAPHAEL_ID, ROLE_MAX, cleanName, faceHTML, isMemberNameTaken, memberSlime, stableMember } from "./members";
@@ -89,6 +90,7 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
   const cover = el.querySelector<HTMLElement>(".ms-cover")!;
   const idSlot = el.querySelector<HTMLElement>(".ms-id")!;
   const main = el.querySelector<HTMLElement>(".ms-main")!;
+  markScrolled(scroll, el);
 
   let view: View = { kind: "main" };
   let category: Category = DEFAULT_CATEGORY;

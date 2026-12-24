@@ -19,6 +19,7 @@
 .ms-cover[data-pattern="image"] { background: var(--panel); }
 .ms-cover-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ms-cover > .btn.icon.ms-cover-btn { position: absolute; right: var(--sp-3); bottom: var(--sp-3); }
+.ms-pane[data-scrolled] .ms-cover > .btn.icon.ms-cover-btn:not(:focus-visible) { opacity: 0; pointer-events: none; }
 .ms-pane:not([data-view="main"]) .ms-cover, .ms-pane:not([data-view="main"]) .ms-id { display: none; }
 .ms-swatches { display: grid; grid-template-columns: repeat(5, 52px); gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-2); }
 .menu .ms-swatch { display: flex; align-items: stretch; width: 52px; height: 36px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-md); overflow: hidden; background: transparent; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
