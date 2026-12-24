@@ -24,15 +24,18 @@ function selectedHTML(range: Range, message: HTMLElement) {
   let parent = common instanceof Element ? common : common.parentElement;
   if (parent?.closest(OMIT)) return;
   while (parent && message.contains(parent) && parent !== message && !parent.matches(".message-text, td, th")) {
-    if (parent.matches("li, ul, ol") && !holder.querySelector("li, input")) break;
+    if (parent.matches("summary")) break;
+    if (parent.matches("li, ul, ol") && !holder.querySelector("li, input") && !(parent.matches("ol > li") && coversWords(parent, range))) break;
     if (parent.matches("li, ul, ol, tr, tbody, thead, table, details, [data-math], strong, em, b, i, u, s, a, code, pre, blockquote")) {
       const wrap = parent.cloneNode(false);
       while (holder.firstChild) wrap.appendChild(holder.firstChild);
       holder.append(wrap);
+      if (parent.matches("ol, ul")) break;
     }
     parent = parent.parentElement;
   }
-  const lists = [...message.querySelectorAll("ol")].filter(list => range.intersectsNode(list));
+  const listRoot = parent?.matches("ol, ul") ? parent : message;
+  const lists = [listRoot, ...listRoot.querySelectorAll("ol")].filter(list => list.matches("ol") && range.intersectsNode(list));
   holder.querySelectorAll("ol").forEach((copy, index) => {
     const list = lists[index];
     if (!list) return;
@@ -45,7 +48,8 @@ function selectedHTML(range: Range, message: HTMLElement) {
   });
   const omitted = holder.querySelectorAll(OMIT);
   omitted.forEach(node => node.remove());
-  for (const group of holder.querySelectorAll("details")) {
+  const groups = holder.querySelectorAll("details");
+  for (const group of groups) {
     const summary = group.querySelector(":scope > summary");
     if (summary) {
       const line = document.createElement("p");
@@ -54,7 +58,7 @@ function selectedHTML(range: Range, message: HTMLElement) {
     }
     group.replaceWith(...group.childNodes);
   }
-  return { holder, filtered: omitted.length > 0 };
+  return { holder, filtered: omitted.length > 0 || groups.length > 0 };
 }
 
 export function messageSelection(message: HTMLElement | null) {
@@ -90,7 +94,8 @@ export function copyMessageSelection(event: ClipboardEvent): void {
   const owner = message.matches(".owner-message");
   if (!owner && !message.querySelector(".message-task, .message-table, ol, [data-math], details, .message-diagram, [hidden]")) return;
   const copied = messageSelection(message);
-  if (!copied || !owner && !copied.structured) return;
+  if (!copied) { event.preventDefault(); return; }
+  if (!owner && !copied.structured) return;
   event.clipboardData.setData("text/plain", copied.text);
   if (copied.html) event.clipboardData.setData("text/html", copied.html);
   event.preventDefault();

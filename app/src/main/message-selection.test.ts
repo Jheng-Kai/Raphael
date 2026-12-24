@@ -160,3 +160,42 @@ test("an owner selection with a skill and tasks writes only the exact selected w
   expect(plainElement(message.querySelector("p")!)).toBe("/outline  next");
   stop();
 });
+
+test("a single selected numbered item keeps its number while part of a word stays plain", () => {
+  const { message, range, select } = mount("3. First\n4. Another\n5. Last");
+  const item = message.querySelectorAll("li")[1]!;
+  expect(select(item)).toMatchObject({ text: "4. Another", html: '<ol start="4"><li>Another</li></ol>' });
+  getSelection()!.removeAllRanges();
+  range.setStart(item.firstChild!, 2); range.setEnd(item.firstChild!, 7); getSelection()!.addRange(range);
+  expect(messageSelection(message)).toMatchObject({ text: "other", structured: false });
+});
+
+test("an open disclosure keeps its lines in both formats without a table or a list", () => {
+  const { message, select } = mount("First\n\n<details><summary>More</summary>\n\nInside\n</details>\n\nLast");
+  message.querySelector("details")!.open = true;
+  const selected = select(message.querySelector(".message-text")!);
+  expect(selected.text).toBe("First\nMore\nInside\nLast");
+  expect(selected.html).toBe("<p>First</p><p>More</p><p>Inside</p><p>Last</p>");
+});
+
+test("a chart selected alone cannot fall back to copying the hidden table", () => {
+  const { message, range } = mount("| Item | Cost |\n| --- | --- |\n| Frame | 120 |\n| Wheel | 80 |");
+  const stop = mountRichContent(message);
+  message.querySelector<HTMLElement>(".rich-scroll")!.hidden = true;
+  message.querySelector<HTMLElement>(".table-chart")!.hidden = false;
+  range.selectNodeContents(message.querySelector(".message-table")!);
+  getSelection()!.addRange(range);
+  const setData = vi.fn(), copy = new Event("copy", { cancelable: true, bubbles: true });
+  Object.defineProperty(copy, "clipboardData", { value: { setData } });
+  message.dispatchEvent(copy);
+  expect(copy.defaultPrevented).toBe(true);
+  expect(setData).not.toHaveBeenCalled();
+  stop();
+});
+
+test("successive block formulas stay separate when pasted as formatted text", () => {
+  const { message, select } = mount("$$x^2$$\n\n$$y^3$$");
+  const selected = select(message.querySelector(".message-text")!);
+  expect(selected.html).toBe("<p>$$x^2$$</p><p>$$y^3$$</p>");
+  expect(selected.text).toBe("$$\nx^2\n$$\n$$\ny^3\n$$");
+});

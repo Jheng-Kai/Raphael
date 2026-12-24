@@ -807,7 +807,13 @@ export function clipboardHTML(html: string, scope?: Element | null): string {
   el.innerHTML = html;
   setTaskStates(el, taskStates(scope));
   el.querySelectorAll(".rich-head, .diagram-view, .rich-note, .table-chart, button").forEach(node => node.remove());
-  for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(math.classList.contains("math-display") ? `$$${math.dataset.math}$$` : `$${math.dataset.math}$`);
+  for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) {
+    if (math.classList.contains("math-display")) {
+      const line = document.createElement("p");
+      line.textContent = `$$${math.dataset.math}$$`;
+      math.replaceWith(line);
+    } else math.replaceWith(`$${math.dataset.math}$`);
+  }
   el.querySelectorAll("section, div").forEach(box => box.replaceWith(...box.childNodes));
   for (const node of el.querySelectorAll("*")) {
     const checkbox = node.matches('input[type="checkbox"]');
