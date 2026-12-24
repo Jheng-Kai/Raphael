@@ -168,7 +168,13 @@ test("each reading lands when it arrives: a slow subscription read never holds b
   expect(menu()!.querySelector('[data-account="usage"]')!.getAttribute("aria-haspopup")).toBe("menu");
   menu()!.querySelector<HTMLElement>('[data-account="usage"]')!.click();
   expect([...document.querySelectorAll(".account-window-name")].map(name => name.textContent)).toEqual(["ChatGPT", "OpenRouter 本月"]);
-  finish({ brains: [] });
+  const manage = document.querySelector<HTMLElement>('[data-account="manage"]')!;
+  expect(document.activeElement).toBe(manage);
+  finish(allowances());
+  await flush();
+  expect(document.querySelector('#app-submenu [data-provider="codex"]')).not.toBeNull();
+  expect(document.activeElement).toBe(manage);
+  expect(document.querySelectorAll('[data-account="manage"]')).toHaveLength(1);
 });
 
 test("a reading that fails keeps what was known of that provider, and the others still correct the menu", async () => {
