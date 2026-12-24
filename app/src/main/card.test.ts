@@ -156,7 +156,10 @@ test("repeated failures restore the original actions and leave no old dismiss ha
   const old = vi.fn(), retry = vi.fn(), dismiss = vi.fn();
   const original = card.innerHTML;
   cardFailure(card, old, old);
+  const replaced = card.querySelector<HTMLButtonElement>("[data-card-retry]")!;
   cardFailure(card, retry, dismiss);
+  replaced.click();
+  expect(old).not.toHaveBeenCalled();
   expect(card.querySelector("footer")!.hidden).toBe(true);
   card.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
   expect(retry).toHaveBeenCalledTimes(1);
