@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 const api=vi.hoisted(()=>({roomTranscribe:vi.fn(),ownerQuestionAnswer:vi.fn(),core:vi.fn(),savePicture:vi.fn(),saveAttachment:vi.fn(),attachmentSource:vi.fn(async()=>"")}));
 vi.mock("./api",()=>api);
 import { createChatComposer, drawTaskSlot, permissionWordFits, wavBytes } from "./chat-composer";
@@ -12,7 +12,10 @@ import { readFileSync } from "node:fs";
 const isMic = (button: Element): boolean => { const icon = document.createElement("template"); icon.innerHTML = ico("mic"); return button.childElementCount === 1 && button.firstElementChild!.isEqualNode(icon.content.firstElementChild); };
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 beforeEach(()=>{document.body.innerHTML="";vi.clearAllMocks();setLocale("en");api.core.mockImplementation(async method => method === "settings.get" ? { settings: { action_mode: "ask" } } : {});});
-function mount(send=vi.fn().mockResolvedValue(undefined)) {const view=createChatComposer({placeholder:()=>"Room message",send});document.body.append(view.el);return {view,send};}
+const composers: ReturnType<typeof createChatComposer>[] = [];
+const compose: typeof createChatComposer = options => { const view = createChatComposer(options); composers.push(view); return view; };
+afterEach(() => { for (const view of composers.splice(0)) view.dispose(); });
+function mount(send=vi.fn().mockResolvedValue(undefined)) {const view=compose({placeholder:()=>"Room message",send});document.body.append(view.el);return {view,send};}
 
 test("page provenance follows its draft across restoration, localization and failed delivery", async () => {
  const {view,send}=mount(vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined));
@@ -61,7 +64,7 @@ function pageComposer() {
   const thread = document.createElement("ol");
   thread.innerHTML = '<li data-owner-page="p1" data-card-state="asked" data-owner-question="original"></li>';
   const send = vi.fn().mockResolvedValue(undefined), settled = vi.fn();
-  const view = createChatComposer({ placeholder: () => "Message", send, pages: { thread, opened: () => "p1", settled: () => settled } });
+  const view = compose({ placeholder: () => "Message", send, pages: { thread, opened: () => "p1", settled: () => settled } });
   document.body.append(view.el);
   return { thread, send, view, settled };
 }
@@ -371,7 +374,7 @@ test("one Escape discards a room recording without sending audio for transcripti
 
 test("task Stop owns the slot through ack, running and waiting, independently of send completion",async()=>{
  const stopTask=vi.fn().mockResolvedValue(undefined),send=vi.fn().mockResolvedValue(undefined);
- const view=createChatComposer({placeholder:()=>"Message",send,stopTask});document.body.append(view.el);
+ const view=compose({placeholder:()=>"Message",send,stopTask});document.body.append(view.el);
  view.setDraft("Start");view.el.requestSubmit();expect(view.el.dataset.taskState).toBe("ack");
  await flush();expect(view.el.dataset.taskState).toBe("ack");
  for(const state of ["running","waiting"] as const){view.setTaskState(state);expect(view.el.querySelector(".cmp-voice")!.getAttribute("aria-label")).toBe("Stop");}
@@ -381,7 +384,7 @@ test("task Stop owns the slot through ack, running and waiting, independently of
 });
 
 test("the slot's one button is the send glyph while recording and Stop only once something is sent, never a second control",()=>{
- const view=createChatComposer({placeholder:()=>"Message",send:vi.fn().mockResolvedValue(undefined)});document.body.append(view.el);
+ const view=compose({placeholder:()=>"Message",send:vi.fn().mockResolvedValue(undefined)});document.body.append(view.el);
  const button=view.el.querySelector<HTMLButtonElement>(".cmp-voice")!,sendLabel=view.el.querySelector(".cmp-send")!.getAttribute("aria-label");
  expect(isMic(button)).toBe(true);
  drawTaskSlot(view.el,"recording");
