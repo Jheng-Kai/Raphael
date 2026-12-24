@@ -839,6 +839,9 @@ owner tells the member in the conversation and the member corrects its own file 
 kinds are `settings.paneTools` ("Tools"), `members.profile.skills` ("Skills & commands"), `members.profile.soul` ("Personality & instructions") and `memberSettings.notify` ("Notifications"); Settings' tabs are `settings.paneGeneral` ("General"), `providers.title` ("Models"), `models.usage` ("Usage"), `settings.paneTools`, `settings.paneSkills` ("Team skills"), `settings.paneDictation` ("Dictation & shortcuts"), `settings.paneSafety` ("Safety") and `common.about` ("About"); a link to a removed memory tab
 lands on `settings.paneGeneral`. There is no `memory-view.ts`, no style or scene for a memory view.
 
+A command's or skill's own view titles itself at the page title's size; its fields wear the field edge, its trash is quiet
+until the pointer or the keys are on it, and its save ends at the right of the last field.
+
 ```powershell
 npm run verify -- --contract
 npm run look -- member-settings member-settings-raphael settings-owner --theme both --width 1120,720,1920x1080
