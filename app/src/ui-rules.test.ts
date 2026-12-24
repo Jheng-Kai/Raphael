@@ -908,7 +908,7 @@ test("a search field keeps its height in a large window", () => {
   expect([...shared.matchAll(/^\s*\.page \.field(:not\([^)]*\))[^{}\n]*\{[^}]*(?:height|font-size)/gm)].map((match) => match[1])).toEqual([":not(.search)", ":not(.search)"]);
 });
 
-test("with forced colours a switch, the chosen tab and the chosen model's dot keep colours of their own (R-UI-178)", () => {
+test("with forced colours a switch, the chosen tab and the chosen model's check keep colours of their own (R-UI-178)", () => {
   const forced = (file: string): string => /^@media \(forced-colors: active\) \{\n([\s\S]*?)\n\}$/m.exec(read(join(MAIN, file)).replace(/\r\n/g, "\n"))?.[1] ?? "";
   const shared = forced("styles.css"), picker = forced("model-picker.css");
   expect(shared).toContain(".tg { forced-color-adjust: none; background: GrayText; }");
@@ -919,7 +919,7 @@ test("with forced colours a switch, the chosen tab and the chosen model's dot ke
   expect(shared).toContain(":where(:root[data-keys]) .tabs .tab:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }");
   expect(read(join(MAIN, "services.css"))).toContain("@media (forced-colors: active) { :where(:root[data-keys]) .btn.svc-srv:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; } }");
   expect(read(join(MAIN, "model-picker.css"))).toMatch(/@media \(forced-colors: active\) \{\s*\.mc-dot \{ background: none; \}\s*\.mc-dot::after \{[^}]*border: 2px solid CanvasText;/);
-  expect(picker).toContain(':is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio { border-color: Highlight; background: Highlight; }');
+  expect(picker).toContain(':is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio::after { border-color: Highlight; }');
 });
 
 test("every custom colour of a switch, a tab and a chip stays out of forced colours", () => {

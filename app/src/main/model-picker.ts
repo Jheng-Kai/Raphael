@@ -829,10 +829,10 @@ class MountedPicker implements ModelPicker {
         ? `<p class="mc-source-note">${esc(t("chooser.chatgptDrawingUnavailable"))}</p>` : "";
       return !items.length && !note ? "" : `<section><h3>${esc(t(groupKeys[group]))}</h3>` + items.map((source) => {
         const status = sourceStatus(source, this.o);
-        return `<button type="button" class="btn mc-source" data-source="${esc(source.id)}" aria-pressed="${this.source === source.id}">${sourceMark(source)}<span><strong>${esc(source.name)}</strong><small>${esc(status)}</small></span>${source.id === (this.o.local?.active ? "local-speech" : savedSource) ? '<i class="mc-current" aria-hidden="true"></i>' : ""}</button>`;
+        return `<button type="button" class="btn mc-source" data-source="${esc(source.id)}" aria-pressed="${this.source === source.id}">${sourceMark(source)}<span><strong>${esc(source.name)}</strong><small>${esc(status)}</small></span>${source.id === (this.o.local?.active ? "local-speech" : savedSource) ? `<i class="mc-current" aria-hidden="true">${ico("check")}</i>` : ""}</button>`;
       }).join("") + note + `</section>`;
     }).join("");
-    const inherit = this.o.lead ? `<button type="button" class="btn mc-inherit" data-model="${esc(this.o.lead.id)}" aria-pressed="${this.draft === this.o.lead.id}"><span class="mc-radio" aria-hidden="true"></span>${esc(this.o.lead.name)}</button>` : "";
+    const inherit = this.o.lead ? `<button type="button" class="btn mc-inherit" data-model="${esc(this.o.lead.id)}" aria-pressed="${this.draft === this.o.lead.id}">${esc(this.o.lead.name)}<span class="mc-radio" aria-hidden="true"></span></button>` : "";
     const body = this.dialog.el.querySelector(".mb-dlg-body")!;
     if (!body.querySelector(".mc-layout")) body.innerHTML = '<div class="mc-layout"><aside class="mc-rail"></aside><div class="mc-pane"></div></div>';
     patchHTML(body.querySelector(".mc-rail")!, `${inherit}<div class="mc-source-list">${rail}</div>${btn(`${ico("plus")}${esc(t("chooser.sources"))}`, "mc-add", ' data-dlg="sources"')}`);

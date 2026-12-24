@@ -137,10 +137,10 @@ describe("inner cards on a floating surface", () => {
     expect(rule("members.css", ".mb-fin")).toMatch(/background:\s*var\(--field, var\(--panel\)\)/);
   });
 
-  test("the model chooser is one tone with a hairline between its columns, the chosen row the selected fill and no light edge", () => {
+  test("the model chooser is one tone with a hairline between its columns, the chosen row told by its check alone and no light edge", () => {
     expect(rule("model-picker.css", ".mc-rail")).toMatch(/background:\s*transparent[^}]*border-right:\s*var\(--hair\) solid var\(--row-line\)/);
     expect(rule("model-picker.css", ".mc-pane")).toMatch(/background:\s*transparent/);
-    expect(rule("model-picker.css", '.mc-row[aria-checked="true"], .lm-row:has(> .lm-main[aria-checked="true"])')).toMatch(/^\s*background:\s*var\(--fill\);\s*$/);
+    expect(strip(read("model-picker.css"))).not.toMatch(/\.(?:mc-row|lm-row|lm-main)[^{}]*aria-checked[^{}]*\{[^{}]*background/);
     expect(rule("model-picker.css", '.mc-rail .btn.mc-source[aria-pressed="true"]')).toMatch(/^\s*background:\s*var\(--fill\);\s*$/);
     expect(rule("model-picker.css", ".mc-row, .model-chooser .lm-main")).toMatch(/border:\s*0;/);
     for (const file of ["model-picker.css", "members.css", "automations.css", "composer-brain.css", "connections.css"]) {
