@@ -642,9 +642,6 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
   .page-agent .btn.ra-tool .i { width: 20px; height: 20px; }
 }
 
-:where(.main.is-narrow) .bubble { max-width: 86%; }
-:where(.main.is-narrow) .owner-message { max-width: 86%; }
-:where(.main.is-narrow) .ra { max-width: 100%; }
 
 @media (max-height: 700px) {
   .ra-scroll { --ra-foot: 44px; --ra-fade: 40px; }

@@ -227,3 +227,7 @@ test("the message box's buttons stand the same 8 px from its outer edge whatever
   expect(css).toContain("border: var(--cmp-edge) solid var(--composer-edge); border-radius: var(--pa-cmp-r); padding: calc(var(--pa-cmp-p) - var(--cmp-edge));");
   expect(css).toContain("@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .composer { --cmp-edge: var(--hair); } }");
 });
+
+test("a narrow pane sets no second bubble width beside the one every pane uses", () => {
+  expect(agent).not.toMatch(/\.main\.is-narrow\) \.(bubble|owner-message|ra) \{/);
+});
