@@ -507,3 +507,31 @@ test("account Save follows the initial label, edits and a failed write", async (
   }
   c.reset();
 });
+
+test("a timeout stays with the initiating catalog row or page and clears on retry", async () => {
+  api.connectorsConnect.mockResolvedValue({ connected: false, error: "timeout" });
+  const { root, c, click } = setup();
+  await c.load();
+  const message = "The sign-in took too long and was stopped.";
+  const row = () => root.querySelector('[data-conn="join"][data-id="github"]')!.closest('[role="group"]');
+  click("join", "github");
+  await settle();
+  expect(row()?.querySelector('[role="status"]')?.textContent).toBe(message);
+  expect(root.querySelectorAll(".note")).toHaveLength(1);
+  expect(toaster.info).not.toHaveBeenCalled();
+  click("open-store", "github");
+  expect(root.textContent).not.toContain(message);
+  click("back");
+  expect(row()?.textContent).toContain(message);
+  click("join", "github");
+  expect(root.textContent).not.toContain(message);
+  await settle();
+  click("open-store", "github");
+  click("join", "github");
+  await settle();
+  expect(root.querySelector('.cs-page .note[role="status"]')?.textContent).toBe(message);
+  click("back");
+  expect(root.textContent).not.toContain(message);
+  expect(toaster.info).not.toHaveBeenCalled();
+  c.reset();
+});

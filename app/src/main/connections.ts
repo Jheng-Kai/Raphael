@@ -80,6 +80,7 @@ export interface ConnectionsView {
   busy: ReadonlySet<string>;
   login: Login | null;
   loginError: { target: string; kind: string } | null;
+  rowTimeout?: string | null;
   dialogNotice: { text: string; kind: "ok" | "err" } | null;
   form: ConnectionForm | null;
   now: number;
@@ -186,9 +187,11 @@ function loginFailure(kind: string): string {
   return t("conn.loginFail.other", { p0: failureText(kind) });
 }
 
+const timeoutHTML = (): string => `<div class="note" role="status">${st("idle", loginFailure("timeout"))}</div>`;
+
 const loginErrorHTML = (v: ConnectionsView, target: string): string =>
   v.loginError?.target !== target ? ""
-  : v.loginError.kind === "timeout" ? `<div class="note" role="status">${st("idle", loginFailure("timeout"))}</div>`
+  : v.loginError.kind === "timeout" ? timeoutHTML()
   : `<div class="note" role="alert">${st("err", loginFailure(v.loginError.kind))}</div>`;
 
 const dialogNoticeHTML = (v: ConnectionsView): string => v.dialogNotice
@@ -312,7 +315,15 @@ function appRowHTML(s: StoreService, v: ConnectionsView): string {
   );
 }
 
-const gridHTML = (apps: StoreService[], v: ConnectionsView): string => `<div class="cs-grid">${apps.map((s) => appRowHTML(s, v)).join("")}</div>`;
+function appRowsHTML(apps: StoreService[], v: ConnectionsView): string {
+  return apps.map(s => {
+    const row = appRowHTML(s, v);
+    return v.rowTimeout === s.id && !s.server_id
+      ? `<div role="group" aria-label="${esc(s.name)}">${row}${timeoutHTML()}</div>` : row;
+  }).join("");
+}
+
+const gridHTML = (apps: StoreService[], v: ConnectionsView): string => `<div class="cs-grid">${appRowsHTML(apps, v)}</div>`;
 const sectionHeadHTML = (title: string, action = ""): string => `<div class="cs-sec-head"><h2>${esc(title)}</h2>${action}</div>`;
 
 function sectionHTML(title: string, apps: StoreService[], v: ConnectionsView, more: { attrs: string } | null): string {
@@ -378,7 +389,7 @@ export function bodyHTML(v: ConnectionsView, layout = layoutOf(v)): string {
   const own = layout.list && findsComposio(v.search) ? composioRowHTML(v) : "";
   if (layout.list) {
     const limit = Math.max(v.shown ?? LIST_STEP, LIST_STEP);
-    if (layout.list.length || own) html += (v.search.trim() ? "" : sectionHeadHTML(groupLabel(v.category))) + `<div class="cs-grid">${own}${layout.list.slice(0, limit).map((s) => appRowHTML(s, v)).join("")}</div>`;
+    if (layout.list.length || own) html += (v.search.trim() ? "" : sectionHeadHTML(groupLabel(v.category))) + `<div class="cs-grid">${own}${appRowsHTML(layout.list.slice(0, limit), v)}</div>`;
     else if (Array.isArray(v.catalog) && (!v.configured || Array.isArray(v.composioCatalog))) html += `<p class="cs-none" role="status">${esc(t("conn.noMatch"))}</p>`;
   } else {
     if (layout.recommended.length) html += sectionHTML(t("conn.recommendedFor"), layout.recommended, v, layout.recommendedMore ? { attrs: ' data-conn="recommended-all"' } : null);
@@ -850,6 +861,7 @@ export function createConnections(host: ConnectionsHost): Connections {
   const busy = new Set<string>();
   let login: Login | null = null;
   let loginError: ConnectionsView["loginError"] = null;
+  let rowTimeout: string | null = null;
   let dialogNotice: ConnectionsView["dialogNotice"] = null;
   let formParent: OpenApp | null = null;
   let form: ConnectionForm | null = null;
@@ -911,7 +923,7 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   const view = (): ConnectionsView => ({
     configured, categories, category, keyOpen, keyBusy, keyError,
-    groups, catalog, composioCatalog, composioApps: managed.some(c => c.kind === "composio"), inventory, placed, audit, screen, search, held, shown, recommendedAll, open, toolsOpen, auditOpen, busy, login, loginError, dialogNotice, form, now: Date.now(),
+    groups, catalog, composioCatalog, composioApps: managed.some(c => c.kind === "composio"), inventory, placed, audit, screen, search, held, shown, recommendedAll, open, toolsOpen, auditOpen, busy, login, loginError, rowTimeout, dialogNotice, form, now: Date.now(),
   });
 
   const found = (selector: string): HTMLElement | null => (typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>(selector) : null);
@@ -1255,6 +1267,7 @@ export function createConnections(host: ConnectionsHost): Connections {
     const fromDialog = open && (open.id === key || entryById(open.id)?.id === key || openedGroup()?.id === key) ? open : null;
     dialogNotice = null;
     login = { target: key, name };
+    rowTimeout = null;
     loginError = null;
     redraw();
     let result: { connected: boolean; error?: string; connector?: ManagedConnector };
@@ -1270,7 +1283,9 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (result.connected) {
       loginError = null;
     } else if (result.error !== "cancelled") {
-      if (!fromDialog || open === fromDialog) loginError = { target: key, kind: result.error ?? "error" };
+      if (!fromDialog && result.error === "timeout") rowTimeout = key;
+      else if (!fromDialog || open === fromDialog) loginError = { target: key, kind: result.error ?? "error" };
+      if (result.error === "timeout") refresh();
       if (!fromDialog && result.error !== "timeout") notify(result.error === "toolkit_not_allowed" ? failureText(result.error) : t("plugins.connectFailed"), "err");
     }
     await load();
@@ -1672,7 +1687,7 @@ export function createConnections(host: ConnectionsHost): Connections {
     const grid = target.querySelector<HTMLElement>("[data-cs-body] > .cs-grid");
     if (!grid) { repaintBody(); return; }
     const current = view();
-    grid.insertAdjacentHTML("beforeend", list.slice(from, shown).map((s) => appRowHTML(s, current)).join(""));
+    grid.insertAdjacentHTML("beforeend", appRowsHTML(list.slice(from, shown), current));
     drawn = () => connectionsHTML(current, "", bodyHTML(current, layout));
   }
 
@@ -1733,6 +1748,7 @@ export function createConnections(host: ConnectionsHost): Connections {
     search = ""; held = false;
     screen = "apps";
     seen = null; places.clear();
+    rowTimeout = null;
     loginError = null;
     dialogNotice = null;
     drawn = null; results = undefined;
