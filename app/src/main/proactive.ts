@@ -171,7 +171,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     const light = entryLight(overview, raphael, open, host.feedUnread(), ideasSeen());
     patchHTML(entry, `${raphael ? faceHTML(raphael, 28, { moving: true }) : ""}${lightHTML(light)}`);
     const words = raphael && rowWords(raphael, raphael.preview);
-    entry.dataset.line = words?.text ?? ""; entry.dataset.lineKind = words?.kind ?? "";
+    entry.dataset.line = words?.text ?? "";
     entry.dataset.name = raphaelName();
     nameTip();
     entry.setAttribute("aria-label", light ? `${raphaelName()} · ${lightName(light)}` : raphaelName());
