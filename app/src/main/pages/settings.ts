@@ -52,7 +52,7 @@ import { createServices, syncServiceSaves } from "../services";
 import { cliDirectoryHTML, createCliBrains } from "../cli-brains";
 import { createProviders } from "../providers";
 import { mountUsageAnalytics, type UsageAnalyticsMount } from "../usage-analytics";
-import { bindUsageReadings, createUsageAnalysis } from "../usage-analysis";
+import { bindLegendRow, bindUsageReadings, createUsageAnalysis } from "../usage-analysis";
 import { createUsageCap } from "../usage-cap";
 import { MonitorSwitch } from "../monitor";
 import type { AppContext, AudioDevices, BrainSettings, DeviceSettings, LocalModel, MainEvent, ModelCatalog, ModelRole, Page, PageArgument, SettingsPane, Status } from "../types";
@@ -227,10 +227,11 @@ export function createSettings(app: AppContext): SettingsPage {
   const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render(),
     directoryLead: role => cliDirectoryHTML(cliBrains.view(), role) });
   const analysis = createUsageAnalysis({
-    api: { usageAnalytics: (range) => api.usageAnalytics(range), usageByTool: (range) => api.usageByTool(range), membersList: () => api.membersList(getLocale()) },
+    api: { usageAnalytics: (range) => api.usageAnalytics(range), membersList: () => api.membersList(getLocale()) },
     redraw: () => { if (visible && pane === "usage" && usageTab === "analysis") render(); },
   });
   bindUsageReadings(el);
+  bindLegendRow(el);
   const cap = createUsageCap({ limit: () => limitOf(view()), save: (limit) => changeBrain("monthly_limit_usd", limit) });
   app.onEvent((event) => {
     providers.followEvent(event);
@@ -319,7 +320,7 @@ export function createSettings(app: AppContext): SettingsPage {
           },
         };
       default:
-        return rules.menuFor(k) ?? connections.menuFor(k) ?? analysis.menuFor(k);
+        return rules.menuFor(k) ?? connections.menuFor(k);
     }
   }
 

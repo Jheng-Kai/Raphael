@@ -21,7 +21,7 @@ const api = vi.hoisted(() => ({
   providersKinds: vi.fn(), providersList: vi.fn(), providersModels: vi.fn(), providersAdd: vi.fn(), providersTest: vi.fn(), servicesStatus: vi.fn(), speechVoices: vi.fn(),
   brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(),
   chatgptStatus: vi.fn(async () => ({ signed_in: false })), chatgptSignIn: vi.fn(), chatgptCancel: vi.fn(), chatgptSignOut: vi.fn(), chatgptModels: vi.fn(async () => ({ models: [] })),
-  usageAllowances: vi.fn(), usageAnalytics: vi.fn(), usageByTool: vi.fn(), membersList: vi.fn(),
+  usageAllowances: vi.fn(), usageAnalytics: vi.fn(), membersList: vi.fn(),
   toolsetsList: vi.fn(async () => { throw new Error("offline"); }), connectorsStatus: vi.fn(async () => { throw new Error("offline"); }),
   integrationsAudit: vi.fn(async () => { throw new Error("offline"); }), integrationsInventory: vi.fn(async () => { throw new Error("offline"); }),
   integrationsCatalog: vi.fn(), keychainAskAgain: vi.fn(), keepAwakeGet: vi.fn(async () => false), keepAwakeSet: vi.fn(),
@@ -331,7 +331,6 @@ beforeEach(() => {
   api.brainsCli.mockResolvedValue({ clis: [] });
   api.usageAllowances.mockResolvedValue({ brains: [{ id: "codex", name: "Codex", source: "live", windows: [{ period: "weekly", remaining_percent: 89, resets_at: 1792900000 }] }] });
   api.usageAnalytics.mockResolvedValue(ANALYTICS);
-  api.usageByTool.mockRejectedValue(new Error("offline"));
   api.membersList.mockRejectedValue(new Error("offline"));
   api.settingsSet.mockImplementation(async (key: string, value: string) => ({ settings: { stt_engine: "cloud", [key]: value } }));
 });
@@ -346,12 +345,9 @@ const ANALYTICS = {
     model: { total: 2, series: [series("openai/gpt-6-sol", [0.5, 0.5, 0, 0.5, 0, 0, 0.5], 1)] },
     provider: { total: 2, series: [series("openrouter", [0.5, 0.5, 0, 0.5, 0, 0, 0.5], 1, "OpenRouter")] },
     billing: { total: 2, series: [series("api", [0.5, 0.5, 0, 0.5, 0, 0, 0.5], 1)] },
+    member: { total: 2, series: [series("0", [0.5, 0, 0, 0.5, 0, 0, 0.5], 0.75, "Raphael"), series("2", [0, 0.5, 0, 0, 0, 0, 0], 0.25, "Mori")] },
   },
   spend: { api_usd: 2, plan_usd: 0, unpriced: 0 },
-  members: [{ id: 0, name: "Raphael", role: "", turns: 12, cost_usd: 1.5, plan_usd: 0, share: 0.75, models: [{ model: "openai/gpt-6-sol", turns: 12, cost_usd: 1.5 }] },
-    { id: 2, name: "Mori", role: "", turns: 4, cost_usd: 0.5, plan_usd: 0, share: 0.25, models: [{ model: "openai/gpt-6-sol", turns: 4, cost_usd: 0.5 }] }],
-  tools: { total: 5, series: [series("web_search", [1, 0, 2, 0, 0, 1, 1], 1)] },
-  messages_by: { model: { total: 16, series: [series("openai/gpt-6-sol", [2, 2, 2, 2, 2, 2, 4], 1)] }, source: { total: 16, series: [series("app", [2, 2, 2, 2, 2, 2, 4], 1)] } },
 };
 
 test("the gear of this month's card opens the monthly limit: no limit, or a limit in US$, each stored at once", async () => {
@@ -406,34 +402,52 @@ test("an amount typed in the monthly limit is stored when the popover is closed 
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("monthly_limit_usd", 12.5);
 });
 
-test("分析 reads its period from the core when it is opened, draws its sections and where the spend went, and reads 30 days when asked", async () => {
+test("分析 reads its period from the core when it is opened, groups the one card without reading again, and reads 30 days when asked", async () => {
   api.membersList.mockResolvedValue({ members: [{ id: 0, name: "Raphael", avatar: "" }, { id: 2, name: "Mori", avatar: "" }], groups: [] });
-  api.usageByTool.mockResolvedValue({ range: "7d", parts: [
-    { part: "messages", name: null, tokens: 9000, cost_usd: 0.09, reported_cost_usd: 0 },
-    { part: "tool_results", name: "web_search", tokens: 4000, cost_usd: 0.04, reported_cost_usd: 0 },
-    { part: "output", name: null, tokens: 500, cost_usd: 0.025, reported_cost_usd: 0 },
-  ] });
   await mount("usage");
   expect(api.usageAnalytics).not.toHaveBeenCalled();
-  expect(api.usageByTool).not.toHaveBeenCalled();
   click('[data-usage-tab="analysis"]'); await flush();
   expect(api.usageAnalytics).toHaveBeenCalledExactlyOnceWith("7d");
-  expect(api.usageByTool).toHaveBeenCalledExactlyOnceWith("7d");
-  expect([...page.el.querySelectorAll<HTMLElement>("[data-ua-section]")].map((s) => s.dataset.uaSection)).toEqual(["cost", "people", "tools", "messages", "parts"]);
-  expect([...page.el.querySelectorAll('[data-ua-card="cost"] .ua-lname')].map((n) => n.textContent)).toEqual(["Conversations", "Dictation tidying"]);
-  expect([...page.el.querySelectorAll("#ua-people tbody th")].map((n) => n.textContent)).toEqual(["Raphael", "Mori"]);
-  expect([...page.el.querySelectorAll(".ua-slice")].map((slice) => [slice.getAttribute("data-name"), ...JSON.parse(slice.getAttribute("data-v")!)]))
-    .toEqual([["Conversation", "9,000", "US$0.09"], ["Tool result: web_search", "4,000", "US$0.04"], ["Output", "500", "US$0.03"]]);
+  expect([...page.el.querySelectorAll<HTMLElement>("[data-ua-section]")].map((s) => s.dataset.uaSection)).toEqual(["cost"]);
+  const names = () => [...page.el.querySelectorAll('[data-ua-card="cost"] .ua-lname')].map((n) => n.textContent);
+  expect(names()).toEqual(["Conversations", "Dictation tidying"]);
   expect(page.el.querySelectorAll(".ua-tip")).toHaveLength(1);
-  click('[data-k="ua-group"]');
-  click('#app-popover [data-value="provider"]'); await flush();
-  expect([...page.el.querySelectorAll('[data-ua-card="cost"] .ua-lname')].map((n) => n.textContent)).toEqual(["OpenRouter"]);
-  click('[data-ua-range="30d"]'); await flush();
+  const by = () => page.el.querySelector<HTMLButtonElement>('[data-ua-group="member"]')!;
+  by().focus();
+  by().click(); await flush();
+  expect(names()).toEqual(["Raphael", "Mori"]);
+  expect(by().getAttribute("aria-pressed")).toBe("true");
+  expect(document.activeElement).toBe(by());
+  expect(api.usageAnalytics).toHaveBeenCalledTimes(1);
+  let late!: (value: unknown) => void;
+  api.usageAnalytics.mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }));
+  const month = () => page.el.querySelector<HTMLButtonElement>('[data-ua-range="30d"]')!;
+  month().focus();
+  month().click(); await flush();
+  expect(document.activeElement).toBe(month());
+  late(ANALYTICS); await flush();
+  expect(document.activeElement).toBe(month());
   expect(api.usageAnalytics).toHaveBeenLastCalledWith("30d");
-  expect(api.usageByTool).toHaveBeenLastCalledWith("30d");
   expect(page.el.querySelector('[data-ua-range="30d"]')!.getAttribute("aria-pressed")).toBe("true");
-  click('[data-ua-messages="source"]');
-  expect([...page.el.querySelectorAll('[data-ua-card="messages"] .ua-lname')].map((n) => n.textContent)).toEqual(["Typed"]);
+  expect(names()).toEqual(["Raphael", "Mori"]);
+});
+
+test("Escape closes the reading of a focused chart and leaves Settings open, and the next Escape leaves as usual", async () => {
+  closeSettings.mockClear();
+  await mount("usage");
+  click('[data-usage-tab="analysis"]'); await flush();
+  const plot = page.el.querySelector<HTMLElement>(".ua-plot")!;
+  const matches = plot.matches.bind(plot);
+  plot.matches = ((selector: string) => selector === ":focus-visible" || matches(selector)) as typeof plot.matches;
+  plot.focus();
+  const tip = page.el.querySelector<HTMLElement>(".ua-tip")!;
+  expect(tip.hidden).toBe(false);
+  const escape = (): void => { plot.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); };
+  escape(); await flush();
+  expect(tip.hidden).toBe(true);
+  expect(closeSettings).not.toHaveBeenCalled();
+  escape(); await flush();
+  expect(closeSettings).toHaveBeenCalledTimes(1);
 });
 
 test("分析's 詳細分析 switch turns the member panel's 分析 on in the device settings", async () => {
@@ -443,23 +457,6 @@ test("分析's 詳細分析 switch turns the member panel's 分析 on in the dev
   expect(toggle.getAttribute("aria-checked")).toBe("false");
   toggle.click(); await flush();
   expect(setDevice).toHaveBeenCalledExactlyOnceWith({ detailed_analysis: true });
-});
-
-test("誰花最多's 顯示更多 shows everyone and the same button folds them back to five, keeping the focus", async () => {
-  const people = Array.from({ length: 7 }, (_, id) => ({ id, name: `P${id}`, role: "", turns: 10 - id, cost_usd: 1 - id / 10, plan_usd: 0, share: 0, models: [] }));
-  api.usageAnalytics.mockResolvedValue({ ...ANALYTICS, members: people });
-  await mount("usage");
-  click('[data-usage-tab="analysis"]'); await flush();
-  const button = () => page.el.querySelector<HTMLButtonElement>("[data-ua-more]")!;
-  const rows = () => page.el.querySelectorAll(".ua-table tbody tr").length;
-  expect([rows(), button().textContent, button().getAttribute("aria-expanded")]).toEqual([5, "Show more", "false"]);
-  button().focus();
-  button().click(); await flush();
-  expect([rows(), button().textContent, button().getAttribute("aria-expanded")]).toEqual([7, "Show less", "true"]);
-  expect(document.activeElement).toBe(button());
-  button().click(); await flush();
-  expect([rows(), button().textContent, button().getAttribute("aria-expanded")]).toEqual([5, "Show more", "false"]);
-  expect(document.activeElement).toBe(button());
 });
 
 test("keeps drawing and video unset until the owner chooses their separate paid models", async () => {

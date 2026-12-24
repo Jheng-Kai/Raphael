@@ -39,10 +39,10 @@ const head = (mark: string, name: string, who: string): string =>
   `<header><h4>${providerMark(mark)}${esc(name)}</h4>${who ? `<span class="run-who">${esc(who)}</span>` : ""}</header>`;
 
 const meterHTML = (o: { name: string; when: string; left: string; percent: number | null; label: string; notes?: string[] }): string =>
-  `<div class="run-window"><span class="run-window-name">${esc(o.name)}</span>` +
-  `<div class="run-window-line"><span>${esc(o.when)}</span>${o.left ? `<strong class="num">${esc(o.left)}</strong>` : ""}</div>` +
+  `<div class="run-window"><div class="run-window-words"><span class="run-window-name">${esc(o.name)}</span><span class="run-window-when">${esc(o.when)}</span>` +
+  (o.notes ?? []).map((note) => `<small>${esc(note)}</small>`).join("") + `</div>` +
   (o.percent !== null ? `<div class="run-bar-track" role="progressbar" aria-label="${esc(o.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${o.percent}"><i style="width:${o.percent}%"></i></div>` : "") +
-  (o.notes ?? []).map((note) => `<small>${esc(note)}</small>`).join("") + `</div>`;
+  (o.left ? `<strong class="run-window-left num">${esc(o.left)}</strong>` : "") + `</div>`;
 
 function windowHTML(name: string, source: string | undefined, w: CliAllowanceWindow, now: number, credits = false): string {
   const state = windowState(source, w, now), over = state.kind === "reset";
