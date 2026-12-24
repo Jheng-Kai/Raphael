@@ -966,14 +966,14 @@ among them) and need a developer app of the owner's own. Nothing in the store is
   normal browser sign-in with the auth config in the session (`auth_configs`). Missing or wrong fields are
   `needs_key`, `needs_own_app`, `key_rejected`; a Composio key that is missing or refused is `missing_key`. Giving the app
   back deletes the account and the auth config and starts the session again (a session update only adds auth configs).
-- Window: `connection-setup.ts` is the one form (store `conn.join` and the chat card's `card.enterKey` / `card.setupApp`: "Enter key" / "Set up app"): masked
+- Window: `connection-setup.ts` is the one form (the chat card's `card.enterKey` / `card.setupApp`: "Enter key" / "Set up app"): masked
   fields for what the service asks, the catalog's guide link when it has one, the redirect address with a copy button
   for a developer app, and one line that Composio keeps it. It writes no steps of its own: the chat card's `setup.where` ("Where to get it")
   adds only the steps its member passed to `connect_app` as `guide` (1 to 8 lines, with an https source seen in the
   conversation, else `source_not_seen` / `bad_guide`), stored on the card (`connect_cards.guide`, `data-guide` on the
   slot), with a link named by the source's host (R-CONNECT-CHAT-05). With neither, the card has no `setup.where`. A row of the
-  store says `setup.needsKey` / `setup.needsOwnApp` ("Needs an API key" / "Needs your own developer app") in words; no `conn.join` is disabled for want of anything. Without a Composio key
-  the store row says so and its button adds the key.
+  store says nothing of what the app asks for, and no `conn.join` is disabled for want of anything: for a key or a developer
+  app, `conn.join` hands over to the conversation.
 - Chat (R-CONNECT-CHAT-01): `connect-app:<slug>` tells Raphael to call `connect_app` and explain the returned setup
   guide in the owner's language. When Composio needs a key, `request_secret` with `connection: "composio"` opens a
   secure card in the conversation. Saving uses the same connector vault as Settings and resumes setup for the app.
@@ -988,7 +988,7 @@ among them) and need a developer app of the owner's own. Nothing in the store is
 npm run look -- plugins-store-needs plugins-store-needs-page plugins-setup-key plugins-setup-own-app connector-key connector-app connector-key-form connector-key-sent connector-key-rejected connector-failed-continued --theme both --width 1120,720,1920x1080
 ```
 
-`plugins-store-needs` requires the words on each row and no disabled `conn.join`; the `setup-*` checks require masked
+`plugins-store-needs` requires that no row says what it asks and that no `conn.join` is disabled; the `setup-*` checks require masked
 fields, the catalog's guide link and no made-up steps, the redirect address for a developer app, a key that is in no page text and no call
 but the one that adds the app, and an emptied masked field after a refusal; `card-*` checks require the same for the chat.
 
@@ -1091,11 +1091,11 @@ look, judge, native providers and live models are outside this offline repair.
 
 ## One button per row, one way back, one mark, a search that finds the name (R-UI-154, R-UI-155, R-APPS-SEARCH-01, R-APPS-MARK-01)
 
-A row of Connect Apps is one button with `conn.connect`, a check mark with `conn.tab.installed` or its switch on its fill, whose round corners the list never cuts; the connected
+A row of Connect Apps is one button with `conn.connect`, the plain word `conn.tab.installed` or its switch on its fill, whose round corners the list never cuts; the connected
 list has the shared back button at the left of its bar and its title in the middle; a search orders apps by how well their names answer it; the @ menu draws the logo the list draws.
 A publisher is never a name in that order: every managed app has Composio as its publisher, so a search for 「composio」 ranked two
 thousand apps level with one another; it counts only with the ids and other names that hold the query (`storeNameRank`). A search
-that Composio's name starts with (three letters or more) puts Composio itself first (`composioRowHTML`): a check mark with `conn.tab.installed` when its key is
+that Composio's name starts with (three letters or more) puts Composio itself first (`composioRowHTML`): the plain word `cards.templateSaved` ("Saved") when its key is
 there, `plugins.configure` ("Add Composio key") when not, and its row opens the key's dialog either way.
 
 ```powershell
