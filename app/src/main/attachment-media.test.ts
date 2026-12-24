@@ -3,7 +3,8 @@ import { attachmentSource } from "./api";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createAttachmentMedia } from "./attachment-media";
 import { sentFileHTML } from "./attachments";
-import { resetMediaCache } from "./media-cache";
+import { t } from "./i18n";
+import { knownMediaUrl, resetMediaCache } from "./media-cache";
 
 vi.mock("./api", () => ({ attachmentSource: vi.fn(async (id: string) => `http://raphael-media.localhost/${id}`) }));
 
@@ -166,4 +167,63 @@ test("a picture drawn again takes the copy already loaded at once and never stan
   expect(root.querySelector("img")!.getAttribute("src")).toBe(url);
   expect(attachmentSource).toHaveBeenCalledOnce();
   expect(read).not.toHaveBeenCalled();
+});
+
+test("unreadable pictures keep their name and retry a fresh read and decode only when opened", async () => {
+  for (const failure of ["read", "decode", "display"]) {
+    resetMediaCache();
+    const id = "a".repeat(32) + ".png", name = "Planning <notes>.png";
+    const root = document.body.appendChild(document.createElement("div"));
+    const html = sentFileHTML({ id, name, mime: "image/png" });
+    root.innerHTML = html;
+    const read = vi.fn().mockRejectedValue(new Error("unavailable")), open = vi.fn();
+    const decode = vi.fn(async () => {});
+    vi.stubGlobal("Image", class extends DecodedImage { decode = decode; });
+    vi.mocked(attachmentSource).mockClear();
+    if (failure === "read") vi.mocked(attachmentSource).mockRejectedValueOnce(new Error("missing"));
+    if (failure === "decode") decode.mockRejectedValueOnce(new Error("invalid image"));
+    const media = createAttachmentMedia(root, read);
+    media.sync();
+    await settle();
+    if (failure === "display") root.querySelector("img")!.dispatchEvent(new Event("error"));
+    expect(knownMediaUrl(id)).toBeUndefined();
+    expect(root.querySelector("button")!.textContent).toContain(t("members.panelReadFailed"));
+    root.innerHTML = html;
+    media.sync();
+    await settle();
+    const button = root.querySelector("button")!;
+    expect(button.textContent).toContain(name);
+    expect(button.querySelector("img")!.hidden).toBe(true);
+    expect(button.getAttribute("aria-label")).toContain(t("members.panelReadFailed"));
+    expect(attachmentSource).toHaveBeenCalledOnce();
+    decode.mockRejectedValueOnce(new Error("still unreadable"));
+    media.show(button, open);
+    media.show(button, open);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    await settle();
+    expect(attachmentSource).toHaveBeenCalledTimes(2);
+    expect(open).not.toHaveBeenCalled();
+    expect(button.textContent).toContain(t("members.panelReadFailed"));
+    media.show(button, open);
+    await settle();
+    expect(attachmentSource).toHaveBeenCalledTimes(3);
+    expect(open).toHaveBeenCalledExactlyOnceWith(knownMediaUrl(id));
+    expect(button.getAttribute("aria-label")).toBe(name);
+    expect(button.hasAttribute("aria-busy")).toBe(false);
+    expect(button.textContent).toBe("");
+    expect(button.querySelector("img")!.hidden).toBe(false);
+    media.reset();
+    root.remove();
+  }
+});
+
+test("leaving a conversation while a picture opens cancels the viewer and feedback", async () => {
+  const id = "b".repeat(32) + ".png", root = document.body.appendChild(document.createElement("div"));
+  root.innerHTML = sentFileHTML({ id, name: "Plan.png", mime: "image/png" });
+  const media = createAttachmentMedia(root, vi.fn()), open = vi.fn();
+  media.show(root.querySelector("button")!, open);
+  media.reset();
+  await settle();
+  expect(open).not.toHaveBeenCalled();
+  expect(root.querySelector("[role=status],img[src]")).toBeNull();
 });

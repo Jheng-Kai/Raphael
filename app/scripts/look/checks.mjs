@@ -3011,14 +3011,15 @@ export function checkRendered(name, context = {}) {
     require(!window.__look.calls.some(c => c.method === 'settings.set' && ['image_model','video_model'].includes(c.params.key)), 'viewing or repair never chooses a paid model');
     return {check:name};
   }
-  if (name === 'generated-image' || name === 'generated-video') {
-    const selector = name === 'generated-image' ? 'img[data-attachment]' : 'video[data-attachment]';
-    const element = document.querySelector('.ra-body ' + selector);
+  if (['generated-image', 'generated-image-failed', 'generated-video'].includes(name)) {
+    const selector = name === 'generated-video' ? 'video[data-attachment]' : 'img[data-attachment]', element = document.querySelector('.ra-body ' + selector);
+    if (name === 'generated-image-failed') { const button = element?.closest('.attachment-picture'), note = button?.querySelector('.picture-error');
+      require(element?.hidden && visible(note) && !button.disabled && note.textContent.includes(element.alt) && note.lastElementChild?.textContent && !document.querySelector('.media-lightbox'), 'the picture keeps its name and offers another try in place'); return {check:name};
+    }
     require(document.querySelectorAll(selector).length === 1, 'the generated output is not also fabricated as owner input');
     require(visible(element) && element.src === `http://raphael-media.localhost/${element.dataset.attachment}`, name === 'generated-image' ? 'the stored image is loaded by its id from the media protocol' : 'the stored video streams by its id from the media protocol');
     require(!window.__look.calls.some(c => c.method === 'attachments.get'), 'no stored copy crosses IPC as base64');
-    require(name !== 'generated-image' || element.naturalWidth > 0, 'the image decoded');
-    require(name !== 'generated-video' || (!element.controls && element.readyState >= 1 && element.closest('.mp[data-mp="video"]')?.querySelector('[data-mp-act="toggle"]')), 'our own video player has playable metadata');
+    require(name === 'generated-image' ? element.naturalWidth > 0 : !element.controls && element.readyState >= 1 && element.closest('.mp[data-mp="video"]')?.querySelector('[data-mp-act="toggle"]'), 'the image decodes or our video player has playable metadata');
     return {check:name,id:element.dataset.attachment};
   }
   if (['video-player-rest', 'video-player-hover', 'video-player-playing', 'video-player-space'].includes(name)) {
@@ -9583,10 +9584,9 @@ export function checkRendered(name, context = {}) {
       return { check: name };
     }
     if (name === "page-dashboard-lines") {
-      const chart = root.querySelector('[data-report-chart="6"]');
+      const chart = root.querySelector('[data-report-chart="6"]'), tip = chart.querySelector(".rc-tip");
       require(chart.querySelectorAll(".rc-line").length === 4 && chart.querySelectorAll(".rc-dot:not(.rc-hover)").length === 3, "three lines, one of them in two stretches around its gap, each with its last point");
       require(chart.querySelector(".rc-cross") && chart.querySelectorAll(".rc-hover").length >= 2 && !root.querySelector('[data-report-chart]:not([data-report-chart="6"]) :is(.is-on,.rc-cross,.rc-hover,.rc-tip)'), "only the current plot has a hairline, highlighted points and values");
-      const tip = chart.querySelector(".rc-tip");
       require(tip && visible(tip) && tip.querySelectorAll(".rc-tr").length === 3, "the box names each line with its value");
       return { check: name };
     }

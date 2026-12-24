@@ -1,45 +1,89 @@
 import { bindPlayers } from "./media-player";
-import { isKept, keepDecoded, knownMediaUrl, mediaUrl, STORED_ID, type ReadStored } from "./media-cache";
+import { pictureFeedback } from "./picture-feedback";
+import { forgetPicture, isKept, keepDecoded, knownMediaUrl, mediaUrl, STORED_ID, type ReadStored } from "./media-cache";
 
 export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
   let epoch = 0;
   const players = new Set<HTMLMediaElement>();
   const watched = new WeakSet<HTMLImageElement>();
+  const failed = new Set<string>();
+  const reading = new Map<string, Promise<string | undefined>>();
+  const feedback = (image: HTMLImageElement, state: "failed" | "loading" | "ready"): void => {
+    const button = image.closest<HTMLElement>('[data-act="attachment-image"]');
+    if (!button) return;
+    image.hidden = state !== "ready";
+    if (image.hidden) image.removeAttribute("src");
+    pictureFeedback(button, image.alt, state);
+  };
+  const fail = (id: string): void => {
+    failed.add(id);
+    for (const image of root.querySelectorAll<HTMLImageElement>(`img[data-attachment="${id}"]`)) feedback(image, "failed");
+  };
   const apply = (id: string, url: string): void => {
     for (const node of root.querySelectorAll<HTMLImageElement | HTMLMediaElement>(`img[data-attachment="${id}"],video[data-attachment="${id}"],audio[data-attachment="${id}"]`)) {
+      if (node instanceof HTMLImageElement) feedback(node, "ready");
       if (node.getAttribute("src") !== url) node.src = url;
     }
   };
   const watch = (image: HTMLImageElement, id: string): void => {
     if (watched.has(image)) return;
     watched.add(image);
+    image.addEventListener("error", () => {
+      const url = image.getAttribute("src");
+      if (!url || !root.contains(image) || knownMediaUrl(id) !== url) return;
+      forgetPicture(id, url);
+      fail(id);
+    });
     const keep = (): void => keepDecoded(id, image);
     if (image.complete && image.naturalWidth) keep();
     else image.addEventListener("load", keep);
   };
   const source = (button: HTMLElement): string | undefined => {
     const id = button.dataset.attachment;
-    if (id) return knownMediaUrl(id);
+    if (id) return !failed.has(id) && isKept(id) ? knownMediaUrl(id) : undefined;
     const src = button.querySelector("img")?.getAttribute("src");
     if (src && button.classList.contains("cmp-pic")) return src;
     return src && /^data:image\/(png|jpeg|webp|gif|avif|bmp);base64,/.test(src) ? src : undefined;
   };
-  const decoded = (id: string, url: string): Promise<void> => {
-    const image = new Image();
-    image.src = url;
-    return image.decode().then(() => keepDecoded(id, image), () => { });
+  const picture = (id: string): Promise<string | undefined> => {
+    const pending = reading.get(id);
+    if (pending) return pending;
+    const generation = epoch;
+    const request = (async () => {
+      let url: string | undefined;
+      try {
+        url = await mediaUrl(id, read);
+        if (generation !== epoch) return;
+        if (!isKept(id)) {
+          const image = new Image();
+          image.src = url;
+          await image.decode();
+          if (generation !== epoch) return;
+          keepDecoded(id, image);
+        }
+        failed.delete(id);
+        apply(id, url);
+        return url;
+      } catch {
+        if (generation !== epoch) return;
+        if (url) forgetPicture(id, url);
+        fail(id);
+      } finally {
+        if (generation === epoch) reading.delete(id);
+      }
+    })();
+    reading.set(id, request);
+    return request;
   };
   const load = (node: Element): void => {
     const id = (node as HTMLElement).dataset.attachment;
-    if (!id || !STORED_ID.test(id)) return;
-    const picture = node instanceof HTMLImageElement && !isKept(id);
-    const known = knownMediaUrl(id);
-    if (known && !picture) { apply(id, known); return; }
+    if (!id || !STORED_ID.test(id) || !root.contains(node)) return;
+    if (node instanceof HTMLImageElement) {
+      if (!failed.has(id)) void picture(id);
+      return;
+    }
     const generation = epoch;
-    mediaUrl(id, read)
-      .then(async url => { if (picture) await decoded(id, url); return url; })
-      .then(url => { if (generation === epoch) apply(id, url); })
-      .catch(() => {});
+    void mediaUrl(id, read).then(url => { if (generation === epoch) apply(id, url); }, () => {});
   };
   const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
     for (const entry of entries) if (entry.isIntersecting) {
@@ -55,10 +99,14 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
       bindPlayers(root);
       for (const node of root.querySelectorAll<HTMLElement>("img[data-attachment],video[data-attachment],audio[data-attachment]")) {
         const id = node.dataset.attachment ?? "";
-        if (node instanceof HTMLImageElement) watch(node, id);
+        if (node instanceof HTMLImageElement) {
+          watch(node, id);
+          if (failed.has(id) && !isKept(id)) { feedback(node, reading.has(id) ? "loading" : "failed"); continue; }
+          if (node.hidden && isKept(id)) { failed.delete(id); feedback(node, "ready"); }
+        }
         const known = knownMediaUrl(id);
         if (known && node.getAttribute("src") === known) continue;
-        if (known && node instanceof HTMLImageElement && isKept(id)) { node.src = known; continue; }
+        if (known && (!(node instanceof HTMLImageElement) || isKept(id))) { node.setAttribute("src", known); continue; }
         if (observer) observer.observe(node.closest(".attachment-audio") ?? node);
         else load(node);
       }
@@ -67,10 +115,19 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
     show(button: HTMLElement, open: (src: string) => void): void {
       const src = source(button), id = button.dataset.attachment;
       if (src) open(src);
-      else if (id && STORED_ID.test(id)) void mediaUrl(id, read).then(url => { if (button.isConnected) open(url); }, () => {});
+      else if (id && STORED_ID.test(id) && !button.hasAttribute("aria-busy")) {
+        button.setAttribute("aria-busy", "true");
+        if (failed.has(id)) pictureFeedback(button, button.querySelector("img")?.alt ?? "", "loading");
+        const generation = epoch;
+        void picture(id).then(url => {
+          button.removeAttribute("aria-busy");
+          if (url && generation === epoch && button.isConnected && root.contains(button)) open(url);
+        });
+      }
     },
     reset(): void {
       epoch++;
+      reading.clear(); failed.clear();
       for (const player of players) player.pause();
       players.clear();
       observer?.disconnect();

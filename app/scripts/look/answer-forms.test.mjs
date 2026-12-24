@@ -503,3 +503,20 @@ it("connected drafts stay readable without opening a disclosure", () => {
     expect(() => checkRendered("card-message")).toThrow("wraps");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
+
+it("an unreadable stored picture stays named and actionable in the thread", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<div class="ra-body"><button class="attachment-picture"><img data-attachment hidden alt="Plan.png"><span class="picture-error"><bdi>Plan.png</bdi><span>Could not load. Try again.</span></span></button></div>';
+  vi.stubGlobal("document", doc);
+  try {
+    const note = doc.querySelector(".picture-error");
+    note.checkVisibility = () => true;
+    note.getBoundingClientRect = () => ({width: 96, height: 96});
+    expect(() => checkRendered("generated-image-failed")).not.toThrow();
+    doc.querySelector("button").disabled = true;
+    expect(() => checkRendered("generated-image-failed")).toThrow("another try");
+    doc.querySelector("button").disabled = false;
+    doc.querySelector("bdi").remove();
+    expect(() => checkRendered("generated-image-failed")).toThrow("name");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});

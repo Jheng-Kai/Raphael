@@ -8,6 +8,7 @@ import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, 
 import { mountRichContent } from "./message-rich";
 import { mountStageDrop } from "./attachments";
 import { createAttachmentMedia } from "./attachment-media";
+import { openMediaLightbox } from "./media-lightbox";
 import { patchThread } from "./thread-diff";
 import { hasConversationCards, conversationCardsHTML, copyActionHTML, messageActionsHTML, filesHTML, partActionsHTML, pictureActionsHTML, withFilesHTML } from "./timeline";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "./reply-speech";
@@ -149,9 +150,10 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     return message ? { reactions: message.reactions ?? [], react: (emoji, active) => api.core("rooms.react", { room_id: roomId, message_id: message.id, emoji, active }) } : null;
   }, () => { void refresh().catch(error => toaster.info(describeError(error), composer.el)); }, error => toaster.info(describeError(error), composer.el));
   pane.addEventListener("click", event => {
-    const button = (event.target as Element).closest<HTMLElement>('[data-act="copy-message"], [data-act="copy-picture"], [data-act="attachment-open"], [data-act="read-aloud"]');
+    const button = (event.target as Element).closest<HTMLElement>('[data-act="copy-message"], [data-act="copy-picture"], [data-act="attachment-open"], [data-act="attachment-image"], [data-act="read-aloud"]');
     if (!button) return;
     event.stopPropagation();
+    if (button.dataset.act === "attachment-image") { media.show(button, src => openMediaLightbox(button, src)); return; }
     if (button.dataset.act === "attachment-open") { void api.openAttachment(button.dataset.id ?? "").catch(error => toaster.info(describeError(error), composer.el)); return; }
     if (button.dataset.act === "copy-picture") {
       const picture = pictureIdAt(button);
