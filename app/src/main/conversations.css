@@ -25,7 +25,7 @@
 @media (prefers-reduced-motion: reduce) { .mb-pill-go, .conversation-trigger .mb-pill::before { transition: none; } }
 .conversation-trigger .mb-pill .av { --av: var(--pa-pill-av) !important; flex-shrink: 0; }
 .mb-chat { position: relative; }
-.mb-chat > .ra-find:not([hidden]) + .ra-stage { --find-room: max(0px, calc(var(--pa-top) + var(--h-ctl-lg) + var(--sp-2) - var(--row-lead))); }
+.mb-chat > .ra-find:not([hidden]) + .ra-stage { --find-room: calc(var(--h-ctl-lg) + var(--sp-2)); }
 .mb-chat .ra-scroll { --ra-lead-fade: calc(var(--row-lead) + var(--sp-2)); padding-top: calc(var(--row-lead) + var(--find-room, 0px)); scroll-padding-top: calc(var(--ra-lead-fade) + var(--find-room, 0px)); }
 .mb-chat .ra-wait { padding-top: calc(var(--row-lead) + var(--sp-5)); }
 .mb-chat .ra-stage > .pending-questions { --q-inset: var(--pa-dock-x); margin-top: calc(var(--row-lead) + var(--find-room, 0px) + 2px - var(--sp-2)); padding-bottom: 0; width: 100%; max-width: calc(var(--pa-colw) + 2 * var(--q-inset)); padding-inline: var(--q-inset); }

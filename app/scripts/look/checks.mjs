@@ -7511,7 +7511,7 @@ export function checkRendered(name, context = {}) {
       const chat = stage.parentElement, thread = stage.querySelector(':scope > .ra-scroll > .ra-col');
       const find = chat.querySelector(':scope > .ra-find'), peer = chat.querySelector(':scope > .peer-chat .peer-thread');
       if (shown(thread)) align("the thread", composer, thread);
-      if (shown(find)) { const at = find.getBoundingClientRect(), pane = chat.getBoundingClientRect(); require(at.width <= 316 && at.left >= pane.left && at.right <= pane.right, `the search box floats inside the conversation: ${round(at.left)}-${round(at.right)} against ${round(pane.left)}-${round(pane.right)}`); }
+      if (shown(find)) { const at = find.getBoundingClientRect(), pane = chat.getBoundingClientRect(); require(at.width <= 316 && at.left >= pane.left && at.right <= pane.right && at.top >= (chat.querySelector(".rz-tabs:not([hidden])")?.getBoundingClientRect().bottom ?? 0), `the search box floats inside the conversation: ${round(at.left)}-${round(at.right)} against ${round(pane.left)}-${round(pane.right)}`); }
       if (shown(peer)) align("the members' conversation", composer, peer);
     }
     for (const pane of document.querySelectorAll('.room-side-thread')) {

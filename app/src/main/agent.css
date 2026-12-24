@@ -81,9 +81,8 @@
 .page-agent .btn.status-light[data-dot="needs"]::after { background: var(--warn); }
 .page-agent .btn.status-light[data-dot="failed"]::after { background: var(--err); }
 
-.ra-find { position: absolute; z-index: 3; top: var(--pa-top); right: var(--sp-3); box-sizing: border-box; display: flex; align-items: center; width: min(315px, calc(100% - 2 * var(--sp-3))); height: var(--h-ctl-lg); padding: 0 5px 0 10.5px; border: var(--hair) solid var(--float-edge); border-radius: var(--r-md); background: var(--float); box-shadow: var(--shadow-soft); }
+.ra-find { position: absolute; z-index: 3; top: calc(var(--pa-top) + var(--row-hang)); right: var(--sp-3); box-sizing: border-box; display: flex; align-items: center; width: min(315px, calc(100% - 2 * var(--sp-3))); height: var(--h-ctl-lg); padding: 0 5px 0 10.5px; border: var(--hair) solid var(--float-edge); border-radius: var(--r-md); background: var(--float); box-shadow: var(--shadow-soft); }
 .ra-find[hidden] { display: none; }
-:where(.main.is-snug) .mb-chat > .ra-find { top: calc(var(--pa-top) + var(--row-hang)); }
 @media (min-width: 1100px) { .au-room-pane.has-side-thread > .ra-find { right: calc(440px + var(--sp-3)); } }
 .ra-find-ic { flex: none; display: inline-grid; place-items: center; width: var(--sp-4); margin-right: 9px; color: var(--text-3); }
 .ra-find-ic .i { width: 14px; height: 14px; }
