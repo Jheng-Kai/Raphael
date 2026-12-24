@@ -106,7 +106,8 @@
 iframe[data-desktop-stream][hidden] { display: block !important; position: absolute; inset: 0; visibility: hidden; }
 .desktop-recording { margin: 0; color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .desktop-try { display: flex; gap: var(--sp-2); }
-.desktop-try input { min-width: 0; flex: 1; }
+.desktop-try .btn:focus-visible { outline-offset: -2px; }
+.desktop-try input { min-width: 0; height: var(--h-field); flex: 1; }
 .desktop-review { min-width: 0; }
 .desktop-placeholder { position: relative; min-height: 100%; pointer-events: none; }
 .desktop-panel:not([data-expanded]) .desktop-screen:not([data-host-browser]):has(.desktop-placeholder:not([hidden])) { display: flex; align-items: stretch; }
@@ -128,10 +129,12 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-panel[data-expanded] { display: flex; flex-direction: column; flex: 1; width: 100%; min-height: 0; height: 100%; margin: 0; gap: 0; }
 .desktop-panel[data-expanded] .desktop-shell {
   --desktop-leading: 1.45;
-  --desktop-lines: calc(2 * var(--fs-sm) * var(--desktop-leading) + var(--sp-1));
-  --desktop-foot: calc(var(--desktop-lines) + var(--h-ctl-lg) + 2 * var(--sp-2));
+  --desktop-lines: calc(var(--fs-sm) * var(--desktop-leading) + var(--sp-1) + var(--h-field));
+  --desktop-controls: var(--h-ctl-lg);
+  --desktop-foot: calc(var(--desktop-lines) + var(--desktop-controls) + 2 * var(--sp-2));
   flex: 1; min-height: 0; container-type: size; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: safe center; justify-items: center; row-gap: var(--sp-2); padding: var(--sp-2) var(--sp-6); }
 .desktop-panel[data-expanded] .desktop-shell { padding-top: var(--pa-top); }
+.desktop-panel[data-expanded] .desktop-shell[data-two-rows] { --desktop-controls: calc(2 * var(--h-ctl-lg) + var(--sp-2)); }
 :root[data-platform="macos"] .desktop-panel[data-expanded] .desktop-shell { padding-top: calc(var(--pa-top) - var(--window-controls-height)); }
 .desktop-panel[data-expanded] :is(.desktop-screen, .desktop-review, .desktop-foot) { width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900); min-width: 0; }
 .desktop-panel[data-expanded] :is(.desktop-screen, .desktop-review) { grid-area: 1 / 1; height: auto; min-height: 0; aspect-ratio: 1280 / 900; }
@@ -142,7 +145,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-panel[data-expanded] .desktop-screen { box-shadow: none; border-radius: var(--r-md); background: var(--desktop-frame-bg); }
 .desktop-panel[data-expanded]:has(.desktop-review:not([hidden])) .desktop-screen { display: none; }
 .desktop-panel[data-expanded] .desktop-review { box-sizing: border-box; align-content: start; overflow-y: auto; padding: var(--sp-1); border-radius: var(--r-md); background: var(--panel); }
-.desktop-panel[data-expanded] .desktop-foot { grid-area: 2 / 1; display: grid; grid-template-rows: var(--desktop-lines) var(--h-ctl-lg); grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-2); }
+.desktop-panel[data-expanded] .desktop-foot { grid-area: 2 / 1; display: grid; grid-template-rows: var(--desktop-lines) var(--desktop-controls); grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-2); }
 .desktop-notes { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; overscroll-behavior: contain; justify-items: center; gap: var(--sp-1); width: 100%; min-width: 0; text-align: center; }
 :root[data-desktop-watch] .desktop-notes:not(:has(> :not(.desktop-teach-missing, [hidden]))),
 .desktop-notes:not(:has(> :not([hidden]))) { display: none; }
@@ -150,7 +153,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-panel[data-expanded] .desktop-notes > p { max-width: min(100%, 520px); font-size: var(--fs-sm); line-height: var(--desktop-leading); }
 .desktop-panel[data-expanded] .desktop-notes > .desktop-try { width: min(100%, 480px); }
 .desktop-panel[data-expanded] .desktop-notes > .desktop-teach-missing { max-width: min(100%, 520px); text-align: left; }
-.desktop-bar { grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) max-content minmax(max-content, 1fr); align-items: center; column-gap: var(--sp-2); width: max-content; min-width: 100%; max-width: 100cqw; }
+.desktop-bar { grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) max-content minmax(max-content, 1fr); align-items: center; width: max-content; min-width: 100%; max-width: 100cqw; }
 :root[data-desktop-expanded] .side { visibility: hidden; }
 .window-chrome > .btn.icon[data-desktop="collapse"] { position: absolute; top: calc(var(--window-controls-height) + var(--sp-3)); right: var(--sp-3); width: 36px; min-width: 36px; height: 36px; min-height: 36px; margin: 0; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); }
 .window-chrome > .btn.icon[data-desktop="collapse"]:hover:not(:disabled) { background: var(--fill); color: var(--text); }
@@ -162,12 +165,18 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-dock { display: none; }
 .desktop-panel[data-expanded] .desktop-dock { grid-column: 2; display: flex; align-items: center; gap: var(--sp-2); }
 .desktop-mode, .desktop-panel[data-expanded] .desktop-actions { display: flex; align-items: center; gap: var(--sp-1); height: var(--h-ctl-lg); padding: 0 var(--sp-1) 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-2); }
-.desktop-panel[data-expanded] .desktop-actions { grid-column: 3; justify-self: start; flex-wrap: nowrap; padding-inline: var(--sp-1); }
+.desktop-panel[data-expanded] .desktop-actions { grid-column: 3; justify-self: start; flex-wrap: nowrap; margin-left: var(--sp-2); padding-inline: var(--sp-1); }
+.desktop-panel[data-expanded] .desktop-shell[data-two-rows] .desktop-bar:not([data-measure]) { grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--h-ctl-lg); row-gap: var(--sp-2); align-content: start; justify-items: center; }
+.desktop-panel[data-expanded] .desktop-shell[data-two-rows] .desktop-bar:not([data-measure]) :is(.desktop-dock, .desktop-actions) { grid-column: 1; justify-self: center; margin-left: 0; }
+.desktop-bar[data-measure] { position: absolute; top: 0; left: 0; width: max-content; min-width: 0; max-width: none; visibility: hidden; }
+.desktop-panel[data-expanded] .desktop-actions [data-in-menu] { display: none; }
 .desktop-panel[data-expanded]:not([data-teaching]) .desktop-actions,
-.desktop-panel[data-expanded] .desktop-actions:not(:has(> :is([data-desktop="teach"], [data-desktop="discard-teach"]):not([hidden]))) { display: none; }
+.desktop-panel[data-expanded] .desktop-actions:not(:has(> :is([data-desktop="teach"], [data-desktop="discard-teach"]):not([hidden], [data-in-menu]))) { display: none; }
 .desktop-mode-label { display: inline-flex; align-items: center; gap: 6px; padding-right: var(--sp-2); color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; }
 .desktop-mode-label .i { width: 16px; height: 16px; }
 .desktop-mode-label:is([data-mode="operating"], [data-mode="taking"]) .i { display: none; }
+.desktop-mode[data-compact] .desktop-mode-label > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.desktop-mode[data-compact] .desktop-mode-label[data-mode] .i { display: block; }
 :is(.desktop-mode, .desktop-actions) .btn.sm { height: var(--h-ctl-sm); min-height: var(--h-ctl-sm); padding: 0 var(--sp-3); border: 1px solid var(--text); border-radius: var(--r-pill); background: var(--text); color: var(--content); font-size: var(--fs-sm); white-space: nowrap; }
 :is(.desktop-mode, .desktop-actions) .btn.sm:is(:hover, :active):not(:disabled) { border-color: color-mix(in srgb, var(--text) 86%, var(--content)); background: color-mix(in srgb, var(--text) 86%, var(--content)); color: var(--content); }
 :is(.desktop-mode, .desktop-actions) .btn.sm:active:not(:disabled) { border-color: color-mix(in srgb, var(--text) 76%, var(--content)); background: color-mix(in srgb, var(--text) 76%, var(--content)); }

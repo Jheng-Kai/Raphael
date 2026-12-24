@@ -68,6 +68,7 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
     if ((ev.target as Element).closest('[data-lb="close"]')) close();
   });
   document.addEventListener("keydown", onKey, true);
+  scrim.addEventListener("wheel", event => { if (event.ctrlKey) event.preventDefault(); }, { passive: false });
   document.body.append(scrim);
   closing = close;
   stopOutside = registerDismissal(card, close, undefined, undefined, {

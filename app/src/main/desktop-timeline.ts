@@ -2,7 +2,7 @@ import type { DesktopState } from "./desktop-viewer";
 import { t } from "./i18n";
 import { esc, ico } from "./ui";
 import { btn, patchHTML } from "./ui";
-import { cardHTML, cardPromptText, waitingCloseHTML } from "./card";
+import { carryCardFailures, cardHTML, liftCardFailure, cardPromptText, waitingCloseHTML } from "./card";
 import { certificateNoteText } from "./computer-card";
 
 export interface DesktopWork {
@@ -46,8 +46,10 @@ export function mountDesktopTimeline(host: HTMLElement): { update(state: Desktop
         cls: "computer-card", attrs: ` data-desktop-work="${esc(work.id)}" data-work-state="${work.state}"`,
       }) : "";
       if (rendered.get(slot) === html) continue;
+      for (const card of slot.querySelectorAll(".conversation-card")) liftCardFailure(card);
       patchHTML(slot, html); rendered.set(slot, html);
       slot.closest(".tn")?.classList.toggle("has-slot-card", !!work);
+      carryCardFailures(slot.closest(".thread, .bgq-list, .rz-pane") ?? host);
     }
   }
   return { update(next) { state = next; sync(); }, sync, clear() { state = undefined; sync(); } };

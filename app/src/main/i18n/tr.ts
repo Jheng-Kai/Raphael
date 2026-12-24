@@ -2068,7 +2068,7 @@ export const tr = {
   "memberSettings.coverPattern": "Kapak {p0}",
   "memberSettings.notify": "Bildirimler",
   "memberSettings.reposition": "Yeniden konumlandır",
-  "memberSettings.savePosition": "Konumu kaydet",
+  "memberSettings.savePosition": "Konumu kaydet", "memberSettings.positionNotSaved": "Kapağın konumu kaydedilemedi.",
   "memberSettings.dragToReposition": "Konumunu değiştirmek için resmi sürükleyin",
   "card.cause.busy": "Başka bir bağlantı hâlâ sürdüğü için hiçbir şey gönderilmedi. Biraz bekleyip yeniden deneyin.",
   "card.cause.vault": "Raphael bu bilgisayarın güvenli anahtar deposunu açamadığı için hiçbir şey gönderilmedi. Windows Kimlik Bilgileri Yöneticisi'ni kontrol edip yeniden deneyin.",

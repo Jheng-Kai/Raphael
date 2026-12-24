@@ -1723,7 +1723,7 @@ export const en = {
   "memberSettings.coverPattern": "Cover {p0}",
   "memberSettings.notify": "Notifications",
   "memberSettings.reposition": "Reposition",
-  "memberSettings.savePosition": "Save position",
+  "memberSettings.savePosition": "Save position", "memberSettings.positionNotSaved": "The position of the cover could not be saved.",
   "memberSettings.dragToReposition": "Drag the image to reposition",
   "members.profile.retry": "Retry",
   "members.profile.noRoutines": "No routines yet",

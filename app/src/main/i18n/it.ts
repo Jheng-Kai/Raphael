@@ -2068,7 +2068,7 @@ export const it = {
   "memberSettings.coverPattern": "Copertina {p0}",
   "memberSettings.notify": "Notifiche",
   "memberSettings.reposition": "Riposiziona",
-  "memberSettings.savePosition": "Salva posizione",
+  "memberSettings.savePosition": "Salva posizione", "memberSettings.positionNotSaved": "Impossibile salvare la posizione della copertina.",
   "memberSettings.dragToReposition": "Trascina l’immagine per riposizionarla",
   "card.cause.busy": "Un'altra connessione era ancora in corso, quindi non è stato inviato nulla. Attendi un attimo e riprova.",
   "card.cause.vault": "Raphael non è riuscito ad aprire l'archivio sicuro delle chiavi di questo PC, quindi non è stato inviato nulla. Controlla Gestione credenziali di Windows e riprova.",

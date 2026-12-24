@@ -2068,7 +2068,7 @@ export const th = {
   "memberSettings.coverPattern": "ภาพปก {p0}",
   "memberSettings.notify": "การแจ้งเตือน",
   "memberSettings.reposition": "ปรับตำแหน่ง",
-  "memberSettings.savePosition": "บันทึกตำแหน่ง",
+  "memberSettings.savePosition": "บันทึกตำแหน่ง", "memberSettings.positionNotSaved": "บันทึกตำแหน่งภาพปกไม่สำเร็จ",
   "memberSettings.dragToReposition": "ลากรูปภาพเพื่อปรับตำแหน่ง",
   "card.cause.busy": "การเชื่อมต่ออื่นยังทำงานอยู่ จึงยังไม่ได้ส่งอะไรเลย รอสักครู่แล้วลองอีกครั้ง",
   "card.cause.vault": "Raphael เปิดที่เก็บคีย์ที่ปลอดภัยของพีซีเครื่องนี้ไม่ได้ จึงยังไม่ได้ส่งอะไรเลย โปรดตรวจสอบ Windows Credential Manager แล้วลองอีกครั้ง",

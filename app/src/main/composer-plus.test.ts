@@ -267,6 +267,20 @@ test("the skills submenu keeps Manage and each skill under the keyboard as rows 
   expect(document.activeElement).toBe(panel.querySelector('[data-skill="11"]'));
 });
 
+test("a scrolled list of skills stays where it is when it is drawn again", async () => {
+  const panel = await openSub("skills");
+  const row = panel.querySelector<HTMLElement>('[data-skill="12"]')!;
+  row.focus();
+  panel.querySelector(".pm-list")!.scrollTop = 60;
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  state.skills[0]!.name = "renamed";
+  handlers.forEach(handler => handler({ type: "MembersChanged" })); await flush();
+  expect(panel.textContent).toContain("renamed");
+  expect(panel.querySelector(".pm-list")!.scrollTop).toBe(60);
+  expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+  focus.mockRestore();
+});
+
 test("an app keeps focus by identity and gives it to its neighbour when removed", async () => {
   const panel = await openSub("apps");
   const refresh = async () => { handlers.forEach(handler => handler({ type: "ConnectionsChanged" })); await flush(); };

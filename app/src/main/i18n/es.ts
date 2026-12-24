@@ -2068,7 +2068,7 @@ export const es = {
   "memberSettings.coverPattern": "Portada {p0}",
   "memberSettings.notify": "Notificaciones",
   "memberSettings.reposition": "Cambiar posición",
-  "memberSettings.savePosition": "Guardar posición",
+  "memberSettings.savePosition": "Guardar posición", "memberSettings.positionNotSaved": "No se pudo guardar la posición de la portada.",
   "memberSettings.dragToReposition": "Arrastra la imagen para cambiar su posición",
   "card.cause.busy": "Otra conexión seguía en curso, así que no se envió nada. Espera un momento y vuelve a intentarlo.",
   "card.cause.vault": "Raphael no pudo abrir el almacén seguro de claves de este PC, así que no se envió nada. Revisa el Administrador de credenciales de Windows y vuelve a intentarlo.",

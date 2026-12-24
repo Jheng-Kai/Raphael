@@ -2068,7 +2068,7 @@ export const ko = {
   "memberSettings.coverPattern": "커버 {p0}",
   "memberSettings.notify": "알림",
   "memberSettings.reposition": "위치 조정",
-  "memberSettings.savePosition": "위치 저장",
+  "memberSettings.savePosition": "위치 저장", "memberSettings.positionNotSaved": "커버 위치를 저장하지 못했습니다.",
   "memberSettings.dragToReposition": "이미지를 드래그하여 위치 조정",
   "card.cause.busy": "다른 연결이 아직 진행 중이라 아무것도 보내지 않았습니다. 잠시 기다린 뒤 다시 시도하세요.",
   "card.cause.vault": "라파엘이 이 PC의 보안 자격 증명 저장소를 열지 못해 아무것도 보내지 않았습니다. Windows 자격 증명 관리자를 확인한 뒤 다시 시도하세요.",

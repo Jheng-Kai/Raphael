@@ -233,7 +233,7 @@ export function createSettings(app: AppContext): SettingsPage {
   });
   bindUsageReadings(el);
   bindLegendRow(el);
-  const cap = createUsageCap({ limit: () => limitOf(view()), save: async (limit) => { if (!await changeBrain("monthly_limit_usd", limit)) cap.dismiss(); } });
+  const cap = createUsageCap({ limit: () => limitOf(view()), save: async (limit) => { let why = ""; await changeBrain("monthly_limit_usd", limit, message => { why = message; }); return why; } });
   app.onEvent((event) => {
     providers.followEvent(event);
     skillLibrary.follow(event);
@@ -597,7 +597,7 @@ export function createSettings(app: AppContext): SettingsPage {
     if (visible) paintLanguages();
   }
 
-  async function changeBrain(key: keyof BrainSettings, value: string | number | boolean | string[] | null): Promise<boolean> {
+  async function changeBrain(key: keyof BrainSettings, value: string | number | boolean | string[] | null, failed?: (message: string) => void): Promise<boolean> {
     let saved = true;
     try {
       brain = (await api.settingsSet(key, value)).settings;
@@ -605,7 +605,7 @@ export function createSettings(app: AppContext): SettingsPage {
       if (spend) spend = { ...spend, limit_usd: brain.monthly_limit_usd };
     } catch (err) {
       saved = false;
-      toaster.info(describeError(err));
+      if (failed) failed(describeError(err)); else toaster.info(describeError(err));
     }
     render();
     return saved;

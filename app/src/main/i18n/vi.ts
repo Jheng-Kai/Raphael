@@ -2068,7 +2068,7 @@ export const vi = {
   "memberSettings.coverPattern": "Ảnh bìa {p0}",
   "memberSettings.notify": "Thông báo",
   "memberSettings.reposition": "Điều chỉnh vị trí",
-  "memberSettings.savePosition": "Lưu vị trí",
+  "memberSettings.savePosition": "Lưu vị trí", "memberSettings.positionNotSaved": "Không thể lưu vị trí ảnh bìa.",
   "memberSettings.dragToReposition": "Kéo ảnh để điều chỉnh vị trí",
   "card.cause.busy": "Một kết nối khác vẫn đang chạy nên chưa gửi gì cả. Hãy đợi một chút rồi thử lại.",
   "card.cause.vault": "Raphael không mở được kho khóa an toàn của máy này nên chưa gửi gì cả. Hãy kiểm tra Windows Credential Manager rồi thử lại.",

@@ -3220,17 +3220,17 @@ export function checkRendered(name, context = {}) {
     const stage = [...panel.querySelectorAll('.desktop-screen, .desktop-review')].find(visible);
     require(stage, 'the screen or the box in its place is shown');
     const s = stage.getBoundingClientRect(), round = box => [box.left, box.top, box.right, box.bottom].map(Math.round).join(',');
-    const toolbar = stage.querySelector('.host-browser-toolbar');
+    const toolbar = stage.querySelector('.host-browser-toolbar'), controls = panel.querySelector('.desktop-shell[data-two-rows]') ? 80 : 36;
     require(Math.abs(s.width / (s.height - (toolbar?.getBoundingClientRect().height ?? 0)) - 1280 / 900) < 0.02, `${stage.className} keeps the screen's proportions (${round(s)})`);
     require(Math.abs((s.left + s.right) / 2 - innerWidth / 2) <= 2, `${stage.className} is centred in the window (${round(s)})`);
     const foot = panel.querySelector('.desktop-foot'), lines = foot.querySelector('.desktop-notes'), bar = foot.querySelector('.desktop-bar');
     const items = [lines, bar].filter(visible), b = bar.getBoundingClientRect(), box = foot.getBoundingClientRect();
-    require(visible(bar.querySelector('.desktop-mode')) && Math.abs(b.height - 36) <= 1, 'one row of controls stays under the screen');
-    require(Math.abs(box.height - 88.6) <= 1 && Math.abs(box.top - s.bottom - 8) <= 1 && box.bottom <= innerHeight + 1, 'the foot reserves two lines and one row of controls below the screen');
+    require(visible(bar.querySelector('.desktop-mode')) && Math.abs(b.height - controls) <= 1 && bar.scrollWidth <= bar.clientWidth, 'the controls keep their reserved rows under the screen with none out of sight');
+    require(Math.abs(box.height - controls - 64.3) <= 1 && Math.abs(box.top - s.bottom - 8) <= 1 && box.bottom <= innerHeight + 1, 'the foot reserves a line with the row to try a skill and its rows of controls below the screen');
     require(Math.abs(box.width - s.width) <= 1 && b.left >= 0 && b.right <= innerWidth + 1, 'the foot follows the screen width and the controls stay in the window');
     if (visible(lines)) {
       require(lines.getBoundingClientRect().bottom <= b.top && lines.scrollWidth <= lines.clientWidth + 1, 'the notes wrap above the controls');
-      require(lines.tabIndex === 0 && ['auto', 'scroll'].includes(getComputedStyle(lines).overflowY), 'long notes scroll by keyboard');
+      require(lines.tabIndex === (lines.scrollHeight > lines.clientHeight ? 0 : -1) && ['auto', 'scroll'].includes(getComputedStyle(lines).overflowY), 'long notes scroll by keyboard, short ones are no tab stop');
     }
     const dock = bar.querySelector('.desktop-dock').getBoundingClientRect(), actions = bar.querySelector('.desktop-actions');
     if (!visible(actions) || b.width >= dock.width + 2 * (actions.getBoundingClientRect().width + 8)) require(Math.abs(dock.left + dock.right - s.left - s.right) <= 4, 'the pill is centred where there is room');
@@ -3474,7 +3474,7 @@ export function checkRendered(name, context = {}) {
         require(!close && title && end.top >= title.bottom ? Math.abs(end.left - title.left) <= 1 : Math.abs(end.right - (!close && card.matches('.service-card') ? pill.parentElement.getBoundingClientRect().right : box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth))) <= 2.5, 'the head ends at the right padding or the status wraps under the title');
         if (close) require(pill.getBoundingClientRect().right <= close.getBoundingClientRect().left + 1, 'the status stands just before the ×');
       }
-      require(![...card.querySelectorAll('.av,.slime,.ask-face,.bgq-face,.draft-face')].some(face => !face.closest('[data-card-desktop-screen] .desktop-boot-face, [data-card-screen] .desktop-boot-face')), 'no face is inside a card outside its computer screen');
+      require(!card.querySelector('.av,.slime,.ask-face,.bgq-face,.draft-face'), 'no face is inside a card');
       require(!card.querySelector('select'), 'no native select is inside a card');
       if (card.matches('[data-desktop-work][data-work-state="waiting_control"]')) {
         const turn = card.closest('.tn');

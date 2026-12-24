@@ -100,7 +100,9 @@ alone, members have no voice (the release has none), and the group is the sideba
 down: `memberSettings.reposition` ("Reposition") in the cover's menu, then the picture follows the pointer and `common.cancel` / `memberSettings.savePosition` ("Save position")
 stand where the change icon was (`members.update {cover_position}`, 0 to 100, 50 by default).
 While a save waits, try dragging, Cancel, Back and Escape. The chosen position stays until the write succeeds.
-Refuse the write and check the reason, then retry without dragging again. Raphael's
+Refuse the write and check the reason, then retry without dragging again.
+Once a new picture is stored, a refused position ends the placing with that picture and says
+`memberSettings.positionNotSaved` ("The position of the cover could not be saved."). Raphael's
 name and role are not typed. A kind with one section has no name over its list. There is no Edit button anywhere: edits are
 pencils, adds are pluses.
 

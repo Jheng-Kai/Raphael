@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { claimTip, closeMenu, closeSubmenus, infoMs, openMenu, openPopover, releaseTip, setToastPlace, toaster } from "./ui";
 import { Undoable, UNDO_MS } from "./undo";
+import { t } from "./i18n";
 
 const zIndex = (css: string, selector: string): number =>
   Number(new RegExp(`^${selector.replace(/\./g, "\\.")} \\{[^}]*?z-index: (\\d+);`, "m").exec(css)?.[1]);
@@ -220,6 +221,18 @@ function showMenu() {
   document.body.append(anchor);
   return openPopover(anchor, "<button>More</button>", { className: "menu", role: "menu" });
 }
+
+test("a notice with a button is spoken with its parts apart, each once", async () => {
+  vi.useFakeTimers();
+  new Undoable(toaster).begin({ message: "Note deleted", commit: vi.fn(), restore: vi.fn() });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(document.querySelector('.toasts [role="status"]')!.textContent).toBe(`Note deleted ${t("ui.001")}`);
+  await vi.advanceTimersByTimeAsync(UNDO_MS);
+  toaster.notice(() => '<div class="missing-note"><span>Allow access</span><button type="button"><svg></svg><span>Open</span></button></div>');
+  await vi.advanceTimersByTimeAsync(1);
+  expect(document.querySelector('.toasts [role="status"]')!.textContent).toBe("Allow access Open");
+  await vi.advanceTimersByTimeAsync(12000);
+});
 
 test("menus pause reading time until the last level closes and a waiting notice speaks once", async () => {
   vi.useFakeTimers();

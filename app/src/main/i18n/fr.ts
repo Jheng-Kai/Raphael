@@ -2068,7 +2068,7 @@ export const fr = {
   "memberSettings.coverPattern": "Couverture {p0}",
   "memberSettings.notify": "Notifications",
   "memberSettings.reposition": "Repositionner",
-  "memberSettings.savePosition": "Enregistrer la position",
+  "memberSettings.savePosition": "Enregistrer la position", "memberSettings.positionNotSaved": "Impossible d’enregistrer la position de la couverture.",
   "memberSettings.dragToReposition": "Faites glisser l’image pour la repositionner",
   "card.cause.busy": "Une autre connexion était encore en cours, rien n'a donc été envoyé. Patientez un instant puis réessayez.",
   "card.cause.vault": "Raphael n'a pas pu ouvrir le coffre de clés sécurisé de ce PC, rien n'a donc été envoyé. Vérifiez le Gestionnaire d'informations d'identification de Windows puis réessayez.",
