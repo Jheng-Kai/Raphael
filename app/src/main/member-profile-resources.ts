@@ -6,7 +6,7 @@ import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
 import { skillOriginLabel } from "./skill-source";
 import type { MemberCommand, MemberSkill, WireAttachment } from "./types";
-import { btn, esc, iconButton, tg, toaster } from "./ui";
+import { actionRow, btn, esc, iconButton, tg, toaster } from "./ui";
 
 export interface ResourceHost {
   memberId: number;
@@ -53,7 +53,7 @@ export function mountMemberResources(container: HTMLElement, host: ResourceHost)
       (host.draft ? "" : `<div class="mp-add">${input("mp-skill-source", source, t("members.profile.source"), 2048)}${btn(esc(t("members.profile.import")), "sm", ` data-res="import"${off}`)}</div>`) +
       skills.filter(s => !s.shared).map(s => `<div class="mp-resource"><div><b>${esc(s.name)}</b>${s.description ? `<p>${esc(s.description)}</p>` : ""}<p data-skill-provenance>${esc(skillOriginLabel(s))}</p></div>${iconButton("more", t("members.more", { p0: s.name }), ` data-res="skill-menu" data-id="${s.id}" aria-haspopup="menu" aria-expanded="false"${off}`)}${tg(s.enabled, `${t("members.profile.enable")} ${s.name}`, ` data-res="skill-toggle" data-id="${s.id}"${off}`)}</div>`).join("") +
       (skills.some(s => !s.shared) || host.draft ? "" : empty(t("members.profile.noSkills"))) +
-      (editing ? `<label class="mp-label"><span>${esc(t("skills.instructions"))}</span><textarea id="mp-skill-text" class="mb-fin mb-ta" rows="12" spellcheck="false"${off}>${esc(editing.text)}</textarea></label><div class="mp-end">${btn(esc(t("common.cancel")), "sm", ` data-res="skill-cancel"${off}`)}${btn(esc(t("skills.save")), "sm", ` data-res="skill-save"${off}`)}</div>` : "") +
+      (editing ? `<div class="ms-fields"><label for="mp-skill-text"><span>${esc(t("skills.instructions"))}</span><textarea id="mp-skill-text" class="mb-fin mb-ta ms-text" rows="12" spellcheck="false"${off}>${esc(editing.text)}</textarea></label></div>` + actionRow({ cls: "ms-actions", secondary: btn(esc(t("common.cancel")), "", ` data-res="skill-cancel"${off}`), primary: { label: esc(t("skills.save")), attrs: ` data-res="skill-save"${off}` } }) : "") +
       `</section>`;
     const commandsHTML = `<section class="mp-card"><h3>${esc(t("members.profile.commands"))}</h3>` +
       commands.map(c => `<div class="mp-resource"><div><b>/${esc(c.name)}</b><p>${esc(c.description)}</p></div>${iconButton("more", t("members.more", { p0: c.name }), ` data-res="command-menu" data-id="${c.id}" aria-haspopup="menu" aria-expanded="false"${off}`)}</div>`).join("") +

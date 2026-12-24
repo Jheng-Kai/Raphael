@@ -111,6 +111,10 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-try .btn:focus-visible { outline-offset: -2px; }
 .desktop-try input { min-width: 0; height: var(--h-field); flex: 1; }
 .desktop-review { min-width: 0; }
+.desktop-review > .mp-card { display: flex; flex-direction: column; box-sizing: border-box; min-height: 0; height: 100%; }
+.desktop-review > .mp-card > .ms-fields { flex: 1; min-height: calc(var(--sp-6) * 4); grid-template-rows: minmax(0, 1fr); }
+.desktop-review .ms-fields > label { grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.desktop-review .ms-fields .mb-ta { height: 100%; min-height: 0; resize: none; }
 .desktop-placeholder { position: relative; min-height: 100%; pointer-events: none; }
 .desktop-panel:not([data-expanded]) .desktop-screen:not([data-host-browser]):has(.desktop-placeholder:not([hidden])) { display: flex; align-items: stretch; }
 .desktop-panel:not([data-expanded]) .desktop-placeholder { width: 100%; }
@@ -145,7 +149,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 }
 .desktop-panel[data-expanded] .desktop-screen { box-shadow: none; border-radius: var(--r-md); background: var(--desktop-frame-bg); }
 .desktop-panel[data-expanded]:has(.desktop-review:not([hidden])) .desktop-screen { display: none; }
-.desktop-panel[data-expanded] .desktop-review { box-sizing: border-box; align-content: start; overflow-y: auto; padding: var(--sp-1); border-radius: var(--r-md); background: var(--panel); }
+.desktop-panel[data-expanded] .desktop-review { box-sizing: border-box; grid-template-rows: minmax(0, 1fr); overflow-y: auto; padding: var(--sp-1); border-radius: var(--r-md); background: var(--panel); }
 .desktop-panel[data-expanded] .desktop-foot { grid-area: 2 / 1; display: grid; grid-template-rows: var(--desktop-lines) var(--desktop-controls); grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-2); }
 .desktop-notes { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; overscroll-behavior: contain; justify-items: center; gap: var(--sp-1); width: 100%; min-width: 0; text-align: center; }
 :root[data-desktop-watch] .desktop-notes:not(:has(> :not(.desktop-teach-missing, [hidden]))),

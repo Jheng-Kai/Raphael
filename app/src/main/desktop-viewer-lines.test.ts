@@ -1,6 +1,9 @@
+// @vitest-environment happy-dom
+/// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { mountMemberResources } from "./member-profile-resources";
 
 test("the lines under the computer's screen share one size, line height and colour", () => {
   const sheet = readFileSync(resolve(__dirname, "desktop-viewer.css"), "utf8").replace(/\r\n/g, "\n");
@@ -9,4 +12,15 @@ test("the lines under the computer's screen share one size, line height and colo
     const own = [...sheet.matchAll(new RegExp(`^\\.desktop-${line}(?:\\[[\\w-]+\\])? \\{([^}]*)\\}`, "gm"))].map(match => match[1]).join(" ");
     expect(own, line).not.toMatch(/(?:^|[ ;])(?:color|font|font-size|line-height|margin):/);
   }
+});
+
+test("the review of a taught draft takes the form of a skill's page, its save the light main button", () => {
+  const root = document.createElement("div");
+  const editor = mountMemberResources(root, { memberId: 7, tab: "skills", standalone: true, draft: { text: "## Inputs", save: vi.fn(async () => {}), discard: vi.fn(async () => {}) } });
+  expect(root.querySelector(".mp-card > .ms-fields > label > textarea#mp-skill-text.mb-ta.ms-text")).not.toBeNull();
+  expect([...root.querySelectorAll(".action-row.ms-actions > button")].map(button => [button.getAttribute("data-res"), button.classList.contains("pri"), button.classList.contains("sm")])).toEqual([["skill-cancel", false, false], ["skill-save", true, false]]);
+  editor.destroy();
+  const sheet = readFileSync(resolve(__dirname, "desktop-viewer.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(sheet).toContain(".desktop-review > .mp-card { display: flex; flex-direction: column; box-sizing: border-box; min-height: 0; height: 100%; }");
+  expect(sheet).toContain(".desktop-review .ms-fields .mb-ta { height: 100%; min-height: 0; resize: none; }");
 });
