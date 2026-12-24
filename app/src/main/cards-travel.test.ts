@@ -174,7 +174,7 @@ test("flights group each leg, disclose fees above fares and expand beyond eight"
   expect(legs[1].textContent).toContain("Homebound");
   expect(legs[0].querySelectorAll(".trip-row:not([hidden])")).toHaveLength(8);
   const row = legs[0].querySelector<HTMLElement>(".trip-row")!;
-  for (const word of ["Sky", "SFO", "TPE", "22:00", "05:00", "15", "NRT", "USD", "No change fee"]) expect(row.textContent).toContain(word);
+  for (const word of ["Sky", "SFO", "TPE", "22:00", "05:00", "15", "NRT", "US$", "No change fee"]) expect(row.textContent).toContain(word);
   const details = row.querySelector<HTMLElement>(".trip-rules")!;
   expect(details.hidden).toBe(true);
   row.querySelector<HTMLButtonElement>("button")!.click();

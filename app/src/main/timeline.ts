@@ -35,7 +35,7 @@ import type { MentionTarget } from "./mention-text";
 import { quoteHTML } from "./message-quote";
 import { mediaAttachment, mediaPicture, mediaVideo } from "./picture-message";
 import { earlierVersion, gaveTurn, ownerEditable, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
-import { formatUsd } from "./format";
+import { formatNumber, formatUsd } from "./format";
 import { formatPerMtok } from "./pricing";
 import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
 import { appLogo } from "./app-logos";
@@ -201,8 +201,8 @@ export function reasonText(step: AgentStep): string {
 
 export function formatDuration(ms: number): string {
   const safe = Math.max(0, ms);
-  if (safe < 50) return t("agent.seconds", { p0: "<0.1" });
-  if (safe < 10_000) return t("agent.seconds", { p0: (Math.round(safe / 100) / 10).toFixed(1) });
+  if (safe < 50) return t("agent.seconds", { p0: `<${formatNumber(0.1, 1)}` });
+  if (safe < 10_000) return t("agent.seconds", { p0: formatNumber(Math.round(safe / 100) / 10, 1, 1) });
   const seconds = Math.round(safe / 1000);
   if (seconds < 60) return t("agent.seconds", { p0: seconds });
   return t("agent.minutes", { p0: Math.floor(seconds / 60), p1: String(seconds % 60).padStart(2, "0") });

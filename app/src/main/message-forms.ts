@@ -1,3 +1,4 @@
+import { formatNumber, formatPercent } from "./format";
 import { dataCardHTML } from "./cards-data";
 import { pointAttrs } from "./message-point";
 import { shopCaption, shopHTML } from "./cards-shop";
@@ -46,7 +47,7 @@ const glyph = (sky: Sky, size: "sm" | "lg" = "sm"): string =>
   `<svg class="wx-glyph wx-${size}" viewBox="0 0 24 24" aria-hidden="true" data-sky="${sky}">${GLYPHS[sky]}</svg>`;
 
 const degrees = (value: number): string => `${Math.round(value)}°`;
-const rainChance = (rain?: number): string => rain !== undefined && rain >= 10 ? `<small class="wx-rain">${Math.round(rain)}%</small>` : "";
+const rainChance = (rain?: number): string => rain !== undefined && rain >= 10 ? `<small class="wx-rain">${formatPercent(rain)}</small>` : "";
 function hourOf(time: string): number | undefined {
   const match = /(\d{1,2})(?::\d{2})?\s*(am|pm|AM|PM)?/.exec(time);
   if (!match) return undefined;
@@ -69,7 +70,7 @@ function forecastHTML(form: Forecast): string {
     const todayRow = form.days.find(d => d.day === today) ?? first;
     const lines = [
       [current.feels === undefined ? "" : t("forms.feels", { p0: degrees(current.feels) }), t("forms.highLow", { p0: degrees(todayRow.high), p1: degrees(todayRow.low) })],
-      [current.wind ? t("forms.wind", { p0: current.wind }) : "", current.humidity === undefined ? "" : t("forms.humidity", { p0: `${Math.round(current.humidity)}%` })],
+      [current.wind ? t("forms.wind", { p0: current.wind }) : "", current.humidity === undefined ? "" : t("forms.humidity", { p0: formatPercent(current.humidity) })],
     ].map(line => line.filter(Boolean).join(" · ")).filter(Boolean);
     parts.push(`<div class="wx-now">${glyph(skyOf(current.condition, now.getHours()), "lg")}<b class="wx-temp">${esc(degrees(current.temp))}</b>` +
       `<div class="wx-now-words"><strong>${esc(current.condition)}</strong>${lines.map(line => `<span>${esc(line)}</span>`).join("")}</div></div>`);
@@ -169,7 +170,7 @@ function mapHTML(form: MapForm): string {
       : `<g transform="translate(${(x - left - 8).toFixed(1)} ${(y - top - 8).toFixed(1)}) scale(.6667)">${ICON[point.kind]}</g>`;
     return `<g class="map-mark" data-kind="${point.kind}" tabindex="0"${about(point)}><circle cx="${cx}" cy="${cy}" r="13"/>${inside}</g>`;
   };
-  const fromOf = (point: MapPoint): string => (point.from ?? []).map(away => `${away.label} ${away.km} km`).join(" · ");
+  const fromOf = (point: MapPoint): string => (point.from ?? []).map(away => `${away.label} ${formatNumber(away.km, 1)} km`).join(" · ");
   const about = (point: MapPoint): string => pointAttrs(point.label, mapLine(point, numbers.get(point)));
   const marks = [...form.points.filter(point => point.kind === "pin"), ...form.points.filter(point => point.kind !== "pin")].map(mark).join("");
   const rows = form.points.map(point => {

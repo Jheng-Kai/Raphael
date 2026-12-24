@@ -5,7 +5,7 @@ import { ownerProfileHTML } from "../owner-settings";
 import { brandIcon } from "../brand";
 import { type ConnectionsView, connectionsHTML } from "../connections";
 import { DICTATION_MODES } from "../dictation";
-import { KEEP_FOREVER_DAYS, formatRetention, formatUsd } from "../format";
+import { KEEP_FOREVER_DAYS, formatRetention, formatUsd, formatPercent } from "../format";
 import { type UsageAnalysisView, usageAnalysisHTML } from "../usage-analysis";
 import { type LanguageGroup, languageSelectHTML, normalizeLanguages } from "../languages";
 import type { LanguageChoice } from "../language-picker";
@@ -248,7 +248,7 @@ function spendCardHTML(v: SettingsView): string {
   const share = limit !== null ? Math.round(Math.max(0, Math.min(100, limit > 0 ? spend.month_usd / limit * 100 : 100))) : null;
   const forecast = Number.isFinite(spend.forecast_usd) && spend.forecast_usd > spend.month_usd ? spend.forecast_usd : null;
   const note = [forecast ? t("settings.spendForecast", { p0: formatUsd(forecast) }) : "",
-    limit === null ? t("usage.noLimit") : t("usage.limitUsed", { p0: formatUsd(limit), p1: share ?? 0 })].filter(Boolean).join(" · ");
+    limit === null ? t("usage.noLimit") : t("usage.limitUsed", { p0: formatUsd(limit), p1: formatPercent(share ?? 0) })].filter(Boolean).join(" · ");
   return `<section class="sgroup usage-month"><div class="spend-card" data-row="raphael-spend">` +
     label +
     `<p class="spend-value"><strong class="num">${esc(formatUsd(spend.month_usd))}</strong></p>` +

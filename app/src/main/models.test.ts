@@ -89,7 +89,7 @@ describe("downloadPhase", () => {
 
 describe("formatProgress", () => {
   test("big downloads are in GB, shared unit", () => {
-    expect(formatProgress(380_000_000, 880_000_000)).toBe("0.38 / 0.88 GB");
+    expect(formatProgress(380_000_000, 880_000_000)).toBe("0.4 / 0.9 GB");
   });
 
   test("small ones are in MB", () => {

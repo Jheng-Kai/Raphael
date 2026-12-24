@@ -1,4 +1,5 @@
 import { deliverySteps, directions, discount, placeLine, placeNumber, productLine, shipmentLine, type Place, type Product, type Shipment, type ShopForm } from "../shared/cards-shop";
+import { formatAmount, formatPercent } from "./format";
 import { getLocale, t } from "./i18n";
 import { esc, ico, iconButton } from "./ui";
 import "./cards-shop.css";
@@ -20,9 +21,9 @@ function options(label: string, choices?: string[]): string {
 }
 
 function product(p: Product, point: Point): string {
-  const money = (value: number) => esc(value.toLocaleString(getLocale(), { style: "currency", currency: p.currency, currencyDisplay: "code", maximumFractionDigits: 6 }));
+  const money = (value: number) => esc(formatAmount(value, p.currency));
   const price = p.sold_out ? `<s>${money(p.price)}</s><b>${esc(t("forms.soldOut"))}</b>` : `<b>${money(p.price)}</b>`;
-  const deal = p.old_price ? `<s>${money(p.old_price)}</s><span class="shop-off">▼ ${discount(p.price, p.old_price)}%</span>` : "";
+  const deal = p.old_price ? `<s>${money(p.old_price)}</s><span class="shop-off">▼ ${esc(formatPercent(discount(p.price, p.old_price)))}</span>` : "";
   return `<article class="shop-item" tabindex="0"${point(p.title, productLine(p))}>${photo(p.photo)}` +
     `<div class="shop-info"><strong class="shop-title" title="${esc(p.title)}">${esc(p.title)}</strong>` +
     `<div class="shop-price">${price}${deal}</div>${rating(p.rating)}` +

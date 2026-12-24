@@ -1,3 +1,4 @@
+import { formatPercent } from "./format";
 import { t } from "./i18n";
 
 import { WARN_FROM, spentShare } from "./spend";
@@ -32,10 +33,10 @@ export function buildReport(s: Status, nowMs: number): Report {
   const p = Math.round(share * 100);
   if (share >= WARN_FROM) {
     const { m, d } = runOutDay(month, limit, nowMs);
-    return { text: t("report.limitSoon", { p0: p, p1: m, p2: d }), action: ADJUST_LIMIT };
+    return { text: t("report.limitSoon", { p0: formatPercent(p), p1: m, p2: d }), action: ADJUST_LIMIT };
   }
 
-  return { text: t("report.allWell", { p0: p }) };
+  return { text: t("report.allWell", { p0: formatPercent(p) }) };
 }
 
 export function runOutDay(month: number, limit: number, nowMs: number): { m: number; d: number } {

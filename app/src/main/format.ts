@@ -7,12 +7,34 @@ const originalLocale = (): boolean => ["zh-TW", "en", "ja"].includes(getLocale()
 export const MB = 1_000_000;
 export const GB = 1_000_000_000;
 
-export function formatUsd(n: number, places = n > 0 && n < 0.01 ? 4 : 2): string {
-  if (!originalLocale()) return new Intl.NumberFormat(getLocale(), {
-    style: "currency", currency: "USD", currencyDisplay: "code",
-    minimumFractionDigits: places, maximumFractionDigits: places,
+export function formatNumber(n: number, most = 0, least = 0, signed = false): string {
+  return new Intl.NumberFormat(getLocale(), {
+    minimumFractionDigits: least, maximumFractionDigits: most, signDisplay: signed ? "exceptZero" : "auto",
   }).format(n);
-  return `US$${n.toFixed(places)}`;
+}
+
+export function formatPercent(percent: number, most = 0, signed = false): string {
+  return new Intl.NumberFormat(getLocale(), {
+    style: "percent", maximumFractionDigits: most, signDisplay: signed ? "exceptZero" : "auto",
+  }).format(percent / 100);
+}
+
+export function formatAmount(n: number, currency = "USD", places?: number): string {
+  const coded = { style: "currency", currency, currencyDisplay: "code" } as const;
+  const digits = places ?? (Number.isInteger(n) ? 0 : new Intl.NumberFormat("en", coded).resolvedOptions().maximumFractionDigits ?? 2);
+  if (currency === "USD" && originalLocale()) return `US$${formatNumber(n, digits, digits)}`;
+  return new Intl.NumberFormat(getLocale(), { ...coded, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+}
+
+export function formatUsd(n: number, places = n > 0 && n < 0.01 ? 4 : 2): string {
+  return formatAmount(n, "USD", places);
+}
+
+export function formatBytes(bytes: number, base: 1000 | 1024 = 1024): string {
+  const units = ["B", "KB", "MB", "GB"];
+  let value = bytes, unit = 0;
+  while (value >= base && unit < units.length - 1) { value /= base; unit++; }
+  return `${formatNumber(value, unit ? 1 : 0)} ${units[unit]}`;
 }
 
 export function formatClock(ms: number): string {

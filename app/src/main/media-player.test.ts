@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
+import { setLocale } from "./i18n";
 import { audioPlayerHTML, bindPlayer, clock, videoPlayerHTML } from "./media-player";
 
 afterEach(() => { document.body.innerHTML = ""; vi.restoreAllMocks(); });
@@ -120,6 +121,19 @@ test("the speed is chosen from the app's menu, the current one checked", () => {
   expect(media.playbackRate).toBe(1.5);
   expect(rate.textContent).toBe("1.5×");
   expect(rate.getAttribute("aria-label")).toBe("播放速度 1.5×");
+});
+
+test("the speed is written with the language's decimal mark", () => {
+  setLocale("de");
+  try {
+    const { player, media } = mount(audioPlayerHTML("", "memo.m4a"));
+    const rate = player.querySelector<HTMLElement>('[data-mp-act="rate"]')!;
+    rate.click();
+    const half = document.querySelector<HTMLElement>('#app-popover .menu-choice[data-value="0.5"]')!;
+    expect(half.textContent).toBe("0,5×");
+    half.click(); media.dispatchEvent(new Event("ratechange"));
+    expect(rate.textContent).toBe("0,5×");
+  } finally { setLocale("zh-TW"); }
 });
 
 test("full screen is the lightbox with the same video where it was, and leaving it gives the time back", () => {

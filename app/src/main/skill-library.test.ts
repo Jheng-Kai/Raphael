@@ -960,10 +960,10 @@ const refused = (kind: string, reason: string, detail: Record<string, unknown> =
   new Error(`[-32602] Invalid params: ${kind}: the core's own english words [[${JSON.stringify({ reason, ...detail })}]]`);
 
 test.each([
-  [refused("size", "file", { file: "skills/big/SKILL.md", size: 300 * 1024, limit: 128 * 1024 }), "skills/big/SKILL.md 有 300.0 KB，超過技能文件 128.0 KB 的上限。"],
-  [refused("size", "package", { file: "assets/movie.mp4", size: 300 * 1024 * 1024, limit: 256 * 1024 * 1024 }), "這次匯入的檔案合計超過 256.0 MB，在 assets/movie.mp4 超出。請匯入較小的資料夾。"],
+  [refused("size", "file", { file: "skills/big/SKILL.md", size: 300 * 1024, limit: 128 * 1024 }), "skills/big/SKILL.md 有 300 KB，超過技能文件 128 KB 的上限。"],
+  [refused("size", "package", { file: "assets/movie.mp4", size: 300 * 1024 * 1024, limit: 256 * 1024 * 1024 }), "這次匯入的檔案合計超過 256 MB，在 assets/movie.mp4 超出。請匯入較小的資料夾。"],
   [refused("size", "files", { limit: 100000 }), "這次匯入的檔案超過 100000 個。"],
-  [refused("size", "upload", { file: "big.zip", size: 200 * 1024 * 1024, limit: 128 * 1024 * 1024 }), "big.zip 有 200.0 MB，視窗最多送出 128.0 MB。請改選它所在的資料夾。"],
+  [refused("size", "upload", { file: "big.zip", size: 200 * 1024 * 1024, limit: 128 * 1024 * 1024 }), "big.zip 有 200 MB，視窗最多送出 128 MB。請改選它所在的資料夾。"],
   [refused("size", "listing"), "這個來源太大，無法搜尋。請改貼或選擇放技能的資料夾。"],
   [refused("download", "network"), "連不上 GitHub。請檢查網路後再試。"],
   [refused("download", "timeout"), "GitHub 沒有及時回應，請再試一次。"],

@@ -1,5 +1,5 @@
 import { CLIS } from "./cli-brains";
-import { formatUsd } from "./format";
+import { formatUsd, formatPercent } from "./format";
 import { getLocale, t } from "./i18n";
 import type { ChatGptStatus, Status } from "./types";
 import type { CliAllowanceWindow, CliAllowances, SubscriptionCredits } from "./usage-analytics-types";
@@ -70,7 +70,7 @@ function subscriptionBlock(brain: CliAllowances["brains"][number], quotas: CliAl
     const left = creditsText(brain.credits);
     return { id: brain.id, name: named, state: "credits", value: t("usage.onCredits"), resetsAt: span.resets_at, ...(left ? { detail: left } : {}) };
   }
-  if (state.kind === "percent") return { id: brain.id, name: named, state: "percent", used: state.used, value: t("overview.used", { p0: state.used }), resetsAt: span.resets_at };
+  if (state.kind === "percent") return { id: brain.id, name: named, state: "percent", used: state.used, value: t("overview.used", { p0: formatPercent(state.used) }), resetsAt: span.resets_at };
   if (state.kind === "reset") return { id: brain.id, name: named, state: "reset", value: t("account.reset"), resetsAt: null };
   if (state.kind === "status") return { id: brain.id, name: named, state: "status", value: t(STATUS_WORDS[state.status]), resetsAt: span.resets_at };
   return { id: brain.id, name: who, state: "unreadable", value: t("account.unreadable"), resetsAt: null };

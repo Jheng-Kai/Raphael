@@ -1,10 +1,8 @@
-import { parseLimit } from "./format";
+import { formatLimit, parseLimit } from "./format";
 import { t } from "./i18n";
 import { type Choice, closeMenu, esc, fieldHTML, menuIsOpenFor, openPopover, patchHTML, placeMenu, tabs, toaster } from "./ui";
 
 export type CapMode = "none" | "set";
-
-const limitText = (limit: number): string => (Number.isInteger(limit) ? String(limit) : limit.toFixed(2));
 
 export const CAP_MODES = (): Choice[] => [
   { value: "none", label: t("usage.noCap") },
@@ -77,7 +75,7 @@ export function createUsageCap(o: { limit(): number | null; save(limit: number |
       if (value !== "none" && value !== "set" || value === mode && !(failure && value === "none")) return;
       mode = value; invalid = false; failure = "";
       if (value === "none") { draft = ""; draw(); focusIn("choice"); if (o.limit() !== null) store(null); }
-      else { draft = o.limit() === null ? "" : limitText(o.limit()!); draw(); focusIn("field"); }
+      else { draft = o.limit() === null ? "" : formatLimit(o.limit()!); draw(); focusIn("field"); }
     });
     here.addEventListener("keydown", (event) => {
       const input = event.target as HTMLInputElement;
@@ -104,7 +102,7 @@ export function createUsageCap(o: { limit(): number | null; save(limit: number |
     toggle(anchor) {
       if (panel && menuIsOpenFor(anchor)) { closeMenu(); anchor.focus({ preventScroll: true }); return; }
       const limit = o.limit();
-      mode = limit === null ? "none" : "set"; draft = limit === null ? "" : limitText(limit); invalid = false; failure = "";
+      mode = limit === null ? "none" : "set"; draft = limit === null ? "" : formatLimit(limit); invalid = false; failure = "";
       show(anchor, "choice");
     },
     open: () => panel !== null,

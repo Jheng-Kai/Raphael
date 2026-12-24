@@ -35,7 +35,7 @@ describe("sizes", () => {
     expect(formatSize(878_702_423)).toBe("879 MB");
     expect(formatSize(1_775_001_000)).toBe("1.8 GB");
     expect(formatSize(999_400_000)).toBe("999 MB");
-    expect(formatSize(1_000_000_000)).toBe("1.0 GB");
+    expect(formatSize(1_000_000_000)).toBe("1 GB");
   });
 });
 

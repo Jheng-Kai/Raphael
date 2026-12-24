@@ -1,3 +1,4 @@
+import { formatBytes } from "./format";
 import { fromIme } from "../shared/ime";
 import { searchOnCommit } from "./composition";
 import { core, membersList, pickImportSource } from "./api";
@@ -50,7 +51,7 @@ const CAUSES = {
   name: "skillLib.badName", skill: "skillLib.invalidDocument", source: "skillLib.unsupported", unsupported: "skillLib.unsupported",
 } as const satisfies Record<string, MessageKey>;
 const MAX_FILE = 128 * 1024 * 1024;
-const tooLarge = (name: string, size: number): string => t("skillLib.sizeUpload", { p0: name, p1: bytesText(size), p2: bytesText(MAX_FILE) });
+const tooLarge = (name: string, size: number): string => t("skillLib.sizeUpload", { p0: name, p1: formatBytes(size), p2: formatBytes(MAX_FILE) });
 const SKIPPED_FOLDERS = new Set(["node_modules", ".git", "__pycache__", "__MACOSX"]);
 const leftover = (name: string): boolean => name === ".DS_Store" || name.startsWith("._");
 const ACCESS_SEARCH_FROM = 6;
@@ -257,20 +258,14 @@ interface Detail {
   host?: string; skill?: string; held_by?: string; incoming?: string; why?: string; files?: string[];
 }
 
-const bytesText = (bytes = 0): string => {
-  const units = ["B", "KB", "MB", "GB"];
-  let value = bytes, unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-  return `${unit ? value.toFixed(1) : value} ${units[unit]}`;
-};
 
 function reasonText(kind: string, d: Detail): string | null {
   const file = d.file ?? "";
   switch (`${kind}.${d.reason ?? ""}`) {
-    case "size.file": return t("skillLib.sizeFile", { p0: file || "SKILL.md", p1: bytesText(d.size), p2: bytesText(d.limit) });
-    case "size.package": return t("skillLib.sizePackage", { p0: file, p2: bytesText(d.limit) });
+    case "size.file": return t("skillLib.sizeFile", { p0: file || "SKILL.md", p1: formatBytes(d.size ?? 0), p2: formatBytes(d.limit ?? 0) });
+    case "size.package": return t("skillLib.sizePackage", { p0: file, p2: formatBytes(d.limit ?? 0) });
     case "size.files": return t("skillLib.sizeFiles", { p0: String(d.limit ?? "") });
-    case "size.upload": return t("skillLib.sizeUpload", { p0: file, p1: bytesText(d.size), p2: bytesText(d.limit) });
+    case "size.upload": return t("skillLib.sizeUpload", { p0: file, p1: formatBytes(d.size ?? 0), p2: formatBytes(d.limit ?? 0) });
     case "size.listing": case "size.scan": case "size.depth": return t("skillLib.sizeListing");
     case "download.network": return t("skillLib.downNetwork");
     case "download.timeout": return t("skillLib.downTimeout");
