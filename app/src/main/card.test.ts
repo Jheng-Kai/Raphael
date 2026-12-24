@@ -176,3 +176,11 @@ test("in the small failed card the sentence keeps its own distance under the tit
   expect(css).toContain(".composer-failure .conversation-card > .card-head + .card-failure-note { margin-top: var(--sp-1); }");
   expect(css.indexOf(".composer-failure .conversation-card > .card-head + .card-failure-note")).toBeGreaterThan(css.indexOf(".conversation-card > .card-head + :is(.card-body, .key-context)"));
 });
+
+test("the bare fields of a mail card and a member draft show their focus and their invalid state", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".conversation-card .mail-in.mb-fin:focus, .conversation-card .mail-body.mb-fin:focus, .conversation-card .draft-name.mb-fin:focus { border-color: var(--line-focus); }");
+  expect(css).toContain('.conversation-card :is(.mail-in, .mail-body, .draft-name).mb-fin[aria-invalid="true"] { border-color: var(--err); }');
+  expect(css).toContain('.draft-group-pill:has([aria-invalid="true"]) { border-color: var(--err); }');
+  for (const rule of css.match(/^\.conversation-card [^{\n]*\.(?:mail-in|mail-body|draft-name)[^{\n]*\{[^}]*\}/gm)!) expect(rule).not.toMatch(/border: 0/);
+});

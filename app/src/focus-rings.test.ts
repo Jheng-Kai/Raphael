@@ -44,8 +44,9 @@ const FOCUS = /:focus(-visible|-within)?\b/;
 const GATE = /^(:where\(:root\[data-keys\]\)|:root\[data-keys\])\s/;
 
 const SOFT = new Map([
-  [".conversation-card .mail-in.mb-fin:focus", /^border-color: var\(--edge\)$/],
-  [".conversation-card .mail-body.mb-fin:focus", /^border-color: var\(--edge\)$/],
+  [".conversation-card .mail-in.mb-fin:focus", /^border-color: var\(--line-focus\)$/],
+  [".conversation-card .mail-body.mb-fin:focus", /^border-color: var\(--line-focus\)$/],
+  [".conversation-card .draft-name.mb-fin:focus", /^border-color: var\(--line-focus\)$/],
   [".owner-question .question-own:focus-within", /^border-color: var\(--line-focus\)$/],
   [".draft-group-pill:focus-within", /^border-color: var\(--line-focus\)$/],
   [".draft-more-body .mb-fin:focus", /^border-color: var\(--line-focus\)$/],
