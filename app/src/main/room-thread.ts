@@ -3,7 +3,7 @@ import { createChatComposer } from "./chat-composer";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
 import { describeError } from "./format";
-import { t } from "./i18n";
+import { onLocaleChange, t } from "./i18n";
 import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML } from "./message-content";
 import { mountRichContent, preserveRichScroll } from "./message-rich";
 import { mountStageDrop } from "./attachments";
@@ -172,13 +172,21 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     if (message && said !== undefined) void copyButton(button, message.member_id === null ? said : () => copyRich(messagePlainText(said, true, undefined, false, scope), messageClipboardHTML(said, scope))).catch(error => toaster.info(describeError(error), composer.el));
   });
   const stopSpeechChanges = onReplySpeechChanged(drawMessages);
+  const stopLocale = onLocaleChange(() => {
+    pane.setAttribute("aria-label", t("rooms.thread"));
+    pane.querySelector("header > b")!.textContent = t("rooms.thread");
+    const close = pane.querySelector<HTMLElement>("[data-thread-close]")!;
+    close.title = t("common.close");
+    close.setAttribute("aria-label", close.title);
+    drawMessages();
+  });
   const unsubscribe = app.onEvent(event => { if (event.type === "WorkerChanged" || (event.type === "RoomsChanged" && event.room_id === roomId) || (event.type === "AgentTurn" && messages.some(message => message.turn_id === event.turn_id))) void refresh().catch(error => toaster.info(describeError(error), composer.el)); });
   const close = (): void => {
     if (!alive) return;
     alive = false; generation++;
     signal?.removeEventListener("abort", close);
     drop.dispose();
-    unsubscribe(); stopSpeechChanges(); unmount(); stopOwner(); stopRich();
+    unsubscribe(); stopLocale(); stopSpeechChanges(); unmount(); stopOwner(); stopRich();
     questions.dispose(); pagesHost.dispose();
     composer.stopVoice(); openThreads.delete(side); giveBack(side, composer.snapshot());
     composer.dispose(); media.reset(); stopReplySpeech(pane);

@@ -1119,7 +1119,7 @@ including compact focus, filtering, long names and the room finder.
 
 ## Pending conversation questions and readable results
 
-R-OWNER-03, R-CARD-09 and R-CARD-10 extend the shared conversation cards.
+R-OWNER-03, R-CARD-09 and R-CARD-10 extend the shared conversation cards. Change language with a connected app result in a side thread. Grouped replies update in place with the draft intact.
 The existing Other/free-answer field remains in ownerQuestionHTML. A shared
 pending-questions controller mounts above each private/room scrollport, below the
 top row (R-TOP-01; the stage reaches the window's top, so the row takes the thread's lead

@@ -140,3 +140,28 @@ test("scrolling a side thread draws distant code and keeps the reply being read 
     expect(reply.getBoundingClientRect().top).toBe(-10);
   } finally { close(); }
 });
+
+test("an open side thread redraws a grouped result in the new language without losing its draft", async () => {
+  const host = document.body.appendChild(document.createElement("section"));
+  const original = locale.getLocale();
+  locale.setLocale("en");
+  api.core.mockImplementation(async method => method === "rooms.thread_open" ? { thread_id: 91 } : { questions: [] });
+  const text = JSON.stringify({ successful: true, data: { subject: "Orchard" } });
+  api.roomMessages.mockResolvedValue({ messages: [
+    { id: 1, member_id: 1, text: "First", created: 1, status: "done" },
+    { id: 2, member_id: 1, text, created: 2, status: "done" },
+  ] });
+  const close = await openRoomThread(host, { onEvent: () => vi.fn() } as unknown as AppContext, 3, 4, { members: [], groups: [] }, vi.fn());
+  try {
+    const words = () => host.querySelector('[data-side-message="2"] .message-text')!.textContent;
+    const input = host.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+    input.value = "Keep this";
+    const before = words();
+    expect(before).toContain(locale.t("composio.resultDone"));
+    locale.setLocale("ja");
+    expect(words()).toContain(locale.t("composio.resultDone"));
+    expect(words()).not.toBe(before);
+    expect(input.value).toBe("Keep this");
+    expect(input.isConnected).toBe(true);
+  } finally { close(); locale.setLocale(original); }
+});

@@ -643,13 +643,18 @@ const standsAlone = (block: MessageBlock): boolean => block.type === "diagram" |
 
 const roomBlocks = new Map<string, MessageBlock[]>();
 
+function replyBlocks(text: string): MessageBlock[] {
+  const words = composioText(text);
+  const known = roomBlocks.get(words);
+  if (known) return known;
+  const blocks = parseMessageBlocks(words);
+  if (roomBlocks.size >= 100) roomBlocks.delete(roomBlocks.keys().next().value!);
+  roomBlocks.set(words, blocks);
+  return blocks;
+}
+
 export function replyBubbleEdges(text: string): { first: boolean; last: boolean } {
-  let blocks = roomBlocks.get(text);
-  if (!blocks) {
-    blocks = parseMessageBlocks(composioText(text));
-    if (roomBlocks.size >= 100) roomBlocks.delete(roomBlocks.keys().next().value!);
-    roomBlocks.set(text, blocks);
-  }
+  const blocks = replyBlocks(text);
   const first = blocks[0], last = blocks[blocks.length - 1];
   return { first: !!first && !standsAlone(first), last: !!last && !standsAlone(last) };
 }
@@ -662,7 +667,7 @@ export function replyContentHTML(text: string, query = "", renderText?: (source:
       if (words) html += actions ? `<div class="ans-line">${bubble}${actions}</div>` : bubble;
       words = "";
     };
-    for (const block of roomBlocks.get(text) ?? parseMessageBlocks(composioText(text))) {
+    for (const block of replyBlocks(text)) {
       const drawn = block.type === "text" && renderText ? renderText(block.source) : blockHTML(block, query, new Set(), files, 0, undefined, mentions);
       if (standsAlone(block)) { flush(); html += drawn; }
       else words += drawn;
@@ -679,7 +684,7 @@ export function replyTextParts(text: string): string[] {
   const parts: string[] = [];
   let words: string[] = [], drawn = "";
   const flush = (): void => { if (drawn) parts.push(words.join("\n\n")); words = []; drawn = ""; };
-  for (const block of parseMessageBlocks(composioText(text))) {
+  for (const block of replyBlocks(text)) {
     if (standsAlone(block)) { flush(); continue; }
     words.push(block.type === "code" ? fenced(block) : block.source);
     drawn += blockHTML(block, "", new Set());
