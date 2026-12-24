@@ -47,6 +47,14 @@ test("a screen is never resized before it is measured, and a later page zoom kee
   expect(shown()).toBe("1");
 });
 
+test("the styles know the page's zoom, whatever a screen measured", () => {
+  zoomTo(0.8);
+  screenMeasured(screen(400), 320);
+  expect(document.documentElement.style.getPropertyValue("--page-zoom")).toBe("0.8");
+  zoomTo(1);
+  expect(document.documentElement.style.getPropertyValue("--page-zoom")).toBe("1");
+});
+
 test("a size that says nothing changes nothing", () => {
   zoomTo(1.3);
   for (const pixels of [0, -400, Number.NaN, Number.POSITIVE_INFINITY, "400", null, undefined]) screenMeasured(screen(400), pixels);

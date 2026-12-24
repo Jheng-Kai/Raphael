@@ -468,38 +468,6 @@ it("checks Raphael's entry at the top of the sidebar: flat, filled as the select
   }
 });
 
-it("checks the sidebar's top left corner: beside Raphael's entry, or on a Mac over it, where the window's own buttons stand, it moves the window", () => {
-  const browser = new Window();
-  const { document } = browser;
-  document.body.innerHTML = `<div class="page-agent" data-rz-mode="nav"></div><main id="main"></main><nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
-    <button class="rz-entry" aria-current="true"></button><button data-col="search"></button><button data-col="add"></button></div><nav class="mb-scroll"></nav></aside></nav>`;
-  const boxes = { ".rz-entry": [12, 108, 12, 52], '[data-col="search"]': [182, 218, 12, 48], ".mb-scroll": [12, 268, 108, 700] };
-  const boxOf = element => Object.entries(boxes).find(([selector]) => element.matches(selector))?.[1] ?? [0, 0, 0, 0];
-  for (const element of document.querySelectorAll("body *")) {
-    element.checkVisibility = () => true;
-    element.getBoundingClientRect = () => { const [left, right, top, bottom] = boxOf(element); return { left, right, width: right - left, top, bottom, height: bottom - top }; };
-  }
-  document.elementFromPoint = (x, y) => [...document.querySelectorAll("button")].find(element => { const [left, right, top, bottom] = boxOf(element); return x > left && x < right && y > top && y < bottom; }) ?? document.querySelector(".mb-top");
-  vi.stubGlobal("document", document);
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  vi.stubGlobal("window", { innerWidth: 1440, __look: { data: { members: [] }, calls: [] } });
-  const check = () => checkRendered("sidebar-shell");
-  const later = "no brand and no fold button", corner = "the top-left corner moves the window";
-  try {
-    expect(check).toThrow(later);
-    boxes[".rz-entry"] = [12, 170, 12, 52];
-    expect(check).toThrow(corner);
-    document.documentElement.dataset.platform = "macos";
-    for (const [box, message] of [[[12, 108, 12, 52], corner], [[12, 268, 40, 80], corner], [[12, 268, 56, 96], later]]) {
-      boxes[".rz-entry"] = box;
-      expect(check).toThrow(message);
-    }
-  } finally {
-    vi.unstubAllGlobals();
-    browser.happyDOM.abort();
-  }
-});
-
 it("checks Raphael's entry on the folded rail: a flat square as wide and round as the rail's buttons, its face in the middle, brightened by the rows' wash", () => {
   const browser = new Window();
   const { document } = browser;

@@ -11,13 +11,15 @@ import {
   type WindowChromeWindow,
 } from "./window-chrome";
 
-function fixture(initiallyMaximized = false) {
+function fixture(initiallyMaximized = false, initiallyFullscreen = false) {
   const target = new EventTarget();
   let maximized = initiallyMaximized;
-  let resized: (() => void) | undefined;
+  let fullscreen = initiallyFullscreen;
+  let resized: Parameters<WindowChromeWindow["onResized"]>[0] | undefined;
   const stop = vi.fn();
   const calls: string[] = [];
   const states: boolean[] = [];
+  const full: boolean[] = [];
   const window: WindowChromeWindow = {
     minimize: async () => { calls.push("minimize"); },
     toggleMaximize: async () => { calls.push("maximize"); maximized = !maximized; },
@@ -25,10 +27,11 @@ function fixture(initiallyMaximized = false) {
     startDragging: async () => { calls.push("drag"); },
     startResizeDragging: async (direction) => { calls.push(`resize:${direction}`); },
     isMaximized: async () => maximized,
+    isFullscreen: async () => fullscreen,
     onResized: async (handler) => { resized = handler; return stop; },
   };
   const errors: unknown[] = [];
-  const dispose = installWindowChrome(target, window, (state) => states.push(state), (error) => errors.push(error));
+  const dispose = installWindowChrome(target, window, (state) => { states.push(state.maximized); full.push(state.fullscreen); }, (error) => errors.push(error));
   const dispatch = (type: string, kind: "minimize" | "maximize" | "close" | "drag" | "interactive" | "resize", detail = 1, button = 0) => {
     const node = {
       dataset: { windowAction: kind, windowResize: "SouthEast" },
@@ -45,7 +48,10 @@ function fixture(initiallyMaximized = false) {
     target.dispatchEvent(event);
     return event;
   };
-  return { calls, states, window, errors, dispose, dispatch, stop, resize: () => resized?.(), setMaximized: (state: boolean) => { maximized = state; } };
+  return {
+    calls, states, full, window, errors, dispose, dispatch, stop, resize: (height = 760) => resized?.({ payload: { height } }),
+    setMaximized: (state: boolean) => { maximized = state; }, setFullscreen: (state: boolean) => { fullscreen = state; },
+  };
 }
 
 const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
@@ -185,6 +191,41 @@ describe("main window chrome", () => {
     expect(readState).toHaveBeenCalledTimes(3);
     expect(app.states).toEqual([false, true]);
     expect(app.calls).toEqual([]);
+    app.dispose();
+  });
+
+  test("full screen is told once, and is over as soon as the window shrinks on its way out, while macOS still says it is full", async () => {
+    vi.useFakeTimers();
+    const app = fixture();
+    await settle();
+    const step = async (said: boolean, height: number): Promise<void> => {
+      app.setFullscreen(said);
+      app.resize(height);
+      await vi.advanceTimersByTimeAsync(RESIZE_SETTLE_MS);
+    };
+    for (let round = 0; round < 2; round++) {
+      app.full.length = 0;
+      await step(true, 1080);
+      await step(true, 1080);
+      expect(app.full).toEqual([true]);
+      await step(true, 760);
+      expect(app.full).toEqual([true, false]);
+      await step(false, 760);
+      await step(false, 1048);
+      expect(app.full).toEqual([true, false]);
+    }
+    app.dispose();
+  });
+
+  test("a window that is already full screen when the page loads is told so, and leaves it when macOS says so", async () => {
+    vi.useFakeTimers();
+    const app = fixture(false, true);
+    await settle();
+    expect(app.full).toEqual([true]);
+    app.setFullscreen(false);
+    app.resize();
+    await vi.advanceTimersByTimeAsync(RESIZE_SETTLE_MS);
+    expect(app.full).toEqual([true, false]);
     app.dispose();
   });
 

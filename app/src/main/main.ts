@@ -140,8 +140,9 @@ function mountWindowChrome(): void {
   translate();
   onLocaleChange(translate);
   try {
-    installWindowChrome(document, getCurrentWindow(), (maximized) => {
+    installWindowChrome(document, getCurrentWindow(), ({ maximized, fullscreen }) => {
       document.documentElement.dataset.windowMaximized = String(maximized);
+      document.documentElement.toggleAttribute("data-window-fullscreen", fullscreen);
       showMaximized(chrome, maximized);
     });
   } catch (error) {

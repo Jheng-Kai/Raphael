@@ -4016,9 +4016,9 @@ export function checkRendered(name, context = {}) {
     const compact = matchMedia("(max-width: 767px)").matches;
     require(document.querySelectorAll(".mb-col").length === 1 && column, "one global conversation list");
     if (!compact && !document.documentElement.hasAttribute('data-sidebar-collapsed')) {
-      const lead = [...nav.querySelectorAll('.mb-top .rz-entry')].find(visible)?.getBoundingClientRect(), tools = nav.querySelector('[data-col="search"]').getBoundingClientRect(), mac = document.documentElement.dataset.platform === 'macos';
-      const corner = document.elementFromPoint(12, 12), gap = document.elementFromPoint(lead && !mac ? (lead.right + tools.left) / 2 : 40, 24);
-      require(corner?.closest('[data-window-drag]') && gap?.closest('[data-window-drag]') && !gap.closest('button') && (!lead || (mac ? lead.top >= tools.bottom : tools.left - lead.right >= 24)), "the top-left corner moves the window, with Raphael's entry beside it or, on a Mac, in a row of its own below it");
+      const lead = [...nav.querySelectorAll('.mb-top .rz-entry')].find(visible)?.getBoundingClientRect(), tools = nav.querySelector('[data-col="search"]').getBoundingClientRect();
+      const corner = document.elementFromPoint(12, 12), gap = document.elementFromPoint(lead ? (lead.right + tools.left) / 2 : 40, 24);
+      require(corner?.closest('[data-window-drag]') && gap?.closest('[data-window-drag]') && !gap.closest('button') && (!lead || tools.left - lead.right >= 24), "the top-left corner moves the window");
       const search = nav.querySelector('[data-col="search"]'), s = search.getBoundingClientRect();
       require(document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2)?.closest('[data-col="search"]'), "the corner's buttons still press");
     }

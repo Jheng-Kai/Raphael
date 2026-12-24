@@ -21,6 +21,7 @@ test("the empty parts of a conversation's header move the window and a double pr
     startDragging: async () => { calls.push("drag"); },
     startResizeDragging: async () => { calls.push("resize"); },
     isMaximized: async () => maximized,
+    isFullscreen: async () => false,
     onResized: async () => () => {},
   };
   dispose = installWindowChrome(document, window, () => {}, () => {});
