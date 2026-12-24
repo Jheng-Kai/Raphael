@@ -44,10 +44,9 @@ function accentPair(color: string): { light: number[]; dark: number[] } {
 }
 
 export function memberSwitch(color: string): { track: string; knob: string } {
-  const bubble = ownerBubble(color), { dark } = accentPair(color);
-  const knobLight = bubble.words === "light" ? "var(--on-tint-light)" : "var(--on-tint-dark)";
-  const knobDark = contrast(dark, WHITE) >= 3 ? "var(--on-tint-light)" : "var(--on-tint-dark)";
-  return { track: `light-dark(${bubble.fill}, ${hexOf(dark)})`, knob: `light-dark(${knobLight}, ${knobDark})` };
+  const { fill, words } = ownerBubble(color);
+  const dark = contrast(channels(fill), DARK_PANEL) >= 3 ? fill : hexOf(accentPair(color).dark);
+  return { track: `light-dark(${fill}, ${dark})`, knob: words === "light" ? "var(--on-tint-light)" : "var(--on-tint-dark)" };
 }
 
 export const nameAccent = (member: { id: number; avatar?: string | null }): string => memberAccent(memberColor(member));

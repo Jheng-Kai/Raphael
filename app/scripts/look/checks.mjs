@@ -5576,10 +5576,9 @@ export function checkRendered(name, context = {}) {
     }
     const chat = document.querySelector('.mb-chat');
     const inChat = (prop, value) => { const probe = document.createElement('i'); probe.style[prop] = value; chat.append(probe); const out = getComputedStyle(probe)[prop]; probe.remove(); return out; };
-    const dark = document.documentElement.dataset.theme === 'dark';
     const bubbleColour = inChat('backgroundColor', 'var(--member-bubble)'), accentColour = inChat('backgroundColor', 'var(--member-accent)');
     require(bubbleColour !== 'rgba(0, 0, 0, 0)' && accentColour !== 'rgba(0, 0, 0, 0)', "the conversation has the member's colour (the one its bubble and send button wear)");
-    const colour = dark ? accentColour : bubbleColour;
+    const colour = bubbleColour;
     const places = [...document.querySelectorAll('.mb-det, .ms-pane')].filter(visible);
     require(places.length > 0, "the member's panel or settings page is open");
     const on = places.flatMap(place => [...place.querySelectorAll('.tg[aria-checked="true"]')]).filter(visible);
