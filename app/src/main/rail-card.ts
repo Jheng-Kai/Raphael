@@ -1,4 +1,5 @@
 import { typingNow } from "./message-tooltip";
+import { claimTip, releaseTip } from "./ui";
 
 const FIRST_MS = 150, WARM_MS = 300, INSET = 8;
 const FACES = ".mb-row, .rz-entry, .sidebar-account";
@@ -28,6 +29,7 @@ export function railCard(nav: HTMLElement): () => void {
   const cool = (): void => { clearTimeout(warm); warm = undefined; };
 
   const hide = (): void => {
+    releaseTip(hide);
     clearTimeout(opening);
     observer.disconnect();
     if (row?.getAttribute("aria-describedby") === card.id) row.removeAttribute("aria-describedby");
@@ -90,7 +92,7 @@ export function railCard(nav: HTMLElement): () => void {
   const aim = (next: HTMLElement | null, now = false): void => {
     if (next === row) return;
     hide();
-    if (!next || !root.hasAttribute("data-sidebar-collapsed") || document.getElementById("app-popover")) return;
+    if (!next || !root.hasAttribute("data-sidebar-collapsed") || !claimTip(hide)) return;
     row = next;
     if (now || warm) show(); else opening = setTimeout(show, FIRST_MS);
   };

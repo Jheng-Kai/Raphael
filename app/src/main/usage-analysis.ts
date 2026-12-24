@@ -5,7 +5,7 @@ import { loadingHTML } from "./loading";
 import type { MessageKey } from "./i18n/zh-TW";
 import { faceHTML, RAPHAEL_ID } from "./members";
 import type { MembersList } from "./types";
-import { type Choice, btn, esc, sel, tabs } from "./ui";
+import { type Choice, btn, claimTip, esc, releaseTip, sel, tabs } from "./ui";
 import type { SpendByPart, UsageAnalytics, UsageBreakdown, UsageRange, UsageSeries } from "./usage-analytics-types";
 import { raphaelName } from "./raphael";
 import { partLabel, tokenCount, tokenShort } from "./spend-parts";
@@ -342,6 +342,7 @@ export function bindUsageReadings(root: HTMLElement): void {
     chart.querySelectorAll(".ua-guide, .ua-dot").forEach((mark) => mark.remove());
   }
   function hide(): void {
+    releaseTip(hide);
     unmark();
     chart?.removeAttribute("aria-describedby");
     chart = null;
@@ -401,6 +402,7 @@ export function bindUsageReadings(root: HTMLElement): void {
     const reading = readingAt(target, i);
     if (!reading) { hide(); return; }
     if (target !== chart) hide();
+    if (!claimTip(hide)) return;
     unmark();
     chart = target;
     at = i;

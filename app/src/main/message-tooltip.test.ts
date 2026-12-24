@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
+import { closeMenu, openPopover } from "./ui";
 import { dropEchoTitles, messageTooltip } from "./message-tooltip";
 
 test("a tip that only repeats the words on screen never shows, outside the dictation pages", () => {
@@ -19,8 +20,8 @@ test("a tip that only repeats the words on screen never shows, outside the dicta
 });
 
 test("the browser's own title is taken away under the pointer when it only repeats the words", () => {
-  document.body.innerHTML = '<span id="echo" title="研究摘要.md">研究摘要.md</span><button id="icon" title="新增"><svg></svg></button>';
-  dropEchoTitles(document);
+  document.body.innerHTML = '<section><span id="echo" title="研究摘要.md">研究摘要.md</span><button id="icon" title="新增"><svg></svg></button></section>';
+  dropEchoTitles(document.querySelector("section")!);
   for (const id of ["echo", "icon"]) document.getElementById(id)!.dispatchEvent(new Event("pointerover", { bubbles: true }));
   expect(document.getElementById("echo")!.hasAttribute("title")).toBe(false);
   expect(document.getElementById("icon")!.getAttribute("title")).toBe("新增");
@@ -122,7 +123,30 @@ test("a face's live action is a tip in the open list and left to the card on the
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(tip.textContent).toBe("Waiting for a colleague");
   document.documentElement.setAttribute("data-sidebar-collapsed", "");
+  expect(said(faces[1]!)).toBeNull();
   expect(faces.map(said)).toEqual([null, null]);
   expect(said(host.querySelector("#own")!)).toBe("Update");
   document.documentElement.removeAttribute("data-sidebar-collapsed");
+});
+
+test("a native title yields to a popover until the pointer leaves and keeps its accessible label", () => {
+  document.body.innerHTML = '<section><button title="Save" aria-label="Save"><svg></svg></button></section>';
+  const host = document.querySelector("section")!, button = host.querySelector("button")!;
+  const enter = () => button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  const leave = () => button.dispatchEvent(new PointerEvent("pointerleave"));
+  dropEchoTitles(host);
+  enter();
+  expect(button.title).toBe("Save");
+  try {
+    openPopover(button, "", { className: "menu", role: "dialog" });
+    expect(button.title).toBe("");
+    expect(button.getAttribute("aria-label")).toBe("Save");
+    leave();
+    expect(button.title).toBe("Save");
+    enter();
+    expect(button.title).toBe("");
+    button.title = "Saved";
+    leave();
+    expect(button.title).toBe("Saved");
+  } finally { closeMenu(); }
 });

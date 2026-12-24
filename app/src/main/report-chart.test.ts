@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { closeMenu, openPopover } from "./ui";
 import { chartHTML, chartLabel, direction, mountChartHover, pieParts, shownLabels, statsHTML, ticks } from "./report-chart";
 import type { ReportChart, ReportStats } from "./types";
 
@@ -155,4 +156,22 @@ test("the arrow keys on a chart show each label's values, and the box names a st
   plot.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
   expect(box.querySelector(".rc-tip")).toBeNull();
   expect(box.querySelector(".is-on")).toBeNull();
+});
+
+test("a popover clears chart marks and cancels a reading queued for the next frame", () => {
+  vi.useFakeTimers();
+  const box = drawn(chartHTML(projects, 0, people));
+  mountChartHover(box, () => projects, () => people);
+  const plot = box.querySelector<HTMLElement>(".rc-plot")!;
+  try {
+    for (const pending of [true, false]) {
+      plot.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+      if (!pending) vi.advanceTimersToNextFrame();
+      expect(!!box.querySelector(".rc-tip")).toBe(!pending);
+      openPopover(plot, "", { className: "menu", role: "dialog" });
+      closeMenu();
+      vi.advanceTimersToNextFrame();
+      expect(box.querySelector(".rc-tip, .is-on")).toBeNull();
+    }
+  } finally { closeMenu(); vi.useRealTimers(); }
 });

@@ -91,7 +91,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     document.documentElement.toggleAttribute("data-sidebar-collapsed", folded);
     document.documentElement.toggleAttribute("data-sidebar-narrow", compactWindow.matches);
     if (folded) foot.prepend(add); else header?.append(search, add);
-    if (!folded) hideCard();
+    hideTooltip(); hideCard();
     placeWidth();
   };
   const keep = (): void => {
@@ -118,7 +118,7 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     done: keep,
     toggle: toggleRail,
   });
-  messageTooltip(nav);
+  const hideTooltip = messageTooltip(nav);
   const hideCard = railCard(nav);
   const draw = (): void => {
     nav.setAttribute("aria-label", t("nav.pages"));

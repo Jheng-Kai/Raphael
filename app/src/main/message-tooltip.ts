@@ -1,3 +1,5 @@
+import { claimTip, dismissTip, releaseTip } from "./ui";
+
 let typing = false;
 let listening = false;
 
@@ -17,7 +19,19 @@ export function dropEchoTitles(root: Document | HTMLElement = document): void {
   root.addEventListener("pointerover", event => {
     const element = (event.target as Element | null)?.closest?.<HTMLElement>("[title]");
     const title = element?.getAttribute("title");
-    if (element && title && echoesItsText(element, title)) element.removeAttribute("title");
+    if (!element || !title) return;
+    if (echoesItsText(element, title)) { element.removeAttribute("title"); return; }
+    const from = (event as PointerEvent).relatedTarget;
+    if (from instanceof Node && element.contains(from)) return;
+    const hide = (): void => {
+      releaseTip(hide);
+      if (element.getAttribute("title") === title) element.setAttribute("title", "");
+    };
+    if (!claimTip(hide)) hide();
+    element.addEventListener("pointerleave", () => {
+      releaseTip(hide);
+      if (element.getAttribute("title") === "") element.setAttribute("title", title);
+    }, { once: true });
   }, true);
 }
 
@@ -27,7 +41,7 @@ export function messageTooltip(host: HTMLElement): () => void {
     document.addEventListener("keydown", event => {
       if (typing || !(event.target instanceof Element) || !event.target.closest('input, textarea, [contenteditable="true"]')) return;
       typing = true;
-      document.querySelectorAll('.message-tooltip:not([hidden])').forEach(tip => tip.dispatchEvent(new Event("tooltip-typing")));
+      dismissTip();
     }, true);
     document.addEventListener("pointermove", event => {
       if (event.movementX || event.movementY) typing = false;
@@ -57,6 +71,7 @@ export function messageTooltip(host: HTMLElement): () => void {
   };
   const hide = (): void => {
     if (!target && tip.hidden) return;
+    releaseTip(hide);
     observer.disconnect();
     target?.removeAttribute("aria-describedby");
     target = null;
@@ -66,11 +81,11 @@ export function messageTooltip(host: HTMLElement): () => void {
     if (event.type === "focusin") typing = false;
     else if (typing) return;
     const button = (event.target as Element).closest<HTMLElement>("[data-tooltip]");
+    if (button && document.documentElement.hasAttribute("data-sidebar-collapsed") && button.closest(".mb-row, .rz-entry")) { hide(); return; }
     if (button === target) return;
     hide();
-    if (!button || !button.dataset.tooltip || !host.contains(button) || host.querySelector('[data-cancel-armed="true"]')) return;
-    const inRail = document.documentElement.hasAttribute("data-sidebar-collapsed") && button.closest(".mb-row, .rz-entry");
-    if (inRail || echoesItsText(button, button.dataset.tooltip)) return;
+    if (!button?.dataset.tooltip || !host.contains(button) || host.querySelector('[data-cancel-armed="true"]')) return;
+    if (echoesItsText(button, button.dataset.tooltip) || !claimTip(hide)) return;
     target = button;
     tip.textContent = button.dataset.tooltip;
     tip.hidden = false;
@@ -82,7 +97,6 @@ export function messageTooltip(host: HTMLElement): () => void {
   host.addEventListener("pointermove", event => {
     if (event.movementX || event.movementY) show(event);
   });
-  tip.addEventListener("tooltip-typing", hide);
   host.addEventListener("focusin", show);
   host.addEventListener("pointerout", event => {
     if (target?.contains(event.relatedTarget as Node | null)) return;

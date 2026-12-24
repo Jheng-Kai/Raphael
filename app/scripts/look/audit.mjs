@@ -88,6 +88,8 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
   const productPattern = phrases.length ? new RegExp(`\\b(?:${phrases.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "gi") : null;
   const keyPattern = /\b([a-z][A-Za-z0-9]*\.[A-Za-z0-9_.-]+)\b/g;
   const seenKeys = new Set();
+  const beside = [...doc.querySelectorAll('[role="tooltip"], .rc-tip, #app-popover')].filter(visible);
+  for (const extra of beside.slice(1)) productRules.push({ ...describe(extra), rule: "R-UI-26", reason: "A second tip or card is open beside another tip or menu" });
   for (const element of doc.body.querySelectorAll("*")) {
     if (!visible(element)) continue;
     const box = element.getBoundingClientRect(), style = win.getComputedStyle(element);

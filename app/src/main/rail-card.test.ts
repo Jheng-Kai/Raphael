@@ -6,11 +6,12 @@ import { writeDraftWords } from "./composer-drafts";
 import { createRoomsSection } from "./group-chats";
 import { setLocale, t } from "./i18n";
 import { columnHTML, type ColumnView } from "./member-column";
+import { messageTooltip } from "./message-tooltip";
 import { ownerName } from "./owner-avatar";
 import { createSidebar } from "./sidebar";
 import { followSlimeRoster } from "./slime";
 import type { Member, MembersList } from "./types";
-import { closeMenu, openMenu } from "./ui";
+import { closeMenu, openMenu, openPopover } from "./ui";
 
 const root = document.documentElement;
 const member = (id: number, more: Partial<Member> = {}): Member => ({
@@ -216,6 +217,50 @@ describe("the rail's card (R-SIDE-10)", () => {
     expect(await see(row(3))).toBeNull();
     tab(row(1)); await pass(1000);
     expect(words()).toBeNull();
+  });
+
+  test.each([100, 160])("a menu cancels an open or pending card at %i ms", async ms => {
+    point(row(4)); await pass(ms);
+    expect(card().hidden).toBe(ms < 150);
+    openMenu(row(4), [{ value: "one", label: "One" }], "one", () => undefined);
+    expect(words()).toBeNull();
+    expect(row(4).hasAttribute("aria-describedby")).toBe(false);
+    closeMenu(); await pass(500);
+    expect(words()).toBeNull();
+  });
+
+  test("a tooltip and a rail card replace one another and leave an open popover alone", async () => {
+    const host = document.querySelector("main")!, control = document.createElement("button");
+    host.append(control); control.dataset.tooltip = "Copy";
+    messageTooltip(host);
+    const tips = () => [...document.querySelectorAll('[role="tooltip"]:not([hidden])')];
+    point(row(4)); await pass(100);
+    point(control); await pass(100);
+    expect(tips()).toEqual([host.querySelector('[role="tooltip"]')]);
+    tab(row(4));
+    expect(tips()).toEqual([card()]);
+    expect(control.hasAttribute("aria-describedby")).toBe(false);
+    point(control, "pointermove", { movementX: 2 });
+    expect(tips()).toEqual([host.querySelector('[role="tooltip"]')]);
+    openPopover(control, "", { className: "menu", role: "dialog" });
+    expect(tips()).toEqual([]);
+    point(control); point(row(1)); await pass(500);
+    expect(tips()).toEqual([]);
+    expect(control.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  test("folding clears the open list's activity tip even when focus is elsewhere", async () => {
+    await mount(false);
+    followSlimeRoster([{ id: 1, activity: "working", activity_label: "Reading" }]);
+    document.querySelector("textarea")!.focus();
+    const face = row(1).querySelector("[data-tooltip]")!;
+    point(face);
+    expect(face.hasAttribute("aria-describedby")).toBe(true);
+    window.dispatchEvent(new Event("raphael:toggle-sidebar"));
+    expect(face.hasAttribute("aria-describedby")).toBe(false);
+    expect(nav().querySelector('[role="tooltip"]:not([hidden])')).toBeNull();
+    point(face, "pointermove", { movementX: 1 }); await pass(150);
+    expect([...nav().querySelectorAll('[role="tooltip"]:not([hidden])')]).toEqual([card()]);
   });
 
   test("an open menu keeps it away", async () => {

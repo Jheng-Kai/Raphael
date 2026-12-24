@@ -11,6 +11,7 @@ const stats: StatsSummary = {
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: () => Promise.resolve("0.0.0") }));
 vi.mock("../api", () => ({ statsSummary: vi.fn(() => Promise.resolve(stats)) }));
 
+import { closeMenu, openPopover } from "../ui";
 import { setLocale } from "../i18n";
 import { createDictationOverview } from "./dictation-overview";
 
@@ -46,6 +47,17 @@ describe("a day of the activity grid", () => {
     next.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: el }));
     expect(tip.hidden).toBe(true);
     expect(next.classList.contains("is-picked")).toBe(false);
+  });
+
+  test("a popover clears the reading and the selected day together", async () => {
+    const el = await opened(), day = el.querySelector(".heat rect[data-tip]")!;
+    day.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    expect(day.classList.contains("is-picked")).toBe(true);
+    try {
+      openPopover(el, "", { role: "dialog", className: "menu" });
+      expect(day.classList.contains("is-picked")).toBe(false);
+      expect(el.querySelector<HTMLElement>(".heat-tip")!.hidden).toBe(true);
+    } finally { closeMenu(); }
   });
 
   test("a press adds nothing: no history opens and the words stay what the pointer showed", async () => {

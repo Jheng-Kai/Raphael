@@ -329,6 +329,21 @@ interface MenuState {
 let menu: MenuState | null = null;
 let menuListening = false;
 let heldMenu: MenuState | null = null;
+let activeTip: (() => void) | null = null;
+
+export function dismissTip(): void {
+  activeTip?.();
+}
+
+export function claimTip(hide: () => void): boolean {
+  if (menu?.el.isConnected) return false;
+  if (activeTip !== hide) { dismissTip(); activeTip = hide; }
+  return true;
+}
+
+export function releaseTip(hide: () => void): void {
+  if (activeTip === hide) activeTip = null;
+}
 
 interface PointerAt { x: number; y: number; until: number }
 const pointedAt = new WeakMap<HTMLElement, PointerAt>();
@@ -643,6 +658,7 @@ export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions
     while (menu && menu !== parent) closeMenuLevel();
   }
   if (!parent) closeMenu();
+  dismissTip();
   const el = document.createElement("div");
   el.className = o.className;
   el.id = parent ? "app-submenu" : "app-popover";
