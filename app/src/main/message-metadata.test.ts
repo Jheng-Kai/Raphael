@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, expect, test, vi } from "vitest";
 import { setLocale } from "./i18n";
 import { menuReactionsHTML, mountMessageMetadata, ownReaction, reactionControlHTML, reactionRowHTML, withReactions } from "./message-metadata";
+import { withFilesHTML } from "./timeline";
 import { closeMenu } from "./ui";
 
 beforeEach(() => { closeMenu(); document.body.innerHTML = ""; setLocale("en"); });
@@ -105,4 +106,17 @@ test("the reaction of a message that is only files stands on the corner of its f
   expect(message.lastElementChild!.matches(rule("grid-area: auto; position-anchor: --first-file; top: calc(anchor(top) - 21px); right: calc(anchor(right) - 15px);"))).toBe(true);
   expect(message.lastElementChild!.matches(rule("right: auto; left: calc(anchor(left) - 15px);"))).toBe(true);
   message.remove();
+});
+
+test("the reaction of a message that is one picture without words stands on the picture itself, not on the grid around it", () => {
+  const file = (name: string, mime: string) => ({ id: `${"a".repeat(32)}.${name.split(".")[1]}`, name, mime, size: 1 });
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  const anchored = new RegExp("\\n([^\\n{]+) \\{ anchor-name: --first-file;").exec(css)![1]!;
+  const corner = (files: ReturnType<typeof file>[]): Element[] => {
+    document.body.innerHTML = `<div class="chat-message owner-message">${withReactions(withFilesHTML(files, ""), ["👍"])}</div>`;
+    return [...document.querySelectorAll(anchored)];
+  };
+  expect(corner([file("a.png", "image/png")]).map(node => node.className)).toEqual(["me-file attachment-image"]);
+  expect(corner([file("a.png", "image/png"), file("b.png", "image/png")]).map(node => node.className)).toEqual(["me-file attachment-image"]);
+  expect(corner([file("a.mp4", "video/mp4"), file("b.mp4", "video/mp4")]).map(node => node.className)).toEqual(["attachment-grid is-multiple"]);
 });

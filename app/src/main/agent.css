@@ -681,7 +681,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .owner-message:has(.bubble > .message-reactions) > .message-actions { margin-inline-end: calc(15px - var(--sp-1)); }
 .chat-message > .message-reactions { grid-column: 1; grid-row: 1; }
 .chat-message:has(> .message-reactions) { anchor-scope: --first-file; }
-.chat-message:has(> .message-reactions) .me-files > :first-child { anchor-name: --first-file; }
+.chat-message:has(> .message-reactions) .me-files > :first-child:not(.attachment-grid:not(.is-multiple), .attachment-thumbs), .chat-message:has(> .message-reactions) .me-files > :is(.attachment-grid:not(.is-multiple), .attachment-thumbs):first-child > :first-child { anchor-name: --first-file; }
 .chat-message:has(.me-files) > .message-reactions { grid-area: auto; position-anchor: --first-file; top: calc(anchor(top) - 21px); right: calc(anchor(right) - 15px); }
 .owner-message:has(.me-files) > .message-reactions { right: auto; left: calc(anchor(left) - 15px); }
 .chat-message:not(:has(> .message-quote, > .owner-content > .me-files + .bubble)):has(.message-reactions) { margin-top: var(--sp-2); }
