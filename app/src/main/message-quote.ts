@@ -19,14 +19,19 @@ export function quoteHTML(quote: MessageQuote, jump = false): string {
 const separated = (text: string): string => text.replace(/[,|][^\S\r\n]+|\t+/g, "\t")
   .replace(/[^\S\r\n\t]+/g, " ").replace(/ *[\r\n]+ */g, "\n").trim();
 const spaced = (text: string): string => text.replace(/[\s|]+/g, " ");
-const looseWords = (text: string): string => text.replace(/[^\p{L}\p{N}\p{Sc}\p{Pd}+.−%‰٪％＋．٫]+/gu, "");
-const amountMark = /[\p{Sc}\p{Pd}+.−%‰٪％＋．٫]/u;
+const looseWords = (text: string): string => text.replace(/(?<!\p{N}),|,(?!\p{N})/gu, "")
+  .replace(/[^\p{L}\p{N}\p{Sc}\p{Pd}+.,−%‰٪％＋．٫]+/gu, "");
+const amountMark = /[\p{N}\p{Sc}\p{Pd}+−%‰٪％＋]/u;
+function continuesAmount(text: string, at: number, step: number): boolean {
+  const next = text.charAt(at);
+  return amountMark.test(next) || /[.,．٫]/.test(next) && /\p{N}/u.test(text.charAt(at + step));
+}
 
 function containsQuote(text: string, quote: string): boolean {
   if (!quote) return false;
   for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
-    if (/^\p{N}/u.test(quote) && amountMark.test(text.charAt(at - 1))) continue;
-    if (/\p{N}$/u.test(quote) && amountMark.test(text.charAt(at + quote.length))) continue;
+    if (/^\p{N}/u.test(quote) && continuesAmount(text, at - 1, -1)) continue;
+    if (/\p{N}$/u.test(quote) && continuesAmount(text, at + quote.length, 1)) continue;
     return true;
   }
   return false;

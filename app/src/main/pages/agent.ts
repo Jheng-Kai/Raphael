@@ -3096,8 +3096,8 @@ export function createAgent(app: AppContext, places?: {
       [messagePlainText(turn.question), ...[...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)), turn.text]
         .flatMap(text => [messagePlainText(text, true, composioAction(turn)), messagePlainText(text, true, composioAction(turn), true)]),
         ...(turn.messages ?? []).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })], quote.text);
-    let target = source(turns);
-    while (target?.rank !== 4 && canLoadEarlier) {
+    let target = source(turns), pagesPastMatch = 1;
+    while (canLoadEarlier && (!target || target.rank < 3 && pagesPastMatch-- > 0)) {
       const before = oldestId(turns), page = await api.agentHistoryList({member_id:member,conversation_id:conversation,before_id:before,limit:PAGE_SIZE});
       if (member !== memberId() || conversation !== conversationId()) return;
       turns = mergeTurns(turns, page.turns); canLoadEarlier = page.turns.length === PAGE_SIZE && oldestId(turns) !== before;

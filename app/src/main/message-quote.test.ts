@@ -74,6 +74,9 @@ test("exact quotes beat normalized separators and loose words never change an am
   expect(match(lines.slice(2))).toBe(lines[2]);
   for (const mark of ["−", "$", ".", "%"]) expect(match([lines[2]!.replace(mark, "")])).toBeUndefined();
   expect(match([lines[1]! + "%"])).toBeUndefined();
+  for (const amount of ["12,30", "12.30", "1230%", "1230−", "1230€", "12300"]) {
+    expect(quotedTurn(["Price: " + amount], text => [text], "Price\t1230")).toBeUndefined();
+  }
   expect(quotedTurn(["first   second"], word => [word], "first second")).toBe("first   second");
 });
 

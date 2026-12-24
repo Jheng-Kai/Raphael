@@ -671,6 +671,27 @@ describe("only the most used actions stand beside a message; the rest wait in it
     } finally { agent.hide(); }
   });
 
+  test.each([
+    { source: "table", prior: false, reads: 0, id: 149 },
+    { source: "prose", prior: true, reads: 1, id: 100 },
+    { source: "prose", prior: false, reads: 1, id: 149 },
+  ])("a quote in a loaded $source with earlier table $prior reads $reads older pages", async ({ source, prior, reads, id }) => {
+    const text = "| Part | Cost |\n| --- | --- |\n| Frame | 120 |\n| Wheels | 80 |";
+    const quote = { text: "Frame\t120\nWheels\t80", author: "Teacher" };
+    const agent = mount([turn(150, { quote }), turn(149, { text: source === "table" ? text : "Frame 120 | Wheels 80" }),
+      ...Array.from({ length: 48 }, (_, i) => turn(148 - i))]);
+    await flush(); await pickMember(3);
+    try {
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+      api.agentHistoryList.mockClear().mockImplementation(async ({ before_id }) => ({
+        turns: before_id === 101 ? [turn(100, prior ? { text } : {}), ...Array.from({ length: 49 }, (_, i) => turn(99 - i))] : [],
+      }));
+      $('.tn[data-id="150"] [data-act="jump-quote"]').click(); await flush();
+      expect(api.agentHistoryList).toHaveBeenCalledTimes(reads);
+      expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement)?.dataset.id).toBe(String(id));
+    } finally { agent.hide(); }
+  });
+
   test("a form has no Copy of its own, and the menu's 複製 over it copies its source", async () => {
     const stop = installContextMenus(document);
     const writeText = vi.fn(async () => {});
