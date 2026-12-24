@@ -561,6 +561,21 @@ describe("step 2: the services", () => {
     expect(root.querySelector('[data-item="notion"][data-ob="conn-login"]')).not.toBeNull();
   });
 
+  test("a new sign-in says Saved only until its first inventory answer", async () => {
+    await toServices();
+    let answer!: (inventory: unknown) => void;
+    api.integrationsInventory.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    await press('[data-item="notion"][data-ob="conn-login"]');
+    expect(text('[data-item="notion"] [role="status"]')).toBe("Saved");
+    answer({ state: "complete", count: 0, apps: [{ id: "srv-notion", state: "needs_sign_in", connected: false }] });
+    await flush();
+    expect(text('[data-item="notion"]')).toContain("Sign-in needed");
+    api.integrationsInventory.mockReturnValueOnce(new Promise(() => {}));
+    await press('[data-item="notion"] [data-ob="conn-login"]');
+    expect(root.querySelector('[data-item="notion"] .spin[role="status"]')).toBeTruthy();
+    expect(text('[data-item="notion"]')).not.toContain("Saved");
+  });
+
   test("a built-in app signs in through the store's own call", async () => {
     await toServices();
     await press('[data-item="notion"][data-ob="conn-login"]');

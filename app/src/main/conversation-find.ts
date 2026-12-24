@@ -12,7 +12,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
   records?(): { key: string; texts: string[] }[] | undefined; reveal?(key: string): void;
 }) {
   const controller = new AbortController(), { signal } = controller;
-  let opened = false, query = "", index = -1, epoch = 0, complete = false, positioned = false;
+  let opened = false, loading = false, query = "", index = -1, epoch = 0, complete = false, positioned = false;
   let marks: HTMLElement[] = [], timer: ReturnType<typeof setTimeout> | undefined;
   let results: { key: string; occurrence: number }[] | undefined, resultIndex = -1, mounting = false;
   let painted: {query: string; text: string | null; clear(): void} | undefined;
@@ -38,7 +38,8 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       const button = o.bar.querySelector<HTMLElement>(`[data-find="${action}"]`)!;
       button.title = label!; button.setAttribute("aria-label", label!);
     }
-    if (complete) position();
+    if (loading) count.textContent = t("common.loading");
+    else if (complete) position();
   });
   function clear(): void {
     painted?.clear(); painted = undefined; marks = [];
@@ -111,10 +112,11 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     query = input.value.trim(); complete = false; results = undefined;
     clear();
     if (!query) { held(inView(), restoreFolds); complete = true; positioned = false; position(); return; }
-    count.textContent = t("settings.loading");
+    count.textContent = t("common.loading");
     try {
       await o.load(() => opened && mine === epoch);
       if (!opened || mine !== epoch) return;
+      loading = false;
       const records = o.records?.();
       complete = true;
       if (records) {
@@ -129,6 +131,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       if (marks.length) positioned = true;
     } catch (error) {
       if (!opened || mine !== epoch) return;
+      loading = false;
       count.textContent = describeError(error);
     }
   }
@@ -198,6 +201,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     const anchor = inView() ?? marks[index]?.closest<HTMLElement>('.chat-message, .timeline-event, .event-group') ?? undefined;
     held(back === undefined ? anchor : undefined, () => {
       epoch++; clearTimeout(timer); opened = false; positioned = false; query = ""; input.value = ""; results = undefined; clear(); restoreFolds();
+      loading = complete = false; count.textContent = "";
       o.changed?.(false);
       o.bar.hidden = true; o.button?.setAttribute('aria-expanded', 'false');
     });
@@ -231,7 +235,13 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     const action = (event.target as Element).closest<HTMLElement>('[data-find]')?.dataset.find;
     if (action === 'close') close(); else if (action) move(action === 'previous' ? -1 : 1);
   }, { signal });
-  input.addEventListener('input', () => { epoch++; complete = false; clearTimeout(timer); count.textContent = input.value.trim() ? t("settings.loading") : ""; positionButtons(); timer = setTimeout(() => void search(), 200); }, { signal });
+  input.addEventListener('input', () => {
+    epoch++; complete = false; clearTimeout(timer);
+    loading = !!input.value.trim();
+    count.textContent = loading ? t("common.loading") : "";
+    positionButtons();
+    timer = setTimeout(() => void search(), 200);
+  }, { signal });
   function positionButtons(): void { for (const button of o.bar.querySelectorAll<HTMLButtonElement>('[data-find="next"], [data-find="previous"]')) button.disabled = true; }
   input.addEventListener('keydown', event => {
     if (event.isComposing || event.keyCode === 229) return;

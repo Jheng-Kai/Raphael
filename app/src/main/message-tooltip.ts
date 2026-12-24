@@ -52,7 +52,7 @@ export function dropEchoTitles(root: Document | HTMLElement = document): void {
       return;
     }
     const from = (event as PointerEvent).relatedTarget;
-    if (from instanceof Node && element.contains(from)) return;
+    if (element !== row && from instanceof Node && element.contains(from)) return;
     let named = false;
     const hide = (): void => {
       releaseTip(hide);

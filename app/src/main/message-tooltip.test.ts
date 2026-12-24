@@ -212,7 +212,7 @@ test("cut menu names and control hints survive while outside tips stay silent", 
 });
 
 test("a cut app description yields on first hover and stays silent until the pointer leaves", () => {
-  document.body.innerHTML = '<section><button data-cut-tip><span class="ds">A long description</span></button></section>';
+  document.body.innerHTML = '<section><button data-cut-tip><i></i><span class="ds">A long description</span></button></section>';
   const host = document.querySelector("section")!, row = host.querySelector("button")!, line = row.querySelector("span")!;
   Object.defineProperties(line, { clientWidth: { value: 50 }, scrollWidth: { value: 100 } });
   dropEchoTitles(host);
@@ -220,6 +220,9 @@ test("a cut app description yields on first hover and stays silent until the poi
   const leave = () => row.dispatchEvent(new PointerEvent("pointerleave"));
   dismissTip();
   const notice = vi.spyOn(toaster, "visible", "get").mockReturnValue(true);
+  line.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, relatedTarget: row.querySelector("i") }));
+  expect(row.title).toBe("");
+  leave();
   over();
   expect(row.title).toBe("");
   notice.mockRestore();

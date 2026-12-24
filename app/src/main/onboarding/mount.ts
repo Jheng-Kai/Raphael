@@ -83,6 +83,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let servicesRead = 0;
   let inventory: InventoryView = "loading";
   let inventoryRead = 0;
+  const ownServers = new Map<string, string>();
   const savedServers = new Map<string, string>();
   let inventoryChanged = false;
   let waitingService: { id: string } | null = null;
@@ -463,6 +464,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       next = "failed";
     }
     if (destroyed || mine !== inventoryRead) return;
+    savedServers.clear();
     inventory = next;
     if (flow.step === "services" && Array.isArray(services) && services.some(service => service.server_id)) repaintBody();
   }
@@ -492,7 +494,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         }
         if (destroyed || mine !== servicesRead) return;
       }
-      services = mergeServices(builtin.value.services, ownServerApps(id => savedServers.get(id) ?? null), managed);
+      services = mergeServices(builtin.value.services, ownServerApps(id => ownServers.get(id) ?? null), managed);
       servicesLoaded = true;
     } catch {
       if (mine !== servicesRead) return;
@@ -531,6 +533,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
 
   function added(id: string, serverId: string): void {
     if (destroyed) return;
+    if (Array.isArray(services) && services.some(service => service.id === id && !service.server_id)) savedServers.set(id, serverId);
     void readInventory();
     if (Array.isArray(services)) services = services.map((s) => (s.id === id ? { ...s, server_id: serverId } : s));
   }
@@ -572,7 +575,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     try {
       const server = { name: form.name, transport: "http" as const, url, headers: token ? [{ name: form.header, value: `${form.prefix}${token}` }] : [] };
       const result = entry.server_id ? await api.integrationsUpdate(entry.server_id, server) : await api.integrationsAdd(server);
-      savedServers.set(entry.id, result.server.id);
+      ownServers.set(entry.id, result.server.id);
       added(entry.id, result.server.id);
       serverEntry = null;
     } catch (err) {

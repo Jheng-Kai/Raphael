@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
+import { getLocale, setLocale, t } from "./i18n";
 import { mountConversationFind } from "./conversation-find";
 import { mountRichContent } from "./message-rich";
 import { replyContentHTML } from "./message-content";
@@ -376,5 +377,35 @@ test("Find holds the reading pixel at fractional zoom even at the scroll limit",
     find.dispose();
     expect(thread.style.marginTop).toBe("");
     expect(thread.style.marginBottom).toBe("");
+  }
+});
+
+test("Find announces loading in the current language during typing and history reads", async () => {
+  vi.useFakeTimers();
+  const original = getLocale();
+  document.body.innerHTML = '<aside></aside><main><div class="message-text">needle</div></main>';
+  const bar = document.querySelector("aside")!, thread = document.querySelector("main")!;
+  let done!: () => void;
+  const load = vi.fn(() => new Promise<void>(resolve => { done = resolve; }));
+  const find = mountConversationFind({ bar, thread, scroll: thread, load });
+  try {
+    setLocale("en");
+    find.open();
+    const input = bar.querySelector("input")!, count = bar.querySelector('[role="status"]')!;
+    input.value = "needle"; input.dispatchEvent(new Event("input"));
+    expect(load).not.toHaveBeenCalled();
+    expect(count.textContent).toBe(t("common.loading"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(load).toHaveBeenCalledOnce();
+    expect(count.textContent).toBe(t("common.loading"));
+    setLocale("ja");
+    expect(count.textContent).toBe(t("common.loading"));
+    done(); await Promise.resolve();
+    expect(count.textContent).toBe("1/1");
+    input.value = "waiting"; input.dispatchEvent(new Event("input"));
+    find.close(); find.open();
+    expect(count.textContent).toBe("");
+  } finally {
+    find.dispose(); setLocale(original); vi.useRealTimers();
   }
 });
