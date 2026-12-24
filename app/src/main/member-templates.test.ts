@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { previewTemplate, previewTemplateFile, starterTemplate, templateContents } from "./member-templates";
 import { openMemberStore } from "./member-store";
@@ -276,4 +279,10 @@ test("every starter's name, in every language, is a name the core takes: not emp
     }
   }
   expect(empty).toEqual([]);
+});
+
+test("the preview's refused name reads as the maker's: as close under its field and no larger", () => {
+  const read = (file: string): string => readFileSync(join(__dirname, file), "utf8");
+  expect(read("member-store.css")).toContain(".tpl-import > .field-error { margin-top: calc(var(--sp-3) - var(--sp-5)); font-size: var(--fs-sm); line-height: 20px; }");
+  expect(read("member-creator.css")).toContain(".cr-dialog .field-error { text-align: center; font-size: var(--fs-sm); }");
 });
