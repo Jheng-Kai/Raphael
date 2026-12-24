@@ -320,3 +320,8 @@ test("the preview and the review are the wider dialog, their cards keep the hair
   for (const card of [".tpl-alert", ".tpl-card", ".tpr-list", ".tpr-box"]) expect([of(card).borderTopWidth, of(card).borderTopColor], card).toEqual(["0.5px", "teal"]);
   style.remove();
 });
+
+test("a long word without spaces breaks inside the preview and the review", () => {
+  const css = readFileSync(join(__dirname, "member-store.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("\n.tpl-hero, .tpr-hero, .tpl-apps, .tpr-app { overflow-wrap: anywhere; }\n.tpl-app > span, .tpr-app > b { min-width: 0; }\n");
+});
