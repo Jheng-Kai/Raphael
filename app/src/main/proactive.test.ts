@@ -122,7 +122,9 @@ describe("Raphael's entry at the top of the sidebar", () => {
         expect(entry.getAttribute("aria-label")).toContain(t("members.waitingShort"));
         const line = $(".rail-card > span");
         expect(line.textContent).toBe(preview ? t("members.waiting", { p0: preview }) : t("members.waitingShort"));
-        expect(line.getAttribute("aria-hidden")).toBe(String(!preview));
+        expect(line.getAttribute("aria-hidden")).toBe("true");
+        expect(entry.querySelector(".mb-dot")?.hasAttribute("aria-label")).toBe(false);
+        expect($(".rail-card").getAttribute("aria-label")).toBe(preview || null);
         expect(entry.getAttribute("aria-describedby")).toBe(preview ? "rail-card" : null);
         entry.blur();
       }

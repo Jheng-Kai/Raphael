@@ -734,6 +734,16 @@ test("room header members menu saves selected identities",async()=>{
  document.querySelector<HTMLElement>('[data-dlg="member"][data-member="1"]')!.click();document.querySelector<HTMLElement>('[data-dlg="save"]')!.click();await flush();expect(api.roomsUpdate).toHaveBeenCalledWith(1,{member_ids:[1,2],default_responder:"auto"});
 });
 
+test("the waiting room line speaks for its visible dot", async () => {
+  api.roomsList.mockResolvedValue({ rooms: [{ ...room, waiting: true }] });
+  const section = createRoomsSection();
+  document.body.append(section);
+  await flush();
+  expect(section.querySelector(".mb-row-p")?.textContent).toBe(t("members.waitingShort"));
+  expect(section.querySelector('.mb-dot[data-light="waiting"][aria-hidden="true"]')).not.toBeNull();
+  expect(section.querySelector(".mb-dot[aria-label]")).toBeNull();
+});
+
 test("a hidden room keeps its face, focus and open menu through a member redraw", async () => {
   api.roomsList.mockResolvedValue({ rooms: [{ ...room, hidden: true }] });
   const list = await api.membersList(), previews = new Map<number, string>();

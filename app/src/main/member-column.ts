@@ -6,7 +6,7 @@ import { createMessageSearch } from "./message-search";
 import { findsName } from "./find-match";
 import { searchIconHTML, searchLabelHTML } from "./shortcuts";
 import { movedGroup, movedMember } from "./member-order";
-import { lightHTML, lightOf } from "./sidebar-light";
+import { lightHTML, lightName, lightOf } from "./sidebar-light";
 import { type MemberSection, chiefFirst, faceHTML, memberMatches, memberOf, memberSections, memberRole, orderedMembers, pinReplacements, plainLine, previewOf, primaryIdOf } from "./members";
 import type { Member, MembersList } from "./types";
 import { type ConfirmWords, confirmDelete } from "./member-dialogs";
@@ -23,22 +23,24 @@ export interface ColumnView {
   fresh: ReadonlySet<number>;
 }
 
-const memberDot = (member: Member, v: Pick<ColumnView, "current" | "active">): string =>
-  lightHTML(lightOf(member, v.active !== false && member.id === v.current));
+const memberLight = (member: Member, v: Pick<ColumnView, "current" | "active">) =>
+  lightOf(member, v.active !== false && member.id === v.current);
 
-export function rowWords(member: Member, last: string | undefined): { text: string; kind: "" | "is-draft" | "is-wait" } {
+export function rowWords(member: Member, last: string | undefined): { text: string; kind: "" | "is-draft" | "is-wait"; question?: string } {
   const unsent = plainLine(unsentWords("member", member.id));
   if (unsent) return { text: t("members.draft", { p0: unsent }), kind: "is-draft" };
-  const { text, waiting } = previewOf(member, last);
-  return { text, kind: waiting ? "is-wait" : "" };
+  const { text, waiting, question } = previewOf(member, last);
+  return { text, kind: waiting ? "is-wait" : "", question };
 }
 
 function pinnedTileHTML(member: Member, v: ColumnView, top: boolean): string {
-  const role = memberRole(member), words = rowWords(member, v.previews.get(member.id));
+  const role = memberRole(member), words = rowWords(member, v.previews.get(member.id)), light = memberLight(member, v);
+  const label = [member.name, role, light && lightName(light)].filter(Boolean).join(" · ");
+  const question = words.question === undefined ? "" : ` data-question="${esc(words.question)}"`;
   return (
     `<div class="mb-item" data-member-item="${member.id}" draggable="true">` +
-    `<button type="button" class="nav mb-row mb-tile${top ? " mb-chief" : ""}" data-member="${member.id}" aria-current="${v.active !== false && member.id === v.current}" data-k="member:${member.id}" data-line="${esc(words.text)}" aria-label="${esc(role ? `${member.name} · ${role}` : member.name)}">` +
-    faceHTML(member, 64, { moving: true }) + `<b>${esc(member.name)}</b>${memberDot(member, v)}</button>` +
+    `<button type="button" class="nav mb-row mb-tile${top ? " mb-chief" : ""}" data-member="${member.id}" aria-current="${v.active !== false && member.id === v.current}" data-k="member:${member.id}" data-line="${esc(words.text)}"${question} aria-label="${esc(label)}">` +
+    faceHTML(member, 64, { moving: true }) + `<b>${esc(member.name)}</b>${lightHTML(light, true)}</button>` +
     iconButton("more", t("members.more", { p0: member.name }), ` data-member-more="${member.id}" aria-haspopup="menu" aria-expanded="false" data-k="member-more:${member.id}"`, "mb-more") +
     `</div>`
   );
@@ -46,7 +48,7 @@ function pinnedTileHTML(member: Member, v: ColumnView, top: boolean): string {
 
 export function memberRowHTML(member: Member, v: Pick<ColumnView, "current" | "active" | "previews" | "fresh"> & { list?: ColumnView["list"] }): string {
   const words = rowWords(member, v.previews.get(member.id));
-  const dot = memberDot(member, v);
+  const dot = lightHTML(memberLight(member, v), words.kind === "is-wait");
   return (
     `<div class="mb-item${v.fresh.has(member.id) ? " is-new" : ""}" data-member-item="${member.id}" draggable="true">` +
     `<button type="button" class="nav mb-row" data-member="${member.id}" aria-current="${v.active !== false && member.id === v.current}" data-k="member:${member.id}">` +

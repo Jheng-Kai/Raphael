@@ -131,9 +131,9 @@ export function plainLine(text: string): string {
     .trim() + ellipsis;
 }
 
-export function previewOf(member: Member, last: string | undefined): { text: string; waiting: boolean } {
+export function previewOf(member: Member, last: string | undefined): { text: string; waiting: boolean; question?: string } {
   const line = plainLine(last ?? "");
-  if (member.waiting) return { text: line ? t("members.waiting", { p0: line }) : t("members.waitingShort"), waiting: true };
+  if (member.waiting) return { text: line ? t("members.waiting", { p0: line }) : t("members.waitingShort"), waiting: true, question: line };
   return { text: line, waiting: false };
 }
 

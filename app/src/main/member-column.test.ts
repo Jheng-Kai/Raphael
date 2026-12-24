@@ -134,7 +134,18 @@ describe("the column, drawn", () => {
     const line = row.querySelector(".mb-row-p")!;
     expect(line.textContent).toBe("等你處理：移動 12 個檔案");
     expect(line.classList.contains("is-wait")).toBe(true);
-    expect(row.querySelector(".mb-dot.is-wait")!.getAttribute("aria-label")).toBe("等你處理");
+    expect(row.querySelector('.mb-dot.is-wait[aria-hidden="true"]')).not.toBeNull();
+    expect(row.querySelector(".mb-dot[aria-label]")).toBeNull();
+  });
+
+  test("a waiting light speaks only when the member row has no waiting words", () => {
+    const row = () => dom(columnHTML(view({ previews: new Map() }))).querySelector('[data-member="2"]')!;
+    expect(row().querySelector(".mb-row-p")?.textContent).toBe(t("members.waitingShort"));
+    expect(row().querySelector('.mb-dot[aria-hidden="true"]')).not.toBeNull();
+    writeDraftWords("member:2:main", { text: "Tomorrow" });
+    try {
+      expect(row().querySelector(".mb-dot")?.getAttribute("aria-label")).toBe(t("members.waitingShort"));
+    } finally { writeDraftWords("member:2:main"); }
   });
 
   test("a thread with news: a dot of the accent", () => {

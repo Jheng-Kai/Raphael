@@ -1,5 +1,6 @@
 import { typingNow } from "./message-tooltip";
 import { claimTip, releaseTip } from "./ui";
+import { lightName, type Light } from "./sidebar-light";
 
 const FIRST_MS = 150, WARM_MS = 300, INSET = 8;
 const FACES = ".mb-row, .rz-entry, .sidebar-account";
@@ -54,7 +55,7 @@ export function railCard(nav: HTMLElement): () => void {
 
   const describe = (): void => {
     if (!row) return;
-    const extra = action.textContent || line.getAttribute("aria-hidden") === "false" && line.textContent;
+    const extra = card.getAttribute("aria-label") || action.textContent || line.getAttribute("aria-hidden") === "false" && line.textContent;
     if (extra && row.getAttribute("aria-describedby") !== card.id) row.setAttribute("aria-describedby", card.id);
     if (!extra && row.getAttribute("aria-describedby") === card.id) row.removeAttribute("aria-describedby");
   };
@@ -62,11 +63,16 @@ export function railCard(nav: HTMLElement): () => void {
   const draw = (moved = false): void => {
     if (!row?.isConnected || !nav.contains(row) || row.closest('[hidden], [inert], .mb-sec[data-open="false"]')) { hide(); return; }
     const own = row.querySelector<HTMLElement>(".mb-row-p");
-    const waits = row.querySelector(':scope > [data-light="waiting"]');
+    const light = row.querySelector<HTMLElement>(":scope > [data-light]")?.dataset.light as Light | undefined;
     const title = row.querySelector("b")?.textContent ?? row.dataset.name ?? row.getAttribute("aria-label") ?? "";
-    const state = waits ? "" : row.querySelector<HTMLElement>(":scope > [data-presence-member]")?.dataset.tooltip ?? "";
+    const activity = row.querySelector<HTMLElement>(":scope > [data-presence-member]")?.dataset.tooltip ?? "";
+    const state = light === "waiting" || (light && activity === lightName(light)) ? "" : activity;
     const words = own?.textContent ?? row.dataset.line ?? "";
-    const repeated = !!own || row.matches(".rz-entry") && waits?.getAttribute("aria-label") === words;
+    const question = row.dataset.question;
+    const repeated = !!own || question !== undefined;
+    if (question) {
+      if (card.getAttribute("aria-label") !== question) card.setAttribute("aria-label", question);
+    } else card.removeAttribute("aria-label");
     const measure = card.hidden || line.textContent !== words;
     const place = moved || measure || name.textContent !== title || action.textContent !== state;
     if (name.textContent !== title) name.textContent = title;
@@ -119,7 +125,7 @@ export function railCard(nav: HTMLElement): () => void {
     draw();
     if (!row) return;
     observer.observe(nav, { subtree: true, childList: true, characterData: true, attributeOldValue: true,
-      attributeFilter: ["aria-describedby", "aria-label", "data-line", "data-light", "data-name", "data-tooltip", "hidden", "inert", "data-open"] });
+      attributeFilter: ["aria-describedby", "aria-label", "data-line", "data-question", "data-light", "data-name", "data-tooltip", "hidden", "inert", "data-open"] });
   };
   const aim = (next: HTMLElement | null, via: "pointer" | "keyboard" | "scroll" = "pointer"): void => {
     if (next === row && via === "pointer") return;
