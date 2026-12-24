@@ -89,6 +89,7 @@ describe("Raphael's entry at the top of the sidebar", () => {
   test("the rail card leaves the waiting label to Raphael and still describes a full question", () => {
     const { proactive, state } = mount();
     const root = document.documentElement, hide = railCard($("#side"));
+    vi.spyOn($(".rz-entry"), "getBoundingClientRect").mockReturnValue(new DOMRect(17, 12, 54, 44));
     root.setAttribute("data-sidebar-collapsed", "");
     root.setAttribute("data-keys", "");
     try {

@@ -66,11 +66,12 @@
 :root[data-sidebar-collapsed] .side .side-foot .sidebar-update-act { display: none; }
 :root[data-sidebar-narrow] .side-edge { display: none; }
 :root[data-sidebar-narrow] .side { border-right: 0.5px solid var(--wash); }
-.message-tooltip.rail-card { z-index: 151; box-sizing: content-box; width: max-content; max-width: 238px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); white-space: normal; }
+.message-tooltip.rail-card { z-index: 151; box-sizing: border-box; --rail-left: calc(var(--sidebar-width) + var(--sp-3)); left: var(--rail-left); width: max-content; max-width: min(264px, 100vw - var(--rail-left) - var(--sp-2)); max-height: calc(100vh - 2 * var(--sp-2)); overflow: hidden; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); white-space: normal; }
 .rail-card > * { display: block; overflow: hidden; font-size: var(--fs-xs); font-style: normal; font-weight: var(--weight-regular); line-height: 18px; }
 .rail-card > b { font-size: var(--fs-sm); font-weight: var(--weight-medium); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .rail-card > :not(b) { margin-top: 2px; }
-.rail-card > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-2); text-wrap: balance; }
+.rail-card > i { text-overflow: ellipsis; white-space: nowrap; }
+.rail-card > span { width: var(--rail-words, auto); max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-2); text-wrap: balance; }
 .rail-card > :empty { display: none; }
 .mb-drop-line { position: fixed; z-index: 30; height: 1px; border-radius: var(--r-pill); background: var(--accent-text); pointer-events: none; }
 .side .is-dragged { opacity: 0.4; }

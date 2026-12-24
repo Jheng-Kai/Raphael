@@ -47,6 +47,10 @@ async function mount(folded = true, list = LIST): Promise<void> {
   column.querySelector(".mb-list")!.append(createRoomsSection());
   createSidebar(nav(), column);
   await pass(0);
+  for (const face of nav().querySelectorAll<HTMLElement>(".mb-row, .rz-entry, .sidebar-account")) {
+    vi.spyOn(face, "getBoundingClientRect").mockReturnValue(new DOMRect(17, 110, 54, 54));
+  }
+  vi.spyOn(column.querySelector(".mb-scroll")!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 88, innerHeight));
 }
 
 beforeEach(async () => {
@@ -251,6 +255,22 @@ describe("the rail's card by keyboard and to a screen reader (R-SIDE-10)", () =>
     expect(words()![0]).toBe("Ada");
   });
 
+  test("a focused face that scrolls past either edge cannot reopen over another face", async () => {
+    const scroll = document.querySelector(".mb-scroll")!;
+    vi.mocked(scroll.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 88, 300));
+    for (const top of [-200, 46, 400]) {
+      vi.mocked(row(1).getBoundingClientRect).mockReturnValue(new DOMRect(17, 110, 54, 54));
+      tab(row(1));
+      expect(words()).not.toBeNull();
+      vi.mocked(row(1).getBoundingClientRect).mockReturnValue(new DOMRect(17, top, 54, 54));
+      scroll.dispatchEvent(new Event("scroll"));
+      await pass(200);
+      expect(words()).toBeNull();
+      expect(row(1).hasAttribute("aria-describedby")).toBe(false);
+      row(1).blur();
+    }
+  });
+
   test("the name is never said twice: the face is described only by what it does not say itself", async () => {
     followSlimeRoster([{ id: 1, activity: "searching", activity_label: "Searching the web" }]);
     const said = (): string[] => [...card().children].filter(part => part.getAttribute("aria-hidden") !== "true").map(part => part.textContent!).filter(Boolean);
@@ -273,22 +293,48 @@ describe("the rail's card by keyboard and to a screen reader (R-SIDE-10)", () =>
 });
 
 describe("where the rail's card stands (R-SIDE-10)", () => {
-  const box = (at: HTMLElement, more: Partial<DOMRect>): void => { vi.spyOn(at, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, ...more } as DOMRect); };
-  test("level with its face, 8 px right of the rail, and 8 px inside the window at both ends", async () => {
-    box(nav(), { right: 88, width: 88 }); box(card(), { width: 200, height: 74 });
+  test("level with its face and 8 px inside the window at both ends", async () => {
+    vi.spyOn(card(), "getBoundingClientRect").mockReturnValue(new DOMRect(100, 0, 200, 74));
     for (const [top, want] of [[300, 290], [4, 8], [innerHeight - 30, innerHeight - 82]] as const) {
-      box(row(1), { top, height: 54 });
+      vi.mocked(row(1).getBoundingClientRect).mockReturnValue(new DOMRect(17, top, 54, 54));
       await see(row(1));
-      expect([card().style.left, card().style.top], String(top)).toEqual(["96px", `${want}px`]);
+      expect(card().style.top, String(top)).toBe(`${want}px`);
     }
   });
 
-  test("no wider than its words: a last line that breaks in two takes its longer half", async () => {
-    vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(function (this: Range) {
-      return { width: ({ Ada: 23.4, "The draft is ready": 101.2 } as Record<string, number>)[this.toString()] ?? 0 } as DOMRect;
-    });
-    await see(row(1));
-    expect(card().style.width).toBe("102px");
+  test("one measurement for the preview, one placement and no work for another face", async () => {
+    const range = vi.spyOn(Range.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 101.2, 36));
+    const size = vi.spyOn(card(), "getBoundingClientRect").mockReturnValue(new DOMRect(100, 0, 128, 76));
+    const place = vi.spyOn(card().style, "cssText", "set");
+    await see(row(4));
+    expect(card().style.getPropertyValue("--rail-words")).toBe("102px");
+    const reads = [row(4).getBoundingClientRect, size, range];
+    for (const read of reads) {
+      expect(read).toHaveBeenCalledOnce();
+      expect(read).toHaveBeenCalledBefore(place);
+    }
+    expect(place).toHaveBeenCalledOnce();
+    const inspect = vi.spyOn(row(4), "querySelector");
+    row(1).querySelector(".mb-row-p")!.textContent = "A different report";
+    row(2).setAttribute("aria-label", "New name");
+    await pass(1);
+    expect(inspect).not.toHaveBeenCalled();
+    row(4).removeAttribute("aria-describedby");
+    await pass(1);
+    expect(row(4).getAttribute("aria-describedby")).toBe(card().id);
+    for (const read of [...reads, place]) expect(read).toHaveBeenCalledOnce();
+    followSlimeRoster([{ id: 4, activity: "working", activity_label: "Reading" }]);
+    await pass(1);
+    expect(words()).toEqual(["Dee", "Reading", "Notes are filed"]);
+    expect(range).toHaveBeenCalledOnce();
+    expect(place).toHaveBeenCalledTimes(2);
+  });
+
+  test("a folder closing around a face puts its card away", async () => {
+    await see(row(2));
+    row(2).closest<HTMLElement>(".mb-sec")!.dataset.open = "false";
+    await pass(1);
+    expect(words()).toBeNull();
   });
 
   test("one tip at a time: the ordinary tip leaves every face of the rail to the card, and keeps the open list", async () => {
@@ -305,11 +351,16 @@ describe("where the rail's card stands (R-SIDE-10)", () => {
   });
 
   test("a small surface of the app's own tips: hugs short words, one line for the name, two for the last line, out of the pointer's way and still", () => {
-    const css = readFileSync("src/main/sidebar.css", "utf8"), tips = readFileSync("src/main/agent.css", "utf8"), chrome = readFileSync("src/main/styles.css", "utf8");
+    const css = readFileSync("src/main/sidebar.css", "utf8").replace(/\r\n/g, "\n"), tips = readFileSync("src/main/agent.css", "utf8"), chrome = readFileSync("src/main/styles.css", "utf8");
     const rule = (selector: string): string => css.split("\n").find(line => line.startsWith(`${selector} {`))!;
     expect(card().classList.contains("message-tooltip")).toBe(true);
     expect(tips).toMatch(/\.message-tooltip \{[^}]*position: fixed;[^}]*pointer-events: none;[^}]*background: var\(--float\);[^}]*box-shadow: var\(--pop\);/);
-    expect(rule(".message-tooltip.rail-card")).toMatch(/box-sizing: content-box; width: max-content; max-width: 238px;/);
+    const outer = rule(".message-tooltip.rail-card");
+    expect(outer).toContain("box-sizing: border-box");
+    expect(outer).toContain("--rail-left: calc(var(--sidebar-width) + var(--sp-3)); left: var(--rail-left)");
+    expect(outer).toContain("width: max-content; max-width: min(264px, 100vw - var(--rail-left) - var(--sp-2))");
+    expect(outer).toContain("max-height: calc(100vh - 2 * var(--sp-2)); overflow: hidden");
+    expect(rule(".rail-card > i")).toContain("text-overflow: ellipsis; white-space: nowrap");
     expect(rule(".rail-card > b")).toMatch(/font-size: var\(--fs-sm\); font-weight: var\(--weight-medium\);.*text-overflow: ellipsis; white-space: nowrap;/);
     expect(rule(".rail-card > *")).toContain("overflow: hidden; font-size: var(--fs-xs);");
     expect(rule(".rail-card > span")).toMatch(/-webkit-line-clamp: 2; color: var\(--text-2\); text-wrap: balance;/);

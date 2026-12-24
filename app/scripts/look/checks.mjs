@@ -2304,8 +2304,14 @@ export function checkRendered(name, context = {}) {
       const row = document.querySelector('.side .mb-row[data-member="1"]'), said = onRail ? [row.querySelector("b").textContent, "Comparing sample sources", row.querySelector(".mb-row-p")?.textContent ?? ""] : ["Comparing sample sources"];
       require(tips.length === 1 && (onRail ? [...tips[0].children].map(part => part.textContent) : [tips[0].textContent]).join("\n") === said.join("\n"), "one open tooltip follows the public action, and on the rail it is the card: the name, the action, then the row's own last line");
       const box = tips[0].getBoundingClientRect(), chrome = document.querySelector('.window-chrome').getBoundingClientRect();
-      require(box.left >= 8 && box.right <= innerWidth - 8 && box.top >= chrome.bottom + 8 && box.bottom <= innerHeight - 8, "the complete tooltip stays inside the viewport and clear of window controls");
-      if (onRail) { const rail = document.getElementById("nav").getBoundingClientRect(), face = row.getBoundingClientRect(); require(Math.abs(box.left - rail.right - 8) < 1 && Math.abs(box.top + box.height / 2 - face.top - face.height / 2) < 1, "the card stands 8 px right of the rail, level with its face"); }
+      require(box.left >= 8 && box.right <= innerWidth - 8 && box.top >= (onRail ? 8 : chrome.bottom + 8) && box.bottom <= innerHeight - 8, "the complete tooltip stays inside the viewport");
+      if (onRail) {
+        const rail = document.getElementById("nav").getBoundingClientRect(), face = row.getBoundingClientRect(), top = Math.max(8, Math.min(innerHeight - box.height - 8, face.top + (face.height - box.height) / 2));
+        require(Math.abs(box.left - rail.right - 12) < 1 && Math.abs(box.top - top) < 1 && box.width <= 264, "the card stands 12 px right of the rail, level with its face and at most 264 px wide");
+        const [title, state, words] = tips[0].children;
+        require(title.getBoundingClientRect().height === 20 && state.getBoundingClientRect().height === 18 && getComputedStyle(state).textOverflow === "ellipsis", "one line each for name and action");
+        if (name === "presence-rail-hover") require(words.getBoundingClientRect().height === 36 && getComputedStyle(words).lineHeight === "18px", "the preview wraps onto two visible lines");
+      }
       if (name === "presence-sidebar-hover" && innerWidth < 768) {
         const add = document.querySelector('[data-col="add"]'), control = add.getBoundingClientRect();
         require(control.top >= chrome.bottom && add.contains(document.elementFromPoint(control.x + control.width / 2, control.y + control.height / 2)), "the rail's add button stays below the chrome and receives pointer input");
@@ -3942,11 +3948,10 @@ export function checkRendered(name, context = {}) {
     return { check:name, cards:cards.length, diagram:diagram?.dataset.diagramState ?? null };
   }
   const selection = () => {
-    const rows = [...document.querySelectorAll('#nav :is(.nav, .rz-entry)[aria-current="true"]')], page = document.querySelector('.page-agent');
+    const rows = [...document.querySelectorAll('#nav :is(.nav, .rz-entry)[aria-current="true"]')], page = document.querySelector('.page-agent'), group = page.classList.contains('is-room');
     require(rows.length === (page.hidden ? 0 : 1), `only the open conversation is selected (none away from it), found ${rows.length}`);
     if (page.hidden) return null;
-    const group = page.classList.contains('is-room'), raphael = !!page.dataset.rzMode;
-    require(rows[0].matches(group ? '[data-room]' : raphael ? '.rz-entry' : '[data-member]'), "the selection follows the open group, Raphael or member");
+    require(rows[0].matches(group ? '[data-room]' : page.dataset.rzMode ? '.rz-entry' : '[data-member]'), "the selection follows the open group, Raphael or member");
     return rows[0].dataset.member ?? rows[0].dataset.room ?? "raphael";
   };
   if (name === "sidebar-metrics") {
@@ -3955,10 +3960,9 @@ export function checkRendered(name, context = {}) {
     const rows = [...nav.querySelectorAll(".mb-row:not(.mb-tile)")].filter(visible);
     const items = rows.map(row => row.closest(".mb-item, .au-room-row"));
     const pitches = items.slice(1).map((item, index) => Math.round((item.getBoundingClientRect().top - items[index].getBoundingClientRect().top) * 10) / 10);
-    const first = rows[0], nameEl = first?.querySelector("b"), preview = first?.querySelector(".mb-row-p");
-    const area = scroll.getBoundingClientRect(), fitting = rows.filter(row => { const r = row.getBoundingClientRect(); return r.top >= area.top - 1 && r.bottom <= area.bottom + 1; }).length;
-    const label = nav.querySelector(".mb-ghead .mb-gname");
-    const gap = label && label.closest(".mb-sec").previousElementSibling;
+    const first = rows[0], nameEl = first?.querySelector("b"), preview = first?.querySelector(".mb-row-p"), area = scroll.getBoundingClientRect();
+    const fitting = rows.filter(row => { const r = row.getBoundingClientRect(); return r.top >= area.top - 1 && r.bottom <= area.bottom + 1; }).length;
+    const label = nav.querySelector(".mb-ghead .mb-gname"), gap = label?.closest(".mb-sec").previousElementSibling;
     return { check: name, width: Math.round(around.width * 10) / 10, rail: document.documentElement.hasAttribute("data-sidebar-collapsed"),
       row: first && box(first), pitch: pitches.slice(0, 6), face: first && box(first.querySelector(".av, .room-avatar")), nameSize: nameEl && getComputedStyle(nameEl).fontSize, nameLine: nameEl && getComputedStyle(nameEl).lineHeight,
       previewSize: preview && getComputedStyle(preview).fontSize, previewLine: preview && getComputedStyle(preview).lineHeight, nameBox: nameEl && box(nameEl), previewBox: preview && box(preview),
@@ -4031,10 +4035,7 @@ export function checkRendered(name, context = {}) {
     require(!column.querySelector('[data-member]') || (top && top.querySelector('b') && top.querySelector('.av')), "the top member shows its face and name");
     if(chief)require(!document.querySelector('.mb-star'),'no member carries a star');
     if(chief&&!rail&&!chief.matches('.mb-tile'))require(Math.abs(chief.querySelector('.av').getBoundingClientRect().width-40)<1&&chief.querySelector('.mb-row-main'),'an unpinned top member is an ordinary row');
-    for(const row of column.querySelectorAll('.mb-row')){
-      const time=row.querySelector('time');
-      if(time&&!row.parentElement.matches(':hover, :focus-within'))require(getComputedStyle(time).opacity!=='0','row time stands beside the name until hover or focus swaps it for the overflow');
-    }
+    require(!column.querySelector('.mb-row time'), "rows have no time beside the name");
     return { check:name, compact, folders:column.querySelectorAll('.mb-sec').length };
   }
   const footBox = el => el.getBoundingClientRect();
@@ -4290,10 +4291,8 @@ export function checkRendered(name, context = {}) {
       require(box(foot).bottom<=innerHeight&&box(scroll).height>=3*58,`the faces keep room above the foot: ${box(scroll).height}`);
       return {check:name,narrow:true,faces:rows.length,foot:Math.round(box(foot).height)};
     }
-    const first=rows[0],n=box(nav);
-    near(box(first).height,54,'a highlight is 54px tall');
-    near(box(first).left-n.left,12,"a highlight is 12px in from the list's left edge");
-    near(n.right-box(first).right,12,"a highlight is 12px in from the list's right edge");
+    const first=rows[0],n=box(nav); near(box(first).height,54,'a highlight is 54px tall');
+    for (const inset of [box(first).left-n.left, n.right-box(first).right]) near(inset,12,"a highlight is 12px in from the list's edges");
     require(parseFloat(getComputedStyle(first).borderTopLeftRadius)===12,"a highlight has 12px corners");
     require(pairs.length>0&&pairs.every(([a,b])=>Math.abs(box(b).top-box(a).top-58)<=1),`rows are 58px apart: ${pairs.map(([a,b])=>box(b).top-box(a).top)}`);
     const name14=first.querySelector('b'),line13=first.querySelector('.mb-row-p');

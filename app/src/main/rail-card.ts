@@ -1,6 +1,6 @@
 import { typingNow } from "./message-tooltip";
 
-const FIRST_MS = 150, WARM_MS = 300, GAP = 8;
+const FIRST_MS = 150, WARM_MS = 300, INSET = 8;
 const FACES = ".mb-row, .rz-entry, .sidebar-account";
 const MODIFIERS = ["Alt", "Control", "Meta", "Shift"];
 
@@ -30,40 +30,62 @@ export function railCard(nav: HTMLElement): () => void {
   const hide = (): void => {
     clearTimeout(opening);
     observer.disconnect();
-    row?.removeAttribute("aria-describedby");
+    if (row?.getAttribute("aria-describedby") === card.id) row.removeAttribute("aria-describedby");
     row = null;
     if (card.hidden) return;
     card.hidden = true;
+    card.style.removeProperty("--rail-words");
     cool();
     warm = setTimeout(cool, WARM_MS);
   };
   const putAway = (): void => { spent = true; hide(); };
 
+  const describe = (): void => {
+    if (!row) return;
+    const extra = action.textContent || line.getAttribute("aria-hidden") === "false" && line.textContent;
+    if (extra && row.getAttribute("aria-describedby") !== card.id) row.setAttribute("aria-describedby", card.id);
+    if (!extra && row.getAttribute("aria-describedby") === card.id) row.removeAttribute("aria-describedby");
+  };
+
   const draw = (): void => {
-    if (!row?.isConnected) { hide(); return; }
+    if (!row?.isConnected || row.closest('[hidden], [inert], .mb-sec[data-open="false"]')) { hide(); return; }
     const own = row.querySelector<HTMLElement>(".mb-row-p");
     const waits = row.querySelector(':scope > [data-light="waiting"]');
-    name.textContent = row.querySelector("b")?.textContent ?? row.getAttribute("aria-label");
-    action.textContent = waits ? "" : row.querySelector<HTMLElement>(":scope > [data-presence-member]")?.dataset.tooltip ?? "";
-    line.textContent = own?.textContent ?? row.dataset.line ?? "";
-    const repeated = !!own || row.matches(".rz-entry") && waits?.getAttribute("aria-label") === line.textContent;
-    line.setAttribute("aria-hidden", String(repeated));
-    const described = action.textContent || !repeated && line.textContent ? card.id : null;
-    if (!described) row.removeAttribute("aria-describedby");
-    else if (row.getAttribute("aria-describedby") !== described) row.setAttribute("aria-describedby", described);
-    card.style.width = "";
-    card.style.width = `${Math.ceil(Math.max(...[name, action, line].map(textWidth)))}px`;
-    const face = row.getBoundingClientRect(), size = card.getBoundingClientRect();
-    card.style.left = `${nav.getBoundingClientRect().right + GAP}px`;
-    card.style.top = `${Math.max(GAP, Math.min(innerHeight - size.height - GAP, face.top + (face.height - size.height) / 2))}px`;
+    const title = row.querySelector("b")?.textContent ?? row.getAttribute("aria-label") ?? "";
+    const state = waits ? "" : row.querySelector<HTMLElement>(":scope > [data-presence-member]")?.dataset.tooltip ?? "";
+    const words = own?.textContent ?? row.dataset.line ?? "";
+    const repeated = !!own || row.matches(".rz-entry") && waits?.getAttribute("aria-label") === words;
+    const measure = card.hidden || line.textContent !== words;
+    const place = measure || name.textContent !== title || action.textContent !== state;
+    if (name.textContent !== title) name.textContent = title;
+    if (action.textContent !== state) action.textContent = state;
+    if (line.textContent !== words) line.textContent = words;
+    if (line.getAttribute("aria-hidden") !== String(repeated)) line.setAttribute("aria-hidden", String(repeated));
+    if (!place) { describe(); return; }
+    if (card.hidden) card.hidden = false;
+    else if (measure) card.style.removeProperty("--rail-words");
+    const face = row.getBoundingClientRect(), scroll = row.closest(".mb-scroll")?.getBoundingClientRect();
+    if (!face.height || face.top >= Math.min(innerHeight, scroll?.bottom ?? innerHeight) || face.bottom <= Math.max(0, scroll?.top ?? 0)) { hide(); return; }
+    const height = Math.min(card.getBoundingClientRect().height, innerHeight - 2 * INSET);
+    const top = Math.max(INSET, Math.min(innerHeight - height - INSET, face.top + (face.height - height) / 2));
+    const width = measure ? words && `${Math.ceil(textWidth(line))}px` : card.style.getPropertyValue("--rail-words");
+    card.style.cssText = `top: ${top}px;` + (width ? ` --rail-words: ${width};` : "");
+    describe();
   };
-  const observer = new MutationObserver(draw);
+  const observer = new MutationObserver(changes => {
+    if (!row?.isConnected) { hide(); return; }
+    if (changes.some(change => change.attributeName !== "aria-describedby" && (row!.contains(change.target) || change.type === "attributes"))) draw();
+    else if (changes.some(change => change.attributeName === "aria-describedby")) describe();
+  });
 
   const show = (): void => {
-    observer.observe(row!.closest(".sidebar-conversations") ?? row!, { subtree: true, childList: true, characterData: true, attributes: true,
-      attributeFilter: ["aria-describedby", "aria-label", "data-line", "data-light", "data-tooltip"] });
-    card.hidden = false;
     draw();
+    if (!row) return;
+    observer.observe(row, { subtree: true, childList: true, characterData: true,
+      attributeFilter: ["aria-describedby", "aria-label", "data-line", "data-light", "data-tooltip", "hidden"] });
+    for (let parent = row.parentElement; parent && parent !== nav; parent = parent.parentElement) {
+      observer.observe(parent, { childList: true, attributeFilter: ["hidden", "inert", "data-open"] });
+    }
   };
   const aim = (next: HTMLElement | null, now = false): void => {
     if (next === row) return;

@@ -255,15 +255,16 @@ npm run look -- sidebar-metrics sidebar-air sidebar-air-foot sidebar-rail-menu s
 
 ### The card beside a face of the rail (R-SIDE-10)
 
-On the rail, rest the pointer on a face for 150 ms, or reach it with Tab: a card opens 8 px right of the rail, level with the
-face, with the name and under it the latest line of that conversation, in the words the open list shows (words not yet sent and a
+On the rail, rest the pointer on a face for 150 ms, or reach it with Tab: a card opens 12 px right of the rail, level with the
+face and at least 8 px inside the window. It fits within 264 px including its edge and padding, with the name and under it the latest line of that conversation, in the words the open list shows (words not yet sent and a
 question that waits for the owner come before the last line, in that order). The next face shows its own at once. A working member's public
 action appears even on a newly drawn photograph. A waiting light suppresses the action, including while a draft is shown.
 Raphael's waiting label is announced once. When there are no words or action, only the name appears. It closes on leaving, a press, any key, a
 scroll or a drag, and the open list has none: there the face keeps the ordinary tooltip with its action.
 `rail-card.ts` draws it from the row under the pointer; `rowWords` (`member-column.ts`) makes the line for the rows, the pinned
 tiles and Raphael's entry alike. `rail-card.test.ts` holds its words, times, place and what a screen reader hears;
-`presence-rail-hover` reads it in a window.
+`presence-rail-hover` measures the gap, one 20 px name line, one 18 px action line with an ellipsis and two 18 px preview lines in a window.
+The card measures a new preview once and ignores changes to another face. Scrolling a focused face out of view leaves no card.
 
 ```powershell
 npm run look -- presence-rail-hover presence-sidebar-hover sidebar-rail --theme both --width 1120,720,1920x1080

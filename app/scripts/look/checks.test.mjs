@@ -614,3 +614,42 @@ it("checks the sole current conversation including Raphael and clears it away fr
     browser.happyDOM.abort();
   }
 });
+
+it("measures the rail gap, window insets, single action and two rendered lines of preview", () => {
+  const browser = new Window(), { document } = browser;
+  document.documentElement.setAttribute("data-sidebar-collapsed", "");
+  document.body.innerHTML = `<div class="window-chrome"></div><nav id="nav" class="side">
+    <button class="mb-row" data-member="1"><b>Sample</b><span class="mb-row-p">Long preview</span></button>
+    <div role="tooltip"><b>Sample</b><i>Comparing sample sources</i><span>Long preview</span></div></nav>`;
+  const tip = document.querySelector('[role="tooltip"]'), row = document.querySelector(".mb-row");
+  const card = { left: 100, top: 80, width: 242, height: 96 };
+  const boxes = new Map([[tip, card], [row, { top: 101, height: 54 }], [document.querySelector("nav"), { right: 88 }],
+    [tip.children[0], { height: 20 }], [tip.children[1], { height: 18 }], [tip.children[2], { height: 36 }]]);
+  for (const el of document.querySelectorAll("body *")) {
+    el.checkVisibility = () => true;
+    el.getBoundingClientRect = () => ({ ...boxes.get(el), right: el === tip ? card.left + card.width : boxes.get(el)?.right, bottom: el === tip ? card.top + card.height : 32 });
+  }
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("innerWidth", 350);
+  vi.stubGlobal("innerHeight", 260);
+  vi.stubGlobal("getComputedStyle", () => ({ lineHeight: "18px", textOverflow: "ellipsis" }));
+  const check = () => checkRendered("presence-rail-hover");
+  try {
+    expect(check()).toEqual({ check: "presence-rail-hover" });
+    card.left = 96;
+    expect(check).toThrow("12 px");
+    card.left = 100; card.width = 243;
+    expect(check).toThrow("viewport");
+    card.width = 242;
+    boxes.get(tip.children[1]).height = 36;
+    expect(check).toThrow("name and action");
+    boxes.get(tip.children[1]).height = 18;
+    for (const height of [18, 54]) {
+      boxes.get(tip.children[2]).height = height;
+      expect(check).toThrow("two visible lines");
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
