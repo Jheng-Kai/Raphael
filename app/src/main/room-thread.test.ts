@@ -103,3 +103,39 @@ test("dropping files on a side thread adds them only there and closing releases 
   drag("drop", file);
   expect(pane.querySelectorAll(".cmp-chip").length).toBeLessThanOrEqual(1);
 });
+
+test("scrolling a side thread draws distant code and keeps the reply being read when the origin grows", async () => {
+  const host = document.body.appendChild(document.createElement("section"));
+  let refresh!: () => void;
+  const app = { onEvent: (listen: (event: unknown) => void) => {
+    refresh = () => listen({ type: "RoomsChanged", room_id: 3 });
+    return vi.fn();
+  } } as unknown as AppContext;
+  const parent = { id: 4, member_id: 1, text: "Start", created: 1, status: "done" };
+  const messages = [{ ...parent, id: 5, text: "Read here" }, { ...parent, id: 6, text: "```js\nconst answer = 42;\n```" }];
+  api.core.mockImplementation(async method => method === "rooms.thread_open" ? { thread_id: 17 } : { questions: [] });
+  api.roomMessages.mockResolvedValue({ parent, messages });
+  const close = await openRoomThread(host, app, 3, 4, { members: [], groups: [] } as unknown as MembersList, vi.fn());
+  try {
+    const scroll = host.querySelector<HTMLElement>(".room-side-scroll")!;
+    const code = scroll.querySelector<HTMLElement>(".message-code")!;
+    const reply = scroll.querySelector<HTMLElement>('[data-side-message="5"]')!;
+    const shift = () => scroll.querySelector(".room-thread-origin p")?.textContent === "Longer" ? 26.5 : 0;
+    Object.defineProperties(scroll, { clientHeight: { value: 400 }, scrollHeight: { value: 1800 } });
+    vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 400));
+    vi.spyOn(reply, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 900 + shift() - scroll.scrollTop, 400, 120));
+    vi.spyOn(reply.querySelector("p")!, "getBoundingClientRect").mockImplementation(() => reply.getBoundingClientRect());
+    vi.spyOn(code.closest(".tn")!, "getBoundingClientRect").mockImplementation(() => code.getBoundingClientRect());
+    vi.spyOn(code, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 1100 + shift() - scroll.scrollTop, 400, 100));
+    scroll.scrollTop = 0;
+    await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+    expect(code.dataset.highlighted).toBeUndefined();
+    scroll.scrollTop = 910;
+    scroll.dispatchEvent(new Event("scroll"));
+    await vi.waitFor(() => expect(code.dataset.highlighted).toBe("true"));
+    api.roomMessages.mockResolvedValue({ parent: { ...parent, text: "Longer" }, messages });
+    refresh();
+    await vi.waitFor(() => expect(scroll.scrollTop).toBe(936.5));
+    expect(reply.getBoundingClientRect().top).toBe(-10);
+  } finally { close(); }
+});

@@ -228,7 +228,8 @@ function selectAnchor(root: HTMLElement, state: ReadingAnchor): void {
   if (state.follows) { state.node = undefined; state.position = undefined; return; }
   const top = root.getBoundingClientRect().top + 2;
   const thread = root.querySelector<HTMLElement>(".thread") ?? root;
-  const turn = firstBelow([...thread.children] as HTMLElement[], top);
+  const turns = root.matches(".room-side-scroll") ? root.querySelectorAll(".thread > .tn") : thread.children;
+  const turn = firstBelow([...turns] as HTMLElement[], top);
   const parts = anchorNodes(turn ?? thread);
   state.node = firstBelow(parts, top) ?? turn ?? parts[0];
   state.position = state.node?.getBoundingClientRect().top;
@@ -579,7 +580,7 @@ export function mountRichContent(root: HTMLElement): () => void {
     schedule();
   });
   observer.observe(root, { childList: true, subtree: true });
-  root.addEventListener("scroll", () => schedule(!richScrollFollows(root)), { passive: true, signal });
+  root.addEventListener("scroll", () => schedule(root.matches(".room-side-scroll") || !richScrollFollows(root)), { passive: true, signal });
   root.addEventListener("conversation-near-bottom", event => { if (!(event as CustomEvent<boolean>).detail) schedule(true); }, { signal });
   root.addEventListener("toggle", event => { if (event.target instanceof HTMLElement) newContent.add(event.target); schedule(true); }, { capture: true, signal });
   const theme = new MutationObserver(() => { themeVersion++; schedule(true); });
