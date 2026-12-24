@@ -373,8 +373,10 @@ it("draws a page again with what was typed when Settings is drawn again for anot
   expect(controller.view().draft).toBeNull();
 });
 
-it("the rows of an import stand on the line of the words above them, their fill reaching past it", () => {
+it("the rows of an import stand on the line of the words above them in the two-line form of a list, their wash reaching past it", () => {
   const css = readFileSync("src/main/vault.css", "utf8");
   expect(css).toContain(".vault-preview { margin-inline: calc(-1 * var(--sp-2)); }");
-  expect(css).toContain(".vault-preview .room-row { padding: var(--sp-1) var(--sp-2); }");
+  expect(css).toContain(".vault-preview .room-row { padding: var(--sp-3) var(--sp-2); }");
+  expect(css).toContain(".vault-preview .room-row-name strong { line-height: 20px; }");
+  expect(readFileSync("src/main/automations.css", "utf8")).not.toMatch(/room-row\[aria-pressed="true"\] \{ background/);
 });

@@ -483,8 +483,9 @@ The counted filters browse records; they are not setting-value controls.
 Use the shared fieldHTML and openMenu. Nothing in Safety is a box to tick (R-UI-174): the
 rows of an imported file's preview are the group dialog's kind (`.room-row`, one button with
 `aria-pressed`), an entry's label over its site and the round check at the right edge, all
-chosen at first; a chosen row is filled the whole way with `--selected`. `vault-import-preview`
-leaves one entry out with the pointer moved away, so the picture shows a chosen row as it stays.
+chosen at first; the check alone says a row is chosen, no row is filled at rest and the pointer's wash is the
+only ground, and the two lines are a list's (20 and 18 px). `vault-import-preview`
+leaves one entry out with the pointer moved away, so the picture shows both states as they stay.
 Each entry is a row of Team skills' kind: its name over its site and hint, with nothing at its
 right. No row has a ⋯, and Settings has no right
 click (`settings-no-right-click`). Pressing the row opens the entry's own page in Safety's place

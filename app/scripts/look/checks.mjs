@@ -1062,8 +1062,6 @@ export function checkRendered(name, context = {}) {
     const vaultPicks = (list) => {
       const rows = [...vault.querySelectorAll(`${list} > .btn.room-row[aria-pressed]`)];
       require(rows.length >= 2 && !vault.querySelector('input[type="checkbox"]'), `${list}: rows to press and no box to tick (${rows.length})`);
-      const probe = document.createElement('i'); probe.style.backgroundColor = 'var(--selected)'; vault.append(probe);
-      const selected = getComputedStyle(probe).backgroundColor; probe.remove();
       for (const row of rows) {
         const box = row.getBoundingClientRect(), label = row.textContent.trim();
         const words = row.querySelector(':scope > .room-row-name').getBoundingClientRect(), mark = row.querySelector(':scope > .room-row-mark').getBoundingClientRect();
@@ -1071,8 +1069,8 @@ export function checkRendered(name, context = {}) {
         const lines = [...row.querySelectorAll('.room-row-name > *')];
         require(lines.every(line => line.scrollWidth <= line.clientWidth + 1), `${label}: its words are whole, not cut`);
         const on = row.getAttribute('aria-pressed') === 'true', fill = getComputedStyle(row).backgroundColor;
-        require(on ? fill === selected && visible(row.querySelector('.room-row-mark svg')) : /rgba\(0, 0, 0, 0\)|transparent/.test(fill) && !row.querySelector('.room-row-mark svg'),
-          `${label}: ${on ? 'chosen, filled the whole way and checked' : 'not chosen, on the pane with no check'} (${fill} against ${selected})`);
+        require(/rgba\(0, 0, 0, 0\)|transparent/.test(fill) && !!visible(row.querySelector('.room-row-mark svg')) === on,
+          `${label}: ${on ? 'chosen and checked' : 'not chosen, with no check'}, on the pane (${fill})`);
       }
       return rows.filter(row => row.getAttribute('aria-pressed') === 'true');
     };
