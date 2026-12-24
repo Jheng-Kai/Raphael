@@ -28,7 +28,7 @@
 .pv-directory .sgroup { margin: 0; }
 .pv-directory h3 { margin: 0 var(--card-pad); font: 400 var(--fs-xs)/18px var(--ui); color: var(--text-2); }
 .pv-directory .pv-group-note { margin: 0 var(--card-pad) var(--sp-2); color: var(--text-3); font-size: var(--fs-xs); line-height: 18px; }
-.cs-dialog.pv-catalog { width: min(904px, 100%); max-height: min(704px, 100%); container: providers / inline-size; }
+.cs-dialog.pv-catalog { width: min(904px, 100%); height: min(704px, 100%); container: providers / inline-size; }
 .pv-catalog > .cs-dlg-head { padding-left: var(--sp-6); }
 .pv-catalog .pv-for { min-width: 0; overflow: hidden; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .pv-dir > .pv-scroll { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; flex: 1; gap: var(--sp-4); min-height: 0; padding: var(--sp-4) var(--sp-6) var(--sp-6); overflow-y: auto; scroll-padding-block: var(--sp-4); }

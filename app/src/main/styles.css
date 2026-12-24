@@ -433,7 +433,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .mis { color: var(--text-3); font-size: var(--fs-xs); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wrow .acts { color: var(--text-3); }
 
-.modal-scrim { --set-nav: 217px; position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: var(--window-controls-height) var(--sp-5); background: var(--scrim); }
+.modal-scrim { --set-nav: 217px; position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--scrim); }
+.modal-scrim, .cs-scrim:has(> .pv-catalog) { padding: var(--window-controls-height) var(--sp-5); }
 .modal { --bar-h: 52px; --body-pad: var(--sp-6); --bar-w: 8px; position: relative; display: grid; grid-template-columns: var(--set-nav) minmax(0, 1fr); width: min(904px, 100%); height: min(704px, 100%); border-radius: var(--r-dialog); overflow: hidden; background: var(--dialog); border: var(--hair) solid var(--dialog-edge); box-shadow: var(--pop); }
 .modal-nav { --nav-pad: var(--sp-3); display: flex; flex-direction: column; gap: 2px; padding: var(--nav-pad) 0 var(--nav-pad) var(--nav-pad); background: transparent; border-right: var(--hair) solid var(--row-line); overflow-x: hidden; overflow-y: auto; min-height: 0; }
 .modal-nav > * { width: calc(var(--set-nav) - 2 * var(--nav-pad)); }
@@ -549,7 +550,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .mic-ctl .meter { display: flex; justify-content: space-between; gap: var(--sp-1); }
 .mic-ctl .meter i { flex: 0 1 3px; width: auto; min-width: 1px; }
 @media (max-width: 820px) {
-  .modal-scrim { --set-nav: 168px; padding-inline: var(--sp-4); }
+  .modal-scrim, .cs-scrim:has(> .pv-catalog) { --set-nav: 168px; padding-inline: var(--sp-4); }
   .modal { --body-pad: var(--sp-5); }
   .modal-nav { --nav-pad: var(--sp-2); }
   .modal-nav .nav { padding-inline: var(--sp-2); gap: var(--sp-2); }
@@ -819,7 +820,7 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
   .stage canvas.emb { width: 84px !important; height: 84px !important; }
   .stage .subs { padding: var(--sp-1) 0; }
   .sub-line { font-size: var(--fs-md); line-height: 1.5; }
-  .modal-scrim { padding-bottom: var(--sp-3); }
+  .modal-scrim, .cs-scrim:has(> .pv-catalog) { padding-bottom: var(--sp-3); }
   .sgroup { margin-top: var(--sp-5); }
 }
 

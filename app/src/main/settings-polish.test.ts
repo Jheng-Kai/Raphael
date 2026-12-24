@@ -36,3 +36,12 @@ test("the app's mark and the about tab's name select nothing", () => {
   expect(css("styles.css")).toMatch(/\.app-icon \{[^}]*user-select:\s*none/);
   expect(rule("settings-polish.css", ".about-brand")).toMatch(/user-select:\s*none/);
 });
+
+test("the list of providers has the size and the place of the large dialog in every window", () => {
+  const sheet = css("styles.css").replace(/\r\n/g, "\n");
+  expect(css("providers.css")).toContain(".cs-dialog.pv-catalog { width: min(904px, 100%); height: min(704px, 100%);");
+  expect(sheet).toContain(".modal { --bar-h: 52px; --body-pad: var(--sp-6); --bar-w: 8px; position: relative; display: grid; grid-template-columns: var(--set-nav) minmax(0, 1fr); width: min(904px, 100%); height: min(704px, 100%);");
+  const places = sheet.split("\n").filter((line) => /\.modal-scrim[ ,].*\{.*padding/.test(line));
+  expect(places.length).toBe(3);
+  for (const line of places) expect(line).toContain(".modal-scrim, .cs-scrim:has(> .pv-catalog) {");
+});
