@@ -124,7 +124,7 @@ test("the contents box is never hidden by the stylesheet, at any width or length
   const css = strip(read("report-page.css"));
   expect(css).not.toMatch(/\.rp-toc[^{]*\{[^}]*display: none/);
   expect(css).not.toMatch(/\.rp-toc \{[^}]*position: sticky/);
-  expect(css).toMatch(/\.rp-toc \{[^}]*box-shadow: inset 0 0 0 1px var\(--line\)/);
+  expect(css).toMatch(/\.rp-toc \{[^}]*border: var\(--hair\) solid var\(--chip-edge\);[^}]*background: var\(--rise\)/);
 });
 
 test("scrolling a page runs no code of the window's: no scroll listener on a report or a page, and the chart's pointer is read once a frame", () => {
