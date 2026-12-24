@@ -882,7 +882,6 @@ export const fr = {
   "chat.quotaReset": ", réinitialisation {p0}",
   "chat.quotaLow": "{p0} ({p1}) n’a plus que {p2}",
   "chat.searchAll": "Rechercher des noms et des messages",
-  "chat.noMessages": "Aucun message correspondant",
   "chooser.title": "Choisir un modèle",
   "chooser.slot": "Pour : {name}",
   "chooser.subscriptions": "Abonnements",

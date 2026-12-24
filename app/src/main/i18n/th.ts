@@ -882,7 +882,6 @@ export const th = {
   "chat.quotaReset": ", รีเซ็ต {p0}",
   "chat.quotaLow": "{p0} ({p1}) เหลือเพียง {p2}",
   "chat.searchAll": "ค้นหาชื่อและข้อความ",
-  "chat.noMessages": "ไม่พบข้อความที่ตรงกัน",
   "chooser.title": "เลือกโมเดล",
   "chooser.slot": "สำหรับ: {name}",
   "chooser.subscriptions": "การสมัครสมาชิก",

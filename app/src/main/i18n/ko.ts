@@ -882,7 +882,6 @@ export const ko = {
   "chat.quotaReset": ", {p0}에 초기화",
   "chat.quotaLow": "{p0}({p1}) 남은 한도 {p2}",
   "chat.searchAll": "이름과 메시지 검색",
-  "chat.noMessages": "일치하는 메시지가 없습니다",
   "chooser.title": "모델 선택",
   "chooser.slot": "용도: {name}",
   "chooser.subscriptions": "구독",

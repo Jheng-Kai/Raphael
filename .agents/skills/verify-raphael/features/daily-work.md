@@ -46,8 +46,8 @@ shared arrow-key menu controls. Escape restores the originating control. Open
 the composer's folder menu to manage projects. A paused routine's reason appears in the
 member's existing details list; review it and enable through the existing editor.
 The keyboard palette and the member search are one card in the middle of the
-dimmed window, with the same field and rows: a person has its face, a command
-the icon of its button and its keys at the right.
+dimmed window, with the same field and rows in named groups: a person has its
+face, a command the icon of its button and its keys at the right.
 
 ## Driving it with look
 

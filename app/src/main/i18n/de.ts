@@ -882,7 +882,6 @@ export const de = {
   "chat.quotaReset": ", Rücksetzung {p0}",
   "chat.quotaLow": "{p0} ({p1}): nur noch {p2}",
   "chat.searchAll": "Namen und Nachrichten suchen",
-  "chat.noMessages": "Keine passenden Nachrichten",
   "chooser.title": "Modell wählen",
   "chooser.slot": "Für: {name}",
   "chooser.subscriptions": "Abonnements",

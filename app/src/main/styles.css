@@ -19,7 +19,7 @@
   --layout-page-max: calc(3 * var(--layout-card-max) + 2 * var(--sp-5) + 2 * var(--sp-6));
   --fs-2xs: 12px; --fs-xs: 13px; --fs-sm: 14px; --fs-md: 15px; --fs-lg: 17px; --fs-h1: 23px;
   --weight-regular: 400; --weight-medium: 500; --weight-semibold: 500; --weight-bold: 600;
-  --r-sm: 8px; --r-item: 10px; --r-md: 12px; --r-lg: 12px; --r-card: 16px; --r-dialog: 20px; --r-pill: 999px; --hair: 0.5px; --card-pad: 14px;
+  --r-sm: 8px; --r-item: 10px; --r-md: 12px; --r-lg: 12px; --r-row: 14px; --r-card: 16px; --r-dialog: 20px; --r-pill: 999px; --hair: 0.5px; --card-pad: 14px;
   --h-ctl: 30px; --h-ctl-sm: 24px; --h-menu: 32px; --h-field: 32px; --h-row: 48px; --h-tab: 28px;
   --h-page-peek: 160px;
   --brand-telegram: #26a5e4;

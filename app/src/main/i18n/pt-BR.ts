@@ -882,7 +882,6 @@ export const ptBR = {
   "chat.quotaReset": ", redefine {p0}",
   "chat.quotaLow": "{p0} ({p1}): restam só {p2}",
   "chat.searchAll": "Buscar nomes e mensagens",
-  "chat.noMessages": "Nenhuma mensagem correspondente",
   "chooser.title": "Escolher modelo",
   "chooser.slot": "Para: {name}",
   "chooser.subscriptions": "Assinaturas",

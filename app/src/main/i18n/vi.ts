@@ -882,7 +882,6 @@ export const vi = {
   "chat.quotaReset": ", đặt lại {p0}",
   "chat.quotaLow": "{p0} ({p1}) chỉ còn {p2}",
   "chat.searchAll": "Tìm tên và tin nhắn",
-  "chat.noMessages": "Không có tin nhắn phù hợp",
   "chooser.title": "Chọn mô hình",
   "chooser.slot": "Cho: {name}",
   "chooser.subscriptions": "Gói đăng ký",

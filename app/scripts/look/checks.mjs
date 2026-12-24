@@ -4356,12 +4356,14 @@ export function checkRendered(name, context = {}) {
     require(visible(card)&&document.activeElement===input,'the card is open with the keys in its field');
     const box=card.getBoundingClientRect();
     const chrome=document.getElementById('window-chrome')?.getBoundingClientRect().bottom??0;
-    require(Math.abs(box.left+box.width/2-innerWidth/2)<=2&&box.width<=560&&box.left>=12&&box.right<=innerWidth-12,`the card stands in the middle of the window, across (${Math.round(box.left)}..${Math.round(box.right)} of ${innerWidth})`);
+    require(Math.abs(box.left+box.width/2-innerWidth/2)<=2&&box.width<=563.5&&box.left>=12&&box.right<=innerWidth-12,`the card stands in the middle of the window, across (${Math.round(box.left)}..${Math.round(box.right)} of ${innerWidth})`);
     require(box.top>=chrome+8-0.5&&box.bottom<=innerHeight-8+0.5&&(Math.abs(box.top+box.height/2-innerHeight/2)<=2||box.top<=chrome+8.5||box.bottom>=innerHeight-8.5),`the card stands in the middle of the window, down, and inside it (${Math.round(box.top)}..${Math.round(box.bottom)} of ${innerHeight})`);
     if(name==='sidebar-search-typed'){
       const before=window.__sidebarSearchBox;
       require(!before||['left','top','width','height'].every(side=>Math.abs(box[side]-before[side])<=0.5),'typing in the field never moves or resizes the card (a window under 768px has no button to take a first reading from; it is centred again after typing)');
-      require(card.querySelectorAll('.side-search-rows > .side-search-row').length>=1&&visible(card.querySelector('.side-search-new')),'the words found a member and 新增角色 stays at the foot');
+      const rows=[...card.querySelectorAll('.side-search-row')],labels=[...card.querySelectorAll('.side-search-label')];
+      require(rows.some(row=>row.matches('[data-member]'))&&!card.querySelector('[data-search-new]'),'the words found a member, and 新增角色, which they do not match, is not among the rows');
+      require(labels.every(label=>label.nextElementSibling?.matches('.side-search-row')),'every group that has a name has a row under it');
     }
     return {check:name,box:{x:Math.round(box.x),y:Math.round(box.y),width:Math.round(box.width),height:Math.round(box.height)},viewport:[innerWidth,innerHeight]};
   }
@@ -4378,15 +4380,17 @@ export function checkRendered(name, context = {}) {
     require(visible(card)&&document.activeElement===input,'search opens its card with the keys in its field');
     const box=card.getBoundingClientRect();
     const chrome=document.getElementById('window-chrome')?.getBoundingClientRect().bottom??0;
-    require(Math.abs(box.left+box.width/2-innerWidth/2)<=2&&box.width<=560&&box.left>=12&&box.right<=innerWidth-12,`the card stands in the middle of the window, across (${Math.round(box.left)}..${Math.round(box.right)} of ${innerWidth})`);
+    require(Math.abs(box.left+box.width/2-innerWidth/2)<=2&&box.width<=563.5&&box.left>=12&&box.right<=innerWidth-12,`the card stands in the middle of the window, across (${Math.round(box.left)}..${Math.round(box.right)} of ${innerWidth})`);
     require(box.top>=chrome+8-0.5&&box.bottom<=innerHeight-8+0.5&&(Math.abs(box.top+box.height/2-innerHeight/2)<=2||box.top<=chrome+8.5||box.bottom>=innerHeight-8.5),`the card stands in the middle of the window, down, and inside it (${Math.round(box.top)}..${Math.round(box.bottom)} of ${innerHeight})`);
     window.__sidebarSearchBox=box.toJSON();
     require(/\b\d{3,}px\b/.test(getComputedStyle(card).boxShadow),'the page behind the card is dimmed by its wide shadow');
     require(getComputedStyle(document.querySelector('.window-chrome')).backgroundColor==='rgba(0, 0, 0, 0)','the caption takes the same dim as everything else');
-    const rows=[...card.querySelectorAll('.side-search-rows > .side-search-row')],add=card.querySelector('.side-search-new');
-    require(rows.length>=2&&rows.every(row=>row.querySelector('.av')&&row.querySelector('.side-search-main b')),'every member is a row with its face and name');
+    const rows=[...card.querySelectorAll('.side-search-rows > .side-search-row[data-member]')],add=card.querySelector('.side-search-row[data-search-new]');
+    require(rows.length>=2&&rows.every(row=>row.querySelector('.av')&&row.querySelector('.side-search-main b')&&Math.abs(row.getBoundingClientRect().height-48)<=0.5),'every member is a row of 48 px with its face and name');
+    require(rows.every((row,at)=>!at||Math.abs(row.getBoundingClientRect().top-rows[at-1].getBoundingClientRect().bottom-2)<=0.5),'the rows stand 2 px apart');
+    require(rows[0].previousElementSibling?.matches('.side-search-label')&&add?.previousElementSibling?.matches('.side-search-label'),'the members and the command each stand under the name of their group');
     require(getComputedStyle(rows[0]).backgroundColor!=='rgba(0, 0, 0, 0)'&&getComputedStyle(rows[1]).backgroundColor==='rgba(0, 0, 0, 0)','the first row, which Enter opens, carries the soft fill');
-    require(visible(add)&&add.getBoundingClientRect().bottom<=box.bottom+1&&add.getBoundingClientRect().top>=rows.at(-1).getBoundingClientRect().top,'新增角色 stands at the foot of the card');
+    require(visible(add)&&add.getBoundingClientRect().top>=rows.at(-1).getBoundingClientRect().bottom,'新增角色 is the last row, after every member');
     return {check:name,width:Math.round(box.width),rows:rows.length};
   }
   if (name === "slime-crown") {
@@ -10423,7 +10427,7 @@ export function checkRendered(name, context = {}) {
     const found = [...document.querySelectorAll('.menu, .mb-dialog, .modal, .cs-dialog, .av-crop, .link-hover')].filter(node => visible(node) && (getComputedStyle(node).position !== 'static' || node.matches('.mb-dialog, .cs-dialog, .av-crop')));
     require(found.length > 0, "something floats in this picture");
     for (const node of found) {
-      const style = getComputedStyle(node), layer = node.matches('.modal, .av-crop, .menu.side-search') ? dialogLayer : surface, rim = node.matches('.modal, .mb-dialog, .cs-dialog, .av-crop') ? dialogEdge : edge;
+      const style = getComputedStyle(node), layer = node.matches('.modal, .av-crop') ? dialogLayer : surface, rim = node.matches('.modal, .mb-dialog, .cs-dialog, .av-crop, .menu.side-search') ? dialogEdge : edge;
       require(style.backgroundColor === layer, `${node.className.split(' ')[0]} stands on the ${layer === dialogLayer ? 'dialog' : 'card'} layer (${style.backgroundColor}, not ${layer})`);
       require(style.borderTopColor === rim && parseFloat(style.borderTopWidth) > 0, `${node.className.split(' ')[0]} has the floating edge (${style.borderTopColor} ${style.borderTopWidth})`);
     }

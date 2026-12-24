@@ -596,7 +596,6 @@ export const en = {
   "chat.searchAll": "Search names and messages",
   "chat.members": "Team",
   "chat.messages": "Messages",
-  "chat.noMessages": "No matching messages",
   "chooser.back": "Back",
   "chooser.title": "Choose a model",
   "chooser.slot": "For: {name}",

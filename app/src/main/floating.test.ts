@@ -17,11 +17,17 @@ const light = block(styles, /^:root\s*\{/m);
 const dark = block(styles, /^:root\[data-theme="dark"\]\s*\{/m);
 const token = (body: string, name: string): string | undefined => new RegExp(`--${name}:\\s*([^;]+);`).exec(body)?.[1]?.trim();
 
+const flat = (selector: string): string => { let out = selector; for (let before = ""; before !== out;) { before = out; out = out.replace(/\(([^()]*)\)/g, (_, inner: string) => `[${inner.replace(/[\s,>]/g, "_")}]`); } return out; };
+const parts = (selectors: string): { selector: string; last: string }[] => {
+  const cuts = flat(selectors).split(",").map((part) => part.length);
+  let at = 0;
+  return cuts.map((length) => { const selector = selectors.slice(at, at + length).trim(); at += length + 1; return { selector, last: selector.slice(selector.length - flat(selector).split(/[\s>]+/).pop()!.length) }; });
+};
+
 const SURFACES: [file: string, selector: string, scope: string, layer: "dialog" | "float"][] = [
   ["styles.css", ".menu", ".menu", "float"],
   ["styles.css", ".modal", ".modal", "dialog"],
   ["styles.css", ".mb-dialog, .cs-dialog", ".mb-dialog", "dialog"],
-  ["members.css", ".menu.side-search", ".menu", "dialog"],
   ["styles.css", ".mb-dialog, .cs-dialog", ".cs-dialog", "dialog"],
   ["avatar.css", ".av-crop", ".av-crop", "dialog"],
   ["agent.css", ".link-hover", ".link-hover", "float"],
@@ -80,7 +86,7 @@ describe("everything that floats", () => {
   });
 
   test("no later rule gives a dialog another surface: in every stylesheet a dialog is on --dialog", () => {
-    const dialogs = /\.(?:modal|mb-dialog|cs-dialog|av-crop)(?![\w-])|\.menu\.side-search(?![\w-])/;
+    const dialogs = /\.(?:modal|mb-dialog|cs-dialog|av-crop)(?![\w-])/;
     const seen: string[] = [];
     for (const file of readdirSync(__dirname).filter((name) => name.endsWith(".css"))) {
       for (const [, selectors, body] of strip(read(file)).matchAll(/(?:^|\n)([^{}@\n][^{}]*)\{([^{}]*)\}/g)) {
@@ -93,7 +99,24 @@ describe("everything that floats", () => {
         }
       }
     }
-    expect(seen.length).toBeGreaterThanOrEqual(6);
+    expect(seen.length).toBeGreaterThanOrEqual(5);
+  });
+
+  test("every menu wears the one surface: the search card alone has a finer edge and dims the window, and only a picker drawn inside a page takes the surface off", () => {
+    const changed: string[] = [];
+    for (const file of readdirSync(__dirname).filter((name) => name.endsWith(".css"))) {
+      for (const [, selectors, body] of strip(read(file)).matchAll(/(?:^|\n)([^{}@\n][^{}]*)\{([^{}]*)\}/g)) {
+        for (const { selector, last } of parts(selectors!)) {
+          if (!/\.menu(?![\w-])/.test(last) || (file === "styles.css" && selector === ".menu")) continue;
+          for (const [, property, value] of body!.matchAll(/(?:^|;|\s)(background(?:-color)?|border(?:-color)?|box-shadow):\s*([^;]+)/g)) changed.push(`${selector} ${property}: ${value!.trim()}`);
+        }
+      }
+    }
+    const inPage = [".cr-dialog .menu.mb-avpop.cr-picker:has(.mb-slime-tabs)", ".ob .menu.mb-avpop.ob-first-picker:has(.mb-slime-tabs)"];
+    expect(changed.sort()).toEqual([
+      ...inPage.flatMap((selector) => ["background: transparent", "border: 0", "box-shadow: none"].map((rule) => `${selector} ${rule}`)),
+      ".menu.side-search border: var(--hair) solid var(--dialog-edge)", ".menu.side-search box-shadow: 0 0 0 100vmax var(--scrim), var(--pop)",
+    ].sort());
   });
 
   test("the chosen chip, a button on a floating surface and the white tile of a mark use the rule's tokens", () => {

@@ -882,7 +882,6 @@ export const it = {
   "chat.quotaReset": ", ripristino {p0}",
   "chat.quotaLow": "{p0} ({p1}): resta solo {p2}",
   "chat.searchAll": "Cerca nomi e messaggi",
-  "chat.noMessages": "Nessun messaggio corrispondente",
   "chooser.title": "Scegli modello",
   "chooser.slot": "Per: {name}",
   "chooser.subscriptions": "Abbonamenti",

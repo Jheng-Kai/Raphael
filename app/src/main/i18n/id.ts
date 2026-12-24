@@ -882,7 +882,6 @@ export const id = {
   "chat.quotaReset": ", reset {p0}",
   "chat.quotaLow": "{p0} ({p1}) tinggal {p2}",
   "chat.searchAll": "Cari nama dan pesan",
-  "chat.noMessages": "Tidak ada pesan yang cocok",
   "chooser.title": "Pilih model",
   "chooser.slot": "Untuk: {name}",
   "chooser.subscriptions": "Langganan",

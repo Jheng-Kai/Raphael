@@ -1104,8 +1104,8 @@ R-NAV-01 reuses the shared popover, cross-conversation search and the existing
 chief/member/room finders. The Ctrl shortcuts (K, F, Shift+F, B, N, 1..9) work
 while typing, so they work from the composer the moment a conversation opens; Alt+Up/Down, the combinations a field uses itself and IME are left alone. The palette filters names and shortcut labels,
 restores focus on dismissal and routes selection through the existing shell.
-Its field is the member access menu's search field (a search icon, no clear
-button) and its list shows six rows, then scrolls.
+Its field is the first line of the card (a search icon and the words, no box and no
+clear button) and its rows stand in two named groups that scroll inside the card.
 See [Daily work](daily-work.md) for the full behavior and native limits.
 This selected rendered matrix covers it; native/live remain deferred.
 

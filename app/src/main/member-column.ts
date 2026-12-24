@@ -2,6 +2,8 @@ import { DRAFT_EVENT, unsentWords } from "./composer-drafts";
 import { createRoomsSection, openNewGroupChat } from "./group-chats";
 import { t } from "./i18n";
 import { createMessageSearch } from "./message-search";
+import { findsName } from "./find-match";
+import { searchIconHTML, searchLabelHTML } from "./shortcuts";
 import { movedGroup, movedMember } from "./member-order";
 import { lightHTML, lightOf } from "./sidebar-light";
 import { type MemberSection, chiefFirst, faceHTML, memberMatches, memberOf, memberSections, memberRole, orderedMembers, pinReplacements, plainLine, previewOf, primaryIdOf } from "./members";
@@ -388,17 +390,21 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
   function searchRowsHTML(words: string): string {
     const view = host.view();
     const members = chiefFirst(view.list?.members ?? [], primaryIdOf(view.list)).filter(m => !m.hidden && memberMatches(m, words));
-    if (!members.length) return `<p class="mb-none">${esc(t("members.noMatch"))}</p>`;
-    return members.map(m => `<button type="button" class="nav side-search-row" data-member="${m.id}">${faceHTML(m, 28)}` +
-      `<span class="side-search-main"><b>${esc(m.name)}</b><span>${esc(previewOf(m, view.previews.get(m.id)).text)}</span></span></button>`).join("");
+    return members.length ? searchLabelHTML(t("chat.members")) + members.map(m => `<button type="button" class="nav side-search-row" data-member="${m.id}">${faceHTML(m, 32)}` +
+      `<span class="side-search-main"><b>${esc(m.name)}</b><span>${esc(previewOf(m, view.previews.get(m.id)).text)}</span></span></button>`).join("") : "";
+  }
+
+  function searchNewHTML(words: string): string {
+    const label = t("members.newMember");
+    return words.trim() && !findsName([label], words) ? "" : searchLabelHTML(t("completion.commands")) +
+      `<button type="button" class="nav side-search-row" data-search-new>${searchIconHTML("plus")}<span class="side-search-main"><b>${esc(label)}</b></span></button>`;
   }
 
   function openSearch(anchor: HTMLElement): void {
     if (document.querySelector(".side-search")) { closeMenu(); return; }
     const panel = openPopover(anchor,
       `<label class="side-search-field">${ico("search")}<input type="search" class="side-search-input" autocomplete="off" spellcheck="false"></label>` +
-      `<div class="side-search-rows"></div>` +
-      `<button type="button" class="nav side-search-new" data-search-new>${ico("plus")}<span>${esc(t("members.newMember"))}</span></button>`,
+      `<div class="side-search-rows"></div>`,
       {
         className: "menu side-search", role: "dialog", label: t("chat.searchAll"),
         placement: "middle",
@@ -416,11 +422,11 @@ export function createMemberColumn(host: ColumnHost): MemberColumn {
       name: id => memberOf(host.view().list, id)?.name ?? "",
       face: id => {
         const member = memberOf(host.view().list, id);
-        return member ? faceHTML(member, 28) : "";
+        return member ? faceHTML(member, 32) : "";
       },
       open: (member, conversation, turn) => { leave(); host.openMessage?.(member, conversation, turn); },
     });
-    const redraw = (): void => lookup.draw(input.value, searchRowsHTML(input.value));
+    const redraw = (): void => lookup.draw(input.value, searchRowsHTML(input.value), searchNewHTML(input.value));
     input.addEventListener("input", redraw);
     panel.addEventListener("click", event => {
       const target = event.target as Element;

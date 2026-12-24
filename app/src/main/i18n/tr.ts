@@ -882,7 +882,6 @@ export const tr = {
   "chat.quotaReset": ", sıfırlama {p0}",
   "chat.quotaLow": "{p0} ({p1}): yalnızca {p2} kaldı",
   "chat.searchAll": "Ad ve mesaj ara",
-  "chat.noMessages": "Eşleşen ileti yok",
   "chooser.title": "Model seç",
   "chooser.slot": "Şunun için: {name}",
   "chooser.subscriptions": "Abonelikler",

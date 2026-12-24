@@ -594,7 +594,6 @@ export const zhTW = {
   "chat.searchAll": "搜尋名字與訊息",
   "chat.members": "團隊",
   "chat.messages": "訊息",
-  "chat.noMessages": "沒有符合的訊息",
   "chooser.back": "返回",
   "chooser.title": "選擇模型",
   "chooser.slot": "用於：{name}",

@@ -882,7 +882,6 @@ export const ru = {
   "chat.quotaReset": ", сброс {p0}",
   "chat.quotaLow": "{p0} ({p1}): осталось всего {p2}",
   "chat.searchAll": "Поиск имён и сообщений",
-  "chat.noMessages": "Подходящих сообщений нет",
   "chooser.title": "Выбрать модель",
   "chooser.slot": "Для: {name}",
   "chooser.subscriptions": "Подписки",
