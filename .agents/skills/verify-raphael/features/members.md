@@ -269,7 +269,7 @@ while a side is dragged; a dragged width (240 to 400 px) keeps winning. Under 76
 under Raphael's row and between folders, the unread dot on the face's corner, a card beside the face under the pointer (below), a right click opens the row menu,
 and at its foot the plus alone (the plus opens the list's own menu; the rail has no search), the Connections icon
 and the owner's 36 px face on a 54 px button (the account menu). The plus, Connections and update buttons are 28 px circles. Folders folded in the list stay folded in the rail, and a folder's heading and the hidden folder are not reachable there
-(widen the window). The wide list's foot is one row (R-SIDE-01): the owner's 36 px face starts 20 px from the left. The 36 px Connections pill starts 8 px after it and ends 20 px from the right. Neither has a tooltip.
+(widen the window). The wide list's foot is one row (R-SIDE-01): the owner's 36 px face starts 20 px from the left. The 36 px Connections pill starts 8 px after it and ends 20 px from the right. Neither has a tooltip. Tab follows the row from the face to Connections. On the rail it visits any update first, then the plus, Connections and the face.
 `sidebar-metrics` records the numbers (width, pitch, highlight, type, foot, rows that fit), `sidebar-air` asserts them (and the rail's),
 `sidebar-air-foot` the same foot on a list dragged narrow, `panel-widest` (the details panel dragged as wide as it goes beside the conversation: at 1120 the conversation keeps at least 424 px), `sidebar-rail-menu` the right click, `sidebar-drag-row` a dragged row at the new height.
 

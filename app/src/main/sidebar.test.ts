@@ -188,6 +188,34 @@ test("the sidebar has no brand and no fold button, names its face by the owner i
   document.documentElement.removeAttribute("data-sidebar-collapsed");
 });
 
+test("Tab follows the visible controls at the foot when the list folds and opens", () => {
+  localStorage.clear();
+  document.body.innerHTML = '<nav id="nav"></nav><main id="main"></main>';
+  const nav = document.getElementById("nav")!, column = document.createElement("aside");
+  column.innerHTML = '<div class="mb-top"><button data-col="search"></button><button data-col="add"></button></div>';
+  createSidebar(nav, column);
+  const foot = nav.querySelector(".side-foot")!, update = foot.querySelector(".sidebar-update")!;
+  const account = foot.querySelector<HTMLElement>(".sidebar-account")!, apps = foot.querySelector<HTMLElement>(".sidebar-apps")!;
+  const add = nav.querySelector<HTMLElement>('[data-col="add"]')!;
+  const order = () => [...foot.querySelectorAll(".sidebar-update, [data-col], .sidebar-account, .sidebar-apps")];
+  const toggle = () => nav.querySelector<HTMLElement>(".side-edge")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(order()).toEqual([update, account, apps]);
+  apps.focus();
+  toggle();
+  expect(order()).toEqual([update, add, apps, account]);
+  expect(document.activeElement).toBe(apps);
+  expect([add, apps, account].map(el => el.tabIndex)).toEqual([0, 0, 0]);
+  account.focus();
+  toggle();
+  expect(document.activeElement).toBe(account);
+  expect(order()).toEqual([update, account, apps]);
+  add.focus();
+  toggle();
+  expect(document.activeElement).toBe(add);
+  toggle();
+  expect(document.activeElement).toBe(add);
+});
+
 test("a slow drag through the fold point folds the list once and opens it once, never flickering between", () => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-sidebar-collapsed");
