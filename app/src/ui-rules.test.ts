@@ -800,3 +800,11 @@ test("every Settings page keeps one rhythm: 24 px between groups, an 18 px name 
   expect(sheet("settings-polish")).toMatch(/^\.data-heading > \.btn \{ margin-block: calc\(\(18px - var\(--h-ctl-sm\)\) \/ 2\); \}$/m);
   expect(sheet("vault")).toMatch(/^\.vault-heading > \.vault-actions \{ margin-block: calc\(\(18px - var\(--h-ctl\)\) \/ 2\); \}$/m);
 });
+
+test("a heading and a footnote carry their card's hairline, and the pages' column keeps its whole width (R-UI-172)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  const edged = /^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) :is\(([^{}]*)\) \{ border-inline: var\(--hair\) solid transparent; \}$/m.exec(shared)?.[1]?.split(", ") ?? [];
+  for (const one of ["h1", ".sgroup > h2", ".sgroup > .data-heading", ".sgroup > .foot", ".vault-heading h2", ".vault > .dim", ".run-allowance > header h2", ".sgroup > .ua-note"]) expect(edged, one).toContain(one);
+  expect(shared).toMatch(/^\.modal-nav \{[^}]*padding: var\(--nav-pad\) 0 var\(--nav-pad\) var\(--nav-pad\);/m);
+  expect(shared).toMatch(/^\.modal-nav > \* \{ width: calc\(var\(--set-nav\) - 2 \* var\(--nav-pad\)\); \}$/m);
+});
