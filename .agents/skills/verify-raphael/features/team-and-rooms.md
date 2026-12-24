@@ -138,10 +138,9 @@ The global sidebar owns folder creation, rename, collapse, member moves and orde
 Member brain display remains in the details panel. The plus offers new members
 and group chats. Everyone is the existing all-member `is_team` room in the room list.
 Opening an uncreated Everyone entry creates it once through production rooms.create.
-Composite room avatars use two or three participants' own faces consistently.
-Each 40px composite contains complete round faces with their own avatar background
-and a 2px ring matching the normal, hovered or selected row, or the header surface.
-Keep header and sidebar geometry identical; never crop the composite as one circle.
+A group's avatar in the list draws up to four participants' own faces in one 36px square (`--side-face`),
+each face 56% of it, overlapping, with no backing and no ring; a group of one takes the whole square.
+The header pill draws its faces at 24px, each overlapping the one before by 6px.
 A group's header pill draws at most four faces, the chief first, then a quiet +n whose tooltip names the
 rest, then the name; check it with 2, 4, 9 and 24 members in a narrow and a wide window.
 

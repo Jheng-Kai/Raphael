@@ -792,8 +792,9 @@ Scenes: missing-search, missing-provider, missing-pdf, generated-image-missing.
 ## One column with the composer
 
 R-UI-45 (at every width the messages and the composer begin and end at the same x): a conversation's column
-starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread, the search field
-over it and the members' conversation laid over it take the composer's sides (`--pa-dock-x`); a group's side thread
+starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread and the members'
+conversation laid over it take the composer's sides (`--pa-dock-x`); the search box floats at the top right, at most
+315 px wide and 36 px high; a group's side thread
 aligns its composer with messages and header. Closing a side thread or peer chat ends its listeners and observers. Side drafts survive reopening.
 Bubbles and the cards between them align as in R-FORM-05. In a group's side thread a message keeps its face at the
 column's left; in the group itself the faces hang in the gutter beside the column
@@ -2988,8 +2989,8 @@ npm run look -- form-flights form-hotels form-cars form-events --theme both --wi
 
 Closed forecast, board and chart fences carry strict JSON. The shared rich reply
 path draws them for Raphael, members and rooms as cards of the one shared kind that
-conversation cards use (R-FORM-05): a 1 px edge, the bubbles' own corner (16 px outside a
-conversation) and the reply's surface; a head row with the form's own name (the forecast's place,
+conversation cards use (R-FORM-05): in a message a hairline edge, 24 px corners, 16 px of padding, a raised surface and
+a soft shadow (outside a message a 1 px edge and 16 px corners); a head row with the form's own name (the forecast's place,
 a chart's or a map's title) at the start and its controls at the end; rows parted by hairlines; no
 copy button, since the message menu's `chat.copy` over a form copies its source. The widest bubble
 and each card share the right edge defined by R-FORM-05. Copy and
