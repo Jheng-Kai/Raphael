@@ -455,8 +455,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .modal-body .slist > .row + .row::before, .modal-body .slist > .note + .row::before { display: none; }
 :is(.set-content, .svc-page, .ms-pane) .slist > .row + .row::before { display: block; }
 :is(.set-content, .svc-page, .ms-pane) .slist > .note + .row::before { display: block; }
-.modal-body .sgroup > .data-heading { padding-inline: var(--card-pad); }
 :is(.modal-body, .svc-page, .ms-pane, .mb-dlg-body) :is(h1, .sgroup > h2, .sgroup > h3, .sgroup > .data-heading, .sgroup > .foot, .sgroup > .ua-note, .vault-heading h2, .vault > .dim, .run-allowance > header h2, .pv-directory h3, .pv-group-note, .set-content > .missing-note, .svc-view > .svc-why, .about-brand) { border-inline: var(--hair) solid transparent; }
+.modal-body .sgroup > .data-heading { padding-inline-start: var(--card-pad); border-inline-end-width: 0; }
 .set-content { width: 100%; max-width: none; }
 .set-content > .missing-note { padding-inline: var(--card-pad); }
 .modal-scrim[data-standalone] .cs-card { max-width: none; }

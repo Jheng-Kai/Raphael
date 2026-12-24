@@ -750,7 +750,7 @@ test("a Settings section's title starts where its card's words start: every styl
   expect(inset).toEqual([]);
   const shared = read(join(MAIN, "styles.css"));
   expect(shared).toMatch(/^\.sgroup > h2 \{ margin: 0 0 var\(--sp-2\) var\(--card-pad\); \}$/m);
-  expect(shared).toMatch(/^\.modal-body \.sgroup > \.data-heading \{ padding-inline: var\(--card-pad\); \}$/m);
+  expect(shared).toMatch(/^\.modal-body \.sgroup > \.data-heading \{ padding-inline-start: var\(--card-pad\); border-inline-end-width: 0; \}$/m);
   expect(shared).toMatch(/^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) \.slist \{ --slist-pad: var\(--card-pad\);/m);
 });
 
@@ -801,7 +801,8 @@ test("every Settings page keeps one rhythm: 24 px between groups, an 18 px name 
   expect(sheet("usage-analysis")).toMatch(/^\.usage-content:not\(\[hidden\]\) \{[^}]*gap: var\(--sp-5\);/m);
   expect(sheet("usage-analysis")).toMatch(/^\.ua-note \{ margin: var\(--sp-1\) 0 var\(--sp-2\);/m);
   expect(sheet("usage-analytics")).toMatch(/^\.run-allowance > header \{[^}]*margin-bottom: calc\(var\(--sp-2\) - var\(--sp-3\)\); \}$/m);
-  expect(sheet("settings-polish")).toMatch(/^\.data-heading > \.btn \{ margin-block: calc\(\(18px - var\(--h-ctl-sm\)\) \/ 2\); \}$/m);
+  expect(sheet("settings-polish")).toMatch(/^\.data-heading > \.btn \{ margin-block: calc\(\(18px - var\(--h-ctl\)\) \/ 2\); \}$/m);
+  expect(sheet("settings-polish")).toMatch(/^\.data-heading > \.btn\.sm \{ margin-block: calc\(\(18px - var\(--h-ctl-sm\)\) \/ 2\); \}$/m);
   expect(sheet("vault")).toMatch(/^\.vault-heading > \.vault-actions \{ margin-block: calc\(\(18px - var\(--h-ctl\)\) \/ 2\); \}$/m);
 });
 

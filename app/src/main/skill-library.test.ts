@@ -7,7 +7,7 @@ const api = vi.hoisted(() => ({ core: vi.fn(), membersList: vi.fn(), pickOutputF
 vi.mock("./api", () => api);
 const platform = vi.hoisted(() => ({ mac: false }));
 vi.mock("../shared/platform", () => ({ get IS_MAC() { return platform.mac; } }));
-import { createSkillLibrary, failureText, gitHost, importButtonHTML, skillLibraryHTML, sourceName, type LibraryPackage, type SkillLibraryView } from "./skill-library";
+import { createSkillLibrary, failureText, gitHost, skillLibraryHTML, sourceName, type LibraryPackage, type SkillLibraryView } from "./skill-library";
 import { closeMenu, toaster } from "./ui";
 import { setLocale, t } from "./i18n";
 import { navInputs, pressLayer } from "./test-support/nav-layer-input";
@@ -41,7 +41,7 @@ async function setup(answer: (method: string, params: Record<string, unknown>) =
   const library = createSkillLibrary(root, () => {
     const at = root.scrollTop;
     root.innerHTML = skillLibraryHTML(library.view(), {
-      listHeader: `<header class="set-head"><h1 id="set-title">團隊技能</h1>${importButtonHTML()}</header>`,
+      listHeader: `<header class="set-head"><h1 id="set-title">團隊技能</h1></header>`,
     });
     root.scrollTop = at;
     library.painted();
@@ -181,7 +181,7 @@ test("one row per package says who may use it, and its name opens its skills on 
   expect(root.querySelector("h1#set-title")?.textContent).toBe("團隊技能");
   expect(root.querySelector(".skl")?.getAttribute("aria-label")).toBe("團隊技能");
   expect(root.querySelectorAll(".skl-pack")).toHaveLength(3);
-  expect([...root.querySelectorAll(".skl-section > h2")].map(heading => heading.textContent)).toEqual(["外掛", "技能"]);
+  expect([...root.querySelectorAll(".skl-section h2")].map(heading => heading.textContent)).toEqual(["外掛", "技能"]);
   expect(root.querySelector('[data-skl-section="plugins"] [data-skl-pack="pack:2"]')).not.toBeNull();
   expect(root.querySelector('[data-skl-section="skills"] [data-skl-pack="skill:3"]')).not.toBeNull();
   expect(root.querySelector('.skl-pack[data-skl-pack="set:1"] .skl-count')?.textContent).toBe("3 個技能");
@@ -510,13 +510,15 @@ const pasteInto = (text: string) => {
   return event;
 };
 
-test("the page starts with its lists and has 匯入 in its header, and the importer is a dialog: a drop zone with ONE button and one line for an address", async () => {
+test("the page starts with its lists, 匯入 stands at the right of the first one's heading, and the importer is a dialog: a drop zone with ONE button and one line for an address", async () => {
   const { root } = await setup();
   expect(root.querySelector(".skl-import, #skl-input, .skl-zone")).toBeNull();
-  expect([...root.querySelector(".set-head")!.children].map(el => el.tagName === "H1" ? "title" : (el as HTMLElement).dataset.skl)).toEqual(["title", "import-open"]);
+  expect([...root.querySelector(".data-heading")!.children].map(el => el.tagName === "H2" ? "heading" : (el as HTMLElement).dataset.skl)).toEqual(["heading", "import-open"]);
+  expect(root.querySelectorAll('[data-skl="import-open"]')).toHaveLength(1);
+  expect(root.querySelector('[data-skl="import-open"]')?.classList.contains("sm")).toBe(false);
   expect(root.querySelector('[data-skl="import-open"]')?.textContent).toBe("匯入");
   expect(root.querySelector(".set-head")!.nextElementSibling?.className).toContain("skl");
-  expect(root.querySelector(".skl")!.firstElementChild?.textContent).toContain("外掛");
+  expect(root.querySelector(".skl")!.firstElementChild?.querySelector("h2")?.textContent).toBe("外掛");
   openBox(root);
   const dialog = document.querySelector(".skl-dlg")!;
   expect(dialog.getAttribute("role")).toBe("dialog");
