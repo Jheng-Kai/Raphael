@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { patchThread } from "./thread-diff";
 import { setPixelGrid } from "./pixel-grid";
 import { afterEach, expect, test, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
@@ -153,6 +154,7 @@ function textIn(scroller: HTMLElement, chars = 2000): { model: { perLine: number
   scroller.append(column);
   document.body.append(scroller);
   const model = { perLine: 20, base: 100, top: 0, client: 600, col: 600, colLeft: 0 };
+  Object.defineProperty(column, "clientWidth", { get: () => model.col });
   const topOf = (at: number): number => model.base + Math.floor(at / model.perLine) * LINE - model.top;
   const rect = (top: number, height: number): DOMRect => ({ top, bottom: top + height, left: 0, right: 10, width: 10, height } as DOMRect);
   vi.spyOn(document, "createRange").mockImplementation(() => {
@@ -222,6 +224,66 @@ test("a held edge reads the first complete line between the header fade and the 
   scroller.style.scrollPaddingBottom = "470px";
   expect(readLine(scroller, ".item")).toBeNull();
   scroller.remove();
+});
+
+test("resizing the window holds the same character inside a long reply without searching the thread every frame", () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  const scroll = document.createElement("div"), at = textIn(scroll);
+  scroll.style.scrollPaddingTop = "104px";
+  at.model.top = 960;
+  const position = readLine(scroll, ".item")!.offset, top = at.topOf(position);
+  const stop = keepReadingPlace(scroll, ".item", 4, false);
+  const scan = vi.spyOn(scroll, "querySelectorAll");
+  for (const perLine of [19, 14, 12, 18, 20]) {
+    at.model.perLine = perLine;
+    at.model.col = perLine * 30;
+    at.fire();
+    expect(at.topOf(position)).toBe(top);
+    scroll.dispatchEvent(new Event("scroll"));
+    frames.splice(0).forEach(run => run(0));
+    expect(at.topOf(position)).toBe(top);
+  }
+  expect(scan).not.toHaveBeenCalled();
+  stop();
+  scroll.remove();
+});
+
+test("a replacement turn keeps its text position and an arriving turn joins the hold", () => {
+  const scroll = document.createElement("div"), at = textIn(scroll);
+  const pane = paneOf(scroll), drawn = new WeakMap<Element, string>();
+  const thread = document.createElement("ol");
+  thread.className = "thread";
+  at.column.replaceChildren(thread);
+  const key = "message:17";
+  const row = (size: number) => ({ key, html: `<li>${"x".repeat(size)}</li>` });
+  patchThread(thread, [row(2000)], drawn);
+  const first = thread.firstElementChild as HTMLElement;
+  first.getBoundingClientRect = () => new DOMRect(0, at.model.base - at.model.top, 600, 2000);
+  at.model.top = 460;
+  const position = readLine(scroll, ".thread > li")!.offset;
+  const stop = keepReadingPlace(scroll, ".thread > li", 4, false);
+  const release = followLines();
+  patchThread(thread, [row(2100), { key: "message:18", html: "<li>New reply</li>" }], drawn);
+  const replacement = thread.firstElementChild as HTMLElement, added = thread.lastElementChild as HTMLElement;
+  replacement.getBoundingClientRect = () => new DOMRect(0, at.model.base - at.model.top, 600, 2500);
+  added.getBoundingClientRect = () => new DOMRect(0, 2000, 600, 170);
+  at.model.perLine = 15;
+  at.model.col = 450;
+  at.fire();
+  expect(at.topOf(position)).toBe(0);
+  expect(first.style.getPropertyValue("contain-intrinsic-size")).toBe("");
+  expect(replacement.style.getPropertyValue("contain-intrinsic-size")).toBe("auto 2500px");
+  expect(added.hasAttribute("data-far")).toBe(true);
+  expect(added.style.getPropertyValue("contain-intrinsic-size")).toBe("auto 170px");
+  at.model.perLine = 12;
+  at.fire();
+  expect(at.topOf(position)).toBe(0);
+  release();
+  stop();
+  expect(clean({ pane, turns: [first, replacement, added] })).toBe(true);
+  pane.remove();
 });
 
 test("the line read stays on the same device pixel although the window scrolls by whole CSS pixels only", () => {

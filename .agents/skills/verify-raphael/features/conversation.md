@@ -131,7 +131,7 @@ waiting question leave it to the stick and write no `scrollTop = scrollHeight` w
 frame held with the newest reply's top, or the owner's message above it, at that line as standing right.
 
 A width change of the thread (the details panel dragged, the window resized) keeps the reading place (`keepReadingPlace` in
-`reading-place.ts`). Only the browser's clamp to a shorter thread's end counts as the width change's move; any other move since the place
+`reading-place.ts`). The window and both edges use the same character in the first complete readable line. Let the reply grow or change its markup during a drag. The same turn key and text offset keep that line still, and new turns join the hold. Only the browser's clamp to a shorter thread's end counts as the width change's move; any other move since the place
 was last read is the app's own (an opening at the newest message or the new-messages line, the latest button), and it stays, even when
 its scroll is reported after the width changed (R-FOLLOW-02). On a Mac it then repaints the view once the width has stayed the same
 for 150 ms (R-FOLLOW-03): WebKit can leave part of a thread whose place was set while its width changed unpainted, a hard cut over the
@@ -4231,7 +4231,7 @@ more while the find box floats under the row's right end) as its top padding, an
 At the right the tools end 14 px short of the window's three buttons (`--pa-top-end`) where the pane reaches the window's edge. With the
 details panel open as a column (1120 and wider) the panel's own head (`.mb-det-head`) is the row over it, its last button 14 px short of the
 window's buttons, and the conversation's tools go to the pane's edge; under 1120 px the panel lies over the chat and its scrim dims the
-header. A group's side thread does the same with its header. On a Mac there are no caption buttons at the right (macOS draws its traffic lights at the top left), so `--window-controls-width` is 0 and `--window-controls-gap` the panel's padding there (styles.css): the panel's close stands 16 px from the window's edge, mirroring its gear, and the conversation's tools keep the pane's inset. The look checks that measure against the caption buttons measure against the window's edge on a Mac. Under 900 px the sidebar is the 88px rail of faces beside the pane (no menu button),
+header. A group's side thread does the same with its header. On a Mac there are no caption buttons at the right (macOS draws its traffic lights at the top left), so `--window-controls-width` is 0 and `--window-controls-gap` the panel's padding there (styles.css): the panel's close stands 16 px from the window's edge, mirroring its gear, and the conversation's tools keep the pane's inset. The look checks that measure against the caption buttons measure against the window's edge on a Mac. Under 768 px the sidebar is the 88px rail of faces beside the pane (no menu button),
 so the pill row starts at the pane's own edge.
 
 Dragging: the header carries `data-window-drag` (and the panel's and the side thread's heads, and the peer view's), so its empty parts move

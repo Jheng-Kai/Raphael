@@ -805,3 +805,32 @@ it("checks that activity has one keyboard stop on the chart and none on its days
     browser.happyDOM.abort();
   }
 });
+
+it.each(["reading-place", "reading-line"])("checks %s against a readable line and ignores the fades", kind => {
+  const browser = new Window(), { document } = browser;
+  document.body.innerHTML = '<div class="page-agent"><div class="ra-scroll"><p>Covered</p><p>Reading</p><p>Behind dock</p></div></div>';
+  const scroll = document.querySelector(".ra-scroll");
+  scroll.checkVisibility = () => true;
+  scroll.getBoundingClientRect = () => new browser.DOMRect(0, 0, 600, 500);
+  Object.defineProperties(scroll, { scrollHeight: { value: 2500 }, clientHeight: { value: 500 } });
+  const tops = { Covered: 60, Reading: 110, "Behind dock": 425 };
+  let text;
+  const rect = () => new browser.DOMRect(0, tops[text.data], 40, 20);
+  document.createRange = () => ({ selectNodeContents(node) { text = node; }, setStart(node) { text = node; }, setEnd() {}, getClientRects: () => [rect()], getBoundingClientRect: rect });
+  vi.stubGlobal("window", browser);
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("NodeFilter", browser.NodeFilter);
+  vi.stubGlobal("getComputedStyle", () => ({ scrollPaddingTop: "104px", scrollPaddingBottom: "100px" }));
+  try {
+    checkRendered(`${kind}-before`);
+    tops.Covered += 12;
+    expect(checkRendered(`${kind}-kept`).moved).toBe(0);
+    tops.Reading += 20;
+    expect(() => checkRendered(`${kind}-kept`)).toThrow("the line read");
+    tops.Reading = 405;
+    expect(() => checkRendered(`${kind}-before`)).toThrow("a line is whole");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});

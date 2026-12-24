@@ -280,7 +280,7 @@ function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: Sc
   });
 }
 function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace): void {
-  if (!root.isConnected || root.closest("[data-rz-view]")) return;
+  if (!root.isConnected || root.closest("[data-rz-view], [data-dragging]")) return;
   if (state.follows) { toLatest(root, state); return; }
   let anchor = state.node;
   if (anchor && !root.contains(anchor)) anchor = restoredAnchor(root, state);
