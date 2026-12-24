@@ -32,17 +32,21 @@ export function railCard(nav: HTMLElement): () => void {
   };
   const cool = (): void => { clearTimeout(warm); warm = undefined; };
 
+  const conceal = (): void => {
+    observer.disconnect();
+    if (row?.getAttribute("aria-describedby") === card.id) row.removeAttribute("aria-describedby");
+    card.hidden = true;
+    card.style.removeProperty("--rail-words");
+  };
   const hide = (): void => {
     if (keyboard) window.removeEventListener("pointermove", releaseKeyboard, true);
     keyboard = false;
     releaseTip(hide);
     clearTimeout(opening);
-    observer.disconnect();
-    if (row?.getAttribute("aria-describedby") === card.id) row.removeAttribute("aria-describedby");
+    const shown = !card.hidden;
+    if (shown) conceal();
     row = null;
-    if (card.hidden) return;
-    card.hidden = true;
-    card.style.removeProperty("--rail-words");
+    if (!shown) return;
     cool();
     warm = setTimeout(cool, WARM_MS);
   };
@@ -74,7 +78,7 @@ export function railCard(nav: HTMLElement): () => void {
     else if (measure) card.style.removeProperty("--rail-words");
     const face = row.getBoundingClientRect(), scroll = row.closest(".mb-scroll")?.getBoundingClientRect();
     if (!face.height || face.top >= Math.min(innerHeight, scroll?.bottom ?? innerHeight) || face.bottom <= Math.max(0, scroll?.top ?? 0)) {
-      if (keyboard) card.hidden = true;
+      if (keyboard) conceal();
       else hide();
       return;
     }
@@ -86,17 +90,21 @@ export function railCard(nav: HTMLElement): () => void {
   };
   const observer = new MutationObserver(changes => {
     if (!row?.isConnected) { hide(); return; }
-    if (changes.some(change => change.attributeName !== "aria-describedby" && (row!.contains(change.target) || change.type === "attributes"))) draw();
-    else if (changes.some(change => change.attributeName === "aria-describedby")) describe();
+    const changed = changes.some(({ target, attributeName, oldValue }) => {
+      if (!attributeName) return row!.contains(target);
+      return attributeName !== "aria-describedby" && (target as Element).getAttribute(attributeName) !== oldValue;
+    });
+    if (changed) draw();
+    else if (changes.some(change => change.attributeName === "aria-describedby") && !row.hasAttribute("aria-describedby")) describe();
   });
 
   const show = (): void => {
     draw();
     if (!row || card.hidden) return;
-    observer.observe(row, { subtree: true, childList: true, characterData: true,
+    observer.observe(row, { subtree: true, childList: true, characterData: true, attributeOldValue: true,
       attributeFilter: ["aria-describedby", "aria-label", "data-line", "data-light", "data-tooltip", "hidden"] });
     for (let parent = row.parentElement; parent && parent !== nav; parent = parent.parentElement) {
-      observer.observe(parent, { childList: true, attributeFilter: ["hidden", "inert", "data-open"] });
+      observer.observe(parent, { childList: true, attributeOldValue: true, attributeFilter: ["hidden", "inert", "data-open"] });
     }
   };
   const aim = (next: HTMLElement | null, via: "pointer" | "keyboard" | "scroll" = "pointer"): void => {

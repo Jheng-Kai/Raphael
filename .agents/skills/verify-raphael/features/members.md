@@ -266,7 +266,7 @@ tiles and Raphael's entry alike. `rail-card.test.ts` holds its words, times, pla
 `presence-rail-hover` measures the gap, one 20 px name line, one 18 px action line with an ellipsis and two 18 px preview lines in a window.
 Folding clears the ordinary tip. The card shares one place with other tips, chart readings and link previews. A menu or popover
 cancels even a pending tip and keeps that place until it closes. The window audit counts a menu and its submenu together (R-UI-26).
-The card measures a new preview once and ignores changes to another face. Scrolling a focused face out of view leaves no card.
+The card measures a new preview once and ignores unchanged labels and updates to other faces. Scrolling a focused face out of view clears both the card and its description.
 
 ```powershell
 npm run look -- presence-rail-hover presence-sidebar-hover sidebar-rail --theme both --width 1120,720,1920x1080

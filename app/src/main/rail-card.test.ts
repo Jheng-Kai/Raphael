@@ -430,6 +430,35 @@ describe("where the rail's card stands (R-SIDE-10)", () => {
     expect(place).toHaveBeenCalledTimes(2);
   });
 
+  test("an unchanged label and preview do not redraw an open card", async () => {
+    const face = entry();
+    await see(face);
+    const inspect = vi.spyOn(face, "querySelector");
+    face.setAttribute("aria-label", face.getAttribute("aria-label")!);
+    face.dataset.line = face.dataset.line!;
+    await pass(1);
+    expect(inspect).not.toHaveBeenCalled();
+    face.dataset.line = "A new plan";
+    await pass(1);
+    expect(words()).toEqual(["Raphael", "A new plan"]);
+  });
+
+  test("a live edit while the focused face is out of view removes its description until it returns", async () => {
+    const tile = row(4);
+    tab(tile);
+    expect(tile.getAttribute("aria-describedby")).toBe(card().id);
+    vi.mocked(tile.getBoundingClientRect).mockReturnValue(new DOMRect(17, -60, 54, 54));
+    tile.dataset.line = "An update";
+    await pass(1);
+    expect(words()).toBeNull();
+    expect(tile.hasAttribute("aria-describedby")).toBe(false);
+    vi.mocked(tile.getBoundingClientRect).mockReturnValue(new DOMRect(17, 20, 54, 54));
+    document.querySelector(".mb-scroll")!.dispatchEvent(new Event("scroll"));
+    await pass(150);
+    expect(words()).toEqual(["Dee", "An update"]);
+    expect(tile.getAttribute("aria-describedby")).toBe(card().id);
+  });
+
   test("a folder closing around a face puts its card away", async () => {
     await see(row(2));
     row(2).closest<HTMLElement>(".mb-sec")!.dataset.open = "false";
