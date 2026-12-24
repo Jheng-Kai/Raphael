@@ -292,10 +292,10 @@ describe("every chart answers the pointer", () => {
     host.prepend(bar);
     bindUsageReadings(host);
     const plot = host.querySelector<HTMLElement>('[data-ua-card="cost"] .ua-plot')!;
-    laidOut(plot.querySelector(".ua-bars")!);
+    laidOut(plot.querySelector(".ua-bars")!, 40);
     point(plot, 760);
     const tip = host.querySelector<HTMLElement>(".ua-tip")!;
-    expect(parseFloat(tip.style.top)).toBeGreaterThanOrEqual(94);
+    expect(tip.style.top).toBe("94px");
   });
 
   test("a long name wraps in the reading, on two lines at most, with its value on the first line's right", () => {
