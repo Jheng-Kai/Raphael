@@ -34,6 +34,8 @@
 .menu .cb-add:hover { background: var(--hover); }
 .cb-add .i { flex: none; width: var(--menu-icon); height: var(--menu-icon); margin-inline: calc((16px - var(--menu-icon)) / 2); color: var(--text-2); }
 .cb-now { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-3); text-align: center; }
+.cb-depth-slot:empty { display: none; }
+.cb-now-who > .cb-connect { display: flex; width: fit-content; margin: var(--sp-2) auto 0; }
 .cb-now-top { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: start; }
 .menu .cb-src, .menu .cb-fast, .menu .cb-persist { display: inline-grid; place-items: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); cursor: pointer; }
 .menu .cb-src:hover, .menu .cb-fast:hover, .menu .cb-persist:hover { background: transparent; }

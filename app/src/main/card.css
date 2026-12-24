@@ -38,7 +38,7 @@
 .conversation-card:not(.service-card, .composer-failure > .conversation-card) .card-heading:has(> .card-status):has(> .mono) { padding-left: calc(20px + var(--sp-2)); }
 .conversation-card:not(.service-card, .composer-failure > .conversation-card) .card-heading:has(> .card-status) > .mono { position: absolute; top: 0; left: 0; }
 .card-status.is-waiting { padding: 0; background: transparent; color: var(--text-3); }
-.card-status.is-waiting i { display: block; flex: 0 0 auto; box-sizing: border-box; width: 12px; height: 12px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: var(--r-pill); animation: card-spin 1.2s linear infinite; }
+.card-status.is-waiting i { display: block; flex: 0 0 auto; box-sizing: border-box; width: var(--dot-12); height: var(--dot-12); border: 1.5px solid currentColor; border-right-color: transparent; border-radius: var(--r-pill); animation: card-spin 1.2s linear infinite; }
 .card-status.is-done { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); }
 .card-status.is-failed { background: var(--danger-soft); color: var(--err); }
 .card-body.cc-state { margin: 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }

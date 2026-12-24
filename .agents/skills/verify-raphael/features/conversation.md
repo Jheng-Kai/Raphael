@@ -1939,7 +1939,7 @@ npm run look -- page-state-kept page-state-restored page-product page-buy page-e
 npm run look -- composer-model-small composer-model-favorites composer-model-sources composer-model-same composer-model-long composer-model-none composer-model-none-add composer-model-off settings-models-fresh chooser-openrouter-off settings-provider-directory settings-provider-directory-stt settings-provider-editor settings-provider-editor-refused settings-provider-editor-local settings-provider-editor-saved settings-provider-editor-settings composer-model-menu composer-model-alias model-sync model-sync-member settings-chatgpt-row composer-model-arrives member-brain-saved --theme both --width 1120,720,1920x1080
 ```
 
-The guide's AI tools step and Settings › `providers.title` ("Models") share the same provider dialog (R-PROV-TEST-01, R-PROV-EDITOR-01).
+The guide's AI tools step and Settings › `providers.title` ("Models") share the same provider dialog (R-PROV-TEST-01, R-PROV-EDITOR-01). A choice whose source is off shows in the composer's card with that source's mark, `chooser.off` and one `providers.connect` ("Connect") button, without depth or ruler (`composer-model-off`).
 `settings-provider-editor` shows setup for OpenAI, with a key link on its label row and one Connect button.
 `settings-provider-editor-refused` uses the synthetic key `look-refused-key` and shows an error below the fields.
 `settings-provider-editor-local` shows LM Studio setup with an address and no key field.

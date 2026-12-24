@@ -510,20 +510,25 @@ const unconnectedChoice = (o: ModelPickerLook): boolean => {
   return o.shipped !== undefined && ref !== "" && ref === o.shipped && !o.local?.active && !connectedTo(o, connectionOfRef(ref));
 };
 
-export function modelPickerSelection(o: ModelPickerLook): { name: string; source: string; provider: string; model?: CatalogModel; off?: boolean } {
+export function modelPickerSelection(o: ModelPickerLook): { name: string; source: string; provider: string; model?: CatalogModel; off?: boolean; connection?: string } {
   const chosen = choiceOf(o);
   const ref = baseRef(o.current);
   if (!ref || o.local?.active || unconnectedChoice(o)) return chosen;
   const connection = connectionOfRef(chosen.model?.id ?? ref);
   const told = connection === "chatgpt" ? o.chatgpt !== undefined : connection.startsWith("cli:") ? o.clis !== undefined : o.providers !== undefined;
   if (!told || connectedTo(o, connection)) return chosen;
-  return { ...chosen, source: t("chooser.off", { p0: connectionLabel(o, connection) }), off: true };
+  return { ...chosen, source: t("chooser.off", { p0: connectionLabel(o, connection) }), off: true, connection };
 }
 
 function connectionLabel(o: ModelPickerLook, id: string): string {
   if (id === "chatgpt") return "ChatGPT";
   if (id.startsWith("cli:")) return CLIS.find((cli) => `cli:${cli.id}` === id)?.name ?? id.slice(4);
   return o.providers?.find((provider) => provider.id === id)?.name ?? (id === "openrouter" ? "OpenRouter" : id);
+}
+
+export function connectionSource(o: ModelPickerLook, id: string): ChooserSource {
+  const kind = id === "chatgpt" ? "openai" : CLIS.find((cli) => `cli:${cli.id}` === id)?.mark ?? o.providers?.find((provider) => provider.id === id)?.kind ?? id;
+  return { id, name: connectionLabel(o, id), kind, group: isLocal(kind) ? "local" : "api", models: [] };
 }
 
 function choiceOf(o: ModelPickerLook): { name: string; source: string; provider: string; model?: CatalogModel } {

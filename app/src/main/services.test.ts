@@ -511,9 +511,14 @@ describe("the page of one service", () => {
     expect(doc.querySelectorAll(".btn.pri")).toHaveLength(0);
   });
 
+  test("an image page's note about the answer model starts on the explanation's edge", () => {
+    const css = readFileSync(`${import.meta.dirname}/services.css`, "utf8").replace(/\r\n/g, "\n");
+    expect(css).toContain(".svc-view > .missing-note { margin: 0; padding-inline: calc(var(--card-pad) + var(--hair)); }");
+  });
+
   test("the image pages explain the shared answer model and put the dedicated model picker in a row", () => {
     const same = pageOf("vision", "same", { status: status({ model: "anthropic/claude-haiku-5.5" }) });
-    expect(same).toMatch(/data-svc="use" data-service="same"[^>]*>使用與回答模型相同</);
+    expect(same).toMatch(/data-svc="use" data-service="same"[^>]*>使用這個模型</);
     expect(same).toContain('<p class="cs-desc svc-why">');
     expect(visible(pageOf("vision", "same"))).toContain("使用中");
     expect(pageOf("vision", "same")).not.toContain('data-svc="use"');

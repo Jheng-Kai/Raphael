@@ -61,7 +61,7 @@
 .rp-link:hover { text-decoration-thickness: 2px; }
 :where(:root[data-keys]) .rp-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
 .rp-table .rp-none td { color: var(--text-3); }
-.rp-dot { display: inline-block; width: 8px; height: 8px; margin-inline-end: var(--sp-2); border-radius: var(--r-pill); background: var(--rp-c); vertical-align: 1px; }
+.rp-dot { display: inline-block; width: var(--dot-8); height: var(--dot-8); margin-inline-end: var(--sp-2); border-radius: var(--r-pill); background: var(--rp-c); vertical-align: 1px; }
 
 .rp-team { margin-top: var(--sp-2); }
 .rp-team-draw { position: relative; margin: 0 auto; }
@@ -127,7 +127,7 @@
 .rs-spark > svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .rs-spark-l { fill: none; stroke: var(--text-2); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .rs-spark-a { fill: var(--text); opacity: 0.06; stroke: none; }
-.rs-spark-dot { position: absolute; right: 0; width: 6px; height: 6px; margin: -3px 0 0 0; border-radius: var(--r-pill); background: var(--text); box-shadow: 0 0 0 2px var(--panel); }
+.rs-spark-dot { position: absolute; right: 0; width: var(--dot-6); height: var(--dot-6); margin: -3px 0 0 0; border-radius: var(--r-pill); background: var(--text); box-shadow: 0 0 0 2px var(--panel); }
 
 .rc { position: relative; min-width: 0; }
 .rc [data-s="1"] { --c: var(--chart-1); }
@@ -141,7 +141,7 @@
 .rc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-4); margin-bottom: var(--sp-3); color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.5; }
 .rc-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin-inline-start: auto; color: var(--text-2); }
 .rc-li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.rc-key { flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--c); }
+.rc-key { flex: none; width: var(--dot-8); height: var(--dot-8); border-radius: var(--r-pill); background: var(--c); }
 .rc-note { margin: var(--sp-2) 0 0; color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.5; overflow-wrap: anywhere; }
 
 .rc-frame { --rc-h: 176px; display: grid; font-size: var(--fs-2xs); grid-template-columns: var(--rc-y) minmax(0, 1fr); grid-template-rows: var(--rc-h) auto; column-gap: var(--sp-2); }
@@ -164,7 +164,7 @@
 .rc-line { fill: none; stroke: var(--c); stroke-width: 2px; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .rc-area { fill: var(--c); opacity: 0.14; stroke: none; }
 .rc-dot { position: absolute; inset: 0; pointer-events: none; }
-.rc-dot > span { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: var(--r-pill); background: var(--c); box-shadow: 0 0 0 2px var(--content); }
+.rc-dot > span { position: absolute; width: var(--dot-8); height: var(--dot-8); margin: -4px 0 0 -4px; border-radius: var(--r-pill); background: var(--c); box-shadow: 0 0 0 2px var(--content); }
 .rc-end { position: absolute; transform: translate(calc(-100% - 6px), calc(-100% - 4px)); color: var(--text); font-size: var(--fs-2xs); font-weight: var(--weight-medium); line-height: 1; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
 .rc-cross { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--chip-edge); pointer-events: none; }
 

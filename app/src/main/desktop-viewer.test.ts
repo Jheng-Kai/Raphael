@@ -1989,3 +1989,8 @@ test('a failed VM screen retains the wallpaper and reports the problem for the m
     member_id:1, conversation_id:11, viewer_problem:'show the screen', observed_transport:'docker', observed_target:'member-seat',
   });
 });
+
+test('both lines of the Docker setup words are centred under the picture', () => {
+  const sheet = readFileSync(resolve(__dirname, "desktop-viewer.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(sheet).toMatch(/\.desktop-docker-setup \{[^}]*justify-content: center; text-align: center;/);
+});

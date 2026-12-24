@@ -66,7 +66,7 @@
 .tour[data-facing] .tour-slime .slime-gaze { scale: 0.72 1; }
 .tour-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); margin-top: var(--sp-3); }
 .tour-count > span { display: flex; align-items: center; gap: var(--sp-1); }
-.tour-dot { box-sizing: border-box; width: 6px; height: 6px; border-radius: var(--r-pill); border: 1px solid color-mix(in srgb, var(--text-3) 65%, transparent); }
+.tour-dot { box-sizing: border-box; width: var(--dot-6); height: var(--dot-6); border-radius: var(--r-pill); border: 1px solid color-mix(in srgb, var(--text-3) 65%, transparent); }
 .tour-dot[data-current] { border-color: var(--raphael-color); background: var(--raphael-color); }
 .tour-buttons { display: flex; align-items: center; gap: var(--sp-2); margin-inline-start: auto; }
 .tour[data-mode="bye"] .tour-bubble { cursor: default; }

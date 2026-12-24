@@ -15,6 +15,7 @@ import {
 import type { AppContext, Member, MemberPatch, MembersList, Routine } from "./types";
 import { esc, ico, headerCloseButton, iconButton, patchHTML, tg, toaster } from "./ui";
 import { eventRead } from './event-read';
+import { chipEdges, revealChip } from "./chip-scroll";
 import { createAttachmentMedia } from "./attachment-media";
 import { openMediaLightbox } from "./media-lightbox";
 import { LIBRARY_LIMIT, panelLibraryHTML, readPanelWork, type LibraryFilter, type PanelWork } from './member-panel-work';
@@ -176,6 +177,13 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   }
   onAskPending(() => { if (!el.hidden) draw(); });
 
+  function revealLibraryChip(): void {
+    const chip = el.querySelector('.lib-filters [aria-pressed="true"]');
+    if (!chip) return;
+    revealChip(chip);
+    chipEdges(chip.closest<HTMLElement>('[data-chip-scroll]')!);
+  }
+
   function draw(): void {
     if (!visible()) return;
     const pages = shownTabs();
@@ -229,6 +237,8 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       if (suggest) patchHTML(suggest, suggestHTML());
     } else if (tab === 'library') {
       patchHTML(body, panelLibraryHTML(work, workFailed, Date.now(), libraryFilter)); libraryMedia.sync();
+      const chips = body.querySelector<HTMLElement>('.lib-filters > [data-chip-scroll]');
+      if (chips) chipEdges(chips);
     } else if (tab === 'analysis') {
       if (!readingsBound) { bindUsageReadings(el); readingsBound = true; }
       patchHTML(body, reading ? contextAnalysisHTML(reading, { model: ref => modelDisplayName(knownCatalog(), ref) }) : contextWaitHTML(reading));
@@ -258,7 +268,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   el.addEventListener("click", (e) => {
     const target = e.target as Element;
     const filter = target.closest<HTMLElement>('[data-lib-filter]');
-    if (filter) { libraryFilter = filter.dataset.libFilter as LibraryFilter; draw(); return; }
+    if (filter) { libraryFilter = filter.dataset.libFilter as LibraryFilter; draw(); revealLibraryChip(); return; }
     const fileButton = target.closest<HTMLElement>('[data-panel-file]');
     if (fileButton) {
       const file = work?.files.find(file => file.id === fileButton.dataset.panelFile);

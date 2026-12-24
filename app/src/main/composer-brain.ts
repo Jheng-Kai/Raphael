@@ -7,7 +7,7 @@ import * as api from "./api";
 import { t } from "./i18n";
 import {
   chooserSources, effortOf, effortSliderHTML, modelPickerHTML, modelPickerSelection, modelRefWith, moveEffortSlider, offersEffort, orderedEfforts, pickerModelsFor, buttonFaceHTML,
-  sourceMarkHTML, concreteModel, chooserPrice, usableFor, reasonText, fitFor, effortText, refsOf, sourceConnected, holdsCurrent, type ChooserSource, type ModelPickerLook,
+  sourceMarkHTML, concreteModel, chooserPrice, usableFor, reasonText, fitFor, effortText, refsOf, sourceConnected, holdsCurrent, connectionSource, type ChooserSource, type ModelPickerLook,
 } from "./model-picker";
 import { knownCatalog, knownClis, rememberCatalog, rememberClis } from "./brain-lists";
 import { RAPHAEL_ID } from "./members";
@@ -189,6 +189,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   }
 
   function depthHTML(): string {
+    if (modelPickerSelection(look()).off) return "";
     const { model, effort } = chosen(), on = effort === "persistent";
     const slider = on ? effortSliderHTML([], "", false) : effortSliderHTML(model?.reasoning_efforts ?? [], effort, !!model);
     return model?.persistent
@@ -205,18 +206,19 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (!sources.length) {
       return `<div class="cb-none"><b>${esc(t("chooser.noSource"))}</b><small>${esc(t("chooser.noSourceNote"))}</small>${addSourceHTML("pri sm cb-add-first")}</div>`;
     }
-    const o = look(), { name, off, source: words } = modelPickerSelection(o), { model, effort } = chosen(), item = currentSource(sources);
+    const o = look(), { name, off, source: words, connection = "" } = modelPickerSelection(o), { model, effort } = chosen(), item = off ? connectionSource(o, connection) : currentSource(sources);
     const levels = model?.reasoning_efforts ?? [];
     const mark = sourceMarkHTML(item ?? { id: "", name: "", kind: "", group: "api", models: [] });
     return `<div class="cb-now-top">` +
-      `<button type="button" class="menu-action cb-src" data-cb-act="sources" aria-label="${esc(item ? t("chooser.switchSource", { p0: item.name }) : t("chooser.rail"))}">${mark}</button>` +
+      `<button type="button" class="menu-action cb-src" data-cb-act="sources" aria-label="${esc(item && !off ? t("chooser.switchSource", { p0: item.name }) : t("chooser.rail"))}">${mark}</button>` +
       `<button type="button" class="menu-action cb-pick" data-cb-act="models">` +
-      (levels.length && effort ? `<b class="cb-effort">${esc(effortText(effort))}</b>` : model && !levels.length ? `<b class="cb-effort is-none">${esc(t("chooser.noDepth"))}</b>` : `<b class="cb-effort"></b>`) +
+      (off ? "" : levels.length && effort ? `<b class="cb-effort">${esc(effortText(effort))}</b>` : model && !levels.length ? `<b class="cb-effort is-none">${esc(t("chooser.noDepth"))}</b>` : `<b class="cb-effort"></b>`) +
       `<span class="cb-pick-name"><span>${esc(o.current.split("?effort=")[0] ? name : t("chooser.title"))}</span>${ico("right")}</span>` +
       (off ? `<small class="is-off">${esc(words)}</small>` : "") +
-      `</button>` + (model?.fast && settingsRead
+      `</button>` + (!off && model?.fast && settingsRead
         ? `<button type="button" class="menu-action cb-fast${fastOn() && !fastRuns() ? " is-off" : ""}" data-cb-act="fast" aria-pressed="${fastOn()}" aria-label="${esc(t("chooser.fast"))}" title="${esc(fastTip())}">${ico("zap")}</button>`
-        : `<span class="cb-top-end" aria-hidden="true"></span>`) + `</div>`;
+        : `<span class="cb-top-end" aria-hidden="true"></span>`) + `</div>` +
+      (off ? btn(esc(t("providers.connect")), "pri sm cb-connect", ` data-missing-repair="models" data-missing-resource="${esc(connection)}"`) : "");
   }
 
   function waitForModels(sources: ChooserSource[]): void {

@@ -214,3 +214,8 @@ test("the chip's chevron turns round when its forms open on the left", () => {
   expect(css).toContain('.lang-panel[data-opens="left"] .lang-variant-sel .i { rotate: 180deg; }');
   expect(css).toContain(".menu.lang-variant-menu { width: var(--variants-w);");
 });
+
+test("a written form takes the free room of its row before it is cut, and never pushes the language's name", () => {
+  expect(readFileSync(join(__dirname, "settings-polish.css"), "utf8")).toContain(".lang-row > .sel { flex: 0 1 auto; min-width: 0; max-width: none; margin-inline-end: var(--sp-1); }");
+  expect(readFileSync(join(__dirname, "styles.css"), "utf8")).toContain(".lang-row > .lang-item { flex: 1 0 auto; width: auto; }");
+});

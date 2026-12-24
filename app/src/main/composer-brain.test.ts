@@ -144,6 +144,11 @@ test("a provider that is not connected is never offered, and a choice whose prov
   expect(q(".cb-pick-name span")!.textContent).toBe("GPT-6 Luna");
   expect(q(".cb-pick small.is-off")!.textContent).toBe("OpenRouter 未連上");
   expect(q(".cb-src")!.getAttribute("aria-label")).toBe("供應商");
+  expect(q(".cb-now .cb-effort")).toBeNull();
+  expect(q(".cb-now .mc-depth")).toBeNull();
+  expect(q(".cb-src .mono .logo-generic")).toBeNull();
+  const connect = q<HTMLElement>(".cb-now .cb-connect")!;
+  expect([connect.textContent, connect.dataset.missingRepair, connect.dataset.missingResource]).toEqual(["連線", "models", "openrouter"]);
   browse();
   expect([...document.querySelectorAll<HTMLElement>(".cb-source")].map(row => row.dataset.cbSource)).toEqual(["p"]);
   expect(q(".cb-source[aria-pressed=\"true\"]")).toBeNull();

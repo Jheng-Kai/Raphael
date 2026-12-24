@@ -478,7 +478,11 @@ export function createProviders(host: ProvidersHost) {
     openRepair(id: string): void {
       if (id === "connect" || id.startsWith("connect:")) { directory(id.slice("connect:".length)); return; }
       const provider = state.providers.find(p => p.id === id);
-      if (provider) {
+      if (provider && !provider.enabled) {
+        const enable = host.root.querySelector<HTMLElement>(`[data-pv="enable"][data-id="${CSS.escape(id)}"]`);
+        enable?.scrollIntoView?.({ block: "center" });
+        enable?.focus();
+      } else if (provider) {
         show(provider.kind, provider.id);
         showSettings();
         (host.root.querySelector<HTMLElement>('[data-pv="replace"]') ?? host.root.querySelector<HTMLElement>('#pv-dialog input, #pv-dialog textarea'))?.focus();

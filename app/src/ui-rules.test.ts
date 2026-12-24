@@ -948,3 +948,43 @@ test("the placeholder of Settings stands where the page will: the same heading l
   expect(sheet).toMatch(/^\.skeleton-card \{ padding: 0 var\(--card-pad\); border-radius: var\(--r-card\); border: var\(--hair\) solid var\(--chip-edge\);/m);
   expect(sheet).toMatch(/^\.skeleton-row \{[^}]*min-height: 56px; \}/m);
 });
+
+test("every round mark up to 16 px is a whole number of device pixels", () => {
+  type Side = { px: number; snapped: boolean };
+  const rules = mainFiles.concat(overlaySheets).filter((file) => file.endsWith(".css")).flatMap((file) =>
+    [...read(file).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{([^{}]*)\}/g)].map((match) => ({ file: rel(file), selector: match[1].trim(), body: match[2] })));
+  const declared = (body: string, name: string): string | undefined => [...body.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)].filter((match) => match[1] === name).slice(-1)[0]?.[2].trim();
+  const variables = new Map<string, string[]>();
+  for (const { body } of rules) for (const match of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)) variables.set(match[1], [...(variables.get(match[1]) ?? []), match[2].replace("!important", "").trim()]);
+  const sides = (value: string, depth = 0): Side[] => {
+    const token = value.match(/^var\(--dot-(\d+)\)$/);
+    if (token) return [{ px: Number(token[1]), snapped: true }];
+    const literal = value.match(/^(\d+(?:\.\d+)?)px$/);
+    if (literal) return [{ px: Number(literal[1]), snapped: false }];
+    const less = value.match(/^calc\((var\(--[\w-]+\)) - (\d+)px\)$/);
+    if (less) return sides(less[1], depth).map((side) => ({ px: side.px - Number(less[2]), snapped: false }));
+    const variable = value.match(/^var\((--[\w-]+)\)$/);
+    return variable && depth < 4 ? (variables.get(variable[1]) ?? []).flatMap((next) => sides(next, depth + 1)) : [];
+  };
+  const parts = (selector: string): string[] => selector.split(/,(?![^()]*\))/).map((part) => part.trim());
+  const names = (selector: string): string[] => selector.match(/\.[\w-]+|::?[\w-]+|(?<![\w.#:\[="-])[a-z]+(?![\w-])/g) ?? [];
+  const pseudo = (selector: string): string => selector.match(/::[\w-]+$/)?.[0] ?? "";
+  const circles = rules.filter(({ body }) => /^(?:var\(--r-pill\)|50%|999px)$/.test(declared(body, "border-radius") ?? "")).flatMap(({ selector }) => parts(selector));
+  const last = (selector: string): string => selector.split(/\s*[>+~]\s*(?![^()]*\))|\s+(?![^()]*\))/).slice(-1)[0];
+  const covers = (circle: string, selector: string): boolean => names(last(circle)).length > 0 && pseudo(circle) === pseudo(selector) && names(last(circle)).every((name) => names(last(selector)).includes(name)) && names(circle).every((name) => names(selector).includes(name));
+  const round = (selector: string): boolean => circles.some((circle) => covers(circle, selector));
+  const pictures = [".mb-av-pic", ".av.mb-av"];
+  const loose = rules.flatMap(({ file, selector, body }) => {
+    const size = [declared(body, "width"), declared(body, "height")];
+    if (size.some((value) => value === undefined) || !parts(selector).some((part) => round(part) && !pictures.includes(part))) return [];
+    const [width, height] = size.map((value) => sides(value!));
+    const small = (side: Side) => side.px > 0 && side.px <= 16;
+    return width.some(small) && height.some(small) && [...width, ...height].some((side) => small(side) && !side.snapped) ? [`${file}: ${selector}`] : [];
+  });
+  expect(loose).toEqual([]);
+  const styles = read(join(MAIN, "styles.css"));
+  for (const [token, px] of styles.matchAll(/--dot-(\d+)/g)) {
+    expect(styles).toContain(`${token}: ${px}px;`);
+    expect(styles).toContain(`${token}: round(nearest, ${px}px, var(--px));`);
+  }
+});
