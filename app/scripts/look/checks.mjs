@@ -6849,7 +6849,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "toast-clearance") {
     const toasts = [...document.querySelectorAll('.toast')].filter(visible);
-    const targets = [...document.querySelectorAll('.mb-det .mb-panel-row, .conversation-row, .composer')].filter(visible);
+    const targets = [...document.querySelectorAll('.mb-det .mb-routine-row, .mb-det .row, .conversation-row, .composer')].filter(visible);
     for (const toast of toasts) for (const target of targets) {
       const a = toast.getBoundingClientRect(), b = target.getBoundingClientRect();
       require(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom, "shared success notices never cover list rows or the composer");
@@ -7404,7 +7404,7 @@ export function checkRendered(name, context = {}) {
   if (name === "details-alignment") {
     const panel=document.querySelector('.mb-det:not([hidden])');
     if (!visible(panel)) return {check:name,open:false};
-    const blocks=[...panel.querySelectorAll('.mb-task-list, .mb-panel-pages, .mb-field > .sel, [data-member-brain] .mp-trigger')].filter(visible);
+    const blocks=[...panel.querySelectorAll('.mb-tab-body > section > .mb-card')].filter(visible);
     if (!blocks.length) return {check:name,blocks:0};
     const reference=blocks[0].getBoundingClientRect();
     for (const block of blocks) {
