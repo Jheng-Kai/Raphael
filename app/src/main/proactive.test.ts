@@ -74,6 +74,7 @@ describe("Raphael's entry at the top of the sidebar", () => {
     await proactive.load();
     expect(entry.hidden).toBe(false);
     expect([entry.textContent, entry.querySelector("b")]).toEqual(["", null]);
+    expect(entry.dataset.name).toBe(raphaelName());
     expect([entry.getAttribute("aria-label"), entry.title]).toEqual([`${raphaelName()} · ${t("members.waitingShort")}`, raphaelName()]);
     expect(entry.querySelector<HTMLElement>(".av")!.style.getPropertyValue("--av")).toBe("28px");
     expect(light()).toBe("waiting");
