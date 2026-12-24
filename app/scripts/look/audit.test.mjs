@@ -30,9 +30,14 @@ describe("rendered look checks", () => {
 
   it("rejects recipe frontmatter, raw service ids and an unfolded default skill", () => {
     const browser = new Window();
-    browser.document.body.innerHTML = '<div class="template-preview"><div class="tpl-row" data-tpl-skill><div class="tpl-row-t"><b>Check sources</b><span>Check before publishing</span><div class="card-disclosure"><button data-card-disclosure aria-expanded="false"></button><div class="card-detail" hidden>Keep this body.</div></div></div></div><div class="tpl-row" data-template-connection="gmail"><div class="tpl-row-t"><b>Gmail</b></div></div></div>';
+    browser.document.body.innerHTML = '<div class="template-preview"><div class="tpl-row" data-tpl-skill><div class="tpl-row-t"><b>Check sources</b><span data-tpl-text>Check before publishing</span><button data-tpl-more hidden></button><div class="card-disclosure"><button data-card-disclosure aria-expanded="false"></button><div class="card-detail" hidden>Keep this body.</div></div></div></div><div class="tpl-row" data-template-connection="gmail"><div class="tpl-row-t"><b>Gmail</b></div></div></div>';
     vi.stubGlobal('document',browser.document);
     try {
+      expect(() => checkRendered('template-content')).not.toThrow();
+      const summary = browser.document.querySelector('[data-tpl-text]');
+      Object.defineProperty(summary, "scrollHeight", {value: 72});
+      expect(() => checkRendered('template-content')).toThrow('clipped text');
+      browser.document.querySelector('[data-tpl-more]').hidden = false;
       expect(() => checkRendered('template-content')).not.toThrow();
       const detail = browser.document.querySelector('.card-detail');
       detail.textContent = '---\nname: Check sources\ndescription: Check before publishing\n---\nKeep this body.';

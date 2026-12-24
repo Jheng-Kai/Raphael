@@ -95,19 +95,20 @@ export function templateContents(template: MemberTemplate, warnings: ScanFinding
   const risks = [...new Set(warnings.map(w => t(w.kind === "secret" ? "store.secret" : "store.injection", {p0:scanLocation(w)})))];
   const notes = [...(o.thirdParty ? [t("store.thirdParty")] : []), ...risks];
   const alert = notes.length ? `<div class="tpl-alert${risks.length ? " is-risk" : ""}" role="status">${ico("shield")}<div>${notes.map(text => `<p>${esc(text)}</p>`).join("")}</div></div>` : "";
+  const more = btn(esc(t("chat.showAll")), "tpl-more", ' data-tpl-more aria-expanded="false" hidden');
+  const summary = (html: string): string => `<span data-tpl-text>${html}</span>${more}`;
   const text = (label: string, value: string): string => value.trim()
-    ? `<section class="tpl-sec"><h4>${esc(label)}</h4><div class="tpl-card"><p class="tpl-quote" data-tpl-text>${linkedText(value.trim())}</p>` +
-      (value.trim().split(/\n/).length > 4 || value.trim().length > 220 ? btn(esc(t("chat.showAll")), "tpl-more", ' data-tpl-more aria-expanded="false"') : "") + `</div></section>`
+    ? `<section class="tpl-sec"><h4>${esc(label)}</h4><div class="tpl-card"><p class="tpl-quote" data-tpl-text>${linkedText(value.trim())}</p>${more}</div></section>`
     : "";
   const count = (label: string, n: number): string => `<h4>${esc(label)}<span class="tpl-count num">${n}</span></h4>`;
   const skills = template.skills.length ? `<section class="tpl-sec">${count(t("store.skills"), template.skills.length)}<div class="tpl-card">` +
     template.skills.map((skill, index) => {
       const {name, description, body} = skillContents(skill.text);
-      return `<div class="tpl-row" data-tpl-skill>${ico("steps")}<div class="tpl-row-t"><b>${esc(name)}</b>${description ? `<span>${esc(description)}</span>` : ""}` +
+      return `<div class="tpl-row" data-tpl-skill>${ico("steps")}<div class="tpl-row-t"><b>${esc(name)}</b>${description ? summary(esc(description)) : ""}` +
         cardDisclosureHTML(`template-skill-${index}`, full(body) + Object.entries(skill.files || {}).map(([path, content]) => `<div class="template-field"><h4>${esc(path)}</h4>${full(content)}</div>`).join("")) + `</div></div>`;
     }).join("") + `</div><p class="tpl-foot">${esc(t("store.arriveOff"))}</p></section>` : "";
   const routines = template.routines.length ? `<section class="tpl-sec">${count(t("template.routines"), template.routines.length)}<div class="tpl-card">` +
-    template.routines.map((r, index) => `<div class="tpl-row" data-tpl-routine>${ico("repeat")}<div class="tpl-row-t"><b>${esc(r.title)}</b><span>${routineSentenceHTML(r)} · ${esc(t("computer.routinePaused"))}</span>` +
+    template.routines.map((r, index) => `<div class="tpl-row" data-tpl-routine>${ico("repeat")}<div class="tpl-row-t"><b>${esc(r.title)}</b>${summary(`${routineSentenceHTML(r)} · ${esc(t("computer.routinePaused"))}`)}` +
       (r.prompt.trim() && r.prompt.trim() !== template.instructions.trim() ? cardDisclosureHTML(`template-routine-${index}`, full(r.prompt)) : "") + `</div></div>`).join("") + `</div></section>` : "";
   const apps = template.connections.length ? `<section class="tpl-sec"><h4>${esc(t("template.connections"))}</h4><div class="tpl-apps">` +
     template.connections.map(app => `<span class="tpl-app">${appMarkHTML(app)}<span>${esc(connectionName(app))}</span></span>`).join("") + `</div></section>` : "";
@@ -115,14 +116,34 @@ export function templateContents(template: MemberTemplate, warnings: ScanFinding
     alert + text(t("members.instructions"), template.instructions) + text(t("members.personality"), template.personality) + skills + routines + apps;
 }
 
-if (typeof document !== "undefined") document.addEventListener("click", event => {
-  const more = (event.target as Element).closest?.<HTMLElement>("[data-tpl-more]");
-  if (!more) return;
-  const open = more.getAttribute("aria-expanded") !== "true";
-  more.setAttribute("aria-expanded", String(open));
-  more.textContent = t(open ? "chat.showLess" : "chat.showAll");
-  more.parentElement?.querySelector("[data-tpl-text]")?.toggleAttribute("data-open", open);
-});
+function observeTemplateText(root: HTMLElement) {
+  function measure(): void {
+    if (!root.isConnected) return;
+    const states = [...root.querySelectorAll<HTMLElement>("[data-tpl-text]")].map(text => ({
+      button: text.nextElementSibling as HTMLButtonElement,
+      clipped: text.scrollHeight > text.clientHeight || text.scrollWidth > text.clientWidth,
+    }));
+    for (const { button, clipped } of states) button.hidden = !clipped && button.getAttribute("aria-expanded") !== "true";
+  }
+  const observer = new ResizeObserver(measure);
+  observer.observe(root);
+  root.addEventListener("click", event => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("[data-tpl-more]");
+    if (!button) return;
+    const text = button.previousElementSibling as HTMLElement;
+    const open = button.getAttribute("aria-expanded") !== "true";
+    button.setAttribute("aria-expanded", String(open));
+    button.textContent = t(open ? "chat.showLess" : "chat.showAll");
+    text.toggleAttribute("data-open", open);
+    if (text.matches("span")) {
+      text.style.display = open ? "block" : "";
+      text.style.overflowWrap = open ? "anywhere" : "";
+    }
+    if (!open) measure();
+  });
+  measure();
+  return { measure, stop: () => observer.disconnect() };
+}
 
 export async function previewTemplate(raw: unknown, avatar: string, create: (member: NewMember) => Promise<Member | null>, groupId: number | null, done: () => void, catalogId?: string): Promise<void> {
   try {
@@ -135,6 +156,7 @@ export async function previewTemplate(raw: unknown, avatar: string, create: (mem
       templateContents({...template, connections: []}, findings, {thirdParty: true, face: slimeFaceHTML({id: -1, avatar}, 64)}) +
       (template.connections.length ? `<section class="tpl-sec"><h4>${esc(t("template.connections"))}</h4><div class="tpl-card">${template.connections.map(app => `<div class="tpl-row" data-template-connection="${esc(app)}" data-connected="${connected.has(app)}">${appMarkHTML(app)}<div class="tpl-row-t"><b>${esc(connectionName(app))}</b><span>${esc(t("template.connectHelp"))}</span></div>${btn(esc(t(connected.has(app) ? "conn.signedIn" : "template.connect")), "sm", ` data-dlg="connect" data-app="${esc(app)}"${!made || busy || connected.has(app) ? " disabled" : ""}`)}</div>`).join("")}</div></section>` : "") + `</div>`;
     const dialog = openDialog({title: t("template.preview"), cls: "template-preview", body: body(),
+      navigationSuspend: true, onClosing: () => disclosure.stop(),
       actions: {secondary: `<p class="note" data-template-notice>${esc(t("template.noGrants"))}</p>`, primary: {label: esc(t("template.import")), attrs: ' data-dlg="import"'}}, canClose: () => !busy,
       onAct(action, button) {
         if (action === "close") return dialog.close();
@@ -159,11 +181,13 @@ export async function previewTemplate(raw: unknown, avatar: string, create: (mem
           busy = false;
           if (dialog.el.isConnected) {
             dialog.el.querySelector(".mb-dlg-body")!.innerHTML = body();
+            disclosure.measure();
             dialog.el.querySelector("[data-template-notice]")!.textContent = t(made ? "template.imported" : "template.noGrants");
             button.removeAttribute("disabled");
           }
         });
       }});
+    const disclosure = observeTemplateText(dialog.el.querySelector<HTMLElement>(".mb-dlg-body")!);
     dialog.el.addEventListener("input", event => {
       const field = event.target as Element;
       if (!empty || !field.matches?.("[data-template-name]")) return;

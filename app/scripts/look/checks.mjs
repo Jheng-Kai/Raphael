@@ -266,8 +266,8 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "template-content" || name === "template-content-expanded") {
     const dialog = document.querySelector('.template-preview');
-    const skills = [...dialog.querySelectorAll('[data-tpl-skill]')];
-    require(skills.length > 0, "skills have named rows and full-text disclosures");
+    for (const field of dialog.querySelectorAll("[data-tpl-text]")) require(field.nextElementSibling?.matches("[data-tpl-more]") && !field.nextElementSibling.hidden === (field.scrollHeight > field.clientHeight || field.scrollWidth > field.clientWidth || field.hasAttribute("data-open")), "only clipped text needs a disclosure");
+    const skills = [...dialog.querySelectorAll('[data-tpl-skill]')]; require(skills.length > 0, "skills have named rows and full-text disclosures");
     for (const skill of skills) {
       require(skill.querySelector('.tpl-row-t > b')?.textContent.trim() && skill.querySelector('.tpl-row-t > span')?.textContent.trim(), "skill name and description stay on its row");
       const detail = skill.querySelector('.card-detail'), toggle = skill.querySelector('[data-card-disclosure]');

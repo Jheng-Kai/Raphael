@@ -306,3 +306,46 @@ test.each(["en", "zh-TW", "zh-CN", "ja", "ko", "de", "es", "fr", "it", "pt-BR", 
 test("the opened words of a skill start on the row's own line", () => {
   expect(readFileSync(join(__dirname, "member-store.css"), "utf8")).toContain(".tpl-row-t .card-detail pre { padding-inline: 0; }");
 });
+
+test("each clipped instruction, personality, skill and schedule can be read at every width", async () => {
+  let resize!: () => void;
+  const disconnect = vi.fn();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(measure: () => void) { resize = measure; }
+    observe() {}
+    disconnect = disconnect;
+  });
+  try {
+    const sample = starterTemplate(0);
+    const template = {...sample, instructions: "字".repeat(180), personality: "i".repeat(225),
+      skills: [...sample.skills, ...sample.skills], routines: [...sample.routines, ...sample.routines]};
+    await previewTemplate(template, "slime:blue-plain", vi.fn(), null, vi.fn());
+    const fields = [...document.querySelectorAll<HTMLElement>("[data-tpl-text]")];
+    expect(fields).toHaveLength(6);
+    let narrow = true;
+    for (const [index, field] of fields.entries()) {
+      Object.defineProperties(field, {clientHeight: {value: 40}, scrollHeight: {get: () => narrow && index !== 1 ? 60 : 40}});
+    }
+    const buttons = fields.map(field => field.nextElementSibling as HTMLButtonElement);
+    resize();
+    expect(buttons.map(button => button.hidden)).toEqual([false, true, false, false, false, false]);
+    for (const [index, button] of buttons.entries()) {
+      if (button.hidden) continue;
+      button.click();
+      expect(fields[index].hasAttribute("data-open")).toBe(true);
+      expect(button.getAttribute("aria-expanded")).toBe("true");
+      expect(button.textContent).toBe(t("chat.showLess"));
+      if (index !== 0) button.click();
+    }
+    narrow = false;
+    resize();
+    expect(buttons.map(button => button.hidden)).toEqual([false, true, true, true, true, true]);
+    buttons[0].click();
+    expect(buttons.every(button => button.hidden)).toBe(true);
+    narrow = true;
+    resize();
+    expect(buttons[0].hidden).toBe(false);
+    document.querySelector<HTMLButtonElement>('.template-preview [data-dlg="close"]')!.click();
+    expect(disconnect).toHaveBeenCalledOnce();
+  } finally { vi.unstubAllGlobals(); }
+});

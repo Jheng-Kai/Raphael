@@ -1262,7 +1262,7 @@ R-COLLEAGUE-01 and R-STORE-03: local recipes, store previews and export review s
 one renderer. Known connection ids use the existing SERVICE_ICONS catalogue's
 brand titles (including Gmail, GitHub and Google Calendar); unknown custom ids
 retain their exact spelling. Presentation never changes connection ids or grants.
-Skill rows show plain name/description metadata; the existing card disclosure
+Show all appears independently for each clipped instruction, personality, skill description and schedule. Resize the preview with one open and verify the whole text remains available. Skill rows show plain name/description metadata; the existing card disclosure
 reveals the complete body and dependency files without the opening frontmatter.
 Quoted and folded scalar metadata and CRLF files follow the skill store's forms;
 missing/incomplete frontmatter preserves all text. Export still retains source bytes.
