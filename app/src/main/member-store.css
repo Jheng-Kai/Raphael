@@ -80,7 +80,7 @@
 .tpl-row[data-template-connection] > .btn { flex: none; }
 .tpl-row-t > span .i { display: none; }
 .mb-dialog.tpr[data-page="main"] .mb-dlg-head h2 { visibility: hidden; }
-.mb-dialog.tpr:not([data-page="main"]) .mb-dlg-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding-top: 14px; }
+.mb-dialog.tpr:not([data-page="main"]) .mb-dlg-head { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; padding: 14px 14px 0; }
 .mb-dialog.tpr:not([data-page="main"]) .mb-dlg-head h2 { text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tpr .mb-dlg-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-5); }
 .tpr-hero { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 2px; text-align: center; }
