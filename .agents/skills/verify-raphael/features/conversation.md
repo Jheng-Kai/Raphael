@@ -2495,7 +2495,7 @@ always shown, to drag: the system's thin bar hides until the table is scrolled w
 (`rich-wide-table` reads its style: the headless browser draws no bar). Selected acceptance:
 
 ```powershell
-npm run look -- rich-reply-html rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table rich-file-link-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
+npm run look -- rich-reply-html rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-unclosed rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table rich-file-link-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
 ```
 
 R-MSG-HTML-01 uses the same text blocks, link chips, tables, code, toggles and image card for supported HTML and
@@ -2527,7 +2527,7 @@ menu opened. Unit tests: message-rich.test.ts (the press, the keys, a moved pres
 wheel, pan, reset, the dialog's head and hint). The fixture cannot prove a real trackpad's pinch; it is unverified there.
 
 ```powershell
-npm run look -- rich-diagram rich-expand rich-diagram-hover rich-diagram-press rich-diagram-key rich-diagram-zoomed rich-source rich-line-breaks rich-sequence rich-invalid rich-streaming --theme both --width 1120,720,1920x1080
+npm run look -- rich-diagram rich-expand rich-diagram-hover rich-diagram-press rich-diagram-key rich-diagram-zoomed rich-source rich-line-breaks rich-sequence rich-invalid rich-unclosed --theme both --width 1120,720,1920x1080
 ```
 
 ## Small core regressions
@@ -2841,7 +2841,7 @@ set by `bindComposerRow` on a press or a key, cleared when the focus leaves).
 ```powershell
 npm run look -- composer-opened-calm composer-engaged composer-long-link composer-long-link-sent composer-link-edit room-long-link room-composer-files room-composer-drop-sign room-draft-picture-opened room-files-sent --theme both --width 1120,720,1920x1080
 npm run look -- empty-conversation-recording empty-conversation-hearing composer-voice-recording composer-voice-sent composer-stop-voice composer-stop-voice-result composer-stop-pending esc-recording-cancel composer-learn chat --theme both --width 1120,720,1920x1080
-npm run look -- team-file-reply reply-local-links rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
+npm run look -- team-file-reply reply-local-links rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-unclosed rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table reply-split-bubbles conversation-chief-up conversation-member-up conversation-room-up long-owner long-owner-expanded long-room-messages chat --theme both --width 1120,720,1920x1080
 ```
 
 Links: a link in the composer shows its whole address in the link colour (`--link`, blue), never a shortened name; the field's words are the address itself, so copy, cut and send give the same text. In the sent message the address is the chip a reply draws, in the bubble's own words colour and always underlined, on a member's colour and on a neutral bubble alike (R-LINK-02, R-UI-81). `composer-url-chip` requires the whole address, the link colour, a matching field and copy and no sideways overflow; `composer-link-sent` requires the whole address to go out with the words after it, and `room-link-sent` also requires the group's sent message to link the whole address as that chip (the member conversation's mock does not echo the sent bubble; message-content.test.ts covers its HTML). The look driver's `clipboard-paste` does the browser's default insertion of pasted words when no page code took the paste.
@@ -3107,7 +3107,7 @@ choices (R-FORM-08), 62 characters more, within the default prompt budget.
 
 ```powershell
 npm run look -- form-products form-products-wide form-products-compare form-shipment form-places form-places-row --theme both --width 1120,720,1920x1080
-npm run look -- form-member form-side-thread form-hotels-row form-code-diagram form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table form-table-chart form-tasks form-invalid form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-streaming rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
+npm run look -- form-member form-side-thread form-hotels-row form-code-diagram form-forecast form-forecast-full form-board form-chart-bar form-chart-line form-map form-map-loaded form-map-point form-table form-table-chart form-tasks form-invalid form-truncated form-room rich-chief rich-member rich-room rich-code rich-diagram rich-source rich-expand rich-image rich-image-loaded rich-table-example rich-table-short-columns rich-invalid rich-unclosed rich-sequence rich-line-breaks rich-class rich-state rich-er rich-architecture rich-wide-table long-owner long-owner-expanded long-member-reply long-room-messages reply-split-bubbles bot-message-from-centred overlay-long-answer --theme both --width 1120,720,1920x1080
 ```
 
 There are no message-* scenes in this branch: message-content/message-rich tests,
@@ -3633,7 +3633,7 @@ response. New query parameters never cross member/conversation scope.
 Selected local matrix (both themes; 1120,720,1920x1080):
 
 ```powershell
-npm run look -- thread-window-open thread-window-earlier thread-window-find thread-window-quote room-window-open room-window-earlier room-window-find room-window-quote thread-window-composio-find room-window-composio-find busy-team-typing busy-team-follow busy-team-anchor thread-new-divider thread-new-divider-latest thread-new-divider-remount thread-new-divider-stays rich-code rich-streaming conversation-chief-up conversation-member-up conversation-room-up composio-readable-result owner-question-pending-page owner-question-brought owner-question-pending-room reply room-reply-send slime-states presence-states-sidebar --theme both --width 1120,720,1920x1080
+npm run look -- thread-window-open thread-window-earlier thread-window-find thread-window-quote room-window-open room-window-earlier room-window-find room-window-quote thread-window-composio-find room-window-composio-find busy-team-typing busy-team-follow busy-team-anchor thread-new-divider thread-new-divider-latest thread-new-divider-remount thread-new-divider-stays rich-code rich-unclosed conversation-chief-up conversation-member-up conversation-room-up composio-readable-result owner-question-pending-page owner-question-brought owner-question-pending-room reply room-reply-send slime-states presence-states-sidebar --theme both --width 1120,720,1920x1080
 ```
 
 The new window scenes exercise the real entry and native-boundary fixtures with

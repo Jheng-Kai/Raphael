@@ -1505,7 +1505,6 @@ export const it = {
   "chat.pictureMissingBare": "Questa immagine non è disponibile",
   "chat.imageFailed": "Impossibile caricare l’immagine.",
   "chat.diagramFallback": "Anteprima diagramma non disponibile; sorgente mostrata.",
-  "chat.diagramStreaming": "Il diagramma è ancora in scrittura.",
   "chat.copyCode": "Copia codice",
   "chat.regenerate": "Rigenera",
   "chat.showAll": "Mostra tutto",

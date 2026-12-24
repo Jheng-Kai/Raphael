@@ -33,7 +33,8 @@ for (const kind of ["stock", "holdings", "spending", "balances", "transactions",
     point.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
     expect(points).toHaveLength(2);
     expect(plain).toContain(points[0].text);
-    expect(replyContentHTML(text.slice(0, -3))).toContain("<pre>");
+    expect(replyContentHTML(text.slice(0, -3))).toContain(`message-${kind}`);
+    expect(replyContentHTML(text.slice(0, -6))).toContain("<pre>");
     expect(parseAnswerForm(kind, source + " ".repeat(24000))).toBeNull();
     expect(parseAnswerForm(kind, JSON.stringify({ ...data(kind), extra: 1 }))).toBeNull();
     const invalid = data(kind), rows = invalid.rows ?? invalid.games ?? invalid.quotes;

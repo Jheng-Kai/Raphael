@@ -25,10 +25,13 @@ for (const [kind, example] of Object.entries(examples)) {
   });
   test(`${kind} invalid, oversized and incomplete blocks remain escaped code`, () => {
     expect(parseAnswerForm(kind, JSON.stringify(example) + " ".repeat(24000))).toBeNull();
-    for (const text of [fence(kind, {}), fence(kind, { ...example, extra: true }), "```" + kind + "\n" + JSON.stringify(example), fence(kind, { ...example, title: "x".repeat(20000) }), "```" + kind + "\n{\"place\":"]) {
+    for (const text of [fence(kind, {}), fence(kind, { ...example, extra: true }), fence(kind, { ...example, title: "x".repeat(20000) }), "```" + kind + "\n{\"place\":"]) {
       expect(replyContentHTML(text)).toContain("<pre>");
       expect(replyContentHTML(text)).not.toContain(`message-${kind}`);
     }
+  });
+  test(`${kind} a fence left open is its card when its JSON is whole`, () => {
+    expect(replyContentHTML("```" + kind + "\n" + JSON.stringify(example))).toContain(`message-${kind}`);
   });
   test(`${kind} every text field is escaped without active HTML or remote content`, () => {
     const attack = '<img src="https://example.test/a" onerror="alert(1)"><script>x</script>';

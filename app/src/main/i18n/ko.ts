@@ -1505,7 +1505,6 @@ export const ko = {
   "chat.pictureMissingBare": "이 이미지를 표시할 수 없습니다",
   "chat.imageFailed": "이미지를 불러오지 못했습니다.",
   "chat.diagramFallback": "다이어그램 미리 보기를 사용할 수 없어 소스를 표시합니다.",
-  "chat.diagramStreaming": "다이어그램을 아직 작성 중입니다.",
   "chat.copyCode": "코드 복사",
   "chat.regenerate": "다시 생성",
   "chat.showAll": "모두 표시",

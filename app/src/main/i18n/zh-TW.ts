@@ -1227,7 +1227,6 @@ export const zhTW = {
   "chat.pictureMissingBare": "這張圖片無法顯示",
   "chat.imageFailed": "無法載入圖片。",
   "chat.diagramFallback": "暫時無法預覽圖表，先顯示原始碼。",
-  "chat.diagramStreaming": "圖表仍在撰寫中。",
   "chat.copyCode": "複製程式碼",
   "chat.regenerate": "重新產生",
   "chat.showAll": "顯示全部",

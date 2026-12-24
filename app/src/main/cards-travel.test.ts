@@ -131,7 +131,8 @@ for (const [kind, item] of Object.entries(examples)) {
       expect(formsPlainText(raw)).toBe(raw);
       expect(replyContentHTML(raw)).toContain("<pre>");
     }
-    expect(replyContentHTML(text.slice(0, -3))).toContain("<pre>");
+    expect(replyContentHTML(text.slice(0, -3))).toContain(`message-${kind}`);
+    expect(replyContentHTML(text.slice(0, -6))).toContain("<pre>");
     expect(parseAnswerForm(kind, JSON.stringify({ items: Array(25).fill(item) }))).toBeNull();
     expect(parseAnswerForm(kind, JSON.stringify({ items: [item] }) + " ".repeat(24000))).toBeNull();
   });

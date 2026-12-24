@@ -3775,7 +3775,7 @@ export function checkRendered(name, context = {}) {
     const link = [...document.querySelectorAll('.thread a[data-url="https://example.com/reply"]')].find(visible);
     const prose = link?.closest(".message-text");
     const items = [...(prose?.querySelectorAll("li") ?? [])].map(item => item.textContent.trim());
-    const source = link?.closest(".thread")?.querySelector('.message-code[data-complete="false"] code')?.textContent;
+    const source = link?.closest(".thread")?.querySelector('.message-code:not(.message-diagram) code')?.textContent;
     require(link?.textContent === "Vendor", "the complete link has only its own label");
     require(items.join("|") === "Unfinished Vendor|Still readable…|Last item.", "the malformed link and lost break leave all three items readable");
     require(prose?.textContent.startsWith("Here is the full reply."), "the visible reply is prose without envelope fields");
@@ -3940,7 +3940,7 @@ export function checkRendered(name, context = {}) {
         require(above !== undefined && below !== undefined && below > above + 4, `「${first}」 stands over 「${second}」: ${above} / ${below}`);
       }
     }
-    if (name === "rich-fallback") require(diagram && !diagram.querySelector('pre').hidden && visible(diagram.querySelector('.rich-note')) && !diagram.querySelector('.diagram-view svg'), "incomplete or invalid diagram keeps source and a quiet note");
+    if (name === "rich-fallback") require(diagram && !diagram.querySelector('pre').hidden && visible(diagram.querySelector('.rich-note')) && !diagram.querySelector('.diagram-view svg'), "a diagram that cannot be drawn keeps source and a quiet note");
     return { check:name, cards:cards.length, diagram:diagram?.dataset.diagramState ?? null };
   }
   const selection = () => {

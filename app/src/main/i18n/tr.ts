@@ -1505,7 +1505,6 @@ export const tr = {
   "chat.pictureMissingBare": "Bu görsel kullanılamıyor",
   "chat.imageFailed": "Görsel yüklenemedi.",
   "chat.diagramFallback": "Diyagram önizlemesi yok; kaynak gösteriliyor.",
-  "chat.diagramStreaming": "Diyagram hâlâ yazılıyor.",
   "chat.copyCode": "Kodu kopyala",
   "chat.regenerate": "Yeniden oluştur",
   "chat.showAll": "Tümünü göster",

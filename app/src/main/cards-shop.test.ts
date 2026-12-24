@@ -190,7 +190,7 @@ test("places follow map pin numbers even when reordered and keep links separate 
   invalid("places", { items: [{ ...cafe, pin: 2 }, { ...cafe, pin: 2 }] });
 });
 
-test("all three shop fences preserve escaped source, an unclosed one too", () => {
+test("all three shop fences preserve escaped source, and an open one is a card only when whole", () => {
   const attack = '<img onerror="alert(1)"><script>bad()</script>';
   for (const [kind, item] of [["products", bag], ["shipment", order], ["places", cafe]] as const) {
     const data = { title: attack, source: attack, items: [item] };
@@ -203,8 +203,11 @@ test("all three shop fences preserve escaped source, an unclosed one too", () =>
     invalid(kind, { ...data, title: "x".repeat(24000) });
     invalid(kind, { ...data, buy: true });
     const open = fence(kind, data).slice(0, -3);
-    expect(replyContentHTML(open)).toContain("<pre>");
-    expect(formsPlainText(open)).toBe(open);
+    expect(replyContentHTML(open)).toContain(`message-${kind}`);
+    expect(formsPlainText(open)).not.toContain("```");
+    const torn = open.slice(0, -3);
+    expect(replyContentHTML(torn)).toContain("<pre>");
+    expect(formsPlainText(torn)).toBe(torn);
   }
 });
 

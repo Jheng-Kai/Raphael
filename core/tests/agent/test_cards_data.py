@@ -201,5 +201,6 @@ def test_invalid_cards_stay_as_source_in_external_messages():
         assert forms_plain_text(card) == card
     valid = '```balances\n{"currency":"EUR","total":1,"rows":[{"name":"A","kind":"cash","balance":1}]}\n```'
     assert "EUR" in forms_plain_text(valid) and "```" not in forms_plain_text(valid)
-    for bad in (valid[:-3], valid.replace("A", "A" * 161), valid.replace("A", "A" * 24001), valid.replace("cash", "loan")):
+    assert forms_plain_text(valid[:-3]) == forms_plain_text(valid)
+    for bad in (valid[:-6], valid.replace("A", "A" * 161), valid.replace("A", "A" * 24001), valid.replace("cash", "loan")):
         assert forms_plain_text(bad) == bad

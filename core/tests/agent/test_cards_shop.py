@@ -122,7 +122,7 @@ def test_places_match_map_pins_and_keep_the_origin_and_rating_source():
     rejected("places", items=[cafe] * 13)
 
 
-def test_shop_cards_are_strict_bounded_and_only_closed_fences_convert():
+def test_shop_cards_are_strict_bounded_and_convert_only_whole_json():
     from raphael_core.agent.show_items import show_items
     for kind in ("products", "shipment", "places"):
         assert show_items({"kind": kind, "items": []}).error == "bad_arguments"
@@ -131,6 +131,6 @@ def test_shop_cards_are_strict_bounded_and_only_closed_fences_convert():
         assert show_items({"kind": kind, "items": [BAG]}).error == "bad_arguments"
     for value in [float("nan"), float("inf"), 1e13]:
         rejected("products", items=[dict(BAG, price=value)])
-    for source in [fence("products", {"items": [BAG]})[:-3], fence("places", {"items": [BAG]}),
+    for source in [fence("products", {"items": [BAG]})[:-6], fence("places", {"items": [BAG]}),
                    fence("shipment", {"items": [{}]}), fence("products", {"items": [dict(BAG, title="x" * 24000)]})]:
         assert forms_plain_text(source) == source

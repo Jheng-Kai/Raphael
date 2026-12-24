@@ -53,8 +53,7 @@ test("a finished reply drawn again follows the language and the search, and a re
 
 test("an unclosed fence keeps its source and a table needs neither a row nor a last newline", () => {
   const unclosed = parseMessageBlocks('Intro\n```mermaid\nflowchart LR\nA-->');
-  expect(unclosed[1]).toMatchObject({ type: "diagram", complete: false, source: "flowchart LR\nA-->" });
-  expect(replyContentHTML('```mermaid\nflowchart LR\nA-->')).toContain('data-complete="false"');
+  expect(unclosed[1]).toMatchObject({ type: "diagram", source: "flowchart LR\nA-->" });
   expect(replyContentHTML('```mermaid\nflowchart LR\nA-->B\n```')).not.toContain('rich-language">mermaid<');
   for (const text of ["| A | B |\n| --- | --- |", "| A | B |\n| --- | --- |\n", "| A | B |\n| --- | --- |\n| cut", "| A | B |\n| --- | --- |\n| final | row |"]) {
     expect(parseMessageBlocks(text).map(block => block.type), text).toEqual(["table"]);

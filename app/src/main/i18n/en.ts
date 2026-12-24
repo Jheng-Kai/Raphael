@@ -1229,7 +1229,6 @@ export const en = {
   "chat.pictureMissingBare": "This picture is not available",
   "chat.imageFailed": "Image could not be loaded.",
   "chat.diagramFallback": "Diagram preview unavailable; source shown.",
-  "chat.diagramStreaming": "Diagram is still being written.",
   "chat.copyCode": "Copy code",
   "chat.regenerate": "Regenerate",
   "chat.showAll": "Show all",

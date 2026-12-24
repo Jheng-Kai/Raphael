@@ -1505,7 +1505,6 @@ export const vi = {
   "chat.pictureMissingBare": "Hình ảnh này không khả dụng",
   "chat.imageFailed": "Không tải được ảnh.",
   "chat.diagramFallback": "Không có xem trước sơ đồ; hiển thị nguồn.",
-  "chat.diagramStreaming": "Sơ đồ vẫn đang được viết.",
   "chat.copyCode": "Sao chép mã",
   "chat.regenerate": "Tạo lại",
   "chat.showAll": "Hiện tất cả",

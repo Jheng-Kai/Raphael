@@ -1505,7 +1505,6 @@ export const ru = {
   "chat.pictureMissingBare": "Это изображение недоступно",
   "chat.imageFailed": "Не удалось загрузить изображение.",
   "chat.diagramFallback": "Предпросмотр схемы недоступен; показан исходник.",
-  "chat.diagramStreaming": "Схема ещё создаётся.",
   "chat.copyCode": "Копировать код",
   "chat.regenerate": "Создать заново",
   "chat.showAll": "Показать всё",

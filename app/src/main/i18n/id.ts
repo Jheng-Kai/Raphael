@@ -1505,7 +1505,6 @@ export const id = {
   "chat.pictureMissingBare": "Gambar ini tidak tersedia",
   "chat.imageFailed": "Gambar tidak dapat dimuat.",
   "chat.diagramFallback": "Pratinjau diagram tidak tersedia; sumber ditampilkan.",
-  "chat.diagramStreaming": "Diagram masih ditulis.",
   "chat.copyCode": "Salin kode",
   "chat.regenerate": "Buat ulang",
   "chat.showAll": "Tampilkan semua",

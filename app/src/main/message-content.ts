@@ -312,7 +312,7 @@ export type MessageBlock =
   | { type: "text"; source: string }
   | { type: "html"; source: string; element: HtmlElement }
   | { type: "table"; source: string; headers: string[]; align: ("left" | "center" | "right")[]; rows: string[][]; htmlRows?: { head: TableCell[][]; body: TableCell[][] } }
-  | { type: "code" | "diagram"; source: string; language: string; info: string; complete: boolean; form?: AnswerForm }
+  | { type: "code" | "diagram"; source: string; language: string; info: string; form?: AnswerForm }
   | { type: "image"; source: string; alt: string; url: string }
   | { type: "details"; source: string; summary: string; body: string; open: boolean }
   | { type: "tasks"; source: string; items: { done: boolean; words: string }[] };
@@ -357,7 +357,7 @@ function htmlBlock(source: string, element: HtmlElement): MessageBlock {
   const { name, inner } = element;
   if (name === "pre") {
     const code = htmlChildren(inner, ["code"]);
-    return { type: "code", source: decodeEntities(code?.length === 1 ? code[0].inner : inner), language: "", info: "", complete: true };
+    return { type: "code", source: decodeEntities(code?.length === 1 ? code[0].inner : inner), language: "", info: "" };
   }
   if (name === "details") {
     const tag = htmlTagAt(inner, inner.search(/\S/));
@@ -397,7 +397,7 @@ export function parseMessageBlocks(text: string): MessageBlock[] {
       const end = fenceClose(fence[1]);
       while (++i < lines.length && !end.test(lines[i])) source.push(lines[i]);
       const language = fence[3].toLowerCase();
-      blocks.push({ type: language === "mermaid" ? "diagram" : "code", source: source.join("\n"), language, info: fence[2].trimEnd(), complete: i < lines.length }); continue;
+      blocks.push({ type: language === "mermaid" ? "diagram" : "code", source: source.join("\n"), language, info: fence[2].trimEnd() }); continue;
     }
     const tasks = taskRun(lines, i);
     if (tasks) { flush(); blocks.push(tasks.block); i = tasks.end; continue; }
@@ -467,7 +467,7 @@ export function parseMessageBlocks(text: string): MessageBlock[] {
   if (/places/i.test(text) && /map/i.test(text)) {
     const forms: AnswerForm[] = [];
     for (const block of blocks) {
-      if (block.type !== "code" || !block.complete || !/^(map|places):?$/i.test(block.info)) continue;
+      if (block.type !== "code" || !/^(map|places):?$/i.test(block.info)) continue;
       const form = parseAnswerForm(block.info, block.source);
       if (form) { block.form = form; forms.push(form); }
     }
@@ -604,7 +604,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?
   const form = formOf(block);
   if (form) return answerFormHTML(form, block.source);
   const showSource = diagram && !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
-  return `<section class="rich-block message-code${diagram ? " message-diagram" : ""}" data-source="${esc(block.source)}" data-language="${esc(block.language)}" data-complete="${block.complete}" data-query="${esc(query)}"><header class="rich-head"><span class="rich-language">${esc(diagram ? t("chat.diagram") : block.language || t("chat.code"))}</span><div>${iconBtn("copy", t(diagram ? "chat.copySource" : "chat.copyCode"), ' data-rich-act="copy-source" data-act="copy-code"')}${diagram ? iconBtn("steps", t("chat.viewSource"), ` data-rich-act="view-source" aria-expanded="${showSource}"`) + iconBtn("external", t("chat.expandBlock"), ' data-rich-act="expand" hidden') : ""}</div></header><div class="diagram-view"${diagram ? "" : " hidden"}></div><pre><code>${highlightHTML(block.source, query)}</code></pre>${diagram ? `<p class="rich-note">${esc(t(block.complete ? "chat.diagramFallback" : "chat.diagramStreaming"))}</p>` : ""}</section>`;
+  return `<section class="rich-block message-code${diagram ? " message-diagram" : ""}" data-source="${esc(block.source)}" data-language="${esc(block.language)}" data-query="${esc(query)}"><header class="rich-head"><span class="rich-language">${esc(diagram ? t("chat.diagram") : block.language || t("chat.code"))}</span><div>${iconBtn("copy", t(diagram ? "chat.copySource" : "chat.copyCode"), ' data-rich-act="copy-source" data-act="copy-code"')}${diagram ? iconBtn("steps", t("chat.viewSource"), ` data-rich-act="view-source" aria-expanded="${showSource}"`) + iconBtn("external", t("chat.expandBlock"), ' data-rich-act="expand" hidden') : ""}</div></header><div class="diagram-view"${diagram ? "" : " hidden"}></div><pre><code>${highlightHTML(block.source, query)}</code></pre>${diagram ? `<p class="rich-note">${esc(t("chat.diagramFallback"))}</p>` : ""}</section>`;
 }
 
 export const messageHTML = (text: string, query = "", markdown = false, mentions: readonly MentionTarget[] = [], files?: KnownFiles): string => markdown
@@ -634,7 +634,7 @@ const rosterId = (roster: readonly MentionTarget[]): number => {
   return rosterIds.get(roster)!;
 };
 
-const formOf = (block: MessageBlock): AnswerForm | null => block.type === "code" && block.complete ? block.form ?? parseAnswerForm(block.info, block.source) : null;
+const formOf = (block: MessageBlock): AnswerForm | null => block.type === "code" ? block.form ?? parseAnswerForm(block.info, block.source) : null;
 
 const standsAlone = (block: MessageBlock): boolean => block.type === "diagram" || block.type === "image" || !!formOf(block);
 

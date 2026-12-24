@@ -1505,7 +1505,6 @@ export const zhCN = {
   "chat.pictureMissingBare": "这张图片无法显示",
   "chat.imageFailed": "无法加载图片。",
   "chat.diagramFallback": "暂时无法预览图表，先显示源代码。",
-  "chat.diagramStreaming": "图表仍在撰写中。",
   "chat.copyCode": "拷贝代码",
   "chat.regenerate": "重新产生",
   "chat.showAll": "显示全部",

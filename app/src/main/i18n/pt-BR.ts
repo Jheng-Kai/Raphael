@@ -1505,7 +1505,6 @@ export const ptBR = {
   "chat.pictureMissingBare": "Esta imagem não está disponível",
   "chat.imageFailed": "Não foi possível carregar a imagem.",
   "chat.diagramFallback": "Prévia do diagrama indisponível; fonte exibida.",
-  "chat.diagramStreaming": "O diagrama ainda está sendo escrito.",
   "chat.copyCode": "Copiar código",
   "chat.regenerate": "Gerar novamente",
   "chat.showAll": "Mostrar tudo",

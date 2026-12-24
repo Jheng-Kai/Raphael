@@ -1229,7 +1229,6 @@ export const ja = {
   "chat.pictureMissingBare": "この画像は表示できません",
   "chat.imageFailed": "画像を読み込めませんでした。",
   "chat.diagramFallback": "図をプレビューできないため、ソースを表示します。",
-  "chat.diagramStreaming": "図を作成中です。",
   "chat.copyCode": "コードをコピー",
   "chat.regenerate": "再生成",
   "chat.showAll": "すべて表示",

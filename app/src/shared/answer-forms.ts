@@ -115,7 +115,7 @@ export function formsPlainText(text: string): string {
     if (!fence) { out.push(lines[i]); continue; }
     const start = i, source: string[] = [], end = new RegExp(`^[ \t]*${fence[1][0]}{${fence[1].length},}[ \t]*$`);
     while (++i < lines.length && !end.test(lines[i])) source.push(lines[i]);
-    const form = i < lines.length ? parseAnswerForm(fence[2].trimEnd(), source.join("\n")) : null;
+    const form = parseAnswerForm(fence[2].trimEnd(), source.join("\n"));
     out.push(form ?? lines.slice(start, Math.min(i + 1, lines.length)).join("\n"));
   }
   alignPlacePins(out);

@@ -1505,7 +1505,6 @@ export const th = {
   "chat.pictureMissingBare": "รูปภาพนี้ไม่พร้อมใช้งาน",
   "chat.imageFailed": "โหลดภาพไม่ได้",
   "chat.diagramFallback": "ตัวอย่างแผนภาพไม่พร้อม แสดงต้นฉบับแทน",
-  "chat.diagramStreaming": "ยังเขียนแผนภาพอยู่",
   "chat.copyCode": "คัดลอกโค้ด",
   "chat.regenerate": "สร้างใหม่",
   "chat.showAll": "แสดงทั้งหมด",
