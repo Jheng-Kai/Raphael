@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
-import { messagePlainText, parseMessageBlocks, replyContentHTML } from "./message-content";
+import { messagePlainText, parseMessageBlocks, replyContentHTML, replyTextParts } from "./message-content";
+import * as forms from "../shared/answer-forms";
 import { formsPlainText, parseAnswerForm, type MapPoint } from "../shared/answer-forms";
 import { getLocale } from "./i18n";
 import { mapFrame, skyOf } from "./message-forms";
@@ -418,4 +419,22 @@ test("a bar chart's legend is marked as bars, a line chart's is not", () => {
   const line = replyContentHTML(fence("chart", { ...examples.chart, type: "line" }));
   expect(line).toContain('class="chart-legend"');
   expect(line).not.toContain("chart-legend-bar");
+});
+
+test("drawing and splitting a completed form each parse it once even when it stays code", () => {
+  const read = vi.spyOn(forms, "parseAnswerForm");
+  try {
+    for (const data of [examples.board, { columns: [] }]) {
+      const text = "Before\n\n" + fence("board", data) + "\n\nAfter";
+      const times = () => read.mock.calls.filter(([, source]) => source === JSON.stringify(data)).length;
+      for (const streaming of [false, true]) {
+        read.mockClear();
+        expect(replyContentHTML(text, "", streaming).includes("message-board")).toBe(data === examples.board);
+        expect(times()).toBe(1);
+        read.mockClear();
+        expect(replyTextParts(text, streaming)).toHaveLength(data === examples.board ? 2 : 1);
+        expect(times()).toBe(1);
+      }
+    }
+  } finally { read.mockRestore(); }
 });

@@ -312,7 +312,7 @@ export type MessageBlock =
   | { type: "text"; source: string }
   | { type: "html"; source: string; element: HtmlElement }
   | { type: "table"; source: string; headers: string[]; align: ("left" | "center" | "right")[]; rows: string[][]; htmlRows?: { head: TableCell[][]; body: TableCell[][] } }
-  | { type: "code" | "diagram"; source: string; language: string; info: string; complete: boolean; form?: AnswerForm }
+  | { type: "code" | "diagram"; source: string; language: string; info: string; complete: boolean; form?: AnswerForm | null }
   | { type: "image"; source: string; alt: string; url: string }
   | { type: "details"; source: string; summary: string; body: string; open: boolean; complete: boolean }
   | { type: "tasks"; source: string; items: { done: boolean; words: string }[] };
@@ -470,8 +470,8 @@ export function parseMessageBlocks(text: string, streaming = false): MessageBloc
     const forms: AnswerForm[] = [];
     for (const block of blocks) {
       if (block.type !== "code" || !block.complete || !/^(map|places):?$/i.test(block.info)) continue;
-      const form = parseAnswerForm(block.info, block.source);
-      if (form) { block.form = form; forms.push(form); }
+      const form = formOf(block);
+      if (form) forms.push(form);
     }
     alignPlacePins(forms);
   }
@@ -637,7 +637,11 @@ const rosterId = (roster: readonly MentionTarget[]): number => {
   return rosterIds.get(roster)!;
 };
 
-const formOf = (block: MessageBlock): AnswerForm | null => block.type === "code" && block.complete ? block.form ?? parseAnswerForm(block.info, block.source) : null;
+function formOf(block: MessageBlock): AnswerForm | null {
+  if (block.type !== "code" || !block.complete) return null;
+  if (block.form === undefined) block.form = parseAnswerForm(block.info, block.source);
+  return block.form;
+}
 
 const standsAlone = (block: MessageBlock, streaming = false): boolean => block.type === "diagram" || block.type === "image" || block.type === "code"
   && (block.complete ? !!formOf(block) : streaming && isAnswerFormKind(block.info));
