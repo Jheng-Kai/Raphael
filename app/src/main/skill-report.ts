@@ -17,7 +17,7 @@ export function skillReportHTML(report: SkillReport): string {
   const most = Math.max(1, ...report.skills.map(row => row.tokens));
   const never = (row: SkillReportRow): string => (row.uses ? "" : " data-never");
   const uses = (row: SkillReportRow): string =>
-    [row.uses ? t("skillReport.uses", { p0: new Intl.NumberFormat(getLocale()).format(row.uses) }) : t("skillReport.never"),
+    [row.uses ? t(row.uses === 1 ? "skillReport.usesOne" : "skillReport.uses", { p0: new Intl.NumberFormat(getLocale()).format(row.uses) }) : t("skillReport.never"),
       ...(row.described ? [] : [t("skillReport.nameOnly")])].join(" · ");
   const bar = `<div class="sr-bar" aria-hidden="true">` +
     report.skills.map(row => `<i${never(row)} style="width:${share(row.tokens, whole)}%"></i>`).join("") + `</div>`;

@@ -1,20 +1,19 @@
+import { dayLabel, formatAmount } from "./format";
 import { t } from "./i18n";
-
-import { dayLabel } from "./format";
 import type { ModelCatalog } from "./types";
 
+const decimals = (value: number): number => (String(value).split(".")[1] ?? "").length;
+
 export function formatPerMtok(n: number): string {
-  if (n === 0) return "$0";
-  if (n >= 100) return `$${Math.round(n)}`;
+  if (n === 0) return formatAmount(0, "USD", 0);
+  if (n >= 100) return formatAmount(Math.round(n), "USD", 0);
   const rounded = Number(n.toPrecision(3));
-  if (rounded >= 10) return `$${rounded}`;
-  const decimals = (String(rounded).split(".")[1] ?? "").length;
-  return `$${decimals < 2 ? rounded.toFixed(2) : String(rounded)}`;
+  return formatAmount(rounded, "USD", Number.isInteger(rounded) && rounded >= 10 ? 0 : Math.max(2, decimals(rounded)));
 }
 
 export function formatPerMinute(n: number): string {
-  if (n > 0 && n < 0.001) return `$${n.toPrecision(2)}`;
-  if (n > 0 && n < 0.01) return `$${n.toFixed(4)}`;
+  if (n > 0 && n < 0.001) return formatAmount(n, "USD", 1 - Math.floor(Math.log10(n)));
+  if (n > 0 && n < 0.01) return formatAmount(n, "USD", 4);
   return formatPerMtok(n);
 }
 

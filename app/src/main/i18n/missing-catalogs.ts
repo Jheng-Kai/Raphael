@@ -43,7 +43,7 @@ export const missingZh = {
   "missing.bad_pdf": "這份檔案無法當作 PDF 讀取，請確認原檔可正常開啟並重新匯出 PDF 後再附加。",
   "missing.no_text": "這份 PDF 需要圖片辨識才能讀取，請開啟「設定 › 工具 › 服務 › 看圖片」並選擇支援圖片的模型。",
   "missing.urlRead": "無法直接讀取這個網址，請提供可公開讀取的網頁或下載後附上檔案，登入與受限頁面則請親自開啟。",
-  "missing.unknown": "目前無法確認這次失敗的原因，請保留原對話並重新嘗試一次，若仍失敗請回報問題。",
+  "missing.unknown": "目前無法確認這次失敗的原因，請重新嘗試一次，若仍失敗請回報問題。",
   "missing.microphone": "無法取得麥克風，請允許拉斐爾的麥克風存取並確認 Windows 已開放桌面應用程式使用。",
 } as const;
 
@@ -92,7 +92,7 @@ export const missingEn: Record<keyof typeof missingZh, string> = {
   "missing.bad_pdf": "This file could not be read as a PDF. Check the original opens correctly, export a new PDF and attach it again.",
   "missing.no_text": "This PDF needs image recognition. Enable Settings > Tools > Services > Images and choose an image-capable model.",
   "missing.urlRead": "This URL could not be read directly. Provide a public page or attach a downloaded file; open signed-in or restricted pages yourself.",
-  "missing.unknown": "The cause of this failure is unknown. Keep this conversation and try once more; report the problem if it continues.",
+  "missing.unknown": "The cause of this failure is unknown. Try once more; report the problem if it continues.",
   "missing.microphone": "Microphone access failed. Allow Raphael to use it and allow desktop apps in Windows microphone privacy settings.",
 };
 
@@ -141,6 +141,6 @@ export const missingJa: Record<keyof typeof missingZh, string> = {
   "missing.bad_pdf": "このファイルを PDF として読めません。元のファイルを確認し、PDF を書き出して添付し直してください。",
   "missing.no_text": "この PDF には画像認識が必要です。「設定 › ツール › サービス › 画像」を有効にし、画像対応モデルを選んでください。",
   "missing.urlRead": "この URL は直接読めません。公開ページかダウンロードしたファイルを渡し、ログインや制限のあるページはご自身で開いてください。",
-  "missing.unknown": "原因を確認できません。この会話を残して一度再試行し、続く場合は問題を報告してください。",
+  "missing.unknown": "原因を確認できません。もう一度試し、続く場合は問題を報告してください。",
   "missing.microphone": "マイクを利用できません。ラファエルと Windows のデスクトップアプリのマイクアクセスを許可してください。",
 };

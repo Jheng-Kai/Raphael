@@ -1,4 +1,4 @@
-import { GB, MB } from "./format";
+import { formatBytes, GB, MB, formatPercent } from "./format";
 import { t } from "./i18n";
 import { spinnerHTML } from "./loading";
 import type { ConfirmWords } from "./member-dialogs";
@@ -21,8 +21,7 @@ export type LocalState =
   | { kind: "active" };
 
 export function formatSize(bytes: number): string {
-  if (bytes >= GB) return `${(bytes / GB).toFixed(1)} GB`;
-  return `${Math.round(bytes / MB)} MB`;
+  return formatBytes(bytes >= GB ? bytes : Math.round(bytes / MB) * MB, 1000);
 }
 
 const LANGUAGES: Record<string, () => string> = {
@@ -64,7 +63,7 @@ export function stateText(state: LocalState): string {
     case "absent":
       return t("local.stateAbsent");
     case "downloading":
-      return t("local.stateDownloading", { p0: state.percent });
+      return t("local.stateDownloading", { p0: formatPercent(state.percent) });
     case "installing":
       return t("local.stateInstalling");
     case "ready":

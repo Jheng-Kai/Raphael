@@ -21,6 +21,7 @@ export function relativeTime(ms: number, now = Date.now()): string {
   const minutes = Math.max(0, Math.floor((now - ms) / 60_000));
   if (minutes < 1) return t("conversations.now");
   if (minutes < 60) return t("conversations.minutes", { p0: minutes });
-  if (minutes < 1440) return t("conversations.hours", { p0: Math.floor(minutes / 60) });
-  return t("conversations.days", { p0: Math.floor(minutes / 1440) });
+  const hours = Math.floor(minutes / 60), days = Math.floor(minutes / 1440);
+  if (minutes < 1440) return t(hours === 1 ? "conversations.hourOne" : "conversations.hours", { p0: hours });
+  return t(days === 1 ? "conversations.dayOne" : "conversations.days", { p0: days });
 }

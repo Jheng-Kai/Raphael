@@ -179,7 +179,7 @@ function triggerSentence(routine: RoutineTrigger, showWindow = true): { icon: "r
   if (when) return {icon:"link", verb:t("trigger.eventVerb"), object:`${routine.app_name || connectionName(when.app)}${when.filter.equals ? ` · ${when.filter.equals}` : ""}`};
   if (!s) return {icon:"link", verb:t("auto.onEvent"), object:""};
   if (s.kind === "monthly") return {icon:"repeat", verb:t("trigger.monthVerb"), object:t("trigger.dateObject", {p0:s.day,p1:s.time})};
-  if (s.kind === "every") return {icon:"repeat", verb:!s.minutes && s.hours === 1 ? t("members.everyHour") : t("trigger.every"), object:(!s.minutes && s.hours === 1 ? "" : s.minutes ? t("trigger.minuteObject",{p0:s.minutes}) : t("trigger.hours",{p0:s.hours ?? 1})) + (showWindow && s.from ? `${s.days ? ` · ${s.days.join() === "1,2,3,4,5" ? t("trigger.weekdays") : dayNames(s.days)}` : ""} · ${s.from}–${s.to}` : "")};
+  if (s.kind === "every") return {icon:"repeat", verb:!s.minutes && s.hours === 1 ? t("members.everyHour") : t("trigger.every"), object:(!s.minutes && s.hours === 1 ? "" : s.minutes ? t(s.minutes === 1 ? "trigger.minuteOne" : "trigger.minuteObject",{p0:s.minutes}) : t("trigger.hours",{p0:s.hours ?? 1})) + (showWindow && s.from ? `${s.days ? ` · ${s.days.join() === "1,2,3,4,5" ? t("trigger.weekdays") : dayNames(s.days)}` : ""} · ${s.from}–${s.to}` : "")};
   if (s.kind === "weekly") return {icon:"repeat", verb:t("members.weeklyAt", {p0:dayNames(s.days),p1:""}).trim(), object:s.time};
   if (s.kind === "once") return {icon:"clock", verb:t("trigger.once"), object:`${s.start_date ?? ""} ${s.time}`.trim()};
   return {icon:"repeat", verb:t(s.kind === "daily" ? "trigger.daily" : "trigger.weekdays"), object:s.time};
@@ -188,7 +188,7 @@ function triggerSentence(routine: RoutineTrigger, showWindow = true): { icon: "r
 export function routineSentence(routine: RoutineTrigger, showWindow = true): ReturnType<typeof triggerSentence> {
   const sentence = triggerSentence(routine, showWindow);
   const zone = routine.schedule?.timezone;
-  return zone ? {...sentence, object:`${sentence.object}（${zoneLabel(zone)}）`} : sentence;
+  return zone ? {...sentence, object:t("members.inZone", {p0:sentence.object, p1:zoneLabel(zone)})} : sentence;
 }
 
 const unbroken = (text: string): string => `<span class="routine-stamp">${esc(text)}</span>`;

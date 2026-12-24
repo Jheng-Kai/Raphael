@@ -10,7 +10,7 @@ const LABELS: Record<string, string> = {
   ShiftRight: "Shift",
   MetaLeft: IS_MAC ? "Command" : "Win",
   MetaRight: IS_MAC ? "Command" : "Win",
-  Space: "Space",
+  get Space() { return t("keys.space"); },
   Escape: "Esc",
   Enter: IS_MAC ? "Return" : "Enter",
   Tab: "Tab",

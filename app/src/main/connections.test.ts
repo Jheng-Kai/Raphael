@@ -1007,7 +1007,7 @@ describe("the page of a connected app", () => {
     expect(texts(d, ".cs-acct .cs-badge")).toEqual(["已連結", "已過期"]);
     expect(texts(d, ".cs-acct .cs-badge.ok")).toEqual(["已連結"]);
     expect(texts(d, ".cs-acct .cs-badge.warn")).toEqual(["已過期"]);
-    expect(d.querySelector('.cs-accts [data-conn="add-account"]')).not.toBeNull();
+    expect(d.querySelector('.cs-accts [data-conn="add-account"]')).not.toBeNull(); setLocale("de"); expect([managed, { ...managed, accounts: [{ status: "ACTIVE" }] }].map(g => texts(dom(groupPage("ab12", { groups: [g] })), ".cs-sec > h3")[0])).toEqual(["Konten", "Konto"]); setLocale("zh-TW");
     const google: ConnectionGroup = { ...notes, id: "google", source: "google", accounts: [{ status: "ACTIVE" }] };
     expect(groupPage("google", { groups: [google] })).toContain("你的 Google 帳號");
     expect(d.body.textContent).not.toMatch(/@|\bca_/);

@@ -711,7 +711,7 @@ export function checkRendered(name, context = {}) {
       require(style.whiteSpace === 'nowrap' && style.textOverflow === 'ellipsis' && description.scrollWidth > description.clientWidth, "the long skill description is one truncated line");
       require(document.querySelectorAll('.skl-pack').length === 3, 'one row per package, not per skill');
       require(rowOf('set:1').querySelector('.skl-count')?.textContent.trim() === '7 個技能' && !document.querySelector('.skl-skill'), 'pstack is one folded row that says how many skills it holds');
-      require(accessOf('set:1') === '還沒給任何人' && accessOf('pack:2') === '小晴、小森' && accessOf('skill:3') === '整個團隊', `who may use each is said on its row (${accessOf('set:1')} / ${accessOf('pack:2')} / ${accessOf('skill:3')})`);
+      require(accessOf('set:1') === '還沒給任何人' && accessOf('pack:2') === '小晴和小森' && accessOf('skill:3') === '整個團隊', `who may use each is said on its row (${accessOf('set:1')} / ${accessOf('pack:2')} / ${accessOf('skill:3')})`);
       require(!rowOf('skill:3').querySelector('.skl-count, [data-skl="open"]') && rowOf('skill:3').querySelector('[data-skl="open-skill"] .d')?.textContent.startsWith('把會議逐字稿整理成決議與待辦'), 'a skill alone is one row, its words under its name, that opens its own page');
     }
     const packageUpdate = page => {
@@ -886,7 +886,7 @@ export function checkRendered(name, context = {}) {
         const calls = window.__look.calls.filter(call => call.method === 'skills.library.update' && call.params.key === 'pack:2');
         require(calls.length === 1 && Array.isArray(calls[0].params.access) && calls[0].params.access.length === 0, 'the core was told: nobody');
         require(window.__look.calls.every(call => !/delete|members\.update|members\.remove/.test(call.method)), 'no character was touched');
-      } else require(foot.getAttribute('aria-disabled') === 'false' && anchor.textContent.trim() === '小晴、小森', 'the package is for the two it named, and 移除所有人 can take them away');
+      } else require(foot.getAttribute('aria-disabled') === 'false' && anchor.textContent.trim() === '小晴和小森', 'the package is for the two it named, and 移除所有人 can take them away');
     }
     if (['skill-library-import', 'skill-library-import-link', 'skill-library-import-over'].includes(name)) {
       const dlg = document.querySelector('.mb-dialog.skl-dlg'), panel = dlg?.querySelector('.skl-import'), field = panel?.querySelector('#skl-input');
@@ -1023,7 +1023,7 @@ export function checkRendered(name, context = {}) {
       const said = document.querySelector('.skl-import .skl-error'), words = said?.textContent.trim() ?? '';
       const expected = {
         'clash-single': ['pdf-read', 'pdf', '重新命名或刪除'], 'clash-package': ['tdd', 'pstack', 'office-kit', '重新命名或刪除'],
-        'size': ['assets/demo-video.mp4', '256.0 MB'], 'repo': ['owner/missing'], 'network': ['GitHub', '網路'], 'document': ['skills/bad/SKILL.md', '第 4 行'],
+        'size': ['assets/demo-video.mp4', '256 MB'], 'repo': ['owner/missing'], 'network': ['GitHub', '網路'], 'document': ['skills/bad/SKILL.md', '第 4 行'],
         'needs-files': ['actions/how.md', '改選技能所在的資料夾'],
         'git-sign-in': ['gitlab.example.com', 'SSH 金鑰'], 'git-host-key': ['gitlab.example.com', 'ssh gitlab.example.com', '終端機'],
         'git-network': ['gitlab.example.com', '公司 VPN'], 'git-missing': ['沒有安裝 Git', '安裝'],
@@ -3341,7 +3341,7 @@ export function checkRendered(name, context = {}) {
     } else if (note?.classList.contains('is-repair')) {
       const reply = [...note.closest('.tn').querySelectorAll('.chat-message[data-reply]')].find(visible);
       require(visible(reply) && reply.textContent.trim().length > 4, 'the reply says what is missing in visible words');
-      require(note.querySelectorAll('button').length === 1 && note.textContent.trim() === '開啟設定', 'under it, only the one repair');
+      require(note.querySelectorAll('button').length === 1 && note.textContent.trim() === (note.querySelector('[data-missing-repair="store"], [data-missing-repair="connections"]') ? '開啟「連結應用程式」' : '開啟設定'), 'under it, only the one repair');
       require(reply.getBoundingClientRect().bottom <= note.getBoundingClientRect().top + 1, 'the repair comes after the reply');
       if (name === 'missing-card') {
         const card = note.closest('.conversation-card');
@@ -12582,7 +12582,7 @@ export function checkRendered(name, context = {}) {
     if (name === "card-composio-missing") {
       require(card.dataset.cardState === "failed" && state.includes("還沒有 Composio 金鑰"), `the card says what is missing (${state})`);
       const footer = action.filter(button => button.closest('footer')), close = card.querySelector('.card-head [data-card-failed-close]');
-      require(footer.length === 1 && footer[0].dataset.act === "card-settings" && footer[0].textContent.trim() === "開啟連接設定", "the card offers the place to add it");
+      require(footer.length === 1 && footer[0].dataset.act === "card-settings" && footer[0].textContent.trim() === "開啟「連結應用程式」", "the card offers the place to add it");
       require(visible(close) && !close.textContent.trim(), "a local close is the × at its top right, with no 「關閉」 under it");
       return { check: name, state };
     }

@@ -73,7 +73,7 @@ describe("what a task waits for", () => {
     expect(html).toContain('data-rz-waiting="create_member" data-rz-key="5:12"');
     expect([...html.matchAll(/<div class="card-field"><span>([^<]+)<\/span><span>([^<]+)<\/span>/g)].map(match => [match[1], match[2]])).toEqual([
       [t("proactive.field.name"), "市場觀察員"], [t("proactive.field.role"), "追蹤競品"],
-      [t("proactive.field.tools"), "web_search和web_read"], [t("proactive.field.limits"), "只讀取"],
+      [t("proactive.field.tools"), "web_search 和 web_read"], [t("proactive.field.limits"), "只讀取"],
     ]);
     expect(html).toContain('data-rz="approve" data-task="5" data-step="12"');
     expect(html).toContain('data-rz="decline" data-task="5" data-step="12"');
@@ -101,9 +101,9 @@ describe("what a task waits for", () => {
 
   test("a slime's tools are said in the language's own list", () => {
     const waiting = { kind: "create_member" as const, step_id: 12, text: "?", fields: { tools: ["search", "read", "write"] } };
-    for (const locale of ["en", "zh-TW", "de"] as const) {
+    for (const [locale, said] of [["en", "search, read, and write"], ["zh-TW", "search、read 和 write"], ["de", "search, read und write"]] as const) {
       setLocale(locale);
-      expect(waitingHTML(task({ state: "needs", waiting }), LOOK)).toContain(`<span>${new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(waiting.fields.tools)}</span>`);
+      expect(waitingHTML(task({ state: "needs", waiting }), LOOK)).toContain(`<span>${said}</span>`);
     }
     setLocale("zh-TW");
   });

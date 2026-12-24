@@ -685,9 +685,9 @@ describe("Models", () => {
   test("puts the provider and the price of what is chosen under each model's name, its picker beside, one self-contained row each", () => {
     const html = tab("models");
     for (const [name, k, role, price, chosen, source] of [
-      ["語音轉文字", "stt-model", "stt", "每分鐘 $0.0067", "Scribe v2", "OpenRouter"],
-      ["整理文字", "model", "cleanup", "輸入 $0.10 / 輸出 $0.40 約每百萬字", "GPT-6 Luna", "OpenRouter"],
-      ["拉斐爾的快速提問", "quick-model", "answer", "輸入 $0.10 / 輸出 $0.40 約每百萬字", "GPT-6 Luna", "OpenRouter ·\u00a0與回答模型相同"],
+      ["語音轉文字", "stt-model", "stt", "每分鐘 US$0.0067", "Scribe v2", "OpenRouter"],
+      ["整理文字", "model", "cleanup", "輸入 US$0.10 / 輸出 US$0.40 約每百萬字", "GPT-6 Luna", "OpenRouter"],
+      ["拉斐爾的快速提問", "quick-model", "answer", "輸入 US$0.10 / 輸出 US$0.40 約每百萬字", "GPT-6 Luna", "OpenRouter ·\u00a0與回答模型相同"],
     ]) {
       const row = rowOf(html, name);
       expect(row).toContain(`data-row="${k}"`);

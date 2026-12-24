@@ -2,7 +2,7 @@ import { proactiveJa } from "./proactive-catalogs";
 import { rewindJa } from "./rewind-catalogs";
 import { permissionJa } from "./permission-catalogs";
 import { tourJa } from "./tour-catalogs";
-import { analysisJa } from "./analysis-catalogs";
+import { analysisJa, countJa } from "./count-catalogs";
 import { navJa } from "./nav-catalogs";
 import { homeJa } from "./home-catalogs";
 import { reviewJa } from "./review-catalogs";
@@ -269,7 +269,7 @@ export const ja = {
   "work.read": "ファイルを読みました",
   "work.write": "ファイルを書きました",
   "work.edit": "ファイルを編集しました",
-  "work.tools": "{p0} 個のツールを使いました",
+  "work.tools": "1 個のツールを使いました",
   "work.appUse": "{p0} を使いました",
   "work.appView": "{p0} を確認しました",
   "work.appCreate": "{p0} で作成しました",
@@ -533,7 +533,7 @@ export const ja = {
   "handoff.forwarded": "{p0} に引き継ぎました",
   "handoff.queued": "待機中", "handoff.running": "実行中", "handoff.waiting": "結果待ち",
   "card.connect": "接続", "card.reconnect": "再接続", "card.retry": "再試行",
-  "card.openConnections": "接続設定を開く",
+  "card.openConnections": "「アプリを連携」を開く",
   "card.expiredAuth": "認証の期限が切れました",
   "card.authorizing": "ブラウザでのサインインを待っています", "card.connected": "接続済み · ツール {p0} 個",
   "card.reconnected": "再接続済み · ツール {p0} 個", "card.cancelled": "サインインをキャンセルしました",
@@ -932,7 +932,7 @@ export const ja = {
   "local.noteBalanced": "速度と精度のバランス",
   "local.noteSmall": "小型",
   "local.stateAbsent": "未ダウンロード",
-  "local.stateDownloading": "ダウンロード中 {p0}%",
+  "local.stateDownloading": "ダウンロード中 {p0}",
   "local.stateInstalling": "インストール中…",
   "local.stateReady": "ダウンロード済み",
   "local.stateActive": "使用中",
@@ -1343,8 +1343,8 @@ export const ja = {
   "report.badKey": "《告。OpenRouter のキーが無効です。整形前のテキストを貼り付けます。》",
   "report.offline": "《告。OpenRouter に接続できません。整形前のテキストを貼り付けます。》",
   "report.limitReached": "《告。今月の予算を使い切りました。整形せずに貼り付けます。》",
-  "report.limitSoon": "《告。今月の予算の {p0}% を使用。このペースでは {p1}月{p2}日に上限です。》",
-  "report.allWell": "《告。全システム正常。今月の予算は {p0}% 使用済みです。》",
+  "report.limitSoon": "《告。今月の予算の {p0} を使用。このペースでは {p1}月{p2}日に上限です。》",
+  "report.allWell": "《告。全システム正常。今月の予算は {p0} 使用済みです。》",
   "report.coreDown": "《告。コアが応答しません。音声入力は今は使えません。》",  "history.dayAll": "すべての日を表示",
   "history.dayEmpty": "<div class=\"say\">《告。この日の音声入力の履歴はありません。》</div>",
   "conn.tab.installed": "接続済み",
@@ -1752,7 +1752,7 @@ export const ja = {
   "brains.disconnectHint": "{p0} を再び使うには、もう一度サインインが必要です。",
   "rooms.appSignIn": "ログインが必要",
   "rooms.appKey": "キーが必要",
-  "rooms.roles": "ルームの役割",
+  "rooms.roles": "グループの役割",
   "rooms.moderator": "司会",
   "rooms.pro": "賛成",
   "rooms.con": "反対",
@@ -1760,7 +1760,7 @@ export const ja = {
   "rooms.meetingOpened": "会議を開始：{p0}",
   "rooms.intentBlocked": "{p0} は返信できませんでした：{p1}",
   "rooms.blockedOwner": "停止済み",
-  "rooms.blockedRevoked": "ルームから外れました",
+  "rooms.blockedRevoked": "グループから外れました",
   "rooms.blockedCost": "予算を使い切りました",
   "rooms.blockedRestart": "再起動で中断されました",
   "rooms.blockedWorker": "エラーが発生しました",
@@ -1773,10 +1773,10 @@ export const ja = {
   "rooms.blockedStalled": "長い間進展がありませんでした",
   "rooms.blockedTooLong": "一度に読める量を超えました",
   "rooms.blockedSafetyFilter": "Google の安全フィルターでブロック",
-  "overview.used": "{p0}% 使用済み",
+  "overview.used": "{p0} 使用済み",
   "account.reset": "リセット済み",
   "account.unreadable": "読み取れません",
-  "account.thisMonth": "今月",
+  "account.thisMonth": "{p0} 今月",
   "nav.apps": "アプリを連携",
   "nav.appsCount": "アプリを連携、{p0} 件接続済み",
   "nav.appsUnknown": "アプリを連携、接続数を読み取れません",
@@ -1830,8 +1830,8 @@ export const ja = {
   "store.facts": "既知の事実",
   "store.skills": "利用できるスキル",
   "store.arriveOff": "追加後は無効です。手動で有効にしてください",
-  "store.secret": "{p0}に秘密情報の可能性があるため、削除してからエクスポートや公開をしてください。",
-  "store.injection": "{p0}の動作に影響する可能性がある指示を全文で確認してください。",
+  "store.secret": "「{p0}」の欄に秘密情報の可能性があります。削除してからエクスポートや公開をしてください。",
+  "store.injection": "「{p0}」の欄に、メンバーの動作を左右する可能性のある文があります。全文を確認してください。",
   "store.review": "内容を確認",
   "vault.title": "保管庫",
   "vault.about": "代わりに入力できる情報です。内容は Windows 資格情報マネージャーにのみ保存されます。",
@@ -2030,7 +2030,7 @@ export const ja = {
   "usage.spent": "今月の支出",
   "usage.spentAside": "サブスクリプションを除く",
   "usage.noLimit": "上限なし",
-  "usage.limitUsed": "上限 {p0}、{p1}% 使用",
+  "usage.limitUsed": "上限 {p0}、{p1} 使用",
   "usage.noCap": "上限なし",
   "usage.setCap": "上限を設定",
  
@@ -2044,7 +2044,7 @@ export const ja = {
   "usage.minutes": "{p0} 分",
   "usage.hours": "{p0} 時間",
   "usage.days": "{p0} 日",
-  "usage.left": "残り {p0}%",
+  "usage.left": "残り {p0}",
   "usage.leftUsd": "残り {p0}",
   "usage.onCredits": "クレジットを使用中",
   "usage.creditsLeft": "クレジット残高 {p0}",
@@ -2078,5 +2078,5 @@ export const ja = {
   "report.allWellNoLimit": "《告。全システム正常。》",
   "usage.weeklyOpus": "週間枠 · Opus",
   "usage.weeklySonnet": "週間枠 · Sonnet",
-  ...tourJa, ...analysisJa, ...proactiveJa, ...rewindJa, ...permissionJa,
+  ...tourJa, ...analysisJa, ...countJa, ...proactiveJa, ...rewindJa, ...permissionJa,
 } satisfies Messages;

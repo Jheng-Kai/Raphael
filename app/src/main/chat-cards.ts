@@ -1,6 +1,6 @@
 import * as api from "./api";
 import { cardAttempt, cardFailureReason, cardHTML } from "./card";
-import { describeError } from "./format";
+import { describeError, listText } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
 import { type MemberTemplate, type ScanFinding, reviewNotes } from "./member-templates";
@@ -33,8 +33,8 @@ function pairingCardHTML(card: PairingCard): string {
 function templateCardHTML(card: TemplateCard): string {
   const blocked = card.findings.some((finding) => finding.kind === "secret");
   const on = (act: string): string => ` data-act="${act}" data-template-card="${esc(card.id)}"`;
-  const facts = [t("cards.templateSkills", { p0: card.skills }),
-    card.connections.length ? t("cards.templateNeeds", { p0: card.connections.join("、") }) : ""].filter(Boolean);
+  const facts = [t(card.skills === 1 ? "cards.templateSkillsOne" : "cards.templateSkills", { p0: card.skills }),
+    card.connections.length ? t("cards.templateNeeds", { p0: listText(card.connections) }) : ""].filter(Boolean);
   const row = (icon: "repeat" | "minus", name: string, line: string): string =>
     `<div class="tpl-row">${ico(icon)}<div class="tpl-row-t"><b>${esc(name)}</b><span>${esc(line)}</span></div></div>`;
   const rows = card.routines.map((routine) => row("repeat", routine.title, routineText(routine))).join("") +

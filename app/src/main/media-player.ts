@@ -1,3 +1,4 @@
+import { formatNumber } from "./format";
 import { t } from "./i18n";
 import { openLightbox } from "./media-lightbox";
 import { esc, ico, iconButton, openMenu, toaster } from "./ui";
@@ -13,7 +14,7 @@ export function clock(seconds: number): string {
   const hours = Math.floor(value / 3600), minutes = Math.floor((value % 3600) / 60), rest = String(value % 60).padStart(2, "0");
   return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
 }
-const rateLabel = (rate: number): string => `${rate}×`;
+const rateLabel = (rate: number): string => `${formatNumber(rate, 2)}×`;
 
 const sound = { volume: 1, muted: false };
 let playing: HTMLMediaElement | null = null;

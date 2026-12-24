@@ -174,7 +174,7 @@ test("flights group each leg, disclose fees above fares and expand beyond eight"
   expect(legs[1].textContent).toContain("Homebound");
   expect(legs[0].querySelectorAll(".trip-row:not([hidden])")).toHaveLength(8);
   const row = legs[0].querySelector<HTMLElement>(".trip-row")!;
-  for (const word of ["Sky", "SFO", "TPE", "22:00", "05:00", "15", "NRT", "USD", "No change fee"]) expect(row.textContent).toContain(word);
+  for (const word of ["Sky", "SFO", "TPE", "22:00", "05:00", "15", "NRT", "US$", "No change fee"]) expect(row.textContent).toContain(word);
   const details = row.querySelector<HTMLElement>(".trip-rules")!;
   expect(details.hidden).toBe(true);
   row.querySelector<HTMLButtonElement>("button")!.click();
@@ -193,7 +193,7 @@ test("hotels cycle one gallery, compare two or three stays and scroll four with 
   expect(root.querySelector(".trip-picture:not([hidden]) img")?.getAttribute("src")).toBe(photo + "2");
   root.querySelector<HTMLButtonElement>('[data-trip-step="-1"]')!.click();
   expect(root.textContent).toContain("1 / 2");
-  for (const word of ["Bay", "4.5/5", "81", "Marina", "1 km", "100", "210", "2027-02-11"]) expect(root.textContent).toContain(word);
+  for (const word of ["Bay", "4.5/5", "81", "Marina", "1 km", "100", "210", "Feb 11, 2027"]) expect(root.textContent).toContain(word);
   for (const length of [2, 3]) expect(mount("hotels", Array(length).fill(hotel)).querySelectorAll(".trip-compare .trip-row")).toHaveLength(length);
   const four = mount("hotels", [{ name: "Port", sold_out: true, check_in: hotel.check_in, check_out: hotel.check_out }, hotel, hotel, hotel]);
   expect(four.querySelectorAll(".trip-rail .trip-row")).toHaveLength(4);

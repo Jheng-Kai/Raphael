@@ -1,5 +1,5 @@
 import { CLIS } from "./cli-brains";
-import { formatUsd } from "./format";
+import { formatUsd, formatPercent } from "./format";
 import { getLocale, t } from "./i18n";
 import type { ChatGptStatus, Status } from "./types";
 import type { CliAllowanceWindow, CliAllowances, SubscriptionCredits } from "./usage-analytics-types";
@@ -30,7 +30,7 @@ export function creditsText(credits: SubscriptionCredits | null | undefined): st
   if (!credits || !drawsCredits(credits)) return "";
   if (credits.unlimited) return t("usage.creditsUnlimited");
   return typeof credits.balance === "number" && Number.isFinite(credits.balance)
-    ? t("usage.creditsLeft", { p0: new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 0 }).format(credits.balance) }) : "";
+    ? t(Math.round(credits.balance) === 1 ? "usage.creditsLeftOne" : "usage.creditsLeft", { p0: new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 0 }).format(credits.balance) }) : "";
 }
 
 export const spent = (state: WindowState): boolean => state.kind === "percent" ? state.used >= 100 : state.kind === "status" && state.status === "rejected";
@@ -70,7 +70,7 @@ function subscriptionBlock(brain: CliAllowances["brains"][number], quotas: CliAl
     const left = creditsText(brain.credits);
     return { id: brain.id, name: named, state: "credits", value: t("usage.onCredits"), resetsAt: span.resets_at, ...(left ? { detail: left } : {}) };
   }
-  if (state.kind === "percent") return { id: brain.id, name: named, state: "percent", used: state.used, value: t("overview.used", { p0: state.used }), resetsAt: span.resets_at };
+  if (state.kind === "percent") return { id: brain.id, name: named, state: "percent", used: state.used, value: t("overview.used", { p0: formatPercent(state.used) }), resetsAt: span.resets_at };
   if (state.kind === "reset") return { id: brain.id, name: named, state: "reset", value: t("account.reset"), resetsAt: null };
   if (state.kind === "status") return { id: brain.id, name: named, state: "status", value: t(STATUS_WORDS[state.status]), resetsAt: span.resets_at };
   return { id: brain.id, name: who, state: "unreadable", value: t("account.unreadable"), resetsAt: null };
@@ -82,8 +82,8 @@ export function openRouterBlock(status: Status | null | undefined): UsageBlock |
   const monthly = key.usage?.monthly;
   if (typeof monthly === "number" && Number.isFinite(monthly) && !(key.state === "error" && key.error === "auth")) {
     const left = key.usage?.limit_remaining;
-    return { id: "openrouter", name: `OpenRouter ${t("account.thisMonth")}`, state: "spend", value: formatUsd(monthly), resetsAt: null,
-      ...(typeof left === "number" && Number.isFinite(left) ? { detail: `${formatUsd(left)} ${t("runs.remaining")}` } : {}) };
+    return { id: "openrouter", name: t("account.thisMonth", { p0: "OpenRouter" }), state: "spend", value: formatUsd(monthly), resetsAt: null,
+      ...(typeof left === "number" && Number.isFinite(left) ? { detail: t("usage.left", { p0: formatUsd(left) }) } : {}) };
   }
   if (key.state === "unknown") return null;
   return { id: "openrouter", name: "OpenRouter", state: "unreadable", value: t("account.unreadable"), resetsAt: null };

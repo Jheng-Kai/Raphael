@@ -174,7 +174,7 @@ The room and side thread tests in
 That hidden name is placed absolutely, so the thread (`.ra-scroll`) is its box: were it not the box, it would take the
 stage instead, escape the clip at its depth in a long room and stretch the main area, and the wheel past
 the last message would scroll the whole room away. Scene: `room-long-reply-wheel`; R-UI-62.
-The room's right-click dialogs `rooms.members` ("Participants") and `rooms.roles` ("Room roles") (and the new room dialog) are one list of rows
+The room's right-click dialogs `rooms.members` ("Participants") and `rooms.roles` ("Group roles") (and the new room dialog) are one list of rows
 (`.room-list`): each member's face and name, a check on the right of a chosen member,
 a pressed state for a reader and the selected fill on a chosen row, as Safety's member rows have it
 (R-UI-174); in `rooms.roles` each row carries its role as a bare dropdown on the right.

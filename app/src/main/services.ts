@@ -207,7 +207,7 @@ function settingsItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView,
   return row(esc(name), esc(detail), capabilitySwitch(entry, v, brain) + iconBtn("right", name, `${open} data-k="svc-open:${id}"`), { cls: "row-open", attrs: open });
 }
 
-function onboardingItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null): string {
+function onboardingItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, brain: BrainSettings | null, names: ModelNames): string {
   const status = loaded(v);
   const on = isOn(entry.kind, status, brain);
   const name = entry.label();
@@ -216,7 +216,7 @@ function onboardingItemHTML(entry: (typeof CAPABILITIES)[number], v: ServicesVie
     `<div class="cs-item svc-item${on ? "" : " off"}" data-svc="open" data-id="${id}">` +
     btn(
       `${capIcon(entry.icon)}<span class="tx"><span class="nm">${esc(name)}</span><span class="ds">${esc(entry.about())}</span>` +
-        `<span class="svc-now">${esc(nowLabel(entry.kind, status, brain, shortModel))}</span></span>`,
+        `<span class="svc-now">${esc(nowLabel(entry.kind, status, brain, names))}</span></span>`,
       "cs-open",
       ` data-svc="open" data-id="${id}" data-k="svc-open:${id}"`,
     ) +
@@ -389,9 +389,9 @@ export function servicesHTML(v: ServicesView, visionRow: string, brain: BrainSet
 const servicesLoadError = (v: ServicesView): string =>
   v.status === "failed" ? `<div class="note" role="alert">${st("err", t("services.loadFailed"))}</div>` : "";
 
-export function onboardingAbilitiesHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null): string {
-  if (servicesPageOpen(v)) return servicesHTML(v, visionRow, brain);
-  const rows = CAPABILITIES.map((entry) => onboardingItemHTML(entry, v, brain)).join("");
+export function onboardingAbilitiesHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
+  if (servicesPageOpen(v)) return servicesHTML(v, visionRow, brain, names);
+  const rows = CAPABILITIES.map((entry) => onboardingItemHTML(entry, v, brain, names)).join("");
   return `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div>${servicesLoadError(v)}</section>`;
 }
 

@@ -1736,7 +1736,7 @@ connected (or its sign-in expired), the brain calls `connect_app`. The turn show
 and calls nothing else. Connect (`integrations.card_connect`) answers at once and signs in in the background
 through the owner's own Google authorization (loopback, PKCE, `state`) or Composio; Cancel
 (`integrations.card_cancel`) ends it. The card reads pending, authorizing, connected with the real tool count,
-failed with its reason (Open Connections when nothing is set up), cancelled, or expired after 24 hours; an expired
+failed with its reason (Open Connect apps when nothing is set up), cancelled, or expired after 24 hours; an expired
 grant shows Reconnect. When every card of the turn is connected, the request runs once more in the same thread as a
 `connector` turn: one centred line with the app's mark names the apps in place of the typed words, the apps'
 tools are offered, and an action the task did before its card is refused if repeated with the same arguments. A
@@ -3227,7 +3227,7 @@ for the owner; group-chats.test.ts, peer-chat.test.ts and core tests/background/
 
 ## Review: one group state and scroll intent
 
-The group summary chooses one state in every locale: waiting for the owner, otherwise unfinished, otherwise running; completed work has no state label. Latin names have a CSS gap before Chinese list joins; localized text remains unchanged. Menu scroll intent is handled by the shared ui.ts layer. Outside wheel, touchmove and page-scrolling keys dismiss every level; scrolling inside either menu preserves its own scrolling. Resize dismisses the frozen menus; programmatic/layout scrolling preserves them. Live text completions alone follow their caret anchor. The work-event storm, redraw and unchanged-DOM guarantees remain covered.
+The group summary chooses one state in every locale: waiting for the owner, otherwise unfinished, otherwise running; completed work has no state label. In Chinese a Latin name is spaced from the list's joining word in the text; a CSS gap stands where the sentence runs straight on after a Latin name. Menu scroll intent is handled by the shared ui.ts layer. Outside wheel, touchmove and page-scrolling keys dismiss every level; scrolling inside either menu preserves its own scrolling. Resize dismisses the frozen menus; programmatic/layout scrolling preserves them. Live text completions alone follow their caret anchor. The work-event storm, redraw and unchanged-DOM guarantees remain covered.
 
 ```powershell
 npm run look -- handoff-group handoff-group-done handoff-group-many handoff-group-long handoff-group-open handoff-group-room menu-wheel-closes menu-resize-closes menu-hide-control menu-settings-redraw menu-pointer-return menu-move-hover menu-move-picked menu-move-keyboard menu-move-flip menu-move-diagonal centred-system-events --theme both --width 1120,720,1920x1080

@@ -46,7 +46,7 @@ function statsHTML(s: StatsSummary): string {
 
 function activitySummary(s: StatsSummary): string {
   const part = (text: string): string => `<span class="num">${esc(text)}</span>`;
-  return part(t("home.activeDays", { p0: formatCount(s.active_days) })) + part(t("home.streak", { p0: formatCount(s.streak_days) })) + part(t("home.longest", { p0: formatCount(s.longest_streak_days) }));
+  return part(t(s.active_days === 1 ? "home.activeDaysOne" : "home.activeDays", { p0: formatCount(s.active_days) })) + part(t(s.streak_days === 1 ? "home.streakOne" : "home.streak", { p0: formatCount(s.streak_days) })) + part(t(s.longest_streak_days === 1 ? "home.longestOne" : "home.longest", { p0: formatCount(s.longest_streak_days) }));
 }
 
 const legend = (): string =>

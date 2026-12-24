@@ -210,7 +210,7 @@ test("a paid media step shows its model and exact reported cost without a JSON e
   setLocale("zh-TW");
   const paid = step({ server: "media", tool: "image_generate", detail: JSON.stringify({model: "test/image-only", cost_usd: .042}) });
   const html = stepHTML(paid, false);
-  expect(html).toContain("模型：test/image-only · API 費用：$0.042");
+  expect(html).toContain("模型：test/image-only · API 費用：US$0.042");
   expect(html).not.toContain('cost_usd');
   expect(html).toContain('class="step-detail"');
   expect(html).not.toContain('class="step-why"');

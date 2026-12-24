@@ -1,6 +1,6 @@
 import "./usage-analytics.css";
 import { CHATGPT_USAGE_URL, CLIS } from "./cli-brains";
-import { describeError, formatUsd } from "./format";
+import { describeError, formatUsd, formatPercent } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
 import { noticeHTML } from "./missing";
 import { providerMark } from "./provider-marks";
@@ -52,7 +52,7 @@ function windowHTML(name: string, source: string | undefined, w: CliAllowanceWin
   return meterHTML({
     name: t(WINDOW_NAMES[w.period]),
     when: over ? t("runs.allowanceExpired") : w.resets_at ? t("usage.resetsIn", { p0: untilText(w.resets_at * 1000 - now) }) : t("runs.resetUnknown"),
-    left: over ? t("account.reset") : state.kind === "percent" ? t("usage.left", { p0: remaining }) : t("runs.allowancePercentUnknown"),
+    left: over ? t("account.reset") : state.kind === "percent" ? t("usage.left", { p0: formatPercent(remaining) }) : t("runs.allowancePercentUnknown"),
     percent: state.kind === "percent" ? remaining : null,
     label: `${name} ${t(PERIODS[w.period])}`,
     notes: [status, source === "reported" && w.updated_at_ms && !over ? t("runs.allowanceUpdated", { time: time(w.updated_at_ms) }) : ""].filter(Boolean),
