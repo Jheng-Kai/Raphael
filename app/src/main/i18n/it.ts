@@ -505,7 +505,7 @@ export const it = {
   "completion.skills": "Competenze",
   "completion.app": "Integrati",
   "slash.usage": "Apri utilizzo: cosa resta, quando si azzera e crediti",
-  "slash.compact": "Riassume l’inizio e libera contesto",
+  "slash.compact": "Riassume la conversazione precedente e libera contesto",
   "template.review.skills": "Competenze",
   "members.profile.skillsTitle": "Competenze",
   "members.panelSkills": "Competenze",

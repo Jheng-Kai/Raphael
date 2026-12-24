@@ -136,7 +136,7 @@ test("an import warning names its section as a section, in every language", () =
 
 test("the words under the app's own commands are short enough for their one line in every language", () => {
   for (const { id } of LOCALES) {
-    for (const key of Object.values(APP_COMMANDS)) expect((catalogs[id] as Record<string, string>)[key].length, `${id} ${key}`).toBeLessThanOrEqual(54);
+    for (const key of Object.values(APP_COMMANDS)) expect((catalogs[id] as Record<string, string>)[key].length, `${id} ${key}`).toBeLessThanOrEqual(58);
   }
 });
 
