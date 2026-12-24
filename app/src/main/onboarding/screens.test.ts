@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { emptyCliBrainsView, type CliBrainsView } from "../cli-brains";
 import { setLocale } from "../i18n";
@@ -260,4 +262,10 @@ describe("step 3: the abilities", () => {
     expect(host.querySelector("[data-ob-abilities] [data-svc-section]")).not.toBeNull();
     expect(host.querySelector('button[role="switch"][data-ob="ability"]')).toBeNull();
   });
+});
+
+test("in the fixed first-run window the card fills it, so the language menu stands on the window's margin at any zoom", () => {
+  const styles = readFileSync(join(__dirname, "..", "styles.css"), "utf8");
+  expect(styles).toMatch(/^:root\[data-window-fixed\] \.ob-card \{ width: 100%; height: 100%; /m);
+  expect(styles).toMatch(/^\.ob-lang \{ position: absolute; top: var\(--sp-4\); left: var\(--sp-4\); /m);
 });
