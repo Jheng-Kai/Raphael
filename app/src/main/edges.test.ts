@@ -61,7 +61,7 @@ test("of a plain row of tabs only the chosen one has a fill, a dialog's title is
   expect(rule(styles, '.tabs.plain .tab[aria-selected="true"]')).toBe(" background: color-mix(in srgb, var(--text) 8%, transparent); ");
   expect(styles).toContain("--fs-lg: 17px; --fs-h1: 22px;");
   expect(rule(styles, ".mb-dlg-head > h2, .cs-dlg-head > h2")).toContain("font: 400 var(--fs-lg)/22px var(--display)");
-  expect(rule(styles, ".modal-body h1")).toContain("font: 400 var(--fs-h1)/28px var(--display)");
+  expect(rule(styles, ".modal-body h1:not(:where(.message-text *))")).toContain("font: 400 var(--fs-h1)/28px var(--display)");
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
   expect(rule(sidebar, ".side")).toMatch(/--side-fade: 48px;.* gap: 0;/);

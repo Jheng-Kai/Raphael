@@ -1022,3 +1022,9 @@ test("a rename that is taken says who holds the name, and Esc or leaving the fie
   root.querySelector("#skl-rename")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
   expect(root.querySelector("#skl-rename")).toBeNull();
 });
+
+test("a heading written inside a skill's document lines up with its paragraphs: the page title's rule leaves it alone", () => {
+  const styles = readFileSync(join(__dirname, "styles.css"), "utf8");
+  const title = styles.split("\n").find(line => line.startsWith(".modal-body h1") && line.includes("var(--card-pad)"))!;
+  expect(title.slice(0, title.indexOf("{")).trim()).toBe(".modal-body h1:not(:where(.message-text *))");
+});

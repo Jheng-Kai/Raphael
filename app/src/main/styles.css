@@ -446,7 +446,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .modal-body .sgroup > .data-heading { padding-inline: var(--card-pad); }
 .set-content { width: 100%; max-width: none; }
 .modal-scrim[data-standalone] .cs-card { max-width: none; }
-.modal-body h1 { font: 400 var(--fs-h1)/28px var(--display); margin: 0 0 0 var(--card-pad); }
+.modal-body h1:not(:where(.message-text *)) { font: 400 var(--fs-h1)/28px var(--display); margin: 0 0 0 var(--card-pad); }
 .modal-body h1:focus { outline: none; }
 .modal-body .core-note { margin-top: var(--sp-4); }
 .set-head { display: flex; align-items: center; gap: var(--sp-3); min-height: 28px; margin: 0 var(--card-pad) calc(var(--sp-5) + var(--sp-1)) 0; }
