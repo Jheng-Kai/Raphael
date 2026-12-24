@@ -186,3 +186,9 @@ test("a dropdown whose menu is open is lit: the neutral fill, a brighter rim and
   expect(rule(styles, ".sel:hover:not(:disabled)")).toBe(" background-color: var(--wash); ");
   for (const body of [light, dark]) expect(token(body, "line-lit")).not.toBe(token(body, "chip-edge"));
 });
+
+test("the track of a switch that is off is a wash over its ground, so a hovered row cannot swallow it", () => {
+  expect(light).toContain("--tg-off: color-mix(in srgb, var(--text) 18%, transparent);");
+  expect(dark).toContain("--tg-off: color-mix(in srgb, var(--text) 8%, transparent);");
+  expect(styles).toContain('.tg[aria-checked="false"]:hover:not(:disabled) { background: light-dark(');
+});

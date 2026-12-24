@@ -51,7 +51,7 @@
   --meter: var(--raphael-color);
   --reply-surface: #f4f4f4; --reply-foot: #ededed; --ans-edge: color-mix(in srgb, var(--text) 5%, transparent);
   --btn: var(--fill); --btn-hover: var(--fill-hover); --btn-pressed: var(--fill-press); --btn-edge: transparent; --field-edge: #d9d9d9; --key: #ededed; --key-edge: #dedede;
-  --chip-edge: #d6d6d6; --row-line: #e8e8e8; --dialog-edge: #dedede; --tg-on: #1373da; --tg-off: #d6d6d6; --tg-knob: #ffffff;
+  --chip-edge: #d6d6d6; --row-line: #e8e8e8; --dialog-edge: #dedede; --tg-on: #1373da; --tg-off: color-mix(in srgb, var(--text) 18%, transparent); --tg-knob: #ffffff;
   --track: #e5e5e5; --menu: var(--float); --scrim: rgba(0, 0, 0, 0.5);
   --dialog: #fcfcfc;
   --float: #ffffff; --float-edge: #e0e0e0; --float-ctl: #ededed; --float-ctl-hover: #e4e4e4; --float-ctl-raised: #d6d6d6; --float-hover: #ededed; --float-pressed: #e4e4e4; --row-press: color-mix(in srgb, var(--text) 12%, transparent);
@@ -94,7 +94,7 @@
   --meter: var(--raphael-color);
   --reply-surface: #232323; --reply-foot: #1b1b1b;
   --field-edge: #313131; --key: #303030; --key-edge: #373737;
-  --chip-edge: #393939; --row-line: #303030; --dialog-edge: #262626; --tg-off: #303030; --tg-knob: #f5f5f5;
+  --chip-edge: #393939; --row-line: #303030; --dialog-edge: #262626; --tg-off: color-mix(in srgb, var(--text) 8%, transparent); --tg-knob: #f5f5f5;
   --track: #333333; --menu: var(--float); --scrim: rgba(0, 0, 0, 0.71);
   --dialog: #121212; --close: #d72e39;
   --float: #1f1f1f; --float-edge: #393939; --float-ctl: #303030; --float-ctl-hover: #393939; --float-ctl-raised: #3d3d3d; --float-hover: #303030; --float-pressed: #2a2a2a; --row-press: color-mix(in srgb, var(--text) 5%, transparent);
@@ -244,6 +244,7 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .tg[aria-checked="true"]::after { transform: translateX(calc(var(--tg-w) - var(--tg-h))); }
 .tg:hover:not(:disabled) { filter: brightness(1.12); }
 :root:not([data-theme="dark"]) .tg:hover:not(:disabled) { filter: brightness(0.95); }
+.tg[aria-checked="false"]:hover:not(:disabled) { background: light-dark(color-mix(in srgb, var(--text) 23%, transparent), color-mix(in srgb, var(--text) 11%, transparent)); }
 .tg:disabled { opacity: 0.55; cursor: default; }
 .tg[aria-checked="mixed"] { background: color-mix(in srgb, var(--tg-on) 55%, var(--tg-off)); }
 .tg[aria-checked="mixed"]::after { transform: translateX(calc((var(--tg-w) - var(--tg-h)) / 2)); }
