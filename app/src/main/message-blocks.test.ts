@@ -289,3 +289,48 @@ test("two bubbles join only where their edges face each other, in a member's con
   expect(continuesRoomMessage(said(1), said(2, { reply_reference: { message_id: 1 } as RoomMessage["reply_reference"] }))).toBe(false);
 });
 
+
+const parts = (list: string): string[] => {
+  const found = [""];
+  let depth = 0;
+  for (const letter of list) {
+    depth += letter === "(" ? 1 : letter === ")" ? -1 : 0;
+    if (letter === "," && !depth) found.push("");
+    else found[found.length - 1] += letter;
+  }
+  return found.map(item => item.trim());
+};
+const inner = (text: string, from: number): number => {
+  let depth = 1, at = from;
+  while (depth) depth += text[at] === "(" ? 1 : text[at] === ")" ? -1 : 0, at++;
+  return at;
+};
+const weigh = (selector: string): number => {
+  let total = 0;
+  for (let at = 0; at < selector.length;) {
+    const rest = selector.slice(at);
+    const group = /^:(is|not|has|where)\(/.exec(rest);
+    if (group) {
+      const end = inner(selector, at + group[0].length);
+      if (group[1] !== "where") total += Math.max(...parts(selector.slice(at + group[0].length, end - 1)).map(weigh));
+      at = end; continue;
+    }
+    const simple = /^(\.[\w-]+|\[[^\]]*\]|::?[\w-]+)/.exec(rest) ?? /^([a-z][\w-]*)/i.exec(rest);
+    if (simple) total += /^[.[:]/.test(simple[0]) ? 100 : 1;
+    at += simple?.[0].length ?? 1;
+  }
+  return total;
+};
+
+test("the gap between nested parts never outweighs the room a heading or a rule asks for (R-UI-186)", () => {
+  const lines = sheet("message-rich.css").split("\n").filter(line => line.startsWith(":is(.ans, .message-details) .message-text") && line.includes("margin-block-start"));
+  const selectors = (line: string): string[] => parts(line.slice(0, line.indexOf(" {")));
+  const general = lines.find(line => line.includes("> * + :is(*, .rich-block)"))!;
+  const special = lines.filter(line => /h6\b|\bhr\b/.test(line.slice(0, line.indexOf(" {"))));
+  expect(special).toHaveLength(3);
+  expect(weigh(":is(.a, .b) p:not(.c) :where(.d)")).toBe(201);
+  for (const loose of selectors(general)) for (const line of special) {
+    expect(lines.indexOf(line)).toBeGreaterThan(lines.indexOf(general));
+    for (const strict of selectors(line)) expect(weigh(strict), `${strict} over ${loose}`).toBeGreaterThanOrEqual(weigh(loose));
+  }
+});
