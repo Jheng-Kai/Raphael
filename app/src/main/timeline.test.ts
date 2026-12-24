@@ -448,6 +448,17 @@ test("a live turn broken by a turn that came while it worked keeps its live line
   expect(after).toContain('data-after="2"');
 });
 
+test("a turn whose answer draws nothing counts as the owner's words alone, so what the owner adds joins them", () => {
+  const item = (messages: TurnMessage[], status: AgentTurn["status"] = "running") => {
+    document.body.innerHTML = turnHTML(turn(94, { status, text: "", messages, model: null }), emptyTimelineState(), false, { face: () => "", deferPresence: true });
+    return document.querySelector(".tn")!;
+  };
+  const quiet = item([{ seq: 1, kind: "progress", text: "Reading the reports", at_ms: T0 }]);
+  expect(quiet.classList.contains("is-owner-only")).toBe(true);
+  expect(quiet.querySelector("[data-desktop-slot]")).not.toBeNull();
+  expect(item([{ seq: 1, kind: "reply", text: "Here they are", at_ms: T0 }]).classList.contains("is-owner-only")).toBe(false);
+});
+
 test("an old turn without messages still renders its answer once", () => {
   const html = turnHTML(turn(1), emptyTimelineState(), false, { face: () => "" });
   expect(html.match(/class="ans"/g)).toHaveLength(1);
