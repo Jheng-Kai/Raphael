@@ -217,6 +217,9 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     const request = live.request = { rev, theme: themeNow() };
     const current = () => frames.get(live.id) === live && live.request === request;
     if (!live.ready) {
+      live.rev = request.rev;
+      live.theme = request.theme;
+      live.opened = null;
       live.failed = null;
       setBodyState(live, "loading");
     }
@@ -553,7 +556,9 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   const themes = new MutationObserver(() => {
     if (themeNow() === theme) return;
     theme = themeNow();
-    for (const live of frames.values()) void open(live, live.request?.rev ?? Number(cardOf(live)?.dataset.pageRev ?? live.rev));
+    for (const live of frames.values()) {
+      if ((live.request ?? live).theme !== theme) void open(live, live.request?.rev ?? Number(cardOf(live)?.dataset.pageRev ?? live.rev));
+    }
   });
   themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
