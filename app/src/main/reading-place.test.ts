@@ -387,11 +387,31 @@ test("a held edge marks the turns more than a view away, and unmarks one before 
   at.pane.remove();
 });
 
+test("letting go lays the turns out of view out over several frames, and holds the edge's rules until the last one", () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now += 4);
+  const at = longThread(40);
+  keepReadingPlace(at.scroller, ".item", 4, false);
+  const letGo = followLines();
+  letGo();
+  expect(at.pane.dataset.dragging).toBe("");
+  expect(far(at.turns).length).toBeGreaterThan(0);
+  expect(frames.length).toBeGreaterThan(0);
+  while (frames.length) frames.shift()!(0);
+  expect(far(at.turns)).toEqual([]);
+  expect(at.turns.some(turn => turn.hasAttribute("data-settled"))).toBe(false);
+  expect(at.pane.dataset.dragging).toBeUndefined();
+  at.pane.remove();
+});
+
 test("the stylesheet skips the layout of turns out of view only while an edge is held", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   expect(css).toMatch(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col \.thread > li \{ content-visibility: auto; contain-intrinsic-size: auto 120px; \}/);
   expect(css.match(/[^{}]*\.thread > li[^{}]*\{[^}]*content-visibility[^}]*\}/g)?.map(rule => rule.trim())).toEqual([
     "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
+    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-settled] { content-visibility: visible; }",
   ]);
 });
 
@@ -400,6 +420,7 @@ test("the stylesheet gives the column, the composer and the draft no place of th
   const held = css.match(/[^{}]*\[data-dragging\][^{}]*\{[^}]*\}/g) ?? [];
   expect(held.map(rule => rule.trim())).toEqual([
     "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
+    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-settled] { content-visibility: visible; }",
   ]);
   expect(css).not.toMatch(/--drag-lead|--drag-w|\[data-settling\] > \.ra-stage|data-stepping|--step-r/);
   expect(css).toMatch(/\.page-agent \.ra-col, \.page-agent \.ra-dock > \.composer, [^{]*\{ margin-inline: var\(--col-lead\) 0; \}/);
