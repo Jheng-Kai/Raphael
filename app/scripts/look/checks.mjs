@@ -234,7 +234,7 @@ export function checkRendered(name, context = {}) {
       require(visible(body.querySelector('.tpr-hero .tpr-face')) && body.querySelector('.tpr-hero b').textContent === template.name, "the face and the name first");
       const rows = [...body.querySelectorAll('.tpr-list > .tpr-row')];
       require(rows.map(row => row.dataset.tplGo).join() === 'context,routines,integrations' && rows.every(row => row.tagName === 'BUTTON' && visible(row.querySelector('svg.i'))), `three rows that open pages: ${rows.map(row => row.dataset.tplGo)}`);
-      require(/指示/.test(rows[0].textContent) && rows[1].textContent.includes(template.routines[0].title), "each row says what is inside");
+      require(rows[0].querySelector(".tpr-row-t > span")?.textContent === "角色、指示、個性、技能" && rows[1].textContent.includes(template.routines[0].title), "each row says what is inside");
       require(!body.querySelector('.tpl-card, [data-tpl-skill], .card-detail'), "no long list of everything on the first page");
       const foot = [...dialog.querySelectorAll('.mb-dlg-act .btn')];
       require(foot.every(visible) && !foot.some(button => button.dataset.dlg === "close" || button.textContent.trim() === "關閉"), "no 「關閉」 under the dialog's ×");

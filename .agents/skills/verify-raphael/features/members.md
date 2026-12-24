@@ -1276,7 +1276,8 @@ npm run look -- store-home store-category store-search store-empty store-offline
 
 A template card's `cards.templateView` ("View contents") and the export review share one review (template-review.ts): a
 first page of the face, the name and what it is for, then one
-tinted card of rows `template.review.content` ("Content"; role, instructions, personality, reply style, skills), `template.review.routines` ("Routines") and `template.review.integrations` ("Integrations"), each opening a page with a
+tinted card of rows `template.review.context` ("Content" lists the role, instructions, personality and skills present.
+Try a personality alone, then a reply style alone, which needs no row), `template.review.routines` ("Routines") and `template.review.integrations` ("Integrations"), each opening a page with a
 back arrow and its title in the head; a skill page is its description and text (no front matter) and its files, a routine page
 its content and its trigger in words with "starts paused". Back returns to the opening row on the previous page. Forward reopens each page in turn. The review footer offers `cards.templateCopyLink` ("Copy link") when the template can create a share link. The import preview keeps its own layout.
 R-COLLEAGUE-01 and R-STORE-04: the review shows every field of a raphael-member and no other: a template
