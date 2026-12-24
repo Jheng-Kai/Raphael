@@ -132,7 +132,7 @@ test("mouse Back closes a plugin menu, then returns from a skill to its plugin, 
     expect(page.pane()).toBe("skills");
     click('[data-skl="open"][data-key="set:1"]');
     const header = page.el.querySelector(".skl-page > .page-bar")!;
-    expect(header.querySelector('#set-title')?.textContent).toBe("Example plugin");
+    expect(header.nextElementSibling!.querySelector("#set-title")?.textContent).toBe("Example plugin");
     expect([...page.el.querySelectorAll('.close-button')].map(button => button.matches(".modal > .modal-x"))).toEqual([true]);
     click('[data-skl="open-skill"][data-id="1"]');
     expect(page.el.querySelector(".skl-doc-page #set-title")?.textContent).toBe("example");

@@ -102,18 +102,19 @@ it.each(["light", "dark"])("checks the sidebar release row's colour and alignmen
   }
 });
 
-it("checks that a busy skill update stands in the page's bar, on the title's line and before the trash", () => {
+it("checks that a busy skill update stands in the page's head, level with its tile and before the trash", () => {
   const browser = new Window();
   const { document } = browser;
   document.body.innerHTML = `<div class="modal-scrim"><section class="skl-page">
-    <header class="page-bar"><div class="page-bar-t"><h1 class="skl-page-name" style="text-overflow: ellipsis">Notes</h1></div>
-      <div class="page-bar-act"><button class="btn sm skl-update" data-skl="refresh" data-key="set:1" disabled aria-busy="true"><span class="spin" aria-hidden="true"></span>更新</button>
-        <button data-skl="remove" disabled></button></div></header><p class="skl-source">owner/notes</p>
+    <header class="page-bar"></header><div class="cs-app skl-head"><span class="cs-tile lg"></span><h1 class="skl-page-name" style="overflow-wrap: anywhere">Notes</h1>
+      <div class="cs-join"><button class="btn sm skl-update" data-skl="refresh" data-key="set:1" disabled aria-busy="true"><span class="spin" aria-hidden="true"></span>更新</button>
+        <div class="ctl"><button data-skl="remove" disabled></button></div></div></div><p class="skl-source">owner/notes</p>
   </section></div>`;
   const rect = (left, top = 0) => ({ left, right: left + 60, top, bottom: top + 24, width: 60, height: 24 });
   const update = document.querySelector(".skl-update");
   document.querySelector("h1").getBoundingClientRect = () => rect(40);
   document.querySelector('[data-skl="remove"]').getBoundingClientRect = () => rect(280);
+  document.querySelector(".cs-tile").getBoundingClientRect = () => rect(0);
   update.getBoundingClientRect = () => rect(108);
   vi.stubGlobal("document", document);
   vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
@@ -121,13 +122,13 @@ it("checks that a busy skill update stands in the page's bar, on the title's lin
   try {
     expect(check()).toEqual({ check: "skill-library-refresh" });
     update.getBoundingClientRect = () => rect(108, 30);
-    expect(check).toThrow("on the title's line");
+    expect(check).toThrow("level with the tile");
     update.getBoundingClientRect = () => rect(80);
-    expect(check).toThrow("on the title's line");
+    expect(check).toThrow("level with the tile");
     update.getBoundingClientRect = () => rect(260);
-    expect(check).toThrow("on the title's line");
+    expect(check).toThrow("level with the tile");
     document.querySelector(".skl-source").append(update);
-    expect(check).toThrow("in the page's bar");
+    expect(check).toThrow("in the page's head");
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();

@@ -88,12 +88,12 @@ describe("what is read can be selected and what is pressed cannot", () => {
       skills: [{ id: 1, name: "notes", description: "Writes notes.", enabled: true }],
     });
     document.body.innerHTML = skillLibraryHTML({ ...emptySkillLibraryView(), loaded: true, packages: [pack("skill:1", "single")], page: "skill:1", skill: 1, doc: { id: 1, text: "Write short notes." } });
-    for (const selector of [".skl-about > p", ".skl-source > span", ".skl-doc p"]) read(selector);
+    for (const selector of [".skl-about", ".skl-source > span", ".skl-doc p"]) read(selector);
     pressed(".page-bar .back-button");
     document.body.innerHTML = skillLibraryHTML({ ...emptySkillLibraryView(), loaded: true, packages: [pack("set:1", "plugin")], page: "set:1" });
-    read(".skl-about > p");
+    read(".skl-about");
     pressed(".skl-skills .skl-name");
-    pressed(".page-bar-act button");
+    pressed(".skl-head .cs-join button");
   });
 
   test("an app's name, description and facts, not its connect button", () => {
