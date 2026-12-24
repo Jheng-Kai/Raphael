@@ -51,6 +51,7 @@ const SOFT = new Map([
   [".draft-more-body .mb-fin:focus", /^border-color: var\(--line-focus\)$/],
   [".mb-fin:focus", /^border-color: var\(--line-focus\)$/],
   [".field:focus-within", /^border-color: var\(--line-focus\)$/],
+  [".cs-form .field:focus-within", /^border-color: var\(--line-focus\)$/],
   [".field.search:focus-within", /^border-color: var\(--line-focus\)$/],
 ]);
 

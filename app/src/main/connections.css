@@ -29,7 +29,7 @@
 .cs-bar[data-under], .cs-bar[data-under] .field { transition: none; }
 .sel.cs-add { flex: none; gap: var(--sp-1); padding: 0 var(--sp-2) 0 var(--sp-3); border: var(--hair) solid var(--row-line); border-radius: var(--r-pill); background: var(--rise); }
 .sel.cs-add:is(:hover, [aria-expanded="true"]):not(:disabled) { background: color-mix(in srgb, var(--text) 8%, var(--rise)); }
-.cs-chips { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); overflow: hidden; }
+.cs-chips { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); margin: calc(var(--sp-3) - var(--sp-1)) calc(-1 * var(--sp-1)) calc(-1 * var(--sp-1)); padding: var(--sp-1); overflow: hidden; }
 .cs-chips > * { flex: none; }
 .cs-chip.btn, .cs-chip.sel { height: var(--h-tab); min-height: var(--h-tab); padding: 0 calc(var(--sp-2) + 1px); border: 1px solid transparent; border-radius: var(--r-pill); background: var(--fill); font-size: var(--fs-xs); }
 .cs-chip.sel { gap: calc(var(--sp-1) + 2px); }
@@ -73,8 +73,8 @@
 .cs-card .btn.cs-main, .cs-linked .btn.cs-main { flex: 1; min-width: 0; justify-content: flex-start; gap: calc(var(--sp-2) + 2px); align-self: stretch; padding: 0; border: 0; border-radius: var(--r-md); background: transparent; text-align: left; white-space: normal; }
 .cs-card .btn.cs-main:is(:hover, :active):not(:disabled), .cs-linked .btn.cs-main:is(:hover, :active):not(:disabled) { background: transparent; }
 .cs-card .btn.cs-main:focus-visible, .cs-linked .btn.cs-main:focus-visible { outline: none; }
-:where(:root[data-keys]) .cs-card:has(> .btn.cs-main:focus-visible) { box-shadow: 0 0 0 2px var(--focus); }
-:where(:root[data-keys]) .cs-linked:has(> .btn.cs-main:focus-visible) { box-shadow: 0 0 0 2px var(--focus); }
+:where(:root[data-keys]) .cs-card:has(> .btn.cs-main:focus-visible) { box-shadow: 0 0 0 2px var(--focus); outline: 2px solid transparent; outline-offset: -2px; }
+:where(:root[data-keys]) .cs-linked:has(> .btn.cs-main:focus-visible) { box-shadow: 0 0 0 2px var(--focus); outline: 2px solid transparent; outline-offset: -2px; }
 .cs-main .tx { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; font-size: var(--fs-xs); line-height: 19px; }
 .cs-main .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-main .sub, .cs-main .ds { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -124,7 +124,7 @@
 .cs-grp > .btn.gr:hover:not(:disabled) { background: var(--hover); }
 .cs-grp > .btn.gr:active:not(:disabled) { background: var(--pressed); }
 .cs-grp > .btn.gr:focus-visible { outline: none; }
-:where(:root[data-keys]) .cs-grp > .btn.gr:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+:where(:root[data-keys]) .cs-grp > .btn.gr:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); outline: 2px solid transparent; outline-offset: -2px; }
 .cs-grp .gt { flex: 1; min-width: 0; }
 .cs-grp .btn.gr .i { color: var(--text-3); }
 .cs-audit .audit > .row { min-height: 54px; padding: var(--sp-1) var(--card-pad); }
@@ -174,7 +174,7 @@
 .cs-item .btn.cs-open:hover:not(:disabled), .cs-item .btn.cs-open:active:not(:disabled) { background: transparent; }
 .cs-item:has(.cs-open:active:not(:disabled)) { background: var(--pressed); }
 .cs-item .btn.cs-open:focus-visible { outline: none; }
-:where(:root[data-keys]) .cs-item:has(.cs-open:focus-visible) { box-shadow: inset 0 0 0 2px var(--focus); }
+:where(:root[data-keys]) .cs-item:has(.cs-open:focus-visible) { box-shadow: inset 0 0 0 2px var(--focus); outline: 2px solid transparent; outline-offset: -2px; }
 .cs-item .ic { display: inline-grid; place-items: center; width: 30px; flex: none; }
 .cs-open .tx { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; }
 .cs-open .nm { font-size: var(--fs-md); font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -212,6 +212,7 @@
 .cs-form .fld > .flabel { font-size: var(--fs-2xs); line-height: 16px; color: var(--text-3); }
 .cs-form :is(.field, .fld .sel) { height: calc(var(--h-field) + var(--sp-3) + 1px); padding-inline: calc(var(--sp-4) + 1px); border: var(--hair) solid var(--tile-edge); border-radius: var(--r-card); background: var(--float); font-size: var(--fs-sm); }
 .cs-form .fld .sel { padding-right: var(--card-pad); }
+.cs-form .field:focus-within { border-color: var(--line-focus); }
 .cs-form .fld .sel:is(:hover, [aria-expanded="true"]):not(:disabled) { background: color-mix(in srgb, var(--text) 5%, var(--float)); }
 .cs-form textarea.field { display: block; height: auto; min-height: 104px; padding-block: var(--sp-3); resize: vertical; font-family: var(--mono); font-size: var(--fs-xs); line-height: 20px; white-space: pre; }
 .cs-form .add-grid > p { margin: 0; font-size: var(--fs-xs); line-height: 18px; overflow-wrap: anywhere; }
