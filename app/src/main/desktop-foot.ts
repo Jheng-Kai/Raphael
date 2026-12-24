@@ -3,7 +3,7 @@ import { t } from "./i18n";
 const q = <T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string): T => root.querySelector<T>(selector)!;
 
 export function mountDesktopFoot(panel: HTMLElement, changed: () => void): () => void {
-  const shell = q(panel, ".desktop-shell"), foot = q(shell, ".desktop-foot");
+  const shell = q(panel, ".desktop-shell"), foot = q(shell, ".desktop-foot"), notes = q(foot, ".desktop-notes");
   const bar = q(foot, ".desktop-bar"), dock = q(bar, ".desktop-dock"), mode = q(dock, ".desktop-mode");
   const label = q(mode, ".desktop-mode-label"), actions = q(bar, ".desktop-actions"), discard = q(actions, '[data-desktop="discard-teach"]');
 
@@ -58,10 +58,20 @@ export function mountDesktopFoot(panel: HTMLElement, changed: () => void): () =>
       }
     } else shell.removeAttribute("data-two-rows");
     if (before !== discard.hasAttribute("data-in-menu")) changed();
+    reach();
+  }
+
+  function reach(): void {
+    const scrolls = panel.hasAttribute("data-expanded") && notes.scrollHeight > notes.clientHeight;
+    if (scrolls) { if (notes.getAttribute("tabindex") !== "0") notes.tabIndex = 0; }
+    else if (notes.hasAttribute("tabindex") && document.activeElement !== notes) notes.removeAttribute("tabindex");
   }
 
   const resized = new ResizeObserver(fit);
   resized.observe(shell);
+  resized.observe(notes);
+  new MutationObserver(reach).observe(notes, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
+  notes.addEventListener("blur", reach);
   document.fonts?.addEventListener?.("loadingdone", fit);
   return fit;
 }

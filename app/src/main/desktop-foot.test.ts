@@ -64,3 +64,21 @@ test("controls that do not fit the foot's one row move into More, the label give
     expect(panel().querySelector(".desktop-bar")!.hasAttribute("data-chip-scroll")).toBe(false);
   } finally { widths.mockRestore(); client.mockRestore(); }
 });
+
+test("the lines under the large screen are a tab stop only while they are higher than their box", async () => {
+  let content = 40;
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("desktop-notes") ? content : 0; });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("desktop-notes") ? 56 : 0; });
+  await holdControl(running);
+  const notes = panel().querySelector<HTMLElement>(".desktop-notes")!;
+  const line = notes.querySelector<HTMLElement>(".desktop-request")!;
+  const say = async (height: number, words: string): Promise<boolean> => {
+    content = height; line.hidden = false; line.textContent = words; await flush();
+    return notes.hasAttribute("tabindex");
+  };
+  expect(notes.hasAttribute("tabindex")).toBe(false);
+  expect(await say(40, "One line")).toBe(false);
+  expect(await say(90, "A request long enough to scroll")).toBe(true);
+  expect(notes.tabIndex).toBe(0);
+  expect(await say(40, "One line again")).toBe(false);
+});

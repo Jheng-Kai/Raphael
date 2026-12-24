@@ -3230,7 +3230,7 @@ export function checkRendered(name, context = {}) {
     require(Math.abs(box.width - s.width) <= 1 && b.left >= 0 && b.right <= innerWidth + 1, 'the foot follows the screen width and the controls stay in the window');
     if (visible(lines)) {
       require(lines.getBoundingClientRect().bottom <= b.top && lines.scrollWidth <= lines.clientWidth + 1, 'the notes wrap above the controls');
-      require(lines.tabIndex === 0 && ['auto', 'scroll'].includes(getComputedStyle(lines).overflowY), 'long notes scroll by keyboard');
+      require(lines.tabIndex === (lines.scrollHeight > lines.clientHeight ? 0 : -1) && ['auto', 'scroll'].includes(getComputedStyle(lines).overflowY), 'long notes scroll by keyboard, short ones are no tab stop');
     }
     const dock = bar.querySelector('.desktop-dock').getBoundingClientRect(), actions = bar.querySelector('.desktop-actions');
     if (!visible(actions) || b.width >= dock.width + 2 * (actions.getBoundingClientRect().width + 8)) require(Math.abs(dock.left + dock.right - s.left - s.right) <= 4, 'the pill is centred where there is room');

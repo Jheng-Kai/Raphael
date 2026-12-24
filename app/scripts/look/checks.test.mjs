@@ -939,7 +939,7 @@ it.each(["reading-place", "reading-line"])("checks %s against a readable line an
 
 it("checks the fixed computer foot with and without overflowing notes", () => {
   const browser = new Window(), { document } = browser;
-  document.body.innerHTML = '<section class="desktop-panel" data-expanded><div class="desktop-screen"></div><div class="desktop-foot"><div class="desktop-notes" tabindex="0" style="overflow-y:auto"></div><div class="desktop-bar"><div class="desktop-dock"><div class="desktop-mode"></div></div></div></div></section>';
+  document.body.innerHTML = '<section class="desktop-panel" data-expanded><div class="desktop-screen"></div><div class="desktop-foot"><div class="desktop-notes" style="overflow-y:auto"></div><div class="desktop-bar"><div class="desktop-dock"><div class="desktop-mode"></div></div></div></div></section>';
   const place = (name, top, height) => {
     const node = document.querySelector(".desktop-" + name);
     node.getBoundingClientRect = () => ({ width: 640, left: 30, right: 670, top, bottom: top + height, height });
@@ -954,6 +954,8 @@ it("checks the fixed computer foot with and without overflowing notes", () => {
     place("notes", 518, 56.3);
     const notes = document.querySelector(".desktop-notes");
     Object.defineProperty(notes, "scrollHeight", {value: 180});
+    expect(check).toThrow("scroll by keyboard");
+    notes.tabIndex = 0;
     expect(check().items).toHaveLength(2);
     const screen = document.querySelector(".desktop-screen");
     screen.innerHTML = '<div class="host-browser-toolbar"></div>';

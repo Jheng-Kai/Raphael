@@ -1588,7 +1588,7 @@ test("the large screen keeps its size as each kind of note appears and disappear
   style.textContent = ["styles.css", "desktop-viewer.css"].map(file => readFileSync(resolve(__dirname, file), "utf8").replace(/\r\n/g, "\n")).join("\n");
   document.head.append(style);
   try {
-    expect(notes.tabIndex).toBe(0);
+    expect(notes.hasAttribute("tabindex")).toBe(false);
     expect(getComputedStyle(notes).overflowY).toBe("scroll");
     expect(getComputedStyle(notes).paddingLeft).toBe("8px");
     expect([notes.getAttribute("role"), notes.getAttribute("aria-label")]).toEqual(["group", t("members.panelTab.computer")]);
