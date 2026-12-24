@@ -787,6 +787,7 @@ button.ob-tile:disabled { opacity: 0.55; cursor: default; }
 .ob-tile.entry { grid-template-columns: 36px minmax(0, 1fr); align-items: start; row-gap: var(--sp-3); padding-block: var(--sp-3); }
 .ob-tile.entry > .ob-ctl { grid-column: 2; justify-content: flex-start; flex-wrap: wrap; }
 .ob-tile.entry .field { flex: 1 1 200px; min-width: 0; max-width: 360px; }
+.ob-tile.entry > .ob-ctl:has(> .field) > .btn { min-height: var(--h-field); }
 .ob-get { white-space: nowrap; }
 button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 .ob-composio { margin-bottom: var(--sp-4); }

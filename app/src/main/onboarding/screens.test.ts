@@ -374,3 +374,8 @@ test("keeps a step's title one size at every height, the way back grey and a way
     /^\.ob-foot \.ob-pair \.btn\.icon\.ob-go:disabled \{ background: color-mix\(in srgb, var\(--accent\) 20%, transparent\); color: var\(--text-3\); \}/m,
   ]) expect(styles).toMatch(rule);
 });
+
+test("the buttons beside a tile's fields stand as high as the fields", () => {
+  const css = readFileSync(join(__dirname, "..", "styles.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".ob-tile.entry > .ob-ctl:has(> .field) > .btn { min-height: var(--h-field); }");
+});
