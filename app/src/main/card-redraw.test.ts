@@ -12,7 +12,7 @@ import { carryMoved } from "./typed-carry";
 
 const api = vi.hoisted(() => ({
   ownerQuestionAnswer: vi.fn(), permissionAnswer: vi.fn(), connectionProposal: vi.fn(),
-  cardConnect: vi.fn(), cardResume: vi.fn(), mailDiscard: vi.fn(),
+  cardConnect: vi.fn(), cardSave: vi.fn(), cardResume: vi.fn(), mailDiscard: vi.fn(),
 }));
 vi.mock("./api", () => api);
 afterEach(() => { document.body.replaceChildren(); vi.resetAllMocks(); });
@@ -93,5 +93,47 @@ test("a dismissed or settled question cannot bring its failure back on a redraw"
     expect(thread.querySelector(".card-failure-note, [data-card-retry]")).toBeNull();
   }
   expect(api.ownerQuestionAnswer).toHaveBeenCalledTimes(2);
+  stop();
+});
+
+const focusCases = [...cases.filter(item => item.name === "question" || item.name === "permission"), {
+  name: "key", send: api.cardSave, action: '[data-act="card-save"]', stays: true,
+  html: secretCardHTML({ id: "same", name: "Notes", secret: "Token", state: "pending", error: null, expires_at_ms: 0, resumed: false }),
+}];
+
+test.each(focusCases.flatMap(item => ["stayed", "redrawn", "elsewhere"].map(how => ({ ...item, how }))))("after a refused $name action the focus it lost comes back to the control, unless the owner went elsewhere ($how)", async ({ send, action, html, stays, how }) => {
+  const thread = document.createElement("ol"), elsewhere = document.createElement("textarea"), drawn = new WeakMap<Element, string>();
+  thread.className = "thread";
+  document.body.append(thread, elsewhere);
+  const stop = mountOwnerQuestions(thread, vi.fn());
+  mountConversationCardActions(thread, vi.fn());
+  const draw = (line: string): void => {
+    patchThread(thread, [{ key: "turn", html: `<li>${line}${html}</li>` }], drawn, { moved: carryMoved, carry(old, fresh) {
+      const restore = carryTyped(old, fresh);
+      return () => { old.replaceWith(fresh); restore(); };
+    } });
+  };
+  const one = (selector: string) => thread.querySelector<HTMLButtonElement>(selector)!;
+  draw("Initial");
+  const field = thread.querySelector<HTMLInputElement>("[data-secret-input]");
+  if (field) { field.value = "token"; field.dispatchEvent(new Event("input", { bubbles: true })); }
+  let reject!: (error: Error) => void;
+  send.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+  const pressed = one(action);
+  pressed.focus();
+  pressed.click();
+  expect(pressed.disabled).toBe(true);
+  pressed.disabled = false;
+  pressed.blur();
+  pressed.disabled = true;
+  expect(document.activeElement).toBe(document.body);
+  if (how === "redrawn") draw("Busy");
+  if (how === "elsewhere") elsewhere.focus();
+  reject(new Error("offline"));
+  await vi.waitFor(() => expect(one(".card-failure-note")).not.toBeNull());
+  const target = how === "elsewhere" ? elsewhere : one(stays ? action : "[data-card-retry]");
+  await vi.waitFor(() => expect(document.activeElement).toBe(target));
+  await new Promise(resolve => setTimeout(resolve, 5));
+  expect(document.activeElement).toBe(target);
   stop();
 });

@@ -149,6 +149,14 @@ export function carryCardFailures(root: Element): void {
   }
 }
 
+function focusAgain(root: Element, pressed: HTMLElement, key: string | undefined, control: Failure["control"]): void {
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const card = key ? [...root.querySelectorAll<HTMLElement>(".conversation-card, [data-owner-question]")].find(item => cardKey(item) === key) : undefined;
+  const current = pressed.isConnected ? pressed : card && currentControl(card, { control });
+  const target = current?.closest("[hidden]") ? card?.querySelector<HTMLElement>("[data-card-retry]") : current;
+  target?.focus({ preventScroll: true });
+}
+
 export function cardAttempt(host: Element, button: HTMLElement, retry?: Failure["retry"]): (message?: string) => boolean {
   const root = button.closest(".thread, .bgq-list, .rz-pane") ?? host;
   const card = button.closest<HTMLElement>(".conversation-card, [data-owner-question]");
@@ -156,7 +164,9 @@ export function cardAttempt(host: Element, button: HTMLElement, retry?: Failure[
   const control: Failure["control"] = CONTROL_KEYS.flatMap(name => button.dataset[name] === undefined ? [] : [[name, button.dataset[name]]]);
   if (card && key && failures.get(root)?.delete(key)) clearFailures.get(card)?.();
   if (card) markSent(card, button);
+  const focused = document.activeElement === button;
   return message => {
+    if (focused) setTimeout(() => focusAgain(root, button, key || undefined, control));
     if (!key) return false;
     const pending = failures.get(root) ?? new Map<string, Failure>();
     failures.set(root, pending);

@@ -146,10 +146,7 @@ export async function saveSecret(thread: HTMLElement, button: HTMLElement): Prom
   if (!field || inputs.some(input => input.readOnly || !input.value.trim())) return;
   const user = card.querySelector<HTMLInputElement>("[data-login-user]");
   const value = user ? JSON.stringify({ username: user.value, password: field.value }) : field.value;
-  const failed = cardAttempt(thread, button, current => {
-    current.closest(".secret-card")?.querySelector<HTMLInputElement>("input")?.focus();
-    current.click();
-  });
+  const failed = cardAttempt(thread, button);
   for (const input of inputs) input.readOnly = true;
   syncSecretSave(button);
   let saved = false;
