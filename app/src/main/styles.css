@@ -118,7 +118,7 @@ html, body { margin: 0; height: 100%; overflow-x: hidden; }
 body { font: var(--fs-md)/1.6 var(--ui); color: var(--text); background: var(--side); -webkit-font-smoothing: antialiased; overflow: hidden; user-select: none; }
 :is(input, textarea, [contenteditable]:not([contenteditable="false"]), .message-text) { user-select: text; }
 :is(.sr-card, .rp-doc, .pgv-reply, .rv-dialog, .mb-tab-body, .skl-page, .cs-page, .template-preview, [data-room-board], .conversation-card, .ms-name, .ms-meta, .startup-update-result), :is(.mb-dialog, .cs-dialog) p { user-select: text; }
-:is(.sr-card, .rp-doc, .pgv-reply, .rv-dialog, .mb-tab-body, .skl-page, .cs-page, .template-preview, [data-room-board], .mb-dialog, .cs-dialog) :is(button, summary, label:has(:is(input, textarea, select):not(:disabled)), [role="button"], [role="tab"], [role="img"], [data-title-back]) { user-select: none; }
+:is(.sr-card, .rp-doc, .pgv-reply, .rv-dialog, .mb-tab-body, .skl-page, .cs-page, .template-preview, [data-room-board], .mb-dialog, .cs-dialog) :is(button, summary, label:has(:is(input, textarea, select):not(:disabled)), [role="button"], [role="tab"], [role="img"]) { user-select: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
 img { -webkit-user-drag: none; }
 input, textarea { font-weight: var(--weight-regular); }
