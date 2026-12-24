@@ -188,3 +188,23 @@ test("a selected maker stays visible and can be cleared when its last model disa
   click("[data-maker]"); click('[data-value=""]');
   expect(document.querySelectorAll(".mc-row")).toHaveLength(12);
 });
+
+test("refresh preserves the open sort and maker choice and returns focus to the current chip", () => {
+  const models = Array.from({ length: 15 }, (_, i) => model("model-" + i, "openrouter", ["One", "Two", "Three"][i % 3]));
+  mount(models);
+  for (const [filter, value] of [["sort", "price"], ["maker", "Two"]]) {
+    const chip = () => document.querySelector<HTMLButtonElement>(`[data-${filter}]`)!;
+    const choice = () => document.querySelector<HTMLButtonElement>(`#app-popover [data-value="${value}"]`)!;
+    chip().click();
+    choice().focus();
+    picker.update({ catalog: catalog([...models].reverse()) });
+    expect(chip().getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(choice());
+    const label = choice().querySelector(".mt")!.textContent;
+    choice().click();
+    expect(chip().querySelector("span")!.textContent).toBe(label);
+    expect(document.activeElement).toBe(chip());
+    expect(chip().getAttribute("aria-expanded")).toBe("false");
+  }
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(5);
+});

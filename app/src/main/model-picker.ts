@@ -17,7 +17,7 @@ import { genericMark } from "./service-mark";
 import { CLIS, cliModels } from "./cli-brains";
 import { knownClis } from "./brain-lists";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, ModelCatalog, ModelRole, ModelProvider } from "./types";
-import { btn, dotted, esc, ico, openMenu, patchHTML, row, sel } from "./ui";
+import { btn, closeMenu, dotted, esc, ico, menuIsOpenFor, openMenu, patchHTML, row, sel } from "./ui";
 import { confirmDelete, openDialog, type Dialog } from "./member-dialogs";
 
 export type PickerSort = "price" | "name" | "newest";
@@ -804,6 +804,8 @@ class MountedPicker implements ModelPicker {
   private paint = (): void => {
     if (!this.dialog || deferRepaint(this.paint, this.dialog.el)) return;
     const restore = keepChooser(this.dialog.el);
+    const anchor = [...this.dialog.el.querySelectorAll<HTMLButtonElement>(".mc-tools .sel")].find(menuIsOpenFor);
+    const filter = anchor?.hasAttribute("data-sort") ? "[data-sort]" : anchor ? "[data-maker]" : null;
     if (/^cli:[^:]+$/.test(this.draft)) this.draft = concreteCurrent({ ...this.o, current: this.draft });
     const sources = this.sources();
     if (!sources.some((source) => source.id === this.source)) {
@@ -825,6 +827,14 @@ class MountedPicker implements ModelPicker {
     this.dialog.el.querySelector(".mb-dlg-body")!.innerHTML = `<div class="mc-layout"><aside class="mc-rail">${inherit}<div class="mc-source-list">${rail}</div>${btn(`${ico("plus")}${esc(t("chooser.sources"))}`, "mc-add", ' data-dlg="sources"')}</aside><div class="mc-pane"></div></div>`;
     this.paintPane();
     restore();
+    if (filter) {
+      const button = this.dialog.el.querySelector<HTMLButtonElement>(filter);
+      if (button) this.openFilter(button);
+      else {
+        closeMenu();
+        this.dialog.el.querySelector<HTMLElement>('.mc-search, .mc-source[aria-pressed="true"]')?.focus({ preventScroll: true });
+      }
+    }
   };
   private makers(source: ChooserSource): PickerChoice[] {
     const makers = providerChoices(source.models);
@@ -922,19 +932,22 @@ class MountedPicker implements ModelPicker {
     use.textContent = t(local && localModel && !localModel.ready ? "chooser.downloadUse" : "chooser.use");
     use.disabled = local ? !localModel || !!this.o.local?.download : !lead && !available;
   }
+  private openFilter(dropdown: HTMLButtonElement): void {
+    const sorting = dropdown.matches("[data-sort]");
+    const source = this.selectedSource();
+    const choices = sorting || !source ? sortChoices() : this.makers(source);
+    openMenu(dropdown, choices, sorting ? this.sort : this.maker, (value) => {
+      if (sorting) this.sort = value as PickerSort; else this.maker = value;
+      const label = choices.find((choice) => choice.value === value)?.label ?? value;
+      dropdown.querySelector("span")!.textContent = label;
+      dropdown.title = label;
+      this.paintRows();
+    });
+  }
   private click(event: MouseEvent): void {
     const dropdown = (event.target as Element).closest<HTMLButtonElement>(".mc-tools .sel");
     if (dropdown) {
-      const sorting = dropdown.matches("[data-sort]");
-      const source = this.selectedSource();
-      const choices = sorting || !source ? sortChoices() : this.makers(source);
-      openMenu(dropdown, choices, sorting ? this.sort : this.maker, (value) => {
-        if (sorting) this.sort = value as PickerSort; else this.maker = value;
-        const label = choices.find((choice) => choice.value === value)?.label ?? value;
-        dropdown.querySelector("span")!.textContent = label;
-        dropdown.title = label;
-        this.paintRows();
-      });
+      this.openFilter(dropdown);
       return;
     }
     const target = (event.target as Element).closest<HTMLElement>("[data-source], [data-model], [data-act], [data-star]");
