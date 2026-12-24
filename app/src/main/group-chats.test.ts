@@ -1027,3 +1027,10 @@ test("a face in a room and its thread is tied to the last bubble of words even w
   expect(tied).toContain(`.room-side-thread .tn > .ra > ${lastWords}`);
   expect(tied).not.toContain(".chat-message:last-child");
 });
+
+test("a room's thread starts and ends at a private conversation's distances from the header and the message box", () => {
+  const room = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n"), agent = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  expect(agent).toContain(".thread > .day:first-child { margin-top: var(--sp-1); }");
+  expect(room).toContain(".au-room-thread { padding: var(--sp-1) 0 0; }");
+  expect(agent).toContain(".ra-older:empty { display: none; }");
+});
