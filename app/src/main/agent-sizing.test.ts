@@ -155,6 +155,7 @@ test("in a group chat a slime stands level with the last line of its last bubble
   const room = strip(read("automations.css")), rich = strip(read("message-rich.css"));
   expect(agent).toMatch(/\.ra-body \{\s*container-type: inline-size;/);
   expect(room).toContain(".au-room-thread .au-room-thinking > .ra-body { flex: 1; }");
+  expect(room).toContain(".au-room-thread .au-room-thinking .live-presence > .av { --av: var(--room-face) !important; position: absolute; left: calc(-1 * var(--room-gutter)); top: 0; bottom: 0; margin-block: auto; }");
   expect(room).toContain("--face-foot: calc(var(--pa-br) - var(--room-face) / 2 + var(--actions-under) + var(--chip-row, 0px));");
   expect(room).toMatch(/\.au-room-thread \.tn > \.ra > \.ra-face \{[^}]*position: absolute;[^}]*bottom: var\(--face-foot\);/);
   expect(room).toContain(".room-side-thread .tn > .ra > .ra-face { margin: 0 0 var(--face-foot); }");

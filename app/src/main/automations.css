@@ -68,6 +68,8 @@
 .au-room-row > .btn:first-child span { overflow: hidden; text-overflow: ellipsis; }
 .au-room-thread .au-room-thinking { display: flex; flex-direction: row; align-items: center; gap: var(--sp-3); color: var(--text-2); font-size: var(--fs-xs); padding-block: var(--sp-2); }
 .au-room-thread .au-room-thinking > .ra-body { flex: 1; }
+.au-room-thread .au-room-thinking .live-presence { position: relative; }
+.au-room-thread .au-room-thinking .live-presence > .av { --av: var(--room-face) !important; position: absolute; left: calc(-1 * var(--room-gutter)); top: 0; bottom: 0; margin-block: auto; }
 .au-room-participant { position: relative; display: inline-flex; }
 .au-room-participant + .au-room-participant { margin-left: -6px; }
 .au-room-faces { overflow: visible; }
