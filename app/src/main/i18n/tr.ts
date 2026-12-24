@@ -268,7 +268,7 @@ export const tr = {
   "trigger.minuteObject": "{p0} dakika",
   "desktop.neverSleep": "Hiç uyuma",
   "desktop.shared": "Herkes tek bir bilgisayarı paylaşır",
-  "desktop.perMember": "Herkesin kendi bilgisayarı var",
+  "desktop.perMember": "Herkesin kendi bilgisayarı var", "desktop.resetAskShared": "Yeni bilgisayar oluşturur; çalışma alanını, oturumları ve yüklü programları kaldırır. Paylaşılan dosyalar kalır. Herkes tek bir bilgisayarı paylaşır.", "desktop.resetAskPerMember": "Yeni bilgisayar oluşturur; çalışma alanını, oturumları ve yüklü programları kaldırır. Paylaşılan dosyalar kalır. Herkesin kendi bilgisayarı var.",
   "rooms.boardCount": "İş {p0} · Karar {p1}",
   "rooms.board": "İşler ve kararlar",
   "rooms.decisions": "Kararlar",

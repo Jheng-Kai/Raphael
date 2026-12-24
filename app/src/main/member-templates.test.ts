@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { previewTemplate, previewTemplateFile, starterTemplate, templateContents } from "./member-templates";
 import { openMemberStore } from "./member-store";
@@ -30,7 +33,7 @@ test("the store's template button opens eight local slime recipes without instal
   expect(catalogOnly()).toBe(true); expect(create).not.toHaveBeenCalled();
 });
 
-test("preview shows skills, paused routines and a disabled card per requested connection until import", async () => {
+test("preview shows skills, paused routines and a disabled row per requested connection until import", async () => {
   const create = vi.fn(async () => ({id: 9, name: "Developer", tools: []}) as unknown as Member);
   await previewTemplate(starterTemplate(3), "slime:streaks-charcoal", create, null, vi.fn());
   expect(api.core).toHaveBeenCalledWith("members.template", expect.objectContaining({action: "preview"}));
@@ -39,7 +42,7 @@ test("preview shows skills, paused routines and a disabled card per requested co
   expect(dialog.textContent!.split(t("template.noGrants"))).toHaveLength(2);
   expect(dialog.querySelector(".mb-dlg-act")!.firstElementChild!.matches("[data-template-notice]")).toBe(true);
   expect(dialog.querySelectorAll(".card-status, .card-well")).toHaveLength(0);
-  const rows = dialog.querySelectorAll(".tpl-row");
+  const rows = dialog.querySelectorAll(".tpl-row:not([data-template-connection])");
   expect(rows).toHaveLength(2);
   expect(rows[0].querySelector(".tpl-row-t > span")!.textContent).toBe(t("template.developerGoal"));
   expect(rows[1].textContent).toContain(t("computer.routinePaused"));
@@ -54,15 +57,17 @@ test("preview shows skills, paused routines and a disabled card per requested co
   document.querySelector<HTMLButtonElement>('[data-dlg="connect"]')!.click();
   for (let i=0;i<12;i++) await Promise.resolve();
   expect(api.membersUpdate).toHaveBeenCalledWith(9,{tools:["composio:github"]});
-  expect(dialog.querySelectorAll(".card-status")).toHaveLength(1);
-  expect(dialog.querySelector(".card-status")!.textContent).toBe(t("conn.signedIn"));
+  expect(dialog.querySelectorAll('[data-template-connection][data-connected="true"]')).toHaveLength(1);
+  expect(dialog.querySelector('[data-connected="true"] [data-dlg="connect"]')!.textContent).toBe(t("conn.signedIn"));
   expect(api.connectorsConnect).not.toHaveBeenCalled();
 });
 
 test("preview uses catalogue brand names and preserves unknown custom connection ids", async () => {
   const template = {...starterTemplate(0), connections:["gmail", "github", "composio:googlecalendar", "my-private-server", "constructor"]};
   await previewTemplate(template, "slime:blue-plain", vi.fn(), null, vi.fn());
-  expect([...document.querySelectorAll('[data-template-connection] .card-title')].map(el => el.textContent)).toEqual(["Gmail", "GitHub", "Google Calendar", "my-private-server", "constructor"]);
+  expect([...document.querySelectorAll('[data-template-connection] .tpl-row-t > b')].map(el => el.textContent)).toEqual(["Gmail", "GitHub", "Google Calendar", "my-private-server", "constructor"]);
+  expect(document.querySelectorAll('.conversation-card')).toHaveLength(0);
+  expect(document.querySelectorAll('.tpl-card > [data-template-connection] > [data-dlg="connect"]')).toHaveLength(template.connections.length);
   expect([...document.querySelectorAll('[data-dlg="connect"]')].map(el => (el as HTMLElement).dataset.app)).toEqual(template.connections);
 });
 
@@ -107,6 +112,14 @@ test("skill delimiters accept the whitespace allowed by the skill store", () => 
   expect(document.querySelector('.tpl-row .template-text')!.textContent).toBe('Keep this body.');
 });
 
+test.each([[false, "store.empty"], [true, "store.empty"]] as const)("an empty catalogue (offline %s) is one quiet line in a card", async (offline, key) => {
+  api.core.mockImplementation(async () => ({entries:[], offline}));
+  const store = openMemberStore({groupId:null, create: vi.fn(async () => null)});
+  for (let i=0;i<6;i++) await Promise.resolve();
+  expect(store.el.querySelector(".store-results > .slist > .store-empty")!.textContent).toBe(t(key));
+  expect(store.el.querySelector(".store-results > .note")).toBeNull();
+});
+
 test("store filtering stays local and install carries catalogue identity", async () => {
   const create = vi.fn(async () => null);
   api.core.mockImplementation(async (_method, p) => p.action === "catalog" ? {entries:[
@@ -123,6 +136,7 @@ test("store filtering stays local and install carries catalogue identity", async
   expect(store.el.querySelector('.tabs, [role="tab"], #mb-new-name')).toBeNull();
   expect(store.el.closest(".mb-scrim")!.classList.contains("store-scrim")).toBe(true);
   expect(document.querySelectorAll(".store-dialog")).toHaveLength(1);
+  expect(store.el.querySelector(".mb-dlg-head")!.hasAttribute("data-window-drag")).toBe(true);
   expect(document.activeElement).toBe(input);
   input.value = ""; input.dispatchEvent(new Event("input"));
   document.querySelector<HTMLButtonElement>('[data-category="engineering"]')!.click();
@@ -242,7 +256,16 @@ test("a store that is not open says so plainly, asks nothing of any entry and sh
   expect(store.el.querySelector("[data-store-closed]")!.textContent).toBe(t("store.notOpen"));
   expect(store.el.querySelector<HTMLElement>(".store-categories")!.hidden).toBe(true);
   expect(store.el.querySelector<HTMLElement>("[data-store-search]")!.closest<HTMLElement>(".field.search")!.hidden).toBe(true);
-  expect(store.el.querySelector<HTMLElement>('[data-dlg="templates"]')!.hidden).toBe(false);
+  const templates = store.el.querySelector<HTMLElement>('[data-dlg="templates"]')!;
+  expect(templates.hidden).toBe(false);
+  expect(templates.previousElementSibling).toBe(store.el.querySelector(".mb-dlg-head h2"));
+  expect(store.el.querySelector<HTMLElement>(".store-bar")!.hidden).toBe(true);
+  expect(document.activeElement).toBe(templates);
+  const css = readFileSync(join(__dirname, "member-store.css"), "utf8");
+  expect(css).toContain('.store-dialog .mb-dlg-head > [data-dlg="templates"] { flex: none; min-height: var(--h-field); margin-left: auto; }');
+  expect(css).toContain(".member-store[data-closed] .store-results { margin-top: var(--sp-1); }");
+  templates.click();
+  expect(document.querySelectorAll(".template-starters")).toHaveLength(1);
   expect(store.el.querySelectorAll(".store-entry")).toHaveLength(0);
   expect(api.core).toHaveBeenCalledTimes(1);
 });
@@ -265,4 +288,20 @@ test("every starter's name, in every language, is a name the core takes: not emp
     }
   }
   expect(empty).toEqual([]);
+});
+
+test("the preview's refused name reads as the maker's: as close under its field and no larger", () => {
+  const read = (file: string): string => readFileSync(join(__dirname, file), "utf8");
+  expect(read("member-store.css")).toContain(".tpl-import > .field-error { margin-top: calc(var(--sp-3) - var(--sp-5)); font-size: var(--fs-sm); line-height: 20px; }");
+  expect(read("member-creator.css")).toContain(".cr-dialog .field-error { text-align: center; font-size: var(--fs-sm); }");
+});
+
+test.each(["en", "zh-TW", "zh-CN", "ja", "ko", "de", "es", "fr", "it", "pt-BR", "ru", "tr", "th", "vi", "id"] as const)("%s names the same thing when a disclosure is shut and open", locale => {
+  const noun = { en: "details", "zh-TW": "內容", "zh-CN": "内容", ja: "内容", ko: "세부 정보", de: "Details", es: "detalles", fr: "détails", it: "dettagli", "pt-BR": "detalhes", ru: "подробности", tr: "Ayrıntıları", th: "รายละเอียด", vi: "chi tiết", id: "detail" }[locale];
+  expect(catalogs[locale]["cards.show"]).toContain(noun);
+  expect(catalogs[locale]["cards.hide"]).toContain(noun);
+});
+
+test("the opened words of a skill start on the row's own line", () => {
+  expect(readFileSync(join(__dirname, "member-store.css"), "utf8")).toContain(".tpl-row-t .card-detail pre { padding-inline: 0; }");
 });

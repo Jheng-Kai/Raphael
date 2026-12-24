@@ -117,3 +117,14 @@ describe("a conversation's header is the window's top row", () => {
     expect(source("pages/agent.ts")).toContain('<span class="mb-det-scrim-row" data-window-drag></span>');
   });
 });
+
+test("the full-window viewers' buttons share one line under the window strip", () => {
+  const read = (file: string): string => readFileSync(path.join(import.meta.dirname, file), "utf8");
+  const picture = read("agent.css"), computer = read("desktop-viewer.css");
+  expect(picture).toContain(".btn.icon:is(.lb-close, .lb-copy) { position: fixed; top: calc(var(--window-controls-height) + var(--sp-3)); right: var(--sp-3);");
+  expect(picture).toContain(".btn.icon.lb-copy { right: calc(var(--sp-3) + 36px); }");
+  expect(picture).toContain(':root[data-platform="macos"] .media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy) { top: var(--sp-3); }');
+  expect(computer).toMatch(/\.window-chrome > \.btn\.icon\[data-desktop="collapse"\] \{ position: absolute; top: calc\(var\(--window-controls-height\) \+ var\(--sp-3\)\); right: var\(--sp-3\); width: 36px;/);
+  expect(computer).toContain(':root[data-platform="macos"] .window-chrome > :is(.back-button, .btn.icon[data-desktop="collapse"]) { top: var(--sp-3); }');
+  expect(computer).toContain(':root[data-platform="macos"] .desktop-panel[data-expanded] .desktop-shell { padding-top: calc(var(--pa-top) - var(--window-controls-height)); }');
+});

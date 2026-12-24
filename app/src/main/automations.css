@@ -25,7 +25,6 @@
 .au-room-author { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .room-quote.is-missing { cursor: default; }
 .au-room-thread { padding: var(--sp-3) 0; }
-.room-intent-blocked > .sys { font-size: var(--fs-sm); color: var(--text-2); }
 .room-intent-blocked > .sys b { color: var(--text); }
 :is(.page-agent, body) .room-side-thread .tn > .ra { --pa-ra-face: 24px; position: relative; grid-template-columns: minmax(0, 1fr); align-items: end; }
 .room-side-thread .tn > .ra > .ra-face { position: absolute; left: calc(-1 * (var(--pa-ra-face) + var(--sp-1))); bottom: var(--face-foot); margin: 0; }
@@ -77,13 +76,15 @@
 .au-room-controls { display: flex; justify-content: flex-end; max-width: var(--pa-colw); margin-inline: auto; margin-bottom: var(--sp-2); }
 .au-room-controls:empty { display: none; }
 
-.event-line { flex-wrap: wrap; justify-content: center; column-gap: 6px; row-gap: 0; text-align: center; line-height: 1.6; }
+.event-line { flex-wrap: wrap; justify-content: center; column-gap: 6px; row-gap: 0; text-align: center; }
 .event-people { max-width: 100%; }
 .event-person { display: inline; overflow-wrap: anywhere; }
 .event-person.is-word-gap { margin-inline-end: .25em; }
 .sys .event-person > b[style] { color: var(--person-accent); }
 .event-person > :first-child { display: inline-block; vertical-align: middle; margin-inline-end: 4px; }
-.event-line > .i { width: 16px; height: 16px; color: var(--text-3); }
+.sys.event-line, .bot-renamed { font-size: var(--fs-xs); line-height: 18px; color: var(--text-3); }
+.sys.event-line > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }
+.event-line > .is-colon { margin-inline-end: -.4em; }
 .event-state::before { content: "·"; margin-inline-end: 6px; }
 .conversation-event-line, .handoff-event > summary { display: flex; justify-content: center; }
 .page-agent .btn.event-open { min-height: 0; padding: 2px var(--sp-2); border-color: transparent; background: transparent; font: inherit; color: inherit; }

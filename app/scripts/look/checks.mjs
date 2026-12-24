@@ -279,7 +279,7 @@ export function checkRendered(name, context = {}) {
     const brands = {gmail:'Gmail',github:'GitHub',googlecalendar:'Google Calendar'};
     for (const card of dialog.querySelectorAll('[data-template-connection]')) {
       const id = card.dataset.templateConnection;
-      require(card.querySelector('.card-title').textContent === (brands[id] || id), "connection cards use catalogue display names");
+      require(card.querySelector('.tpl-row-t > b').textContent === (brands[id] || id), "connection rows use catalogue display names");
     }
     return {check:name};
   }
@@ -308,7 +308,7 @@ export function checkRendered(name, context = {}) {
     } else if (name === "store-closed") {
       const results = document.querySelector(".store-results");
       require(results.textContent.trim() === "商店還沒開放" && visible(results.querySelector("[data-store-closed]")), "the store says it is not open yet, and nothing else");
-      require(!visible(document.querySelector("[data-store-search]")) && !visible(document.querySelector(".store-categories")), "no search or categories for a store with nothing in it");
+      require(!visible(document.querySelector("[data-store-search]")) && !visible(document.querySelector(".store-categories")), "no search or categories for a store with nothing in it"); require(visible(document.querySelector('.store-dialog .mb-dlg-head > [data-dlg="templates"]')), "the template button stands on the title's line");
       require(!document.querySelector(".store-entry") && !document.body.textContent.includes("離線"), "no entries and no offline claim");
     } else if (["store-empty", "store-offline"].includes(name)) {
       require(document.querySelector(".store-results").textContent.includes("商店目前沒有內容"), "calm empty copy");
@@ -1804,8 +1804,8 @@ export function checkRendered(name, context = {}) {
       require(Math.abs(bounds.right - innerWidth) <= 2 && bounds.left <= 2, 'the larger view fills the whole window');
       require(getComputedStyle(document.querySelector('#nav')).visibility === 'hidden', 'the sidebar steps away under the larger view');
       const collapse = document.querySelector('.window-chrome > [data-desktop="collapse"]'), strip = document.querySelector('.window-chrome').getBoundingClientRect();
-      const captionLeft = document.documentElement.dataset.platform === 'macos' ? innerWidth : document.querySelector('.window-controls').getBoundingClientRect().left;
-      require(visible(collapse) && collapse.getBoundingClientRect().bottom <= strip.bottom + 1 && collapse.getBoundingClientRect().right <= captionLeft + 1, 'fold back sits beside the window buttons');
+            const fold = collapse.getBoundingClientRect(), under = document.documentElement.dataset.platform === 'macos' ? 0 : strip.bottom;
+      require(visible(collapse) && Math.abs((fold.top + fold.bottom) / 2 - under - 30) <= 1 && Math.abs(innerWidth - (fold.left + fold.right) / 2 - 30) <= 1, 'fold back stands at the header buttons\' place'); require(panel.querySelector('.desktop-screen').getBoundingClientRect().top >= fold.bottom, 'the screen starts below the fold back button');
       const dock = panel.querySelector('.desktop-dock'), screenBox = panel.querySelector('.desktop-screen').getBoundingClientRect();
       require(visible(dock) && Math.abs((dock.getBoundingClientRect().left + dock.getBoundingClientRect().right) / 2 - innerWidth / 2) <= 2 && dock.getBoundingClientRect().top >= screenBox.bottom, 'one pill sits centred below the screen');
       require(Math.abs(screenBox.width / screenBox.height - 1280 / 900) < 0.03, 'the screen keeps its own proportions');
@@ -1823,7 +1823,7 @@ export function checkRendered(name, context = {}) {
       if (name === 'desktop-watch') {
         const screen = panel.querySelector('.desktop-screen').getBoundingClientRect(), shell = panel.querySelector('.desktop-shell').getBoundingClientRect();
         const pill = panel.querySelector('.desktop-mode').getBoundingClientRect();
-        require(screen.top - shell.top <= 16 && shell.bottom - pill.bottom <= 16 || shell.right - screen.right <= 32,
+        require(screen.top - shell.top <= parseFloat(getComputedStyle(panel.querySelector('.desktop-shell')).paddingTop) + 8 && shell.bottom - pill.bottom <= 16 || shell.right - screen.right <= 32,
           `the screen is as large as the window allows (${Math.round(screen.top - shell.top)} px above, ${Math.round(shell.bottom - pill.bottom)} px under the pill)`);
       }
       require(panel.dataset.interactive === 'false', 'watch stays view-only');
@@ -3493,8 +3493,8 @@ export function checkRendered(name, context = {}) {
         require(Math.abs((close.querySelector('svg') ?? close).getBoundingClientRect().right - (box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth))) <= 2.5, 'question close aligns with the right padding');
       } else if (card.matches('[data-owner-question][data-card-state="answered"]') && card.querySelector('.question-answer-line')) {
         require(!pill && !card.querySelector(':scope > .card-head > .card-close'), 'an answered question has no pill and no ×');
-      } else if (card.matches('[data-member-template],[data-template-connection][data-connected="false"]')) {
-        require(!pill, 'a template and its unconnected requests have no invented status');
+      } else if (card.matches('[data-member-template]')) {
+        require(!pill, 'a template has no invented status');
       } else if (card.matches('.next-step')) {
         require(!pill && [...card.querySelectorAll('.card-actions [data-act="next-step"]')].some(visible), 'a next step asks with its own buttons and no status');
       } else if (card.matches('[data-card-state="cancelled"]') && !pill) {

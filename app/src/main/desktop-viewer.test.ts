@@ -53,6 +53,11 @@ test('reset cancellation sends no maintenance and explicit yes pins the original
   expect(api.desktopMaintain).toHaveBeenCalledExactlyOnceWith(1,'reset',maintenanceState,true);
   expect(api.desktopOpen).toHaveBeenCalledTimes(2);
 });
+test.each([['shared','desktop.resetAskShared'],['per-bot','desktop.resetAskPerMember']] as const)('the reset question of a %s computer is written as whole sentences',async(mode,key)=>{
+  panelOpen=true;api.desktopStatus.mockResolvedValue({...maintenanceState,mode});mounted.show();await flush();maintenanceButton('reset').click();
+  expect(document.querySelector('.mb-confirm')!.textContent).toContain(t(key));
+  document.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click(); await flush();
+});
 test('a reset confirmation cannot act on another member after navigation',async()=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue(maintenanceState);mounted.show();await flush();maintenanceButton('reset').click();
   member=2;mounted.refresh();await flush();
