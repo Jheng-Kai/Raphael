@@ -1,7 +1,8 @@
 import asyncio
 import json
 import shutil
-from threading import Event
+from pathlib import Path
+from threading import Event, get_ident
 
 import pytest
 
@@ -79,28 +80,116 @@ async def test_an_edited_skill_keeps_its_words_and_switch_while_the_rest_updates
     assert (await read(rig, skill))["text"].endswith("New section.")
 
 
-@pytest.mark.parametrize("different", [False, True])
-async def test_a_skill_without_an_installed_hash_keeps_any_different_text(rig, tmp_path, different):
+def older_install(rig, skill):
+    path = rig.service.capabilities._path(-1, skill["id"])
+    record = path.with_name(".raphael-source.json")
+    info = json.loads(record.read_text(encoding="utf-8"))
+    del info["installed_hash"]
+    record.write_text(json.dumps(info), encoding="utf-8")
+    return path
+
+
+async def test_older_skills_keep_edits_made_in_raphael_and_update_clean_copies(rig, tmp_path):
+    root = tmp_path / "reports"
+    weather = skill_folder(root, "weather")
+    weekly = skill_folder(root, "weekly")
+    package = await imported(rig, root)
+    edited, clean = package["skills"]
+    older_install(rig, edited)
+    path = older_install(rig, clean)
+    mine = document("weather") + "\nCelsius only."
+    await edit(rig, edited, mine)
+    incoming = document("weather") + "\nInclude tomorrow."
+    latest = document("weekly") + "\nAdd charts."
+    (weather / "SKILL.md").write_bytes(incoming.encode())
+    (weekly / "SKILL.md").write_bytes(latest.encode())
+    after = await updated(rig, package)
+    assert [s["name"] for s in after["skills"] if s.get("update_waiting")] == ["weather"]
+    saved = await read(rig, edited)
+    assert saved["text"] == mine and saved["skill"]["update_text"] == incoming
+    assert (await read(rig, clean))["text"] == latest
+    local = latest + "\nUse a pie chart."
+    path.write_bytes(local.encode())
+    (weekly / "SKILL.md").write_bytes((latest + "\nAdd a table.").encode())
+    after = await updated(rig, package)
+    assert all(s.get("update_waiting") for s in after["skills"])
+    assert (await read(rig, clean))["text"] == local
+
+
+@pytest.mark.parametrize("refreshed", ["New source text.", "First edit.", None])
+async def test_an_old_edit_replaced_by_a_refresh_does_not_protect_the_current_copy(rig, tmp_path, refreshed):
     folder = skill_folder(tmp_path, "weather")
     package = await imported(rig, folder)
     skill, = package["skills"]
-    path = rig.service.capabilities._path(-1, skill["id"])
-    info = path.with_name(".raphael-source.json")
-    legacy = {"source": f"local:{folder}", "origin": "source", "files": []}
-    info.write_text(json.dumps(legacy), encoding="utf-8")
-    if different:
-        path.write_text(document("weather") + "\nCelsius only.", encoding="utf-8")
-    original = path.read_bytes()
-    for _ in range(2):
-        assert (await updated(rig, package))["skills"][0].get("update_waiting", False) == different
-        assert path.read_bytes() == original
-    (folder / "SKILL.md").write_text(document("weather") + "\nNew step.", encoding="utf-8")
-    await updated(rig, package)
-    if different:
-        assert path.read_bytes() == original
-        assert (await read(rig, skill))["skill"]["update_text"].endswith("New step.")
+    path = older_install(rig, skill)
+    if refreshed is not None:
+        await edit(rig, skill, document("weather") + "\nFirst edit.")
+        await edit(rig, skill, document("weather") + "\nSecond edit.")
+        (folder / "SKILL.md").write_bytes((document("weather") + "\n" + refreshed).encode())
+        shutil.copyfile(folder / "SKILL.md", path)
     else:
-        assert path.read_bytes().endswith(b"New step.")
+        path.write_bytes((document("weather") + "\nChanged outside Raphael.").encode())
+    latest = document("weather") + "\nNew forecast."
+    (folder / "SKILL.md").write_bytes(latest.encode())
+    assert not (await updated(rig, package))["skills"][0].get("update_waiting")
+    assert (await read(rig, skill))["text"] == latest
+
+
+async def test_a_refresh_reads_the_journal_once_until_it_finds_the_older_edit_and_rename(rig, tmp_path, monkeypatch):
+    root = tmp_path / "reports"
+    for name in ("daily", "weather", "weekly"):
+        skill_folder(root, name)
+    package = await imported(rig, root)
+    daily, weather, weekly = package["skills"]
+    journal = rig.service.capabilities.homes.state(-1) / "journal"
+    old = set(journal.glob("*.json"))
+    await edit(rig, weather, document("weather") + "\nCelsius only.")
+    await rig.call("skills.library.update", {"key": package["key"], "rename": {"id": weekly["id"], "name": "summary"}})
+    older_install(rig, weather)
+    older_install(rig, weekly)
+    for name in ("daily", "weather", "weekly"):
+        (root / name / "SKILL.md").write_bytes((document(name) + "\nNew step.").encode())
+    (journal / "unreadable.json").mkdir()
+    (journal / "unfinished.json").write_text('{"applied":', encoding="utf-8")
+    (journal / "partial.json").write_text("null", encoding="utf-8")
+    (journal / "missing.json").write_text(json.dumps({
+        "applied": True, "path": f"skills/{weather['id']}/SKILL.md",
+    }), encoding="utf-8")
+    (journal / "pending.json").write_text(json.dumps({
+        "applied": False, "path": f"skills/{weather['id']}/SKILL.md", "after_hash": "pending",
+    }), encoding="utf-8")
+    expected = sorted(set(journal.glob("*.json")) - old, reverse=True)
+    reads = []
+    original = Path.read_text
+    loop = get_ident()
+
+    def observe(path, *args, **kwargs):
+        if path.parent == journal:
+            reads.append(path)
+            assert get_ident() != loop
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", observe)
+    after = await updated(rig, package)
+    assert reads == expected
+    assert {s["name"] for s in after["skills"] if s.get("update_waiting")} == {"weather", "summary"}
+    assert (await read(rig, daily))["text"].endswith("New step.")
+
+
+async def test_updating_a_skill_with_an_installed_hash_does_not_read_the_journal(rig, tmp_path, monkeypatch):
+    folder = skill_folder(tmp_path, "weather")
+    package = await imported(rig, folder)
+    (folder / "SKILL.md").write_bytes((document("weather") + "\nNew step.").encode())
+    journal = rig.service.capabilities.homes.state(-1) / "journal"
+    original = Path.glob
+
+    def observe(path, *args, **kwargs):
+        assert path != journal
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "glob", observe)
+    assert not (await updated(rig, package))["skills"][0].get("update_waiting")
+    assert (await read(rig, package["skills"][0]))["text"].endswith("New step.")
 
 
 async def test_a_second_edit_makes_the_previous_replace_action_stale(rig, tmp_path):

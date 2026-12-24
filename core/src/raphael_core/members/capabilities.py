@@ -326,17 +326,19 @@ class MemberCapabilities(PluginSets, SkillLibrary, GrowingSkills):
     def _mirror(self, member_id: int, overrides=None) -> None:
         self._write_skill_mirror(member_id, self._owned_skill_inputs(member_id), overrides)
 
-    def _write_skill_mirror(self, member_id, inputs, overrides=None):
+    def _write_skill_mirror(self, member_id, inputs, overrides=None, *, journal_dates=True):
         skills = []
-        for skill, (_, _, path, _) in zip(self._read_skill_details(inputs), inputs, strict=True):
+        details = self._read_skill_details(inputs, journal_dates=journal_dates)
+        for skill, (_, _, path, _) in zip(details, inputs, strict=True):
             skills.append({**skill, **(overrides or {}).get(skill["id"], {}), "references": self._file_reference_hashes(member_id, path)})
         self.homes.mirror(member_id, "skills.json", json.dumps(skills, ensure_ascii=False, indent=2) + "\n")
 
-    async def _mirror_async(self, member_id, overrides=None):
+    async def _mirror_async(self, member_id, overrides=None, *, journal_dates=True):
         while True:
             revision = self.skill_revision()
             try:
-                await asyncio.to_thread(self._write_skill_mirror, member_id, self._owned_skill_inputs(member_id), overrides)
+                await asyncio.to_thread(self._write_skill_mirror, member_id, self._owned_skill_inputs(member_id), overrides,
+                                        journal_dates=journal_dates)
             except OSError:
                 if revision == self.skill_revision():
                     raise

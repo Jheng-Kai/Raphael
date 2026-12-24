@@ -279,13 +279,19 @@ class SkillPackages:
     def _installed_skills(self, rows):
         installed = {}
         aliases = {}
+        journals = {}
         for row in rows:
             info = self._source_info(row)
             path = self.cap.homes.safe(self.cap.library_folder() / str(row["id"]) / "SKILL.md")
             data = installed_text(path)
             revision = digest(data)
-            edits = data if revision != info.get("installed_hash") else None
-            installed[row["id"]] = InstalledSkill(path, info, revision, edits)
+            baseline = info.get("installed_hash")
+            if baseline is None:
+                _, written = self.cap._latest_skill_change(journals, SHARED, f"skills/{row['id']}/SKILL.md")
+                edited = written == revision
+            else:
+                edited = baseline != revision
+            installed[row["id"]] = InstalledSkill(path, info, revision, data if edited else None)
             plugin, _, slug = row["name"].rpartition(":")
             aliases.setdefault((plugin.casefold(), info["upstream_name"]), []).append((slug, info.get("renamed", True)))
         return installed, aliases
@@ -429,7 +435,7 @@ class SkillPackages:
         finally:
             await asyncio.to_thread(shutil.rmtree, temp)
         stamp = datetime.now().isoformat()
-        await self.cap._mirror_async(member, {i: {"updated_at": stamp} for i in ids})
+        await self.cap._mirror_async(member, {i: {"updated_at": stamp} for i in ids}, journal_dates=not installed)
         return key, ids
 
     def _group_for(self, member, key, local, documents, origin, prepared):
