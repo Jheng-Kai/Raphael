@@ -49,6 +49,7 @@ const SOFT = new Map([
   [".owner-question .question-own:focus-within", /^border-color: var\(--line-focus\)$/],
   [".draft-group-pill:focus-within", /^border-color: var\(--line-focus\)$/],
   [".draft-more-body .mb-fin:focus", /^border-color: var\(--line-focus\)$/],
+  [".mb-fin:focus", /^border-color: var\(--line-focus\)$/],
   [".field:focus-within", /^border-color: var\(--line-focus\)$/],
   [".field.search:focus-within", /^border-color: var\(--line-focus\)$/],
 ]);
@@ -90,6 +91,7 @@ describe("focus rings follow the keyboard only", () => {
       /^\.sel\[aria-expanded="true"\]$/,
       /\.mp-dd\[aria-expanded="true"\]$/,
       /^(:where\(:root\[data-keys\]\) )?\.field:focus-within$/,
+      /^(:where\(:root\[data-keys\]\) )?\.mb-fin:focus$/,
       /^(:where\(:root\[data-keys\]\) )?\.ra-find:focus-within$/,
       /^(:where\(:root\[data-keys\]\) )?\.trybox:focus$/,
       /^(:where\(:root\[data-keys\]\) )?\.mem-(body|title):focus$/,
@@ -99,6 +101,7 @@ describe("focus rings follow the keyboard only", () => {
     );
     expect(bad).toEqual([]);
     expect(rules.find((rule) => rule.file === "main/styles.css" && rule.selectors.includes(".field:focus-within"))?.body.trim()).toBe("border-color: var(--line-focus);");
+    expect(rules.find((rule) => rule.file === "main/members.css" && rule.selectors.includes(".mb-fin:focus"))?.body.trim()).toBe("border-color: var(--line-focus);");
   });
 
   test("a jump lights nothing: the composer looks the same focused, and the opened turn has no tint", () => {

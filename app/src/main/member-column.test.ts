@@ -6,6 +6,7 @@ import { installContextMenus } from "./context-menu";
 import { setLocale, t } from "./i18n";
 import { writeDraftWords } from "./composer-drafts";
 import { closeMenu } from "./ui";
+vi.mock("./api", async original => ({ ...(await original<typeof import("./api")>()), core: vi.fn(async () => ({ turns: [] })) }));
 vi.mock("./group-chats", () => ({ createRoomsSection: () => document.createElement("section"), openNewGroupChat: vi.fn() }));
 import type { Member, MembersList } from "./types";
 
@@ -247,7 +248,7 @@ describe("the column, used", () => {
     rect.mockRestore();
   });
 
-  test("search and plus stand side by side at the top, and search opens a card of every member with 新增角色 at its foot", () => {
+  test("search and plus stand side by side at the top, and search opens a card of every member and then 新增角色, each under its group's name", async () => {
     const column = mount();
     expect([...column.el.querySelectorAll(".mb-top [data-col]")].map(button => button.getAttribute("data-col"))).toEqual(["search", "add"]);
     expect(column.el.querySelector("input")).toBeNull();
@@ -255,13 +256,19 @@ describe("the column, used", () => {
     const card = document.querySelector<HTMLElement>("#app-popover.side-search")!;
     const input = card.querySelector<HTMLInputElement>(".side-search-input")!;
     expect(document.activeElement).toBe(input);
-    const rows = () => [...card.querySelectorAll<HTMLElement>(".side-search-row")].map(row => row.dataset.member);
-    expect(rows()).toEqual(["1", "2", "3", "4"]);
+    const rows = () => [...card.querySelectorAll<HTMLElement>(".side-search-row")].map(row => row.dataset.member ?? (row.hasAttribute("data-search-new") ? "new" : ""));
+    const names = () => [...card.querySelectorAll(".side-search-label")].map(label => label.textContent);
+    expect(rows()).toEqual(["1", "2", "3", "4", "new"]);
+    expect(names()).toEqual(["團隊", "指令"]);
     expect(card.querySelector('[data-member="1"] .side-search-main span')!.textContent).toBe("第 17 號工單已開");
     input.value = "信箱"; input.dispatchEvent(new Event("input"));
     expect(rows()).toEqual(["4"]);
+    expect(names()).toEqual(["團隊"]);
+    input.value = "新增"; input.dispatchEvent(new Event("input"));
+    expect(rows()).toEqual(["new"]);
     input.value = "沒有這個人"; input.dispatchEvent(new Event("input"));
-    expect(card.querySelector(".mb-none")!.textContent).toBe("沒有相符的名字");
+    expect(rows()).toEqual([]);
+    await vi.waitFor(() => expect(card.querySelector(".mb-none:only-child")?.textContent).toBe("沒有相符項目"));
     input.value = "老師"; input.dispatchEvent(new Event("input"));
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(host.select).toHaveBeenCalledWith(3);

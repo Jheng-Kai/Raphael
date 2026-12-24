@@ -50,10 +50,10 @@ test("a button or a word under the Mac buttons is found, and the window's empty 
 
 test("on a Mac the sidebar's top row leaves the window's own buttons their place: Raphael's entry has a row of its own below them, in the list and on the rail, and its room is kept before it is shown", () => {
   const mac = ':root[data-platform="macos"]', open = `${mac}:not([data-sidebar-collapsed]) .side .mb-top`, rail = `${mac}[data-sidebar-collapsed] .side .mb-top`;
-  const [above, , below] = pixels(value(rule(sidebar, ".side .mb-top"), "padding"));
+  const [above, , below = above] = pixels(value(rule(sidebar, ".side .mb-top"), "padding"));
   const row = rule(entries, open), entry = rule(entries, ".side .mb-top .rz-entry");
   expect(row).toContain("flex-wrap: wrap; align-content: flex-start;");
-  expect(rule(entries, `${open} .rz-entry`)).toContain("order: 1; flex: 1 0 calc(100% + var(--sp-1)); margin-right: calc(-1 * var(--sp-1));");
+  expect(rule(entries, `${open} .rz-entry`)).toContain("order: 1; flex: 1 0 100%;");
   const second = above + sum(value(rule(sidebar, ".side .btn.mb-tool"), "min-height")) + sum(value(row, "row-gap"));
   expect(second).toBeGreaterThanOrEqual(lights.bottom + air);
   expect(sum(value(row, "min-height"))).toBe(second + sum(value(entry, "height")) + below);

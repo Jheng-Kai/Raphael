@@ -27,7 +27,7 @@ export function openPrimaryPicker(o: PrimaryPickerOptions): Promise<number | nul
       cls: "mb-chat-picker mb-primary-picker",
       navigationSuspend: true,
       body:
-        `<input class="mb-fin" type="search" data-primary-search placeholder="${esc(t("members.sidePickerHint"))}" aria-label="${esc(t("members.sidePickerHint"))}" autocomplete="off" spellcheck="false">` +
+        `<label class="field search">${ico("search")}<input type="search" data-primary-search placeholder="${esc(t("members.sidePickerHint"))}" aria-label="${esc(t("members.sidePickerHint"))}" autocomplete="off" spellcheck="false"></label>` +
         `<div class="mb-chat-choices"${o.immediate ? ` role="group"` : ` role="radiogroup"`} aria-label="${esc(title)}"></div>`,
       actions: o.immediate ? {} : {
         secondary: btn(esc(t("common.cancel")), "", ' data-dlg="cancel"'),
@@ -58,7 +58,7 @@ export function openPrimaryPicker(o: PrimaryPickerOptions): Promise<number | nul
         ? shown
             .map((member) =>
               btn(
-                `${faceHTML(member, 34)}<span class="mb-chat-text"><b>${esc(member.name)}</b>${member.blurb || memberRole(member) ? `<small>${esc(member.blurb || memberRole(member))}</small>` : ""}</span>${member.id === chosen ? ico("check") : ""}`,
+                `${faceHTML(member, 40)}<span class="mb-chat-text"><b>${esc(member.name)}</b>${member.blurb || memberRole(member) ? `<small>${esc(member.blurb || memberRole(member))}</small>` : ""}</span>${member.id === chosen ? ico("check") : ""}`,
                 "mb-chat-choice",
                 o.immediate ? ` data-dlg="pick" data-id="${member.id}"` : ` role="radio" aria-checked="${member.id === chosen}" data-dlg="pick" data-id="${member.id}"`,
               ),

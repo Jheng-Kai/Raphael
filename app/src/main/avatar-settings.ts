@@ -75,7 +75,7 @@ export function cropDialog(url: string, title: () => string = () => t("settings.
       `<h2 id="av-crop-title">${esc(title())}</h2>` +
       `<div class="av-crop-view" tabindex="0" aria-label="${esc(t("settings.avatarFrame"))}">` +
       `<img src="${esc(url)}" alt="" draggable="false"><div class="av-crop-ring" hidden><span class="av-crop-grid"></span></div><div class="av-crop-frame" hidden>${corners}</div></div>` +
-      actionRow({ cls: "av-crop-act", secondary: btn(esc(t("common.cancel")), "", ' data-act="crop-cancel"'), primary: { label: esc(t("settings.avatarDone")), attrs: ' data-act="crop-done"' } }) +
+      actionRow({ cls: "av-crop-act mb-dlg-act", secondary: btn(esc(t("common.cancel")), "", ' data-act="crop-cancel"'), primary: { label: esc(t("settings.avatarDone")), attrs: ' data-act="crop-done"' } }) +
       `</div>`;
     const stage = scrim.querySelector<HTMLElement>(".av-crop-view")!;
     const img = stage.querySelector("img")!;
@@ -194,7 +194,7 @@ export function cropDialog(url: string, title: () => string = () => t("settings.
       scrim.querySelector('[data-act="crop-done"]')!.textContent = t("settings.avatarDone");
     });
     stopOutside = registerDismissal(scrim.querySelector<HTMLElement>(".av-crop")!, () => close(null), undefined, undefined, { step: () => true });
-    scrim.querySelector<HTMLElement>('[data-act="crop-done"]')!.focus();
+    scrim.querySelector<HTMLElement>('[data-act="crop-done"]')!.focus({ preventScroll: true });
   });
 }
 

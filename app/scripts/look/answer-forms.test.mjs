@@ -321,14 +321,14 @@ it("all data, shopping and travel scenes measure the width of the reply", () => 
 it("reply measurements match the bubble edge within one pixel and reserve wider space only for visible tables", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = `<section class="thread"><div class="ra-body"><div class="chat-message" data-reply>
-    <div class="ans-line"><div class="ans" data-table><div class="message-text"><p>Words</p><section class="rich-block message-table"><div class="rich-scroll"></div></section><section class="rich-block message-tasks"></section></div></div><div class="message-actions">Copy</div></div>
+    <div class="ans-line"><div class="ans" data-table><div class="message-text"><p>Words</p><section class="rich-block message-table"><div class="rich-scroll"></div></section><section class="rich-block message-code"></section><section class="rich-block message-tasks"></section></div></div><div class="message-actions">Copy</div></div>
     <section class="rich-block message-forecast"></section><section class="rich-block answer-form-pending"></section>
     <div class="ans-line"><div class="ans"><div class="message-text"><p>More words</p></div></div></div></div></div></section>`;
-  const start = { room: 752, wide: 670, table: 642, words: 532, plain: 560, card: 560, buttons: 60, overflow: 0, offset: 0, indent: 0 };
+  const start = { room: 752, wide: 670, table: 642, code: 642, words: 532, plain: 560, card: 560, buttons: 60, overflow: 0, offset: 0, indent: 0 };
   let at = { ...start };
   browser.HTMLElement.prototype.checkVisibility = () => true;
   browser.HTMLElement.prototype.getBoundingClientRect = function () {
-    const width = this.matches(".message-table, .rich-scroll") ? at.table : this.matches(".message-text > *") ? at.words : this.matches(".rich-block") ? at.card :
+    const width = this.matches(".message-table, .rich-scroll") ? at.table : this.matches(".message-code") ? at.code : this.matches(".message-text > *") ? at.words : this.matches(".rich-block") ? at.card :
       this.matches(".ans") ? this.matches("[data-table]") ? at.wide : at.plain : this.matches(".message-actions") ? at.buttons : this.matches(".chat-message") ? at.indent + at.wide + 4 + at.buttons : at.room;
     const left = 40 + (this.closest("[data-table]") ? at.indent : 0) + (this.matches(".message-text > *, .rich-scroll") ? 14 : this.matches(".message-actions") ? at.wide + 4 : this.matches(".message-forecast") ? at.offset : 0);
     return { left, right: left + width, height: 100, width };
@@ -347,16 +347,17 @@ it("reply measurements match the bubble edge within one pixel and reserve wider 
     expect(() => check({ wide: 672 })).toThrow(/a table widens its bubble up to the room its buttons keep/);
     expect(() => check({ table: 700 })).toThrow(/message-table stays inside its bubble/);
     expect(() => check({ words: 560 })).toThrow(/the words beside a table keep the shared measure/);
+    for (const code of [532, 600]) expect(() => check({ code }), String(code)).toThrow(/code beside a wide table ends where the table does/);
     expect(() => check({ buttons: 120 })).toThrow(/inside the conversation/);
-    expect(() => check({ wide: 600, table: 572 })).not.toThrow();
-    expect(() => check({ wide: 600, table: 572, overflow: 100 })).toThrow(/before scrolling/);
+    expect(() => check({ wide: 600, table: 572, code: 572 })).not.toThrow();
+    expect(() => check({ wide: 600, table: 572, code: 572, overflow: 100 })).toThrow(/before scrolling/);
     expect(() => check({ overflow: 100 })).not.toThrow();
-    expect(() => check({ wide: 600, table: 572, overflow: 100, buttons: 148 })).not.toThrow();
+    expect(() => check({ wide: 600, table: 572, code: 572, overflow: 100, buttons: 148 })).not.toThrow();
     scroll.hidden = true;
     expect(() => check()).toThrow(/words end within the bubble edge/);
     expect(check({ wide: 560, table: 532 })[0].label).toBe("bubble");
     scroll.hidden = false;
-    const narrow = { room: 360, wide: 278, plain: 278, card: 278, table: 250, words: 250 };
+    const narrow = { room: 360, wide: 278, plain: 278, card: 278, table: 250, code: 250, words: 250 };
     expect(() => check(narrow)).not.toThrow();
     for (const changes of [{ card: 270 }, { plain: 280 }]) expect(() => check({ ...narrow, ...changes }), JSON.stringify(changes)).toThrow(/bubble edge/);
     doc.querySelectorAll(".message-forecast, .answer-form-pending, .ans-line:last-child").forEach(part => part.remove());

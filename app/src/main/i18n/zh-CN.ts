@@ -882,7 +882,6 @@ export const zhCN = {
   "chat.quotaReset": "，{p0} 重设",
   "chat.quotaLow": "{p0}（{p1}）额度只剩 {p2}",
   "chat.searchAll": "搜索名字和消息",
-  "chat.noMessages": "没有符合的消息",
   "chooser.title": "选择模型",
   "chooser.slot": "用于：{name}",
   "chooser.subscriptions": "订阅",

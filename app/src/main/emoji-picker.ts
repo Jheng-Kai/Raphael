@@ -15,7 +15,7 @@ export function quickReactionsHTML(chosen: readonly string[], attr: string): str
 }
 
 export function openReactionBar(anchor: HTMLElement, chosen: readonly string[], onPick: (emoji: string) => void): void {
-  const el = openPopover(anchor, quickReactionsHTML(chosen, "data-quick"), { className: "menu reaction-bar", role: "menu", label: t("chat.react") });
+  const el = openPopover(anchor, quickReactionsHTML(chosen, "data-quick"), { className: "menu reaction-bar", role: "menu", label: t("chat.react"), placement: "below" });
   void emojiSections().catch(() => {});
   el.addEventListener("click", (event) => {
     const button = (event.target as Element).closest<HTMLElement>("[data-quick]");

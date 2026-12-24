@@ -56,7 +56,8 @@ Up and Down move focus through the list in that order. There are no
 group names, no search box and no line under a tab's name. Each tab is its name, then sections: a small name
 over one rounded card (`--panel`) with shared row hairlines, the name left and the control right.
 `settings.paneGeneral` holds, in order: `settings.ownerSection` (the owner's picture, name and about me), `skin.title` (theme and language), `agent.title` (the
-routines' time zone) and the start-up section (the guide). Telegram, Slack and Discord are no section here: each member's panel
+routines' time zone) and the start-up section (the guide). The interface language and the time zone open one searchable list: the
+search line, then a row each with its name, its English name or zone at the right and a check before the chosen one. Telegram, Slack and Discord are no section here: each member's panel
 sets them up in its conversation. Older links land on `settings.paneGeneral`: `appearance` scrolls to its section, and
 `messaging` and `memory` open `settings.paneGeneral` as it is. `nav.apps` ("Connect apps") stays a dialog of its own from the sidebar (R-UI-111).
 This supersedes the About-you grouping and the search notes below.
@@ -82,7 +83,8 @@ model catalog keep their dialog layouts. Add provider opens with the search and 
 role-specific explanation when opened for a restricted role. A search with no matches says so (R-UI-188).
 Menus for models, languages, voices and skill access keep
 their picker rows.
-Safety's vault entries use flat rows with bottom hairlines. The safety rules table aligns actions,
+Safety's vault entries are rows of one card, each with its kind's icon on a tile and a chevron, under a
+section label and the filter tabs. The safety rules table aligns actions,
 verdicts and right-aligned controls in three columns. The `vault-list` and `safety-rules-icons` scenes
 cover those layouts.
 About puts the version, Help and license on one rounded card with no hairlines between rows.
@@ -112,7 +114,7 @@ npm run look -- profile appearance dictation tools safety models about settings-
 
 `settings-shell` checks the pane order and refuses group names, the search and a line under a tab's name on every settings scene, and that the close stays at the dialog's top right while the page scrolls (R-UI-179, R-UI-182).
 
-The dialog's one form: 904 x 704 px (less in a small window) with 20 px corners, the list of pages 217 px wide behind a hairline, and one close, `.modal > .modal-x`, that belongs to the dialog and never to a page (R-UI-179). A page starts with its name at 23 px; once that has scrolled away `.modal-bar` comes in, a 52 px bar with the name in the middle (`scroll-marks.ts` sets `data-scrolled` on `.modal`). A page reached from another has `pageBar` instead: the way back, the name, the page's actions. A section's name starts where its card's words start (`--card-pad`, R-UI-172). `settings-shell`, `settings-alignment` and `content-width` measure them.
+The dialog's one form: 904 x 704 px (less in a small window) with 20 px corners, the list of pages 217 px wide behind a hairline, and one close, `.modal > .modal-x`, that belongs to the dialog and never to a page (R-UI-179). A page starts with its name at 22 px; once that has scrolled away `.modal-bar` comes in, a 52 px bar with the name in the middle (`scroll-marks.ts` sets `data-scrolled` on `.modal`). A page reached from another has `pageBar` instead: the way back, the name, the page's actions. A section's name starts where its card's words start (`--card-pad`, R-UI-172). `settings-shell`, `settings-alignment` and `content-width` measure them.
 
 ## Signed updates
 
@@ -207,10 +209,10 @@ The footer opens account settings; connected apps live only in Connections.
 
 
 Models in use includes one Quick questions row directly below Raphael's answer.
-The model uses the shared provider/model card and chooser, with the shortcut's
-purpose and price on the left, or above the picker at narrow widths. An empty quick model displays and inherits the answer
+The model uses the shared dropdown (the maker's mark and the model's name) and chooser, with the shortcut's
+purpose, the provider and the price on the left, or above the dropdown at narrow widths. An empty quick model displays and inherits the answer
 model. Quick effort is chosen inside the chooser, in the same effort row as the answer
-model's (never a separate control beside the card); a newly chosen
+model's (never a separate control beside the dropdown); a newly chosen
 model starts at low, and under `chooser.same` ("Same as answer") the row is the answer model's. The core
 still saves the quick model and its effort apart (`quick_model`, `quick_effort`).
 API effort metadata and CLI effort mappings follow their existing catalogs. Every effort
@@ -257,7 +259,7 @@ npm run look -- chatgpt-signed-out chatgpt-signed-in chooser-chatgpt-signed-out 
 npm run look -- model-choices-answer model-choices-cleanup model-choices-stt model-choices-local model-choices-local-selected settings-local-stt --theme both --width 1120,720,1920x1080
 ```
 
-Speech to text on this PC (`settings-local-stt`, the fixture flag `localSpeech`, R-MODEL-07) reads the local model's name over `picker.tabLocal` ("Local") with no mark: the
+Speech to text on this PC (`settings-local-stt`, the fixture flag `localSpeech`, R-MODEL-07) reads the local model's name in its dropdown with no mark, and `picker.tabLocal` ("Local") under the row's name: the
 cloud model kept for later lends it neither its name nor its maker's mark, and the name lines up with the other unmarked choices.
 
 Claude Code's tab of the chooser (`chooser-claude-models`, R-MODEL-04) lists what Claude Code

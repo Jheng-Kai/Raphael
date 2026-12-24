@@ -87,7 +87,7 @@ test("the actions of a message with pictures stand against its bubble, never aga
   expect(beside(false)).toEqual(["copy-message"]);
   expect(beside(true)).toEqual(["copy-message", "edit-message"]);
   expect(readFileSync("src/main/styles.css", "utf8")).toContain(".btn.icon.row { width: var(--h-ctl-sm);");
-  expect(css).toContain(".owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); top: anchor(bottom); translate: 0 calc(var(--h-message-action) / 2 - var(--pa-br) - 100%); }");
+  expect(css).toContain(".owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; grid-area: auto; align-self: end; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); bottom: anchor(bottom); translate: 0 calc(50% - var(--pa-br)); }");
   expect(css).not.toContain("display: contents");
   expect(css).not.toContain("grid-template-columns: subgrid");
   expect(parse(pendingTurnHTML("", "app", { face: () => "" }, pictures(2))).querySelector(".owner-content > .bubble")).toBeNull();

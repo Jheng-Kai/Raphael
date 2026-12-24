@@ -272,7 +272,9 @@ One parser in `message-content.ts` returns ordered text, table, code, diagram an
 image blocks for chief, member and group replies, stored/streamed content, search
 and copy. Each authored message is one bubble that holds its words, lists, tables, code,
 checklists and toggles; diagrams, images and answer forms are cards between bubbles. Owner
-content stays plain with its existing collapse. A table in sight takes its bubble past its
+content draws the same blocks, with its existing collapse. A table's
+chart and Copy stand as a pill on the bubble's side (R-UI-205), the buttons and a room's faces stand level with a
+bubble's last line (R-UI-206), and one speaker's run in a room reads as one group (R-UI-207). A table in sight takes its bubble past its
 limit as needed, up to the conversation width, wraps and scrolls inside the bubble when
 needed, copies as TSV and preserves Markdown in whole-reply copy. Code scrolls locally, never
 executes, and loads only eight small highlighting grammars when needed. Mermaid
@@ -309,14 +311,14 @@ apply.
 
 ## Sidebar redesign
 
-One sidebar (280px, R-SIDE-01) has no brand. Search and plus stand side by side at the top as two
+One sidebar (300px, R-SIDE-01) has no brand. Search and plus stand side by side at the top as two
 36px soft round buttons; search opens a card in the middle of the dimmed window, across and down (R-MENU-04), with the
 field, every member as face, name and last line, message results once words are typed, and `members.newMember` ("New teammate")
-at its foot (Enter opens the first row). The edge drags the list down to an 88px rail of faces (hover
+as the last row, each group under its name (Enter opens the first row). The edge drags the list down to an 88px rail of faces (hover
 names a face; the plus moves above the owner, with no search on the rail), which is also what the list is under 768px. The chief, without a star, is the first ordinary row; any pinned member leaves the
 rows for a larger centered face above its name at the top, over one continuous list of member rows and unframed group face grids (up to four faces).
-Each folder heading shows how many members it holds (the hidden section how many it hides), and the
-count gives way to the chevron on hover; once the owner has a folder, members in none get the ungrouped heading. Times
+A folded folder's heading shows how many members it holds (the hidden section how many it hides), and the
+count gives way to the chevron on hover; an open one shows no count; once the owner has a folder, members in none get the ungrouped heading. Times
 appear on hover, and current-page selection remains unique. The footer is a list without a
 separator: one row, the owner's face (the account menu, [Navigation](navigation.md)) and the Connections pill. Native `owner-face`
 proves a window that loaded before the core still hears it and shows the saved photo.

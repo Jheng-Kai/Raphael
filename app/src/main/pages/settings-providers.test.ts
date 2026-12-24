@@ -101,6 +101,23 @@ test("mouse Back and Forward retrace Slack, Connectors and the conversation", as
   });
 });
 
+test("the interface language opens the searchable list, a second press closes it, a redraw keeps what is typed and a choice is stored", async () => {
+  await mount("general");
+  click('.sel[data-k="ui-language"]');
+  const search = () => document.querySelector<HTMLInputElement>("#app-popover.lang-menu [data-choice-search]");
+  expect(search()).not.toBeNull();
+  expect(document.querySelector('#app-popover [aria-checked="true"]')!.getAttribute("data-choice")).toBe("en");
+  click('.sel[data-k="ui-language"]');
+  expect(search()).toBeNull();
+  click('.sel[data-k="ui-language"]');
+  search()!.value = "japanese"; search()!.dispatchEvent(new Event("input"));
+  send({ type: "SettingsChanged" }); await flush();
+  expect([...document.querySelectorAll<HTMLElement>("#app-popover [data-choice]")].map(row => [row.dataset.choice, row.querySelector(".msource")!.textContent])).toEqual([["ja", "Japanese"]]);
+  click('#app-popover [data-choice="ja"]');
+  expect(setDevice).toHaveBeenLastCalledWith({ ui_language: "ja" });
+  expect(search()).toBeNull();
+});
+
 test("mouse Back closes a plugin menu, then returns from a skill to its plugin, to the team skill list, then closes Settings", async () => {
   api.core.mockResolvedValue({ members: [], packages: [{
     key: "set:1", name: "Example plugin", kind: "plugin", source: "", description: "", version: "",
@@ -267,7 +284,7 @@ test("快速提問 picks its effort inside the model list, as the answer model d
   expect(page.el.querySelector('[data-row="quick-model"]')!.textContent).toContain("Raphael's quick question");
   expect(page.el.querySelector('[data-row="quick-model"] .models-purpose-note')).toBeNull();
   expect(page.el.querySelector('[data-k="quick-model"] .mp-tname')!.textContent).toBe("Fast");
-  expect(page.el.querySelector('[data-k="quick-model"] .mp-source')!.textContent).toContain("Codex");
+  expect(page.el.querySelector('[data-row="quick-model"] .lbl .mp-from')!.textContent).toContain("Codex");
   expect(page.el.querySelector('[data-price="quick-model"]')!.textContent).toBe(t("brains.subscription"));
   expect(page.el.querySelector('[data-row="quick-model"] [data-k="quick-effort"]')).toBeNull();
   click('[data-k="quick-model"]');
@@ -447,7 +464,7 @@ test("keeps drawing and video unset until the owner chooses their separate paid 
     expect(row).not.toBeNull();
     expect(row!.textContent).toContain("Not set");
     expect(row!.textContent).toContain("paid API");
-    expect(row!.querySelector('.mp-source')!.textContent).toBe("");
+    expect(row!.querySelector('.lbl .mp-from')!.textContent).toBe("");
   }
   expect(api.settingsSet).not.toHaveBeenCalled();
 });
@@ -511,12 +528,16 @@ test("models in use precede subscription accounts and providers, login uses the 
   expect(api.brainsCliLogin).toHaveBeenCalledWith("claude");
   api.brainsCli.mockResolvedValue({ clis: [{ ...claude, logged_in: true, available: true, version: "2.1", models: [{ id: "cli:claude:sonnet", name: "Claude Sonnet", is_default: true }] }] });
   send({ type: "BrainsChanged" }); await flush();
-  expect(page.el.querySelector('.cli-card:not([data-chatgpt-card])')!.textContent).toContain("Signed in · v2.1");
+  expect(page.el.querySelector('.cli-card:not([data-chatgpt-card])')!.textContent).toContain("Signed in\u00a0· v2.1");
   expect(page.el.querySelector('[data-cli="claude"]')).toBeNull();
   click('[data-model-picker="answer"] .mp-trigger');
   expect(document.querySelector('[data-source="cli:claude"]')).not.toBeNull();
+  const source = (): string => page.el.querySelector('[data-row="quick-model"] .lbl .mp-from')!.textContent!;
+  expect(source()).not.toContain("Claude Code");
+  api.settingsSet.mockImplementation(async (key: string, value: string) => ({ settings: { [key]: value } }));
   click('[data-source="cli:claude"]'); click('.mp-opt[data-id="cli:claude:sonnet"]'); click('[data-dlg="use"]'); await flush();
   expect(api.settingsSet).toHaveBeenCalledWith("quick_model", "cli:claude:sonnet");
+  expect(source()).toContain("Claude Code");
   click('[data-model-picker="cleanup"] .mp-trigger');
   expect(document.querySelector('[data-source="cli:claude"]')).toBeNull();
 });

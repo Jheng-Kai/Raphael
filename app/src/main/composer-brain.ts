@@ -143,7 +143,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     const item = sources.find(row => row.id === source);
     const title = item ? `${sourceMarkHTML(item)}<span>${esc(item.name)}</span>` : `<span>${esc(t("chooser.title"))}</span>`;
     return headHTML(title) +
-      ((item?.models.length ?? 0) > SEARCH_FROM ? `<input type="search" class="cb-search" aria-label="${esc(t("chooser.search"))}" placeholder="${esc(t("chooser.search"))}" value="${esc(query)}">` : "") +
+      ((item?.models.length ?? 0) > SEARCH_FROM ? `<label class="lang-search">${ico("search")}<input type="search" class="cb-search" autocomplete="off" spellcheck="false" aria-label="${esc(t("chooser.search"))}" placeholder="${esc(t("chooser.search"))}" value="${esc(query)}"></label>` : "") +
       `<div class="cb-list" role="radiogroup" aria-label="${esc(t("chooser.title"))}">${rowsHTML(item)}</div>`;
   }
 
@@ -236,7 +236,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   }
   function open(button: HTMLButtonElement): void {
     source = ""; query = ""; modelTries = 0; view = "now"; paintedWho = paintedDepth = paintedBody = null;
-    menu = openPopover(button, `<div class="cb-card cb-body" hidden></div><div class="cb-card cb-now"><div class="cb-now-who"></div><div class="cb-depth-slot"></div></div>`,
+    menu = openPopover(button, `<div class="cb-body" hidden></div><div class="cb-now"><div class="cb-now-who"></div><div class="cb-depth-slot"></div></div>`,
       { className: "menu cb-menu", role: "dialog", label: t("chooser.title"), placement: "above", navigation: { restore: () => () => { if (button.isConnected) open(button); } }, onClose: () => { menu = null; clearTimeout(modelTimer); } });
     resetMenuViews();
     bindNavLayer(menu, back, { active: () => view !== "now" });

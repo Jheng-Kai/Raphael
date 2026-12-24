@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { closeMenu, esc, ico, openPopover } from "./ui";
+import { type IconName, closeMenu, esc, ico, openPopover } from "./ui";
 import { findsName } from "./find-match";
 import { IS_MAC, primaryKey } from "../shared/platform";
 
@@ -36,7 +36,10 @@ export function shortcut(event: KeyboardEvent, mac = IS_MAC): string | null {
   return null;
 }
 
-export interface Command { id: string; label: string; face?: string; keys?: string; run(): void }
+export interface Command { id: string; label: string; group?: string; face?: string; keys?: string; run(): void }
+
+export const searchLabelHTML = (words: string): string => `<div class="side-search-label">${esc(words)}</div>`;
+export const searchIconHTML = (name: IconName): string => `<span class="side-search-icon">${ico(name)}</span>`;
 
 export function openCommandPalette(anchor: HTMLElement, commands: Command[]): void {
   if (document.querySelector('[data-command-palette]')) { closeMenu(); return; }
@@ -55,7 +58,7 @@ export function openCommandPalette(anchor: HTMLElement, commands: Command[]): vo
   const draw = (): void => {
     const query = input.value.trim().toLocaleLowerCase();
     const found = commands.filter(command => `${command.label} ${command.keys ?? ""}`.toLocaleLowerCase().includes(query) || findsName([command.label], query));
-    results.innerHTML = found.map(command => `<button type="button" class="nav side-search-row" data-command="${esc(command.id)}">${command.face ?? ""}<span class="side-search-main"><b>${esc(command.label)}</b></span>${command.keys ? `<span class="side-search-keys">${esc(command.keys)}</span>` : ""}</button>`).join("") || `<p class="mb-none">${esc(t("shortcuts.empty"))}</p>`;
+    results.innerHTML = found.map((command, at) => `${command.group && command.group !== found[at - 1]?.group ? searchLabelHTML(command.group) : ""}<button type="button" class="nav side-search-row" data-command="${esc(command.id)}">${command.face ?? ""}<span class="side-search-main"><b>${esc(command.label)}</b></span>${command.keys ? `<span class="side-search-keys">${esc(command.keys)}</span>` : ""}</button>`).join("") || `<p class="mb-none">${esc(t("shortcuts.empty"))}</p>`;
   };
   input.addEventListener("input", draw);
   results.addEventListener("click", event => {

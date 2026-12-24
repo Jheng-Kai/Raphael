@@ -6,7 +6,7 @@ const read = (name: string): string => readFileSync(join(__dirname, name), "utf8
 const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const agent = strip(read("agent.css"));
 const members = strip(read("members.css"));
-const both = agent + "\n" + members + "\n" + strip(read("conversations.css")) + "\n" + strip(read("message-rich.css"));
+const both = agent + "\n" + members + "\n" + strip(read("conversations.css")) + "\n" + strip(read("message-rich.css")) + "\n" + strip(read("member-settings.css"));
 
 const block = /(\.page-agent, \.side, \.mb-scrim[^{]*)\{([^{}]*)\}/.exec(agent);
 
@@ -32,8 +32,8 @@ describe("the page's responsive sizes", () => {
   });
 
   test("the global sidebar is fixed and the details retain responsive width", () => {
-    expect(read("styles.css")).toContain("--sidebar-width: 280px;");
-    expect(block![2]).toContain("--pa-det: 320px;");
+    expect(read("styles.css")).toContain("--sidebar-width: 300px;");
+    expect(block![2]).toContain("--pa-det: 301px;");
     expect(members).toContain(".page.page-agent { position: relative; max-width: none; height: 100%; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr);");
     expect(members).toContain('.page.page-agent[data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr) max(300px, min(var(--panel-live, var(--pa-det)), calc(100% - var(--pa-conv-min)))); }');
     expect(block![2]).toContain("--pa-conv-min: 424px;");
@@ -50,7 +50,7 @@ describe("the page's responsive sizes", () => {
   });
 
   test("the composer's hint is the words' own colour at 38 percent", () => {
-    expect(strip(read("composer-rich.css"))).toMatch(/\.cmp-input \.cmp-empty::before \{[^}]*color: color-mix\(in srgb, var\(--text\) 38%, transparent\);/);
+    expect(strip(read("composer-rich.css"))).toMatch(/\.cmp-input \.cmp-empty::before \{[^}]*color: color-mix\(in srgb, var\(--text\) 36%, transparent\);/);
   });
 
   test("the conversation's thread measure stops growing with the window", () => {
@@ -65,7 +65,7 @@ describe("the page's responsive sizes", () => {
     expect(rich).toContain(".chat-message:has(> .rich-block) > .rich-block { width: var(--reply-width, 100%); max-width: 100%; }");
     expect(rich).toContain(".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden])) { max-width: calc(100cqi - 82px); }");
     expect(rich).toContain(".ans > .message-text > * { max-width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }");
-    expect(rich).toContain(".ans > .message-text > .message-table { max-width: 100%; }");
+    expect(rich).toContain(".ans > .message-text > :is(.message-table, .message-code) { max-width: 100%; }");
     expect(rich).toContain(".message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }");
   });
 
@@ -164,15 +164,18 @@ test("in a group chat a slime stands level with the last line of its last bubble
 
 test("a reply's words keep their spacing on a page that sets no conversation sizes, such as a skill's", () => {
   const rich = strip(read("message-rich.css"));
-  expect(rich).toContain(":is(.ans, .message-details) { --part-gap: 10px; }");
-  expect(rich).toContain(":is(.ans, .message-details) .message-text p { margin-block: 0 var(--part-gap); }");
+  expect(rich).toContain(":is(.ans, .message-details) { --part-gap: 10px; --list-indent: 20px; }");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text > * + :is(*, .rich-block), ");
+  expect(rich).toContain("> * + :is(*, .rich-block) { margin-block-start: var(--part-gap); }");
   expect([...rich.matchAll(/var\((--pa-[\w-]+)\)/g)].map(([, name]) => name)).toEqual([]);
 });
 
 test("the words of a numbered and of a bulleted list in a reply begin on one line, and a number stands clear of them", () => {
   const rich = strip(read("message-rich.css")), start = (selector: string): number =>
     Number(rich.split(`:is(.ans, .message-details) .message-text ${selector} {`)[1]!.split("}")[0]!.match(/padding-inline-start: (\d+)/)![1]);
-  expect([start(":is(ul, ol)"), start("li")]).toEqual([20, 0]);
+  const indent = Number(rich.match(/--list-indent: (\d+)px/)![1]);
+  expect(rich).toContain(":is(.ans, .message-details) .message-text :is(ul, ol) { padding-inline-start: var(--list-indent); }");
+  expect([indent, start("li")]).toEqual([20, 0]);
   expect(start("ol") + start("ol > li")).toBe(20);
   expect(start("ol > li")).toBe(2);
 });

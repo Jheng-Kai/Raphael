@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test } from "vitest";
-import { KEYS_ATTRIBUTE, installFocusKeys } from "./focus-keys";
+import { KEYS_ATTRIBUTE, POINTER_ATTRIBUTE, installFocusKeys } from "./focus-keys";
 
 const keyed = (): boolean => document.documentElement.hasAttribute(KEYS_ATTRIBUTE);
+const pointing = (): boolean => document.documentElement.hasAttribute(POINTER_ATTRIBUTE);
 const press = (target: EventTarget, key: string): void => {
   target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 };
@@ -55,6 +56,20 @@ describe("the focus rings follow the keyboard only", () => {
     expect(keyed()).toBe(true);
     point(button);
     expect(keyed()).toBe(false);
+  });
+
+  test("a press marks the pointer until a key other than a modifier is used, so a menu opened by hand lights no row of its own", () => {
+    stop = installFocusKeys(document);
+    expect(pointing()).toBe(false);
+    point(document.body);
+    for (const key of ["Shift", "Control", "Alt", "Meta"]) press(document.body, key);
+    expect(pointing()).toBe(true);
+    press(document.body, "ArrowDown");
+    expect(pointing()).toBe(false);
+    point(document.body);
+    stop();
+    stop = undefined;
+    expect(pointing()).toBe(false);
   });
 
   test("taking it away removes the listeners and the mark", () => {

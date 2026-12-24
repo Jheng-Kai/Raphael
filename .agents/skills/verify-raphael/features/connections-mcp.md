@@ -124,13 +124,13 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
   rest; a chip that does not fit moves into `conn.moreCategories`, the row never wraps or scrolls); then, under `conn.all`, `conn.recommendedFor` ("Recommended for you") and a section of six apps for each
   category, each with `common.showAll` ("See all") (which chooses that chip). A chosen chip lists all its apps, drawn 24 at a time as the list scrolls; a
   search replaces the sections and ignores the chip; no count of the catalogue is anywhere.
-- A row is the app's mark on a white 40 px tile, its name, and `conn.connect` ("Connect") (a round button filled `--float-ctl`) or a check mark with `conn.tab.installed`. The row opens
+- A row is the app's mark on a white 40 px tile, its name, and `conn.connect` ("Connect") (a round button filled `--float-ctl`) or `conn.tab.installed` in quiet words. The row opens
   the app's page; `conn.connect` runs the existing flow (sign-in, key form, the conversation for n8n, own Google and developer apps).
 - The chip opens the list of the connected apps in the same dialog (rows with tile, name, line and switch; `conn.apps` and `conn.notConnected`
-  headings as before), behind a back chevron. Mouse Back and Esc step back from an app's page, then from that list, then close the dialog at its root.
+  headings as before), its name at 17 px over the rows and in the middle of the bar once that has scrolled away, behind a back chevron. Mouse Back and Esc step back from an app's page, then from that list, then close the dialog at its root.
 - A connected row is pressable: the mark, the name, the line and the gap open the app's page (the page the main view's row opens),
-  the switch only turns the app on or off; a row under the pointer has the pointer and `--float-hover` clear of its words, in the main view's rows too (scene `connect-apps-row-hover`). The back chevron (the
-  list's title row and every app's page) uses the shared back button, a 20 px chevron in a 36 px place, at the left of the page's bar (R-UI-182), on the ✕'s line; the connected list's title is in the middle of that bar. Scenes
+  the switch only turns the app on or off; a row under the pointer has the pointer and a 5 percent fill 12 px clear of its words, in the main view's rows too (scene `connect-apps-row-hover`). The back chevron (the
+  list's title row and every app's page) uses the shared back button, a 20 px chevron in a 36 px place, at the left of the page's bar (R-UI-182), on the ✕'s line. Scenes
   `connect-apps-connected-rows` (a real press on each part of a row, the keyboard, the switch, the hover) and `connect-app-from-row`; the check
   `connect-back` is on every scene that shows the chevron.
 - The owner's own list (Gmail, Google Calendar and Google Drive from Composio, an MCP server of their own, Notion, Hugging Face and GitHub built in,
@@ -138,11 +138,11 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
   of all seven (real `page.mouse` presses, each must open that app's own page), `-loaded` after every app's tools were read and after a `ConnectionsChanged`, `-late` and
   `-failed` with the tools slow or failing (`toolsLate`, `toolsFail`), `-straddled` with the core's event arriving between the button going down and coming up
   (`pressThrough`). A page that draws itself again from under a press loses it, so `load()` draws only when the reading changes what the dialog drew (`drawn`).
-- The check mark with `conn.tab.installed` of a main-view row is pressable (the row opens the app's page from anywhere but `conn.connect`): `connected-owner-state-press`, check `app-state-press`.
+- The words `conn.tab.installed` of a main-view row is pressable (the row opens the app's page from anywhere but `conn.connect`): `connected-owner-state-press`, check `app-state-press`.
   On an app's own page it stays words: its destination would be the page itself.
-- An app's page replaces the view. The way back stands alone in the page's bar, on the line of the dialog's close; the bar takes the mark and the name once the page's own have scrolled away (`data-late-title`). On the row under it are the mark on a 56 px white tile, the name and,
-  ending the row on the same centre line, `conn.connect` (white, round) or, when connected, a check mark with `conn.tab.installed` and its ⋯ before its rightmost switch; a paragraph; accounts; for a connected app
-  a `conn.toolsHeading` ("Tools") card (kind switches, the folded tool list); a `conn.info` ("Information") card (`conn.info.provider`, `conn.info.category`, `conn.info.signIn`, `conn.server`, `conn.toolsHeading`) of 38 px rows; the latest actions and
+- An app's page replaces the view. The way back stands alone in the page's bar, on the line of the dialog's close; the bar takes the mark, the name and `conn.connect` once the page's own have scrolled away (`data-late-title`). On the row under it are the mark on a 56 px white tile, the name and,
+  ending the row on the same centre line, `conn.connect` (white, round) or, when connected, `conn.tab.installed` in quiet words and its ⋯ before its rightmost switch; a paragraph; the accounts card with a badge for each status; for a connected app
+  a `conn.toolsHeading` ("Tools") card (kind switches, the folded tool list); a `conn.info` ("Information") card (`conn.info.provider`, `conn.info.category`, `conn.info.signIn`, `conn.server`, `conn.toolsHeading`, and for a server of the owner's own `conn.form.command` and `conn.form.env`) of 38 px rows, each card a hairline with no fill under a small label; the latest actions and
   the `conn.tryIt` ("Try it"), sign-in and refresh buttons. After a sign-in from a page the page stays and shows the connected state. `conn.tryIt` opens the conversation with its
   example after whatever waits in the composer (R-WORDS-01).
 - The colour rule for everything that floats (R-FLOAT-01, with the dialog layer `--dialog` of R-FLOAT-03): `--float`, `--float-edge`, `--float-ctl`, `--float-hover`, `--float-sel`,
@@ -769,11 +769,10 @@ may scroll. The results fill the allocated flex space with layout and size
 containment, so their intrinsic height does not expand the fixed toolbar shell.
 Search, empty results and the optional key setup retain that layout.
 
-The custom MCP form keeps its trust notice and actions below the fields scrollport.
+The custom MCP form is a page of the dialog: the way back and its name in the bar, the fields scrolling, and a foot bar with the trust notice as a quiet note left of the actions.
 Fields have bottom padding and scroll padding so revealing the final field leaves
-it and the environment variables fully above the footer. Header Add, input fields,
-trust notice and footer actions reserve the same scrollbar gutter; the rendered
-checks require their right edges to match without horizontal overflow.
+it and the environment variables fully above the footer. The fields and the foot share their right edge; the rendered checks require it,
+without horizontal overflow.
 
 A pending chat connection card shows its app name and Connect action without a
 helper line (R-UI-02). Reconnect errors, authorization status and tool counts remain

@@ -81,7 +81,7 @@ test.each([3, 0])("Computer comes first and holds the live computer settings for
   expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
   const tab = $('.ms-nav [data-cat="computer"]');
   expect(tab.textContent).toBe(t("members.panelTab.computer"));
-  expect(tab.querySelector("svg.i")).not.toBeNull();
+  expect(tab.querySelector("svg.i")).toBeNull();
   expect(tab.getAttribute("aria-current")).toBe("page");
   expect($('.ms-content[data-cat="computer"]').firstElementChild).toBe(computer);
   expect(shown).toHaveBeenCalledTimes(1);
@@ -116,7 +116,7 @@ beforeEach(() => {
 });
 
 describe("the page of a member", () => {
-  test("a cover, the face across its edge, the name and the role in place, then the kinds on the left and one kind shown", async () => {
+  test("a cover, the face across its edge, the name and the role in place, then the kinds in a row and one kind shown", async () => {
     await open();
     expect(page.isOpen()).toBe(true);
     expect($(".ms-cover").dataset.pattern).toBe("dots");
@@ -635,6 +635,21 @@ describe("tools and notifications", () => {
   });
 });
 
+test("the page is one column of 859 px under a 125 px cover: a 26 px name, a row of 28 px pills, and cards as wide as the column whose rows are 56 px", () => {
+  const css = readFileSync(join(__dirname, "member-settings.css"), "utf8").replace(/\r\n/g, "\n");
+  const rule = (selector: string): string => css.split("\n").find((line) => line.startsWith(`${selector} {`)) ?? "";
+  expect(readFileSync(join(__dirname, "agent.css"), "utf8")).toMatch(/--pa-page-w: 859px;\s+--pa-page-name: 26px;/);
+  expect(rule(".ms-body")).toContain("max-width: calc(var(--pa-page-w) + 2 * var(--sp-5)); margin-inline: auto; padding: 0 var(--sp-5) var(--sp-6);");
+  expect(css).toMatch(/\.ms-cover \{[^}]*position: relative; height: 125px;/);
+  expect(rule(".ms-name")).toContain("font-size: var(--pa-page-name); font-weight: var(--weight-regular); line-height: 32px;");
+  expect(rule(".ms-nav")).toContain("flex-wrap: wrap; gap: 2px;");
+  expect(rule(".ms-nav > .nav")).toContain("min-height: var(--h-tab); padding: 0 var(--sp-3); border-radius: var(--r-pill); font-size: var(--fs-sm);");
+  expect(rule(".ms-layout")).toContain("gap: calc(var(--sp-5) + var(--sp-1));");
+  expect(rule(".ms-pane .slist")).toBe(".ms-pane .slist { max-width: none; }");
+  expect(rule(".ms-list")).toContain("--ms-row: 56px;");
+  expect(css).not.toContain("@container");
+});
+
 describe("going back", () => {
   test("the round × at the header's top right and Escape go back to the conversation, in a view the arrow and Escape step out to the page first", async () => {
     await open();
@@ -642,7 +657,9 @@ describe("going back", () => {
     expect(close.getAttribute("aria-label")).toBe(t("common.close"));
     expect(close.parentElement!.hasAttribute("data-window-drag")).toBe(true);
     const css = readFileSync(join(__dirname, "member-settings.css"), "utf8");
-    expect(css).toContain('.ms-pane[data-view="main"] .ms-bar { align-items: center; justify-content: flex-end; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 var(--sp-4); }');
+    expect(css).toContain("align-items: center; box-sizing: border-box; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 max(var(--sp-3), var(--pa-top-start)); }");
+    expect(css).toContain('.ms-pane[data-view="main"] .ms-bar { justify-content: flex-end; }');
+    expect(css).not.toMatch(/\.ms-bar[^{]*\{[^}]*background/);
     expect(css).toContain('.ms-pane[data-view="main"] .ms-back, .ms-pane:not([data-view="main"]) .ms-close { display: none; }');
     expect(css).not.toMatch(/.ms-bar {[^}]*pointer-events: none/);
     expect(css).toMatch(/\.page-agent > \.ms-pane \{ position: absolute; inset: 0; z-index: 21; display: grid;/);

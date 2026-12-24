@@ -286,7 +286,7 @@ function listViewHTML(entry: (typeof CAPABILITIES)[number], v: ServicesView, bra
   return head + settingsSection(t("services.installed"), rows, foot, " data-svc-providers");
 }
 
-function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames): string {
+function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames): string {
   const status = loaded(v);
   const row = serviceRows(entry.kind, status, brain, names).find((r) => r.id === service);
   const speech = entry.kind === "speech" ? status?.speech?.options.find(o => o.id === service) : undefined;
@@ -298,7 +298,7 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
       `<span class="ic">${serviceMark(service, name)}</span><h2 id="svc-dlg-title">${esc(name)}</h2>`);
   let cards = "";
   if (entry.kind === "vision") {
-    if (service === VISION_MODEL) cards = cardHTML(settingRow(t("speech.model"), visionPicker));
+    if (service === VISION_MODEL) cards = cardHTML(visionRow);
   } else if (option) {
     if (option.id === "searxng") cards = cardHTML(urlRowHTML(option, v, brain?.searxng_url ?? ""));
     else if (option.needs_key || option.key_optional) cards = cardHTML(keyRowHTML(option, v, speech) + (speech ? speechTestHTML(v) : ""));
@@ -316,11 +316,11 @@ function subViewHTML(entry: (typeof CAPABILITIES)[number], service: string, v: S
   return head + (why ? `<p class="cs-desc svc-why">${esc(why)}</p>` : "") + cards + (entry.kind === "vision" && service === VISION_SAME && !row?.usable ? noticeHTML("sameVision") : "") + acts;
 }
 
-function pageHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames): string {
+function pageHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames): string {
   const open = v.open;
   const entry = open ? capability(open.kind) : undefined;
   if (!open || !entry) return "";
-  const inner = open.service === null ? listViewHTML(entry, v, brain, names) : subViewHTML(entry, open.service, v, visionPicker, brain, names);
+  const inner = open.service === null ? listViewHTML(entry, v, brain, names) : subViewHTML(entry, open.service, v, visionRow, brain, names);
   const slide = v.slide === "in" ? " slide-in" : v.slide === "out" ? " slide-out" : "";
   const shown = open.service === null ? open.kind : `${open.kind}:${open.service}`;
   return (
@@ -375,8 +375,8 @@ function speechTestHTML(v: ServicesView): string {
   return "";
 }
 
-export function servicesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
-  if (v.open && capability(v.open.kind)) return pageHTML(v, visionPicker, brain, names);
+export function servicesHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null, names: ModelNames = shortModel): string {
+  if (v.open && capability(v.open.kind)) return pageHTML(v, visionRow, brain, names);
   const rows = CAPABILITIES.map((entry) => settingsItemHTML(entry, v, brain, names));
   return settingsSection(t("services.title"), rows, "", " data-svc-section") + servicesLoadError(v);
 }
@@ -384,8 +384,8 @@ export function servicesHTML(v: ServicesView, visionPicker: string, brain: Brain
 const servicesLoadError = (v: ServicesView): string =>
   v.status === "failed" ? `<div class="note" role="alert">${st("err", t("services.loadFailed"))}</div>` : "";
 
-export function onboardingAbilitiesHTML(v: ServicesView, visionPicker: string, brain: BrainSettings | null): string {
-  if (servicesPageOpen(v)) return servicesHTML(v, visionPicker, brain);
+export function onboardingAbilitiesHTML(v: ServicesView, visionRow: string, brain: BrainSettings | null): string {
+  if (servicesPageOpen(v)) return servicesHTML(v, visionRow, brain);
   const rows = CAPABILITIES.map((entry) => onboardingItemHTML(entry, v, brain)).join("");
   return `<section class="sgroup svc" data-svc-section><h2>${esc(t("services.title"))}</h2><div class="cs-list" data-stagger="svc">${rows}</div>${servicesLoadError(v)}</section>`;
 }

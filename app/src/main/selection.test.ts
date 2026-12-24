@@ -78,7 +78,7 @@ describe("what is read can be selected and what is pressed cannot", () => {
 
   test("a routine's name, time and instructions, not its close button", () => {
     openRoutineView(ROUTINE, [MEMBER]);
-    for (const selector of [".rv-dialog h2", ".rv-when p", ".rv-who > span:last-child", ".rv-prompt"]) read(selector);
+    for (const selector of [".rv-dialog h2", ".rv-when .routine-sentence", ".rv-who .ctl > span:last-child", ".rv-prompt"]) read(selector);
     pressed('[data-dlg="close"]');
   });
 
@@ -136,12 +136,12 @@ describe("what is read can be selected and what is pressed cannot", () => {
   });
 
   test("what a dialog explains, not its title, its field's label or its buttons", () => {
-    openDialog({ title: "Delete", body: '<p>It cannot come back</p><label class="mb-frow"><span>Name</span><input></label>', actions: { primary: { label: "Delete", attrs: ' data-dlg="yes"' } }, onAct: () => {} });
+    openDialog({ title: "Delete", body: '<p>It cannot come back</p><label class="mp-label"><span>Name</span><input></label>', actions: { primary: { label: "Delete", attrs: ' data-dlg="yes"' } }, onAct: () => {} });
     read(".mb-dlg-body p");
-    for (const selector of [".mb-dlg-head h2", ".mb-frow > span", '[data-dlg="yes"]']) pressed(selector);
+    for (const selector of [".mb-dlg-head h2", ".mp-label > span", '[data-dlg="yes"]']) pressed(selector);
     document.body.innerHTML = connectionsHTML({ ...emptyConnectionsView(), configured: false, groups: [], catalog: [], composioCatalog: [], keyOpen: true, keyError: "auth" });
-    for (const selector of [".cs-key-form > .note", "#conn-key-error"]) read(selector);
-    for (const selector of ["#cs-dlg-title", ".cs-key-form > label", '[data-conn="save-key"]']) pressed(selector);
+    for (const selector of [".cs-key-form > .dlg-sub", "#conn-key-error"]) read(selector);
+    for (const selector of ["#cs-dlg-title", ".cs-key-form .flabel", '[data-conn="save-key"]']) pressed(selector);
   });
 
   test("the window's own words stay closed: the sidebar, lists, menus and Settings rows", () => {
