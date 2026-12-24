@@ -12,7 +12,7 @@ export function repaintView(scroller: HTMLElement): () => void {
   return () => { cancelAnimationFrame(frame); scroller.style.removeProperty("overflow-y"); };
 }
 
-export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4, repaint = IS_MAC): () => void {
+export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4, repaint = IS_MAC) {
   const column = scroller.querySelector<HTMLElement>(":scope > .ra-col") ?? scroller;
   const lineWidth = (): number => scroller.clientWidth && column.clientWidth;
   let width = lineWidth();
@@ -31,7 +31,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
   };
   let frame = 0, settle = 0, cancelNudge = (): void => {};
   const paint = (): void => { cancelNudge(); cancelNudge = repaintView(scroller); };
-  let drag: { line: Line | null; want: number; observer: ResizeObserver | null; lines: number; settling: number; stop: () => void; clear: () => void; flush: (() => void) | null } | null = null;
+  let drag: { onCancel?: () => void; line: Line | null; want: number; observer: ResizeObserver | null; lines: number; settling: number; stop: () => void; clear: () => void; flush: (() => void) | null } | null = null;
   const moved = (): boolean => {
     const top = scroller.scrollTop;
     return Math.abs(top - seen) > 1 && !(top < seen && scroller.scrollHeight - scroller.clientHeight - top <= 1);
@@ -72,15 +72,36 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
   if (column !== scroller) observer?.observe(column);
   take();
 
-  const press = (): (() => void) | null => {
-    if ((drag && !drag.settling) || !scroller.clientWidth || !scroller.clientHeight) return null;
+  const cancel = (): void => {
+    const active = drag;
+    drag = null;
+    active?.clear();
+    cancelAnimationFrame(frame);
+    clearTimeout(settle);
+    cancelNudge();
+    unnudge();
+    anchor = null;
+    if (active && !active.settling) active.onCancel?.();
+  };
+  const hidden = (): boolean => document.hidden || !!scroller.closest("[hidden], [inert], [data-rz-view], [data-conversation-page]");
+  const leave = (): void => { if (hidden()) cancel(); };
+  const press = (onCancel?: () => void): (() => void) | null => {
+    if ((drag && !drag.settling) || hidden() || !scroller.clientWidth || !scroller.clientHeight) return null;
     const atEnd = (): boolean => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= slack;
     const bottom = atEnd();
     const line = bottom ? null : readLine(scroller, items);
     if (!bottom && !line) return null;
     drag?.stop();
+    cancelAnimationFrame(frame);
+    clearTimeout(settle);
+    cancelNudge();
+    const visibility = new MutationObserver(leave);
+    for (let parent: HTMLElement | null = scroller; parent; parent = parent.parentElement) {
+      visibility.observe(parent, { attributeFilter: ["hidden", "inert", "data-rz-view", "data-conversation-page"] });
+    }
+    document.addEventListener("visibilitychange", leave);
     const wantOf = (read: Line | null): number => read ? (lineTop(read) ?? 0) - scroller.getBoundingClientRect().top : 0;
-    const own = drag = { line, want: wantOf(line), observer: null as ResizeObserver | null, lines: column.getBoundingClientRect().width, settling: 0, stop: () => {}, clear: () => {}, flush: null as (() => void) | null };
+    const own = drag = { onCancel, line, want: wantOf(line), observer: null as ResizeObserver | null, lines: column.getBoundingClientRect().width, settling: 0, stop: () => {}, clear: () => {}, flush: null as (() => void) | null };
     const pane = column !== scroller ? scroller.closest(".ra-stage")?.parentElement ?? null : null;
     let held: HTMLElement[] = [];
     if (pane) {
@@ -118,6 +139,8 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       if (!(event.target instanceof Element && event.target.closest(".side-edge, .det-edge"))) own.flush?.();
     };
     own.stop = () => {
+      visibility.disconnect();
+      document.removeEventListener("visibilitychange", leave);
       cancelAnimationFrame(own.settling);
       own.observer?.disconnect();
       window.removeEventListener("keydown", acted, true);
@@ -146,6 +169,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       if (repaint) { clearTimeout(settle); settle = window.setTimeout(paint, SETTLE_MS); }
     };
     const settleSome = (waiting: HTMLElement[]): void => {
+      if (drag !== own) return;
       const start = performance.now();
       if (!held.some(turn => turn.isConnected)) waiting.length = 0;
       while (waiting.length && performance.now() - start < SETTLE_BUDGET_MS) {
@@ -173,10 +197,15 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
   };
   const keeper: Keeper = { press };
   keepers.add(keeper);
-  return () => { keepers.delete(keeper); drag?.clear(); drag = null; unnudge(); scroller.removeEventListener("scroll", scrolled); observer?.disconnect(); clearTimeout(settle); cancelNudge(); };
+  return Object.assign(() => {
+    keepers.delete(keeper);
+    cancel();
+    scroller.removeEventListener("scroll", scrolled);
+    observer?.disconnect();
+  }, { cancel });
 }
 
-interface Keeper { press(): (() => void) | null }
+interface Keeper { press(onCancel?: () => void): (() => void) | null }
 const keepers = new Set<Keeper>();
 const PIXEL_TRIES = 4;
 const SETTLE_BATCH = 2;
@@ -258,8 +287,8 @@ export function readLine(scroller: HTMLElement, items: string): Line | null {
   return null;
 }
 
-export function followLines(): () => void {
-  const released = [...keepers].map(keeper => keeper.press()).filter((release): release is () => void => release !== null);
+export function followLines(onCancel?: () => void): () => void {
+  const released = [...keepers].map(keeper => keeper.press(onCancel)).filter((release): release is () => void => release !== null);
   return () => { for (const release of released) release(); };
 }
 

@@ -32,7 +32,7 @@ export function mountEdge(edge: HTMLElement, o: EdgeOptions): () => void {
     try { edge.setPointerCapture(pointer); } catch { return; }
     active = edge;
     const listeners = new AbortController(), { signal } = listeners;
-    const letLinesGo = followLines();
+    const letLinesGo = followLines(() => cancel?.());
     edge.classList.add("is-dragging");
     const shield = document.createElement("div");
     shield.className = "edge-shield";
