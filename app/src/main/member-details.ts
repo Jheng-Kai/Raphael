@@ -242,8 +242,10 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       const unavailable = (): void => { toaster.info(t('agent.fileUnavailable')); };
       const picture = fileButton.querySelector<HTMLImageElement>('img[src]');
       if (!file) return;
-      if (file.kind === 'image' && picture) openMediaLightbox(fileButton, picture.src);
-      else if (file.kind === 'page' && file.turn_id) {
+      if (file.kind === 'image' && picture) {
+        fileButton.dataset.title = file.title || file.name || "";
+        openMediaLightbox(fileButton, picture.src);
+      } else if (file.kind === 'page' && file.turn_id) {
         const page = { id: file.id.replace(/^page:/, ''), title: file.title, conversation: file.conversation_id ?? undefined, turn: file.turn_id };
         if (host.openPage) host.openPage(page);
         else host.openTurn?.(host.member().id, page.conversation, page.turn);

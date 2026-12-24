@@ -1,5 +1,9 @@
 # Members and sidebar
 
+## Library picture names
+
+From member-panel-library open a picture. The viewer and image both carry its displayed file title, including punctuation (R-PANEL-02).
+
 ## Choosing a picture
 
 Choose a damaged file with a supported extension for a face, a server icon and a cover. The unreadable file message appears and no crop or positioning controls open. With a valid picture the first frame already contains the picture. Drag a corner, a face and the cover with a second finger on the screen. Only the first moves the picture. Losing capture ends the drag and removes the crop grid (R-UI-191).

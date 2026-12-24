@@ -574,3 +574,19 @@ test("refused routine switches recover even when the confirmed panel is unchange
   expect(api.routinesUpdate).toHaveBeenCalledOnce();
   expect(api.core.mock.calls.filter(([method]) => method === "proactive.builtin_set")).toHaveLength(1);
 });
+
+test("opening a Library picture gives the viewer and its image the file title", async () => {
+  const title = 'Sketch "A" & B.png';
+  const files = [{id: "p", title, kind: "image", attachment_id: "image", at_ms: Date.now(), day: "2026-12-24"}];
+  api.core.mockImplementation(async method => method === "members.library" ? {files, has_more: false} : {});
+  const panel = mount();
+  panel.select("library");
+  await flush();
+  const button = panel.el.querySelector<HTMLButtonElement>('[data-panel-file="p"]')!;
+  button.querySelector("img")!.src = "data:image/png;base64,AA==";
+  button.click();
+  const viewer = document.querySelector(".media-lightbox")!;
+  expect(viewer.getAttribute("aria-label")).toBe(title);
+  expect(viewer.querySelector<HTMLImageElement>(".lb-img")!.alt).toBe(title);
+  viewer.querySelector<HTMLButtonElement>(".lb-close")!.click();
+});
