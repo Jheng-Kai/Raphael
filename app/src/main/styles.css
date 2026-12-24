@@ -615,6 +615,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu.lang-panel { width: 340px; max-width: calc(100vw - 24px); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .lang-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); padding: 10px var(--card-pad) var(--sp-1); font-size: var(--fs-2xs); line-height: 16px; color: var(--text-3); }
 .lang-list { overflow-x: hidden; overflow-y: auto; max-height: min(340px, calc(100vh - 140px)); padding: 0 var(--menu-pad) var(--menu-pad); }
+.lang-panel .lang-list { padding-bottom: var(--sp-5); scroll-padding-block: var(--sp-5); mask-image: linear-gradient(to bottom, var(--text) calc(100% - var(--sp-5)), transparent); }
+.lang-panel .lang-list[data-under] { mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-5), var(--text) calc(100% - var(--sp-5)), transparent); }
 .menu .lang-item .md { margin-left: var(--sp-3); }
 .menu .lang-item[aria-disabled="true"] { color: var(--text-3); cursor: not-allowed; }
 .lang-row { display: flex; align-items: center; border-radius: var(--r-item); }
