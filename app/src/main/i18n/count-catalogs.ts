@@ -39,6 +39,7 @@ export const countZh = {
   "members.inZone": "{p0}（{p1}）",
   "rooms.everyoneResponds": "所有人",
   "keys.space": "空白鍵",
+  "conn.accounts": "帳號",
 } as const;
 export const countEn: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 hr ago",
@@ -79,6 +80,7 @@ export const countEn: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Everyone",
   "keys.space": "Space",
+  "conn.accounts": "Accounts",
 };
 export const countJa: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 時間前",
@@ -119,6 +121,7 @@ export const countJa: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0}（{p1}）",
   "rooms.everyoneResponds": "全員",
   "keys.space": "スペース",
+  "conn.accounts": "アカウント",
 };
 export const countZhCN: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 小时前",
@@ -159,6 +162,7 @@ export const countZhCN: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0}（{p1}）",
   "rooms.everyoneResponds": "所有人",
   "keys.space": "空格键",
+  "conn.accounts": "账号",
 };
 export const countKo: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1시간 전",
@@ -199,6 +203,7 @@ export const countKo: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "모두",
   "keys.space": "스페이스",
+  "conn.accounts": "계정",
 };
 export const countEs: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "Hace 1 h",
@@ -239,6 +244,7 @@ export const countEs: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Todos",
   "keys.space": "Espacio",
+  "conn.accounts": "Cuentas",
 };
 export const countFr: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "Il y a 1 h",
@@ -279,6 +285,7 @@ export const countFr: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Tout le monde",
   "keys.space": "Espace",
+  "conn.accounts": "Comptes",
 };
 export const countDe: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "Vor 1 Std.",
@@ -319,6 +326,7 @@ export const countDe: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Alle",
   "keys.space": "Leertaste",
+  "conn.accounts": "Konten",
 };
 export const countPtBR: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "Há 1 h",
@@ -359,6 +367,7 @@ export const countPtBR: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Todos",
   "keys.space": "Espaço",
+  "conn.accounts": "Contas",
 };
 export const countIt: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 ora fa",
@@ -399,6 +408,7 @@ export const countIt: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Tutti",
   "keys.space": "Spazio",
+  "conn.accounts": "Account",
 };
 export const countRu: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 ч назад",
@@ -439,6 +449,7 @@ export const countRu: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Все",
   "keys.space": "Пробел",
+  "conn.accounts": "Учётные записи",
 };
 export const countVi: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 giờ trước",
@@ -479,6 +490,7 @@ export const countVi: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Mọi người",
   "keys.space": "Phím cách",
+  "conn.accounts": "Tài khoản",
 };
 export const countTh: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 ชั่วโมงที่แล้ว",
@@ -519,6 +531,7 @@ export const countTh: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "ทุกคน",
   "keys.space": "เว้นวรรค",
+  "conn.accounts": "บัญชี",
 };
 export const countId: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 jam lalu",
@@ -559,6 +572,7 @@ export const countId: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Semua",
   "keys.space": "Spasi",
+  "conn.accounts": "Akun",
 };
 export const countTr: Record<keyof typeof countZh, string> = {
   "conversations.hourOne": "1 sa önce",
@@ -599,4 +613,5 @@ export const countTr: Record<keyof typeof countZh, string> = {
   "members.inZone": "{p0} ({p1})",
   "rooms.everyoneResponds": "Herkes",
   "keys.space": "Boşluk",
+  "conn.accounts": "Hesaplar",
 };
