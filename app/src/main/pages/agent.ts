@@ -296,9 +296,8 @@ export function createAgent(app: AppContext, places?: {
   const desktop = mountDesktopViewer(members.details, () => members.current(), {
     timeline: el.querySelector<HTMLElement>(".thread")!, conversation: () => conversationId(),
     name: () => members.nameOf(members.current()),
-    face: () => members.faceOf(members.current(), 22),
     closePanel: () => members.setDetails(false),
-    openPanel: () => { if (!members.settings.isOpen()) members.computer(); }, panelVisible: () => members.detailsOpen() && members.details.dataset.detailsTab === 'computer',
+    openPanel: () => { if (!members.settings.isOpen()) members.computer(); }, panelVisible: () => !members.settings.isOpen() && members.detailsOpen() && members.details.dataset.detailsTab === 'computer',
     detailsOpen: () => members.detailsOpen(),
     changed: () => { if (visible && !scroller.hidden) drawThread(); },
     trySkill: text => void send({ text }),
@@ -3260,6 +3259,7 @@ export function createAgent(app: AppContext, places?: {
       visible = true;
       if (!wasVisible) readPredictionSetting();
       if (settingsFor !== null) { reading.cancel(); prediction.clear(); }
+      if (settingsFor === members.current()) { members.openSettings(); if (roomPane.active) roomPane.close(); desktop.sync(); }
       if (arg === "computer") { if (roomPane.active) roomPane.close(); members.computer(); }
       if (arg === "raphael") { if (roomPane.active) roomPane.close(); members.select(RAPHAEL_ID); }
       const draft = draftText(arg);
@@ -3299,7 +3299,6 @@ export function createAgent(app: AppContext, places?: {
         })
         .catch(() => {});
       drawBackgroundQuestions();
-      if (settingsFor !== null && settingsFor === members.current()) { if (roomPane.active) roomPane.close(); members.openSettings(); }
     },
     hide() {
       reading.cancel();

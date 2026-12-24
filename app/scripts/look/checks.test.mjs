@@ -926,3 +926,38 @@ it.each(["reading-place", "reading-line"])("checks %s against a readable line an
     browser.happyDOM.abort();
   }
 });
+
+it("checks the fixed computer foot with and without overflowing notes", () => {
+  const browser = new Window(), { document } = browser;
+  document.body.innerHTML = '<section class="desktop-panel" data-expanded><div class="desktop-screen"></div><div class="desktop-foot"><div class="desktop-notes" tabindex="0" style="overflow-y:auto"></div><div class="desktop-bar"><div class="desktop-dock"><div class="desktop-mode"></div></div></div></div></section>';
+  const place = (name, top, height) => {
+    const node = document.querySelector(".desktop-" + name);
+    node.getBoundingClientRect = () => ({ width: 640, left: 30, right: 670, top, bottom: top + height, height });
+  };
+  place("screen", 60, 450); place("foot", 518, 88.6); place("notes", 518, 0);
+  for (const name of ["bar", "dock", "mode"]) place(name, 570.6, 36);
+  vi.stubGlobal("document", document); vi.stubGlobal("innerWidth", 700); vi.stubGlobal("innerHeight", 620);
+  vi.stubGlobal("getComputedStyle", browser.getComputedStyle.bind(browser));
+  try {
+    const check = () => checkRendered("computer-foot-layout");
+    expect(check().items).toHaveLength(1);
+    place("notes", 518, 44.6);
+    const notes = document.querySelector(".desktop-notes");
+    Object.defineProperty(notes, "scrollHeight", {value: 180});
+    expect(check().items).toHaveLength(2);
+    const screen = document.querySelector(".desktop-screen");
+    screen.innerHTML = '<div class="host-browser-toolbar"></div>';
+    screen.firstChild.getBoundingClientRect = () => ({height: 85});
+    place("screen", 60, 535);
+    expect(check).toThrow("reserves two lines");
+    vi.stubGlobal("innerHeight", 705);
+    place("foot", 603, 88.6); place("notes", 603, 44.6);
+    for (const name of ["bar", "dock", "mode"]) place(name, 655.6, 36);
+    expect(check().items).toHaveLength(2);
+    notes.tabIndex = -1;
+    expect(check).toThrow("scroll by keyboard");
+    notes.tabIndex = 0;
+    place("foot", 603, 132);
+    expect(check).toThrow("reserves two lines");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});

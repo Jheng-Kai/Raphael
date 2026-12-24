@@ -12,6 +12,7 @@ const open = (): { card: HTMLElement; img: HTMLImageElement } => {
   document.body.append(button);
   openMediaLightbox(button, "data:image/png;base64,AA==");
   const card = document.querySelector<HTMLElement>(".media-lightbox .lb-card")!;
+  card.querySelector(".lb-img")!.dispatchEvent(new Event("load"));
   Object.defineProperties(card, { clientWidth: { value: 400 }, clientHeight: { value: 300 } });
   return { card, img: card.querySelector<HTMLImageElement>(".lb-img")! };
 };
@@ -172,6 +173,7 @@ test("the foot stays available while zoomed and turning resets the picture witho
   expect(bar).not.toBeNull();
   const next = bar!.querySelector<HTMLButtonElement>('[data-lb="next"]')!;
   next.focus();
+  card.querySelector(".lb-img")!.dispatchEvent(new Event("load"));
   press("+");
   expect(card.hasAttribute("data-zoomed")).toBe(true);
   expect(document.activeElement).toBe(next);
@@ -182,6 +184,7 @@ test("the foot stays available while zoomed and turning resets the picture witho
   expect(foot()).toBe(bar);
   expect(card.hasAttribute("data-zoomed")).toBe(false);
   expect(document.activeElement).toBe(bar!.querySelector('[data-lb="prev"]'));
+  card.querySelector(".lb-img")!.dispatchEvent(new Event("load"));
   press("+");
   expect(view(card.querySelector(".lb-img")!)[2]).toBe(1.25);
 });
@@ -382,6 +385,7 @@ test("the wheel zooms over the edges too, and a zoom while an edge holds the foc
   document.body.innerHTML = `<div class="me">${pictureButton("a.png")}${pictureButton("b.png")}</div>`;
   openMediaLightbox(document.querySelector<HTMLElement>('[data-act="attachment-image"]')!, "a.png");
   const card = document.querySelector<HTMLElement>(".media-lightbox .lb-card")!;
+  card.querySelector(".lb-img")!.dispatchEvent(new Event("load"));
   Object.defineProperties(card, { clientWidth: { value: 400 }, clientHeight: { value: 300 } });
   const edge = card.querySelector<HTMLElement>(".lb-next")!;
   edge.focus();
@@ -441,4 +445,38 @@ test("a failed picture in the viewer keeps its name and can be retried in place"
   expect(document.activeElement).toBe(document.querySelector(".lb-close"));
   press("ArrowLeft");
   expect(shown()).toBe("first.png");
+});
+
+test("zoom waits for a visible picture while arrows still turn past loading and failure", async () => {
+  const api = await import("./api"), id = "0".repeat(32) + ".jpg";
+  document.body.innerHTML = `<div class="me"><button data-act="attachment-image" data-attachment="${id}"><img alt="A"></button>${pictureButton("next.png")}</div>`;
+  const show = () => openMediaLightbox(document.querySelector<HTMLElement>("[data-act]")!, "start.png");
+  const attempt = () => {
+    const card = document.querySelector<HTMLElement>(".lb-card")!;
+    const wheel = new WheelEvent("wheel", {bubbles: true, cancelable: true, deltaY: -150});
+    (card.querySelector(".lb-retry") ?? card).dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(false);
+    press("+");
+    expect(card.hasAttribute("data-zoomed")).toBe(false);
+    expect(edges()).toHaveLength(1);
+  };
+  show(); attempt();
+  const image = document.querySelector<HTMLImageElement>(".lb-img")!;
+  image.dispatchEvent(new Event("error"));
+  attempt();
+  vi.mocked(api.attachmentSource).mockResolvedValueOnce("fresh");
+  document.querySelector<HTMLButtonElement>(".lb-retry")!.click();
+  attempt();
+  await vi.waitFor(() => expect(shown()).toBe("fresh"));
+  attempt();
+  image.dispatchEvent(new Event("load"));
+  expect(view(image)[2]).toBe(1);
+  press("+");
+  expect(view(image)[2]).toBeGreaterThan(1);
+  image.dispatchEvent(new Event("error"));
+  attempt(); press("ArrowRight");
+  expect(shown()).toBe("next.png");
+  expect(view(image)[2]).toBe(1);
+  attempt(); press("ArrowLeft");
+  await vi.waitFor(() => expect(shown()).not.toBe("next.png"));
 });

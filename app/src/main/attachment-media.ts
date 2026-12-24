@@ -1,3 +1,4 @@
+import { ico } from "./ui";
 import { bindPlayers } from "./media-player";
 import { pictureFeedback } from "./picture-feedback";
 import { forgetPicture, isKept, keepDecoded, knownMediaUrl, mediaUrl, STORED_ID, type ReadStored } from "./media-cache";
@@ -10,10 +11,16 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
   const reading = new Map<string, Promise<string | undefined>>();
   const feedback = (image: HTMLImageElement, state: "failed" | "loading" | "ready"): void => {
     const button = image.closest<HTMLElement>('[data-act="attachment-image"]');
-    if (!button) return;
+    const mark = image.closest<HTMLElement>("[data-panel-file] .lib-icon");
+    if (!button && !mark) return;
     image.hidden = state !== "ready";
     if (image.hidden) image.removeAttribute("src");
-    pictureFeedback(button, image.alt, state);
+    if (mark) {
+      mark.classList.toggle("lib-thumb", !image.hidden);
+      if (!image.hidden) mark.querySelector(".i")?.remove();
+      else if (!mark.querySelector(".i")) mark.insertAdjacentHTML("beforeend", ico("image"));
+    }
+    if (button) pictureFeedback(button, image.alt, state);
   };
   const fail = (id: string): void => {
     failed.add(id);
@@ -85,7 +92,9 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
     const generation = epoch;
     void mediaUrl(id, read).then(url => { if (generation === epoch) apply(id, url); }, () => {});
   };
+  let observing = false;
   const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
+    if (!observing) return;
     for (const entry of entries) if (entry.isIntersecting) {
       observer!.unobserve(entry.target);
       load(entry.target.querySelector("audio") ?? entry.target);
@@ -93,6 +102,7 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
   }, { root, rootMargin: "240px" }) : null;
   return {
     sync(): void {
+      observing = true;
       observer?.disconnect();
       for (const player of players) if (!root.contains(player)) { player.pause(); players.delete(player); }
       for (const player of root.querySelectorAll<HTMLMediaElement>("audio,video")) players.add(player);
@@ -112,6 +122,7 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
       }
     },
     source,
+    picture,
     show(button: HTMLElement, open: (src: string) => void): void {
       const src = source(button), id = button.dataset.attachment;
       if (src) open(src);
@@ -126,6 +137,7 @@ export function createAttachmentMedia(root: HTMLElement, read: ReadStored) {
       }
     },
     reset(): void {
+      observing = false;
       epoch++;
       reading.clear(); failed.clear();
       for (const player of players) player.pause();

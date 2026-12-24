@@ -7,7 +7,7 @@ import { ownerName } from "./owner-avatar";
 import { chartHTML, mountChartHover, statsHTML } from "./report-chart";
 import type { Report, ReportCell, ReportEdge, ReportItem, ReportNode, ReportRow, ReportSection, ReportStatus } from "./types";
 import type { PageView } from "./page-view";
-import { esc, ico, openMenu, sel, tabs, toaster } from "./ui";
+import { esc, ico, openMenu, sel, setSelection, tabs, toaster } from "./ui";
 
 export interface ReportPeople {
   nameOf(id: number): string;
@@ -582,9 +582,7 @@ export function mountReportView(pages: PageView, people: () => ReportPeople): Re
         const choices = filterChoices(values);
         openMenu(choose, choices, box.dataset.filter ?? "", value => {
           box.dataset.filter = value;
-          const shown = choices.find(choice => choice.value === value)!.label;
-          choose.querySelector("span")!.textContent = shown;
-          choose.title = shown;
+          setSelection(choose, choices, value);
           showRows(box);
         }, undefined, [], { placement: "below" });
       }

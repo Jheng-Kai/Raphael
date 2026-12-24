@@ -1,5 +1,5 @@
 import { deferRepaint } from "../composition";
-import { dialogStops, nameSettingsDialog } from "../dialog-focus";
+import { dialogStops, nameSettingsDialog, trapDialogTab } from "../dialog-focus";
 import { setReplySpeechEnabled } from "../reply-speech";
 import { clearLayerForward, type NavStep } from "../nav-history";
 import { closeLayerBack, bindLayerCancels, bindNavLayer, bindPageForward, keepEditedField } from "../nav-layers";
@@ -69,7 +69,7 @@ import {
   openPopover,
   patchHTML,
   placeMenu,
-  selText,
+  setSelection,
   setMeter,
   swapHTML,
   toaster,
@@ -547,9 +547,7 @@ export function createSettings(app: AppContext): SettingsPage {
     if (!button) return;
     const chosen = languagesOf(view());
     const summary = languageSummary(languageGroups ?? [], chosen);
-    button.querySelector("span")!.textContent = summary;
-    button.title = summary;
-    button.setAttribute("aria-label", t("transcription.label", { p0: summary }));
+    setSelection(button, [], summary, t("transcription.label", { p0: summary }));
     if (!languagePanel || !menuIsOpenFor(button)) return;
     patchHTML(languagePanel, languagePanelHTML(languageGroups, chosen));
     const list = languagePanel.querySelector(".lang-list");
@@ -845,10 +843,7 @@ export function createSettings(app: AppContext): SettingsPage {
     const choices = settingsMicrophones(view());
     if (JSON.stringify(choices) === before) return;
     const current = app.device().microphone ?? AUTO_MICROPHONE;
-    const label = anchor.querySelector("span");
-    const { shown, full } = selText(choices.find((c) => c.value === current), current);
-    if (label) label.textContent = shown;
-    anchor.title = full;
+    setSelection(anchor, choices, current);
     const menu = menuFor("mic");
     if (menu && menuIsOpenFor(anchor)) showMenu(anchor, menu);
   }
@@ -1029,13 +1024,7 @@ export function createSettings(app: AppContext): SettingsPage {
       const active = document.activeElement as HTMLElement | null;
       const trap = el.querySelector<HTMLElement>("[data-trap]");
       if (trap) {
-        const inside = dialogStops(trap);
-        if (!active || !trap.contains(active)) {
-          e.preventDefault();
-          (inside[e.shiftKey ? inside.length - 1 : 0] ?? trap).focus();
-          return;
-        }
-        trapSettingsFocus(e, inside, active, trap);
+        trapDialogTab(e, trap);
         return;
       }
       const items = [...dialogStops(el), ...(chrome ? dialogStops(chrome) : [])];

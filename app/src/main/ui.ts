@@ -162,6 +162,13 @@ export const selText = (choice: Choice | undefined, current: string): { shown: s
   full: choice?.title ?? choice?.label ?? current,
 });
 
+export function setSelection(button: HTMLElement, options: Choice[], current: string, label = button.getAttribute("aria-label")): void {
+  const { shown, full } = selText(options.find(option => option.value === current), current);
+  button.querySelector("span")!.textContent = shown;
+  button.title = full;
+  if (label !== null) button.setAttribute("aria-label", label);
+}
+
 export function sel(options: Choice[], current: string, label: string, attrs = ""): string {
   const { shown, full } = selText(options.find((o) => o.value === current), current);
   return (

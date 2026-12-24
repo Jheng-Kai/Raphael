@@ -234,7 +234,7 @@ export function checkRendered(name, context = {}) {
       require(visible(body.querySelector('.tpr-hero .tpr-face')) && body.querySelector('.tpr-hero b').textContent === template.name, "the face and the name first");
       const rows = [...body.querySelectorAll('.tpr-list > .tpr-row')];
       require(rows.map(row => row.dataset.tplGo).join() === 'context,routines,integrations' && rows.every(row => row.tagName === 'BUTTON' && visible(row.querySelector('svg.i'))), `three rows that open pages: ${rows.map(row => row.dataset.tplGo)}`);
-      require(/指示/.test(rows[0].textContent) && rows[1].textContent.includes(template.routines[0].title), "each row says what is inside");
+      require(rows[0].querySelector(".tpr-row-t > span")?.textContent === "角色、指示、個性、技能" && rows[1].textContent.includes(template.routines[0].title), "each row says what is inside");
       require(!body.querySelector('.tpl-card, [data-tpl-skill], .card-detail'), "no long list of everything on the first page");
       const foot = [...dialog.querySelectorAll('.mb-dlg-act .btn')];
       require(foot.every(visible) && !foot.some(button => button.dataset.dlg === "close" || button.textContent.trim() === "關閉"), "no 「關閉」 under the dialog's ×");
@@ -2406,7 +2406,7 @@ export function checkRendered(name, context = {}) {
       require(desktop.hasAttribute('data-expanded') && visible(frame) && visible(dock), 'the same stream fills the window above its one pill');
       require(dock.textContent.includes('你正在控制') && dock.querySelector('[data-desktop="return"]')?.textContent === '停止' && visible(dock.querySelector('[data-desktop="return"]')), 'the pill says the owner is in control and offers Stop, which hands the computer back');
       const box = frame.getBoundingClientRect();
-      require(Math.abs(box.width / box.height - 1280 / 900) < 0.03 && (box.width >= innerWidth - 96 || box.height >= innerHeight - 160), 'the screen fills the window at its own proportions');
+      require(Math.abs(box.width / box.height - 1280 / 900) < 0.03 && (box.width >= innerWidth - 96 || box.height >= innerHeight - (document.documentElement.dataset.platform === 'macos' ? 166 : 198)), 'the screen fills the window at its own proportions');
       require(!document.querySelector('.side, [data-sidebar="open"]')?.checkVisibility({visibilityProperty:true}), 'takeover leaves no sidebar entry above its bar');
       const current = calls.findLast(call => call.method === 'computer.viewer_open').params.member_id;
       require(calls.filter(call => call.method === 'computer.viewer_open' && call.params.member_id === current).length === 1 && frame.contentWindow.__desktopConnections === 1, 'takeover opens no additional stream');
@@ -3244,25 +3244,21 @@ export function checkRendered(name, context = {}) {
     const stage = [...panel.querySelectorAll('.desktop-screen, .desktop-review')].find(visible);
     require(stage, 'the screen or the box in its place is shown');
     const s = stage.getBoundingClientRect(), round = box => [box.left, box.top, box.right, box.bottom].map(Math.round).join(',');
-    require(Math.abs(stage.getBoundingClientRect().width / s.height - 1280 / 900) < 0.02, `${stage.className} keeps the screen's proportions (${round(s)})`);
+    const toolbar = stage.querySelector('.host-browser-toolbar');
+    require(Math.abs(s.width / (s.height - (toolbar?.getBoundingClientRect().height ?? 0)) - 1280 / 900) < 0.02, `${stage.className} keeps the screen's proportions (${round(s)})`);
     require(Math.abs((s.left + s.right) / 2 - innerWidth / 2) <= 2, `${stage.className} is centred in the window (${round(s)})`);
-    const items = [...panel.querySelectorAll('.desktop-notes > *, .desktop-dock > *, .desktop-actions')].filter(visible);
-    require(items.some(item => item.matches('.desktop-mode')), 'the pill is under the screen');
-    for (const item of items) {
-      const box = item.getBoundingClientRect(), label = `${item.className || item.dataset.desktop} (${round(box)} under ${round(s)})`;
-      require(box.left >= s.left - 1 && box.right <= s.right + 1, `${label} stays inside the screen's width`);
-      require(box.top >= s.bottom - 1 && box.bottom <= innerHeight + 1, `${label} sits under the screen, inside the window`);
-      require(item.scrollWidth <= item.clientWidth + 1, `${label} is not cut`);
+    const foot = panel.querySelector('.desktop-foot'), lines = foot.querySelector('.desktop-notes'), bar = foot.querySelector('.desktop-bar');
+    const items = [lines, bar].filter(visible), b = bar.getBoundingClientRect(), box = foot.getBoundingClientRect();
+    require(visible(bar.querySelector('.desktop-mode')) && Math.abs(b.height - 36) <= 1, 'one row of controls stays under the screen');
+    require(Math.abs(box.height - 88.6) <= 1 && Math.abs(box.top - s.bottom - 8) <= 1 && box.bottom <= innerHeight + 1, 'the foot reserves two lines and one row of controls below the screen');
+    require(Math.abs(box.width - s.width) <= 1 && b.left >= 0 && b.right <= innerWidth + 1, 'the foot follows the screen width and the controls stay in the window');
+    if (visible(lines)) {
+      require(lines.getBoundingClientRect().bottom <= b.top && lines.scrollWidth <= lines.clientWidth + 1, 'the notes wrap above the controls');
+      require(lines.tabIndex === 0 && getComputedStyle(lines).overflowY === 'auto', 'long notes scroll by keyboard');
     }
-    for (const [index, item] of items.entries()) for (const other of items.slice(index + 1)) {
-      const a = item.getBoundingClientRect(), b = other.getBoundingClientRect();
-      require(Math.min(a.right, b.right) - Math.max(a.left, b.left) <= 1 || Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) <= 1, `${item.className || item.dataset.desktop} and ${other.className || other.dataset.desktop} do not overlap`);
-    }
-    if (items.length) require(Math.min(...items.map(item => item.getBoundingClientRect().top)) - s.bottom <= 24, 'the foot follows the screen directly');
-    const dock = panel.querySelector('.desktop-dock');
-    if (visible(dock)) require(Math.abs((dock.getBoundingClientRect().left + dock.getBoundingClientRect().right) / 2 - (s.left + s.right) / 2) <= 2, `the pill is on the screen's centre line (${round(dock.getBoundingClientRect())} under ${round(s)})`);
-    const notes = [...panel.querySelectorAll('.desktop-notes > p')].filter(visible);
-    require(notes.every(note => getComputedStyle(note).textAlign === 'center'), 'each line under the screen is centred');
+    const dock = bar.querySelector('.desktop-dock').getBoundingClientRect(), actions = bar.querySelector('.desktop-actions');
+    if (!visible(actions) || b.width >= dock.width + 2 * (actions.getBoundingClientRect().width + 8)) require(Math.abs(dock.left + dock.right - s.left - s.right) <= 4, 'the pill is centred where there is room');
+    require([...lines.querySelectorAll('p')].filter(visible).every(note => getComputedStyle(note).textAlign === 'center'), 'each line under the screen is centred');
     return {check: name, stage: round(s), items: items.map(item => `${item.className || item.dataset.desktop}:${round(item.getBoundingClientRect())}`)};
   }
   if (name.startsWith('teach-')) {

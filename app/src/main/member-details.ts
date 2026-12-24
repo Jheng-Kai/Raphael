@@ -104,6 +104,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     workTimer = setTimeout(() => { workTimer = undefined; if (!el.hidden) void loadWork(true); }, Math.min(1500, Math.max(0, workSince + 5000 - now)));
   }
   function select(page: DetailsTab): void {
+    if (!shownTabs().includes(page)) page = "details";
     const changed = tab !== page;
     if (changed) clearLayerForward();
     if (changed && tab === "library") libraryMedia.reset();
@@ -178,7 +179,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   function draw(): void {
     if (!visible()) return;
     const pages = shownTabs();
-    if (!pages.includes(tab)) tab = "details";
+    if (!pages.includes(tab)) { select("details"); return; }
     const member = host.member();
     const sameMember = drawnFor === member.id;
     const focused = document.activeElement as HTMLElement | null;
@@ -262,11 +263,10 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     if (fileButton) {
       const file = work?.files.find(file => file.id === fileButton.dataset.panelFile);
       const unavailable = (): void => { toaster.info(t('agent.fileUnavailable')); };
-      const picture = fileButton.querySelector<HTMLImageElement>('img[src]');
       if (!file) return;
-      if (file.kind === 'image' && picture) {
+      if (file.kind === 'image' && file.attachment_id) {
         fileButton.dataset.title = file.title || file.name || "";
-        openMediaLightbox(fileButton, picture.src);
+        openMediaLightbox(fileButton, fileButton.querySelector("img")?.getAttribute("src") ?? "", libraryMedia.picture);
       } else if (file.kind === 'page' && file.turn_id) {
         const page = { id: file.id.replace(/^page:/, ''), title: file.title, conversation: file.conversation_id ?? undefined, turn: file.turn_id };
         if (host.openPage) host.openPage(page);
@@ -352,12 +352,13 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     refreshContext() { if (!el.hidden && tab === 'analysis') draw(); },
     showMember(keepTab) {
       suspend();
-      if (!keepTab) tab = "details";
+      const returning = keepTab && drawnFor === host.member().id;
+      if (!returning || !shownTabs().includes(tab)) tab = "details";
       if (!visible()) return;
       refreshChannels();
-      if (!keepTab || drawnFor !== host.member().id) libraryFilter = "all";
-      work = null; workFailed = false; void loadWork();
-      routines = "loading";
+      if (returning) drawn = "";
+      else { libraryFilter = "all"; work = null; workFailed = false; routines = "loading"; }
+      void loadWork();
       draw();
       void loadRoutines();
     },

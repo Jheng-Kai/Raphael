@@ -143,7 +143,7 @@ raw `{"text","detail"}` envelope.
 
 There is no Team page, route or spatial canvas.
 The global sidebar owns folder creation, rename, collapse, member moves and order.
-Member brain display remains in the details panel. The plus offers new members
+Details shows routines and messaging channels. The plus offers new members
 and group chats. Everyone is the existing all-member `is_team` room in the room list.
 Opening an uncreated Everyone entry creates it once through production rooms.create.
 A group's avatar in the list draws up to four participants' own faces in one 36px square (`--side-face`),
@@ -253,11 +253,15 @@ npm run look -- sidebar-owner-upload sidebar-owner-crop sidebar-owner-crop-held 
 
 The picture crop dialog (owner photo and Raphael's picture share it) shows the whole picture under a
 square frame: the left button drags the picture or, on a corner, resizes the frame; the wheel zooms;
-the thirds show only while the button is held; there is no slider.
+the thirds show only while the button is held; there is no slider. On a 160 px stage try all four corners of 3:1 and 1:3 pictures. The 48 px square can shrink and grow again.
 
 ## Gotchas
 
 Synthetic IPC does not establish native persistence, provider or design acceptance.
+
+## Group choices
+
+Change the group, responder and role. Compare each tip with the selected name. Assign a second moderator and check the first moderator's role and tip both return to participant.
 
 ## Folded room receipts
 

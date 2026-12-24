@@ -498,3 +498,32 @@ test("import holds the submitted name and restores the same open review on failu
   expect(document.querySelector<HTMLElement>(".card-detail")!.hidden).toBe(false);
   expect(document.querySelector<HTMLButtonElement>('[data-dlg="connect"]')!.disabled).toBe(true);
 });
+
+test("template preview, cancellation and failure return focus to the activating button unless focus moved", async () => {
+  const root = gallery();
+  const file = root.querySelector<HTMLButtonElement>('[data-dlg="open"]')!;
+  const starter = root.querySelector<HTMLButtonElement>('[data-dlg="starter"]')!;
+  const begin = (button: HTMLButtonElement) => {
+    button.focus();
+    button.click();
+    expect(button.disabled).toBe(true);
+    button.blur();
+  };
+  for (const button of [file, starter]) {
+    api.memberTemplateFile.mockResolvedValue(JSON.stringify(starterTemplate(0)));
+    begin(button);
+    await flush();
+    const preview = document.querySelector<HTMLElement>(".template-preview")!;
+    expect(preview.contains(document.activeElement)).toBe(true);
+    preview.querySelector<HTMLButtonElement>('[data-dlg="close"]')!.click();
+    expect(document.activeElement).toBe(button);
+  }
+  api.memberTemplateFile.mockResolvedValue(null);
+  begin(file); await flush();
+  expect(document.activeElement).toBe(file);
+  api.core.mockRejectedValueOnce(new Error("unavailable"));
+  begin(starter); await flush();
+  expect(document.activeElement).toBe(starter);
+  begin(file); starter.focus(); await flush();
+  expect(document.activeElement).toBe(starter);
+});

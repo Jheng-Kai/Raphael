@@ -1,4 +1,4 @@
-import { dialogStops } from "./dialog-focus";
+import { trapDialogTab } from "./dialog-focus";
 import { isTopLayer, registerDismissal } from "./dismissals";
 import { t } from "./i18n";
 import { copyButton, esc, headerCloseButton, iconButton } from "./ui";
@@ -61,11 +61,7 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
       ev.stopImmediatePropagation();
       close();
     } else if (ev.key === "Tab") {
-      const stops = dialogStops(card);
-      const active = document.activeElement, first = stops[0], last = stops[stops.length - 1];
-      if (!first || !last) { ev.preventDefault(); return; }
-      if (ev.shiftKey && (active === first || !card.contains(active))) { ev.preventDefault(); last.focus(); }
-      else if (!ev.shiftKey && (active === last || !card.contains(active))) { ev.preventDefault(); first.focus(); }
+      trapDialogTab(ev, card);
     }
   };
   scrim.addEventListener("click", (ev) => {
@@ -81,14 +77,14 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
   return card;
 }
 
-export function openMediaLightbox(button: HTMLElement, src: string, pictures = samePictures(button), at = pictures.indexOf(button)): void {
+export function openMediaLightbox(button: HTMLElement, src: string, load?: (id: string) => Promise<string | undefined>, pictures = samePictures(button), at = pictures.indexOf(button)): void {
   const multiple = at >= 0 && pictures.length > 1;
   const bar = multiple ? `<div class="lb-foot">${iconButton("left", turnLabel("prev"), ' data-lb="prev"')}<span role="status"></span>${iconButton("right", turnLabel("next"), ' data-lb="next"')}</div>` : "";
   const page = document.documentElement.dataset;
   let tone: string | undefined;
   const card = openLightbox(button, button.dataset.title ?? "", `<img class="lb-img" alt="">${bar}`, {
     onClose: () => { if (tone) page.pageTone = tone; else delete page.pageTone; },
-    reopen: () => openMediaLightbox(button, src, pictures, at),
+    reopen: () => openMediaLightbox(button, src, load, pictures, at),
     returnFocus: () => button,
   });
   tone = page.pageTone;
@@ -119,7 +115,7 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
   };
   let turn = 0;
   const name = (): string => button.dataset.title || button.querySelector("img")?.alt || "";
-  const failed = (): void => {
+  const showRetry = (loading = false): void => {
     resetZoom();
     img.hidden = true;
     img.removeAttribute("src");
@@ -130,25 +126,25 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
       retry.className = "btn lb-retry";
       retry.dataset.lb = "retry";
       img.after(retry);
-      retry.addEventListener("click", function () {
-        if (this.hasAttribute("aria-busy")) return;
-        const mine = ++turn;
-        pictureFeedback(this, name(), "loading");
-        void mediaUrl(pictureId(button), readStored).then(url => {
-          if (mine !== turn || !card.isConnected) return;
-          src = url;
-          draw();
-        }, () => { if (mine === turn && card.isConnected) failed(); });
-      });
+      retry.addEventListener("click", function () { if (!this.hasAttribute("aria-busy")) showRetry(true); });
     }
-    pictureFeedback(retry, name(), "failed");
+    pictureFeedback(retry, name(), loading ? "loading" : "failed");
+    if (!loading) return;
+    const mine = ++turn, id = pictureId(button);
+    void (load ? load(id) : mediaUrl(id, readStored)).then(url => {
+      if (mine !== turn || !card.isConnected) return;
+      if (!url) { showRetry(); return; }
+      src = url;
+      resetZoom();
+      draw();
+    }, () => { if (mine === turn && card.isConnected) showRetry(); });
   };
   img.addEventListener("error", () => {
     const id = pictureId(button);
     if (!card.isConnected || !STORED_ID.test(id) || !src || img.getAttribute("src") !== src) return;
     forgetPicture(id, src);
     src = "";
-    failed();
+    showRetry();
   });
   const draw = (): void => {
     const focused = document.activeElement, title = name(), id = pictureId(button);
@@ -157,7 +153,7 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
     const retry = card.querySelector('[data-lb="retry"]');
     if (retry && retry === focused) close.focus();
     retry?.remove();
-    if (!src && STORED_ID.test(id)) failed();
+    if (!src && STORED_ID.test(id)) showRetry(!!load);
     else { img.hidden = false; img.src = src; }
     card.querySelector(".lb-copy")?.remove();
     if (id) {
@@ -205,6 +201,10 @@ export function openMediaLightbox(button: HTMLElement, src: string, pictures = s
 
 export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => void {
   let scale = 1, x = 0, y = 0, held: { id: number; x: number; y: number } | null = null;
+  let loaded = false;
+  img.addEventListener("load", () => { loaded = true; });
+  img.addEventListener("error", () => { loaded = false; });
+  const ready = (): boolean => loaded && !img.hidden && !!img.getAttribute("src");
   const set = (next: number, nx: number, ny: number): void => {
     scale = Math.min(ZOOM_IN_MOST, Math.max(1, next));
     const width = card.clientWidth, height = card.clientHeight;
@@ -223,8 +223,8 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => voi
     return [event.clientX - box.left, event.clientY - box.top];
   };
   const middle = (): [number, number] => [card.clientWidth / 2, card.clientHeight / 2];
-  card.addEventListener("wheel", event => { event.preventDefault(); zoomAt(wheelFactor(event, card.clientHeight), ...at(event)); }, { passive: false });
-  img.addEventListener("dblclick", event => { event.preventDefault(); if (scale > 1) set(1, 0, 0); else zoomAt(DOUBLE_PRESS_ZOOM, ...at(event)); });
+  card.addEventListener("wheel", event => { if (!ready()) return; event.preventDefault(); zoomAt(wheelFactor(event, card.clientHeight), ...at(event)); }, { passive: false });
+  img.addEventListener("dblclick", event => { if (!ready()) return; event.preventDefault(); if (scale > 1) set(1, 0, 0); else zoomAt(DOUBLE_PRESS_ZOOM, ...at(event)); });
   img.addEventListener("dragstart", event => { if (scale > 1) event.preventDefault(); });
   img.addEventListener("pointerdown", event => {
     if (scale === 1 || event.button !== 0 || held) return;
@@ -246,7 +246,7 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => voi
   };
   for (const name of ["pointerup", "pointercancel", "lostpointercapture"] as const) img.addEventListener(name, drop);
   card.addEventListener("keydown", event => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!ready() || event.ctrlKey || event.metaKey || event.altKey) return;
     const moves: Record<string, [number, number]> = { ArrowLeft: [-ARROW_PX, 0], ArrowRight: [ARROW_PX, 0], ArrowUp: [0, -ARROW_PX], ArrowDown: [0, ARROW_PX] };
     if (event.key === "+" || event.key === "=") zoomAt(ZOOM_STEP, ...middle());
     else if (event.key === "-" || event.key === "_") zoomAt(1 / ZOOM_STEP, ...middle());
@@ -256,6 +256,7 @@ export function zoomPicture(card: HTMLElement, img: HTMLImageElement): () => voi
     event.preventDefault();
   });
   return () => {
+    loaded = false;
     if (held && img.hasPointerCapture(held.id)) img.releasePointerCapture(held.id);
     held = null;
     delete card.dataset.panning;

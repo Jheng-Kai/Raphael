@@ -6,11 +6,12 @@ import { setLocale } from "./i18n";
 
 const api = vi.hoisted(() => ({
   membersList: vi.fn(), membersViewing: vi.fn(), memberMessagingStatus: vi.fn(), memberMessagingSetEnabled: vi.fn(), telegramStatus: vi.fn(),
+  membersSkillsList: vi.fn(), membersCommandsList: vi.fn(), membersToolChoices: vi.fn(),
   messagingCall: vi.fn(), core: vi.fn(), routinesList: vi.fn(),
 }));
 vi.mock("./api", async original => ({...await original<typeof import("./api")>(), ...api}));
 
-function mount(width: number) {
+function mount(width: number, onSelect = vi.fn()) {
   vi.stubGlobal("innerWidth", width);
   const members = [0, 1, 2].map(id => ({id, name: "Member " + id, role: "", instructions: "", avatar: "", group_id: null,
     model: "", tools: null, position: id, created: 0, unread: false, waiting: false, preview: "", last_at: null} as Member));
@@ -20,8 +21,8 @@ function mount(width: number) {
   api.core.mockResolvedValue({files: [], has_more: false});
   const app = {onEvent: () => () => {}, go: vi.fn(), device: () => ({})} as unknown as AppContext;
   let visible = true;
-  const shell = createMembers({app, onSelect: vi.fn(), visible: () => visible});
-  document.body.append(shell.details);
+  const shell = createMembers({app, onSelect, visible: () => visible});
+  document.body.append(shell.details, shell.settings.el);
   return {shell, hide() { visible = false; shell.hide(); }, show() { visible = true; shell.show(); }};
 }
 
@@ -148,4 +149,90 @@ test("leaving Library stops watching thumbnails and returning keeps the selected
   expect(watched.has(picture())).toBe(true);
   shell.setDetails(false);
   expect(watched.size).toBe(0);
+});
+
+test("a group closing during selection restores the tab only for the same member", async () => {
+  const onSelect = vi.fn();
+  const {shell, hide, show} = mount(1600, onSelect);
+  await shell.load();
+  shell.select(1);
+  for (const tab of ["library", "computer"]) {
+    shell.details.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)!.click();
+    hide(); show();
+    expect(shell.details.dataset.detailsTab).toBe(tab);
+    hide();
+    onSelect.mockImplementationOnce(show);
+    shell.select(shell.current() === 1 ? 2 : 1);
+    expect(shell.details.dataset.detailsTab).toBe("details");
+  }
+  shell.computer();
+  shell.select(2, true);
+  expect(shell.details.dataset.detailsTab).toBe("details");
+  shell.computer();
+  shell.foldForPage();
+  shell.select(1);
+  shell.unfoldAfterPage();
+  expect(shell.details.dataset.detailsTab).toBe("details");
+});
+
+test("covering the panel with settings stops polling and refreshes and resumes each read once", async () => {
+  vi.useFakeTimers();
+  const {shell} = mount(1120);
+  await shell.load();
+  shell.select(1);
+  api.memberMessagingStatus.mockResolvedValueOnce({connected: true, enabled: true, running: true, bot: {username: "sample"}, allowed: [], pending: []});
+  shell.setDetails(true);
+  await vi.advanceTimersByTimeAsync(0);
+  shell.openSettings();
+  api.memberMessagingStatus.mockClear();
+  api.routinesList.mockClear();
+  api.core.mockClear();
+  shell.follow({type: "ConnectionsChanged"});
+  shell.refreshRoutines(1);
+  shell.follow({type: "MemberActivity", member_id: 1, state: "idle"});
+  await vi.advanceTimersByTimeAsync(6500);
+  expect(library()).toEqual([]);
+  expect(api.memberMessagingStatus).not.toHaveBeenCalled();
+  expect(api.routinesList).not.toHaveBeenCalled();
+  shell.closeSettings();
+  shell.closeSettings();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(library()).toEqual([1]);
+  expect(api.memberMessagingStatus).toHaveBeenCalledTimes(3);
+  expect(api.routinesList).toHaveBeenCalledExactlyOnceWith(1);
+  expect(shell.details.dataset.detailsTab).toBe("details");
+});
+
+test("settings pause Library thumbnails and restore the same filter without a second read", async () => {
+  vi.useFakeTimers();
+  const watched = new Set<Element>();
+  let deliver!: (entries: Partial<IntersectionObserverEntry>[]) => void;
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(callback: typeof deliver) { deliver = callback; }
+    observe(node: Element) { watched.add(node); }
+    unobserve(node: Element) { watched.delete(node); }
+    disconnect() { watched.clear(); }
+  });
+  const {shell} = mount(1120);
+  api.core.mockResolvedValue({files: [{id: "p", title: "Sky", kind: "image", attachment_id: "b".repeat(32) + ".png", at_ms: Date.now()}]});
+  await shell.load();
+  shell.select(1);
+  shell.setDetails(true);
+  shell.details.querySelector<HTMLButtonElement>('[data-tab="library"]')!.click();
+  await vi.advanceTimersByTimeAsync(0);
+  shell.details.querySelector<HTMLButtonElement>('[data-lib-filter="media"]')!.click();
+  expect(watched.size).toBe(1);
+  const [target] = watched;
+  shell.openSettings();
+  expect(watched.size).toBe(0);
+  api.core.mockClear();
+  deliver([{ target, isIntersecting: true }]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(api.core).not.toHaveBeenCalledWith("attachments.get", expect.anything());
+  shell.closeSettings();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(library()).toEqual([1]);
+  expect(shell.details.dataset.detailsTab).toBe("library");
+  expect(shell.details.querySelector('[data-lib-filter="media"]')?.getAttribute("aria-pressed")).toBe("true");
+  expect(watched.size).toBe(1);
 });

@@ -24,9 +24,14 @@ const smallFace = (o: ReviewOptions): string => o.face ? `<span class="tpr-face 
 
 export function reviewPageHTML(template: MemberTemplate, page: ReviewPage, o: ReviewOptions = {}): { title: string; body: string } {
   const skills = template.skills.map((skill) => skillContents(skill.text)).map((skill) => ({ ...skill, name: skill.name || t("template.review.skill") }));
+  const fields = [
+    [t("members.role"), template.role],
+    [t("members.instructions"), template.instructions],
+    [t("members.personality"), template.personality],
+  ].filter(([, value]) => value.trim());
   if (page.kind === "context") {
-    return { title: t("template.review.context"), body: smallFace(o) + box(t("members.role"), template.role) + box(t("members.instructions"), template.instructions) +
-      box(t("members.personality"), template.personality) + box(t("members.profile.replyStyle"), t(template.reply_style === "full" ? "members.profile.full" : "members.profile.conversational")) +
+    return { title: t("template.review.context"), body: smallFace(o) + fields.map(([label, value]) => box(label, value)).join("") +
+      box(t("members.profile.replyStyle"), t(template.reply_style === "full" ? "members.profile.full" : "members.profile.conversational")) +
       (skills.length ? `<section class="tpr-field"><h4>${esc(t("template.review.skills"))}</h4>${list(skills.map((skill, index) => row(`skill:${index}`, skill.name)))}</section>` : "") };
   }
   if (page.kind === "skill") {
@@ -48,7 +53,8 @@ export function reviewPageHTML(template: MemberTemplate, page: ReviewPage, o: Re
     return { title: t("template.review.integrations"), body: smallFace(o) + `<div class="tpr-list">` + template.connections.map((app) =>
       `<div class="tpr-app">${appMarkHTML(app)}<b>${esc(connectionName(app))}</b></div>`).join("") + `</div>` };
   }
-  const parts = [template.instructions.trim() ? t("members.instructions") : "", skills.length ? t("template.review.skills") : ""].filter(Boolean);
+  const parts = fields.map(([label]) => label);
+  if (skills.length) parts.push(t("template.review.skills"));
   const routines = template.routines.length === 0 ? "" : template.routines.length === 1 ? template.routines[0]!.title
     : t("template.review.routinesMore", { p0: template.routines[0]!.title, p1: template.routines.length - 1 });
   const about = (template.description || template.role || "").trim();

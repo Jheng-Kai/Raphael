@@ -35,7 +35,7 @@
 .mb-routine-row .mb-rt-main > .mb-rt-error { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
 .mb-dialog.rv-dialog { width: min(563px, 100%); max-height: min(704px, 100%); }
-.rv-dialog .mb-dlg-body { mask-image: linear-gradient(transparent, var(--text) var(--sp-4), var(--text) calc(100% - var(--sp-5)), transparent); }
+.rv-dialog .mb-dlg-body { scroll-padding-block: var(--sp-4) var(--sp-5); mask-image: linear-gradient(transparent, var(--text) var(--sp-4), var(--text) calc(100% - var(--sp-5)), transparent); }
 .rv-dialog .row > .lbl { flex: 0 1 auto; min-width: 0; }
 .rv-dialog .row > .ctl { flex: 1 1 0; overflow-wrap: anywhere; }
 .rv-dialog .routine-sentence { justify-content: flex-end; }

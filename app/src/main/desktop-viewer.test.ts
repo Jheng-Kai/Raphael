@@ -5,10 +5,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 const api = vi.hoisted(() => ({ core:vi.fn(), agentAskText:vi.fn(), settingsGet:vi.fn(), settingsSet:vi.fn(), desktopMaintain:vi.fn(), desktopWallpaper:vi.fn(), desktopTeach:vi.fn(), desktopStatus:vi.fn(), desktopOpen:vi.fn(), desktopRenew:vi.fn(), desktopControl:vi.fn(), desktopClose:vi.fn(), ownerClipboardText:vi.fn(), ownerClipboardSequence:vi.fn(), desktopClipboard:vi.fn(), desktopPutFile:vi.fn() }));
 vi.mock("./api", () => api);
-import { defaultWallpaper, mountDesktopViewer, preparationHTML, type DesktopState } from "./desktop-viewer";
+import { defaultWallpaper, mountDesktopViewer, type DesktopState } from "./desktop-viewer";
 import { setPageZoom } from "./frame-zoom";
 import { setLocale, t } from "./i18n";
-import { faceHTML } from "./members";
 import { computerStateText, computerUpdateLine } from './computer-state';
 import { resetAsks } from './chat-ask';
 const running: DesktopState = { state:"running", ready:true, control:"member" };
@@ -159,7 +158,7 @@ beforeEach(() => {
   api.desktopOpen.mockResolvedValue({session:'one',url:'http://127.0.0.1:5000/one/vnc.html'});
   api.ownerClipboardSequence.mockResolvedValue(null); api.desktopClipboard.mockResolvedValue({put:true});
   host=document.createElement('aside'); host.innerHTML='<div class="mb-det-scroll"></div><ol><li data-desktop-slot="42"></li></ol>'; document.body.append(host);
-  mounted=mountDesktopViewer(host,()=>member,{timeline:host.querySelector('ol')!,conversation:()=>11,name:()=>"小晴",face:()=>faceHTML({id:member,name:'Sample'},22),openPanel:()=>{panelOpen=true;detailsOpen=true;},closePanel:()=>{panelOpen=false;detailsOpen=false;},panelVisible:()=>panelOpen,detailsOpen:()=>detailsOpen||panelOpen,trySkill:trySent,changed:waitChanged});
+  mounted=mountDesktopViewer(host,()=>member,{timeline:host.querySelector('ol')!,conversation:()=>11,name:()=>"小晴",openPanel:()=>{panelOpen=true;detailsOpen=true;},closePanel:()=>{panelOpen=false;detailsOpen=false;},panelVisible:()=>panelOpen,detailsOpen:()=>detailsOpen||panelOpen,trySkill:trySent,changed:waitChanged});
   host.append(mounted.computerSettings);
 });
 afterEach(async()=>{mounted.hide(true);resetAsks();await flush();document.body.replaceChildren();vi.useRealTimers();});
@@ -621,7 +620,7 @@ test("a notice stands under the small screen and among the larger view's quiet l
   expect(notice.parentElement!.className).toBe('desktop-under');
   enlarge().click();await flush();
   expect(notice.parentElement!.className).toBe('desktop-notes');
-  expect([...notice.parentElement!.children].map(child => child.className)).toEqual(['desktop-request', 'desktop-notice', 'desktop-recording', 'desktop-teach-missing', 'desktop-try']);
+  expect([...notice.parentElement!.children].map(child => child.className)).toEqual(['desktop-request', 'desktop-caption', 'desktop-notice', 'desktop-recording', 'desktop-teach-missing', 'desktop-try']);
   host.querySelector<HTMLButtonElement>('[data-desktop="collapse"]')!.click();await flush();
   expect(notice.parentElement!.className).toBe('desktop-under');
 });
@@ -948,14 +947,33 @@ test('a booting inline card waits for readiness and stays bare until the stream 
  expect(frame().hidden).toBe(false);
 });
 
-test.each(['zh-TW','en','ja'] as const)('%s uses the existing stage words and hides raw build output',locale=>{
- setLocale(locale);
- const stage=document.createElement('div'); stage.innerHTML=preparationHTML({state:'building',ready:false,control:'member',progress:'Synthetic step 37%'},faceHTML({id:1,name:'Sample'},22));
- expect(stage.querySelector('.desktop-stage')?.textContent).toBe(t('desktop.building'));
- expect(stage.querySelector('.desktop-first-build')?.textContent).toBe(t('desktop.firstBuild'));
- expect(stage.querySelector('progress')?.getAttribute('value')).toBe('37');
- expect(stage.textContent).not.toContain('Synthetic');
+test.each(['zh-TW','en','ja'] as const)('%s shows a localized status in settings and keeps build output off the screen', async locale => {
+  setLocale(locale);
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({state: 'building', ready: false, control: 'member', progress: 'Synthetic step 37%'});
+  mounted.show(); await flush();
+  expect(mounted.computerSettings.querySelector('[data-computer-state-text]')?.textContent).toBe(t('desktop.state.updating'));
+  expect(mounted.computerSettings.textContent).not.toContain('Synthetic');
+  expectBare();
 });
+
+test("computer styles refer to controls and surfaces the viewer can show", async () => {
+  panelOpen = true;
+  api.desktopStatus.mockResolvedValue({ state: "absent", control: "member", error: "docker_missing" });
+  mounted.show(); await flush();
+  const targets = new Set<string>();
+  for (const root of [host, mounted.computerSettings]) {
+    for (const node of root.querySelectorAll("[class], [data-desktop]")) {
+      for (const name of node.classList) targets.add("." + name);
+      if (node.hasAttribute("data-desktop")) targets.add(`[data-desktop="${node.getAttribute("data-desktop")}"]`);
+    }
+  }
+  const sheet = readFileSync(resolve(__dirname, "desktop-viewer.css"), "utf8").replace(/\r\n/g, "\n");
+  const selectors = new Set(sheet.match(/\.desktop-[\w-]+|\[data-desktop="[^"]+"\]/g));
+  expect([...selectors].filter(selector => !targets.has(selector))).toEqual([]);
+  expect(sheet).not.toMatch(/\.desktop-placeholder\s+(?:>|\.)/);
+});
+
 test('absent Docker keeps the panel with its wallpaper alone: no reason, no download button, nothing started until the press',async()=>{
   panelOpen=true;api.desktopStatus.mockResolvedValue({...running,state:'absent'});mounted.show();await flush();expect(panel().hidden).toBe(false);expect(api.desktopOpen).not.toHaveBeenCalled();
   expect(panel().dataset.desktopState).toBe('unavailable');
@@ -1390,7 +1408,7 @@ test('an engine recovery reply cannot update another member after navigation', a
 test('a stream that never connects stays silent, waits after a while, and one press reopens it', async () => {
   panelOpen = true; mounted.show(); await flush();
   expectBareScreen(panel()); expect(panel().dataset.desktopState).toBe('connecting');
-  expect(shownText(panel())).not.toContain(t('desktop.connecting'));
+  expect(shownText(panel().querySelector('.desktop-screen')!).trim()).toBe('');
   await vi.advanceTimersByTimeAsync(20_000); await flush();
   expectBareScreen(panel());
   expect(panel().querySelector('[data-desktop="retry"]:not([hidden])')).toBeNull();
@@ -1562,24 +1580,59 @@ test("every frame of a computer's screen keeps the light scheme of its page and 
   expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain("if (gridZoom) { setPageZoom(factor); gridZoom(factor); }");
 });
 
-test("the large screen takes what the lines really shown under it leave", async () => {
-  const told = new Map<Element, () => void>();
-  vi.stubGlobal("ResizeObserver", class { constructor(private tell: () => void) {} observe(target: Element): void { told.set(target, this.tell); } disconnect(): void {} unobserve(): void {} });
-  mounted.hide(true); host.remove();
-  host = document.createElement("aside"); host.innerHTML = '<div class="mb-det-scroll"></div><ol></ol>'; document.body.append(host);
-  mounted = mountDesktopViewer(host, () => member, { timeline: host.querySelector("ol")!, conversation: () => 11, name: () => "Sample", openPanel: () => { panelOpen = true; }, panelVisible: () => panelOpen });
-  const shell = host.querySelector<HTMLElement>(".desktop-shell")!;
-  shell.style.rowGap = "8px";
-  const height = (selector: string, value: number): void => { Object.defineProperty(shell.querySelector(selector)!, "offsetHeight", { configurable: true, get: () => value }); };
-  height(".desktop-caption", 0); height(".desktop-docker-setup", 0); height(".desktop-foot", 36);
-  const room = (): string => { told.get(shell.querySelector(".desktop-foot")!)!(); return shell.style.getPropertyValue("--desktop-foot"); };
-  expect(room()).toBe("44px");
-  height(".desktop-caption", 42); height(".desktop-foot", 130);
-  expect(room()).toBe("188px");
-  const css = readFileSync(resolve(__dirname, "desktop-viewer.css"), "utf8").replace(/\r\n/g, "\n");
-  expect(css).toContain("width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900);");
-  expect(css).not.toContain("--desktop-foot: 88px");
-  vi.unstubAllGlobals();
+test("the large screen keeps its size as each kind of note appears and disappears", async () => {
+  panelOpen = true; mounted.show(); await flush(); message("connected"); enlarge().click(); await flush();
+  const shell = panel().querySelector<HTMLElement>(".desktop-shell")!;
+  const notes = shell.querySelector<HTMLElement>(".desktop-notes")!;
+  const style = document.createElement("style");
+  style.textContent = ["styles.css", "desktop-viewer.css"].map(file => readFileSync(resolve(__dirname, file), "utf8").replace(/\r\n/g, "\n")).join("\n");
+  document.head.append(style);
+  try {
+    expect(notes.tabIndex).toBe(0);
+    expect(getComputedStyle(notes).overflowY).toBe("auto");
+    expect(style.textContent).toContain("width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900)");
+    const screen = shell.querySelector<HTMLElement>(".desktop-screen")!;
+    const footBox = shell.querySelector<HTMLElement>(".desktop-foot")!;
+    const size = () => {
+      const reserve = getComputedStyle(shell).getPropertyValue("--desktop-foot");
+      const parts = /^calc\(calc\(2 \* ([\d.]+)px \* ([\d.]+) \+ ([\d.]+)px\) \+ ([\d.]+)px \+ 2 \* ([\d.]+)px\)$/.exec(reserve);
+      expect(parts, reserve).toBeTruthy();
+      const [, font, leading, gap, controls, space] = parts!.map(Number);
+      const foot = 2 * font * leading + gap + controls + 2 * space;
+      const toolbar = parseFloat(shell.style.getPropertyValue("--host-browser-toolbar-height")) || 0;
+      return [[1371, 771], [1470, 923], [700, 400]].map(([w, h]) => {
+        const height = Math.min((w - 64) * 900 / 1280, h - 68 - foot - toolbar);
+        return [height * 1280 / 900, height + toolbar];
+      });
+    };
+    const before = size();
+    expect(before[2][1]).toBeCloseTo(235.4);
+    for (const kinds of [["request"], ["notice"], ["caption"], ["recording"], ["request", "notice"], ["teach-missing"], ["try"], ["request", "recording"]]) {
+      const lines = kinds.map(kind => notes.querySelector<HTMLElement>(".desktop-" + kind)!);
+      for (const line of lines) {
+        if (line.matches("p")) {
+          expect(line.getAttribute("role")).toBe("status");
+          line.textContent = "x".repeat(kinds.length > 1 ? 300 : 10);
+        }
+        line.hidden = false;
+      }
+      expect(size(), kinds.join()).toEqual(before);
+      for (const line of lines) line.hidden = true;
+      expect(size()).toEqual(before);
+    }
+    screen.setAttribute("data-host-browser", "");
+    shell.style.setProperty("--host-browser-toolbar-height", "85px");
+    const host = size();
+    const sheet = style.textContent!.match(/([^{}]+)\{[^{}]*width: [^;]+var\(--host-browser-toolbar-height,[^;]+;/)!;
+    expect(screen.matches(sheet[1])).toBe(true);
+    expect(footBox.matches(sheet[1])).toBe(true);
+    const caption = notes.querySelector<HTMLElement>(".desktop-caption")!;
+    caption.textContent = "x".repeat(300);
+    caption.hidden = false;
+    expect(size()).toEqual(host);
+    caption.hidden = true;
+    expect(size()).toEqual(host);
+  } finally { style.remove(); }
 });
 
 test("a live screen is measured when it connects, comes back into view or the window's size or zoom changes, and only its own answer counts", async () => {
