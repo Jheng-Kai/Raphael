@@ -1174,3 +1174,28 @@ test("a redraw in the background keeps the focused skill without scrolling to it
   expect(reveal).toHaveBeenCalled();
   reveal.mockRestore();
 });
+
+test("a skill that is read again keeps its text until the new one has come, and another skill's page starts with the loading line", async () => {
+  const single = { ...packages()[2]!, updatable: true, source: "owner/notes" };
+  let answer: (value: unknown) => void = () => {};
+  let reads = 0;
+  const { root, library, state } = await setup(method => {
+    if (method === "members.skills.read") return ++reads === 1 ? { text: "Old notes" } : new Promise(resolve => { answer = resolve; });
+    return { package: single };
+  });
+  state.packages = [single, packages()[1]!];
+  await library.load();
+  press(root, '[data-skl="open-skill"][data-key="skill:3"]');
+  await settle();
+  press(root, '.skl-doc-page [data-skl="refresh"]');
+  await settle();
+  expect(reads).toBe(2);
+  expect(root.querySelector(".skl-doc")?.textContent).toContain("Old notes");
+  answer({ text: "New notes" });
+  await settle();
+  expect(root.querySelector(".skl-doc")?.textContent).toContain("New notes");
+  press(root, '[data-skl="back"]');
+  press(root, '[data-skl="open"][data-key="pack:2"]');
+  press(root, '[data-skl="open-skill"][data-id="4"]');
+  expect(root.querySelector(".skl-doc")?.textContent).toBe(t("vault.busy"));
+});
