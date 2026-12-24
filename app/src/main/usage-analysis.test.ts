@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { closeMenu, openPopover } from "./ui";
 import { setLocale } from "./i18n";
@@ -65,6 +67,18 @@ describe("花費紀錄", () => {
     expect(texts(card, ".ua-legend strong")).toEqual(["50%", "10%", "6%", "1%", "10%", "23%"]);
     expect([...card.querySelectorAll<HTMLElement>(".ua-legend > li")].map((li) => li.dataset.s)).toEqual(["1", "2", "3", "4", "5", "other"]);
     expect(host.innerHTML).not.toContain("__other__");
+  });
+
+  test("the parts of a bar share its height with the gaps already taken out, and a bar too short for gaps has none", () => {
+    const host = draw({ data: { ...WEEK, cost_by: { ...WEEK.cost_by, purpose: breakdown(line("agent", [1, 0.001, 0, 0, 0, 0, 1], 0.5), line("cleanup", [1, 0.001, 0, 0, 0, 0, 0.001], 0.5)) } } });
+    const days = [...host.querySelectorAll<HTMLElement>(".ua-day")];
+    const parts = [...days[6].querySelectorAll<HTMLElement>("i")];
+    expect(parts.map((part) => [part.style.height, Number(part.style.flexGrow)])).toEqual([["", 99.9], ["", 0.1]]);
+    expect([days[6].classList.contains("is-tight"), days[1].classList.contains("is-tight")]).toEqual([false, true]);
+    const sheet = readFileSync(join(__dirname, "usage-analysis.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(sheet).toMatch(/^\.ua-day > i \{[^}]*flex: 1 1 0; min-height: 1px;/m);
+    expect(sheet).toMatch(/^\.ua-day\.is-tight \{ gap: 0; \}$/m);
+    expect(sheet).toMatch(new RegExp(`^\\.ua-bars \\{[^}]*height: 160px;`, "m"));
   });
 
   test("the period, a choice of 7 or 30 days, and the grouping, a dropdown by purpose, model or provider: there is no 依成員", () => {

@@ -25,7 +25,9 @@
   background: linear-gradient(var(--row-line), var(--row-line)) 0 0 / 100% var(--hair) no-repeat, linear-gradient(var(--row-line), var(--row-line)) 0 50% / 100% var(--hair) no-repeat; }
 .ua-bars[data-n="30"] { column-gap: 2px; }
 .ua-day { display: flex; flex-direction: column-reverse; gap: 1px; min-width: 0; overflow: hidden; border-radius: var(--mark-radius) var(--mark-radius) 0 0; transition: opacity 0.16s ease; }
-.ua-day > i { display: block; flex: none; background: var(--c); }
+.ua-day > i { display: block; flex: 1 1 0; min-height: 1px; background: var(--c); }
+.ua-day.is-tight { gap: 0; }
+.ua-day.is-tight > i { min-height: 0; }
 .ua-plot.is-reading .ua-day:not(.is-on) { opacity: 0.4; }
 .ua-plot { border-radius: var(--r-sm); }
 .ua-x { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); height: 1.4em; font-size: var(--fs-2xs); line-height: 1.4; color: var(--text-3); font-variant-numeric: tabular-nums; }

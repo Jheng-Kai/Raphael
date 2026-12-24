@@ -41,6 +41,7 @@ const SOURCES: Record<string, MessageKey> = {
 };
 const BRANDS: Record<string, string> = { telegram: "Telegram", slack: "Slack", discord: "Discord" };
 const MOST_PEOPLE = 5;
+const BARS_HIGH = 160;
 
 export function seriesLabel(kind: CostGroup | MessageGroup | "tool", series: Pick<UsageSeries, "key" | "label">, names: UsageAnalysisNames): string {
   const { key } = series;
@@ -88,9 +89,11 @@ function costHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnalys
   const label = (s: UsageSeries): string => seriesLabel(v.group, s, names);
   const bars = days.map((day, i) => {
     const height = totals[i] > 0 ? Math.max(1, (totals[i] / top) * 100) : 0;
-    const parts = totals[i] > 0 ? breakdown.series.map((s, k) => (s.values[i] ?? 0) > 0 ? `<i data-s="${slot(s, k)}" style="height:${((s.values[i] / totals[i]) * 100).toFixed(2)}%"></i>` : "").join("") : "";
-    return `<span class="ua-day" style="height:${height.toFixed(2)}%" data-day="${esc(shortDay(day))}" data-total="${esc(formatUsd(totals[i]))}"` +
-      ` data-v="${json(breakdown.series.map((s) => formatUsd(s.values[i] ?? 0)))}">${parts}</span>`;
+    const parts = totals[i] > 0 ? breakdown.series.map((s, k) => (s.values[i] ?? 0) > 0 ? `<i data-s="${slot(s, k)}" style="flex-grow:${((s.values[i] / totals[i]) * 100).toFixed(2)}"></i>` : "") : [];
+    const drawn = parts.filter(Boolean).length;
+    const tight = (height / 100) * BARS_HIGH < 2 * drawn - 1;
+    return `<span class="ua-day${tight ? " is-tight" : ""}" style="height:${height.toFixed(2)}%" data-day="${esc(shortDay(day))}" data-total="${esc(formatUsd(totals[i]))}"` +
+      ` data-v="${json(breakdown.series.map((s) => formatUsd(s.values[i] ?? 0)))}">${parts.join("")}</span>`;
   }).join("");
   const ticks = days.map((day, i) => `<span>${labelled(days.length, i) ? esc(shortDay(day)) : ""}</span>`).join("");
   const { api_usd, plan_usd, unpriced } = data.spend;
