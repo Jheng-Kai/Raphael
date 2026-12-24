@@ -217,3 +217,10 @@ test("a stack of approvals takes the room over the message box and scrolls insid
   expect(css).toMatch(/^\.bgq-list \{[^}]*overflow-y: auto;/m);
   expect(css).toContain(".ra-stage.is-page > .ra-dock > .ra-bgq > .bgq-list { max-height: 50vh; }");
 });
+
+test("stands on the page's own ground over an opened page, so a fading card never shows the page's words through it", () => {
+  const css = readFileSync("src/main/background-questions.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.ra-stage\.is-page > \.ra-dock > \.ra-bgq::before \{ content: ""; position: absolute; z-index: -1; inset: 0 auto 0 0; width: var\(--reply-width, min\(560px, 100%\)\); border-radius: var\(--sp-5\); background: var\(--content\); pointer-events: none; \}$/m);
+  expect(css).toMatch(/^\.ra-stage\.is-page > \.ra-dock > \.ra-bgq \{[^}]*isolation: isolate; \}$/m);
+  expect(css).toMatch(/^\.bgq-list\[data-below\] \{ --fade-foot: var\(--sp-5\); \}$/m);
+});
