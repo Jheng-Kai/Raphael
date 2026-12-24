@@ -728,7 +728,7 @@ test("the details panel has no fold button: its left edge drags it, narrower tha
   const drag = (...xs: number[]): void => {
     edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: xs[0], bubbles: true }));
     for (const x of xs.slice(1)) edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: x, bubbles: true }));
-    edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+    edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: xs[xs.length - 1], bubbles: true }));
   };
   drag(700, 600);
   expect(page.style.getPropertyValue("--panel-live")).toBe("520px");

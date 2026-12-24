@@ -21,7 +21,7 @@ export function measureMessagePreviews(root: HTMLElement, { all = false } = {}):
       if (!toggle.hidden) toggle.hidden = true;
       continue;
     }
-    if (text.clientHeight <= 0) continue;
+    if (message.closest("li[data-far]") || text.clientHeight <= 0) continue;
     measured.add(message);
     const expanded = message.classList.contains("is-expanded");
     const clipped = !expanded && text.scrollHeight > text.clientHeight + 1;

@@ -61,6 +61,20 @@ test("ordinary reply mutations do not remeasure pending offscreen code", async (
   expect(root.querySelector('[data-highlighted="true"]')).toBeNull();
 });
 
+test("a code block of a turn marked far by a held edge is not read, and is colored once the mark is gone", async () => {
+  const root = document.createElement("div"); document.body.append(root);
+  root.innerHTML = '<ol class="thread"><li data-far></li></ol>';
+  const turn = root.querySelector("li")!;
+  turn.innerHTML = replyContentHTML('```python\nprint(1)\n```');
+  vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 600, 400));
+  const block = vi.spyOn(root.querySelector(".message-code")!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 10, 600, 40));
+  mountRichContent(root);
+  expect(block).not.toHaveBeenCalled();
+  turn.removeAttribute("data-far");
+  root.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: false }));
+  await vi.waitFor(() => expect(root.querySelector('[data-highlighted="true"]')).not.toBeNull());
+});
+
 test("a diagram retains its render across text updates and rerenders for changed theme tokens", async () => {
   const root = document.createElement("div"); document.body.append(root);
   root.style.setProperty('--text', 'rgb(1, 2, 3)');

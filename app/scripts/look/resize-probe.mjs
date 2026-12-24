@@ -23,6 +23,15 @@ export const overLimits = (result, limits) => Object.entries(limits).filter(([na
 
 export const onlyTiming = missed => missed.length > 0 && missed.every(name => TIMING_LIMITS.has(name));
 
+export function wholePixelStep(distance, scale) {
+  const pixels = distance * scale;
+  return Math.abs(pixels - Math.round(pixels)) <= Math.max(1, scale) / 64 + 0.0001;
+}
+
+export function columnLead(room, column, scale) {
+  return Math.max(0, Math.floor((room - column) * scale / 2 + 1e-6) / scale);
+}
+
 async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], everyWord = false, anchor = false, shots = 0, ...rest }, directory) {
   const throttle = Number(process.env.LOOK_RESIZE_THROTTLE) || rest.throttle || 1;
   await page.waitForFunction(() => {
@@ -116,7 +125,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
         return box.height ? box.top : null;
       };
       const sample = () => {
-        const row = { nav: nav.getBoundingClientRect().width, pressed: !!seen.pressed, text: [], words: [] };
+        const row = { scale: window.devicePixelRatio, nav: nav.getBoundingClientRect().width, pressed: !!seen.pressed, text: [], words: [] };
         if (scroller) {
           const now = area();
           let over = 0, who = "";
@@ -127,7 +136,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
             const out = Math.max(now.left - box.left, box.right - now.right);
             if (out > over) { over = out; who = seen.stageNames[at]; }
           });
-          row.over = over; row.overWho = who; row.hscroll = scroller.scrollWidth - scroller.clientWidth; row.line = lineTop(); row.scrollTop = scroller.scrollTop; row.gap = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop; row.col = column?.getBoundingClientRect().width; row.lead = column ? column.getBoundingClientRect().left - (scroller.getBoundingClientRect().left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0)) : null; row.pane = scroller.clientWidth; row.room = scroller.clientWidth - (parseFloat(getComputedStyle(scroller).paddingLeft) || 0) - (parseFloat(getComputedStyle(scroller).paddingRight) || 0);
+          row.over = over; row.overWho = who; row.hscroll = scroller.scrollWidth - scroller.clientWidth; row.line = lineTop(); row.scrollTop = scroller.scrollTop; row.gap = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop; row.col = column?.getBoundingClientRect().width; row.lead = column ? column.getBoundingClientRect().left - (scroller.getBoundingClientRect().left + scroller.clientLeft + (parseFloat(getComputedStyle(scroller).paddingLeft) || 0)) : null; row.pane = scroller.getBoundingClientRect().width; row.room = row.pane - (parseFloat(getComputedStyle(scroller).paddingLeft) || 0) - (parseFloat(getComputedStyle(scroller).paddingRight) || 0);
         }
         for (const entry of watch) {
           const node = document.querySelector(entry.selector);
@@ -264,8 +273,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
         const now = row.text[at];
         if (!now) { prev = null; missing++; continue; }
         if (prev) {
-          const step = now.x - prev.x;
-          if (Math.abs(step - Math.round(step)) > 0.01) odd++;
+          if (!wholePixelStep(now.x - prev.x, row.scale)) odd++;
           if (Math.abs((now.x - now.ref) - (prev.x - prev.ref)) > 0.01 || Math.abs(now.y - prev.y) > 0.01) {
             shakes++;
             if (changes.length < 16) changes.push([rows.indexOf(row), Math.round((now.x - now.ref - prev.x + prev.ref) * 100) / 100, Math.round((now.y - prev.y) * 100) / 100]);
@@ -278,7 +286,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
       return { selector: entry.selector, shakes, fractionalFrames: odd, rewraps: wraps, missing, ...(process.env.LOOK_SERIES ? { changes } : {}) };
     });
     const wholeSteps = perText.reduce((sum, entry, at) => sum + (watch[at].whole ? entry.fractionalFrames : 0), 0);
-    Object.assign(result, { sampledFrames: rows.length, shake, fractional, wholeSteps, rewraps, perText });
+    Object.assign(result, { scale: rows[0]?.scale, sampledFrames: rows.length, shake, fractional, wholeSteps, rewraps, perText });
     if (everyWord || anchor) {
       const moved = (sampledPass.seen.wordNames ?? []).map((name, at) => {
         let frames = 0, most = 0, prev = null;
@@ -315,7 +323,7 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
       const held = rows.filter(row => row.pressed && row.col != null);
       let colSteps = 0, colJump = 0, leadOff = 0;
       held.forEach((row, at) => {
-        if (row.lead != null) leadOff = Math.max(leadOff, Math.abs(row.lead - Math.max(0, Math.floor((row.room - row.col) / 2))));
+        if (row.lead != null) leadOff = Math.max(leadOff, Math.abs(row.lead - columnLead(row.room, row.col, row.scale)));
         if (!at) return;
         const change = Math.abs(row.col - held[at - 1].col);
         if (change < 0.01) return;

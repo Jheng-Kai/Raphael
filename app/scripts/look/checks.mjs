@@ -5171,10 +5171,10 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "sidebar-width") {
     if (matchMedia('(max-width: 767px)').matches) return {check:name,compact:true};
-    const nav = document.querySelector('#nav'), width = nav.getBoundingClientRect().width, stored = Number(localStorage.getItem('raphael.sidebar.width'));
+    const nav = document.querySelector('#nav'), width = nav.getBoundingClientRect().width, stored = Number(localStorage.getItem('raphael.sidebar.width')), pixels = stored * window.devicePixelRatio;
     require(!document.documentElement.hasAttribute('data-sidebar-collapsed') && width >= 240 && width <= 400, "the list is open, between 240 and 400 px");
-    require(Math.abs(width - stored) <= 1 && Math.abs(width - parseFloat(document.querySelector('.wbody').style.getPropertyValue('--side-live'))) <= 1, "the width the edge was let go at is the list's, and is kept");
-    require(width > 300, "the list is wider than its default");
+    require(Math.abs(width - stored) < 0.04 && stored === parseFloat(document.querySelector('.wbody').style.getPropertyValue('--side-live')) && Math.abs(pixels - 2 * Math.round(pixels / 2)) < 0.001, "the list keeps the exact even screen width at release");
+    require(width > parseFloat(getComputedStyle(nav).getPropertyValue('--sidebar-width')), "the list is wider than its default");
     const main = document.querySelector('#main').getBoundingClientRect();
     require(Math.abs(main.left - width) <= 2, "the conversation starts where the list ends");
     require(!document.querySelector('[data-sidebar="collapse"]') && visible(nav.querySelector('.mb-top [data-col="search"]')), "no fold button, and search stands at the top of the wider list");
@@ -5183,11 +5183,11 @@ export function checkRendered(name, context = {}) {
   if (name === "panel-widest") {
     const nav = document.getElementById('nav').getBoundingClientRect(), panel = document.querySelector('.page-agent .mb-det').getBoundingClientRect();
     const pane = document.querySelector('.page-agent .mb-chat').getBoundingClientRect(), composer = document.querySelector('.page-agent .composer')?.getBoundingClientRect();
-    const widths = { sidebar: Math.round(nav.width), pane: Math.round(pane.width), composer: composer && Math.round(composer.width), panel: Math.round(panel.width) };
+    const widths = { sidebar: nav.width, pane: pane.width, composer: composer?.width, panel: panel.width }, scale = window.devicePixelRatio, max = Number(document.querySelector('.page-agent .det-edge').getAttribute('aria-valuemax'));
     if (innerWidth >= 1120) {
-      require(pane.width >= 423.5, `the conversation keeps 424px: ${JSON.stringify(widths)}`);
-      require(panel.width >= 299.5 && panel.width <= 720, `the panel keeps its own range: ${JSON.stringify(widths)}`);
-      require(Math.abs(nav.width - 300) < 1, `the list gave way last, not first: ${JSON.stringify(widths)}`);
+      require(pane.width >= 423.96, `the conversation keeps 424px: ${JSON.stringify(widths)}`);
+      require(max >= 300 && max <= 720 && Math.abs(panel.width - max) < 0.04 && Math.abs(max * scale - 2 * Math.round(max * scale / 2)) < 0.001 && Math.min(720 - max, pane.width - 424) * scale < 2, `the panel stops at the last even screen width that fits: ${JSON.stringify(widths)}`);
+      require(Math.abs(nav.width - parseFloat(getComputedStyle(document.getElementById('nav')).getPropertyValue('--sidebar-width'))) * scale < 1.05, `the list keeps its width: ${JSON.stringify(widths)}`);
     }
     return { check: name, ...widths };
   }
@@ -5271,9 +5271,9 @@ export function checkRendered(name, context = {}) {
       return {check:name};
     }
     require(visible(panel) && !panel.hidden, "the panel is open");
-    const width = panel.getBoundingClientRect().width, set = parseFloat(page.style.getPropertyValue('--panel-live'));
-    require(Math.abs(width - set) <= 1 && Number(localStorage.getItem('raphael.panel.width')) === Math.round(set), "the panel takes the width it was dragged to, and keeps it");
-    require(width >= 300 && width <= Math.min(720, innerWidth * 0.6) + 1, "within its range");
+    const width = panel.getBoundingClientRect().width, set = parseFloat(page.style.getPropertyValue('--panel-live')), pixels = set * window.devicePixelRatio;
+    require(Math.abs(width - set) < 0.04 && Number(localStorage.getItem('raphael.panel.width')) === set && Math.abs(pixels - 2 * Math.round(pixels / 2)) < 0.001, "the panel keeps the exact even screen width at release");
+    require(width >= 299.96 && width <= Math.min(720, innerWidth * 0.6) + 0.04, "within its range");
     const edge = panel.querySelector(':scope > .det-edge'), box = edge.getBoundingClientRect();
     require(edge.getAttribute('role') === 'separator' && Math.abs(box.left - panel.getBoundingClientRect().left) < 1 && parseFloat(getComputedStyle(edge, '::after').width) === 0, "its left edge drags it, with no handle drawn (only a hairline border)");
     return {check:name, width:Math.round(width)};
@@ -5282,7 +5282,7 @@ export function checkRendered(name, context = {}) {
     const samples = window.__dragSamples ?? [];
     require(samples.length >= 3, `the press was sampled (${samples.length} frames)`);
     samples.forEach((now, at) => {
-      const centred = Math.max(0, Math.floor((now.room - now.col) / 2));
+      const scale = window.devicePixelRatio, centred = Math.max(0, Math.floor((now.room - now.col) * scale / 2 + 1e-6) / scale);
       require(Math.abs(now.lead - centred) <= 1, `the column stays centred in its pane while the edge moves (frame ${at}: ${Math.round(now.lead)} against ${centred})`);
       require(Math.abs(now.left) <= 1 && Math.abs(now.right) <= 1, `the composer stands between the column's edges (frame ${at}: ${Math.round(now.left)}, ${Math.round(now.right)})`);
       if (at) require(Math.abs(now.col - samples[at - 1].col) - Math.abs(now.pane - samples[at - 1].pane) <= 2, `the column's width follows the pane at every pixel, it does not jump (frame ${at}: ${Math.round(samples[at - 1].col)} to ${Math.round(now.col)})`);

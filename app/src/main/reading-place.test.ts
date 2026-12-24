@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { setPixelGrid } from "./pixel-grid";
 import { afterEach, expect, test, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -211,6 +212,40 @@ test("a dragged edge keeps the line read where it stands on the screen while the
   scroller.remove();
 });
 
+test("the line read stays on the same device pixel although the window scrolls by whole CSS pixels only", () => {
+  vi.stubGlobal("requestAnimationFrame", (run: () => void) => { run(); return 1; });
+  setPixelGrid(1.4);
+  const scroller = document.createElement("div");
+  scroller.className = "ra-scroll";
+  const at = textIn(scroller);
+  let scrolled = 160;
+  const place = (): void => { at.model.top = Math.floor(scrolled * 1.4) / 1.4 - (parseFloat(at.column.style.marginTop) || 0); };
+  Object.defineProperty(scroller, "scrollTop", { configurable: true, get: () => scrolled, set: (value: number) => { scrolled = Math.max(0, Math.trunc(value)); place(); } });
+  place();
+  keepReadingPlace(scroller, ".item", 4, false);
+  const letGo = followLines();
+  const line = [...Array(2000).keys()].find(index => at.topOf(index) >= 0)!;
+  const pixel = (): number => { place(); return Math.round(at.topOf(line) * 1.4) + 0; };
+  const stood = pixel();
+  let nudged = 0;
+  for (const [step, perLine] of [19, 17, 14, 11, 12, 15, 18, 20, 16, 13].entries()) {
+    at.model.perLine = perLine;
+    at.model.base = 100 + step * 0.57;
+    place();
+    at.fire();
+    expect(pixel(), `${perLine}`).toBe(stood);
+    if (at.column.style.marginTop) nudged++;
+  }
+  expect(nudged).toBeGreaterThan(0);
+  letGo();
+  expect(pixel()).toBe(stood);
+  scrolled += 40; place();
+  scroller.dispatchEvent(new Event("scroll"));
+  expect(at.column.style.marginTop).toBe("");
+  setPixelGrid(1);
+  scroller.remove();
+});
+
 test("a dragged edge keeps a conversation at its bottom at its bottom, whatever the lines add", () => {
   vi.stubGlobal("requestAnimationFrame", (run: () => void) => { run(); return 1; });
   const scroller = document.createElement("div");
@@ -347,22 +382,165 @@ test("a dragged edge gives each turn the height it has, so turns out of view are
   at.model.top = 160;
   keepReadingPlace(scroller, ".item", 4, false);
   const letGo = followLines();
-  expect(turns.map(turn => turn.style.getPropertyValue("contain-intrinsic-size"))).toEqual(["auto 310px", "auto 96px", ""]);
+  expect(turns.map(turn => turn.style.getPropertyValue("contain-intrinsic-size"))).toEqual(["auto 310.4px", "auto 96px", ""]);
   letGo();
   expect(turns.map(turn => turn.style.getPropertyValue("contain-intrinsic-size"))).toEqual(["", "", ""]);
   pane.remove();
 });
 
+function longThread(count: number): { scroller: HTMLElement; turns: HTMLElement[]; pane: HTMLElement; move(first: number): void } {
+  const scroller = document.createElement("div");
+  scroller.className = "ra-scroll";
+  const at = textIn(scroller);
+  const pane = paneOf(scroller);
+  const thread = document.createElement("ol");
+  thread.className = "thread";
+  let top = -5000;
+  const turns = Array.from({ length: count }, (_, n) => {
+    const turn = document.createElement("li");
+    turn.getBoundingClientRect = () => ({ top: top + n * 300, bottom: top + n * 300 + 300, height: 300 } as DOMRect);
+    thread.append(turn);
+    return turn;
+  });
+  scroller.getBoundingClientRect = () => ({ top: 0, bottom: 600, height: 600, width: 600 } as DOMRect);
+  at.column.append(thread);
+  at.model.top = 160;
+  return { scroller, turns, pane, move: first => { top = first; at.model.col -= 1; at.fire(); } };
+}
+
+const far = (turns: HTMLElement[]): number[] => turns.flatMap((turn, n) => turn.hasAttribute("data-far") ? [n] : []);
+
+test("a held edge marks the turns more than a view away, and unmarks one before it comes into view", () => {
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  const at = longThread(40);
+  keepReadingPlace(at.scroller, ".item", 4, false);
+  const letGo = followLines();
+  expect(far(at.turns)).toEqual([...Array(14).keys(), ...Array.from({ length: 19 }, (_, n) => n + 21)]);
+  at.move(-4100);
+  expect(far(at.turns)).toEqual([...Array(11).keys(), ...Array.from({ length: 22 }, (_, n) => n + 18)]);
+  letGo();
+  at.pane.remove();
+});
+
+test("letting go lays the turns out of view out over several frames, and holds the edge's rules until the last one", () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now += 4);
+  const at = longThread(40);
+  keepReadingPlace(at.scroller, ".item", 4, false);
+  const letGo = followLines();
+  letGo();
+  expect(at.pane.dataset.dragging).toBe("");
+  expect(far(at.turns).length).toBeGreaterThan(0);
+  expect(frames.length).toBeGreaterThan(0);
+  while (frames.length) frames.shift()!(0);
+  expect(far(at.turns)).toEqual([]);
+  expect(at.turns.some(turn => turn.hasAttribute("data-settled"))).toBe(false);
+  expect(at.pane.dataset.dragging).toBeUndefined();
+  at.pane.remove();
+});
+
+const clean = (at: { pane: HTMLElement; turns: HTMLElement[] }): boolean => at.pane.dataset.dragging === undefined
+  && at.turns.every(turn => !turn.hasAttribute("data-far") && !turn.hasAttribute("data-settled") && !turn.style.getPropertyValue("contain-intrinsic-size"));
+
+function settling(): { at: ReturnType<typeof longThread>; frames: FrameRequestCallback[]; dispose: () => void; letGo: () => void } {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => { if (id > 0) frames.splice(0); });
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now += 4);
+  const at = longThread(40);
+  const dispose = keepReadingPlace(at.scroller, ".item", 4, false);
+  const letGo = followLines();
+  return { at, frames, dispose, letGo };
+}
+
+test("leaving the conversation while an edge is held or settling leaves no mark on the page", () => {
+  for (const released of [false, true]) {
+    const run = settling();
+    if (released) run.letGo();
+    expect(clean(run.at), `${released}`).toBe(false);
+    run.dispose();
+    expect(clean(run.at), `${released}`).toBe(true);
+    expect(run.frames, `${released}`).toEqual([]);
+    run.letGo();
+    run.at.pane.remove();
+    vi.restoreAllMocks();
+  }
+});
+
+test("a key or a press elsewhere lays every turn out at once, and a press on an edge takes the drag over", () => {
+  for (const act of ["keydown", "pointerdown"]) {
+    const run = settling();
+    run.letGo();
+    const edge = document.createElement("div");
+    edge.className = "det-edge";
+    document.body.append(edge);
+    edge.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(clean(run.at), act).toBe(false);
+    document.body.dispatchEvent(new Event(act, { bubbles: true }));
+    expect(clean(run.at), act).toBe(true);
+    expect(run.frames, act).toEqual([]);
+    edge.remove();
+    run.dispose();
+    run.at.pane.remove();
+    vi.restoreAllMocks();
+  }
+  const run = settling();
+  run.letGo();
+  run.frames.shift()!(0);
+  expect(run.at.turns.some(turn => turn.hasAttribute("data-settled"))).toBe(true);
+  const again = followLines();
+  expect(run.frames).toEqual([]);
+  expect(run.at.pane.dataset.dragging).toBe("");
+  expect(run.at.turns.some(turn => turn.hasAttribute("data-settled"))).toBe(false);
+  again();
+  while (run.frames.length) run.frames.shift()!(0);
+  expect(clean(run.at)).toBe(true);
+  run.dispose();
+  run.at.pane.remove();
+});
+
+test("a reader who scrolls while the turns settle stays where they scrolled, and turns taken away end it", () => {
+  const run = settling();
+  run.letGo();
+  run.at.scroller.scrollTop += 200;
+  const stood = run.at.scroller.scrollTop;
+  run.frames.shift()!(0);
+  expect(run.at.scroller.scrollTop).toBe(stood);
+  run.at.turns.forEach(turn => turn.remove());
+  run.frames.shift()!(0);
+  expect(run.frames).toEqual([]);
+  expect(run.at.pane.dataset.dragging).toBeUndefined();
+  run.dispose();
+  run.at.pane.remove();
+});
+
+test("a turn marked far takes no container unit: every conversation rule that uses one has a plain rule for it", () => {
+  const css = ["agent.css", "message-rich.css"].map(file => readFileSync(join(__dirname, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")).join("\n");
+  const using = [...css.matchAll(/^\s*([^{}\n]+?) \{[^{}]*\dcq[iw][^{}]*\}/gm)].map(rule => rule[1]);
+  expect(using).toEqual([".ra-body", ".ra-body", ".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden]))"]);
+  expect(css).toContain(".thread > li[data-far] .ra-body { --reply-width: var(--pa-bw); }");
+  expect(css).toContain(".thread > li[data-far] .ans:has(> .message-text > .message-table > .rich-scroll) { max-width: var(--pa-bw); }");
+});
+
 test("the stylesheet skips the layout of turns out of view only while an edge is held", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   expect(css).toMatch(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col \.thread > li \{ content-visibility: auto; contain-intrinsic-size: auto 120px; \}/);
-  expect(css.match(/[^{}]*\.thread > li[^{}]*\{[^}]*content-visibility[^}]*\}/g)?.length).toBe(1);
+  expect(css.match(/[^{}]*\.thread > li[^{}]*\{[^}]*content-visibility[^}]*\}/g)?.map(rule => rule.trim())).toEqual([
+    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
+    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-settled] { content-visibility: visible; }",
+  ]);
 });
 
 test("the stylesheet gives the column, the composer and the draft no place of their own while an edge is dragged: they keep their centring rule and ease nowhere", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const held = css.match(/[^{}]*\[data-dragging\][^{}]*\{[^}]*\}/g) ?? [];
-  expect(held.map(rule => rule.trim())).toEqual(["[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }"]);
+  expect(held.map(rule => rule.trim())).toEqual([
+    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
+    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-settled] { content-visibility: visible; }",
+  ]);
   expect(css).not.toMatch(/--drag-lead|--drag-w|\[data-settling\] > \.ra-stage|data-stepping|--step-r/);
   expect(css).toMatch(/\.page-agent \.ra-col, \.page-agent \.ra-dock > \.composer, [^{]*\{ margin-inline: var\(--col-lead\) 0; \}/);
 });
