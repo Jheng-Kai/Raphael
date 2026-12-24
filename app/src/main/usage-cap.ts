@@ -39,6 +39,8 @@ export function createUsageCap(o: { limit(): number | null; save(limit: number |
       if (!why) return;
       if (!panel) { toaster.info(why); return; }
       failure = why;
+      const saved = o.limit();
+      if (limit === null && saved !== null) { mode = "set"; draft = formatLimit(saved); }
       draw();
     });
   };
@@ -72,7 +74,7 @@ export function createUsageCap(o: { limit(): number | null; save(limit: number |
     here.addEventListener("click", (event) => {
       const choose = (event.target as Element).closest<HTMLElement>("[data-cap-mode]");
       const value = choose?.dataset.capMode;
-      if (value !== "none" && value !== "set" || value === mode && !(failure && value === "none")) return;
+      if (value !== "none" && value !== "set" || value === mode) return;
       mode = value; invalid = false; failure = "";
       if (value === "none") { draft = ""; draw(); focusIn("choice"); if (o.limit() !== null) store(null); }
       else { draft = o.limit() === null ? "" : formatLimit(o.limit()!); draw(); focusIn("field"); }

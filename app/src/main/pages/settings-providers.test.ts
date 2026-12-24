@@ -436,13 +436,13 @@ test("a refused monthly limit is said under the field with the typed value kept,
   expect(note()).toContain("Limit US$20.00");
   expect(said).not.toHaveBeenCalled();
   click('#app-popover [data-cap-mode="none"]'); await flush();
-  expect([why() !== "", popover()!.querySelector('[data-cap-mode][aria-pressed="true"]')!.textContent]).toEqual([true, "No limit"]);
+  expect([why() !== "", popover()!.querySelector('[data-cap-mode][aria-pressed="true"]')!.textContent, popover()!.querySelector<HTMLInputElement>("#limit-input")!.value]).toEqual([true, "Set a limit", "20"]);
   expect(note()).toContain("Limit US$20.00");
   click('#app-popover [data-cap-mode="none"]'); await flush();
   expect(api.settingsSet).toHaveBeenCalledTimes(3);
   expect(said).not.toHaveBeenCalled();
   click('#app-popover [data-cap-mode="set"]');
-  expect(why()).toBe("");
+  expect(why()).not.toBe("");
   enter("40");
   click('[data-act="usage-cap"]'); await flush();
   expect(popover()).toBeNull();
