@@ -450,6 +450,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .cmp-model .mp-slot { display: inline-flex; flex: 0 1 auto; min-width: 0; }
 .cmp-model .sel.mp-trigger { flex: 0 1 auto; width: fit-content; min-width: 0; max-width: 220px; height: var(--h-tab); min-height: var(--h-tab); gap: var(--sp-1); padding: 0 var(--sp-2); border-color: var(--key-edge); border-radius: var(--r-pill); background: transparent; color: var(--text-2); font-size: var(--fs-xs); }
 .cmp-model .sel.mp-trigger:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.cmp-model .sel.mp-trigger[aria-expanded="true"]:not(:disabled) { color: var(--text); }
+.cmp-model .sel.mp-trigger:is(:hover, [aria-expanded="true"]):not(:disabled) .mp-tlevel { color: var(--text); }
 .cmp-model .mp-source, .cmp-model .mp-trigger .mono { display: none; }
 .cmp-model .mp-ttext { flex: 0 1 auto; min-width: 0; max-width: 170px; overflow: hidden; }
 .cmp-model .mp-trigger .i { flex: none; width: 16px; height: 16px; }

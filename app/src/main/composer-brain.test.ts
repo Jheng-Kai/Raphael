@@ -409,6 +409,8 @@ test("the level on the composer's model button is in the dimmer secondary colour
   expect(said(".cmp-model .mp-ttext")).toMatch(/min-width: 0;.*overflow: hidden;/);
   expect(said(".cmp-model .mp-tname")).toMatch(/overflow: hidden;.*text-overflow: ellipsis;/);
   expect(said(".cmp-model .sel.mp-trigger")).toMatch(/color: var\(--text-2\);/);
+  expect(said('.cmp-model .sel.mp-trigger[aria-expanded="true"]:not(:disabled)')).toBe(" { color: var(--text); }");
+  expect(said('.cmp-model .sel.mp-trigger:is(:hover, [aria-expanded="true"]):not(:disabled) .mp-tlevel')).toBe(" { color: var(--text); }");
 });
 
 test("choosing a model keeps the depth when the new model offers it", async () => {
