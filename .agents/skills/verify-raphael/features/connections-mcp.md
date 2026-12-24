@@ -1,5 +1,7 @@
 # Connections and MCP
 
+R-CONNECT-19. In the server import dialog edit during preview and try another preview immediately. Fail a long import and check that the error is visible, the choices remain and a change clears the error.
+
 R-APPS-02. On `connect-app-connected` fail an account refresh. The page notice with Retry replaces every account status, including a prior failure.
 
 R-APPS-01. In `connect-apps` scroll before the first visit to an app, then return and try a second app. Repeat from `connect-apps-connected`. Each new page starts at the top and each Back restores its list.

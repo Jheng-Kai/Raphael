@@ -46,6 +46,8 @@ it("the first edit invalidates both a pending preview and a displayed choice", a
   edit("one");
   action("preview").click();
   edit("two");
+  expect(action("preview").disabled).toBe(false);
+  expect(action("close").disabled).toBe(false);
   edit("one");
   answer({ candidates: [candidate("old")] });
   await vi.waitFor(() => expect(action("preview").disabled).toBe(false));
@@ -71,11 +73,52 @@ it("a failed import keeps the same checked and unchecked choices for retry", asy
   first.click();
   action("import").click();
   expect(first.disabled).toBe(true);
-  await vi.waitFor(() => expect(document.querySelector('[data-mcp-preview] [role="alert"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('[data-mcp-preview] + [role="alert"]')).not.toBeNull());
   expect(first.disabled).toBe(false);
   expect(first.checked).toBe(false);
   expect(changed).not.toHaveBeenCalled();
   action("import").click();
   await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
   expect(api.integrationsImport.mock.calls).toEqual([[["two"]], [["two"]]]);
+});
+
+it("an abandoned preview cannot unlock its successor or hold Close", async () => {
+  let finish!: (value: unknown) => void;
+  api.integrationsPreview.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockReturnValueOnce(new Promise(() => {}));
+  openMcpImport(false, vi.fn());
+  action("preview").click();
+  document.querySelector("[data-mcp-json]")!.dispatchEvent(new Event("input"));
+  action("preview").click();
+  finish({ candidates: [candidate("old")] });
+  await Promise.resolve();
+  expect(action("preview").disabled).toBe(true);
+  expect(document.querySelector("[data-mcp-candidate]")).toBeNull();
+  action("close").click();
+  expect(document.querySelector(".mcp-dialog")).toBeNull();
+});
+
+it("preview and write failures reveal an error until an edit and only a write locks Close", async () => {
+  const reveal = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+  api.integrationsPreview.mockRejectedValueOnce(new Error("unavailable"))
+    .mockResolvedValueOnce({ candidates: Array.from({ length: 40 }, (_, i) => candidate(String(i))) });
+  api.integrationsImport.mockRejectedValueOnce(new Error("unavailable"));
+  openMcpImport(false, vi.fn());
+  const alert = () => document.querySelector('[role="alert"] .st.err');
+  action("preview").click();
+  await vi.waitFor(() => expect(alert()).toBeTruthy());
+  expect(reveal.mock.contexts.at(-1)).toBe(alert()!.parentElement);
+  document.querySelector("[data-mcp-json]")!.dispatchEvent(new Event("input"));
+  expect(alert()).toBeNull();
+  action("preview").click();
+  await flush();
+  action("import").click();
+  expect(action("close").disabled).toBe(true);
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await vi.waitFor(() => expect(alert()).toBeTruthy());
+  expect(reveal.mock.contexts.at(-1)).toBe(alert()!.parentElement);
+  expect(action("close").disabled).toBe(false);
+  document.querySelector<HTMLInputElement>("[data-mcp-candidate]")!.click();
+  expect(alert()).toBeNull();
+  reveal.mockRestore();
 });
