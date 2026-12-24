@@ -156,11 +156,10 @@
 .room-avatar[data-faces="4"] > .av:nth-child(4) { left: 44%; top: 44%; }
 .side .au-room-row > .nav.mb-row { display: grid; grid-template-columns: var(--side-face) minmax(0, 1fr) auto; font-size: var(--fs-sm); }
 .side .au-room-row > .nav.mb-row .mb-row-main { display: grid; grid-template-columns: minmax(0, 1fr); }
-.side .au-room-row [aria-current="true"] { background: var(--selected) !important; }
-.side .au-room-row [aria-current="true"]:active { background: var(--pressed) !important; }
 @media (max-width: 767px) { :root { --sidebar-width: 88px; } }
 .mb-sec.mb-hidden[data-empty]:not(:has([data-hidden-rooms] > *)) { display: none; }
-.mb-hidden-rooms { display: flex; flex-direction: column; gap: var(--sp-1); }
+.mb-hidden-rooms { display: flex; flex-direction: column; }
+.side .mb-hidden-rooms > .au-room-row:first-child { margin-top: 0; }
 .mb-hidden-rooms:empty { display: none; }
 .menu.account-menu { min-width: 230px; }
 .menu.account-menu button > svg.i { flex: none; margin-left: auto; }

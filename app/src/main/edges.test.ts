@@ -210,3 +210,11 @@ test("in the dark theme the composer's edge and the jump button's edge are the m
 test("the hidden folder takes no room on the rail, open or not", () => {
   expect(read("sidebar.css")).toContain(':root[data-sidebar-collapsed] .side .mb-sec:is([data-open="false"], .mb-hidden, :not(:has(.mb-item))), ');
 });
+
+test("a group's row is a member's row, chosen or not, and groups stand 58 px apart inside the hidden folder too", () => {
+  const sidebar = read("sidebar.css");
+  for (const name of ["sidebar.css", "automations.css", "members.css"]) expect(read(name), name).not.toMatch(/(au-room-row|\.mb-row)\s?\[aria-current="true"\](:active)? \{ background: var\(--/);
+  expect(rule(sidebar, '.side .nav.mb-row[aria-current="true"]')).toContain("color-mix(in srgb, var(--text) 8%, transparent)");
+  expect(rule(sidebar, ".mb-hidden-rooms")).not.toContain("gap");
+  expect(rule(sidebar, ".side .mb-hidden-rooms > .au-room-row:first-child")).toBe(" margin-top: 0; ");
+});

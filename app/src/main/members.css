@@ -54,8 +54,6 @@
 .mb-item.is-new { animation: row-in 0.2s ease-out backwards; }
 .nav.mb-row { display: grid; grid-template-columns: var(--pa-row-av) minmax(0, 1fr) auto; gap: var(--pa-row-gap); align-items: center; min-height: var(--pa-row-h); padding: var(--sp-2); border-radius: var(--pa-row-r); color: var(--text); }
 .nav.mb-row > .av { --av: var(--pa-row-av) !important; }
-.nav.mb-row[aria-current="true"] { background: var(--selected); }
-.nav.mb-row[aria-current="true"]:active { background: var(--pressed); }
 .mb-row-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); min-width: 0; }
 .mb-row-t { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .mb-row-t b { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); font-size: var(--pa-row-name); line-height: 1.35; }
