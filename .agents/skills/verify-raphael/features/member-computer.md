@@ -847,19 +847,17 @@ there is no file-changes entry or view (R-COMP-UNDO-01); a member undoes its fil
 with its tool `file_history`. `computer-menu-teach-only` opens the menu in the larger view and asserts exactly `teach.start` and `desktop.sendFile` (R-COMP-FILE-01), and no file-changes entry.
 
 `computer-foot-layout` (checks.mjs) asserts on every listed scene: the screen or its box keeps the
-proportions and is centred; every line, the pill and the actions lie inside its horizontal span, below it,
-inside the window and uncut; none overlap; the foot starts within 24 px of the screen; the pill is on the
-screen's centre line; lines are centred.
+proportions and is centred. The foot starts 8 px below it. Its notes wrap and scroll by keyboard,
+including the sign-in caption. The controls have a 36 px row. With room the first pill is centred.
+The row uses the available width for a second pill, scrolling sideways if the two cannot fit.
 
 ```powershell
 npm run look -- desktop-teach-failed desktop-teach-recording desktop-teach-draft desktop-teach-saved desktop-teach-shared desktop-teach-discard desktop-teach-try computer-menu-teach-only takeover-bar takeover-menu desktop-watch desktop-viewer desktop-owner desktop-panel desktop-unavailable --theme both --width 1120,720,1920x1080
 ```
 
-Gotchas: `--desktop-foot` is a fixed reserve (88 px: one line and the pill; a second line borrows the
-shell's bottom padding); a foot taller than that aligns the block to the top (`align-content: safe center`)
-rather than overlap, so a new kind of line under the screen needs the reserve rechecked at 1920x1080 and
-720. `level-takeover` wants the screen at least the window's height less 160 px at 1920x1080 (932 px). Long languages wrap the action pill
-inside its half instead of moving the pill. The real failure behind it (the draft step after a
+The fixed reserve includes two 20.3 px lines, a 4 px gap, the controls and two 8 px gaps.
+Compare the screen with no note, each note and a 300-character request at the same window size.
+The real failure behind it (the draft step after a
 recording) is a core question; this section covers only where it is said.
 
 ### The sign-in card and an honest pill (R-PANEL-09)

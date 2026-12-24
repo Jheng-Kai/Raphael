@@ -79,8 +79,8 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     `<iframe referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin" hidden></iframe>` +
     `<button type="button" class="btn desktop-open" data-desktop="enlarge" hidden><span class="desktop-open-pill">${ico("open")}<span></span></span></button></div>` +
     `<div class="desktop-under"><p class="desktop-docker-setup" hidden></p><p class="desktop-caption" role="status" hidden></p></div></div><div class="desktop-review" hidden></div>` +
-    `<div class="desktop-foot"><div class="desktop-notes"><p class="desktop-request" role="status" hidden></p><p class="desktop-notice" role="status" hidden></p><p class="desktop-recording" role="status" hidden></p><div class="desktop-teach-missing" hidden></div><div class="desktop-try" hidden><input class="mb-fin" data-teach-input maxlength="4000">${btn("", "sm", ' data-desktop="try-teach"')}</div></div>` +
-    `<div class="desktop-bar"><div class="desktop-dock"><div class="desktop-mode"><span class="desktop-mode-label" role="status">${ico("eye")}<span></span></span>${btn("", "sm", ' data-desktop="take" hidden')}${btn("", "sm", ' data-desktop="return"')}</div>${iconButton("more", t("chat.more"), ' data-desktop="menu" aria-haspopup="menu" aria-expanded="false"')}</div>` +
+    `<div class="desktop-foot"><div class="desktop-notes" tabindex="0" data-pane-scroll><p class="desktop-request" role="status" hidden></p><p class="desktop-notice" role="status" hidden></p><p class="desktop-recording" role="status" hidden></p><div class="desktop-teach-missing" hidden></div><div class="desktop-try" hidden><input class="mb-fin" data-teach-input maxlength="4000">${btn("", "sm", ' data-desktop="try-teach"')}</div></div>` +
+    `<div class="desktop-bar" data-chip-scroll><div class="desktop-dock"><div class="desktop-mode"><span class="desktop-mode-label" role="status">${ico("eye")}<span></span></span>${btn("", "sm", ' data-desktop="take" hidden')}${btn("", "sm", ' data-desktop="return"')}</div>${iconButton("more", t("chat.more"), ' data-desktop="menu" aria-haspopup="menu" aria-expanded="false"')}</div>` +
     `<div class="desktop-actions">${btn("", "sm danger", ' data-desktop="discard-teach" hidden')}${btn("", "sm", ' data-desktop="teach"')}</div></div></div></div>`;
   const computerSettings = document.createElement("div");
   computerSettings.className = "ms-computer-settings";
@@ -134,13 +134,6 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       if (computerSettings.contains(note)) options.showConversation?.();
     });
   }
-  const shell = panel.querySelector<HTMLElement>('.desktop-shell')!;
-  const beneath = [...shell.querySelectorAll<HTMLElement>('.desktop-docker-setup, .desktop-caption, .desktop-foot')];
-  const room = new ResizeObserver(() => {
-    const gap = parseFloat(getComputedStyle(shell).rowGap) || 0;
-    shell.style.setProperty("--desktop-foot", `${beneath.reduce((sum, item) => sum + (item.offsetHeight ? item.offsetHeight + gap : 0), 0)}px`);
-  });
-  for (const item of beneath) room.observe(item);
   const frameTemplate = panel.querySelector<HTMLIFrameElement>('iframe')!;
   frameTemplate.remove();
   function newFrame(): HTMLIFrameElement {
@@ -316,8 +309,8 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     attr(enlarge, 'title', t(command));
     enlarge.toggleAttribute('data-asleep', command === "desktop.wake");
     paint(enlarge.querySelector<HTMLElement>('.desktop-open-pill > span')!, 'textContent', t(command === "desktop.openLarger" ? "desktop.openShort" : command));
-    if (expanded && notice.parentElement === under) panel.querySelector('.desktop-recording')!.before(notice);
-    else if (!expanded && notice.parentElement !== under) under.append(notice);
+    if (expanded && notice.parentElement === under) panel.querySelector('.desktop-recording')!.before(caption, notice);
+    else if (!expanded && notice.parentElement !== under) under.append(caption, notice);
     const dockerMissing = actual() === "docker" && state?.error === "docker_missing";
     const setup = dockerMissing ? `<span>${esc(t("memberComputer.dockerRequired"))}</span> ${btn(esc(t("memberComputer.setupHelp", { p0: options.name() })), "desktop-docker-help", ' data-docker-help data-k="docker-help"')}` : "";
     for (const note of setupNotes) {

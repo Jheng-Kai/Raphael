@@ -621,7 +621,7 @@ test("a notice stands under the small screen and among the larger view's quiet l
   expect(notice.parentElement!.className).toBe('desktop-under');
   enlarge().click();await flush();
   expect(notice.parentElement!.className).toBe('desktop-notes');
-  expect([...notice.parentElement!.children].map(child => child.className)).toEqual(['desktop-request', 'desktop-notice', 'desktop-recording', 'desktop-teach-missing', 'desktop-try']);
+  expect([...notice.parentElement!.children].map(child => child.className)).toEqual(['desktop-request', 'desktop-caption', 'desktop-notice', 'desktop-recording', 'desktop-teach-missing', 'desktop-try']);
   host.querySelector<HTMLButtonElement>('[data-desktop="collapse"]')!.click();await flush();
   expect(notice.parentElement!.className).toBe('desktop-under');
 });
@@ -1562,24 +1562,44 @@ test("every frame of a computer's screen keeps the light scheme of its page and 
   expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain("if (gridZoom) { setPageZoom(factor); gridZoom(factor); }");
 });
 
-test("the large screen takes what the lines really shown under it leave", async () => {
-  const told = new Map<Element, () => void>();
-  vi.stubGlobal("ResizeObserver", class { constructor(private tell: () => void) {} observe(target: Element): void { told.set(target, this.tell); } disconnect(): void {} unobserve(): void {} });
-  mounted.hide(true); host.remove();
-  host = document.createElement("aside"); host.innerHTML = '<div class="mb-det-scroll"></div><ol></ol>'; document.body.append(host);
-  mounted = mountDesktopViewer(host, () => member, { timeline: host.querySelector("ol")!, conversation: () => 11, name: () => "Sample", openPanel: () => { panelOpen = true; }, panelVisible: () => panelOpen });
-  const shell = host.querySelector<HTMLElement>(".desktop-shell")!;
-  shell.style.rowGap = "8px";
-  const height = (selector: string, value: number): void => { Object.defineProperty(shell.querySelector(selector)!, "offsetHeight", { configurable: true, get: () => value }); };
-  height(".desktop-caption", 0); height(".desktop-docker-setup", 0); height(".desktop-foot", 36);
-  const room = (): string => { told.get(shell.querySelector(".desktop-foot")!)!(); return shell.style.getPropertyValue("--desktop-foot"); };
-  expect(room()).toBe("44px");
-  height(".desktop-caption", 42); height(".desktop-foot", 130);
-  expect(room()).toBe("188px");
-  const css = readFileSync(resolve(__dirname, "desktop-viewer.css"), "utf8").replace(/\r\n/g, "\n");
-  expect(css).toContain("width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900);");
-  expect(css).not.toContain("--desktop-foot: 88px");
-  vi.unstubAllGlobals();
+test("the large screen keeps its size as each kind of note appears and disappears", async () => {
+  panelOpen = true; mounted.show(); await flush(); message("connected"); enlarge().click(); await flush();
+  const shell = panel().querySelector<HTMLElement>(".desktop-shell")!;
+  const notes = shell.querySelector<HTMLElement>(".desktop-notes")!;
+  const style = document.createElement("style");
+  style.textContent = ["styles.css", "desktop-viewer.css"].map(file => readFileSync(resolve(__dirname, file), "utf8").replace(/\r\n/g, "\n")).join("\n");
+  document.head.append(style);
+  try {
+    expect(notes.tabIndex).toBe(0);
+    expect(getComputedStyle(notes).overflowY).toBe("auto");
+    expect(style.textContent).toContain("width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900)");
+    const size = () => {
+      const reserve = getComputedStyle(shell).getPropertyValue("--desktop-foot");
+      const parts = /^calc\(calc\(2 \* ([\d.]+)px \* ([\d.]+) \+ ([\d.]+)px\) \+ ([\d.]+)px \+ 2 \* ([\d.]+)px\)$/.exec(reserve);
+      expect(parts, reserve).toBeTruthy();
+      const [, font, leading, gap, controls, space] = parts!.map(Number);
+      const foot = 2 * font * leading + gap + controls + 2 * space;
+      return [[1371, 771], [1470, 923], [700, 400]].map(([w, h]) => {
+        const height = Math.min((w - 64) * 900 / 1280, h - 68 - foot);
+        return [height * 1280 / 900, height];
+      });
+    };
+    const before = size();
+    expect(before[2][1]).toBeCloseTo(235.4);
+    for (const kinds of [["request"], ["notice"], ["caption"], ["recording"], ["request", "notice"], ["teach-missing"], ["try"], ["request", "recording"]]) {
+      const lines = kinds.map(kind => notes.querySelector<HTMLElement>(".desktop-" + kind)!);
+      for (const line of lines) {
+        if (line.matches("p")) {
+          expect(line.getAttribute("role")).toBe("status");
+          line.textContent = "x".repeat(kinds.length > 1 ? 300 : 10);
+        }
+        line.hidden = false;
+      }
+      expect(size(), kinds.join()).toEqual(before);
+      for (const line of lines) line.hidden = true;
+      expect(size()).toEqual(before);
+    }
+  } finally { style.remove(); }
 });
 
 test("a live screen is measured when it connects, comes back into view or the window's size or zoom changes, and only its own answer counts", async () => {
