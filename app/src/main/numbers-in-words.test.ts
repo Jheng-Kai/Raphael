@@ -143,6 +143,15 @@ test("the everyone choice of a group begins with a capital wherever the script h
   }
 });
 
+test("a group is called a group where its roles and leavers are named, and one who takes part is named as the list of them is", () => {
+  setLocale("de");
+  expect([t("rooms.roles"), t("rooms.blockedRevoked"), t("rooms.participant")]).toEqual(["Rollen in der Gruppe", "Nicht mehr in der Gruppe", t("rooms.members")]);
+  setLocale("zh-TW");
+  expect([t("rooms.roles"), t("rooms.blockedRevoked")]).toEqual(["群組角色", "已不在群組"]);
+  setLocale("en");
+  expect(t("rooms.roles")).toBe("Group roles");
+});
+
 test("a share that is used is written by the language and named with one word", () => {
   for (const { id } of LOCALES) {
     for (const key of ["overview.used", "usage.left", "usage.limitUsed", "local.stateDownloading", "report.allWell", "report.limitSoon"]) {
