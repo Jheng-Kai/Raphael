@@ -75,8 +75,9 @@ function htmlBlock(source: string, element: HtmlElement): MessageBlock {
 
 const TASK_LINE = /^\s{0,3}[-+*]\s+\[([ xX])\]\s+(\S.*)$/;
 const LIST_LINE = /^\s*(?:[-+*]|[0-9]+[.)])\s+\S/;
+export const RULE_LINE = /^\s{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 export function singleParagraph(block: MessageBlock): block is Extract<MessageBlock, { type: "text" }> {
-  return block.type === "text" && !/\n\s*\n|^\s*(?:#{1,6}\s|(?:-{3,}|\*{3,}|_{3,})\s*$)/m.test(block.source);
+  return block.type === "text" && !/\n\s*\n|^\s*#{1,6}\s/m.test(block.source) && !block.source.split("\n").some(line => RULE_LINE.test(line));
 }
 
 function taskRun(lines: readonly string[], start: number): { block: Extract<MessageBlock, { type: "tasks" }>; end: number } | null {
@@ -128,7 +129,7 @@ function listRun(lines: string[], start: number, first: RegExpExecArray, depth: 
     items = [];
   };
   for (let match: RegExpExecArray | null = first; match; match = LIST_ITEM.exec(lines[i] ?? "")) {
-    if (match[1].length !== indent || !!match[3] !== ordered) break;
+    if (match[1].length !== indent || !!match[3] !== ordered || RULE_LINE.test(match.input)) break;
     const repeated: boolean = oneNumber && Number(match[3]) === Number(first[3]);
     if (apart && ((ordered && !repeated && Number(match[3]) !== number + 1) || taskRun(lines, i))) break;
     oneNumber = repeated;
@@ -141,7 +142,7 @@ function listRun(lines: string[], start: number, first: RegExpExecArray, depth: 
       const line = lines[i];
       if (!line.trim()) continue;
       const spaces = line.search(/\S/);
-      if (spaces <= indent || (spaces < indent + 2 && !LIST_LINE.test(line) && line[indent] !== "\t")) break;
+      if (spaces <= indent || (spaces < indent + 2 && (!LIST_LINE.test(line) || RULE_LINE.test(line)) && line[indent] !== "\t")) break;
       while (++end < i) body.push("");
       body.push(line.slice(Math.min(width, spaces)));
     }
@@ -235,7 +236,7 @@ export function parseMessageBlocks(text: string, depth = 0, inItem = false): Mes
       blocks.push({ type: "quote", source: lines.slice(start, i + 1).join("\n"), blocks: parseMessageBlocks(body.join("\n"), depth + 1) });
       continue;
     }
-    const item = depth < 8 && LIST_ITEM.exec(lines[i]);
+    const item = depth < 8 && !RULE_LINE.test(lines[i]) && LIST_ITEM.exec(lines[i]);
     if (item) {
       flush();
       const list = listRun(lines, i, item, depth);

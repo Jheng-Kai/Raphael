@@ -459,3 +459,13 @@ test("items all written with the first number count on across blank lines, and a
   expect(starts("1. a\n2. b\n\n1. c")).toEqual([[1, 2], [1, 1]]);
   expect(starts("1. a\n\n3. b")).toEqual([[1, 1], [3, 1]]);
 });
+
+test("a rule written with spaces is a horizontal rule, never nested bullets, and it ends a list", () => {
+  for (const rule of ["* * *", "- - -", "_ _ _", " *  *  *", "---", "- - - -"]) {
+    const el = document.createElement("div"); el.innerHTML = replyContentHTML(`- one\n${rule}\n- two\n\n${rule}`);
+    expect([...el.querySelectorAll(".message-text > *")].map(node => node.tagName), rule).toEqual(["UL", "HR", "UL", "HR"]);
+    expect(el.querySelectorAll("li"), rule).toHaveLength(2);
+  }
+  expect(parseMessageBlocks("- - one").map(block => block.type)).toEqual(["list"]);
+  expect(parseMessageBlocks("* *").map(block => block.type)).toEqual(["list"]);
+});

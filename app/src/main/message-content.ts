@@ -8,7 +8,7 @@ import { tableChart, tableChartHTML } from "./message-table";
 import { answerFormText } from "../shared/answer-forms";
 import { composioText } from "./composio-result";
 import { bareUrl, decodeEntities, entityAt, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, mathEnd, messageLinkUrl, messageUrl } from "./markdown-text";
-import { fenced, formOf, hardBreakText, htmlChildren, imageAt, parseMessageBlocks, singleParagraph, standsAlone, wholeItems, type MessageBlock, type TableCell } from "./message-blocks";
+import { fenced, formOf, hardBreakText, htmlChildren, imageAt, parseMessageBlocks, singleParagraph, standsAlone, wholeItems, RULE_LINE, type MessageBlock, type TableCell } from "./message-blocks";
 import { mathHTML } from "./math-html";
 import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
 
@@ -315,7 +315,7 @@ function textHTML(text: string, words: (line: string) => string, tight = false):
     const line = lines[i];
     const heading = /^\s{0,3}(#{1,6})\s+(.+?)(?:\s+#+)?$/.exec(line);
     if (heading) { flush(); out += `<h${heading[1].length}>${words(heading[2])}</h${heading[1].length}>`; }
-    else if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line) || /^\s*<hr\s*\/?>\s*$/i.test(line)) { flush(); out += "<hr>"; }
+    else if (RULE_LINE.test(line) || /^\s*<hr\s*\/?>\s*$/i.test(line)) { flush(); out += "<hr>"; }
     else if (!line.trim()) flush();
     else paragraph.push(words(lines[i + 1]?.trim() ? hardBreakText(line) : line));
   }
