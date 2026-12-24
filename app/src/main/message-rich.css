@@ -247,7 +247,7 @@
 .rich-block.message-details > .details-body { padding: 0 var(--sp-4) var(--sp-3); }
 .rich-block.message-details .details-body .message-text { font: var(--fs-md)/1.6 var(--voice); white-space: normal; }
 .rich-block.message-details .details-body > :first-child { margin-top: 0; }
-.rich-block.message-details .details-body .message-text + .message-text, .rich-block.message-details .details-body .rich-block { margin-top: var(--sp-2); }
+.rich-block.message-details:not(.ans *) .details-body .message-text + .message-text, .rich-block.message-details:not(.ans *) .details-body .rich-block { margin-top: var(--sp-2); }
 
 .owner-message .message-text code:not(.rich-block *) { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
 .owner-message .message-text blockquote:not(.rich-block *) { color: inherit; border-inline-start-color: color-mix(in srgb, currentColor 55%, transparent); }

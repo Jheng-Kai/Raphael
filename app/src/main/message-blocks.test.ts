@@ -334,3 +334,11 @@ test("the gap between nested parts never outweighs the room a heading or a rule 
     for (const strict of selectors(line)) expect(weigh(strict), `${strict} over ${loose}`).toBeGreaterThanOrEqual(weigh(loose));
   }
 });
+
+test("an opened disclosure in a reply takes the reply's own gaps, and one elsewhere keeps its own (R-UI-186)", () => {
+  const rich = sheet("message-rich.css").split("\n");
+  const own = rich.filter(line => line.startsWith(".rich-block.message-details") && line.includes("margin-top: var(--sp-2)"));
+  expect(own).toEqual([".rich-block.message-details:not(.ans *) .details-body .message-text + .message-text, .rich-block.message-details:not(.ans *) .details-body .rich-block { margin-top: var(--sp-2); }"]);
+  expect(rich).toContain(".ans .message-text .message-details > .details-body { padding: var(--sp-2) 0 0; }");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text .details-body > * + :is(*, .rich-block) { margin-block-start: var(--part-gap); }");
+});
