@@ -322,19 +322,30 @@ const storeMark = (s: StoreService): string => entryIcon(s, "md").replace(/<img 
 
 function appRowHTML(s: StoreService, v: ConnectionsView): string {
   const here = v.login?.target === s.id;
-  const wait = here ? `<span class="sub wait">${esc(t(s.auth === "none" ? "conn.connecting" : "conn.loggingIn"))}</span>` : "";
   const summary = words(s.summary);
+  const line = here ? `<span class="sub wait">${esc(t(s.auth === "none" ? "conn.connecting" : "conn.loggingIn"))}</span>`
+    : summary ? `<span class="ds">${esc(summary)}</span>` : "";
   const state = s.server_id ? joinControl(s, v) : "";
   return (
     `<div class="cs-card">` +
     btn(
-      `${tileHTML(storeMark(s))}<span class="tx"><span class="nm">${esc(s.name)}</span>${wait}</span>${state}`,
+      `${tileHTML(storeMark(s))}<span class="tx"><span class="nm">${esc(s.name)}</span>${line}</span>${state}`,
       "cs-main",
-      ` data-conn="open-store" data-id="${esc(s.id)}" data-k="cs-store:${esc(s.id)}"${summary ? ` title="${esc(summary)}"` : ""}`,
+      ` data-conn="open-store" data-id="${esc(s.id)}" data-k="cs-store:${esc(s.id)}"`,
     ) +
     `${state ? "" : joinControl(s, v)}</div>`
   );
 }
+
+function tipCutLine(event: Event): void {
+  const main = (event.target as Element).closest?.<HTMLElement>(".cs-card > .cs-main");
+  const line = main?.querySelector<HTMLElement>(".ds");
+  if (!main || !line) return;
+  if (line.scrollWidth > line.clientWidth) main.title = line.textContent ?? "";
+  else main.removeAttribute("title");
+}
+
+const tipped = new WeakSet<HTMLElement>();
 
 const gridHTML = (apps: StoreService[], v: ConnectionsView): string => `<div class="cs-grid">${apps.map((s) => appRowHTML(s, v)).join("")}</div>`;
 const sectionHeadHTML = (title: string, action = ""): string => `<div class="cs-sec-head"><h2>${esc(title)}</h2>${action}</div>`;
@@ -539,7 +550,7 @@ function heldRow(g: ConnectionGroup, tool: ConnectionTool, busy: boolean): strin
     esc(tool.name),
     esc(tool.card ?? "").replace(/\n/g, "<br>"),
     btn(esc(t("cards.pairAllow")), "sm", ` data-conn="approve" data-id="${esc(g.id)}" data-tool="${esc(tool.name)}" data-fingerprint="${esc(tool.fingerprint ?? "")}"${busy ? " disabled" : ""}`),
-    { cls: "conn-tool" },
+    { cls: "conn-tool conn-held" },
   );
 }
 
@@ -621,7 +632,7 @@ function accountsHTML(g: ConnectionGroup): string {
     : g.auth !== "none" ? [{ label: g.name, ...(needsLogin(g) ? { kind: "warn" as const, text: t("conn.status.relogin") } : { kind: "ok" as const, text: t("conn.signedIn") }) }]
     : [];
   if (!rows.length) return "";
-  return `<section class="cs-sec"><h3>${esc(t("conn.account"))}</h3><div class="cs-accts cs-box">${rows.map((r, n) => `<div class="cs-acct"><span class="nm">${esc(r.label)}</span>${badgeHTML(r.kind, r.text)}${g.accounts?.[n]?.id ? iconBtn("more", t("mcp.actions"), ` data-conn="account-menu" data-id="${esc(g.id)}" data-account="${esc(g.accounts[n].id!)}" aria-haspopup="menu"`) : ""}</div>`).join("")}${g.source === "composio" ? btn(`${ico("plus")}${esc(t("account.add"))}`, "cs-acct-add", ` data-conn="add-account" data-id="${esc(g.id)}"`) : ""}</div></section>`;
+  return `<section class="cs-sec"><h3>${esc(t("conn.account"))}</h3><div class="cs-accts cs-box">${rows.map((r, n) => `<div class="cs-acct"><span class="nm">${esc(r.label)}</span>${badgeHTML(r.kind, r.text)}${g.accounts?.[n]?.id ? iconBtn("more", `${t("mcp.actions")} · ${r.label}`, ` data-conn="account-menu" data-id="${esc(g.id)}" data-account="${esc(g.accounts[n].id!)}" aria-haspopup="menu"`) : ""}</div>`).join("")}${g.source === "composio" ? btn(`${ico("plus")}${esc(t("account.add"))}`, "cs-acct-add", ` data-conn="add-account" data-id="${esc(g.id)}"`) : ""}</div></section>`;
 }
 
 function signInWords(s: StoreService | undefined, g: ConnectionGroup | undefined): string | null {
@@ -688,7 +699,6 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   const title = `<div class="cs-app">${tileHTML(mark, "lg")}<h2 class="big" id="cs-page-title">${esc(name)}</h2><div class="cs-join">${action}</div></div>`;
   const about = `<p class="cs-desc">${linkedText(g?.description || (s ? words(s.about) : t("conn.customServer")))}</p>`;
   const secrets = g ? [...g.env, ...g.headers] : [];
-  const lead = !g && s?.needs === "key" && !inChat(s) ? `<p class="cs-needs">${esc(t("setup.leadKey", { p0: s.name }))}</p>` : "";
   const alert = g && needsLogin(g)
     ? `<div class="ca-alert">${ico("info")}<span class="msg">${esc(t("conn.status.relogin"))}</span>` +
       btn(esc(v.login?.target === g.id ? t("conn.loggingIn") : t("conn.relogin")), "sm", ` data-conn="relogin"${id} data-k="cs-relogin-top"${busy || v.login?.target === g.id ? " disabled" : ""}`) +
@@ -721,7 +731,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   if (own && secrets.length) facts.push(infoRow(t(g.transport === "http" ? "conn.form.headers" : "conn.form.env"), secrets.join(", ")));
   if (g && g.tools_state !== "failed" && g.tools.length) facts.push(infoRow(t("conn.toolsHeading"), String(g.tools.length)));
   return (
-    head + title + about + lead + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
+    head + title + about + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
     (g ? accountsHTML(g) : "") +
     (tryItems ? `<section class="cs-sec"><h3>${esc(t("conn.try"))}</h3><ul class="cs-box cs-say">${tryItems}</ul></section>` : "") +
     (g ? toolsHTML(g, v, busy, loggingIn) : "") +
@@ -738,6 +748,11 @@ function pairsHTML(f: ConnectionForm): string {
   const label = http ? t("conn.form.headers") : t("conn.form.env");
   const adder = `<textarea class="field mcp-lines" id="conn-pairs" rows="4" ${f.busy ? "disabled" : ""} spellcheck="false" aria-label="${esc(label)}" placeholder="${http ? 'Authorization=Bearer ...' : 'API_KEY=...'}">${esc(f.pairLines ?? "")}</textarea>`;
   return fld(label, adder, t(f.id ? "mcp.keepSecrets" : "conn.form.secretNote"));
+}
+
+function testReportHTML(report: string | undefined): string {
+  if (!report) return "";
+  return report.startsWith(t("mcp.testFailed")) ? `<p class="cs-test-failed" role="alert">${esc(report)}</p>` : `<p role="status">${esc(report)}</p>`;
 }
 
 function formHTML(f: ConnectionForm, mark: string): string {
@@ -763,7 +778,7 @@ function formHTML(f: ConnectionForm, mark: string): string {
     fld(t("conn.form.type"), typeSel) +
     fields +
     pairsHTML(f) +
-    (f.testReport ? `<p role="status">${esc(f.testReport)}</p>` : "") +
+    testReportHTML(f.testReport) +
     `</div></div><footer class="cs-foot">${error}${trust}` +
     actionRow({
       cls: "add-acts",
@@ -1630,6 +1645,10 @@ export function createConnections(host: ConnectionsHost): Connections {
     });
     const row = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>("[data-cs-chips]") : null;
     if (row) fitChips(row);
+    if (panel && !tipped.has(panel)) {
+      tipped.add(panel);
+      panel.addEventListener("pointerover", tipCutLine);
+    }
   }
 
   function scrolled(target: Element): void {

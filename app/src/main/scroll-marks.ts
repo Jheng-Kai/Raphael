@@ -1,6 +1,7 @@
 const SHOWN_MS = 900;
 const BAR_AFTER = 24;
-const NEAR_BAR = 36;
+const NEAR_BAR = 72;
+const UNDER_CLOSE = 36;
 
 export function markScrolling(root: EventTarget, bars = ".main, .modal-body, [data-pane-scroll], .mc-scroll, .cmp-input"): () => void {
   const timers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
@@ -24,6 +25,7 @@ export function markScrolled(area: HTMLElement, frame: HTMLElement, after = BAR_
     const bar = area.querySelector<HTMLElement>("[data-stick]"), pane = area.querySelector("[data-pane-scroll]");
     const gap = bar && area.scrollTop > 0 ? bar.getBoundingClientRect().top - area.getBoundingClientRect().top : Infinity;
     bar?.toggleAttribute("data-near", gap < NEAR_BAR);
+    bar?.toggleAttribute("data-under", gap < UNDER_CLOSE);
     frame.toggleAttribute("data-scrolled", bar ? gap < 1 : pane ? pane.scrollTop > 0 : area.scrollTop > after);
     const late = area.querySelector<HTMLElement>("[data-late-title]"), head = late?.nextElementSibling;
     if (late && head) late.toggleAttribute("data-past", head.getBoundingClientRect().bottom <= late.getBoundingClientRect().bottom);

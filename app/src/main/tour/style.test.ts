@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "vitest";
 
 test("the tour primary button has a solid border in its fill color at rest, on hover and on press", () => {
@@ -25,4 +27,9 @@ test("the tour primary button has a solid border in its fill color at rest, on h
       expect(["", "transparent", "rgba(0, 0, 0, 0)"], context).not.toContain(computed.borderTopColor);
     }
   }
+});
+
+test("a shortcut too long for the tour's card wraps inside it", () => {
+  const css = readFileSync(join(__dirname, "tour.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.tour-keys \{ display: flex; flex-wrap: wrap;/m);
 });

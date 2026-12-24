@@ -493,7 +493,7 @@ describe("a row of the apps", () => {
     expect([...card.children].map((c) => c.tagName)).toEqual(["BUTTON", "BUTTON"]);
     const main = card.querySelector<HTMLElement>("button.cs-main")!;
     expect(main.dataset).toMatchObject({ conn: "open-store", id: "linear", k: "cs-store:linear" });
-    expect(main.getAttribute("title")).toBe("Linear的一句話");
+    expect([main.querySelector(".ds")!.textContent, main.hasAttribute("title")]).toEqual(["Linear的一句話", false]);
     expect(main.querySelector(".nm")!.textContent).toBe("Linear");
     expect(main.querySelector(".cs-tile")!.getAttribute("aria-hidden")).toBe("true");
     const connect = card.querySelector<HTMLButtonElement>("button.cs-connect")!;
@@ -2339,7 +2339,7 @@ describe("what the dialog does", () => {
       const { document, done } = await mounted(c);
       try {
         const more = document.querySelector<HTMLElement>('.cs-acct [data-conn="account-menu"][data-account="a2"]')!;
-        expect(more.getAttribute("aria-label")).toBe("更多動作");
+        expect(more.getAttribute("aria-label")).toBe("更多動作 · Me");
         c.click(more);
         const items = Array.from(document.querySelectorAll<HTMLElement>('#app-popover [role="menuitem"]'));
         expect(items.map((item) => item.textContent)).toEqual(["重新命名", "移除"]);

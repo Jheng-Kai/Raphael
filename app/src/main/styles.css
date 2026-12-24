@@ -727,6 +727,10 @@ input.field-centred:placeholder-shown { text-align: start; padding-inline-start:
 .ob-foot .ob-pair .btn.icon.ob-go:hover:not(:disabled) { border-color: transparent; background: var(--ob-fill-over); color: var(--ob-ink); }
 .ob-foot .ob-pair .btn.icon.ob-go:active:not(:disabled) { border-color: transparent; background: var(--ob-fill-down); color: var(--ob-ink); }
 .ob-foot .ob-pair .ob-go { --ob-fill: var(--accent); --ob-fill-over: var(--accent-hover); --ob-fill-down: var(--accent-pressed); --ob-ink: var(--on-accent); }
+.ob-foot .ob-pair .btn.icon.ob-go:disabled { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text-3); }
+.ob-foot .ob-pair .btn.icon.ob-prev { background: var(--fill); }
+.ob-foot .ob-pair .btn.icon.ob-prev:hover:not(:disabled) { background: var(--fill-hover); }
+.ob-foot .ob-pair .btn.icon.ob-prev:active:not(:disabled) { background: var(--fill-press); }
 .ob-foot .ob-pair .btn.icon.ob-go svg.i { width: 20px; height: 20px; }
 .ob-foot .ob-pair .ob-tri svg.i { fill: currentColor; }
 .ob-foot .ob-pair .ob-tri svg.i path { transform: translateX(1.5px); }
@@ -780,7 +784,6 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 }
 @media (max-height: 600px) {
   .ob { padding-block: calc(var(--window-controls-height) + var(--sp-2)) var(--sp-3); }
-  .ob-col > h2 { font-size: 28px; }
   .ob[data-step="welcome"] .ob-col > h2 { font-size: 34px; }
   .ob-main { margin-top: var(--sp-4); }
   .ob-foot { padding-block: var(--sp-2) var(--sp-3); }

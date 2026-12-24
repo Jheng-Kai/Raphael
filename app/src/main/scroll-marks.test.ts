@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { markScrolled, markScrolling } from "./scroll-marks";
 
@@ -53,6 +54,23 @@ test("a bar that sticks is marked as it nears the top, and its frame when it arr
   at(bar, 200, 230);
   scrollTo(area, 10);
   expect([bar.hasAttribute("data-near"), frame.hasAttribute("data-scrolled")]).toEqual([false, false]);
+});
+
+test("the bar draws in while it is still clear of the close, and is in place at once when a jump takes it there", () => {
+  document.body.innerHTML = `<div class="frame"><div class="area"><div data-stick></div></div></div>`;
+  const frame = document.querySelector<HTMLElement>(".frame")!, area = document.querySelector<HTMLElement>(".area")!, bar = area.querySelector<HTMLElement>("[data-stick]")!;
+  at(area, 100, 500);
+  markScrolled(area, frame);
+  const marks = (top: number): boolean[] => {
+    at(bar, top, top + 30);
+    scrollTo(area, 200 - top);
+    return [bar.hasAttribute("data-near"), bar.hasAttribute("data-under")];
+  };
+  expect(marks(180)).toEqual([false, false]);
+  expect(marks(160)).toEqual([true, false]);
+  expect(marks(120)).toEqual([true, true]);
+  const css = readFileSync(join(__dirname, "connections.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("@media (prefers-reduced-motion: no-preference) {\n  .cs-bar, .cs-bar .field { transition: padding 0.14s ease, height 0.14s ease; }\n}\n.cs-bar[data-under], .cs-bar[data-under] .field { transition: none; }");
 });
 
 test("a title that comes late is marked once the heading under it has passed behind it", () => {

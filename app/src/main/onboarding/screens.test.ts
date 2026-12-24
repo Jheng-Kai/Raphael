@@ -286,3 +286,13 @@ test("the first run keeps its measured sizes", () => {
     /^\.ob-foot \.ob-pair \{ --ob-round: 48px;/m,
   ]) expect(styles).toMatch(sized);
 });
+
+test("keeps a step's title one size at every height, the way back grey and a way on that cannot be pressed faded", () => {
+  const styles = readFileSync(join(__dirname, "..", "styles.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(styles.match(/^\s*\.ob-col > h2 \{[^}]*font-size/gm)).toBeNull();
+  for (const rule of [
+    /^\.ob-foot \.ob-pair \.btn\.icon\.ob-prev \{ background: var\(--fill\); \}/m,
+    /^\.ob-foot \.ob-pair \.btn\.icon\.ob-prev:hover:not\(:disabled\) \{ background: var\(--fill-hover\); \}/m,
+    /^\.ob-foot \.ob-pair \.btn\.icon\.ob-go:disabled \{ background: color-mix\(in srgb, var\(--accent\) 20%, transparent\); color: var\(--text-3\); \}/m,
+  ]) expect(styles).toMatch(rule);
+});
