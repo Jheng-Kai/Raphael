@@ -194,7 +194,7 @@ export function cropDialog(url: string, title: () => string = () => t("settings.
       scrim.querySelector('[data-act="crop-done"]')!.textContent = t("settings.avatarDone");
     });
     stopOutside = registerDismissal(scrim.querySelector<HTMLElement>(".av-crop")!, () => close(null), undefined, undefined, { step: () => true });
-    scrim.querySelector<HTMLElement>('[data-act="crop-done"]')!.focus();
+    scrim.querySelector<HTMLElement>('[data-act="crop-done"]')!.focus({ preventScroll: true });
   });
 }
 

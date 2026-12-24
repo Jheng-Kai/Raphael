@@ -4,8 +4,8 @@
 .store-dialog .mb-dlg-head > .close-button { top: 9px; right: var(--sp-2); }
 .store-dialog .mb-dlg-body { flex: 1; align-content: start; justify-items: center; gap: 0; padding: calc(var(--sp-4) + 4px) var(--sp-6) var(--sp-6); }
 .member-store { width: min(840px, 100%); min-width: 0; }
-.store-bar { display: flex; align-items: center; gap: var(--sp-2); }
-.store-bar > .field { flex: 1; min-width: 0; }
+.store-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.store-bar > .field { flex: 1 1 200px; min-width: 0; }
 .store-bar > .btn { flex: none; min-height: var(--h-field); margin-left: auto; }
 .store-categories { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: calc(var(--sp-3) + 1px); }
 .store-categories > .btn.sm { min-height: var(--h-tab); padding: 0 calc(var(--sp-2) + 1px); border-radius: var(--r-pill); background: var(--fill); font-size: var(--fs-xs); }
