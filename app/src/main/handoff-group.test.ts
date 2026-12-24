@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test } from "vitest";
+import { listText } from "./format";
 import { setLocale, t } from "./i18n";
 import { handoffGroupHTML } from "./handoff-line";
 import { patchThread } from "./thread-diff";
@@ -28,7 +29,7 @@ test.each(["zh-TW", "en", "ja"])("%s counts the messages and names unique people
   expect(line.textContent?.match(/Person 1/g)).toHaveLength(1);
   expect(line.textContent).not.toContain("Person 4");
   expect(line.querySelector(".event-state")).toBeNull();
-  const list = new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(["Person 1", "Person 2", "Person 3", t("handoff.groupOthers", { p0: 1 })]);
+  const list = listText(["Person 1", "Person 2", "Person 3", t("handoff.groupOthersOne", { p0: 1 })]);
   expect(line.textContent).toContain(list);
   expect(count.dataset.peerKeys).toBe("1 2 3 4 5");
   expect(el.querySelector(".handoff-detail, details")).toBeNull();
@@ -45,12 +46,15 @@ test.each(["zh-TW", "en", "ja"])("%s shows only the highest priority group state
   expect(state([task(1), task(2)])).toBeUndefined();
 });
 
-test("Latin names before a Chinese join have a CSS gap without changing localized text", () => {
-  const el = dom(draw([task(1), task(2), task(3), task(4)]));
-  const last = el.querySelectorAll("[data-handoff-group] .event-person")[2]!;
-  expect(last.classList.contains("is-word-gap")).toBe(true);
-  expect(last.nextSibling?.textContent).toBe("和其他 1 位的 ");
-  expect(last.nextSibling?.nextSibling?.textContent).toBe("4 則訊息");
+test("Latin names are spaced from a Chinese join by one space and no second CSS gap", () => {
+  const people = (handoffs: HandoffView[]): Element[] => [...dom(draw(handoffs)).querySelectorAll("[data-handoff-group] .event-person")];
+  const others = people([task(1), task(2), task(3), task(4)]).pop()!;
+  expect(others.classList.contains("is-word-gap")).toBe(false);
+  expect(others.nextSibling?.textContent).toBe(" 和其他 1 位的 ");
+  expect(others.nextSibling?.nextSibling?.textContent).toBe("4 則訊息");
+  const [first, second] = people([task(1), task(2)]);
+  expect(first.nextSibling?.textContent).toBe(" 和 ");
+  expect(second.nextSibling?.textContent).toBe(" 的 ");
 });
 
 test("one exchange counts both sides in one line and keeps its own state while unfinished", () => {

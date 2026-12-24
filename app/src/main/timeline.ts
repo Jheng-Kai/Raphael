@@ -19,7 +19,7 @@ import { secretCardsHTML, secretResumedLineHTML, secretNeedsInput } from "./secr
 import { mcpProposalsHTML } from "./mcp-proposal";
 import { liveAction, pastStep, workAction, workActions } from "./work-actions";
 
-import { getLocale, t } from "./i18n";
+import { t } from "./i18n";
 import { knownCatalog } from "./brain-lists";
 import { modelDisplayName } from "./model-picker";
 import { composioAction, composioText, isComposioTool } from "./composio-result";
@@ -35,7 +35,7 @@ import type { MentionTarget } from "./mention-text";
 import { quoteHTML } from "./message-quote";
 import { mediaAttachment, mediaPicture, mediaVideo } from "./picture-message";
 import { earlierVersion, gaveTurn, ownerEditable, ownerEditorHTML, versionPagerHTML, type OwnerEditing } from "./message-edit";
-import { formatNumber, formatUsd } from "./format";
+import { formatNumber, formatUsd, listText } from "./format";
 import { formatPerMtok } from "./pricing";
 import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
 import { appLogo } from "./app-logos";
@@ -1045,9 +1045,9 @@ function publicEventsHTML(turn: AgentTurn, conversation: boolean, place: "inline
   return new Map(groups.map(group => {
     if (group.lines.length < 2) return [group.seq, group.lines.join("")];
     const people = [...group.names.values()].slice(0, 3);
-    const slots = people.map((_, index) => `\u0000${index}\u0000`);
-    if (group.names.size > 3) slots.push(t(group.names.size === 4 ? "event.groupOthersOne" : "event.groupOthers", {p0: group.names.size - 3}));
-    const names = new Intl.ListFormat(getLocale(), {style: "long", type: "conjunction"}).format(slots);
+    const shown = people.map(person => person.name);
+    if (group.names.size > 3) shown.push(t(group.names.size === 4 ? "event.groupOthersOne" : "event.groupOthers", {p0: group.names.size - 3}));
+    const names = listText(shown, (name, index) => index < people.length ? `\u0000${index}\u0000` : name);
     return [group.seq, `<details class="handoff-event event-group" data-event-group="${turn.id}:${group.seq}"><summary>${eventPeopleHTML(t("event.group", {p0: group.lines.length, p1: names}), people)}</summary><div class="handoff-detail">${group.lines.join("")}</div></details>`];
   }));
 }

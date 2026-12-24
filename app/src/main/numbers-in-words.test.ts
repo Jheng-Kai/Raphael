@@ -7,11 +7,13 @@ import { APP_COMMANDS } from "./app-commands";
 import { modelDisplayName } from "./model-picker";
 import { onboardingAbilitiesHTML, type ServicesView } from "./services";
 import { bindingLabels } from "./keys";
+import { roomHandoffHTML } from "./handoff-line";
 import { missingHTML } from "./missing";
 import { accessText } from "./skill-library";
 import { openRouterBlock } from "./usage-blocks";
-import type { AgentTurn, ServicesStatus } from "./types";
+import type { AgentTurn, HandoffView, ServicesStatus } from "./types";
 import { shopHTML } from "./cards-shop";
+import type { EventPerson } from "./event-line";
 import { travelHTML } from "./cards-travel";
 import { formatAmount, formatBytes, formatDay, formatPercent, formatUsd, listText } from "./format";
 import { catalogs, LOCALES, setLocale, t } from "./i18n";
@@ -174,6 +176,28 @@ test("the note on unread tools puts the button's own name between the language's
     const words = catalogs[id] as Record<string, string>;
     expect(words["conn.noTools"], id).toMatch(new RegExp(`[「“„«] ?${words["conn.refresh"]} ?[」”“»]`));
   }
+});
+
+test.each([
+  ["zh-TW", ["Gmail", "Slack"], "Gmail 和 Slack"],
+  ["zh-TW", ["Gmail", "Slack", "Drive"], "Gmail、Slack 和 Drive"],
+  ["zh-TW", ["小晴", "Slack"], "小晴和 Slack"],
+  ["zh-CN", ["Gmail", "小森"], "Gmail 和小森"],
+  ["zh-TW", ["小晴", "小森"], "小晴和小森"],
+  ["de", ["Gmail", "Slack"], "Gmail und Slack"],
+  ["ja", ["Gmail", "Slack"], "Gmail、Slack"],
+  ["ko", ["Gmail", "Slack"], "Gmail 및 Slack"],
+] as const)("%s joins %o with a space beside a Han word only where a Latin name meets it", (locale, names, joined) => {
+  setLocale(locale);
+  expect(listText(names)).toBe(joined);
+});
+
+test("a line that draws people in slots spaces its list by the real names", () => {
+  setLocale("zh-TW");
+  const task = { from_member_id: 1, from_member_name: "Ada", member_id: 2, member_name: "Bo", state: "done", task_id: 1, work_turn_id: 1, evidence: [], result: "" };
+  const host = document.createElement("div");
+  host.innerHTML = roomHandoffHTML([task] as unknown as HandoffView[], id => ({ name: id === 1 ? "Ada" : "Bo", face: "", accent: "" }) as unknown as EventPerson);
+  expect(host.textContent).toContain("Ada 和 Bo");
 });
 
 test("a share that is used is written by the language and named with one word", () => {

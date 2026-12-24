@@ -1,6 +1,7 @@
+import { listText } from "./format";
 import { ATTACH_MAX, TOTAL_MAX_BYTES, attachmentLimit, attachRefusal, fileKind, fileMime, readComposerFile } from "./attachments";
 import type { WireAttachment } from "./types";
-import { getLocale, t } from "./i18n";
+import { t } from "./i18n";
 import { toaster } from "./ui";
 
 const counted = (names: string[]): string => names.length === 1 ? names[0] : `${names[0]} (+${names.length - 1})`;
@@ -31,7 +32,7 @@ function chooseFiles(list: readonly File[], current: readonly { data: string; si
   const report = (origin?: HTMLElement): void => {
     const unreadable = failures.filter(Boolean);
     if (!unreadable.length) return;
-    const names = unreadable.length === 2 ? () => new Intl.ListFormat(getLocale()).format(unreadable) : counted(unreadable);
+    const names = unreadable.length === 2 ? () => listText(unreadable) : counted(unreadable);
     toaster.info(t("agent.attachUnreadable", { p0: names }), origin);
   };
   if (!accepted.length) report(composer);

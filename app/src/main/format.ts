@@ -143,4 +143,12 @@ export function keyReasonText(reason: string): string {
   return t("format.014");
 }
 
-export const listText = (items: readonly string[]): string => new Intl.ListFormat(getLocale(), { style: "long", type: "conjunction" }).format(items);
+export function listText(items: readonly string[], draw: (item: string, index: number) => string = item => item): string {
+  let at = 0;
+  return new Intl.ListFormat(getLocale(), { style: "long", type: "conjunction" }).formatToParts(items).map(part => {
+    if (part.type === "element") return draw(items[at], at++);
+    if (!/^\p{Script=Han}+$/u.test(part.value)) return part.value;
+    const spaced = /[\p{Script=Latin}\d]/u;
+    return (spaced.test(items[at - 1]?.slice(-1) ?? "") ? " " : "") + part.value + (spaced.test(items[at]?.slice(0, 1) ?? "") ? " " : "");
+  }).join("");
+}
