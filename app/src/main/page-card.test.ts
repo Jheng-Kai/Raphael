@@ -1185,3 +1185,70 @@ test("an unready page remembers each failed revision and theme until Retry or a 
     vi.useRealTimers();
   }
 });
+
+test("Back keeps the requested revision for the preview even before the read returns", async () => {
+  const { thread, frame, pages } = mount();
+  await flush();
+  openPage(thread, frame);
+  let finish!: () => void;
+  const url = "http://127.0.0.1:9/p/new";
+  vi.mocked(api.pagesOpen).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ...opened, rev: 1, url }); }));
+  thread.querySelector<HTMLElement>(".pg-card")!.dataset.pageRev = "1";
+  pages.sync();
+  back().click();
+  finish(); await flush();
+  expect(thread.querySelector("iframe")?.src).toBe(url);
+  loaded(frame);
+  pages.sync();
+  openPage(thread, frame);
+  expect(document.querySelector<HTMLIFrameElement>(".pgv iframe")?.src).toBe(url);
+  back().click();
+  expect(api.pagesOpen).toHaveBeenCalledTimes(2);
+});
+
+test("Back uses a theme replacement already read without reopening the page or accepting its stale frame", async () => {
+  const { thread, frame, pages, stage } = mount();
+  await flush();
+  openPage(thread, frame);
+  const root = document.documentElement, theme = root.dataset.theme;
+  const url = "http://127.0.0.1:9/p/new?theme=dark";
+  try {
+    vi.mocked(api.pagesOpen).mockResolvedValueOnce({ ...opened, url });
+    root.dataset.theme = "dark";
+    pages.sync(); await flush();
+    const next = stage.querySelectorAll("iframe")[1]!;
+    back().click();
+    expect(next.isConnected).toBe(false);
+    loaded(next);
+    expect(thread.querySelector(".pg-body")?.getAttribute("aria-disabled")).toBe("true");
+    expect(frame.src).toBe(url);
+    loaded(frame);
+    pages.sync();
+    expect(api.pagesOpen).toHaveBeenCalledTimes(2);
+    expect(api.pagesOpen).toHaveBeenLastCalledWith("p1", "dark");
+    expect(pages.shown()).toBeNull();
+  } finally {
+    pages.dispose();
+    if (theme === undefined) delete root.dataset.theme; else root.dataset.theme = theme;
+  }
+});
+
+test("reopening at once lets the in-flight revision replace the open frame once", async () => {
+  const { thread, frame, pages, stage } = mount();
+  await flush();
+  openPage(thread, frame);
+  vi.mocked(api.pagesOpen).mockResolvedValueOnce({ ...opened, rev: 2, title: "Latest" });
+  thread.querySelector<HTMLElement>(".pg-card")!.dataset.pageRev = "2";
+  pages.sync();
+  back().click();
+  thread.querySelector<HTMLElement>(".pg-body")!.click();
+  await flush();
+  const next = stage.querySelectorAll<HTMLIFrameElement>(".pgv iframe")[1]!;
+  loaded(next);
+  await new Promise(done => requestAnimationFrame(done));
+  expect(stage.querySelector(".pgv iframe")).toBe(next);
+  back().click();
+  pages.sync();
+  expect(thread.querySelector("iframe")?.title).toBe("Latest");
+  expect(api.pagesOpen).toHaveBeenCalledTimes(2);
+});
