@@ -463,7 +463,7 @@ test("a dragged edge gives each turn the height it has, so turns out of view are
   pane.remove();
 });
 
-function longThread(count: number): { scroller: HTMLElement; turns: HTMLElement[]; pane: HTMLElement; move(first: number): void } {
+function longThread(count: number): { scroller: HTMLElement; turns: HTMLElement[]; pane: HTMLElement; scrollTo(first: number): void; move(first: number): void } {
   const scroller = document.createElement("div");
   scroller.className = "ra-scroll";
   const at = textIn(scroller);
@@ -480,7 +480,7 @@ function longThread(count: number): { scroller: HTMLElement; turns: HTMLElement[
   scroller.getBoundingClientRect = () => ({ top: 0, bottom: 600, height: 600, width: 600 } as DOMRect);
   at.column.append(thread);
   at.model.top = 160;
-  return { scroller, turns, pane, move: first => { top = first; at.model.col -= 1; at.fire(); } };
+  return { scroller, turns, pane, scrollTo: first => { top = first; }, move: first => { top = first; at.model.col -= 1; at.fire(); } };
 }
 
 const far = (turns: HTMLElement[]): number[] => turns.flatMap((turn, n) => turn.hasAttribute("data-far") ? [n] : []);
@@ -818,4 +818,45 @@ test("a reply or a new search mark at the same scroll position refreshes the res
   stop();
   scroll.remove();
   vi.restoreAllMocks();
+});
+
+test("scrolling with an edge held restores the new view and keeps its line through movement and release", () => {
+  const run = settling(100);
+  const { turns, scroller } = run.at;
+  try {
+    expect(turns[80].hasAttribute("data-far")).toBe(true);
+    run.at.scrollTo(-80 * 300);
+    scroller.scrollTop = 760;
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(turns[80].hasAttribute("data-far")).toBe(false);
+    run.at.move(-80 * 300);
+    expect(scroller.scrollTop).toBe(760);
+    run.letGo();
+    while (run.frames.length) run.frames.shift()!(0);
+    expect(scroller.scrollTop).toBe(760);
+  } finally { run.dispose(); run.at.pane.remove(); vi.restoreAllMocks(); }
+});
+
+test("a scroll reported at the position written by the edge leaves its original character held", () => {
+  const scroll = document.createElement("div"), at = textIn(scroll);
+  scroll.scrollTop = 760;
+  const stop = keepReadingPlace(scroll, ".item", 4, false);
+  const release = followLines();
+  try {
+    for (const width of [17, 12, 19]) {
+      at.model.perLine = width;
+      at.model.col = width * 30;
+      at.fire();
+      expect(at.topOf(660)).toBe(0);
+      scroll.dispatchEvent(new Event("scroll"));
+    }
+    scroll.scrollTop = 500;
+    scroll.dispatchEvent(new Event("scroll"));
+    at.model.perLine = 13;
+    at.model.col = 390;
+    at.fire();
+    expect(at.topOf(380)).toBe(0);
+    release();
+    expect(at.topOf(380)).toBe(0);
+  } finally { stop(); scroll.remove(); vi.restoreAllMocks(); }
 });

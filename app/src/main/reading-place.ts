@@ -170,7 +170,8 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     const measure = (scope?: PreviewScope): void => {
       scroller.dispatchEvent(new CustomEvent("conversation-measure", { detail: scope }));
     };
-    const place = (): void => {
+    let left = scroller.scrollTop;
+    const putBack = (): void => {
       if (!own.line) {
         if (followEnd) scroller.scrollTop = scroller.scrollHeight;
         else if (anchor?.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - readingArea(scroller).top - offset;
@@ -183,6 +184,27 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
         own.want = wantOf(current);
       }
       hold(own.line, own.want);
+    };
+    const place = (): void => {
+      putBack();
+      left = scroller.scrollTop;
+    };
+    own.scroll = () => {
+      if (scroller.scrollTop === left) return;
+      unnudge();
+      if (patches.takeRecords().length) track();
+      if (held.length) {
+        const entering = held.filter(turn => turn.hasAttribute("data-far"));
+        markFar(held, readingArea(scroller), held.map(turn => turn.getBoundingClientRect()));
+        const turns = entering.filter(turn => !turn.hasAttribute("data-far"));
+        if (turns.length) measure({ turns });
+      }
+      take(true);
+      followEnd = bottom;
+      own.line = saved;
+      own.want = want;
+      left = scroller.scrollTop;
+      if (!bottom) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
     };
     const keep = (patched = false): void => {
       if (drag !== own || !scroller.clientHeight) return;
@@ -206,7 +228,6 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       own.observer.observe(scroller);
       if (column !== scroller) own.observer.observe(column);
     }
-    let left = 0;
     const reread = (): void => {
       if (scroller.scrollTop === left && (!own.line || resolveLine(own.line))) return;
       take();
@@ -274,7 +295,6 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
         measure({ turns: batch.concat(entering), visible: { turns: visible.filter(turn => !entering.includes(turn)), top: view.top, bottom: view.bottom } });
         entering.length = 0;
         place();
-        left = scroller.scrollTop;
         if (waiting.size && ((waiting.has(held[first - 1]) && held[first - 1].getBoundingClientRect().bottom > view.top) ||
             (waiting.has(held[end]) && held[end].getBoundingClientRect().top < view.bottom))) return restoreView();
       } while (waiting.size && start !== undefined && performance.now() - start < SETTLE_BUDGET_MS);
@@ -292,6 +312,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     return () => {
       if (drag !== own || own.settling) return;
       own.observer?.disconnect();
+      own.scroll?.();
       if (patches.takeRecords().length) track();
       waiting = new Set(held.filter(turn => turn.hasAttribute("data-far")));
       if (!waiting.size) return finish();
