@@ -304,3 +304,34 @@ test("Find reveals matching diagram source only for the duration of the search",
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   find.dispose();
 });
+
+test("Find moves only the surfaces it would cover and undoes that move on an untouched close", () => {
+  for (const [kind, left, top, shift] of [
+    ["ans", 50, 71, 0], ["bubble", 300, 78.5, 17.5], ["me-file", 300, 20, 44],
+    ["conversation-card", 300, 97, 0], ["media-card", 320, 67, 29], ["attachment-file", 300, 10, 0],
+  ] as const) {
+    document.body.innerHTML = `<aside></aside><main><ol><li class="chat-message"><div class="${kind}"></div></li></ol></main>`;
+    const bar = document.querySelector("aside")!, scroll = document.querySelector("main")!;
+    scroll.scrollTop = 200;
+    scroll.getBoundingClientRect = () => new DOMRect(0, 0, 600, 500);
+    bar.getBoundingClientRect = () => new DOMRect(273, 60, 315, 36);
+    const y = () => top + (bar.hidden ? 0 : 44) + 200 - scroll.scrollTop;
+    scroll.querySelector("li")!.getBoundingClientRect = () => new DOMRect(0, y(), 600, 100);
+    const surface = scroll.querySelector("div")!;
+    surface.getBoundingClientRect = () => new DOMRect(left, y(), 120, 48);
+    const find = mountConversationFind({ bar, thread: scroll.querySelector("ol")!, scroll, load: async () => {} });
+    find.open();
+    scroll.dispatchEvent(new Event("scroll"));
+    find.open();
+    expect(y(), kind).toBe(top + shift);
+    find.close();
+    expect(y(), kind).toBe(top);
+    find.open();
+    scroll.scrollTop += 60;
+    scroll.dispatchEvent(new Event("scroll"));
+    const place = y();
+    find.close();
+    expect(y(), kind).toBe(place);
+    find.dispose();
+  }
+});
