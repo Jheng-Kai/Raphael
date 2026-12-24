@@ -32,7 +32,7 @@ test('inserting a generated cel subtree does not allocate a second copy for garb
 
 test('generated face reuse follows keyed reorders and still updates a changed identity or state', () => {
   const root=document.createElement('div');
-  const row=(id:number,state:'thinking'|'working',color:'sky'|'coral'='sky')=>`<button data-k="${id}">${slimeSVG({color},{state,member:id,moving:true})}</button>`;
+  const row=(id:number,state:'thinking'|'working'|'searching',color:'sky'|'coral'='sky')=>`<button data-k="${id}">${slimeSVG({color},{state,member:id,moving:true})}</button>`;
   patchHTML(root,row(1,'thinking')+row(2,'working'));
   const [one,two]=[...root.querySelectorAll('svg.slime')];
   patchHTML(root,row(2,'working')+row(1,'thinking'));
@@ -41,7 +41,13 @@ test('generated face reuse follows keyed reorders and still updates a changed id
   expect(root.querySelector('svg.slime')).toBe(two);
   expect(two?.getAttribute('data-state')).toBe('thinking');
   expect((two as SVGElement).style.getPropertyValue('--slime-color')).toBe('#FC2C3E');
-  expect(root.querySelectorAll('.slime-loop-body[data-state="thinking"]')).toHaveLength(2);
+  expect((two!.parentElement as HTMLElement).style.getPropertyValue('--slime-color')).toBe('#FC2C3E');
+  expect(root.querySelectorAll('.slime-surface > .slime-dots + svg.slime[data-state="thinking"]')).toHaveLength(2);
+  expect(root.querySelectorAll('.slime-dots > i')).toHaveLength(6);
+  expect(root.querySelector('.slime-loop')).toBeNull();
+  patchHTML(root,row(2,'searching','coral')+row(1,'searching'));
+  expect(root.querySelectorAll('.slime-loop-body[data-state="searching"]')).toHaveLength(2);
+  expect(root.querySelector('.slime-dots')).toBeNull();
 });
 
 test('a colour change updates the retained vector fallback as well as its cel surface', () => {

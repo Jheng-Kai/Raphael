@@ -1,4 +1,5 @@
-import { LOOPS, PROP_ROWS, celCount, eyeStyle, gazeRows, poseTransform, sample, type LoopState } from './slime-motion';
+import { EYES } from './slime-eyes';
+import { LOOPS, PROP_ROWS, celCount, gazeRows, poseTransform, sample, type LoopState } from './slime-motion';
 
 const FRAME = 138;
 const cache = new Map<string, [string, string]>();
@@ -23,15 +24,14 @@ function staticMarks(markup: string): string {
   }).replace(/<g (class="slime-mark" style="[^"]*")><path (d="[^"]+" fill="[^"]+")\/><\/g>/g, '<path $1 $2/>');
 }
 
-export function motionStrips(state: LoopState, body: string, eyes: string, back = '', worn = ''): [string, string] {
+export function motionStrips(state: LoopState, body: string, back = '', worn = ''): [string, string] {
   const key = `${state}|${back}|${worn}`;
   const cached = cache.get(key); if (cached) return cached;
   const drawing = staticMarks(`${back}<path class="slime-cel-body" d="${body}" fill="var(--slime-color)"/>${worn}`);
-  const timing = LOOPS[state], blink = state === 'thinking' || state === 'searching';
+  const timing = LOOPS[state], blink = state === 'searching';
   const cels = celCount(state), gazes = gazeRows(state);
-  const independent = (state === 'thinking' || state === 'searching') && /class="slime-mark"/.test(worn);
-  const propPeriod = state === 'thinking' ? 3.6 : timing.body;
-  const propDelay = state === 'thinking' ? 140 : state === 'searching' ? 120 : 0;
+  const independent = blink && /class="slime-mark"/.test(worn);
+  const propDelay = blink ? 120 : 0;
   const poses = Array.from({length:cels}, (_, index) => bodyPose(state,index/cels));
   const drawingAt = (row: number): string => {
     if (!independent) return drawing;
@@ -39,7 +39,7 @@ export function motionStrips(state: LoopState, body: string, eyes: string, back 
     return drawing.replace(/class="slime-mark" style="[^"]*--mark-give:([\d.]+)"/g,
       (mark, give) => worn.includes(mark) ? `${mark} transform="rotate(${angle*Number(give)})"` : mark);
   };
-  const strip = (kind: string, cells: string, height = FRAME): string => `<span class="slime-loop slime-loop-${kind}${blink ? ' has-blink' : ''}" data-state="${state}" style='--loop-body:${timing.body}s;--loop-eyes:${timing.eyes}s;--loop-props:${propPeriod}s;--loop-prop-delay:${propDelay}ms;--loop-cels:${cels};--loop-gaze:${gazes};--loop-prop-rows:${PROP_ROWS};--loop-rows:${gazes*(blink?4:1)};${eyeStyle(state)}'><span class="slime-cels">${kind === 'eyes' ? '<span class="slime-eye-cels"><span class="slime-blink-cels">' : independent ? '<span class="slime-prop-cels">' : ''}<svg width="${FRAME*cels}" height="${height}" viewBox="-19 -12 ${FRAME*cels} ${height}">${cells}</svg>${kind === 'eyes' ? '</span></span>' : independent ? '</span>' : ''}</span></span>`;
+  const strip = (kind: string, cells: string, height = FRAME): string => `<span class="slime-loop slime-loop-${kind}${blink ? ' has-blink' : ''}" data-state="${state}"${kind === 'eyes' ? ` data-eyes="${state}"` : ''} style='--loop-body:${timing.body}s;--loop-eyes:${timing.eyes}s;--loop-props:${timing.body}s;--loop-prop-delay:${propDelay}ms;--loop-cels:${cels};--loop-gaze:${gazes};--loop-prop-rows:${PROP_ROWS};--loop-rows:${gazes*(blink?4:1)}'><span class="slime-cels">${kind === 'eyes' ? '<span class="slime-eye-cels"><span class="slime-blink-cels">' : independent ? '<span class="slime-prop-cels">' : ''}<svg width="${FRAME*cels}" height="${height}" viewBox="-19 -12 ${FRAME*cels} ${height}">${cells}</svg>${kind === 'eyes' ? '</span></span>' : independent ? '</span>' : ''}</span></span>`;
   const bodyCells = Array.from({length:independent ? PROP_ROWS : 1}, (_, row) => {
     const cel = drawingAt(row);
     return poses.map((pose, index) => `<g transform="translate(${index*FRAME} ${row*FRAME}) ${aboutBase(pose)}">${cel}</g>`).join('');
@@ -54,7 +54,7 @@ export function motionStrips(state: LoopState, body: string, eyes: string, back 
     looks.flatMap((look, gazeIndex) => (blink ? blinkPoses : [[1,1]]).map(([sx,sy], blinkIndex) => {
       const [x, y] = dropWithin(pose, (gazeIndex*(blink?4:1)+blinkIndex)*FRAME);
       const row = x || y ? ` style="--cel-row-x:${fixed(x)};--cel-row-y:${fixed(y)}"` : '';
-      return `<path class="slime-cel-eye" d="${eyes}" fill="none" stroke="#fff" stroke-linecap="round" transform="${look} translate(50 ${origin}) scale(${sx} ${sy}) translate(-50 -${origin})"${row}/>`;
+      return `<path class="slime-cel-eye" d="${EYES[state].path}" fill="none" stroke="#fff" stroke-linecap="round" transform="${look} translate(50 ${origin}) scale(${sx} ${sy}) translate(-50 -${origin})"${row}/>`;
     })).join('') + '</g>').join('');
   const strips: [string,string] = [strip('body',bodyCells,FRAME*(independent?PROP_ROWS:1)),strip('eyes',eyeCells,FRAME*gazes*(blink?4:1))];
   cache.set(key,strips); return strips;

@@ -200,7 +200,7 @@ export function createMembers(host: MembersHost): MembersShell {
 
   function drawHead(): void {
     const m = member();
-    patchHTML(pill, faceHTML(m, 22, { cls: "mb-pill-face" }) + `<span class="mb-pill-t">${esc(m.name)}</span><span class="mb-pill-go" aria-hidden="true">${ico("right")}</span>`);
+    patchHTML(pill, faceHTML(m, 22, { cls: "mb-pill-face", moving: "eyes" }) + `<span class="mb-pill-t">${esc(m.name)}</span><span class="mb-pill-go" aria-hidden="true">${ico("right")}</span>`);
     const light = strongest((list?.members ?? []).filter((other) => other.id !== current).map((other) => lightOf(other)));
     patchHTML(picker, `<span>${esc(m.name)}</span>${light ? `<i class="mb-dot ${lightClass(light)}" aria-hidden="true"></i>` : ""}${ico("down")}`);
     picker.setAttribute("aria-label", `${t("members.pick")}: ${m.name}`);

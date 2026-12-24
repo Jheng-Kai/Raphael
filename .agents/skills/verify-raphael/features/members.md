@@ -211,10 +211,10 @@ A routine row of Details opens the routine to read; an address in its instructio
 ## The same eyes in WebKit (macOS)
 
 On a Mac, WebKit loses the angle unit of an `atan2()` whose length is relative (`cqw`), so `tan()` would read degrees as radians and the eyes of faces of 48 px and under would take every size, some upside down, changing with the window. The face's size
-reaches `tan(atan2())` as the registered length `--slime-size` (`slime.css`). WebKit also has no CSS `d`, so every
-state would show the resting eyes: the drawing writes the state's path into `d` as well (`slime-motion.ts` `eyePath`, read
-from slime.css's `--eyes` through the generated data; `slime.ts` `slimeSVG`, `enter` and the strips). Chromium still
-takes `d: var(--eyes)` and eases between shapes; WebKit changes them at once. The tests in `slime.test.ts` keep both.
+reaches `tan(atan2())` as the registered length `--slime-size` (`slime.css`). WebKit also has no CSS `d`, so the shapes
+of the eyes live in the drawing alone: `EYES` in `slime-eyes.ts` holds each state's paths, the vector and the strips write
+them into the `d` attribute, and slime.css holds none. Neither engine eases one shape into another: a change is a blink
+(R-SLIME-04, below), the same in both.
 The look harness renders in Chromium, so a WebKit change is checked in a WKWebView by hand.
 
 The window's zoom (⌘+ and ⌘-, `window-zoom.ts`, remembered; 50 % to 300 % in steps of 10 % on every screen, R-UI-13)
@@ -222,21 +222,21 @@ is a page zoom, and WebKit multiplies the lengths of an SVG
 element's CSS `transform` and `transform-origin` by it, while the `transform` attribute and the separate `translate` and
 `scale` properties keep the drawing's units. A CSS transform on the eye cels against attributes on the body cels would put the eyes of cel n n tenths of a cel off at 110 % and slide a working slime's eyes out of its body and back in
 every loop (at 100 % nothing shows). Each eye strip has a group per body cel whose `transform` attribute holds the
-cel's place and pose; a path holds its gaze and blink in its own attribute and wears the face through `translate` and
-`scale` (`.slime-cel-eye`), with its row's drop down the strip carried inside the pose (`--cel-row-x`, `--cel-row-y`,
+cel's place and pose; a path holds its gaze and blink in its own attribute and wears the face through
+`translate` and `scale` (`.slime-cel-eye`), with its row's drop down the strip carried inside the pose (`--cel-row-x`, `--cel-row-y`,
 `slime-cels.ts`). The small face's fit (`--slime-face-dx`, `--slime-face-dy`, `--slime-face-scale`, `--slime-eye-stroke`)
 is plain numbers made into pixels only where they are worn, since WebKit hands a registered length on already zoomed and
 zooms it again where it is used; for the same reason the unit is the registered size over the registered drawn size
 (`--slime-drawn`), never over a plain 92px. The vector's small face takes `translate` and `scale` too. Checked in a
-WKWebView with `pageZoom` 0.8, 1, 1.1 and 1.3 (working and thinking strips, still faces); `slime.test.ts` checks that
+WKWebView with `pageZoom` 0.8, 1, 1.1 and 1.3 (working and searching strips, still faces); `slime.test.ts` checks that
 the new placement lands every eye where the strip's own drop put it and that no face or eye cel takes a CSS transform.
 
 ## Quiet resting poses
 
 [Performance](performance.md) holds the idle-strip and droplet behaviour.
 Idle and sleeping use one still original vector at every size, without animation
-strips or a breathing loop. Sleeping keeps its closed eyes and resting pose. Pointer
-entry may play one finite delight before resting again. No state draws a detached
+strips or a breathing loop. Sleeping keeps its closed eyes and resting pose. The
+pointer turns the eyes and nothing else (R-SLIME-05). No state draws a detached
 droplet or bubble, and there are no elements, keyframes or sampled data for them.
 Working retains its 900ms body loop with twelve cels; other body timing is unchanged.
 Hidden documents pause animations in phase; offscreen surfaces and descendants
@@ -399,7 +399,7 @@ A member's face is a slime (R-UI-116, R-SLIME-PICK-01): its picker in
 the details panel, on the settings page and in the maker shows the slimes alone, with no generate tab and no picture drawn by an image
 model. It is laid out as a colour picker (`slime-tabs.ts`): the open colour's slimes, four across and large, and under them
 eleven colour swatches in two centred rows of six and five, one chosen with a ring, each named by its colour only in its
-tooltip and accessible name. The 88 faces share a dome. Horns, hair, hats and markings identify the character. Opaque masks cover the eyes in both static and animated poses.
+tooltip and accessible name. The 88 faces share a dome. Horns, hair, hats and markings identify the character. Opaque masks cover the eyes in both static and animated poses; the two with eyes painted on them (silver butler, turtle) turn those by about a third as far, and they stay in every state.
 The resting drawing and every body cel carry the same rims. In the dark theme a thin light rim follows a dark slime or the dark
 things a brighter one wears. In the light theme only near-white parts get a thin dark rim.
 Each label gives the slime's colour and place, and each saved avatar key keeps both. A member wearing a plain
@@ -494,7 +494,30 @@ provider behavior need native evidence. A dialog screenshot does not prove savin
 
 ## Where a slime moves (R-SLIME-01, R-SLIME-02)
 
-A slime moves in two places only: a member's row or tile in the left list while that member works, and the thinking or waiting line of the open conversation. Every other slime is a picture (`data-slime-still`: its resting pose with its colour, hat, crown and accessories; no strips, no animation, no transition, no clock). `faceHTML` and `slimeFaceHTML` take `moving` for the two places; the default is a picture. `slime-places` opens a working member's conversation with the panel and fails on any slime outside those two places that is not a picture or has anything running on it (`slime-places.mjs`); it asks for a moving slime in the list only while the list is on screen (`listShown`), so at 720 px, where the list is a closed drawer once a conversation is open, the list is not demanded (an off-screen face pauses by design); `slime-places-settings` does the same on the member settings page. `busy-team-calm` is the event storm for a screen that flashes when it updates: a member's steps and words arrive for five seconds while a MutationObserver over the list, header, thread and panel fails on any replaced element, any text emptied or blank at a frame, any scroller that moved and any slime moving outside the two places. Judge the contact sheets at both themes and three sizes: the header, panel and cards show the slime at rest, and the list row and the thinking line show it moving.
+A slime moves in two places only: a member's row or tile in the left list while that member works, and the thinking or waiting line of the open conversation. Every other slime is a picture (`data-slime-still`: its resting pose with its colour, hat, crown and accessories; no strips, no animation, no clock), of which only the eyes turn to the pointer. `faceHTML` and `slimeFaceHTML` take `moving` for the two places; the default is a picture, and the header's (`moving: "eyes"`, `data-slime-eyes`) is one whose eyes show what the member does. `slime-places` opens a working member's conversation with the panel and fails on any slime outside those two places that is not a picture or has anything running on it but its eyes' blink or turn (`slime-places.mjs`); it asks for a moving slime in the list only while the list is on screen (`listShown`), so at 720 px, where the list is a closed drawer once a conversation is open, the list is not demanded (an off-screen face pauses by design); `slime-places-settings` does the same on the member settings page. `busy-team-calm` is the event storm for a screen that flashes when it updates: a member's steps and words arrive for five seconds while a MutationObserver over the list, header, thread and panel fails on any replaced element, any text emptied or blank at a frame, any scroller that moved and any slime moving outside the two places. Judge the contact sheets at both themes and three sizes: the header (its eyes aside), panel and cards show the slime at rest, and the list row and the thinking line show it moving.
+
+## What a slime's eyes say, and where they look (R-SLIME-04, R-SLIME-05)
+
+`slime-eyes.ts` holds both. The body, the colour, the hat and every mark are one slime in every state, and every state has two eyes, never a sign:
+
+| State | Eyes |
+| --- | --- |
+| idle, arriving | two open eyes, resting ones a little to the side |
+| sleeping | two lids; open while the pointer is on what holds the slime |
+| thinking | no face: the slime turns into three dots (below); the header's picture keeps its open eyes, raised and to a side |
+| working | narrowed eyes |
+| searching | open eyes that go from side to side and blink now and then |
+| computer | open eyes that look down |
+| waiting (for a colleague or a task) | two short lids |
+| blocked (waits for the owner) | eyes wide open |
+| done | two happy arcs |
+| error | two sad arcs |
+
+Each change is a blink of 220 ms (`changeEyes`); with reduced motion the shapes change at once.
+
+Thinking (`slime-dots.ts`, `slime.css`): a slime that moves stays as it is for 400 ms, then its body shrinks into a dot that parts into three (360 ms), and the three light one after another, one round in 1.3 s. When the thought ends, at whatever moment, the dots go back into the body (320 ms). The dots are three HTML elements over the resting vector, so thinking has no strips; a redraw or a return to sight carries on from the same moment. A very dark body in the dark theme and a very pale one in the light theme have their dots mixed with the text's colour (`data-shade`). With reduced motion the dots stand still. A press does not squash a thinking slime. To see it: send a message and watch the member's row and the line under the message; a reply that comes within 400 ms shows no dots.
+
+The pointer: move it over a member's row, a group's row (all its faces look), the folded sidebar, the header's pill, a group chat's heading, a message in a group chat, the line of a reply, the details panel's head, the settings page's face, a card and the slime picker (only the choice under the pointer). The eyes turn to it, by whole pixels, and ease back when it leaves; the body does not move (`followPointer`, `ROWS` and `HOLDERS` name what counts as holding a slime). `slime-pointer` checks one row of the list: aside at rest, straight at the pointer on the face, along the row at its far end, aside again.
 
 ## How a slime moves, and why it stays sharp
 
@@ -506,7 +529,7 @@ Active states deform vectors through individual `translate`, `rotate` and `scale
 
 `slime-sharp` captures a nearly stationary running animation and then cancels every animation, preserving only its computed animated properties inline. It covers nineteen idle sizes (18-120px, including the 19px room face), all nine active states at 40/96px, and a transition at 40/72/96px. It records changed pixels and each size's antialiased pixel counts. A wider fringe (over 5% plus two pixels) fails; a different coverage value on the same antialiased edge is retained as evidence, not mislabeled as blur. The four-times nearest-neighbour enlargement includes the entire specimen area, running above static. `LOOK_SLIME_BASELINE=a47aa935` runs the same check on the original local commit and must fail. This is a diagnostic environment override, not a product setting. No network is used.
 
-Motion is CSS keyed on `data-state`; JavaScript runs only at creation, state changes and pointer events. Idle's 23.3s body and 9.7s eyes share no beat, with per-member `--slime-tempo` and clock-based `--slime-delay`. `--slime-since` preserves one-shot progress through redraws. Active states have anticipation, squash, landing and delayed marks; done and arriving play once, error holds its deflate, and sleeping has two separated Zs. `handOver` preserves the current pose through registered numeric transitions. A pair of rotations around a signed scale preserves shear without animating a cached CSS matrix. The first 320ms returning to idle uses that continuous vector before the cel loop takes over. Motion capture waits a rendered frame before freezing a newly created transition. The pointer moves the same surface, so body, marks and eyes stay together; its squish follows press and release. Reduced motion disables the whole surface, including the idle strips.
+Motion is CSS keyed on `data-state`; JavaScript runs only at creation, state changes and pointer events. Idle's 23.3s body and 9.7s eyes share no beat, with per-member `--slime-tempo` and clock-based `--slime-delay`. `--slime-since` preserves one-shot progress through redraws. Active states have anticipation, squash, landing and delayed marks; done and arriving play once, error holds its deflate, and sleeping has two separated Zs. `handOver` preserves the current pose through registered numeric transitions. A pair of rotations around a signed scale preserves shear without animating a cached CSS matrix. The first 320ms returning to idle uses that continuous vector before the cel loop takes over. Motion capture waits a rendered frame before freezing a newly created transition. The pointer turns the eyes alone; a press squashes the whole surface, so body, marks and eyes stay together, and it springs back on release. Reduced motion disables the whole surface, including the idle strips.
 
 `slime-sizes` compares actual sizes with the shared search glyph at 20/40px. `slime-gallery` shows every state at sidebar and large sizes. `slime-motion-idle`, `slime-motion-busy`, `slime-motion-moments` and `slime-motion-change` retain timed strips. `slime-pointer` drives real pointer hover/down/up and checks a stationary control. `slime-cost` measures the same twelve-slime sidebar for 12 seconds per variant, original commit then working tree, preserving colours, hats and layout; it records main-thread/style/layout/script and whole-browser CPU as percent of one core, without a machine-dependent pass threshold. R-UI-54 permits an explicit full-box clip margin; the maker additionally checks the visible paths against ancestor clipping bounds.
 
@@ -948,8 +971,8 @@ npm run look -- menu-wheel-closes menu-resize-closes menu-hide-control menu-sett
 R-UI-74/77: slime-states, slime-gallery, slime-motion-idle/busy/moments/change,
 slime-sharp and slime-cost accompany presence-states-sidebar, presence-hover-action,
 presence-blocked-stays and presence-waiting-colleague. The same SVG parts serve the
-sidebar, header and 28px live thread. Reduced motion keeps a still pose of each
-state: the leaning thinker, the stretched worker and the lidded waiting eyes.
+sidebar, header and 28px live thread. Reduced motion keeps the three dots of
+thinking, the wide eyes of a wait for the owner and the lidded waiting eyes recognizable, all still.
 
 `sidebar-row-time` checks that rows carry no time or role pill, sit 58 px apart and show no menu button on hover. A right click opens the row menu.
 `sidebar-group-author` checks the latest public author prefix. A draft comes first, then a question waiting for the owner, then the latest line. Names stay on pinned tiles and roles remain in the
@@ -991,20 +1014,24 @@ npm run look -- slime-parts slime-characters-at-rest sidebar-characters-at-rest 
 
 ## Our liquid body language
 
-These poses replace the symbol-based presence poses under R-UI-74, R-UI-78,
-R-UI-100 and R-UI-SLIME-01. The body and costume remain in every state; only its
-shape and eyes change, and no state draws a detached prop. Thinking sways over
-2.8s, working kneads every .9s, blocked shivers over 1.8s and error holds a
-.62-height puddle. Sleeping is a still, slightly settled body with closed eyes.
-Done makes one happy jump, then the existing state timer hands it back to idle.
+These poses replace the symbol-based presence poses and the sleeping Zs, under
+R-UI-74, R-UI-78 and R-UI-SLIME-01. The body and costume remain in every state;
+only its shape, eyes (R-SLIME-04) and own-colour liquid props change; a thinking slime turns
+into three dots (R-SLIME-04). working kneads every .9s with alternating droplets over 1.8s, blocked shivers over
+1.8s with a lighter own-colour sweat drop, and error holds a .62-height puddle
+with one slow drip. Sleeping uses a crown bubble. Done throws two droplets during
+one happy jump, then the existing state timer hands it back to idle.
 
 `slime-liquid-sheet` shows every state at 22, 28 and 40px at four phases of its
 loop, including a horned character. `slime-liquid-still` exercises reduced motion
-with plain, horned and hatted slimes at the same sizes; it checks a distinct
-body and eyes in every state, no animations and no detached prop.
-`slime-parts` samples attached eyes and hats against the body, including keyframe
-boundaries and the group's non-square third cell, and fails on a droplet or a
-bubble. The slime-state assertions require kneading and swaying.
+with plain, horned and hatted slimes at the same sizes; it checks eleven distinct
+poses, no animations, visible liquid props and an 8% minimum prop width.
+`slime-parts` samples droplet/bubble bounds as well as attached eyes/hats,
+including keyframe boundaries and the group's non-square third cell. The
+slime-state assertions require kneading, searching and the dots' pulse. The step `slime-eyes`
+(`slime-places.mjs`; slime-states, presence-blocked-stays) asks that every slime
+in the list, the live line and the header has the eyes of its state, that the
+three dots of a thinking one in the list or the live line pulse one after another, and that the header never has dots.
 Idle strips and state handover continue to protect R-UI-63/71 and slime-cost.
 
 Selected matrix: slime-states, slime-motion-idle, slime-motion-busy,
@@ -1030,9 +1057,10 @@ npm run look -- slime-liquid-sheet slime-liquid-still slime-states slime-motion-
 R-PERF-01 extends R-UI-63/71/74/84 and R-UI-SLIME-01. The keyframes in
 slime.css remain the vector source; `node scripts/slime-cels.mjs` regenerates
 the checked pose data. At 72px and below every loop uses whole-frame HTML cels;
-independent axes retain body, marks, gaze and blink periods. A loop has its
-period's worth of sampled poses at 24 a second, from 12 to 48 (four lid shapes
-retain the short blink's boundaries); the working body keeps 900ms. Only the current state's
+independent axes retain body, props, marks, gaze and blink periods. Each axis has
+twelve sampled poses (four lid shapes retain the short blink's boundaries); thinking
+has no strips, only its three dots; the
+working body keeps 900ms while its droplets keep 1800ms. Only the current state's
 strips are mounted. Finite transitions, done, arriving and touch stay vector.
 The named `large-avatar-vector` exception applies only above 72px.
 

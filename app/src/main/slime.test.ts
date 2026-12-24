@@ -3,10 +3,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { faceHTML } from "./members";
-import { GAZE_ROWS, PROP_ROWS, celCount, eyePath, gazeRows, loopState } from "./slime-motion";
+import { GAZE_ROWS, PROP_ROWS, celCount, gazeRows, loopState } from "./slime-motion";
+import { DOTS } from "./slime-dots";
+import { EYES, changeEyes, eyesHTML, gazeToward } from "./slime-eyes";
 import { crownedId, crownPrimary } from "./crown";
 import { catalogs, getLocale, setLocale } from "./i18n";
-import { defaultSlimeAvatar, followSlimeRoster, GAZE_REACH, gazeToward, isDark, handOver, isSlimeAvatar, newMemberSlime, parseSlime, pickSlime, seasonalHat, setSlimeState, SLIME_GROUPS, slimeCharactersHTML, slimeFaceHTML, slimeGroupName, slimeGroupOf, slimeGroupSwatch, slimePickerHTML, slimeSVG, type SlimeState } from "./slime";
+import { defaultSlimeAvatar, followSlimeRoster, isDark, handOver, isSlimeAvatar, newMemberSlime, parseSlime, pickSlime, seasonalHat, setSlimeState, showSlime, SLIME_GROUPS, slimeCharactersHTML, slimeFaceHTML, slimeGroupName, slimeGroupOf, slimeGroupSwatch, slimePickerHTML, slimeSVG, type SlimeState } from "./slime";
 import type { Slime, SlimeCharacter, SlimeGroup } from "./slime";
 
 const css = readFileSync(resolve(__dirname, "slime.css"), "utf8");
@@ -247,18 +249,18 @@ test("the crown stands on the head of every character: its base on the outline o
 
 test('sampled eyes share pixel fitting instead of fitting every hidden pose separately', () => {
   const host = document.createElement('div');
-  host.innerHTML = slimeSVG({character:'horn-lavender'}, {...plain, state:'thinking'});
+  host.innerHTML = slimeSVG({character:'horn-lavender'}, {...plain, state:'searching'});
   const eyes = host.querySelector('.slime-loop-eyes')!;
-  expect(eyes.querySelectorAll('.slime-cel-eye')).toHaveLength(celCount('thinking') * GAZE_ROWS * 4);
+  expect(eyes.querySelectorAll('.slime-cel-eye')).toHaveLength(celCount('searching') * GAZE_ROWS * 4);
   expect(eyes.querySelectorAll('.slime-face')).toHaveLength(0);
 });
 
-test.each(['thinking','working','searching','computer','waiting','blocked','error'] as const)('R-PERF-01: %s carries only its current cels and keeps character marks in every body cel', state => {
+test.each(['working','searching','computer','waiting','blocked','error'] as const)('R-PERF-01: %s carries only its current cels and keeps character marks in every body cel', state => {
   const host = document.createElement('div');
   host.innerHTML = slimeSVG({ character: 'horn-lavender' }, { ...plain, state });
   expect(host.querySelector('.slime-idle')).toBeNull();
   const bodies = host.querySelectorAll('.slime-loop-body .slime-cel-body');
-  expect(bodies).toHaveLength(celCount(state) * (['thinking','searching'].includes(state) ? PROP_ROWS : 1));
+  expect(bodies).toHaveLength(celCount(state) * (state === 'searching' ? PROP_ROWS : 1));
   for (const body of bodies) expect(body.parentElement!.innerHTML).toContain('#363140');
   expect(host.querySelector('.slime-loop-eyes .slime-cel-eye')).not.toBeNull();
 });
@@ -269,19 +271,27 @@ test('working uses only its twelve body poses without a Cartesian DOM expansion'
   expect(host.querySelectorAll('*').length).toBeLessThan(800);
 });
 
-test.each(['thinking','searching'] as const)('%s does not repeat a plain body for nonexistent independent marks', state => {
+test('searching does not repeat a plain body for nonexistent independent marks', () => {
   const host = document.createElement('div');
-  host.innerHTML = slimeSVG({color:'lavender'},{...plain,state});
-  expect(host.querySelectorAll('.slime-cel-body')).toHaveLength(celCount(state));
+  host.innerHTML = slimeSVG({color:'lavender'},{...plain,state:'searching'});
+  expect(host.querySelectorAll('.slime-cel-body')).toHaveLength(celCount('searching'));
   expect(host.querySelector('.slime-prop-cels')).toBeNull();
-  expect(host.querySelectorAll('.slime-cel-eye')).toHaveLength(celCount(state) * GAZE_ROWS * 4);
+  expect(host.querySelectorAll('.slime-cel-eye')).toHaveLength(celCount('searching') * GAZE_ROWS * 4);
 });
 
-test('thinking cels avoid transient transform wrappers that inflate collection work', () => {
-  const host=document.createElement('div');
-  host.innerHTML=slimeSVG({character:'horn-lavender'},{...plain,state:'thinking'});
-  expect(host.querySelectorAll('*').length).toBeLessThan(3600);
-  expect(host.querySelector('.slime-loop .slime-correction, .slime-loop .slime-counterturn')).toBeNull();
+test('R-PERF-01: thinking adds only its three dots to the resting vector, with no strips', () => {
+  const host = document.createElement('div');
+  const drawn = (state: SlimeState): number => { host.innerHTML = slimeSVG({ character: 'horn-lavender' }, { ...plain, state }); return host.querySelectorAll('*').length; };
+  const idle = drawn('idle'), thinking = drawn('thinking');
+  expect(thinking - idle).toBe(4);
+  expect(thinking).toBeLessThan(60);
+  expect(host.querySelector('.slime-loop, .slime-cel-body, .slime-cel-eye')).toBeNull();
+  document.body.innerHTML = slimeFaceHTML({ id: 61, avatar: 'slime:horn-lavender' }, 40, '', true);
+  const face = document.querySelector('.slime-surface')!, before = face.querySelectorAll('*').length;
+  setSlimeState(61, 'thinking');
+  expect(face.querySelectorAll('*').length).toBe(before + 4);
+  expect(face.querySelector('.slime-loop')).toBeNull();
+  setSlimeState(61, 'idle');
 });
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); document.body.innerHTML = ""; });
@@ -340,8 +350,11 @@ test.each(["turtle", "butler-silver"] as const)("an opaque mask covers the resti
   for (const moving of [false, true]) {
     host.innerHTML = slimeSVG({ character }, { ...plain, moving, state: "working" });
     expect(host.querySelector(".slime-surface[data-slime-mask] .slime-marks path")).not.toBeNull();
+    expect(host.querySelectorAll(".slime-marks .slime-own-eyes")).toHaveLength(1);
     if (moving) expect(host.querySelector("[data-slime-mask] .slime-cel-eye")).not.toBeNull();
   }
+  expect(css).toContain(".slime-surface[data-slime-mask] :is(.slime-eyes, .slime-cel-eye) { stroke: none; }");
+  expect(css).toContain(".slime-surface[data-slime-gazing] .slime-own-eyes { translate: calc(var(--slime-gaze-x, 0px) * 0.35) calc(var(--slime-gaze-y, 0px) * 0.35); }");
 });
 
 test("what earlier builds stored still draws", () => {
@@ -507,36 +520,197 @@ test("tan(atan2()) in slime.css divides pixels: WebKit loses the unit of an atan
   expect(css).not.toMatch(/@property --slime-(?:face|eye)[\w-]* \{ syntax: "<length>"/);
 });
 
-test("each state's eyes are the drawing's own path as well, the ones slime.css gives it (WebKit has no CSS d)", () => {
-  const rules = [...css.matchAll(/(\.slime(?:\[data-state="[\w-]+"\]|:is\([^)]*\))?) \{([^}]*)\}/g)]
-    .flatMap(([, selector, body]) => { const path = /--eyes: path\("([^"]+)"\)/.exec(body!)?.[1]; return path ? [{ selector: selector!, path }] : []; });
-  const resting = rules.find(rule => rule.selector === ".slime")!.path;
-  const own = (state: string): string => rules.find(rule => rule.selector === `.slime[data-state="${state}"]`)?.path ?? resting;
-  const states: SlimeState[] = ["idle", "thinking", "working", "searching", "computer", "waiting", "blocked", "done", "error", "sleeping", "arriving"];
-  for (const rule of rules) for (const [, state] of rule.selector.matchAll(/data-state="([\w-]+)"/g)) expect(rule.path, rule.selector).toBe(own(state!));
-  expect(new Set(states.map(own)).size).toBe(8);
-  const eyesOf = (html: string): { vector: string; cels: string[] } => {
-    const host = document.createElement("div"); host.innerHTML = html;
-    return { vector: host.querySelector(".slime-eyes")!.getAttribute("d")!, cels: [...new Set([...host.querySelectorAll(".slime-cel-eye")].map(cel => cel.getAttribute("d")!))] };
-  };
-  for (const state of states) {
-    expect(eyePath(state), state).toBe(own(state));
-    const moving = eyesOf(slimeSVG({ color: "sky" }, { ...plain, state }));
-    expect(moving.vector, state).toBe(own(state));
-    expect(moving.cels, state).toEqual(loopState(state) ? [own(state)] : []);
+test("each state's eyes are the drawing's own paths, in the vector and in every cel, and slime.css holds none (WebKit has no CSS d)", () => {
+  expect(css).not.toMatch(/--eyes|\bd: |path\(/);
+  expect(Object.keys(EYES).sort()).toEqual([...catalogStates].sort());
+  expect(new Set(catalogStates.map(state => EYES[state].path)).size).toBe(8);
+  const host = document.createElement("div");
+  const drawn = (selector: string): string[] => [...new Set([...host.querySelectorAll(selector)].map(path => path.getAttribute("d")!))];
+  for (const state of catalogStates) {
+    host.innerHTML = slimeSVG({ color: "sky" }, { ...plain, state });
+    expect(host.querySelector<SVGElement>(".slime-gaze > .slime-shape")!.dataset.eyes, state).toBe(state);
+    expect(drawn(".slime-eyes"), state).toEqual([EYES[state].path]);
+    expect(drawn(".slime-loop-eyes path"), state).toEqual(loopState(state) ? [EYES[state].path] : []);
   }
-  expect(eyesOf(slimeSVG({ color: "sky" }, { state: "sleeping" })).vector).toBe(own("sleeping"));
-  expect(eyesOf(slimeSVG({ color: "sky" }, { state: "working" })).vector).toBe(resting);
+  for (const [asked, shown] of [["sleeping", "sleeping"], ["working", "idle"]] as const) {
+    host.innerHTML = slimeSVG({ color: "sky" }, { state: asked });
+    expect(drawn(".slime-eyes"), asked).toEqual([EYES[shown].path]);
+  }
   document.body.innerHTML = slimeFaceHTML({ id: 91 }, 96, "", true);
-  const svg = document.querySelector<SVGElement>("svg.slime")!, eyes = svg.querySelector(".slime-eyes")!;
+  const svg = document.querySelector<SVGElement>("svg.slime")!;
   const styled = vi.spyOn(window, "getComputedStyle");
   try {
     for (const state of ["working", "computer", "waiting", "blocked", "error", "thinking", "searching", "done", "sleeping", "arriving", "idle"] as SlimeState[]) {
       handOver(svg, state);
-      expect([svg.dataset.state, eyes.getAttribute("d")], state).toEqual([state, own(state)]);
+      expect([svg.dataset.state, svg.querySelector<SVGElement>(".slime-shape:last-child")!.dataset.eyes], state).toEqual([state, state]);
     }
     expect(styled).not.toHaveBeenCalled();
   } finally { styled.mockRestore(); }
+});
+
+test("no state shows a sign: every one has two eyes, white strokes in one path, and nothing else on its face", () => {
+  const host = document.createElement("div");
+  for (const state of catalogStates) {
+    host.innerHTML = slimeSVG({ character: "horn-lavender" }, { ...plain, state });
+    expect(EYES[state].path.match(/M/g), state).toHaveLength(2);
+    expect(EYES[state].path, state).toMatch(/^M [\d.]+ [\d.]+ Q [\d. ]+ M [\d.]+ [\d.]+ Q [\d. ]+$/);
+    const gaze = host.querySelector(".slime-gaze")!;
+    expect(gaze.getAttribute("stroke"), state).toBe("#fff");
+    expect([...gaze.querySelectorAll("*")].map(node => `${node.tagName.toLowerCase()}.${node.getAttribute("class")}`), state).toEqual(["g.slime-shape", "path.slime-eyes"]);
+    expect(host.querySelector(".slime-face :is(text, circle), .slime-loop-eyes :is(text, circle, g.slime-cel-eye)"), state).toBeNull();
+  }
+});
+
+const rule = (selector: string): string => css.split(/\r?\n/).find(line => line.startsWith(`${selector} {`))!;
+
+test("the three dots light one after another, a third of a round apart, and nothing shows before 400 ms", () => {
+  const host = document.createElement("div");
+  host.innerHTML = slimeSVG({ color: "sky" }, { ...plain, state: "thinking" });
+  expect(host.querySelectorAll(".slime-surface > .slime-dots + svg.slime")).toHaveLength(1);
+  expect(host.querySelectorAll(".slime-dots > i")).toHaveLength(3);
+  for (const node of host.querySelectorAll(".slime-dots, .slime-dots > i")) expect(node.namespaceURI).toBe("http://www.w3.org/1999/xhtml");
+  expect(rule(".slime-dots")).toContain("animation: slime-loop-show 1ms steps(1, end) calc(var(--slime-since, 0ms) + 400ms) both;");
+  expect(rule(".slime-dots > :first-child")).toContain("--turn: 2;");
+  expect(rule(".slime-dots > :last-child")).toContain("--turn: 1;");
+  expect(rule(".slime-dots > :not(:nth-child(2))")).toContain("slime-pulse 1.3s ease-in-out calc(var(--slime-since, 0ms) + 630ms + var(--turn) * 1.3s / 3) infinite both");
+  expect(rule(".slime-dots > :nth-child(2)")).toContain("slime-pulse 1.3s ease-in-out calc(var(--slime-since, 0ms) + 630ms) infinite both");
+  expect(rule('.slime-dots + .slime[data-state="thinking"]')).toContain("animation: slime-shrink 360ms linear calc(var(--slime-since, 0ms) + 400ms) both;");
+  expect(DOTS).toMatchObject({ wait: 400, shrink: 360, round: 1300, grow: 320 });
+  for (const name of ["slime-shrink", "slime-eyes-away"]) expect(keyframes.find(frame => frame.name === name)!.body, name).toMatch(/0% \{ translate: 0 0; scale: 1 1; opacity: 1; \}/);
+});
+
+test.each([18, 22, 24, 28, 36, 40, 96])("at %ipx three dots stand apart and inside the slime's box", size => {
+  const share = (name: string): number => Number(new RegExp(`${name}: round\\((?:up, )?([\\d.]+)cqw, 1px\\);`).exec(rule(".slime-dots"))![1]) / 100;
+  const dot = Math.round(share("--dot") * size), gap = Math.round(share("--gap") * size), rise = Math.ceil(share("--rise") * size);
+  expect(dot).toBeGreaterThanOrEqual(3);
+  expect(gap).toBeGreaterThan(dot);
+  expect(gap + dot / 2).toBeLessThanOrEqual(size / 2);
+  expect(dot / 2 + rise).toBeLessThanOrEqual(size / 2);
+});
+
+interface Played { target: Element; frames: Keyframe[]; animation: { onfinish: (() => void) | null } }
+function playing(): Played[] {
+  const played: Played[] = [];
+  vi.spyOn(Element.prototype, "animate").mockImplementation(function (this: Element, frames) {
+    const animation = { onfinish: null, cancel: () => {}, finished: Promise.resolve() };
+    played.push({ target: this, frames: frames as Keyframe[], animation });
+    return animation as unknown as Animation;
+  });
+  return played;
+}
+function thought(id: number, age: number): { face: Element; played: Played[]; end: () => void } {
+  let time = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => time);
+  document.body.innerHTML = slimeFaceHTML({ id, avatar: "slime:horn-lavender" }, 40, "", true);
+  setSlimeState(id, "thinking");
+  const played = playing();
+  time += age;
+  return { face: document.querySelector(".slime-surface")!, played, end: () => setSlimeState(id, "idle") };
+}
+const grown = (played: Played[]): Played[] => played.filter(({ target }) => target.matches("svg.slime, .slime-back, .slime-marks, svg.slime > * .slime-shape"));
+
+test.each([0, 200, 399])("a thought that ends after %ims never showed dots, and its body is not moved", age => {
+  const { face, played, end } = thought(62, age);
+  end();
+  expect(face.querySelector(".slime-dots")).toBeNull();
+  expect(played.filter(({ target }) => !target.matches("path.slime-eyes"))).toEqual([]);
+});
+
+test.each([401, 420, 450, 500, 560, 600, 700, 759, 760, 900, 1400, 2500])("leaving a thought %ims old ends in the plain body, with no dot left", age => {
+  const { face, played, end } = thought(63, age);
+  end();
+  const body = grown(played).find(({ target }) => target.matches("svg.slime"))!;
+  const last = (one: Played): Keyframe => one.frames[one.frames.length - 1]!;
+  expect(last(body).scale).toBe("1 1");
+  expect(last(body).opacity).toBe(1);
+  expect(String(last(body).translate)).toMatch(/^0 -?0%$/);
+  for (const part of grown(played).filter(({ target }) => target.matches(".slime-shape"))) expect(last(part)).toMatchObject({ translate: "0px 0", scale: "1 1", opacity: 1 });
+  const skin = grown(played).filter(({ target }) => target.matches(".slime-back, .slime-marks"));
+  expect(skin.length).toBeGreaterThan(0);
+  for (const part of skin) expect(last(part).opacity).toBe(1);
+  for (const one of played) one.animation.onfinish?.();
+  expect(face.querySelector(".slime-dots")).toBeNull();
+});
+
+test("a redraw or a return to sight in the middle of a thought carries on from where it was", () => {
+  let time = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => time);
+  document.body.innerHTML = slimeFaceHTML({ id: 64 }, 40, "", true);
+  setSlimeState(64, "thinking");
+  const since = (): string => document.querySelector<HTMLElement>(".slime-surface")!.style.getPropertyValue("--slime-since");
+  expect(since()).toBe("0ms");
+  time += 1000;
+  document.body.innerHTML = slimeFaceHTML({ id: 64 }, 40, "", true);
+  expect(since()).toBe("-1000ms");
+  expect(document.querySelectorAll(".slime-dots > i")).toHaveLength(3);
+  showSlime(document.querySelector(".slime-surface")!);
+  expect(since()).toBe("-1000ms");
+  time += 500;
+  showSlime(document.querySelector(".slime-surface")!);
+  expect(since()).toBe("-1500ms");
+  expect(document.querySelectorAll(".slime-dots")).toHaveLength(1);
+  setSlimeState(64, "idle");
+});
+
+test("with reduced motion the dots stand still, and a thought ends without a way back", () => {
+  const calm = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\r?\n\}/.exec(css)![1]!;
+  expect(calm).toContain(".slime-surface > .slime-dots { animation: slime-loop-show 1ms steps(1, end) calc(var(--slime-since, 0ms) + 400ms) both !important; }");
+  expect(calm).toContain('.slime-surface > .slime-dots + .slime[data-state="thinking"] { animation: slime-marks-away 1ms steps(1, end) calc(var(--slime-since, 0ms) + 400ms) both !important; }');
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  try {
+    const { face, played, end } = thought(65, 2000);
+    expect(face.querySelectorAll(".slime-dots > i")).toHaveLength(3);
+    end();
+    expect(face.querySelector(".slime-dots")).toBeNull();
+    expect(played).toEqual([]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+test("the dots of every slime stand off the ground in both themes, deep and pale ones mixed with the text's colour", () => {
+  const sheet = readFileSync(resolve(__dirname, "styles.css"), "utf8").replace(/\r\n/g, "\n");
+  const token = (selector: string, name: string): string => new RegExp(`${name}: (#[0-9a-f]{6});`, "i").exec(sheet.slice(sheet.indexOf(`\n${selector} {`)))![1]!;
+  const channels = (hex: string): number[] => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16) / 255);
+  const light = (rgb: number[]): number => rgb.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index]!, 0);
+  const slimes = [...catalogIds.map(character => ({ character })), ...Array.from({ length: 40 }, (_, id) => parseSlime(defaultSlimeAvatar(id))!)];
+  const host = document.createElement("div");
+  for (const [theme, selector, shade, part, floor] of [["dark", ':root[data-theme="dark"]', "dark", 50, 2.4], ["light", ":root", "pale", 70, 1.4]] as const) {
+    const mixed = `.slime-dots[data-shade="${shade}"] > i { background: color-mix(in srgb, var(--slime-color) ${part}%, var(--text-2)); }`;
+    expect(css, theme).toContain(mixed);
+    const ground = light(channels(token(selector, "--content"))), ink = channels(token(selector, "--text-2"));
+    for (const slime of slimes) {
+      host.innerHTML = slimeSVG(slime, { ...plain, state: "thinking" });
+      const own = channels(host.querySelector<HTMLElement>(".slime-surface")!.style.getPropertyValue("--slime-color"));
+      const dot = host.querySelector<HTMLElement>(".slime-dots")!.dataset.shade === shade ? own.map((value, index) => value * part / 100 + ink[index]! * (1 - part / 100)) : own;
+      const [low, high] = [light(dot), ground].sort((a, b) => a - b) as [number, number];
+      expect((high + 0.05) / (low + 0.05), `${theme} ${JSON.stringify(slime)}`).toBeGreaterThanOrEqual(floor);
+    }
+  }
+});
+
+test("eyes change their shape through a short blink, and at once when nobody sees it or motion is reduced", () => {
+  let time = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => time);
+  const holder = document.createElement("div");
+  holder.innerHTML = eyesHTML("idle");
+  document.body.append(holder);
+  const animated = vi.spyOn(Element.prototype, "animate");
+  const shapes = (): (string | undefined)[] => [...holder.querySelectorAll<SVGElement>(".slime-shape")].map(shape => shape.dataset.eyes);
+  const played = (): unknown[] => animated.mock.calls.splice(0).map(([, options]) => (options as KeyframeAnimationOptions).duration);
+  changeEyes(holder, "arriving");
+  expect([shapes(), played()]).toEqual([["arriving"], []]);
+  changeEyes(holder, "error");
+  expect([shapes(), played()]).toEqual([["arriving", "error"], [90, 220]]);
+  time += 40;
+  changeEyes(holder, "waiting");
+  expect([shapes(), played()]).toEqual([["arriving", "waiting"], [220]]);
+  time += 300;
+  changeEyes(holder, "thinking");
+  expect([shapes(), played()]).toEqual([["waiting", "thinking"], [90, 220]]);
+  changeEyes(holder, "blocked", false);
+  expect([shapes(), played()]).toEqual([["blocked"], []]);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  try { changeEyes(holder, "idle"); } finally { vi.unstubAllGlobals(); }
+  expect([shapes(), played()]).toEqual([["idle"], []]);
 });
 
 type Affine = [number, number, number, number, number, number];
@@ -554,7 +728,7 @@ function affine(text: string): Affine {
 const near = (a: Affine, b: Affine): boolean => a.every((value, index) => Math.abs(value - b[index]!) < 0.01);
 
 test("a strip's eyes are placed by transform attributes and the separate translate and scale, which WebKit does not multiply by the page zoom", () => {
-  for (const state of ["thinking", "working", "searching", "computer", "waiting", "blocked", "error"] as const) {
+  for (const state of ["working", "searching", "computer", "waiting", "blocked", "error"] as const) {
     const host = document.createElement("div");
     host.innerHTML = slimeSVG({ character: "horn-lavender" }, { ...plain, state });
     expect(host.innerHTML, state).not.toMatch(/style="[^"]*transform:/);
@@ -594,9 +768,11 @@ test("a strip's eyes wear the vector's face, as a move and a scale, and no face 
 });
 
 test("each moving state retains its body performance while idle and sleeping have no loop", () => {
-  for (const state of ["thinking", "working", "searching", "computer", "waiting", "done", "error", "arriving"]) {
+  for (const state of ["working", "searching", "computer", "waiting", "done", "error", "arriving"]) {
     expect(css, state).toContain(`.slime[data-state="${state}"] .slime-motion { animation: slime-${state}-`);
   }
+  expect(css).not.toMatch(/\.slime\[data-state="thinking"\] \.slime-motion \{[^}]*animation:/);
+  expect(loopState("thinking")).toBe(false);
   expect(css).not.toMatch(/(?:\.slime|\.slime-surface)\[data-state="(?:idle|sleeping)"\][^{]*\{[^}]*animation:/);
 });
 
@@ -607,7 +783,7 @@ test.each([18, 22, 28, 40, 72, 96, 120])("sleeping at %ipx retains one still vec
   expect(host.querySelectorAll(".slime-body")).toHaveLength(1);
   expect(host.querySelector(".slime-marks .slime-mark")).not.toBeNull();
   expect(host.querySelector(".slime-loop, .slime-idle, .slime-bubble, .slime-drop")).toBeNull();
-  expect(css).toContain('.slime[data-state="sleeping"] { --eye-y: 50px; --eye-w: 3.5; --eyes: path("M 38.51 50.31');
+  expect(host.querySelector(".slime-eyes")!.getAttribute("d")).toBe(EYES.sleeping.path);
   expect(css).not.toContain("slime-sleeping-body");
 });
 
@@ -646,7 +822,7 @@ test("a change of state is marked, and a moment that is drawn again carries on f
   setSlimeState(51, "done");
   expect(svg.dataset.state).toBe("done");
   expect(svg.dataset.moved).toBe("done");
-  expect(svg.style.getPropertyValue("--slime-since")).toBe("0ms");
+  expect(svg.parentElement!.style.getPropertyValue("--slime-since")).toBe("0ms");
   vi.advanceTimersByTime(700);
   document.body.innerHTML = slimeFaceHTML({ id: 51 }, 40, "", true);
   expect(/--slime-since:(-?\d+)ms/.exec(document.body.innerHTML)![1]).toBe("-700");
@@ -673,7 +849,7 @@ test("a list keeps different paces, and each member keeps its own", () => {
   expect(tempo(5)).toBe(tempo(5));
 });
 
-test("hover never wiggles a slime: a resting one glances to its own side and looks back while the pointer is on it", () => {
+test("hover never wiggles a slime: a resting one glances to its own side, and only its eyes answer the pointer", () => {
   document.body.innerHTML = `<button class="mb-row">${slimeFaceHTML({ id: 62 }, 40, "", true)}${slimeFaceHTML({ id: 63 }, 40, "", true)}</button>`;
   const row = document.querySelector(".mb-row")!, [even, odd] = [...row.querySelectorAll<SVGElement>("svg.slime")];
   expect(even!.style.getPropertyValue("--slime-aside")).toBe("-3px");
@@ -682,7 +858,7 @@ test("hover never wiggles a slime: a resting one glances to its own side and loo
   expect(even!.classList.contains("is-delighted")).toBe(false);
   expect(css).not.toContain("slime-delight");
   expect(css).toContain('.slime[data-state="idle"] .slime-follow { translate: var(--slime-aside, -3px) -0.5px;');
-  expect(css).toContain(':is(.mb-row, .mb-avbtn, .mb-preset, .mb-av-slime, .slime-surface):hover .slime[data-state="idle"] .slime-follow { translate: 0 0; }');
+  expect(css).not.toMatch(/:hover[^{]*\.slime-(?:follow|eyes|motion)/);
 });
 
 test("idle press uses a finite squash and release on its resting vector", () => {
@@ -690,20 +866,21 @@ test("idle press uses a finite squash and release on its resting vector", () => 
   host.innerHTML = slimeSVG({ character: "horn-lavender" }, plain);
   expect(host.querySelector("svg.slime")?.getAttribute("data-state")).toBe("idle");
   expect(host.querySelector(".slime-loop, .slime-idle")).toBeNull();
-  expect(css).toContain(':is(.mb-row, .mb-avbtn, .mb-preset, .mb-av-slime):active .slime-surface:not([data-slime-still]) { scale: 1.12 0.84; transition: scale 90ms cubic-bezier(0.2, 0.8, 0.3, 1); }');
+  expect(css).toContain(':is(.mb-row, .mb-avbtn, .mb-preset, .mb-av-slime):active .slime-surface:not([data-slime-still], [data-state="thinking"]) { scale: 1.12 0.84; transition: scale 90ms cubic-bezier(0.2, 0.8, 0.3, 1); }');
   expect(css).not.toMatch(/--slime-(?:touch|squish)/);
   expect(css).toContain("transition: scale 480ms");
 });
 
-test("every liquid state keeps the body, eyes and costume instead of substituting a symbol", () => {
-  for (const state of ["thinking", "working", "blocked", "error", "sleeping", "done"] as SlimeState[]) {
+test("every state keeps the body and the costume, and only its eyes change: nothing is drawn on the slime or around it", () => {
+  for (const state of catalogStates) {
     const drawing = document.createElement("div");
     drawing.innerHTML = slimeSVG({ character: "horn-lavender" }, { ...plain, state });
     expect(drawing.querySelector(".slime-body")).not.toBeNull();
     expect(drawing.querySelector(".slime-mark")).not.toBeNull();
     expect(drawing.querySelector(".slime-drop")).toBeNull();
     expect(drawing.querySelector(".slime-bubble, .slime-cel-prop")).toBeNull();
-    expect(drawing.querySelector(".slime-dots, .slime-blocked, .slime-ribbons, .slime-z")).toBeNull();
+    expect(drawing.querySelector("svg .slime-dots, .slime-blocked, .slime-ribbons, .slime-z")).toBeNull();
+    expect(drawing.querySelectorAll(".slime-dots"), state).toHaveLength(state === "thinking" ? 1 : 0);
   }
   expect(css).not.toMatch(/slime-dot-pulse|slime-attention|slime-ribbon-orbit|slime-z|visibility: hidden;[^}]*slime-press/);
 });
@@ -797,7 +974,7 @@ test("a heavy state's strips go in a slice a frame, out of sight, and show toget
   const surface = svg.parentElement!;
   const frame = (): void => { time += 16; frames.shift()!(time); };
   const nodes = (): number => surface.querySelectorAll('.slime-loop *').length;
-  setSlimeState(95, 'thinking');
+  setSlimeState(95, 'searching');
   frame();
   const loops = [...surface.querySelectorAll('.slime-loop')];
   expect(loops).toHaveLength(2);
@@ -816,7 +993,7 @@ test("a heavy state's strips go in a slice a frame, out of sight, and show toget
   expect(last).toBeGreaterThan(2000);
   expect(surface.querySelectorAll('.slime-loop[data-slime-loading]')).toHaveLength(0);
   expect([...surface.querySelectorAll('.slime-loop')]).toEqual(loops);
-  setSlimeState(95, 'searching');
+  setSlimeState(95, 'waiting');
   frame(); frame();
   const half = [...surface.querySelectorAll('.slime-loop')];
   expect(half.every(loop => loop.hasAttribute('data-slime-loading'))).toBe(true);
@@ -866,6 +1043,25 @@ test("faceHTML moves only when asked, for Raphael and for a member alike", () =>
   }
 });
 
+test("the header's picture keeps its body still while its eyes show what the member does", () => {
+  document.body.innerHTML = slimeFaceHTML({ id: 321, avatar: "slime:horn-lavender" }, 22, "mb-pill-face", "eyes");
+  const face = document.querySelector<HTMLElement>(".slime-surface")!;
+  const shown = (root: ParentNode): (string | undefined)[] => [root.querySelector<HTMLElement>(".slime-surface")!.dataset.state, stateIn(root as Element), root.querySelector<SVGElement>(".slime-shape:last-child")!.dataset.eyes];
+  expect(face.dataset.slimeStill).toBe("321");
+  for (const state of ["thinking", "working", "blocked", "error", "sleeping", "idle"] as SlimeState[]) {
+    setSlimeState(321, state);
+    expect(shown(document.body), state).toEqual([state, state, state]);
+    const again = document.createElement("div"); again.innerHTML = slimeFaceHTML({ id: 321, avatar: "slime:horn-lavender" }, 22, "mb-pill-face", "eyes");
+    expect(shown(again), state).toEqual([state, state, state]);
+    expect(document.querySelector(".slime-dots"), state).toBeNull();
+    expect(again.querySelector(".slime-dots"), state).toBeNull();
+  }
+  expect(document.querySelector(".slime-loop, [data-slime-member]")).toBeNull();
+  expect(EYES.thinking.path).toBe(EYES.idle.path);
+  expect(css).toContain('.slime[data-state="thinking"] .slime-follow { translate: -3px -5px; }');
+  expect(css).toContain('.slime-surface[data-slime-still] .slime:not([data-state="sleeping"]) .slime-motion { translate: none; rotate: none; scale: none; }');
+});
+
 test("the pictures of the picker, the maker and the stores never move", () => {
   const picker = document.createElement("div");
   picker.innerHTML = slimePickerHTML(null, same);
@@ -876,12 +1072,12 @@ test("the pictures of the picker, the maker and the stores never move", () => {
 
 test("slime.css holds a picture still against every rule that could move it", () => {
   expect(css).toContain(".slime-surface[data-slime-still], .slime-surface[data-slime-still] * { animation: none !important; transition: none !important; }");
-  expect(css).toContain(":active .slime-surface:not([data-slime-still]) {");
+  expect(css).toContain(':active .slime-surface:not([data-slime-still], [data-state="thinking"]) {');
 });
 
 test("every slime of the first-run guide gives the sidebar's own squish, which a picture's rule would otherwise stop", () => {
   const springBack = css.match(/^\.slime-surface \{[^}]*?transition: (scale 480ms linear\([^)]*\));/m)?.[1];
-  const pushDown = css.match(/^:is\(\.mb-row[^{]*\):active \.slime-surface:not\(\[data-slime-still\]\) \{ scale: ([^;]*); transition: ([^;]*); \}/m);
+  const pushDown = css.match(/^:is\(\.mb-row[^{]*\):active \.slime-surface:not\(\[data-slime-still\], \[data-state="thinking"\]\) \{ scale: ([^;]*); transition: ([^;]*); \}/m);
   expect(springBack).toBeTruthy();
   expect(pushDown).toBeTruthy();
   const block = css.match(/@media \(prefers-reduced-motion: no-preference\) \{\r?\n([^]*?)\r?\n\}/)?.[1] ?? "";
@@ -923,58 +1119,35 @@ test("the core takes every slime the picker offers: its rule for a slime's name 
   for (const bad of ["slime:", "slime:-red", "slime:oni-", "slime:oni--red", "slime:Oni-Red", "slime:oni red", "slime:../x", "slime:a:b:c"]) expect(rule.test(bad), bad).toBe(false);
 });
 
-test("a face's eyes turn toward the pointer and never past their reach; a face whose button the pointer is on follows it across that button", () => {
+test("eyes turn all the way at half a face's width from it, plainly at every size, and always by whole pixels", () => {
   expect(gazeToward(0, 0, 40)).toEqual({ x: 0, y: 0 });
-  expect(gazeToward(-1000, 0, 40)).toEqual({ x: -GAZE_REACH.x, y: 0 });
-  const below = gazeToward(300, 400, 40);
-  expect(below.x).toBeGreaterThan(0);
-  expect(below.y).toBeGreaterThan(0);
-  expect(Math.abs(below.x)).toBeLessThanOrEqual(GAZE_REACH.x);
-  expect(Math.abs(below.y)).toBeLessThanOrEqual(GAZE_REACH.y);
-  expect(gazeToward(4, 0, 40).x).toBeLessThan(0.5);
-  expect(gazeToward(20, 0, 40, 0.5)).toEqual({ x: GAZE_REACH.x, y: 0 });
+  for (const [size, side, up, down] of [[22, 3, 1, 2], [24, 3, 1, 2], [28, 3, 1, 2], [36, 4, 1, 2], [40, 5, 1, 3]] as const) {
+    const pixel = Math.round(16.25 * size / 92) / 13, moved = (dx: number, dy: number): number[] => Object.values(gazeToward(dx, dy, size)).map(units => Math.round(units * pixel * 100) / 100 || 0);
+    expect(moved(-1000, 0), `${size}`).toEqual([-side, 0]);
+    expect(moved(size / 2, 0), `${size}`).toEqual([side, 0]);
+    expect(moved(0, -1000), `${size}`).toEqual([0, -up]);
+    expect(moved(0, 1000), `${size}`).toEqual([0, down]);
+    for (const part of moved(size / 5, size / 7)) expect(Number.isInteger(part), `${size}`).toBe(true);
+  }
+  expect(gazeToward(1000, 0, 96)).toEqual({ x: 9.2, y: 0 });
+  for (const state of catalogStates) {
+    const { side } = EYES[state].reach;
+    expect(side, state).toBeGreaterThanOrEqual(5);
+  }
 });
 
-function pointAt(target: Element, x: number, y: number): void {
-  target.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, pointerType: "mouse", bubbles: true }));
+function pointAt(target: Element, x: number, y: number, pointerType = "mouse"): void {
+  target.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, pointerType, bubbles: true }));
   vi.advanceTimersToNextFrame();
 }
 
-test("a face in the member list looks at the pointer while the pointer is on its row, and is as before once it leaves the row", () => {
+function watching(html: string, look: (faces: HTMLElement[]) => void): void {
   vi.useFakeTimers({ toFake: ["requestAnimationFrame"] });
   try {
-    document.body.innerHTML = `<div class="mb-item"><button class="mb-row">${slimeSVG({ character: "horns-red" }, { now: plain.now })}<span class="mb-row-main">紅</span></button></div><p id="away">外面</p>`;
-    const face = document.querySelector<HTMLElement>(".slime-surface")!;
-    face.getBoundingClientRect = () => ({ left: 100, top: 100, width: 40, height: 40, right: 140, bottom: 140, x: 100, y: 100, toJSON: () => ({}) }) as DOMRect;
-    pointAt(document.querySelector(".mb-row-main")!, 300, 120);
-    expect(face.hasAttribute("data-slime-gazing")).toBe(true);
-    expect(parseFloat(face.style.getPropertyValue("--slime-gaze-x"))).toBe(GAZE_REACH.x);
-    pointAt(document.querySelector("#away")!, 300, 120);
-    expect(face.hasAttribute("data-slime-gazing")).toBe(false);
-    expect(face.style.getPropertyValue("--slime-gaze-x")).toBe("");
-  } finally {
-    vi.useRealTimers();
-    document.body.innerHTML = "";
-  }
-  const css = readFileSync(resolve(__dirname, "slime.css"), "utf8");
-  expect(css).toContain('.slime-surface[data-slime-gazing] .slime[data-state="idle"] .slime-follow { translate: var(--slime-gaze-x, 0px) var(--slime-gaze-y, 0px); }');
-});
-
-test("a picker's choice looks only while the pointer is on it, and a face anywhere else follows the pointer wherever it is", () => {
-  vi.useFakeTimers({ toFake: ["requestAnimationFrame"] });
-  try {
-    document.body.innerHTML = `<div class="mb-slime-characters">${slimeCharactersHTML(null, same, "", "red")}</div><div id="elsewhere">${slimeSVG({ character: "horns-red" }, { now: plain.now })}</div><p id="away">外面</p>`;
-    const box = () => ({ left: 100, top: 100, width: 40, height: 40, right: 140, bottom: 140, x: 100, y: 100, toJSON: () => ({}) }) as DOMRect;
-    for (const surface of document.querySelectorAll<HTMLElement>(".slime-surface")) surface.getBoundingClientRect = box;
-    const choice = document.querySelector<HTMLElement>("[data-slime-character] .slime-surface")!;
-    const elsewhere = document.querySelector<HTMLElement>("#elsewhere .slime-surface")!;
-    pointAt(document.querySelector("#away")!, 120, 700);
-    expect(choice.hasAttribute("data-slime-gazing")).toBe(false);
-    expect(elsewhere.hasAttribute("data-slime-gazing")).toBe(true);
-    expect(parseFloat(elsewhere.style.getPropertyValue("--slime-gaze-y"))).toBeGreaterThan(0);
-    pointAt(choice.querySelector("svg")!, 104, 120);
-    expect(choice.hasAttribute("data-slime-gazing")).toBe(true);
-    expect(parseFloat(choice.style.getPropertyValue("--slime-gaze-x"))).toBeLessThan(0);
+    document.body.innerHTML = `${html}<p id="away">外面</p>`;
+    const faces = [...document.querySelectorAll<HTMLElement>(".slime-surface")];
+    for (const face of faces) face.getBoundingClientRect = () => ({ left: 100, top: 100, width: 40, height: 40, right: 140, bottom: 140, x: 100, y: 100, toJSON: () => ({}) }) as DOMRect;
+    look(faces);
     document.dispatchEvent(new PointerEvent("pointerout", { relatedTarget: null }));
     vi.advanceTimersToNextFrame();
     expect(document.querySelectorAll("[data-slime-gazing]")).toHaveLength(0);
@@ -982,6 +1155,63 @@ test("a picker's choice looks only while the pointer is on it, and a face anywhe
     vi.useRealTimers();
     document.body.innerHTML = "";
   }
+}
+
+const picture = slimeSVG({ character: "horns-red" }, { now: plain.now });
+test.each([
+  ["a row of the member list", `<div class="mb-item"><button class="mb-row">${picture}<span>紅</span></button><button id="on">…</button></div>`],
+  ["the header's name", `<button class="mb-title">${picture}<span id="on">紅</span></button>`],
+  ["a group chat's heading", `<div class="au-room-heading"><b id="on">小組</b><div class="au-room-faces"><span class="au-room-participant">${picture}</span></div></div>`],
+  ["a turn of the conversation", `<li class="tn"><div class="live-presence">${picture}</div><p id="on">一句話</p></li>`],
+  ["a card", `<article>${picture}<p id="on">一張卡</p></article>`],
+  ["a dialog", `<div role="dialog"><header>${picture}</header><p id="on">一段話</p></div>`],
+  ["a slime on its own", `<div>${picture.replace('class="slime-surface"', 'class="slime-surface" id="on"')}</div>`],
+])("a face looks at the pointer anywhere on %s, and is as before once the pointer leaves", (_, html) => {
+  watching(html, ([face]) => {
+    pointAt(document.querySelector("#on")!, 300, 120);
+    expect(face!.hasAttribute("data-slime-gazing")).toBe(true);
+    expect(parseFloat(face!.style.getPropertyValue("--slime-gaze-x"))).toBeGreaterThan(8);
+    pointAt(document.querySelector("#on")!, 104, 120);
+    expect(parseFloat(face!.style.getPropertyValue("--slime-gaze-x"))).toBeLessThan(0);
+    pointAt(document.querySelector("#away")!, 300, 120);
+    expect(face!.hasAttribute("data-slime-gazing")).toBe(false);
+    expect(face!.style.getPropertyValue("--slime-gaze-x")).toBe("");
+    pointAt(document.querySelector("#on")!, 300, 120, "touch");
+    expect(face!.hasAttribute("data-slime-gazing")).toBe(false);
+  });
+  expect(css).toContain(".slime-surface[data-slime-gazing] .slime[data-state] .slime-follow { translate: var(--slime-gaze-x, 0px) var(--slime-gaze-y, 0px); }");
+  expect(css).toMatch(/\.slime-surface\[data-slime-gazing\] > \.slime-loop-eyes \{ translate: calc\(var\(--slime-gaze-x, 0px\)/);
+});
+
+test("of several faces only those of the thing under the pointer look: one choice of a picker, every face of a group's row", () => {
+  watching(`<div role="dialog" id="box">${picture}<div class="mb-slime-characters">${slimeCharactersHTML(null, same, "", "red")}</div></div>
+    <div class="mb-item" id="room"><button>${picture}${picture}${picture}</button></div>`, faces => {
+    const looking = (): number[] => faces.flatMap((face, index) => face.hasAttribute("data-slime-gazing") ? [index] : []);
+    pointAt(document.querySelector("[data-slime-character] .slime-surface")!, 104, 120);
+    expect(looking()).toEqual([0, 1]);
+    pointAt(document.querySelector("#box")!, 300, 120);
+    expect(looking()).toEqual([0]);
+    pointAt(document.querySelector("#room")!, 300, 120);
+    expect(looking()).toEqual([faces.length - 3, faces.length - 2, faces.length - 1]);
+  });
+});
+
+test("a sleeping slime opens its eyes while it is looked at, and with reduced motion eyes only look straight ahead", () => {
+  const asleep = slimeSVG({ character: "horns-red" }, { now: plain.now, state: "sleeping" });
+  watching(`<button>${asleep}</button>`, ([face]) => {
+    const eyes = (): string | undefined => face!.querySelector<SVGElement>(".slime-shape:last-child")!.dataset.eyes;
+    expect(eyes()).toBe("sleeping");
+    pointAt(face!, 300, 120);
+    expect([eyes(), face!.dataset.state]).toEqual(["idle", "sleeping"]);
+    pointAt(document.querySelector("#away")!, 300, 120);
+    expect(eyes()).toBe("sleeping");
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    try {
+      pointAt(face!, 300, 120);
+      expect([face!.style.getPropertyValue("--slime-gaze-x"), face!.style.getPropertyValue("--slime-gaze-y")]).toEqual(["0px", "0px"]);
+      expect(face!.querySelectorAll(".slime-shape")).toHaveLength(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
 });
 
 test("a dark slime carries the mark of the light rim the dark theme draws round it; a bright one does not", () => {
@@ -1011,7 +1241,7 @@ test("a dark slime and the dark horns of a brighter slime keep their light rim i
     for (const state of catalogStates.filter(loopState)) {
       host.innerHTML = slimeSVG({ character }, { ...plain, state });
       const bodies = host.querySelectorAll(".slime-loop-body .slime-cel-body");
-      const rows = character === "horns-red" && (state === "thinking" || state === "searching") ? PROP_ROWS : 1;
+      const rows = character === "horns-red" && state === "searching" ? PROP_ROWS : 1;
       expect(bodies, state).toHaveLength(celCount(state) * rows);
       for (const body of bodies) {
         const cel = body.parentElement!;

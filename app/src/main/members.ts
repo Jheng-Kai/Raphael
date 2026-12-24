@@ -1,5 +1,5 @@
 import { zoneLabel } from "./timezones";
-import { presenceAttributes, slimeFaceHTML } from "./slime";
+import { presenceAttributes, slimeFaceHTML, type Moving } from "./slime";
 import { RAPHAEL_SLIME, raphaelName } from "./raphael";
 import { catalogs, t } from "./i18n";
 import { dotted, esc, ico } from "./ui";
@@ -147,7 +147,7 @@ export const initialOf = (name: string): string => Array.from(name.trim())[0] ??
 export const memberSlime = (member: { id: number; avatar?: string | null }): string | null | undefined =>
   member.id === RAPHAEL_ID ? RAPHAEL_SLIME : member.avatar;
 
-export function faceHTML(member: { id: number; name: string; avatar?: string | null; avatar_url?: string | null }, size: number, o: { moving?: boolean; cls?: string } = {}): string {
+export function faceHTML(member: { id: number; name: string; avatar?: string | null; avatar_url?: string | null }, size: number, o: { moving?: Moving; cls?: string } = {}): string {
   if (member.id === RAPHAEL_ID) return slimeFaceHTML({ ...member, avatar: RAPHAEL_SLIME }, size, o.cls, o.moving);
   if (member.avatar?.startsWith("file:") && member.avatar_url?.startsWith("data:image/"))
     return `<span class="av mb-av mb-av-pic${o.cls ? ` ${o.cls}` : ""}" ${presenceAttributes(member.id)} style="--av:${Math.round(size)}px" aria-hidden="true">` +

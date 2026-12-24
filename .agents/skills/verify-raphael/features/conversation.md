@@ -3139,7 +3139,7 @@ Activity listener audit also covers Settings usage: unchanged allowances retain 
 npm run look -- slime-states sidebar-unread usage usage-allowances-chatgpt --theme both --width 1120,720,1920x1080
 ```
 
-Animation clocks are not content identity: retained slimes keep their phase, delight and handover transition; new room messages retain older slime lines. ui-patch.test.ts::a changed row preserves its slime clock and active transition and group-chats.test.ts::a new room message retains older slime lines across animation clocks pin this. slime-states now updates a row preview during WorkerChanged traffic and asserts the actual CSS animation objects, start times and delays remain unchanged before checking the real member states.
+Animation clocks are not content identity: retained slimes keep their phase and handover transition; new room messages retain older slime lines. ui-patch.test.ts::a changed row preserves its slime clock and active transition and group-chats.test.ts::a new room message retains older slime lines across animation clocks pin this. slime-states now updates a row preview during WorkerChanged traffic and asserts the actual CSS animation objects, start times and delays remain unchanged before checking the real member states.
 
 The prompt also patches its unchanged face during roster updates. Evidence: pages/agent-members.test.ts::a changed roster preview retains the prompt face. Voice consumers:
 ```powershell
@@ -3716,7 +3716,7 @@ The native typing window observer starts before earlier-page preparation, so its
 maximum includes the 45/65-turn setup as well as typing and reply updates.
 Fixed-size clipped slime atlases establish layout/paint containment; motion
 periods, sampled poses and the existing visible clipping reserve remain unchanged.
-Finite pointer delight and press/release use native translate/rotate/scale,
+The eyes' turn to the pointer and press/release use native translate/rotate/scale,
 retaining their angles, durations, easing and reduced-motion cancellation.
 Slime visibility uses a zero-margin viewport observer; unseen atlases do not
 animate in a preload band. Restoring visibility uses the retained JS phase.

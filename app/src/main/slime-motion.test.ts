@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { CEL_RATE, GAZE_ROWS, LOOPS, MAX_CELS, MIN_CELS, PROP_ROWS, celCount, celsOf, eyeStyle, gazeRows, loopState, sample } from './slime-motion';
+import { CEL_RATE, GAZE_ROWS, LOOPS, MAX_CELS, MIN_CELS, PROP_ROWS, celCount, celsOf, gazeRows, loopState, sample } from './slime-motion';
+import { EYES } from './slime-eyes';
 import raw from './slime-motion-data';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -38,14 +39,14 @@ test('samples the original kneading boundaries without droplets or bubbles', () 
 test('sleeping retains closed eyes without a sampled loop', () => {
   expect(loopState('sleeping')).toBe(false);
   expect(LOOPS).not.toHaveProperty('sleeping');
-  expect(eyeStyle('sleeping')).toContain('M 38.51 50.31 Q 43 50 47.49 49.69');
+  expect(EYES.sleeping.path).toBe('M 38.51 50.31 Q 43 50 47.49 49.69 M 52.51 49.69 Q 57 50 61.49 50.31');
 });
 
 test('samples the segment easing instead of linearly flattening the approved poses', () => {
   const pose=sample('slime-working-body',.09);
   expect(pose.scale[1]).toBeGreaterThan(1.03);
   expect(pose.scale[1]).toBeLessThan(1.1);
-  expect(sample('slime-thinking-body',.5).rotate[0]).toBe(6);
+  expect(sample('slime-searching-body',.54).rotate[0]).toBe(4);
 });
 
 test('the working poses retain the original 900ms knead without droplet tracks', () => {
@@ -55,7 +56,6 @@ test('the working poses retain the original 900ms knead without droplet tracks',
 });
 
 test('every loop carries cels for about 24 frames a second, within the strip limits', () => {
-  expect(celCount('thinking')).toBe(48);
   expect(celCount('searching')).toBe(48);
   expect(celCount('waiting')).toBe(48);
   expect(celCount('error')).toBe(48);
@@ -70,8 +70,9 @@ test('every loop carries cels for about 24 frames a second, within the strip lim
     expect(celsOf(state, 'body'), state).toBe(cels);
     expect(celsOf(state, 'eyes'), state).toBe(gazeRows(state));
   }
-  expect(celsOf('thinking', 'mark')).toBe(PROP_ROWS);
+  expect(celsOf('searching', 'mark')).toBe(PROP_ROWS);
   expect(celsOf('working', 'mark')).toBe(celCount('working'));
-  expect(gazeRows('thinking')).toBe(GAZE_ROWS);
+  expect(gazeRows('searching')).toBe(GAZE_ROWS);
+  expect(loopState('thinking')).toBe(false);
   expect(gazeRows('working')).toBe(1);
 });
