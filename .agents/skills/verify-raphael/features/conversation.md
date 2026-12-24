@@ -883,8 +883,8 @@ rows stay unread (core/tests/test_no_voice.py, R-BATCH-03). Read aloud and `text
 ## Message metadata and side threads
 
 Reactions are owner-authored message metadata: the message's menu offers 👍, 😂, 👎, ❤️, 🎉 and every other emoji (R-UI-108);
-a selected reaction stands on its message's bubble, a 30 px round centred on the top-right corner (the owner's own
-bubble: top-left) with a 2 px ring of the page's colour (R-UI-108). It is drawn inside the first bubble, so a button
+a selected reaction stands on its message's bubble, a 30 px round whose centre is on the bubble's right edge, 6 px above
+the top-right corner (the owner's own bubble: left edge, top-left) with a 2 px ring of the page's colour (R-UI-108). It is drawn inside the first bubble, so a button
 (`conn.relogin`), card, attachment or failure row under the bubble never takes it from its message. A message that
 carries one keeps 8 px more room above it, and its bubble stands 24 px under another bubble of the same run, its own
 quote, its own files or a card, so the round never touches what stands above. A message that is only files carries it on its first file. The buttons beside the bubble begin past it, so it
@@ -2479,7 +2479,7 @@ question key down and up and no cancellation. `composer-voice-attachment-quick` 
 ## Rich replies
 
 Reply words, links and cells wrap long words only when necessary. Strict line breaks keep Chinese and
-Japanese punctuation with the words it belongs to. Paragraphs and list items use pretty wrapping. Inline
+Japanese punctuation with the words it belongs to. A reply's paragraphs and list items fill each line, with no pretty wrapping. Inline
 code moves as one unit when it fits on a fresh line and wraps when longer (R-UI-201, `ui-rules.test.ts`).
 Words, lists, tables, code, checklists and toggles run on in one bubble with no frame of their own; a diagram, a picture still
 to load and an answer form are cards between bubbles. Drawing and placement share one form result per block (R-FORM-05). A diagram ends where

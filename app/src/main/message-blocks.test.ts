@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import { chartSVG } from "./message-forms";
+import { continuesRoomMessage } from "./room-message";
+import type { RoomMessage } from "./types";
 import { messageHTML, messagePlainText, messageUrls, parseMessageBlocks, rememberedUrls, replyContentHTML, tablePlainText } from "./message-content";
 
 const table = '| Name | Value | Notes |\n| :--- | :---: | ---: |\n| **Alpha** | `a|b` | [site](https://example.com) |\n| <img src=x onerror=alert(1)> | a\\|b | 中文長句 |';
@@ -254,3 +256,36 @@ test("the current hit of Find is the strongest mark in both themes and takes the
   expect(agent).toContain(".thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); box-shadow: 0 0 0 2px var(--find-hit); }");
   expect(agent).toContain("@media (forced-colors: active) { .thread mark[data-find-match] { outline: 1px solid CanvasText; } .thread mark.is-current { forced-color-adjust: none; background: Highlight; color: HighlightText; outline-color: Highlight; } }");
 });
+
+test("two bubbles join only where their edges face each other, in a member's conversation as in a room", () => {
+  const rules = sheet("agent.css").split("\n");
+  const top = rules.find(line => line.includes("border-start-end-radius: var(--pa-bj)"))!;
+  const bottom = rules.find(line => line.includes("border-end-end-radius: var(--pa-bj)"))!;
+  const joinsBelow = top.slice(0, top.indexOf(", .thread > .tn.is-continued"));
+  const [ends, facing] = joinsBelow.split(" + .tn ");
+  expect(bottom.startsWith(`${ends}:has(+ .tn ${facing}) > .me > .owner-message .bubble, `)).toBe(true);
+  const item = (kind: string, inside: string, after = "") => `<li class="tn ${kind}"><div class="me"><div class="owner-message">${inside}</div></div>${after}</li>`;
+  const plain = '<div class="bubble"></div>', head = '<div class="owner-content"><div class="me-files"></div><div class="bubble"></div></div>';
+  const joined = (upper: string, lower: string): boolean => {
+    const host = document.createElement("div");
+    host.innerHTML = `<ol class="thread">${upper}${lower}</ol>`;
+    return host.querySelectorAll(joinsBelow).length === 1;
+  };
+  const first = item("is-owner-only", plain), second = item("is-owner-only", plain);
+  expect(joined(first, second)).toBe(true);
+  expect(joined(item("is-owner-only", head), second)).toBe(true);
+  expect(joined(item("is-owner-only", plain, '<div class="ra"><div class="ra-body"><div data-desktop-slot></div></div></div>'), second)).toBe(true);
+  expect(joined(item("is-owner-only", plain + '<div class="queued-actions"></div>'), second)).toBe(false);
+  expect(joined(item("is-owner-only", plain + '<div class="msg-versions"></div>'), second)).toBe(false);
+  expect(joined(item("is-owner-only", plain, '<div class="ra"><div class="ra-body"><div class="live-presence"></div></div></div>'), second)).toBe(false);
+  expect(joined(item("is-owner-only", plain, '<p class="handoff-event"></p>'), second)).toBe(false);
+  expect(joined(item("is-owner-only", '<div class="owner-content"><div class="me-files"></div></div>'), second)).toBe(false);
+  expect(joined(first, item("is-owner-only", head))).toBe(false);
+  expect(joined(first, item("is-owner-only", '<span class="message-quote"></span>' + plain))).toBe(false);
+  const said = (id: number, extra: Partial<RoomMessage> = {}): RoomMessage => ({ id, member_id: null, kind: "message", text: "Sample", status: "done", created: id, ...extra } as RoomMessage);
+  expect(continuesRoomMessage(said(1), said(2))).toBe(true);
+  expect(continuesRoomMessage(said(1), said(2, { attachments: [{ id: "a.png" }] as RoomMessage["attachments"] }))).toBe(false);
+  expect(continuesRoomMessage(said(1, { reply_count: 1 }), said(2))).toBe(false);
+  expect(continuesRoomMessage(said(1), said(2, { reply_reference: { message_id: 1 } as RoomMessage["reply_reference"] }))).toBe(false);
+});
+
