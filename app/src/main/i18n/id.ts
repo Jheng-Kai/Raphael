@@ -1,11 +1,11 @@
 import { proactiveId } from "./proactive-catalogs";
 import { updateId } from "./update-catalogs";
 import { rewindId } from "./rewind-catalogs";
+import { accountId } from "./account-catalogs";
 import { permissionId } from "./permission-catalogs";
 import { tourId } from "./tour-catalogs";
 import { analysisId } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const id = {
   "settings.nextMessagePrediction": "Sarankan pesan berikutnya",
   "settings.memoryBackground": "Rapikan memori di latar belakang",
@@ -2311,5 +2311,5 @@ export const id = {
   "report.allWellNoLimit": "《Pemberitahuan. Semua baik.》",
   "usage.weeklyOpus": "Batas mingguan · Opus",
   "usage.weeklySonnet": "Batas mingguan · Sonnet",
-  ...tourId, ...analysisId, ...proactiveId, ...rewindId, ...updateId, ...permissionId,
+  ...tourId, ...analysisId, ...proactiveId, ...rewindId, ...accountId, ...updateId, ...permissionId,
 } satisfies Messages;

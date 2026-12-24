@@ -7,6 +7,7 @@ Connected apps and accounts, the store, skills, shared templates and the cards t
 | ID | Date | Rule | Check | Severity | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | R-ACCT-07 | 2026-12-24 | A signed-in ChatGPT account can be disconnected in Settings, the provider directory and the guide. Without plan permission the account also offers to sign in again. Only a first sign-in with plan permission shows the welcome. | vitest | hard | app/src/main/chatgpt-account.test.ts::missing scope allows reauthorization and disconnect without claiming plan access; app/src/main/chatgpt-account.test.ts::granted scope welcomes the owner and allows disconnect; app/src/main/chatgpt-account.test.ts::the guide and provider directory offer disconnect with plan permission %s |
+| R-ACCT-08 | 2026-12-24 | When Raphael signs out locally and ChatGPT cannot confirm revocation, the window keeps a warning through account refreshes and directs the owner to ChatGPT Settings. A confirmed disconnect or an already absent session needs no warning. A failed local disconnect offers a retry. | vitest | hard | app/src/main/chatgpt-account.test.ts::unconfirmed revocation leaves ChatGPT Settings guidance after reload; app/src/main/chatgpt-account.test.ts::confirmed revocation returns to sign-in without a warning; app/src/main/chatgpt-account.test.ts::an already signed-out account has no remote session to revoke; app/src/main/chatgpt-account.test.ts::a failed disconnect offers another try without claiming sign-out |
 
 ## Update requests
 

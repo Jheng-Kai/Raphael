@@ -1,6 +1,7 @@
 import { proactiveJa } from "./proactive-catalogs";
 import { updateJa } from "./update-catalogs";
 import { rewindJa } from "./rewind-catalogs";
+import { accountJa } from "./account-catalogs";
 import { permissionJa } from "./permission-catalogs";
 import { tourJa } from "./tour-catalogs";
 import { analysisJa } from "./analysis-catalogs";
@@ -9,7 +10,6 @@ import { homeJa } from "./home-catalogs";
 import { reviewJa } from "./review-catalogs";
 import { missingJa } from "./missing-catalogs";
 import type { Messages } from './zh-TW';
-
 export const ja = {
   "settings.nextMessagePrediction": "次のメッセージを提案",
   "settings.memoryBackground": "バックグラウンドで記憶を整理",
@@ -2120,5 +2120,5 @@ export const ja = {
   "report.allWellNoLimit": "《告。全システム正常。》",
   "usage.weeklyOpus": "週間枠 · Opus",
   "usage.weeklySonnet": "週間枠 · Sonnet",
-  ...tourJa, ...analysisJa, ...proactiveJa, ...rewindJa, ...updateJa, ...permissionJa,
+  ...tourJa, ...analysisJa, ...proactiveJa, ...rewindJa, ...accountJa, ...updateJa, ...permissionJa,
 } satisfies Messages;

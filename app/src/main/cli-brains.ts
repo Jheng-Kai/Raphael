@@ -75,8 +75,10 @@ function chatgptCardHTML(v: CliBrainsView, k = ""): string {
     account?.plan_scope_granted ? disconnect : actionRow({ secondary: signIn + disconnect });
   return accountRow("openai", "ChatGPT", status, action, !!k, " data-chatgpt-card");
 }
+const accountAlert = (v: CliBrainsView): string => v.chatgptError ? `<p class="note" role="alert">${esc(v.chatgptError)}</p>` : "";
+
 export function cliBrainsHTML(v: CliBrainsView): string {
-  return `<section class="sgroup cli-accounts"><h2>${esc(t("brains.accounts"))}</h2><div class="slist">` + cliCardsHTML(v) + `</div>${v.error ? `<p class="note" role="alert">${esc(t("missing.cli"))}</p>` : ""}${v.chatgptError ? `<p class="note" role="alert">${esc(v.chatgptError)}</p>` : ""}</section>`;
+  return `<section class="sgroup cli-accounts"><h2>${esc(t("brains.accounts"))}</h2><div class="slist">` + cliCardsHTML(v) + `</div>${v.error ? `<p class="note" role="alert">${esc(t("missing.cli"))}</p>` : ""}${accountAlert(v)}</section>`;
 }
 
 const ROLE_SUBSCRIPTIONS: Record<string, readonly string[]> = { cleanup: ["chatgpt"], image: ["codex"], stt: [], video: [] };
@@ -84,7 +86,7 @@ const ROLE_SUBSCRIPTIONS: Record<string, readonly string[]> = { cleanup: ["chatg
 export function cliDirectoryHTML(v: CliBrainsView, role = ""): string {
   const only = ROLE_SUBSCRIPTIONS[role];
   const cards = cliCardsHTML(v, "dir:", only);
-  return cards ? `<section class="sgroup"><h3>${esc(t("brains.accounts"))}</h3><p class="note pv-group-note">${esc(t("providers.subscriptionsNote"))}</p><div class="pv-grid">` + cards + `</div></section>` : "";
+  return cards ? `<section class="sgroup"><h3>${esc(t("brains.accounts"))}</h3><p class="note pv-group-note">${esc(t("providers.subscriptionsNote"))}</p><div class="pv-grid">` + cards + `</div>${!only || only.includes("chatgpt") ? accountAlert(v) : ""}</section>` : "";
 }
 
 function cliCardsHTML(v: CliBrainsView, k = "", only?: readonly string[]): string {
@@ -154,7 +156,12 @@ export function createCliBrains(host: { visible(): boolean; redraw(): void }) {
   }
   async function chatgptClick(button: HTMLButtonElement): Promise<void> {
     if (button.dataset.chatgptDisconnect !== undefined) {
-      if (await askDisconnect("ChatGPT")) await api.chatgptSignOut().catch(() => undefined).then(load);
+      if (!await askDisconnect("ChatGPT")) return;
+      const result = await api.chatgptSignOut().catch(() => null);
+      const chatgptError = !result?.signed_out ? t("brains.chatgptDisconnectFailed") :
+        !result.remote_revocation_confirmed && result.warning ? t("brains.chatgptUnconfirmed") : "";
+      value = { ...value, chatgptError };
+      await load();
     } else if (button.dataset.chatgpt === "cancel") {
       await api.chatgptCancel().catch(() => undefined);
       value = { ...value, chatgpt: value.chatgpt && { ...value.chatgpt, signing_in: false }, chatgptError: "" };

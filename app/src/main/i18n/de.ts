@@ -1,11 +1,11 @@
 import { proactiveDe } from "./proactive-catalogs";
 import { updateDe } from "./update-catalogs";
 import { rewindDe } from "./rewind-catalogs";
+import { accountDe } from "./account-catalogs";
 import { permissionDe } from "./permission-catalogs";
 import { tourDe } from "./tour-catalogs";
 import { analysisDe } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const de = {
   "settings.nextMessagePrediction": "Nächste Nachricht vorschlagen",
   "settings.memoryBackground": "Gedächtnis im Hintergrund ordnen",
@@ -2311,5 +2311,5 @@ export const de = {
   "report.allWellNoLimit": "《Hinweis. Alles in Ordnung.》",
   "usage.weeklyOpus": "Wochenlimit · Opus",
   "usage.weeklySonnet": "Wochenlimit · Sonnet",
-  ...tourDe, ...analysisDe, ...proactiveDe, ...rewindDe, ...updateDe, ...permissionDe,
+  ...tourDe, ...analysisDe, ...proactiveDe, ...rewindDe, ...accountDe, ...updateDe, ...permissionDe,
 } satisfies Messages;

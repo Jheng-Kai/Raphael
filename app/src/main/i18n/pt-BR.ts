@@ -1,11 +1,11 @@
 import { proactivePtBR } from "./proactive-catalogs";
 import { updatePtBR } from "./update-catalogs";
 import { rewindPtBR } from "./rewind-catalogs";
+import { accountPtBR } from "./account-catalogs";
 import { permissionPtBR } from "./permission-catalogs";
 import { tourPtBR } from "./tour-catalogs";
 import { analysisPtBR } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const ptBR = {
   "settings.nextMessagePrediction": "Sugerir a próxima mensagem",
   "settings.memoryBackground": "Organizar a memória em segundo plano",
@@ -2311,5 +2311,5 @@ export const ptBR = {
   "report.allWellNoLimit": "《Aviso. Tudo certo.》",
   "usage.weeklyOpus": "Limite semanal · Opus",
   "usage.weeklySonnet": "Limite semanal · Sonnet",
-  ...tourPtBR, ...analysisPtBR, ...proactivePtBR, ...rewindPtBR, ...updatePtBR, ...permissionPtBR,
+  ...tourPtBR, ...analysisPtBR, ...proactivePtBR, ...rewindPtBR, ...accountPtBR, ...updatePtBR, ...permissionPtBR,
 } satisfies Messages;

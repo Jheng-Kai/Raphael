@@ -1,11 +1,11 @@
 import { proactiveVi } from "./proactive-catalogs";
 import { updateVi } from "./update-catalogs";
 import { rewindVi } from "./rewind-catalogs";
+import { accountVi } from "./account-catalogs";
 import { permissionVi } from "./permission-catalogs";
 import { tourVi } from "./tour-catalogs";
 import { analysisVi } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const vi = {
   "settings.nextMessagePrediction": "Gợi ý tin nhắn tiếp theo",
   "settings.memoryBackground": "Sắp xếp ghi nhớ trong nền",
@@ -2311,5 +2311,5 @@ export const vi = {
   "report.allWellNoLimit": "《Thông báo. Mọi thứ ổn.》",
   "usage.weeklyOpus": "Hạn mức hằng tuần · Opus",
   "usage.weeklySonnet": "Hạn mức hằng tuần · Sonnet",
-  ...tourVi, ...analysisVi, ...proactiveVi, ...rewindVi, ...updateVi, ...permissionVi,
+  ...tourVi, ...analysisVi, ...proactiveVi, ...rewindVi, ...accountVi, ...updateVi, ...permissionVi,
 } satisfies Messages;

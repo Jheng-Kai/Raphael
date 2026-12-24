@@ -1,11 +1,11 @@
 import { proactiveEs } from "./proactive-catalogs";
 import { updateEs } from "./update-catalogs";
 import { rewindEs } from "./rewind-catalogs";
+import { accountEs } from "./account-catalogs";
 import { permissionEs } from "./permission-catalogs";
 import { tourEs } from "./tour-catalogs";
 import { analysisEs } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const es = {
   "settings.nextMessagePrediction": "Sugerir el siguiente mensaje",
   "settings.memoryBackground": "Ordenar la memoria en segundo plano",
@@ -2311,5 +2311,5 @@ export const es = {
   "report.allWellNoLimit": "《Aviso. Todo va bien.》",
   "usage.weeklyOpus": "Límite semanal · Opus",
   "usage.weeklySonnet": "Límite semanal · Sonnet",
-  ...tourEs, ...analysisEs, ...proactiveEs, ...rewindEs, ...updateEs, ...permissionEs,
+  ...tourEs, ...analysisEs, ...proactiveEs, ...rewindEs, ...accountEs, ...updateEs, ...permissionEs,
 } satisfies Messages;

@@ -19,14 +19,14 @@ async function settings(signed_in: boolean) {
   document.body.append(root);
   const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()); } });
   await controller.load();
-  return { root, click: controller.click };
+  return { root, click: controller.click, load: controller.load, view: controller.view };
 }
 
 const signIn = '[data-chatgpt="sign-in"]';
 const unplug = "[data-chatgpt-disconnect]";
-async function disconnect({ root, click }: Awaited<ReturnType<typeof settings>>, confirmed: boolean) {
+async function disconnect({ root, click }: Awaited<ReturnType<typeof settings>>, confirmed: boolean, warning = confirmed ? "" : "Remote warning") {
   api.chatgptSignOut.mockResolvedValue({ signed_out: true, remote_revocation_confirmed: confirmed,
-    warning: confirmed ? "" : "Remote sign-out was not confirmed. Disconnect Raphael in ChatGPT Settings." });
+    warning });
   api.chatgptStatus.mockResolvedValue({ signed_in: false });
   const pressed = click(root.querySelector(unplug)!);
   document.querySelector<HTMLButtonElement>('.mb-delete [data-dlg="delete"]')!.click();
@@ -74,4 +74,49 @@ test.each([true, false])("the guide and provider directory offer disconnect with
     expect(!!root.querySelector(signIn)).toBe(!granted);
     if (guide) expect(!!root.querySelector('[data-item="chatgpt"] .ob-tick')).toBe(granted);
   }
+});
+
+test("unconfirmed revocation leaves ChatGPT Settings guidance after reload", async () => {
+  const page = await settings(true);
+  await disconnect(page, false);
+  await page.load();
+  const message = page.root.querySelector('[role="alert"]')?.textContent;
+  expect(message).toContain("ChatGPT Settings");
+  expect(message).not.toContain("Remote warning");
+  expect(cliDirectoryHTML(page.view())).toContain("ChatGPT Settings");
+  expect(toolsHTML(page.view(), page.view().chatgptError)).toContain("ChatGPT Settings");
+  api.chatgptSignIn.mockResolvedValue({ signed_in: true, plan_scope_granted: true, first_sign_in: false });
+  api.chatgptStatus.mockResolvedValue({ signed_in: true, plan_scope_granted: true });
+  await page.click(page.root.querySelector(signIn)!);
+  expect(page.root.querySelector('[role="alert"]')).toBeNull();
+  expect(document.querySelector(".mb-confirm")).toBeNull();
+});
+
+test("confirmed revocation returns to sign-in without a warning", async () => {
+  const page = await settings(true);
+  await disconnect(page, true);
+  expect(page.root.querySelector('[role="alert"]')).toBeNull();
+});
+
+test("an already signed-out account has no remote session to revoke", async () => {
+  const page = await settings(true);
+  await disconnect(page, false, "");
+  expect(page.root.querySelector('[role="alert"]')).toBeNull();
+});
+
+test("the disconnect warning uses the window language", async () => {
+  const page = await settings(true);
+  setLocale("zh-TW");
+  await disconnect(page, false);
+  expect(page.root.querySelector('[role="alert"]')?.textContent).toContain("ChatGPT 的設定");
+});
+
+test("a failed disconnect offers another try without claiming sign-out", async () => {
+  const page = await settings(true);
+  api.chatgptSignOut.mockRejectedValueOnce(new Error("unavailable"));
+  const pressed = page.click(page.root.querySelector(unplug)!);
+  document.querySelector<HTMLButtonElement>('.mb-delete [data-dlg="delete"]')!.click();
+  await pressed;
+  expect(page.root.querySelector('[role="alert"]')?.textContent).toBe("Couldn't disconnect ChatGPT. Try again.");
+  expect(page.root.querySelector(unplug)).not.toBeNull();
 });
