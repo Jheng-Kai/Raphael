@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { t } from "./i18n";
 const api = vi.hoisted(() => ({ brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(),
   chatgptStatus: vi.fn(async () => ({ signed_in: false })), chatgptSignIn: vi.fn(), chatgptCancel: vi.fn(), chatgptSignOut: vi.fn(), chatgptModels: vi.fn(async () => ({ models: [] })), mainWindowForward: vi.fn(async () => undefined) }));
 vi.mock("./api", () => api);
-import { createCliBrains, cliBrainsHTML, cliModels, emptyCliBrainsView, signInFailure } from "./cli-brains";
+import { createCliBrains, cliBrainsHTML, cliDirectoryHTML, cliModels, emptyCliBrainsView, signInFailure } from "./cli-brains";
 import { closeMenu } from "./ui";
 
 const CLIS = [
@@ -177,11 +178,34 @@ test("loading and failed discovery offer no install actions; a failed login leav
   expect(root.querySelector("button")).toBeNull();
   api.brainsCli.mockRejectedValueOnce(new Error("fixture detection failure"));
   await controller.load();
-  expect(root.querySelector("button")).toBeNull();
+  expect([...root.querySelectorAll("button")].map(button => button.textContent)).toEqual([t("providers.retry")]);
   api.brainsCli.mockResolvedValue({ clis: CLIS }); await controller.load();
   api.brainsCliLogin.mockRejectedValueOnce(new Error("fixture login failure"));
   await controller.click(root.querySelector<HTMLButtonElement>('[data-cli="codex"]')!);
   expect(root.querySelector('[role="alert"]')).not.toBeNull();
   expect(root.querySelector<HTMLButtonElement>('[data-cli="codex"]')!.disabled).toBe(false);
   expect(root.textContent).not.toContain("fixture login failure");
+});
+
+test("accounts that cannot be read are one card with one line and Retry, which keeps the keyboard's place", async () => {
+  document.body.innerHTML = "";
+  const root = document.body.appendChild(document.createElement("div"));
+  const controller = createCliBrains({ visible: () => true, redraw: () => { root.innerHTML = cliBrainsHTML(controller.view()) + cliDirectoryHTML(controller.view()); } });
+  root.addEventListener("click", event => { void controller.click(event.target as Element); });
+  api.brainsCli.mockReset().mockRejectedValue(new Error("fixture"));
+  await controller.load();
+  expect(root.querySelectorAll(".cli-card")).toHaveLength(0);
+  const section = root.querySelector(".cli-accounts")!;
+  expect(section.querySelectorAll(".unread-card")).toHaveLength(1);
+  expect(section.textContent).toBe(t("brains.accounts") + t("brains.unread") + t("providers.retry"));
+  expect(root.textContent).not.toContain(t("missing.cli"));
+  const press = (): HTMLButtonElement => { const button = section.ownerDocument.querySelector<HTMLButtonElement>('[data-k="cli-retry"]')!; button.focus(); button.click(); return button; };
+  press();
+  await new Promise(resolve => setTimeout(resolve));
+  expect((document.activeElement as HTMLElement).dataset.k).toBe("cli-retry");
+  api.brainsCli.mockResolvedValue({ clis: CLIS });
+  press();
+  await new Promise(resolve => setTimeout(resolve));
+  expect(root.querySelector(".unread-card")).toBeNull();
+  expect(document.activeElement?.closest(".cli-accounts")).not.toBeNull();
 });
