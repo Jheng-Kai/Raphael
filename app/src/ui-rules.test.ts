@@ -192,7 +192,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
     "skill-library.ts: danger for iconBtn(\"trash\", t(\"skillLib.remove\"), ` data-skl=\"skill-remove\" data-key=\"${esc(p.key)}\" data-id=\"${skill.id}\"${v.refreshing.has(p.key) ? \" disabled\" : \"\"}`, \"\", { danger: true }) = true",
     "skill-library.ts: danger for iconBtn(\"trash\", t(isPlugin(p) ? \"skillLib.removePlugin\" : \"skillLib.removeSkill\"), ` data-skl=\"remove\" data-key=\"${esc(p.key)}\"${busyAttr(p, v)}`, \"\", { danger: true }) = true",
     "ui.ts: danger for button({ ...o.destructive, danger: true }) = true",
-    "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\"', \"\", { danger: true }) = true",
+    "vault.ts: danger for iconButton(\"trash\", word(\"remove\"), ' data-vault=\"remove\" data-k=\"vault-remove\"', \"\", { danger: true }) = true",
   ];
   const redMarkup = [
     "computer-lifecycle.ts: action === 'reset' ? 'sm danger' : 'sm'",

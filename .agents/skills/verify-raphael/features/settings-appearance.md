@@ -15,6 +15,7 @@ Compose a query with a Chinese or Japanese input method in Models, Add provider,
 Team skills access, the guide, the sidebar, the command palette, the emoji and member pickers
 and the member store. Compose a member or room name too. Enter accepts the text once,
 without choosing a result or saving the name. Escape cancels composition inside the field.
+Change the language of the guide during composition. The tool search waits and retains its selection.
 
 ## Keyboard focus in dialogs (R-DIALOG-01)
 
@@ -22,6 +23,8 @@ In `vault-entry-page`, Tab from Save reaches Back and Shift+Tab returns to Save.
 Delete is between Back and the first field. In `settings-keys-dialog` and `dictation-keys-dialog`,
 the loop goes from Save to the first pencil and back. On both service pages under Tools and on
 an app page under Connect Apps, the dialog takes its name from the visible heading.
+Check a modal with all actions disabled and a tour step with the target outside the Tab order.
+Neither should send Tab to the page behind it.
 
 ## Per-member computer choice
 
@@ -567,6 +570,7 @@ Tab reaches each counted button. Space or Enter presses it and leaves focus ther
 In `vault-import-preview`, refresh Settings after excluding an entry. Its check stays off and it is
 absent from the confirmed import. In `vault-edit-values`, delay Save and then fail it. Fields and
 Save are disabled until the error appears, when the same values are editable again.
+Check that a selection in the field returns unless the owner moved focus during the save.
 
 
 ## The Keychain is asked once, and a Deny stands

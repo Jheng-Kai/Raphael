@@ -62,7 +62,7 @@ export function openLightbox(origin: HTMLElement, label: string, body: string, o
     } else if (ev.key === "Tab") {
       const stops = dialogStops(card);
       const active = document.activeElement, first = stops[0], last = stops[stops.length - 1];
-      if (!first || !last) return;
+      if (!first || !last) { ev.preventDefault(); return; }
       if (ev.shiftKey && (active === first || !card.contains(active))) { ev.preventDefault(); last.focus(); }
       else if (!ev.shiftKey && (active === last || !card.contains(active))) { ev.preventDefault(); first.focus(); }
     }

@@ -390,6 +390,8 @@ it("locks the entry while saving and restores the draft on failure", async () =>
   await openPage(root, "contact");
   root.querySelector<HTMLInputElement>("#vault-label")!.value = "Renamed";
   root.querySelector<HTMLInputElement>("#vault-value-phone")!.value = "1234";
+  const phone = root.querySelector<HTMLInputElement>("#vault-value-phone")!;
+  phone.focus(); phone.setSelectionRange(1, 3, "backward");
   let fail!: () => void;
   api.core.mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error("unavailable")); }));
   click(root, '[data-vault="save"]');
@@ -406,6 +408,9 @@ it("locks the entry while saving and restores the draft on failure", async () =>
   await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull());
   expect(controls().every(control => !control.disabled)).toBe(true);
   expect(root.querySelector<HTMLInputElement>("#vault-label")!.value).toBe("Renamed");
-  expect(root.querySelector<HTMLInputElement>("#vault-value-phone")!.value).toBe("1234");
+  const again = root.querySelector<HTMLInputElement>("#vault-value-phone")!;
+  expect(again.value).toBe("1234");
+  expect(document.activeElement).toBe(again);
+  expect([again.selectionStart, again.selectionEnd, again.selectionDirection]).toEqual([1, 3, "backward"]);
   expect(controller.dirty()).toBe(true);
 });

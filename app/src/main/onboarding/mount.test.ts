@@ -427,6 +427,21 @@ describe("step 1: the AI tools", () => {
     expect(root.querySelector("#ob-tools-find")).toBe(find);
   });
 
+  test("the guide waits for composition before translating the tool search and keeps its selection", async () => {
+    await open();
+    await toTools();
+    const field = () => root.querySelector<HTMLInputElement>("#ob-tools-find")!;
+    const before = field();
+    const commit = startComposition(before, "clau");
+    before.setSelectionRange(1, 3);
+    setLocale("ja");
+    expect(field()).toBe(before);
+    commit(); await flush();
+    expect(field()).not.toBe(before);
+    expect(document.activeElement).toBe(field());
+    expect([field().value, field().selectionStart, field().selectionEnd]).toEqual(["clau", 1, 3]);
+  });
+
   test("a command-line tool that is installed but signed out connects through the account controller", async () => {
     api.brainsCliLogin.mockResolvedValue({ started: true });
     await open();

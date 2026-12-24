@@ -245,22 +245,27 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     emblem.appear();
   }
 
+  function keepInputs(host: HTMLElement) {
+    const restore = keepView(host, focusSelector(host), [".ob-body"]);
+    const typed = Array.from(host.querySelectorAll<HTMLInputElement>("input[id]"), input => [input.id, input.value] as const);
+    return () => {
+      for (const [id, value] of typed) {
+        const input = host.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`);
+        if (input) input.value = value;
+      }
+      restore();
+    };
+  }
+
   function repaintBody(): void {
     const col = root.querySelector<HTMLElement>(".ob-col");
     if (!col || deferRepaint(repaintBody, col)) return;
-    const restore = keepView(col, ["id"]);
-    const typed = Array.from(col.querySelectorAll<HTMLInputElement>("input")).map((input) => [input.id, input.value] as const);
-    const focus = focusSelector(col);
+    const restore = keepInputs(col);
     closeMenu();
     const abilitiesHost = flow.step === "abilities" ? col.querySelector<HTMLElement>("[data-ob-abilities]") : null;
     if (abilitiesHost) swapHTML(abilitiesHost, abilitiesInnerHTML());
     else col.innerHTML = bodyHTML();
     bindEditors();
-    for (const [id, value] of typed) {
-      const input = id ? col.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`) : null;
-      if (input) input.value = value;
-    }
-    if (focus) col.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
     restore();
     centreFirstName();
     mountVisionPicker();
@@ -709,17 +714,13 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     void addServer();
   }, { signal });
 
-  const stopLocale = onLocaleChange(() => {
-    if (destroyed) return;
-    const focus = focusSelector(root);
-    const typed = Array.from(root.querySelectorAll<HTMLInputElement>("input")).map((input) => [input.id, input.value] as const);
+  function changeLocale(): void {
+    if (destroyed || deferRepaint(changeLocale, root)) return;
+    const restore = keepInputs(root);
     render();
-    for (const [id, value] of typed) {
-      const input = id ? root.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`) : null;
-      if (input) input.value = value;
-    }
-    if (focus) root.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
-  });
+    restore();
+  }
+  const stopLocale = onLocaleChange(changeLocale);
 
   void loadServices();
   render();

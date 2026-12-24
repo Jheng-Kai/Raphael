@@ -12,7 +12,7 @@ if (typeof window !== "undefined") {
     if (pending?.size) queueMicrotask(() => {
       for (const update of pending) if (field.isConnected) update();
     });
-  }, true);
+  });
   window.addEventListener("keydown", event => {
     const field = event.target;
     if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&

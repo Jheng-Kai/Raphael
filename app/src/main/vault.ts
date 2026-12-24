@@ -1,3 +1,4 @@
+import { keepView } from "./repaint";
 import { connectorsSetKey, connectorsStatus, core } from "./api";
 import { composioKeyProblem } from "./connections";
 import { t } from "./i18n";
@@ -52,7 +53,7 @@ function pageHTML(v: VaultView): string {
   const editing = v.editing, kind = v.kind!, composio = editing?.system === "composio";
   const draft = v.draft ?? null, values = { ...(v.values ?? {}), ...(draft ?? {}) }, shown = new Set(v.revealed ?? []);
   const title = composio ? "Composio" : editing ? editing.label : `${word("new")} · ${word(kind)}`;
-  const remove = editing ? iconButton("trash", word("remove"), ' data-vault="remove"', "", { danger: true }) : "";
+  const remove = editing ? iconButton("trash", word("remove"), ' data-vault="remove" data-k="vault-remove"', "", { danger: true }) : "";
   const head = pageBar(backButton(word("back"), ' data-vault="cancel" data-k="vault-back"'),
     `<h1 class="vault-page-name" id="set-title" tabindex="-1">${esc(title)}</h1>`, remove);
   const disabled = v.busy ? " disabled" : "";
@@ -127,13 +128,15 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     if (entry?.system) return false;
     return typed("label") !== (entry?.label ?? "") || typed("hint") !== (entry?.hint ?? "") || (!entry && typed("origin") !== "");
   };
-  const run = async (operation: () => Promise<unknown>): Promise<boolean> => {
+  const run = async (operation: () => Promise<unknown>, problem = (_error: unknown) => word("error")): Promise<boolean> => {
+    const restore = state.kind ? keepView(root, ["data-k", "id"]) : null;
     state.busy = true; state.error = "";
     if (state.kind) redraw();
     let done = false;
     try { await operation(); done = true; }
-    catch { state.error = word("error"); }
+    catch (error) { state.error = problem(error); }
     finally { state.busy = false; redraw(); }
+    if (!done && document.activeElement === document.body) restore?.();
     return done;
   };
   const open = async (id: string): Promise<void> => {
@@ -161,15 +164,10 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     keepTyped();
     if (!key) { root.querySelector<HTMLInputElement>("#vault-value-value")?.focus(); return false; }
     if (key === (state.values?.value ?? "")) { close(); redraw(); return true; }
-    state.busy = true; state.error = ""; redraw();
-    try {
+    return run(async () => {
       await connectorsSetKey(key);
       close(); onComposioChanged(); await load();
-      return true;
-    } catch (error) {
-      state.error = composioKeyProblem(error instanceof Error ? error.message : "");
-      return false;
-    } finally { state.busy = false; redraw(); }
+    }, error => composioKeyProblem(error instanceof Error ? error.message : ""));
   };
   const save = async (): Promise<boolean> => {
     if (!state.kind) return false;

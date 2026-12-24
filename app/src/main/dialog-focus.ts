@@ -1,7 +1,9 @@
 const controls = 'button, input:not([type="hidden"]), textarea, select, a[href], summary, [tabindex], [contenteditable=""], [contenteditable="true"]';
 
-export function dialogStops(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(controls)].filter(control =>
+export function dialogStops(root: HTMLElement, includeRoot = false): HTMLElement[] {
+  const candidates = [...root.querySelectorAll<HTMLElement>(controls)];
+  if (includeRoot && root.matches(controls)) candidates.unshift(root);
+  return candidates.filter(control =>
     !control.matches(":disabled, [type=hidden]") && !control.closest("[hidden], [inert]") &&
     (!control.hasAttribute("tabindex") || control.tabIndex >= 0) && control.checkVisibility({ visibilityProperty: true }));
 }

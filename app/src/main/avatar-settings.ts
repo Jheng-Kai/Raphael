@@ -116,7 +116,7 @@ export function cropDialog(url: string, title: () => string = () => t("settings.
         close(null);
       } else if (e.key === "Tab") {
         const stops = dialogStops(scrim);
-        if (stops.length === 0) return;
+        if (stops.length === 0) { e.preventDefault(); return; }
         const first = stops[0]!;
         const last = stops[stops.length - 1]!;
         const active = document.activeElement as HTMLElement | null;
