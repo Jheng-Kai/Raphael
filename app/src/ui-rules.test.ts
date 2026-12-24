@@ -868,3 +868,13 @@ test("a search field keeps its height in a large window", () => {
   const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
   expect([...shared.matchAll(/^\s*\.page \.field([^ {]*)[^{}\n]*\{[^}]*(?:height|font-size)/gm)].map((match) => match[1])).toEqual([":not(.search)", ":not(.search)"]);
 });
+
+test("with forced colours a switch, the chosen tab and the chosen model's dot keep colours of their own (R-UI-178)", () => {
+  const forced = (file: string): string => /^@media \(forced-colors: active\) \{\n([\s\S]*?)\n\}$/m.exec(read(join(MAIN, file)).replace(/\r\n/g, "\n"))?.[1] ?? "";
+  const shared = forced("styles.css"), picker = forced("model-picker.css");
+  expect(shared).toContain(".tg { forced-color-adjust: none; background: GrayText; }");
+  expect(shared).toContain(".tg::after { background: Canvas; }");
+  expect(shared).toContain('.tg[aria-checked="true"]::after { background: HighlightText; }');
+  expect(shared).toContain('.tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) { forced-color-adjust: none; background: Highlight; color: HighlightText; }');
+  expect(picker).toContain(':is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio { border-color: Highlight; background: Highlight; }');
+});

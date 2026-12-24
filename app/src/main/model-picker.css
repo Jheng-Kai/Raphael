@@ -63,6 +63,11 @@
 .mc-radio { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; width: 16px; height: 16px; border: 1px solid var(--text-3); border-radius: var(--r-pill); }
 :is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio { border-color: var(--text); background: var(--text); }
 :is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio::after { content: ""; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--float); }
+@media (forced-colors: active) {
+  .mc-radio { forced-color-adjust: none; border-color: CanvasText; }
+  :is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio { border-color: Highlight; background: Highlight; }
+  :is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio::after { background: HighlightText; }
+}
 .mc-model, .mp-main { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 8em; min-width: 0; }
 .lm-main .mp-main { flex-basis: 13em; }
 .mc-model-line { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }

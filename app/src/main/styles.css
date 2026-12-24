@@ -374,6 +374,13 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .tabs .tab:focus-visible { outline: none; }
 :where(:root[data-keys]) .tabs .tab:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
 .tabs.seg .tab-label { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (forced-colors: active) {
+  .tg { forced-color-adjust: none; background: GrayText; }
+  .tg::after { background: Canvas; }
+  .tg[aria-checked="true"] { background: Highlight; }
+  .tg[aria-checked="true"]::after { background: HighlightText; }
+  .tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}
 .tabs.seg .tab-label > span { grid-area: 1 / 1; }
 .tabs .n { font-size: var(--fs-2xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) .n { color: var(--text-2); }
