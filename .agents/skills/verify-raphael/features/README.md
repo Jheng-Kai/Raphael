@@ -115,6 +115,8 @@ Open a menu, its submenu or a slash or mention list before and during a notice. 
 Closing the last menu restores the remaining reading time and announces a new notice once. Undo keeps its
 ten second deadline. Refuse a switch in `composer-plus-apps` or `composer-plus-skills`. Its saved value
 returns, both levels close and one failure stands 8 px above that composer (R-TOAST-01).
+Refresh either list while a row has focus. The same selection remains under the keyboard after a
+reorder. Removing it focuses the nearest surviving row, preferring the following one (R-UI-166).
 
 ## Settings by purpose
 

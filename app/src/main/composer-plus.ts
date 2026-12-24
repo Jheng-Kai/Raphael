@@ -99,10 +99,19 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     if (!sub?.isConnected || !subKind) return;
     const html = subKind === "apps" ? appsHTML() : skillsHTML();
     if (sub.dataset.drawn === html) return;
-    const at = [...sub.querySelectorAll("button")].indexOf(document.activeElement as HTMLButtonElement);
+    const key = ({ dataset }: HTMLButtonElement) => dataset.app !== undefined ? `app:${dataset.app}`
+      : dataset.skill !== undefined ? `skill:${dataset.skill}` : `plus:${dataset.plus}`;
+    const before = [...sub.querySelectorAll("button")], at = before.indexOf(document.activeElement as HTMLButtonElement);
     sub.innerHTML = html; sub.dataset.drawn = html;
     nameCut(sub); placeMenu();
-    if (at >= 0) sub.querySelectorAll("button")[at]?.focus({ preventScroll: true });
+    if (at < 0) return;
+    const rows = [...sub.querySelectorAll("button")], byKey = new Map(rows.map(row => [key(row), row]));
+    for (let offset = 0; offset < before.length; offset++) {
+      const next = before[at + offset], previous = before[at - offset];
+      const target = (next && byKey.get(key(next))) ?? (previous && byKey.get(key(previous)));
+      if (target) { target.focus(); return; }
+    }
+    rows[Math.min(at, rows.length - 1)]?.focus();
   }
 
   async function read(): Promise<void> {
@@ -119,7 +128,7 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     const opened = menu, done = switches.toggle(host.member(), choices, id);
     paintApps();
     const saved = await done.catch(error => { toaster.info(describeError(error), composer); return false; });
-    paintApps();
+    drawSub();
     if (!saved && opened?.isConnected) closeMenuAndFocus(button);
   }
 

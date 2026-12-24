@@ -247,6 +247,42 @@ test("the lists are read as the menu opens and again when the apps or the member
   expect(panel.innerHTML).toBe(drawn);
 });
 
+test("the skills submenu keeps Manage and each skill under the keyboard as rows arrive", async () => {
+  const skills = state.skills;
+  state.skills = [];
+  const panel = await openSub("skills");
+  const refresh = async () => { handlers.forEach(handler => handler({ type: "MembersChanged" })); await flush(); };
+  state.skills = skills;
+  await refresh();
+  expect(document.activeElement).toBe(panel.querySelector('[data-plus="manage-skills"]'));
+  panel.querySelector<HTMLElement>('[data-skill="12"]')!.focus();
+  state.skills.reverse();
+  await refresh();
+  expect(document.activeElement).toBe(panel.querySelector('[data-skill="12"]'));
+  (document.activeElement as HTMLButtonElement).click();
+  await flush();
+  expect(api.membersSkillsUpdate).toHaveBeenCalledWith(3, 12, true);
+  state.skills.shift();
+  await refresh();
+  expect(document.activeElement).toBe(panel.querySelector('[data-skill="11"]'));
+});
+
+test("an app keeps focus by identity and gives it to its neighbour when removed", async () => {
+  const panel = await openSub("apps");
+  const refresh = async () => { handlers.forEach(handler => handler({ type: "ConnectionsChanged" })); await flush(); };
+  panel.querySelector<HTMLElement>('[data-app="notion"]')!.focus();
+  state.choices.connections.reverse();
+  await refresh();
+  expect(document.activeElement).toBe(panel.querySelector('[data-app="notion"]'));
+  state.choices.connections.pop();
+  await refresh();
+  expect(document.activeElement).toBe(panel.querySelector('[data-app="github"]'));
+  input.focus();
+  state.choices.connections = [];
+  await refresh();
+  expect(document.activeElement).toBe(input);
+});
+
 test("the right arrow opens a submenu from its row, Escape closes one level and Left too, and the focus goes back to the row", async () => {
   const panel = await open();
   const apps = panel.querySelector<HTMLElement>('[data-plus="apps"]')!;
