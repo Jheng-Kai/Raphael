@@ -726,3 +726,32 @@ it("requires the visible vault filter to match the card list", () => {
     browser.happyDOM.abort();
   }
 });
+
+it("checks that activity has one keyboard stop on the chart and none on its days", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = `<div class="page-overview"><svg class="heat" tabindex="0">
+    <rect class="is-picked" data-tip="10 月 20 日：100 字"></rect></svg>
+    <div class="heat-tip message-tooltip">10 月 20 日：100 字</div></div>`;
+  for (const node of document.querySelectorAll(".heat, .is-picked, .heat-tip")) {
+    const top = node.matches(".heat-tip") ? 10 : 50;
+    node.checkVisibility = () => true;
+    node.getBoundingClientRect = () => ({ left: 0, right: 100, width: 100, top, bottom: top + 20, height: 20 });
+  }
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("innerWidth", 700);
+  vi.stubGlobal("innerHeight", 500);
+  vi.stubGlobal("getComputedStyle", browser.getComputedStyle.bind(browser));
+  try {
+    const check = () => checkRendered("dictation-heat-hover");
+    expect(check).not.toThrow();
+    document.querySelector("rect").setAttribute("tabindex", "0");
+    expect(check).toThrow("one keyboard stop");
+    document.querySelector("rect").removeAttribute("tabindex");
+    document.querySelector(".heat").removeAttribute("tabindex");
+    expect(check).toThrow("one keyboard stop");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});

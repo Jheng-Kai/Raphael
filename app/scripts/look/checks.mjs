@@ -10941,7 +10941,7 @@ export function checkRendered(name, context = {}) {
     require(tipBox.bottom <= dayBox.top + 1 || tipBox.top >= dayBox.bottom - 1, "the words stand beside the day, never over it");
     require(tipBox.left >= 0 && tipBox.right <= innerWidth && tipBox.top >= 0 && tipBox.bottom <= innerHeight, "the words stay inside the window");
     require(getComputedStyle(day).cursor !== 'pointer', "a day is no button: the pointer stays an arrow over it");
-    require(!document.querySelector('.heat [role="button"], .heat [tabindex]'), 'no day is a button');
+    require(day.closest('.heat[tabindex="0"]') && !document.querySelector('.heat [role="button"], .heat [tabindex]'), 'the chart has one keyboard stop and no day is a button');
     require(visible(document.querySelector('.page-overview .heat')) && !visible(document.querySelector('.day-row')) && document.querySelector('.page-overview:not([hidden])'), 'the grid stays as it was: no history opened');
     return { check: name, words: tip.textContent };
   }
