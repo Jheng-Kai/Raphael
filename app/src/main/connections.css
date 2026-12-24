@@ -143,6 +143,8 @@
 
 .ca-alert { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--card-pad); border: var(--hair) solid var(--warn-edge); border-radius: var(--r-md); background: var(--warn-soft); font-size: var(--fs-xs); line-height: 18px; }
 .ca-alert > .i { color: var(--warn); }
+.ca-alert.is-failed { border-color: color-mix(in srgb, var(--err) 34%, transparent); background: var(--danger-soft); }
+.ca-alert.is-failed > .i { color: var(--err); }
 .ca-alert .msg { flex: 1; min-width: 0; }
 
 .cs-scrim { position: absolute; inset: 0; z-index: 5; }

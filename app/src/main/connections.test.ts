@@ -1027,6 +1027,8 @@ describe("the page of a connected app", () => {
     expect([line.textContent, line.classList.contains("warn"), line.querySelector(".dot.warn") !== null]).toEqual(["需要重新登入", true, true]);
     const managed: ConnectionGroup = { ...notes, source: "composio", accounts: [{ status: "REVOKED" }, { status: "FAILED" }] };
     expect([...dom(groupPage("ab12", { groups: [managed] })).querySelectorAll(".cs-acct .cs-badge")].map(badge => badge.className)).toEqual(["cs-badge warn", "cs-badge err"]);
+    expect(dom(groupPage("ab12", { groups: [stale] })).querySelector(".ca-alert.is-failed")).toBeNull();
+    expect(dom(groupPage("ab12", { groups: [{ ...notes, status: "error", error: "timeout" }] })).querySelector(".ca-alert.is-failed")).not.toBeNull();
   });
 
   test("「已連結」 stands beside the switch only while the app is switched on and its connection works", () => {
