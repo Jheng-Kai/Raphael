@@ -653,3 +653,93 @@ it("measures the rail gap, window insets, single action and two rendered lines o
     browser.happyDOM.abort();
   }
 });
+
+it.each([false, true])("measures the list, faces and controls in the open list and on the rail (rail %s)", rail => {
+  const browser = new Window(), { document } = browser;
+  document.documentElement.toggleAttribute("data-sidebar-collapsed", rail);
+  document.body.innerHTML = `<main id="main" class="page-agent" data-rz-mode="nav"></main>
+    <nav id="nav"><aside class="mb-col"><div class="mb-top" data-window-drag>
+      <button class="rz-entry" aria-current="true"></button><button data-col="search"></button><button data-col="add"></button>
+    </div><button class="nav mb-row mb-tile" data-member="1"><span class="av"></span><b>Lee</b></button>
+    <button class="nav mb-row" data-room="7"><span class="room-avatar"></span><span class="mb-row-main"></span></button></aside>
+    <div class="side-foot"><div class="sidebar-foot-row">
+      <button class="nav sidebar-account" aria-label="Account" aria-haspopup="menu" aria-expanded="false"><span class="owner-face"></span></button>
+      <button class="nav sidebar-apps" aria-label="Connect apps" data-connect-apps><span class="sidebar-apps-icon"><svg class="i"></svg></span></button>
+    </div></div><div class="side-edge" role="separator"></div></nav>`;
+  const get = selector => document.querySelector(selector);
+  if (rail) {
+    get("[data-col=search]").hidden = true;
+    get(".side-foot").prepend(get("[data-col=add]"));
+  }
+  const sizes = { "#nav": rail ? 88 : 300, ".av": rail ? 36 : 60, ".room-avatar": 36, ".owner-face": 36,
+    ".sidebar-account": rail ? 54 : 36, "[data-col=add]": rail ? 28 : 36, ".sidebar-apps": rail ? 28 : 36, ".side-edge": 6 };
+  const offsets = { "#main": sizes["#nav"], ".side-edge": 294, "[data-col=search]": 202, "[data-col=add]": 246 };
+  for (const element of document.querySelectorAll("body *")) {
+    const value = (values, fallback) => values[Object.keys(values).find(selector => element.matches(selector))] ?? fallback;
+    element.checkVisibility = () => !element.hidden;
+    element.getBoundingClientRect = () => {
+      const width = value(sizes, 36), left = value(offsets, 0), top = element.matches(".sidebar-account") ? 700 : 20;
+      return { width, height: width, left, right: left + width, top, bottom: top + width };
+    };
+  }
+  document.elementFromPoint = x => get(x >= 202 ? "[data-col=search]" : ".mb-top");
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("window", { __look: { data: { members: [] } } });
+  vi.stubGlobal("matchMedia", () => ({ matches: rail }));
+  vi.stubGlobal("localStorage", browser.localStorage);
+  vi.stubGlobal("getComputedStyle", () => ({ borderRadius: "999px", borderTopWidth: "0px", borderTopColor: "rgba(0, 0, 0, 0)",
+    backgroundColor: "white", cursor: "col-resize", content: '""', borderRightStyle: "solid", borderRightWidth: "1px", width: "0px" }));
+  const check = () => checkRendered("sidebar-shell");
+  try {
+    expect(check()).toMatchObject({ compact: rail });
+    if (rail) expect(checkRendered("foot-rest")).toMatchObject({ face: 36, pill: [28, 28] });
+    for (const [selector, wrong] of [[".owner-face", 32], [".sidebar-account", rail ? 36 : 54], [".room-avatar", 40],
+      [".av", rail ? 60 : 36], ["[data-col=add]", rail ? 36 : 28], ["#nav", 280]]) {
+      const right = sizes[selector];
+      sizes[selector] = wrong;
+      expect(check, selector).toThrow();
+      sizes[selector] = right;
+    }
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
+
+it("checks the count is visible only on a folded folder at rest", () => {
+  const browser = new Window(), { document } = browser;
+  document.body.innerHTML = `<nav id="nav"><section class="mb-sec" data-group="1" draggable="true" data-open="false">
+    <div class="mb-ghead"><span class="mb-gcount">1</span></div><div class="mb-gbody"><div class="mb-gclip"><div class="mb-item"></div></div></div>
+    </section><section class="mb-sec mb-hidden" data-open="true"><div class="mb-ghead"><span class="mb-gcount">2</span></div>
+    <div class="mb-gclip"><div class="mb-item"></div><div data-hidden-rooms><div></div></div></div></section></nav>`;
+  document.querySelector(".mb-gbody").inert = true;
+  for (const element of document.querySelectorAll(".mb-ghead, .mb-gcount")) {
+    element.checkVisibility = () => !element.hidden;
+    element.getBoundingClientRect = () => ({ width: 20, height: 18 });
+  }
+  const [closed, open] = document.querySelectorAll(".mb-gcount");
+  open.style.opacity = "0";
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("getComputedStyle", el => ({ opacity: el.style.opacity || "1", visibility: el.style.visibility || "visible" }));
+  vi.stubGlobal("localStorage", { getItem: () => "[1]" });
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const check = () => checkRendered("sidebar-folded");
+  try {
+    expect(check()).toEqual({ check: "sidebar-folded" });
+    open.style.opacity = "1";
+    expect(check).toThrow("only a folded folder");
+    open.style.opacity = "0";
+    closed.style.visibility = "hidden";
+    expect(check).toThrow("only a folded folder");
+    closed.style.visibility = "visible";
+    closed.style.opacity = "0";
+    expect(check).toThrow("only a folded folder");
+    closed.parentElement.matches = selector => selector.includes(":focus-within");
+    expect(check()).toEqual({ check: "sidebar-folded" });
+    open.textContent = "1";
+    expect(check).toThrow("only a folded folder");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});

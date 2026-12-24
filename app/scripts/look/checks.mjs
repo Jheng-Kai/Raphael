@@ -2268,7 +2268,7 @@ export function checkRendered(name, context = {}) {
     require(rail?!visible(pill.querySelector('.nav-t')):visible(pill.querySelector('.nav-t')),'the list shows its words, the rail its icon alone');
     return {check:name,tips:tips.length};}
   if(name === "daily-marks") {
-    if(document.documentElement.hasAttribute('data-sidebar-collapsed')){const door=document.querySelector('#nav .sidebar-apps[data-connect-apps]'),box=door.getBoundingClientRect();require(visible(door)&&Math.abs(box.width-36)<1&&Math.abs(box.height-36)<1&&door.getAttribute('aria-label')&&!door.hasAttribute('data-tooltip')&&!visible(door.querySelector('.nav-t'))&&![...door.querySelectorAll('.sidebar-app-marks .mono')].some(visible),'on the rail the Connections door is a 36px icon with no tooltip and no marks');return {check:name,rail:true};}
+    if(document.documentElement.hasAttribute('data-sidebar-collapsed')){const door=document.querySelector('#nav .sidebar-apps[data-connect-apps]'),box=door.getBoundingClientRect();require(visible(door)&&Math.abs(box.width-28)<1&&Math.abs(box.height-28)<1&&door.getAttribute('aria-label')&&!door.hasAttribute('data-tooltip')&&!visible(door.querySelector('.nav-t'))&&![...door.querySelectorAll('.sidebar-app-marks .mono')].some(visible),'on the rail the Connections button is a 28px circle with no tooltip and no marks');return {check:name,rail:true};}
     require(document.querySelectorAll('.sidebar-app-marks .mono').length===3,'three connected known apps show bare marks');return {check:name};}
   if(name === "daily-draft-member" || name === "daily-draft-room") {const input=document.querySelector(name.endsWith('room')?'#room-message':'.page-agent .mb-chat:not([hidden]) .cmp-input');require(input.value==='Unfinished sample draft','navigation restores this composer words');require(input.selectionStart===input.value.length,'caret returns to the end');return {check:name};}
   if (name === "group-live-line") {
@@ -3996,9 +3996,19 @@ export function checkRendered(name, context = {}) {
       for (const row of nav.querySelectorAll(`[data-member="${member.id}"]`)) require(!row.querySelector('.mb-dot'), `${member.name} only thinks and has no dot`);
     }
   };
+  const square = (el, size) => {
+    const box = el?.getBoundingClientRect();
+    return box && el.checkVisibility() && Math.abs(box.width - size) < 1 && Math.abs(box.height - size) < 1;
+  };
+  if (["sidebar-shell", "sidebar-folded", "sidebar-hidden-folder", "sidebar-hidden-folder-closed"].includes(name)) {
+    for (const folder of document.querySelectorAll('#nav .mb-sec:is([draggable="true"], .mb-hidden)')) {
+      const head = folder.querySelector(".mb-ghead"), count = head?.querySelector(".mb-gcount"), total = folder.querySelectorAll(".mb-gclip > .mb-item, [data-hidden-rooms] > *").length;
+      const show = visible(head) && folder.dataset.open === "false" && !head.matches(":hover, :focus-within");
+      require(count?.textContent === String(total) && (visible(count) && getComputedStyle(count).visibility === "visible" && Number(getComputedStyle(count).opacity) > 0) === show, "only a folded folder at rest shows its count");
+    }
+  }
   if (name === "sidebar-shell") {
-    selection();
-    sidebarLightRules();
+    selection(); sidebarLightRules();
     const nav = document.getElementById("nav"), column = nav.querySelector(".mb-col"), main = document.getElementById("main");
     const compact = matchMedia("(max-width: 767px)").matches;
     require(document.querySelectorAll(".mb-col").length === 1 && column, "one global conversation list");
@@ -4010,32 +4020,34 @@ export function checkRendered(name, context = {}) {
       require(document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2)?.closest('[data-col="search"]'), "the corner's buttons still press");
     }
     require(!document.querySelector('[data-go="team"], .team-page, [data-col="collapse"], .nav-apps, [data-go="automations"]'), "retired navigation and icon rails are absent");
-    const header=nav.querySelector('.mb-top');
-    const rail=document.documentElement.hasAttribute('data-sidebar-collapsed');
+    const header=nav.querySelector('.mb-top'),rail=document.documentElement.hasAttribute('data-sidebar-collapsed');
     require(!nav.querySelector('.brand, .app-icon, [data-sidebar="collapse"]')&&nav.querySelector('.sidebar-foot-row > .sidebar-account'),'no brand and no fold button (the edge drags); the owner\'s face stands in the foot');
     if(!compact){const edge=nav.querySelector(':scope > .side-edge'),box=edge?.getBoundingClientRect(),side=nav.getBoundingClientRect();require(edge&&edge.getAttribute('role')==='separator'&&getComputedStyle(edge).cursor==='col-resize'&&Math.abs(box.right-side.right)<1&&box.width<=8&&getComputedStyle(edge,'::after').content!=='none'&&getComputedStyle(edge,'::after').borderRightStyle==='solid'&&parseFloat(getComputedStyle(edge,'::after').borderRightWidth)>0&&parseFloat(getComputedStyle(edge,'::after').borderRightWidth)<=1&&parseFloat(getComputedStyle(edge,'::after').width)===0,'the list has a draggable edge at its right, drawn as a quiet hairline border (R-UI-110)');}
     const pair=[...nav.querySelectorAll('[data-col]')];
     require(pair.map(button=>button.dataset.col).join()==='search,add'&&!column.querySelector('input'),'search then plus, with no field standing in the list');
     if(rail)require(!visible(pair[0])&&visible(pair[1])&&pair[1].closest('.side-foot'),'the rail shows the plus alone, and no search');
-    for(const button of pair.filter(visible)){const box=button.getBoundingClientRect(),style=getComputedStyle(button);require(Math.abs(box.width-36)<1&&Math.abs(box.height-36)<1&&parseFloat(style.borderRadius)>=18&&style.backgroundColor!=='rgba(0, 0, 0, 0)'&&style.borderTopColor==='rgba(0, 0, 0, 0)','search and plus are 36px soft round buttons with no frame');}
-    if(!rail&&pair.every(visible))require(pair.every(button=>button.parentElement===header)&&Math.abs(pair[0].getBoundingClientRect().top-pair[1].getBoundingClientRect().top)<1&&pair[1].getBoundingClientRect().right>pair[0].getBoundingClientRect().right,'search and plus stand side by side in the top row');
+    if (rail) {
+      const controls = [pair[1], nav.querySelector('.sidebar-apps'), ...[...nav.querySelectorAll('.sidebar-update-btn')].filter(visible)];
+      require(controls.every(button => square(button, 28) && parseFloat(getComputedStyle(button).borderRadius) >= 14), 'the rail controls are 28px circles');
+    } else {
+      require(pair.every(button => square(button, 36) && button.parentElement === header && parseFloat(getComputedStyle(button).borderRadius) >= 18 && getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(button).borderTopColor === 'rgba(0, 0, 0, 0)'), 'search and plus are 36px soft round buttons with no frame');
+      require(Math.abs(pair[0].getBoundingClientRect().top - pair[1].getBoundingClientRect().top) < 1 && pair[1].getBoundingClientRect().right > pair[0].getBoundingClientRect().right, 'search and plus stand side by side');
+    }
     require(nav.querySelector('.sidebar-foot-row > .sidebar-apps[data-connect-apps]')&&nav.querySelector('.sidebar-foot-row > .sidebar-account[aria-haspopup="menu"]')&&!nav.querySelector('[data-go]'),'the foot is the face (it opens the account menu) and the Connect apps pill, and the sidebar holds no page buttons');
-    for(const button of nav.querySelectorAll('.btn.icon:not([data-col]), .side-foot .nav:not(.sidebar-account)'))if(visible(button)&&!visible(button.querySelector('.nav-t'))){const box=button.getBoundingClientRect(),corner=parseFloat(getComputedStyle(button).borderRadius);require(corner>0&&corner<Math.min(box.width,box.height)/2,`sidebar buttons are rounded squares, never circles (${button.className})`);}
-    require(nav.querySelector('.sidebar-account .owner-face')&&nav.querySelector('.sidebar-account').getAttribute('aria-label'),'account has its own face and accessible name');
+    for(const button of nav.querySelectorAll('.btn.icon:not([data-col])'))if(visible(button)&&!visible(button.querySelector('.nav-t'))){const box=button.getBoundingClientRect(),corner=parseFloat(getComputedStyle(button).borderRadius);require(corner>0&&corner<Math.min(box.width,box.height)/2,`row and folder buttons are rounded squares (${button.className})`);}
+    require(square(nav.querySelector('.sidebar-account .owner-face'),36)&&square(nav.querySelector('.sidebar-account'),rail?54:36)&&nav.querySelector('.sidebar-account').getAttribute('aria-label'),'a 36px account face has its own accessible name and a 54px target on the rail');
     require(!nav.querySelector('.sidebar-account > svg.i')&&visible(nav.querySelector('.sidebar-account .owner-face'))&&!nav.querySelector('.sidebar-account-name')&&nav.querySelector('.sidebar-account').textContent.trim()==='','the account is its face alone, without a gear or a name beside it');
     require(!nav.querySelector('.au-rooms-section .mb-ghead, [data-room-new]'),'group chats have no heading and no plus of their own');
-    {const loose=nav.querySelector('.mb-sec[data-group="none"]'),folders=[...nav.querySelectorAll('.mb-sec[draggable="true"]')];require(!loose||!!loose.querySelector(':scope > .mb-ghead')===folders.length>0,'members in no folder get a heading only once the owner has a folder');require(folders.every(folder=>folder.querySelector('.mb-gcount')?.textContent===String(folder.querySelectorAll('.mb-gclip > .mb-item').length)),'each folder heading shows how many members it holds');}
+    const loose=nav.querySelector('.mb-sec[data-group="none"]');require(!loose||!!loose.querySelector(':scope > .mb-ghead')===!!nav.querySelector('.mb-sec[draggable="true"]'),'members in no folder get a heading only once the owner has a folder');
     require(getComputedStyle(nav.querySelector('.side-foot')).borderTopWidth==='0px','footer has no separator');
     require(!document.querySelector('.sidebar-toggle, .sidebar-close, .sidebar-scrim, [data-sidebar="open"]'), "there is no menu button, drawer or scrim");
-    const dragged = Number(localStorage.getItem('raphael.sidebar.width')) || 0;
-    const listWidth = rail ? 88 : dragged ? Math.min(dragged, Math.max(240, innerWidth - 424)) : 300;
+    const dragged = Number(localStorage.getItem('raphael.sidebar.width')), listWidth = rail ? 88 : dragged ? Math.min(dragged, Math.max(240, innerWidth - 424)) : 300;
     require(Math.abs(nav.getBoundingClientRect().width - listWidth) < 1 && Math.abs(main.getBoundingClientRect().left - listWidth) < 1, `the list keeps its width: ${nav.getBoundingClientRect().width} not ${listWidth}`);
     if (compact) require(rail && !nav.inert && !main.inert, "a narrow window shows the rail of faces, and nothing is inert");
     const chief = column.querySelector('.mb-chief'), top = chief ?? column.querySelector('.mb-row[data-member]');
     require(!column.querySelector('[data-member]') || (top && top.querySelector('b') && top.querySelector('.av')), "the top member shows its face and name");
-    if(chief)require(!document.querySelector('.mb-star'),'no member carries a star');
-    if(chief&&!rail&&!chief.matches('.mb-tile'))require(Math.abs(chief.querySelector('.av').getBoundingClientRect().width-40)<1&&chief.querySelector('.mb-row-main'),'an unpinned top member is an ordinary row');
-    require(!column.querySelector('.mb-row time'), "rows have no time beside the name");
+    require(!column.querySelector('.mb-star, .mb-row time'), "rows have no star or time beside the name");
+    for(const row of [...column.querySelectorAll('.mb-row')].filter(visible))require(square(row.querySelector(':scope > .av, :scope > .room-avatar'),!rail&&row.matches('.mb-tile')?60:36)&&(row.matches('.mb-tile')||row.querySelector('.mb-row-main')),'rows have 36px faces and only pinned tiles grow to 60px in the open list');
     return { check:name, compact, folders:column.querySelectorAll('.mb-sec').length };
   }
   const footBox = el => el.getBoundingClientRect();
@@ -4060,12 +4072,12 @@ export function checkRendered(name, context = {}) {
     require(account.tagName==='BUTTON'&&account.getAttribute('aria-label')&&account.getAttribute('aria-haspopup')==='menu'&&account.getAttribute('aria-expanded')==='false'&&visible(account.querySelector('.owner-face')),"the face is a real button named by the owner, opening a menu");
     require(!document.querySelector('#app-popover'),'no menu stands open at rest');
     if(footRail()){
-      footNear(footBox(account).width,36,'the rail\'s face is 36px');footNear(footBox(pill).width,36,'the rail\'s apps icon is 36px');
+      require(square(account,54)&&square(account.querySelector('.owner-face'),36)&&square(pill,28),'the rail has a 36px face on a 54px square and a 28px apps button');
       require(visible(pill.querySelector('.sidebar-apps-icon .i'))&&!visible(pill.querySelector('.nav-t'))&&!visible(pill.querySelector('.sidebar-app-marks')),'the rail\'s apps button is an icon alone');
       require(pill.getAttribute('aria-label')&&!pill.hasAttribute('title')&&!pill.hasAttribute('data-tooltip'),'its name is accessible only, with no tooltip echo');
       require(footBox(pill).bottom<=footBox(account).top,'the apps icon stands above the face');
     } else checkRendered('sidebar-air',context);
-    return {check:name,rail:footRail(),face:Math.round(footBox(account).width),pill:[Math.round(footBox(pill).width),Math.round(footBox(pill).height)]};
+    return {check:name,rail:footRail(),face:Math.round(footBox(account.querySelector('.owner-face')).width),pill:[Math.round(footBox(pill).width),Math.round(footBox(pill).height)]};
   }
   if(name==='foot-account-menu'){
     const nav=document.getElementById('nav'),account=nav.querySelector('.sidebar-account'),menu=document.getElementById('app-popover');
@@ -4251,27 +4263,24 @@ export function checkRendered(name, context = {}) {
     require([...nav.querySelectorAll('.mb-item .btn.mb-more, .au-room-row .btn.au-room-more')].every(button=>getComputedStyle(button).display==='none'),'the rail draws no ⋯ over a face; a right click opens its menu');
     require(!visible(nav.querySelector('[data-col="search"]'))&&!nav.querySelector('.side-foot [data-col="search"]'),'the rail has no search button');
     const add=nav.querySelector('.side-foot [data-col="add"]').getBoundingClientRect(),apps=nav.querySelector('.sidebar-apps').getBoundingClientRect(),owner=nav.querySelector('.sidebar-account').getBoundingClientRect();
-    require(add.bottom<=apps.top&&apps.bottom<=owner.top,'the plus, then the apps icon, then the owner, in a column in the rail');
+    require([add,apps].every(box=>Math.abs(box.width-28)<1&&Math.abs(box.height-28)<1)&&Math.abs(owner.width-54)<1&&add.bottom<=apps.top&&apps.bottom<=owner.top,'the 28px plus and apps button stand above the 54px account button');
     return {check:name,faces:faces.length};
   }
   if(name==='sidebar-air'){
     const nav=document.getElementById('nav'),scroll=nav.querySelector('.mb-scroll'),narrow=matchMedia('(max-width: 767px)').matches;
     const box=el=>el.getBoundingClientRect(),near=(a,b,message)=>require(Math.abs(a-b)<=1,message+`: ${Math.round(a*10)/10} not ${b}`);
-    const rows=[...nav.querySelectorAll('.mb-row:not(.mb-tile)')].filter(visible);
-    require(rows.length>=4,'the list shows its rows');
-    const items=rows.map(row=>row.closest('.mb-item, .au-room-row'));
+    const rows=[...nav.querySelectorAll('.mb-row:not(.mb-tile)')].filter(visible),items=rows.map(row=>row.closest('.mb-item, .au-room-row')); require(rows.length>=4,'the list shows its rows');
     const pairs=items.map((item,i)=>[item,items[i+1]]).filter(([a,b])=>b&&a.parentElement===b.parentElement);
     if(narrow){
       require(document.documentElement.hasAttribute('data-sidebar-collapsed')&&document.documentElement.hasAttribute('data-sidebar-narrow'),'a narrow window is the rail');
-      near(box(nav).width,88,'the rail is 88px wide');
-      require(!document.querySelector('.sidebar-toggle')&&!nav.inert,'no menu button hides it');
+      require(Math.abs(box(nav).width-88)<1&&!document.querySelector('.sidebar-toggle')&&!nav.inert,'the rail is 88px wide and no menu button hides it');
       for(const row of rows){
         require([...row.querySelectorAll('b, .mb-row-p, .mb-row-t, .mb-row-main')].every(part=>part.getBoundingClientRect().width<=1),'a face carries no name or preview');
-        near(box(row).width,54,'a face stands on a 54px square');near(box(row).height,54,'a face stands on a 54px square');
+        require(square(row,54),'a face stands on a 54px square');
         const face=row.querySelector(':scope > .av, :scope > .room-avatar');near(box(face).width,36,'the face is 36px');
         near(box(face).left+18,box(nav).left+44,'the face is centred in the rail');
       }
-      const open=rows.filter(row=>row.getAttribute('aria-current')==='true');
+      const open=[...nav.querySelectorAll(':is(.rz-entry,.mb-row)[aria-current="true"]')];
       require(open.length===1&&getComputedStyle(open[0]).backgroundColor!=='rgba(0, 0, 0, 0)'&&parseFloat(getComputedStyle(open[0]).borderTopLeftRadius)>=8,'the open conversation stands on a lit rounded square');
       require(rows.every(row=>row===open[0]||getComputedStyle(row).backgroundColor==='rgba(0, 0, 0, 0)'||row.matches(':hover')),'only the open one is lit');
       for(const dot of nav.querySelectorAll('.mb-row .mb-dot')){
@@ -4281,12 +4290,10 @@ export function checkRendered(name, context = {}) {
       }
       require(nav.scrollWidth<=nav.clientWidth+1&&scroll.scrollWidth<=scroll.clientWidth+1,'the rail has no horizontal overflow');
       require(['auto','scroll'].includes(getComputedStyle(scroll).overflowY),'the list scrolls when it is long');
-      const pitch=pairs.map(([a,b])=>box(b).top-box(a).top);
-      require(pitch.length>0&&pitch.every(d=>Math.abs(d-58)<=1),`faces are 58px apart: ${pitch}`);
+      require(pairs.length&&pairs.every(([a,b])=>Math.abs(box(b).top-box(a).top-58)<=1),'faces are 58px apart');
       const foot=nav.querySelector('.side-foot'),parts=['[data-col="add"]','.sidebar-apps','.sidebar-account'].map(sel=>foot.querySelector(sel));
       require(parts.every(visible)&&!foot.querySelector('[data-col="search"]'),"the plus, the Connections icon and the account's face are all in the rail's foot, and there is no search");
-      require(parts.every(el=>box(el).left>=box(nav).left&&box(el).right<=box(nav).right),'the foot fits the rail');
-      require(box(parts[0]).top<box(parts[1]).top&&box(parts[1]).top<box(parts[2]).top,'the foot is a column: the plus, then the apps, then the account');
+      require(parts.every((el,i)=>square(el,i===2?54:28)&&box(el).left>=box(nav).left&&box(el).right<=box(nav).right&&(!i||Math.abs(box(el).top-box(parts[i-1]).bottom-6)<1)),'the plus, apps and account fit the rail in a column with 6px gaps');
       require(!visible(foot.querySelector('.nav-t'))&&visible(foot.querySelector('.sidebar-apps-icon .i'))&&parts[1].getAttribute('aria-label')&&!parts[1].hasAttribute('title')&&!parts[1].hasAttribute('data-tooltip'),'the foot has icons only, and the apps icon is named without a tooltip');
       require(box(foot).bottom<=innerHeight&&box(scroll).height>=3*58,`the faces keep room above the foot: ${box(scroll).height}`);
       return {check:name,narrow:true,faces:rows.length,foot:Math.round(box(foot).height)};
@@ -4295,9 +4302,9 @@ export function checkRendered(name, context = {}) {
     for (const inset of [box(first).left-n.left, n.right-box(first).right]) near(inset,12,"a highlight is 12px in from the list's edges");
     require(parseFloat(getComputedStyle(first).borderTopLeftRadius)===12,"a highlight has 12px corners");
     require(pairs.length>0&&pairs.every(([a,b])=>Math.abs(box(b).top-box(a).top-58)<=1),`rows are 58px apart: ${pairs.map(([a,b])=>box(b).top-box(a).top)}`);
-    const name14=first.querySelector('b'),line13=first.querySelector('.mb-row-p');
-    require(getComputedStyle(name14).fontSize==='14px'&&getComputedStyle(line13).fontSize==='13px','the name is 14px and its line 13px');
-    const face=first.querySelector(':scope > .av, :scope > .room-avatar');
+    const name14=first.querySelector('b'),line13=rows.find(row=>row.querySelector('.mb-row-p'))?.querySelector('.mb-row-p');
+    require(line13&&getComputedStyle(name14).fontSize==='14px'&&getComputedStyle(line13).fontSize==='13px','the name is 14px and its line 13px');
+    const face=first.querySelector(':scope > .av, :scope > .room-avatar'); require(square(face,36),'the row has a 36px face');
     near(box(face).top+box(face).height/2,box(first).top+box(first).height/2,'the face is centred on the taller row');
     const label=nav.querySelector('.mb-ghead .mb-gname');
     if(label){
@@ -4308,10 +4315,9 @@ export function checkRendered(name, context = {}) {
     }
     const foot=nav.querySelector('.side-foot'),account=foot.querySelector('.sidebar-account'),pill=foot.querySelector('.sidebar-apps'),words=pill.querySelector('.nav-t');
     const middle=el=>box(el).top+box(el).height/2,fill=getComputedStyle(pill).backgroundColor,surface=(()=>{const probe=document.createElement('span');probe.style.backgroundColor='var(--rise)';document.body.append(probe);const value=getComputedStyle(probe).backgroundColor;probe.remove();return value;})();
-    near(box(account).width,32,"the face is 32px");near(box(account).height,32,"the face is 32px");
-    near(box(pill).height,36,'the pill is 36px tall');
+    require(square(account,36)&&square(account.querySelector('.owner-face'),36)&&Math.abs(box(pill).height-36)<1,'the account face and pill are 36px tall');
     require(parseFloat(getComputedStyle(pill).borderTopLeftRadius)>=18&&getComputedStyle(pill).borderTopWidth==='0px'&&fill===surface,`the pill is fully round, unframed, on --rise (${fill} / ${surface})`);
-    require(Math.abs(box(account).left-n.left-12)<=1&&Math.abs(box(pill).left-box(account).right-8)<=1&&Math.abs(n.right-12-box(pill).right)<=1,'the face, 8px, then the pill to the foot\'s right edge, 12px in from the list');
+    require(Math.abs(box(account).left-n.left-20)<=1&&Math.abs(box(pill).left-box(account).right-8)<=1&&Math.abs(n.right-16-box(pill).right)<=1,'the foot leaves 20px at the left, 8px between controls and 16px at the right');
     near(middle(account),middle(pill),"the face and the pill share one row, centred on each other");
     require(foot.querySelectorAll('.sidebar-foot-row').length===1&&[...foot.querySelectorAll('.sidebar-foot-row > *')].length===2,'the row holds only the face and the pill');
     require(visible(words)&&words.scrollWidth<=words.clientWidth+1&&box(words).height<parseFloat(getComputedStyle(words).lineHeight)*1.5,"the pill's words stand whole on one line, never cut");
@@ -5607,11 +5613,9 @@ export function checkRendered(name, context = {}) {
     const participants=[...document.querySelectorAll('.au-room-faces .au-room-participant')];
     require(participants.length>=2, "the header retains its participant row and chief crown");
     require(participants.slice(1).every((face,i)=>face.getBoundingClientRect().left<participants[i].getBoundingClientRect().right),'header faces overlap');
-    const composites=[...document.querySelectorAll('.room-avatar')].filter(visible);
+    const composites=[...document.querySelectorAll('#nav .mb-row > .room-avatar')].filter(visible); require(composites.length,'the sidebar has a visible group face');
     for (const composite of composites) {
-      const box=composite.getBoundingClientRect();
-      const slot=document.documentElement.hasAttribute('data-sidebar-collapsed')?36:40;
-      require(Math.abs(box.width-slot)<1&&Math.abs(box.height-slot)<1,'composite stays in the sidebar avatar slot');
+      const box=composite.getBoundingClientRect(); require(square(composite,36),'the group keeps its 36px sidebar slot');
       const faces=[...composite.children].map(face=>{const style=getComputedStyle(face),rect=face.getBoundingClientRect();require(style.overflow==='visible'&&style.backgroundColor==='rgba(0, 0, 0, 0)'&&style.borderRadius==='0px'&&style.filter==='none'&&style.boxShadow==='none','bare faces keep hats without discs, crop or effects');require(rect.left>=box.left-1&&rect.right<=box.right+1&&rect.top>=box.top-1&&rect.bottom<=box.bottom+1,'face slots stay inside the box');return rect;});
       if(faces.length>1)require(faces.some((face,i)=>faces.slice(i+1).some(other=>Math.min(face.right,other.right)>Math.max(face.left,other.left)+1&&Math.min(face.bottom,other.bottom)>Math.max(face.top,other.top)+1)),'the member faces form an overlapping cluster');
     }
@@ -11124,11 +11128,7 @@ export function checkRendered(name, context = {}) {
       const chief = window.__look?.data?.primaryId;
       require(!rows.some(row => row.dataset.member === "0"), "Raphael is not in the sidebar");
       require(chief == null || first.dataset.member === String(chief), "the chief is first");
-      if (first && !column.classList.contains("is-collapsed")) {
-        const face = document.documentElement.hasAttribute("data-sidebar-collapsed") ? 36 : 40;
-        require(Math.abs(first.querySelector(".av").getBoundingClientRect().width - face) < 1, "the chief shares the conversation avatar size");
-        for (const row of rows.slice(1)) require(Math.abs(row.querySelector(".av").getBoundingClientRect().width - face) < 1, `other members share ${face}px faces`);
-      }
+      for (const row of rows.filter(visible)) require(square(row.querySelector(".av"), row.matches(".mb-tile") && !footRail() ? 60 : 36), "the chief and members share the same face size");
     }
     return { check: name, sidebarVisible: visible(column), fontSize: getComputedStyle(bubble).fontSize };
   }

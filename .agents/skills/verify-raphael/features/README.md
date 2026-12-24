@@ -513,8 +513,8 @@ existing gutters set the ordinary page measure.
 
 Available width may shrink any measure.
 The 896px thread measure is 28 existing 32px spaces, adding room for conversation
-content while prose keeps 20 spaces. The fixed 280px sidebar holds chief, folders
-and group chats; below 768px the same list is an 88px rail of faces. Settings retains its 1000px modal and uses one
+content while prose keeps 20 spaces. The sidebar starts at 300 px and holds the chief, folders
+and group chats. Below 768 px the same list is an 88 px rail of faces. Settings retains its 1000px modal and uses one
 640px content measure for every pane header, toolbar, row and grid. Charts and
 heatmaps contain several data columns inside their capped containers.
 
