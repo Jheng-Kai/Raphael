@@ -9,7 +9,7 @@ from mcp.server.mcpserver import MCPServer
 
 from raphael_core.agent.harness_tools import definitions_for, tool
 from raphael_core.agent.history import AgentHistory
-from raphael_core.agent.pages import HTML_BYTES, MCP_MIME, PageError, PageHost, PageStore, document, domains, page_csp, page_file
+from raphael_core.agent.pages import HTML_BYTES, MCP_MIME, THEME, PageError, PageHost, PageStore, document, domains, page_csp, page_file
 from raphael_core.agent.permissions import PermissionCards
 from raphael_core.agent.policy import Tier
 from raphael_core.agent.report_page import FILE_POLICY, file_name
@@ -1025,7 +1025,7 @@ def test_the_helper_says_the_pages_own_tone_and_fades_only_the_head_in_the_pages
     from raphael_core.agent.pages import _HELPER
     ground = _HELPER[_HELPER.index("const ground = () => {"):_HELPER.index("const lin = ")]
     assert "style.backgroundImage !== 'none'" in ground and "if (root.image || body.image) return null;" in ground
-    assert ground.index("getComputedStyle(element)") < ground.index("colorScheme === 'dark' ? [10, 10, 10] : [255, 255, 255]")
+    assert ground.index("getComputedStyle(element)") < ground.index("colorScheme === 'dark' ? [18, 18, 18] : [252, 252, 252]")
     assert "(own.length > 3 && own[3] !== 1)" in ground
     assert "!clear(root.numbers) ? root.numbers : !clear(body.numbers) ? body.numbers : null" in ground
     shade = _HELPER[_HELPER.index("const shade = () => {"):_HELPER.index("const lift = () => {")]
@@ -1158,3 +1158,9 @@ def test_the_helper_keeps_fields_storage_and_the_scripts_value_and_never_a_passw
     for text in ("post('state'", "window.__raphaelState", "localStorage", "state: Object.freeze", "input[type=password i]",
                  "[autocomplete~=\"off\" i]", "[data-raphael-forget]", "MutationObserver(restore)", "if (!restoring"):
         assert text in _HELPER, text
+
+
+def test_a_page_that_paints_nothing_is_taken_to_stand_on_the_apps_own_ground():
+    body = document({"title": "t", "html": "<p>x</p>", "source": "html", "network": {}}, "dark")
+    grounds = [[int(THEME[theme]["bg"][at:at + 2], 16) for at in (1, 3, 5)] for theme in ("dark", "light")]
+    assert f"colorScheme === 'dark' ? {grounds[0]} : {grounds[1]};" in body
