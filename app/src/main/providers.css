@@ -35,6 +35,7 @@
 .pv-scroll > .note { margin: 0; font-size: var(--fs-xs); line-height: 18px; }
 .pv-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); width: 100%; }
 .pv-editor > .cs-dlg-head { flex: none; }
+.pv-editor > .cs-dlg-head > h2 { max-height: round(down, 50vh - var(--window-controls-height) - var(--sp-5), 1lh); overflow-y: auto; }
 .pv-editor > .cs-dlg-head > .btn.icon.danger, .pv-editor > .cs-dlg-head > .btn.icon[data-pv="settings"] { margin-block: -4px; }
 .pv-editor > .cs-dlg-head > .btn.icon.back-button { margin-block: -7px; margin-inline-start: -9px; }
 .pv-card > .btn.icon { margin-right: calc((16px - var(--h-ctl)) / 2); }

@@ -521,6 +521,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .slist > .row.row-open:last-child::after { border-bottom-left-radius: var(--r-card); border-bottom-right-radius: var(--r-card); }
 .slist > .btn.row-open:is(:hover, :active):not(:disabled) { background: transparent; }
 .slist > .row > .lbl { min-width: 12em; }
+.slist > :is(.row-model, .svc-row:has(.mp-slot)) > .lbl { overflow-wrap: anywhere; }
 .slist > .row > .ctl { flex: 0 1 auto; min-width: 0; max-width: 100%; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .slist > .row > .btn.icon:last-child, .slist > .row > .ctl > .btn.icon:last-child { margin-right: calc((16px - var(--h-ctl)) / 2); }
 .slist > .row > .btn.icon.row:last-child, .slist > .row > .ctl > .btn.icon.row:last-child { margin-right: calc((16px - var(--h-ctl-sm)) / 2); }
@@ -535,11 +536,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .row-shortcut .keys, .page-overview .kc-keys > .keys { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--sp-1); min-height: var(--h-ctl); max-width: 100%; padding: 0 var(--sp-3); border-radius: calc(var(--h-ctl) / 2); background: var(--wash); }
 .row-shortcut .keys > span, .page-overview .kc-keys > .keys > span { display: none; }
 @media (max-width: 820px) {
-  .slist > .row-model { flex-direction: column; align-items: stretch; }
-  .slist > .row-model > .lbl { min-width: 0; flex: none; }
-  .slist > .row-model > .ctl { margin-left: 0; justify-content: flex-start; }
-  .slist .row-model .ctl .sel { width: 100%; }
-  .row-model .mp-slot { width: 100%; }
+  .slist > :is(.row-model, .svc-row:has(.mp-slot)) { flex-direction: column; align-items: stretch; }
+  .slist > :is(.row-model, .svc-row:has(.mp-slot)) > .lbl { min-width: 0; flex: none; }
+  .slist > :is(.row-model, .svc-row:has(.mp-slot)) > .ctl { margin-left: 0; justify-content: flex-start; }
+  .slist :is(.row-model, .svc-row:has(.mp-slot)) .ctl .sel { width: 100%; }
+  :is(.row-model, .svc-row) .mp-slot { width: 100%; }
 }
 .row-key .d { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) 0; }
 .status-more { color: var(--text-3); font-size: var(--fs-sm); }

@@ -42,7 +42,7 @@
 .mc-pane-head { flex: none; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-5) var(--sp-5) var(--sp-1); }
 .mc-pane-head + .mc-tools { padding-top: var(--sp-2); }
 .mc-pane-head > span:not(.mono) { min-width: 0; }
-.mc-pane-head h3 { margin: 0; font: 400 var(--fs-sm)/20px var(--ui); }
+.mc-pane-head h3 { max-height: round(down, 50vh - var(--window-controls-height) - var(--sp-5), 1lh); margin: 0; overflow-x: hidden; overflow-y: auto; overflow-wrap: anywhere; font: 400 var(--fs-sm)/20px var(--ui); }
 .mc-pane-head p { margin: 0; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
 .mc-tools { flex: none; display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 var(--sp-5); }
 .mc-tools .field { flex: 1 1 200px; min-width: 0; }
