@@ -284,6 +284,14 @@ describe("every chart answers the pointer", () => {
     expect(parseFloat(tip.style.top)).toBeGreaterThanOrEqual(94);
   });
 
+  test("a long name wraps in the reading, on two lines at most, with its value on the first line's right", () => {
+    const sheet = readFileSync(join(__dirname, "usage-analysis.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(sheet).toMatch(/^\.ua-tip li > span \{[^}]*-webkit-line-clamp: 2;[^}]*overflow-wrap: anywhere;/m);
+    expect(sheet).not.toMatch(/^\.ua-tip li > span \{[^}]*nowrap/m);
+    expect(sheet).toMatch(/^\.ua-tip li \{[^}]*align-items: start;/m);
+    expect(sheet).toMatch(/^\.message-tooltip\.ua-tip \{[^}]*max-width: min\(var\(--layout-card-min\), calc\(100vw - var\(--sp-4\)\)\);/m);
+  });
+
   test("the tab drawn again takes the tip of the chart that was read with it", async () => {
     const host = draw();
     bindUsageReadings(host);
