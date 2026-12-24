@@ -5,7 +5,7 @@
 :where(:root[data-keys]) .cli-card:has(.btn:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pv-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; min-height: 62px; margin-inline: calc(-1 * var(--sp-3)); border-radius: var(--r-card); }
 .pv-card:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
-.cli-disconnect.danger:not(:hover, :focus-visible) { color: var(--icon-ink); }
+.cli-disconnect.danger:not(:hover, :focus-visible) { --text-2: inherit; color: var(--text-2); }
 :is(.pv-card, .pv-open, .cli-card) .ic { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; }
 :is(.pv-card, .pv-open, .cli-card) .mono.md { width: 24px; height: 24px; }
 :is(.pv-card, .pv-open, .cli-card) .mono .i { width: 20px; height: 20px; }
