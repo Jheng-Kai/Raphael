@@ -47,6 +47,7 @@ it("draws every entry as Team skills draws a package and its name opens it, with
   const work = root.querySelector('[data-vault-row="contact"]')!;
   expect(work.querySelector('.skl-open[data-vault="edit"] .skl-name')?.textContent).toBe("Work");
   expect(work.querySelector(".skl-description")?.textContent).toBe("Work deliveries");
+  expect([...root.querySelectorAll(".vault-row .skl-open")].map(open => !!open.querySelector(".vault-tile .i") && !!open.querySelector(".chev .i"))).toEqual(entries.map(() => true));
   expect(root.querySelector('.vault-row .ctl, .vault-row [data-vault="access"], .vault-row [role="switch"], .vault-row [data-vault="toggle"]')).toBeNull();
   expect(root.querySelector('.vault-row [data-vault="edit"].icon, .vault-copy')).toBeNull();
 });

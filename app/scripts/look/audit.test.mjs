@@ -736,8 +736,8 @@ describe("rendered look checks", () => {
   it.each([["zh-TW", "拉斐爾的快速提問"], ["en", "Raphael's quick question"], ["ja", "ラファエルのクイック質問"]])("quick model purpose uses its current localized row label in %s without a helper paragraph", (locale, purpose) => {
     const win = new Window();
     win.document.documentElement.lang = locale;
-    win.document.body.innerHTML = `<div data-row="quick-model"><div class="t">${purpose}</div><button class="mp-trigger"><span class="mp-tname">GPT</span><span class="mp-source">Codex</span></button><span data-price="quick-model">Subscription</span></div>`;
-    win.document.querySelector('.mp-trigger').getBoundingClientRect = () => ({ width: 200, height: 60 });
+    win.document.body.innerHTML = `<div data-row="quick-model"><div class="lbl"><div class="t">${purpose}</div><div class="d"><span class="mp-from">Codex</span> <span data-price="quick-model">Subscription</span></div></div><button class="mp-trigger"><span class="mp-tname">GPT</span></button></div>`;
+    for (const part of win.document.querySelectorAll('.mp-trigger, .mp-from')) part.getBoundingClientRect = () => ({ width: 200, height: 32 });
     vi.stubGlobal('document', win.document);
     try {
       expect(() => checkRendered('quick-model-row')).not.toThrow();
@@ -1532,7 +1532,7 @@ it("rejects a price broken inside a part that a line of its row could hold, and 
   const browser = new Window();
   const parts = ['輸入 $2.00 / 輸出 $12 約每百萬字', '圖片輸出 $30 每百萬單位'];
   browser.document.body.innerHTML = '<div class="mc-row" style="padding:0"><span class="mc-model-line"><strong>Gemini</strong></span><span class="mc-price">' +
-    `<span class="price-part">${parts[0]}</span> <span class="price-part">· ${parts[1]}</span></span></div>`;
+    `<span class="price-part">${parts[0]}\u00a0·</span> <span class="price-part">${parts[1]}</span></span></div>`;
   const doc = browser.document, row = doc.querySelector('.mc-row'), price = doc.querySelector('.mc-price'), strong = doc.querySelector('strong');
   price.checkVisibility = () => true; price.getBoundingClientRect = () => ({ width: 200, height: 40 });
   Object.defineProperty(row, 'clientWidth', { value: 500 });

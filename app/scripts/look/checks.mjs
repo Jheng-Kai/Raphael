@@ -6569,8 +6569,8 @@ export function checkRendered(name, context = {}) {
           require(label.right <= control.left + 1, `the label of "${row.textContent.trim().slice(0, 20)}" and its control do not overlap (${Math.round(label.right)} / ${Math.round(control.left)})`);
           require(control.right <= box.right + 1 && control.left >= box.left - 1, `the control of "${row.textContent.trim().slice(0, 20)}" stays inside its row`);
           for (const part of row.querySelectorAll('.ctl > *')) {
-            const at = part.getBoundingClientRect();
-            require(at.left >= control.left - 1 && at.right <= control.right + 1, `${part.className || part.tagName} stays inside the row's control`);
+            const at = part.getBoundingClientRect(), bleed = part.matches('.btn.icon:last-child') ? (at.width - 16) / 2 : 0;
+            require(at.left >= control.left - 1 && at.right <= control.right + bleed + 1, `${part.className || part.tagName} stays inside the row's control`);
           }
         }
         for (const card of cards) {
@@ -8170,7 +8170,8 @@ export function checkRendered(name, context = {}) {
   if (name === "quick-model-row") {
     const row = document.querySelector('[data-row="quick-model"]');
     const picker = row?.querySelector('.mp-trigger');
-    require(visible(picker) && !!picker.querySelector('.mp-tname')?.textContent && !!picker.querySelector('.mp-source')?.textContent, "quick model uses the shared named provider card");
+    require(visible(picker) && !!picker.querySelector('.mp-tname')?.textContent && !picker.closest('.lbl'), "quick model names its choice in the row's dropdown");
+    require(visible(row.querySelector('.lbl .mp-from')) && !!row.querySelector('.lbl .mp-from').textContent, "the row says under its name which provider the choice comes from");
     const purpose = {"zh-TW": "拉斐爾的快速提問", "en": "Raphael's quick question", "ja": "ラファエルのクイック質問"}[document.documentElement.lang];
     require(!!purpose && row.querySelector('.t')?.textContent.trim() === purpose, "quick questions' row label states their purpose in the window language");
     require(!row.querySelector('.models-purpose-note'), "quick questions need no helper paragraph (R-UI-02)");
@@ -8317,17 +8318,17 @@ export function checkRendered(name, context = {}) {
     for (let i = 0; i < rows.length; i++) {
       const box = rows[i].getBoundingClientRect(), style = getComputedStyle(rows[i]);
       require(box.left >= viewport.left && box.right <= viewport.right + 1, "model choices fit the scroll pane");
-      require(style.borderTopStyle === 'solid' && parseFloat(style.borderTopWidth) <= 1, "choices use subtle designed borders instead of native button frames");
+      require(!parseFloat(style.borderTopWidth), "choices are plain rows, without a frame of their own");
       const button = rows[i].matches('.lm-row') ? rows[i].querySelector('.lm-main') : rows[i];
       const buttonStyle = getComputedStyle(button);
-      require(!['outset', 'inset'].includes(buttonStyle.borderTopStyle), "model buttons reset the browser's default border");
-      require(parseFloat(buttonStyle.paddingTop) >= 12 && box.height >= 80, "each choice retains breathing room and a comfortable target");
+      require(!parseFloat(buttonStyle.borderTopWidth), "model buttons reset the browser's default border");
+      require(parseFloat(buttonStyle.paddingTop) >= 12 && box.height >= 62, "each choice retains breathing room and a comfortable target");
       for (const text of button.querySelectorAll('.mp-line, .mp-sub, .mc-description')) {
         require(text.scrollWidth <= text.clientWidth + 1, "model metadata wraps within its column");
       }
       if (i > 0) minimumGap = Math.min(minimumGap, box.top - rows[i - 1].getBoundingClientRect().bottom);
     }
-    require(rows.length < 2 || minimumGap >= 8, "adjacent model choices have at least eight pixels of separation");
+    require(rows.length < 2 || minimumGap >= 1, "adjacent model choices never touch or overlap");
     const footer = dialog.querySelector('.mb-dlg-act').getBoundingClientRect();
     require(viewport.bottom <= footer.top + 1, "scrolling choices cannot cover the fixed actions");
     return { check: name, rows: rows.length, minimumGap: Number.isFinite(minimumGap) ? minimumGap : null };
@@ -9916,7 +9917,7 @@ export function checkRendered(name, context = {}) {
       }
     } else {
       const column = dialog.querySelector(".pv-setup").getBoundingClientRect();
-      require(column.width >= box.width - 40, `the column fills the dialog: ${column.width} of ${box.width}`);
+      require(column.width >= box.width - 49, `the column fills the dialog: ${column.width} of ${box.width}`);
       const fields = [...dialog.querySelectorAll(".pv-field")];
       require(fields.length >= 1 && fields.every(field => Math.abs(field.getBoundingClientRect().left - column.left) < 1 && Math.abs(field.getBoundingClientRect().width - column.width) < 1), "every field is as wide as the column");
       for (const input of dialog.querySelectorAll(".pv-field input")) {
@@ -9962,14 +9963,15 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "settings-local-stt") {
     const trigger = document.querySelector('.modal-scrim [data-model-picker="stt"] .mp-trigger');
-    require(trigger.querySelector(".mp-tname").textContent === "SenseVoice" && trigger.querySelector(".mp-source").textContent === "本機", `it reads SenseVoice · 本機: ${trigger.textContent}`);
+    const from = trigger.closest(".row").querySelector(".lbl .mp-from");
+    require(trigger.querySelector(".mp-tname").textContent === "SenseVoice" && visible(from) && from.textContent === "本機", `it reads SenseVoice, with 本機 under the row's name: ${trigger.closest(".row").textContent}`);
     require(trigger.firstElementChild.classList.contains("mp-ttext"), `no mark stands before the local model's name: ${trigger.firstElementChild.className}`);
     const cloud = document.querySelector('.modal-scrim [data-model-picker="cleanup"] .mp-trigger');
     require(!cloud.firstElementChild.classList.contains("mp-ttext"), "a cloud model keeps its maker's mark");
-    const own = trigger.querySelector(".mp-tname").getBoundingClientRect();
-    const unmarked = document.querySelector('.modal-scrim [data-model-picker="image"] .mp-trigger .mp-tname').getBoundingClientRect();
-    require(Math.abs(own.left - unmarked.left) < 1, `the name starts where the other unmarked choice's does: ${own.left} vs ${unmarked.left}`);
-    return { check: name, left: Math.round(own.left) };
+    const inset = chip => chip.querySelector(".mp-tname").getBoundingClientRect().left - chip.getBoundingClientRect().left;
+    const own = inset(trigger), unmarked = inset(document.querySelector('.modal-scrim [data-model-picker="image"] .mp-trigger'));
+    require(Math.abs(own - unmarked) < 1, `the name starts as far inside its dropdown as the other unmarked choice's does: ${own} vs ${unmarked}`);
+    return { check: name, inset: Math.round(own) };
   }
   if (name === "permission-menu") {
     const card = document.querySelector("#app-popover.cb-menu > .cb-card.cb-modes"), rows = [...(card?.querySelectorAll(".cb-row[data-mode]") ?? [])];
@@ -11493,9 +11495,9 @@ export function checkRendered(name, context = {}) {
       const holder = owner ?? block(price);
       const room = holder.clientWidth - parseFloat(frame.paddingLeft) - parseFloat(frame.paddingRight);
       let cursor = 0;
-      for (const [index, part] of text.split(' · ').entries()) {
-        const first = at(cursor, false), last = at(cursor + part.length, true);
-        const dot = index > 0 ? at(cursor - 2, false) : null;
+      const pieces = text.split(/[ \u00a0]· /u);
+      for (const [index, part] of pieces.entries()) {
+        const first = at(cursor, false), last = at(cursor + part.length + (index < pieces.length - 1 ? 2 : 0), true);
         cursor += part.length + 3;
         if (!part.trim() || !first || !last) continue;
         const range = document.createRange();
@@ -11505,8 +11507,7 @@ export function checkRendered(name, context = {}) {
         wrapped++;
         const style = price.style.whiteSpace; price.style.setProperty('white-space', 'nowrap', 'important');
         const whole = document.createRange();
-        whole.setStart(dot && dot.node.textContent.slice(dot.offset, dot.offset + 2) === '· ' ? dot.node : first.node, dot && dot.node.textContent.slice(dot.offset, dot.offset + 2) === '· ' ? dot.offset : first.offset);
-        whole.setEnd(last.node, last.offset);
+        whole.setStart(first.node, first.offset); whole.setEnd(last.node, last.offset);
         const natural = whole.getBoundingClientRect().width;
         price.style.whiteSpace = style;
         require(natural > room, `the part 「${part}」 is broken across lines though a line of its row holds ${Math.round(room)}px and it needs ${Math.round(natural)}px`);

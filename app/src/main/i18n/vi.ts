@@ -892,7 +892,7 @@ export const vi = {
   "chooser.sources": "Kết nối nguồn khác",
   "chooser.use": "Dùng mô hình này",
   "chooser.downloadUse": "Tải xuống và dùng",
-  "chooser.selection": "Đã chọn:",
+  "chooser.selection": "Đã chọn: ",
   "chooser.effort": "Mức suy luận",
   "chooser.favorites": "Yêu thích",
   "chooser.all": "Tất cả mô hình",

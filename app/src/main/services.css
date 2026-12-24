@@ -9,7 +9,7 @@
 .svc-now { display: block; font-size: var(--fs-2xs); color: var(--text-3); overflow-wrap: anywhere; }
 .svc-item.off .nm { color: var(--text-2); }
 .svc-tag { margin-inline-start: var(--sp-2); font-size: var(--fs-2xs); font-weight: 400; color: var(--text-3); }
-.svc-why { margin: 0; }
+.svc-view > .svc-why { margin: 0 var(--card-pad); font-size: var(--fs-xs); line-height: 18px; }
 .cs-item.found, .cs-list.found > .cs-item { background: var(--accent-soft); }
 
 .slist > .btn.svc-srv { width: 100%; gap: var(--sp-3); flex-wrap: nowrap; border: 0; background: transparent; font-weight: var(--weight-regular); text-align: start; }
@@ -35,8 +35,6 @@
 
 
 .svc-page { display: grid; grid-template-columns: minmax(0, 1fr); }
-.svc-head.sub > .ic { display: inline-flex; align-items: center; flex: none; }
-.svc-head.sub > .ic :is(.mono.md, .i) { width: 20px; height: 20px; }
 .svc-tested { display: flex; align-items: center; gap: var(--sp-1); margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
 .svc-tested.ok { color: var(--ok); }
 .svc-tested.ok .i { width: 16px; height: 16px; animation: svc-tested-pop 0.36s cubic-bezier(0.2, 0.8, 0.2, 1.4); }
@@ -50,7 +48,6 @@
 .svc-card .ctl .field { flex: 0 1 232px; width: 232px; min-width: 96px; }
 .svc-card .ctl .field input { min-width: 0; width: 100%; }
 .svc-card .ctl .btn:not(.icon) { min-height: var(--h-field); }
-.svc-card .ctl .sel { width: 232px; max-width: 100%; justify-content: space-between; }
 .svc-card > :is(.svc-tested, .svc-note) { margin: 0; padding: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
 .svc-card > .svc-tested.ok { color: var(--ok); }
 .svc-card > .svc-tested.err { color: var(--err); }

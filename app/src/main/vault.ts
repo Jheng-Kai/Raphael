@@ -2,7 +2,7 @@ import { connectorsSetKey, connectorsStatus, core } from "./api";
 import { composioKeyProblem } from "./connections";
 import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
-import { actionRow, backButton, btn, esc, fieldHTML, ico, iconButton, openMenu, pageBar, tabs } from "./ui";
+import { actionRow, backButton, btn, dotted, esc, fieldHTML, ico, iconButton, openMenu, pageBar, tabs } from "./ui";
 import { libraryLabelHTML } from "./skill-library";
 import { confirmDelete, openDialog } from "./member-dialogs";
 import { bindNavLayer } from "./nav-layers";
@@ -23,6 +23,7 @@ export interface VaultView {
 }
 export const emptyVaultView = (): VaultView => ({ entries: [], filter: "all", loaded: false, error: "", busy: false, editing: null, kind: null, preview: null });
 const kinds = ["login", "contact", "card"] as const;
+const KIND_ICONS = { login: "globe", contact: "person", card: "wallet", key: "lock" } as const;
 const privateFields = { login: ["username", "password"], contact: ["name", "address", "phone", "email"], card: ["name", "number", "expiry", "cvc"], key: ["value"] } as const;
 const COMPOSIO = "composio";
 const composioEntry = (): VaultEntry => ({ id: COMPOSIO, kind: "key", label: "Composio", hint: t("vault.composioHint"), origin: "", system: "composio" });
@@ -54,7 +55,7 @@ function pageHTML(v: VaultView): string {
   const remove = editing ? iconButton("trash", word("remove"), ' data-vault="remove"', "", { danger: true }) : "";
   const head = pageBar(backButton(word("back"), ' data-vault="cancel" data-k="vault-back"'),
     `<h1 class="vault-page-name" id="set-title" tabindex="-1">${esc(title)}</h1>`, remove);
-  const save = actionRow({ cls: "vault-actions", primary: { label: esc(word("save")), kind: "sm", attrs: ' data-vault="save" data-k="vault-save"' } });
+  const save = actionRow({ cls: "vault-actions cs-dlg-act", primary: { label: esc(word("save")), attrs: ' data-vault="save" data-k="vault-save"' } });
   const status = (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "");
   if (editing && v.values === null) return `<section class="vault vault-page" aria-labelledby="set-title">${head}${status}${v.error ? "" : `<p class="dim">${esc(word("busy"))}</p>`}</section>`;
   const body = composio
@@ -71,7 +72,7 @@ function pageHTML(v: VaultView): string {
 
 const rowHTML = (e: VaultEntry): string =>
   `<div class="row row-open skl-entry skl-pack vault-row" data-vault-row="${esc(e.id)}">` +
-  `<button type="button" class="btn skl-open" data-vault="edit" data-id="${esc(e.id)}">${libraryLabelHTML(e.label, [e.origin, e.hint].filter(Boolean).join(" · "))}</button></div>`;
+  `<button type="button" class="btn skl-open" data-vault="edit" data-id="${esc(e.id)}"><span class="vault-tile" aria-hidden="true">${ico(KIND_ICONS[e.kind])}</span>${libraryLabelHTML(e.label, dotted([e.origin, e.hint].filter(Boolean).join(" · ")))}<span class="chev" aria-hidden="true">${ico("right")}</span></button></div>`;
 
 export function vaultHTML(v: VaultView): string {
   if (v.kind) return pageHTML(v);

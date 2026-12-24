@@ -623,7 +623,7 @@ describe("Models", () => {
     const full = card({});
     expect(full).toContain('<p class="spend-value"><strong class="num">US$1.20</strong></p>');
     expect(full).toContain('role="progressbar" aria-label="每月上限" aria-valuemin="0" aria-valuemax="100" aria-valuenow="12"><i style="width:12%">');
-    expect(full).toContain("照目前速度，月底約 US$2.50 · 上限 US$10.00，已用 12%");
+    expect(full).toContain("照目前速度，月底約 US$2.50\u00a0· 上限 US$10.00，已用 12%");
     expect(card({ spend: { ...spend, month_usd: 14 } })).toContain('aria-valuenow="100"');
     const unknown = card({ spend: null });
     expect(unknown).toContain("暫時無法取得");
@@ -633,7 +633,7 @@ describe("Models", () => {
   test("with no monthly limit the card says 未設上限 and draws no bar, and its gear at the top right opens the limit", () => {
     const usage = tab("usage", { spend: { ...spend, limit_usd: null }, brain: { ...brain, monthly_limit_usd: null } });
     const card = /<div class="spend-card"[\s\S]*?<\/div><\/section>/.exec(usage)![0];
-    expect(card).toContain("照目前速度，月底約 US$2.50 · 未設上限");
+    expect(card).toContain("照目前速度，月底約 US$2.50\u00a0· 未設上限");
     expect(card).not.toContain("progressbar");
     expect(card).toMatch(/<button type="button" class="btn icon row spend-cap" aria-label="每月上限" title="每月上限" data-act="usage-cap" data-k="usage-cap" aria-haspopup="dialog" aria-expanded="false"><svg[^>]*>[\s\S]*?<\/svg><\/button><\/div><\/section>$/);
     expect(tab("usage", { brain: null })).toMatch(/data-act="usage-cap"[^>]*disabled>/);
@@ -681,17 +681,17 @@ describe("Models", () => {
     }
   });
 
-  test("puts the price of what is chosen under each model's name, its picker beside, one self-contained row each", () => {
+  test("puts the provider and the price of what is chosen under each model's name, its picker beside, one self-contained row each", () => {
     const html = tab("models");
-    for (const [name, k, role, price, chosen] of [
-      ["語音轉文字", "stt-model", "stt", "每分鐘 $0.0067", "Scribe v2"],
-      ["整理文字", "model", "cleanup", "輸入 $0.10 / 輸出 $0.40 約每百萬字", "GPT-6 Luna"],
-      ["拉斐爾的快速提問", "quick-model", "answer", "輸入 $0.10 / 輸出 $0.40 約每百萬字", "GPT-6 Luna"],
+    for (const [name, k, role, price, chosen, source] of [
+      ["語音轉文字", "stt-model", "stt", "每分鐘 $0.0067", "Scribe v2", "OpenRouter"],
+      ["整理文字", "model", "cleanup", "輸入 $0.10 / 輸出 $0.40 約每百萬字", "GPT-6 Luna", "OpenRouter"],
+      ["拉斐爾的快速提問", "quick-model", "answer", "輸入 $0.10 / 輸出 $0.40 約每百萬字", "GPT-6 Luna", "OpenRouter\u00a0· 與回答模型相同"],
     ]) {
       const row = rowOf(html, name);
       expect(row).toContain(`data-row="${k}"`);
       expect(row).toContain(
-        `<span class="price num" data-price="${k}"><span class="price-part">${price}</span></span></div></div>` +
+        `<div class="d"><span class="mp-from">${source}</span> <span class="price num" data-price="${k}"><span class="price-part">${price}</span></span></div></div>` +
           `<div class="ctl"><span class="mp-slot" data-model-picker="${role}"><button type="button" class="sel mp-trigger" aria-haspopup="dialog"`,
       );
       expect(row).toMatch(new RegExp(`data-k="${k}">.*<strong class="mp-tname">${chosen}</strong>.*<svg`));
@@ -737,6 +737,7 @@ describe("Models", () => {
     expect(modelPickerLook(local, "stt").current).toBe("elevenlabs/scribe-v2");
     const row = rowOf(tab("models", { brain: { ...brain, stt_engine: "local", stt_local_model: "sensevoice" } }), "語音轉文字");
     expect(row).toContain('<strong class="mp-tname">SenseVoice</strong><span class="mp-source">本機</span>');
+    expect(row).toContain('<div class="d"><span class="mp-from">本機</span> <span');
     expect(row).toContain('data-price="stt-model"><span class="price-part">免費</span></span>');
   });
 
