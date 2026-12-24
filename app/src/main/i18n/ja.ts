@@ -322,7 +322,7 @@ export const ja = {
   "cards.cancelled": "キャンセル済み",
   "cards.failed": "完了できませんでした",
   "cards.show": "内容を表示",
-  "cards.hide": "詳細を隠す",
+  "cards.hide": "内容を隠す",
   "cards.retained": "操作を完了できませんでした。下書きと設定は残っています。",
   "agent.unfinished.closed": "返信が完了する前に Raphael が終了しました。",
   "agent.unfinished.connection": "返信の途中でモデルとの接続が切れました。",

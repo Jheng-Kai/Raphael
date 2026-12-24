@@ -320,7 +320,7 @@ export const zhTW = {
   "cards.cancelled": "已取消",
   "cards.failed": "未能完成",
   "cards.show": "顯示內容",
-  "cards.hide": "隱藏明細",
+  "cards.hide": "隱藏內容",
   "cards.retained": "操作未完成，草稿與設定還在。請再試一次。",
   "agent.unfinished.closed": "Raphael 關閉時，這則回覆還沒完成。",
   "agent.unfinished.connection": "回覆尚未完成，與模型的連線就中斷了。",

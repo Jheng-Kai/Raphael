@@ -67,6 +67,7 @@
 .tpl-row-t .card-disclosure { margin-top: var(--sp-1); }
 .tpl-row-t .card-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin-top: var(--sp-2); }
 .tpl-row-t .card-detail[hidden] { display: none; }
+.tpl-row-t .card-detail pre { padding-inline: 0; }
 .tpl-foot { margin: calc(-1 * var(--sp-1)) var(--card-pad) 0; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
 .tpl-apps { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .tpl-app { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 0 var(--sp-3) 0 var(--sp-2); border-radius: var(--r-pill); background: var(--surface-2); font-size: var(--fs-sm); color: var(--text); }

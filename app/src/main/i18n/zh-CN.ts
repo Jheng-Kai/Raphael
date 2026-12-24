@@ -357,7 +357,7 @@ export const zhCN = {
   "ownerQuestion.cancelled": "已取消",
   "cards.failed": "未能完成",
   "cards.show": "显示内容",
-  "cards.hide": "隐藏明细",
+  "cards.hide": "隐藏内容",
   "cards.retained": "操作未完成，草稿与设置还在。请再试一次。",
   "agent.unfinished.closed": "Raphael 关闭时，这条回复还没完成。",
   "agent.unfinished.connection": "回复尚未完成，与模型的连接就中断了。",

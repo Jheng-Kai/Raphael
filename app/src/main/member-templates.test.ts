@@ -286,3 +286,13 @@ test("the preview's refused name reads as the maker's: as close under its field 
   expect(read("member-store.css")).toContain(".tpl-import > .field-error { margin-top: calc(var(--sp-3) - var(--sp-5)); font-size: var(--fs-sm); line-height: 20px; }");
   expect(read("member-creator.css")).toContain(".cr-dialog .field-error { text-align: center; font-size: var(--fs-sm); }");
 });
+
+test.each(["en", "zh-TW", "zh-CN", "ja", "ko", "de", "es", "fr", "it", "pt-BR", "ru", "tr", "th", "vi", "id"] as const)("%s names the same thing when a disclosure is shut and open", locale => {
+  const noun = { en: "details", "zh-TW": "內容", "zh-CN": "内容", ja: "内容", ko: "세부 정보", de: "Details", es: "detalles", fr: "détails", it: "dettagli", "pt-BR": "detalhes", ru: "подробности", tr: "Ayrıntıları", th: "รายละเอียด", vi: "chi tiết", id: "detail" }[locale];
+  expect(catalogs[locale]["cards.show"]).toContain(noun);
+  expect(catalogs[locale]["cards.hide"]).toContain(noun);
+});
+
+test("the opened words of a skill start on the row's own line", () => {
+  expect(readFileSync(join(__dirname, "member-store.css"), "utf8")).toContain(".tpl-row-t .card-detail pre { padding-inline: 0; }");
+});
