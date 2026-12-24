@@ -93,7 +93,7 @@
 .tpr-row-t b { font-size: var(--fs-sm); line-height: 20px; font-weight: var(--weight-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tpr-row-t span { font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tpr-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
-.tpr-field h4 { margin: 0 var(--card-pad); font-size: var(--fs-xs); line-height: 18px; font-weight: var(--weight-regular); color: var(--text-2); }
+.tpr-field h4 { min-width: 0; margin: 0 var(--card-pad); overflow-wrap: anywhere; font-size: var(--fs-xs); line-height: 18px; font-weight: var(--weight-regular); color: var(--text-2); }
 .mb-dialog .mb-dlg-body .tpr-box { padding: var(--card-pad); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); font-size: var(--fs-sm); line-height: 20px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .tpl-hero, .tpr-hero, .tpl-apps, .tpr-app { overflow-wrap: anywhere; }
 .tpl-app > span, .tpr-app > b { min-width: 0; }
