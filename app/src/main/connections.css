@@ -29,7 +29,7 @@
 .cs-bar[data-under], .cs-bar[data-under] .field { transition: none; }
 .sel.cs-add { flex: none; gap: var(--sp-1); padding: 0 var(--sp-2) 0 var(--sp-3); border: var(--hair) solid var(--row-line); border-radius: var(--r-pill); background: var(--rise); }
 .sel.cs-add:is(:hover, [aria-expanded="true"]):not(:disabled) { background: color-mix(in srgb, var(--text) 8%, var(--rise)); }
-.cs-chips { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); margin: calc(var(--sp-3) - var(--sp-1)) calc(-1 * var(--sp-1)) calc(-1 * var(--sp-1)); padding: var(--sp-1); overflow: hidden; }
+.cs-chips { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); clip-path: inset(calc(-1 * var(--sp-1))); }
 .cs-chips > * { flex: none; }
 .cs-chip.btn, .cs-chip.sel { height: var(--h-tab); min-height: var(--h-tab); padding: 0 calc(var(--sp-2) + 1px); border: 1px solid transparent; border-radius: var(--r-pill); background: var(--fill); font-size: var(--fs-xs); }
 .cs-chip.sel { gap: calc(var(--sp-1) + 2px); }
