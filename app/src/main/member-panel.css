@@ -31,7 +31,8 @@
 .mb-det .mb-routine-row:last-child > .mb-rt.btn { border-end-start-radius: calc(var(--r-lg) - var(--hair)); }
 :root[data-keys] .mb-det .mb-rt.btn:focus-visible { outline-offset: -2px; }
 .mb-det .mb-routine-row > .mb-rt.btn:is(:hover, :active):not(:disabled) { background: transparent; }
-.mb-routine-row .mb-rt-main span { white-space: normal; overflow-wrap: anywhere; }
+.mb-routine-row .mb-rt-main span { white-space: pre-line; overflow-wrap: anywhere; }
+.mb-routine-row .mb-rt-main > .mb-rt-error { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
 .mb-dialog.rv-dialog { width: min(563px, 100%); max-height: min(704px, 100%); }
 .rv-dialog .mb-dlg-body { mask-image: linear-gradient(transparent, var(--text) var(--sp-4), var(--text) calc(100% - var(--sp-5)), transparent); }

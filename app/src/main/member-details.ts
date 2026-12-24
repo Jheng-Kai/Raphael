@@ -124,9 +124,10 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   }
 
   function routineRowHTML(routine: Routine): string {
+    const times = routine.when && !routine.when.webhook ? routineStatus({ ...routine, last_error: "" }) : "";
     return (
       `<div class="mb-routine-row" data-k="routine-row:${routine.id}"><button type="button" class="btn mb-rt${routine.when ? " is-event" : ""}" data-det="routine-open" data-id="${routine.id}" data-routine="${routine.id}" data-k="routine:${routine.id}">` +
-      `<span class="mb-rt-main"><b>${esc(routine.title)}</b><span>${routineSentenceHTML(routine)}</span>${routine.when || routine.last_error ? `<span>${esc(routineStatus(routine))}</span>` : ""}</span>` +
+      `<span class="mb-rt-main"><b>${esc(routine.title)}</b><span>${routineSentenceHTML(routine)}</span>${times ? `<span>${esc(times)}</span>` : ""}${routine.last_error ? `<span class="mb-rt-error">${esc(routine.last_error)}</span>` : ""}</span>` +
       `</button>${tg(savingRoutines.get(routine.id) ?? routine.enabled, t("members.routineSwitch", { p0: routine.title }), ` data-det="routine-toggle" data-id="${routine.id}" data-k="routine-toggle:${routine.id}"${savingRoutines.has(routine.id) ? " disabled" : ""}`)}</div>`
     );
   }
