@@ -21,6 +21,6 @@ export default [
   conversation("event-routine-find-group", "Find reveals a selected receipt inside its collapsed group and keeps it through refresh", "collapse", [findKey(), type('.mb-chat:not([hidden]) .ra-find-input', 'Sample briefing'), wait('[data-event-group][open] .handoff-detail mark.is-current'), {action: "event-storm", selector: ".mb-chat:not([hidden]) .ra-scroll", roster: true, wheelBy: 0, measure: {name: "event-find-presence", enforce: false}, limits: {replacedFaces: 0, longTaskMs: 600}}]),
   conversation("event-routine-spacing", "Receipts add no vertical gaps between replies or media cards", "spacing"),
   conversation("event-calendar-line", "A calendar receipt from an earlier version keeps the event name as words, with nothing to open", "calendar"),
-  scene("sidebar-row-time", "A row shows the name and one line with no time, and its overflow appears under the pointer", [{action: "member-column", collapsed: false}, hover('[data-member="1"]'), check("sidebar-row-time")], {presence: "clean"}),
+  scene("sidebar-row-time", "A row shows the name and one line with no time or menu button on hover", [{action: "member-column", collapsed: false}, hover('[data-member="1"]'), check("sidebar-row-time")], {presence: "clean"}),
   scene("sidebar-group-author", "The group preview names its author", [{action: "member-column", collapsed: false}, check("sidebar-group-author")], {presence: "clean"}),
 ];
