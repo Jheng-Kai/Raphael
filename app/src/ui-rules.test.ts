@@ -857,3 +857,9 @@ test("in a short window the chooser's list keeps the same room at both sides", (
   const picker = read(join(MAIN, "model-picker.css")).replace(/\r\n/g, "\n");
   expect(picker).toMatch(/^  \.mc-scroll \{ flex: none; padding-right: var\(--in\); padding-bottom: 0; overflow: visible; mask-image: none; \}$/m);
 });
+
+test("a warning under a row wraps, and the row after it keeps its divider (R-UI-187)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect(shared).toMatch(/^:is\(\.set-content, \.svc-page, \.ms-pane\) \.slist > \.note \+ \.row::before \{ display: block; \}$/m);
+  expect(shared).toMatch(/^\.slist > \.note > \.st \{ white-space: normal; \}$/m);
+});

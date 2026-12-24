@@ -447,6 +447,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 :is(.modal-body, .svc-page, .ms-pane, .mb-dlg-body) .slist > .row { min-height: 56px; padding: var(--sp-3) 0; }
 .modal-body .slist > .row + .row::before, .modal-body .slist > .note + .row::before { display: none; }
 :is(.set-content, .svc-page, .ms-pane) .slist > .row + .row::before { display: block; }
+:is(.set-content, .svc-page, .ms-pane) .slist > .note + .row::before { display: block; }
 .modal-body .sgroup > .data-heading { padding-inline: var(--card-pad); }
 :is(.modal-body, .svc-page, .ms-pane, .mb-dlg-body) :is(h1, .sgroup > h2, .sgroup > h3, .sgroup > .data-heading, .sgroup > .foot, .sgroup > .ua-note, .vault-heading h2, .vault > .dim, .run-allowance > header h2, .pv-directory h3, .pv-group-note, .set-content > .missing-note, .svc-view > .svc-why, .about-brand) { border-inline: var(--hair) solid transparent; }
 .set-content { width: 100%; max-width: none; }
@@ -519,6 +520,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .slist .ctl .sel { max-width: 100%; justify-content: space-between; }
 .slist > .row > .ctl .btn:not(.icon) { min-height: var(--h-ctl); padding: 3px calc(var(--sp-3) - 1px); font-size: var(--fs-xs); line-height: calc(var(--h-ctl) - 8px); }
 .slist > .note { margin-top: -4px; padding: 0 0 var(--sp-3); }
+.slist > .note > .st { white-space: normal; }
 .slist.about { margin-top: var(--sp-4); }
 .sgroup > .foot { margin: var(--sp-2) var(--card-pad) 0; max-width: none; line-height: 18px; }
 .row-shortcut .caps { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--h-ctl); }
