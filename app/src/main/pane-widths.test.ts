@@ -158,6 +158,36 @@ test("both limits snap inward on every grid even when only one more screen pixel
   }
 });
 
+test("a single precision display ratio keeps a limit exactly on a pair of screen pixels", () => {
+  for (const zoom of [80, 90, 100, 110, 125, 140, 150, 175, 200]) {
+    for (const scale of [100, 125, 150, 200]) {
+      const grid = zoom * scale / 10000;
+      setPixelGrid(grid);
+      const expected = paneWidths(1544, 400, 720, false, true);
+      setPixelGrid(Math.fround(grid));
+      expect(paneWidths(1544, 400, 720, false, true)).toEqual(expected);
+    }
+  }
+  setPixelGrid(Math.fround(1.4));
+  const { side, panel } = paneWidths(1544, 400, 720, false, true);
+  expect(side).toEqual({ min: 240, shown: 400, max: 400 });
+  expect(panel).toEqual({ min: 300, shown: 720, max: 720 });
+  setPixelGrid(Math.fround(1.1));
+  expect(paneWidths(1124, 400, 300, false, true).panel).toEqual({ min: 300, shown: 300, max: 300 });
+});
+
+test("the initial layout uses the fractional window width even before the grid is visible", () => {
+  const read = vi.spyOn(document.documentElement, "getBoundingClientRect").mockReturnValue({ width: 1121.75 } as DOMRect);
+  try {
+    localStorage.setItem(panelKey, "720");
+    const { panel } = mount(1122);
+    expect(range(panel)).toEqual([300, 416, 416]);
+    read.mockReturnValue({ width: 1122 } as DOMRect);
+    window.dispatchEvent(new Event("resize"));
+    expect(range(panel)).toEqual([300, 418, 418]);
+  } finally { read.mockRestore(); }
+});
+
 test("the list folds only below 150 and opens only above 170", () => {
   const { side } = mount(1120);
   for (const [x, folded] of [[150, false], [149, true], [150, true], [170, true], [171, false], [170, false]] as const) {

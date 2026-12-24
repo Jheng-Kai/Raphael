@@ -71,7 +71,7 @@ class Panes {
 
   private measure = (): void => {
     if (!this.list?.edge.isConnected && !this.details?.edge.isConnected) return;
-    this.view = document.querySelector(".wbody")?.getBoundingClientRect().width || innerWidth;
+    this.view = document.documentElement.getBoundingClientRect().width || innerWidth;
     if (!this.list) this.defaultList = document.getElementById("nav")?.getBoundingClientRect().width || this.defaultList;
     this.place();
   };

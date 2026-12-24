@@ -5,9 +5,12 @@ let perPx = 1;
 export const pixelScale = (): number => perPx;
 
 export function setPixelGrid(pixels: number): void {
-  if (!Number.isFinite(pixels) || pixels <= 0 || pixels === perPx) return;
-  perPx = pixels;
-  document.documentElement.style.setProperty("--px", `${1 / pixels}px`);
+  if (!Number.isFinite(pixels) || pixels <= 0) return;
+  const decimal = Number(pixels.toFixed(6));
+  const scale = Math.fround(decimal) === pixels ? decimal : pixels;
+  if (scale === perPx) return;
+  perPx = scale;
+  document.documentElement.style.setProperty("--px", `${1 / scale}px`);
   window.dispatchEvent(new Event("raphael:pixel-grid"));
 }
 
