@@ -1,5 +1,6 @@
 import * as api from "./api";
 import { cardDisclosureHTML } from "./card";
+import { isTopLayer } from "./dismissals";
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
@@ -41,23 +42,54 @@ export function starterTemplate(index: number): MemberTemplate {
     connections: app ? [app] : []};
 }
 
+type PreviewRequest = { current?: () => boolean; starter?: boolean };
+
+export function templateRequests() {
+  let pending: HTMLButtonElement[] = [];
+  function cancel(): void {
+    for (const button of pending) button.disabled = false;
+    pending = [];
+  }
+  async function start(button: HTMLElement, load: (current: () => boolean) => Promise<void>): Promise<void> {
+    const dialog = button.closest<HTMLElement>(".mb-dialog");
+    if (!dialog || !isTopLayer(dialog) || pending.some(item => item === button)) return;
+    cancel();
+    const buttons = [...dialog.querySelectorAll<HTMLButtonElement>("button[data-dlg]")].filter(item =>
+      item === button || button.dataset.id && item.dataset.id === button.dataset.id && item.dataset.dlg === button.dataset.dlg);
+    pending = buttons;
+    for (const item of buttons) item.disabled = true;
+    const current = (): boolean => pending === buttons && button.isConnected && isTopLayer(dialog);
+    try { await load(current); }
+    catch (error) { if (current()) toaster.info(templateErrorText(error)); }
+    finally { if (pending === buttons) cancel(); }
+  }
+  return { start, cancel };
+}
+
 export function openTemplateGallery(create: (member: NewMember) => Promise<Member | null>, groupId: number | null, done: () => void): void {
-  const dialog = openDialog({title: t("template.gallery"), cls: "template-starters", body: `<p>${esc(t("template.galleryHelp"))}</p><div class="template-gallery">` +
+  const previews = templateRequests();
+  const finish = (): void => { dialog.close(); done(); };
+  const dialog = openDialog({title: t("template.gallery"), onDetach: previews.cancel, cls: "template-starters", body: `<p>${esc(t("template.galleryHelp"))}</p><div class="template-gallery">` +
     STARTERS.map(([, avatar], index) => btn(slimeFaceHTML({id: -index - 1, avatar: `slime:${avatar}`}, 54) + `<span>${esc(starterTemplate(index).name)}</span>`, "template-starter", ` data-dlg="starter" data-index="${index}"`)).join("") + `</div>`,
     actions: {secondary: btn(esc(t("template.open")), "", ' data-dlg="open"')},
     onAct(action, button) {
-      if (action === "starter") void previewTemplate(starterTemplate(Number(button.dataset.index)), `slime:${STARTERS[Number(button.dataset.index)][1]}`, create, groupId, () => {dialog.close(); done();});
-      if (action === "open") void api.memberTemplateFile("open").then(text => {
-        if (text !== null) return previewTemplateFile(text, create, groupId, () => {dialog.close(); done();});
-      }).catch(error => toaster.info(templateErrorText(error)));
+      void previews.start(button, async current => {
+        if (action === "starter") {
+          const index = Number(button.dataset.index);
+          await previewTemplate(starterTemplate(index), `slime:${STARTERS[index][1]}`, create, groupId, finish, undefined, {current, starter: true});
+        } else if (action === "open") {
+          const text = await api.memberTemplateFile("open");
+          if (current() && text !== null) await previewTemplateFile(text, create, groupId, finish, current);
+        }
+      });
     }});
 }
 
-export function previewTemplateFile(text: string, create: (member: NewMember) => Promise<Member | null>, groupId: number | null, done: () => void): Promise<void> {
+export function previewTemplateFile(text: string, create: (member: NewMember) => Promise<Member | null>, groupId: number | null, done: () => void, current?: () => boolean): Promise<void> {
   let raw: unknown;
   try { raw = parseTemplateFile(text); }
   catch (error) { toaster.info(templateErrorText(error)); return Promise.resolve(); }
-  return previewTemplate(raw, "slime:blue-plain", create, groupId, done);
+  return previewTemplate(raw, "slime:blue-plain", create, groupId, done, undefined, {current});
 }
 
 export interface ScanFinding { kind: "secret" | "injection"; path: string }
@@ -145,15 +177,16 @@ function observeTemplateText(root: HTMLElement) {
   return { measure, stop: () => observer.disconnect() };
 }
 
-export async function previewTemplate(raw: unknown, avatar: string, create: (member: NewMember) => Promise<Member | null>, groupId: number | null, done: () => void, catalogId?: string): Promise<void> {
+export async function previewTemplate(raw: unknown, avatar: string, create: (member: NewMember) => Promise<Member | null>, groupId: number | null, done: () => void, catalogId?: string, request: PreviewRequest = {}): Promise<void> {
   try {
     const {template, findings = []} = await api.core<{template: MemberTemplate; findings?: ScanFinding[]}>("members.template", catalogId ? {action: "catalog-preview", catalog_id: catalogId} : {action: "preview", template: raw});
+    if (request.current && !request.current()) return;
     let made: Member | null = null, busy = false, typed = template.name, empty = false;
     const connected = new Set<string>();
     const body = (): string => `<div class="tpl-import" data-member-template>` +
       `<label class="mp-label">${esc(t("members.name"))}<input class="mb-fin" data-template-name value="${esc(made?.name || typed)}"${made ? " disabled" : ""}${empty ? ' aria-invalid="true"' : ""}></label>` +
       (empty ? `<p class="note field-error" role="alert">${esc(t("members.nameEmpty"))}</p>` : "") +
-      templateContents({...template, connections: []}, findings, {thirdParty: true, face: slimeFaceHTML({id: -1, avatar}, 64)}) +
+      templateContents({...template, connections: []}, findings, {thirdParty: !request.starter, face: slimeFaceHTML({id: -1, avatar}, 64)}) +
       (template.connections.length ? `<section class="tpl-sec"><h4>${esc(t("template.connections"))}</h4><div class="tpl-card">${template.connections.map(app => `<div class="tpl-row" data-template-connection="${esc(app)}" data-connected="${connected.has(app)}">${appMarkHTML(app)}<div class="tpl-row-t"><b>${esc(connectionName(app))}</b><span>${esc(t("template.connectHelp"))}</span></div>${btn(esc(t(connected.has(app) ? "conn.signedIn" : "template.connect")), "sm", ` data-dlg="connect" data-app="${esc(app)}"${!made || busy || connected.has(app) ? " disabled" : ""}`)}</div>`).join("")}</div></section>` : "") + `</div>`;
     const dialog = openDialog({title: t("template.preview"), cls: "template-preview", body: body(),
       navigationSuspend: true, onClosing: () => disclosure.stop(),
@@ -195,7 +228,9 @@ export async function previewTemplate(raw: unknown, avatar: string, create: (mem
       field.removeAttribute("aria-invalid");
       dialog.el.querySelector(".field-error")?.remove();
     });
-  } catch (error) {toaster.info(templateErrorText(error, catalogId ? "store" : "file"));}
+  } catch (error) {
+    if (!request.current || request.current()) toaster.info(templateErrorText(error, catalogId ? "store" : "file"));
+  }
 }
 
 async function connectTemplateApp(name: string): Promise<string> {

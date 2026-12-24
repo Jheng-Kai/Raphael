@@ -29,6 +29,8 @@ export interface DialogOptions {
   onEnter?(dialog: Dialog): void;
   canClose?(): boolean;
   onClosing?(): void;
+  onDetach?(): void;
+  onResume?(): void;
   onClose?(): void;
   cls?: string;
   noClose?: boolean;
@@ -69,6 +71,7 @@ export function openDialog(o: DialogOptions): Dialog {
         document.activeElement !== document.body &&
         !scrim.contains(document.activeElement);
       o.onClosing?.();
+      o.onDetach?.();
       scrim.remove();
       document.removeEventListener("keydown", onKey, true);
       if (!keepFocus) opener?.focus({ preventScroll: true });
@@ -120,6 +123,7 @@ export function openDialog(o: DialogOptions): Dialog {
   });
   let backFocus: HTMLElement | null = null;
   const detach = (): void => {
+    o.onDetach?.();
     backFocus = dialog.el.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
     stopOutside();
     stopLocale();
@@ -136,7 +140,7 @@ export function openDialog(o: DialogOptions): Dialog {
     ),
     restore: () => {
       if (o.navigationRestore) return o.navigationRestore();
-      if (canResume) return () => { if (open) attach(backFocus); };
+      if (canResume) return () => { if (open) { attach(backFocus); o.onResume?.(); } };
     },
   };
   function attach(focus: HTMLElement | null): void {

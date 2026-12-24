@@ -1,5 +1,9 @@
 # Members and sidebar
 
+## Store navigation and preview origins
+
+In store-home, go Back during loading and Forward after the reply. Entries appear without another read. Press a featured entry twice, choose another or leave. Only the last choice on the same visit opens. In member-template-starter the bundled recipe has no third party notice. Local files and catalogue recipes keep it, and scan warnings remain for all sources (R-STORE-04).
+
 ## Reading a routine or a template
 
 In details-routine-view and template-review-pages, open a dialog with no field or footer action. Its named container takes focus, Tab reaches its controls and Escape returns to the opener (R-MEMBER-FOCUS-01).

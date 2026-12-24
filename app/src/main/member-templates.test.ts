@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { previewTemplate, previewTemplateFile, starterTemplate, templateContents } from "./member-templates";
+import { stepOpenLayer } from "./dismissals";
 import { openMemberStore } from "./member-store";
 import { setLive } from "./live-size";
 import type { Member } from "./types";
@@ -348,4 +349,76 @@ test("each clipped instruction, personality, skill and schedule can be read at e
     document.querySelector<HTMLButtonElement>('.template-preview [data-dlg="close"]')!.click();
     expect(disconnect).toHaveBeenCalledOnce();
   } finally { vi.unstubAllGlobals(); }
+});
+
+function gallery(): HTMLElement {
+  const store = openMemberStore({groupId: null, create: vi.fn()});
+  store.el.querySelector<HTMLButtonElement>('[data-dlg="templates"]')!.click();
+  return document.querySelector(".template-starters")!;
+}
+
+test("only the latest starter opens once and a local starter keeps scan findings without a third party notice", async () => {
+  const root = gallery();
+  const [first, second] = root.querySelectorAll<HTMLButtonElement>('[data-dlg="starter"]');
+  let finish!: (value: unknown) => void;
+  api.core.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  first.click();
+  first.click();
+  expect(first.disabled).toBe(true);
+  expect(api.core).toHaveBeenCalledTimes(2);
+  api.core.mockResolvedValueOnce({template: starterTemplate(1), findings: [{kind:"injection", path:"template.instructions"}]});
+  second.click();
+  await flush();
+  finish({template: starterTemplate(0)});
+  await flush();
+  expect(document.querySelectorAll(".template-preview")).toHaveLength(1);
+  expect(document.querySelector<HTMLInputElement>("[data-template-name]")!.value).toBe(starterTemplate(1).name);
+  expect(said()).not.toContain(t("store.thirdParty"));
+  expect(said()).toContain(t("store.injection", {p0:t("members.instructions")}));
+});
+
+test("a closed gallery discards both the file chooser and a pending preview", async () => {
+  for (const action of ["open", "starter"]) {
+    const root = gallery();
+    const request = action === "open" ? api.memberTemplateFile : api.core;
+    let finish!: (value: unknown) => void;
+    request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const button = root.querySelector<HTMLButtonElement>(`[data-dlg="${action}"]`)!;
+    button.click();
+    button.click();
+    expect(button.disabled).toBe(true);
+    root.querySelector<HTMLButtonElement>('[data-dlg="close"]')!.click();
+    const reads = api.core.mock.calls.length;
+    finish(action === "open" ? JSON.stringify(starterTemplate(0)) : {template: starterTemplate(0)});
+    await flush();
+    expect(api.core.mock.calls).toHaveLength(reads);
+    expect(document.querySelector(".template-preview")).toBeNull();
+  }
+});
+
+test("Forward shows the catalogue received while away and never revives an old preview", async () => {
+  let finish!: (value: unknown) => void;
+  api.core.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const store = openMemberStore({groupId: null, create: vi.fn()});
+  expect(stepOpenLayer("back")).toBe(true);
+  expect(store.el.isConnected).toBe(false);
+  finish({entries: [{id:"writer",name:"Writer",creator:"Example",summary:"Text",category:"marketing",avatar:"small-horns-pink",featured:true}]});
+  await flush();
+  expect(stepOpenLayer("forward")).toBe(true);
+  const entries = [...store.el.querySelectorAll<HTMLButtonElement>('[data-dlg="store-preview"]')];
+  expect(entries).toHaveLength(2);
+  api.core.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  entries.forEach(button => button.click());
+  expect(entries.every(button => button.disabled)).toBe(true);
+  expect(api.core).toHaveBeenCalledTimes(2);
+  stepOpenLayer("back");
+  stepOpenLayer("forward");
+  finish({template: starterTemplate(1)});
+  await flush();
+  expect(document.querySelector(".template-preview")).toBeNull();
+  expect(entries.every(button => !button.disabled)).toBe(true);
+  api.core.mockResolvedValueOnce({template: starterTemplate(1)});
+  entries[0].click();
+  await flush();
+  expect(document.querySelector(".template-preview")!.textContent).toContain(t("store.thirdParty"));
 });
