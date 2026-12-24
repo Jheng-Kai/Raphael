@@ -102,16 +102,19 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
     const key = ({ dataset }: HTMLButtonElement) => dataset.app !== undefined ? `app:${dataset.app}`
       : dataset.skill !== undefined ? `skill:${dataset.skill}` : `plus:${dataset.plus}`;
     const before = [...sub.querySelectorAll("button")], at = before.indexOf(document.activeElement as HTMLButtonElement);
+    const scrolled = sub.querySelector(".pm-list")?.scrollTop ?? 0;
     sub.innerHTML = html; sub.dataset.drawn = html;
     nameCut(sub); placeMenu();
+    const list = sub.querySelector(".pm-list");
+    if (list) list.scrollTop = scrolled;
     if (at < 0) return;
     const rows = [...sub.querySelectorAll("button")], byKey = new Map(rows.map(row => [key(row), row]));
     for (let offset = 0; offset < before.length; offset++) {
       const next = before[at + offset], previous = before[at - offset];
       const target = (next && byKey.get(key(next))) ?? (previous && byKey.get(key(previous)));
-      if (target) { target.focus(); return; }
+      if (target) { target.focus({ preventScroll: true }); return; }
     }
-    rows[Math.min(at, rows.length - 1)]?.focus();
+    rows[Math.min(at, rows.length - 1)]?.focus({ preventScroll: true });
   }
 
   async function read(): Promise<void> {
