@@ -978,3 +978,13 @@ it("checks the fixed computer foot with and without overflowing notes", () => {
     expect(check).toThrow("out of sight");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
+
+it("lets no face into a card, its computer screen included", () => {
+  const browser = new Window(), { document } = browser;
+  document.body.innerHTML = '<section class="conversation-card" data-card-state="cancelled"><div data-card-screen><div class="desktop-boot-face"><i class="slime"></i></div></div></section>';
+  document.querySelector(".conversation-card").getBoundingClientRect = () => ({ width: 400, height: 80, left: 0, right: 400, top: 0, bottom: 80 });
+  vi.stubGlobal("document", document); vi.stubGlobal("getComputedStyle", browser.getComputedStyle.bind(browser));
+  try {
+    expect(() => checkRendered("card-shell")).toThrow("no face is inside a card");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
