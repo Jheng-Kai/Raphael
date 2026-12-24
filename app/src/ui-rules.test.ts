@@ -929,3 +929,11 @@ test("every custom colour of a switch, a tab and a chip stays out of forced colo
     'styles.css: .tg[aria-checked="true"]',
   ].sort());
 });
+
+test("the placeholder of Settings stands where the page will: the same heading line, cards, rows and gaps (R-UI-172)", () => {
+  const sheet = read(join(MAIN, "settings-polish.css"));
+  expect(sheet).toMatch(/^\.settings-loading \{ margin: 0; padding-inline: calc\(var\(--card-pad\) \+ var\(--hair\)\); [^}]*line-height: 18px;/m);
+  expect(sheet).toMatch(/^\.settings-skeleton \{ margin-top: var\(--sp-2\); [^}]*gap: var\(--sp-5\); \}/m);
+  expect(sheet).toMatch(/^\.skeleton-card \{ padding: 0 var\(--card-pad\); border-radius: var\(--r-card\); border: var\(--hair\) solid var\(--chip-edge\);/m);
+  expect(sheet).toMatch(/^\.skeleton-row \{[^}]*min-height: 56px; \}/m);
+});

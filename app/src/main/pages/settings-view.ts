@@ -440,6 +440,6 @@ export function paneHTML(v: SettingsView): string {
 export function loadingHTML(v: SettingsView): string {
   return settingsHeaderHTML(v) +
     `<p class="settings-loading" role="status">${esc(t("settings.loading"))}</p>` +
-    `<div class="settings-skeleton" aria-hidden="true">${Array.from({ length: 3 }, () =>
-      `<div class="skeleton-section"><i class="skeleton-heading"></i><div class="skeleton-card"><div class="skeleton-row"><i></i><i></i></div><div class="skeleton-row"><i></i><i></i></div></div></div>`).join("")}</div>`;
+    `<div class="settings-skeleton" aria-hidden="true">${Array.from({ length: 3 }, (_, at) =>
+      `<div class="skeleton-section">${at ? '<i class="skeleton-heading"></i>' : ""}<div class="skeleton-card"><div class="skeleton-row"><i></i><i></i></div><div class="skeleton-row"><i></i><i></i></div></div></div>`).join("")}</div>`;
 }
