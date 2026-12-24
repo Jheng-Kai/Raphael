@@ -11,9 +11,7 @@ export function answerOwnerPage(thread: HTMLElement, pageId: string, text: strin
   if (!card?.dataset.ownerQuestion) return false;
   const id = card.dataset.ownerQuestion;
   const answer = (): void => { void ownerQuestionAnswer(id, text).then(changed).catch(error => {
-    const notice = card.querySelector<HTMLElement>('[role="alert"]')!;
-    notice.textContent = describeError(error); notice.hidden = false;
-    cardFailure(card, answer);
+    cardFailure(card, answer, undefined, describeError(error));
   }); };
   answer();
   return true;
@@ -80,13 +78,10 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): v
     held.forEach(control => { control.disabled = true; });
     if (field) field.disabled = true;
     void ownerQuestionAnswer(id, answer).then(() => { dropAnswer(id); changed(); }).catch(error => {
-      let notice = card.querySelector<HTMLElement>('[role="alert"]');
-      if (!notice) { notice = document.createElement("p"); notice.setAttribute("role", "alert"); notice.className = "card-body cc-state"; card.append(notice); }
-      notice.textContent = describeError(error); notice.hidden = false;
       held.forEach(control => { control.disabled = false; });
       if (field) field.disabled = false;
       syncQuestionCard(card);
-      cardFailure(card, () => button.click());
+      cardFailure(card, () => button.click(), undefined, describeError(error));
     }).finally(() => { busy.delete(id); });
   });
 }
