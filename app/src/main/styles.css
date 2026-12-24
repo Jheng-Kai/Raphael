@@ -441,8 +441,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 :root[data-theme="dark"] .nav-em .em-d { display: block; }
 .modal-body { overflow-x: hidden; overflow-y: scroll; padding: var(--body-top, var(--body-pad)) calc(var(--body-pad) - var(--bar-w)) var(--body-pad) var(--body-pad); min-width: 0; min-height: 0; scroll-padding-top: calc(var(--bar-h) + var(--sp-4)); }
 .modal-body > *, .modal-body :is(.list, .slist, .cs-list, .cs) { max-width: none; }
-:is(.modal-body, .svc-page, .ms-pane) .slist { --slist-pad: var(--card-pad); padding-inline: var(--slist-pad); border-radius: var(--r-card); border: var(--hair) solid var(--chip-edge); background: var(--panel); }
-:is(.modal-body, .svc-page, .ms-pane) .slist > .row { min-height: 56px; padding: var(--sp-3) 0; }
+:is(.modal-body, .svc-page, .ms-pane, .mb-dlg-body) .slist { --slist-pad: var(--card-pad); padding-inline: var(--slist-pad); border-radius: var(--r-card); border: var(--hair) solid var(--chip-edge); background: var(--panel); }
+:is(.modal-body, .svc-page, .ms-pane, .mb-dlg-body) .slist > .row { min-height: 56px; padding: var(--sp-3) 0; }
 .modal-body .slist > .row + .row::before, .modal-body .slist > .note + .row::before { display: none; }
 :is(.set-content, .svc-page, .ms-pane) .slist:not(.about) > .row + .row::before { display: block; }
 .modal-body .sgroup > .data-heading { padding-inline: var(--card-pad); }
@@ -480,6 +480,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .mb-dlg-body, .cs-dlg-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-height: 0; padding: var(--sp-4) var(--sp-5) 0; overflow-x: hidden; overflow-y: auto; scroll-padding-block: var(--sp-4); }
 .mb-dlg-body:last-child, .cs-dlg-body:last-child { padding-bottom: var(--sp-5); }
 .mb-dlg-body:empty { display: none; }
+.mb-dlg-body > .sgroup:not(:first-child) { margin-top: var(--sp-3); }
+.mb-dlg-body > .sgroup:first-child { margin-top: 0; }
+.mb-dlg-body > .sgroup > h3 { margin: 0 0 var(--sp-3) var(--card-pad); font: 400 var(--fs-xs)/18px var(--ui); color: var(--text-2); }
 .mb-dlg-act, .cs-dlg-act { flex: none; padding: var(--sp-5) var(--sp-4) var(--sp-4); }
 .mb-dlg-act .btn:not(.icon), .cs-dlg-act .btn:not(.icon) { min-height: var(--h-field); padding: 0 calc(var(--sp-3) - 1px); font-size: var(--fs-sm); line-height: calc(var(--h-field) - 2px); }
 .sgroup { margin-top: var(--sp-5); }

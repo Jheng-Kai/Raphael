@@ -737,7 +737,7 @@ test("a Settings section's title starts where its card's words start: every styl
   const shared = read(join(MAIN, "styles.css"));
   expect(shared).toMatch(/^\.sgroup > h2 \{ margin: 0 0 var\(--sp-2\) var\(--card-pad\); \}$/m);
   expect(shared).toMatch(/^\.modal-body \.sgroup > \.data-heading \{ padding-inline: var\(--card-pad\); \}$/m);
-  expect(shared).toMatch(/^:is\(\.modal-body, \.svc-page, \.ms-pane\) \.slist \{ --slist-pad: var\(--card-pad\);/m);
+  expect(shared).toMatch(/^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) \.slist \{ --slist-pad: var\(--card-pad\);/m);
 });
 
 test("navigable Settings rows share an edge-to-edge hover layer (R-UI-187)", () => {
