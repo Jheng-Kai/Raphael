@@ -91,6 +91,8 @@ describe("what a task waits for", () => {
     expect(html).toContain(`${t("proactive.assign", { p0: "小森" })}<small>${t("proactive.tried")}</small>`);
     expect(html).toContain(`>${t("proactive.assign", { p0: "小葵" })}</button>`);
     expect(html).not.toMatch(/data-rz="(cancel|delete)"/);
+    expect(html).toMatch(/<\/b><\/div><span class="card-status is-waiting"/);
+    expect(html).not.toContain("card-close");
     const busy = waitingHTML(task({ state: "needs", waiting }), { ...LOOK, answering: key => key === "task:5" });
     expect(busy.match(/data-step="12" disabled/g)).toHaveLength(2);
   });
