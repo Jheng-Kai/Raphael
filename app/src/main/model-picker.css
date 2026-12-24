@@ -118,7 +118,7 @@
 @media (max-height: 560px) {
   .mc-pane { padding-bottom: var(--fade); overflow-x: hidden; overflow-y: auto; scroll-padding-block: var(--sp-2) var(--fade); mask-image: var(--ends); }
   .mc-pane-head { padding-top: var(--sp-4); }
-  .mc-scroll { flex: none; padding-bottom: 0; overflow: visible; mask-image: none; }
+  .mc-scroll { flex: none; padding-right: var(--in); padding-bottom: 0; overflow: visible; mask-image: none; }
 }
 
 .mc-depth { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-2); }

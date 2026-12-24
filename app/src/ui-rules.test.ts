@@ -852,3 +852,8 @@ test("a page's head keeps its three columns wherever it stands, and only a dialo
   expect(shared).toMatch(/^\.modal-body \.page-bar \{ position: sticky;/m);
   expect(shared).not.toMatch(/^\.page-bar \{[^}]*sticky/m);
 });
+
+test("in a short window the chooser's list keeps the same room at both sides", () => {
+  const picker = read(join(MAIN, "model-picker.css")).replace(/\r\n/g, "\n");
+  expect(picker).toMatch(/^  \.mc-scroll \{ flex: none; padding-right: var\(--in\); padding-bottom: 0; overflow: visible; mask-image: none; \}$/m);
+});
