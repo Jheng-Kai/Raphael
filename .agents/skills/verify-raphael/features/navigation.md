@@ -5,6 +5,8 @@
 Raphael's Feed, Ideas and Tasks tabs have one Tab stop. Left and Right wrap, Home and End reach either end.
 An ordinary menu cycles through names by their first letter. Fields keep typing and the model range keeps its own keys.
 
+While Undo is visible, trigger two different failures. The ten second deadline stays fixed. Each failure then appears alone, with no tooltip or link card. Switch places and return before the deadline. Only the original place shows its notice. A conversation notice follows the right edge of its own composer, 8 px above it, including a side reply (R-TOAST-01).
+
 ### Product contract (R-SIDE-01 and R-SIDE-02)
 
 There is no Home page. The app opens on Raphael's conversation, with nobody named and no thread read until the roster

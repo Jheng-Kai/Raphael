@@ -95,6 +95,9 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     return reach <= (parseFloat(win.getComputedStyle(area).paddingRight) || 0) + 1 ? reach : 0;
   };
   const tips = [...doc.querySelectorAll('[role="tooltip"], .rc-tip')].filter(visible);
+  const notices = [...doc.querySelectorAll(".toast")].filter(visible);
+  for (const extra of notices.slice(1)) productRules.push({ ...describe(extra), rule: "R-TOAST-01", reason: "More than one notice is visible" });
+  if (notices.length && tips.length) productRules.push({ ...describe(tips[0]), rule: "R-TOAST-01", reason: "A tip covers a notice" });
   const popover = doc.querySelector("#app-popover");
   const owners = [...doc.querySelectorAll("#app-popover [aria-describedby], #app-submenu [aria-describedby]")].filter(visible);
   const owned = tips.find(tip => tip.id && owners.some(control => control.getAttribute("aria-describedby").split(/\s+/).includes(tip.id)));

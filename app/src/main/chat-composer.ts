@@ -123,6 +123,7 @@ export function drawTaskSlot(el: HTMLElement, state: ComposerTaskState, stopping
 
 export function openWaitingFileMenu(chip: HTMLElement, at: { x: number; y: number }, file: WireAttachment & { pending?: boolean }, remove: () => void): void {
   const anchor = chip.querySelector<HTMLElement>(".cmp-pic") ?? chip, ready = !file.pending && !!(file.data || file.stored_id);
+  const composer = chip.closest<HTMLElement>(".composer") ?? undefined;
   const items: (ActionItem | typeof SEP)[] = [];
   if (ready && fileKind(file.mime) === "image") items.push({ id: "copy", label: t("chat.copyImage"), icon: "copy" });
   if (ready) items.push({ id: "save", label: t("chat.saveFileAs"), icon: "download" }, SEP);
@@ -133,7 +134,7 @@ export function openWaitingFileMenu(chip: HTMLElement, at: { x: number; y: numbe
     const done = pick === "copy"
       ? file.data ? copyPicture(async () => ({ mime: file.mime, data: file.data })) : copyStoredPicture(file.stored_id!, file.name)
       : file.data ? api.savePicture(file.name, Uint8Array.from(atob(file.data), c => c.charCodeAt(0))) : api.saveAttachment(file.stored_id!, file.name);
-    void done.catch(error => toaster.info(describeError(error)));
+    void done.catch(error => toaster.info(describeError(error), composer));
   });
 }
 
@@ -171,7 +172,7 @@ export function bindActionMode(button: HTMLElement): () => void {
   };
   const choose = (value: ActionMode): void => {
     mode = value; draw();
-    void api.core("settings.set", { key: "action_mode", value }).then(() => window.dispatchEvent(new Event(MODE_CHANGED))).catch(error => toaster.info(describeError(error)));
+    void api.core("settings.set", { key: "action_mode", value }).then(() => window.dispatchEvent(new Event(MODE_CHANGED))).catch(error => toaster.info(describeError(error), button.closest<HTMLElement>(".composer") ?? undefined));
   };
   const read = async (): Promise<void> => {
     try { mode = (await api.core<{ settings: { action_mode?: ActionMode } }>("settings.get"))?.settings?.action_mode ?? "direct"; draw(); }
@@ -308,7 +309,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
   };
   const addFiles = (list: readonly File[]): void => {
     const mine = revision, placed: { draft: DraftFile; file: File }[] = [];
-    const choice = chooseFiles(list, files.map(f => f.wire));
+    const choice = chooseFiles(list, files.map(f => f.wire), el);
     for (const { file, name, mime } of choice.accepted) {
       const draft: DraftFile = { ...identify({ name, mime, data: "", size: file.size }), pending: true };
       if (fileKind(mime) === "image") draft.preview = URL.createObjectURL(file);
@@ -420,7 +421,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
   };
   voice.addEventListener("click",()=>{
     if(transcribing)return;
-    if(taskState!=="idle"){if(stoppingTask)return;stoppingTask=true;draw();void options.stopTask?.().catch(error=>toaster.info(describeError(error))).finally(()=>{stoppingTask=false;draw();});return;}
+    if(taskState!=="idle"){if(stoppingTask)return;stoppingTask=true;draw();void options.stopTask?.().catch(error=>toaster.info(describeError(error),el)).finally(()=>{stoppingTask=false;draw();});return;}
     if(recording){stop();return;}if(starting)return;
     starting=true;const run=++taskRun, destinationRevision=revision;
     draw();void(async()=>{
@@ -429,7 +430,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
       stream=acquired;
       const chunks:Blob[]=[];recorder=new MediaRecorder(stream);
       recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-      recorder.onerror=()=>{if(run!==taskRun)return;discardVoice=true;stop();release();toaster.info(t("rooms.voiceFailed"));};
+      recorder.onerror=()=>{if(run!==taskRun)return;discardVoice=true;stop();release();toaster.info(t("rooms.voiceFailed"),el);};
       recorder.onstop=()=>{
         if(run!==taskRun)return;
         release();if(discardVoice){discardVoice=false;return;}
@@ -444,15 +445,15 @@ export function createChatComposer(options: { placeholder(): string; history?():
             const data=wavBytes(Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i)),decoded.sampleRate);
             const result=await api.roomTranscribe(base64Of(data),getLocale());
             if(cancelled())return;
-            if(speech.handed){speech.handed(result.text.trim());if(!result.text.trim())toaster.info(t("chat.voiceEmpty"));return;}
+            if(speech.handed){speech.handed(result.text.trim());if(!result.text.trim())toaster.info(t("chat.voiceEmpty"),el);return;}
             if(result.text.trim()){say(result.text);fit();}
             busy=false;transcribing=false;draw();
-            if(result.text.trim()){handedOff=true;if(!pageDraft.pageId)el.requestSubmit();}else toaster.info(t("chat.voiceEmpty"));
+            if(result.text.trim()){handedOff=true;if(!pageDraft.pageId)el.requestSubmit();}else toaster.info(t("chat.voiceEmpty"),el);
           }finally{await audio.close();}
-        })().catch(error=>{if(cancelled())return;speech.handed?.("");toaster.info(t("chat.voiceFailed",{p0:describeError(error)}));}).finally(()=>{if(run===taskRun){if(!handedOff)busy=false;transcribing=false;draw();}});
+        })().catch(error=>{if(cancelled())return;speech.handed?.("");toaster.info(t("chat.voiceFailed",{p0:describeError(error)}),el);}).finally(()=>{if(run===taskRun){if(!handedOff)busy=false;transcribing=false;draw();}});
       };
       discardVoice=false;recorder.start(1000);recording=true;
-    })().catch(error=>{if(run!==taskRun)return;release();toaster.info(error instanceof DOMException && error.name==="NotAllowedError" ? t("chat.microphoneDenied") : describeError(error));}).finally(()=>{if(run===taskRun)starting=false;draw();});
+    })().catch(error=>{if(run!==taskRun)return;release();toaster.info(error instanceof DOMException && error.name==="NotAllowedError" ? t("chat.microphoneDenied") : describeError(error),el);}).finally(()=>{if(run===taskRun)starting=false;draw();});
   });
   const stopCancel = cancelGesture().register(() => !pending.busy && (starting || recording || transcribing || taskState !== "idle") ? { key: `composer:${revision}:${taskRun}:${recording}:${transcribing}`, immediate: starting || recording || transcribing, button: voice, hint: t("common.cancelAgain"), cancel: () => { if(starting||recording||transcribing)cancelVoice();else voice.click(); } } : null);
   const stopLocale = onLocaleChange(() => { drawnFiles = null; draw(); });

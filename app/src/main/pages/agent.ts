@@ -1715,7 +1715,7 @@ export function createAgent(app: AppContext, places?: {
   function attachAll(list: readonly File[]): void {
     prediction.clear();
     const epoch = attachmentEpoch;
-    const choice = chooseFiles(list, files);
+    const choice = chooseFiles(list, files, composer);
     const placed = choice.accepted.map(({ file, name, mime }) => {
       const id = ++fileIds;
       const preview = fileKind(mime) === "image" ? URL.createObjectURL(file) : undefined;

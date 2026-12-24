@@ -433,10 +433,10 @@ describe("the composer with images and PDFs", () => {
     await flush();
     await pick(png("1.png"), sized(png("huge.png"), IMAGE_MAX_BYTES + 1), png("2.png"));
     expect(chips()).toEqual(["1.png", "2.png"]);
-    expect(toaster.info).toHaveBeenCalledWith("「huge.png」太大了（每個檔案最多 250 MB）");
+    expect(toaster.info).toHaveBeenCalledWith("「huge.png」太大了（每個檔案最多 250 MB）", document.querySelector("form.composer"));
     await pick(...Array.from({length:19}, (_,i)=>png(`${i+3}.png`)));
     expect(chips()).toHaveLength(20);
-    expect(toaster.info).toHaveBeenLastCalledWith("最多只能附加 20 個檔案");
+    expect(toaster.info).toHaveBeenLastCalledWith("最多只能附加 20 個檔案", document.querySelector("form.composer"));
     expect(toaster.info).toHaveBeenCalledTimes(2);
   });
 
