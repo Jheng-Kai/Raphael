@@ -20,6 +20,7 @@ export interface CardOptions {
   mark?: string;
   lead?: string;
   body?: string;
+  failure?: string;
   content?: string;
   actions?: string;
   close?: string;
@@ -47,7 +48,8 @@ export function cardHTML(card: CardOptions): string {
   const status = card.hideStatus ? "" : cardStatusHTML(card.status, card.statusText);
   return `<section class="conversation-card connector-card ${card.cls ?? ""}"${card.attrs ?? ""} role="group" aria-label="${esc(card.title)}">` +
     `<header class="card-head"><div class="card-heading">${card.mark ?? ""}<b class="card-title cc-name">${card.markdownTitle ? inlineMarkdownHTML(card.title) : esc(card.title)}</b>${card.statusInHeading ? status : ""}</div>` +
-    (card.statusInHeading ? "" : status) + close + `</header>` + (card.lead ?? "") +
+    (card.statusInHeading ? "" : status) + close + `</header>` +
+    (card.failure ? `<p class="card-body cc-state card-failure-note" role="alert">${esc(card.failure)}</p>` : "") + (card.lead ?? "") +
     (card.body ? `<p class="card-body cc-state">${linkedText(card.body)}</p>` : "") +
     (card.content ?? "") + (actions ? `<footer class="card-actions cc-actions">${actions}</footer>` : "") + `</section>`;
 }
@@ -80,9 +82,14 @@ if (typeof document !== "undefined") document.addEventListener("click", event =>
   }
 });
 
+export function cardFailureReason(error: unknown): string | undefined {
+  const message = describeError(error);
+  return message === t("missing.unknown") ? undefined : message;
+}
+
 const clearFailures = new WeakMap<Element, () => void>();
 
-export function cardFailure(card: Element | null, retry: () => void, dismiss?: () => void, message: string | null = t("cards.retained")): boolean {
+export function cardFailure(card: Element | null, retry: () => void, dismiss?: () => void, message?: string | null): boolean {
   if (!card) return false;
   clearFailures.get(card)?.();
   let failure = card.querySelector<HTMLElement>(":scope > .card-failure");
@@ -94,21 +101,21 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
   const head = card.querySelector<HTMLElement>(":scope > .card-head");
   let dismissButton = head?.querySelector<HTMLElement>(".card-close") ?? null;
   const added = !dismissButton;
-  card.querySelector(":scope > .card-failure-note")?.remove();
+  const previous = card.querySelector(":scope > .card-failure-note");
   let note: HTMLElement | null = null;
   if (message !== null) {
     note = document.createElement("p");
     note.className = "card-body cc-state card-failure-note";
     note.setAttribute("role", "alert");
-    note.textContent = message;
-    const above = card.querySelectorAll(":scope > :is(.card-head, .card-head + .card-body)");
-    if (above.length) above[above.length - 1]!.after(note);
+    note.textContent = message ?? previous?.textContent ?? t("cards.retained");
+    if (previous) previous.replaceWith(note);
+    else if (head) head.after(note);
     else card.prepend(note);
   }
   const clear = (): void => {
     clearFailures.delete(card);
     dismissButton?.removeEventListener("click", onDismiss);
-    note?.remove();
+    if (previous) note?.replaceWith(previous); else note?.remove();
     failure.remove();
     if (added) dismissButton?.remove();
     original.forEach(footer => { footer.hidden = false; });

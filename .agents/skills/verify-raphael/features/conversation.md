@@ -3250,7 +3250,7 @@ The shared `card-shell` rendered assertion checks every visible production card
 in these consumers. `card-sheet` places production card data in one conversation
 column; focused scenes inspect each card/state and its real mock-boundary flow.
 Question key/text, once/always/deny, inline key isolation, failed-send retry and
-single-stream takeover/handback are explicit journeys. Checkpoint file counts
+single-stream takeover/handback are explicit journeys. Check one localized reason directly below the heading on failed mail, proposals and permissions, with no repeated message below the fields. Checkpoint file counts
 must use actual stored diffs; no-files tasks remain prose.
 
 Inspect every contact sheet and relevant full-size images. Fixture success does not establish judge, native,

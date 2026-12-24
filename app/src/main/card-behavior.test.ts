@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
 import { mailCardHTML } from "./mail-card";
-import { mcpProposalHTML } from "./mcp-proposal";
+import { t } from "./i18n";
+import { mountMcpProposals, mcpProposalHTML } from "./mcp-proposal";
 import { pageCardsHTML } from "./page-card";
 import { createDraftPanel } from "./member-draft";
 import { createChatComposer } from "./chat-composer";
 import { mountDesktopTimeline } from "./desktop-timeline";
 import type { AgentTurn, MailDraftCard } from "./types";
 
-const api = vi.hoisted(() => ({ core: vi.fn(async () => ({})) }));
+const api = vi.hoisted(() => ({ core: vi.fn(async () => ({})), connectionProposal: vi.fn() }));
 vi.mock("./api", () => api);
 afterEach(() => { document.body.replaceChildren(); vi.clearAllMocks(); });
 const mail: MailDraftCard = { id: "draft", mode: "card", state: "draft", version: 1, digest: "digest", from: { key: "mail", name: "Mail" }, senders: [{ key: "mail", name: "Mail" }], to: "reader@example.invalid", cc: "", subject: "Project note", body: "Please review the note.", offer: null, error: null, holder_id: 1, author_name: "" };
@@ -44,6 +45,23 @@ test("MCP and page consumers share the same card header and status", () => {
   const proposal = mcpProposalHTML({ id: "mcp", state: "draft", revision: 1, error: null, first_local: false, groups: [], fields: { name: "Sample", transport: "http", command: "", args: [], url: "https://example.invalid/mcp", env: [], headers: [] } });
   const page = pageCardsHTML({ pages: [{ id: "page", rev: 1, title: "Review", height: 320, fallback: "", server: "" }] } as AgentTurn);
   for (const html of [proposal, page]) { document.body.innerHTML = html; expect(document.querySelector(".conversation-card .card-status")).not.toBeNull(); }
+});
+
+test("connection proposals show one reason above the form through a failed retry", async () => {
+  const proposal = vi.spyOn(await import("./api"), "connectionProposal").mockRejectedValue(new Error("core is not running"));
+  const thread = document.createElement("div");
+  thread.innerHTML = mcpProposalHTML({ id: "sample", state: "draft", revision: 1, error: "missing_secret", first_local: false, groups: [], fields: { name: "Sample", transport: "http", command: "", args: [], url: "https://example.invalid", env: [], headers: [] } });
+  mountMcpProposals(thread, vi.fn());
+  const reason = (text: string): void => {
+    expect(thread.querySelectorAll("[role=alert]")).toHaveLength(1);
+    expect(thread.querySelector(".card-head + [role=alert]")?.textContent).toBe(text);
+    expect(thread.textContent).not.toContain(t("cards.retained"));
+  };
+  reason(t("mcp.missingSecret"));
+  thread.querySelector<HTMLButtonElement>("[data-mcp-operation=test]")!.click();
+  await vi.waitFor(() => reason(t("format.010")));
+  expect(thread.querySelector("[data-card-retry]")).not.toBeNull();
+  proposal.mockRestore();
 });
 
 test("member drafts start as short editable disclosure rows without faces", () => {

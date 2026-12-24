@@ -1,6 +1,5 @@
 import { ownerQuestionAnswer } from "./api";
-import { describeError } from "./format";
-import { cardFailure } from "./card";
+import { cardFailure, cardFailureReason } from "./card";
 import { mountMcpProposals } from "./mcp-proposal";
 import { chosenOptions, syncQuestionCard } from "./owner-question-sync";
 import { dropAnswer, keepAnswer, returnAnswers } from "./typed-answers";
@@ -11,7 +10,7 @@ export function answerOwnerPage(thread: HTMLElement, pageId: string, text: strin
   if (!card?.dataset.ownerQuestion) return false;
   const id = card.dataset.ownerQuestion;
   const answer = (): void => { void ownerQuestionAnswer(id, text).then(changed).catch(error => {
-    cardFailure(card, answer, undefined, describeError(error));
+    cardFailure(card, answer, undefined, cardFailureReason(error));
   }); };
   answer();
   return true;
@@ -82,7 +81,7 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): (
       held.forEach(control => { control.disabled = false; });
       if (field) field.disabled = false;
       syncQuestionCard(card);
-      cardFailure(card, () => button.click(), undefined, describeError(error));
+      cardFailure(card, () => button.click(), undefined, cardFailureReason(error));
     }).finally(() => { busy.delete(id); });
   });
   return () => observer.disconnect();

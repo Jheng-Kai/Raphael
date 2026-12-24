@@ -1,5 +1,5 @@
 import "./connection-setup.css";
-import { cardDisclosureHTML, cardFailure } from "./card";
+import { cardDisclosureHTML, cardFailure, cardFailureReason } from "./card";
 import * as api from "./api";
 import { getLocale, t } from "./i18n";
 import { loadingHTML } from "./loading";
@@ -39,7 +39,7 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
   const plans = new WeakMap<Element, ToolkitPlan>();
   let active = true;
   const act = (slot: HTMLElement, action: () => Promise<unknown>): void => {
-    void Promise.resolve(action()).catch(() => cardFailure(slot.closest(".conversation-card"), () => act(slot, action)));
+    void Promise.resolve(action()).catch(error => cardFailure(slot.closest(".conversation-card"), () => act(slot, action), undefined, cardFailureReason(error)));
   };
   const serverPlan = (slot: HTMLElement): ToolkitPlan | null => {
     if (slot.dataset.needs !== "own_server" && slot.dataset.needs !== "own_google") return null;
@@ -74,8 +74,8 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
         cardDisclosureHTML(`setup-${slot.dataset.inlineSetup}`, whereHTML(plan, guideOf(slot), true) + redirectHTML(plan), t("setup.where"), t("setup.where"));
       const old = slot.closest("[data-connector]")?.querySelector<HTMLElement>('[data-act="card-setup"]');
       if (old) old.hidden = true;
-    } catch {
-      if (active && slot.isConnected) cardFailure(slot.closest(".conversation-card"), () => { loaded.delete(slot); void load(slot); });
+    } catch (error) {
+      if (active && slot.isConnected) cardFailure(slot.closest(".conversation-card"), () => { loaded.delete(slot); void load(slot); }, undefined, cardFailureReason(error));
     }
   };
   const guide = async (slot: HTMLElement): Promise<void> => {
@@ -115,12 +115,13 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
     const values = Object.fromEntries(inputs.map(input => [input.dataset.setupField!, input.value]));
     inputs.forEach(input => { input.disabled = true; });
     button.disabled = true;
-    void connect(slot.dataset.inlineSetup!, values).then(result => {
-      if (!result.connected) throw new Error("Connection incomplete");
-    }).catch(() => {
+    const failed = (message?: string): void => {
       inputs.forEach(input => { input.disabled = false; }); button.disabled = false;
-      cardFailure(slot.closest(".conversation-card"), () => { inputs.find(input => input.type === "password")?.focus(); });
-    });
+      cardFailure(slot.closest(".conversation-card"), () => { inputs.find(input => input.type === "password")?.focus(); }, undefined, message);
+    };
+    void connect(slot.dataset.inlineSetup!, values).then(result => {
+      if (!result.connected) failed(failureText(plan.name, result.error ?? ""));
+    }, error => failed(cardFailureReason(error)));
   };
   thread.addEventListener("click", clicked);
   const observer = new MutationObserver(scan); observer.observe(thread, { childList: true, subtree: true }); scan();

@@ -3424,7 +3424,7 @@ export function checkRendered(name, context = {}) {
     }
     if (name.startsWith('card-mail-')) {
       const card=document.querySelector('[data-mail-card]'), sends=calls.filter(call=>call.method==='integrations.draft_send');
-      if(name.endsWith('failed')) require(card.dataset.mailState==='failed' && card.querySelector('[data-mail-field=body]') && !card.querySelector('[data-act=mail-send]').disabled && window.__look.sent.length===0, 'failed mail is still editable with a usable retry');
+      if(name.endsWith('failed')) require(card.dataset.mailState==='failed' && visible(card.querySelector('.card-head + .card-failure-note')) && card.querySelectorAll('[role=alert]').length===1 && card.querySelector('[data-mail-field=body]') && !card.querySelector('[data-act=mail-send]').disabled && window.__look.sent.length===0, 'failed mail gives one reason above the editable draft and offers retry');
       else require(card.dataset.mailState==='sent' && sends.length===2 && sends[1].params.retry_version===1 && window.__look.sent.length===1, 'an explicit version-bound retry sends once');
     }
     if (name === 'card-task-no-file-card') {

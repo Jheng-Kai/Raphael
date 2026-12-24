@@ -463,3 +463,20 @@ it("shop form checks allow only lazy private pictures in their own boxes", () =>
     expect(() => checkRendered("form-places")).toThrow(/form data/);
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
+
+it("failed mail shows one explanation above the fields", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section data-mail-card data-mail-state="failed"><header class="card-head"></header><textarea data-mail-field="body"></textarea><p role="alert" class="card-failure-note">Check delivery</p><button data-act="mail-send"></button></section>';
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", { __look: { calls: [], sent: [] } });
+  try {
+    const note = doc.querySelector("p");
+    note.checkVisibility = () => true;
+    note.getBoundingClientRect = () => ({width: 160, height: 20});
+    expect(() => checkRendered("card-mail-failed")).toThrow("one reason");
+    doc.querySelector("header").after(note);
+    expect(() => checkRendered("card-mail-failed")).not.toThrow();
+    doc.querySelector("section").append(note.cloneNode(true));
+    expect(() => checkRendered("card-mail-failed")).toThrow("one reason");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});

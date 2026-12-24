@@ -2,7 +2,7 @@ import { bindNavLayer } from "../nav-layers";
 import type { ChatPlace } from "../place-history";
 import { visibilityGate, windowVisible } from "../window-visibility";
 import { mergeDrafts, readDraftWords, writeDraftWords, type ComposerDraft, type ComposerFile } from "../composer-drafts";
-import { cardDisclosureHTML, cardFailure, cardHTML, cardPromptText } from "../card";
+import { cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, cardPromptText } from "../card";
 import { patchThread, threadLineIdentity } from "../thread-diff";
 import { sameWire, ThreadRenderCache } from "../thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "../transcript-window";
@@ -1873,7 +1873,7 @@ export function createAgent(app: AppContext, places?: {
         redrawCards();
       }
       if (question?.id !== id) return;
-      cardFailure(thread.querySelector(`[data-permission-card="${CSS.escape(id)}"]`) ?? (hasDrafts(question) ? draftPanel.el : askCard).querySelector(".conversation-card"), () => { if (question?.id === id) void answer(approved, always, editedDrafts, groups); });
+      cardFailure(thread.querySelector(`[data-permission-card="${CSS.escape(id)}"]`) ?? (hasDrafts(question) ? draftPanel.el : askCard).querySelector(".conversation-card"), () => { if (question?.id === id) void answer(approved, always, editedDrafts, groups); }, undefined, cardFailureReason(err));
     }
   }
 
@@ -2597,7 +2597,7 @@ export function createAgent(app: AppContext, places?: {
         }
       }
     } catch (err) {
-      if (!cardFailure(act.closest(".conversation-card"), () => { void cardAction(act); })) toaster.info(describeError(err));
+      if (!cardFailure(act.closest(".conversation-card"), () => { void cardAction(act); }, undefined, cardFailureReason(err))) toaster.info(describeError(err));
       (act as HTMLButtonElement).disabled = false;
     }
   }
@@ -2624,7 +2624,7 @@ export function createAgent(app: AppContext, places?: {
         if (username) username.value = "";
       }
     } catch (err) {
-      cardFailure(act.closest(".conversation-card"), () => { field.focus(); });
+      cardFailure(act.closest(".conversation-card"), () => { field.focus(); }, undefined, cardFailureReason(err));
     } finally {
       field.disabled = false;
     }
@@ -2642,7 +2642,7 @@ export function createAgent(app: AppContext, places?: {
     } catch (err) {
       const card = act.closest(".conversation-card");
       const message = card?.classList.contains("computer-card") ? t(act.dataset.act === "card-stop" ? "memberComputer.stopFailed" : "memberComputer.returnFailed") : undefined;
-      cardFailure(card, () => { void taskCardAction(act); }, undefined, message);
+      cardFailure(card, () => { void taskCardAction(act); }, undefined, message ?? cardFailureReason(err));
       for (const button of buttons) button.disabled = false;
     }
   }
@@ -2658,7 +2658,7 @@ export function createAgent(app: AppContext, places?: {
       try {
         await api.permissionAnswer(choice, id, card?.dataset.digest ?? "");
       } catch (err) {
-        cardFailure(card, () => { void permissionAnswer(act); });
+        cardFailure(card, () => { void permissionAnswer(act); }, undefined, cardFailureReason(err));
         for (const button of buttons) button.disabled = false;
       }
       return;

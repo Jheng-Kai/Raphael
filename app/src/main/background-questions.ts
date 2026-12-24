@@ -1,4 +1,4 @@
-import { cardHTML, cardFailure } from "./card";
+import { cardHTML, cardFailure, cardFailureReason } from "./card";
 import { core } from "./api";
 import { onAvatarChange } from "./avatar";
 import { faceHTML, RAPHAEL_ID } from "./members";
@@ -132,7 +132,7 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
     } catch (err) {
       const card = [...element.querySelectorAll<HTMLElement>("[data-bgq-card]")].find(card => card.dataset.bgqCard === id);
       const face = card?.matches(".conversation-card") ? card : card?.querySelector(":scope > .conversation-card") ?? null;
-      if (!cardFailure(face, () => { void answer(taskId, id, approved, choice); })) toaster.info(describeError(err));
+      if (!cardFailure(face, () => { void answer(taskId, id, approved, choice); }, undefined, cardFailureReason(err))) toaster.info(describeError(err));
       answering.delete(id);
       card?.querySelectorAll<HTMLButtonElement>("button").forEach(button => { button.disabled = false; });
       return;

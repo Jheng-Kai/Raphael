@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 
 const api = vi.hoisted(() => ({ core: vi.fn() }));
 vi.mock("./api", () => api);
@@ -35,7 +35,7 @@ test("a failed answer to a background permission shows its failure on the permis
   const question: BackgroundQuestion = { ...QUESTION, permission: { id: "q-1", source: "background", kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "digest", always: true, state: "pending", expires_at_ms: 0 } };
   api.core.mockImplementation(async (method: string) => {
     if (method === "background.questions.list") return { questions: [question] };
-    throw new Error("Synthetic answer failure");
+    throw new Error("core is not running");
   });
   const questions = createBackgroundQuestions({ memberId: () => 0 });
   document.body.append(questions.element);
@@ -43,6 +43,8 @@ test("a failed answer to a background permission shows its failure on the permis
   questions.element.querySelector<HTMLButtonElement>('[data-act="perm-once"]')!.click();
   await vi.waitFor(() => expect(questions.element.querySelector("[data-card-retry]")).not.toBeNull());
   const card = questions.element.querySelector<HTMLElement>(".permission-card")!;
+  expect(card.querySelector(".card-failure-note")?.textContent).toBe(t("format.010"));
+  expect(card.textContent).not.toContain(t("cards.retained"));
   expect(card.querySelector(":scope > .card-failure [data-card-retry]")).not.toBeNull();
   expect([...questions.element.querySelectorAll<HTMLElement>(".card-actions")].filter(row => !row.hidden && !row.closest("[hidden]"))).toHaveLength(1);
   questions.element.remove();

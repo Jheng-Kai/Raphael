@@ -154,9 +154,8 @@
 .mail-row .sel { justify-content: space-between; width: calc(100% + var(--sp-2)); max-width: none; margin-inline: calc(-1 * var(--sp-2)) 0; padding-inline: var(--sp-2) 0; border-color: transparent; font-size: var(--fs-sm); }
 .mail-row .sel > span { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .mail-none { color: var(--text-3); }
-.mail-note { display: flex; align-items: center; gap: var(--sp-1); color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
 
-.mcp-fields, .mcp-tools, .mcp-error { min-width: 0; }
+.mcp-fields, .mcp-tools { min-width: 0; }
 .conversation-card .mcp-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
 .conversation-card .mcp-fields.card-well { padding: 0; border: 0; border-radius: 0; background: transparent; overflow: visible; }
 .conversation-card .mcp-fields.card-well > .mcp-field { border: 0; }
@@ -166,7 +165,6 @@
 .mcp-field textarea { height: auto; min-height: var(--h-field); padding-block: 5px; line-height: 20px; }
 .mcp-tools h4 { margin: 0; color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--weight-regular); line-height: 18px; }
 .mcp-tools ul { margin: 2px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
-.mcp-error { color: var(--err); font-size: var(--fs-xs); line-height: 18px; }
 
 .conversation-card .inline-connection-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); }
 .conversation-card :is(.cn-fields, .cn-link) { margin: 0; }

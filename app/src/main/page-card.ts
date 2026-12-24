@@ -1,5 +1,5 @@
 import "./page-card.css";
-import { cardFailure, cardHTML, cardStatusHTML, failedClose } from "./card";
+import { cardFailure, cardFailureReason, cardHTML, cardStatusHTML, failedClose } from "./card";
 import * as api from "./api";
 import { pageIcon } from "./attachments";
 import { describeError } from "./format";
@@ -364,7 +364,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     let safe: URL;
     try { safe = new URL(url); } catch { return; }
     if (safe.protocol !== "https:") return;
-    const open = (): void => { void api.openExternalUrl(safe.href).catch(() => { if (live.expanded) toaster.show(t("cards.failed")); else cardFailure(cardOf(live), open); }); };
+    const open = (): void => { void api.openExternalUrl(safe.href).catch(error => { if (live.expanded) toaster.show(t("cards.failed")); else cardFailure(cardOf(live), open, undefined, cardFailureReason(error)); }); };
     whenPressed(live, "page.askOpen", safe.href, open);
   }
 

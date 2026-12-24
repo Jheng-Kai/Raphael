@@ -1,6 +1,6 @@
 import "./proactive.css";
 import * as api from "./api";
-import { cardFailure } from "./card";
+import { cardFailure, cardFailureReason } from "./card";
 import { feedCardsHTML, livePlan, stepsHTML, type ProposalAway, type ProposalStands } from "./proactive-cards";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
@@ -223,7 +223,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     if (busy.has(key)) return;
     busy.add(key); host.redraw(); draw();
     try { await run(); }
-    catch (error) { if (!cardFailure(card ?? null, () => { void act(key, run, card); })) toaster.info(describeError(error)); }
+    catch (error) { if (!cardFailure(card ?? null, () => { void act(key, run, card); }, undefined, cardFailureReason(error))) toaster.info(describeError(error)); }
     busy.delete(key);
     await load();
     host.refresh();

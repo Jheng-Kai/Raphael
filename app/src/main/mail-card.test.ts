@@ -168,6 +168,15 @@ describe("an email card", () => {
     expect(failed.querySelector<HTMLButtonElement>('[data-act="mail-send"]')!.disabled).toBe(false);
   });
 
+  test("failed mail gives the specific reason once above its fields", () => {
+    setLocale("en");
+    const host = mount(mailCardHTML(draft({ state: "failed", error: "invalid_recipient" })));
+    const reason = "A recipient is not a valid address";
+    expect(host.querySelector(".card-head + [role=alert]")?.textContent).toBe(reason);
+    expect(host.textContent!.split(reason)).toHaveLength(2);
+    expect(host.querySelector(".card-well ~ [role=status]")).toBeNull();
+  });
+
   test("an uncertain send offers no retry and tells the owner to check", () => {
     setLocale("en");
     for (const kind of ["email", "slack"] as const) {
