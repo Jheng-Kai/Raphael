@@ -569,7 +569,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .attachment-video .btn.mp-rate, .attachment-video .btn.mp-rate:hover:not(:disabled), .attachment-video .btn.mp-rate[aria-expanded="true"] { border-color: var(--photo-edge); background: transparent; color: var(--photo-mark); }
 .chat-message[data-video] .attachment-video { width: fit-content; max-width: 100%; overflow: visible; }
 .chat-message[data-video] .attachment-video video { width: auto; max-width: 100%; }
-.mb-scrim.media-lightbox:has(> .lb-video) { padding: var(--window-controls-height) 0 0; background: linear-gradient(var(--content) 0 var(--window-controls-height), var(--photo-ground) 0); }
+.mb-scrim.media-lightbox:has(> .lb-video) { padding: var(--window-controls-height) 0 0; background: var(--photo-ground); }
+:root:has(.media-lightbox > .lb-video) .window-chrome .window-button { color: var(--caption-ink-on-dark); }
 .media-lightbox .lb-card.lb-video { width: 100%; height: 100%; border-radius: 0; background: var(--photo-ground); box-shadow: none; }
 .media-lightbox .lb-video .attachment-video { height: 100%; border-radius: 0; }
 .media-lightbox .lb-video video { width: 100%; height: 100%; max-height: none; border-radius: 0; background: transparent; object-fit: contain; }
