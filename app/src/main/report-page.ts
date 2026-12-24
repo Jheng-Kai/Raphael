@@ -89,9 +89,15 @@ function calloutHTML(section: Extract<ReportSection, { kind: "callout" }>): stri
 function showRows(box: HTMLElement): void {
   const tab = box.dataset.tab ?? "all", value = box.dataset.filter ?? "";
   let shown = 0;
-  box.querySelectorAll<HTMLTableRowElement>("tbody tr:not(.rp-none)").forEach(row => {
-    row.hidden = (tab !== "all" && row.dataset.group !== tab) || (value !== "" && row.dataset.f !== value);
+  const chosen = [...box.querySelectorAll<HTMLTableRowElement>("tbody tr:not(.rp-none)")].filter(row => {
+    const passes = value === "" || row.dataset.f === value;
+    row.hidden = !passes || (tab !== "all" && row.dataset.group !== tab);
     if (!row.hidden) shown++;
+    return passes;
+  });
+  box.querySelectorAll<HTMLElement>("[data-report-tab]").forEach(each => {
+    const group = each.dataset.reportTab;
+    each.querySelector(".n")!.textContent = String(chosen.filter(row => group === "all" || row.dataset.group === group).length);
   });
   let none = box.querySelector<HTMLTableRowElement>("tbody .rp-none");
   if (shown > 0) none?.remove();

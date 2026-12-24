@@ -139,6 +139,28 @@ test("a link cell is a link to its https address, escaped, and it opens in the o
   expect(lastToast()).toBe(t("page.failed"));
 });
 
+test("the tabs' numbers count the rows that pass the dropdown", async () => {
+  vi.spyOn(api, "reportOpen").mockResolvedValue({ kind: "report", title: "東京", rev: 1, report: document_ });
+  const { stage, thread } = conversation();
+  thread.querySelector<HTMLButtonElement>("button.pg-link")!.click();
+  await flush();
+  const view = stage.querySelector<HTMLElement>(".rp-view")!;
+  const button = view.querySelector<HTMLButtonElement>("button.sel[data-report-filter]")!;
+  const numbers = (): string[] => [...view.querySelectorAll(".rp-table-box [data-report-tab] .n")].map(node => node.textContent!);
+  const choose = (at: number): void => {
+    button.click();
+    document.querySelectorAll<HTMLButtonElement>(".menu .menu-choice")[at]!.click();
+  };
+  const before = numbers();
+  expect(before).toEqual(["4", "2", "1", "1"]);
+  choose(3);
+  expect(numbers()).toEqual(["2", "1", "0", "1"]);
+  view.querySelector<HTMLButtonElement>('[data-report-tab="g1"]')!.click();
+  expect(numbers()).toEqual(["2", "1", "0", "1"]);
+  choose(0);
+  expect(numbers()).toEqual(before);
+});
+
 test("a dropdown over a column shows only the rows of the value chosen, with the tabs, and says so when none are left", async () => {
   vi.spyOn(api, "reportOpen").mockResolvedValue({ kind: "report", title: "東京", rev: 1, report: document_ });
   const { stage, thread } = conversation();
