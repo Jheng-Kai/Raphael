@@ -61,15 +61,15 @@ export function mountInlineConnectionSetup(thread: HTMLElement,
       plans.set(slot, plan);
       if (slot.dataset.needs === "own_google") return;
       if (server) {
-        slot.classList.add("inline-connection-setup");
-        slot.innerHTML = fieldsHTML(plan) + `<div class="card-actions">${btn(esc(t("card.keySave")), "sm pri", " data-inline-submit")}</div>` +
+        inlineForm(slot, plan);
+        slot.innerHTML = inlineFieldsHTML(plan) + `<div class="card-actions">${btn(esc(t("card.keySave")), "sm pri", " data-inline-submit")}</div>` +
           cardDisclosureHTML(`setup-${slot.dataset.inlineSetup}`, whereHTML(plan, guideOf(slot), true), t("setup.where"), t("setup.where"));
         const old = slot.closest("[data-connector]")?.querySelector<HTMLElement>('[data-act="card-setup"]');
         if (old) old.hidden = true;
         return;
       }
-      slot.classList.add("inline-connection-setup");
-      slot.innerHTML = fieldsHTML(plan) + `<div class="card-actions">${btn(esc(t("card.keySave")), "sm pri", " data-inline-submit")}</div>` +
+      inlineForm(slot, plan);
+      slot.innerHTML = inlineFieldsHTML(plan) + `<div class="card-actions">${btn(esc(t("card.keySave")), "sm pri", " data-inline-submit")}</div>` +
         `<p class="card-shield">${ico("lock")}<span>${esc(t(plan.needs === "own_app" ? "setup.keepApp" : "setup.keepKey"))}</span></p>` +
         cardDisclosureHTML(`setup-${slot.dataset.inlineSetup}`, whereHTML(plan, guideOf(slot), true) + redirectHTML(plan), t("setup.where"), t("setup.where"));
       const old = slot.closest("[data-connector]")?.querySelector<HTMLElement>('[data-act="card-setup"]');
@@ -175,6 +175,18 @@ function fieldsHTML(plan: ToolkitPlan): string {
     `<input${field.secret ? "" : ' class="field"'} type="${field.secret ? "password" : "text"}" data-setup-field="${esc(field.name)}"` +
     `${field.default ? ` placeholder="${esc(field.default)}"` : ""} autocomplete="${field.secret ? "new-password" : "off"}"` +
     ` spellcheck="false" autocapitalize="off"${index === 0 ? " data-setup-first" : ""}>${field.secret ? `${revealButton()}</span>` : ""}</label>`).join("")}</div>`;
+}
+
+const oneField = (plan: ToolkitPlan): boolean => plan.fields.length === 1;
+
+function inlineForm(slot: HTMLElement, plan: ToolkitPlan): void {
+  slot.classList.add("inline-connection-setup");
+  slot.classList.toggle("is-row", oneField(plan));
+}
+
+function inlineFieldsHTML(plan: ToolkitPlan): string {
+  const html = fieldsHTML(plan), [only] = plan.fields;
+  return oneField(plan) && !only!.default ? html.replace(` data-setup-field="`, ` placeholder="${esc(only!.label)}" data-setup-field="`) : html;
 }
 
 function formHTML(plan: ToolkitPlan): string {

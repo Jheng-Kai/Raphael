@@ -166,6 +166,11 @@
 .conversation-card .cn-field { gap: 6px; }
 .conversation-card .cn-label { color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--weight-regular); line-height: 18px; }
 .conversation-card .cn-hint { line-height: 18px; }
+.conversation-card .inline-connection-setup.is-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--card-gap) var(--sp-2); }
+.conversation-card .inline-connection-setup.is-row > * { flex: 1 0 100%; min-width: 0; margin: 0; }
+.conversation-card .inline-connection-setup.is-row > .cn-fields { flex: 1 1 240px; }
+.conversation-card .inline-connection-setup.is-row > .card-actions { flex: 0 0 auto; margin-inline-start: auto; }
+.conversation-card .inline-connection-setup.is-row .cn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .inline-connection-setup .cn-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .google-setup .card-detail:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); white-space: normal; }
 .google-setup .cn-steps { margin: 0; }
