@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { setPixelGrid } from "./pixel-grid";
 import { afterEach, expect, test, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -211,6 +212,40 @@ test("a dragged edge keeps the line read where it stands on the screen while the
   scroller.remove();
 });
 
+test("the line read stays on the same device pixel although the window scrolls by whole CSS pixels only", () => {
+  vi.stubGlobal("requestAnimationFrame", (run: () => void) => { run(); return 1; });
+  setPixelGrid(1.4);
+  const scroller = document.createElement("div");
+  scroller.className = "ra-scroll";
+  const at = textIn(scroller);
+  let scrolled = 160;
+  const place = (): void => { at.model.top = Math.floor(scrolled * 1.4) / 1.4 - (parseFloat(at.column.style.marginTop) || 0); };
+  Object.defineProperty(scroller, "scrollTop", { configurable: true, get: () => scrolled, set: (value: number) => { scrolled = Math.max(0, Math.trunc(value)); place(); } });
+  place();
+  keepReadingPlace(scroller, ".item", 4, false);
+  const letGo = followLines();
+  const line = [...Array(2000).keys()].find(index => at.topOf(index) >= 0)!;
+  const pixel = (): number => { place(); return Math.round(at.topOf(line) * 1.4) + 0; };
+  const stood = pixel();
+  let nudged = 0;
+  for (const [step, perLine] of [19, 17, 14, 11, 12, 15, 18, 20, 16, 13].entries()) {
+    at.model.perLine = perLine;
+    at.model.base = 100 + step * 0.57;
+    place();
+    at.fire();
+    expect(pixel(), `${perLine}`).toBe(stood);
+    if (at.column.style.marginTop) nudged++;
+  }
+  expect(nudged).toBeGreaterThan(0);
+  letGo();
+  expect(pixel()).toBe(stood);
+  scrolled += 40; place();
+  scroller.dispatchEvent(new Event("scroll"));
+  expect(at.column.style.marginTop).toBe("");
+  setPixelGrid(1);
+  scroller.remove();
+});
+
 test("a dragged edge keeps a conversation at its bottom at its bottom, whatever the lines add", () => {
   vi.stubGlobal("requestAnimationFrame", (run: () => void) => { run(); return 1; });
   const scroller = document.createElement("div");
@@ -347,7 +382,7 @@ test("a dragged edge gives each turn the height it has, so turns out of view are
   at.model.top = 160;
   keepReadingPlace(scroller, ".item", 4, false);
   const letGo = followLines();
-  expect(turns.map(turn => turn.style.getPropertyValue("contain-intrinsic-size"))).toEqual(["auto 310px", "auto 96px", ""]);
+  expect(turns.map(turn => turn.style.getPropertyValue("contain-intrinsic-size"))).toEqual(["auto 310.4px", "auto 96px", ""]);
   letGo();
   expect(turns.map(turn => turn.style.getPropertyValue("contain-intrinsic-size"))).toEqual(["", "", ""]);
   pane.remove();
