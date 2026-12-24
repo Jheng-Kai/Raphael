@@ -59,7 +59,7 @@ import { cardTurns, waitingHTML } from "../proactive-cards";
 import { createDraftPanel, hasDrafts } from "../member-draft";
 import { mountBackgroundQuestions } from "../background-mount";
 import { TYPED, VOICE, delegatedTurn, exchangeTurn, mergeTurns, newestMatch, oldestId, refreshTurns, sourceOf, startedTurns, threadItems, threadOrder, turnMessageOrder, visibleTurn, waitingTurn } from "../conversation";
-import { carryTyped } from "../secret-card";
+import { carryTyped, saveSecret, syncSecretSave } from "../secret-card";
 import { carryMoved } from "../typed-carry";
 import { carryEditor, lastOwnerTurnId, ownerEditable } from "../message-edit";
 import { chatCardAction } from "../chat-cards";
@@ -2601,26 +2601,6 @@ export function createAgent(app: AppContext, places?: {
     return { connected: result.started || !["pending", "failed", "cancelled"].includes(result.card.state), error: result.card.error ?? undefined };
   });
 
-  async function secretSave(act: HTMLElement): Promise<void> {
-    const failed = cardAttempt(thread, act);
-    const field = act.closest<HTMLElement>(".secret-card")?.querySelector<HTMLInputElement>("input[data-secret-input]");
-    if (!field || !field.value.trim()) return;
-    const username = act.closest<HTMLElement>(".secret-card")?.querySelector<HTMLInputElement>("[data-login-user]");
-    const value = username ? JSON.stringify({ username: username.value, password: field.value }) : field.value;
-    field.disabled = true;
-    (act as HTMLButtonElement).disabled = true;
-    try {
-      if ((await api.cardSave(act.dataset.card ?? "", value)).saved) {
-        field.value = "";
-        if (username) username.value = "";
-      }
-    } catch (err) {
-      failed(cardFailureReason(err));
-    } finally {
-      field.disabled = false;
-    }
-  }
-
   async function taskCardAction(act: HTMLElement): Promise<void> {
     const failed = cardAttempt(thread, act);
     const id = act.dataset.card ?? "";
@@ -2675,9 +2655,7 @@ export function createAgent(app: AppContext, places?: {
 
   thread.addEventListener("input", (e) => {
     const field = (e.target as Element).closest<HTMLInputElement>("input[data-secret-input], input[data-login-user]");
-    const save = field?.closest(".secret-card")?.querySelector<HTMLButtonElement>('[data-act="card-save"]');
-    const inputs = field?.closest(".secret-card")?.querySelectorAll<HTMLInputElement>("input");
-    if (inputs && save) save.disabled = [...inputs].some(input => !input.value.trim());
+    if (field) syncSecretSave(field);
   });
   thread.addEventListener("input", (e) => {
     const field = (e.target as Element).closest<HTMLTextAreaElement>("[data-edit-input]");
@@ -2905,7 +2883,7 @@ export function createAgent(app: AppContext, places?: {
         chatCardAction(act);
         break;
       case "card-save":
-        void secretSave(act);
+        void saveSecret(thread, act);
         break;
       case "card-resume":
       case "card-takeover":

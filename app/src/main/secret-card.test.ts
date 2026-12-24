@@ -65,6 +65,17 @@ describe("a secret card", () => {
     expect(html).not.toContain("天"[0] + "</span>");
   });
 
+  test("expired service, key and bot requests say Expired with a neutral status and no actions", () => {
+    const host = document.createElement("div");
+    for (const extra of [{}, { key: true }, { platform: "slack" as const }]) {
+      host.innerHTML = secretCardHTML(card({ ...extra, state: "expired" }));
+      expect(host.querySelector(".card-status.is-ready")?.textContent).toBe(t("cards.expired"));
+      expect(host.querySelector(".is-done, .card-actions, input")).toBeNull();
+      host.innerHTML = secretCardHTML(card({ ...extra, state: "resumed" }));
+      expect(host.querySelector(".card-status.is-done")?.textContent).toBe(t("cards.done"));
+    }
+  });
+
   test("each state has the one action it can take", () => {
     expect(actions(secretCardHTML(card()))).toEqual(["card-save"]);
     expect(actions(secretCardHTML(card({ state: "failed", error: "invalid" })))).toEqual(["card-save"]);

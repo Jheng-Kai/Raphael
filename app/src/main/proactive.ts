@@ -309,7 +309,8 @@ export function createProactive(host: ProactiveHost): Proactive {
     void act(holder.dataset.rzKey ?? `question:${id}`, async () => {
       const reply = await api.core<{ status: string }>("background.answer", { task_id: task, question_id: id, approved,
         ...(local && digest ? { digest, always: choice === "perm-always", never: choice === "perm-never" } : {}) });
-      if (reply.status !== "approved" && reply.status !== "denied") toaster.info(t("bgq.gone"));
+      if (reply.status === "approved_not_saved") toaster.info(t("perm.notSaved"));
+      else if (reply.status !== "approved" && reply.status !== "denied") toaster.info(t("bgq.gone"));
     }, button);
   }
 

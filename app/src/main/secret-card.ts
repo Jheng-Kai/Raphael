@@ -1,4 +1,5 @@
-import { cardCloseHTML, cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML, waitingOwnerQuestion } from "./card";
+import { cardSave } from "./api";
+import { cardAttempt, cardFailureReason, cardCloseHTML, cardDisclosureHTML, cardHTML, cardPromptText, stoppedTurn, waitingCloseHTML, waitingOwnerQuestion } from "./card";
 import { NAME, eventLineHTML } from "./event-line";
 import { t } from "./i18n";
 import type { MessageKey } from "./i18n/zh-TW";
@@ -59,14 +60,21 @@ function actionHTML(card: SecretCard): string {
   return "";
 }
 
+function secretStatus(card: SecretCard, failed: boolean) {
+  if (card.state === "expired" && !card.error) return { status: "ready", statusText: t("cards.expired") } as const;
+  if (failed) return { status: "failed", statusText: t("cards.failed") } as const;
+  if (secretNeedsInput(card)) return { status: "waiting", statusText: cardPromptText("key") } as const;
+  if (card.state === "resuming") return { status: "waiting", statusText: t("cards.needsYou") } as const;
+  return { status: "done", statusText: t("cards.done") } as const;
+}
+
 const SLACK_SCOPES = ["im:read", "im:history", "chat:write", "files:read", "files:write"] as const;
 function botCardHTML(card: SecretCard & { platform: "telegram" | "slack" | "discord" }, close: string | undefined): string {
   const active = secretNeedsInput(card), resume = card.state === "saved" && !!card.error;
   const failed = card.state === "failed" ? plain(card.error === "offline" ? "cards.botOffline" : card.error === "invalid" ? "cards.botInvalid" : (FAILURES[card.error ?? ""] ?? "card.keyVault")) : "";
   const make = btn(`<span>${esc(t(card.platform === "telegram" ? "cards.botFather" : "msg.createBot"))}</span>${ico("link")}`, "sm", ` data-act="bot-link" data-platform="${card.platform}"`);
   return cardHTML({ title: active ? t("cards.botTitle", { p0: card.name }) : card.name, mark: connectionMarkHTML(card.name),
-    status: failed || resume ? "failed" : active || card.state === "resuming" ? "waiting" : "done",
-    statusText: failed || resume ? t("cards.failed") : active ? cardPromptText("key") : card.state === "resuming" ? t("cards.needsYou") : t("cards.done"),
+    ...secretStatus(card, !!failed || resume),
     failure: resume ? secretStateText(card) : failed,
     actions: resume ? actionHTML(card) : "",
     body: active && !failed ? plain(card.platform === "telegram" ? "cards.botHowTelegram" : card.platform === "slack" ? "cards.botHowSlack" : "cards.botHowDiscord") : undefined,
@@ -79,8 +87,7 @@ function botCardHTML(card: SecretCard & { platform: "telegram" | "slack" | "disc
 function keyCardHTML(card: SecretCard, close: string | undefined): string {
   const active = secretNeedsInput(card), action = actionHTML(card);
   return cardHTML({ title: active ? (card.purpose ? t("cards.keyTitleFor", { p0: card.purpose }) : t("cards.keyTitle")) : card.name,
-    status: card.state === "failed" || card.error ? "failed" : active || card.state === "resuming" ? "waiting" : "done",
-    statusText: active ? cardPromptText("key") : card.error ? t("cards.failed") : card.state === "resuming" ? t("cards.needsYou") : t("cards.done"),
+    ...secretStatus(card, card.state === "failed" || !!card.error),
     failure: card.error || card.state === "failed" ? secretStateText(card) : undefined,
     body: active || card.error ? undefined : card.purpose,
     content: active ? `<div class="key-context"><code class="key-name" translate="no">${esc(card.name)}</code>${card.purpose ? "" : `<p class="card-body cc-state">${esc(t("cards.keyWhy"))}</p>`}</div>` +
@@ -102,8 +109,7 @@ export function secretCardHTML(card: SecretCard, canCancelTurn = false, waiting?
   if (card.key) return keyCardHTML(card, close);
   const active = secretNeedsInput(card), action = actionHTML(card);
   return cardHTML({ title: active ? t("cards.connect", { p0: card.name }) : card.name, mark: connectionMarkHTML(card.name),
-    status: card.state === "failed" || card.error ? "failed" : active || card.state === "resuming" ? "waiting" : "done",
-    statusText: active ? cardPromptText("key") : card.error ? t("cards.failed") : card.state === "resuming" ? t("cards.needsYou") : t("cards.done"),
+    ...secretStatus(card, card.state === "failed" || !!card.error),
     failure: card.error || card.state === "failed" ? secretStateText(card) : undefined,
     body: active && card.state !== "failed" ? t("cards.keyWhy") : undefined,
     content: active ? action + `<p class="card-shield">${ico("lock")}<span>${esc(t("cards.vault"))}</span></p>` + cardDisclosureHTML(`key-${card.id}`, `<div class="card-well card-body" data-secret-guide="${esc(card.name)}">${esc(card.login ? t("card.loginHint") : card.secret)}</div>`, t("setup.where")) : card.error ? "" : cardDisclosureHTML(`key-${card.id}`, `<p class="card-body">${esc(secretStateText(card))}</p>`),
@@ -123,13 +129,53 @@ export function secretResumedLineHTML(turn: AgentTurn): string {
     eventLineHTML(t("card.keyResumedLine", { p0: NAME }), connectionMarkHTML(names[0], true), names.join(" · ")) + `</div>`;
 }
 
+const secretFields = "input[data-secret-input], input[data-login-user]";
+
+export function syncSecretSave(target: Element): void {
+  const card = target.closest(".secret-card");
+  const save = card?.querySelector<HTMLButtonElement>('[data-act="card-save"]');
+  if (card && save) save.disabled = [...card.querySelectorAll<HTMLInputElement>(secretFields)].some(input => input.readOnly || !input.value.trim());
+}
+
+export async function saveSecret(thread: HTMLElement, button: HTMLElement): Promise<void> {
+  const id = button.dataset.card;
+  const card = button.closest(".secret-card");
+  if (!id || !card) return;
+  const inputs = [...card.querySelectorAll<HTMLInputElement>(secretFields)];
+  const field = card.querySelector<HTMLInputElement>("[data-secret-input]");
+  if (!field || inputs.some(input => input.readOnly || !input.value.trim())) return;
+  const user = card.querySelector<HTMLInputElement>("[data-login-user]");
+  const value = user ? JSON.stringify({ username: user.value, password: field.value }) : field.value;
+  const failed = cardAttempt(thread, button, current => {
+    current.closest(".secret-card")?.querySelector<HTMLInputElement>("input")?.focus();
+    current.click();
+  });
+  for (const input of inputs) input.readOnly = true;
+  syncSecretSave(button);
+  let saved = false;
+  try {
+    const result = await cardSave(id, value);
+    saved = result.saved;
+    if (!saved) failed(result.card.state === "failed" ? secretStateText(result.card) : undefined);
+  } catch (error) {
+    failed(cardFailureReason(error));
+  } finally {
+    const current = thread.querySelector(`[data-secret-card="${CSS.escape(id)}"]`);
+    for (const input of current?.querySelectorAll<HTMLInputElement>(secretFields) ?? []) {
+      if (saved) input.value = "";
+      input.readOnly = false;
+    }
+    if (current) syncSecretSave(current);
+  }
+}
+
 export function carryTyped(before: Element, after: Element, active = document.activeElement): () => void {
   for (const old of before.querySelectorAll<HTMLButtonElement>("[data-card-disclosure][aria-expanded=true]")) {
     const fresh = [...after.querySelectorAll<HTMLButtonElement>("[data-card-disclosure]")].find(button => button.getAttribute("aria-controls") === old.getAttribute("aria-controls"));
     const detail = fresh?.parentElement?.querySelector<HTMLElement>(".card-detail");
     if (fresh && detail) { fresh.setAttribute("aria-expanded", "true"); fresh.dataset.closedLabel = old.dataset.closedLabel; fresh.innerHTML = old.innerHTML; detail.hidden = false; }
   }
-  const kept: { id: string; value: string; focused: boolean; start: number | null; end: number | null }[] = [];
+  const kept: { id: string; value: string; readOnly: boolean; focused: boolean; start: number | null; end: number | null }[] = [];
   const focus: { field: HTMLInputElement | HTMLTextAreaElement; start: number | null; end: number | null }[] = [];
   const resized: HTMLTextAreaElement[] = [];
   for (const oldCard of before.querySelectorAll<HTMLElement>("[data-mcp-proposal]")) {
@@ -154,14 +200,16 @@ export function carryTyped(before: Element, after: Element, active = document.ac
   const identity = (input: HTMLInputElement | HTMLTextAreaElement): string => input.dataset.loginUser ? `login:${input.dataset.loginUser}` : input.dataset.secretInput ?? input.dataset.ownerAnswerInput ?? "";
   for (const old of before.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(fields)) {
     if (!old.value) continue;
-    kept.push({ id: identity(old), value: old.value, focused: old === active, start: old.selectionStart, end: old.selectionEnd });
+    kept.push({ id: identity(old), value: old.value, readOnly: old.readOnly, focused: old === active, start: old.selectionStart, end: old.selectionEnd });
   }
   for (const item of kept) {
     const fresh = [...after.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(fields)].find(input => identity(input) === item.id);
     if (!fresh) continue;
     fresh.value = item.value;
-    const save = fresh.closest(".secret-card")?.querySelector<HTMLButtonElement>('[data-act="card-save"]');
-    if (save) save.disabled = false;
+    if (fresh.matches(secretFields)) {
+      fresh.readOnly = item.readOnly;
+      syncSecretSave(fresh);
+    }
     const question = fresh.closest("[data-owner-question]");
     if (question) syncQuestionCard(question);
     if (fresh instanceof HTMLTextAreaElement) resized.push(fresh);

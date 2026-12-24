@@ -11,6 +11,7 @@ import { overflowAt } from "./context-menu";
 import { createProactive, type ProactiveHost } from "./proactive";
 import { feedCardHTML, waitingHTML, type PlanLook } from "./proactive-cards";
 import { railCard } from "./rail-card";
+import { toaster } from "./ui";
 import { raphaelName } from "./raphael";
 
 const MAIN = 10;
@@ -583,6 +584,21 @@ describe("a task's conversation", () => {
     $(".rz-ask > .card-failure [data-card-retry]").click();
     await flush();
     expect(sent("proactive.step_answer")).toHaveLength(2);
+  });
+
+  test("an approval that could not be remembered says it applied once", async () => {
+    const notice = vi.spyOn(toaster, "info").mockImplementation(() => {});
+    answers["background.answer"] = () => ({ status: "approved_not_saved" });
+    const question = { id: "q1", task_id: 930, member_id: 4, prefix: "", text: "Save a note", tier: null, created_at_ms: 0, expires_at_ms: 0,
+      permission: { id: "q1", source: "background", kind: "tool", service: "Notes", tool: "write", summary: "Save a note", reason: null, digest: "sample", always: true, state: "pending", expires_at_ms: 0 } as const };
+    const { proactive, press } = mount({ conversation: 50 });
+    await proactive.load();
+    $("#column").insertAdjacentHTML("beforeend", waitingHTML(task(5, "needs", { waiting: { kind: "question", step_id: 12, member_id: 4, member_name: "Alex", question } }), LOOK));
+    press('[data-act="perm-always"]');
+    await flush();
+    expect(sent("background.answer")).toEqual([{ task_id: 930, question_id: "q1", approved: true, digest: "sample", always: true, never: false }]);
+    expect(notice).toHaveBeenCalledExactlyOnceWith(t("perm.notSaved"));
+    notice.mockRestore();
   });
 
   test("a member's question is answered through the background answer of that member's own task", async () => {

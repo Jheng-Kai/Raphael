@@ -8,7 +8,7 @@ const api = vi.hoisted(() => ({
   statusGet: vi.fn(async () => ({ openrouter: { state: "ok" }, spend: { month_usd: 0, limit_usd: 10 } })),
   agentHistoryList: vi.fn(), agentHistoryClear: vi.fn(), agentHistorySearch: vi.fn(), agentAskText: vi.fn(), agentRetract: vi.fn(),
   agentQuestionOpen: vi.fn(), agentQuestionAnswer: vi.fn(), agentVoice: vi.fn(), agentVoiceComposed: vi.fn(), agentStop: vi.fn(), agentSendNow: vi.fn(),
-  cancelSession: vi.fn(), workerCancel: vi.fn(), workerRerun: vi.fn(),
+  cardSave: vi.fn(), cancelSession: vi.fn(), workerCancel: vi.fn(), workerRerun: vi.fn(),
   membersList: vi.fn(), membersRead: vi.fn(), membersViewing: vi.fn(), membersToolChoices: vi.fn(), membersSkillsList: vi.fn(), membersCommandsList: vi.fn(),
   membersUpdate: vi.fn(), groupsUpdate: vi.fn(), membersCreate: vi.fn(), membersGreet: vi.fn(async () => ({ turn_id: 99 })), membersDelete: vi.fn(),
   settingsGet: vi.fn(async () => ({ settings: { computer_ssh_alias: "" } })), membersSetAvatar: vi.fn(), routinesCreate: vi.fn(),
@@ -169,6 +169,30 @@ test("a group opened from Tasks has its own thread, waiting pill and way down, t
   agent.show("raphael"); await flush();
   expect($('.rz-tab[aria-selected="true"]').dataset.view).toBe("tasks");
   expect(list.scrollTop).toBe(125);
+  agent.hide();
+});
+
+test("a refused key save keeps the field and lets Retry submit the same key once", async () => {
+  const key = { id: "key-8", name: "Notes", secret: "NOTES_KEY", key: true, state: "pending" as const, error: null, expires_at_ms: 0, resumed: false };
+  const agent = mount([turn(8, { status: "confirm", secrets: [key] })]);
+  await flush(); await pickMember(3);
+  api.cardSave.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce({ saved: false, card: { ...key, state: "failed", error: "invalid" } }).mockResolvedValueOnce({ saved: true, card: key });
+  const input = $<HTMLInputElement>('[data-secret-input="key-8"]');
+  const save = $<HTMLButtonElement>('[data-act="card-save"]');
+  input.value = "sample";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  save.click();
+  expect(save.disabled).toBe(true);
+  await flush();
+  expect([input.value, save.disabled]).toEqual(["sample", false]);
+  $("[data-card-retry]").click(); await flush();
+  expect(api.cardSave.mock.calls).toEqual([["key-8", "sample"], ["key-8", "sample"]]);
+  expect([input.value, save.disabled]).toEqual(["sample", false]);
+  expect($(".card-failure-note").textContent).toBe(t("card.keyInvalid"));
+  $("[data-card-retry]").click(); await flush();
+  expect(api.cardSave).toHaveBeenCalledTimes(3);
+  expect([input.value, save.disabled]).toEqual(["", true]);
+  expect(document.querySelector("[data-card-retry]")).toBeNull();
   agent.hide();
 });
 
