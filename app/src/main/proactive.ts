@@ -1,6 +1,6 @@
 import "./proactive.css";
 import * as api from "./api";
-import { cardFailure, cardFailureReason } from "./card";
+import { cardAttempt, cardFailureReason, carryCardFailures } from "./card";
 import { feedCardsHTML, livePlan, stepsHTML, type ProposalAway, type ProposalStands } from "./proactive-cards";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
@@ -200,7 +200,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     const data = { overview, endedOpen, leaving: (id: number) => leaving.has(id), away: (id: number) => away.get(id) === "leaving", face: host.face };
     for (const id of PANES) {
       panes[id].hidden = pane !== id;
-      if (pane === id) patchHTML(panes[id], paneHTML(id, data));
+      if (pane === id) { patchHTML(panes[id], paneHTML(id, data)); carryCardFailures(panes[id]); }
     }
     drawEntry();
     drawPlan();
@@ -222,11 +222,16 @@ export function createProactive(host: ProactiveHost): Proactive {
     draw();
   }
 
-  async function act(key: string, run: () => Promise<unknown>, card?: Element | null): Promise<void> {
+  async function act(key: string, run: () => Promise<unknown>, control?: HTMLElement): Promise<void> {
     if (busy.has(key)) return;
+    const failed = control && cardAttempt(host.column, control);
     busy.add(key); host.redraw(); draw();
     try { await run(); }
-    catch (error) { if (!cardFailure(card ?? null, () => { void act(key, run, card); }, undefined, cardFailureReason(error))) toaster.info(describeError(error)); }
+    catch (error) {
+      busy.delete(key);
+      host.redraw(); draw();
+      if (!failed?.(cardFailureReason(error))) toaster.info(describeError(error));
+    }
     busy.delete(key);
     await load();
     host.refresh();
@@ -296,7 +301,7 @@ export function createProactive(host: ProactiveHost): Proactive {
   function answerQuestion(button: HTMLElement, holder: HTMLElement): void {
     const local = button.closest<HTMLElement>(".permission-card [data-act]");
     const task = Number((local ? local.closest<HTMLElement>("[data-task]") : button)?.dataset.task);
-    const id = local ? local.dataset.card ?? "" : button.dataset.id ?? "";
+    const id = local ? local.closest<HTMLElement>("[data-bgq-card]")?.dataset.bgqCard ?? "" : button.dataset.id ?? "";
     if (!Number.isInteger(task) || !id) return;
     const choice = local?.dataset.act;
     const approved = local ? choice === "perm-always" || choice === "perm-once" : button.dataset.bgq === "yes";
@@ -305,7 +310,7 @@ export function createProactive(host: ProactiveHost): Proactive {
       const reply = await api.core<{ status: string }>("background.answer", { task_id: task, question_id: id, approved,
         ...(local && digest ? { digest, always: choice === "perm-always", never: choice === "perm-never" } : {}) });
       if (reply.status !== "approved" && reply.status !== "denied") toaster.info(t("bgq.gone"));
-    }, holder.querySelector(".conversation-card"));
+    }, button);
   }
 
   function click(event: MouseEvent): boolean {
@@ -319,8 +324,7 @@ export function createProactive(host: ProactiveHost): Proactive {
     const control = target.closest<HTMLElement>("[data-rz]");
     if (!control || (control as HTMLButtonElement).disabled) return false;
     const taskId = Number(control.dataset.task), stepId = Number(control.dataset.step);
-    const card = control.closest(".conversation-card");
-    const step = (method: string, more: object): void => { void act(`${taskId}:${stepId}`, () => api.core(method, { task_id: taskId, ...more }), card); };
+    const step = (method: string, more: object): void => { void act(`${taskId}:${stepId}`, () => api.core(method, { task_id: taskId, ...more }), control); };
     switch (control.dataset.rz) {
       case "view": go(control.dataset.view as ProactiveView); break;
       case "back": go(from); break;

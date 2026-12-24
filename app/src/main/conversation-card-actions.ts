@@ -1,6 +1,6 @@
 import * as api from "./api";
 import { mountInlineConnectionSetup } from "./connection-setup";
-import { cardFailure, cardFailureReason } from "./card";
+import { cardAttempt, cardFailureReason } from "./card";
 import { chatCardAction } from "./chat-cards";
 import { describeError } from "./format";
 import { t } from "./i18n";
@@ -8,15 +8,15 @@ import { mountMailActions } from "./mail-actions";
 import { toaster } from "./ui";
 
 
-async function answerRunPermission(act: HTMLButtonElement): Promise<void> {
-  const card = act.closest<HTMLElement>(".permission-card");
+async function answerRunPermission(thread: HTMLElement, act: HTMLButtonElement): Promise<void> {
+  const card = act.closest<HTMLElement>(".permission-card"), failed = cardAttempt(thread, act);
   const buttons = [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
   const choice = act.dataset.act === "perm-deny" ? "deny" : act.dataset.act === "perm-always" ? "always" : "allow";
   for (const button of buttons) button.disabled = true;
   try {
     await api.permissionAnswer(choice, act.dataset.card ?? "", card?.dataset.digest ?? "");
   } catch (error) {
-    if (!cardFailure(card, () => { void answerRunPermission(act); }, undefined, cardFailureReason(error))) toaster.info(describeError(error));
+    if (!failed(cardFailureReason(error))) toaster.info(describeError(error));
     for (const button of buttons) button.disabled = false;
   }
 }
@@ -40,7 +40,7 @@ export function mountConversationCardActions(thread: HTMLElement, manageConnecti
     const shared = target.closest<HTMLElement>('[data-act^="pairing-"], [data-act^="template-"], [data-act="bot-link"]');
     if (shared) { chatCardAction(shared); return; }
     const permission = target.closest<HTMLButtonElement>('[data-act^="perm-"][data-source="run"]');
-    if (permission) { if (!permission.disabled) void answerRunPermission(permission); return; }
+    if (permission) { if (!permission.disabled) void answerRunPermission(thread, permission); return; }
     const button = target.closest<HTMLButtonElement>('[data-act^="card-"]');
     if (!button || button.disabled) return;
     const id = button.dataset.card ?? "";
@@ -51,7 +51,7 @@ export function mountConversationCardActions(thread: HTMLElement, manageConnecti
     }
     if (action === "card-settings") { manageConnections(); return; }
     let call: Promise<unknown>;
-    let retry = (): void => button.click();
+    let retry: ((current: HTMLElement) => void) | undefined;
     if (action === "card-connect") call = api.cardConnect(id).then(result => { if (!result.started) toaster.info(t("card.busy")); });
     else if (action === "card-cancel") call = api.cardCancel(id);
     else if (action === "card-resume") call = api.cardResume(id);
@@ -61,10 +61,11 @@ export function mountConversationCardActions(thread: HTMLElement, manageConnecti
       const user = button.closest(".secret-card")?.querySelector<HTMLInputElement>("[data-login-user]");
       if (user && !user.value.trim()) { user.focus(); return; }
       const value = user ? JSON.stringify({ username: user.value, password: input.value }) : input.value;
-      retry = () => (user ?? input).focus();
+      retry = current => current.closest(".secret-card")?.querySelector<HTMLInputElement>("input")?.focus();
       call = api.cardSave(id, value).then(result => { if (result.saved) { input.value = ""; if (user) user.value = ""; } });
     } else return;
+    const failed = cardAttempt(thread, button, retry);
     button.disabled = true;
-    void call.catch(error => { if (!cardFailure(button.closest(".conversation-card"), retry, undefined, cardFailureReason(error))) toaster.info(describeError(error)); }).finally(() => { button.disabled = false; });
+    void call.catch(error => { if (!failed(cardFailureReason(error))) toaster.info(describeError(error)); }).finally(() => { button.disabled = false; });
   });
 }

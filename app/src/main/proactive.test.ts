@@ -48,6 +48,7 @@ function mount(options: { raphael?: boolean; conversation?: number; ready?: bool
     openRaphael: vi.fn(), openMember: vi.fn(), redraw: vi.fn(), refresh: vi.fn(), reread: vi.fn(),
   } satisfies ProactiveHost;
   const proactive = createProactive(host);
+  host.column.addEventListener("click", proactive.click);
   const press = (selector: string): boolean => proactive.click({ target: $(selector) } as unknown as MouseEvent);
   return { proactive, host, state, press };
 }
@@ -640,4 +641,30 @@ describe("a task's conversation", () => {
     await again(still.proactive);
     expect(document.querySelector(".rz-burst, .is-leaving")).toBeNull();
   });
+});
+
+test("a failed step keeps the chosen member through busy and later redraws", async () => {
+  const { proactive, host } = mount({ conversation: 50 });
+  const drawn = new WeakMap<Element, string>(), thread = document.createElement("ol");
+  thread.className = "thread";
+  host.column.append(thread);
+  const { patchThread } = await import("./thread-diff");
+  const people = [{ id: 1, name: "Sam", tried: false }, { id: 2, name: "Pat", tried: false }];
+  let count = 0;
+  host.redraw.mockImplementation(() => {
+    const html = waitingHTML(task(5, "needs", { waiting: { kind: "stuck", step_id: 12, step_kind: "work", text: "Choose", candidates: people } }), { ...LOOK, answering: proactive.answering });
+    patchThread(thread, [{ key: "plan", html: `<li>${++count}${html}</li>` }], drawn);
+  });
+  answers["proactive.step_assign"] = () => { throw new Error("offline"); };
+  await proactive.load();
+  $('[data-rz="assign"][data-member="2"]').click();
+  await flush();
+  people.reverse();
+  host.redraw();
+  expect(thread.querySelectorAll("[data-card-retry]")).toHaveLength(1);
+  answers["proactive.step_assign"] = () => ({});
+  $("[data-card-retry]").click();
+  await flush();
+  expect(sent("proactive.step_assign")).toEqual(Array(2).fill({ task_id: 5, step_id: 12, member_id: 2 }));
+  expect(thread.querySelector("[data-card-retry]")).toBeNull();
 });

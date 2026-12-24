@@ -2,7 +2,7 @@ import { bindNavLayer } from "../nav-layers";
 import type { ChatPlace } from "../place-history";
 import { visibilityGate, windowVisible } from "../window-visibility";
 import { mergeDrafts, readDraftWords, writeDraftWords, type ComposerDraft, type ComposerFile } from "../composer-drafts";
-import { cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, cardPromptText } from "../card";
+import { cardAttempt, cardDisclosureHTML, cardFailure, cardFailureReason, cardHTML, cardPromptText } from "../card";
 import { patchThread } from "../thread-diff";
 import { sameWire, ThreadRenderCache } from "../thread-render";
 import { mountTranscriptWindow, TranscriptWindow } from "../transcript-window";
@@ -1847,11 +1847,12 @@ export function createAgent(app: AppContext, places?: {
     }
   }
 
-  async function answer(approved: boolean, always = false, editedDrafts?: MemberDraft[], groups?: GroupDraft[]): Promise<void> {
+  async function answer(approved: boolean, always = false, editedDrafts?: MemberDraft[], groups?: GroupDraft[], action?: HTMLElement): Promise<void> {
     if (!question || answering) return;
     if (always && !question.always) return;
     if (approved && (armsAt.get(question.id) ?? 0) > Date.now()) return;
     const id = question.id;
+    const failed = action && cardAttempt(thread, action);
     answeringQuestions.add(id);
     answering = true;
     noButton.disabled = alwaysButton.disabled = yesButton.disabled = true;
@@ -1872,7 +1873,8 @@ export function createAgent(app: AppContext, places?: {
         redrawCards();
       }
       if (question?.id !== id) return;
-      cardFailure(thread.querySelector(`[data-permission-card="${CSS.escape(id)}"]`) ?? (hasDrafts(question) ? draftPanel.el : askCard).querySelector(".conversation-card"), () => { if (question?.id === id) void answer(approved, always, editedDrafts, groups); }, undefined, cardFailureReason(err));
+      if (failed) { failed(cardFailureReason(err)); return; }
+      cardFailure((hasDrafts(question) ? draftPanel.el : askCard).querySelector(".conversation-card"), () => { if (question?.id === id) void answer(approved, always, editedDrafts, groups); }, undefined, cardFailureReason(err));
     }
   }
 
@@ -2576,6 +2578,7 @@ export function createAgent(app: AppContext, places?: {
   }
 
   async function cardAction(act: HTMLElement): Promise<void> {
+    const failed = cardAttempt(thread, act);
     const id = act.dataset.card ?? "";
     (act as HTMLButtonElement).disabled = true;
     try {
@@ -2588,13 +2591,9 @@ export function createAgent(app: AppContext, places?: {
         }
       }
     } catch (err) {
-      if (!cardFailure(act.closest(".conversation-card"), () => { void cardAction(act); }, undefined, cardFailureReason(err))) toaster.info(describeError(err));
+      if (!failed(cardFailureReason(err))) toaster.info(describeError(err));
       (act as HTMLButtonElement).disabled = false;
     }
-  }
-
-  async function cardSetup(act: HTMLElement): Promise<void> {
-    act.closest("[data-connector]")?.querySelector<HTMLInputElement>("[data-setup-field]")?.focus();
   }
 
   mountInlineConnectionSetup(thread, async (id, fields) => {
@@ -2603,6 +2602,7 @@ export function createAgent(app: AppContext, places?: {
   });
 
   async function secretSave(act: HTMLElement): Promise<void> {
+    const failed = cardAttempt(thread, act);
     const field = act.closest<HTMLElement>(".secret-card")?.querySelector<HTMLInputElement>("input[data-secret-input]");
     if (!field || !field.value.trim()) return;
     const username = act.closest<HTMLElement>(".secret-card")?.querySelector<HTMLInputElement>("[data-login-user]");
@@ -2615,13 +2615,14 @@ export function createAgent(app: AppContext, places?: {
         if (username) username.value = "";
       }
     } catch (err) {
-      cardFailure(act.closest(".conversation-card"), () => { field.focus(); }, undefined, cardFailureReason(err));
+      failed(cardFailureReason(err));
     } finally {
       field.disabled = false;
     }
   }
 
   async function taskCardAction(act: HTMLElement): Promise<void> {
+    const failed = cardAttempt(thread, act);
     const id = act.dataset.card ?? "";
     const buttons = [...(act.closest(".connector-card")?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
     for (const button of buttons) button.disabled = true;
@@ -2633,7 +2634,7 @@ export function createAgent(app: AppContext, places?: {
     } catch (err) {
       const card = act.closest(".conversation-card");
       const message = card?.classList.contains("computer-card") ? t(act.dataset.act === "card-stop" ? "memberComputer.stopFailed" : "memberComputer.returnFailed") : undefined;
-      cardFailure(card, () => { void taskCardAction(act); }, undefined, message ?? cardFailureReason(err));
+      failed(message ?? cardFailureReason(err));
       for (const button of buttons) button.disabled = false;
     }
   }
@@ -2643,13 +2644,13 @@ export function createAgent(app: AppContext, places?: {
     const id = act.dataset.card ?? "";
     const choice = act.dataset.act === "perm-deny" ? "deny" : act.dataset.act === "perm-always" ? "always" : "allow";
     if (act.dataset.source === "run") {
-      const card = act.closest<HTMLElement>(".permission-card");
+      const card = act.closest<HTMLElement>(".permission-card"), failed = cardAttempt(thread, act);
       const buttons = [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
       for (const button of buttons) button.disabled = true;
       try {
         await api.permissionAnswer(choice, id, card?.dataset.digest ?? "");
       } catch (err) {
-        cardFailure(card, () => { void permissionAnswer(act); }, undefined, cardFailureReason(err));
+        failed(cardFailureReason(err));
         for (const button of buttons) button.disabled = false;
       }
       return;
@@ -2658,10 +2659,9 @@ export function createAgent(app: AppContext, places?: {
     if (act.dataset.act === "perm-never") {
       try { await api.settingsSet("local_commands_mode", "never"); }
       catch (err) { toaster.info(describeError(err)); return; }
-      await answer(false);
-    } else await answer(choice !== "deny", choice === "always");
+      await answer(false, false, undefined, undefined, act);
+    } else await answer(choice !== "deny", choice === "always", undefined, undefined, act);
   }
-
 
   mountMessageMetadata(thread, control => {
     const source = messageSource(control);
@@ -2889,7 +2889,7 @@ export function createAgent(app: AppContext, places?: {
         void cardAction(act);
         break;
       case "card-setup":
-        void cardSetup(act);
+        act.closest("[data-connector]")?.querySelector<HTMLInputElement>("[data-setup-field]")?.focus();
         break;
       case "card-settings":
         app.go("settings", "repair:store:composio");
