@@ -118,6 +118,20 @@ test("a card drawn as failed keeps its own status word, and a null message adds 
   const card = document.querySelector<HTMLElement>(".conversation-card")!;
   cardFailure(card, () => undefined, undefined, null);
   expect(card.querySelector(".card-status")!.textContent).toBe("Could not send");
-  expect(card.querySelector(".card-failure p")).toBeNull();
+  expect(card.querySelector(".card-failure-note")).toBeNull();
   expect(card.querySelector(".card-failure [data-card-retry]")).not.toBeNull();
+});
+
+test("a failed card says why under its title and keeps its retry at the foot, once however often it fails", () => {
+  document.body.innerHTML = cardHTML({ title: "Send a message", status: "waiting", body: "To the team", content: '<div class="card-well">draft</div>' });
+  const card = document.querySelector<HTMLElement>(".conversation-card")!;
+  cardFailure(card, () => undefined, undefined, "Not sent");
+  cardFailure(card, () => undefined, undefined, "Still not sent");
+  expect([...card.children].map(node => node.className.split(" ")[0] || node.localName)).toEqual(["card-head", "card-body", "card-body", "card-well", "card-failure"]);
+  const notes = card.querySelectorAll(".card-failure-note");
+  expect(notes).toHaveLength(1);
+  expect(notes[0]!.textContent).toBe("Still not sent");
+  expect(notes[0]!.getAttribute("role")).toBe("alert");
+  card.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  expect(card.querySelector(".card-failure-note")).toBeNull();
 });

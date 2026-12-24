@@ -62,7 +62,6 @@
 .card-detail pre { white-space: pre-wrap; overflow: visible; margin: 0; padding: var(--sp-2) var(--sp-3); }
 .card-detail > .card-body { margin: 0; color: var(--text-2); }
 .card-failure { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); }
-.card-failure p { margin: 0; color: var(--text-2); }
 .composer-failure { margin: 0 0 var(--sp-1); }
 .composer-failure > .conversation-card.connector-card { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto auto; align-items: center; gap: 0 var(--sp-2); width: 100%; min-height: 44px; padding: 6px var(--sp-2) 6px var(--sp-3); border-color: var(--wash-soft); border-radius: var(--r-md); background: var(--wash); box-shadow: none; }
 .composer-failure :is(.card-head, .card-failure) { display: contents; }
@@ -71,7 +70,7 @@
 .composer-failure .card-status { grid-area: 1 / 2; justify-self: start; max-width: 100%; }
 .composer-failure .card-actions { grid-area: 1 / 3; }
 .composer-failure .card-head > .btn.icon.close-button { grid-area: 1 / 4; margin: -2px -4px -2px 0; }
-.composer-failure .card-failure > p { grid-area: 2 / 1 / 3 / -1; padding-bottom: 2px; font-size: var(--fs-xs); line-height: 18px; }
+.composer-failure .card-failure-note { grid-area: 2 / 1 / 3 / -1; padding-bottom: 2px; font-size: var(--fs-xs); line-height: 18px; }
 .conversation-card :is(input, textarea) { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .conversation-card textarea { resize: none; overflow: hidden; field-sizing: content; }
 
