@@ -957,3 +957,34 @@ test.each([false, true])("forty movements across a hundred turns read only the c
     expect(measure).toHaveBeenCalledTimes(wraps ? 40 : 0);
   } finally { stop(); release(); at.pane.remove(); vi.restoreAllMocks(); }
 });
+
+test("the held margin stays in CSS pixels when the display scale changes during a drag", () => {
+  setPixelGrid(1.4);
+  const scroll = document.createElement("div"), at = textIn(scroll);
+  let top = 160, scale = 1.4;
+  const layout = () => { at.model.top = Math.floor(top * scale) / scale - (parseFloat(at.column.style.marginTop) || 0); };
+  Object.defineProperty(scroll, "scrollTop", { get: () => top, set: value => { top = Math.trunc(value); layout(); } });
+  layout();
+  const stop = keepReadingPlace(scroll, ".item", 4, false);
+  const release = followLines();
+  try {
+    at.model.base -= 2 / scale;
+    at.model.col--;
+    at.fire();
+    expect(parseFloat(at.column.style.marginTop)).toBeCloseTo(2 / scale);
+    for (scale of [2.8, 1.25, 1.4]) {
+      layout();
+      setPixelGrid(scale);
+      layout();
+      expect(Math.round(at.topOf(60) * scale) + 0).toBe(0);
+      at.model.base += 0.6;
+      at.model.col--;
+      at.fire();
+      layout();
+      expect(Math.round(at.topOf(60) * scale) + 0).toBe(0);
+    }
+    release();
+    layout();
+    expect(Math.round(at.topOf(60) * scale) + 0).toBe(0);
+  } finally { stop(); scroll.remove(); setPixelGrid(1); vi.restoreAllMocks(); }
+});

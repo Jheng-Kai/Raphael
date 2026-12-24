@@ -281,6 +281,8 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       if (patched || wrapped) measure({ turns: [...near] });
       place();
     };
+    const rescale = (): void => { if (drag === own) place(); };
+    window.addEventListener("raphael:pixel-grid", rescale);
     const patches = new MutationObserver(() => {
       if (drag !== own) return;
       if (own.settling) { track(); restoreView(); }
@@ -308,6 +310,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     };
     own.stop = () => {
       if (follow) follow.holdReply = undefined;
+      window.removeEventListener("raphael:pixel-grid", rescale);
       patches.disconnect();
       visibility.disconnect();
       document.removeEventListener("visibilitychange", leave);

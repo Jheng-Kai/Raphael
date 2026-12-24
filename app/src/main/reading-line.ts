@@ -38,23 +38,22 @@ export function resolveLine(line: Line): boolean {
 
 export function holdPixel(scroller: HTMLElement, column: HTMLElement | null, line: Line, want: number, nudge: number): number {
   const scale = pixelScale(), target = Math.round(want * scale);
-  let added = nudge;
   for (let tries = 0; tries < PIXEL_TRIES; tries++) {
     const at = lineTop(line);
     if (at === null) break;
-    const bare = Math.round(at * scale) - added - target;
+    const bare = Math.round((at - nudge) * scale) - target;
     const short = column && bare <= 0 && bare >= -Math.ceil(scale);
     const steps = bare > 0 ? Math.ceil(bare / scale) : -Math.floor(-bare / scale);
     if (short || !steps) {
-      const next = column ? Math.max(0, -bare) : 0;
-      if (next !== added) nudgeBy(column!, next / scale);
+      const next = column ? Math.max(0, -bare) / scale : 0;
+      if (column && next !== nudge) nudgeBy(column, next);
       return next;
     }
     const before = scroller.scrollTop;
     scroller.scrollTop = before + steps;
     if (scroller.scrollTop === before) break;
   }
-  return added;
+  return nudge;
 }
 
 export function nudgeBy(column: HTMLElement, px: number): void {
