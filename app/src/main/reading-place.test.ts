@@ -436,13 +436,12 @@ test("letting go lays the turns out of view out over several frames, and holds t
   expect(frames.length).toBeGreaterThan(0);
   while (frames.length) frames.shift()!(0);
   expect(far(at.turns)).toEqual([]);
-  expect(at.turns.some(turn => turn.hasAttribute("data-settled"))).toBe(false);
   expect(at.pane.dataset.dragging).toBeUndefined();
   at.pane.remove();
 });
 
 const clean = (at: { pane: HTMLElement; turns: HTMLElement[] }): boolean => at.pane.dataset.dragging === undefined
-  && at.turns.every(turn => !turn.hasAttribute("data-far") && !turn.hasAttribute("data-settled") && !turn.style.getPropertyValue("contain-intrinsic-size"));
+  && at.turns.every(turn => !turn.hasAttribute("data-far") && !turn.style.getPropertyValue("contain-intrinsic-size"));
 
 function settling(): { at: ReturnType<typeof longThread>; frames: FrameRequestCallback[]; dispose: () => void; letGo: () => void } {
   const frames: FrameRequestCallback[] = [];
@@ -489,12 +488,13 @@ test("a key or a press elsewhere lays every turn out at once, and a press on an 
   }
   const run = settling();
   run.letGo();
+  const marked = far(run.at.turns).length;
   run.frames.shift()!(0);
-  expect(run.at.turns.some(turn => turn.hasAttribute("data-settled"))).toBe(true);
+  expect(far(run.at.turns).length).toBeLessThan(marked);
   const again = followLines();
   expect(run.frames).toEqual([]);
   expect(run.at.pane.dataset.dragging).toBe("");
-  expect(run.at.turns.some(turn => turn.hasAttribute("data-settled"))).toBe(false);
+  expect(far(run.at.turns).length).toBeGreaterThanOrEqual(marked);
   again();
   while (run.frames.length) run.frames.shift()!(0);
   expect(clean(run.at)).toBe(true);
@@ -520,17 +520,17 @@ test("a reader who scrolls while the turns settle stays where they scrolled, and
 test("a turn marked far takes no container unit: every conversation rule that uses one has a plain rule for it", () => {
   const css = ["agent.css", "message-rich.css"].map(file => readFileSync(join(__dirname, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")).join("\n");
   const using = [...css.matchAll(/^\s*([^{}\n]+?) \{[^{}]*\dcq[iw][^{}]*\}/gm)].map(rule => rule[1]);
-  expect(using).toEqual([".ra-body", ".ra-body", ".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden]))"]);
+  expect(using).toEqual([".ra-body", ".ra-body", ".au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)) > .ans-line > .ans", ".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden]))"]);
+  expect(css).toContain(".au-room-pane .thread > li[data-far] .ra-body > .chat-message > .ans-line > .ans { max-width: var(--pa-bw); }");
   expect(css).toContain(".thread > li[data-far] .ra-body { --reply-width: var(--pa-bw); }");
   expect(css).toContain(".thread > li[data-far] .ans:has(> .message-text > .message-table > .rich-scroll) { max-width: var(--pa-bw); }");
 });
 
 test("the stylesheet skips the layout of turns out of view only while an edge is held", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  expect(css).toMatch(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col \.thread > li \{ content-visibility: auto; contain-intrinsic-size: auto 120px; \}/);
+  expect(css).toMatch(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col \.thread > li\[data-far\] \{ content-visibility: auto; contain-intrinsic-size: auto 120px; \}/);
   expect(css.match(/[^{}]*\.thread > li[^{}]*\{[^}]*content-visibility[^}]*\}/g)?.map(rule => rule.trim())).toEqual([
-    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
-    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-settled] { content-visibility: visible; }",
+    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-far] { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
   ]);
 });
 
@@ -538,8 +538,7 @@ test("the stylesheet gives the column, the composer and the draft no place of th
   const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const held = css.match(/[^{}]*\[data-dragging\][^{}]*\{[^}]*\}/g) ?? [];
   expect(held.map(rule => rule.trim())).toEqual([
-    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
-    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-settled] { content-visibility: visible; }",
+    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li[data-far] { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
   ]);
   expect(css).not.toMatch(/--drag-lead|--drag-w|\[data-settling\] > \.ra-stage|data-stepping|--step-r/);
   expect(css).toMatch(/\.page-agent \.ra-col, \.page-agent \.ra-dock > \.composer, [^{]*\{ margin-inline: var\(--col-lead\) 0; \}/);
