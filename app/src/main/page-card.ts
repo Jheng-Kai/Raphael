@@ -299,6 +299,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       live.next = null;
       const old = live.frame;
       live.frame = next;
+      pageView?.rename(live.id, opened.title);
       if (live.nextHeight !== null) { live.height = live.nextHeight; live.nextHeight = null; applyHeight(live); }
       if (live.nextTone) showTone(live.nextTone);
       live.nextTone = null;
@@ -498,7 +499,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
 
   function expand(live: Live, card: HTMLElement): void {
     const host = view();
-    const title = card.querySelector(".card-title")?.textContent ?? live.opened?.title ?? "";
+    const title = live.opened?.title ?? card.querySelector(".card-title")?.textContent ?? "";
     host.body.innerHTML = `<div class="pgv-page" tabindex="-1" data-settling><div class="pgv-frame-box"></div><div class="pgv-head" aria-hidden="true"></div><div class="pgv-foot" aria-hidden="true"></div>${loadingHTML()}</div>`;
     const area = host.body.querySelector<HTMLElement>(".pgv-page")!, box = area.querySelector<HTMLElement>(".pgv-frame-box")!;
     live.expanded = true;
@@ -509,7 +510,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     live.settle = setTimeout(() => reveal(live), SETTLE_LIMIT_MS);
     host.open({
       id: live.id, title, kind: "page", opener: card.querySelector<HTMLElement>(".pg-body"),
-      reopen: () => { void show(live.id, title, () => {}); },
+      reopen: () => { void show(live.id, live.opened?.title ?? title, () => {}); },
       action: live.opened?.source === "mcp" ? undefined : { icon: "fileDown", label: t("page.report.share"), run: () => { void share(live); } },
       leave() {
         live.expanded = false;

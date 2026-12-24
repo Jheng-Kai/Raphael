@@ -380,6 +380,7 @@ test("the page runs to the window's foot under a floating composer: the dock is 
 });
 
 test("the way back is the round arrow at the header's top left, named 返回, where the status light stood", async () => {
+  vi.mocked(api.pagesOpen).mockResolvedValueOnce({ ...opened, title: card.title });
   const { thread, frame } = mount();
   await flush();
   loaded(frame);
@@ -1083,6 +1084,10 @@ test("only the newest refresh can replace a page through both the request and fr
     pages.sync();
   };
   const frames = () => [...stage.querySelectorAll<HTMLIFrameElement>(".pgv iframe")];
+  const label = document.querySelector<HTMLElement>(".pgv-pill-t")!, action = document.querySelector<HTMLButtonElement>(".pgv-act")!;
+  const titles = () => [label.textContent, stage.querySelector(".pgv")?.getAttribute("aria-label"), pages.shown()?.title];
+  Reflect.deleteProperty(document, "activeElement");
+  action.focus();
   let finish!: () => void;
   vi.mocked(api.pagesOpen).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ...opened, rev: 1 }); }))
     .mockResolvedValueOnce({ ...opened, rev: 2, title: "Second" }).mockResolvedValueOnce({ ...opened, rev: 3, title: "Third" });
@@ -1098,9 +1103,14 @@ test("only the newest refresh can replace a page through both the request and fr
   const third = frames()[1]!;
   expect(third.title).toBe("Third");
   expect(second.isConnected).toBe(false);
+  expect(titles()).toEqual([opened.title, opened.title, opened.title]);
   loaded(third);
+  expect(titles()).toEqual([opened.title, opened.title, opened.title]);
   await new Promise(done => requestAnimationFrame(done));
   expect(frames()).toEqual([third]);
+  expect(titles()).toEqual(["Third", "Third", "Third"]);
+  expect(document.activeElement).toBe(action);
+  expect(document.querySelector(".pgv-pill-t")).toBe(label);
   refresh(3);
   expect(api.pagesOpen).toHaveBeenCalledTimes(4);
   pages.dispose();

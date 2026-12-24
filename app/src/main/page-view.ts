@@ -20,6 +20,7 @@ export interface PageViewOpen {
 export interface PageView {
   readonly body: HTMLElement;
   open(page: PageViewOpen): void;
+  rename(id: string, title: string): void;
   close(): void;
   dispose(): void;
   shown(): { id: string; kind: "page" | "report"; title: string } | null;
@@ -253,6 +254,13 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   return {
     get body() { element(); return body; },
     open,
+    rename(id, title) {
+      if (!current || current.id !== id || current.title === title) return;
+      current.title = title;
+      view?.setAttribute("aria-label", title);
+      const label = pill?.querySelector(".pgv-pill-t");
+      if (label) label.textContent = title;
+    },
     close,
     dispose() { close(); view?.remove(); },
     shown: () => (current ? { id: current.id, kind: current.kind, title: current.title } : null),
