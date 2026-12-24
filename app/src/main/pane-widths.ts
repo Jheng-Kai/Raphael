@@ -5,6 +5,13 @@ import { evenWidth } from "./pixel-grid";
 const LIST = { key: "raphael.sidebar.width", min: 240, max: 400 };
 const PANEL = { key: "raphael.panel.width", min: 300, max: 720 };
 const RAIL = 88, CONVERSATION = 424, DOCK = 1120, OVERLAY_INSET = 16;
+const ROW_BUTTONS = 3 * 36 + 2 * 10 + 12, WINDOW_BUTTONS = 80 + 8;
+
+export function leastListWidth(root: HTMLElement = document.documentElement): number {
+  if (root.dataset.platform !== "macos" || root.hasAttribute("data-window-fullscreen")) return LIST.min;
+  const zoom = Number(root.style.getPropertyValue("--page-zoom")) || 1;
+  return Math.max(LIST.min, ROW_BUTTONS + WINDOW_BUTTONS / zoom);
+}
 
 interface Width {
   min: number;
@@ -19,10 +26,10 @@ function fit(limits: typeof LIST, room: number, preferred: number): Width {
   return { min, max, shown: Math.max(min, Math.min(max, evenWidth(preferred))) };
 }
 
-export function paneWidths(view: number, list: number, panel: number, rail: boolean, open: boolean) {
+export function paneWidths(view: number, list: number, panel: number, rail: boolean, open: boolean, least = LIST.min) {
   const overlay = view < DOCK;
   const reserve = !overlay && open ? evenWidth(PANEL.min, "up") : 0;
-  const side = fit(LIST, view - CONVERSATION - reserve, list);
+  const side = fit({ ...LIST, min: least }, view - CONVERSATION - reserve, list);
   if (rail) {
     side.min = side.shown = RAIL;
     side.max = Math.max(RAIL, side.max);
@@ -46,10 +53,17 @@ class Panes {
   private list?: { edge: HTMLElement; rail: () => boolean };
   private details?: { edge: HTMLElement; open: () => boolean };
   private widths = this.fit();
+  private least = leastListWidth();
 
   constructor() {
     window.addEventListener("resize", this.measure);
     window.addEventListener("raphael:pixel-grid", this.measure);
+    new MutationObserver(() => {
+      const least = leastListWidth();
+      if (least === this.least) return;
+      this.least = least;
+      this.measure();
+    }).observe(document.documentElement, { attributeFilter: ["style", "data-window-fullscreen", "data-platform"] });
   }
 
   bindList(edge: HTMLElement, rail: () => boolean): void {
@@ -66,7 +80,7 @@ class Panes {
 
   private fit(list = this.listWidth, panel = this.panelWidth) {
     return paneWidths(this.view, list ?? this.defaultList, panel ?? 320,
-      this.list?.rail() ?? false, this.details?.open() ?? false);
+      this.list?.rail() ?? false, this.details?.open() ?? false, leastListWidth());
   }
 
   private measure = (): void => {
@@ -99,6 +113,11 @@ class Panes {
   }
 
   resize(pane: "side" | "panel", next: number): void {
+    const least = leastListWidth();
+    if (pane === "side" && next <= least && (this.listWidth ?? this.defaultList) <= least) {
+      this.place();
+      return;
+    }
     const widths = pane === "side" ? this.fit(next) : this.fit(this.listWidth, next);
     const width = widths[pane].shown;
     if (width === this.shown(pane) && (pane === "side" ? this.listWidth : this.panelWidth) !== null) return;
