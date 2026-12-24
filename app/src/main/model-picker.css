@@ -5,7 +5,7 @@
 .mp-ttext { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; text-align: start; }
 .mp-tname { overflow: hidden; font-weight: inherit; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .mp-from.is-off { color: var(--warn); }
-.mp-from:not(:empty):has(+ * > .price-part:not(:empty))::after { content: "\a0·"; }
+.mp-from:not(:empty) + * > .price-part:first-child:not(:empty)::before { content: "·\a0"; }
 .mb-dialog.model-chooser { --rail: 217px; --in: calc(var(--sp-5) - var(--card-pad)); --fade: var(--sp-5); --ends: linear-gradient(to bottom, transparent, var(--text) var(--sp-2), var(--text) calc(100% - var(--fade)), transparent); display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; width: min(780px, 100%); height: min(704px, 100%); }
 .mb-dialog.model-chooser [data-under] { --ends: linear-gradient(to bottom, transparent, var(--text) var(--fade), var(--text) calc(100% - var(--fade)), transparent); }
 .model-chooser > .mb-dlg-head { grid-area: 1 / 2; flex-wrap: wrap; row-gap: var(--sp-1); }
@@ -76,6 +76,7 @@
 .mc-price { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: var(--sp-1); min-width: min-content; max-width: 45%; margin-left: auto; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; text-align: right; }
 .mc-price .price-part { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .price-part { display: inline-block; max-width: 100%; vertical-align: top; word-break: keep-all; overflow-wrap: break-word; }
+[data-media-price] .price-words { display: inline; }
 .lm-state { white-space: nowrap; }
 .lm-main .mp-line { display: flex; min-width: 0; }
 .lm-main .mp-name { overflow-wrap: anywhere; white-space: normal; }

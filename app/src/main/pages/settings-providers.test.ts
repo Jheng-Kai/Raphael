@@ -533,7 +533,7 @@ test("models in use precede subscription accounts and providers, login uses the 
   expect(api.brainsCliLogin).toHaveBeenCalledWith("claude");
   api.brainsCli.mockResolvedValue({ clis: [{ ...claude, logged_in: true, available: true, version: "2.1", models: [{ id: "cli:claude:sonnet", name: "Claude Sonnet", is_default: true }] }] });
   send({ type: "BrainsChanged" }); await flush();
-  expect(page.el.querySelector('.cli-card:not([data-chatgpt-card])')!.textContent).toContain("Signed in\u00a0· v2.1");
+  expect(page.el.querySelector('.cli-card:not([data-chatgpt-card])')!.textContent).toContain("Signed in ·\u00a0v2.1");
   expect(page.el.querySelector('[data-cli="claude"]')).toBeNull();
   click('[data-model-picker="answer"] .mp-trigger');
   expect(document.querySelector('[data-source="cli:claude"]')).not.toBeNull();

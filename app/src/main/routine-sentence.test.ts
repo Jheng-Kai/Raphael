@@ -56,3 +56,8 @@ test("a step of Raphael's own, in the task's conversation, is headed by its goal
   document.body.innerHTML = step(7, null);
   expect([document.querySelector(".routine-origin")!.textContent, document.querySelector("button")]).toEqual([named, null]);
 });
+
+test("a routine's facts that wrap take their dot with them, so no line ends with one", () => {
+  const html = routineSentenceHTML({ schedule: { kind: "every", hours: 3, from: "09:00", to: "22:00" } as never });
+  expect(html).toContain(" ·\u00a009:00–22:00");
+});

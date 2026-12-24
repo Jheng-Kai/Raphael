@@ -87,8 +87,8 @@ export function priceDescription(model: CatalogModel, role: PickerRole): string 
   return priceText(model, role);
 }
 
-export function priceHTML(text: string): string {
-  return text.split(" · ").map((part, index, parts) => `<span class="price-part">${esc(part)}${index < parts.length - 1 ? "\u00a0·" : ""}</span>`).join(" ");
+export function priceHTML(text: string, prose = false): string {
+  return text.split(" · ").map((part, index) => `<span class="price-part${prose && !/\d/.test(part) ? " price-words" : ""}">${index ? "·\u00a0" : ""}${esc(part)}</span>`).join(" ");
 }
 
 function mediaPrice(model: CatalogModel): string {
@@ -916,7 +916,7 @@ class MountedPicker implements ModelPicker {
     const name = local ? localModel?.title : lead ? this.o.lead?.name : model?.name;
     const modelSource = local ? t("picker.tabLocal") : model ? connectionName(model) : "";
     const efforts = local ? [] : this.effortModel()?.reasoning_efforts ?? [];
-    this.dialog.el.querySelector(".mc-selection")!.textContent = name ? `${t("chooser.selection")}${name}${modelSource ? ` · ${modelSource}` : ""}${efforts.includes(this.effort) ? ` · ${t("chooser.effort")} ${effortText(this.effort)}` : ""}` : "";
+    this.dialog.el.querySelector(".mc-selection")!.textContent = name ? dotted(`${t("chooser.selection")}${name}${modelSource ? ` · ${modelSource}` : ""}${efforts.includes(this.effort) ? ` · ${t("chooser.effort")} ${effortText(this.effort)}` : ""}`) : "";
     const available = model && usableFor(model, this.o.role);
     const use = this.dialog.el.querySelector<HTMLButtonElement>('[data-dlg="use"]')!;
     use.textContent = t(local && localModel && !localModel.ready ? "chooser.downloadUse" : "chooser.use");

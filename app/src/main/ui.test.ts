@@ -12,8 +12,8 @@ test("trash icons use the ordinary icon style unless explicitly marked as high-i
 });
 
 test("a dot between two parts of a description stays with the word before it, so no line starts with one", () => {
-  expect(dotted("Signed in · v2.1 · owner")).toBe("Signed in\u00a0· v2.1\u00a0· owner");
-  expect(row("Codex", "Signed in · v2.1")).toContain('<div class="d">Signed in\u00a0· v2.1</div>');
+  expect(dotted("Signed in · v2.1 · owner")).toBe("Signed in ·\u00a0v2.1 ·\u00a0owner");
+  expect(row("Codex", "Signed in · v2.1")).toContain('<div class="d">Signed in ·\u00a0v2.1</div>');
 });
 
 describe("popover placement", () => {

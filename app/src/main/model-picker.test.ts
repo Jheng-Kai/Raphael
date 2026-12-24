@@ -167,10 +167,12 @@ describe("prices", () => {
   test("a price is drawn in parts that never break inside, and reads as the text does", () => {
     const first = "輸入 $2.00 / 輸出 $12 約每百萬字", second = "圖片輸出 $30 每百萬單位";
     const html = priceHTML(`${first} · ${second}`);
-    expect(html).toBe(`<span class="price-part">${first}\u00a0·</span> <span class="price-part">${second}</span>`);
-    expect(html.replace(/<[^>]+>/g, "")).toBe(`${first}\u00a0· ${second}`);
+    expect(html).toBe(`<span class="price-part">${first}</span> <span class="price-part">·\u00a0${second}</span>`);
+    expect(html.replace(/<[^>]+>/g, "")).toBe(`${first} ·\u00a0${second}`);
     expect(priceHTML(priceText(LUNA, "cleanup"))).toBe('<span class="price-part">$0.10 / $0.50</span>');
-    expect(priceHTML("<b>x</b> · $1")).toBe('<span class="price-part">&lt;b&gt;x&lt;/b&gt;\u00a0·</span> <span class="price-part">$1</span>');
+    expect(priceHTML("<b>x</b> · $1")).toBe('<span class="price-part">&lt;b&gt;x&lt;/b&gt;</span> <span class="price-part">·\u00a0$1</span>');
+    expect(priceHTML("$0.04 · 按使用量計費", true)).toBe('<span class="price-part">$0.04</span> <span class="price-part price-words">·\u00a0按使用量計費</span>');
+    expect(readFileSync("src/main/model-picker.css", "utf8").replace(/\r\n/g, "\n")).toMatch(/^\[data-media-price\] \.price-words \{ display: inline; \}$/m);
   });
 
   test("context lengths are short", () => {

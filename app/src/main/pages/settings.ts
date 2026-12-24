@@ -628,7 +628,7 @@ export function createSettings(app: AppContext): SettingsPage {
     paintPrices();
     for (const role of ["image", "video"] as const) {
       const price = body.querySelector<HTMLElement>(`[data-media-price="${role}"]`);
-      if (price) price.innerHTML = priceHTML(mediaRowPrice(view(), role));
+      if (price) price.innerHTML = priceHTML(mediaRowPrice(view(), role), true);
     }
     for (const [role, picker] of pickers) picker.update(lookFor(role));
   }

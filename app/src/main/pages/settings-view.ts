@@ -231,7 +231,7 @@ export function mediaRowPrice(v: SettingsView, role: "image" | "video"): string 
 }
 const modelRow = (v: SettingsView, { role, k }: (typeof MODEL_ROWS)[number]): string =>
   modelRowHTML(modelPickerLook(v, role),
-    role === "image" || role === "video" ? `<span data-media-price="${role}">${priceHTML(mediaRowPrice(v, role))}</span>` : priceSpan(v, k, "price num"),
+    role === "image" || role === "video" ? `<span data-media-price="${role}">${priceHTML(mediaRowPrice(v, role), true)}</span>` : priceSpan(v, k, "price num"),
     { attrs: ` data-row="${k}"` });
 
 export const limitOf = (v: Pick<SettingsView, "spend" | "brain">): number | null => {

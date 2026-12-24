@@ -11490,11 +11490,11 @@ export function checkRendered(name, context = {}) {
       const holder = owner ?? block(price);
       const room = holder.clientWidth - parseFloat(frame.paddingLeft) - parseFloat(frame.paddingRight);
       let cursor = 0;
-      const pieces = text.split(/[ \u00a0]· /u);
+      const pieces = text.split(/[ \u00a0]·[ \u00a0]/u);
       for (const [index, part] of pieces.entries()) {
-        const first = at(cursor, false), last = at(cursor + part.length + (index < pieces.length - 1 ? 2 : 0), true);
+        const first = at(index ? cursor - 2 : cursor, false), last = at(cursor + part.length, true);
         cursor += part.length + 3;
-        if (!part.trim() || !first || !last) continue;
+        if (!part.trim() || !first || !last || first.node.parentElement.closest('.price-words')) continue;
         const range = document.createRange();
         range.setStart(first.node, first.offset); range.setEnd(last.node, last.offset);
         parts++;

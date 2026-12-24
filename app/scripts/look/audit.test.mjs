@@ -1593,7 +1593,7 @@ it("rejects a price broken inside a part that a line of its row could hold, and 
   const browser = new Window();
   const parts = ['輸入 $2.00 / 輸出 $12 約每百萬字', '圖片輸出 $30 每百萬單位'];
   browser.document.body.innerHTML = '<div class="mc-row" style="padding:0"><span class="mc-model-line"><strong>Gemini</strong></span><span class="mc-price">' +
-    `<span class="price-part">${parts[0]}\u00a0·</span> <span class="price-part">${parts[1]}</span></span></div>`;
+    `<span class="price-part">${parts[0]}</span> <span class="price-part">·\u00a0${parts[1]}</span></span></div>`;
   const doc = browser.document, row = doc.querySelector('.mc-row'), price = doc.querySelector('.mc-price'), strong = doc.querySelector('strong');
   price.checkVisibility = () => true; price.getBoundingClientRect = () => ({ width: 200, height: 40 });
   Object.defineProperty(row, 'clientWidth', { value: 500 });
