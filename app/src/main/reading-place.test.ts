@@ -441,6 +441,82 @@ test("letting go lays the turns out of view out over several frames, and holds t
   at.pane.remove();
 });
 
+const clean = (at: { pane: HTMLElement; turns: HTMLElement[] }): boolean => at.pane.dataset.dragging === undefined
+  && at.turns.every(turn => !turn.hasAttribute("data-far") && !turn.hasAttribute("data-settled") && !turn.style.getPropertyValue("contain-intrinsic-size"));
+
+function settling(): { at: ReturnType<typeof longThread>; frames: FrameRequestCallback[]; dispose: () => void; letGo: () => void } {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => { if (id > 0) frames.splice(0); });
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now += 4);
+  const at = longThread(40);
+  const dispose = keepReadingPlace(at.scroller, ".item", 4, false);
+  const letGo = followLines();
+  return { at, frames, dispose, letGo };
+}
+
+test("leaving the conversation while an edge is held or settling leaves no mark on the page", () => {
+  for (const released of [false, true]) {
+    const run = settling();
+    if (released) run.letGo();
+    expect(clean(run.at), `${released}`).toBe(false);
+    run.dispose();
+    expect(clean(run.at), `${released}`).toBe(true);
+    expect(run.frames, `${released}`).toEqual([]);
+    run.letGo();
+    run.at.pane.remove();
+    vi.restoreAllMocks();
+  }
+});
+
+test("a key or a press elsewhere lays every turn out at once, and a press on an edge takes the drag over", () => {
+  for (const act of ["keydown", "pointerdown"]) {
+    const run = settling();
+    run.letGo();
+    const edge = document.createElement("div");
+    edge.className = "det-edge";
+    document.body.append(edge);
+    edge.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(clean(run.at), act).toBe(false);
+    document.body.dispatchEvent(new Event(act, { bubbles: true }));
+    expect(clean(run.at), act).toBe(true);
+    expect(run.frames, act).toEqual([]);
+    edge.remove();
+    run.dispose();
+    run.at.pane.remove();
+    vi.restoreAllMocks();
+  }
+  const run = settling();
+  run.letGo();
+  run.frames.shift()!(0);
+  expect(run.at.turns.some(turn => turn.hasAttribute("data-settled"))).toBe(true);
+  const again = followLines();
+  expect(run.frames).toEqual([]);
+  expect(run.at.pane.dataset.dragging).toBe("");
+  expect(run.at.turns.some(turn => turn.hasAttribute("data-settled"))).toBe(false);
+  again();
+  while (run.frames.length) run.frames.shift()!(0);
+  expect(clean(run.at)).toBe(true);
+  run.dispose();
+  run.at.pane.remove();
+});
+
+test("a reader who scrolls while the turns settle stays where they scrolled, and turns taken away end it", () => {
+  const run = settling();
+  run.letGo();
+  run.at.scroller.scrollTop += 200;
+  const stood = run.at.scroller.scrollTop;
+  run.frames.shift()!(0);
+  expect(run.at.scroller.scrollTop).toBe(stood);
+  run.at.turns.forEach(turn => turn.remove());
+  run.frames.shift()!(0);
+  expect(run.frames).toEqual([]);
+  expect(run.at.pane.dataset.dragging).toBeUndefined();
+  run.dispose();
+  run.at.pane.remove();
+});
+
 test("a turn marked far takes no container unit: every conversation rule that uses one has a plain rule for it", () => {
   const css = ["agent.css", "message-rich.css"].map(file => readFileSync(join(__dirname, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")).join("\n");
   const using = [...css.matchAll(/^\s*([^{}\n]+?) \{[^{}]*\dcq[iw][^{}]*\}/gm)].map(rule => rule[1]);
