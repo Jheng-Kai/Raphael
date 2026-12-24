@@ -8,7 +8,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from .process import API_KEYS
+from .process import API_KEYS, NO_SELF_UPDATE
 
 SIGN_IN_TIMEOUT_S = 30 * 60
 POLL_S = 0.5
@@ -109,6 +109,7 @@ def script_text(argv: list[str], pid_file: Path, code_file: Path) -> str:
         f"print -r -- $$ > {shlex.quote(str(pid_file))}",
         "trap " + shlex.quote(f"{{ print -r -- {HUNG_UP} > {part} && mv {part} {code}; }} 2>/dev/null; exit {HUNG_UP}") + " HUP",
         "unset " + " ".join(sorted(API_KEYS)),
+        *(f"export {name}={shlex.quote(value)}" for name, value in NO_SELF_UPDATE.items()),
         "clear",
         shlex.join(argv),
         "code=$?",

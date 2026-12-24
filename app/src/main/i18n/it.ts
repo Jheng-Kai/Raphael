@@ -1,10 +1,11 @@
 import { proactiveIt } from "./proactive-catalogs";
+import { updateIt } from "./update-catalogs";
 import { rewindIt } from "./rewind-catalogs";
+import { accountIt } from "./account-catalogs";
 import { permissionIt } from "./permission-catalogs";
 import { tourIt } from "./tour-catalogs";
 import { analysisIt } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const it = {
   "settings.nextMessagePrediction": "Suggerisci il messaggio successivo",
   "settings.memoryBackground": "Riordina la memoria in background",
@@ -218,7 +219,6 @@ export const it = {
   "services.why.visionSame": "Il modello di ogni membro legge le sue immagini; se non può, le legge il modello di risposta, oppure scegline qui un altro.",
   "services.why.visionModel": "Questo modello legge le immagini solo per un membro il cui modello non può.",
   "update.openReleases": "Apri pagina dei rilasci",
-  "update.waiting": "L'aggiornamento partirà quando i membri avranno finito",
   "update.cancel": "Annulla aggiornamento",
   "update.unavailable": "Gli aggiornamenti non sono disponibili in questa build",
   "update.versionError": "La versione firmata non corrisponde. Gli aggiornamenti vecchi o riproposti sono rifiutati",
@@ -554,7 +554,7 @@ export const it = {
   "missing.docker": "Il computer richiede Docker Desktop. Scaricalo e installalo dalla scheda Computer.",
   "missing.hidden": "Al momento non è possibile leggere personaggi e gruppi nascosti. Se fallisce di nuovo, riavvia Raphael.",
   "missing.routines": "Al momento non è possibile leggere le routine. Riapri i dettagli e riprova.",
-  "missing.startup": "Raphael non ha completato l’avvio, quindi le impostazioni non sono disponibili. Chiudi la finestra e riavvia; segnala se persiste.",
+  "missing.startup": "Raphael non si è avviato. Le impostazioni non sono disponibili.",
   "missing.newerDatabase": "Questi dati sono stati creati con una versione più recente di Raphael. Aggiorna Raphael per aprirli.",
   "missing.databaseRecovery": "Raphael non è riuscito ad aprire i dati. Chiudi Raphael prima di spostare o ripristinare i file.",
   "missing.databaseRecoveryPath": "File del database: {p0}",
@@ -2311,5 +2311,5 @@ export const it = {
   "report.allWellNoLimit": "《Avviso. Tutto bene.》",
   "usage.weeklyOpus": "Limite settimanale · Opus",
   "usage.weeklySonnet": "Limite settimanale · Sonnet",
-  ...tourIt, ...analysisIt, ...proactiveIt, ...rewindIt, ...permissionIt,
+  ...tourIt, ...analysisIt, ...proactiveIt, ...rewindIt, ...accountIt, ...updateIt, ...permissionIt,
 } satisfies Messages;

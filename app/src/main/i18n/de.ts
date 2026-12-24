@@ -1,10 +1,11 @@
 import { proactiveDe } from "./proactive-catalogs";
+import { updateDe } from "./update-catalogs";
 import { rewindDe } from "./rewind-catalogs";
+import { accountDe } from "./account-catalogs";
 import { permissionDe } from "./permission-catalogs";
 import { tourDe } from "./tour-catalogs";
 import { analysisDe } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const de = {
   "settings.nextMessagePrediction": "Nächste Nachricht vorschlagen",
   "settings.memoryBackground": "Gedächtnis im Hintergrund ordnen",
@@ -218,7 +219,6 @@ export const de = {
   "services.why.visionSame": "Das Modell eines Mitglieds liest seine Bilder selbst; kann es das nicht, liest sie das Antwortmodell, oder wähle hier ein anderes.",
   "services.why.visionModel": "Dieses Modell liest Bilder nur für ein Mitglied, dessen eigenes Modell das nicht kann.",
   "update.openReleases": "Release-Seite öffnen",
-  "update.waiting": "Das Update startet, sobald die Mitglieder fertig sind",
   "update.cancel": "Update abbrechen",
   "update.unavailable": "In diesem Build ist die Updatefunktion nicht verfügbar",
   "update.versionError": "Die signierte Version stimmt nicht überein. Alte oder wiederholte Updates werden abgelehnt",
@@ -554,7 +554,7 @@ export const de = {
   "missing.docker": "Der Computer braucht Docker Desktop. Lade es im Tab „Computer“ herunter und installiere es.",
   "missing.hidden": "Ausgeblendete Charaktere und Gruppen können gerade nicht gelesen werden. Wenn es erneut fehlschlägt, starte Raphael neu.",
   "missing.routines": "Die Routinen können gerade nicht gelesen werden. Öffne die Details erneut und versuche es noch einmal.",
-  "missing.startup": "Raphael konnte nicht vollständig starten, Einstellungen sind nicht verfügbar. Fenster schließen und neu starten; anhaltendes Problem melden.",
+  "missing.startup": "Raphael konnte nicht starten. Die Einstellungen sind nicht verfügbar.",
   "missing.newerDatabase": "Diese Daten wurden mit einer neueren Version von Raphael erstellt. Aktualisiere Raphael, um sie zu öffnen.",
   "missing.databaseRecovery": "Raphael konnte seine Daten nicht öffnen. Schließe Raphael, bevor du Dateien verschiebst oder wiederherstellst.",
   "missing.databaseRecoveryPath": "Datenbankdatei: {p0}",
@@ -2311,5 +2311,5 @@ export const de = {
   "report.allWellNoLimit": "《Hinweis. Alles in Ordnung.》",
   "usage.weeklyOpus": "Wochenlimit · Opus",
   "usage.weeklySonnet": "Wochenlimit · Sonnet",
-  ...tourDe, ...analysisDe, ...proactiveDe, ...rewindDe, ...permissionDe,
+  ...tourDe, ...analysisDe, ...proactiveDe, ...rewindDe, ...accountDe, ...updateDe, ...permissionDe,
 } satisfies Messages;

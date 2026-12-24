@@ -1,10 +1,11 @@
 import { proactiveFr } from "./proactive-catalogs";
+import { updateFr } from "./update-catalogs";
 import { rewindFr } from "./rewind-catalogs";
+import { accountFr } from "./account-catalogs";
 import { permissionFr } from "./permission-catalogs";
 import { tourFr } from "./tour-catalogs";
 import { analysisFr } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const fr = {
   "settings.nextMessagePrediction": "Suggérer le prochain message",
   "settings.memoryBackground": "Organiser la mémoire en arrière-plan",
@@ -218,7 +219,6 @@ export const fr = {
   "services.why.visionSame": "Le modèle de chaque membre lit ses images ; s'il ne le peut pas, le modèle de réponse les lit, ou choisissez-en un autre ici.",
   "services.why.visionModel": "Ce modèle lit les images seulement pour un membre dont le modèle ne le peut pas.",
   "update.openReleases": "Ouvrir la page des versions",
-  "update.waiting": "La mise à jour démarrera dès que les membres auront terminé",
   "update.cancel": "Annuler la mise à jour",
   "update.unavailable": "La mise à jour est indisponible dans cette version",
   "update.versionError": "La version signée ne correspond pas. Les mises à jour anciennes ou rejouées sont refusées",
@@ -554,7 +554,7 @@ export const fr = {
   "missing.docker": "L’ordinateur nécessite Docker Desktop. Téléchargez-le et installez-le depuis l’onglet Ordinateur.",
   "missing.hidden": "Impossible de lire les personnages et groupes masqués pour le moment. Si l’échec persiste, redémarrez Raphael.",
   "missing.routines": "Impossible de lire les routines pour le moment. Rouvrez les détails et réessayez.",
-  "missing.startup": "Raphael n’a pas terminé son démarrage ; les réglages sont indisponibles. Fermez la fenêtre et redémarrez ; signalez le problème s’il persiste.",
+  "missing.startup": "Raphael n’a pas pu démarrer. Les réglages sont indisponibles.",
   "missing.newerDatabase": "Ces données ont été créées avec une version plus récente de Raphael. Mettez Raphael à jour pour les ouvrir.",
   "missing.databaseRecovery": "Raphael n’a pas pu ouvrir ses données. Fermez Raphael avant de déplacer ou de restaurer des fichiers.",
   "missing.databaseRecoveryPath": "Fichier de la base de données : {p0}",
@@ -2311,5 +2311,5 @@ export const fr = {
   "report.allWellNoLimit": "《Avis. Tout va bien.》",
   "usage.weeklyOpus": "Limite hebdomadaire · Opus",
   "usage.weeklySonnet": "Limite hebdomadaire · Sonnet",
-  ...tourFr, ...analysisFr, ...proactiveFr, ...rewindFr, ...permissionFr,
+  ...tourFr, ...analysisFr, ...proactiveFr, ...rewindFr, ...accountFr, ...updateFr, ...permissionFr,
 } satisfies Messages;

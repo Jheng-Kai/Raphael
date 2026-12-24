@@ -1,7 +1,7 @@
 import { getLocale, t } from "../i18n";
 import type { MessageKey } from "../i18n/zh-TW";
 
-import { CLIS, type CliBrainsView } from "../cli-brains";
+import { chatgptDisconnect, CLIS, type CliBrainsView } from "../cli-brains";
 import { composioMark, entryIcon, ownServerForm } from "../connections";
 import { nameScore } from "../find-match";
 import { popularServices } from "./helpers";
@@ -101,6 +101,7 @@ export interface ToolCard {
   name: string;
   line: string;
   ready: boolean;
+  disconnect?: string;
   action: { label: string; attrs: string } | null;
 }
 
@@ -111,15 +112,16 @@ export function toolCards(v: CliBrainsView): ToolCard[] {
   const waitLine = t(v.state === "loading" ? "common.loading" : "missing.cli");
   const chatgpt = v.chatgpt;
   const signing = !!chatgpt?.signing_in;
-  const signedIn = !!chatgpt?.signed_in && !signing && chatgpt.plan_scope_granted !== false;
+  const ready = !!chatgpt?.signed_in && !signing && !!chatgpt.plan_scope_granted;
   const cards: ToolCard[] = [
     {
       id: "chatgpt",
       mark: providerMark("openai"),
       name: "ChatGPT",
-      line: waiting ? waitLine : signing ? t("brains.chatgptSigning") : signedIn ? chatgpt?.email || t("brains.usingPlan") : chatgpt?.signed_in ? t("brains.chatgptNoPlan") : t("brains.signedOut"),
-      ready: !waiting && signedIn,
-      action: waiting || signedIn ? null : signing ? { label: t("common.cancel"), attrs: ' data-chatgpt="cancel" data-k="chatgpt:cancel"' } : { label: t("providers.connect"), attrs: ' data-chatgpt="sign-in" data-k="chatgpt:sign-in"' },
+      line: waiting ? waitLine : signing ? t("brains.chatgptSigning") : ready ? chatgpt.email || t("brains.usingPlan") : chatgpt?.signed_in ? t("brains.chatgptNoPlan") : t("brains.signedOut"),
+      ready: !waiting && ready,
+      disconnect: chatgptDisconnect(v),
+      action: waiting || ready ? null : signing ? { label: t("common.cancel"), attrs: ' data-chatgpt="cancel" data-k="chatgpt:cancel"' } : { label: t("providers.connect"), attrs: ' data-chatgpt="sign-in" data-k="chatgpt:sign-in"' },
     },
   ];
   for (const known of CLIS) {
@@ -140,7 +142,11 @@ export function toolCards(v: CliBrainsView): ToolCard[] {
 }
 
 const toolTile = (card: ToolCard): string =>
-  tile({ id: card.id, mark: card.mark, name: card.name, line: card.line, on: card.ready ? t("brains.ready") : undefined, control: !card.ready && card.action ? btn(esc(card.action.label), "sm", card.action.attrs) : "" });
+  tile({
+    id: card.id, mark: card.mark, name: card.name, line: card.line, on: card.ready ? t("brains.ready") : undefined,
+    wide: !!card.disconnect && !card.ready,
+    control: (card.action ? btn(esc(card.action.label), "sm", card.action.attrs) : "") + (card.disconnect ?? ""),
+  });
 
 function keyEntry(o: { id: string; placeholder: string; label: string; busy: boolean; invalid: boolean; cancel: string; paste: string }): string {
   return (

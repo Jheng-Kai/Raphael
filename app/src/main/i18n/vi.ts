@@ -1,10 +1,11 @@
 import { proactiveVi } from "./proactive-catalogs";
+import { updateVi } from "./update-catalogs";
 import { rewindVi } from "./rewind-catalogs";
+import { accountVi } from "./account-catalogs";
 import { permissionVi } from "./permission-catalogs";
 import { tourVi } from "./tour-catalogs";
 import { analysisVi } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const vi = {
   "settings.nextMessagePrediction": "Gợi ý tin nhắn tiếp theo",
   "settings.memoryBackground": "Sắp xếp ghi nhớ trong nền",
@@ -218,7 +219,6 @@ export const vi = {
   "services.why.visionSame": "Mô hình của mỗi thành viên tự đọc ảnh; nếu không đọc được, mô hình trả lời sẽ đọc, hoặc chọn mô hình khác ở đây.",
   "services.why.visionModel": "Mô hình này chỉ đọc ảnh cho thành viên mà mô hình của họ không đọc được.",
   "update.openReleases": "Mở trang phát hành",
-  "update.waiting": "Sẽ cập nhật khi các thành viên làm xong",
   "update.cancel": "Hủy cập nhật",
   "update.unavailable": "Bản dựng này không hỗ trợ cập nhật",
   "update.versionError": "Phiên bản có chữ ký không khớp. Từ chối bản cập nhật cũ hoặc phát lại",
@@ -554,7 +554,7 @@ export const vi = {
   "missing.docker": "Máy tính cần Docker Desktop. Hãy tải và cài đặt từ thẻ Máy tính.",
   "missing.hidden": "Hiện không đọc được các nhân vật và nhóm đã ẩn. Nếu vẫn thất bại, hãy khởi động lại Raphael.",
   "missing.routines": "Hiện không đọc được các việc định kỳ. Hãy mở lại phần chi tiết rồi thử lại.",
-  "missing.startup": "Raphael chưa khởi động xong nên cài đặt không khả dụng. Đóng cửa sổ rồi khởi động lại; báo lỗi nếu vẫn xảy ra.",
+  "missing.startup": "Raphael không khởi động được nên bạn chưa thể mở phần cài đặt.",
   "missing.newerDatabase": "Dữ liệu này được tạo bằng phiên bản Raphael mới hơn. Hãy cập nhật Raphael để mở dữ liệu.",
   "missing.databaseRecovery": "Raphael không thể mở dữ liệu. Hãy đóng Raphael trước khi di chuyển hoặc khôi phục tệp.",
   "missing.databaseRecoveryPath": "Tệp cơ sở dữ liệu: {p0}",
@@ -2311,5 +2311,5 @@ export const vi = {
   "report.allWellNoLimit": "《Thông báo. Mọi thứ ổn.》",
   "usage.weeklyOpus": "Hạn mức hằng tuần · Opus",
   "usage.weeklySonnet": "Hạn mức hằng tuần · Sonnet",
-  ...tourVi, ...analysisVi, ...proactiveVi, ...rewindVi, ...permissionVi,
+  ...tourVi, ...analysisVi, ...proactiveVi, ...rewindVi, ...accountVi, ...updateVi, ...permissionVi,
 } satisfies Messages;

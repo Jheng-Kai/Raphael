@@ -2,6 +2,12 @@
 
 Secrets, the vault, the Keychain, keys and what stays private. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## Deleted members
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-PRIV-MEMBER-01 | 2026-12-23 | When the core confirms deletion or a fresh roster omits a member, the window drops that member's saved pages, lists and drafts. Late replies and draft saves cannot bring them back. Other members and room drafts stay. | vitest | hard | app/src/main/member-storage.test.ts::a fresh roster drops missing members across languages and keeps room and other member drafts; app/src/main/member-storage.test.ts::a confirmed deletion takes effect before the next roster and survives a late roster reply |
+
 ## One master key in the Keychain, every secret in one sealed file
 
 A new macOS build can ask the owner again for each Keychain item it reads.

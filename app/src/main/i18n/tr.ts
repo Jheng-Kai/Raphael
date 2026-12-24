@@ -1,10 +1,11 @@
 import { proactiveTr } from "./proactive-catalogs";
+import { updateTr } from "./update-catalogs";
 import { rewindTr } from "./rewind-catalogs";
+import { accountTr } from "./account-catalogs";
 import { permissionTr } from "./permission-catalogs";
 import { tourTr } from "./tour-catalogs";
 import { analysisTr } from "./analysis-catalogs";
 import type { Messages } from "./zh-TW";
-
 export const tr = {
   "settings.nextMessagePrediction": "Sonraki mesajı öner",
   "settings.memoryBackground": "Belleği arka planda düzenle",
@@ -218,7 +219,6 @@ export const tr = {
   "services.why.visionSame": "Her üyenin modeli kendi görsellerini okur; okuyamazsa yanıt modeli okur ya da buradan başka bir model seçin.",
   "services.why.visionModel": "Bu model görselleri yalnızca kendi modeli okuyamayan bir üye için okur.",
   "update.openReleases": "Sürümler sayfasını aç",
-  "update.waiting": "Üyeler işlerini bitirince güncellenir",
   "update.cancel": "Güncellemeyi iptal et",
   "update.unavailable": "Bu derlemede güncelleme kullanılamıyor",
   "update.versionError": "İmzalı sürüm eşleşmiyor. Eski veya yeniden sunulan güncellemeler reddedilir",
@@ -554,7 +554,7 @@ export const tr = {
   "missing.docker": "Bilgisayarın Docker Desktop'a ihtiyacı var. Bilgisayar sekmesinden indirip kurun.",
   "missing.hidden": "Gizlenen karakterler ve gruplar şu anda okunamıyor. Yine başarısız olursa Raphael'i yeniden başlatın.",
   "missing.routines": "Rutinler şu anda okunamıyor. Ayrıntıları yeniden açıp tekrar deneyin.",
-  "missing.startup": "Raphael başlatılamadığı için ayarlar kullanılamıyor. Pencereyi kapatıp yeniden başlatın; sürerse bildirin.",
+  "missing.startup": "Raphael başlatılamadığı için ayarlar açılamıyor.",
   "missing.newerDatabase": "Bu veriler Raphael’in daha yeni bir sürümüyle oluşturuldu. Verileri açmak için Raphael’i güncelleyin.",
   "missing.databaseRecovery": "Raphael verilerini açamadı. Dosyaları taşımadan veya geri yüklemeden önce Raphael’i kapatın.",
   "missing.databaseRecoveryPath": "Veritabanı dosyası: {p0}",
@@ -2311,5 +2311,5 @@ export const tr = {
   "report.allWellNoLimit": "《Bildirim. Her şey yolunda.》",
   "usage.weeklyOpus": "Haftalık limit · Opus",
   "usage.weeklySonnet": "Haftalık limit · Sonnet",
-  ...tourTr, ...analysisTr, ...proactiveTr, ...rewindTr, ...permissionTr,
+  ...tourTr, ...analysisTr, ...proactiveTr, ...rewindTr, ...accountTr, ...updateTr, ...permissionTr,
 } satisfies Messages;

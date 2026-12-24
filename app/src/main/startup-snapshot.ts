@@ -4,6 +4,10 @@ export const SNAPSHOT_FORMAT = 1;
 const FAMILY = "raphael.startup.";
 const PREFIX = `${FAMILY}v${SNAPSHOT_FORMAT}.`;
 const INDEX = `${PREFIX}index`;
+export const DRAFT_STORAGE_KEY = "raphael.composer.drafts";
+const removed = new Set<number>();
+const draftOwner = (key: string): number => Number(/^member:(\d+):/.exec(key)?.[1]);
+export const removedDraft = (key: string): boolean => removed.has(draftOwner(key));
 const OWNER = "raphael.owner-profile";
 export const SNAPSHOT_LIMIT = 800_000;
 export const SNAPSHOT_KEEP = 24;
@@ -21,7 +25,7 @@ let adopted = false;
 
 export const coreAnswered = (): void => { live = true; };
 export const startupSnapshotsServed = (): boolean => !live;
-export const resetStartupSnapshots = (): void => { live = false; swept = false; adopted = false; };
+export const resetStartupSnapshots = (): void => { live = false; swept = false; adopted = false; removed.clear(); };
 
 function adoptVersioned(store: Storage): void {
   if (adopted) return;
@@ -108,12 +112,64 @@ function newestTurnsThatFit(answer: unknown): string | undefined {
   return fit.size ? JSON.stringify({ ...trimmed, turns: turns.filter(turn => fit.has(turn)) }, withoutPictures) : undefined;
 }
 
+function roster(answer: unknown): Set<number> | undefined {
+  const members = (answer as { members?: unknown } | null)?.members;
+  if (!Array.isArray(members) || !members.every(member => Number.isSafeInteger(member?.id))) return;
+  const ids = new Set<number>(members.map(member => member.id));
+  return ids.has(0) ? ids : undefined;
+}
+
+function pruneMembers(store: Storage, missing: (id: number) => boolean): void {
+  const stale = new Set<string>();
+  for (let i = 0; i < store.length; i++) {
+    const key = store.key(i);
+    if (!key?.startsWith(PREFIX)) continue;
+    const space = key.indexOf(" ");
+    const method = key.slice(PREFIX.length, space);
+    if (method === "members.list") {
+      const ids = roster(parse(store.getItem(key)));
+      if (ids) for (const id of ids) if (missing(id)) stale.add(key);
+    } else if (method === "agent.history.list" || method === "conversations.list") {
+      const params = parse<{ member_id?: number }>(key.slice(space + 1));
+      if (typeof params?.member_id === "number" && missing(params.member_id)) stale.add(key);
+    }
+  }
+  for (const key of stale) store.removeItem(key);
+  if (stale.size) put(store, INDEX, JSON.stringify(readIndex(store).filter(key => !stale.has(key))));
+  const drafts = parse<Record<string, unknown>>(store.getItem(DRAFT_STORAGE_KEY));
+  if (!drafts || typeof drafts !== "object" || Array.isArray(drafts)) return;
+  const gone = Object.keys(drafts).filter(key => missing(draftOwner(key)));
+  if (!gone.length) return;
+  for (const key of gone) delete drafts[key];
+  if (Object.keys(drafts).length) put(store, DRAFT_STORAGE_KEY, JSON.stringify(drafts));
+  else store.removeItem(DRAFT_STORAGE_KEY);
+}
+
 export function remember(method: string, params: object, answer: unknown): void {
-  if (!kept(method, params)) return;
+  const deleted = method === "members.delete" && (answer as { deleted?: boolean } | null)?.deleted === true
+    && "id" in params && typeof params.id === "number" ? params.id : undefined;
+  if (deleted === undefined && !kept(method, params)) return;
+  if ("member_id" in params && typeof params.member_id === "number" && removed.has(params.member_id)) return;
   const store = storage();
   if (!store) return;
   adoptVersioned(store);
   sweep(store);
+  if (deleted !== undefined) {
+    removed.add(deleted);
+    pruneMembers(store, id => id === deleted);
+    return;
+  }
+  if (method === "members.list" && !("panel_member_id" in params)) {
+    const ids = roster(answer);
+    if (ids) {
+      for (const id of ids) removed.delete(id);
+      pruneMembers(store, id => {
+        if (!Number.isSafeInteger(id) || ids.has(id)) return false;
+        removed.add(id);
+        return true;
+      });
+    }
+  }
   const key = keyOf(method, params);
   let text: string | undefined;
   try { text = JSON.stringify(answer, withoutPictures); } catch { text = undefined; }
