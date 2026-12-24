@@ -168,13 +168,16 @@
 .card-computer-screen:has(> :is(iframe:not([hidden]), .desktop-last:not([hidden]), .desktop-wallpaper[src])) > button > .i { display: none; }
 .card-computer-screen iframe { width: calc(100% * var(--frame-zoom, 1)); height: calc(100% * var(--frame-zoom, 1)); border: 0; pointer-events: none; color-scheme: normal; }
 
-.mail-rows { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); }
-.mail-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; column-gap: var(--sp-4); min-width: 0; min-height: 40px; margin: 0; padding: var(--sp-1) var(--sp-3); }
-.mail-row + .mail-row { border-top: var(--hair) solid var(--fill); }
+.mail-form { min-width: 0; }
+.mail-rows { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); border-bottom: var(--hair) solid var(--row-line); }
+.mail-sent > .card-body { margin: 0; padding: var(--sp-2) 0; overflow-wrap: anywhere; }
+.mail-sent > .card-body + .card-body { border-top: var(--hair) solid var(--row-line); }
+.mail-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; column-gap: var(--sp-4); min-width: 0; min-height: 40px; margin: 0; padding: var(--sp-1) 0; }
+.mail-row + .mail-row { border-top: var(--hair) solid var(--row-line); }
 .mail-k { color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
 .conversation-card :is(.mail-in, .mail-body).mb-fin { border: var(--hair) solid transparent; background: transparent; box-shadow: none; font: inherit; }
 .conversation-card .mail-in.mb-fin { width: calc(100% + var(--sp-2)); max-width: none; min-height: var(--h-field); margin-inline: calc(-1 * var(--sp-2)) 0; padding: 0 var(--sp-2); border-radius: var(--r-sm); }
-.conversation-card .mail-body.mb-fin { display: block; width: 100%; min-height: 112px; padding: var(--sp-2) var(--sp-3); border-radius: 0 0 var(--r-md) var(--r-md); }
+.conversation-card .mail-body.mb-fin { display: block; width: calc(100% + 2 * var(--sp-2)); max-width: none; min-height: 112px; margin: var(--sp-1) calc(-1 * var(--sp-2)) 0; padding: var(--sp-2); border-radius: var(--r-sm); }
 .conversation-card .mail-in.mb-fin:focus, .conversation-card .mail-body.mb-fin:focus, .conversation-card .draft-name.mb-fin:focus { border-color: var(--line-focus); }
 .conversation-card :is(.mail-in, .mail-body, .draft-name).mb-fin[aria-invalid="true"] { border-color: var(--err); }
 .mail-row .sel { justify-content: space-between; width: calc(100% + var(--sp-2)); max-width: none; margin-inline: calc(-1 * var(--sp-2)) 0; padding-inline: var(--sp-2) 0; border-color: transparent; font-size: var(--fs-sm); }

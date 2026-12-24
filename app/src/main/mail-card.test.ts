@@ -191,7 +191,8 @@ describe("an email card", () => {
     const reason = "A recipient is not a valid address";
     expect(host.querySelector(".card-head + [role=alert]")?.textContent).toBe(reason);
     expect(host.textContent!.split(reason)).toHaveLength(2);
-    expect(host.querySelector(".card-well ~ [role=status]")).toBeNull();
+    expect(host.querySelector(".card-well")).toBeNull();
+    expect(host.querySelector(".mail-form ~ [role=status]")).toBeNull();
   });
 
   test("an uncertain send offers no retry and tells the owner to check", () => {
