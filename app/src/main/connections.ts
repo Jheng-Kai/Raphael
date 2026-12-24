@@ -471,18 +471,18 @@ function hiddenCategories(root: ParentNode | null, v: ConnectionsView): string[]
   return STORE_GROUPS.filter((group) => !standing.includes(group));
 }
 
-function connectedGroups(v: ConnectionsView): ConnectionGroup[] {
-  if (!Array.isArray(v.groups) || v.detailsFailed) return [];
-  return v.groups.filter(g => isConnected(v.inventory, g.id) === true);
+function managementSummary(v: ConnectionsView): { connected: ConnectionGroup[]; count: number | null } {
+  const connected = Array.isArray(v.groups) && !v.detailsFailed ? v.groups.filter(g => isConnected(v.inventory, g.id)) : [];
+  const count = connectedCount(v.inventory);
+  return { connected, count: count === connected.length ? count : null };
 }
 
 function haveChipHTML(v: ConnectionsView): string {
   if (!Array.isArray(v.groups) || !v.groups.length) return "";
-  const connected = connectedGroups(v);
-  const count = connectedCount(v.inventory);
+  const { connected, count } = managementSummary(v);
   const marks = connected.slice(0, HAVE_MARKS).map((g) => `<span class="cs-mini">${groupIcon(g, v, "md")}</span>`).join("");
   return `<button type="button" class="btn cs-have" data-conn="connected" data-k="cs-have"><span class="cs-minis" aria-hidden="true">${marks}</span>` +
-    `<span class="cs-have-t">${esc(count && count === connected.length ? t("conn.have", { p0: count }) : t("conn.apps"))}</span>${ico("right")}</button>`;
+    `<span class="cs-have-t">${esc(count ? t("conn.have", { p0: count }) : t("conn.apps"))}</span>${ico("right")}</button>`;
 }
 
 function barHTML(v: ConnectionsView): string {
@@ -814,7 +814,7 @@ export function connectionsHTML(v: ConnectionsView, heading = "", results?: stri
   const target = openTarget(v);
   if (target) return `<div class="cs cs-page">${quietHeading(heading)}${appPageHTML(target.entry, target.group, v)}</div>` + key;
   if (v.screen === "connected" && Array.isArray(v.groups) && v.groups.length) {
-    const title = esc(t("conn.tab.installed"));
+    const title = esc(t(managementSummary(v).count ? "conn.tab.installed" : "conn.apps"));
     return `<div class="cs cs-connected">${pageBar(backHTML(), `<span>${title}</span>`, "", " data-late-title")}<h2 class="big">${title}</h2>${quietHeading(heading)}` +
       `<div class="cs-body" data-cs-body>${installedHTML(v)}</div></div>` + key;
   }

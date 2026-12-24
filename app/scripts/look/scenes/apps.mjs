@@ -70,7 +70,7 @@ export default [
     skills,
   }),
   scene("connected-apps-unreadable", "An unreadable inventory leaves a neutral Apps button and offers a retry without a count", [
-    ...open, wait('[data-conn="retry-connections"]'), check("apps-unreadable"), click('[data-conn="connected"]'), wait('[data-k="cs-open:composio:notion"]'),
+    ...open, wait('[data-conn="retry-connections"]'), check("apps-unreadable"), click('[data-conn="connected"]'), wait('[data-k="cs-open:composio:notion"]'), check("apps-unreadable-list"),
   ], { inventoryUnreadable: true, managedConnectors: [notion(), google], servers: base.servers.slice(0, 1), skills }),
   scene("connections-app-switch", "The app switch has two states and preserves all 18 tool exclusions when disabled and enabled", [
     ...open, click('[data-conn="connected"]'), wait('.cs-linked'), check("connections-binary"), appSwitch("true"), click('[data-conn="enable"][data-id="github"]'), appSwitch("false"),

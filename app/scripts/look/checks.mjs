@@ -10803,10 +10803,10 @@ export function checkRendered(name, context = {}) {
       return {check:name,count:roster.connected,apps:roster.apps.length};
     });
   }
-  if (name === "apps-unreadable") {
-    const chip = document.querySelector('.modal-scrim [data-conn="connected"] .cs-have-t');
-    require(chip?.textContent.trim() === "應用程式" && !document.querySelector(".cs-have .cs-mini") && document.querySelector('[data-conn="retry-connections"]'), "an unknown count offers the apps and a retry without claiming a connection");
-    require(!/\d/.test(document.querySelector('.modal-scrim .cs-top')?.textContent ?? ""), "no number is on the top row");
+  if (name === "apps-unreadable" || name === "apps-unreadable-list") {
+    const neutral = selector => document.querySelector(`.modal-scrim ${selector}`)?.textContent.trim() === "應用程式";
+    const labels = name === "apps-unreadable" ? neutral('[data-conn="connected"] .cs-have-t') : neutral(".cs-connected > h2.big") && neutral(".cs-connected .page-bar-t");
+    require(labels && !document.querySelector(".cs-have .cs-mini") && document.querySelector('[data-conn="retry-connections"]') && !/\d/.test(document.querySelector('.modal-scrim .cs-top')?.textContent ?? ""), "an unknown count offers the apps and a retry without claiming a connection");
     return window.__TAURI_INTERNALS__.invoke("core_call",{method:"members.list",params:{}}).then(({team_context:roster})=>{
       require(roster.connected === null && roster.inventory_state !== "complete", "the roster states no number either");
       return {check:name,state:roster.inventory_state};

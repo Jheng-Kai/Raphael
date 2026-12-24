@@ -103,3 +103,24 @@ test("an unreadable or missing connection has neither a badge nor a second Conne
     expect(page.querySelectorAll('[data-conn="retry-connections"]')).toHaveLength(1);
   }
 });
+
+test("the management title and its bar agree with the button for working, saved and unreadable apps", () => {
+  const app = { id: notes.id, name: notes.name, enabled: true, state: "ready" as const, tools: 1, connected: true };
+  const ready = { state: "complete" as const, count: 1, apps: [app] };
+  const cases: [Partial<ConnectionsView>, boolean][] = [
+    [{ inventory: ready }, true],
+    [{ inventory: { state: "complete", count: 0, apps: [{ ...app, tools: 0, state: "no_tools", connected: false }] } }, false],
+    [{ inventory: { state: "unknown", count: null, apps: [] } }, false],
+    [{ inventory: { state: "partial", count: null, apps: [app] } }, false],
+    [{ inventory: "loading" }, false], [{ inventory: "failed" }, false],
+    [{ inventory: ready, detailsFailed: true }, false], [{ inventory: { ...ready, count: 2 } }, false],
+  ];
+  for (const [current, confirmed] of cases) {
+    const title = t(confirmed ? "conn.tab.installed" : "conn.apps");
+    const chip = dom(connectionsHTML(view(current))).querySelector(".cs-have-t");
+    expect(chip?.textContent).toBe(confirmed ? t("conn.have", { p0: 1 }) : title);
+    const list = dom(connectedList(current));
+    expect(list.querySelector(".cs-connected > h2.big")?.textContent).toBe(title);
+    expect(list.querySelector(".cs-connected .page-bar-t")?.textContent).toBe(title);
+  }
+});

@@ -126,7 +126,10 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
   search replaces the sections and ignores the chip; no count of the catalogue is anywhere.
 - A row is the app's mark on a white 40 px tile, its name with one line under it saying what the app does (a tooltip only while the line is cut), and `conn.connect` ("Connect") (a round button filled `--float-ctl`) or `conn.tab.installed` in quiet words. The row opens
   the app's page; `conn.connect` runs the existing flow (sign-in, key form, the conversation for n8n, own Google and developer apps).
-- The chip opens the list of the connected apps in the same dialog (rows with tile, name, line and switch under the headings from the first reading), its name at 17 px over the rows and in the middle of the bar once that has scrolled away, behind a back chevron. Mouse Back and Esc step back from an app's page, then from that list, then close the dialog at its root.
+- The chip opens the management list in the same dialog. Each row has a tile, name, line and switch under the headings from the first reading.
+  A positive count on the chip gives the list the title `conn.tab.installed` ("Connected"). Otherwise the chip and list both say `conn.apps` ("Apps").
+  Check the 17 px title over the rows and the same name in the middle of the bar after scrolling. In `connected-apps-unreadable`, both titles stay neutral and the list offers Retry.
+  Mouse Back and Esc step back from an app's page, then from that list, then close the dialog at its root.
 - A connected row is pressable: the mark, the name, the line and the gap open the app's page (the page the main view's row opens),
   the switch only turns the app on or off; a row under the pointer has the pointer and a 5 percent fill 12 px clear of its words, in the main view's rows too (scene `connect-apps-row-hover`). The back chevron (the
   list's title row and every app's page) uses the shared back button, a 20 px chevron in a 36 px place, at the left of the page's bar (R-UI-182), on the ✕'s line. Scenes

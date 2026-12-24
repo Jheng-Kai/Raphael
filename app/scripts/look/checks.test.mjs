@@ -747,6 +747,15 @@ it("an unknown inventory offers the apps and a retry without a count or marks", 
     document.querySelector(".cs-mini").remove();
     document.querySelector(".cs-have-t").textContent = "已連結";
     expect(check).toThrow("without claiming a connection");
+    document.querySelector(".cs-top").outerHTML = '<div class="cs-connected"><div class="page-bar-t">應用程式</div><h2 class="big">應用程式</h2></div>';
+    const list = () => checkRendered("apps-unreadable-list");
+    await expect(list()).resolves.toMatchObject({ state: "unknown" });
+    for (const selector of [".page-bar-t", "h2.big"]) {
+      const title = document.querySelector(selector);
+      title.textContent = "已連結";
+      expect(list).toThrow("without claiming a connection");
+      title.textContent = "應用程式";
+    }
   } finally {
     vi.unstubAllGlobals();
     browser.happyDOM.abort();
