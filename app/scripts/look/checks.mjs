@@ -9772,7 +9772,7 @@ export function checkRendered(name, context = {}) {
     require(!/訂閱|方案|用量/.test(now.textContent) && !now.querySelector(".btn"), "no plan or usage on the card");
     require(range.max === "4" && now.querySelectorAll(".mc-dot").length === 5, "the same ruler of five stops");
     const offered = range.dataset.levels.split(",").filter(Boolean).length;
-    require(offered ? now.querySelector(".cb-effort")?.textContent.trim() : range.disabled && /不分思考程度/.test(now.textContent), "the depth it is on is the title, or it says there is nothing to choose");
+    require(offered && now.querySelector(".cb-effort")?.textContent.trim(), "the depth it is on stands at the end of the effort line");
     const card = now.getBoundingClientRect(), track = range.getBoundingClientRect();
     const shape = [card.width, card.height, track.top - card.top, track.width].map(Math.round).join();
     window.__cbShape ??= shape;
@@ -10151,13 +10151,13 @@ export function checkRendered(name, context = {}) {
     require(!visible(menu.querySelector(".cb-body")) && menu.querySelector(".cb-pick-name span")?.textContent.includes("GPT-6.1"), "choosing a model turned the card back to it");
     const range = menu.querySelector(".cb-now .mc-range");
     require(range && menu.querySelectorAll(".mc-stop").length >= 2, "its depth of thought is a slider right there");
-    require([...menu.querySelectorAll(".mc-stop")].filter(visible).length === 0 && menu.querySelector(".cb-now .cb-effort")?.textContent.trim(), "the stop it is on is the card's title, and no word stands under the slider");
+    require([...menu.querySelectorAll(".mc-stop")].filter(visible).length === 0 && menu.querySelector(".cb-now .cb-effort")?.textContent.trim(), "the effort line names the stop it is on, and no word stands under the slider");
     if (name === "composer-model-depth") {
       const last = [...menu.querySelectorAll(".mc-stop")].filter(stop => stop.dataset.effort).at(-1);
       require(Number(range.value) === range.dataset.levels.split(",").findLastIndex(Boolean), "the slider stands at the chosen stop");
       const saved = window.__look.calls.filter(call => call.method === "members.update" && call.params.model).at(-1);
       require(saved.params.model.includes(last.dataset.effort), "the depth is saved with the member's model");
-      require(menu.querySelector(".cb-now .cb-effort")?.textContent === last.textContent, "the card's title says the depth");
+      require(menu.querySelector(".cb-now .cb-effort")?.textContent === last.textContent, "the effort line says the depth");
       require(document.querySelector(".composer .cmp-model .mp-ttext + .mp-tlevel")?.textContent === last.textContent, "the model button shows the model's name, then the level the card says");
     }
     return { check: name };

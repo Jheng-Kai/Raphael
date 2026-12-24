@@ -191,11 +191,21 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
 
   function depthHTML(): string {
     if (modelPickerSelection(look()).off) return "";
-    const { model, effort } = chosen(), on = effort === "persistent";
-    const slider = on ? effortSliderHTML([], "", false) : effortSliderHTML(model?.reasoning_efforts ?? [], effort, !!model);
-    return model?.persistent
-      ? `<div class="cb-depth-row"><span aria-hidden="true"></span>${slider}<button type="button" class="menu-action cb-persist" data-cb-act="persistent" aria-pressed="${on}" aria-label="${esc(t("chooser.persistent"))}" title="${esc(`${t("chooser.persistent")}\n${t("chooser.persistentNote")}`)}">${ico("infinity")}</button></div>`
-      : slider;
+    const { model, effort } = chosen(), levels = model?.reasoning_efforts ?? [];
+    if (effort === "persistent") return effortSliderHTML([], "", false);
+    return levels.length ? effortSliderHTML(levels, effort) : "";
+  }
+
+  function effortLineHTML(): string {
+    const { model, effort } = chosen(), levels = model?.reasoning_efforts ?? [];
+    const fast = model?.fast && settingsRead
+      ? `<button type="button" class="menu-action cb-fast${fastOn() && !fastRuns() ? " is-off" : ""}" data-cb-act="fast" aria-pressed="${fastOn()}" aria-label="${esc(t("chooser.fast"))}" title="${esc(fastTip())}">${ico("zap")}</button>`
+      : "";
+    const persist = model?.persistent
+      ? `<button type="button" class="menu-action cb-persist" data-cb-act="persistent" aria-pressed="${effort === "persistent"}" aria-label="${esc(t("chooser.persistent"))}" title="${esc(`${t("chooser.persistent")}\n${t("chooser.persistentNote")}`)}">${ico("infinity")}</button>`
+      : "";
+    if (!levels.length && !fast && !persist) return "";
+    return `<div class="cb-line"><span class="cb-line-name">${levels.length || persist ? esc(t("chooser.effort")) : ""}</span>${fast}${persist}<b class="cb-effort">${effort && (levels.length || effort === "persistent") ? esc(effortText(effort)) : ""}</b></div>`;
   }
 
   function togglePersistent(): void {
@@ -207,18 +217,14 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (!sources.length) {
       return `<div class="cb-none"><b>${esc(t("chooser.noSource"))}</b><small>${esc(t("chooser.noSourceNote"))}</small>${addSourceHTML("pri sm cb-add-first")}</div>`;
     }
-    const o = look(), { name, off, source: words, connection = "" } = modelPickerSelection(o), { model, effort } = chosen(), item = off ? connectionSource(o, connection) : currentSource(sources);
-    const levels = model?.reasoning_efforts ?? [];
+    const o = look(), { name, off, source: words, connection = "" } = modelPickerSelection(o), item = off ? connectionSource(o, connection) : currentSource(sources);
     const mark = sourceMarkHTML(item ?? { id: "", name: "", kind: "", group: "api", models: [] });
     return `<div class="cb-now-top">` +
       `<button type="button" class="menu-action cb-src" data-cb-act="sources" aria-label="${esc(item && !off ? t("chooser.switchSource", { p0: item.name }) : t("chooser.rail"))}">${mark}</button>` +
       `<button type="button" class="menu-action cb-pick" data-cb-act="models">` +
-      (off ? "" : levels.length && effort ? `<b class="cb-effort">${esc(effortText(effort))}</b>` : model && !levels.length ? `<b class="cb-effort is-none">${esc(t("chooser.noDepth"))}</b>` : `<b class="cb-effort"></b>`) +
       `<span class="cb-pick-name"><span>${esc(o.current.split("?effort=")[0] ? name : t("chooser.title"))}</span>${ico("right")}</span>` +
       (off ? `<small class="is-off">${esc(words)}</small>` : "") +
-      `</button>` + (!off && model?.fast && settingsRead
-        ? `<button type="button" class="menu-action cb-fast${fastOn() && !fastRuns() ? " is-off" : ""}" data-cb-act="fast" aria-pressed="${fastOn()}" aria-label="${esc(t("chooser.fast"))}" title="${esc(fastTip())}">${ico("zap")}</button>`
-        : `<span class="cb-top-end" aria-hidden="true"></span>`) + `</div>` +
+      `</button></div>` + (off ? "" : effortLineHTML()) +
       (off ? btn(esc(t("providers.connect")), "pri sm cb-connect", ` data-missing-repair="models" data-missing-resource="${esc(connection)}"`) : "");
   }
 
@@ -252,7 +258,12 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (slider !== paintedDepth) menu.querySelector<HTMLElement>(".cb-depth-slot")!.innerHTML = paintedDepth = slider;
     if (!restore() && heldKey) menu.querySelector<HTMLElement>(view === "now" ? ".cb-pick" : ".cb-back")?.focus({ preventScroll: true });
     placeMenu();
+    markMore(menu.querySelector<HTMLElement>(".cb-list"));
     waitForModels(sources);
+  }
+
+  function markMore(list: HTMLElement | null): void {
+    list?.toggleAttribute("data-more", list.scrollTop + list.clientHeight < list.scrollHeight - 1);
   }
 
   let parentView: View = "now";
@@ -273,6 +284,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     menu.addEventListener("click", click);
     menu.addEventListener("input", input);
     menu.addEventListener("change", change);
+    menu.addEventListener("scroll", event => { if ((event.target as Element).matches(".cb-list")) markMore(event.target as HTMLElement); }, true);
     paintMenu();
     menu.querySelector<HTMLElement>(".mc-range:not(:disabled), .cb-pick, .cb-add-first")?.focus({ preventScroll: true });
     void reload();
@@ -327,7 +339,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     if (field.matches(".cb-search")) {
       query = field.value;
       const list = menu?.querySelector<HTMLElement>(".cb-list");
-      if (list) { list.innerHTML = rowsHTML(answering().find(row => row.id === source)); paintedBody = null; placeMenu(); }
+      if (list) { list.innerHTML = rowsHTML(answering().find(row => row.id === source)); paintedBody = null; placeMenu(); markMore(list); }
     } else if (field.matches(".mc-range")) {
       const level = moveEffortSlider(field), title = menu?.querySelector<HTMLElement>(".cb-effort");
       if (title && level) title.textContent = effortText(level);
