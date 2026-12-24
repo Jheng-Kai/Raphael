@@ -67,7 +67,7 @@ import { followDisplay, followWindowScale } from "./pixel-grid";
 import { followPaneWidth } from "./pane-width";
 import { stopOffscreenSlimes } from "./slime-offscreen";
 import { watchChipRows } from "./chip-scroll";
-import { markScrolling } from "./scroll-marks";
+import { markScrolling, markUnder } from "./scroll-marks";
 import type { PageArgument, AppContext, DeviceSettings, MainEvent, MainPageId, Page, PageId } from "./types";
 import { Undoable } from "./undo";
 import { Cleared } from "./cleared";
@@ -82,6 +82,7 @@ import "./sidebar.css";
 guardImeKeys();
 sizeFieldsByScript();
 markScrolling(document);
+markUnder(document);
 
 const GLYPH_URL = "/brand/glyph-ring.png";
 

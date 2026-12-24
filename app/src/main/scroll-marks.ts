@@ -19,6 +19,15 @@ export function markScrolling(root: EventTarget, bars = ".main, .modal-body, [da
   };
 }
 
+export function markUnder(root: EventTarget, areas = ".side .mb-scroll"): () => void {
+  const scrolled = (event: Event): void => {
+    const area = event.target;
+    if (area instanceof HTMLElement && area.matches(areas)) area.toggleAttribute("data-under", area.scrollTop > 0);
+  };
+  root.addEventListener("scroll", scrolled, { capture: true, passive: true });
+  return () => root.removeEventListener("scroll", scrolled, { capture: true });
+}
+
 export function markScrolled(area: HTMLElement, frame: HTMLElement, after = BAR_AFTER): () => void {
   const follow = (): void => {
     const bar = area.querySelector<HTMLElement>("[data-stick]"), pane = area.querySelector("[data-pane-scroll]");
