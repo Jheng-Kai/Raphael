@@ -14,6 +14,7 @@
 .model-chooser > .mb-dlg-act > .btn { flex: none; }
 .mc-slot { flex: 0 0 100%; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
 .mc-selection { min-width: 0; margin-right: auto; padding-left: var(--sp-2); overflow: hidden; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.mc-selection:not(:empty) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }
 
 .mc-rail { grid-area: 1 / 1 / 4 / 2; display: flex; flex-direction: column; min-height: 0; padding: var(--sp-3); background: transparent; border-right: var(--hair) solid var(--row-line); }
 .mc-source-list { flex: 1; min-height: 0; padding: var(--sp-2) 0 var(--fade); overflow-x: hidden; overflow-y: auto; scroll-padding-block: var(--sp-2) var(--fade); mask-image: var(--ends); }
