@@ -589,7 +589,7 @@ export const zhCN = {
   "auto.onEvent": "收到新项目时",
   "auto.triggerStatus": "上次检查：{p0}\n上次触发：{p1}",
   "auto.notYet": "尚未",
-  "card.openConnections": "打开链接应用程序",
+  "card.openConnections": "打开「链接应用程序」",
   "desktop.open": "实时桌面",
   "desktop.health.connection": "主机连接",
   "desktop.health.runtime": "电脑环境",

@@ -109,7 +109,7 @@ describe("a connector card", () => {
 
   test("with no Composio key the failed card says so and opens the settings, not a vague retry", () => {
     const failed = connectorCardHTML(card({ state: "failed", error: "needs_composio_key" }));
-    expect(visible(failed)).toBe("Gmail 未能完成 還沒有 Composio 金鑰，請到側欄的「連結應用程式」開啟 Composio 表單，依表單指引取得金鑰後填入並儲存。 開啟連結應用程式");
+    expect(visible(failed)).toBe("Gmail 未能完成 還沒有 Composio 金鑰，請到側欄的「連結應用程式」開啟 Composio 表單，依表單指引取得金鑰後填入並儲存。 開啟「連結應用程式」");
     const shared = connectorCardHTML(card({ state: "failed", error: "needs_composio_key", missing: {resource: "composio", requirement: "composio_key", state: "missing", repair: "store"} }));
     expect(visible(shared)).toContain("側欄的「連結應用程式」");
     expect(shared).toContain('data-missing-repair="store"');

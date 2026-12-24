@@ -3341,7 +3341,7 @@ export function checkRendered(name, context = {}) {
     } else if (note?.classList.contains('is-repair')) {
       const reply = [...note.closest('.tn').querySelectorAll('.chat-message[data-reply]')].find(visible);
       require(visible(reply) && reply.textContent.trim().length > 4, 'the reply says what is missing in visible words');
-      require(note.querySelectorAll('button').length === 1 && note.textContent.trim() === (note.querySelector('[data-missing-repair="store"], [data-missing-repair="connections"]') ? '開啟連結應用程式' : '開啟設定'), 'under it, only the one repair');
+      require(note.querySelectorAll('button').length === 1 && note.textContent.trim() === (note.querySelector('[data-missing-repair="store"], [data-missing-repair="connections"]') ? '開啟「連結應用程式」' : '開啟設定'), 'under it, only the one repair');
       require(reply.getBoundingClientRect().bottom <= note.getBoundingClientRect().top + 1, 'the repair comes after the reply');
       if (name === 'missing-card') {
         const card = note.closest('.conversation-card');
@@ -12582,7 +12582,7 @@ export function checkRendered(name, context = {}) {
     if (name === "card-composio-missing") {
       require(card.dataset.cardState === "failed" && state.includes("還沒有 Composio 金鑰"), `the card says what is missing (${state})`);
       const footer = action.filter(button => button.closest('footer')), close = card.querySelector('.card-head [data-card-failed-close]');
-      require(footer.length === 1 && footer[0].dataset.act === "card-settings" && footer[0].textContent.trim() === "開啟連結應用程式", "the card offers the place to add it");
+      require(footer.length === 1 && footer[0].dataset.act === "card-settings" && footer[0].textContent.trim() === "開啟「連結應用程式」", "the card offers the place to add it");
       require(visible(close) && !close.textContent.trim(), "a local close is the × at its top right, with no 「關閉」 under it");
       return { check: name, state };
     }
