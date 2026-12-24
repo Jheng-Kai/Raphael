@@ -119,7 +119,7 @@ recommended apps are in one place, not split into `conn.tab.installed` and a sto
 categories (`conn.all` "All", `store.group.communication` "Communication", `store.group.productivity` "Productivity", `store.group.development` "Development" and so on), with no count of what the catalogue holds (R-APPS-01, R-APPS-02, R-FLOAT-01).
 
 - The dialog is one view: the title at the left and, before the round close, a quiet chip with the marks of up to four connected apps and
-  `conn.have` ("N connected", N is the core's count; with nothing connected the chip is not there; with no number to give it says only `conn.haveSome` ("Connected"));
+  `conn.have` ("N connected", N is the core's count. Saved apps with zero or unknown count have a neutral `conn.apps` button. With no saved apps there is no button);
   a search `conn.searchApps` ("Search apps") over the whole catalog with `conn.addMenu` ("Add") beside it; one row of chips (`conn.all`, the first five categories, `conn.moreCategories` ("More") with the
   rest; a chip that does not fit moves into `conn.moreCategories`, the row never wraps or scrolls); then, under `conn.all`, `conn.recommendedFor` ("Recommended for you") and a section of six apps for each
   category, each with `common.showAll` ("See all") (which chooses that chip). A chosen chip lists all its apps, drawn 24 at a time as the list scrolls; a
@@ -145,7 +145,10 @@ categories (`conn.all` "All", `store.group.communication` "Communication", `stor
 - An app's page replaces the view. The way back stands alone in the page's bar, on the line of the dialog's close; the bar takes the mark, the name and `conn.connect` once the page's own have scrolled away (`data-late-title`). On the row under it are the mark on a 56 px white tile, the name and,
   ending the row on the same centre line, `conn.connect` (white, round) or, when connected, `conn.tab.installed` in quiet words and its ⋯ before its rightmost switch; a paragraph; the accounts card with a badge for each status; for a connected app
   a `conn.toolsHeading` ("Tools") card (kind switches, the folded tool list); a `conn.info` ("Information") card (`conn.info.provider`, `conn.info.category`, `conn.info.signIn`, `conn.server`, `conn.toolsHeading`, and for a server of the owner's own `conn.form.command` and `conn.form.env`) of 38 px rows, each card a hairline with no fill under a small label; the latest actions and
-  the `conn.tryIt` ("Try it"), sign-in and refresh buttons. After a sign-in from a page the page stays and shows the connected state. `conn.tryIt` opens the conversation with its
+  the `conn.tryIt` ("Try it"), sign-in and refresh buttons. A sign-in keeps its page. Its state, the row and the marks follow the current inventory.
+  Turn off a working app, then return to the catalog. Its mark and Connected badge must be gone. A duplicate or an
+  app without tools has neither. If details or inventory fail, open the app. Check the error and Retry with no Connect
+  action in the page or bar. Retry restores the current state in place. `conn.tryIt` opens the conversation with its
   example after whatever waits in the composer (R-WORDS-01).
 - Open the menu on a built-in app and on a managed app. Both have Disconnect with a matching confirmation.
   A custom server has Test, Edit and Delete. During a slow refresh, keep the list expanded. The previous tools
@@ -416,12 +419,11 @@ The choices remain, with the error beside them. Try again and check that only th
 An edit to another server needs its headers typed again, as a model provider moved to another server needs its key (R-SECRET-02).
 
 The rows sit under two headings: `conn.apps` ("Apps") (their tools can be called now) and `conn.notConnected` ("Not connected")
-(waiting for sign-in, failed, a duplicate of another connection, all tools off or
-unreadable, each with its reason). An app is connected only when its tools
+(waiting for sign-in, failed, a duplicate of another connection or all tools off, each with its reason).
+An unreadable inventory keeps one list and offers Retry. An app is connected only when its tools
 can be called now, and the core defines that once (`integrations/inventory.py`); the
 Settings > Connections tab's number and its installed rows
-all show that one count. An unreadable inventory shows 「—」 instead of a number (the
-entry's accessible name says it cannot be read), and an app whose state cannot be read
+all show that one count. An unreadable inventory leaves the management button neutral with no number, and an app whose state cannot be read
 says `conn.state.unknown` ("Cannot be read") on its row.
 An app's detail shows its account(s) by status, `conn.tools.enabled` ("N/M tools on") with a switch per
 tool, signing in again and, in the overflow, disconnect. Sharing an app is not offered

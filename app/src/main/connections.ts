@@ -2,7 +2,7 @@ import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer, keepEditedField } from "./nav-layers";
 import { noticeHTML } from "./missing";
 import * as api from "./api";
-import { type InventoryView, appOf, connectedCount, isConnected, whyNot } from "./apps-inventory";
+import { type InventoryView, appOf, connectedCount, countUnknown, isConnected, whyNot } from "./apps-inventory";
 import { confirmDelete, openDialog as openMemberDialog } from "./member-dialogs";
 import { managedGroup, pluginTool, storePlugin, type ManagedConnector } from "./plugins-data";
 import { type ConnectionForm, draftRequest, revealReport } from "./connection-draft";
@@ -63,6 +63,7 @@ export interface ConnectionsView {
   keyBusy: boolean;
   keyError: "" | "openrouter_key" | "consumer_key" | "auth" | "unreachable" | "unknown";
   groups: ConnectionGroup[] | "loading" | "failed";
+  detailsFailed?: boolean;
   catalog: StoreService[] | "loading" | "failed";
   composioCatalog: StoreService[] | "loading" | "failed";
   composioApps?: boolean;
@@ -226,7 +227,7 @@ function lineOf(g: ConnectionGroup, v: ConnectionsView): string {
   if (needsLogin(g)) return st("warn", t("conn.status.relogin"));
   if (g.status === "error") return st("err", t("conn.status.error", { p0: failureText(g.error) }));
   if (g.status === "unchecked") return esc(t("conn.status.unchecked"));
-  const state = appOf(v.inventory, g.id)?.state;
+  const state = v.detailsFailed ? "unknown" : appOf(v.inventory, g.id)?.state ?? (countUnknown(v.inventory) ? "unknown" : undefined);
   const why = state ? whyNot(state) : null;
   if (why) return st(why === "conn.state.unknown" ? "warn" : "idle", tr(why));
   const entry = entryOf(g, v);
@@ -284,12 +285,22 @@ function layoutOf(v: ConnectionsView): AppsLayout {
 
 const tileHTML = (mark: string, size: "" | "lg" = ""): string => `<span class="cs-tile${size ? ` ${size}` : ""}" aria-hidden="true">${mark}</span>`;
 
-const connectedHTML = (): string => `<span class="cs-state">${esc(t("conn.tab.installed"))}</span>`;
-const connectedWordHTML = (g: ConnectionGroup | undefined): string => !g || g.enabled && g.status === "ready" ? connectedHTML() : "";
+type AppGroup = ConnectionGroup & { connected: boolean | null };
+
+function appGroup(v: ConnectionsView, id: string): AppGroup | undefined {
+  const group = Array.isArray(v.groups) ? v.groups.find(g => g.id === id) : undefined;
+  return group && { ...group, connected: v.detailsFailed ? null : isConnected(v.inventory, id) };
+}
+
+const connectedWordHTML = (g: AppGroup | undefined): string =>
+  g?.connected ? `<span class="cs-state">${esc(t("conn.tab.installed"))}</span>` : "";
+
+const retryConnectionsHTML = (): string =>
+  `<div class="alert core-note" role="alert">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ' data-conn="retry-connections"')}</div>`;
 
 function joinControl(s: StoreService, v: ConnectionsView): string {
   const here = v.login?.target === s.id;
-  if (s.server_id) return connectedWordHTML(Array.isArray(v.groups) ? v.groups.find((g) => g.id === s.server_id) : undefined);
+  if (s.server_id) return connectedWordHTML(appGroup(v, s.server_id));
   if (here) return btn(esc(t("conn.cancel")), "cs-connect", ' data-conn="cancel-login"');
   return btn(esc(t("conn.connect")), "cs-connect", ` data-conn="join" data-id="${esc(s.id)}" aria-label="${esc(t("conn.connectAria", { p0: s.name }))}"`);
 }
@@ -365,7 +376,7 @@ const findsComposio = (search: string): boolean => {
 };
 
 function composioRowHTML(v: ConnectionsView): string {
-  const state = v.configured ? connectedHTML() : "";
+  const state = v.configured ? `<span class="cs-state">${esc(t("cards.templateSaved"))}</span>` : "";
   return `<div class="cs-card">` +
     btn(`${tileHTML(composioMark())}<span class="tx"><span class="nm">Composio</span></span>${state}`, "cs-main", ' data-conn="configure-composio" data-k="cs-composio"') +
     (v.configured ? "" : btn(esc(t("plugins.configure")), "cs-connect", ' data-conn="configure-composio"')) + `</div>`;
@@ -447,17 +458,17 @@ function hiddenCategories(root: ParentNode | null, v: ConnectionsView): string[]
 }
 
 function connectedGroups(v: ConnectionsView): ConnectionGroup[] {
-  if (!Array.isArray(v.groups)) return [];
-  const connected = (g: ConnectionGroup): boolean => (v.placed?.get(g.id) ?? isConnected(v.inventory, g.id)) !== false;
-  return v.groups.filter(connected);
+  if (!Array.isArray(v.groups) || v.detailsFailed) return [];
+  return v.groups.filter(g => isConnected(v.inventory, g.id) === true);
 }
 
 function haveChipHTML(v: ConnectionsView): string {
   if (!Array.isArray(v.groups) || !v.groups.length) return "";
+  const connected = connectedGroups(v);
   const count = connectedCount(v.inventory);
-  const marks = connectedGroups(v).slice(0, HAVE_MARKS).map((g) => `<span class="cs-mini">${groupIcon(g, v, "md")}</span>`).join("");
+  const marks = connected.slice(0, HAVE_MARKS).map((g) => `<span class="cs-mini">${groupIcon(g, v, "md")}</span>`).join("");
   return `<button type="button" class="btn cs-have" data-conn="connected" data-k="cs-have"><span class="cs-minis" aria-hidden="true">${marks}</span>` +
-    `<span class="cs-have-t">${esc(count ? t("conn.have", { p0: count }) : t("conn.haveSome"))}</span>${ico("right")}</button>`;
+    `<span class="cs-have-t">${esc(count && count === connected.length ? t("conn.have", { p0: count }) : t("conn.apps"))}</span>${ico("right")}</button>`;
 }
 
 function barHTML(v: ConnectionsView): string {
@@ -500,6 +511,8 @@ function installedHTML(v: ConnectionsView): string {
   const off = others.filter((g) => !g.enabled);
   const list = (groups: ConnectionGroup[]): string => `<div class="cs-grid">${groups.map((g) => itemHTML(g, v)).join("")}</div>`;
   const named = others.length > 0;
+  if (v.detailsFailed || countUnknown(v.inventory)) return retryConnectionsHTML() + list([...counted, ...waiting, ...off]);
+  if (others.some(g => isConnected(v.inventory, g.id) !== false)) return list([...counted, ...waiting, ...off]);
   const section = (title: string, body: string): string => `<section class="cs-sec"><h3>${esc(title)}</h3>${body}</section>`;
   return (
     (counted.length ? (named ? section(t("conn.apps"), list(counted)) : list(counted)) : "") +
@@ -653,9 +666,9 @@ function toolsHTML(g: ConnectionGroup, v: ConnectionsView, busy: boolean, loggin
     `</div>${v.toolsOpen ? `<div class="cs-plugin-tools">${kinds.map(kind => `<section><h3>${esc(kindName(kind))}</h3><div class="cs-box cs-tool-list">${usable.filter(tool => tool.kind === kind).map(tool => toolRow(g, tool, busy)).join("")}</div></section>`).join("")}</div>` : ""}</section>`;
 }
 
-const joinHTML = (s: StoreService, size = ""): string => btn(esc(t("conn.connect")), `pri cs-connect${size}`, ` data-conn="join" data-id="${esc(s.id)}"`);
+const joinHTML = (s: StoreService, size = ""): string => s.server_id ? "" : btn(esc(t("conn.connect")), `pri cs-connect${size}`, ` data-conn="join" data-id="${esc(s.id)}"`);
 
-function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined, v: ConnectionsView): string {
+function appPageHTML(s: StoreService | undefined, g: AppGroup | undefined, v: ConnectionsView): string {
   const name = g?.name ?? s!.name;
   const key = g?.id ?? s!.id;
   const busy = v.busy.has(key);
@@ -675,6 +688,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   const about = `<p class="cs-desc">${linkedText(g?.description || (s ? words(s.about) : t("conn.customServer")))}</p>`;
   const secrets = g ? [...g.env, ...g.headers] : [];
   const lead = !g && s?.needs === "key" && !inChat(s) ? `<p class="cs-needs">${esc(t("setup.leadKey", { p0: s.name }))}</p>` : "";
+  const unread = (s?.server_id && !g) || g?.connected === null;
   const alert = g && needsLogin(g)
     ? `<div class="ca-alert">${ico("info")}<span class="msg">${esc(t("conn.status.relogin"))}</span>` +
       btn(esc(v.login?.target === g.id ? t("conn.loggingIn") : t("conn.relogin")), "sm", ` data-conn="relogin"${id} data-k="cs-relogin-top"${busy || v.login?.target === g.id ? " disabled" : ""}`) +
@@ -708,7 +722,7 @@ function appPageHTML(s: StoreService | undefined, g: ConnectionGroup | undefined
   if (own && secrets.length) facts.push(infoRow(t(g.transport === "http" ? "conn.form.headers" : "conn.form.env"), secrets.join(", ")));
   if (g && g.tools_state !== "failed" && g.tools.length) facts.push(infoRow(t("conn.toolsHeading"), String(g.tools.length)));
   return (
-    head + title + about + lead + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
+    head + title + about + lead + (unread ? retryConnectionsHTML() : "") + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
     (g ? accountsHTML(g) : "") +
     (tryItems ? `<section class="cs-sec"><h3>${esc(t("conn.try"))}</h3><ul class="cs-box cs-say">${tryItems}</ul></section>` : "") +
     (g ? toolsHTML(g, v, refreshing, loggingIn) : "") +
@@ -763,15 +777,14 @@ function formHTML(f: ConnectionForm, mark: string): string {
   );
 }
 
-function openTarget(v: ConnectionsView): { entry?: StoreService; group?: ConnectionGroup } | null {
+function openTarget(v: ConnectionsView): { entry?: StoreService; group?: AppGroup } | null {
   if (!v.open) return null;
-  const groups = Array.isArray(v.groups) ? v.groups : [];
   if (v.open.kind === "group") {
-    const group = groups.find((g) => g.id === v.open!.id);
+    const group = appGroup(v, v.open.id);
     return group ? { group, entry: entryOf(group, v) ?? everyApp(v).find((s) => s.server_id === group.id) } : null;
   }
   const entry = everyApp(v).find((s) => s.id === v.open!.id);
-  return entry ? { entry, group: entry.server_id ? groups.find((g) => g.id === entry.server_id) : undefined } : null;
+  return entry ? { entry, group: entry.server_id ? appGroup(v, entry.server_id) : undefined } : null;
 }
 
 const quietHeading = (heading: string): string => (heading ? `<div class="cs-vh">${heading}</div>` : "");
@@ -789,7 +802,7 @@ export function connectionsHTML(v: ConnectionsView, heading = "", results?: stri
     return `<div class="cs cs-connected">${pageBar(backHTML(), `<span>${title}</span>`, "", " data-late-title")}<h2 class="big">${title}</h2>${quietHeading(heading)}` +
       `<div class="cs-body" data-cs-body>${installedHTML(v)}</div></div>` + key;
   }
-  const unread = v.groups === "failed" ? `<div class="alert core-note">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ' data-conn="retry-connections"')}</div>` : "";
+  const unread = v.groups === "failed" || v.detailsFailed || countUnknown(v.inventory) ? retryConnectionsHTML() : "";
   return `<div class="cs cs-apps"><header class="cs-top">${heading}${haveChipHTML(v)}</header>${unread}${barHTML(v)}${chipsHTML(v)}` +
     `<div class="cs-results" data-cs-scroll${v.held ? " data-held" : ""}><div class="cs-body" data-cs-body>${results ?? bodyHTML(v)}</div></div></div>` + key;
 }
@@ -845,6 +858,7 @@ export function createConnections(host: ConnectionsHost): Connections {
   let managed: ManagedConnector[] = [];
   let catalogLoads = 0;
   let groups: ConnectionsView["groups"] = "loading";
+  let detailsFailed = false;
   let catalog: ConnectionsView["catalog"] = "loading";
   let composioCatalog: ConnectionsView["composioCatalog"] = "loading";
   let inventory: InventoryView = "loading";
@@ -923,7 +937,7 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   const view = (): ConnectionsView => ({
     configured, categories, category, keyOpen, keyBusy, keyError,
-    groups, catalog, composioCatalog, composioApps: managed.some(c => c.kind === "composio"), inventory, placed, audit, screen, search, held, shown, recommendedAll, open, toolsOpen, auditOpen, busy, login, loginError, rowTimeout, dialogNotice, form, now: Date.now(),
+    groups, detailsFailed, catalog, composioCatalog, composioApps: managed.some(c => c.kind === "composio"), inventory, placed, audit, screen, search, held, shown, recommendedAll, open, toolsOpen, auditOpen, busy, login, loginError, rowTimeout, dialogNotice, form, now: Date.now(),
   });
 
   const found = (selector: string): HTMLElement | null => (typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>(selector) : null);
@@ -973,7 +987,8 @@ export function createConnections(host: ConnectionsHost): Connections {
     const [list, status, recent, counted, builtins] = await Promise.allSettled([api.toolsetsList(), api.connectorsStatus(), api.integrationsAudit(AUDIT_READ), api.integrationsInventory(), api.integrationsCatalog()]);
     if (mine !== loads) return;
     inventory = counted.status === "fulfilled" ? counted.value : "failed";
-    if (inventory !== "failed") for (const app of inventory.apps) if (!placed.has(app.id)) placed.set(app.id, app.connected);
+    if (inventory !== "failed") for (const app of inventory.apps) if (!placed.has(app.id) && app.state !== "unknown") placed.set(app.id, app.connected);
+    detailsFailed = list.status === "rejected" || status.status === "rejected";
     if (status.status === "fulfilled") {
       configured = status.value.composio_configured;
       managed = status.value.connectors;

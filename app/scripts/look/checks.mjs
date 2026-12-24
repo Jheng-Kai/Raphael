@@ -10808,7 +10808,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "apps-unreadable") {
     const chip = document.querySelector('.modal-scrim [data-conn="connected"] .cs-have-t');
-    require(!chip || chip.textContent.trim() === "已連結", "Settings states an unknown count without inventing a number");
+    require(chip?.textContent.trim() === "應用程式" && !document.querySelector(".cs-have .cs-mini") && document.querySelector('[data-conn="retry-connections"]'), "an unknown count offers the apps and a retry without claiming a connection");
     require(!/\d/.test(document.querySelector('.modal-scrim .cs-top')?.textContent ?? ""), "no number is on the top row");
     return window.__TAURI_INTERNALS__.invoke("core_call",{method:"members.list",params:{}}).then(({team_context:roster})=>{
       require(roster.connected === null && roster.inventory_state !== "complete", "the roster states no number either");

@@ -25,8 +25,9 @@ export const appOf = (inventory: InventoryView, id: string): InventoryApp | unde
   typeof inventory === "object" ? inventory.apps.find((app) => app.id === id) : undefined;
 
 export function isConnected(inventory: InventoryView, id: string): boolean | null {
+  if (typeof inventory !== "object" || inventory.state === "unknown") return null;
   const app = appOf(inventory, id);
-  return app ? app.connected : null;
+  return app && app.state !== "unknown" ? app.connected : null;
 }
 
 export function whyNot(state: AppState): "conn.state.duplicate" | "conn.state.noTools" | "conn.state.unknown" | null {

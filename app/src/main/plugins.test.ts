@@ -36,7 +36,10 @@ beforeEach(() => {
     { ...managedGroup(connectors[0]!), id: "connectors_composio" }, { ...managedGroup(connectors[1]!), id: "connectors_google" }] });
   api.integrationsCatalog.mockResolvedValue({ services: [] });
   api.integrationsAudit.mockResolvedValue({ entries: [] });
-  api.integrationsInventory.mockResolvedValue({ state: "complete", count: 0, apps: [] });
+  api.integrationsInventory.mockImplementation(async () => {
+    const apps = connectors.map(c => ({ id: c.id, name: c.name, enabled: c.enabled, state: c.enabled ? "ready" : "disabled", connected: c.enabled, tools: Number(c.enabled) }));
+    return { state: "complete", count: apps.filter(app => app.connected).length, apps };
+  });
   api.membersList.mockResolvedValue({ members: [], groups: [] });
   api.membersSkillsList.mockResolvedValue({ skills: [] });
   api.connectorsStatus.mockImplementation(async () => ({ connectors: structuredClone(connectors), composio_configured: true, google_configured: true }));
@@ -371,6 +374,8 @@ test.each(["available", "added", "connecting", "needs-key"])("both sources of ap
     const root = document.createElement("div");
     root.innerHTML = connectionsHTML({ ...emptyConnectionsView(), configured: true,
       catalog: managed ? [] : [item], composioCatalog: managed ? [item] : [],
+      groups: [managedGroup({ ...connectors[0]!, id: "existing" })],
+      inventory: { state: "complete", count: 1, apps: [{ id: "existing", name: item.name, state: "ready", connected: true, enabled: true, tools: 1 }] },
       login: state === "connecting" ? { target: item.id, name: item.name } : null });
     return root.querySelector(`[data-conn="open-store"][data-id="${item.id}"]`)?.closest<HTMLElement>(".cs-card") ?? null;
   };
@@ -533,5 +538,23 @@ test("a timeout stays with the initiating catalog row or page and clears on retr
   click("back");
   expect(root.textContent).not.toContain(message);
   expect(toaster.info).not.toHaveBeenCalled();
+  c.reset();
+});
+
+test("retry reads missing app details in place and a later failed read removes the old connected mark", async () => {
+  api.toolsetsList.mockRejectedValueOnce(new Error("offline"));
+  const { c, root, click } = setup();
+  await c.load();
+  click("open-store", "notion");
+  expect(root.querySelector('[data-conn="join"], .cs-join .cs-state')).toBeNull();
+  c.click(root.querySelector('[data-conn="retry-connections"]')!);
+  await settle();
+  expect(root.querySelector(".cs-join .cs-state")?.textContent).toBe("Connected");
+  expect(root.querySelector('[data-conn="retry-connections"]')).toBeNull();
+  api.toolsetsList.mockRejectedValueOnce(new Error("offline"));
+  await c.load();
+  expect(root.querySelector(".cs-join .cs-state")).toBeNull();
+  expect(root.querySelector('[data-conn="retry-connections"]')).not.toBeNull();
+  expect(api.connectorsConnect).not.toHaveBeenCalled();
   c.reset();
 });
