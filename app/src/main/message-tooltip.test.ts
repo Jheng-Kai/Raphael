@@ -150,3 +150,30 @@ test("a native title yields to a popover until the pointer leaves and keeps its 
     expect(button.title).toBe("Saved");
   } finally { closeMenu(); }
 });
+
+test("a chart's native value yields to a menu without losing the point's accessible name", () => {
+  document.body.innerHTML = '<section><button data-tooltip="Copy"></button><svg aria-label="Visits by day"><title>Visits</title><rect tabindex="0"><title>Mon, 3 visits</title></rect></svg></section>';
+  const host = document.querySelector("section")!, button = host.querySelector("button")!;
+  const chart = host.querySelector("svg")!, point = host.querySelector("rect")!, value = point.querySelector("title")!;
+  dropEchoTitles(host);
+  messageTooltip(host);
+  const enter = (at: Element) => at.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  enter(button);
+  expect(host.querySelector('[role="tooltip"]:not([hidden])')).not.toBeNull();
+  enter(point);
+  expect(host.querySelector('[role="tooltip"]:not([hidden])')).toBeNull();
+  expect(value.textContent).toBe("Mon, 3 visits");
+  try {
+    openPopover(button, "", { className: "menu", role: "menu" });
+    expect(value.textContent).toBe("");
+    expect(point.getAttribute("aria-label")).toBe("Mon, 3 visits");
+    point.dispatchEvent(new PointerEvent("pointerleave"));
+    expect(value.textContent).toBe("Mon, 3 visits");
+    expect(point.hasAttribute("aria-label")).toBe(false);
+    enter(chart);
+    expect(chart.firstElementChild!.textContent).toBe("");
+    expect(chart.getAttribute("aria-label")).toBe("Visits by day");
+    chart.dispatchEvent(new PointerEvent("pointerleave"));
+    expect(chart.firstElementChild!.textContent).toBe("Visits");
+  } finally { closeMenu(); }
+});

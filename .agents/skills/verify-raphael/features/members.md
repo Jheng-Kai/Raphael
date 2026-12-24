@@ -265,7 +265,7 @@ After a scroll the focused face can show its card again after 150 ms if the face
 tiles and Raphael's entry alike. `rail-card.test.ts` holds its words, times, place and what a screen reader hears;
 `presence-rail-hover` measures the gap, one 20 px name line, one 18 px action line with an ellipsis and two 18 px preview lines in a window.
 Folding clears the ordinary tip. The card shares one place with other tips, chart readings and link previews. A menu or popover
-cancels even a pending tip and keeps that place until it closes. The window audit counts a menu and its submenu together (R-UI-26).
+cancels even a pending tip and keeps that place until it closes. Native HTML and SVG titles give way too, with a chart point's value still available to a screen reader. The window audit counts a menu and its submenu together (R-UI-26).
 The card measures a new preview once and ignores unchanged labels and updates to other faces. Scrolling a focused face out of view clears both the card and its description.
 
 ```powershell

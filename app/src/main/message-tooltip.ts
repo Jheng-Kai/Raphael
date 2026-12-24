@@ -17,20 +17,30 @@ export function echoesItsText(element: HTMLElement, tip: string): boolean {
 
 export function dropEchoTitles(root: Document | HTMLElement = document): void {
   root.addEventListener("pointerover", event => {
-    const element = (event.target as Element | null)?.closest?.<HTMLElement>("[title]");
-    const title = element?.getAttribute("title");
-    if (!element || !title) return;
-    if (echoesItsText(element, title)) { element.removeAttribute("title"); return; }
+    const at = event.target as Element | null;
+    const svg = at instanceof SVGElement ? at.querySelector(":scope > title") ?? at.ownerSVGElement?.querySelector(":scope > title") : null;
+    const element = svg?.parentElement ?? at?.closest?.<HTMLElement>("[title]");
+    if (!element) return;
+    const read = () => svg ? svg.textContent : element.getAttribute("title");
+    const write = (value: string) => { if (svg) svg.textContent = value; else element.setAttribute("title", value); };
+    const title = read();
+    if (!title) return;
+    if (!svg && echoesItsText(element, title)) { element.removeAttribute("title"); return; }
     const from = (event as PointerEvent).relatedTarget;
     if (from instanceof Node && element.contains(from)) return;
+    let named = false;
     const hide = (): void => {
       releaseTip(hide);
-      if (element.getAttribute("title") === title) element.setAttribute("title", "");
+      if (read() !== title) return;
+      named = !!svg && !element.hasAttribute("aria-label");
+      if (named) element.setAttribute("aria-label", title);
+      write("");
     };
     if (!claimTip(hide)) hide();
     element.addEventListener("pointerleave", () => {
       releaseTip(hide);
-      if (element.getAttribute("title") === "") element.setAttribute("title", title);
+      if (read() === "") write(title);
+      if (named && element.getAttribute("aria-label") === title) element.removeAttribute("aria-label");
     }, { once: true });
   }, true);
 }
