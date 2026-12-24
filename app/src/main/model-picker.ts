@@ -15,7 +15,7 @@ import { genericMark } from "./service-mark";
 import { CLIS, cliModels } from "./cli-brains";
 import { knownClis } from "./brain-lists";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, ModelCatalog, ModelRole, ModelProvider } from "./types";
-import { CHECK, btn, dotted, esc, ico, openMenu, row, sel } from "./ui";
+import { btn, dotted, esc, ico, openMenu, row, sel } from "./ui";
 import { confirmDelete, openDialog, type Dialog } from "./member-dialogs";
 
 export type PickerSort = "price" | "name" | "newest";
@@ -834,7 +834,6 @@ class MountedPicker implements ModelPicker {
       listEl.querySelectorAll<HTMLElement>('[data-act="use"]').forEach((row) => {
         const selected = row.dataset.name === this.localDraft;
         row.setAttribute("aria-current", String(selected)); row.setAttribute("aria-checked", String(selected));
-        const check = row.querySelector(".ck"); if (check) check.innerHTML = selected ? CHECK : "";
       });
     } else {
       const list = new PickerList(this.o.role, source.models, this.draft, { query: this.query, sort: this.sort, provider: this.maker }, this.o.favorites ?? []);
