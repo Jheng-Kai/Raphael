@@ -231,6 +231,9 @@ describe("the page of a member", () => {
     const choose = async (): Promise<void> => {
       await press('[data-ms="cover"]');
       document.querySelector<HTMLElement>('#app-popover [data-cover-act="upload"]')!.click();
+      vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementationOnce(async function (this: HTMLImageElement) {
+        Object.defineProperties(this, {naturalWidth: {value: 320}, naturalHeight: {value: 240}});
+      });
       const picker = document.querySelector<HTMLInputElement>("input.mb-picker")!;
       Object.defineProperty(picker, "files", { value: [new File([new Uint8Array([137, 80, 78, 71])], "sea.png", { type: "image/png" })], configurable: true });
       picker.dispatchEvent(new Event("change"));
@@ -769,4 +772,17 @@ describe("Raphael's page and the chief slime's", () => {
     expect(kinds()).toEqual(["computer", "tools", "skills", "soul", "notify"]);
     list = LIST;
   });
+});
+
+test("a cover with no decoded pixels cannot be positioned or saved", async () => {
+  await open();
+  await press('[data-ms="cover"]');
+  document.querySelector<HTMLElement>('#app-popover [data-cover-act="upload"]')!.click();
+  const picker = document.querySelector<HTMLInputElement>("input.mb-picker")!;
+  Object.defineProperty(picker, "files", { value: [new File(["bad"], "broken.png", { type: "image/png" })], configurable: true });
+  picker.dispatchEvent(new Event("change"));
+  await flush();
+  expect(document.body.textContent).toContain(t("agent.attachUnreadable", {p0: "broken.png"}));
+  expect(page.el.querySelector('[data-ms="cover-save"]')).toBeNull();
+  expect(api.membersSetCover).not.toHaveBeenCalled();
 });

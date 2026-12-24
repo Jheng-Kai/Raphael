@@ -6,6 +6,7 @@ const resources = vi.hoisted(() => ({ croppedMemberPicture: vi.fn() }));
 vi.mock("./member-dialogs", () => dialogs);
 vi.mock("./member-profile-resources", () => resources);
 
+import { t } from "./i18n";
 import { pickFramedPicture } from "./avatar-settings";
 
 const READ = { name: "logo.png", mime: "image/png", data: "iVBORw0KGgo=" };
@@ -18,16 +19,11 @@ function chooseFile(): void {
   onFile(new File([new Uint8Array([137, 80, 78, 71])], "logo.png", { type: "image/png" }));
 }
 
-function frameShown(w: number, h: number): HTMLElement {
-  const img = document.querySelector<HTMLImageElement>(".av-crop-view img")!;
-  Object.defineProperty(img, "naturalWidth", { value: w, configurable: true });
-  Object.defineProperty(img, "naturalHeight", { value: h, configurable: true });
-  img.dispatchEvent(new Event("load"));
-  return document.querySelector<HTMLElement>(".av-crop-view")!;
-}
-
 beforeEach(() => {
   document.body.innerHTML = "";
+  vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementation(async function (this: HTMLImageElement) {
+    Object.defineProperties(this, {naturalWidth: {value: 400}, naturalHeight: {value: 200}});
+  });
   dialogs.pickPicture.mockReset();
   dialogs.readPicture.mockReset().mockResolvedValue(READ);
   resources.croppedMemberPicture.mockReset().mockResolvedValue(CROPPED);
@@ -42,7 +38,7 @@ test("a picture from this PC is framed in the face's dialog, under the given tit
   expect(document.querySelector("#av-crop-title")!.textContent).toBe("圖示");
   expect(document.querySelector<HTMLImageElement>(".av-crop-view img")!.getAttribute("src")).toBe(`data:image/png;base64,${READ.data}`);
   expect(then).not.toHaveBeenCalled();
-  frameShown(400, 200).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  document.querySelector(".av-crop-view")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
   document.querySelector<HTMLElement>('[data-act="crop-done"]')!.click();
   await flush();
   const [read, crop, side, mime] = resources.croppedMemberPicture.mock.calls[0]!;
@@ -58,7 +54,6 @@ test("a picture left unframed, or one that cannot be read, is handed on to nothi
   chooseFile();
   await flush();
   expect(document.querySelector("#av-crop-title")!.textContent).toBe("頭像");
-  frameShown(100, 100);
   document.querySelector<HTMLElement>('[data-act="crop-cancel"]')!.click();
   await flush();
   dialogs.readPicture.mockResolvedValue(null);
@@ -68,4 +63,20 @@ test("a picture left unframed, or one that cannot be read, is handed on to nothi
   expect(document.querySelector(".av-crop")).toBeNull();
   expect(resources.croppedMemberPicture).not.toHaveBeenCalled();
   expect(then).not.toHaveBeenCalled();
+});
+
+test("an unreadable picture never opens a crop or saves a default frame", async () => {
+  let fail!: () => void;
+  vi.mocked(HTMLImageElement.prototype.decode).mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+  const save = vi.fn();
+  pickFramedPicture(save);
+  chooseFile();
+  await flush();
+  expect(document.querySelector(".av-crop")).toBeNull();
+  fail();
+  await flush();
+  expect(document.querySelector(".av-crop")).toBeNull();
+  expect(document.body.textContent).toContain(t("agent.attachUnreadable", { p0: "logo.png" }));
+  expect(resources.croppedMemberPicture).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
 });

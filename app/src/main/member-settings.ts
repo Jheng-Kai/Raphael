@@ -8,6 +8,7 @@ import { onLocaleChange, getLocale, t } from "./i18n";
 import { openMemberAvatarMenu } from "./member-avatar-menu";
 import { markScrolled } from "./scroll-marks";
 import type { MessageKey } from "./i18n/zh-TW";
+import { decodedPicture } from "./picture-edit";
 import { confirmDelete, pickPicture, readPicture } from "./member-dialogs";
 import { PERSONALITY_MAX, RAPHAEL_ID, ROLE_MAX, cleanName, faceHTML, isMemberNameTaken, memberSlime, stableMember } from "./members";
 import { entryIcon } from "./service-mark";
@@ -327,7 +328,9 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
         closeMenu();
         pickPicture(async (file) => {
           const picture = await readPicture(file);
-          if (!picture || host.member().id !== id) return;
+          if (!picture || el.hidden || host.member().id !== id) return;
+          const image = await decodedPicture(`data:${picture.mime};base64,${picture.data}`, picture.name);
+          if (!image || el.hidden || host.member().id !== id) return;
           reposition = { from: 50, at: 50, picture };
           cover.dataset.repositioning = "";
           draw();

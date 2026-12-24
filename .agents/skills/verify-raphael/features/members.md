@@ -1,5 +1,9 @@
 # Members and sidebar
 
+## Choosing a picture
+
+Choose a damaged file with a supported extension for a face, a server icon and a cover. The unreadable file message appears and no crop or positioning controls open. With a valid picture the first frame already contains the picture (R-UI-191).
+
 ## Saving members and routines
 
 In member-maker and member-template-preview, hold a save open. The name can be read and copied, while choices, submit and dismissal wait. On failure the draft and open disclosures stay. In member-template-name-empty, submit from the bottom. The field and its error return to view with focus in the name. In member-panel-details and proactive-details, refuse a switch. Its check and accessible state return together even if the list has not changed (R-MEMBER-SAVE-01).
