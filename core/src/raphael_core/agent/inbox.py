@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from contextlib import contextmanager
 
 from .interruption import CLOSED, CONTINUATION
 from .persona import PREFIXES, fixed_language, phrase
@@ -20,11 +21,23 @@ class AgentInbox:
             (member, conversation, request),
         ).fetchone()
 
+    @contextmanager
+    def message_transaction(self, ask):
+        notify = []
+        with self.conn:
+            yield
+            for answer in ask.pending_answers:
+                if (task_id := answer.save()) is not None:
+                    notify.append((answer.questions.changed, task_id))
+        ask.pending_answers.clear()
+        for changed, task_id in notify:
+            changed(task_id)
+
     def admit(self, ask, payload, claim_files=None):
         existing = self.find(ask.speaker.id, ask.conversation_id, ask.session_id)
         if existing and not ask.place and ask.source not in ("telegram", "slack", "discord"):
             return existing, False
-        with self.conn:
+        with self.message_transaction(ask):
             question = ask.original_text if ask.original_text is not None else ask.text
             turn_id = self.history.add(
                 session_id=ask.session_id, question=question,
@@ -53,13 +66,15 @@ class AgentInbox:
             "(SELECT last_id FROM agent_turn_sequence)) WHERE turn_id=?", (turn_id,),
         )
 
+    def queued(self, scope):
+        return self.conn.execute(
+            "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' ORDER BY seq", scope,
+        )
+
     def claim(self, scope, *, aside=()):
         aside = sorted(aside)
         with self.conn:
-            row = self.conn.execute(
-                "SELECT * FROM agent_inbox WHERE member_id=? AND conversation_id=? AND state='queued' ORDER BY seq LIMIT 1",
-                scope,
-            ).fetchone()
+            row = self.queued(scope).fetchone()
             if not row:
                 return None
             apart = f" AND turn_id NOT IN ({','.join('?' * len(aside))})" if aside else ""

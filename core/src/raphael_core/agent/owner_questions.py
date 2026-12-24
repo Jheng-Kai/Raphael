@@ -123,6 +123,17 @@ def answer_from_text(payload, text, skip_words=("skip", "略過", "略过", "ス
     return None
 
 
+@dataclass(frozen=True)
+class MessageAnswer:
+    questions: "OwnerQuestions"
+    identifier: str
+    result: dict
+    answerer: Answerer
+
+    def save(self):
+        return self.questions._write_result(self.identifier, self.result, answerer=self.answerer)
+
+
 class OwnerQuestions:
     def __init__(self, conn, changed=lambda task_id: None, now_ms=wall_clock_ms):
         self.conn, self.changed, self.now_ms = conn, changed, now_ms
@@ -178,16 +189,20 @@ class OwnerQuestions:
                 (identifier, task.id, task.turn_id, task.member_id, kind, card_id, json.dumps(payload, ensure_ascii=False), None, self.now_ms()))
         return self.get(identifier)
 
-    def settle(self, identifier, result, *, answerer):
+    def _write_result(self, identifier, result, *, answerer):
         if not isinstance(answerer, Answerer):
             raise not_yours()
         if (question := self.get(identifier)) is not None and not self.may_answer(question, answerer):
             raise not_yours()
+        row = self.conn.execute("UPDATE owner_questions SET result=? WHERE id=? AND result IS NULL RETURNING task_id",
+                                (json.dumps(result, ensure_ascii=False), identifier)).fetchone()
+        return row[0] if row else None
+
+    def settle(self, identifier, result, *, answerer):
         with self.conn:
-            row = self.conn.execute("UPDATE owner_questions SET result=? WHERE id=? AND result IS NULL RETURNING task_id",
-                                    (json.dumps(result, ensure_ascii=False), identifier)).fetchone()
-        if row:
-            self.changed(row[0])
+            task_id = self._write_result(identifier, result, answerer=answerer)
+        if task_id is not None:
+            self.changed(task_id)
         return self.get(identifier)
 
     def may_answer(self, question, answerer):
@@ -211,11 +226,15 @@ class OwnerQuestions:
         for row in rows:
             self.settle(row["id"], {"state": "cancelled"}, answerer=SYSTEM)
 
-    def close_for_message(self, *, said, conversation_id=None, member_id=None, room_id=None, thread_id=None, source=None):
+    def close_for_message(self, *, said, conversation_id=None, member_id=None, room_id=None, thread_id=None, source=None, pending=None):
         taken = False
         for question in self.in_conversation(conversation_id=conversation_id, member_id=member_id, room_id=room_id, thread_id=thread_id):
             answered = answer_from_text(question, said) if source else None
-            self.settle(question["id"], {**answered, "by": "message"} if answered else closed_by_message(said), answerer=OWNER)
+            result = {**answered, "by": "message"} if answered else closed_by_message(said)
+            if pending is None:
+                self.settle(question["id"], result, answerer=OWNER)
+            else:
+                pending.append(MessageAnswer(self, question["id"], result, answerer=OWNER))
             taken = taken or answered is not None
         return taken
 

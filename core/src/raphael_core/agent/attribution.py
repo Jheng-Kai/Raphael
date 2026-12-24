@@ -11,8 +11,8 @@ def unfinished_note(turn: Turn) -> str:
         why = "the owner said no or stopped it"
     elif turn.status == "expired":
         why = "nobody answered it before the app closed or time ran out"
-    elif turn.status == "superseded":
-        why = "the owner's next message took over"
+    elif turn.status in ("superseded", "cancelled"):
+        why = "it was stopped" if turn.status == "cancelled" else "the owner's next message took over"
         if said:
             why += f' after the assistant said "{said}"'
     else:
