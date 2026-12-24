@@ -1,4 +1,5 @@
-import { nudgeBy } from "./reading-line";
+import { holdPixel, type Line, lineTop, nudgeBy, readLine } from "./reading-line";
+import { readingArea } from "./reading-area";
 import { revealTableCell } from "./message-table";
 import { findPattern, markFindRuns, setFindDisclosure } from "./conversation-find-text";
 import { bindNavLayer } from "./nav-layers";
@@ -110,8 +111,11 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
   async function search(): Promise<void> {
     const mine = ++epoch;
     query = input.value.trim(); complete = false; results = undefined;
+    if (!query) {
+      held(inView(), () => { clear(); restoreFolds(); });
+      complete = true; positioned = false; position(); return;
+    }
     clear();
-    if (!query) { held(inView(), restoreFolds); complete = true; positioned = false; position(); return; }
     count.textContent = t("common.loading");
     try {
       await o.load(() => opened && mine === epoch);
@@ -137,29 +141,36 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
   }
   function resetNudge(): void {
     if (nudgedAt === undefined) return;
-    nudgeBy(o.thread, 0);
-    o.thread.style.removeProperty("margin-bottom");
+    nudgeBy(o.thread, 0, true);
     nudgedAt = undefined;
   }
-  function holdAt(anchor: HTMLElement, top: number, room = 0): void {
-    o.scroll.scrollTop += anchor.getBoundingClientRect().top - top;
-    const left = top - anchor.getBoundingClientRect().top;
-    if (!left || o.thread === o.scroll || Math.abs(left) > Math.max(room, 2)) return;
-    nudgeBy(o.thread, left);
-    o.thread.style.marginBottom = `${-left}px`;
-    nudgedAt = o.scroll.scrollTop;
+  interface Reading { target: Line | HTMLElement; top: number }
+  function restoreReading(reading: Reading, move = 0, room = 0): void {
+    const margin = holdPixel(o.scroll, o.thread === o.scroll ? null : o.thread, reading.target, reading.top + move, 0, room);
+    if (margin) nudgedAt = o.scroll.scrollTop;
   }
-  function held(anchor: HTMLElement | undefined, change: () => void): void {
-    const top = anchor?.getBoundingClientRect().top;
+  function held(reading: Reading | undefined, change: () => void): void {
     resetNudge();
     change();
-    if (anchor?.isConnected && top !== undefined) holdAt(anchor, top);
+    if (reading) restoreReading(reading);
   }
-  function inView(): HTMLElement | undefined {
-    const viewport = o.scroll.getBoundingClientRect();
-    return [...o.thread.querySelectorAll<HTMLElement>(`.chat-message, .message-text, ${surfaces}`)].find(el => {
-      const box = el.getBoundingClientRect(); return box.bottom > viewport.top && box.top < viewport.bottom;
-    });
+  function inView(): Reading | undefined {
+    const folds = (element: HTMLElement) => {
+      for (const group of restore.keys()) {
+        if (group.contains(element) && !group.querySelector(":scope > summary")?.contains(element)) return true;
+      }
+      return false;
+    };
+    const line = readLine(o.scroll, o.thread.children, undefined, restore.size ? folds : undefined);
+    const at = line && lineTop(line);
+    if (line && at !== null) return { target: line, top: at };
+    const view = readingArea(o.scroll);
+    for (const selector of [".message-text > *, .rich-block, .attachment-file, .media-card, .pg-card", surfaces, ".message-text, .chat-message, .timeline-event, .event-group"]) {
+      for (const target of o.thread.querySelectorAll<HTMLElement>(selector)) {
+        const box = target.getBoundingClientRect();
+        if (box.height && box.bottom > view.top && box.top < view.bottom && !folds(target)) return { target, top: box.top };
+      }
+    }
   }
   function open(): void {
     if (signal.aborted) return;
@@ -168,11 +179,11 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     o.changed?.(true);
     if (!alreadyOpen) {
       bindNavLayer(o.bar, close, { restore: () => () => open() });
-      const before = o.scroll.scrollTop, anchor = inView(), top = anchor?.getBoundingClientRect().top;
+      const before = o.scroll.scrollTop, reading = inView();
       resetNudge();
       o.bar.hidden = false;
-      if (anchor && top !== undefined) {
-        const added = anchor.getBoundingClientRect().top - top;
+      if (reading) {
+        const added = (lineTop(reading.target) ?? reading.top) - reading.top;
         const find = o.bar.getBoundingClientRect();
         let move = 0;
         if (added > 0 && find.width && find.height) {
@@ -187,7 +198,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
             }
           }
         }
-        holdAt(anchor, top + move, added);
+        restoreReading(reading, move, added);
         if (move) o.scroll.dispatchEvent(new CustomEvent("conversation-hold"));
       }
       opening = { before, after: o.scroll.scrollTop };
@@ -198,8 +209,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
   function close(focus = true): void {
     const back = opening && opening.after === o.scroll.scrollTop ? opening.before : undefined;
     opening = undefined;
-    const anchor = inView() ?? marks[index]?.closest<HTMLElement>('.chat-message, .timeline-event, .event-group') ?? undefined;
-    held(back === undefined ? anchor : undefined, () => {
+    held(back === undefined ? inView() : undefined, () => {
       epoch++; clearTimeout(timer); opened = false; positioned = false; query = ""; input.value = ""; results = undefined; clear(); restoreFolds();
       loading = complete = false; count.textContent = "";
       o.changed?.(false);

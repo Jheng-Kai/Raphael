@@ -409,3 +409,45 @@ test("Find announces loading in the current language during typing and history r
     find.dispose(); setLocale(original); vi.useRealTimers();
   }
 });
+
+test.each(["clear", "close", "picture"])("Find keeps the reading pixel inside one long reply when folds return on %s", async action => {
+  vi.useFakeTimers();
+  document.body.innerHTML = '<aside></aside><main><ol class="thread"><li class="tn" data-key="reply"><div class="chat-message"><div class="message-text"><details><summary>More</summary><p>match</p></details><p class="read">match here</p><div class="rich-block"></div></div></div></li></ol></main>';
+  const bar = document.querySelector("aside")!, scroll = document.querySelector("main")!, thread = document.querySelector("ol")!;
+  const fold = thread.querySelector("details")!, message = thread.querySelector<HTMLElement>(".chat-message")!;
+  const paragraph = thread.querySelector<HTMLElement>(".read")!, picture = thread.querySelector<HTMLElement>(".rich-block")!;
+  scroll.scrollTop = 700;
+  scroll.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
+  const start = () => (bar.hidden ? 0 : 44) - scroll.scrollTop;
+  const reading = () => start() + 810 + (fold.open ? 276 : 0) + (parseFloat(thread.style.marginTop) || 0);
+  thread.firstElementChild!.getBoundingClientRect = message.getBoundingClientRect = () => new DOMRect(0, start(), 580, 2500);
+  paragraph.getBoundingClientRect = () => new DOMRect(0, start(), 400, action === "picture" ? 0 : 1800);
+  picture.getBoundingClientRect = () => new DOMRect(0, reading(), 500, 600);
+  let text: Text;
+  vi.spyOn(document, "createRange").mockReturnValue({
+    setStart(node: Text) { text = node; }, setEnd() {},
+    getBoundingClientRect: () => paragraph.contains(text) ? new DOMRect(0, reading(), 10, action === "picture" ? 0 : 20) : new DOMRect(0, start(), 20, 20),
+  } as unknown as Range);
+  const find = mountConversationFind({ bar, thread, scroll, load: async () => {} });
+  const input = bar.querySelector("input")!;
+  const search = async (value: string) => {
+    input.value = value;
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(201);
+  };
+  try {
+    find.open();
+    expect(reading()).toBe(110);
+    await search("match");
+    for (const shiftKey of [true, false]) input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey }));
+    expect(fold.open).toBe(true);
+    scroll.scrollTop = 1020;
+    scroll.dispatchEvent(new Event("scroll"));
+    expect(reading()).toBe(110);
+    if (action === "clear") await search("");
+    else find.close();
+    expect(fold.open).toBe(false);
+    expect(reading()).toBe(110);
+    expect(scroll.scrollTop).toBe(action === "clear" ? 744 : 700);
+  } finally { find.dispose(); vi.useRealTimers(); vi.restoreAllMocks(); }
+});
