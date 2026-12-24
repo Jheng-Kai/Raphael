@@ -13,11 +13,6 @@ if (typeof window !== "undefined") {
       for (const update of pending) if (field.isConnected) update();
     });
   });
-  window.addEventListener("keydown", event => {
-    const field = event.target;
-    if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&
-        (event.isComposing || event.keyCode === 229 || composing.has(field))) event.stopPropagation();
-  }, true);
 }
 
 export function deferRepaint(update: () => void, ...roots: (Element | null)[]): boolean {

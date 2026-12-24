@@ -734,8 +734,7 @@ export function createSettings(app: AppContext): SettingsPage {
       );
     }
     for (const { role } of MODEL_ROWS) {
-      nameSettingsDialog(frame, body);
-    const slot = body.querySelector<HTMLElement>(`[data-row]:not([data-row="quick-model"]) [data-model-picker="${role}"]`);
+      const slot = body.querySelector<HTMLElement>(`[data-row]:not([data-row="quick-model"]) [data-model-picker="${role}"]`);
       if (slot) {
         pickers.set(
           role,

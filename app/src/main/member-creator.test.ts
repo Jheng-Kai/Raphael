@@ -136,3 +136,25 @@ test("composing a name cannot create a member or dismiss the dialog", async () =
   await flush();
   expect(create).toHaveBeenCalledOnce();
 });
+
+test("WebKit commits the member name before the next plain Enter submits it", async () => {
+  const { create, $ } = open();
+  const input = $<HTMLInputElement>("#mb-new-name");
+  const keys: string[] = [];
+  input.addEventListener("keydown", event => keys.push(event.key));
+  input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Process", isComposing: true, bubbles: true }));
+  input.value = "資料";
+  input.dispatchEvent(new InputEvent("input", { data: input.value, isComposing: true, bubbles: true }));
+  input.dispatchEvent(new CompositionEvent("compositionend", { data: input.value, bubbles: true }));
+  const accept = new KeyboardEvent("keydown", { key: "Enter", isComposing: false, bubbles: true, cancelable: true });
+  Object.defineProperty(accept, "keyCode", { value: 229 });
+  expect(input.dispatchEvent(accept)).toBe(true);
+  expect(keys).toEqual(["Process"]);
+  expect(create).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(input);
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await flush();
+  expect(create).toHaveBeenCalledOnce();
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: "資料" }));
+});

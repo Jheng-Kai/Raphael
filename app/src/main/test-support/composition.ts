@@ -1,3 +1,7 @@
+import { guardImeKeys } from "../../shared/ime";
+
+guardImeKeys();
+
 export function startComposition(field: HTMLInputElement, text: string): () => void {
   field.focus();
   field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));

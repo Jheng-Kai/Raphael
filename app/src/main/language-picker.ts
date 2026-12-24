@@ -1,3 +1,4 @@
+import { fromIme } from "../shared/ime";
 import { searchOnCommit } from "./composition";
 import { t } from "./i18n";
 import { CHECK, closeMenu, esc, ico, openPopover } from "./ui";
@@ -35,7 +36,7 @@ export function openLanguagePicker(anchor: HTMLElement, languages: readonly Lang
   const input = panel.querySelector<HTMLInputElement>("[data-choice-search]");
   if (input) searchOnCommit(input, () => { panel.querySelector(".lang-list")!.innerHTML = rows(input.value); });
   input?.addEventListener("keydown", event => {
-    if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+    if (event.key !== "Enter" || fromIme(event)) return;
     const first = panel.querySelector<HTMLElement>("[data-choice]");
     if (first) { event.preventDefault(); first.click(); }
   });
