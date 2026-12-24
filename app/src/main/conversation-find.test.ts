@@ -202,7 +202,7 @@ test("opening find leaves the message being read where it was", () => {
   const bar = document.querySelector<HTMLElement>("aside")!, scroll = document.querySelector<HTMLElement>(".scroll")!, message = document.querySelector<HTMLElement>(".chat-message")!;
   scroll.scrollTop = 200;
   scroll.getBoundingClientRect = () => ({ top: 0, bottom: 600 }) as DOMRect;
-  message.getBoundingClientRect = () => ({ top: bar.hidden ? 100 : 144, bottom: bar.hidden ? 140 : 184 }) as DOMRect;
+  message.getBoundingClientRect = () => new DOMRect(0, (bar.hidden ? 300 : 344) - scroll.scrollTop, 100, 40);
   mountConversationFind({ bar, thread: document.querySelector("ol")!, scroll, load: async () => {} }).open();
   expect(scroll.scrollTop).toBe(244);
 });
@@ -230,7 +230,7 @@ test("closing Find restores folds, work and whole words while holding the messag
   scroll.scrollTop = 250;
   scroll.getBoundingClientRect = () => new DOMRect(0, 0, 500, 300);
   first.getBoundingClientRect = () => new DOMRect(0, -250, 500, 100);
-  last.getBoundingClientRect = () => new DOMRect(0, fold.open ? 10 : -28, 500, 90);
+  last.getBoundingClientRect = () => new DOMRect(0, (fold.open ? 260 : 222) - scroll.scrollTop, 500, 90);
   find.close();
   expect(first.classList.contains("is-search-expanded")).toBe(false);
   expect(last.classList.contains("is-expanded")).toBe(true);
@@ -334,5 +334,45 @@ test("Find moves only the surfaces it would cover and undoes that move on an unt
     find.close();
     expect(y(), kind).toBe(place);
     find.dispose();
+  }
+});
+
+test("Find holds the reading pixel at fractional zoom even at the scroll limit", () => {
+  for (const zoom of [1, 1.25, 1.4, 2]) for (const place of ["middle", "end", "short"]) {
+    document.body.innerHTML = '<aside></aside><main><ol><li class="chat-message"><div class="ans">Words</div></li></ol></main>';
+    const bar = document.querySelector("aside")!, scroll = document.querySelector("main")!, thread = document.querySelector("ol")!;
+    const message = document.querySelector("li")!, words = thread.querySelector("div")!;
+    const start = place === "short" ? 0 : 180;
+    let position = start;
+    const room = () => bar.hidden ? 0 : Math.round(44 * zoom) / zoom;
+    const limit = () => place === "middle" ? 500 : place === "short" ? 0 : start + Math.floor(44 * zoom) / zoom * Number(!bar.hidden);
+    Object.defineProperty(scroll, "scrollTop", {
+      get: () => position,
+      set: (y: number) => { position = Math.trunc(Math.max(0, Math.min(limit(), y))); },
+    });
+    scroll.getBoundingClientRect = () => new DOMRect(0, 0, 600, 500);
+    bar.getBoundingClientRect = () => new DOMRect(273, 60, 315, 36);
+    const top = () => 90 + start + room() - position + (parseFloat(thread.style.marginTop) || 0);
+    message.getBoundingClientRect = () => new DOMRect(0, top(), 600, 32);
+    words.getBoundingClientRect = () => new DOMRect(20, top(), 120, 32);
+    const find = mountConversationFind({ bar, thread, scroll, load: async () => {} });
+    const before = top();
+    for (let pass = 0; pass < 2; pass++) {
+      find.open();
+      scroll.dispatchEvent(new Event("scroll"));
+      expect(Math.abs(top() - before), `${zoom} ${place}`).toBeLessThan(0.5);
+      find.close();
+      expect(top()).toBe(before);
+      expect(scroll.scrollTop).toBe(start);
+    }
+    find.open();
+    if (place !== "short") {
+      scroll.scrollTop -= 20;
+      scroll.dispatchEvent(new Event("scroll"));
+      expect(thread.style.marginTop).toBe("");
+    }
+    find.dispose();
+    expect(thread.style.marginTop).toBe("");
+    expect(thread.style.marginBottom).toBe("");
   }
 });
