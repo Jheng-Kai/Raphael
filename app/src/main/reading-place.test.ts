@@ -860,3 +860,28 @@ test("a scroll reported at the position written by the edge leaves its original 
     expect(at.topOf(380)).toBe(0);
   } finally { stop(); scroll.remove(); vi.restoreAllMocks(); }
 });
+
+test("a picture filling the view keeps the visible turn at its distance and leaves the drag cancellable", () => {
+  const at = scrollerAt(1200);
+  const pane = paneOf(at.scroller);
+  at.scroller.innerHTML = '<div class="ra-col"><ol class="thread"><li><img></li><li></li></ol></div>';
+  const [picture, below] = at.scroller.querySelectorAll("li");
+  let start = 900;
+  picture.getBoundingClientRect = () => new DOMRect(0, start - at.view.top, 600, 1400);
+  below.getBoundingClientRect = () => new DOMRect(0, start + 2000 - at.view.top, 600, 200);
+  at.scroller.getBoundingClientRect = () => new DOMRect(0, 0, 600, 600);
+  const stop = keepReadingPlace(at.scroller, ".thread > li", 4, false);
+  const cancel = vi.fn();
+  const release = followLines(cancel);
+  try {
+    expect(below.hasAttribute("data-far")).toBe(true);
+    start += 90;
+    at.notify();
+    expect(picture.getBoundingClientRect().top).toBe(-300);
+    stop.cancel();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(clean({ pane, turns: [picture, below] })).toBe(true);
+    release();
+    expect(cancel).toHaveBeenCalledOnce();
+  } finally { stop(); pane.remove(); }
+});

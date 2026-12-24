@@ -128,10 +128,9 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
   const leave = (): void => { if (hidden()) cancel(); };
   const press = (onCancel?: () => void): (() => void) | null => {
     if (!scroller.isConnected || (drag && !drag.settling) || hidden() || !scroller.clientWidth || !scroller.clientHeight) return null;
-    const atEnd = (): boolean => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= slack;
-    let followEnd = atEnd();
-    const line = followEnd ? null : readLine(scroller, items);
-    if (!followEnd && !line) return null;
+    take(true);
+    let followEnd = bottom;
+    const line = saved;
     drag?.stop();
     cancelAnimationFrame(frame);
     clearTimeout(settle);
@@ -142,7 +141,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       visibility.observe(parent, { attributeFilter: ["hidden", "inert", "data-rz-view", "data-conversation-page"] });
     }
     document.addEventListener("visibilitychange", leave);
-    const own: ReadingDrag = { onCancel, line, want: wantOf(line), lines: column.getBoundingClientRect().width, settling: 0, stop: () => {}, clear: () => {} };
+    const own: ReadingDrag = { onCancel, line, want, lines: column.getBoundingClientRect().width, settling: 0, stop: () => {}, clear: () => {} };
     drag = own;
     const pane = column !== scroller ? scroller.closest(".ra-stage")?.parentElement ?? null : null;
     const thread = pane && column.querySelector<HTMLElement>(".thread");
@@ -166,22 +165,22 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     };
     track();
     if (pane) pane.dataset.dragging = "";
-    if (line) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
+    if (!followEnd) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
     const measure = (scope?: PreviewScope): void => {
       scroller.dispatchEvent(new CustomEvent("conversation-measure", { detail: scope }));
     };
     let left = scroller.scrollTop;
     const putBack = (): void => {
+      if (own.line && !resolveLine(own.line)) {
+        take(true);
+        own.line = saved;
+        own.want = want;
+        followEnd = bottom;
+      }
       if (!own.line) {
         if (followEnd) scroller.scrollTop = scroller.scrollHeight;
         else if (anchor?.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - readingArea(scroller).top - offset;
         return;
-      }
-      if (!resolveLine(own.line)) {
-        const current = readLine(scroller, items);
-        if (!current) return;
-        own.line = current;
-        own.want = wantOf(current);
       }
       hold(own.line, own.want);
     };
