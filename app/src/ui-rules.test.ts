@@ -809,7 +809,7 @@ test("every Settings page keeps one rhythm: 24 px between groups, an 18 px name 
 test("a heading and a footnote carry their card's hairline, and the pages' column keeps its whole width (R-UI-172)", () => {
   const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
   const edged = /^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) :is\(([^{}]*)\) \{ border-inline: var\(--hair\) solid transparent; \}$/m.exec(shared)?.[1]?.split(", ") ?? [];
-  for (const one of ["h1", ".sgroup > h2", ".sgroup > .data-heading", ".sgroup > .foot", ".vault-heading h2", ".vault > .dim", ".vault-words > .dim", ".run-allowance > header h2", ".sgroup > .ua-note", ".ms-head", ".tpl-sec > h4", ".tpr-field h4", ".cs-page h3"]) expect(edged, one).toContain(one);
+  for (const one of ["h1:not(.cs-app h1):not(.skl-doc h1):not(.cs-top h1)", ".cs-page .cs-app", ".skl-page .cs-app", ".cs-page .cs-desc", ".skl-page .cs-desc", ".cs-page > .note", ".skl-page .skl-skipped", ".skl-doc", ".sgroup > h2", ".sgroup > .data-heading", ".sgroup > .foot", ".vault-heading h2", ".vault > .dim", ".vault-words > .dim", ".run-allowance > header h2", ".sgroup > .ua-note", ".ms-head", ".tpl-sec > h4", ".tpr-field h4", ".cs-page h3"]) expect(edged, one).toContain(one);
   const proactive = read(join(MAIN, "proactive.css")).replace(/\r\n/g, "\n");
   expect(proactive).toContain(".rz-h { margin: var(--sp-3) var(--sp-4) 0; border-inline: var(--hair) solid transparent;");
   expect(proactive).toContain(".rz-card { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px; border: var(--hair) solid");
