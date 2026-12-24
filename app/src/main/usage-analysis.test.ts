@@ -208,6 +208,10 @@ describe("the legend's one row", () => {
   });
 });
 
+test("the view names take a second line in a narrow card rather than overlapping", () => {
+  expect(sheet()).toMatch(/@container ua-cost \(max-width: 420px\) \{\n {2}\.tabs\.seg\.ua-by \{ flex-wrap: wrap;/);
+});
+
 describe("a teammate's colour", () => {
   const people = (...list: [number, string][]) => new Map<number, Person>(list.map(([id, avatar]) => [id, { id, name: `m${id}`, avatar }]));
   const series = (...keys: string[]) => keys.map((key) => ({ key }));

@@ -35,6 +35,7 @@
 .ua-keys.is-row { display: flex; }
 .ua-keys.is-row > li { flex: none; }
 @container ua-cost (max-width: 420px) {
+  .tabs.seg.ua-by { flex-wrap: wrap; border-radius: var(--r-card); }
   .ua-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
