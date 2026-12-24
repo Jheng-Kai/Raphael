@@ -1,5 +1,7 @@
 # Settings and appearance
 
+R-SERVICE-KEY-01. Replace a service key and delay the save. Cancel is disabled until the write returns. A refusal retains the replacement.
+
 R-UI-61. Open and refresh the time zone menu twice in one hour. Check the automatic offset against the detected zone, then check a daylight transition at the next hour.
 
 R-INPUT-METHOD-01. Select backwards in a replacement field and model search. Refresh and extend with Shift and an arrow. The active end stays the same.

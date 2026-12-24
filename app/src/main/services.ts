@@ -246,7 +246,7 @@ function keyRowHTML(option: ServiceOption, v: ServicesView, speech?: SpeechOptio
   return settingRow(label,
     fieldHTML("", "", { id: keyInputId(option.id), type: "password", label: t("services.keyLabel", { p0: name }), disabled: !!off }) +
     btn(esc(t("services.save")), "", ` data-svc="save" data-service="${esc(option.id)}" disabled`) +
-    (v.replaceKey === option.id ? iconBtn("x", t("common.cancel"), ' data-svc="cancel-replace" data-k="svc-cancel-replace"') : ""), attrs);
+    (v.replaceKey === option.id ? iconBtn("x", t("common.cancel"), ' data-svc="cancel-replace" data-k="svc-cancel-replace"' + off) : ""), attrs);
 }
 
 export function syncServiceSaves(root: ParentNode): void {
@@ -698,6 +698,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
         return true;
       }
       case "cancel-replace":
+        if (busy !== null) return true;
         replaceKey = null;
         redraw();
         focusOn('[data-svc="replace"]');
