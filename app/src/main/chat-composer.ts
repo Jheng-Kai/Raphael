@@ -64,9 +64,10 @@ export function bindPageComposer(input: HTMLTextAreaElement) {
   };
   input.addEventListener("input", draw);
   input.addEventListener("composer-draft-restored", () => { pageId = undefined; draw(); });
-  onLocaleChange(translate);
+  const dispose = onLocaleChange(translate);
   translate();
   return {
+    dispose,
     get pageId() { return input.value.trim() ? pageId : undefined; },
     restore(id?: string) { pageId = id; draw(); },
     place(id: string, text: string): boolean {
@@ -131,7 +132,7 @@ const MODES = {
   direct: { name: "chat.modeDirect", hint: "chat.modeDirectHint", icon: "zap" },
   bypass: { name: "chat.modeBypass", hint: "chat.modeBypassHint", icon: "warning" },
 } as const;
-export function bindActionMode(button: HTMLElement): void {
+export function bindActionMode(button: HTMLElement): () => void {
   let mode: ActionMode = "direct";
   const name = (value: ActionMode): string => t(MODES[value].name);
   const draw = (): void => {
@@ -174,9 +175,14 @@ export function bindActionMode(button: HTMLElement): void {
     });
     menu.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
   });
-  window.addEventListener(MODE_CHANGED, () => void read());
-  onLocaleChange(draw);
+  const stopLocale = onLocaleChange(draw);
+  window.addEventListener(MODE_CHANGED, read);
   draw(); void read();
+  return () => {
+    window.removeEventListener(MODE_CHANGED, read);
+    stopLocale();
+    if (menu?.isConnected) closeMenu();
+  };
 }
 
 const NAME_KEPT_EM = 6;
@@ -185,8 +191,8 @@ export function permissionWordFits(row: { room: number; fixed: number; gaps: num
   return row.room + (row.shown ? 0.5 : -1) >= row.fixed + row.gaps + row.modeWide + row.modelNeed;
 }
 
-function fitComposerRow(bar: HTMLElement): void {
-  if (typeof ResizeObserver !== "function") return;
+function fitComposerRow(bar: HTMLElement): () => void {
+  if (typeof ResizeObserver !== "function") return () => {};
   const mode = bar.querySelector<HTMLElement>(".cmp-mode")!, word = mode.querySelector<HTMLElement>("span")!, model = bar.querySelector<HTMLElement>(".cmp-model")!;
   const work = [...bar.querySelectorAll<HTMLElement>(".cmp-work")];
   const labels = work.map(button => button.querySelector<HTMLElement>("span")!);
@@ -212,15 +218,18 @@ function fitComposerRow(bar: HTMLElement): void {
   };
   const sizes = new ResizeObserver(fit);
   for (const element of [bar, word, model, ...work, ...labels]) sizes.observe(element);
-  for (const element of [mode, model, ...work]) new MutationObserver(fit).observe(element, { childList: true, subtree: true, characterData: true, attributes: work.includes(element), attributeFilter: work.includes(element) ? ["hidden"] : undefined });
+  const changes = new MutationObserver(fit);
+  for (const element of [mode, model, ...work]) changes.observe(element, { childList: true, subtree: true, characterData: true, attributes: work.includes(element), attributeFilter: work.includes(element) ? ["hidden"] : undefined });
+  return () => { sizes.disconnect(); changes.disconnect(); };
 }
 
-export function bindComposerRow(form: HTMLElement): void {
-  fitComposerRow(form.querySelector<HTMLElement>(".cmp-bar")!);
+export function bindComposerRow(form: HTMLElement): () => void {
+  const dispose = fitComposerRow(form.querySelector<HTMLElement>(".cmp-bar")!);
   const engage = (): void => { if (!form.hasAttribute("data-engaged")) form.dataset.engaged = ""; };
   form.addEventListener("pointerdown", engage);
   form.addEventListener("keydown", engage);
   form.addEventListener("focusout", event => { if (!form.contains(event.relatedTarget as Node | null)) delete form.dataset.engaged; });
+  return dispose;
 }
 
 export function wavBytes(channels: readonly Float32Array[], rate: number): Uint8Array {
@@ -236,13 +245,14 @@ export function createChatComposer(options: { placeholder(): string; history?():
   const input=mountRichField(el.querySelector<HTMLElement>(".cmp-input")!),send=el.querySelector<HTMLButtonElement>(".cmp-send")!,voice=el.querySelector<HTMLButtonElement>(".cmp-voice")!,picker=el.querySelector<HTMLInputElement>(".cmp-picker")!;
   const learning=bindComposerLearning(input);bindComposerHistory(input,()=>options.history?.()??Promise.resolve([]));
   const pageDraft = bindPageComposer(input);
+  let disposed = false;
   let taskRun=0, discardVoice=false, transcribing=false;
   let speaking: { handed?(speech: string): void } = {};
   let revision=0, taskState: ComposerTaskState = "idle", stoppingTask = false;
   el.addEventListener("click",e=>e.stopPropagation());
   type DraftFile=WireAttachment&{pending?:true;preview?:string};
   let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null,attachQueue:Promise<void>=Promise.resolve(),attaching=0,busy=false,recording=false,starting=false,stream:MediaStream|undefined,recorder:MediaRecorder|undefined;
-  const draw=():void=>{input.placeholder=options.placeholder();input.setAttribute("aria-label",input.placeholder);send.disabled=busy||attaching>0||recording||starting||(!input.value.trim()&&!files.length);if(!recording&&!transcribing&&taskState==="idle")patchHTML(voice,ico("mic"));voice.setAttribute("aria-label",t(recording?"rooms.stopVoice":"agent.voice"));voice.setAttribute("aria-pressed",String(recording));voice.disabled=starting||transcribing||(busy&&!transcribing);drawTaskSlot(el,recording||transcribing?"recording":taskState,stoppingTask);voice.disabled ||= starting||transcribing;el.querySelector(".cmp-attach")!.setAttribute("aria-label",t("agent.attach"));drawFiles();};
+  const draw=():void=>{if(disposed)return;input.placeholder=options.placeholder();input.setAttribute("aria-label",input.placeholder);send.disabled=busy||attaching>0||recording||starting||(!input.value.trim()&&!files.length);if(!recording&&!transcribing&&taskState==="idle")patchHTML(voice,ico("mic"));voice.setAttribute("aria-label",t(recording?"rooms.stopVoice":"agent.voice"));voice.setAttribute("aria-pressed",String(recording));voice.disabled=starting||transcribing||(busy&&!transcribing);drawTaskSlot(el,recording||transcribing?"recording":taskState,stoppingTask);voice.disabled ||= starting||transcribing;el.querySelector(".cmp-attach")!.setAttribute("aria-label",t("agent.attach"));drawFiles();};
   const drawFiles=():void=>{if(drawnFiles===files)return;drawnFiles=files;const chips=el.querySelector<HTMLElement>(".cmp-file")!;chips.hidden=!files.length;chips.replaceChildren(...files.map((f,i)=>{const chip=document.createElement("span");chip.className="cmp-chip";if(f.pending)chip.setAttribute("aria-busy","true");chip.innerHTML=draftFileHTML({name:f.name,mime:f.mime,size:f.size??Math.round(f.data.length*0.75)},`data-file="${i}" aria-label="${esc(t("agent.unattach"))}"`);const thumb=chip.querySelector<HTMLImageElement>(".cmp-thumb");if(thumb){if(f.preview)thumb.src=f.preview;else if(f.stored_id)void api.attachmentSource(f.stored_id).then(url=>{if(thumb.isConnected)thumb.src=url;}).catch(()=>{});else thumb.src=`data:${f.mime};base64,${f.data}`;}return chip;}));};
   const addFiles=(list:readonly File[]):void=>{const mine=revision,placed:{draft:DraftFile;file:File}[]=[];for(const file of list){const mime=fileMime(file),name=file.name.trim()||`image.${mime.slice(mime.indexOf("/")+1)}`,refusal=attachRefusal(files.length,mime,file.size,files.reduce((n,f)=>n+(f.size??f.data.length*0.75),0));if(refusal==="count"){toaster.info(t("agent.attachTooMany",{p0:ATTACH_MAX}));break;}if(refusal==="size"){toaster.info(t("agent.attachTooBig",{p0:name,p1:attachmentLimit(mime)/1024/1024}));continue;}if(refusal==="total"){toaster.info(t("agent.attachTotal",{p0:TOTAL_MAX_BYTES/1024/1024}));continue;}if(refusal==="empty"){toaster.info(t("agent.attachUnreadable",{p0:name}));continue;}const draft:DraftFile={name,mime,data:"",size:file.size,pending:true,...(fileKind(mime)==="image"?{preview:URL.createObjectURL(file)}:{})};files=[...files,draft];placed.push({draft,file});}if(!placed.length)return;attaching++;draw();attachQueue=attachQueue.then(async()=>{for(const {draft,file} of placed){const kept=():boolean=>mine===revision&&files.includes(draft);if(!kept()){if(draft.preview)URL.revokeObjectURL(draft.preview);continue;}try{const attached=await readComposerFile(file,draft.mime,kept);if(kept()){files=files.map(f=>f===draft?{...attached,name:draft.name,mime:draft.mime}:f);draw();}}catch{if(kept()){files=files.filter(f=>f!==draft);draw();toaster.info(t("agent.attachUnreadable",{p0:draft.name}));}}finally{if(draft.preview)URL.revokeObjectURL(draft.preview);}}}).finally(()=>{attaching--;draw();});};
   const fit=():void=>{draw();};
@@ -287,7 +297,8 @@ export function createChatComposer(options: { placeholder(): string; history?():
     if (send.disabled !== disabled) send.disabled = disabled;
   });
   input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();el.requestSubmit();}});
-  el.querySelector<HTMLElement>(".cmp-attach")!.addEventListener("click",()=>{picker.value="";picker.click();});bindActionMode(el.querySelector<HTMLElement>(".cmp-mode")!);bindComposerRow(el);
+  el.querySelector<HTMLElement>(".cmp-attach")!.addEventListener("click",()=>{picker.value="";picker.click();});
+  const stopMode = bindActionMode(el.querySelector<HTMLElement>(".cmp-mode")!), stopRow = bindComposerRow(el);
   el.querySelector(".cmp-file")!.addEventListener("click",e=>{const picture=(e.target as Element).closest<HTMLElement>(".cmp-pic"),src=picture?.querySelector("img")?.getAttribute("src");if(picture){if(src)openMediaLightbox(picture,src);return;}const button=(e.target as Element).closest<HTMLElement>("[data-file]");if(button){files=files.filter((_,i)=>i!==Number(button.dataset.file));draw();}});
   el.querySelector<HTMLElement>(".cmp-file")!.addEventListener("contextmenu",e=>{const chip=(e.target as Element).closest<HTMLElement>(".cmp-chip"),file=files[Number(chip?.querySelector<HTMLElement>("[data-file]")?.dataset.file)];if(!chip||!file)return;e.preventDefault();openWaitingFileMenu(chip,{x:e.clientX,y:e.clientY},file,()=>{files=files.filter(f=>f!==file);draw();});});
   picker.addEventListener("change",()=>addFiles([...picker.files??[]]));bindFilePaste(input,addFiles,fit,()=>files.map(file=>file.name));
@@ -337,7 +348,15 @@ export function createChatComposer(options: { placeholder(): string; history?():
       discardVoice=false;recorder.start(1000);recording=true;
     })().catch(error=>{if(run!==taskRun)return;release();toaster.info(error instanceof DOMException && error.name==="NotAllowedError" ? t("chat.microphoneDenied") : describeError(error));}).finally(()=>{if(run===taskRun)starting=false;draw();});
   });
-  cancelGesture().register(() => (starting || recording || transcribing || taskState !== "idle") ? { key: `composer:${revision}:${taskRun}:${recording}:${transcribing}`, immediate: starting || recording || transcribing, button: voice, hint: t("common.cancelAgain"), cancel: () => { if(starting||recording||transcribing)cancelVoice();else voice.click(); } } : null);
-  onLocaleChange(()=>{drawnFiles=null;draw();});draw();
-  return {el,input,draw,addFiles,giveBack,placePageText:pageDraft.place,get visit(){return revision;},snapshot:()=>({text:input.value,files:files.filter(file=>!file.pending),...(pageDraft.pageId ? {pageId:pageDraft.pageId} : {}),...(el.querySelector(".composer-failure") ? {failed:true} : {})}),setTaskState(state:ComposerTaskState){if(taskState==="idle"&&state!=="idle")cancelVoice();taskState=state;draw();},stopVoice:leaveVoice,say,setDraft(text:string,draftFiles:WireAttachment[]=[],pageId?:string,failed=false){leaveVoice();learning.clear();revision++;settleFailure();input.dispatchEvent(new Event("composer-draft-restored"));input.value=text;pageDraft.restore(pageId);files=[...draftFiles];if(failed)showFailure();fit();input.setSelectionRange(text.length,text.length);}};
+  const stopCancel = cancelGesture().register(() => (starting || recording || transcribing || taskState !== "idle") ? { key: `composer:${revision}:${taskRun}:${recording}:${transcribing}`, immediate: starting || recording || transcribing, button: voice, hint: t("common.cancelAgain"), cancel: () => { if(starting||recording||transcribing)cancelVoice();else voice.click(); } } : null);
+  const stopLocale = onLocaleChange(() => { drawnFiles = null; draw(); });
+  draw();
+  const dispose = (): void => {
+    if (disposed) return;
+    disposed = true;
+    leaveVoice(); revision++;
+    stopCancel(); stopLocale(); stopRow(); stopMode(); pageDraft.dispose();
+    richFieldOf(input)?.destroy();
+  };
+  return {el,input,draw,dispose,addFiles,giveBack,placePageText:pageDraft.place,get visit(){return revision;},snapshot:()=>({text:input.value,files:files.filter(file=>!file.pending),...(pageDraft.pageId ? {pageId:pageDraft.pageId} : {}),...(el.querySelector(".composer-failure") ? {failed:true} : {})}),setTaskState(state:ComposerTaskState){if(taskState==="idle"&&state!=="idle")cancelVoice();taskState=state;draw();},stopVoice:leaveVoice,say,setDraft(text:string,draftFiles:WireAttachment[]=[],pageId?:string,failed=false){leaveVoice();learning.clear();revision++;settleFailure();input.dispatchEvent(new Event("composer-draft-restored"));input.value=text;pageDraft.restore(pageId);files=[...draftFiles];if(failed)showFailure();fit();input.setSelectionRange(text.length,text.length);}};
 }

@@ -33,7 +33,28 @@ export function tellPage(id: string | null): Promise<void> | null {
   return api.pagesViewing(id).then(() => { told = id; }, () => { });
 }
 
-const clip = (text: string): string => text.replace(/\s+/g, " ").trim().slice(0, 240);
+function replyOpening(thread: HTMLElement | null) {
+  const bubbles = [...thread?.querySelectorAll<HTMLElement>(".ans:not(.progress) > .message-text") ?? []];
+  const last = bubbles[bubbles.length - 1];
+  const item = last?.closest<HTMLElement>(".tn");
+  const owner = item ?? last?.closest(".chat-message") ?? thread;
+  const key = item?.dataset.id ?? item?.dataset.roomMessage ?? item?.dataset.key;
+  let text = "";
+  function read(node: Node): void {
+    if (node.nodeType === Node.TEXT_NODE) { text += node.textContent; return; }
+    if (!(node instanceof Element) || node.matches(".message-table, .message-code, table, pre, code, button, svg, .rich-head, .rich-form, .message-image")) return;
+    for (const child of node.childNodes) {
+      read(child);
+      if (text.length >= 240) break;
+    }
+    if (node.matches("p, div, section, li, h1, h2, h3, h4, h5, h6, br, hr, summary, blockquote")) text += " ";
+  }
+  for (const bubble of bubbles) {
+    if (owner?.contains(bubble) || item?.dataset.id && bubble.closest<HTMLElement>(".tn")?.dataset.id === item.dataset.id) read(bubble);
+    if (text.length >= 240) break;
+  }
+  return { key, words: text.replace(/\s+/g, " ").trim().slice(0, 240) };
+}
 
 export interface PageShell { fold(): void; unfold(): void }
 
@@ -49,17 +70,12 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   let pill: HTMLElement | null = null;
   const closing: (() => void)[] = [];
   let current: PageViewOpen | null = null;
-  let awaiting: { baseline: string } | null = null;
+  let awaiting: ReturnType<typeof replyOpening> | null = null;
   let observer: MutationObserver | null = null;
   let frame = 0;
   const dock = stage.querySelector<HTMLElement>(":scope > .ra-dock");
   let foot: ResizeObserver | null = null;
   const gesture = cancelGesture();
-
-  const lastReply = (): string => {
-    const replies = thread?.querySelectorAll(".ans > .message-text") ?? [];
-    return clip([...replies[replies.length - 1]?.children ?? []].filter(part => !part.matches(".rich-block")).map(part => part.textContent).join(" "));
-  };
 
   function drawStatus(): void {
     frame = 0;
@@ -68,8 +84,8 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     let html = "";
     if (awaiting && working) html = `<div class="live-presence pgv-live"><span class="live-action shimmer">${esc(working)}</span></div>`;
     else if (awaiting) {
-      const words = lastReply();
-      if (words && words !== awaiting.baseline) html = `<p class="pgv-reply">${esc(words)}</p>`;
+      const { key, words } = replyOpening(thread);
+      if (words && (key !== awaiting.key || words !== awaiting.words)) html = `<p class="pgv-reply">${esc(words)}</p>`;
     }
     status.hidden = !html;
     const same = status.dataset.drawn === html;
@@ -145,6 +161,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     const host = element();
     const same = current?.id === page.id && !host.hidden;
     current = page;
+    window.addEventListener("keydown", escape);
     host.setAttribute("aria-label", page.title);
     stage.dataset.pageKind = page.kind;
     drawPill();
@@ -172,6 +189,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     const page = current;
     if (!page || !view) return;
     current = null;
+    window.removeEventListener("keydown", escape);
     awaiting = null;
     observer?.disconnect();
     cancelAnimationFrame(frame);
@@ -193,14 +211,14 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     for (const done of closing.splice(0)) done();
   }
 
-  window.addEventListener("keydown", event => {
+  function escape(event: KeyboardEvent): void {
     if (!current || event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.repeat) return;
     if (stage.closest("[hidden]") || !stage.isConnected) return;
     if ([...document.querySelectorAll('#app-popover, .mb-scrim, .modal-scrim, [role="dialog"], [role="menu"], [role="listbox"]')].some(layer => !layer.closest("[hidden], [inert]"))) return;
     if (gesture.hasTarget()) return;
     event.preventDefault();
     goBack();
-  });
+  }
 
   return {
     get body() { element(); return body; },
@@ -211,7 +229,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     sent() {
       const id = current?.id ?? null;
       if (current) {
-        awaiting = { baseline: lastReply() };
+        awaiting = replyOpening(thread);
         if (thread) (observer ??= new MutationObserver(schedule)).observe(thread, { childList: true, subtree: true, characterData: true });
         schedule();
       }

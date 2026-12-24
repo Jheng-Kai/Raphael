@@ -8,11 +8,42 @@ type Chart = Extract<AnswerForm, { kind: "chart" }>;
 const KEPT = 200;
 export const tableCharts = new Set<string>();
 
-export function rememberChart(table: string, shown: boolean): void {
+function rememberChart(table: string, shown: boolean): void {
   tableCharts.delete(table);
   if (!shown) return;
   if (tableCharts.size >= KEPT) tableCharts.delete(tableCharts.keys().next().value!);
   tableCharts.add(table);
+}
+
+const TABLE_LINES = ["id", "roomMessage", "sideMessage", "peerKey"];
+
+export function tableKey(block: HTMLElement): string | undefined {
+  const line = block.closest<HTMLElement>(".tn");
+  if (!line) return;
+  const id = TABLE_LINES.find(name => line.dataset[name]);
+  if (!id && !line.dataset.key) return;
+  const message = block.closest<HTMLElement>("[data-seq], [data-room-part]") ?? line;
+  return JSON.stringify([id, id && line.dataset[id], line.dataset.key, line.dataset.peerFrom, line.dataset.version ?? "1",
+    message.dataset.seq ?? message.dataset.roomPart, [...message.querySelectorAll(".message-table")].indexOf(block)]);
+}
+
+export function showChart(block: HTMLElement, shown: boolean): void {
+  block.querySelector('[data-rich-act="table-chart"]')!.setAttribute("aria-pressed", String(shown));
+  block.querySelector<HTMLElement>(".rich-scroll")!.hidden = shown;
+  block.querySelector<HTMLElement>(".table-chart")!.hidden = !shown;
+}
+
+export function setTableChart(block: HTMLElement, shown: boolean): void {
+  const key = tableKey(block);
+  if (key) rememberChart(key, shown);
+  showChart(block, shown);
+}
+
+export function revealTableCell(mark: HTMLElement): void {
+  for (let node = mark.parentElement; node; node = node.parentElement) {
+    if (node.matches("tr[hidden], tbody[hidden], thead[hidden]")) node.hidden = false;
+    if (node.matches(".message-table") && node.querySelector(":scope > .table-chart")) setTableChart(node, false);
+  }
 }
 
 export function cellNumber(text: string): number | undefined {

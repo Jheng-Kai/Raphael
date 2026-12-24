@@ -376,9 +376,9 @@ test("the reading anchor in a bubble of words, a table and code is the piece in 
   scope.innerHTML = replyContentHTML("Fees:\n\n| Gym | Fee |\n| --- | --- |\n| A | 988 |\n\nRun:\n\n```sh\nls\n```") + '<div class="message-actions"></div>';
   expect(anchorNodes(scope).map(name)).toEqual(["p", "message-table", "p", "message-code", "message-actions"]);
   scope.innerHTML = replyContentHTML("One\n\nTwo");
-  expect(anchorNodes(scope).map(name)).toEqual(["message-text"]);
+  expect(anchorNodes(scope).map(name)).toEqual(["p", "p"]);
   scope.innerHTML = replyContentHTML("One\n\n![map](https://images.example/map.png)\n\nTwo");
-  expect(anchorNodes(scope).map(name)).toEqual(["message-text", "message-image", "message-text"]);
+  expect(anchorNodes(scope).map(name)).toEqual(["p", "message-image", "p"]);
 });
 
 test("the reading anchor is found by halving, reading a few positions of a long thread instead of all", () => {

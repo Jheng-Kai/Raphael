@@ -605,7 +605,17 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       if (roomWindow.focus(`message:${id}`)) { draw(); thread.querySelector<HTMLElement>(`[data-room-message="${id}"]`)?.scrollIntoView({block:"center"}); }
     })();
     else if(act==="cancel-reply"){replyTo=undefined;draw();composer.input.focus();}
-    else if(act==="copy-message"){const m=messages.find(m=>m.id===Number(target.closest<HTMLElement>('[data-room-message]')?.dataset.roomMessage));if(m){const parts=m.member_id===null?[]:plainReplies(replyMessages(m.text)).map(text=>composioText(text,composioAction(m.turn))),part=parts[Number(target.closest<HTMLElement>('[data-room-part]')?.dataset.roomPart)],said=m.member_id===null?m.text:(part===undefined?undefined:pressedPart(target,part))??parts.join("\n\n"),words=messagePlainText(said,m.member_id!==null);void copyButton(target, m.member_id===null?words:()=>copyRich(words,messageClipboardHTML(said))).catch(error=>toaster.info(describeError(error)));}}
+    else if (act === "copy-message") {
+      const id = Number(target.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage);
+      const m = messages.find(message => message.id === id);
+      if (!m) return;
+      const parts = m.member_id === null ? [] : plainReplies(replyMessages(m.text)).map(text => composioText(text, composioAction(m.turn)));
+      const part = parts[Number(target.closest<HTMLElement>("[data-room-part]")?.dataset.roomPart)];
+      const said = m.member_id === null ? m.text : (part === undefined ? undefined : pressedPart(target, part)) ?? parts.join("\n\n");
+      const scope = target.closest(".ans-line") ?? target.closest(".chat-message");
+      const words = messagePlainText(said, m.member_id !== null, undefined, false, scope);
+      void copyButton(target, m.member_id === null ? words : () => copyRich(words, messageClipboardHTML(said, scope))).catch(error => toaster.info(describeError(error)));
+    }
     else if (act === "read-aloud") {
       const message = messages.find(item => item.id === Number(target.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage));
       if (message) {

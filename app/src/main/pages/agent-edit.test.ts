@@ -542,11 +542,11 @@ describe("only the most used actions stand beside a message; the rest wait in it
       copies[0].click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("第一段");
       copies[1].click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith("第二段\n| 欄 |\n| --- |\n| 格 |");
+      expect(writeText).toHaveBeenLastCalledWith("第二段\n\n| 欄 |\n| --- |\n| 格 |");
       const picks = await rightClick(bubbles[1].querySelector(".message-text")!);
       expect(picks.map(item => item.dataset.pick)).toEqual(["reply", "copy", "copy-whole", "regenerate"]);
       picks.find(item => item.dataset.pick === "copy")!.click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith("第二段\n| 欄 |\n| --- |\n| 格 |");
+      expect(writeText).toHaveBeenLastCalledWith("第二段\n\n| 欄 |\n| --- |\n| 格 |");
       (await rightClick(reply.querySelector(".message-table td")!)).find(item => item.dataset.pick === "copy")!.click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("欄\n格");
       (await rightClick(bubbles[0].querySelector(".message-text")!)).find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
@@ -563,6 +563,24 @@ describe("only the most used actions stand beside a message; the rest wait in it
     } finally { agent.hide(); stop(); }
   });
 
+  test("a partial selection in one ordinary reply offers the whole reply and a full selection does not", async () => {
+    const stop = installContextMenus(document);
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const agent = mount([turn(8, { text: "One two three" })]); await flush(); await pickMember(3);
+    try {
+      const paragraph = $('.tn[data-id="8"] .chat-message[data-reply] .message-text p');
+      const range = document.createRange();
+      range.setStart(paragraph.firstChild!, 4); range.setEnd(paragraph.firstChild!, 7);
+      getSelection()!.removeAllRanges(); getSelection()!.addRange(range);
+      const items = await rightClick(paragraph);
+      items.find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("One two three");
+      getSelection()!.removeAllRanges(); range.selectNodeContents(paragraph); getSelection()!.addRange(range);
+      expect((await rightClick(paragraph)).map(item => item.dataset.pick)).toEqual(["reply", "copy", "regenerate"]);
+    } finally { getSelection()!.removeAllRanges(); agent.hide(); stop(); }
+  });
+
   test("in a reply of one bubble the menu copies the whole of it from the words, and offers both the table and the whole reply from the table", async () => {
     const stop = installContextMenus(document);
     const writeText = vi.fn(async () => {});
@@ -573,11 +591,11 @@ describe("only the most used actions stand beside a message; the rest wait in it
       const fromWords = await rightClick(reply.querySelector(".message-text > p, .message-text > :first-child")!);
       expect(fromWords.map(item => item.dataset.pick)).toEqual(["reply", "copy", "regenerate"]);
       fromWords.find(item => item.dataset.pick === "copy")!.click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith("前言\n| 欄 |\n| --- |\n| 格 |");
+      expect(writeText).toHaveBeenLastCalledWith("前言\n\n| 欄 |\n| --- |\n| 格 |");
       const fromTable = await rightClick(reply.querySelector(".message-table td")!);
       expect(fromTable.map(item => item.dataset.pick)).toEqual(["reply", "copy", "copy-whole", "regenerate"]);
       fromTable.find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
-      expect(writeText).toHaveBeenLastCalledWith("前言\n| 欄 |\n| --- |\n| 格 |");
+      expect(writeText).toHaveBeenLastCalledWith("前言\n\n| 欄 |\n| --- |\n| 格 |");
       (await rightClick(reply.querySelector(".message-table td")!)).find(item => item.dataset.pick === "copy")!.click(); await flush();
       expect(writeText).toHaveBeenLastCalledWith("欄\n格");
     } finally { agent.hide(); stop(); }
@@ -650,6 +668,27 @@ describe("only the most used actions stand beside a message; the rest wait in it
         $(`.tn[data-id="${9 + i}"] [data-act="jump-quote"]`).click(); await flush();
         expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.dataset.id).toBe("8");
       }
+    } finally { agent.hide(); }
+  });
+
+  test.each([
+    { source: "table", prior: false, reads: 0, id: 149 },
+    { source: "prose", prior: true, reads: 1, id: 100 },
+    { source: "prose", prior: false, reads: 1, id: 149 },
+  ])("a quote in a loaded $source with earlier table $prior reads $reads older pages", async ({ source, prior, reads, id }) => {
+    const text = "| Part | Cost |\n| --- | --- |\n| Frame | 120 |\n| Wheels | 80 |";
+    const quote = { text: "Frame\t120\nWheels\t80", author: "Teacher" };
+    const agent = mount([turn(150, { quote }), turn(149, { text: source === "table" ? text : "Frame 120 | Wheels 80" }),
+      ...Array.from({ length: 48 }, (_, i) => turn(148 - i))]);
+    await flush(); await pickMember(3);
+    try {
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+      api.agentHistoryList.mockClear().mockImplementation(async ({ before_id }) => ({
+        turns: before_id === 101 ? [turn(100, prior ? { text } : {}), ...Array.from({ length: 49 }, (_, i) => turn(99 - i))] : [],
+      }));
+      $('.tn[data-id="150"] [data-act="jump-quote"]').click(); await flush();
+      expect(api.agentHistoryList).toHaveBeenCalledTimes(reads);
+      expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement)?.dataset.id).toBe(String(id));
     } finally { agent.hide(); }
   });
 

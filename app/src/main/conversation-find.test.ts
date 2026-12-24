@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
 import { mountConversationFind } from "./conversation-find";
+import { mountRichContent } from "./message-rich";
 import { replyContentHTML } from "./message-content";
 
 test("find navigates unmounted records without mounting the entire history", async () => {
@@ -115,12 +116,59 @@ test("find reads what a reply says, never a block's own heading or the labels of
   const find = mountConversationFind({ button: document.querySelector('button')!, bar: document.querySelector('aside')!, thread, scroll: thread, load: async () => {} });
   find.open();
   const input = document.querySelector<HTMLInputElement>('input')!;
-  for (const [word, place] of [["python", "P"], ["Frame", "P"], ["print", "CODE"]]) {
+  for (const [word, places] of [["python", ["P"]], ["Frame", ["P", "TD"]], ["Cost", ["P", "TH"]], ["print", ["CODE"]]] as const) {
     input.value = word!; input.dispatchEvent(new Event('input'));
     await new Promise(resolve => setTimeout(resolve, 260));
-    expect([...document.querySelectorAll("mark")].map(mark => mark.closest("p, code")?.tagName)).toEqual([place]);
-    expect(document.querySelector('.ra-find-count')!.textContent).toBe("1/1");
+    expect([...document.querySelectorAll("mark")].map(mark => mark.closest("p, code, td, th")?.tagName)).toEqual(places);
+    expect(document.querySelector('.ra-find-count')!.textContent).toBe(places.length === 2 ? "1/2" : "1/1");
   }
   expect(thread.querySelector(".table-chart")!.innerHTML).toBe(labels);
   find.close();
+});
+
+test("paged find reveals the source cell through a chart and a folded row and keeps it visible on redraw", async () => {
+  const reply = replyContentHTML("| Item | Price |\n| --- | --- |\n| Frame | 120 |\n| Wheel | 80 |");
+  document.body.innerHTML = '<aside></aside><main><li class="tn" data-key="turn:6" data-id="6">' + reply + '</li></main>';
+  const thread = document.querySelector("main")!;
+  mountRichContent(thread);
+  const toggle = thread.querySelector<HTMLButtonElement>('[data-rich-act="table-chart"]')!;
+  toggle.click();
+  thread.querySelector<HTMLElement>("tbody tr")!.hidden = true;
+  const find = mountConversationFind({ bar: document.querySelector("aside")!, thread, scroll: thread, load: async () => {},
+    records: () => [{ key: "turn:6", texts: ["Item Price Frame 120 Wheel 80"] }] });
+  find.open();
+  const input = document.querySelector("input")!;
+  for (const word of ["Frame", "Price"]) {
+    input.value = word; input.dispatchEvent(new Event("input"));
+    await new Promise(resolve => setTimeout(resolve, 260));
+    expect(thread.querySelector(".table-chart mark")).toBeNull();
+    expect(thread.querySelectorAll("mark")).toHaveLength(1);
+    const hit = thread.querySelector("mark.is-current")!;
+    expect(hit.textContent).toBe(word);
+    expect(hit.closest("[hidden]")).toBeNull();
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    if (word === "Frame") toggle.click();
+  }
+  find.close(); find.dispose();
+  thread.firstElementChild!.innerHTML = reply;
+  await new Promise(resolve => setTimeout(resolve, 40));
+  expect(thread.querySelector<HTMLElement>(".rich-scroll")!.hidden).toBe(false);
+});
+
+test("disposing Find releases the opener and stops the previous bar from handling input", async () => {
+  document.body.innerHTML = '<button></button><aside></aside><main></main>';
+  const button = document.querySelector("button")!, bar = document.querySelector("aside")!, thread = document.querySelector("main")!;
+  const load = vi.fn(async () => {});
+  const find = mountConversationFind({ button, bar, thread, scroll: thread, load });
+  button.click();
+  expect(find.isOpen()).toBe(true);
+  const input = bar.querySelector("input")!;
+  find.dispose();
+  button.click();
+  expect(find.isOpen()).toBe(false);
+  expect(bar.hidden).toBe(true);
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  input.value = "word"; input.dispatchEvent(new Event("input"));
+  await new Promise(resolve => setTimeout(resolve, 240));
+  expect(load).not.toHaveBeenCalled();
 });

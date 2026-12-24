@@ -1,3 +1,4 @@
+import { revealTableCell } from "./message-table";
 import { bindNavLayer } from "./nav-layers";
 import { onLocaleChange, t } from "./i18n";
 import { describeError } from "./format";
@@ -6,6 +7,7 @@ import { esc, ico, iconButton } from "./ui";
 export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElement; thread: HTMLElement; scroll: HTMLElement; load(current: () => boolean): Promise<void>; changed?(open: boolean): void;
   records?(): { key: string; texts: string[] }[] | undefined; reveal?(key: string): void; revealWork?(id: number): void;
 }) {
+  const controller = new AbortController(), { signal } = controller;
   let opened = false, query = "", index = -1, epoch = 0, complete = false, positioned = false;
   let marks: HTMLElement[] = [], timer: ReturnType<typeof setTimeout> | undefined;
   let results: { key: string; occurrence: number }[] | undefined, resultIndex = -1, mounting = false;
@@ -18,7 +20,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     iconButton("down", t("chat.findNext"), ' data-find="next"', "ra-tool") +
     iconButton("x", t("agent.searchClose"), ' data-find="close"', "ra-tool");
   const input = o.bar.querySelector<HTMLInputElement>("input")!, count = o.bar.querySelector<HTMLElement>(".ra-find-count")!;
-  onLocaleChange(() => {
+  const stopLocale = onLocaleChange(() => {
     if (o.button) { o.button.title = t("agent.search"); o.button.setAttribute("aria-label", t("agent.search")); }
     input.placeholder = t("agent.search"); input.setAttribute("aria-label", t("agent.search"));
     for (const [action, label] of [["previous", t("chat.findPrevious")], ["next", t("chat.findNext")], ["close", t("agent.searchClose")]]) {
@@ -42,8 +44,10 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     const total = results?.length ?? marks.length, current = results ? resultIndex : index;
     count.textContent = !query ? "" : total ? `${current + 1}/${total}` : t("chat.findEmpty");
     for (const button of o.bar.querySelectorAll<HTMLButtonElement>('[data-find="next"], [data-find="previous"]')) button.disabled = !complete || !total;
-    if (scroll && marks[index]) {
-      const mark = marks[index], message = mark.closest<HTMLElement>('.chat-message, .timeline-event, .event-group');
+    const mark = marks[index];
+    if (mark && (scroll || mark.closest(".message-table"))) {
+      if (mark.closest(".message-table")) revealTableCell(mark);
+      const message = mark.closest<HTMLElement>('.chat-message, .timeline-event, .event-group');
       const work = mark.closest<HTMLElement>('.work-body');
       if (work?.hidden) {
         const section = work.closest<HTMLElement>('[data-thinking-turn]')!;
@@ -54,7 +58,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
         if (!group.open && !group.querySelector(':scope > summary')?.contains(mark)) group.open = true;
       }
       message?.classList.add("is-search-expanded");
-      mark.scrollIntoView?.({ block: "center", inline: "nearest" });
+      if (scroll) mark.scrollIntoView?.({ block: "center", inline: "nearest" });
     }
   }
   function refresh(newest = false): void {
@@ -69,9 +73,13 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
     const nodes: Text[] = [];
     while (walker.nextNode()) {
       const node = walker.currentNode as Text, parent = node.parentElement;
-      const hidden = parent?.closest('[hidden]');
-      const event = parent?.closest('.event-line');
-      if (parent?.closest('.message-text, .message-code code, .message-table td, .message-table th, .event-line') && (!parent.closest('button, .work-section, .rich-head, svg') || event) && (!hidden || !o.thread.contains(hidden) || event && hidden.classList.contains('work-body'))) nodes.push(node);
+      if (!parent || parent.closest(".table-chart, .message-chart, svg, .rich-head")) continue;
+      let hidden = parent.closest("[hidden]");
+      while (hidden?.matches(".rich-scroll, tr, tbody, thead") && hidden.closest(".message-table")) {
+        hidden = hidden.parentElement?.closest("[hidden]") ?? null;
+      }
+      const event = parent.closest('.event-line');
+      if (parent.closest('.message-text, .message-code code, .message-table td, .message-table th, .event-line') && (!parent.closest('button, .work-section') || event) && (!hidden || !o.thread.contains(hidden) || event && hidden.classList.contains('work-body'))) nodes.push(node);
     }
     for (const node of nodes) {
       const text = node.data, lower = text.toLocaleLowerCase(), fragment = document.createDocumentFragment();
@@ -117,7 +125,10 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       count.textContent = describeError(error);
     }
   }
-  function open(): void { bindNavLayer(o.bar, close, { restore: () => () => open() }); opened = true; o.changed?.(true); o.bar.hidden = false; o.button?.setAttribute('aria-expanded', 'true'); input.focus({preventScroll:true}); }
+  function open(): void {
+    if (signal.aborted) return;
+    bindNavLayer(o.bar, close, { restore: () => () => open() }); opened = true; o.changed?.(true); o.bar.hidden = false; o.button?.setAttribute('aria-expanded', 'true'); input.focus({preventScroll:true});
+  }
   function close(focus = true): void {
     const viewport = o.scroll.getBoundingClientRect();
     const anchor = marks[index]?.closest<HTMLElement>('.chat-message, .timeline-event, .event-group') ?? [...o.thread.querySelectorAll<HTMLElement>('.chat-message, .message-text')].find(el => {
@@ -143,17 +154,23 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       revealResult(); refresh(); position(true);
     } else if (marks.length) { index = (index + delta + marks.length) % marks.length; position(true); }
   }
-  o.button?.addEventListener('click', () => opened ? close() : open());
+  o.button?.addEventListener('click', () => opened ? close() : open(), { signal });
   o.bar.addEventListener('click', event => {
     const action = (event.target as Element).closest<HTMLElement>('[data-find]')?.dataset.find;
     if (action === 'close') close(); else if (action) move(action === 'previous' ? -1 : 1);
-  });
-  input.addEventListener('input', () => { epoch++; complete = false; clearTimeout(timer); count.textContent = input.value.trim() ? t("settings.loading") : ""; positionButtons(); timer = setTimeout(() => void search(), 200); });
+  }, { signal });
+  input.addEventListener('input', () => { epoch++; complete = false; clearTimeout(timer); count.textContent = input.value.trim() ? t("settings.loading") : ""; positionButtons(); timer = setTimeout(() => void search(), 200); }, { signal });
   function positionButtons(): void { for (const button of o.bar.querySelectorAll<HTMLButtonElement>('[data-find="next"], [data-find="previous"]')) button.disabled = true; }
   input.addEventListener('keydown', event => {
     if (event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
     if (event.key === 'Enter') { event.preventDefault(); move(event.shiftKey ? -1 : 1); }
-  });
-  return { open, close, refresh: () => refresh(), isOpen: () => opened };
+  }, { signal });
+  function dispose(): void {
+    if (signal.aborted) return;
+    controller.abort(); stopLocale();
+    if (opened) close(false);
+    else { epoch++; clearTimeout(timer); clear(); }
+  }
+  return { open, close, refresh: () => refresh(), isOpen: () => opened, dispose };
 }
