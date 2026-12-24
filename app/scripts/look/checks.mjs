@@ -4291,7 +4291,7 @@ export function checkRendered(name, context = {}) {
       require(pairs.length&&pairs.every(([a,b])=>Math.abs(box(b).top-box(a).top-58)<=1),'faces are 58px apart');
       const foot=nav.querySelector('.side-foot'),parts=['[data-col="add"]','.sidebar-apps','.sidebar-account'].map(sel=>foot.querySelector(sel));
       require(parts.every(visible)&&!foot.querySelector('[data-col="search"]'),"the plus, the Connections icon and the account's face are all in the rail's foot, and there is no search");
-      require(parts.every((el,i)=>square(el,i===2?54:28)&&box(el).left>=box(nav).left&&box(el).right<=box(nav).right&&(!i||Math.abs(box(el).top-box(parts[i-1]).bottom-6)<1)),'the plus, apps and account fit the rail in a column with 6px gaps');
+      require(parts.every((el,i)=>square(el,i===2?54:28)&&box(el).left>=box(nav).left&&box(el).right<=box(nav).right&&(!i||Math.abs(box(el).top-box(parts[i-1]).bottom-[12,8][i-1])<1)),'the plus, apps and account fit the rail in a column, 12px and then 8px apart');
       require(!visible(foot.querySelector('.nav-t'))&&visible(foot.querySelector('.sidebar-apps-icon .i'))&&parts[1].getAttribute('aria-label')&&!parts[1].hasAttribute('title')&&!parts[1].hasAttribute('data-tooltip'),'the foot has icons only, and the apps icon is named without a tooltip');
       require(box(foot).bottom<=innerHeight&&box(scroll).height>=3*58,`the faces keep room above the foot: ${box(scroll).height}`);
       return {check:name,narrow:true,faces:rows.length,foot:Math.round(box(foot).height)};

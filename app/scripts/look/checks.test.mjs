@@ -752,3 +752,40 @@ it("an unknown inventory offers the apps and a retry without a count or marks", 
     browser.happyDOM.abort();
   }
 });
+
+it("measures the rail's foot as the plus, 12px, the Connections icon, 8px and the account", () => {
+  const browser = new Window(), { document } = browser;
+  document.documentElement.toggleAttribute("data-sidebar-collapsed", true);
+  document.documentElement.toggleAttribute("data-sidebar-narrow", true);
+  const row = n => `<div class="mb-item"><button class="nav mb-row" data-n="${n}"${n ? "" : ' aria-current="true"'}><span class="av"></span></button></div>`;
+  document.body.innerHTML = `<nav id="nav"><div class="mb-scroll">${[0, 1, 2, 3].map(row).join("")}</div><div class="side-foot">
+    <button data-col="add"></button><button class="sidebar-apps" aria-label="Connect apps"><span class="sidebar-apps-icon"><svg class="i"></svg></span></button><button class="sidebar-account"></button></div></nav>`;
+  const tops = { add: 500, apps: 540, account: 576 };
+  for (const element of document.querySelectorAll("body, body *")) {
+    element.checkVisibility = () => true;
+    element.getBoundingClientRect = () => {
+      const [left, top, width, height] = element.matches("#nav") ? [0, 0, 88, 700] : element.matches(".mb-scroll") ? [0, 60, 88, 420]
+        : element.matches(".side-foot") ? [0, 500, 88, 130] : element.matches(".mb-row, .mb-item") ? [17, 60 + 58 * (element.dataset.n ?? element.querySelector("[data-n]").dataset.n), 54, 54]
+          : element.matches(".av") ? [26, 0, 36, 36] : element.matches(".i") ? [35, 545, 18, 18] : element.matches("[data-col=add]") ? [30, tops.add, 28, 28]
+            : element.matches(".sidebar-apps") ? [30, tops.apps, 28, 28] : element.matches(".sidebar-account") ? [17, tops.account, 54, 54] : [0, 0, 0, 0];
+      return { left, top, width, height, right: left + width, bottom: top + height };
+    };
+  }
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("window", { __look: { data: { members: [] } } });
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal("innerHeight", 700);
+  vi.stubGlobal("localStorage", browser.localStorage);
+  vi.stubGlobal("getComputedStyle", element => ({ backgroundColor: element.matches?.("[aria-current]") ? "white" : "rgba(0, 0, 0, 0)", borderTopLeftRadius: "12px", overflowY: "auto", display: "block", visibility: "visible", opacity: "1" }));
+  try {
+    expect(checkRendered("sidebar-air")).toMatchObject({ narrow: true, faces: 4 });
+    for (const [part, top] of [["apps", 534], ["account", 574]]) {
+      const right = tops[part];
+      tops[part] = top;
+      expect(() => checkRendered("sidebar-air"), part).toThrow("12px and then 8px apart");
+      tops[part] = right;
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
