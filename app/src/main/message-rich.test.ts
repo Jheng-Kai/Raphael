@@ -275,7 +275,7 @@ test("a reply that repeats a line and grows keeps the one the reader is at, not 
   const root = document.createElement("div"), table = "| Gym | Fee |\n| --- | --- |\n| A | 988 |";
   const text = [table, "Example:", "One", "---", "Example:", "Two", "---", "Example:", "Three", "---", "Four"].join("\n\n");
   const draw = (reply: string, moved: number): void => {
-    root.innerHTML = `<li class="tn" data-id="12">${replyContentHTML(reply, "", true)}</li>`;
+    root.innerHTML = `<li class="tn" data-id="12">${replyContentHTML(reply)}</li>`;
     [...root.querySelector(".message-text")!.children].forEach((piece, at) => vi.spyOn(piece, "getBoundingClientRect").mockImplementation(() => ({ top: at * 40 + moved - root.scrollTop, bottom: at * 40 + 30 + moved - root.scrollTop } as DOMRect)));
     vi.spyOn(root.firstElementChild!, "getBoundingClientRect").mockReturnValue({ top: -root.scrollTop, bottom: 2000 } as DOMRect);
   };

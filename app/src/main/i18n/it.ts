@@ -1479,7 +1479,6 @@ export const it = {
   "chat.copyTable": "Copia tabella",
   "chat.tableChart": "Mostra come grafico a barre",
   "chat.aboutPoint": "Su «{p0}»",
-  "chat.formPending": "Preparazione scheda…",
   "chat.code": "Codice",
   "chat.diagram": "Diagramma",
   "chat.copySource": "Copia sorgente",

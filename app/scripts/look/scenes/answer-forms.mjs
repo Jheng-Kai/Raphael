@@ -21,7 +21,6 @@ export default [
   scene("form-table", "A table in a reply keeps its written order and stands plain in its bubble", [wait('.message-table th'), check("form-table"), check("reply-measure")], { richReply: "form-table" }),
   scene("form-table-chart", "A table with a column of numbers turns into a bar chart of that column and back", [wait('.message-table [data-rich-act="table-chart"]'), click('.message-table [data-rich-act="table-chart"]'), wait('.table-chart:not([hidden]) rect'), check("form-table-chart"), check("reply-measure")], { richReply: "form-table" }),
   scene("form-tasks", "A checklist in a reply can be ticked", [wait('.message-task > input'), click('.message-task:first-child > input'), check("form-tasks"), check("reply-measure")], { richReply: "form-table" }),
-  scene("form-streaming", "A form still arriving is a quiet pending card, never half its JSON", [wait('.answer-form-pending'), check("form-streaming")], { richReply: "form-streaming", richRunning: true }),
   scene("form-truncated", "A reply that ended inside a form keeps its source to read and copy", [wait('.message-code'), check("form-truncated")], { richReply: "form-streaming" }),
   scene("form-code-diagram", "A rendered diagram ends at the edge of the bubbles while a table widens its own", [
     wait('.message-code:not(.message-diagram)'), scroll(".message-diagram"), wait('.message-diagram[data-diagram-state="rendered"]'), check("reply-measure"),

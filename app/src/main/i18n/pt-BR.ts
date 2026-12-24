@@ -1479,7 +1479,6 @@ export const ptBR = {
   "chat.copyTable": "Copiar tabela",
   "chat.tableChart": "Ver como gráfico de barras",
   "chat.aboutPoint": "Sobre “{p0}”",
-  "chat.formPending": "Preparando cartão…",
   "chat.code": "Código",
   "chat.diagram": "Diagrama",
   "chat.copySource": "Copiar fonte",

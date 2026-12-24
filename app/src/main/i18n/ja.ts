@@ -1203,7 +1203,6 @@ export const ja = {
   "chat.copyTable": "表をコピー",
   "chat.tableChart": "棒グラフで表示",
   "chat.aboutPoint": "「{p0}」について",
-  "chat.formPending": "カードを作成中…",
   "chat.code": "コード",
   "chat.diagram": "図",
   "chat.copySource": "ソースをコピー",

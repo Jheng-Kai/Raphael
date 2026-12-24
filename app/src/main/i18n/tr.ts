@@ -1479,7 +1479,6 @@ export const tr = {
   "chat.copyTable": "Tabloyu kopyala",
   "chat.tableChart": "Çubuk grafik olarak göster",
   "chat.aboutPoint": "“{p0}” hakkında",
-  "chat.formPending": "Kart hazırlanıyor…",
   "chat.code": "Kod",
   "chat.diagram": "Diyagram",
   "chat.copySource": "Kaynağı kopyala",

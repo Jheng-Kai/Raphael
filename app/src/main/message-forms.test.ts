@@ -30,15 +30,6 @@ for (const [kind, example] of Object.entries(examples)) {
       expect(replyContentHTML(text)).not.toContain(`message-${kind}`);
     }
   });
-  test(`${kind} is a quiet pending card while its fence is still arriving`, () => {
-    const open = "```" + kind + "\n" + JSON.stringify(example).slice(0, 20);
-    const html = replyContentHTML(open, "", true);
-    expect(html).toContain("answer-form-pending");
-    expect(html).not.toContain("<pre>");
-    expect(html).not.toContain(JSON.stringify(example).slice(1, 12));
-    expect(replyContentHTML(open)).toContain("<pre>");
-    expect(replyContentHTML(fence(kind, {}), "", true)).toContain("<pre>");
-  });
   test(`${kind} every text field is escaped without active HTML or remote content`, () => {
     const attack = '<img src="https://example.test/a" onerror="alert(1)"><script>x</script>';
     const poison = (value: unknown): unknown => typeof value === "string" ? attack : Array.isArray(value) ? value.map(poison) : typeof value === "object" && value ? Object.fromEntries(Object.entries(value).map(([key, v]) => [key, key === "type" ? v : poison(v)])) : value;
@@ -287,7 +278,7 @@ test("a map reads as plain lines: the fixed places, the numbered pins with their
   expect(formsPlainText(fence("map", places))).toBe(
     "Gyms\nHome\nOffice\n1. Gym A — Open 24 hours · Home 0.8 km · Office 2.1 km\n   https://example.com/gym-a\n2. Gym B\nSource: OpenStreetMap");
   expect(messagePlainText(fence("map:", places), true)).not.toContain('{"');
-  expect(replyContentHTML("```map\n" + JSON.stringify(places).slice(0, 20), "", true)).toContain("answer-form-pending");
+  expect(replyContentHTML("```map\n" + JSON.stringify(places).slice(0, 20))).toContain("<pre>");
 });
 
 test("a form's own name stands quietly in its card's head row: the forecast's place, the chart's and the map's title, and a board has none", () => {

@@ -1479,7 +1479,6 @@ export const fr = {
   "chat.copyTable": "Copier le tableau",
   "chat.tableChart": "Afficher en diagramme à barres",
   "chat.aboutPoint": "À propos de « {p0} »",
-  "chat.formPending": "Préparation de la carte…",
   "chat.code": "Code",
   "chat.diagram": "Diagramme",
   "chat.copySource": "Copier la source",

@@ -1203,7 +1203,6 @@ export const en = {
   "chat.copyTable": "Copy table",
   "chat.tableChart": "Show as a bar chart",
   "chat.aboutPoint": "About “{p0}”",
-  "chat.formPending": "Preparing the card…",
   "chat.code": "Code",
   "chat.diagram": "Diagram",
   "chat.copySource": "Copy source",

@@ -1479,7 +1479,6 @@ export const ko = {
   "chat.copyTable": "표 복사",
   "chat.tableChart": "막대그래프로 보기",
   "chat.aboutPoint": "‘{p0}’에 대해",
-  "chat.formPending": "카드 준비 중…",
   "chat.code": "코드",
   "chat.diagram": "다이어그램",
   "chat.copySource": "소스 복사",

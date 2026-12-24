@@ -2551,8 +2551,6 @@ export function checkRendered(name, context = {}) {
     }
     if (name === "form-invalid" || name === "form-truncated") {
       require(!cards.length && scope.querySelector('.message-code pre')?.textContent.includes('{'), 'invalid and truncated JSON stays readable code');
-    } else if (name === "form-streaming") {
-      require(visible(scope.querySelector('.answer-form-pending')) && !scope.querySelector('.message-code') && !scope.textContent.includes('{"'), 'a form still arriving shows no JSON');
     } else {
       require(cards.length === (name === "form-room" ? 3 : 1), 'each valid form renders once in the reply');
       for (const card of cards) {

@@ -1479,7 +1479,6 @@ export const th = {
   "chat.copyTable": "คัดลอกตาราง",
   "chat.tableChart": "แสดงเป็นแผนภูมิแท่ง",
   "chat.aboutPoint": "เกี่ยวกับ “{p0}”",
-  "chat.formPending": "กำลังเตรียมการ์ด…",
   "chat.code": "โค้ด",
   "chat.diagram": "แผนภาพ",
   "chat.copySource": "คัดลอกต้นฉบับ",

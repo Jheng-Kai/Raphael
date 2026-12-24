@@ -112,11 +112,6 @@ describe("a reply draws the same Markdown, and copies back as it was written", (
     el.innerHTML = replyContentHTML("2 * 3 * 4 and *real* and ** not ** and __also real__");
     expect([...el.querySelectorAll("em, strong")].map(node => node.textContent)).toEqual(["real", "also real"]);
   });
-  test("a streaming toggle that has not closed yet is shown open, its words arriving", () => {
-    const el = document.createElement("div");
-    el.innerHTML = replyContentHTML("<details>\n<summary>Plan</summary>\n\nstep one", "", true);
-    expect(el.querySelector<HTMLDetailsElement>("details")!.open).toBe(true);
-  });
 });
 
 describe("a sent message's words in its bubble (R-COMPOSER-RICH-06; look: composer-rich-bubble-*)", () => {

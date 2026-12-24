@@ -1479,7 +1479,6 @@ export const vi = {
   "chat.copyTable": "Sao chép bảng",
   "chat.tableChart": "Xem dạng biểu đồ cột",
   "chat.aboutPoint": "Về “{p0}”",
-  "chat.formPending": "Đang chuẩn bị thẻ…",
   "chat.code": "Mã",
   "chat.diagram": "Sơ đồ",
   "chat.copySource": "Sao chép nguồn",

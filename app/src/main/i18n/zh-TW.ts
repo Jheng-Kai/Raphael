@@ -1201,7 +1201,6 @@ export const zhTW = {
   "chat.copyTable": "複製表格",
   "chat.tableChart": "切換成長條圖",
   "chat.aboutPoint": "關於『{p0}』",
-  "chat.formPending": "正在製作圖卡…",
   "chat.code": "程式碼",
   "chat.diagram": "圖表",
   "chat.copySource": "複製原始碼",

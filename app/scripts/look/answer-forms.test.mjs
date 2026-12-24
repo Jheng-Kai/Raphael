@@ -322,7 +322,7 @@ it("reply measurements match the bubble edge within one pixel and reserve wider 
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = `<section class="thread"><div class="ra-body"><div class="chat-message" data-reply>
     <div class="ans-line"><div class="ans" data-table><div class="message-text"><p>Words</p><section class="rich-block message-table"><div class="rich-scroll"></div></section><section class="rich-block message-code"></section><section class="rich-block message-tasks"></section></div></div><div class="message-actions">Copy</div></div>
-    <section class="rich-block message-forecast"></section><section class="rich-block answer-form-pending"></section>
+    <section class="rich-block message-forecast"></section><section class="rich-block message-chart"></section>
     <div class="ans-line"><div class="ans"><div class="message-text"><p>More words</p></div></div></div></div></div></section>`;
   const start = { room: 752, wide: 670, table: 642, code: 642, words: 532, plain: 560, card: 560, buttons: 60, overflow: 0, offset: 0, indent: 0 };
   let at = { ...start };
@@ -339,7 +339,7 @@ it("reply measurements match the bubble edge within one pixel and reserve wider 
   vi.stubGlobal("getComputedStyle", () => ({ paddingRight: "14px", getPropertyValue: key => key === "--pa-bw" ? "560px" : "" }));
   const check = changes => { at = { ...start, ...changes }; return checkRendered("reply-measure").measurements; };
   try {
-    expect(check().map(part => part.label)).toEqual(["bubble with a table", "rich-block message-forecast", "rich-block answer-form-pending"]);
+    expect(check().map(part => part.label)).toEqual(["bubble with a table", "rich-block message-forecast", "rich-block message-chart"]);
     expect(check()[0]).toMatchObject({ left: 40, edge: 600, wide: 710, end: 792 });
     expect(() => check({ card: 561 })).not.toThrow();
     for (const changes of [{ card: 562 }, { card: 558 }, { offset: 3 }, { plain: 562 }]) expect(() => check(changes), JSON.stringify(changes)).toThrow(/bubble edge/);
@@ -360,7 +360,7 @@ it("reply measurements match the bubble edge within one pixel and reserve wider 
     const narrow = { room: 360, wide: 278, plain: 278, card: 278, table: 250, code: 250, words: 250 };
     expect(() => check(narrow)).not.toThrow();
     for (const changes of [{ card: 270 }, { plain: 280 }]) expect(() => check({ ...narrow, ...changes }), JSON.stringify(changes)).toThrow(/bubble edge/);
-    doc.querySelectorAll(".message-forecast, .answer-form-pending, .ans-line:last-child").forEach(part => part.remove());
+    doc.querySelectorAll(".message-forecast, .message-chart, .ans-line:last-child").forEach(part => part.remove());
     expect(check()).toHaveLength(1);
     doc.querySelectorAll(".rich-block").forEach(part => part.remove());
     expect(() => check()).toThrow(/a visible part to measure/);
