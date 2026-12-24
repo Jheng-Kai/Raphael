@@ -1154,7 +1154,7 @@ export function matchingChoices(options: Choice[], query: string): Choice[] {
 export const CHECK = `<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.1 12.2 5.3 4.9 8.4-9.1"/></svg>`;
 
 export const infoMs = (message: string): number => Math.min(8000, 2000 + 100 * message.length);
-const TOAST_LAYERS = [".av-crop-scrim", ".mb-scrim:not([hidden])", ":root[data-desktop-expanded] .page-agent:not([hidden]) .mb-det", ".modal-scrim:not([hidden])"];
+const TOAST_LAYERS = ".av-crop-scrim, .mb-scrim, :root[data-desktop-expanded] .page-agent .mb-det, .modal-scrim";
 let toastPlace = (): string => "";
 
 export function setToastPlace(read: () => string): void { toastPlace = read; }
@@ -1170,11 +1170,29 @@ interface Notice {
   timer?: number;
 }
 
+function ancestry(el: Element): Element[] {
+  const chain: Element[] = [];
+  for (let node: Element | null = el; node; node = node.parentElement) chain.unshift(node);
+  return chain;
+}
+
+function drawnAbove(a: Element, b: Element): boolean {
+  const first = ancestry(a), second = ancestry(b);
+  let at = 0;
+  while (at < first.length && first[at] === second[at]) at++;
+  if (at === first.length || at === second.length) return at === second.length;
+  const height = (chain: Element[]): number =>
+    chain.slice(at).map(node => Number.parseInt(getComputedStyle(node).zIndex, 10)).find(Number.isFinite) ?? 0;
+  const difference = height(first) - height(second);
+  return difference ? difference > 0 : !!(second[at].compareDocumentPosition(first[at]) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
 function toastLayer(): HTMLElement | undefined {
-  for (const selector of TOAST_LAYERS) {
-    const layer = document.querySelector<HTMLElement>(selector);
-    if (layer) return layer;
+  let top: HTMLElement | undefined;
+  for (const layer of document.querySelectorAll<HTMLElement>(TOAST_LAYERS)) {
+    if (!layer.closest("[hidden]") && (!top || drawnAbove(layer, top))) top = layer;
   }
+  return top;
 }
 
 function toastComposer(): HTMLElement | undefined {
