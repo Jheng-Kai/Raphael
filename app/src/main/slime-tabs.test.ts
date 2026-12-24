@@ -152,3 +152,7 @@ test("the swatches stand six and then five in every picker: the row is six swatc
   expect(sheet("slime.css")).toContain("width: calc(6 * 36px + 5 * var(--sp-2)); max-width: 100%; margin-inline: auto; }");
   expect(sheet("avatar.css")).toContain("\n.menu.mb-avpop .mb-slime-tabs > .mb-slime-tablist { width: calc(6 * 32px + 5 * var(--sp-2)); }\n");
 });
+
+test("with forced colours the swatches keep their colours and the chosen one has its own border", () => {
+  expect(sheet("slime.css")).toContain('\n@media (forced-colors: active) {\n  .mb-family-dot { forced-color-adjust: none; }\n  .mb-slime-tabs > .mb-slime-tablist > .mb-slime-family[aria-selected="true"] { border: 2px solid Highlight; }\n}\n');
+});

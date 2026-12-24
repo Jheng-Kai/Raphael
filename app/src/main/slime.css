@@ -342,6 +342,10 @@ html[data-window-hidden] *, html[data-window-hidden] *::before, html[data-window
 .mb-slime-tablist > .mb-slime-family { display: inline-grid; flex: none; place-items: center; width: 36px; min-width: 36px; height: 36px; min-height: 36px; margin: 0; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; }
 .mb-slime-tablist > .mb-slime-family[aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--text); }
 .mb-family-dot { width: 28px; height: 28px; border-radius: var(--r-pill); background: var(--family); }
+@media (forced-colors: active) {
+  .mb-family-dot { forced-color-adjust: none; }
+  .mb-slime-tabs > .mb-slime-tablist > .mb-slime-family[aria-selected="true"] { border: 2px solid Highlight; }
+}
 .mb-slime-panels { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 .mb-slime-group { grid-area: 1 / 1; min-width: 0; }
 .mb-slime-group:not([data-active]) { visibility: hidden; }
