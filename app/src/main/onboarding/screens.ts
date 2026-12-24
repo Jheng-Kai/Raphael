@@ -1,6 +1,8 @@
 import { getLocale, t } from "../i18n";
 import type { MessageKey } from "../i18n/zh-TW";
 
+import { type InventoryView, isConnected } from "../apps-inventory";
+import { spinnerHTML } from "../loading";
 import { CLIS, type CliBrainsView } from "../cli-brains";
 import { composioMark, entryIcon, ownServerForm } from "../connections";
 import { nameScore } from "../find-match";
@@ -43,12 +45,12 @@ export const head = (title: string, step?: Exclude<GuideStep, "welcome" | "slime
 
 const tick = (word: string): string => `<span class="ob-tick" role="img" aria-label="${esc(word)}">${ico("check")}</span>`;
 
-function tile(o: { id: string; mark: string; name: string; line?: string; lineHTML?: string; control?: string; on?: string; wide?: boolean; entry?: boolean }): string {
+function tile(o: { id: string; mark: string; name: string; line?: string; lineHTML?: string; status?: boolean; control?: string; on?: string; wide?: boolean; entry?: boolean }): string {
   const line = o.lineHTML ?? (o.line ? esc(o.line) : "");
   return (
     `<div class="ob-tile${o.wide || o.entry ? " wide" : ""}${o.entry ? " entry" : ""}${o.on ? " on" : ""}" data-item="${esc(o.id)}">` +
     `<span class="ob-ic">${o.mark}</span>` +
-    `<span class="ob-tx"><span class="nm">${esc(o.name)}</span>${line ? `<span class="ds">${line}</span>` : ""}</span>` +
+    `<span class="ob-tx"><span class="nm">${esc(o.name)}</span>${line ? `<span class="ds"${o.status ? ' role="status"' : ""}>${line}</span>` : ""}</span>` +
     `<span class="ob-ctl">${o.control ?? ""}${o.on && !o.wide && !o.entry ? tick(o.on) : ""}</span>` +
     `</div>`
   );
@@ -222,6 +224,8 @@ export interface ServerEntry { id: string; busy: boolean; error: string | null }
 
 export interface ServicesState {
   services: StoreService[] | "loading" | "failed";
+  inventory: InventoryView;
+  savedServers: ReadonlyMap<string, string>;
   waiting: string | null;
   failed: string | null;
   query?: string;
@@ -246,7 +250,18 @@ const summaryOf = (s: StoreService): string => s.summary[getLocale()] ?? s.summa
 function serviceTile(s: StoreService, v: ServicesState): string {
   const mark = entryIcon(s, "md");
   const own = ownServerForm(s.id);
-  if (s.server_id !== null) return tile({ id: s.id, mark, name: s.name, line: summaryOf(s), on: t("onboarding.connConnected") });
+  if (s.server_id !== null) {
+    const base = { id: s.id, mark, name: s.name };
+    const connected = isConnected(v.inventory, s.server_id);
+    if (connected) return tile({ ...base, line: summaryOf(s), on: t("onboarding.connConnected") });
+    const saved = v.savedServers.has(s.id);
+    if (v.inventory === "loading" && !saved) return tile({ ...base, line: summaryOf(s), control: spinnerHTML(t("conn.loading")) });
+    const status = t("cards.templateSaved");
+    if (connected === false || v.inventory === "loading") return tile({ ...base, status: true, lineHTML: st("idle", status) });
+    const unknown = t("conn.state.unknown");
+    return tile({ ...base, status: true, lineHTML: st("warn", saved ? `${status} · ${unknown}` : unknown),
+      control: btn(esc(t("onboarding.retry")), "sm", ' data-ob="retry-inventory"') });
+  }
   if (v.waiting === s.id) {
     return tile({ id: s.id, mark, name: s.name, lineHTML: st("idle", t("onboarding.connWaiting")), control: btn(esc(t("common.cancel")), "sm", ' data-ob="conn-cancel"') });
   }

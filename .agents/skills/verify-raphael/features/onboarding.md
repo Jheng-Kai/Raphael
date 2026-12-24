@@ -90,8 +90,8 @@ Settings has no tour entry;
    Cancel on either a managed or a built-in tile calls `integrations.connect_cancel`. Start the same sign-in
    again and let the earlier one answer. Only the new attempt can change the waiting tile.
    A waiting tile keeps its words inside it in every language and its `common.cancel` stops the wait at once, even
-   when the login never answers; lists the core does not answer within 15 s turn into `onboarding.retry` ("Try again") (a cancelled
-   sign-in never leaves the step spinning).
+   when the login never answers. A cancelled sign-in never leaves the step spinning. If the core has not returned
+   the service list after ten minutes (`SERVICES_WAIT_MS`), the step offers `onboarding.retry` ("Try again").
 4. **Abilities** (`onboarding-abilities`, `onboarding-abilities-choice`): the shared abilities
    of Settings > Tools (web search, reading web pages, images, PDFs and speech output) in the guide's
    list of rows with icons. Each says which service it uses, keeps its switch and

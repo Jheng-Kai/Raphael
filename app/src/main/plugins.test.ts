@@ -121,6 +121,38 @@ test("managed app switches preserve exclusions when disabling and enabling the a
   expect(connectors[0]!.disabled_tools).toEqual(["NOTION_DELETE"]); c.reset();
 });
 
+test("turning on the last app keeps every heading and row in place and updates its connection line", async () => {
+  connectors[0]!.enabled = false;
+  connectors.push({ ...connectors[0]!, id: "composio:notes", name: "Notes", enabled: true, enabled_tools: [] });
+  api.toolsetsList.mockResolvedValue({ groups: [] });
+  api.integrationsInventory.mockImplementation(async () => {
+    const apps = connectors.map(({ id, enabled }) => {
+      const connected = enabled && id !== "composio:notes";
+      return { id, enabled, connected, state: connected ? "ready" : enabled ? "no_tools" : "disabled", tools: Number(connected) };
+    });
+    return { state: "complete", count: apps.filter(app => app.connected).length, apps };
+  });
+  const { c, root, click } = setup();
+  await c.load();
+  click("connected");
+  const order = () => [...root.querySelectorAll<HTMLElement>(".cs-body h3, .cs-linked")].map(el => el.dataset.id ?? el.textContent);
+  const initial = order();
+  expect(initial).toEqual(["Apps", "google", "Not connected", "composio:notes", "Turned off", "composio:notion"]);
+  const row = () => root.querySelector<HTMLElement>('.cs-linked[data-id="composio:notion"]')!;
+  const toggle = () => row().querySelector('[role="switch"]')!;
+  expect(toggle().getAttribute("aria-checked")).toBe("false");
+  c.click(toggle());
+  await settle();
+  expect(order()).toEqual(initial);
+  expect(toggle().getAttribute("aria-checked")).toBe("true");
+  expect(row().querySelector(".ds")?.textContent).toBe("Connected");
+  click("back");
+  click("connected");
+  expect(order()).toEqual(["Apps", "composio:notion", "google", "Not connected", "composio:notes"]);
+  expect(row().querySelector(".ds")?.textContent).toBe("Workspace notes");
+  c.reset();
+});
+
 test("managed kind switches preserve other and unknown exclusions, leave the app off, and turn a partial kind fully on", async () => {
   connectors[0]!.disabled_tools = ["NOTION_SEARCH", "NOTION_DELETE", "UNLISTED_TOOL"];
   connectors[0]!.enabled = false;

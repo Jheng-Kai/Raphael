@@ -43,6 +43,7 @@ const AUDIT_SHOWN = 5;
 const AUDIT_READ = 50;
 
 export type Screen = "apps" | "connected";
+type AppSection = "apps" | "waiting" | "off";
 export interface OpenApp {
   kind: "app" | "group";
   id: string;
@@ -68,7 +69,7 @@ export interface ConnectionsView {
   composioCatalog: StoreService[] | "loading" | "failed";
   composioApps?: boolean;
   inventory: InventoryView;
-  placed?: ReadonlyMap<string, boolean | null>;
+  placed?: ReadonlyMap<string, AppSection>;
   audit: AuditEntry[];
   screen: Screen;
   search: string;
@@ -224,6 +225,8 @@ function where(g: ConnectionGroup): string {
 }
 
 function lineOf(g: ConnectionGroup, v: ConnectionsView): string {
+  const section = v.placed?.get(g.id);
+  if (section && section !== "apps" && !v.detailsFailed && isConnected(v.inventory, g.id)) return esc(t("conn.tab.installed"));
   if (needsLogin(g)) return st("warn", t("conn.status.relogin"));
   if (g.status === "error") return st("err", t("conn.status.error", { p0: failureText(g.error) }));
   if (g.status === "unchecked") return esc(t("conn.status.unchecked"));
@@ -468,18 +471,18 @@ function hiddenCategories(root: ParentNode | null, v: ConnectionsView): string[]
   return STORE_GROUPS.filter((group) => !standing.includes(group));
 }
 
-function connectedGroups(v: ConnectionsView): ConnectionGroup[] {
-  if (!Array.isArray(v.groups) || v.detailsFailed) return [];
-  return v.groups.filter(g => isConnected(v.inventory, g.id) === true);
+function managementSummary(v: ConnectionsView): { connected: ConnectionGroup[]; count: number | null } {
+  const connected = Array.isArray(v.groups) && !v.detailsFailed ? v.groups.filter(g => isConnected(v.inventory, g.id)) : [];
+  const count = connectedCount(v.inventory);
+  return { connected, count: count === connected.length ? count : null };
 }
 
 function haveChipHTML(v: ConnectionsView): string {
   if (!Array.isArray(v.groups) || !v.groups.length) return "";
-  const connected = connectedGroups(v);
-  const count = connectedCount(v.inventory);
+  const { connected, count } = managementSummary(v);
   const marks = connected.slice(0, HAVE_MARKS).map((g) => `<span class="cs-mini">${groupIcon(g, v, "md")}</span>`).join("");
   return `<button type="button" class="btn cs-have" data-conn="connected" data-k="cs-have"><span class="cs-minis" aria-hidden="true">${marks}</span>` +
-    `<span class="cs-have-t">${esc(count && count === connected.length ? t("conn.have", { p0: count }) : t("conn.apps"))}</span>${ico("right")}</button>`;
+    `<span class="cs-have-t">${esc(count ? t("conn.have", { p0: count }) : t("conn.apps"))}</span>${ico("right")}</button>`;
 }
 
 function barHTML(v: ConnectionsView): string {
@@ -511,19 +514,22 @@ function itemHTML(g: ConnectionGroup, v: ConnectionsView): string {
   );
 }
 
+const appSection = (connected: boolean | null, enabled: boolean): AppSection =>
+  connected !== false ? "apps" : enabled ? "waiting" : "off";
+
 function installedHTML(v: ConnectionsView): string {
   if (v.groups === "loading") return loadingHTML(t("conn.loading"));
   if (v.groups === "failed") return `<div class="alert core-note">${st("err", t("conn.loadFailed"))}${btn(esc(t("plugins.retry")), "sm", ' data-conn="retry-connections"')}</div>`;
   if (!v.groups.length) return noticeHTML("emptyApps", "store", "apps");
-  const connected = (g: ConnectionGroup): boolean => (v.placed?.get(g.id) ?? isConnected(v.inventory, g.id)) !== false;
-  const counted = v.groups.filter(connected);
-  const others = v.groups.filter((g) => !connected(g));
-  const waiting = others.filter((g) => g.enabled);
-  const off = others.filter((g) => !g.enabled);
+  const sections: Record<AppSection, ConnectionGroup[]> = { apps: [], waiting: [], off: [] };
+  for (const group of v.groups) {
+    const section = v.placed?.get(group.id) ?? appSection(isConnected(v.inventory, group.id), group.enabled);
+    sections[section].push(group);
+  }
+  const { apps: counted, waiting, off } = sections;
   const list = (groups: ConnectionGroup[]): string => `<div class="cs-grid">${groups.map((g) => itemHTML(g, v)).join("")}</div>`;
-  const named = others.length > 0;
+  const named = waiting.length > 0 || off.length > 0;
   if (v.detailsFailed || countUnknown(v.inventory)) return retryConnectionsHTML() + list([...counted, ...waiting, ...off]);
-  if (others.some(g => isConnected(v.inventory, g.id) !== false)) return list([...counted, ...waiting, ...off]);
   const section = (title: string, body: string): string => `<section class="cs-sec"><h3>${esc(title)}</h3>${body}</section>`;
   return (
     (counted.length ? (named ? section(t("conn.apps"), list(counted)) : list(counted)) : "") +
@@ -808,7 +814,7 @@ export function connectionsHTML(v: ConnectionsView, heading = "", results?: stri
   const target = openTarget(v);
   if (target) return `<div class="cs cs-page">${quietHeading(heading)}${appPageHTML(target.entry, target.group, v)}</div>` + key;
   if (v.screen === "connected" && Array.isArray(v.groups) && v.groups.length) {
-    const title = esc(t("conn.tab.installed"));
+    const title = esc(t(managementSummary(v).count ? "conn.tab.installed" : "conn.apps"));
     return `<div class="cs cs-connected">${pageBar(backHTML(), `<span>${title}</span>`, "", " data-late-title")}<h2 class="big">${title}</h2>${quietHeading(heading)}` +
       `<div class="cs-body" data-cs-body>${installedHTML(v)}</div></div>` + key;
   }
@@ -872,7 +878,7 @@ export function createConnections(host: ConnectionsHost): Connections {
   let catalog: ConnectionsView["catalog"] = "loading";
   let composioCatalog: ConnectionsView["composioCatalog"] = "loading";
   let inventory: InventoryView = "loading";
-  const placed = new Map<string, boolean | null>();
+  const placed = new Map<string, AppSection>();
   let audit: AuditEntry[] = [];
   let screen: Screen = "apps";
   let search = "";
@@ -902,6 +908,12 @@ export function createConnections(host: ConnectionsHost): Connections {
   const places = new Map<string, number>();
 
   function snapshot(): string {
+    if (screen === "apps") placed.clear();
+    else if (typeof inventory === "object" && inventory.state === "complete" && !detailsFailed) {
+      for (const app of inventory.apps) {
+        if (!placed.has(app.id)) placed.set(app.id, appSection(app.connected, app.enabled));
+      }
+    }
     const current = view();
     results = screen === "apps" && !open && !form ? layoutOf(current) : undefined;
     return connectionsHTML(current, "", results && bodyHTML(current, results));
@@ -997,7 +1009,6 @@ export function createConnections(host: ConnectionsHost): Connections {
     const [list, status, recent, counted, builtins] = await Promise.allSettled([api.toolsetsList(), api.connectorsStatus(), api.integrationsAudit(AUDIT_READ), api.integrationsInventory(), api.integrationsCatalog()]);
     if (mine !== loads) return;
     inventory = counted.status === "fulfilled" ? counted.value : "failed";
-    if (inventory !== "failed") for (const app of inventory.apps) if (!placed.has(app.id) && app.state !== "unknown") placed.set(app.id, app.connected);
     detailsFailed = list.status === "rejected" || status.status === "rejected";
     if (status.status === "fulfilled") {
       configured = status.value.composio_configured;

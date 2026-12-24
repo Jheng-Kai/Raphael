@@ -7,8 +7,9 @@ import { setLocale } from "../i18n";
 import type { CliBrain, ModelProvider, ProviderKind, StoreService } from "../types";
 import { emptyProvidersView } from "../providers";
 import { ownServerApps } from "../connections";
-import { type ComposioView, abilitiesHTML, emptyComposioView, matchServices, serviceTilesHTML, servicesHTML, toolCards, toolsHTML, welcomeHTML } from "./screens";
+import { type ComposioView, type ServicesState, abilitiesHTML, emptyComposioView, matchServices, serviceTilesHTML, servicesHTML, toolCards, toolsHTML, welcomeHTML } from "./screens";
 
+const pendingServices = { inventory: "loading" as const, savedServers: new Map<string, string>(), waiting: null, failed: null };
 const WORDS = { "zh-TW": "", en: "", ja: "" };
 const service = (id: string, name: string, over: Partial<StoreService> = {}): StoreService => ({
   id, name, publisher: "", url: "", category: "", icon: null, popular: true,
@@ -36,7 +37,7 @@ describe("every screen", () => {
     const html = [
       welcomeHTML(),
       toolsHTML(accounts(), ""),
-      servicesHTML({ services: [service("notion", "Notion")], waiting: null, failed: null }),
+      servicesHTML({ ...pendingServices, services: [service("notion", "Notion")] }),
       abilitiesHTML('<section class="sgroup svc"></section>'),
     ].join("");
     expect(html).not.toMatch(/<select|class="link"|<a /);
@@ -44,7 +45,7 @@ describe("every screen", () => {
   });
 
   test("has a headline of its own and no line of purpose under it", () => {
-    for (const html of [toolsHTML(accounts(), ""), servicesHTML({ services: "loading", waiting: null, failed: null }), abilitiesHTML("")]) {
+    for (const html of [toolsHTML(accounts(), ""), servicesHTML({ ...pendingServices, services: "loading" }), abilitiesHTML("")]) {
       const host = dom(html);
       expect(host.querySelectorAll("h2")).toHaveLength(1);
       expect(host.querySelector(".ob-sub, .ob-line")).toBeNull();
@@ -53,7 +54,7 @@ describe("every screen", () => {
 
   test("three of the team's characters float by each step's title, others on every step and in other places, as decoration only", () => {
     const seen = new Set<string>(), places = new Set<string>();
-    for (const html of [toolsHTML(accounts(), ""), servicesHTML({ services: "loading", waiting: null, failed: null }), abilitiesHTML("")]) {
+    for (const html of [toolsHTML(accounts(), ""), servicesHTML({ ...pendingServices, services: "loading" }), abilitiesHTML("")]) {
       const host = dom(html);
       const floaters = host.querySelector(".ob-floaters")!;
       expect(floaters.getAttribute("aria-hidden")).toBe("true");
@@ -167,7 +168,13 @@ describe("step 1: the AI tools", () => {
 });
 
 describe("step 2: the services", () => {
-  const view = (over = {}) => ({ services: [service("gmail", "Gmail"), service("notion", "Notion", { server_id: "n1" }), service("slack", "Slack")], waiting: null as string | null, failed: null as string | null, ...over });
+  const notion = { id: "n1", name: "Notion", enabled: true, state: "ready" as const, tools: 1, connected: true };
+  const view = (over: Partial<ServicesState> = {}): ServicesState => ({
+    ...pendingServices,
+    services: [service("gmail", "Gmail"), service("notion", "Notion", { server_id: "n1" }), service("slack", "Slack")],
+    inventory: { state: "complete", count: 1, apps: [notion] },
+    ...over,
+  });
 
   test("a search box and one tile for each service with its mark and name; the whole tile signs in, a connected one has the check", () => {
     const host = dom(servicesHTML(view()));
@@ -182,6 +189,24 @@ describe("step 2: the services", () => {
     expect(host.querySelector('[data-item="notion"].on .ob-tick')!.getAttribute("aria-label")).toBe("Connected");
     expect(host.querySelector('[data-item="notion"] button')).toBeNull();
     expect(host.querySelector("[data-ob-services]")!.classList.contains("ob-grid")).toBe(true);
+  });
+
+  test("the service tile itself shows progress, saved state or retry until inventory confirms the connection", () => {
+    const tile = (inventory: ServicesState["inventory"], saved = false) => {
+      const savedServers = saved ? new Map([["notion", "n1"]]) : new Map<string, string>();
+      const host = dom(serviceTilesHTML(view({ inventory, savedServers, query: "Notion" })));
+      expect(host.querySelector(".on, .ob-tick, [data-ob=conn-login]")).toBeNull();
+      return host.querySelector('[data-item="notion"]')!;
+    };
+    expect(tile("loading").querySelector('.ob-ctl .spin[role="status"]')?.getAttribute("aria-label")).toBe("Loading…");
+    expect(tile("loading", true).querySelector('.ds[role="status"]')?.textContent).toBe("Saved");
+    const disabled = tile({ state: "complete", count: 0, apps: [{ ...notion, enabled: false, state: "disabled", tools: 0, connected: false }] });
+    expect(disabled.querySelector(".ds .dot.idle")).not.toBeNull();
+    expect(disabled.querySelector("button, .spin")).toBeNull();
+    const missing = tile({ state: "complete", count: 0, apps: [] });
+    expect(missing.querySelector('.ds[role="status"]')?.textContent).toBe("Cannot be read");
+    expect(missing.querySelector('.ob-ctl [data-ob="retry-inventory"]')?.textContent).toBe("Try again");
+    expect(tile("failed", true).querySelector('.ds[role="status"]')?.textContent).toBe("Saved · Cannot be read");
   });
 
   test("without Composio its card comes first, with its key typed in it; with it, or before the core has said, there is none", () => {
@@ -206,7 +231,7 @@ describe("step 2: the services", () => {
 
   test("a search finds every app whatever it asks: a key opens the store's form, an own server is typed in its tile", () => {
     const list = [service("gmail", "Gmail"), service("sentry", "Sentry", { needs: "key", source: "composio" }), ...ownServerApps()];
-    const state = (over = {}) => ({ services: list, waiting: null, failed: null, ...over });
+    const state = (over = {}) => ({ ...pendingServices, services: list, ...over });
     expect(items(dom(servicesHTML(state())))).toEqual(["gmail"]);
     const found = dom(servicesHTML(state({ query: "n8n" })));
     expect(items(found)).toEqual(["n8n"]);
@@ -235,10 +260,10 @@ describe("step 2: the services", () => {
   });
 
   test("loading shows a spinner, a failure offers another try, a login that failed is told", () => {
-    expect(dom(servicesHTML({ services: "loading", waiting: null, failed: null })).querySelector(".spin")).not.toBeNull();
-    expect(dom(servicesHTML({ services: "failed", waiting: null, failed: null })).querySelector('[data-ob="conn-reload"]')).not.toBeNull();
+    expect(dom(servicesHTML({ ...pendingServices, services: "loading" })).querySelector(".spin")).not.toBeNull();
+    expect(dom(servicesHTML({ ...pendingServices, services: "failed" })).querySelector('[data-ob="conn-reload"]')).not.toBeNull();
     expect(dom(servicesHTML(view({ failed: "The sign-in did not finish" }))).querySelector('[role="alert"]')?.textContent).toBe("The sign-in did not finish");
-    expect(dom(servicesHTML({ services: "loading", waiting: null, failed: null })).querySelector(".ob-find")).toBeNull();
+    expect(dom(servicesHTML({ ...pendingServices, services: "loading" })).querySelector(".ob-find")).toBeNull();
   });
 
   test("the search narrows the tiles by name or id, ignoring case and spaces, and says when none match", () => {
@@ -246,10 +271,10 @@ describe("step 2: the services", () => {
     expect(matchServices(list, "").map((s) => s.id)).toEqual(["gmail", "googlecalendar", "notion"]);
     expect(matchServices(list, " GOOGLE cal ").map((s) => s.id)).toEqual(["googlecalendar"]);
     expect(matchServices(list, "mail").map((s) => s.id)).toEqual(["gmail"]);
-    const host = dom(servicesHTML({ services: list, waiting: null, failed: null, query: "notion" }));
+    const host = dom(servicesHTML({ ...pendingServices, services: list, query: "notion" }));
     expect(items(host)).toEqual(["notion"]);
     expect(host.querySelector<HTMLInputElement>("#ob-find")!.value).toBe("notion");
-    const none = dom(`<div>${serviceTilesHTML({ services: list, waiting: null, failed: null, query: "zzz" })}</div>`);
+    const none = dom(`<div>${serviceTilesHTML({ ...pendingServices, services: list, query: "zzz" })}</div>`);
     expect(none.querySelector(".ob-tile")).toBeNull();
     expect(none.querySelector(".ob-state")!.textContent).toBe("No service matches");
   });
