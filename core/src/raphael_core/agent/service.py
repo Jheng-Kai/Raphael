@@ -5675,10 +5675,9 @@ class AgentService:
             result = ToolResult(_label(call), False, None, "blocked", instruction=forbidden(language, ruled))
             steps.append(self._step("tool", call.tool.name, call.tool.server, "blocked", time.perf_counter(), "forbidden"))
         else:
-            result = await self._make_call(
-                followup.ask, call, approval, ledger, pending.action, steps=steps
-            )
-            if approval is not None:
+            result = await self._make_call(followup.ask, call, approval, ledger, pending.action, steps=steps)
+            made = result.ok if result.result_class is None else result.result_class in (ResultClass.DONE, ResultClass.DONE_READBACK_FAILED)
+            if approval is not None and call.tool.key != "cli_permission" and made:
                 result.note = "\n\n".join(filter(None, (ALLOWED_NOTE, result.note)))
         self._write(lambda: self._history.add_steps(pending.turn_id, steps))
         if followup.ask.page_call:
