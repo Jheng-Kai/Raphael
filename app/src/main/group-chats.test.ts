@@ -641,7 +641,10 @@ test("room rows expose rename, membership and confirmed deletion through more",a
  expect(section.querySelector('[data-room-delete]')).toBeNull();
  const more=section.querySelector<HTMLButtonElement>('[data-room-more="1"]')!;
  expect(more.getAttribute('aria-haspopup')).toBe('menu');more.click();
- expect([...document.querySelectorAll('#app-popover [data-pick]')].map(el=>(el as HTMLElement).dataset.pick)).toEqual(['pin','hide','rename','members','roles','delete']);
+ expect([...document.querySelectorAll('#app-popover [data-pick]')].map(el=>(el as HTMLElement).dataset.pick)).toEqual(['pin','rename','members','roles','hide','delete']);
+  expect([...document.querySelectorAll('#app-popover [role="menu"] > *, #app-popover > *')].filter(el => el.matches('[data-pick], .menu-sep')).map(el => (el as HTMLElement).dataset.pick ?? '-')).toEqual(['pin','-','rename','members','roles','-','hide','delete']);
+  const marks = [...document.querySelectorAll('#app-popover [data-pick="members"] svg, #app-popover [data-pick="roles"] svg')].map(svg => svg.innerHTML);
+  expect(marks[0]).not.toBe(marks[1]);
  expect(document.querySelector('#app-popover .danger')?.getAttribute('data-pick')).toBe('delete');
  document.querySelector<HTMLElement>('[data-pick="delete"]')!.click();await flush();
  expect(document.querySelector('.mb-delete')).not.toBeNull();

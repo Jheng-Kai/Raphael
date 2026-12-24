@@ -18,7 +18,7 @@ import { ownerFaceHTML } from "./owner-avatar";
 import { describeError } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
 import { askGroupName, confirmDelete, openDialog } from "./member-dialogs";
-import { openActions } from "./member-column";
+import { openActions, SEP } from "./member-column";
 import { lightHTML, lightOf } from "./sidebar-light";
 import { createChatComposer } from "./chat-composer";
 import { sendToRoom } from "./room-outbox";
@@ -222,10 +222,10 @@ async function editRoomRoles(room: Room, saved: () => void): Promise<void> {
 function roomActions(anchor: HTMLElement, room: Room, saved: () => void = () => {}, deleted: () => void = () => {}): void {
   openActions(anchor, [
     { id: "pin", label: t(room.pinned ? "members.sideUnpin" : "members.sidePin"), icon: room.pinned ? "pinOff" : "pin" },
-    { id: "hide", label: room.hidden ? t("sidebar.show") : t("members.sideHide"), icon: "eyeOff" },
-    { id: "rename", label: t("members.rename"), icon: "pencil" },
+    SEP, { id: "rename", label: t("members.rename"), icon: "pencil" },
     ...(!room.is_team ? [{ id: "members", label: t("rooms.members"), icon: "grid" as const }] : []),
-    { id: "roles", label: t("rooms.roles"), icon: "grid" },
+    { id: "roles", label: t("rooms.roles"), icon: "person" },
+    SEP, { id: "hide", label: room.hidden ? t("sidebar.show") : t("members.sideHide"), icon: "eyeOff" },
     { id: "delete", label: t("members.delete"), icon: "trash", danger: true },
   ], action => {
     if (action === "pin" || action === "hide") { void api.roomsUpdate(room.id, action === "pin" ? { pinned: !room.pinned } : { hidden: !room.hidden }).then(() => { changed(); saved(); }).catch(error => toaster.info(describeError(error))); }
