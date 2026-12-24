@@ -2086,7 +2086,7 @@ export function createAgent(app: AppContext, places?: {
 
   function openLightbox(button: HTMLElement, localSrc?: string): void {
     const src = localSrc ?? safeMediaSrc(button.dataset.src, true);
-    if (src) openMediaLightbox(button, src);
+    if (src) openMediaLightbox(button, src, attachmentMedia.picture);
   }
 
   function rememberLine(control: HTMLElement): void {

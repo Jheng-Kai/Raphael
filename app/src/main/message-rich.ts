@@ -17,7 +17,7 @@ import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
 import { mountShimmers } from './shimmer';
 import { readingArea } from "./reading-area";
-import { repaintView, SETTLE_MS } from "./reading-place";
+import { connectReadingFollow, restoreHeldEdge, holdReplyStart, repaintView, SETTLE_MS } from "./reading-place";
 import { parseAnswerForm } from "../shared/answer-forms";
 import { IS_MAC } from "../shared/platform";
 
@@ -56,6 +56,7 @@ export function firstBelow<T extends Element>(nodes: readonly T[], y: number): T
 interface ReadingAnchor {
   node?: HTMLElement; scrollTop: number; frame: number; controller: AbortController; correction: boolean; follows: boolean;
   held: boolean;
+  drawing?: { immediate: boolean };
   height: number;
   position?: number; key?: string; seq?: string; turnId?: string; roomId?: string; content?: string | null; part?: number;
   generation: number;
@@ -102,10 +103,11 @@ function restoredAnchor(root: HTMLElement, state: ReadingAnchor): HTMLElement | 
     if (nearest !== undefined) return parts[nearest];
   }
 }
-const REPLY = '[data-reply="true"], .au-room-message > .ra';
+const REPLY = '[data-reply="true"], .au-room-message > .ra, [data-room-message] > [data-room-report]';
 function replyKey(node: HTMLElement): string | undefined {
   const turn = node.closest<HTMLElement>(".tn");
-  const id = turn?.dataset.id ?? (turn?.dataset.roomMessage ? `room:${turn.dataset.roomMessage}` : undefined);
+  const id = turn?.dataset.sideMessage ? `side:${turn.dataset.sideMessage}`
+    : turn?.dataset.roomMessage ? `room:${turn.dataset.roomMessage}` : turn?.dataset.id;
   return id && `${id}:${node.closest<HTMLElement>("[data-seq]")?.dataset.seq ?? ""}`;
 }
 function replyKeys(root: HTMLElement): string[] {
@@ -140,7 +142,8 @@ function toLatest(root: HTMLElement, state: ReadingAnchor): void {
   const line = root.scrollTop + start.getBoundingClientRect().top - view.top;
   if (line >= root.scrollHeight - root.clientHeight) { root.scrollTop = 1e9; return; }
   root.scrollTop = line;
-  holdAt(root, state, node);
+  holdAt(root, state, start);
+  holdReplyStart(root, start);
 }
 const ASIDE = "[hidden], [data-rz-view]";
 const AT_BOTTOM_PX = 2;
@@ -151,6 +154,10 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
   const state: ReadingAnchor = { scrollTop: root.scrollTop, height: 0, frame: 0, controller: new AbortController(), correction: false, follows: true, held: false, generation: 0 };
   anchors.set(root, state);
   const { signal } = state.controller;
+  connectReadingFollow(root, {
+    get follows() { return state.follows && !Number(root.dataset.windowLater); },
+    latest: () => toLatest(root, state),
+  }, signal);
   selectAnchor(root, state);
   const observed = typeof IntersectionObserver === 'function' && !!root.querySelector('.conversation-end');
   const schedule = (): void => {
@@ -256,11 +263,13 @@ function scrollProbe(): ScrollProbe | undefined {
 }
 export function preserveRichScroll(root: HTMLElement, change: () => void, now = false): void {
   const state = readingAnchor(root), probe = scrollProbe();
+  if (state.drawing) { state.drawing.immediate ||= now; change(); return; }
   const trace = probe && { at: performance.now(), phase: probe.phase, elements: [] as string[], coalesced: state.correction, follows: state.follows };
   if (trace) probe!.richScroll.push(trace);
   if (now && !state.follows && !state.correction) selectAnchor(root, state);
   const before = state.follows && root.querySelector(".tn") ? replyKeys(root) : null;
-  change();
+  const draw = state.drawing = { immediate: now };
+  try { change(); } finally { state.drawing = undefined; }
   if (before) {
     const old = new Set(before), after = replyKeys(root);
     const last = after.reduce((found, key, at) => old.has(key) ? at : found, -1);
@@ -268,7 +277,7 @@ export function preserveRichScroll(root: HTMLElement, change: () => void, now = 
     const turn = key?.slice(0, key.lastIndexOf(":") + 1);
     if (turn !== undefined && turn !== state.reply?.turn) state.reply = { turn, old };
   }
-  if (now) keepPlace(root, state, trace);
+  if (draw.immediate) keepPlace(root, state, trace, true);
   else queueRichCorrection(root, state, trace);
 }
 function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace): void {
@@ -281,9 +290,10 @@ function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: Sc
     keepPlace(root, state, trace);
   });
 }
-function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace): void {
-  if (!root.isConnected || root.closest("[data-rz-view], [data-dragging]")) return;
+function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace, immediate = false): void {
+  if (!root.isConnected || root.closest("[data-rz-view]")) return;
   if (state.follows) { toLatest(root, state); return; }
+  if (restoreHeldEdge(root, immediate)) return;
   let anchor = state.node;
   if (anchor && !root.contains(anchor)) anchor = restoredAnchor(root, state);
   if (!anchor || state.position === undefined) return;

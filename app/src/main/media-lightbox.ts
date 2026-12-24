@@ -5,7 +5,7 @@ import { copyButton, esc, headerCloseButton, iconButton } from "./ui";
 import { copyStoredPicture } from "./picture-message";
 import { ARROW_PX, ZOOM_IN_MOST, ZOOM_STEP, wheelFactor } from "./diagram-zoom";
 import { pictureFeedback } from "./picture-feedback";
-import { forgetPicture, knownMediaUrl, mediaUrl, STORED_ID } from "./media-cache";
+import { forgetPicture, isKept, knownMediaUrl, mediaUrl, STORED_ID } from "./media-cache";
 import { core } from "./api";
 
 const DOUBLE_PRESS_ZOOM = 2.5;
@@ -111,7 +111,9 @@ export function openMediaLightbox(button: HTMLElement, src: string, load?: (id: 
     };
     edge.replaceChildren();
     if (known) peek(known);
-    else void mediaUrl(pictureId(picture), readStored).then(peek, () => {});
+    else if (load && STORED_ID.test(pictureId(picture))) {
+      if (!picture.querySelector(".picture-error")) void load(pictureId(picture)).then(url => { if (url) peek(url); }, () => {});
+    } else void mediaUrl(pictureId(picture), readStored).then(peek, () => {});
   };
   let turn = 0;
   const name = (): string => button.dataset.title || button.querySelector("img")?.alt || "";
@@ -184,7 +186,8 @@ export function openMediaLightbox(button: HTMLElement, src: string, load?: (id: 
       draw();
     };
     const known = knownSrc(next), id = pictureId(next);
-    if (known || !STORED_ID.test(id)) show(known);
+    if (load && STORED_ID.test(id) && (!isKept(id) || next.querySelector(".picture-error"))) show("");
+    else if (known || !STORED_ID.test(id)) show(known);
     else void mediaUrl(id, readStored).then(show, () => show(""));
   };
   card.addEventListener("click", event => {

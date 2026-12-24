@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { followLines, keepReadingPlace } from "./reading-place";
 import { messageClipboardHTML, replyContentHTML } from "./message-content";
 import { anchorNodes, firstBelow, followRichScroll, mountRichContent, preserveRichScroll, releaseRichScroll, richScrollFollows } from "./message-rich";
 import { copyButton, copyRich } from "./ui";
@@ -740,4 +741,105 @@ test("a list standing in the thread's place stays where it is read while the thr
   thread.change({ height: 2500 });
   expect(thread.gap()).toBe(0);
   page.remove();
+});
+
+test("an edge held at the bottom takes over the question when a tall reply arrives", () => {
+  const thread = stickThread(), { root, view } = thread;
+  const pane = document.body.appendChild(document.createElement("div"));
+  pane.innerHTML = '<div class="ra-stage"></div>';
+  pane.firstElementChild!.append(root);
+  Object.defineProperty(root, "clientWidth", { value: 600 });
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = TURN;
+  root.querySelector(".ra-col")!.getBoundingClientRect = () => new DOMRect(0, 0, 600, view.height);
+  let question = 1900;
+  list.querySelector(".me")!.getBoundingClientRect = () => new DOMRect(0, question - view.top, 300, 50);
+  const stop = keepReadingPlace(root, ".thread > li", 4, false);
+  const release = followLines();
+  try {
+    preserveRichScroll(root, () => {
+      list.querySelector(".tn")!.insertAdjacentHTML("beforeend", REPLY(3));
+      list.querySelector('[data-reply]')!.getBoundingClientRect = () => new DOMRect(0, question + 50 - view.top, 500, 1200);
+      view.height = 3150;
+    }, true);
+    expect(view.top).toBe(1900);
+    expect(richScrollFollows(root)).toBe(false);
+    root.dispatchEvent(new Event("scroll"));
+    question += 86;
+    thread.change({ height: 3300 });
+    expect(view.top).toBe(1986);
+    release();
+    expect(view.top).toBe(1986);
+  } finally { stop(); }
+});
+
+test("a side thread keeps its own reading place while the group edge is held and settling", () => {
+  const pane = document.body.appendChild(document.createElement("div"));
+  pane.innerHTML = '<div class="ra-stage"><div class="ra-scroll"><div class="ra-col"><ol class="thread"></ol></div></div></div><aside><div class="room-side-scroll"><ol class="thread"></ol></div></aside>';
+  const [main, side] = pane.querySelectorAll<HTMLElement>(".ra-scroll, .room-side-scroll");
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
+  let now = 0, growth = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now += 4);
+  for (const root of [main, side]) {
+    root.scrollTop = 200;
+    Object.defineProperties(root, { clientWidth: { value: 600 }, clientHeight: { value: 400 }, scrollHeight: { value: 6000 } });
+    root.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
+    for (let index = 0; index < 20; index++) {
+      const row = root.querySelector("ol")!.appendChild(document.createElement("li"));
+      row.className = "tn";
+      row.innerHTML = '<div class="message-text"></div>';
+      row.firstElementChild!.getBoundingClientRect = row.getBoundingClientRect = () => new DOMRect(0, 250 + index * 300 + growth - root.scrollTop, 500, 240);
+    }
+    expect(richScrollFollows(root)).toBe(false);
+  }
+  const stop = keepReadingPlace(main, ".thread > li", 4, false);
+  const release = followLines();
+  try {
+    for (const delta of [60, 90]) {
+      expect(pane.hasAttribute("data-dragging")).toBe(true);
+      preserveRichScroll(side, () => { growth += delta; }, true);
+      expect(side.scrollTop).toBe(200 + growth);
+      if (delta === 60) release();
+    }
+  } finally { stop(); }
+});
+
+test("a completed side reply stops with its question while the origin and running rows never take over", () => {
+  const thread = stickThread(), { root, view } = thread;
+  root.className = "room-side-scroll";
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = '<li class="tn" data-side-message="7"><div class="me">Question</div></li>';
+  list.querySelector(".me")!.getBoundingClientRect = () => new DOMRect(0, 1900 - view.top, 300, 60);
+  preserveRichScroll(root, () => {
+    list.insertAdjacentHTML("beforebegin", '<div class="room-thread-origin"><li class="tn" data-side-message="5"><div class="ra">Origin</div></li></div>');
+    list.insertAdjacentHTML("beforeend", '<li class="tn" data-side-message="8"><div class="ra">Thinking</div></li>');
+    view.height = 2600;
+  }, true);
+  expect(thread.gap()).toBe(0);
+  preserveRichScroll(root, () => {
+    const answer = list.querySelector<HTMLElement>(".ra")!;
+    answer.dataset.reply = "true";
+    answer.textContent = "A long answer";
+    answer.getBoundingClientRect = () => new DOMRect(0, 1960 - view.top, 300, 900);
+    view.height = 2900;
+  }, true);
+  expect(view.top).toBe(1900);
+  expect(richScrollFollows(root)).toBe(false);
+});
+
+test("a new group report replaces a short reply as the followed start", () => {
+  const thread = stickThread(), { root, view } = thread;
+  const list = root.querySelector(".thread")!;
+  list.innerHTML = '<li class="tn au-room-message" data-room-message="1"><div class="me">Question</div></li>';
+  arrive(thread, '<li class="tn au-room-message" data-room-message="2"><div class="ra">Short</div></li>', 1950);
+  thread.change({ height: 2200 });
+  expect(thread.gap()).toBe(0);
+  preserveRichScroll(root, () => {
+    list.insertAdjacentHTML("beforeend", '<li class="tn" data-room-message="3"><section data-room-report="16">Report</section></li>');
+    list.querySelector("[data-room-report]")!.getBoundingClientRect = () => new DOMRect(0, 2200 - view.top, 400, 900);
+    view.height = 3200;
+  }, true);
+  expect(view.top).toBe(2200);
+  expect(richScrollFollows(root)).toBe(false);
 });

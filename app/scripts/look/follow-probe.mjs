@@ -11,7 +11,7 @@ export async function followProbe(page, { selector = ".mb-chat:not([hidden]) .ra
       if (!scroller || !scroller.clientHeight || scroller.classList.contains("is-opening") || getComputedStyle(scroller).visibility === "hidden" || !scroller.querySelector(".tn")) return;
       const frame = { at: Math.round(performance.now() - seen.started), phase: seen.phase, input: seen.input, gap: +(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight).toFixed(1), top: +scroller.scrollTop.toFixed(1), height: scroller.scrollHeight, client: scroller.clientHeight };
       if (seen.anchor?.isConnected) frame.line = +(seen.anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top).toFixed(1);
-      const reply = [...scroller.querySelectorAll(".thread > .tn")].reverse().map(turn => turn.querySelector('[data-reply="true"], .au-room-message > .ra')).find(Boolean);
+      const reply = [...scroller.querySelectorAll(".thread > .tn")].reverse().map(turn => turn.querySelector('[data-reply="true"], .au-room-message > .ra, [data-room-message] > [data-room-report]')).find(Boolean);
       const lead = scroller.getBoundingClientRect().top + (parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0), asked = [...scroller.querySelectorAll(".thread > .tn > .me")].at(-1);
       if (reply) frame.reply = +(reply.getBoundingClientRect().top - lead).toFixed(1);
       if (asked) frame.asked = +(asked.getBoundingClientRect().top - lead).toFixed(1);

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { summarizeTrace } from "./drag-probe.mjs";
 
 export async function resizeProbe(page, options, directory) {
+  await page.evaluate(installReadingProbe);
   const limits = options.limits ?? {};
   let result = await measureResize(page, options, directory), missed = overLimits(result, limits);
   if (onlyTiming(missed)) {
@@ -106,28 +107,8 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
         const view = scroller.getBoundingClientRect(), bottom = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 4;
         const style = getComputedStyle(scroller), top = view.top + parseFloat(style.scrollPaddingTop), end = view.bottom - parseFloat(style.scrollPaddingBottom);
         seen.anchorMode = bottom ? "bottom" : "top";
-        const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
-        let best = null;
-        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-          if (!text.textContent.trim() || text.parentElement.closest("[hidden], [aria-hidden='true'], svg, textarea, button")) continue;
-          const range = document.createRange();
-          range.selectNodeContents(text);
-          for (const rect of range.getClientRects()) {
-            if (rect.width <= 2 || rect.height <= 4 || rect.top < top - 0.5 || rect.bottom > end) continue;
-            if (!best || (bottom ? rect.bottom > best.rect.bottom : rect.top < best.rect.top)) best = { text, rect };
-          }
-        }
-        if (best) {
-          const one = document.createRange();
-          let at = 0;
-          for (; at < best.text.length; at++) {
-            one.setStart(best.text, at); one.setEnd(best.text, at + 1);
-            const box = one.getBoundingClientRect();
-            if (box.width > 0 && Math.abs(box.top - best.rect.top) < 2 && Math.abs(box.left - best.rect.left) < 2) break;
-          }
-          line = { text: best.text, at: Math.min(at, best.text.length - 1) };
-          seen.anchorText = best.text.textContent.slice(line.at, line.at + 20);
-        }
+        line = globalThis.__lookReadingLine(scroller, top, end, bottom);
+        if (line) seen.anchorText = line.text.textContent.slice(line.at, line.at + 20);
       }
       const lineTop = () => {
         if (!line?.text.isConnected) return null;
@@ -352,4 +333,43 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
     }
   }
   return result;
+}
+
+export function installReadingProbe() {
+  globalThis.__lookReadingLine = (scroller, top, end, bottom = false) => {
+    const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT), range = document.createRange();
+    let best = null;
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      if (!text.data.trim() || text.parentElement.closest("[hidden], [aria-hidden='true'], svg, textarea, button")) continue;
+      range.selectNodeContents(text);
+      for (const rect of range.getClientRects()) {
+        if (rect.width <= 2 || rect.height <= 4 || rect.top < top - 0.5 || rect.bottom > end) continue;
+        if (best && (bottom ? rect.bottom <= best.rect.bottom : rect.top >= best.rect.top)) continue;
+        let left = rect.left, right = rect.right, visible = true;
+        for (let el = text.parentElement; el && el !== scroller; el = el.parentElement) {
+          const style = getComputedStyle(el);
+          if (style.visibility === "hidden") { visible = false; break; }
+          if (style.overflowX && style.overflowX !== "visible") {
+            const box = el.getBoundingClientRect();
+            left = Math.max(left, box.left);
+            right = Math.min(right, box.right);
+          }
+          if (style.overflowY && style.overflowY !== "visible") {
+            const box = el.getBoundingClientRect();
+            if (rect.top < box.top - 0.5 || rect.bottom > box.bottom) { visible = false; break; }
+          }
+        }
+        if (!visible || left >= right) continue;
+        best = { text, rect, left, right };
+      }
+    }
+    if (!best) return null;
+    for (let at = 0; at < best.text.length; at++) {
+      range.setStart(best.text, at);
+      range.setEnd(best.text, at + 1);
+      const box = range.getBoundingClientRect();
+      if (box.width && Math.abs(box.top - best.rect.top) < 2 && box.right > best.left && box.left < best.right) return { text: best.text, at, top: box.top };
+    }
+    return null;
+  };
 }

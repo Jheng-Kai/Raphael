@@ -229,3 +229,25 @@ test("opening a flight's details leaves its price and link at the top right", ()
   expect(css).toMatch(/\.trip-fare \{ grid-column: -2; grid-row: 1;/);
   expect(css).not.toMatch(/:has\(\.trip-rules[^)]*\)\) \.trip-fare/);
 });
+
+test("only distant gallery and event pictures take the plain travel picture height", () => {
+  const sheet = document.head.appendChild(document.createElement("style"));
+  const css = readFileSync(__dirname + "/cards-travel.css", "utf8").replace(/\r\n/g, "\n");
+  const width = 560;
+  sheet.textContent = css.replace("clamp(10rem, 42cqi, 18rem)", `${width * 0.42}px`);
+  document.body.innerHTML = '<ol class="thread"><li><div class="trip-list"><div class="trip-gallery"><span class="trip-picture"></span></div></div><div class="message-events"><div class="trip-list"><span class="trip-picture"></span></div></div><div class="trip-carrier"><span class="trip-picture"></span></div></li></ol>';
+  const row = document.querySelector("li")!;
+  const heights = () => [...row.querySelectorAll(".trip-picture")].map(picture => getComputedStyle(picture).height);
+  try {
+    const before = heights();
+    expect(before.slice(0, 2)).toEqual(["235.2px", "235.2px"]);
+    row.toggleAttribute("data-far", true);
+    const far = heights();
+    expect(far[0]).toBe(far[1]);
+    expect(far[0]).toMatch(/^(?:10rem|160px)$/);
+    expect(far[0]).not.toBe(before[0]);
+    expect(far[2]).toBe(before[2]);
+    row.removeAttribute("data-far");
+    expect(heights()).toEqual(before);
+  } finally { sheet.remove(); document.body.replaceChildren(); }
+});

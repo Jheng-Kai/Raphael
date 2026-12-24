@@ -122,6 +122,8 @@ test("scrolling a side thread draws distant code and keeps the reply being read 
     const scroll = host.querySelector<HTMLElement>(".room-side-scroll")!;
     const code = scroll.querySelector<HTMLElement>(".message-code")!;
     const reply = scroll.querySelector<HTMLElement>('[data-side-message="5"]')!;
+    expect(reply.querySelector('.ra[data-reply="true"]')).not.toBeNull();
+    expect(scroll.querySelector(".room-thread-origin [data-reply]")).toBeNull();
     const shift = () => scroll.querySelector(".room-thread-origin p")?.textContent === "Longer" ? 26.5 : 0;
     Object.defineProperties(scroll, { clientHeight: { value: 400 }, scrollHeight: { value: 1800 } });
     vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 400));
@@ -193,4 +195,22 @@ test("a side thread names both askers and keeps approvals scrollable above its c
   expect(applied(slot)).toContain("isolation: isolate");
   expect(applied(dock)).toContain("var(--pa-dock-bottom) var(--side-lead)");
   close();
+});
+
+test("only completed member messages in the reply list count as new side replies", async () => {
+  const host = document.body.appendChild(document.createElement("section"));
+  const app = { onEvent: () => vi.fn() } as unknown as AppContext;
+  const parent = { id: 1, member_id: 2, text: "Origin", created: 1, status: "done" };
+  api.core.mockImplementation(async method => method === "rooms.thread_open" ? { thread_id: 51 } : { questions: [] });
+  api.roomMessages.mockResolvedValue({ parent, messages: [
+    { ...parent, id: 2, member_id: null, text: "Question" },
+    { ...parent, id: 3, text: "", status: "running" },
+    { ...parent, id: 4, text: "", status: "queued" },
+    { ...parent, id: 5, text: "Answer" },
+  ] });
+  const close = await openRoomThread(host, app, 3, 1, { members: [], groups: [] } as unknown as MembersList, vi.fn());
+  try {
+    const replies = [...host.querySelectorAll('[data-reply="true"]')];
+    expect(replies.map(reply => reply.closest<HTMLElement>(".tn")!.dataset.sideMessage)).toEqual(["5"]);
+  } finally { close(); }
 });

@@ -73,7 +73,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     const drawn = message.member_id !== null && !!message.text.trim(), bubbleActions = drawn ? partActionsHTML(message.status !== "running") : "", rowActions = drawn ? actions.replace(copyActionHTML(), "") : actions;
     const body = message.member_id === null
       ? `<div class="me"><div class="chat-message owner-message">${withReactions(withFilesHTML(message.attachments, message.text.trim() ? `<div class="bubble"><div class="message-text">${ownerMessageHTML(message.text, "", mentionTargets(people))}</div></div>` : ""), message.reactions)}${actions}</div></div>`
-      : `<div class="ra"><span class="ra-face"${member ? ` data-tooltip="${esc(member.name)}"` : ""}>${member ? faceHTML(member, 28) : ""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name ?? t("rooms.owner"))}</b><div class="chat-message"${message.status === "running" ? "" : ` data-path-member="${message.member_id}"`}>${withReactions(`${filesHTML(message.attachments)}${replyContentHTML(message.text, "", undefined, undefined, bubbleActions, bubbleActions, mentionTargets(people))}`, message.reactions)}${rowActions}</div>${message.turn ? conversationCardsHTML(message.turn, member?.name, pictureActionsHTML(actions)) : ""}</div></div>`;
+      : `<div class="ra"${message.id !== parent?.id && message.status !== "running" && message.status !== "queued" ? ' data-reply="true"' : ""}><span class="ra-face"${member ? ` data-tooltip="${esc(member.name)}"` : ""}>${member ? faceHTML(member, 28) : ""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name ?? t("rooms.owner"))}</b><div class="chat-message"${message.status === "running" ? "" : ` data-path-member="${message.member_id}"`}>${withReactions(`${filesHTML(message.attachments)}${replyContentHTML(message.text, "", undefined, undefined, bubbleActions, bubbleActions, mentionTargets(people))}`, message.reactions)}${rowActions}</div>${message.turn ? conversationCardsHTML(message.turn, member?.name, pictureActionsHTML(actions)) : ""}</div></div>`;
     return `<li class="tn${message.member_id === null ? " is-owner-only" : ""}${continued ? " is-continued" : ""}" data-side-message="${message.id}">${body}</li>`;
   };
   let parent: RoomMessage | undefined;
@@ -174,7 +174,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     const button = (event.target as Element).closest<HTMLElement>('[data-act="copy-message"], [data-act="copy-picture"], [data-act="attachment-open"], [data-act="attachment-image"], [data-act="read-aloud"]');
     if (!button) return;
     event.stopPropagation();
-    if (button.dataset.act === "attachment-image") { media.show(button, src => openMediaLightbox(button, src)); return; }
+    if (button.dataset.act === "attachment-image") { media.show(button, src => openMediaLightbox(button, src, media.picture)); return; }
     if (button.dataset.act === "attachment-open") { void api.openAttachment(button.dataset.id ?? "").catch(error => toaster.info(describeError(error), composer.el)); return; }
     if (button.dataset.act === "copy-picture") {
       const picture = pictureIdAt(button);
