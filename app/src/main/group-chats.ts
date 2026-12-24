@@ -91,7 +91,7 @@ const changed = (): void => { for (const listener of listeners) listener(); };
 const responderChoices = (list: MembersList, selected: Set<number>) => [
   { value: "auto", label: t("rooms.autoResponder") },
   ...chiefFirst(list.members, primaryIdOf(list)).filter(m => selected.has(m.id)).map(m => ({ value: `member:${m.id}`, label: m.name })),
-  { value: "everyone", label: t("team.everyone") },
+  { value: "everyone", label: t("rooms.everyoneResponds") },
 ];
 const memberRowsHTML = (list: MembersList, selected: Set<number>): string =>
   `<div class="room-list" role="group" aria-label="${esc(t("rooms.members"))}">${chiefFirst(list.members, primaryIdOf(list)).map(m =>

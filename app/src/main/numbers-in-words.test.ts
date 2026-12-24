@@ -135,6 +135,14 @@ test("the words under the app's own commands are short enough for their one line
   }
 });
 
+test("the everyone choice of a group begins with a capital wherever the script has one, the mention word staying as typed", () => {
+  for (const { id } of LOCALES) {
+    const words = (catalogs[id] as Record<string, string>)["rooms.everyoneResponds"];
+    expect(words.charAt(0), id).toBe(words.charAt(0).toLocaleUpperCase(id));
+    expect(words.toLocaleLowerCase(id), id).toBe((catalogs[id] as Record<string, string>)["team.everyone"].toLocaleLowerCase(id));
+  }
+});
+
 test("a share that is used is written by the language and named with one word", () => {
   for (const { id } of LOCALES) {
     for (const key of ["overview.used", "usage.left", "usage.limitUsed", "local.stateDownloading", "report.allWell", "report.limitSoon"]) {
