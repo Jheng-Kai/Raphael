@@ -77,3 +77,16 @@ test("a tool that waits for the owner's yes shows its whole text, while the othe
     expect(d.querySelectorAll(selector).length, selector).toBeGreaterThan(0);
   }
 });
+
+test("a long account name and a long error in the form's foot are shown whole, and each account's menu says whose it is", () => {
+  const css = readFileSync(join(__dirname, "connections.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.cs-acct \.nm \{ flex: 1; min-width: 0; overflow-wrap: anywhere; \}/m);
+  expect(css).toMatch(/^\.cs-foot > \.note \.st \{ align-items: baseline; white-space: normal; overflow-wrap: anywhere; \}/m);
+  const account = (id: string, label: string): NonNullable<ConnectionGroup["accounts"]>[number] => ({ id, label, status: "ACTIVE" }) as NonNullable<ConnectionGroup["accounts"]>[number];
+  const group = { id: "g1", name: "Notes", enabled: true, status: "ready", auth: "none", source: "composio", env: [], headers: [], args: [], tools: [], accounts: [account("a1", "one@example.com"), account("a2", "two@example.com")] } as unknown as ConnectionGroup;
+  const host = dom(connectionsHTML(view({ groups: [group], catalog: [], open: { kind: "group", id: "g1" } })));
+  const names = [...host.querySelectorAll('[data-conn="account-menu"]')].map(button => button.getAttribute("aria-label"));
+  expect(names).toHaveLength(2);
+  expect(names[0]).toContain("one@example.com");
+  expect(names[1]).toContain("two@example.com");
+});

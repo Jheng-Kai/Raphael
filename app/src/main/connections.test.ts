@@ -2339,7 +2339,7 @@ describe("what the dialog does", () => {
       const { document, done } = await mounted(c);
       try {
         const more = document.querySelector<HTMLElement>('.cs-acct [data-conn="account-menu"][data-account="a2"]')!;
-        expect(more.getAttribute("aria-label")).toBe("更多動作");
+        expect(more.getAttribute("aria-label")).toBe("更多動作 · Me");
         c.click(more);
         const items = Array.from(document.querySelectorAll<HTMLElement>('#app-popover [role="menuitem"]'));
         expect(items.map((item) => item.textContent)).toEqual(["重新命名", "移除"]);
