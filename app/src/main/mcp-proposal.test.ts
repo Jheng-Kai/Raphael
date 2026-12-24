@@ -62,8 +62,9 @@ describe("conversation MCP proposals", () => {
 
 it.each([["http", "headers"], ["stdio", "env"]] as const)("reads two %s secret names back as two, and takes an untouched row for no edit", async (transport, key) => {
   const names = ["TOKEN_A", "TOKEN_B"];
-  document.body.innerHTML = mcpProposalHTML(proposal({ fields: { ...proposal().fields, transport, command: transport === "stdio" ? "sample" : "", url: transport === "http" ? "https://example.invalid/mcp" : "", headers: [], env: [], [key]: names } }));
-  mountMcpProposals(document.body, () => {});
+  const host = document.body.appendChild(document.createElement("div"));
+  host.innerHTML = mcpProposalHTML(proposal({ fields: { ...proposal().fields, transport, command: transport === "stdio" ? "sample" : "", url: transport === "http" ? "https://example.invalid/mcp" : "", headers: [], env: [], [key]: names } }));
+  mountMcpProposals(host, () => {});
   const sent = (): Record<string, unknown>[] => vi.mocked(connectionProposal).mock.calls.map(call => call[0]);
   const press = async (): Promise<void> => {
     vi.mocked(connectionProposal).mockClear();
