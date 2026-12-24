@@ -42,7 +42,9 @@ inherited and set only on the grid of the panes, the caption strip, a scrim, the
 root or on the page (`--sidebar-width`, `--pa-det`) would be inherited by every element beneath, and each move would restyle the whole window (1,000 to 1,500 elements,
 25 to 45 ms, against 1 ms for the layout of the panes, with two frames in three late). Centred columns of the conversation (`.ra-col`, the composer, ask and draft cards) take a lead rounded down to a whole pixel (`--col-lead`), so they move by whole pixels while a pane is dragged. The dragged widths are even numbers of the screen's own pixels (`evenWidth`, `pixel-grid.ts`, which also gives the columns their unit, `--px`), so all that is centred in the list, the header or the panel
 moves by whole pixels too and nothing shakes against its neighbour; look at the header's name, the panel's face, name, role and tabs, the list's foot and the letters of a long reply on a screen of one pixel to the point, at 100 % and at a zoom of 140 % (Ctrl or ⌘ and plus), and on Windows at a display scale of 125 %. Holding the edge puts one `.edge-shield` over the
-window for its cursor and its press (`edge-drag.ts`); it does not set `cursor` and `user-select` on the root. `resize-probe`
+window for its cursor and its press (`edge-drag.ts`); it does not set `cursor` and `user-select` on the root. The main pane is no query container and a turn more than a view away is marked `data-far` while an edge is
+held (R-PERF-25, R-PERF-27): check in a long conversation that letting go moves nothing over the half second in which the
+marked turns are laid out, and that a narrow window still wraps the ask card. `resize-probe`
 (`scripts/look/resize-probe.mjs`) drags an edge out and back, or toggles a pane, and reports frames, style and layout work, the
 elements each write restyled (`recalcElementsPerWrite`), ResizeObserver runs and how the words moved (read where the owner sees
 them, after the app's own observers; the probe makes its observer again once the edge is held, so it is told after the drag's own).
