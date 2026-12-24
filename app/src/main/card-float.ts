@@ -42,6 +42,7 @@ export function mountCardFloat(o: {
   let card: HTMLElement | null = null;
   let place: HTMLElement | null = null;
   let away = false;
+  let restoreMargins: (() => void) | undefined;
   let restoreClose: (() => void) | undefined;
   const poppedKeys = new Set<string>();
   const poppedCards = new WeakSet<HTMLElement>();
@@ -86,6 +87,8 @@ export function mountCardFloat(o: {
 
   function land(): void {
     if (place) {
+      restoreMargins?.();
+      restoreMargins = undefined;
       restoreClose?.();
       restoreClose = undefined;
       if (card) {
@@ -107,16 +110,26 @@ export function mountCardFloat(o: {
     const under = pill.getBoundingClientRect();
     place = document.createElement("div");
     place.className = "card-float-place";
-    place.style.height = `${Math.round(box.height)}px`;
+    const pane = (pill.offsetParent ?? document.documentElement).getBoundingClientRect();
+    const style = getComputedStyle(card), inline = card.style;
+    const margins = ["margin-top", "margin-right", "margin-bottom", "margin-left"].map(name => {
+      place!.style.setProperty(name, style.getPropertyValue(name));
+      return [name, inline.getPropertyValue(name), inline.getPropertyPriority(name)] as const;
+    });
+    place.style.height = `${box.height}px`;
+    place.style.width = `${box.width}px`;
+    restoreMargins = () => {
+      for (const [name, value, priority] of margins) inline.setProperty(name, value, priority);
+    };
+    inline.margin = "0";
     card.before(place);
     watch?.unobserve(card);
     watch?.observe(place);
-    card.style.setProperty("--float-top", `${Math.round(under.bottom + 8)}px`);
-    const pane = (pill.offsetParent ?? document.documentElement).getBoundingClientRect();
+    card.style.setProperty("--float-top", `${under.bottom + 8}px`);
     const edge = 8, centred = (under.left + under.right) / 2 - box.width / 2;
     const left = Math.max(pane.left + edge, Math.min(centred, pane.right - edge - box.width));
-    card.style.setProperty("--float-left", `${Math.round(left)}px`);
-    card.style.setProperty("--float-width", `${Math.round(box.width)}px`);
+    card.style.setProperty("--float-left", `${left}px`);
+    card.style.setProperty("--float-width", `${box.width}px`);
     card.classList.add("is-floating");
     const close = card.querySelector<HTMLElement>(CLOSE);
     if (close) {

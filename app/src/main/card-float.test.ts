@@ -61,6 +61,26 @@ test("a waiting card scrolled out of sight is named by a pill at the top, and a 
   expect(thread.querySelector(".card-float-place")).toBeNull();
 });
 
+test("lifting a card leaves its exact box and margins in the thread and none on the floating card", () => {
+  const { thread, pill } = mount(card("waiting"));
+  const shown = thread.querySelector<HTMLElement>(".conversation-card")!;
+  shown.style.marginTop = "8px";
+  shown.style.marginBottom = "3.5px";
+  shown.getBoundingClientRect = () => new DOMRect(56, -270, 420.75, 181.375);
+  pill.getBoundingClientRect = () => new DOMRect(200, 68, 120, 40.5);
+  sight(false);
+  const open = pill.querySelector<HTMLElement>(".card-float-open")!;
+  open.click();
+  const place = thread.querySelector<HTMLElement>(".card-float-place")!;
+  expect([place.style.height, place.style.width]).toEqual(["181.375px", "420.75px"]);
+  expect([place.style.marginTop, place.style.marginBottom]).toEqual(["8px", "3.5px"]);
+  expect([shown.style.marginTop, shown.style.marginBottom]).toEqual(["0px", "0px"]);
+  expect(shown.style.getPropertyValue("--float-top")).toBe("116.5px");
+  open.click();
+  expect([shown.style.marginTop, shown.style.marginBottom]).toEqual(["8px", "3.5px"]);
+  expect(shown.style.marginLeft).toBe("");
+});
+
 test.each([
   { id: 1, avatar: "slime:color:gold" },
   { id: 2, avatar: "slime:violet-plain" },
