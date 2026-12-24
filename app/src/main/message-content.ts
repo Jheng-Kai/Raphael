@@ -154,6 +154,11 @@ const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 export interface OwnerWords { mentions: readonly MentionTarget[]; skills?: ReadonlyMap<string, number> }
 
+const SHORT_CHIP = 24;
+const MARKS_AND_CHIP = /([(\[{（「『《【〔〈“‘]*)(<code\b[^>]*>(?:[^<]|<\/?mark[^>]*>)*<\/code>|<a class="message-link[^"]*"[^>]*>.*?<\/a>|<button type="button" class="btn team-file[^"]*"[^>]*>.*?<\/button>)([)\]}）」』》】〕〉”’，。、；：！？,.;:!?]*)/g;
+const keepMarks = (html: string): string => html.replace(MARKS_AND_CHIP, (whole, opening: string, chip: string, closing: string) =>
+  (opening || closing) && [...chip.replace(/<[^>]*>/g, "").replace(/&[#\w]+;/g, "x")].length <= SHORT_CHIP ? `<span class="whole-word">${whole}</span>` : whole);
+
 function inline(text: string, query: string, markdown: boolean, urls: Set<string>, depth = 0, mentions: readonly MentionTarget[] = [], files?: KnownFiles, owner?: OwnerWords, inLink = false): string {
   let out = "", at = 0, plain = "";
   const flush = (): void => {
@@ -301,7 +306,7 @@ function inline(text: string, query: string, markdown: boolean, urls: Set<string
     }
     plain += text[at++];
   }
-  flush(); return depth ? out : out.replace(LEADING_CHIP, '$1<button type="button" class="btn team-file is-leading"');
+  flush(); return depth ? out : keepMarks(out.replace(LEADING_CHIP, '$1<button type="button" class="btn team-file is-leading"'));
 }
 
 function textHTML(text: string, words: (line: string) => string, tight = false): string {
@@ -325,9 +330,7 @@ function textHTML(text: string, words: (line: string) => string, tight = false):
 
 const SHORT_CELL = 12;
 const NUMBER_AND_UNIT = /<[^>]*>|(?<![\d.,])[+\-−±]?\d(?:[\d.,]*\d)?[ \u00a0][\p{L}%‰°][\p{L}\p{N}%‰°/]{0,5}(?![\p{L}\p{N}])/gu;
-const CODE_AND_CLOSER = /<code\b[^>]*>[^<]{1,24}<\/code>(?:<\/a>)?[)）\]」』、。，,.:：;；!！?？]+/g;
-const keepUnits = (html: string): string => html.replace(NUMBER_AND_UNIT, part => part.startsWith("<") ? part : `<span class="whole-word">${part}</span>`)
-  .replace(CODE_AND_CLOSER, part => part.includes("</a>") && !part.startsWith("<a") ? part : `<span class="whole-word">${part}</span>`);
+const keepUnits = (html: string): string => html.replace(NUMBER_AND_UNIT, part => part.startsWith("<") ? part : `<span class="whole-word">${part}</span>`);
 let cellHost: HTMLTemplateElement | undefined;
 const shownWords = (html: string): string => {
   const host = cellHost ??= document.createElement("template");

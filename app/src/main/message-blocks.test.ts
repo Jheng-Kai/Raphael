@@ -482,6 +482,21 @@ test("a short cell stays on one line in any column, and a number never leaves it
   expect(whole(cell(2, 1))).toEqual(["18 km/h"]);
   expect(cell(0, 1).textContent).toBe("130.8 GB (121.8 GiB)");
   el.innerHTML = replyContentHTML("| Item |\n| --- |\n| The virtual disk (`disk.raw`) of the computer |");
-  expect([...el.querySelectorAll("td .whole-word")].map(span => span.innerHTML.replace(/<code[^>]*>/, "<code>"))).toEqual(["<code>disk.raw</code>)"]);
+  expect([...el.querySelectorAll("td .whole-word")].map(span => span.innerHTML.replace(/<code[^>]*>/, "<code>"))).toEqual(["(<code>disk.raw</code>)"]);
   expect(readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n")).toContain(".message-table :is(.short, [data-brief], .whole-word) { white-space: nowrap; }");
+});
+
+test.each([
+  ["a paragraph", "請開啟設定檔（`disk.raw`）然後，打開 `config.toml`，再看。"],
+  ["a list item", "- 請開啟設定檔（`disk.raw`）然後，打開 `config.toml`，再看。"],
+  ["a quote", "> 請開啟設定檔（`disk.raw`）然後，打開 `config.toml`，再看。"],
+])("in %s the marks around a short code stay on its line, and its words stay as they were", (_, source) => {
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML(source);
+  expect([...el.querySelectorAll(".whole-word")].map(span => span.textContent)).toEqual(["（disk.raw）", "config.toml，"]);
+  expect(el.textContent).toContain("請開啟設定檔（disk.raw）然後，打開 config.toml，再看。");
+});
+
+test("a link chip keeps its brackets, and a long code may still wrap", () => {
+  const el = document.createElement("div"); el.innerHTML = replyContentHTML("請看（[說明頁面](https://example.com/help)）與（`a-very-long-configuration-name.toml`）。");
+  expect([...el.querySelectorAll(".whole-word")].map(span => span.textContent)).toEqual(["（說明頁面）"]);
 });

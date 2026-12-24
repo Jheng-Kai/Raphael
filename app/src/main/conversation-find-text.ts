@@ -20,6 +20,16 @@ export function findToggled(group: HTMLDetailsElement): boolean {
   return open === group.open;
 }
 
+const holdsTogether = (node: Node | null): boolean => node instanceof Element && node.matches(".whole-word");
+
+function followingNode(node: Node): Node | null {
+  let at = node;
+  while (!at.nextSibling && holdsTogether(at.parentNode)) at = at.parentNode!;
+  let next: Node | null = at.nextSibling;
+  while (holdsTogether(next)) next = next!.firstChild;
+  return next;
+}
+
 function findRuns(root: HTMLElement | DocumentFragment): TextRun[] {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const runs: TextRun[] = [];
@@ -45,13 +55,12 @@ function findRuns(root: HTMLElement | DocumentFragment): TextRun[] {
       last = undefined;
       continue;
     }
-    const part = parent.matches(".whole-word") ? parent : node;
-    if (last && last.nextSibling === part) {
+    if (last && followingNode(last) === node) {
       const run = runs[runs.length - 1]!;
-      run.nodes.push(part);
+      run.nodes.push(node);
       run.text += node.data;
-    } else runs.push({ nodes: [part], text: node.data });
-    last = part;
+    } else runs.push({ nodes: [node], text: node.data });
+    last = node;
   }
   return runs;
 }
@@ -81,8 +90,8 @@ export function markFindRuns(root: HTMLElement, query: string): { marks: HTMLEle
     let match = matches.next().value;
     if (!match || !query) continue;
     let offset = 0;
-    for (const part of code ? nodes.map(node => [node]) : [nodes]) {
-      const end = code ? offset + part[0]!.textContent!.length : text.length;
+    for (const node of nodes) {
+      const end = offset + node.textContent!.length;
       let start = offset;
       offset = end;
       if (match.index! >= end) continue;
@@ -106,9 +115,9 @@ export function markFindRuns(root: HTMLElement, query: string): { marks: HTMLEle
         match = matches.next().value;
       }
       if (start < end) fragment.append(text.slice(start, end));
-      const parent = part[0]!.parentElement!, painted = [...fragment.childNodes];
-      part[0]!.before(fragment);
-      for (const node of part) node.remove();
+      const parent = node.parentElement!, painted = [...fragment.childNodes];
+      node.before(fragment);
+      node.remove();
       restore.push(() => {
         if (!root.contains(parent) || painted[0]!.parentElement !== parent) return;
         const colors = code && deferredCode.get(code);
@@ -116,7 +125,7 @@ export function markFindRuns(root: HTMLElement, query: string): { marks: HTMLEle
           deferredCode.delete(code);
           code.innerHTML = colors;
         } else {
-          painted[0]!.before(...part);
+          painted[0]!.before(node);
           for (const node of painted) node.remove();
         }
       });
