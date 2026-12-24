@@ -227,7 +227,7 @@ export function createSettings(app: AppContext): SettingsPage {
   const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render(),
     directoryLead: role => cliDirectoryHTML(cliBrains.view(), role) });
   const analysis = createUsageAnalysis({
-    api: { usageAnalytics: (range) => api.usageAnalytics(range), usageByTool: (range) => api.usageByTool(range), membersList: () => api.membersList(getLocale()) },
+    api: { usageAnalytics: (range) => api.usageAnalytics(range), membersList: () => api.membersList(getLocale()) },
     redraw: () => { if (visible && pane === "usage" && usageTab === "analysis") render(); },
   });
   bindUsageReadings(el);
@@ -319,7 +319,7 @@ export function createSettings(app: AppContext): SettingsPage {
           },
         };
       default:
-        return rules.menuFor(k) ?? connections.menuFor(k) ?? analysis.menuFor(k);
+        return rules.menuFor(k) ?? connections.menuFor(k);
     }
   }
 

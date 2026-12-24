@@ -1120,48 +1120,42 @@ export function installMock(fixture, config = {}, target = window) {
       return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
     });
     const none = { total: 0, series: [] };
-    if (variant.usageEmpty) return { range, days, cost_by: { purpose: none, model: none, provider: none }, spend: { api_usd: 0, plan_usd: 0, unpriced: 0 }, members: [], tools: none, messages_by: { model: none, source: none } };
-    const wave = (seed, peak, digits = 2) => days.map((_, i) => {
-      const weekend = [0, 6].includes(new Date(`${days[i]}T00:00:00`).getDay()) ? 0.4 : 1;
-      return Number((peak * (0.2 + 0.8 * Math.abs(Math.sin(i * 1.3 + seed))) * weekend).toFixed(digits));
-    });
+    if (variant.usageEmpty) return { range, days, cost_by: { purpose: none, model: none, provider: none, billing: none, member: none }, spend: { api_usd: 0, plan_usd: 0, unpriced: 0 } };
+    const weekend = days.map(day => ([0, 6].includes(new Date(`${day}T00:00:00`).getDay()) ? 0.35 : 1));
+    const cents = days.map((_, i) => Math.round(62 * (0.25 + 0.75 * Math.abs(Math.sin(i * 1.3 + 0.2))) * weekend[i]));
     const breakdown = lines => {
-      const series = lines.map(([key, values, label]) => ({ key, label: label ?? key, values, total: values.reduce((a, b) => a + b, 0) }));
-      const total = series.reduce((sum, line) => sum + line.total, 0);
-      return { total, series: series.map(line => ({ ...line, share: total ? line.total / total : 0 })) };
+      const left = [...cents];
+      const series = lines.map(([key, share, seed, label], n) => {
+        const values = left.map((rest, i) => {
+          const part = n === lines.length - 1 ? rest : Math.min(rest, Math.round(cents[i] * share * (0.4 + 1.2 * Math.abs(Math.sin(i * 0.9 + seed)))));
+          left[i] -= part;
+          return part;
+        });
+        return { key, label: label ?? key, total: values.reduce((a, b) => a + b, 0) / 100, values: values.map(value => value / 100) };
+      });
+      const total = cents.reduce((a, b) => a + b, 0) / 100;
+      return { total, series: series.map(line => ({ ...line, share: line.total / total })) };
     };
-    const people = [[0, "拉斐爾", 214, 0.42, "openai/gpt-6-sol"], [1, "小晴", 96, 0.25, "anthropic/claude-sonnet-5.5"], [2, "小森", 71, 0.19, "openai/gpt-6-luna"],
-      [3, "小葵", 40, 0.08, "openai/gpt-6-luna"], [7, "阿哲", 18, 0.04, "openai/gpt-6-sol"], [8, "小安", 9, 0.02, "openai/gpt-6-luna"]];
-    const cost = count === 7 ? 4.62 : 17.94, scale = count === 7 ? 1 : 3.9;
+    const members = [["0", "拉斐爾", 0.4], ["1", "小晴", 0.22], ["2", "小森", 0.16], ["3", "小葵", 0.1], ["7", "阿哲", 0.07], ["__other__", "__other__", 0.05]]
+      .map(([key, label, share], i) => [key, share, i * 1.1 + 0.4, label]);
+    const total = cents.reduce((a, b) => a + b, 0) / 100, api = Math.round(total * 100 / 1.4) / 100;
     return {
       range, days,
-      spend: { api_usd: cost, plan_usd: Number((cost * 0.4).toFixed(2)), unpriced: 3 },
+      spend: { api_usd: api, plan_usd: Math.round((total - api) * 100) / 100, unpriced: 3 },
       cost_by: {
-        purpose: breakdown([["agent", wave(0.2, 0.42)], ["memory", wave(1.1, 0.12)], ["cleanup", wave(2.3, 0.08)], ["stt", wave(3.1, 0.05)], ["image", wave(4.2, 0.03)], ["__other__", wave(5.3, 0.02)]]),
-        model: breakdown([["openai/gpt-6-sol", wave(0.4, 0.38)], ["anthropic/claude-sonnet-5.5", wave(1.7, 0.18)], ["openai/gpt-6-luna", wave(2.9, 0.1)], ["__other__", wave(3.6, 0.05)]]),
-        provider: breakdown([["openrouter", wave(0.6, 0.45), "OpenRouter"], ["p2", wave(2.2, 0.14), "Anthropic"], ["p3", wave(3.8, 0.1), "OpenAI API"]]),
-      },
-      members: people.map(([id, name, turns, share, model]) => ({ id, name, role: "", turns: Math.round(turns * scale), cost_usd: Number((cost * share).toFixed(2)), plan_usd: Number((cost * share * 0.4).toFixed(2)), share,
-        models: [{ model, turns: Math.round(turns * scale), cost_usd: Number((cost * share).toFixed(2)) }] })),
-      tools: breakdown([["web_search", wave(0.3, 14, 0)], ["connection:Gmail", wave(1.4, 8, 0), "Gmail"], ["computer", wave(2.6, 5, 0)]]),
-      messages_by: {
-        model: breakdown([["openai/gpt-6-sol", wave(0.8, 22, 0)], ["anthropic/claude-sonnet-5.5", wave(2.1, 12, 0)], ["openai/gpt-6-luna", wave(3.3, 9, 0)]]),
-        source: breakdown([["app", wave(0.5, 26, 0)], ["telegram", wave(1.9, 10, 0)], ["routine", wave(2.8, 6, 0)]]),
+        purpose: breakdown([["agent", 0.55, 0.2], ["memory", 0.17, 1.1], ["cleanup", 0.11, 2.3], ["stt", 0.08, 3.1], ["image", 0.05, 4.2], ["__other__", 0.04, 5.3]]),
+        model: breakdown([["openai/gpt-6-sol", 0.55, 0.4], ["anthropic/claude-sonnet-5.5", 0.27, 1.7], ["openai/gpt-6-luna", 0.12, 2.9], ["__other__", 0.06, 3.6]]),
+        provider: breakdown([["openrouter", 0.65, 0.6, "OpenRouter"], ["p2", 0.22, 2.2, "Anthropic"], ["p3", 0.13, 3.8, "OpenAI API"]]),
+        billing: breakdown([["api", 0.71, 0.3], ["subscription", 0.29, 1.3]]),
+        member: breakdown(members),
       },
     };
-  };
-  const usageByTool = range => {
-    if (variant.usageEmpty) return { range, parts: [] };
-    const scale = range === "30d" ? 3.9 : 1;
-    const parts = [["messages", null, 412000, 1.31], ["tool_results", "web_read", 236000, 0.74], ["system", null, 198000, 0.21], ["output", null, 61000, 0.92],
-      ["tools", "builtin", 154000, 0.17], ["memory", null, 52000, 0.09], ["tool_results", "web_search", 48000, 0.15], ["skills", null, 31000, 0.04],
-      ["tools", "connected", 22000, 0.03], ["harness", null, 9000, 0.01], ["tool_results", "computer", 6000, 0.02]];
-    return { range, parts: parts.map(([part, name, tokens, cost]) => ({ part, name, tokens: Math.round(tokens * scale), cost_usd: Number((cost * scale).toFixed(4)), reported_cost_usd: Number((cost * scale).toFixed(4)) })) };
   };
   const usageContext = conversation_id => ({
     conversation_id,
     request: variant.usageEmpty ? null : {
-      at_ms: data.now, model: "openai/gpt-6-sol", turn_id: null, prompt: 61800, used: 62400, window: 200000,
+      at_ms: data.now, model: "openai/gpt-6-sol", turn_id: null, prompt: 61800, used: 62400, window: 200000, window_default: false, limit_share: 0.75, limit: 150000, conversation_limit: null, compactions: [],
+      history: [31000, 44000, 58000, 62400].map((used, i) => ({ at_ms: data.now - (3 - i) * 3600000, used, cache_read: Math.round(used * 0.7) })),
       input: 6200, cache_read: 55600, cache_write: 0, cache_write_long: 0, output: 600, reasoning: 0,
       makeup: { estimated: true, system: 7800, tools: { builtin: 9400, connected: 1200 }, skills: 1900, memory: 2600, messages: 27400, tool_results: { web_read: 9800, web_search: 1300 }, harness: 400 },
     },
@@ -2553,7 +2547,6 @@ export function installMock(fixture, config = {}, target = window) {
       case "integrations.disconnect": update(data.servers, p.id, { enabled: false, status: "disconnected", auth: "none" }); return { disconnected: true };
       case "usage.allowances": return data.allowances;
       case "usage.analytics": return usageAnalytics(p.range);
-      case "usage.by_tool": return usageByTool(p.range);
       case "usage.context": return usageContext(p.conversation_id);
       case "messaging.telegram.status": return data.messaging;
       case "messaging.accounts": return {accounts: []};

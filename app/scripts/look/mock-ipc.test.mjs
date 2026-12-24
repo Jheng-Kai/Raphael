@@ -244,12 +244,16 @@ describe("shared look IPC boundary", () => {
     expect((await call("usage.allowances")).brains.length).toBeGreaterThan(0);
     expect((await call("status.get")).spend.month_usd).toBeCloseTo(1.24);
     const week = await call("usage.analytics", { range: "7d" }), month = await call("usage.analytics", { range: "30d" });
-    expect([week.days.length, month.days.length, week.days.at(-1), month.members.length]).toEqual([7, 30, "2026-10-24", 6]);
+    expect([week.days.length, month.days.length, week.days.at(-1), month.cost_by.member.series.length]).toEqual([7, 30, "2026-10-24", 6]);
     expect(week.cost_by.purpose.series.map(series => series.key)).toEqual(["agent", "memory", "cleanup", "stt", "image", "__other__"]);
     expect(week.cost_by.purpose.series.every(series => series.values.length === 7)).toBe(true);
-    const parts = await call("usage.by_tool", { range: "7d" });
-    expect(parts.parts.map(part => part.part)).toContain("tool_results");
-    expect(parts.parts.every(part => part.tokens > 0 && part.cost_usd > 0)).toBe(true);
+    for (const reading of [week, month]) {
+      const total = reading.spend.api_usd + reading.spend.plan_usd;
+      for (const grouping of Object.values(reading.cost_by)) {
+        expect(grouping.total).toBeCloseTo(total);
+        expect(grouping.series.reduce((sum, series) => sum + series.total, 0)).toBeCloseTo(total);
+      }
+    }
     const context = await call("usage.context", { conversation_id: 80 });
     expect([context.conversation_id, context.request.prompt, context.request.input + context.request.cache_read]).toEqual([80, 61800, 61800]);
     const { estimated, tools, tool_results, ...rest } = context.request.makeup;
@@ -263,7 +267,7 @@ describe("shared look IPC boundary", () => {
     const call = (method, params = {}) => target.__TAURI_INTERNALS__.invoke("core_call", { method, params });
     expect((await call("usage.allowances")).brains).toEqual([]);
     expect((await call("status.get")).spend.month_usd).toBe(0);
-    expect((await call("usage.by_tool", { range: "7d" })).parts).toEqual([]);
+    expect((await call("usage.analytics", { range: "7d" })).cost_by.member.series).toEqual([]);
     expect((await call("usage.context", { conversation_id: 80 })).request).toBeNull();
   });
   it.each([undefined, -1])("rejects an approval without an explicit existing source turn (%s)", turn_id => {

@@ -653,7 +653,7 @@ describe("Models", () => {
     expect([...overview.matchAll(/data-usage-tab="(\w+)"/g)].map((m) => m[1])).toEqual(["overview", "analysis"]);
     expect(overview).toMatch(/<button type="button" class="tab" role="tab" aria-selected="true" id="usage-tab-overview"[^>]*>概覽<\/button>/);
     expect(overview).toContain('id="usage-panel-analysis" role="tabpanel" aria-labelledby="usage-tab-analysis" hidden></div>');
-    const analysis = tab("usage", { usageTab: "analysis", analysis: { range: "7d", group: "purpose", messages: "model", allPeople: false, data: null, people: new Map() } });
+    const analysis = tab("usage", { usageTab: "analysis", analysis: { range: "7d", group: "purpose", data: null, people: new Map() } });
     expect(analysis).toMatch(/<button type="button" class="tab" role="tab" aria-selected="true" id="usage-tab-analysis"[^>]*>分析<\/button>/);
     expect(analysis).not.toContain('data-row="raphael-spend"');
     expect(analysis).not.toContain("data-usage-host");
@@ -662,13 +662,13 @@ describe("Models", () => {
   });
 
   test("分析 starts with 詳細分析, a switch that is off until the owner turns it on for the member panel", () => {
-    const off = tab("usage", { usageTab: "analysis", analysis: { range: "7d", group: "purpose", messages: "model", allPeople: false, data: null, people: new Map() } });
+    const off = tab("usage", { usageTab: "analysis", analysis: { range: "7d", group: "purpose", data: null, people: new Map() } });
     expect(off).toMatch(/id="usage-panel-analysis"[^>]*><section class="sgroup"><div class="slist">/);
     const row = rowOf(off, "詳細分析");
     expect(row).toMatch(/class="tg"[^>]*data-k="detailed-analysis"/);
     expect(row).toContain('aria-checked="false"');
     expect(row).toContain("成員側欄");
-    const on = rowOf(tab("usage", { usageTab: "analysis", analysis: { range: "7d", group: "purpose", messages: "model", allPeople: false, data: null, people: new Map() }, device: { ...device, detailed_analysis: true } }), "詳細分析");
+    const on = rowOf(tab("usage", { usageTab: "analysis", analysis: { range: "7d", group: "purpose", data: null, people: new Map() }, device: { ...device, detailed_analysis: true } }), "詳細分析");
     expect(on).toContain('aria-checked="true"');
     expect(tab("usage")).not.toContain('data-k="detailed-analysis"');
   });
