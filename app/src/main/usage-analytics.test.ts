@@ -176,3 +176,9 @@ it("what is left of a window stays on one line", () => {
   const css = readFileSync(join(__dirname, "usage-analytics.css"), "utf8").replace(/\r\n/g, "\n");
   expect(css).toMatch(/^\.run-window-left \{[^}]*white-space: nowrap;/m);
 });
+
+it("a narrow card puts the bar of a window under its words", () => {
+  const css = readFileSync(join(__dirname, "usage-analytics.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.run-subscription \{[^}]*container-type: inline-size;/m);
+  expect(css).toMatch(/@container \(max-width: 360px\) \{[^@]*\.run-bar-track \{ grid-column: 1 \/ -1; grid-row: 2;/);
+});
