@@ -846,7 +846,8 @@ class MountedPicker implements ModelPicker {
         listEl.innerHTML = `<h4>${esc(t("chooser.favorites"))}</h4>${first}<h4>${esc(t("chooser.all"))}</h4>${listHTML(list, this.draft, pickerModels(this.o), !!this.o.onFavorite)}`;
       } else listEl.innerHTML = listHTML(list, this.draft, pickerModels(this.o), !!this.o.onFavorite);
       const missing = (source.cli?.available || source.account?.signed_in) && !source.models.length;
-      if (!list.rows.length) listEl.innerHTML = `<p class="mc-empty">${!missing && this.o.loading ? spinnerHTML() : esc(t(missing ? "missing.models" : "chooser.empty"))}</p>`;
+      const loading = !missing && this.o.loading;
+      if (!list.rows.length) listEl.innerHTML = `<p class="${loading ? "mc-empty" : "empty-card"}">${loading ? spinnerHTML() : esc(t(missing ? "missing.models" : source.models.length ? "conn.noMatch" : "chooser.empty"))}</p>`;
     }
     if (source.group === "subscriptions" && !source.models.length && (source.cli?.available || source.account?.signed_in)) {
       listEl.innerHTML += btn(esc(t("page.retry")), "sm", ' data-dlg="reload"') + noticeHTML("noModels", "models");

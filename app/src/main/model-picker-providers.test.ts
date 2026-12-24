@@ -26,13 +26,15 @@ test("only sources above twelve models show search and sort; maker dropdown requ
   const search = document.querySelector<HTMLInputElement>(".mc-search")!;
   search.value = "sonnet"; search.dispatchEvent(new Event("input", { bubbles: true }));
   expect(document.querySelectorAll(".mc-row")).toHaveLength(1);
+  search.value = "zzzz"; search.dispatchEvent(new Event("input", { bubbles: true }));
+  expect([...document.querySelectorAll(".mc-list > *")].map((node) => [node.className, node.textContent])).toEqual([["empty-card", "沒有符合的項目"]]);
 });
 test("enabled empty providers remain in the proper group and disabled providers disappear", () => {
   const provider: ModelProvider = { id: "local", name: "Ollama", kind: "ollama", base_url: "http://localhost:11434", enabled: true, has_key: false, models: 0, status: "unknown" };
   const sources = chooserSources({ role: "cleanup", catalog: catalog([]), providers: [provider, { ...provider, id: "off", enabled: false }], label: "Cleanup", current: "" });
   expect(sources.map((s) => [s.id, s.group])).toEqual([["local", "local"]]);
   mount([], [provider]); document.querySelector<HTMLButtonElement>('[data-source="local"]')!.click();
-  expect(document.querySelectorAll(".mc-row")).toHaveLength(0); expect(document.querySelector(".mc-empty")).not.toBeNull();
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(0); expect(document.querySelector(".mc-list > .empty-card")).not.toBeNull();
 });
 test("price fallback requires exact maker plus model identity, otherwise it is blank", () => {
   const direct = model("gpt-5", "p3"), router = { ...model("openai/gpt-5"), input_per_mtok: 1.25, output_per_mtok: 10 };

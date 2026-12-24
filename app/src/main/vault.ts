@@ -86,7 +86,7 @@ export function vaultHTML(v: VaultView): string {
     `<p class="dim">${esc(word("about"))}</p><input type="file" id="vault-file" accept=".csv,text/csv" hidden>` +
     (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "") + preview +
     tabs(filters.map(id => ({ id, label: word(id), count: v.entries.filter(e => id === "all" || e.kind === id).length, attrs: ` data-vault="filter" data-kind="${id}"` })), v.filter, { kind: "nav", label: word("title"), plain: true }) +
-    `<div class="vault-list${rows ? " slist skl" : ""}">${rows || `<p class="dim">${esc(v.loaded ? word("empty") : word("busy"))}</p>`}</div></section>`;
+    `<div class="vault-list${rows ? " slist skl" : ""}">${rows || `<p class="empty-card">${esc(v.loaded ? word("empty") : word("busy"))}</p>`}</div></section>`;
 }
 
 export function createVault(root: HTMLElement, redraw: () => void, onComposioChanged: () => void = () => {}) {

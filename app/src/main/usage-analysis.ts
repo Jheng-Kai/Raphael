@@ -74,7 +74,7 @@ const slot = (series: UsageSeries, i: number): string => (series.key === "__othe
 
 const heading = (title: string, controls = ""): string =>
   `<h2>${esc(title)}</h2>` + (controls ? `<div class="ua-controls">${controls}</div>` : "");
-const emptyLine = (text: string): string => `<p class="ua-line">${esc(text)}</p>`;
+const emptyLine = (text: string): string => `<p class="ua-line empty-card">${esc(text)}</p>`;
 
 const json = (values: string[]): string => esc(JSON.stringify(values));
 

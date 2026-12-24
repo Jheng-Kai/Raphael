@@ -69,6 +69,12 @@ describe("花費紀錄", () => {
     expect(host.innerHTML).not.toContain("__other__");
   });
 
+  test("a section with nothing says so on one quiet card", () => {
+    const host = draw({ data: EMPTY });
+    expect([...host.querySelectorAll(".ua-line")].every((line) => line.classList.contains("empty-card"))).toBe(true);
+    expect(host.querySelectorAll(".ua-line").length).toBeGreaterThan(0);
+  });
+
   test("the parts of a bar share its height with the gaps already taken out, and a bar too short for gaps has none", () => {
     const host = draw({ data: { ...WEEK, cost_by: { ...WEEK.cost_by, purpose: breakdown(line("agent", [1, 0.001, 0, 0, 0, 0, 1], 0.5), line("cleanup", [1, 0.001, 0, 0, 0, 0, 0.001], 0.5)) } } });
     const days = [...host.querySelectorAll<HTMLElement>(".ua-day")];

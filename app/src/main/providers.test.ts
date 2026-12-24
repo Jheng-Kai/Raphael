@@ -165,6 +165,9 @@ test("a saved provider tests once on open and shows searchable models with no fo
   fill("#pv-model-search", "gpt-y");
   expect(root.querySelectorAll(".pv-model-list li")).toHaveLength(1);
   expect(root.querySelector(".pv-model-list li")?.textContent).toContain("GPT Y");
+  fill("#pv-model-search", "zzzz");
+  expect([...root.querySelectorAll(".pv-model-list > *")].map((node) => [node.className, node.textContent])).toEqual([["empty-card", "沒有符合的項目"]]);
+  fill("#pv-model-search", "gpt-y");
   expect(root.querySelector(".pv-models h2, .pv-models h3")).toBeNull();
   panel.followEvent({ type: "ProvidersChanged" }); await flush();
   expect(api.providersTest).toHaveBeenCalledTimes(1);

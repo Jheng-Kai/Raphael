@@ -814,3 +814,9 @@ test("a service's choice says what it is as every Settings row does, on up to tw
   expect(services).toMatch(/^\.svc-srv \.lbl > \.d \{[^}]*-webkit-line-clamp: 2;[^}]*white-space: normal; \}$/m);
   expect(services).not.toMatch(/\.svc-srv[^{}]*\.d[^{}]*\{[^}]*(?:font-size|line-height)/);
 });
+
+test("every empty list is one card with a quiet centred line (R-UI-172)", () => {
+  const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
+  expect(sheet("styles")).toMatch(/^\.empty-card \{[^}]*justify-content: center;[^}]*border-radius: var\(--r-card\);[^}]*color: var\(--text-3\); text-align: center;/m);
+  expect(sheet("safety-rules")).toMatch(/^\.rules-none \{[^}]*text-align: center;/m);
+});

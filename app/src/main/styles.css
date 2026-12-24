@@ -396,6 +396,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .hdetail { padding: 0 var(--sp-2) var(--sp-3) 68px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .hdetail h4 { margin: var(--sp-1) 0 0; font-size: var(--fs-xs); font-weight: var(--weight-semibold); color: var(--text-3); }
 .hdetail .raw { font-size: var(--fs-sm); line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; user-select: text; }
+.empty-card { display: flex; align-items: center; justify-content: center; min-height: calc(20px + 2 * var(--sp-4) + var(--sp-1)); margin: 0; padding: var(--sp-3) var(--card-pad); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); font-size: var(--fs-sm); line-height: 20px; color: var(--text-3); text-align: center; text-wrap: pretty; }
 .empty { padding: 36px 0; text-align: center; color: var(--text-3); font-size: var(--fs-sm); }
 .empty .say { font-family: var(--voice); font-weight: var(--weight-semibold); color: var(--text); font-size: var(--fs-md); margin-bottom: var(--sp-1); }
 .more { display: block; height: 1px; margin-top: var(--sp-3); }
@@ -445,7 +446,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .modal-body .slist > .row + .row::before, .modal-body .slist > .note + .row::before { display: none; }
 :is(.set-content, .svc-page, .ms-pane) .slist > .row + .row::before { display: block; }
 .modal-body .sgroup > .data-heading { padding-inline: var(--card-pad); }
-:is(.modal-body, .svc-page, .ms-pane, .mb-dlg-body) :is(h1, .sgroup > h2, .sgroup > h3, .sgroup > .data-heading, .sgroup > .foot, .sgroup > .ua-line, .sgroup > .ua-note, .vault-heading h2, .vault > .dim, .run-allowance > header h2, .pv-directory h3, .pv-group-note, .set-content > .missing-note, .svc-view > .svc-why, .about-brand) { border-inline: var(--hair) solid transparent; }
+:is(.modal-body, .svc-page, .ms-pane, .mb-dlg-body) :is(h1, .sgroup > h2, .sgroup > h3, .sgroup > .data-heading, .sgroup > .foot, .sgroup > .ua-note, .vault-heading h2, .vault > .dim, .run-allowance > header h2, .pv-directory h3, .pv-group-note, .set-content > .missing-note, .svc-view > .svc-why, .about-brand) { border-inline: var(--hair) solid transparent; }
 .set-content { width: 100%; max-width: none; }
 .set-content > .missing-note { padding-inline: var(--card-pad); }
 .modal-scrim[data-standalone] .cs-card { max-width: none; }
