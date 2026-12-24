@@ -342,3 +342,14 @@ test("an opened disclosure in a reply takes the reply's own gaps, and one elsewh
   expect(rich).toContain(".ans .message-text .message-details > .details-body { padding: var(--sp-2) 0 0; }");
   expect(rich).toContain(":is(.ans, .message-details) .message-text .details-body > * + :is(*, .rich-block) { margin-block-start: var(--part-gap); }");
 });
+
+test("a displayed formula in a reply takes the gap of every other part, none at the bubble's edges, and is not cut (R-UI-186)", () => {
+  const rich = sheet("message-rich.css").split("\n");
+  expect(rich).toContain(".message-text .math-display { overflow-x: auto; text-align: center; }");
+  expect(rich).toContain(".message-text .math-display:where(:not(.ans *)) { margin: 0.5em 0; }");
+  expect(rich).toContain(".ans .message-text .math-display { position: relative; top: calc(-1 * var(--sp-2)); margin-block-end: calc(-2 * var(--sp-2)); padding-block: var(--sp-2); overflow-y: hidden; }");
+  expect(rich).toContain(".ans .message-text .math-display > .katex-display { margin: 0; }");
+  expect(rich.indexOf(".ans .message-text .math-display:last-child { margin-bottom: calc(-2 * var(--sp-2)); }"))
+    .toBeGreaterThan(rich.findIndex(line => line.includes(".message-text > :last-child { margin-bottom: 0; }")));
+});
+
