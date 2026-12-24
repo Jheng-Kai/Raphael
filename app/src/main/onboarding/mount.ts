@@ -758,7 +758,11 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (flow.step === "services" && e.target.id === "ob-find") {
       query = e.target.value;
       const list = root.querySelector<HTMLElement>("[data-ob-services-list]");
-      if (list) list.innerHTML = servicesListHTML(servicesView());
+      if (list) {
+        const restore = serverEntry ? keepInputs(list) : null;
+        list.innerHTML = servicesListHTML(servicesView());
+        restore?.();
+      }
     }
   }, { signal });
   wireKeyField(root, { inputId: "ob-composio-input", pasteSelector: '[data-ob="composio-paste"]', submit: (value) => void submitComposioKey(value), signal });

@@ -1,5 +1,7 @@
 # Onboarding
 
+R-GUIDE-02. Edit an own server in `onboarding-services`. Search for a different service and return. Check the address, masked token and caret.
+
 R-UI-35. In `onboarding-abilities` choose a speech service and change both model and voice. Check both choices in Settings.
 
 R-GUIDE-02. After completing `onboarding-abilities`, edits on the reused guide root no longer change service buttons.

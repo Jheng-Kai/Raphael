@@ -794,6 +794,37 @@ describe("step 2: the services", () => {
     expect(root.querySelector('[data-ob="composio-open"]')).not.toBeNull();
   });
 
+  test("service search keeps an open server draft, focus and selection across filtering", async () => {
+    await toServices();
+    const find = root.querySelector<HTMLInputElement>("#ob-find")!;
+    const search = (value: string) => {
+      find.value = value;
+      find.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    search("n8n");
+    await press('[data-ob="server-open"]');
+    const input = (key: string) => root.querySelector<HTMLInputElement>("#ob-server-" + key)!;
+    input("url").value = "https://example.com";
+    input("token").value = "sample";
+    const current = root.querySelector<HTMLInputElement>("#ob-find")!;
+    current.focus();
+    current.value = "github";
+    current.setSelectionRange(2, 2);
+    current.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(document.activeElement).toBe(current);
+    expect(current.selectionStart).toBe(2);
+    expect(root.querySelector('[data-item="github"]')).toBeTruthy();
+    expect(input("url").value).toBe("https://example.com");
+    input("token").focus();
+    input("token").setSelectionRange(1, 4, "backward");
+    current.value = "n8n";
+    current.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(input("token").value).toBe("sample");
+    expect(document.activeElement).toBe(input("token"));
+    expect([input("token").selectionStart, input("token").selectionEnd, input("token").selectionDirection]).toEqual([1, 4, "backward"]);
+    expect(root.querySelectorAll("#ob-server-token")).toHaveLength(1);
+  });
+
   test("a search finds n8n, its address and key, typed in its tile, add it as the owner's own server", async () => {
     api.integrationsAdd.mockResolvedValue({ server: { id: "srv-n8n" } });
     await toServices();

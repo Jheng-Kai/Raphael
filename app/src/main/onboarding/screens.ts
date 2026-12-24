@@ -310,6 +310,8 @@ export function serviceTilesHTML(v: ServicesState): string {
   const shown = v.query?.trim()
     ? matchServices(v.services, v.query).slice(0, FOUND_SHOWN)
     : popularServices(v.services.filter((s) => !ownServerForm(s.id)));
+  const editing = v.server && v.services.find(service => service.id === v.server!.id);
+  if (editing && !shown.includes(editing)) shown.unshift(editing);
   return shown.length ? shown.map((s) => serviceTile(s, v)).join("") : `<p class="ob-state">${esc(t("onboarding.connNone"))}</p>`;
 }
 
