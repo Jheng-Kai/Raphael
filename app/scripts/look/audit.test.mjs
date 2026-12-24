@@ -406,13 +406,13 @@ describe("rendered look checks", () => {
     const scroller = browser.document.querySelector(".ra-scroll"), tabs = browser.document.querySelector(".rz-tabs");
     tabs.checkVisibility = () => true;
     scroller.getBoundingClientRect = () => ({ top: 0 }); tabs.getBoundingClientRect = () => ({ bottom: 84, width: 200, height: 28 });
-    let at = { clear: 84, whole: 152, padding: 152 };
+    let at = { clear: 84, whole: 104, padding: 104 };
     vi.stubGlobal("document", browser.document); vi.stubGlobal("innerHeight", 771);
     vi.stubGlobal("getComputedStyle", () => ({ maskImage: `linear-gradient(rgba(0, 0, 0, 0) ${at.clear}px, rgb(245, 245, 245) ${at.whole}px)`, paddingTop: `${at.padding}px` }));
     try {
       expect(() => checkRendered("conversation-scroll-edge")).not.toThrow();
-      for (const changes of [{ clear: 60 }, { whole: 104, padding: 104 }, { padding: 104 }]) {
-        at = { clear: 84, whole: 152, padding: 152, ...changes };
+      for (const changes of [{ clear: 60 }, { whole: 96, padding: 96 }, { padding: 90 }]) {
+        at = { clear: 84, whole: 104, padding: 104, ...changes };
         expect(() => checkRendered("conversation-scroll-edge"), JSON.stringify(changes)).toThrow("the ramp under it is soft");
       }
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
