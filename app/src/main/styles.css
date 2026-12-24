@@ -803,8 +803,8 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
   .page h1 { font-size: var(--fs-h1); }
   .page .lede { font-size: var(--fs-md); }
   .page kbd { height: var(--h-ctl-sm); font-size: var(--fs-md); }
-  .page .field:not(.search, .conversation-card .field) { height: 38px; font-size: var(--fs-md); }
-  .page .field:not(.search, .conversation-card .field) input { font-size: var(--fs-md); }
+  .page .field:not(.search):not(:where(.conversation-card *)) { height: 38px; font-size: var(--fs-md); }
+  .page .field:not(.search):not(:where(.conversation-card *)) input { font-size: var(--fs-md); }
   .page .row .t { font-size: var(--fs-md); }
   .page .row .d, .page .row .ctl, .page .row .val { font-size: var(--fs-md); }
   .hist-top .row { min-height: 76px; padding-block: var(--sp-4); }
