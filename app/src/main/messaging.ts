@@ -1,4 +1,4 @@
-import { visibilityGate, windowVisible } from "./window-visibility";
+import { visibilityGate } from "./window-visibility";
 
 import * as api from "./api";
 import { describeError } from "./format";
@@ -120,7 +120,11 @@ export function messagingHTML(v: MessagingView): string {
   if (v.status === "loading") {
     return group([row(headName(title(kind), "", kind), "", `<span class="spin" role="status" aria-label="${esc(t("conn.loading"))}"></span>`, { cls: "msg-head" })]);
   }
-  if (v.status === "failed") return group([row(headName(title(kind), "", kind), "", "", { cls: "msg-head" }), note(st("err", words("msg.loadFailed", kind)), ' role="alert"')]);
+  if (v.status === "failed") {
+    const retry = btn(esc(t("members.profile.retry")), "sm", ` data-msg="retry" data-k="msg-retry:${kind}" aria-label="${esc(t("members.profile.retry"))} ${title(kind)}"`);
+    return group([row(headName(title(kind), "", kind), "", retry, { cls: "msg-head" }),
+      note(esc(t("msg.loadFailed", {p0: title(kind)})), ' role="alert"')]);
+  }
   if (!v.status.connected) return group(setupRows(v, kind));
   const s = v.status;
   const { dot, label, fault } = state(s, kind);
@@ -151,11 +155,12 @@ export const busySetupButton = (label: string, attrs: string, busy: boolean): st
   btn((busy ? `<span class="spin" aria-hidden="true"></span>` : "") + esc(label), "sm", attrs + (busy ? ' disabled aria-busy="true"' : ""));
 
 export function chatChannelsHTML(views: readonly (readonly [MessagingKind, MessagingView])[], busy: (intent: `setup-${MessagingKind}`) => boolean = () => false): string {
-  const connected = ([, v]: readonly [MessagingKind, MessagingView]): boolean => typeof v.status === "object" && v.status.connected;
-  const setUp = views.filter(connected).map(([kind, v]) => messagingHTML({ ...v, kind })).join("");
-  const rows = views.filter((entry) => !connected(entry)).map(([kind, v]) =>
+  const separate = ([, v]: readonly [MessagingKind, MessagingView]): boolean =>
+    v.status === "failed" || typeof v.status === "object" && v.status.connected;
+  const channels = views.filter(separate).map(([kind, v]) => messagingHTML({ ...v, kind })).join("");
+  const rows = views.filter(entry => !separate(entry)).map(([kind, v]) =>
     row(headName(title(kind), "", kind), "", v.status === "loading" ? `<span class="spin" role="status" aria-label="${esc(t("conn.loading"))}"></span>` : busySetupButton(t("members.setUp"), ` data-det="setup" data-intent="setup-${kind}" data-k="det-setup:${kind}" aria-label="${esc(`${t("members.setUp")} ${title(kind)}`)}"`, busy(`setup-${kind}`)), { cls: "msg-head", attrs: ` data-msg-kind="${kind}"` }));
-  return setUp + (rows.length ? `<section class="sgroup msg msg-chat-setup"><div class="slist">${rows.join("")}</div></section>` : "");
+  return channels + (rows.length ? `<section class="sgroup msg msg-chat-setup"><div class="slist">${rows.join("")}</div></section>` : "");
 }
 
 export interface MessagingHost {
@@ -237,7 +242,7 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
   };
   const view = (): MessagingView => ({ status, token, connecting, tokenError, busy, expanded, ...(ownTokenId ? { tokenId } : {}) });
 
-  const poll = visibilityGate(() => void refresh(), () => poller !== undefined && host.visible());
+  const poll = visibilityGate(() => void load(), () => poller !== undefined && host.visible());
 
   function schedule(): void {
     clearInterval(poller);
@@ -253,29 +258,20 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
     if (!same) redraw();
   }
 
-  async function refresh(): Promise<void> {
-    if (!host.visible() || !windowVisible()) return;
-    const mine = ++loads;
-    try {
-      const next = await ops.status();
-      if (mine === loads && !busy && next && typeof next === "object") take(next);
-    } catch {
-    }
-  }
-
   async function load(): Promise<void> {
+    if (busy || connecting) return;
     const mine = ++loads;
     try {
       const next = await ops.status();
-      if (mine !== loads) return;
-      if (!next || typeof next !== "object") throw new Error("no status");
-      status = next;
-      schedule();
+      if (mine !== loads || busy || connecting) return;
+      if (typeof next?.connected !== "boolean") throw new Error("no status");
+      take(next);
     } catch {
-      if (mine !== loads) return;
-      if (typeof status !== "object") status = "failed";
+      if (mine !== loads || busy || connecting) return;
+      status = "failed";
+      schedule();
+      redraw();
     }
-    redraw();
   }
 
   async function connect(): Promise<void> {
@@ -325,6 +321,13 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
     const button = target.closest<HTMLElement>("[data-msg]");
     if (!button) return false;
     switch (button.dataset.msg) {
+      case "retry":
+        if (status === "failed") {
+          status = "loading";
+          redraw();
+          void load();
+        }
+        return true;
       case "setup-link":
         void api.openLink(SETUP_URLS[kind]).catch((err) => toaster.info(describeError(err)));
         return true;

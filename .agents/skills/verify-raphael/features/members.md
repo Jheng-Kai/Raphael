@@ -1,5 +1,9 @@
 # Members and sidebar
 
+## Retrying a messaging status
+
+In member-panel-details fail one messaging read, initially and after connecting. That platform has a failure line and Retry, with no Set up or connection switch. Retry shows a spinner, then the returned state. The other platforms stay usable (R-PANEL-12).
+
 ## Library picture names
 
 From member-panel-library open a picture. The viewer and image both carry its displayed file title, including punctuation (R-PANEL-02).

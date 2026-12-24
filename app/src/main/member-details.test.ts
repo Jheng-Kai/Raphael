@@ -327,8 +327,10 @@ test("訊息平台: a bot not set up is one row whose 設定 asks the member in 
   expect([...suggest.querySelectorAll<HTMLElement>('[data-det="setup"]')].map((button) => button.dataset.intent)).toEqual(["setup-telegram", "setup-discord"]);
   suggest.querySelector<HTMLButtonElement>('[data-intent="setup-telegram"]')!.click(); await flush();
   expect(api.agentAskText).toHaveBeenCalledWith("幫我設定 Telegram", [], current, { intent: "setup-telegram" });
+  api.telegramStatus.mockResolvedValue(off);
+  api.messagingCall.mockResolvedValue(off);
   current = 0; panel.showMember(); await flush();
-  expect(panel.el.querySelectorAll('.mb-panel-suggest [data-det="setup"]').length).toBeGreaterThan(0);
+  expect(panel.el.querySelectorAll('.mb-panel-suggest [data-det="setup"]')).toHaveLength(3);
 });
 
 test("a routine's switch turns it on or off from the row without opening the editor", async () => {
@@ -589,4 +591,32 @@ test("opening a Library picture gives the viewer and its image the file title", 
   expect(viewer.getAttribute("aria-label")).toBe(title);
   expect(viewer.querySelector<HTMLImageElement>(".lb-img")!.alt).toBe(title);
   viewer.querySelector<HTMLButtonElement>(".lb-close")!.click();
+});
+
+test("a failed messaging read replaces stale setup or connection state and retries that platform alone", async () => {
+  const off = {connected: false, enabled: false, bot: null, allowed: [], pending: []};
+  const linked = {...off, connected: true, bot: {username: "sample"}};
+  api.memberMessagingStatus.mockImplementation(async (_id, kind) => kind === "slack" ? linked : off);
+  const panel = mount();
+  await flush();
+  expect(panel.el.textContent).toContain("@sample");
+  api.memberMessagingStatus.mockImplementation(async (_id, kind) => {
+    if (kind === "slack") throw new Error("offline");
+    return off;
+  });
+  panel.refreshChannels();
+  await flush();
+  const slack = () => panel.el.querySelector<HTMLElement>('[data-msg-kind="slack"]')!;
+  expect(slack().querySelector('[role="alert"]')!.textContent).toBe(t("msg.loadFailed", {p0: "Slack"}));
+  expect(slack().querySelector('[data-det="setup"], [role="switch"]')).toBeNull();
+  expect(panel.el.querySelectorAll('[data-det="setup"]')).toHaveLength(2);
+  api.memberMessagingStatus.mockClear().mockResolvedValueOnce(linked);
+  const retry = slack().querySelector<HTMLButtonElement>('[data-msg="retry"]')!;
+  retry.click();
+  retry.click();
+  expect(slack().querySelector(".spin")).not.toBeNull();
+  await flush();
+  expect(api.memberMessagingStatus).toHaveBeenCalledExactlyOnceWith(3, "slack");
+  expect(slack().textContent).toContain("@sample");
+  expect(slack().querySelector("[role=alert]")).toBeNull();
 });
