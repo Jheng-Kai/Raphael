@@ -186,6 +186,8 @@ Unit coverage checks the delivery gates. Native delivery and WebView2 recovery n
 
 ## Member panel tabs
 
+Leave Analysis open, turn off detailed analysis in Settings and return. Details opens and all three messaging rows finish loading.
+
 Open a group from Library or Computer. Return to the same member to keep the tab. Choose another member to see Details, including on Back and Forward.
 
 R-PANEL-01/02/03/04 require the existing member identity followed by shared Details / Library / Computer tabs. Details contains work, routines and conversations; Library uses the existing file chip; Computer holds the screen. Gear opens the member's settings, including the location and lifecycle controls. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the complete selected matrix and deferred native acceptance.

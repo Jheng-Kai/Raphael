@@ -689,3 +689,23 @@ test("a failed messaging read replaces stale setup or connection state and retri
   expect(slack().textContent).toContain("@sample");
   expect(slack().querySelector("[role=alert]")).toBeNull();
 });
+
+test("returning after Analysis is turned off reads all three Details channels once", async () => {
+  device = {detailed_analysis: true};
+  api.memberMessagingStatus.mockResolvedValue({connected: false, pending: []});
+  const panel = mount();
+  await flush();
+  panel.select("analysis");
+  panel.el.hidden = true;
+  panel.suspend();
+  api.memberMessagingStatus.mockClear();
+  device = {detailed_analysis: false};
+  panel.draw();
+  expect(api.memberMessagingStatus).not.toHaveBeenCalled();
+  panel.el.hidden = false;
+  panel.showMember(true);
+  await flush();
+  expect(panel.el.dataset.detailsTab).toBe("details");
+  expect(api.memberMessagingStatus.mock.calls).toEqual([[3, undefined], [3, "slack"], [3, "discord"]]);
+  expect(panel.el.querySelectorAll('[data-det="setup"]')).toHaveLength(3);
+});

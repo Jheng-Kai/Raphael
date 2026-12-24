@@ -104,6 +104,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     workTimer = setTimeout(() => { workTimer = undefined; if (!el.hidden) void loadWork(true); }, Math.min(1500, Math.max(0, workSince + 5000 - now)));
   }
   function select(page: DetailsTab): void {
+    if (!shownTabs().includes(page)) page = "details";
     const changed = tab !== page;
     if (changed) clearLayerForward();
     if (changed && tab === "library") libraryMedia.reset();
@@ -178,7 +179,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   function draw(): void {
     if (!visible()) return;
     const pages = shownTabs();
-    if (!pages.includes(tab)) tab = "details";
+    if (!pages.includes(tab)) { select("details"); return; }
     const member = host.member();
     const sameMember = drawnFor === member.id;
     const focused = document.activeElement as HTMLElement | null;
@@ -351,7 +352,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     refreshContext() { if (!el.hidden && tab === 'analysis') draw(); },
     showMember(keepTab) {
       suspend();
-      if (!keepTab || drawnFor !== host.member().id) tab = "details";
+      if (!keepTab || drawnFor !== host.member().id || !shownTabs().includes(tab)) tab = "details";
       if (!visible()) return;
       refreshChannels();
       if (!keepTab || drawnFor !== host.member().id) libraryFilter = "all";
