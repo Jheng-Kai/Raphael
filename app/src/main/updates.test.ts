@@ -71,9 +71,19 @@ it("the newer-data startup screen offers a retry if a waiting installation fails
   const stop = mountNewerDataUpdate(panel);
   try {
     await vi.advanceTimersByTimeAsync(2000);
-    expect(panel.querySelector(".startup-update-result")?.textContent).toBe(t("update.feedError"));
+    expect(panel.querySelector(".startup-update-result.is-failed")?.textContent).toBe(t("update.feedError"));
     expect(panel.querySelector("[data-startup-update]")?.textContent).toBe(t("update.now"));
     expect(api.updateControl).toHaveBeenCalledTimes(2);
+  } finally { stop(); }
+});
+
+it("an update that failed on the database recovery screen is marked as failed", async () => {
+  vi.mocked(api.updateControl).mockResolvedValueOnce(state("error", "1.2.0", "feed"));
+  const panel = document.createElement("main");
+  const stop = mountDatabaseRecovery(panel, { database: null, backup: null });
+  try {
+    panel.querySelector<HTMLElement>("[data-startup-update]")!.click();
+    await vi.waitFor(() => expect(panel.querySelector(".startup-update-result.is-failed")?.textContent).toBe(t("update.feedError")));
   } finally { stop(); }
 });
 

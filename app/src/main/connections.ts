@@ -751,6 +751,11 @@ function pairsHTML(f: ConnectionForm): string {
   return fld(label, adder, t(f.id ? "mcp.keepSecrets" : "conn.form.secretNote"));
 }
 
+function testReportHTML(report: string | undefined): string {
+  if (!report) return "";
+  return report.startsWith(t("mcp.testFailed")) ? `<p class="cs-test-failed" role="alert">${esc(report)}</p>` : `<p role="status">${esc(report)}</p>`;
+}
+
 function formHTML(f: ConnectionForm, mark: string): string {
   const off = f.busy;
   const disabled = off ? " disabled" : "";
@@ -774,7 +779,7 @@ function formHTML(f: ConnectionForm, mark: string): string {
     fld(t("conn.form.type"), typeSel) +
     fields +
     pairsHTML(f) +
-    (f.testReport ? `<p role="status">${esc(f.testReport)}</p>` : "") +
+    testReportHTML(f.testReport) +
     `</div></div><footer class="cs-foot">${error}${trust}` +
     actionRow({
       cls: "add-acts",

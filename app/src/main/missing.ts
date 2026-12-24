@@ -24,7 +24,7 @@ function mountStartupUpdate(panel: HTMLElement, instructions: () => string): () 
     const label = busy ? status || t("update.checking") : t(state === "waiting" ? "update.cancel" : "update.now");
     patchHTML(panel, `<div class="startup-update">${instructions()}` +
       (unavailable ? "" : btn(esc(label), "pri", ` data-startup-update${busy || state === "installing" ? " disabled" : ""}`)) +
-      `<p class="startup-update-result" role="status"${!status || busy ? " hidden" : ""}>${esc(status)}</p></div>`);
+      `<p class="startup-update-result${state === "error" ? " is-failed" : ""}" role="status"${!status || busy ? " hidden" : ""}>${esc(status)}</p></div>`);
   };
   const read = async (progress: boolean): Promise<void> => {
     try {
@@ -81,7 +81,7 @@ export function mountNewerDataUpdate(panel: HTMLElement): () => void {
       : btn(esc(t("update.openReleases")), "", " data-startup-releases");
     const slime = slimeSVG(parseSlime(RAPHAEL_SLIME)!, updating ? { state: "done", moving: true } : {});
     patchHTML(panel, `<div class="startup-update is-latest"><span class="startup-slime">${slime}</span>` +
-      `<p class="startup-update-result" role="status">${esc(line)}</p>${way}</div>`);
+      `<p class="startup-update-result${view?.state === "error" ? " is-failed" : ""}" role="status">${esc(line)}</p>${way}</div>`);
   };
   const update = async (action: "install" | "status"): Promise<void> => {
     if (action === "install") {

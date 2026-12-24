@@ -97,7 +97,7 @@
 .cs-page .page-bar .btn.cs-connect { line-height: calc(var(--h-ctl-sm) - 2px); }
 .cs .note { margin-top: var(--sp-3); }
 .cs-page > .note { margin-inline: var(--card-pad); }
-.cs .cs-box > .note.cs-tools-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--card-pad); }
+.cs .cs-box > .note.cs-tools-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--card-pad); color: var(--err); }
 .cs-page .cs-sec { margin-top: var(--sp-5); }
 .cs-page :is(.cs-desc, .cs-needs) + .cs-sec { margin-top: calc(var(--sp-6) - 1px); }
 .cs-page h3 { margin: 0 var(--card-pad) calc(var(--sp-1) + 2px); }
@@ -211,6 +211,7 @@
 .cs-form .fld .sel:is(:hover, [aria-expanded="true"]):not(:disabled) { background: color-mix(in srgb, var(--text) 5%, var(--float)); }
 .cs-form textarea.field { display: block; height: auto; min-height: 104px; padding-block: var(--sp-3); resize: vertical; font-family: var(--mono); font-size: var(--fs-xs); line-height: 20px; white-space: pre; }
 .cs-form .add-grid > p { margin: 0; font-size: var(--fs-xs); line-height: 18px; overflow-wrap: anywhere; }
+.cs-form .add-grid > p.cs-test-failed { color: var(--err); }
 .cs-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); padding: var(--sp-3) var(--sp-4) var(--sp-4) var(--body-pad); border-top: var(--hair) solid var(--row-line); }
 .cs-foot > .note { flex: 1 0 100%; margin: 0; }
 .cs-foot > .action-row { flex: none; flex-wrap: nowrap; }

@@ -15,4 +15,5 @@
 .main > .missing-note { margin: var(--window-controls-height) var(--sp-5) 0; }
 .startup-update.is-latest { gap: var(--sp-4); }
 .startup-update.is-latest .startup-update-result { color: var(--text); font-size: var(--fs-sm); }
+.startup-update .startup-update-result.is-failed { color: var(--err); }
 .startup-slime { display: inline-flex; align-items: flex-end; justify-content: center; width: 96px; height: 96px; container-type: size; }
