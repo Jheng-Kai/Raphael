@@ -83,3 +83,46 @@ it("unchanged reads after search, paging and category changes never replace a pr
   expect(redraw).toHaveBeenCalledOnce();
   expect(root.textContent).toContain("Changed");
 });
+
+it("preloaded apps and connected lists open at the top and Back restores each list", async () => {
+  const root = document.createElement("div");
+  root.className = "modal-body";
+  document.body.append(root);
+  api.toolsetsList.mockResolvedValue({ groups: [{
+    id: "notes", name: "Notes", enabled: true, status: "ready", auth: "none",
+    transport: "http", tools: [], args: [], env: [], headers: [], tool_count: 0,
+  }] });
+  let visible = false;
+  const redraw = vi.fn(() => {
+    const top = root.scrollTop;
+    root.innerHTML = connectionsHTML(control.view());
+    root.scrollTop = top;
+    control.painted();
+  });
+  const control = createConnections({ root, visible: () => visible, redraw, tryPrompt: vi.fn() });
+  await control.load();
+  visible = true;
+  redraw();
+  await control.load();
+  expect(redraw).toHaveBeenCalledOnce();
+  const click = (action: string, index = 0) => control.click(root.querySelectorAll(`[data-conn="${action}"]`)[index]);
+  for (const index of [0, 1]) {
+    root.scrollTop = 170 + index;
+    click("open-store", index);
+    expect(root.querySelector(".cs-page")).toBeTruthy();
+    expect(root.scrollTop).toBe(0);
+    root.scrollTop = 59;
+    click("back");
+    expect(root.scrollTop).toBe(170 + index);
+  }
+  click("connected");
+  expect(root.scrollTop).toBe(0);
+  root.scrollTop = 94;
+  click("open");
+  expect(root.scrollTop).toBe(0);
+  root.scrollTop = 20;
+  click("back");
+  expect(root.scrollTop).toBe(94);
+  click("back");
+  expect(root.scrollTop).toBe(171);
+});

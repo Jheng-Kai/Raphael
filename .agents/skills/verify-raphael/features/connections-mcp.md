@@ -1,5 +1,7 @@
 # Connections and MCP
 
+R-APPS-01. In `connect-apps` scroll before the first visit to an app, then return and try a second app. Repeat from `connect-apps-connected`. Each new page starts at the top and each Back restores its list.
+
 ## Approval for a new or changed MCP tool
 
 R-CONNECT-08. The model reads only descriptor text that was approved or that the app ships; a call never runs on a changed

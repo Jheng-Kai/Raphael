@@ -1709,7 +1709,7 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   function painted(): void {
     const panel = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>(".cs") : null;
-    if (panel && drawn === null) drawn = snapshot();
+    if (panel && drawn === null) { drawn = snapshot(); seen = navView(); }
     if (panel) bindNavLayer(panel, () => { if (form) backFromForm(); else back(); }, {
       active: () => !!form || !!open || screen === "connected",
       step: () => !!form?.busy,
