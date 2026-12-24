@@ -7458,7 +7458,7 @@ export function checkRendered(name, context = {}) {
       edges.push({ where, left: round(box.left), right: round(box.right), composer: [round(dock.left), round(dock.right)], owner: owner.length, replies: replies.length, hung });
     };
     for (const layer of document.querySelectorAll('#app-popover')) {
-      const anchor = document.querySelector('[aria-controls="app-popover"]'), strip = anchor?.closest('.pending-questions'), side = strip ? "right" : "left";
+      const anchor = document.querySelector('[aria-controls="app-popover"]'), strip = anchor?.closest('.pending-questions:not(.room-meeting-row)'), side = strip ? "right" : "left";
       const composer = strip ? anchor.closest('.ra-stage')?.querySelector(':scope > .ra-dock > .composer') : layer.matches('.completion-menu, .composer-plus') && anchor?.closest('.composer');
       if (!composer || !shown(layer)) continue;
       const box = layer.getBoundingClientRect(), dock = composer.getBoundingClientRect();

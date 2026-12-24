@@ -1032,14 +1032,14 @@ test("a member's own work is its own line that opens its conversation, and each 
  view.close();
 });
 
-test("the board a group's strip opens ends on the strip's right edge, its hairline included",async()=>{
+test("the board a group's pill opens hangs centred under it",async()=>{
  api.roomMessages.mockResolvedValue({messages:[],handoffs:[],decisions:[{id:4,member_id:0,text:'One stage owner'}]});
  const view=await pane();
  const toggle=view.el.querySelector<HTMLButtonElement>('.room-meeting-row button')!;
  toggle.getBoundingClientRect=()=>new DOMRect(101,40,768,32);
  const spies=[vi.spyOn(HTMLElement.prototype,"clientLeft","get").mockReturnValue(1),vi.spyOn(HTMLElement.prototype,"offsetWidth","get").mockReturnValue(360)];
  toggle.click();
- expect(parseFloat(document.getElementById("app-popover")!.style.left)+360).toBe(869);
+ expect(parseFloat(document.getElementById("app-popover")!.style.left)+180).toBe(485);
  toggle.click();
  for(const spy of spies)spy.mockRestore();
  view.close();
