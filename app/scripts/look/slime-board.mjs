@@ -106,7 +106,7 @@ export async function slimeBoard(rows, columns = 1, centered = false) {
       hold(svg, cell.after ?? 0);
       await new Promise(requestAnimationFrame);
       hold(svg, cell.after ?? 0);
-      if (["thinking", "working", "searching", "computer", "waiting", "blocked", "error"].includes(cell.then)) {
+      if (["working", "searching", "computer", "waiting", "blocked", "error"].includes(cell.then)) {
         const surface = svg.closest(".slime-surface"), give = performance.now() + 4000;
         const mounted = () => surface.querySelector(":scope > .slime-loop") && !surface.querySelector(":scope > .slime-loop[data-slime-loading]");
         while (!mounted() && performance.now() < give) await new Promise(requestAnimationFrame);
@@ -298,8 +298,8 @@ export async function slimePointer(page, selector) {
   if (!(toward.x > 1 && toward.y > 0.5)) throw new Error(`A slime does not look down and right at the pointer on its lower right: ${toward.glance}`);
   await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2);
   await pause(400);
-  const off = await read();
-  if (off.x === toward.x && off.y === toward.y) throw new Error(`A slime still follows the pointer once it has left the slime: ${off.glance}`);
+  const along = await read();
+  if (!(along.x >= toward.x && Math.abs(along.y) < 1)) throw new Error(`A slime does not look along its row at the pointer on the far end of it: ${along.glance}`);
   await page.mouse.move(0, 0);
   await leave();
   await pause(400);
@@ -319,5 +319,5 @@ export async function slimePointer(page, selector) {
   const released = await read();
   if (!["none", "1", "1 1"].includes(released.scale)) throw new Error(`A released slime does not come back: scale ${released.scale}`);
   await row.dispose();
-  return { check: "slime-pointer", glance: rest.glance, looksBack: hovering.glance, toward: toward.glance, pressed: pressed.scale };
+  return { check: "slime-pointer", glance: rest.glance, looksBack: hovering.glance, toward: toward.glance, along: along.glance, pressed: pressed.scale };
 }

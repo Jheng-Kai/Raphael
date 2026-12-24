@@ -56,7 +56,7 @@ export async function eventStorm(page, options) {
     }
     if (calm) {
       const areas = [".mb-list", ".mb-head", selector, ".mb-det"].map(css => document.querySelector(css)).filter(Boolean);
-      const moving = node => !!(node.nodeType === 1 ? node : node.parentElement)?.closest(".slime-surface:not([data-slime-still])");
+      const moving = node => !!(node.nodeType === 1 ? node : node.parentElement)?.closest(".slime-surface:not([data-slime-still]), [data-slime-eyes] .slime-gaze");
       const named = node => `${node.nodeName.toLowerCase()}${node.className && typeof node.className === "string" ? "." + node.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}`;
       const calmSeen = seen.calm = { replaced: [], emptied: [], blank: 0, frames: 0, probes: [], scrolls: [...document.querySelectorAll(".mb-scroll, .ra-scroll, .mb-det-scroll")].map(element => [element, element.scrollTop]) };
       for (const area of areas) for (const element of area.querySelectorAll("*")) {

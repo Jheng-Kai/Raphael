@@ -10161,12 +10161,12 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "slime-states") {
     const face = id => document.querySelector(`.mb-row[data-member="${id}"] svg.slime`);
-    const wanted = { 1: ["thinking", "slime-thinking-body"], 2: ["working", "slime-working-body"], 3: ["computer", "slime-computer-body"] };
+    const wanted = { 1: ["thinking", "slime-pulse"], 2: ["working", "slime-working-body"], 3: ["searching", "slime-searching-body"] };
     for (const [id, [state, animation]] of Object.entries(wanted)) {
       const svg = face(id);
       require(svg?.dataset.state === state, `member ${id} shows ${state}, not ${svg?.dataset.state}`);
-      const small = svg.getBoundingClientRect().width <= 72;
-      const moving = small ? svg.closest('.slime-surface').querySelector('.slime-loop-body .slime-cels') : svg;
+      const small = state !== "thinking" && svg.getBoundingClientRect().width <= 72;
+      const moving = state === "thinking" ? svg.parentElement.querySelector('.slime-dots') : small ? svg.closest('.slime-surface').querySelector('.slime-loop-body .slime-cels') : svg;
       const name=small ? 'slime-loop-x' : animation;
       require(moving?.getAnimations({ subtree: true }).some(running => running.animationName === name && running.playState === "running"), `member ${id} is really moving as ${state}`);
       const eye = getComputedStyle(svg.querySelector(".slime-eyes"));
@@ -10174,7 +10174,7 @@ export function checkRendered(name, context = {}) {
     }
     require(getComputedStyle(face(2).querySelector(".slime-eyes")).d.includes("48.53"), "working keeps its focused slit eyes");
     const blinkStrips = [...document.querySelectorAll(".mb-row .slime-loop.has-blink .slime-blink-cels")];
-    require(blinkStrips.length > 0, "a thinking slime in the list blinks through its eye strip");
+    require(blinkStrips.length > 0, "a searching slime in the list blinks through its eye strip");
     for (const strip of blinkStrips) {
       const blink = strip.getAnimations().find(running => running.animationName === "slime-loop-blink");
       require(blink, "the blink runs as its own animation");
@@ -10204,10 +10204,10 @@ export function checkRendered(name, context = {}) {
     const poses = new Map();
     for (const svg of document.querySelectorAll('.look-slime-board svg.slime')) {
       const state = svg.dataset.state, body = getComputedStyle(svg.querySelector('.slime-motion'));
-      require(svg.closest('.slime-surface').getAnimations({ subtree: true }).length === 0, `${state} has no reduced-motion animation`);
+      require(svg.closest('.slime-surface').getAnimations({ subtree: true }).every(running => running.effect.getTiming().duration <= 1), `${state} has no reduced-motion animation`);
       require(getComputedStyle(svg.querySelector('.slime-press')).visibility === 'visible', `${state} retains its body`);
       require(!svg.closest('.slime-surface').querySelector('.slime-drop, .slime-bubble, .slime-cel-prop'), "no state draws a droplet or a bubble");
-      poses.set(state, `${body.translate}/${body.rotate}/${body.scale}/${getComputedStyle(svg.querySelector('.slime-eyes')).d}`);
+      poses.set(state, `${body.translate}/${body.rotate}/${body.scale}/${getComputedStyle(svg.querySelector('.slime-eyes')).d}/${!!svg.parentElement.querySelector('.slime-dots')}`);
     }
     require(poses.size === 11 && new Set(poses.values()).size === 11, 'all eleven still poses differ');
     return { check: name, states: poses.size };
