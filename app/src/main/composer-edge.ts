@@ -10,3 +10,8 @@ export function composerEdge(inside: Element, own?: DOMRect): DOMRect {
 export function flushAnchor(rect: DOMRect): DOMRect {
   return new DOMRect(rect.left + MENU_EDGE, rect.top, rect.width - 2 * MENU_EDGE, rect.height);
 }
+
+export function heldWithin(anchor: Element, left: number, width: number): number {
+  const box = anchor.parentElement?.closest(".composer")?.getBoundingClientRect();
+  return box && width <= box.width ? Math.max(box.left, Math.min(left, box.right - width)) : left;
+}

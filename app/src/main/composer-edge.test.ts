@@ -5,7 +5,7 @@ import { mountPendingQuestions } from "./pending-questions";
 import { mountSlashMenu } from "./slash-menu";
 import { bindTeamMentions } from "./team-mentions";
 import type { MembersList, OwnerQuestion } from "./types";
-import { closeMenu, menuPlacement } from "./ui";
+import { closeMenu, menuPlacement, openPopover } from "./ui";
 
 vi.mock("./api", () => ({
   membersCommandsList: async () => ({ commands: [{ id: 1, member_id: 0, name: "review", description: "Words", template: "Words" }] }),
@@ -64,4 +64,24 @@ test("what a strip as wide as the box opens ends on the box's right edge, its ha
   strip.click();
   expect(parseFloat(document.getElementById("app-popover")!.style.left) + 302.4).toBeCloseTo(869, 5);
   document.head.replaceChildren();
+});
+
+test("a menu hung on a control in the message box moves only as far as the box's edge, and keeps the window's margins when wider", () => {
+  vi.spyOn(HTMLElement.prototype, "clientLeft", "get").mockReturnValue(1);
+  let width = 302;
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => width);
+  const { form } = box(360);
+  const chip = form.appendChild(document.createElement("button"));
+  const placed = (at: number, placement: "start" | "above" | "pointer"): number => {
+    chip.getBoundingClientRect = () => new DOMRect(at, 640, 60, 28);
+    openPopover(chip, "", { className: "menu", role: "dialog", ...(placement === "pointer" ? {} : { placement }) });
+    const left = parseFloat(document.getElementById("app-popover")!.style.left);
+    closeMenu();
+    return left;
+  };
+  expect(placed(420, "start")).toBe(419);
+  expect(placed(600, "start")).toBe(760 - 302);
+  expect(placed(420, "above")).toBe(400);
+  width = 380;
+  expect(placed(600, "start")).toBe(599);
 });
