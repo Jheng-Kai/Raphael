@@ -955,7 +955,7 @@ export const it = {
   "brains.ready": "Accesso effettuato",
   "conn.signedIn": "Accesso effettuato",
   "brains.signedOut": "Disconnesso",
-  "brains.install": "Guida d’installazione",
+  "brains.install": "Guida",
   "models.used": "Modelli in uso",
   "models.usage": "Utilizzo",
   "providers.back": "Torna ai fornitori",

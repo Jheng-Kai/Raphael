@@ -955,7 +955,7 @@ export const de = {
   "brains.ready": "Angemeldet",
   "conn.signedIn": "Angemeldet",
   "brains.signedOut": "Abgemeldet",
-  "brains.install": "Installationsanleitung",
+  "brains.install": "Anleitung",
   "models.used": "Verwendete Modelle",
   "models.usage": "Nutzung",
   "providers.back": "Zurück zu Anbietern",

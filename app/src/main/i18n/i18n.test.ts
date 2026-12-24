@@ -48,6 +48,12 @@ test("removing a skill or a package is asked and answered with the same verb in 
   }
 });
 
+test("the install guide button is short enough to leave a tool its whole name on the first run's tiles", () => {
+  for (const [locale, catalog] of Object.entries(catalogs)) {
+    expect((catalog as Record<string, string>)["brains.install"].length, locale).toBeLessThanOrEqual(20);
+  }
+});
+
 test("the floating card's collapse action has its own label in all fifteen locales", () => {
   expect(Object.keys(catalogs)).toHaveLength(15);
   for (const [locale, catalog] of Object.entries(catalogs)) {
