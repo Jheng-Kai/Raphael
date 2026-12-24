@@ -410,6 +410,22 @@ test("an image pasted into the composer is attached with its picture, and its wo
  view.el.requestSubmit();await flush();
  expect(send).toHaveBeenCalledWith("caption",[{name:"shot.png",mime:"image/png",data:"AAAAAA=="}]);
 });
+test("several files that fail to read in one room choice produce one notice and no send", async () => {
+  const {view, send} = mount();
+  view.setDraft("Keep this");
+  const files = ["one.txt", "two.txt", "three.txt"].map(name => {
+    const file = new File(["data"], name);
+    vi.spyOn(file, "arrayBuffer").mockRejectedValue(new Error());
+    return file;
+  });
+  view.addFiles(files);
+  view.el.requestSubmit();
+  await flush();
+  expect(send).not.toHaveBeenCalled();
+  expect(view.input.value).toBe("Keep this");
+  expect(document.querySelectorAll(".toast")).toHaveLength(1);
+  expect(document.querySelector(".toast")!.textContent).toContain("one.txt (+2)");
+});
 test("too many files says so and the first ones stay",async()=>{
  const {view}=mount();view.addFiles(Array.from({length:21},(_,i)=>png(`${i}.png`)));await new Promise(resolve=>setTimeout(resolve,10));await flush();
  expect(view.el.querySelectorAll(".cmp-chip")).toHaveLength(20);

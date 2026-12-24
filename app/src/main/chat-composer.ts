@@ -7,7 +7,8 @@ import "../shared/task-action.css";
 import { bindComposerHistory } from "./composer-history";
 import { mountRichField, richFieldOf } from "./composer-rich-field";
 import { bindComposerLearning, learnComposerCorrections } from "./composer-learning";
-import { ATTACH_MAX, TOTAL_MAX_BYTES, attachmentLimit, readComposerFile, attachRefusal, base64Of, bindFilePaste, draftFileHTML, fileKind, fileMime } from "./attachments";
+import { chooseFiles } from "./composer-files";
+import { readComposerFile, base64Of, bindFilePaste, draftFileHTML, fileKind } from "./attachments";
 import { wholeLinks } from "./composer-links";
 import { describeError } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
@@ -307,13 +308,8 @@ export function createChatComposer(options: { placeholder(): string; history?():
   };
   const addFiles = (list: readonly File[]): void => {
     const mine = revision, placed: { draft: DraftFile; file: File }[] = [];
-    for (const file of list) {
-      const mime = fileMime(file), name = file.name.trim() || `image.${mime.slice(mime.indexOf("/") + 1)}`;
-      const refusal = attachRefusal(files.length, mime, file.size, files.reduce((n, { wire }) => n + (wire.size ?? wire.data.length * 0.75), 0));
-      if (refusal === "count") { toaster.info(t("agent.attachTooMany", { p0: ATTACH_MAX })); break; }
-      if (refusal === "size") { toaster.info(t("agent.attachTooBig", { p0: name, p1: attachmentLimit(mime) / 1024 / 1024 })); continue; }
-      if (refusal === "total") { toaster.info(t("agent.attachTotal", { p0: TOTAL_MAX_BYTES / 1024 / 1024 })); continue; }
-      if (refusal === "empty") { toaster.info(t("agent.attachUnreadable", { p0: name })); continue; }
+    const choice = chooseFiles(list, files.map(f => f.wire));
+    for (const { file, name, mime } of choice.accepted) {
       const draft: DraftFile = { ...identify({ name, mime, data: "", size: file.size }), pending: true };
       if (fileKind(mime) === "image") draft.preview = URL.createObjectURL(file);
       files = [...files, draft];
@@ -336,12 +332,13 @@ export function createChatComposer(options: { placeholder(): string; history?():
           if (kept()) {
             files = files.filter(f => f.id !== id);
             draw();
-            toaster.info(t("agent.attachUnreadable", { p0: name }));
+            choice.unreadable.push(name);
           }
         } finally {
           if (draft.preview) URL.revokeObjectURL(draft.preview);
         }
       }
+      if (mine === revision) choice.report();
     });
   };
   const fit=():void=>{draw();};

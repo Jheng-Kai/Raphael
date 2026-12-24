@@ -20,6 +20,7 @@ import { mountCardFloat } from "../card-float";
 import { openRoutineView } from "../routine-view";
 import { createAttachmentMedia } from "../attachment-media";
 import { adoptPicture } from "../media-cache";
+import { chooseFiles } from "../composer-files";
 import { ATTACH_MAX, FILE_MAX_BYTES, TOTAL_MAX_BYTES, attachmentLimit, readComposerFile, attachRefusal, base64Of, bindFilePaste, draftFileHTML, fileMime, fileKind, mountStageDrop } from "../attachments";
 import { closeMediaLightbox, openMediaLightbox } from "../media-lightbox";
 import { keepReadingPlace } from "../reading-place";
@@ -1714,12 +1715,15 @@ export function createAgent(app: AppContext, places?: {
   function attachAll(list: readonly File[]): void {
     prediction.clear();
     const epoch = attachmentEpoch;
-    const placed: { file: File; id: number; mime: string; name: string }[] = [];
-    for (const file of list) {
-      const place = placeFile(file, attachmentType(file));
-      if (place === "stop") break;
-      if (place) placed.push(place);
-    }
+    const choice = chooseFiles(list, files);
+    const placed = choice.accepted.map(({ file, name, mime }) => {
+      const id = ++fileIds;
+      const preview = fileKind(mime) === "image" ? URL.createObjectURL(file) : undefined;
+      files = [...files, { id, name, mime, size: file.size, data: "", pending: true, ...(preview ? { preview } : {}) }];
+      const missing = missingFiles.findIndex(item => item.name === name && item.mime === mime);
+      if (missing >= 0) missingFiles.splice(missing, 1);
+      return { file, id, mime, name };
+    });
     if (!placed.length) return;
     drawFile();
     input.focus();
@@ -1728,30 +1732,16 @@ export function createAgent(app: AppContext, places?: {
     attachQueue = attachQueue.then(async () => {
       for (const place of placed) {
         if (epoch !== attachmentEpoch) break;
-        await readPlaced(place, epoch);
+        await readPlaced(place, epoch, choice.unreadable);
       }
+      if (epoch === attachmentEpoch) choice.report();
     }).finally(() => {
       attaching--;
       if (!attaching) composer.removeAttribute("aria-busy");
     });
   }
 
-  function placeFile(file: File, mime: string): { file: File; id: number; mime: string; name: string } | "stop" | null {
-    const name = file.name.trim() || `image.${mime.slice(mime.indexOf("/") + 1)}`;
-    const refusal = attachRefusal(files.length, mime, file.size, files.reduce((sum, item) => sum + (item.size ?? 0), 0));
-    if (refusal === "count") { toaster.info(t("agent.attachTooMany", { p0: ATTACH_MAX })); return "stop"; }
-    if (refusal === "size") { toaster.info(t("agent.attachTooBig", { p0: name, p1: attachmentLimit(mime) / 1024 / 1024 })); return null; }
-    if (refusal === "total") { toaster.info(t("agent.attachTotal", { p0: TOTAL_MAX_BYTES / 1024 / 1024 })); return null; }
-    if (refusal === "empty") { toaster.info(t("agent.attachUnreadable", { p0: name })); return null; }
-    const id = ++fileIds;
-    const preview = fileKind(mime) === "image" ? URL.createObjectURL(file) : undefined;
-    files = [...files, { id, name, mime, size: file.size, data: "", pending: true, ...(preview ? { preview } : {}) }];
-    const missing = missingFiles.findIndex(item => item.name === name && item.mime === mime);
-    if (missing >= 0) missingFiles.splice(missing, 1);
-    return { file, id, mime, name };
-  }
-
-  async function readPlaced(place: { file: File; id: number; mime: string; name: string }, epoch: number): Promise<void> {
+  async function readPlaced(place: { file: File; id: number; mime: string; name: string }, epoch: number, unreadable: string[]): Promise<void> {
     const kept = (): boolean => epoch === attachmentEpoch && files.some(file => file.id === place.id);
     let attached: WireAttachment;
     try {
@@ -1760,7 +1750,7 @@ export function createAgent(app: AppContext, places?: {
       if (!kept()) return;
       files = files.filter(file => file.id !== place.id);
       drawFile();
-      toaster.info(t("agent.attachUnreadable", { p0: place.name }));
+      unreadable.push(place.name);
       return;
     }
     if (!kept()) return;

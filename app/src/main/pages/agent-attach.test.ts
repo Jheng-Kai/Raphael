@@ -412,6 +412,22 @@ describe("the composer with images and PDFs", () => {
     vi.unstubAllGlobals();
   });
 
+  test("one choice reports unreadable files together and keeps the readable files", async () => {
+    const { pick, chips } = mount();
+    await flush();
+    const bad = new File(["text"], "lost.txt");
+    vi.spyOn(bad, "arrayBuffer").mockRejectedValue(new Error());
+    await pick(new File([], "empty.txt"), bad, png("ok.png"));
+    await vi.waitFor(() => expect(chips()).toEqual(["ok.png"]));
+    expect(toaster.info).toHaveBeenCalledOnce();
+    const shown = vi.mocked(toaster.info).mock.calls[0][0];
+    expect(shown).toContain("empty.txt");
+    expect(shown).toContain("lost.txt");
+    await pick(sized(png("a.png"), IMAGE_MAX_BYTES + 1), sized(png("b.png"), IMAGE_MAX_BYTES + 1));
+    expect(toaster.info).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(toaster.info).mock.lastCall![0]).toContain("a.png (+1)");
+  });
+
   test("a twenty-first file and an oversized document are refused before reading", async () => {
     const { pick, chips } = mount();
     await flush();
