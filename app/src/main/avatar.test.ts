@@ -219,3 +219,28 @@ test("a still has its box's device pixels, also at a pixel ratio a hair off its 
   expect(stillSide(32, 1.5000000596046448)).toBe(48);
   expect(stillSide(32, 1.2499999)).toBe(40);
 });
+
+test("only the captured pointer moves or ends a crop and lost capture releases the frame", async () => {
+  const { done, stage } = await openCrop();
+  const left = () => stage.querySelector("img")!.style.left;
+  const press = (type: string, pointerId: number, clientX: number) =>
+    stage.dispatchEvent(new PointerEvent(type, {pointerId, clientX, button: 0, bubbles: true}));
+  const before = left();
+  press("pointerdown", 1, 100);
+  press("pointerdown", 2, 80);
+  press("pointermove", 2, 50);
+  press("pointerup", 2, 50);
+  expect(left()).toBe(before);
+  press("pointermove", 1, 90);
+  expect(left()).not.toBe(before);
+  const after = left();
+  press("lostpointercapture", 1, 90);
+  expect(stage.hasAttribute("data-pressed")).toBe(false);
+  press("pointermove", 1, 70);
+  expect(left()).toBe(after);
+  press("pointerdown", 2, 100);
+  press("pointercancel", 2, 100);
+  expect(stage.hasAttribute("data-pressed")).toBe(false);
+  document.querySelector<HTMLButtonElement>('[data-act="crop-cancel"]')!.click();
+  expect(await done).toBeNull();
+});

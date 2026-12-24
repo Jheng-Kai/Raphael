@@ -4,7 +4,7 @@ import { isTopLayer, registerDismissal } from "./dismissals";
 import * as api from "./api";
 import { type AvatarCrop, ZOOM_MAX, cleanCrop, loadAvatar } from "./avatar";
 import { describeError } from "./format";
-import { decodedPicture } from "./picture-edit";
+import { decodedPicture, pictureDrag } from "./picture-edit";
 import { pickPicture, readPicture } from "./member-dialogs";
 import { croppedMemberPicture } from "./member-profile-resources";
 import type { WireAttachment } from "./types";
@@ -96,7 +96,9 @@ export async function cropDialog(url: string, title: () => string = () => t("set
       frame.style.cssText = ring.style.cssText = `left:${view.fx}px;top:${view.fy}px;width:${view.f}px;height:${view.f}px`;
       frame.hidden = ring.hidden = false;
     };
+    const drag = pictureDrag();
     const close = (result: AvatarCrop | null): void => {
+      drag.cancel();
       stopOutside();
       stopLocale();
       scrim.remove();
@@ -125,33 +127,20 @@ export async function cropDialog(url: string, title: () => string = () => t("set
         }
       }
     };
-    let held: { corner: Corner | null; x: number; y: number } | null = null;
     const local = (e: PointerEvent | WheelEvent): [number, number] => {
       const box = stage.getBoundingClientRect();
       return [e.clientX - box.left, e.clientY - box.top];
     };
-    stage.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      stage.setPointerCapture?.(e.pointerId);
-      const corner = (e.target as Element).closest<HTMLElement>("[data-corner]")?.dataset.corner as Corner | undefined;
-      held = { corner: corner ?? null, x: e.clientX, y: e.clientY };
-      stage.dataset.pressed = "";
+    stage.addEventListener("pointerdown", down => {
+      const corner = (down.target as Element).closest<HTMLElement>("[data-corner]")?.dataset.corner as Corner | undefined;
+      let last = down;
+      drag.start(stage, down, event => {
+        view = corner ? resizeCrop(view, corner, ...local(event), ...size)
+          : moveCrop(view, event.clientX - last.clientX, event.clientY - last.clientY, ...size);
+        last = event;
+        draw();
+      });
     });
-    stage.addEventListener("pointermove", (e) => {
-      if (!held) return;
-      const [w, h] = size;
-      if (held.corner) view = resizeCrop(view, held.corner, ...local(e), w, h);
-      else view = moveCrop(view, e.clientX - held.x, e.clientY - held.y, w, h);
-      held = { ...held, x: e.clientX, y: e.clientY };
-      draw();
-    });
-    const drop = (): void => {
-      held = null;
-      delete stage.dataset.pressed;
-    };
-    stage.addEventListener("pointerup", drop);
-    stage.addEventListener("pointercancel", drop);
     stage.addEventListener(
       "wheel",
       (e) => {
