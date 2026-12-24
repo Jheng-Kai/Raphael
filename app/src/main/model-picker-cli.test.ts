@@ -329,3 +329,8 @@ test("a subscription whose list could not be read says so on one card that holds
   expect(card.querySelector('button.btn.sm[data-dlg="reload"]')!.textContent).toBe(t("page.retry"));
   expect(readFileSync("src/main/model-picker.css", "utf8")).toMatch(/^\.mc-unread \{ flex-direction: column; gap: var\(--sp-2\); text-align: center; \}/m);
 });
+test("that no model is available is said only when no source offers one", () => {
+  expect(unread((cli) => cli.id === "codex").textContent).not.toContain(t("missing.noModels"));
+  picker.close(); document.body.innerHTML = "";
+  expect(unread(() => true).textContent).toContain(t("missing.noModels"));
+});
