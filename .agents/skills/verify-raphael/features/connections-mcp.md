@@ -398,6 +398,9 @@ name, one-line description, switch and detail chevron. Managed bridge
 servers are not duplicate rows. Tool switches are grouped by write/read in the
 detail. Disconnect (a custom server: delete) lives in the detail overflow and asks in the red dialog (`connections-delete`, `connector-uninstalled`).
 Custom MCP add/edit/test, command/HTTP, JSON paste and local discovery stay reachable.
+In `connections-paste-preview`, edit the JSON during or after Preview. The choices disappear and Import stays disabled
+until another preview has checked candidates. In `connections-discover`, deselect one server and fail the import.
+The choices remain, with the error beside them. Try again and check that only the checked IDs are sent (R-CONNECT-19).
 An edit to another server needs its headers typed again, as a model provider moved to another server needs its key (R-SECRET-02).
 
 The rows sit under two headings: `conn.apps` ("Apps") (their tools can be called now) and `conn.notConnected` ("Not connected")

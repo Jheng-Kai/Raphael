@@ -2,6 +2,12 @@
 
 Connected apps and accounts, the store, skills, shared templates and the cards that set them up. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## App connections in the window
+
+| ID | Date | Rule | Check | Gate | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-CONNECT-19 | 2026-12-24 | Editing pasted JSON invalidates the preview immediately, including one still being read. Import sends only checked candidates. A failure leaves the choices intact for another try. | vitest | hard | app/src/main/mcp-import.test.ts::the first edit invalidates both a pending preview and a displayed choice; app/src/main/mcp-import.test.ts::a failed import keeps the same checked and unchecked choices for retry |
+
 ## An app suggested without being asked
 
 | ID | Date | Rule | Check | Gate | Evidence |
