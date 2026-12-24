@@ -387,8 +387,8 @@ see [Member computer](member-computer.md#deleting-a-member-removes-its-computer)
 conversation list and nothing that makes one (one conversation per
 member, R-UI-103);
 `member-maker*` is `members.newMember` ("New teammate") as one small dialog (R-MAKER-01), slimes only (no pictures, for copyright; other people's bots come from the
-store). It is centred over the dimmed window, as wide as its slime picker needs (about 350 px in Chinese)
-and about 560 px high at most 600, nothing scrolling inside. Top to bottom: the title and ×, the large slime
+store). It is centred over the dimmed window, 442 px wide like the small dialogs
+and about 540 px high at most 600, nothing scrolling inside. Top to bottom: the title and ×, the large slime
 (96 px), the name (centred placeholder `members.name`, "Name", the only field), the same tabbed picker as a member's face popover
 (`slime-tabs.ts`, one component with two consumers: the dialog stands it in a `.menu.mb-avpop.cr-picker`
 wrapper and takes off only the popover's chrome), and `common.cancel` / `members.create` ("Create") at the right (`members.create` disabled until a name).
