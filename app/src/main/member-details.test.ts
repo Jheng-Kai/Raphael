@@ -523,7 +523,17 @@ describe("the panel's sections share one card pattern", () => {
     expect(card).not.toContain("padding");
     expect(css).toMatch(/^\.mb-det \{ --mb-row-pad: var\(--sp-3\); --mb-row-h: 38px; --mb-hair: var\(--row-line\);/m);
     expect(css).toMatch(/^\.mb-det \.lib-card\.mb-card \{ padding: var\(--sp-1\); \}$/m);
-    expect(css).toMatch(/^\.lib-row\.btn \{[^}]*padding: 0 var\(--sp-2\);/m);
+    const line = (selector: string) => css.split("\n").find(row => row.startsWith(selector + " {")) ?? "";
+    expect(line(".mb-det")).toContain("--mb-mark-col: 22px; --mb-mark-gap: var(--sp-2); --mb-mark-inset: calc(11px - var(--hair)); --mb-word-inset: calc(var(--mb-mark-inset) + var(--mb-mark-col) + var(--mb-mark-gap));");
+    expect(line(".mb-det .mb-rt.btn")).toContain("var(--mb-word-inset); text-align: left;");
+    expect(line(".mb-det .mb-rt .routine-sentence > .i")).toContain("left: calc(var(--mb-mark-inset) + (var(--mb-mark-col) - 20px) / 2);");
+    expect(line(".mb-det .member-msg .slist > .row")).toContain("var(--mb-word-inset); }");
+    expect(line(".mb-det .member-msg .slist > .row:is(.msg-head, .msg-person)")).toContain("padding-left: var(--mb-mark-inset);");
+    expect(line(".mb-det .member-msg :is(.msg-name, .msg-pair)")).toContain("gap: var(--mb-mark-gap);");
+    for (const selector of [".mb-det .member-msg .slist > .note", ".mb-det .member-msg .sgroup > .foot"]) expect(line(selector), selector).toContain("var(--mb-word-inset)");
+    expect(line(".lib-row.btn")).toContain("grid-template-columns: var(--mb-mark-col) minmax(0, 1fr); align-items: center; gap: var(--mb-mark-gap);");
+    expect(line(".lib-row.btn")).toContain("padding: 0 var(--sp-2) 0 calc(var(--mb-mark-inset) - var(--sp-1));");
+    expect(line(".lib-icon")).toContain("justify-self: center;");
     for (const selector of [".mb-routine-row", ".mb-det .member-msg .slist > .row", ".mb-det .mb-tab-body :is(section, .lib-group) > .mb-dh"]) {
       const rule = css.split("\n").find(line => line.startsWith(selector + " {"));
       expect(rule, selector).toMatch(/--mb-row-pad/);
