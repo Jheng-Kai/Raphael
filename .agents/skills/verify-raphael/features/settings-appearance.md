@@ -514,7 +514,7 @@ chosen at first; the check alone says a row is chosen, no row is filled at rest 
 only ground, and the two lines are a list's (20 and 18 px). `vault-import-preview`
 leaves one entry out with the pointer moved away, so the picture shows both states as they stay.
 Each entry is a row of Team skills' kind: its name over its site and hint, with nothing at its
-right. No row has a ⋯, and Settings has no right
+right, so the words run up to the chevron before they are cut. No row has a ⋯, and Settings has no right
 click (`settings-no-right-click`). Pressing the row opens the entry's own page in Safety's place
 (`vault-entry-page`): the way back and its title, its trash and the dialog's close on one row; every value as saved,
 masked, with an eye that shows it and hides it again (`vault-edit-values`); the owner deletes a value, types the new
