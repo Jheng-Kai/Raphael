@@ -21,6 +21,7 @@
 .au-room-heading:empty { display: none; }
 .au-room-heading > b { font-size: var(--pa-pill-fs); font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .au-room-faces { display: flex; gap: 0; flex-shrink: 0; }
+.au-room-rest { align-self: center; margin-left: var(--sp-1); font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
 .au-room-author { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .room-quote.is-missing { cursor: default; }
 .au-room-thread { padding: var(--sp-3) 0; }

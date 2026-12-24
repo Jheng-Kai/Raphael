@@ -116,7 +116,7 @@ class FakeElement extends FakeNode {
     if (selector === "button") return this.querySelectorAll(selector)[0] ?? null;
     if (selector === '[aria-checked="true"]') return this.children.find((child) => child.getAttribute("aria-checked") === "true") ?? null;
     if (selector === ".mt") return null;
-    if (selector === '[aria-haspopup="menu"]') return null;
+    if (['[aria-haspopup="menu"]', ".lang-variant-sel"].includes(selector)) return null;
     throw new Error(`the stand-in does not know ${selector}`);
   }
   addEventListener(): void {}

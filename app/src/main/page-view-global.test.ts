@@ -75,6 +75,7 @@ test("words that wrap grow the pill over a page upward a line at a time, the + a
   expect(field).toMatch(/min-height: 24px; max-height: calc\(5 \* 24px\); margin-block: var\(--sp-1\); line-height: 24px;/);
   expect(field).not.toMatch(/(^|[ ;])height:/);
   expect(strip(read("agent.css"))).toMatch(/\.cmp-input \{[^}]*overflow-y: auto;/);
+  expect(body(".ra-stage.is-page > .ra-dock .composer :is(.cmp-attach, .cmp-pair)")).toBe(" margin-block-end: calc((24px + 2 * var(--sp-1) - var(--pa-cmp-btn)) / 2); ");
 });
 
 const sections = (count: number): Report => ({

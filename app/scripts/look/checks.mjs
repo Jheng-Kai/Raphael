@@ -11329,7 +11329,7 @@ export function checkRendered(name, context = {}) {
     const members = visible(column) ? columnSwap() : [];
     if (name === "primary-column") return { check: name, members };
     const room = data.rooms[0], faces = [...document.querySelectorAll('.au-room-heading .au-room-participant')];
-    require(!room.member_ids.includes(0) && faces.length === room.member_ids.length, "every room member is still present, and Raphael is none of them");
+    require(!room.member_ids.includes(0) && faces.length === Math.min(4, room.member_ids.length), "the header shows up to four members, and Raphael is none of them");
     const crowned = faces.filter(face => face.querySelector('.au-room-crown'));
     require(crowned.length === 1 && crowned[0] === faces[0], "only the current chief wears the crown");
     require(data.members.find(m => m.id === data.primaryId).name === faces[0].dataset.tooltip.split(' · ')[0], "the room's face list follows primary display order");

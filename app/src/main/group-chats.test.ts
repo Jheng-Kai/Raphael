@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, HandoffView, Member } from "./types";
 import * as chatComposer from "./chat-composer";
@@ -976,4 +977,22 @@ test("one speaker's messages that follow each other are marked as one run, and a
   expect([...view.el.querySelectorAll<HTMLElement>(".au-room-message")].map(line => `${line.dataset.roomMessage}${line.classList.contains("is-continued") ? "+" : ""}`))
     .toEqual(["1", "2+", "3+", "4", "5", "6", "7+", "8"]);
   view.close();
+});
+
+test.each([[2, 2, undefined], [4, 4, undefined], [9, 4, "+5"], [24, 4, "+20"]])("the header of a group of %i shows %i faces and counts the rest", async (size, faces, more) => {
+  const members = Array.from({ length: size }, (_, at) => ({ id: at + 1, name: `Member ${at + 1}`, avatar: null, role: "" }));
+  const plain = await api.membersList();
+  api.membersList.mockResolvedValue({ ...plain, members });
+  api.roomsList.mockResolvedValue({ rooms: [{ ...room, member_ids: members.map(member => member.id) }] });
+  const view = await pane();
+  const heading = view.el.querySelector(".au-room-heading")!;
+  expect(heading.querySelectorAll(".au-room-participant")).toHaveLength(faces as number);
+  expect(heading.querySelector(".au-room-rest")?.textContent).toBe(more);
+  expect(heading.querySelector(".au-room-rest")?.getAttribute("data-tooltip")?.split(" · ").length).toBe(more ? size - 4 : undefined);
+  expect(heading.querySelector("b")?.textContent).toBe("Launch");
+  const css = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".au-room-rest { align-self: center; margin-left: var(--sp-1); font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }");
+  view.close();
+  api.membersList.mockResolvedValue(plain);
+  api.roomsList.mockResolvedValue({ rooms: [room] });
 });

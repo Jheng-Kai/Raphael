@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { markScrolled, markScrolling } from "./scroll-marks";
+import { markScrolled, markScrolling, markUnder } from "./scroll-marks";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ""; });
@@ -97,4 +97,22 @@ test("the composer's long words show their scroll bar only while they scroll, as
   expect(field.hasAttribute("data-scrolling")).toBe(false);
   stop();
   expect(readFileSync("src/main/styles.css", "utf8")).toContain(":is(.main, .modal-body, [data-pane-scroll], .mc-scroll, .cmp-input):not([data-scrolling])::-webkit-scrollbar-thumb:not(:hover, :active) { background-color: transparent; }");
+});
+
+test("the list of members is marked only while rows lie above it, and fades its head then, open or folded", () => {
+  document.body.innerHTML = `<aside class="side"><nav class="mb-scroll"></nav></aside><nav class="mb-scroll"></nav>`;
+  const [list, other] = [...document.querySelectorAll<HTMLElement>(".mb-scroll")] as [HTMLElement, HTMLElement];
+  const stop = markUnder(document);
+  scrollTo(list, 1);
+  scrollTo(other, 1);
+  expect([list.hasAttribute("data-under"), other.hasAttribute("data-under")]).toEqual([true, false]);
+  scrollTo(list, 0);
+  expect(list.hasAttribute("data-under")).toBe(false);
+  stop();
+  scrollTo(list, 5);
+  expect(list.hasAttribute("data-under")).toBe(false);
+  const css = readFileSync("src/main/sidebar.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".side .mb-scroll[data-under] { mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-5), var(--text) calc(100% - var(--side-fade)), transparent); }");
+  expect(css.match(/data-under/g)).toHaveLength(1);
+  expect(readFileSync("src/main/main.ts", "utf8")).toContain("markUnder(document);");
 });
