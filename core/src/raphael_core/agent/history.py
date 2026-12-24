@@ -18,6 +18,7 @@ from .interruption import CLOSED, CONTINUATION, cause as unfinished_cause
 from .quotes import quote_from_wire
 from .conversations import Conversations
 from .public_events import event_text
+from .receipts import clear_detached_receipts, detach_receipts
 from .actions import is_action
 
 logger = logging.getLogger(__name__)
@@ -288,8 +289,12 @@ class AgentHistory:
                     self._conn.execute("UPDATE pages SET version=? WHERE turn_id=? AND version IS NULL", (len(versions), old.id))
                 self._set_pages_aside(old.id)
                 waiting = self._conn.execute(
-                    "SELECT 1 FROM agent_inbox WHERE turn_id=? AND state IN ('queued','steering')", (old.id,),
+                    "SELECT json_extract(payload_json,'$.original_read_id') FROM agent_inbox"
+                    " WHERE turn_id=? AND state IN ('queued','steering')", (old.id,),
                 ).fetchone()
+                position = waiting[0] if waiting else old.read_id or old.id
+                if admission is not None and position is not None:
+                    admission = json.dumps({**json.loads(admission), "original_read_id": position}, ensure_ascii=False)
                 if waiting:
                     self._conn.execute("UPDATE agent_inbox SET state='terminal', outcome='cancelled', settled_at_ms=?"
                                        " WHERE turn_id=?", (self._now_ms(), old.id))
@@ -297,7 +302,7 @@ class AgentHistory:
                     self._conn.execute("DELETE FROM agent_turns_fts WHERE rowid=?", (old.id,))
                     place = None
                 else:
-                    self._delete(old.id)
+                    self._delete(old.id, keep_receipt=True)
             cursor = self._conn.execute(
                 "INSERT INTO agent_turns (id, created_at_ms, session_id, question, route, prefix,"
                 " text, detail, status, cost_usd, source, model, attachments, member_id, peer_id, quote, conversation_id, scope, room_id, thread_id, source_turn_id, failure)"
@@ -799,6 +804,7 @@ class AgentHistory:
             self._conn.execute("DELETE FROM agent_messages")
             self._conn.execute("DELETE FROM agent_steps")
             self._conn.execute("DELETE FROM agent_turns_fts WHERE rowid > 0")
+            clear_detached_receipts(self._conn)
             cursor = self._conn.execute("DELETE FROM agent_turns")
         return cursor.rowcount
 
@@ -812,7 +818,9 @@ class AgentHistory:
         with self._conn:
             return self._delete(turn_id)
 
-    def _delete(self, turn_id: int) -> bool:
+    def _delete(self, turn_id: int, *, keep_receipt: bool = False) -> bool:
+        if keep_receipt:
+            detach_receipts(self._conn, turn_id)
         self._conn.execute("UPDATE worker_tasks SET turn_id = NULL WHERE turn_id = ?", (turn_id,))
         self._conn.execute("DELETE FROM agent_messages WHERE turn_id = ?", (turn_id,))
         self._conn.execute("DELETE FROM agent_steps WHERE turn_id = ?", (turn_id,))
@@ -909,11 +917,15 @@ class AgentHistory:
                 forget_request(self._conn, turn_id)
             versions = self.versions(turn_id)
             if not versions:
-                return take_back and self._delete(turn_id)
+                return take_back and self._delete(turn_id, keep_receipt=True)
             last = versions.pop()
+            previous = self._conn.execute(
+                "SELECT seq, json_extract(payload_json,'$.original_read_id') AS read_id FROM agent_inbox WHERE turn_id=?",
+                (turn_id,),
+            ).fetchone()
             turn = self.get(turn_id)
             self._set_pages_aside(turn_id)
-            self._delete(turn_id)
+            self._delete(turn_id, keep_receipt=True)
             fields = ("created_at_ms", "session_id", "question", "attachments", "quote", "source", "route",
                       "prefix", "text", "detail", "status", "model", "failure")
             self._conn.execute(
@@ -921,6 +933,16 @@ class AgentHistory:
                 f" VALUES (?, ?, ?, {', '.join('?' for _ in fields)})",
                 (turn_id, turn.member_id, turn.conversation_id, *(last[key] for key in fields)),
             )
+            if previous and previous["read_id"] is not None:
+                outcome = ("failed" if last["status"] in ("error", "expired") else
+                           "cancelled" if last["status"] in ("cancelled", "denied", "superseded") else "completed")
+                self._conn.execute(
+                    "INSERT INTO agent_inbox(turn_id,request_id,member_id,conversation_id,seq,state,outcome,"
+                    "payload_json,created_at_ms,settled_at_ms) VALUES (?,?,?,?,?,'terminal',?,?,?,?)",
+                    (turn_id, last["session_id"], turn.member_id, turn.conversation_id, previous["seq"], outcome,
+                     json.dumps({"read_id": previous["read_id"], "text": last["question"]}, ensure_ascii=False),
+                     last["created_at_ms"], self._now_ms()),
+                )
             self._insert_versions(turn_id, versions)
             self._bring_pages_back(turn_id, turn_id, current=last["version"])
             self._conn.executemany(
@@ -979,6 +1001,7 @@ class AgentHistory:
             self._conn.execute(f"DELETE FROM agent_messages WHERE turn_id IN ({ids})", both)
             self._conn.execute(f"DELETE FROM agent_steps WHERE turn_id IN ({ids})", both)
             self._conn.execute(f"DELETE FROM agent_turns_fts WHERE rowid IN ({ids})", both)
+            clear_detached_receipts(self._conn, member_id)
             cursor = self._conn.execute(f"DELETE FROM agent_turns WHERE {theirs}", both)
         return cursor.rowcount
 

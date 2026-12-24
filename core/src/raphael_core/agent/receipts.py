@@ -8,6 +8,22 @@ def channel_key(session, message):
     return f"{session}#{message}"
 
 
+def detach_receipts(conn, turn_id):
+    conn.execute(
+        "UPDATE channel_receipts SET turn_id=0, state='given_up', retry_at_ms=NULL WHERE turn_id=?",
+        (turn_id,),
+    )
+
+
+def clear_detached_receipts(conn, member_id=None):
+    if member_id is None:
+        conn.execute("DELETE FROM channel_receipts WHERE turn_id=0")
+    elif member_id == 0:
+        conn.execute("DELETE FROM channel_receipts WHERE turn_id=0 AND channel_key NOT GLOB 'member:*'")
+    else:
+        conn.execute("DELETE FROM channel_receipts WHERE turn_id=0 AND channel_key GLOB ?", (f"member:{member_id}:*",))
+
+
 class ChannelReceipts:
     def __init__(self, conn, now_ms):
         self.conn, self.now_ms = conn, now_ms
@@ -22,6 +38,8 @@ class ChannelReceipts:
         )
 
     def reopen(self, turn_id, key):
+        if not turn_id:
+            return
         with self.conn:
             if not self.conn.execute(
                 "UPDATE channel_receipts SET state='pending',attempts=0,retry_at_ms=NULL,received_at_ms=? WHERE turn_id=?",
@@ -34,6 +52,8 @@ class ChannelReceipts:
             self.conn.execute("DELETE FROM channel_receipts WHERE channel_key=?", (key,))
 
     def of_turn(self, turn_id):
+        if not turn_id:
+            return None
         return self.conn.execute("SELECT * FROM channel_receipts WHERE turn_id=?", (turn_id,)).fetchone()
 
     def is_sent(self, turn_id):
