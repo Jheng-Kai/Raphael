@@ -1,5 +1,6 @@
-interface TextRun { nodes: ChildNode[]; text: string }
+interface TextRun { nodes: ChildNode[]; text: string; code?: Element }
 
+const continuations = new WeakMap<HTMLElement, HTMLElement[]>();
 const deferredCode = new WeakMap<Element, string>();
 const temporaryToggles = new WeakMap<HTMLDetailsElement, boolean>();
 
@@ -22,7 +23,7 @@ export function findToggled(group: HTMLDetailsElement): boolean {
 function findRuns(root: HTMLElement | DocumentFragment): TextRun[] {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const runs: TextRun[] = [];
-  let last: ChildNode | undefined, previousCode: Element | null = null;
+  let last: ChildNode | undefined;
   while (walker.nextNode()) {
     const node = walker.currentNode as Text, parent = node.parentElement;
     if (!parent || parent.closest(".table-chart, .message-chart, svg, .rich-head, .rich-note, .diagram-view, .rich-form, .katex-mathml")) continue;
@@ -36,8 +37,11 @@ function findRuns(root: HTMLElement | DocumentFragment): TextRun[] {
     if (hidden && root.contains(hidden) && !(event && hidden.classList.contains("work-body"))) continue;
     const code = parent.closest(".message-code pre code");
     if (code) {
-      if (code !== previousCode) runs.push({ nodes: [...code.childNodes], text: code.textContent ?? "" });
-      previousCode = code;
+      const run = runs[runs.length - 1];
+      if (run?.code === code) {
+        run.nodes.push(node);
+        run.text += node.data;
+      } else runs.push({ nodes: [node], text: node.data, code });
       last = undefined;
       continue;
     }
@@ -62,37 +66,62 @@ export function findPattern(query: string): RegExp {
   return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
 }
 
+export function setFindCurrent(mark: HTMLElement, current: boolean): void {
+  mark.classList.toggle("is-current", current);
+  if (current) mark.setAttribute("aria-current", "true");
+  else mark.removeAttribute("aria-current");
+  for (const piece of continuations.get(mark) ?? []) piece.classList.toggle("is-current", current);
+}
+
 export function markFindRuns(root: HTMLElement, query: string): { marks: HTMLElement[]; clear(): void } {
   const marks: HTMLElement[] = [], restore: (() => void)[] = [];
   const pattern = findPattern(query);
-  for (const { nodes, text } of findRuns(root)) {
-    let start = 0;
-    const fragment = document.createDocumentFragment();
-    for (const match of text.matchAll(pattern)) {
-      const at = match.index!;
-      if (at > start) fragment.append(text.slice(start, at));
-      const mark = document.createElement("mark");
-      mark.dataset.findMatch = String(marks.length);
-      mark.textContent = match[0];
-      marks.push(mark); fragment.append(mark);
-      start = at + match[0].length;
-    }
-    if (!start) continue;
-    if (start < text.length) fragment.append(text.slice(start));
-    const parent = nodes[0]!.parentElement!, painted = [...fragment.childNodes];
-    nodes[0]!.before(fragment);
-    for (const node of nodes) node.remove();
-    restore.push(() => {
-      if (!root.contains(parent) || painted[0]!.parentElement !== parent) return;
-      const colors = deferredCode.get(parent);
-      if (colors !== undefined) {
-        deferredCode.delete(parent);
-        parent.innerHTML = colors;
-      } else {
-        painted[0]!.before(...nodes);
-        for (const node of painted) node.remove();
+  for (const { nodes, text, code } of findRuns(root)) {
+    const matches = text.matchAll(pattern);
+    let match = matches.next().value;
+    if (!match || !query) continue;
+    let offset = 0;
+    for (const part of code ? nodes.map(node => [node]) : [nodes]) {
+      const end = code ? offset + part[0]!.textContent!.length : text.length;
+      let start = offset;
+      offset = end;
+      if (match.index! >= end) continue;
+      const fragment = document.createDocumentFragment();
+      while (match && match.index! < end) {
+        const at = match.index!, after = at + match[0].length;
+        if (at > start) fragment.append(text.slice(start, at));
+        const mark = document.createElement("mark");
+        if (at >= start) marks.push(mark);
+        else {
+          const first = marks[marks.length - 1]!;
+          const pieces = continuations.get(first) ?? [];
+          pieces.push(mark);
+          continuations.set(first, pieces);
+        }
+        mark.dataset.findMatch = String(marks.length - 1);
+        mark.textContent = text.slice(Math.max(at, start), Math.min(after, end));
+        fragment.append(mark);
+        start = after;
+        if (after > end) break;
+        match = matches.next().value;
       }
-    });
+      if (start < end) fragment.append(text.slice(start, end));
+      const parent = part[0]!.parentElement!, painted = [...fragment.childNodes];
+      part[0]!.before(fragment);
+      for (const node of part) node.remove();
+      restore.push(() => {
+        if (!root.contains(parent) || painted[0]!.parentElement !== parent) return;
+        const colors = code && deferredCode.get(code);
+        if (code && colors !== undefined) {
+          deferredCode.delete(code);
+          code.innerHTML = colors;
+        } else {
+          painted[0]!.before(...part);
+          for (const node of painted) node.remove();
+        }
+      });
+      if (!match) break;
+    }
   }
   return { marks, clear() { for (const undo of restore) undo(); } };
 }
