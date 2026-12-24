@@ -75,3 +75,7 @@ test("a chosen tile of the first run is filled as a chosen row is, in both theme
 test("the keyboard ring of the details panel's edge handle stays inside the window", () => {
   expect(css("members.css")).toContain(":root[data-keys] .det-edge:focus-visible { outline-offset: -2px; }");
 });
+
+test("Raphael's tabs are centred while they fit and start at the left when they do not", () => {
+  expect(css("proactive.css")).toContain(".rz-tabs { display: flex; justify-content: center; justify-content: safe center;");
+});
