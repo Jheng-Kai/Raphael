@@ -808,3 +808,9 @@ test("a heading and a footnote carry their card's hairline, and the pages' colum
   expect(shared).toMatch(/^\.modal-nav \{[^}]*padding: var\(--nav-pad\) 0 var\(--nav-pad\) var\(--nav-pad\);/m);
   expect(shared).toMatch(/^\.modal-nav > \* \{ width: calc\(var\(--set-nav\) - 2 \* var\(--nav-pad\)\); \}$/m);
 });
+
+test("a service's choice says what it is as every Settings row does, on up to two lines (R-UI-187)", () => {
+  const services = read(join(MAIN, "services.css")).replace(/\r\n/g, "\n");
+  expect(services).toMatch(/^\.svc-srv \.lbl > \.d \{[^}]*-webkit-line-clamp: 2;[^}]*white-space: normal; \}$/m);
+  expect(services).not.toMatch(/\.svc-srv[^{}]*\.d[^{}]*\{[^}]*(?:font-size|line-height)/);
+});

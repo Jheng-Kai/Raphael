@@ -14,8 +14,8 @@
 
 .slist > .btn.svc-srv { width: 100%; gap: var(--sp-3); flex-wrap: nowrap; border: 0; background: transparent; font-weight: var(--weight-regular); text-align: start; }
 .slist > .svc-srv > .lbl { min-width: 0; }
-.svc-srv .lbl > :is(.t, .d) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slist .svc-srv .d { margin-top: 0; font-size: var(--fs-2xs); line-height: 1.2; }
+.svc-srv .lbl > .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svc-srv .lbl > .d { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; }
 .svc-srv :is(.ic, .chev) { display: inline-flex; flex: none; color: var(--text-3); }
 .svc-srv > .ctl { flex: none; flex-wrap: nowrap; }
 :where(:root[data-keys]) .btn.svc-srv:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
