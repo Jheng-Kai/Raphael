@@ -847,7 +847,8 @@ test("a control focused in a Settings page is never scrolled under its bar (R-UI
 
 test("a page's head keeps its three columns wherever it stands, and only a dialog makes it stay (R-UI-182)", () => {
   const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
-  expect(shared).toMatch(/^\.page-bar \{ display: grid; grid-template-columns: minmax\(var\(--bar-h, var\(--h-ctl-lg\)\), 1fr\) minmax\(0, auto\) minmax\(var\(--bar-h, var\(--h-ctl-lg\)\), 1fr\); align-items: center;/m);
+  expect(shared).toMatch(/^\.page-bar \{ display: grid; grid-template-columns: minmax\(max-content, 1fr\) minmax\(0, auto\) minmax\(max-content, 1fr\); column-gap: var\(--sp-2\); align-items: center;/m);
+  expect(shared).toMatch(/^\.page-bar::before, \.page-bar::after \{ content: ""; grid-area: 1 \/ 1; width: var\(--bar-h, var\(--h-ctl-lg\)\); \}$/m);
   expect(shared).toMatch(/^\.modal-body \.page-bar \{ position: sticky;/m);
   expect(shared).not.toMatch(/^\.page-bar \{[^}]*sticky/m);
 });

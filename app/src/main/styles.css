@@ -466,9 +466,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .modal[data-scrolled] .modal-body:not(:has(.page-bar))::before { content: ""; display: block; position: sticky; z-index: 3; top: calc(-1 * var(--body-top, var(--body-pad))); height: var(--bar-h); margin: calc(-1 * var(--body-top, var(--body-pad))) 0 calc(var(--body-top, var(--body-pad)) - var(--bar-h)); }
 .modal[data-scrolled] .modal-body .page-bar { pointer-events: auto; }
 .modal > .btn.icon.close-button.modal-x { position: absolute; z-index: 5; top: 8px; right: 8px; }
-.page-bar { display: grid; grid-template-columns: minmax(var(--bar-h, var(--h-ctl-lg)), 1fr) minmax(0, auto) minmax(var(--bar-h, var(--h-ctl-lg)), 1fr); align-items: center; height: var(--bar-h, var(--h-ctl-lg)); margin: 0 0 var(--sp-5); }
+.page-bar { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); column-gap: var(--sp-2); align-items: center; height: var(--bar-h, var(--h-ctl-lg)); margin: 0 0 var(--sp-5); }
 .modal-body .page-bar { position: sticky; z-index: 4; top: calc(-1 * var(--body-top, var(--body-pad))); margin: calc(-1 * var(--body-top, var(--body-pad))) calc(var(--bar-w) - var(--body-pad)) var(--sp-5) calc(-1 * var(--body-pad)); padding-left: var(--bar-w); pointer-events: none; }
-.page-bar > * { pointer-events: auto; }
+.page-bar::before, .page-bar::after { content: ""; grid-area: 1 / 1; width: var(--bar-h, var(--h-ctl-lg)); }
+.page-bar::after { grid-column: 3; justify-self: end; }
+.page-bar > * { grid-row: 1; pointer-events: auto; }
 .page-bar > .back-button { grid-column: 1; justify-self: start; }
 .page-bar-t { grid-column: 2; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-sm); line-height: 20px; }
 .page-bar-t > :is(h1, h2, span:not(.ic)) { min-width: 0; margin: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--fs-sm)/20px var(--ui); }
