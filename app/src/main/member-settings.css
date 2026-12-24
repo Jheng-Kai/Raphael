@@ -95,6 +95,7 @@
 .ms-fields > label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
 :where(.ms-fields) .mb-fin { width: 100%; min-height: calc(var(--h-field) + var(--sp-3) + 1px); padding: var(--sp-3) calc(var(--sp-4) + 1px); border-color: var(--tile-edge); border-radius: var(--r-card); background: var(--rise); font-size: var(--fs-sm); line-height: 20px; color: var(--text); }
 .ms-fields .mb-ta { font-family: var(--mono); font-size: var(--fs-xs); }
+:where(:root:not([data-theme="dark"]) .ms-fields) .ms-text { border-color: var(--field-edge); }
 .ms-actions { justify-content: flex-end; margin-top: var(--sp-3); }
 .ms-actions .btn { min-height: var(--h-field); padding: 0 calc(var(--sp-3) - 1px); font-size: var(--fs-sm); line-height: calc(var(--h-field) - 2px); }
 
