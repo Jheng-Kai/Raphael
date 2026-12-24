@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { mountModelPicker, modelPickerHTML, type ModelPicker, type PickerRole } from "./model-picker";
 import type { CatalogModel, CliBrain } from "./types";
@@ -312,4 +313,19 @@ test("the foot names the model on one line and where it comes from on the next, 
   const [first, second] = document.querySelector(".mc-selection")!.textContent!.split("\n");
   expect(first).toBe(`${t("chooser.selection")}Claude Opus 5.5`);
   expect(second).toMatch(/^Claude Code.* ·\u00a0/);
+});
+
+const unread = (read: (cli: CliBrain) => boolean) => {
+  const slot = document.createElement("div"); document.body.append(slot);
+  picker = mountModelPicker(slot, { role: "answer", catalog: null, clis: clis.map((cli) => read(cli) ? { ...cli, models: [] } : cli), current: "cli:codex", label: "Answer", onChoose: vi.fn(), onSources: vi.fn() });
+  picker.open(); click('[data-source="cli:codex"]');
+  return document.querySelector(".mc-list")!;
+};
+test("a subscription whose list could not be read says so on one card that holds Retry", () => {
+  const list = unread((cli) => cli.id === "codex");
+  expect(list.querySelectorAll(".empty-card")).toHaveLength(1);
+  const card = list.querySelector(".empty-card.mc-unread")!;
+  expect(card.querySelector("span")!.textContent).toBe(t("missing.models"));
+  expect(card.querySelector('button.btn.sm[data-dlg="reload"]')!.textContent).toBe(t("page.retry"));
+  expect(readFileSync("src/main/model-picker.css", "utf8")).toMatch(/^\.mc-unread \{ flex-direction: column; gap: var\(--sp-2\); text-align: center; \}/m);
 });

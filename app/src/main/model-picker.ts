@@ -907,7 +907,9 @@ class MountedPicker implements ModelPicker {
       if (!list.rows.length) listEl.innerHTML = `<p class="${loading ? "mc-empty" : "empty-card"}">${loading ? spinnerHTML() : esc(t(missing ? "missing.models" : source.models.length ? "conn.noMatch" : "chooser.empty"))}</p>`;
     }
     if (source.group === "subscriptions" && !source.models.length && (source.cli?.available || source.account?.signed_in)) {
-      listEl.innerHTML += btn(esc(t("page.retry")), "sm", ' data-dlg="reload"') + noticeHTML("noModels", "models");
+      listEl.querySelector(".empty-card")?.remove();
+      listEl.innerHTML += `<div class="empty-card mc-unread" role="status"><span>${esc(t("missing.models"))}</span>${btn(esc(t("page.retry")), "sm", ' data-dlg="reload"')}</div>` +
+        noticeHTML("noModels", "models");
     }
     const model = this.effortModel();
     const supported = model?.reasoning_efforts ?? [];
