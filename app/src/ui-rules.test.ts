@@ -579,7 +579,7 @@ describe("translations", () => {
 });
 
 describe("icons", () => {
-  const SIZES = new Set(["16px", "18px", "20px", "var(--menu-icon)", "var(--menu-mark)"]);
+  const SIZES = new Set(["16px", "18px", "20px", "var(--menu-icon)"]);
   const NOT_ICONS = new Set([".slime-cels > svg", ".slime-prop-cels > svg", ".slime-blink-cels > svg", ".window-button svg", ".rs-spark > svg", ".rc-svg", ".rc-disc > svg"]);
   const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
   const cssFiles = [...mainFiles.filter((f) => f.endsWith(".css")), ...overlaySheets];
@@ -594,7 +594,7 @@ describe("icons", () => {
       ),
     );
 
-  test("an icon is shown at 16 to 20 px, in a menu at 15 and its search mark at 13, never smaller but for the marks named here", () => {
+  test("an icon is shown at 16 to 20 px, in a menu at 15, never smaller but for the marks named here", () => {
     const GLASS = new Map([[".field.search > .i", "14px"], [".ra-find-ic .i", "14px"]]);
     const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"], [".sys.event-line > .i", "var(--fs-xs)"]]);
     const bad = iconRules().flatMap(({ file, selector, body }) =>
@@ -604,8 +604,10 @@ describe("icons", () => {
     );
     expect(iconRules().length).toBeGreaterThan(10);
     expect(bad).toEqual([]);
-    const defined = cssFiles.flatMap((file) => [...strip(read(file)).matchAll(/([^{}]+)\{[^{}]*?--menu-icon: ([^;]+); --menu-mark: ([^;]+);/g)].map(([, selector, icon, mark]) => [rel(file), selector!.trim(), icon, mark]));
-    expect(defined).toEqual([["styles.css", ".menu", "15px", "13px"]]);
+    const defined = cssFiles.flatMap((file) => [...strip(read(file)).matchAll(/([^{}]+)\{[^{}]*?--menu-icon: ([^;]+);/g)].map(([, selector, icon]) => [rel(file), selector!.trim(), icon]));
+    expect(defined).toEqual([["styles.css", ".menu", "15px"]]);
+    expect(read(join(MAIN, "composer-brain.css"))).toContain(".cb-check .tick { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6;");
+    expect(read(join(MAIN, "styles.css"))).toContain(".menu .ck .tick { width: 16px; height: 16px; stroke-width: 1.6; }");
   });
 
   test("an icon keeps the stroke of 2 it is drawn for, and only the way back and the close are drawn with 1.6", () => {

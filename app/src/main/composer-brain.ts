@@ -12,7 +12,7 @@ import {
 import { knownCatalog, knownClis, rememberCatalog, rememberClis } from "./brain-lists";
 import { RAPHAEL_ID } from "./members";
 import type { BrainSettings, CatalogModel, ChatGptStatus, CliBrain, MainEvent, Member, ModelCatalog, ModelProvider } from "./types";
-import { btn, closeMenu, esc, ico, backButton, openPopover, placeMenu, toaster } from "./ui";
+import { CHECK, btn, closeMenu, esc, ico, backButton, openPopover, placeMenu, toaster } from "./ui";
 import { describeError } from "./format";
 import { optionalRead } from "./startup-reads";
 import { findsName } from "./find-match";
@@ -126,7 +126,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     const row = (model: CatalogModel): string => {
       const words = !usableFor(model, "answer") ? reasonText(fitFor(model, "answer").reason) || t("missing.modelFormat") : chooserPrice(model, all, "answer");
       return `<button type="button" role="radio" class="cb-row" data-model="${esc(model.id)}" aria-checked="${model.id === checked}"${usableFor(model, "answer") ? "" : " disabled"}>` +
-        `<span class="cb-name"><b>${esc(model.name)}</b>${words ? `<small>${esc(words)}</small>` : ""}</span>${model.id === checked ? `<span class="cb-check" aria-hidden="true">${ico("check")}</span>` : ""}</button>`;
+        `<span class="cb-name"><b>${esc(model.name)}</b>${words ? `<small>${esc(words)}</small>` : ""}</span>${model.id === checked ? `<span class="cb-check" aria-hidden="true">${CHECK}</span>` : ""}</button>`;
     };
     const empty = `<p class="cb-empty">${esc(t("chooser.empty"))}</p>`;
     if (!item) return empty;
@@ -155,7 +155,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
       const words = sourceConnected(o, item) ? t(item.group === "subscriptions" ? "brains.subscription" : item.group === "local" ? "providers.local" : "providers.apiKey") : t("chooser.off", { p0: item.name });
       return `<button type="button" class="menu-action cb-source" data-cb-source="${esc(item.id)}" aria-pressed="${item.id === now}">${sourceMarkHTML(item)}` +
         `<span class="cb-name"><b>${esc(item.name)}</b><small${sourceConnected(o, item) ? "" : ' class="is-off"'}>${esc(words)}</small></span>` +
-        `${item.id === now ? `<span class="cb-check" aria-hidden="true">${ico("check")}</span>` : ""}</button>`;
+        `${item.id === now ? `<span class="cb-check" aria-hidden="true">${CHECK}</span>` : ""}</button>`;
     }).join("");
     return headHTML(`<span>${esc(t("chooser.rail"))}</span>`) + `<div class="cb-list cb-sources">${rows}</div>` + addSourceHTML("cb-add");
   }
