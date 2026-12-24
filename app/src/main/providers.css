@@ -74,3 +74,4 @@
 .pv-dialog .cs-dlg-head .mono.md { width: 20px; height: 20px; }
 @container providers (max-width: 560px) { .pv-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 720px) { .pv-grid { grid-template-columns: minmax(0, 1fr); } }
+.unread-card { flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }

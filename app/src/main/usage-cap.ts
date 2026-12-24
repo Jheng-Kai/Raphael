@@ -26,6 +26,7 @@ export interface UsageCap {
 export function createUsageCap(o: { limit(): number | null; save(limit: number | null): Promise<string> }): UsageCap {
   let panel: HTMLElement | null = null;
   let mode: CapMode = "none", draft = "", invalid = false, failure = "";
+  let refused: number | null | undefined;
   let moving = false;
 
   const draw = (): void => {
@@ -37,20 +38,23 @@ export function createUsageCap(o: { limit(): number | null; save(limit: number |
   const store = (limit: number | null): void => {
     void o.save(limit).then(why => {
       if (!why) return;
+      refused = limit;
       if (!panel) { toaster.info(why); return; }
       failure = why;
+      const saved = o.limit();
+      if (limit === null && saved !== null) { mode = "set"; draft = formatLimit(saved); }
       draw();
     });
   };
 
-  const commit = (): void => {
+  const commit = (again = false): void => {
     if (mode !== "set" || draft.trim() === "") return;
     const limit = parseLimit(draft);
     invalid = limit === null;
     failure = "";
     if (limit === null) { if (panel) draw(); else toaster.info(t("common.limitInvalid")); return; }
     draw();
-    if (limit !== o.limit()) store(limit);
+    if (limit !== o.limit() && (again || limit !== refused)) store(limit);
   };
 
   function show(anchor: HTMLElement, focus: "choice" | "field" | null): void {
@@ -72,18 +76,18 @@ export function createUsageCap(o: { limit(): number | null; save(limit: number |
     here.addEventListener("click", (event) => {
       const choose = (event.target as Element).closest<HTMLElement>("[data-cap-mode]");
       const value = choose?.dataset.capMode;
-      if (value !== "none" && value !== "set" || value === mode && !(failure && value === "none")) return;
+      if (value !== "none" && value !== "set" || value === mode) return;
       mode = value; invalid = false; failure = "";
       if (value === "none") { draft = ""; draw(); focusIn("choice"); if (o.limit() !== null) store(null); }
       else { draft = o.limit() === null ? "" : formatLimit(o.limit()!); draw(); focusIn("field"); }
     });
     here.addEventListener("keydown", (event) => {
       const input = event.target as HTMLInputElement;
-      if (input.id === "limit-input" && event.key === "Enter" && !event.isComposing) { event.preventDefault(); draft = input.value; commit(); }
+      if (input.id === "limit-input" && event.key === "Enter" && !event.isComposing) { event.preventDefault(); draft = input.value; commit(true); }
     });
     here.addEventListener("input", (event) => {
       const input = event.target as HTMLInputElement;
-      if (input.id === "limit-input") draft = input.value;
+      if (input.id === "limit-input") { draft = input.value; refused = undefined; }
     });
     here.addEventListener("change", (event) => {
       const input = event.target as HTMLInputElement;
@@ -102,7 +106,7 @@ export function createUsageCap(o: { limit(): number | null; save(limit: number |
     toggle(anchor) {
       if (panel && menuIsOpenFor(anchor)) { closeMenu(); anchor.focus({ preventScroll: true }); return; }
       const limit = o.limit();
-      mode = limit === null ? "none" : "set"; draft = limit === null ? "" : formatLimit(limit); invalid = false; failure = "";
+      mode = limit === null ? "none" : "set"; draft = limit === null ? "" : formatLimit(limit); invalid = false; failure = ""; refused = undefined;
       show(anchor, "choice");
     },
     open: () => panel !== null,
