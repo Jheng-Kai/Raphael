@@ -17,7 +17,7 @@ const api = vi.hoisted(() => ({
   settingsGet: vi.fn(), settingsSet: vi.fn(), secretsStatus: vi.fn(), statusGet: vi.fn(), audioDevices: vi.fn(),
   desktopStatus: vi.fn(),
   historyList: vi.fn(), historyClear: vi.fn(), agentHistoryClear: vi.fn(), core: vi.fn(),
-  keyboardHasAltgr: vi.fn(), microphonePermission: vi.fn(), microphoneAsk: vi.fn(), accessibilityAccess: vi.fn(), languagesList: vi.fn(), modelsCatalog: vi.fn(), modelsLocal: vi.fn(), hotkeysPause: vi.fn(), audioMonitor: vi.fn(),
+  keyboardHasAltgr: vi.fn(), microphonePermission: vi.fn(), microphoneAsk: vi.fn(), accessibilityAccess: vi.fn(), languagesList: vi.fn(), modelsCatalog: vi.fn(), modelsLocal: vi.fn(), modelsLocalUse: vi.fn(), hotkeysPause: vi.fn(), audioMonitor: vi.fn(),
   providersKinds: vi.fn(), providersList: vi.fn(), providersModels: vi.fn(), providersAdd: vi.fn(), providersTest: vi.fn(), servicesStatus: vi.fn(), speechVoices: vi.fn(),
   brainsCli: vi.fn(), brainsCliLogin: vi.fn(), brainsCliDisconnect: vi.fn(), openExternalUrl: vi.fn(),
   chatgptStatus: vi.fn(async () => ({ signed_in: false })), chatgptSignIn: vi.fn(), chatgptCancel: vi.fn(), chatgptSignOut: vi.fn(), chatgptModels: vi.fn(async () => ({ models: [] })),
@@ -1315,4 +1315,31 @@ test("filtering the provider directory leaves the search and Settings mounted an
   expect(groups()).toBe(2);
   expect(page.el.querySelector("#pv-kind-search")).toBe(field);
   expect(page.el.querySelector("#set-title")).toBe(heading);
+});
+
+test("speech download progress updates only its row and leaves Cancel focused", async () => {
+  const model = { name: "sensevoice", title: "SenseVoice", ready: false, languages: ["zh"], size: 163_000_000, note: "fast" };
+  api.modelsLocal.mockResolvedValue({ models: [model, { ...model, name: "other", title: "Other" }] });
+  let finish!: (result: { ok: boolean }) => void;
+  api.modelsLocalUse.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await mount();
+  click('[data-model-picker="stt"] .mp-trigger'); click('[data-source="local-speech"]');
+  click('.lm-main[data-name="sensevoice"]'); click('.model-chooser [data-dlg="use"]');
+  const cancel = document.querySelector<HTMLButtonElement>('[data-act="cancel"]')!;
+  const other = document.querySelector('.lm-main[data-name="other"]')!;
+  const bar = document.querySelector('.lm-bar')!;
+  const lists = [".mc-pane", ".mc-scroll", ".mc-source-list"].map(selector => document.querySelector(selector)!);
+  cancel.focus();
+  lists.forEach(list => { list.scrollTop = 67; });
+  for (const done of [15, 75, 100]) {
+    send({ type: "ModelProgress", name: "sensevoice", done, total: 100 });
+    expect(document.activeElement).toBe(cancel);
+    expect(other.isConnected).toBe(true);
+    expect(bar.isConnected).toBe(true);
+    expect(bar.getAttribute("aria-valuenow")).toBe(String(done));
+    expect(bar.querySelector("i")!.style.width).toBe(`${done}%`);
+    expect(lists.every(list => list.isConnected && list.scrollTop === 67)).toBe(true);
+  }
+  finish({ ok: false }); await flush();
+  expect(document.querySelector(".lm-bar")).toBeNull();
 });

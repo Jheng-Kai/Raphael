@@ -167,10 +167,14 @@ test("switching sources preserves the staged effort and never changes the saved-
 
 test("a dialog handed to a replacement settings row keeps its draft and returns focus to the new trigger", () => {
   const { choose } = mount(); click('[data-model="cli:claude:opus"]'); slideTo("low");
+  document.querySelector<HTMLInputElement>(".mc-range")!.focus();
+  document.querySelector(".mc-pane")!.scrollTop = 85;
   picker.button.parentElement!.remove();
   const slot = document.createElement("div"); document.body.append(slot);
   picker = mountModelPicker(slot, { role: "answer", catalog: null, clis, current: "cli:claude", label: "Answer", onChoose: choose });
   expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  expect(document.activeElement).toBe(document.querySelector(".mc-range"));
+  expect(document.querySelector(".mc-pane")!.scrollTop).toBe(85);
   click('[data-dlg="use"]'); expect(choose).toHaveBeenCalledWith("cli:claude:opus?effort=low");
   expect(document.activeElement).toBe(picker.button);
 });
@@ -183,7 +187,10 @@ test("local speech selection waits for confirmation, including downloads; delete
       { name: "qwen3-asr", title: "Qwen3-ASR", ready: false, languages: ["en"], size: 1000, note: "dictionary" },
       { name: "sensevoice", title: "SenseVoice", ready: true, languages: ["en"], size: 1000, note: "fast" },
     ] }, onUseLocal: use, onDeleteLocal: remove, onCancelLocal: cancel });
-  picker.open(); click('[data-act="use"][data-name="qwen3-asr"]');
+  picker.open();
+  const local = '[data-act="use"][data-name="qwen3-asr"]';
+  document.querySelector<HTMLElement>(local)!.focus(); click(local);
+  expect(document.activeElement).toBe(document.querySelector(local));
   expect(use).not.toHaveBeenCalled(); expect(document.querySelector('[data-act="download"]')).toBeNull();
   click('[data-dlg="use"]'); expect(use).toHaveBeenCalledWith("qwen3-asr");
   const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve));

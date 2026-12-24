@@ -1,5 +1,11 @@
 # Raphael product rules: interface
 
+## Keeping a place in the model chooser
+
+| ID | Date | Rule | Check | Force | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-CHOOSER-01 | 2026-12-24 | The model chooser keeps keyboard focus on the chosen source, model or favorite, including when favorites reorder. A catalog refresh keeps the draft, field selection and scroll positions. While a search or maker filter applies, both controls stay available, even below thirteen models. Download progress updates only the downloading row. | vitest | hard | app/src/main/model-picker-providers.test.ts::activating a source, model or favorite keeps focus on the same choice after reordering and refresh; app/src/main/model-picker-providers.test.ts::model search commits composition once and remains editable when a refresh removes matches; app/src/main/model-picker-providers.test.ts::a selected maker stays visible and can be cleared when its last model disappears; app/src/main/pages/settings-providers.test.ts::speech download progress updates only its row and leaves Cancel focused; app/src/main/model-picker-cli.test.ts::a dialog handed to a replacement settings row keeps its draft and returns focus to the new trigger |
+
 ## Search and text composition
 
 | ID | Date | Rule | Check | Force | Evidence |

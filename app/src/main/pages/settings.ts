@@ -696,7 +696,7 @@ export function createSettings(app: AppContext): SettingsPage {
   function followDownload(event: MainEvent): void {
     if (event.type !== "ModelProgress" || localDownload?.name !== event.name) return;
     localDownload = { name: event.name, done: event.done, total: event.total };
-    pickers.get("stt")?.update({ local: localView(view()) });
+    pickers.get("stt")?.progress(localDownload);
   }
   app.onEvent(followDownload);
 

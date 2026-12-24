@@ -1,5 +1,9 @@
 # Settings and appearance
 
+## Keeping a place in the model chooser (R-CHOOSER-01)
+
+Open a model choice. Activate a source, model or star with Space or Enter and check that the same control retains focus. Search a catalog with thirteen models and narrow it to one maker. When the catalog shrinks, both controls still let the owner clear the filters. In Speech to text, focus Cancel during a download. Only that row changes as progress arrives, even when the short window scrolls the whole pane.
+
 ## Search and text composition (R-INPUT-METHOD-01)
 
 On General, filter the language and time zone lists, select part of the query, then refresh Settings.

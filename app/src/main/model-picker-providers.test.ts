@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { startComposition } from "./test-support/composition";
 import { afterEach, expect, test, vi } from "vitest";
 import { chooserPrice, chooserSources, mountModelPicker, priceText, type ModelPicker } from "./model-picker";
 import type { CatalogModel, ModelCatalog, ModelProvider } from "./types";
@@ -12,7 +13,7 @@ let picker: ModelPicker;
 afterEach(() => { picker?.close(); document.body.innerHTML = ""; localStorage.clear(); });
 function mount(models: CatalogModel[], providers?: ModelProvider[]) {
   const slot = document.createElement("div"); document.body.append(slot);
-  picker = mountModelPicker(slot, { role: "answer", current: models[0]?.id ?? "", catalog: catalog(models), providers, label: "Answer", onChoose: vi.fn() });
+  picker = mountModelPicker(slot, { role: "answer", current: models[0]?.id ?? "", catalog: catalog(models), providers, label: "Answer", onChoose: vi.fn(), onFavorite: vi.fn() });
   picker.open(); return picker;
 }
 test("only sources above twelve models show search and sort; maker dropdown requires multiple makers", () => {
@@ -139,4 +140,49 @@ test("the chosen model and a provider's description take a second line before th
   const clamp = "{ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }";
   expect(readFileSync(join(import.meta.dirname, "model-picker.css"), "utf8")).toContain(`.mc-selection:not(:empty) ${clamp}`);
   expect(readFileSync(join(import.meta.dirname, "providers.css"), "utf8")).toContain(`.pv-add .ds ${clamp}`);
+});
+
+test("activating a source, model or favorite keeps focus on the same choice after reordering and refresh", () => {
+  const models = [model("a"), model("b"), model("c", "other")];
+  mount(models);
+  for (const selector of ['[data-source="other"]', '[data-source="openrouter"]', '[data-model="b"]', '[data-star="b"]']) {
+    const button = document.querySelector<HTMLButtonElement>(selector)!;
+    button.focus(); button.click();
+    expect(document.activeElement).toBe(document.querySelector(selector));
+    expect(document.activeElement?.matches('[aria-checked="true"],[aria-pressed="true"]')).toBe(true);
+    picker.update({ catalog: catalog(models) });
+    expect(document.activeElement).toBe(document.querySelector(selector));
+  }
+});
+
+test("model search commits composition once and remains editable when a refresh removes matches", async () => {
+  const models = [...Array.from({ length: 12 }, (_, i) => model(`a${i}`)), model("日本語")];
+  mount(models);
+  const field = document.querySelector<HTMLInputElement>(".mc-search")!;
+  const end = startComposition(field, "日本");
+  field.setSelectionRange(1, 2);
+  picker.update({ catalog: catalog(models.slice(0, 12)) });
+  expect(document.activeElement).toBe(field);
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(13);
+  end(); await Promise.resolve();
+  const kept = document.querySelector<HTMLInputElement>(".mc-search")!;
+  expect(document.activeElement).toBe(kept);
+  expect([kept.value, kept.selectionStart, kept.selectionEnd]).toEqual(["日本", 1, 2]);
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(0);
+  kept.value = ""; kept.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(12);
+});
+
+test("a selected maker stays visible and can be cleared when its last model disappears", () => {
+  const models = Array.from({ length: 12 }, (_, i) => model(`a${i}`));
+  mount([...models, model("b", "openrouter", "Other")]);
+  const click = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!.click();
+  click("[data-maker]"); click('[data-value="Other"]');
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(1);
+  picker.update({ catalog: catalog(models) });
+  expect(document.querySelector(".mc-search")).not.toBeNull();
+  expect(document.querySelector("[data-maker]")?.textContent).toContain("Other");
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(0);
+  click("[data-maker]"); click('[data-value=""]');
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(12);
 });
