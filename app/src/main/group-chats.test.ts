@@ -4,6 +4,7 @@ import type { AppContext, HandoffView, Member } from "./types";
 import * as chatComposer from "./chat-composer";
 import * as richScroll from "./message-rich";
 import * as ui from "./ui";
+import * as timeline from "./timeline";
 const api=vi.hoisted(()=>({membersList:vi.fn(),roomsCreate:vi.fn(),roomsList:vi.fn(),roomMessages:vi.fn(),roomSend:vi.fn(),roomsDelete:vi.fn(),roomsUpdate:vi.fn(),roomStop:vi.fn(),core:vi.fn(),pagesOpen:vi.fn(),pagesViewing:vi.fn(async()=>({viewing:null})),ownerQuestionBring:vi.fn(),openTeamFile:vi.fn().mockResolvedValue(undefined),agentSent:vi.fn(async()=>["typed in this room"])}));
 vi.mock("./api",()=>api);
 import { configureRooms, openNewGroupChat, openGroupChat, openRoomsMenu, createRoomsSection, createRoomPane, clearRoomSelection } from "./group-chats";
@@ -976,4 +977,23 @@ test("one speaker's messages that follow each other are marked as one run, and a
   expect([...view.el.querySelectorAll<HTMLElement>(".au-room-message")].map(line => `${line.dataset.roomMessage}${line.classList.contains("is-continued") ? "+" : ""}`))
     .toEqual(["1", "2+", "3+", "4", "5", "6", "7+", "8"]);
   view.close();
+});
+
+test("grouping checks each adjacent pair once and never draws cards for a cached row", async () => {
+  const messages = [1, 2, 3].map(id => ({ id, member_id: 1, text: String(id), created: id, status: "done", turn: {
+    id, pairings: id === 2 ? [{ id: "pair", member_id: 1, platform: "telegram", code: "12345", who: "Alex", state: "pending" }] : [],
+  } }));
+  const render = vi.spyOn(timeline, "conversationCardsHTML");
+  api.roomMessages.mockResolvedValue({ messages });
+  const view = await pane();
+  try {
+    expect(render).toHaveBeenCalledTimes(3);
+    expect([...view.el.querySelectorAll(".au-room-message")].map(item => item.classList.contains("is-continued"))).toEqual([false, true, false]);
+    const check = vi.spyOn(timeline, "hasConversationCards");
+    render.mockClear();
+    view.el.querySelector<HTMLElement>('[data-room-act="reply"]')!.click();
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(render).not.toHaveBeenCalled();
+    check.mockRestore();
+  } finally { render.mockRestore(); view.close(); }
 });

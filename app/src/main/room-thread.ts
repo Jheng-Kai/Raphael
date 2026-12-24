@@ -8,7 +8,7 @@ import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, 
 import { mountRichContent } from "./message-rich";
 import { createAttachmentMedia } from "./attachment-media";
 import { patchThread } from "./thread-diff";
-import { conversationCardsHTML, copyActionHTML, messageActionsHTML, filesHTML, partActionsHTML, pictureActionsHTML, withFilesHTML } from "./timeline";
+import { hasConversationCards, conversationCardsHTML, copyActionHTML, messageActionsHTML, filesHTML, partActionsHTML, pictureActionsHTML, withFilesHTML } from "./timeline";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "./reply-speech";
 import { copyPicture, pictureIdAt } from "./picture-message";
 import { mountConversationCardActions } from "./conversation-card-actions";
@@ -51,7 +51,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   };
   const media = createAttachmentMedia(pane, id => api.core("attachments.get", { id }));
   const render = (message: RoomMessage, before?: RoomMessage): string => {
-    const continued = !!before && before.member_id === message.member_id && !(before.turn && conversationCardsHTML(before.turn));
+    const continued = !!before && before.member_id === message.member_id && before.kind === message.kind &&
+      !before.report && !message.report && !message.reply_reference && !before.reply_count && !(before.turn && hasConversationCards(before.turn));
     const member = people.members.find(person => person.id === message.member_id);
     const actions = messageActionsHTML(message.created, false, undefined, false, reactionControlHTML());
     const drawn = message.member_id !== null && !!message.text.trim(), bubbleActions = drawn ? partActionsHTML(message.status !== "running") : "", rowActions = drawn ? actions.replace(copyActionHTML(), "") : actions;
