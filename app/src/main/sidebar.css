@@ -156,7 +156,8 @@
 .menu.account-menu { min-width: 230px; }
 .menu.account-menu button > svg.i { flex: none; margin-left: auto; }
 .menu.account-usage { min-width: 220px; }
-.account-window { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-4); row-gap: 2px; padding: var(--sp-2); font-size: var(--fs-sm); }
-.account-window-name { color: var(--text-3); }
+.account-window { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; column-gap: var(--sp-4); min-height: var(--h-menu); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-item); font-size: var(--fs-sm); line-height: calc(var(--h-menu) - 2 * var(--sp-1)); }
+.account-window + .account-window { margin-top: var(--menu-gap); }
+.account-window-name { color: var(--text); }
 .account-window-used { color: var(--text-3); text-align: right; white-space: nowrap; }
-.account-window-reset { grid-column: 1 / -1; color: var(--text-3); font-size: var(--fs-xs); }
+.account-window-reset { grid-column: 1 / -1; color: var(--text-3); font-size: var(--fs-xs); line-height: 18px; }
