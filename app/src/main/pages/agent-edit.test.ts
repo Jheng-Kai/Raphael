@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../api", () => api);
 
+import { cardFailure } from "../card";
 import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
 import { messageActionsHTML } from "../timeline";
@@ -144,6 +145,10 @@ test("the key card's × retracts its own turn and restores the draft", async () 
   expect(document.querySelector('.tn[data-id="8"] [data-owner-act="cancel"]')).toBeNull();
   const cancel = card.querySelector<HTMLButtonElement>('.card-head > [data-act="cancel-secret-turn"]')!;
   expect(cancel.getAttribute("aria-label")).toBe("取消");
+  cardFailure(card, vi.fn());
+  cancel.click(); await flush();
+  expect(api.agentRetract).not.toHaveBeenCalled();
+  expect(card.querySelector("[data-card-retry]")).toBeNull();
   cancel.click(); await flush();
   expect(api.agentRetract).toHaveBeenCalledExactlyOnceWith("s8", 3, 8);
   expect(document.querySelector('[data-secret-card="key-8"]')).toBeNull();

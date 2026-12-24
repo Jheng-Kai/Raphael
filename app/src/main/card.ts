@@ -127,7 +127,7 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
     if (prior && pill) pill.outerHTML = prior;
   };
   const onRetry = (): void => { clear(); retry(); };
-  const onDismiss = (): void => { clear(); dismiss?.(); };
+  const onDismiss = (event: Event): void => { event.stopPropagation(); clear(); dismiss?.(); };
   clearFailures.set(card, clear);
   if (status && !status.classList.contains("is-failed")) status.outerHTML = cardStatusHTML("failed", t("cards.failed"));
   failure.innerHTML = `<div class="card-actions">${btn(esc(t("cards.retry")), "sm pri", " data-card-retry")}</div>`;
