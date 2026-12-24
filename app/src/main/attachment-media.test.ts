@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { attachmentSource } from "./api";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { closeMediaLightbox, openMediaLightbox } from "./media-lightbox";
 import { createAttachmentMedia } from "./attachment-media";
 import { sentFileHTML } from "./attachments";
 import { t } from "./i18n";
@@ -319,4 +320,44 @@ test.each(["loadedmetadata", "error", "reset"])("a stored video keeps its placeh
   expect(scroll.scrollTop).toBe(event === "reset" ? 500 : 740);
   if (event !== "reset") expect(y()).toBe(40);
   media.reset();
+});
+
+test.each(["data-id", "data-room-message", "data-side-message"])("a viewer retry repairs the unreadable picture in its %s row with one decode", async attr => {
+  const id = "a".repeat(32) + ".png";
+  const first = sentFileHTML({ name: "First.png", mime: "image/png", preview: "data:image/png;base64,AA==" });
+  const next = sentFileHTML({ id, name: "Second.png", mime: "image/png" });
+  const root = document.body.appendChild(document.createElement("div"));
+  root.innerHTML = `<li class="tn" ${attr}="9"><div class="ra">${first}${next}</div></li>`;
+  const media = createAttachmentMedia(root, vi.fn());
+  const decode = vi.fn(async () => {}).mockRejectedValueOnce(new Error("unreadable")).mockRejectedValueOnce(new Error("still unavailable"));
+  vi.stubGlobal("Image", class {
+    constructor() {
+      const img = document.createElement("img");
+      Object.defineProperties(img, { decode: { value: decode }, naturalWidth: { value: 400 }, naturalHeight: { value: 300 } });
+      return img;
+    }
+  });
+  const [opener, failed] = root.querySelectorAll<HTMLElement>("[data-act=attachment-image]");
+  try {
+    media.sync();
+    await settle();
+    expect(failed.querySelector(".picture-error")).not.toBeNull();
+    openMediaLightbox(opener, media.source(opener)!, media.picture);
+    document.querySelector<HTMLButtonElement>('.lb-foot [data-lb="next"]')!.click();
+    await settle();
+    const retry = document.querySelector<HTMLButtonElement>(".lb-retry")!;
+    expect(retry.textContent).toContain(t("members.panelReadFailed"));
+    expect(decode).toHaveBeenCalledTimes(2);
+    retry.click();
+    await settle();
+    expect(document.querySelector(".lb-retry")).toBeNull();
+    expect(document.querySelector(".lb-img")!.getAttribute("src")).toBe(knownMediaUrl(id));
+    closeMediaLightbox();
+    media.sync();
+    expect(failed.querySelector(".picture-error")).toBeNull();
+    expect(failed.querySelector("img")!.hidden).toBe(false);
+    expect(media.source(failed)).toBe(knownMediaUrl(id));
+    expect(decode).toHaveBeenCalledTimes(3);
+    expect(attachmentSource).toHaveBeenCalledTimes(3);
+  } finally { closeMediaLightbox(); media.reset(); }
 });

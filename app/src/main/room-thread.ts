@@ -161,7 +161,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     const button = (event.target as Element).closest<HTMLElement>('[data-act="copy-message"], [data-act="copy-picture"], [data-act="attachment-open"], [data-act="attachment-image"], [data-act="read-aloud"]');
     if (!button) return;
     event.stopPropagation();
-    if (button.dataset.act === "attachment-image") { media.show(button, src => openMediaLightbox(button, src)); return; }
+    if (button.dataset.act === "attachment-image") { media.show(button, src => openMediaLightbox(button, src, media.picture)); return; }
     if (button.dataset.act === "attachment-open") { void api.openAttachment(button.dataset.id ?? "").catch(error => toaster.info(describeError(error), composer.el)); return; }
     if (button.dataset.act === "copy-picture") {
       const picture = pictureIdAt(button);
