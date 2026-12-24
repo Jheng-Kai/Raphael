@@ -892,7 +892,7 @@ export const id = {
   "chooser.sources": "Hubungkan sumber lain",
   "chooser.use": "Gunakan model ini",
   "chooser.downloadUse": "Unduh dan gunakan",
-  "chooser.selection": "Terpilih:",
+  "chooser.selection": "Terpilih: ",
   "chooser.effort": "Upaya penalaran",
   "chooser.favorites": "Favorit",
   "chooser.all": "Semua model",

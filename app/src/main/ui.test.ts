@@ -2,13 +2,18 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { btn, iconButton, iconBtn, menuPlacement, submenuPlacement, meter, sel, selText, setMeter } from "./ui";
+import { btn, dotted, iconButton, iconBtn, menuPlacement, submenuPlacement, meter, row, sel, selText, setMeter } from "./ui";
 
 test("trash icons use the ordinary icon style unless explicitly marked as high-impact", () => {
   expect(iconButton("trash", "Delete")).toContain('class="btn icon"');
   expect(iconButton("trash", "Delete", "", "", { danger: true })).toContain('class="btn icon danger"');
   expect(iconBtn("trash", "Remove", ' data-act="delete"', "mb-tool")).toContain('class="btn icon row mb-tool"');
   expect(iconButton("search", "Search")).not.toContain("danger");
+});
+
+test("a dot between two parts of a description stays with the word before it, so no line starts with one", () => {
+  expect(dotted("Signed in · v2.1 · owner")).toBe("Signed in\u00a0· v2.1\u00a0· owner");
+  expect(row("Codex", "Signed in · v2.1")).toContain('<div class="d">Signed in\u00a0· v2.1</div>');
 });
 
 describe("popover placement", () => {

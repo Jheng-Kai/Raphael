@@ -30,7 +30,7 @@ import {
 } from "./services";
 import { bindTabPages } from "./pages/settings";
 import type { BrainSettings, ServicesStatus, SpeechProvider } from "./types";
-import { ico, toaster } from "./ui";
+import { ico, row, toaster } from "./ui";
 import { genericGlyph } from "./service-mark";
 
 interface Over {
@@ -136,9 +136,10 @@ test("every outside service, the voices too, wears its maker's logo, and only Ra
 });
 
 const PICKER = '<span class="mp-slot" data-model-picker="vision"></span>';
+const VISION_ROW = row("模型", '<span class="mp-from">OpenRouter</span>', PICKER, { cls: "svc-row" });
 const BRAIN = { agent_model: "openai/gpt-6-luna", searxng_url: "https://searx.example" } as BrainSettings;
 const view = (over: Partial<ServicesView> = {}): ServicesView => ({ ...emptyServicesView(), status: status(), ...over });
-const draw = (over: Partial<ServicesView> = {}, brain: BrainSettings | null = BRAIN): string => servicesHTML(view(over), PICKER, brain);
+const draw = (over: Partial<ServicesView> = {}, brain: BrainSettings | null = BRAIN): string => servicesHTML(view(over), VISION_ROW, brain);
 const pageOf = (kind: Capability, service: string | null = null, over: Partial<ServicesView> = {}, brain: BrainSettings | null = BRAIN): string =>
   draw({ open: { kind, service }, ...over }, brain);
 
@@ -405,7 +406,7 @@ describe("the page of one service", () => {
     doc.innerHTML = html;
     const cards = [...doc.querySelectorAll<HTMLElement>(".svc-card")].map(card => ({
       el: card,
-      rows: [...card.children].map(child => ({ el: child as HTMLElement, label: child.querySelector(":scope > .lbl")?.textContent ?? null })),
+      rows: [...card.children].map(child => ({ el: child as HTMLElement, label: child.querySelector(":scope > .lbl > .t")?.textContent ?? null })),
     }));
     return { doc, cards, primaries: [...doc.querySelectorAll(".btn.pri")] };
   };
@@ -517,7 +518,7 @@ describe("the page of one service", () => {
     expect(same).not.toContain("data-model-picker");
     const model = pageOf("vision", "model");
     expect(parsed(model).cards[0]!.rows.map(row => row.label)).toEqual(["模型"]);
-    expect(model).toContain(`<div class="ctl">${PICKER}</div>`);
+    expect(model).toContain(`<div class="d"><span class="mp-from">OpenRouter</span></div></div><div class="ctl">${PICKER}</div></div></div>`);
     expect(model).not.toContain("<input");
     expect(model).toContain('<h2 id="svc-dlg-title">指定模型</h2>');
   });

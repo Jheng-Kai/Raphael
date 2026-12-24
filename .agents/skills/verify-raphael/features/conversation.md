@@ -143,7 +143,7 @@ harness renders in Chromium, so it runs the repaint without proving the WebKit o
 The composer floats over the thread (R-UI-193): `.ra-dock` lies `--pa-dock-bottom` above the foot of `.ra-stage`, transparent and passing
 presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot. The scroll area's mask fades the
 thread out over the last `--ra-fade` (46 px, 40 px in a window under 700 px tall) above the composer and is empty from the composer's top edge
-down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. The composer itself, its attach and send
+down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. Under Raphael's tabs it is empty down to their lower edge and fades in over the same length below (R-UI-193). The composer itself, its attach and send
 rounds and its mode, folder and model pills each stand on a hairline at rest (R-UI-118, R-UI-16). `mountConversationScroll` writes the dock's height to `--ra-dock` on the stage, and the scroll area pads its end
 with it plus `--ra-foot`, so a thread at its end rests its last line above the composer, clear of the fade, and Jump to latest (32 px) stands 5 px above it.
 
@@ -882,12 +882,12 @@ rows stay unread (core/tests/test_no_voice.py, R-BATCH-03). Read aloud and `text
 
 ## Message metadata and side threads
 
-Reactions are owner-authored message metadata: one hover control opens 👍, ❤, ✓ and ?;
+Reactions are owner-authored message metadata: the message's menu offers 👍, 😂, 👎, ❤️, 🎉 and every other emoji (R-UI-108);
 a selected reaction stands on its message's bubble, a 30 px round centred on the top-right corner (the owner's own
 bubble: top-left) with a 2 px ring of the page's colour (R-UI-108). It is drawn inside the first bubble, so a button
 (`conn.relogin`), card, attachment or failure row under the bubble never takes it from its message. A message that
 carries one keeps 8 px more room above it, and its bubble stands 24 px under another bubble of the same run, its own
-quote or its own files, so the round never touches what stands above. A message that is only files carries it on its first file. The buttons beside the bubble begin past it, so it
+quote, its own files or a card, so the round never touches what stands above. A message that is only files carries it on its first file. The buttons beside the bubble begin past it, so it
 covers neither the words nor the hover actions.
 A message carries one reaction of the owner's (R-REACT-01): choosing another emoji replaces
 it, choosing the same again takes it back, and the bar, the menu and the grid press only that one. The core

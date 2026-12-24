@@ -272,7 +272,9 @@ One parser in `message-content.ts` returns ordered text, table, code, diagram an
 image blocks for chief, member and group replies, stored/streamed content, search
 and copy. Each authored message is one bubble that holds its words, lists, tables, code,
 checklists and toggles; diagrams, images and answer forms are cards between bubbles. Owner
-content stays plain with its existing collapse. A table in sight takes its bubble past its
+content draws the same blocks, with its existing collapse. A table's
+chart and Copy stand as a pill on the bubble's side (R-UI-205), the buttons and a room's faces stand level with a
+bubble's last line (R-UI-206), and one speaker's run in a room reads as one group (R-UI-207). A table in sight takes its bubble past its
 limit as needed, up to the conversation width, wraps and scrolls inside the bubble when
 needed, copies as TSV and preserves Markdown in whole-reply copy. Code scrolls locally, never
 executes, and loads only eight small highlighting grammars when needed. Mermaid

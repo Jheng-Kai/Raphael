@@ -892,7 +892,7 @@ export const ru = {
   "chooser.sources": "Подключить другой источник",
   "chooser.use": "Использовать эту модель",
   "chooser.downloadUse": "Скачать и использовать",
-  "chooser.selection": "Выбрано:",
+  "chooser.selection": "Выбрано: ",
   "chooser.effort": "Усилие рассуждения",
   "chooser.favorites": "Избранное",
   "chooser.all": "Все модели",

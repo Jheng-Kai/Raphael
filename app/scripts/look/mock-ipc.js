@@ -1120,7 +1120,7 @@ export function installMock(fixture, config = {}, target = window) {
       return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
     });
     const none = { total: 0, series: [] };
-    if (variant.usageEmpty) return { range, days, cost_by: { purpose: none, model: none, provider: none }, members: [], tools: none, messages_by: { model: none, source: none } };
+    if (variant.usageEmpty) return { range, days, cost_by: { purpose: none, model: none, provider: none }, spend: { api_usd: 0, plan_usd: 0, unpriced: 0 }, members: [], tools: none, messages_by: { model: none, source: none } };
     const wave = (seed, peak, digits = 2) => days.map((_, i) => {
       const weekend = [0, 6].includes(new Date(`${days[i]}T00:00:00`).getDay()) ? 0.4 : 1;
       return Number((peak * (0.2 + 0.8 * Math.abs(Math.sin(i * 1.3 + seed))) * weekend).toFixed(digits));
@@ -1135,12 +1135,13 @@ export function installMock(fixture, config = {}, target = window) {
     const cost = count === 7 ? 4.62 : 17.94, scale = count === 7 ? 1 : 3.9;
     return {
       range, days,
+      spend: { api_usd: cost, plan_usd: Number((cost * 0.4).toFixed(2)), unpriced: 3 },
       cost_by: {
         purpose: breakdown([["agent", wave(0.2, 0.42)], ["memory", wave(1.1, 0.12)], ["cleanup", wave(2.3, 0.08)], ["stt", wave(3.1, 0.05)], ["image", wave(4.2, 0.03)], ["__other__", wave(5.3, 0.02)]]),
         model: breakdown([["openai/gpt-6-sol", wave(0.4, 0.38)], ["anthropic/claude-sonnet-5.5", wave(1.7, 0.18)], ["openai/gpt-6-luna", wave(2.9, 0.1)], ["__other__", wave(3.6, 0.05)]]),
         provider: breakdown([["openrouter", wave(0.6, 0.45), "OpenRouter"], ["p2", wave(2.2, 0.14), "Anthropic"], ["p3", wave(3.8, 0.1), "OpenAI API"]]),
       },
-      members: people.map(([id, name, turns, share, model]) => ({ id, name, role: "", turns: Math.round(turns * scale), cost_usd: Number((cost * share).toFixed(2)), share,
+      members: people.map(([id, name, turns, share, model]) => ({ id, name, role: "", turns: Math.round(turns * scale), cost_usd: Number((cost * share).toFixed(2)), plan_usd: Number((cost * share * 0.4).toFixed(2)), share,
         models: [{ model, turns: Math.round(turns * scale), cost_usd: Number((cost * share).toFixed(2)) }] })),
       tools: breakdown([["web_search", wave(0.3, 14, 0)], ["connection:Gmail", wave(1.4, 8, 0), "Gmail"], ["computer", wave(2.6, 5, 0)]]),
       messages_by: {

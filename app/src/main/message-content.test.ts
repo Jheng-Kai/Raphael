@@ -464,7 +464,7 @@ test("a list goes on over a blank line, its items equally far apart, and a numbe
   expect(lists("1. a\n2. b\n\n1. c")).toEqual([["item", "item"], ["item"]]);
   expect(lists("1. a\n\n- b\n\nwords\n\n- c")).toEqual([["item"], ["item"], ["item"]]);
   const agent = readFileSync("src/main/agent.css", "utf8"), rich = readFileSync("src/main/message-rich.css", "utf8");
-  expect(agent).toContain(".message-text :is(ul, ol):has(> .is-apart) > li + li { margin-block-start: 0.5em; }");
+  expect(agent).toContain(".message-text :is(ul, ol):has(> .is-apart) > li + li:not(:is(.ans, .message-details) li) { margin-block-start: 0.5em; }");
   expect(rich).toContain(":is(.ans, .message-details) .message-text li + li { margin-block-start: var(--sp-2); }");
   expect(rich).not.toMatch(/\.is-apart/);
 });
