@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import ts from "typescript-6";
-import { connectReadingFollow, followLines, keepReadingPlace, readLine, SETTLE_MS } from "./reading-place";
+import { connectReadingFollow, followLines, keepReadingPlace, lineTop, readLine, SETTLE_MS } from "./reading-place";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -214,6 +214,25 @@ test("a dragged edge keeps the line read where it stands on the screen while the
   }
   letGo();
   expect(at.topOf(line)).toBeCloseTo(stood, 0);
+  scroller.remove();
+});
+
+test("a line keeps its place when words above it are hidden after it was read, and hidden words are never the line read", () => {
+  const scroller = document.createElement("div");
+  const at = textIn(scroller);
+  const item = at.column.firstElementChild as HTMLElement;
+  const source = document.createElement("pre"), words = document.createElement("p");
+  source.textContent = "源".repeat(40);
+  words.textContent = "一二三四五六七八九十";
+  item.replaceChildren(source, words);
+  const line = readLine(scroller, ".item", undefined, element => element === source)!;
+  expect([line.text.data, line.offset]).toEqual(["一二三四五六七八九十", 0]);
+  source.hidden = true;
+  words.replaceChildren(document.createTextNode("一二三四"), document.createTextNode("五六七八九十"));
+  line.text.remove();
+  expect(lineTop(line)).not.toBeNull();
+  expect([line.text.data, line.offset]).toEqual(["一二三四", 0]);
+  expect(readLine(scroller, ".item")!.text.data).toBe("一二三四");
   scroller.remove();
 });
 
