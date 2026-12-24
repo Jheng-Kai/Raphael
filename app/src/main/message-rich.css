@@ -17,6 +17,8 @@
   .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)) > .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px) - var(--quote-gap, 0px))); }
   .au-room-pane .ra-body > .chat-message > .ans-line ~ .message-actions { flex-wrap: wrap; row-gap: var(--sp-1); min-width: 0; clip-path: inset(calc(var(--hair) - var(--sp-1))); }
   .au-room-pane .ra-body > .chat-message > .ans-line ~ .message-actions::after { margin-inline-start: 0; }
+  .au-room-pane .ra-body > .chat-message > .ans-line ~ .message-actions:has(:focus-visible) { z-index: 1; clip-path: none; }
+  .au-room-pane .ra-body > .chat-message > .ans-line ~ .message-actions:has(:focus-visible) > .btn:not(:hover, :active) { background: var(--rise); }
 }
 .chat-message > :is(.ans, .ans-line, .rich-block) + .rich-block, .chat-message > .rich-block + :is(.ans, .ans-line) { margin-top: var(--sp-3); }
 .chat-message > .ans, .ans-line > .ans { max-width: var(--reply-width, 100%); }
@@ -73,8 +75,10 @@
 .diagram-view { padding: var(--sp-2) 0; overflow-x: auto; overflow-y: auto; text-align: center; }
 .diagram-view > .diagram-canvas { display: block; max-width: 100%; height: auto; margin: auto; }
 .message-diagram[data-diagram-state="rendered"] > .diagram-view { position: relative; cursor: pointer; }
-.message-diagram[data-diagram-state="rendered"] > .diagram-view:hover::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--text) 5%, transparent); pointer-events: none; }
+.message-diagram[data-diagram-state="rendered"] > .diagram-view:hover::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 5%, transparent); pointer-events: none; }
 :root[data-keys] .message-diagram > .diagram-view:focus-visible { outline-offset: -2px; }
+.message-diagram > .diagram-view:has(+ pre:not([hidden])) { padding-bottom: 0; }
+.rich-block.message-diagram > .diagram-view:not([hidden]) + pre { margin-top: var(--part-gap, 10px); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-2); line-height: 20px; }
 .rich-image-body { padding: 0; }
 .rich-image-open { display: block; padding: 0; width: 100%; border: 0; background: transparent; cursor: zoom-in; }
 .rich-image-open img { display: block; max-width: 100%; max-height: 420px; margin: auto; object-fit: contain; }
@@ -99,7 +103,7 @@
 :is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6) { line-height: 1.3; }
 :is(.ans, .message-details) { --part-gap: 10px; --list-indent: 20px; }
 :is(.ans, .message-details) .message-text :where(p:not(.rich-note), ul, ol, blockquote, hr, pre, div:not([class]), section:not([class]), h1, h2, h3, h4, h5, h6, .math-display, .rich-block) { margin-block: 0; }
-:is(.ans, .message-details) .message-text > * + :is(*, .rich-block), :is(.ans, .message-details) .message-text :is(blockquote, li:not(.message-task), div:not([class], .rich-head > div), section:not([class])) > * + :is(*, .rich-block) { margin-block-start: var(--part-gap); }
+:is(.ans, .message-details) .message-text > * + :is(*, .rich-block), :is(.ans, .message-details) .message-text :where(blockquote, li:not(.message-task), div:not([class], .rich-head > div), section:not([class])) > * + :is(*, .rich-block) { margin-block-start: var(--part-gap); }
 :is(.ans, .message-details) .message-text * + :is(h1, h2, h3, h4, h5, h6, hr):not(.rich-block) { margin-block-start: var(--sp-4); }
 :is(.ans, .message-details) .message-text hr:not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-4); }
 :is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-2); }
@@ -236,7 +240,10 @@
 .hljs-number, .hljs-literal, .hljs-symbol { color: var(--warn); }
 .hljs-comment, .hljs-meta { color: var(--text-3); }
 
-.message-text .math-display { margin: 0.5em 0; overflow-x: auto; text-align: center; }
+.message-text .math-display { overflow-x: auto; text-align: center; }
+.message-text .math-display:where(:not(.ans *)) { margin: 0.5em 0; }
+.ans .message-text .math-display { position: relative; top: calc(-1 * var(--sp-2)); margin-block-end: calc(-2 * var(--sp-2)); padding-block: var(--sp-2); overflow-y: hidden; }
+.ans .message-text .math-display > .katex-display { margin: 0; }
 .message-text .math-display:first-child { margin-top: 0; }
 .message-text .math-source { font-family: var(--mono); font-size: var(--fs-xs); }
 
@@ -245,7 +252,7 @@
 .rich-block.message-details > .details-body { padding: 0 var(--sp-4) var(--sp-3); }
 .rich-block.message-details .details-body .message-text { font: var(--fs-md)/1.6 var(--voice); white-space: normal; }
 .rich-block.message-details .details-body > :first-child { margin-top: 0; }
-.rich-block.message-details .details-body .message-text + .message-text, .rich-block.message-details .details-body .rich-block { margin-top: var(--sp-2); }
+.rich-block.message-details:not(.ans *) .details-body .message-text + .message-text, .rich-block.message-details:not(.ans *) .details-body .rich-block { margin-top: var(--sp-2); }
 
 .owner-message .message-text code:not(.rich-block *) { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
 .owner-message .message-text blockquote:not(.rich-block *) { color: inherit; border-inline-start-color: color-mix(in srgb, currentColor 55%, transparent); }
@@ -259,3 +266,4 @@
 .owner-message .message-text .message-mark:not(.rich-block *) { background: color-mix(in srgb, black 22%, transparent); color: inherit; }
 .message-text > :first-child, :is(.ans, .owner-message, .message-details) .message-text > :first-child { margin-top: 0; }
 .message-text > :last-child, :is(.ans, .owner-message, .message-details) .message-text > :last-child { margin-bottom: 0; }
+.ans .message-text .math-display:last-child { margin-bottom: calc(-2 * var(--sp-2)); }

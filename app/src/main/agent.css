@@ -113,10 +113,10 @@
 .thread-new::before, .thread-new::after { content: ""; height: 1px; flex: 1; background: currentColor; }
 
 .tn { display: flex; flex-direction: column; gap: var(--pa-gap); }
-.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]) + .tn:has(> .me:first-child), .thread > .tn.is-continued { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
-.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]) + .tn > .me:first-child > .owner-message .bubble, .thread > .tn.is-continued > .me > .owner-message .bubble { border-start-end-radius: var(--pa-bj); }
-.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(+ .tn > .me:first-child) > .me > .owner-message .bubble, .thread > .tn:has(+ .tn.is-continued) > .me > .owner-message .bubble { border-end-end-radius: var(--pa-bj); }
-.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(+ .tn > .me:first-child) > .me > .owner-face, .thread > .tn:has(+ .tn.is-continued) :is(.ra > .ra-face, .me > .owner-face) { visibility: hidden; }
+.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(.bubble):not(:has(.queued-actions, .msg-versions, .live-presence, .routine-origin, .conversation-card, .chat-message:not(.owner-message), .work-section.is-open, .turn-question)):has(> .me:is(:last-child, :nth-last-child(2))):has(> :is(.me, .ra):last-child) + .tn:has(> .me:first-child > .owner-message > .bubble:first-child), .thread > .tn.is-continued { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
+.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(.bubble):not(:has(.queued-actions, .msg-versions, .live-presence, .routine-origin, .conversation-card, .chat-message:not(.owner-message), .work-section.is-open, .turn-question)):has(> .me:is(:last-child, :nth-last-child(2))):has(> :is(.me, .ra):last-child) + .tn > .me:first-child > .owner-message > .bubble:first-child, .thread > .tn.is-continued > .me > .owner-message .bubble { border-start-end-radius: var(--pa-bj); }
+.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(.bubble):not(:has(.queued-actions, .msg-versions, .live-presence, .routine-origin, .conversation-card, .chat-message:not(.owner-message), .work-section.is-open, .turn-question)):has(> .me:is(:last-child, :nth-last-child(2))):has(> :is(.me, .ra):last-child):has(+ .tn > .me:first-child > .owner-message > .bubble:first-child) > .me > .owner-message .bubble, .thread > .tn:has(+ .tn.is-continued) > .me > .owner-message .bubble { border-end-end-radius: var(--pa-bj); }
+.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(.bubble):not(:has(.queued-actions, .msg-versions, .live-presence, .routine-origin, .conversation-card, .chat-message:not(.owner-message), .work-section.is-open, .turn-question)):has(> .me:is(:last-child, :nth-last-child(2))):has(> :is(.me, .ra):last-child):has(+ .tn > .me:first-child > .owner-message > .bubble:first-child) > .me > .owner-face, .thread > .tn:has(+ .tn.is-continued) :is(.ra > .ra-face, .me > .owner-face) { visibility: hidden; }
 .thread > .tn.is-continued > .ra > .ra-body > .chat-message:first-of-type > .ans-line:first-child > .ans { border-start-start-radius: var(--pa-bj); }
 .thread > .tn:has(+ .tn.is-continued) > .ra > .ra-body > .chat-message:last-of-type > .ans-line:not(:has(~ .ans-line)):not(:has(~ .rich-block)) > .ans { border-end-start-radius: var(--pa-bj); }
 .tn.is-owner-only > .ra:not(:has(.live-presence, .routine-origin, .conversation-card, .chat-message, .work-section.is-open, .turn-question)) { display: none; }
@@ -318,6 +318,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .cc-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 .event-line > .mono { width: 16px; height: 16px; }
 .btn.team-file { display: inline-flex; align-items: center; gap: var(--sp-1); height: auto; min-height: 0; margin: 0 2px; padding: 1px var(--sp-2); vertical-align: bottom; max-width: 26ch; border: 1px solid var(--edge); border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; font-weight: 500; }
+.btn.team-file.is-leading { margin-inline-start: 0; }
+.room-report-files > .btn.team-file { margin: 0; }
 .btn.team-file:hover { background: var(--hover); }
 .btn.team-file svg { flex: none; }
 .btn.team-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

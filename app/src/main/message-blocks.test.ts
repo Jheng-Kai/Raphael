@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import { chartSVG } from "./message-forms";
+import { continuesRoomMessage } from "./room-message";
+import type { RoomMessage } from "./types";
 import { messageHTML, messagePlainText, messageUrls, parseMessageBlocks, rememberedUrls, replyContentHTML, tablePlainText } from "./message-content";
 
 const table = '| Name | Value | Notes |\n| :--- | :---: | ---: |\n| **Alpha** | `a|b` | [site](https://example.com) |\n| <img src=x onerror=alert(1)> | a\\|b | 中文長句 |';
@@ -253,4 +255,107 @@ test("the current hit of Find is the strongest mark in both themes and takes the
   const agent = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
   expect(agent).toContain(".thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); box-shadow: 0 0 0 2px var(--find-hit); }");
   expect(agent).toContain("@media (forced-colors: active) { .thread mark[data-find-match] { outline: 1px solid CanvasText; } .thread mark.is-current { forced-color-adjust: none; background: Highlight; color: HighlightText; outline-color: Highlight; } }");
+});
+
+test("two bubbles join only where their edges face each other, in a member's conversation as in a room", () => {
+  const rules = sheet("agent.css").split("\n");
+  const top = rules.find(line => line.includes("border-start-end-radius: var(--pa-bj)"))!;
+  const bottom = rules.find(line => line.includes("border-end-end-radius: var(--pa-bj)"))!;
+  const joinsBelow = top.slice(0, top.indexOf(", .thread > .tn.is-continued"));
+  const [ends, facing] = joinsBelow.split(" + .tn ");
+  expect(bottom.startsWith(`${ends}:has(+ .tn ${facing}) > .me > .owner-message .bubble, `)).toBe(true);
+  const item = (kind: string, inside: string, after = "") => `<li class="tn ${kind}"><div class="me"><div class="owner-message">${inside}</div></div>${after}</li>`;
+  const plain = '<div class="bubble"></div>', head = '<div class="owner-content"><div class="me-files"></div><div class="bubble"></div></div>';
+  const joined = (upper: string, lower: string): boolean => {
+    const host = document.createElement("div");
+    host.innerHTML = `<ol class="thread">${upper}${lower}</ol>`;
+    return host.querySelectorAll(joinsBelow).length === 1;
+  };
+  const first = item("is-owner-only", plain), second = item("is-owner-only", plain);
+  expect(joined(first, second)).toBe(true);
+  expect(joined(item("is-owner-only", head), second)).toBe(true);
+  expect(joined(item("is-owner-only", plain, '<div class="ra"><div class="ra-body"><div data-desktop-slot></div></div></div>'), second)).toBe(true);
+  expect(joined(item("is-owner-only", plain + '<div class="queued-actions"></div>'), second)).toBe(false);
+  expect(joined(item("is-owner-only", plain + '<div class="msg-versions"></div>'), second)).toBe(false);
+  expect(joined(item("is-owner-only", plain, '<div class="ra"><div class="ra-body"><div class="live-presence"></div></div></div>'), second)).toBe(false);
+  expect(joined(item("is-owner-only", plain, '<p class="handoff-event"></p>'), second)).toBe(false);
+  expect(joined(item("is-owner-only", '<div class="owner-content"><div class="me-files"></div></div>'), second)).toBe(false);
+  expect(joined(first, item("is-owner-only", head))).toBe(false);
+  expect(joined(first, item("is-owner-only", '<span class="message-quote"></span>' + plain))).toBe(false);
+  const said = (id: number, extra: Partial<RoomMessage> = {}): RoomMessage => ({ id, member_id: null, kind: "message", text: "Sample", status: "done", created: id, ...extra } as RoomMessage);
+  expect(continuesRoomMessage(said(1), said(2))).toBe(true);
+  expect(continuesRoomMessage(said(1), said(2, { attachments: [{ id: "a.png" }] as RoomMessage["attachments"] }))).toBe(false);
+  expect(continuesRoomMessage(said(1, { reply_count: 1 }), said(2))).toBe(false);
+  expect(continuesRoomMessage(said(1), said(2, { reply_reference: { message_id: 1 } as RoomMessage["reply_reference"] }))).toBe(false);
+});
+
+
+const parts = (list: string): string[] => {
+  const found = [""];
+  let depth = 0;
+  for (const letter of list) {
+    depth += letter === "(" ? 1 : letter === ")" ? -1 : 0;
+    if (letter === "," && !depth) found.push("");
+    else found[found.length - 1] += letter;
+  }
+  return found.map(item => item.trim());
+};
+const inner = (text: string, from: number): number => {
+  let depth = 1, at = from;
+  while (depth) depth += text[at] === "(" ? 1 : text[at] === ")" ? -1 : 0, at++;
+  return at;
+};
+const weigh = (selector: string): number => {
+  let total = 0;
+  for (let at = 0; at < selector.length;) {
+    const rest = selector.slice(at);
+    const group = /^:(is|not|has|where)\(/.exec(rest);
+    if (group) {
+      const end = inner(selector, at + group[0].length);
+      if (group[1] !== "where") total += Math.max(...parts(selector.slice(at + group[0].length, end - 1)).map(weigh));
+      at = end; continue;
+    }
+    const simple = /^(\.[\w-]+|\[[^\]]*\]|::?[\w-]+)/.exec(rest) ?? /^([a-z][\w-]*)/i.exec(rest);
+    if (simple) total += /^[.[:]/.test(simple[0]) ? 100 : 1;
+    at += simple?.[0].length ?? 1;
+  }
+  return total;
+};
+
+test("the gap between nested parts never outweighs the room a heading or a rule asks for (R-UI-186)", () => {
+  const lines = sheet("message-rich.css").split("\n").filter(line => line.startsWith(":is(.ans, .message-details) .message-text") && line.includes("margin-block-start"));
+  const selectors = (line: string): string[] => parts(line.slice(0, line.indexOf(" {")));
+  const general = lines.find(line => line.includes("> * + :is(*, .rich-block)"))!;
+  const special = lines.filter(line => /h6\b|\bhr\b/.test(line.slice(0, line.indexOf(" {"))));
+  expect(special).toHaveLength(3);
+  expect(weigh(":is(.a, .b) p:not(.c) :where(.d)")).toBe(201);
+  for (const loose of selectors(general)) for (const line of special) {
+    expect(lines.indexOf(line)).toBeGreaterThan(lines.indexOf(general));
+    for (const strict of selectors(line)) expect(weigh(strict), `${strict} over ${loose}`).toBeGreaterThanOrEqual(weigh(loose));
+  }
+});
+
+test("an opened disclosure in a reply takes the reply's own gaps, and one elsewhere keeps its own (R-UI-186)", () => {
+  const rich = sheet("message-rich.css").split("\n");
+  const own = rich.filter(line => line.startsWith(".rich-block.message-details") && line.includes("margin-top: var(--sp-2)"));
+  expect(own).toEqual([".rich-block.message-details:not(.ans *) .details-body .message-text + .message-text, .rich-block.message-details:not(.ans *) .details-body .rich-block { margin-top: var(--sp-2); }"]);
+  expect(rich).toContain(".ans .message-text .message-details > .details-body { padding: var(--sp-2) 0 0; }");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text .details-body > * + :is(*, .rich-block) { margin-block-start: var(--part-gap); }");
+});
+
+test("a displayed formula in a reply takes the gap of every other part, none at the bubble's edges, and is not cut (R-UI-186)", () => {
+  const rich = sheet("message-rich.css").split("\n");
+  expect(rich).toContain(".message-text .math-display { overflow-x: auto; text-align: center; }");
+  expect(rich).toContain(".message-text .math-display:where(:not(.ans *)) { margin: 0.5em 0; }");
+  expect(rich).toContain(".ans .message-text .math-display { position: relative; top: calc(-1 * var(--sp-2)); margin-block-end: calc(-2 * var(--sp-2)); padding-block: var(--sp-2); overflow-y: hidden; }");
+  expect(rich).toContain(".ans .message-text .math-display > .katex-display { margin: 0; }");
+  expect(rich.indexOf(".ans .message-text .math-display:last-child { margin-bottom: calc(-2 * var(--sp-2)); }"))
+    .toBeGreaterThan(rich.findIndex(line => line.includes(".message-text > :last-child { margin-bottom: 0; }")));
+});
+
+test("a clipped button of a wrapped row is shown, with its whole row, while the keyboard is on the row", () => {
+  const rich = sheet("message-rich.css").split("\n").map(line => line.trim());
+  const row = ".au-room-pane .ra-body > .chat-message > .ans-line ~ .message-actions";
+  expect(rich).toContain(`${row}:has(:focus-visible) { z-index: 1; clip-path: none; }`);
+  expect(rich).toContain(`${row}:has(:focus-visible) > .btn:not(:hover, :active) { background: var(--rise); }`);
 });
