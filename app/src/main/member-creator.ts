@@ -5,7 +5,7 @@ import { cleanName, isMemberNameTaken } from "./members";
 import { newMemberSlime, pickSlime, slimeFaceHTML } from "./slime";
 import { selectSlimeTab, slimeKeys, slimePickerHTML } from "./slime-tabs";
 import type { Member, NewMember } from "./types";
-import { btn, esc } from "./ui";
+import { btn, esc, centrePlaceholder } from "./ui";
 
 const FACE_SIZE = 96, ARRIVING_MS = 700;
 
@@ -45,6 +45,7 @@ export function openMemberCreator(o: MemberCreatorOptions): Dialog {
   });
 
   const name = dialog.el.querySelector<HTMLInputElement>("#mb-new-name")!;
+  centrePlaceholder(name);
   const start = dialog.el.querySelector<HTMLButtonElement>('[data-dlg="create"]')!;
   const cancel = dialog.el.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!;
   const picker = dialog.el.querySelector<HTMLElement>(".cr-picker")!;

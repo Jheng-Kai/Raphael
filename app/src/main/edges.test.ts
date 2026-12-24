@@ -55,6 +55,12 @@ test("what stands on the page by itself is a step lighter than the page in both 
   expect(rule(read("members.css"), ".mb-det")).toContain("background: var(--content)");
 });
 
+test("a placeholder starts one step right of the caret, in typed fields and in the composer, and a centred field starts its empty words at the caret", () => {
+  expect(styles).toContain("input::placeholder, textarea::placeholder { padding-inline-start: 2px; }");
+  expect(read("composer-rich.css")).toContain("float: inline-start; height: 0; margin-inline-start: 2px;");
+  expect(rule(styles, "input.field-centred:placeholder-shown")).toBe(" text-align: start; padding-inline-start: calc(50% - var(--ph-half, 0px)); ");
+});
+
 test("of a row of tabs only the chosen one has a fill, a dialog's title is 17 px and a page's 22 px, and the sidebar's list fades out above its foot", () => {
   expect(rule(styles, ".tabs .tab")).toContain("background: transparent;");
   expect(rule(styles, ".tabs .tab:hover")).toBe(" background: var(--wash); color: var(--text); ");

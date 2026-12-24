@@ -138,6 +138,7 @@ button:disabled { cursor: default; }
 :is(.main, .modal-body, [data-pane-scroll], .mc-scroll):not([data-scrolling])::-webkit-scrollbar-thumb:not(:hover, :active) { background-color: transparent; }
 ::selection { background: var(--selection); color: var(--on-selection); }
 input::placeholder { color: var(--text-3); opacity: 1; }
+input::placeholder, textarea::placeholder { padding-inline-start: 2px; }
 [lang="ja"] { font-family: var(--ja); }
 .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 [data-price] { font-feature-settings: "tnum"; }
@@ -674,6 +675,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .ob-first-face { display: flex; align-items: center; justify-content: center; height: 112px; }
 .ob-find.ob-first-name { width: 100%; margin-bottom: 0; }
 .ob-first-name .field input { text-align: center; }
+input.field-centred:placeholder-shown { text-align: start; padding-inline-start: calc(50% - var(--ph-half, 0px)); }
 .ob .menu.mb-avpop.ob-first-picker:has(.mb-slime-tabs) { position: static; z-index: auto; max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .ob-lang { position: absolute; top: var(--sp-4); left: var(--sp-4); z-index: 2; }
 .lang-btn.btn { gap: 6px; min-height: var(--h-ctl-sm); padding: 0 var(--sp-2) 0 calc(var(--sp-2) + 2px); border: 0; border-radius: var(--r-pill); background: transparent; font-size: var(--fs-xs); color: var(--text-2); }
