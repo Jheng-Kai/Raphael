@@ -155,6 +155,8 @@ test("the field of a message being edited spans its whole bubble, so a press any
 test("in a group chat a slime stands level with the last line of its last bubble, whether that bubble's buttons stand beside it or under it", () => {
   const room = strip(read("automations.css")), rich = strip(read("message-rich.css"));
   expect(agent).toMatch(/\.ra-body \{\s*container-type: inline-size;/);
+  expect(room).toContain(".au-room-thread .au-room-thinking { display: flex; flex-direction: row; align-items: center; gap: var(--sp-3); color: var(--text-2); font-size: var(--fs-xs); }");
+  expect(strip(read("conversations.css"))).toContain("height: 28px; margin-top: var(--sp-3);");
   expect(room).toContain(".au-room-thread .au-room-thinking > .ra-body { flex: 1; }");
   expect(room).toContain(".au-room-thread .au-room-thinking .live-presence > .av { --av: var(--room-face) !important; position: absolute; left: calc(-1 * var(--room-gutter)); top: 0; bottom: 0; margin-block: auto; }");
   expect(room).toContain("--face-foot: calc(var(--pa-br) - var(--room-face) / 2 + var(--actions-under) + var(--chip-row, 0px));");
