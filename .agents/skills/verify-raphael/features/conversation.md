@@ -794,8 +794,7 @@ Scenes: missing-search, missing-provider, missing-pdf, generated-image-missing.
 R-UI-45 (at every width the messages and the composer begin and end at the same x): a conversation's column
 starts and ends where its composer does, as [Content width](README.md#content-width) says. The thread and the members'
 conversation laid over it take the composer's sides (`--pa-dock-x`); the search box floats at the top right, at most
-315 px wide and 36 px high; a group's side thread
-aligns its composer with messages and header. Closing a side thread or peer chat ends its listeners and observers. Side drafts survive reopening.
+315 px wide and 36 px high; a group's side thread aligns its composer with messages and header. Closing a side thread or peer chat ends its listeners and observers. Side drafts survive reopening.
 Bubbles and the cards between them align as in R-FORM-05. In a group's side thread a message keeps its face at the
 column's left; in the group itself the faces hang in the gutter beside the column
 (`.au-room-pane`'s `--room-pad`), so its words and cards begin where the composer does: `thread-edges` measures the reply's box, the words (`.ra-body`) and the faces, including the face's slot checked by page-room-draft and owner-card-room-page. `thread-edges` checks every
