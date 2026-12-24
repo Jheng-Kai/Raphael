@@ -9,7 +9,7 @@
 .svc-now { display: block; font-size: var(--fs-2xs); color: var(--text-3); overflow-wrap: anywhere; }
 .svc-item.off .nm { color: var(--text-2); }
 .svc-tag { margin-inline-start: var(--sp-2); font-size: var(--fs-2xs); font-weight: 400; color: var(--text-3); }
-.svc-why { margin: 0; }
+.svc-view > .svc-why { margin: 0 var(--card-pad); font-size: var(--fs-xs); line-height: 18px; }
 .cs-item.found, .cs-list.found > .cs-item { background: var(--accent-soft); }
 
 .slist > .btn.svc-srv { width: 100%; gap: var(--sp-3); flex-wrap: nowrap; border: 0; background: transparent; font-weight: var(--weight-regular); text-align: start; }
