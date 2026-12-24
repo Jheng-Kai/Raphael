@@ -770,6 +770,7 @@ export type MainEvent =
   | { type: "QuotaWarning"; provider: "codex" | "claude" | "gemini"; period: import("./usage-analytics-types").CliAllowanceWindow["period"]; remaining_percent: number; resets_at?: number }
   | { type: "ActionModeChanged" }
   | { type: "KeychainRefused" }
+  | { type: "KeychainKeyMissing"; path: string }
   | { type: "Level"; value: number }
   | { type: "ModelProgress"; name: string; done: number; total: number }
   | { type: "SkillImportProgress"; import_id: string; step: "fetch" | "read" | "install"; done: number | null; total: number | null }

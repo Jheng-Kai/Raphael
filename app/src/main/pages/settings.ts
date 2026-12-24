@@ -186,6 +186,7 @@ export function createSettings(app: AppContext): SettingsPage {
   let microphone: import("../types").MicrophonePermission | null = null;
   let accessibility: api.AccessNeeded | null = null;
   let keychainRefused = false;
+  let lockedFile = "", dismissedFile = "";
   let keepAwake: boolean | null = null;
   let awakeSaving = false;
   let awakeAsk = 0;
@@ -234,13 +235,18 @@ export function createSettings(app: AppContext): SettingsPage {
     if (event.type === "SettingsChanged") void api.settingsGet().then(result => { brain = result.settings; if (visible) render(); }, () => {});
     cliBrains.followEvent(event);
     if (event.type === "KeychainRefused" && !keychainRefused) { keychainRefused = true; if (visible && pane === "models") render(); }
+    if (event.type === "KeychainKeyMissing" && rememberLockedFile(event.path) && visible && pane === "models") {
+      render();
+      void loadProviders();
+      void cliBrains.load();
+    }
     if (event.type === "ProvidersChanged") void loadCatalog(true);
     if (event.type === "QuotaChanged" && (backgroundRead || usageRefresh)) return;
     if (event.type === "ProvidersChanged" || event.type === "AgentTurn" || event.type === "QuotaChanged" || event.type === "RoutinesChanged" || event.type === "Dictation" && event.phase === "pasted") refreshUsage();
   });
 
   const view = (): SettingsView => ({
-    pane, usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, keychainRefused, keepAwake, keepAwakeSaving: awakeSaving, version,
+    pane, usageTab, analysis: analysis.view(), device: app.device(), brain, hasKey, openrouter, spend, catalog: typeof catalog === "object" ? catalog : knownCatalog() ?? catalog, devices, altgr, microphone, accessibility, keychainRefused, lockedFile, keepAwake, keepAwakeSaving: awakeSaving, version,
     languageGroups, now: Date.now(),
     connections: connections.view(), rules: rules.view(), vault: vault.view(), skillLibrary: skillLibrary.view(), services: services.view(), providers: providers.view(), cliBrains: cliBrains.view(), localModels, localDownload,
   });
@@ -333,6 +339,17 @@ export function createSettings(app: AppContext): SettingsPage {
   }
 
   let providersRead = false;
+  function rememberLockedFile(path?: string): boolean {
+    if (!path || path === lockedFile || path === dismissedFile) return false;
+    const told = !!lockedFile;
+    lockedFile = path;
+    providersRead = false;
+    if (!told && (!visible || pane !== "models" || body.scrollTop > 0 || body.querySelector("[data-trap]"))) {
+      toaster.info(t("keychain.missing", { path }));
+    }
+    return true;
+  }
+
   async function loadProviders(force = false): Promise<void> {
     if (providersRead && !force) return;
     await providers.load();
@@ -961,6 +978,11 @@ export function createSettings(app: AppContext): SettingsPage {
       case "keys-edit":
         keysDialog = openShortcutEditor(app, () => { if (visible) render(); });
         break;
+      case "keychain-dismiss":
+        dismissedFile = lockedFile;
+        lockedFile = "";
+        render();
+        return;
       case "keychain-ask": {
         const button = target.closest<HTMLButtonElement>('[data-act="keychain-ask"]')!;
         if (button.disabled) break;
@@ -1082,7 +1104,7 @@ export function createSettings(app: AppContext): SettingsPage {
 
   async function readSettings(): Promise<() => boolean> {
     readAwake();
-    const known = brain;
+    const known = brain, locked = lockedFile;
     const [brainResult, keyResult, statusResult, devicesResult, altgrResult, versionResult, languagesResult, microphoneResult, accessibilityResult] = await Promise.allSettled([
       api.settingsGet(),
       api.secretsStatus(),
@@ -1099,6 +1121,7 @@ export function createSettings(app: AppContext): SettingsPage {
       const before = JSON.stringify([brain, hasKey, openrouter, spend, devices, altgr, microphone, accessibility, version, languageGroups]);
       if (brain === known) brain = brainResult.status === "fulfilled" ? brainResult.value.settings : null;
       hasKey = keyResult.status === "fulfilled" && keyResult.value.has_key;
+      const missing = lockedFile === locked && keyResult.status === "fulfilled" && rememberLockedFile(keyResult.value.locked_file);
       openrouter = statusResult.status === "fulfilled" ? statusResult.value.openrouter : null;
       spend = statusResult.status === "fulfilled" ? statusResult.value.spend : null;
       devices = devicesResult.status === "fulfilled" ? devicesResult.value : null;
@@ -1108,7 +1131,7 @@ export function createSettings(app: AppContext): SettingsPage {
       version = versionResult.status === "fulfilled" ? versionResult.value : "";
       if (languagesResult.status === "fulfilled") languageGroups = languagesResult.value.groups;
       if (brainResult.status === "fulfilled") readOnce = true;
-      return before !== JSON.stringify([brain, hasKey, openrouter, spend, devices, altgr, microphone, accessibility, version, languageGroups]);
+      return missing || before !== JSON.stringify([brain, hasKey, openrouter, spend, devices, altgr, microphone, accessibility, version, languageGroups]);
     };
   }
 

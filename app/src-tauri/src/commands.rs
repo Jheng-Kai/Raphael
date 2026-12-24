@@ -155,6 +155,9 @@ pub enum MainEvent {
     MembersChanged,
     ProvidersChanged,
     KeychainRefused,
+    KeychainKeyMissing {
+        path: String,
+    },
     SettingsChanged,
     ConnectionsChanged,
     BrainsChanged,
@@ -1282,6 +1285,9 @@ pub fn main_event_from(notification: &Notification, monitoring: bool) -> Option<
         "action_mode.changed" => Some(MainEvent::ActionModeChanged),
         "providers.changed" => Some(MainEvent::ProvidersChanged),
         "keychain.refused" => Some(MainEvent::KeychainRefused),
+        "keychain.key_missing" => Some(MainEvent::KeychainKeyMissing {
+            path: params.get("path")?.as_str()?.to_owned(),
+        }),
         "settings.changed" => Some(MainEvent::SettingsChanged),
         "integrations.changed" | "connectors.changed" => Some(MainEvent::ConnectionsChanged),
         "brains.changed" => Some(MainEvent::BrainsChanged),
@@ -2861,13 +2867,8 @@ mod tests {
             assert!(is_allowed_method(method), "{method}");
         }
         assert!(!is_allowed_method("brains.execute"));
-        let event = main_event_from(
-            &notification("brains.changed", json!({"token": "private"})),
-            true,
-        )
-        .unwrap();
         assert_eq!(
-            serde_json::to_value(event).unwrap(),
+            event_json("brains.changed", json!({"token": "private"})),
             json!({"type": "BrainsChanged"})
         );
     }
@@ -2920,16 +2921,11 @@ mod tests {
 
     #[test]
     fn connector_change_events_never_forward_private_payloads() {
-        let event = main_event_from(
-            &notification(
-                "connectors.changed",
-                json!({"key": "private", "mail": "private"}),
-            ),
-            true,
-        )
-        .unwrap();
         assert_eq!(
-            serde_json::to_value(event).unwrap(),
+            event_json(
+                "connectors.changed",
+                json!({"key": "private", "mail": "private"})
+            ),
             json!({"type": "ConnectionsChanged"})
         );
     }
@@ -2955,13 +2951,8 @@ mod tests {
         ] {
             assert!(!is_allowed_method(method), "{method}");
         }
-        let event = main_event_from(
-            &notification("providers.changed", json!({"key": "private"})),
-            true,
-        )
-        .unwrap();
         assert_eq!(
-            serde_json::to_value(event).unwrap(),
+            event_json("providers.changed", json!({"key": "private"})),
             json!({"type": "ProvidersChanged"})
         );
     }
@@ -2970,14 +2961,19 @@ mod tests {
     fn a_refused_keychain_reaches_the_window_without_anything_else() {
         assert!(is_allowed_method("keychain.ask_again"));
         assert!(!is_allowed_method("keychain.read"));
-        let event = main_event_from(
-            &notification("keychain.refused", json!({"service": "private"})),
-            true,
-        )
-        .unwrap();
         assert_eq!(
-            serde_json::to_value(event).unwrap(),
+            event_json("keychain.refused", json!({"service": "private"})),
             json!({"type": "KeychainRefused"})
+        );
+    }
+
+    #[test]
+    fn a_missing_keychain_key_names_only_the_locked_file() {
+        let method = "keychain.key_missing";
+        assert!(event_json(method, json!({})).is_null());
+        assert_eq!(
+            event_json(method, json!({"path": "saved.bin", "key": "private"})),
+            json!({"type": "KeychainKeyMissing", "path": "saved.bin"})
         );
     }
 
@@ -3918,6 +3914,10 @@ mod tests {
         assert!(validate_core_call("settings.get", &json!({})).is_ok());
         assert!(set("something_else", json!(1)).is_ok());
         assert!(validate_core_call("settings.set", &json!({})).is_ok());
+    }
+
+    fn event_json(method: &str, params: Value) -> Value {
+        serde_json::to_value(main_event_from(&notification(method, params), true)).unwrap()
     }
 
     fn notification(method: &str, params: Value) -> Notification {

@@ -2,6 +2,12 @@
 
 Secrets, the vault, the Keychain, keys and what stays private. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## A missing Keychain key
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-PRIV-KEYCHAIN-03 | 2026-12-24 | When the macOS Keychain reports the master key missing under the file lock, a read finds no secret and changes no file, so a key that comes back opens everything again. Settings › Models and a notice tell the owner once to enter the keys and sign in again and where the encrypted file is. Only when a secret is saved or removed does Raphael keep that file under a unique name and start a new one. A status check tells nothing. A refusal, a locked Keychain, any other error or a wrong key leaves the file in place and is raised. | pytest, cargo, vitest | critical | core/tests/test_missing_keychain_key.py::test_a_read_without_the_master_tells_the_owner_and_changes_no_file; core/tests/test_missing_keychain_key.py::test_a_master_that_comes_back_opens_the_same_file; core/tests/test_missing_keychain_key.py::test_a_save_or_removal_without_the_master_starts_a_new_file_and_keeps_the_original; core/tests/test_missing_keychain_key.py::test_removing_what_was_never_saved_changes_no_file; core/tests/test_missing_keychain_key.py::test_an_unanswered_keychain_read_never_moves_the_file; core/tests/test_missing_keychain_key.py::test_a_failed_keychain_write_restores_the_old_file_and_can_be_retried; core/tests/test_missing_keychain_key.py::test_a_failed_file_move_keeps_the_original_and_creates_no_master; core/tests/test_missing_keychain_key.py::test_concurrent_writers_keep_both_new_keys_and_only_one_backup; core/tests/test_missing_keychain_key.py::test_the_window_learns_where_the_encrypted_file_is; app/src-tauri/src/commands.rs::a_missing_keychain_key_names_only_the_locked_file; app/src/main/pages/settings-providers.test.ts::Models says that the Keychain key is missing and where the file is until dismissed; app/src/main/pages/settings-providers.test.ts::a missing Keychain key outside Models tells the owner at once and stays in Settings; app/src/main/pages/settings-providers.test.ts::a missing Keychain key reaches the owner over an open provider dialog; app/src/main/pages/settings-providers.test.ts::a window opened later still learns of a missing Keychain key and dismisses it once |
+
 ## Deleted members
 
 | ID | Date | Rule | Check | Severity | Evidence |
