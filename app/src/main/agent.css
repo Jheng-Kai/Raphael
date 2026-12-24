@@ -112,10 +112,12 @@
 .thread-new::before, .thread-new::after { content: ""; height: 1px; flex: 1; background: currentColor; }
 
 .tn { display: flex; flex-direction: column; gap: var(--pa-gap); }
-.thread > .tn.is-owner-only + .tn:has(> .me:first-child) { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
-.thread > .tn.is-owner-only + .tn > .me:first-child > .owner-message > .bubble { border-start-end-radius: var(--pa-bj); }
-.thread > .tn.is-owner-only:has(+ .tn > .me:first-child) > .me > .owner-message > .bubble { border-end-end-radius: var(--pa-bj); }
-.thread > .tn.is-owner-only:has(+ .tn > .me:first-child) > .me > .owner-face { visibility: hidden; }
+.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]) + .tn:has(> .me:first-child), .thread > .tn.is-continued { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
+.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]) + .tn > .me:first-child > .owner-message .bubble, .thread > .tn.is-continued > .me > .owner-message .bubble { border-start-end-radius: var(--pa-bj); }
+.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(+ .tn > .me:first-child) > .me > .owner-message .bubble, .thread > .tn:has(+ .tn.is-continued) > .me > .owner-message .bubble { border-end-end-radius: var(--pa-bj); }
+.thread > .tn.is-owner-only:not([data-room-message], [data-side-message]):has(+ .tn > .me:first-child) > .me > .owner-face, .thread > .tn:has(+ .tn.is-continued) :is(.ra > .ra-face, .me > .owner-face) { visibility: hidden; }
+.thread > .tn.is-continued > .ra > .ra-body > .chat-message:first-of-type > .ans-line:first-child > .ans { border-start-start-radius: var(--pa-bj); }
+.thread > .tn:has(+ .tn.is-continued) > .ra > .ra-body > .chat-message:last-of-type > .ans-line:not(:has(~ .ans-line)):not(:has(~ .rich-block)) > .ans { border-end-start-radius: var(--pa-bj); }
 .tn.is-owner-only > .ra:not(:has(.live-presence, .routine-origin, .conversation-card, .chat-message, .work-section.is-open, .turn-question)) { display: none; }
 .tn > .ra:not(:has(> .ra-face, > .ra-body > :not(.work-section:not(.is-open), [data-desktop-slot]:empty))) { display: none; }
 .tn.is-new { animation: ra-turn-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
@@ -139,9 +141,11 @@
 .chat-message > * { grid-column: 1; min-width: 0; max-width: 100%; }
 .chat-message > .message-actions { grid-column: 2; grid-row: 1; align-self: end; }
 .chat-message:is([data-picture], [data-video]) > .message-actions { align-self: center; }
-.ans-line { display: flex; align-items: flex-end; gap: var(--sp-1); }
+.ans-line { display: flex; align-items: last baseline; gap: var(--sp-1); }
 .ans-line > .ans { min-width: 0; }
-:is(.ans-line, .owner-message, .chat-message:has(> .ans-line)) > .message-actions { margin-block-end: calc(var(--pa-br) - var(--h-message-action) / 2); }
+.chat-message:has(> .ans-line) > .message-actions { margin-block-end: calc(var(--pa-br) - var(--h-message-action) / 2); }
+.owner-message > :is(.bubble, .message-actions) { align-self: last baseline; }
+:is(.ans-line, .owner-message) > .message-actions::after { content: "\200b"; margin-inline-start: calc(-1 * var(--sp-1)); font: var(--pa-fs-a)/var(--pa-lh-a) var(--voice); }
 .chat-message > .ans-line ~ .message-actions { gap: 0; }
 .chat-message:not(:has(> .message-actions)) { column-gap: 0; }
 .chat-message:has(> :is(.routine-origin, .message-quote)) > .message-actions { grid-row: 2; }
@@ -177,7 +181,7 @@
 .mb-chat[data-member-bubble] .cmp-bar { --mic-ink: var(--on-tint-light); }
 .mb-chat[data-member-bubble="dark"] .cmp-bar { --mic-ink: var(--on-tint-dark); }
 .mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action), .mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action):is(:hover, :active, [aria-expanded="true"]):not(:disabled) { background: var(--member-bubble); box-shadow: none; color: var(--mic-ink); }
-.chat-message > .ans, .ans-line > .ans { padding: var(--pa-bpy) var(--pa-bpx); border: 0; border-radius: var(--pa-br); background: linear-gradient(var(--reply-surface), var(--reply-foot)); box-shadow: inset 0 0 0 1px var(--ans-edge); }
+.chat-message > .ans, .ans-line > .ans { padding: var(--pa-bpy) var(--pa-bpx); border: 0; border-radius: var(--pa-br); background: linear-gradient(var(--reply-surface), var(--reply-foot)); box-shadow: inset 0 var(--hair) color-mix(in srgb, var(--text) 1%, transparent), inset 0 0 0 var(--hair) var(--wash-soft); }
 .chat-message:has(> .ans-line:last-child) + .chat-message > .ans-line:first-child > .ans, [data-seq]:has(> .chat-message > .ans-line:last-child) + [data-seq] > .chat-message > .ans-line:first-child > .ans { border-start-start-radius: var(--pa-bj); }
 .chat-message:has(+ .chat-message > .ans-line:first-child) > .ans-line:last-child > .ans, [data-seq]:has(+ [data-seq] > .chat-message > .ans-line:first-child) > .chat-message > .ans-line:last-child > .ans { border-end-start-radius: var(--pa-bj); }
 .message-text { white-space: pre-wrap; overflow-wrap: break-word; }
@@ -192,7 +196,7 @@
 .message-text p { margin: 0 0 0.6em; }
 .message-text p:last-child { margin-bottom: 0; }
 .message-text ul, .message-text ol { margin: 0.5em 0; padding-inline-start: 1.6em; }
-.message-text :is(ul, ol):has(> .is-apart) > li + li { margin-block-start: 0.5em; }
+.message-text :is(ul, ol):has(> .is-apart) > li + li:not(:is(.ans, .message-details) li) { margin-block-start: 0.5em; }
 .message-text ul { list-style-type: disc; }
 .message-text li > :is(ul, ol) { margin-block: 0; }
 .message-text :is(ul, ol) ul { list-style-type: circle; }
@@ -204,6 +208,15 @@ code[data-message-path][role="link"]:is(:hover, :focus-visible) { cursor: pointe
 .message-code pre { margin: 0; padding: 34px var(--sp-3) var(--sp-3); border-radius: var(--r-sm); background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .message-code pre code { padding: 0; background: transparent; }
 .message-code > .btn.icon { position: absolute; inset-block-start: 3px; inset-inline-end: 3px; }
+@media not (hover: none) {
+  .ans .message-text .message-table > .rich-head:not(:has([aria-pressed="true"])) { inset: calc(var(--sp-2) - 2px) calc(-1 * var(--pa-bpx)) auto auto; translate: 50% 0; min-height: 0; padding: 2px; border: var(--hair) solid var(--float-edge); border-radius: var(--r-pill); background: var(--float); box-shadow: var(--pop); }
+  .ans .message-text .message-table > .rich-head:not(:has([aria-pressed="true"])) > div { flex-direction: column; gap: 2px; }
+  .ans .message-text .message-table > .rich-head:not(:has([aria-pressed="true"]))::before { content: ""; position: absolute; inset: 0 100% 0 auto; width: var(--sp-2); }
+}
+.ans-line:has(> .ans .message-table) > .message-actions { margin-inline-start: var(--sp-3); }
+.owner-message .message-table > .rich-head { position: static; opacity: 1; }
+:is(.ans, .owner-message) .message-table > :is(.rich-scroll, .table-chart)::after { content: "\200b"; display: block; height: 0; margin-block: calc(-1 * (var(--sp-2) + var(--pa-lh-a))) calc(var(--sp-2) + var(--pa-lh-a)); line-height: var(--pa-lh-a); font-size: var(--pa-fs-a); }
+:is(.ans, .owner-message) .message-table > .table-chart::after { margin-block: calc(var(--sp-1) * 1.5 - var(--pa-lh-a) - 3.5714%) calc(var(--pa-lh-a) + 3.5714% - var(--sp-1) * 1.5); }
 .message-actions { display: flex; flex: none; align-items: center; justify-content: flex-start; gap: var(--sp-1); height: var(--h-message-action, 28px); opacity: 0; }
 .message-tooltip { position: fixed; z-index: 100; pointer-events: none; max-width: calc(100vw - 16px); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--float-edge); border-radius: var(--r-sm); background: var(--float); color: var(--text); box-shadow: var(--pop); font: var(--fs-2xs)/1.5 var(--ui); }
 .message-tooltip { white-space: pre-line; overflow-wrap: anywhere; }
@@ -575,7 +588,9 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .owner-message:has(.me-files + .bubble):has([data-act="react-message"] + [data-room-act="thread"]) { --beside: calc(var(--h-ctl-sm) + 2 * var(--h-message-action) + 3 * var(--sp-1)); }
 .owner-message .me-files:has(+ .bubble) { max-width: calc(100% + var(--beside)); }
 .owner-message:has(.me-files + .bubble) .bubble { anchor-name: --owner-bubble; }
-.owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); top: anchor(bottom); translate: 0 calc(var(--h-message-action) / 2 - var(--pa-br) - 100%); }
+.owner-message:has(.me-files + .bubble) > .message-actions { position: absolute; grid-area: auto; align-self: end; position-anchor: --owner-bubble; right: calc(anchor(left) + var(--sp-1)); bottom: anchor(bottom); translate: 0 calc(50% - var(--pa-br)); }
+.owner-message:has(.me-files + .bubble > .message-text > .message-code:last-child):not(:has(.message-expand:not([hidden]))) > .message-actions { translate: 0 calc(50% - var(--pa-bpy) - var(--sp-3) - 12px); }
+.owner-message:has(.me-files + .bubble > .message-text > .message-table:last-child):not(:has(.message-expand:not([hidden]))) > .message-actions { translate: 0 calc(50% - var(--pa-bpy) - var(--sp-3) - var(--sp-2) - 12px); }
 .me-files { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); width: 420px; max-width: 100%; min-width: 0; white-space: normal; }
 .me-file { position: relative; min-width: 0; max-width: 100%; color: var(--text-2); font: var(--pa-sys)/1.4 var(--ui); }
 .attachment-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); width: 100%; }
@@ -782,6 +797,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .chat-message.is-search-expanded .message-text { max-height: none; -webkit-line-clamp: unset; mask-image: none; }
 :is(.ans, .bubble) { position: relative; }
 .message-reactions { display: flex; gap: 2px; position: absolute; z-index: 1; top: -21px; inset-inline-end: -15px; user-select: none; }
+:is(.tn.is-continued > * > * > .chat-message, .tn.is-continued > .me > .chat-message, .ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + :is(.chat-message, [data-seq] > .chat-message:first-child)):not(:has(> .message-quote, > .owner-content > .me-files + .bubble)):has(.message-reactions) { margin-top: calc(var(--sp-5) - var(--sp-1)); }
+.chat-message > :not(.message-quote, .message-reactions, .message-actions) + :is(.ans, .ans-line):has(.message-reactions) { margin-top: var(--sp-5); }
 .owner-message .message-reactions { inset-inline: -15px auto; }
 .ans-line:has(> .ans > .message-reactions) > .message-actions { margin-inline-start: calc(15px - var(--sp-1)); }
 .owner-message:has(.bubble > .message-reactions) > .message-actions { margin-inline-end: calc(15px - var(--sp-1)); }

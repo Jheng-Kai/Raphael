@@ -14,7 +14,7 @@
   --panel: var(--reply-surface); --surface-2: color-mix(in srgb, var(--text) 4%, var(--reply-surface)); --hover: color-mix(in srgb, var(--text) 6%, var(--reply-surface));
   --pressed: color-mix(in srgb, var(--text) 9%, var(--reply-surface)); --line: color-mix(in srgb, var(--text) 8%, var(--reply-surface)); --edge: var(--line); border-color: var(--ans-edge);
 }
-.page-agent :is(.chat-message > .rich-block, .media-card, .conversation-card) { background: linear-gradient(var(--reply-surface), var(--reply-foot)); }
+.page-agent :is(.chat-message > .rich-block, .media-card, .conversation-card) { background: linear-gradient(var(--reply-surface), var(--reply-foot)); border-width: var(--hair); }
 :root[data-theme="dark"] .page-agent :is(.ans, .chat-message > .rich-block, .media-card, .conversation-card) { --btn: color-mix(in srgb, var(--text) 3%, var(--reply-surface)); --btn-edge: var(--pressed); }
 .rich-block .message-link { overflow-wrap: break-word; }
 .rich-block.rich-form { overflow: visible; }
@@ -43,7 +43,7 @@
 .message-table .short :is(a, code) { white-space: nowrap; }
 .message-table th { color: var(--text); font-weight: var(--weight-medium); }
 .message-table td { color: var(--text-2); }
-.message-table tr:last-child td { border-bottom: 0; }
+.message-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
 .message-table .align-left { text-align: left; }
 .message-table .align-center { text-align: center; }
 .message-table .align-right { text-align: right; }
@@ -80,21 +80,22 @@
 .message-text h1 { font-size: var(--fs-h1); }
 .message-text h2 { font-size: var(--fs-lg); }
 .message-text :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
-:is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6) { margin-block: var(--sp-4) var(--sp-2); line-height: 1.3; }
+:is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6) { line-height: 1.3; }
 :is(.ans, .message-details) .message-text :is(h5, h6) { font-size: var(--fs-sm); }
-:is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):first-child { margin-block-start: 0; }
-:is(.ans, .message-details) { --part-gap: 10px; }
-:is(.ans, .message-details) .message-text p { margin-block: 0 var(--part-gap); }
-:is(.ans, .message-details) .message-text p:last-child { margin-block-end: 0; }
-:is(.ans, .message-details) .message-text :is(ul, ol) { margin-block: var(--part-gap); padding-inline-start: 20px; }
+:is(.ans, .message-details) { --part-gap: 10px; --list-indent: 20px; }
+:is(.ans, .message-details) .message-text :where(p:not(.rich-note), ul, ol, blockquote, hr, pre, div:not([class]), section:not([class]), h1, h2, h3, h4, h5, h6, .math-display, .rich-block) { margin-block: 0; }
+:is(.ans, .message-details) .message-text > * + :is(*, .rich-block), :is(.ans, .message-details) .message-text :is(blockquote, li:not(.message-task), div:not([class], .rich-head > div), section:not([class])) > * + :is(*, .rich-block) { margin-block-start: var(--part-gap); }
+:is(.ans, .message-details) .message-text * + :is(h1, h2, h3, h4, h5, h6, hr):not(.rich-block) { margin-block-start: var(--sp-4); }
+:is(.ans, .message-details) .message-text hr:not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-4); }
+:is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-2); }
+:is(.ans, .message-details) .message-text :is(ul, ol) { padding-inline-start: var(--list-indent); }
 :is(.ans, .message-details) .message-text ol { padding-inline-start: 18px; }
 :is(.ans, .message-details) .message-text li { padding-inline-start: 0; }
 :is(.ans, .message-details) .message-text ol > li { padding-inline-start: 2px; }
 :is(.ans, .message-details) .message-text li::marker { color: var(--text-2); font-variant-numeric: tabular-nums; }
 :is(.ans, .message-details) .message-text li + li { margin-block-start: var(--sp-2); }
-:is(.ans, .message-details) .message-text li > :is(ul, ol) { margin-block: var(--sp-2) 0; }
-:is(.ans, .message-details) .message-text :is(div, section):not(.rich-block, .math-display) + :is(div, section, p) { margin-block-start: var(--sp-3); }
-.ans .message-text .rich-block { margin-block: var(--part-gap); }
+:is(.ans, .message-details) .message-text li > :is(ul, ol, .rich-block):nth-child(n) { margin-block: var(--sp-2) 0; }
+:is(.ans, .message-details) .message-text .message-task:not(.message-tasks *) input { margin-inline: calc(-1 * var(--list-indent)) calc(var(--list-indent) - 1em); }
 .ans:has(> .message-text > .message-table > .rich-scroll:not([hidden])) { max-width: calc(100cqi - 82px); }
 .ans > .message-text > * { max-width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }
 .ans > .message-text > :is(.message-table, .message-code) { max-width: 100%; }
@@ -102,6 +103,7 @@
 .ans .message-text .rich-block:is(.message-table, .message-tasks, .message-details, .message-code:not(.message-diagram)) { padding: 0; border: 0; border-radius: 0; background: transparent; overflow: visible; }
 .ans .message-text .rich-block.message-code:not(.message-diagram) { position: relative; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-2); }
 .ans .message-text .message-code:not(.message-diagram) > .rich-head > .rich-language { display: none; }
+.ans .message-text .message-code:not(.message-diagram) > .rich-head > div { margin-inline-start: auto; }
 .ans .message-text .message-code:not(.message-diagram) > pre { line-height: 20px; mask-image: linear-gradient(to right, var(--text) calc(100% - var(--sp-5)), transparent); }
 .ans .message-text .message-code:not(.message-diagram) > pre > code { display: inline-block; padding-inline-end: var(--sp-5); }
 .ans .message-text .message-tasks > ul { margin: 0; padding: 0; }
@@ -109,7 +111,7 @@
 .ans .message-text .message-details > summary { padding: 0; }
 .ans .message-text .message-details > .details-body { padding: var(--sp-2) 0 0; }
 .ans .message-text .message-details .details-body .message-text { font: inherit; }
-.ans .message-text .details-body > :last-child { margin-block-end: 0; }
+:is(.ans, .message-details) .message-text .details-body > * + :is(*, .rich-block) { margin-block-start: var(--part-gap); }
 .message-text blockquote { margin: .6em 0; padding-inline-start: var(--sp-3); border-inline-start: 3px solid var(--edge); color: var(--text-2); }
 .message-text hr { border: 0; border-top: 1px solid var(--edge); margin: var(--sp-3) 0; }
 .message-task { list-style: none; }

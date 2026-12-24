@@ -20,7 +20,7 @@ export default [
   scene("rich-chief", "Chief reply runs on through its table and code in the bubbles, with its diagram and picture between them", [...ready, scroll(table), check("conversation-scroll-edge")], { richReply: true }),
   scene("rich-member", "Member reply shares the same typed rich content", [member(1), ...ready, scroll(table)], { richReply: true }),
   scene("rich-room", "Group reply shares the same rich content", [room(1), ...ready, scroll(table)], { richReply: true }),
-  scene("rich-code", "Code keeps its language header and local horizontal scrolling", [...ready, scroll('.message-code:not(.message-diagram)'), check("rich-code")], { richReply: true }),
+  scene("rich-code", "Code in a bubble names no language and scrolls inside its own block", [...ready, scroll('.message-code:not(.message-diagram)'), check("rich-code")], { richReply: true }),
   scene("rich-diagram", "Mermaid draws SVG without HTML or active links", [...ready, scroll(diagram), check("rich-diagram")], { richReply: true }),
   scene("rich-source", "Diagram source toggles inside its card", [...ready, click(`${diagram} [data-rich-act="view-source"]`), wait(`${diagram} pre:not([hidden])`), scroll(`${diagram} pre`), check("rich-source")], { richReply: true }),
   scene("rich-expand", "Diagram uses the shared large dialog and close controls", [...ready, click(`${diagram} [data-rich-act="expand"]`), wait('.rich-view-dialog svg'), check("rich-expand")], { richReply: true }),

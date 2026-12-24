@@ -2557,7 +2557,7 @@ export function checkRendered(name, context = {}) {
       require(cards.length === (name === "form-room" ? 3 : 1), 'each valid form renders once in the reply');
       for (const card of cards) {
         require(!card.closest('.ans,.bubble'), 'forms are sibling timeline blocks');
-        require(!card.querySelector('[data-rich-act="copy-source"]') && parseFloat(getComputedStyle(card).borderTopWidth) === 1 && fillOf(getComputedStyle(card)) !== 'rgba(0, 0, 0, 0)', 'a form is a card in the shared frame with no copy button of its own');
+        require(!card.querySelector('[data-rich-act="copy-source"]') && /^(0\.5|1)px$/.test(getComputedStyle(card).borderTopWidth) && fillOf(getComputedStyle(card)) !== 'rgba(0, 0, 0, 0)', 'a form is a card in the shared frame with no copy button of its own');
         if (!card.matches('.message-forecast')) require(card.querySelector('[data-point]'), 'a form has places, bars or cards to point at');
         const travel = ["form-flights", "form-hotels", "form-cars", "form-events"].includes(name) && card.matches(`.message-${name.slice(5)}`);
         const pictures = travel ? JSON.parse(card.dataset.source).items.flatMap(item => item.photos ?? [item.logo ?? item.photo]) : [];
@@ -12431,7 +12431,7 @@ export function checkRendered(name, context = {}) {
     const heading = getComputedStyle(words.querySelector('h2'));
     const items = words.querySelectorAll('li');
     const lineHeight = parseFloat(body.lineHeight) / parseFloat(body.fontSize);
-    const paragraphGap = parseFloat(getComputedStyle(words.querySelector('p:has(.link-chip)')).marginBottom);
+    const paragraphGap = parseFloat(getComputedStyle(words.querySelector('p:has(.link-chip) + *')).marginTop);
     const itemGap = parseFloat(getComputedStyle(items[1]).marginTop);
     const listIndent = parseFloat(getComputedStyle(items[0].parentElement).paddingInlineStart);
     const readingSize = parseFloat(body.getPropertyValue('--fs-md'));

@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { setLocale } from "./i18n";
+import { chartSVG } from "./message-forms";
 import { messageHTML, messagePlainText, messageUrls, parseMessageBlocks, rememberedUrls, replyContentHTML, tablePlainText } from "./message-content";
 
 const table = '| Name | Value | Notes |\n| :--- | :---: | ---: |\n| **Alpha** | `a|b` | [site](https://example.com) |\n| <img src=x onerror=alert(1)> | a\\|b | 中文長句 |';
@@ -173,4 +175,59 @@ test("reply HTML never turns unsafe or incomplete image sources into a card or a
     expect(el.textContent, tag).toBe(tag);
     expect(messageUrls(tag), tag).toEqual([]);
   }
+});
+
+const sheet = (name: string): string => readFileSync(`src/main/${name}`, "utf8").replace(/\r\n/g, "\n");
+
+test("a table's copy and chart buttons stand as a pill centred on the bubble's side, so they cover no column name (R-UI-205)", () => {
+  const rich = sheet("agent.css"), pill = '.ans .message-text .message-table > .rich-head:not(:has([aria-pressed="true"]))';
+  expect(rich).toContain(`${pill} { inset: calc(var(--sp-2) - 2px) calc(-1 * var(--pa-bpx)) auto auto; translate: 50% 0; min-height: 0; padding: 2px; border: var(--hair) solid var(--float-edge); border-radius: var(--r-pill); background: var(--float); box-shadow: var(--pop); }`);
+  expect(rich).toContain(`${pill} > div { flex-direction: column; gap: 2px; }`);
+  expect(rich).toContain(`${pill}::before { content: ""; position: absolute; inset: 0 100% 0 auto; width: var(--sp-2); }`);
+  expect(rich).toContain(".ans-line:has(> .ans .message-table) > .message-actions { margin-inline-start: var(--sp-3); }");
+  expect(rich).toContain(".owner-message .message-table > .rich-head { position: static; opacity: 1; }");
+});
+
+test("a bubble's edge is a hairline, stronger at its head, and a card beside it takes the same width (R-UI-186)", () => {
+  expect(sheet("agent.css")).toContain("box-shadow: inset 0 var(--hair) color-mix(in srgb, var(--text) 1%, transparent), inset 0 0 0 var(--hair) var(--wash-soft); }");
+  expect(sheet("message-rich.css")).toContain("background: linear-gradient(var(--reply-surface), var(--reply-foot)); border-width: var(--hair); }");
+  expect(sheet("styles.css")).toContain("--hair: 0.5px;");
+});
+
+test("one gap stands between the parts of a reply, more around a heading and a rule, whatever their type size (R-UI-186)", () => {
+  const rich = sheet("message-rich.css"), own = rich.split("\n").filter(line => line.startsWith(":is(.ans, .message-details) .message-text") && line.includes("margin-block"));
+  expect(rich).toContain(":is(.ans, .message-details) .message-text :where(p:not(.rich-note), ul, ol, blockquote, ");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text > * + :is(*, .rich-block), ");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text * + :is(h1, h2, h3, h4, h5, h6, hr):not(.rich-block) { margin-block-start: var(--sp-4); }");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text hr:not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-4); }");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-2); }");
+  expect(own.join("\n")).not.toMatch(/\d(?:\.\d+)?em/);
+  expect(rich).toContain(":is(.ans, .message-details) .message-text .message-task:not(.message-tasks *) input { margin-inline: calc(-1 * var(--list-indent)) calc(var(--list-indent) - 1em); }");
+});
+
+test("a code block's Copy keeps the end of its row on touch, and a table's last row draws no line under either kind of cell", () => {
+  const rich = sheet("message-rich.css");
+  expect(rich).toContain(".ans .message-text .message-code:not(.message-diagram) > .rich-head > div { margin-inline-start: auto; }");
+  expect(rich).toContain(".message-table tbody tr:last-child :is(th, td) { border-bottom: 0; }");
+});
+
+test("the buttons and faces beside a bubble stand level with its last line, whatever it ends with (R-UI-206)", () => {
+  const agent = sheet("agent.css"), rooms = sheet("automations.css");
+  expect(agent).toContain(".ans-line { display: flex; align-items: last baseline; gap: var(--sp-1); }");
+  expect(agent).toContain(".owner-message > :is(.bubble, .message-actions) { align-self: last baseline; }");
+  expect(agent).toContain(':is(.ans-line, .owner-message) > .message-actions::after { content: "\\200b"; margin-inline-start: calc(-1 * var(--sp-1)); font: var(--pa-fs-a)/var(--pa-lh-a) var(--voice); }');
+  expect(agent).toContain(':is(.ans, .owner-message) .message-table > :is(.rich-scroll, .table-chart)::after { content: "\\200b"; display: block; height: 0; margin-block: calc(-1 * (var(--sp-2) + var(--pa-lh-a))) calc(var(--sp-2) + var(--pa-lh-a));');
+  expect(agent).toContain(":is(.ans, .owner-message) .message-table > .table-chart::after { margin-block: calc(var(--sp-1) * 1.5 - var(--pa-lh-a) - 3.5714%) calc(var(--pa-lh-a) + 3.5714% - var(--sp-1) * 1.5); }");
+  expect(chartSVG({ kind: "chart", type: "bar", title: "T", units: "", labels: ["a"], series: [{ name: "n", values: [1] }] })).toMatch(/viewBox="0 0 560 242"[^]*y="222" text-anchor="middle"/);
+  expect(rooms).toContain(".au-room-thread .tn > .ra > .ra-face, .room-side-thread .tn > .ra > .ra-face { position: absolute; margin: 0; bottom: anchor(--speaker-line center, calc(var(--face-foot) + var(--pa-ra-face) / 2)); translate: 0 50%; }");
+  expect(rooms).toContain(".au-room-thread .tn > .me > .owner-face { margin-block: 0; bottom: anchor(--speaker-line center, var(--pa-br)); translate: 0 50%; }");
+  expect(rooms).toContain(".au-room-pane .room-side-thread { --room-face: 24px; }");
+});
+
+test("one speaker's run of messages stands close, with small corners between and one face, and a reaction keeps its room (R-UI-207)", () => {
+  const agent = sheet("agent.css");
+  expect(agent).toContain(".thread > .tn.is-continued { margin-top: calc(var(--sp-1) - var(--pa-gap)); }");
+  expect(agent).toContain(".thread > .tn:has(+ .tn.is-continued) :is(.ra > .ra-face, .me > .owner-face) { visibility: hidden; }");
+  expect(agent).toContain(".chat-message > :not(.message-quote, .message-reactions, .message-actions) + :is(.ans, .ans-line):has(.message-reactions) { margin-top: var(--sp-5); }");
+  expect(agent).toContain(".ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + :is(.chat-message, [data-seq] > .chat-message:first-child)");
 });

@@ -368,9 +368,6 @@ describe("rendered look checks", () => {
       expect(() => checkRendered("conversation-up")).toThrow("latest sits centred just above the composer");
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
-  it("requires an event check button to match the scope control height and baseline", () => {
-    const browser=new Window();
-    browser.document.body.innerHTML='<section class="au-routine-dialog"><button data-dlg="trigger">Event</button><label><input id="au-event-value"></label><button data-dlg="event-check">Check event</button></section>';
   it("requires the thread to be clear under Raphael's tabs, with a soft ramp and its first message below it (R-UI-193)", () => {
     const browser = new Window();
     browser.document.body.innerHTML = '<div class="mb-chat"><div class="ra-scroll"></div></div><div class="rz-tabs"></div>';
@@ -388,6 +385,9 @@ describe("rendered look checks", () => {
       }
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
+  it("requires an event check button to match the scope control height and baseline", () => {
+    const browser=new Window();
+    browser.document.body.innerHTML='<section class="au-routine-dialog"><button data-dlg="trigger">Event</button><label><input id="au-event-value"></label><button data-dlg="event-check">Check event</button></section>';
     for(const element of browser.document.querySelectorAll('*')) element.getBoundingClientRect=()=>({left:10,top:10,right:110,bottom:40,width:100,height:30});
     const button=browser.document.querySelector('[data-dlg="event-check"]');
     button.getBoundingClientRect=()=>({left:10,top:10,right:110,bottom:78,width:100,height:68});
