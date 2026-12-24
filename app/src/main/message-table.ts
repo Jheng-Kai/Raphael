@@ -23,7 +23,7 @@ export function tableKey(block: HTMLElement): string | undefined {
   const id = TABLE_LINES.find(name => line.dataset[name]);
   if (!id && !line.dataset.key) return;
   const message = block.closest<HTMLElement>("[data-seq], [data-room-part]") ?? line;
-  return JSON.stringify([id, id && line.dataset[id], line.dataset.key, line.dataset.version ?? "1",
+  return JSON.stringify([id, id && line.dataset[id], line.dataset.key, line.dataset.peerFrom, line.dataset.version ?? "1",
     message.dataset.seq ?? message.dataset.roomPart, [...message.querySelectorAll(".message-table")].indexOf(block)]);
 }
 

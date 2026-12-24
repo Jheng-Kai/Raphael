@@ -35,7 +35,7 @@ export function tellPage(id: string | null): Promise<void> | null {
 
 function replyOpening(thread: HTMLElement | null) {
   const bubbles = [...thread?.querySelectorAll<HTMLElement>(".ans:not(.progress) > .message-text") ?? []];
-  const last = bubbles.at(-1);
+  const last = bubbles[bubbles.length - 1];
   const item = last?.closest<HTMLElement>(".tn");
   const owner = item ?? last?.closest(".chat-message") ?? thread;
   const key = item?.dataset.id ?? item?.dataset.roomMessage ?? item?.dataset.key;

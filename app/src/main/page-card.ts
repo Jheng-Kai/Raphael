@@ -56,18 +56,25 @@ const clampHeight = (height: unknown, max = MAX_HEIGHT): number => {
 
 const POINTER_REACH = 96;
 let lastInput: { kind: "move" | "press" | "tab" | "key"; x: number; y: number } | null = null;
-let hearing = false;
+let hearing: AbortController | undefined, listeners = 0;
 
-function hearInput(): void {
-  if (hearing) return;
-  hearing = true;
+function hearInput(): () => void {
+  listeners++;
+  const release = (): void => {
+    if (--listeners) return;
+    hearing?.abort(); hearing = undefined; lastInput = null;
+  };
+  if (hearing) return release;
+  hearing = new AbortController();
+  const { signal } = hearing;
   const heard = (kind: "move" | "press") => (event: Event): void => {
     const { clientX: x, clientY: y } = event as PointerEvent;
     lastInput = { kind, x, y };
   };
-  window.addEventListener("pointermove", heard("move"), { capture: true, passive: true });
-  window.addEventListener("pointerdown", heard("press"), { capture: true, passive: true });
-  window.addEventListener("keydown", event => { lastInput = { kind: event.key === "Tab" ? "tab" : "key", x: 0, y: 0 }; }, { capture: true, passive: true });
+  window.addEventListener("pointermove", heard("move"), { capture: true, passive: true, signal });
+  window.addEventListener("pointerdown", heard("press"), { capture: true, passive: true, signal });
+  window.addEventListener("keydown", event => { lastInput = { kind: event.key === "Tab" ? "tab" : "key", x: 0, y: 0 }; }, { capture: true, passive: true, signal });
+  return release;
 }
 
 function pressOf(frame: HTMLIFrameElement): "none" | "unsure" | "sure" {
@@ -113,6 +120,7 @@ function moveFrame(frame: HTMLIFrameElement, target: HTMLElement): void {
 }
 
 export interface PagesHost {
+  dispose(): void;
   sync(): void;
   carry(from: Element, to: Element): () => void;
   sent(): Promise<void> | null;
@@ -125,7 +133,8 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   const frames = new Map<string, Live>();
   let lastSend = 0, asking = false;
   let waiting: string | null = null;
-  hearInput();
+  const stopInput = hearInput();
+  const controller = new AbortController(), { signal } = controller;
   let pageView: PageView | null = null;
   const view = (): PageView => pageView ??= mountPageView(thread.closest<HTMLElement>(".ra-stage") ?? thread.parentElement!, o.shell);
   let reports: ReportView | null = null;
@@ -276,6 +285,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   }
 
   function sync(): void {
+    if (signal.aborted) return;
     const seen = new Set<string>();
     for (const card of thread.querySelectorAll<HTMLElement>(".pg-card[data-page]")) {
       const id = card.dataset.page!, rev = Number(card.dataset.pageRev);
@@ -310,7 +320,8 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     if (!link) reports?.close();
     else if (open && Number(link.dataset.pageRev) !== open.rev) void reports!.refresh();
   }
-  new MutationObserver(followPage).observe(thread, { childList: true });
+  const changes = new MutationObserver(followPage);
+  changes.observe(thread, { childList: true });
 
   function carry(from: Element, to: Element): () => void {
     const moves = [...from.querySelectorAll<HTMLElement>(".pg-card[data-page]")].flatMap(card => {
@@ -428,7 +439,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       api.pagesState(live.id, data.state).catch((error) => console.warn("page-card: the page's state was not kept", describeError(error)));
     }
     else if (data.type === "escape" && live.expanded && pressOf(live.frame) !== "none" && !cancelGesture().hasTarget()) pageView?.close();
-  });
+  }, { signal });
 
   let sharing = false;
   async function share(live: Live): Promise<void> {
@@ -507,20 +518,21 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     if (!card || !live) return;
     if (target?.dataset.pageAct === "retry") void open(live);
     else if (target?.dataset.pageAct === "expand" || (!target && from.closest(".pg-card > .card-head") && !from.closest("button"))) enlarge(card);
-  });
+  }, { signal });
   thread.addEventListener("keydown", event => {
     const body = event.target as Element;
     if ((event.key !== "Enter" && event.key !== " ") || !body.matches('.pg-body[data-page-act="expand"]')) return;
     event.preventDefault();
     enlarge(body.closest<HTMLElement>(".pg-card")!);
-  });
+  }, { signal });
 
   let theme = themeNow();
-  new MutationObserver(() => {
+  const themes = new MutationObserver(() => {
     if (themeNow() === theme) return;
     theme = themeNow();
     for (const live of frames.values()) void (live.expanded ? replaceInPlace(live) : open(live));
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  });
+  themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
   function cardFor(id: string): Promise<HTMLElement | null> {
     const find = (): HTMLElement | null => {
@@ -534,7 +546,9 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       let finish: (card: HTMLElement | null) => void;
       const watch = new MutationObserver(() => { const card = find(); if (card || failed()) finish(card); });
       const timer = setTimeout(() => finish(null), CARD_WAIT_MS);
-      finish = card => { watch.disconnect(); clearTimeout(timer); resolve(card); };
+      const cancel = (): void => finish(null);
+      finish = card => { watch.disconnect(); clearTimeout(timer); signal.removeEventListener("abort", cancel); resolve(card); };
+      signal.addEventListener("abort", cancel, { once: true });
       const now = find();
       if (now) { finish(now); return; }
       watch.observe(thread, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state"] });
@@ -542,6 +556,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
   }
 
   async function show(id: string, title: string, done: () => void): Promise<boolean> {
+    if (signal.aborted) return false;
     const host = view();
     waiting = id;
     host.watchClose(() => { if (waiting === id) waiting = null; done(); });
@@ -561,7 +576,19 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     return host.shown()?.id === id;
   }
 
-  return { sync, carry, sent: () => (pageView ? pageView.sent() : tellPage(null)), close: () => pageView?.close(), shown: () => pageView?.shown() ?? null, show };
+  function dispose(): void {
+    if (signal.aborted) return;
+    controller.abort(); stopInput();
+    changes.disconnect(); themes.disconnect();
+    reports?.close(); pageView?.close();
+    for (const live of frames.values()) {
+      clearTimeout(live.drawTimer); clearTimeout(live.settle);
+      live.roomWatch?.disconnect();
+      live.next?.remove(); live.next = null; live.frame.remove();
+    }
+    frames.clear();
+  }
+  return { dispose, sync, carry, sent: () => (pageView ? pageView.sent() : tellPage(null)), close: () => pageView?.close(), shown: () => pageView?.shown() ?? null, show };
 }
 
 export type { PageCard };

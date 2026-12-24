@@ -103,17 +103,19 @@ export function peerTasks(keys: string, all: readonly HandoffView[]): { tasks: H
 
 export interface PeerChatView { readonly el: HTMLElement; update(): void; close(): void }
 
+const openPeers = new WeakMap<HTMLElement, () => void>();
+
 export function openPeerChat(container: HTMLElement, trigger: HTMLElement, all: () => readonly HandoffView[], people: PeerPeople, closed: () => void = () => {}): PeerChatView | null {
   const keys = trigger.dataset.peerKeys ?? "";
   const focus = keys.split(" ")[0] ?? "";
   const draw = (): string | null => { const found = peerTasks(keys, all()); return found ? peerChatHTML(found.host, found.tasks, people) : null; };
   if (!draw()) return null;
-  container.querySelector(":scope > .peer-chat")?.remove();
+  openPeers.get(container)?.();
   const el = document.createElement("div");
   el.className = "peer-chat";
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-modal", "true");
-  mountRichContent(el);
+  const stopRich = mountRichContent(el);
   let drawn = "";
   const paint = (): void => {
     const html = draw();
@@ -139,6 +141,7 @@ export function openPeerChat(container: HTMLElement, trigger: HTMLElement, all: 
   const close = (): void => {
     if (!open) return;
     open = false;
+    openPeers.delete(container); stopRich();
     document.removeEventListener("keydown", key, true);
     el.remove();
     container.removeAttribute("data-peer-open");
@@ -163,6 +166,7 @@ export function openPeerChat(container: HTMLElement, trigger: HTMLElement, all: 
     event.stopPropagation();
     close();
   });
+  openPeers.set(container, close);
   paint();
   container.dataset.peerOpen = "";
   container.append(el);

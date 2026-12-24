@@ -52,7 +52,7 @@ export function firstBelow<T extends Element>(nodes: readonly T[], y: number): T
 }
 
 interface ReadingAnchor {
-  node?: HTMLElement; scrollTop: number; queued: boolean; correction: boolean; follows: boolean;
+  node?: HTMLElement; scrollTop: number; frame: number; controller: AbortController; correction: boolean; follows: boolean;
   held: boolean;
   height: number;
   position?: number; key?: string; turnId?: string; roomId?: string; content?: string | null; part?: number;
@@ -140,14 +140,14 @@ const SCROLL_UP_KEYS = new Set(["PageUp", "ArrowUp", "Home"]);
 function readingAnchor(root: HTMLElement): ReadingAnchor {
   const known = anchors.get(root);
   if (known) return known;
-  const state: ReadingAnchor = { scrollTop: root.scrollTop, height: 0, queued: false, correction: false, follows: true, held: false, generation: 0 };
+  const state: ReadingAnchor = { scrollTop: root.scrollTop, height: 0, frame: 0, controller: new AbortController(), correction: false, follows: true, held: false, generation: 0 };
   anchors.set(root, state);
+  const { signal } = state.controller;
   selectAnchor(root, state);
   const observed = typeof IntersectionObserver === 'function' && !!root.querySelector('.conversation-end');
   const schedule = (): void => {
-    if (state.queued) return;
-    state.queued = true;
-    requestAnimationFrame(() => { state.queued = false; selectAnchor(root, state); });
+    if (state.frame) return;
+    state.frame = requestAnimationFrame(() => { state.frame = 0; selectAnchor(root, state); });
   };
   root.addEventListener("conversation-near-bottom", event => {
     if (!observed || root.closest(ASIDE)) return;
@@ -156,11 +156,11 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     state.follows = near;
     if (state.follows) { state.node = undefined; state.position = undefined; }
     else schedule();
-  });
+  }, { signal });
   root.addEventListener("scroll", () => {
     if (observed) { if (!state.follows) schedule(); return; }
     if (state.scrollTop !== root.scrollTop) schedule();
-  }, { passive: true });
+  }, { passive: true, signal });
   const letGo = (): void => {
     if (!state.follows) return;
     const top = root.scrollTop;
@@ -168,22 +168,22 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     state.follows = false; state.held = true; state.scrollTop = top; state.height = root.scrollHeight;
     state.node = undefined; state.position = undefined; state.reply = undefined;
   };
-  root.addEventListener("wheel", event => { if (event.deltaY < 0 && !event.ctrlKey) letGo(); }, { passive: true });
+  root.addEventListener("wheel", event => { if (event.deltaY < 0 && !event.ctrlKey) letGo(); }, { passive: true, signal });
   root.addEventListener("keydown", event => {
     const target = event.target as HTMLElement;
     if ((SCROLL_UP_KEYS.has(event.key) || (event.key === " " && event.shiftKey)) && !target.closest?.("input, textarea, select, [contenteditable]")) letGo();
-  });
+  }, { signal });
   let touchY: number | undefined;
-  root.addEventListener("touchstart", event => { touchY = event.touches[0]?.clientY; }, { passive: true });
+  root.addEventListener("touchstart", event => { touchY = event.touches[0]?.clientY; }, { passive: true, signal });
   root.addEventListener("touchmove", event => {
     const y = event.touches[0]?.clientY;
     if (y !== undefined && touchY !== undefined && y > touchY + 2) letGo();
-  }, { passive: true });
-  root.addEventListener("conversation-latest", () => { state.held = false; state.follows = true; state.node = undefined; state.position = undefined; state.reply = undefined; });
+  }, { passive: true, signal });
+  root.addEventListener("conversation-latest", () => { state.held = false; state.follows = true; state.node = undefined; state.position = undefined; state.reply = undefined; }, { signal });
   root.addEventListener("conversation-hold", () => {
     state.follows = false; state.held = true; state.scrollTop = root.scrollTop; state.height = root.scrollHeight;
     state.node = undefined; state.position = undefined; state.reply = undefined;
-  });
+  }, { signal });
   if (typeof ResizeObserver === "function") {
     let settle = 0, since = 0, cancel = (): void => {};
     const repaintSoon = (): void => {
@@ -201,7 +201,14 @@ function readingAnchor(root: HTMLElement): ReadingAnchor {
     const watch = (node: Node): void => { if (node instanceof Element) stick.observe(node); };
     stick.observe(root);
     root.childNodes.forEach(watch);
-    new MutationObserver(records => { for (const record of records) record.addedNodes.forEach(watch); }).observe(root, { childList: true });
+    const children = new MutationObserver(records => {
+      for (const record of records) {
+        record.removedNodes.forEach(node => { if (node instanceof Element) stick.unobserve(node); });
+        record.addedNodes.forEach(watch);
+      }
+    });
+    children.observe(root, { childList: true });
+    signal.addEventListener("abort", () => { children.disconnect(); stick.disconnect(); clearTimeout(settle); cancel(); });
   }
   return state;
 }
@@ -298,22 +305,23 @@ function colorsOf(block: HTMLElement): Record<string, string> {
   return colors;
 }
 
-export function mountRichContent(root: HTMLElement): void {
-  readingAnchor(root);
-  root.addEventListener("copy", copyMessageSelection);
+export function mountRichContent(root: HTMLElement): () => void {
+  const anchor = readingAnchor(root), { signal } = anchor.controller;
+  root.addEventListener("copy", copyMessageSelection, { signal });
   root.addEventListener("error", event => {
     const image = event.target;
     if (image instanceof HTMLImageElement && image.matches(".message-scores .score-logo")) image.remove();
-  }, true);
+  }, { capture: true, signal });
   root.addEventListener("toggle", event => {
     const toggle = event.target;
     if (!(toggle instanceof HTMLDetailsElement) || !toggle.matches(".message-details") || !toggle.dataset.source) return;
     if (toggleStates.size >= 200) toggleStates.delete(toggleStates.keys().next().value!);
     toggleStates.set(toggle.dataset.source, toggle.open);
-  }, true);
+  }, { capture: true, signal });
   mountShopCards(root);
   const checkPaths = mountMessagePaths(root);
   const redrawn = (change: () => void, now = false): void => {
+    if (signal.aborted) return;
     preserveRichScroll(root, change, now);
     root.dispatchEvent(new CustomEvent("conversation-measure", { bubbles: true }));
   };
@@ -337,7 +345,7 @@ export function mountRichContent(root: HTMLElement): void {
     if (!(input instanceof HTMLInputElement) || !input.matches(".message-task > input")) return;
     const key = taskKey(input);
     if (key) writeTask(key, input.checked);
-  });
+  }, { signal });
   const pointAt = (node: Element): void => {
     const label = node.getAttribute("data-point") ?? "";
     if (label) node.dispatchEvent(new CustomEvent<RichPoint>(RICH_POINT, { bubbles: true, detail: { label, text: node.getAttribute("data-point-text") || label } }));
@@ -356,14 +364,14 @@ export function mountRichContent(root: HTMLElement): void {
     const selection = getSelection();
     if (selection && !selection.isCollapsed && selection.anchorNode && pointed.contains(selection.anchorNode)) return;
     pointAt(pointed);
-  });
+  }, { signal });
   root.addEventListener("keydown", event => {
     const target = event.target as Element;
     if ((event.key !== "Enter" && event.key !== " ") || event.repeat || event.isComposing) return;
     if (target.matches?.("[data-point]")) { event.preventDefault(); pointAt(target); }
-  });
+  }, { signal });
   let rightPress: { x: number; y: number } | null = null;
-  root.addEventListener("pointerdown", event => { rightPress = event.button === 2 ? { x: event.clientX, y: event.clientY } : null; }, true);
+  root.addEventListener("pointerdown", event => { rightPress = event.button === 2 ? { x: event.clientX, y: event.clientY } : null; }, { capture: true, signal });
   root.addEventListener("contextmenu", event => {
     const form = (event.target as Element).closest?.<HTMLElement>(".rich-form"), press = rightPress;
     rightPress = null;
@@ -373,11 +381,11 @@ export function mountRichContent(root: HTMLElement): void {
     const at = event.button === 2 ? new DOMRect(event.clientX, event.clientY, 0, 0) : undefined;
     openMenu(form, [], "", () => {}, undefined, [{ label: t("chat.copy"), icon: "copy", run(item) { closeMenu(); void copyButton(item, form.dataset.source ?? ""); } }],
       { className: "mb-menu", ...(at ? { anchorRect: () => at } : {}) });
-  });
+  }, { signal });
   root.addEventListener("error", event => {
     const img = event.target;
     if (img instanceof HTMLImageElement && img.matches(".trip-picture > img")) img.hidden = true;
-  }, true);
+  }, { capture: true, signal });
   const states = new WeakMap<HTMLElement, string>();
   const themes = new WeakMap<HTMLElement, number>();
   let themeVersion = 0;
@@ -409,14 +417,14 @@ export function mountRichContent(root: HTMLElement): void {
           if (states.get(block) === key) continue;
           states.set(block, key);
           renderQueue = renderQueue.then(async () => {
-            if (!block.isConnected || states.get(block) !== key) return;
+            if (signal.aborted || !block.isConnected || states.get(block) !== key) return;
             const renderer = await import("./message-diagram");
             if (!diagrams.has(key)) {
               const svg = await renderer.renderDiagram(source, colors);
               if (diagrams.size >= 64) diagrams.delete(diagrams.keys().next().value!);
               diagrams.set(key, svg);
             }
-            if (!block.isConnected || states.get(block) !== key) return;
+            if (signal.aborted || !block.isConnected || states.get(block) !== key) return;
             const svg = diagrams.get(key), view = block.querySelector<HTMLElement>(".diagram-view")!;
             redrawn(() => {
               if (svg) {
@@ -472,13 +480,13 @@ export function mountRichContent(root: HTMLElement): void {
   let pressed: { x: number; y: number } | null = null;
   root.addEventListener("pointerdown", event => {
     pressed = (event.target as Element).closest?.('[data-rich-act="open-diagram"]') ? { x: event.clientX, y: event.clientY } : null;
-  }, true);
+  }, { capture: true, signal });
   root.addEventListener("keydown", event => {
     const target = event.target as HTMLElement;
     if ((event.key !== "Enter" && event.key !== " ") || event.repeat || event.isComposing || !target.matches?.('[data-rich-act="open-diagram"]')) return;
     event.preventDefault();
     showDiagram(target.innerHTML, colorsOf(target).panel);
-  });
+  }, { signal });
   root.addEventListener("click", event => {
     const target = (event.target as Element).closest<HTMLElement>("[data-rich-act]");
     if (!target || !root.contains(target)) return;
@@ -536,15 +544,14 @@ export function mountRichContent(root: HTMLElement): void {
       }
       case "expand": showDiagram(block.querySelector(".diagram-view")!.innerHTML, colorsOf(block).panel); break;
     }
-  }, true);
+  }, { capture: true, signal });
   const newContent = new Set<HTMLElement>();
-  let framed = false, checkBlocks = false;
+  let frame = 0, checkBlocks = false;
   const schedule = (check = false): void => {
     checkBlocks ||= check;
-    if (framed) return;
-    framed = true;
-    requestAnimationFrame(() => {
-      framed = false;
+    if (frame || signal.aborted) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
       const check = checkBlocks; checkBlocks = false;
       blocks = blocks.filter(block => root.contains(block) && !block.closest("details:not([open])"));
       const added = new Set<HTMLElement>();
@@ -567,16 +574,26 @@ export function mountRichContent(root: HTMLElement): void {
     schedule();
   });
   observer.observe(root, { childList: true, subtree: true });
-  root.addEventListener("scroll", () => schedule(!richScrollFollows(root)), { passive: true });
-  root.addEventListener("conversation-near-bottom", event => { if (!(event as CustomEvent<boolean>).detail) schedule(true); });
-  root.addEventListener("toggle", event => { if (event.target instanceof HTMLElement) newContent.add(event.target); schedule(true); }, true);
-  new MutationObserver(() => { themeVersion++; schedule(true); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-skin", "style"] });
-  if (typeof ResizeObserver === "function") new ResizeObserver(() => schedule(true)).observe(root);
+  root.addEventListener("scroll", () => schedule(!richScrollFollows(root)), { passive: true, signal });
+  root.addEventListener("conversation-near-bottom", event => { if (!(event as CustomEvent<boolean>).detail) schedule(true); }, { signal });
+  root.addEventListener("toggle", event => { if (event.target instanceof HTMLElement) newContent.add(event.target); schedule(true); }, { capture: true, signal });
+  const theme = new MutationObserver(() => { themeVersion++; schedule(true); });
+  theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-skin", "style"] });
+  const resize = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule(true)) : null;
+  resize?.observe(root);
   mountShimmers(root);
   applyTasks(root);
   applyTables(root);
   checkPaths([root]);
   refresh();
+  return () => {
+    if (signal.aborted) return;
+    anchor.controller.abort(); anchor.generation++;
+    anchors.delete(root);
+    cancelAnimationFrame(anchor.frame); cancelAnimationFrame(frame);
+    observer.disconnect(); theme.disconnect(); resize?.disconnect();
+    newContent.clear(); images.clear();
+  };
 }
 
 function showLarge(title: string, body: string): void {
