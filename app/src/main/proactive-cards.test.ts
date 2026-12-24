@@ -82,6 +82,13 @@ describe("what a task waits for", () => {
     expect(busy.match(/data-step="12" disabled/g)).toHaveLength(2);
   });
 
+  test("the fields' values begin on one line beside one label column", () => {
+    const css = readFileSync(join(import.meta.dirname, "proactive.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(css).toContain(".rz-ask .card-well { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; }");
+    expect(css).toContain(".rz-ask .card-well .card-field { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; padding: 8px 12px; }");
+    expect(css).toContain(".rz-ask .card-well .card-field > span:first-child { color: var(--text-3); white-space: nowrap; }");
+  });
+
   test("a stuck step offers each candidate and marks who has tried, with no button to end the task", () => {
     const waiting = { kind: "stuck" as const, step_id: 12, step_kind: "work" as const, text: "小森試了兩次都沒有完成", candidates: [{ id: 4, name: "小森", tried: true }, { id: 6, name: "小葵", tried: false }] };
     const html = waitingHTML(task({ state: "needs", waiting }), LOOK);
