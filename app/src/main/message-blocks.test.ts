@@ -353,3 +353,10 @@ test("a displayed formula in a reply takes the gap of every other part, none at 
     .toBeGreaterThan(rich.findIndex(line => line.includes(".message-text > :last-child { margin-bottom: 0; }")));
 });
 
+test("a clipped button of a wrapped row is shown, with its whole row, while the keyboard is on the row", () => {
+  const rich = sheet("message-rich.css").split("\n").map(line => line.trim());
+  const row = ".au-room-pane .ra-body > .chat-message > .ans-line ~ .message-actions";
+  expect(rich).toContain(`${row}:has(:focus-visible) { z-index: 1; clip-path: none; }`);
+  expect(rich).toContain(`${row}:has(:focus-visible) > .btn:not(:hover, :active) { background: var(--rise); }`);
+});
+
