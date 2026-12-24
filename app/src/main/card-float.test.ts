@@ -188,6 +188,22 @@ test("an answered card takes its pill away, and a card that waits for nothing ne
   expect(done.pill.hidden).toBe(true);
 });
 
+test("a waiting question leaves no pill, since its own row names it, while the waiting card before it keeps one", async () => {
+  const question = `<li><section class="conversation-card" data-owner-question="q1" data-owner-kind="ask_owner" data-card-state="asked"><header class="card-head"><b class="card-title">要哪一天？</b><span class="card-status is-waiting"></span></header></section></li>`;
+  const only = mount(question);
+  sight(false);
+  expect(only.pill.hidden).toBe(true);
+  const { pill, thread, float } = mount(`${card("waiting")}${question}`);
+  sight(false);
+  expect(pill.hidden).toBe(false);
+  expect(pill.querySelector(".card-float-title")!.textContent).toBe("儲存金鑰");
+  thread.querySelector("[data-owner-kind]")!.setAttribute("data-owner-kind", "show_page");
+  float.sync();
+  await frame();
+  sight(false);
+  expect(pill.querySelector(".card-float-title")!.textContent).toBe("要哪一天？");
+});
+
 test("the floating card stands centred under the pill, as wide as it was, and never past the conversation's edge", () => {
   const { pill, stage, thread } = mount(`<li>reply</li>${card("waiting")}<li>later</li>`);
   sight(false);

@@ -2146,7 +2146,7 @@ export function checkRendered(name, context = {}) {
       require(row.getBoundingClientRect().bottom < host.querySelector('.composer').getBoundingClientRect().top, "the floating row never covers the composer");
       const press = row.querySelector('button').getBoundingClientRect(), hit = document.elementFromPoint(press.left + press.width / 2, press.top + press.height / 2);
       const pill = host.querySelector('.card-float');
-      require(!pill || !visible(pill) || pill.getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1 || pill.getBoundingClientRect().bottom <= row.getBoundingClientRect().top + 1, 'no floating pill stands on the question row');
+      require(!pill || !visible(pill), 'a question its row names leaves no pill');
       const crowded = [...host.querySelectorAll(':scope > .page-head button, :scope > .page-head h1')].filter(visible).filter(item => { const box = item.getBoundingClientRect(); return box.bottom > press.top && box.top < press.bottom && box.right > press.left && box.left < press.right; });
       require(!crowded.length && row.contains(hit), `the row stands below the top row, so a press on it lands on it (under it: ${crowded.map(item => item.className || item.localName).join(', ') || 'nothing'}; hit ${hit?.className || hit?.localName})`);
       const composer = host.querySelector('.composer').getBoundingClientRect();

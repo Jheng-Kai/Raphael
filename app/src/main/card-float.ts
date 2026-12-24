@@ -5,7 +5,8 @@ import { memberColor, ownerBubble } from "./owner-bubble";
 import { ico } from "./ui";
 
 export const waitingCard = (card: HTMLElement): boolean =>
-  card.dataset.cardState === "asked" || card.querySelector(".card-head .card-status.is-waiting")?.closest(".conversation-card") === card;
+  card.dataset.ownerKind !== "ask_owner" &&
+  (card.dataset.cardState === "asked" || card.querySelector(".card-head .card-status.is-waiting")?.closest(".conversation-card") === card);
 
 const FLASH_MS = 1200;
 const CLOSE = ":scope > .card-head .card-close";
