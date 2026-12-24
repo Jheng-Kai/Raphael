@@ -943,8 +943,8 @@ npm run look -- menu-wheel-closes menu-resize-closes menu-hide-control menu-sett
 R-UI-74/77: slime-states, slime-gallery, slime-motion-idle/busy/moments/change,
 slime-sharp and slime-cost accompany presence-states-sidebar, presence-hover-action,
 presence-blocked-stays and presence-waiting-colleague. The same SVG parts serve the
-sidebar, header and 28px live thread. Reduced motion keeps the thinking dots,
-attention mark, lidded waiting eyes and static working ribbons recognizable.
+sidebar, header and 28px live thread. Reduced motion keeps a still pose of each
+state: the leaning thinker, the stretched worker and the lidded waiting eyes.
 
 `sidebar-row-time` checks that rows carry no time or role pill, sit 58 px apart and show no menu button on hover. A right click opens the row menu.
 `sidebar-group-author` checks the latest public author prefix. A draft comes first, then a question waiting for the owner, then the latest line. Names stay on pinned tiles and roles remain in the
@@ -986,21 +986,20 @@ npm run look -- slime-parts slime-characters-at-rest sidebar-characters-at-rest 
 
 ## Our liquid body language
 
-These poses replace the symbol-based presence poses and the sleeping Zs, under
-R-UI-74, R-UI-78 and R-UI-SLIME-01. The body and costume remain in every state;
-only its shape, eyes and own-colour liquid props change. Thinking sways over 2.8s,
-working kneads every .9s with alternating droplets over 1.8s, blocked shivers over
-1.8s with a lighter own-colour sweat drop, and error holds a .62-height puddle
-with one slow drip. Sleeping uses a crown bubble. Done throws two droplets during
-one happy jump, then the existing state timer hands it back to idle.
+These poses replace the symbol-based presence poses under R-UI-74, R-UI-78,
+R-UI-100 and R-UI-SLIME-01. The body and costume remain in every state; only its
+shape and eyes change, and no state draws a detached prop. Thinking sways over
+2.8s, working kneads every .9s, blocked shivers over 1.8s and error holds a
+.62-height puddle. Sleeping is a still, slightly settled body with closed eyes.
+Done makes one happy jump, then the existing state timer hands it back to idle.
 
 `slime-liquid-sheet` shows every state at 22, 28 and 40px at four phases of its
 loop, including a horned character. `slime-liquid-still` exercises reduced motion
-with plain, horned and hatted slimes at the same sizes; it checks eleven distinct
-poses, no animations, visible liquid props and an 8% minimum prop width.
-`slime-parts` samples droplet/bubble bounds as well as attached eyes/hats,
-including keyframe boundaries and the group's non-square third cell. The
-slime-state assertions require kneading/swaying, not ribbons/dots.
+with plain, horned and hatted slimes at the same sizes; it checks a distinct
+body and eyes in every state, no animations and no detached prop.
+`slime-parts` samples attached eyes and hats against the body, including keyframe
+boundaries and the group's non-square third cell, and fails on a droplet or a
+bubble. The slime-state assertions require kneading and swaying.
 Idle strips and state handover continue to protect R-UI-63/71 and slime-cost.
 
 Selected matrix: slime-states, slime-motion-idle, slime-motion-busy,
@@ -1011,11 +1010,10 @@ transcript-working and sidebar-group-author, both themes at 1120,720,1920x1080.
 Compare the sidebar/header/live-thread consumers at matching theme/width.
 Product strings and navigation are unchanged.
 
-Liquid fades animate registered --slime-liquid-alpha into SVG fill-opacity;
-direct opacity animation can promote and resample the whole moving SVG.
-The R-UI-63 regression test and the slime-sharp pixel limits protect it.
+The R-UI-63 regression test and the slime-sharp pixel limits keep the moving SVG
+from being resampled.
 The presence-transcript test protects
-the same body, colour and liquid props, and its owner/dependency state-priority tests
+the same body and colour, and its owner/dependency state-priority tests
 stand as they are. No timeline or work-detail implementation depends on it.
 
 ```powershell
@@ -1027,9 +1025,9 @@ npm run look -- slime-liquid-sheet slime-liquid-still slime-states slime-motion-
 R-PERF-01 extends R-UI-63/71/74/84 and R-UI-SLIME-01. The keyframes in
 slime.css remain the vector source; `node scripts/slime-cels.mjs` regenerates
 the checked pose data. At 72px and below every loop uses whole-frame HTML cels;
-independent axes retain body, props, marks, gaze and blink periods. Each axis has
-twelve sampled poses (four lid shapes retain the short blink's boundaries); the
-working body keeps 900ms while its droplets keep 1800ms. Only the current state's
+independent axes retain body, marks, gaze and blink periods. A loop has its
+period's worth of sampled poses at 24 a second, from 12 to 48 (four lid shapes
+retain the short blink's boundaries); the working body keeps 900ms. Only the current state's
 strips are mounted. Finite transitions, done, arriving and touch stay vector.
 The named `large-avatar-vector` exception applies only above 72px.
 
@@ -1069,8 +1067,7 @@ sizes and pending composer. Benchmarks repeat two 2.5-second windows after
 and two sleeping avatars. Idle comparison records avatar DOM counts. Admission
 uses elapsed performance time, independently of the fixture or system wall clock.
 
-Working shares its commensurate 900ms body and 1800ms droplet cycle in
-24 combined frames (twelve poses per knead), avoiding a 12 by 12 DOM product.
+Working samples its 900ms knead once, with no second axis to multiply it by.
 The representative character DOM budget is protected in slime.test.ts.
 
 ```powershell
