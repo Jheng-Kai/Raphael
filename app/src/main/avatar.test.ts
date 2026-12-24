@@ -220,3 +220,27 @@ test("a still has its box's device pixels, also at a pixel ratio a hair off its 
   expect(stillSide(32, 1.5000000596046448)).toBe(48);
   expect(stillSide(32, 1.2499999)).toBe(40);
 });
+
+test("in a low window the picture takes the height that is left, so the buttons stand, and the crop stays the same", async () => {
+  let over = 0;
+  const full = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+    if (!this.classList.contains("av-crop")) return 0;
+    const own = this.querySelector<HTMLElement>(".av-crop-view")!.style.getPropertyValue("--stage");
+    return own ? parseFloat(own) - 320 + over : over;
+  });
+  const result = cropDialog(PNG);
+  const stage = loaded(400, 200);
+  stage.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true }));
+  over = 90;
+  window.dispatchEvent(new Event("resize"));
+  expect(stage.style.getPropertyValue("--stage")).toBe("230px");
+  over = 0;
+  window.dispatchEvent(new Event("resize"));
+  expect(stage.style.getPropertyValue("--stage")).toBe("320px");
+  document.querySelector<HTMLElement>('[data-act="crop-done"]')!.click();
+  const crop = (await result)!;
+  expect(crop.zoom).toBeCloseTo(1.08);
+  expect(crop.x).toBeCloseTo(0.5);
+  expect(crop.y).toBeCloseTo(0.5);
+  full.mockRestore();
+});
