@@ -83,7 +83,8 @@ model catalog keep their dialog layouts. Add provider opens with the search and 
 role-specific explanation when opened for a restricted role. A search with no matches says so (R-UI-188).
 Menus for models, languages, voices and skill access keep
 their picker rows.
-Safety's vault entries use flat rows with bottom hairlines. The safety rules table aligns actions,
+Safety's vault entries are rows of one card, each with its kind's icon on a tile and a chevron, under a
+section label and the filter tabs. The safety rules table aligns actions,
 verdicts and right-aligned controls in three columns. The `vault-list` and `safety-rules-icons` scenes
 cover those layouts.
 About puts the version, Help and license on one rounded card with no hairlines between rows.
