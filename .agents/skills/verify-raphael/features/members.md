@@ -286,7 +286,7 @@ action appears even on a newly drawn photograph. A waiting light suppresses the 
 Raphael's waiting label is announced once. When there are no words or action, only the name appears. It closes on leaving, a press, a non-modifier key, a
 scroll or a drag. The open list keeps the ordinary activity tooltip. Touch and held buttons open no card. Moving the pointer
 anywhere in the window releases the keyboard card without changing focus. A stationary pointer leaves it alone.
-After a scroll the focused face can show its card again after 150 ms if the face is in view.
+After a scroll the focused face can show its card again after 150 ms if the face is in view. Insert a row above it and check that the card follows the face by 58 px. With only the button padding in view the card and accessible description disappear.
 `rail-card.ts` draws it from the row under the pointer; `rowWords` (`member-column.ts`) makes the line for the rows, the pinned
 tiles and Raphael's entry alike. `rail-card.test.ts` holds its words, times, place and what a screen reader hears;
 `presence-rail-hover` measures the gap, one 20 px name line, one 18 px action line with an ellipsis and two 18 px preview lines in a window.

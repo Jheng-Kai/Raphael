@@ -477,7 +477,7 @@ describe("the column, used", () => {
     root.setAttribute("data-sidebar-collapsed", "");
     root.setAttribute("data-keys", "");
     const row = nav.querySelector<HTMLElement>('[data-member="1"]')!, card = nav.querySelector<HTMLElement>(".rail-card")!;
-    row.getBoundingClientRect = () => new DOMRect(17, 120, 54, 54);
+    row.querySelector(".av")!.getBoundingClientRect = () => new DOMRect(26, 129, 36, 36);
     nav.querySelector(".mb-scroll")!.getBoundingClientRect = () => new DOMRect(0, 100, 88, 400);
     try {
       row.focus();
