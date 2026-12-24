@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ownerQuestionHTML } from "./permission-card";
 import { pageAnswerFor, mountOwnerQuestions } from "./owner-questions";
 import { carryCardFailures } from "./card";
+import { toaster } from "./ui";
+import { t } from "./i18n";
 import { dropAnswer } from "./typed-answers";
 import type { OwnerQuestion } from "./types";
 
@@ -81,6 +83,31 @@ describe("owner question card", () => {
     thread.querySelector<HTMLButtonElement>('[data-owner-answer="cancel"]')!.click();
     expect(thread.querySelector(".card-failure-note")).toBeNull();
     expect(marked()).toEqual([]);
+    dispose();
+  });
+
+  it.each([
+    ["typed words", '[data-owner-answer="text"]', false, ["Next week"], 1],
+    ["a pressed choice", "[data-owner-option]", false, [], 1],
+    ["an answer the core does not mark", '[data-owner-answer="text"]', undefined, [], 0],
+  ] as const)("tells a late answer apart for %s", async (_what, press, accepted, returned, notices) => {
+    const api = await import("./api");
+    vi.mocked(api.ownerQuestionAnswer).mockResolvedValueOnce({ status: "answered", accepted: accepted as unknown as boolean });
+    const said = vi.spyOn(toaster, "info").mockImplementation(() => {});
+    const thread = document.createElement("div");
+    document.body.replaceChildren(thread);
+    thread.innerHTML = ownerQuestionHTML(question);
+    const giveBack = vi.fn(), changed = vi.fn(), origin = document.createElement("form");
+    const dispose = mountOwnerQuestions(thread, changed, () => ({ origin, giveBack }));
+    const field = thread.querySelector<HTMLTextAreaElement>("textarea")!;
+    field.value = "Next week"; field.dispatchEvent(new Event("input", { bubbles: true }));
+    thread.querySelector<HTMLButtonElement>(press)!.click();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    expect(giveBack.mock.calls.flat()).toEqual(returned);
+    expect(said).toHaveBeenCalledTimes(notices);
+    if (notices) expect(said).toHaveBeenCalledWith(t("backend.questionGone"), origin);
+    said.mockRestore();
     dispose();
   });
 

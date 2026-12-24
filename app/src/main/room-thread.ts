@@ -164,7 +164,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   questionSlot.append(questions.element);
   dock.prepend(questionSlot);
   mountConversationCardActions(pane, () => app.go("settings", "connections"));
-  const stopOwner = mountOwnerQuestions(pane, () => { void refresh().catch(error => toaster.info(describeError(error), composer.el)); });
+  const stopOwner = mountOwnerQuestions(pane, () => { void refresh().catch(error => toaster.info(describeError(error), composer.el)); }, () => ({ origin: composer.el, giveBack: text => giveBack(side, { text, files: [] }) }));
   const stopRich = mountRichContent(scroll);
   const unmount = mountMessageMetadata(pane, button => {
     const message = messages.find(item => item.id === Number(button.closest<HTMLElement>("[data-side-message]")?.dataset.sideMessage));
