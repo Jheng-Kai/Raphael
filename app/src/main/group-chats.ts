@@ -1,3 +1,4 @@
+import { continuesRoomMessage, roomMessageParts } from "./room-message";
 import { openRoomThread } from "./room-thread";
 import { mountMessageMetadata, reactionControlHTML, withReactions } from "./message-metadata";
 import { roomBoardHTML, roomReportHTML } from "./room-meeting";
@@ -34,13 +35,13 @@ import { mountStageDrop } from "./attachments";
 import { openMediaLightbox } from "./media-lightbox";
 import { keepReadingPlace } from "./reading-place";
 import { createBackgroundQuestions } from "./background-questions";
-import { hasConversationCards, conversationCardsHTML, copyActionHTML, latestProgress, livePresenceHTML, messageActionsHTML, partActionsHTML, pictureActionsHTML, updateLiveTimes, waitsAtCard, withFilesHTML } from "./timeline";
+import { conversationCardsHTML, copyActionHTML, latestProgress, livePresenceHTML, messageActionsHTML, partActionsHTML, pictureActionsHTML, updateLiveTimes, waitsAtCard, withFilesHTML } from "./timeline";
 import { onReplySpeechChanged, playReplySpeech, replySpeechEnabled, stopReplySpeech } from "./reply-speech";
 import { copyPicture, pictureIdAt } from "./picture-message";
 import { mountConversationCardActions } from "./conversation-card-actions";
 import { answerOwnerPage, mountOwnerQuestions, questionWaits } from "./owner-questions";
 import { mountPendingQuestions } from "./pending-questions";
-import { composioAction, composioText } from "./composio-result";
+import { composioAction } from "./composio-result";
 import { mountPages } from "./page-card";
 import { carryTyped } from "./secret-card";
 import { carryMoved } from "./typed-carry";
@@ -512,13 +513,8 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       return [{ entry, tasks }];
     });
     const spoken = (item: typeof grouped[number] | undefined): RoomMessage | undefined => item && "message" in item.entry && !item.entry.message.report && !thinking(item.entry.message) ? item.entry.message : undefined;
-    const continued = (index: number): boolean => {
-      const before = spoken(grouped[index - 1]), after = spoken(grouped[index]);
-      return !!before && !!after && before.member_id === after.member_id && before.kind === after.kind && !after.reply_reference && !before.reply_count &&
-        !(before.turn && hasConversationCards(before.turn));
-    };
     preserveRichScroll(scroll, () => { const wanted = entries.length ? grouped.map(({ entry, tasks }, index) => {
-      const joins = "message" in entry && continued(index);
+      const joins = "message" in entry && continuesRoomMessage(spoken(grouped[index - 1]), spoken(grouped[index]));
       const reply = "message" in entry ? replyQuoteHTML(entry.message.reply_reference) : "";
       return {
       key: "message" in entry ? `message:${entry.message.id}` : "task" in entry ? `task:${entry.task.task_id ?? entry.task.work_turn_id}` : `intent:${entry.intent.id}`,
@@ -540,7 +536,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
         const member=person(m.member_id);
         return `<li class="tn au-room-thinking" data-room-message="${m.id}" role="status"><div class="ra-body"><b class="au-room-author">${esc(member?.name??t("members.title"))}</b>${livePresenceHTML({face:()=>member?faceHTML(member,28,{moving:true}):"",activityLabel:member?.activity_label},m.turn?latestProgress(m.turn):undefined)}</div></li>`;
       }
-      const member=person(m.member_id),owner=m.member_id===null,parts=owner?[m.text]:plainReplies(replyMessages(m.text)).map(text=>composioText(text,composioAction(m.turn))),words=parts.join("\n\n")||(owner?"":t(m.status==="error"?"auto.error":"auto.running"));
+      const member=person(m.member_id),owner=m.member_id===null,parts=roomMessageParts(m),words=parts.join("\n\n")||(owner?"":t(m.status==="error"?"auto.error":"auto.running"));
       const actions= messageActionsHTML(m.created, false, undefined, false).replace('</div>',reactionControlHTML() + iconButton("chat", t("rooms.thread"), ` data-room-act="thread" data-message="${m.id}"`).replace(" title=", " data-tooltip=") + (!owner?iconButton("reply",t("rooms.reply"),` data-room-act="reply" data-message="${m.id}"`).replace(" title="," data-tooltip="):"")+"</div>");
       const drawn=!owner&&parts.some(part=>part.trim()),bubbleActions=drawn?partActionsHTML(m.status!=="running"):"",rowActions=drawn?actions.replace(copyActionHTML(),""):actions;
       const metadata = (m.reply_count ? `<button type="button" class="btn sm room-thread-chip" data-room-act="thread" data-message="${m.id}">${esc(t("rooms.threadCount", { p0: m.reply_count }))}</button>` : "");
@@ -648,7 +644,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       const id = Number(target.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage);
       const m = messages.find(message => message.id === id);
       if (!m) return;
-      const parts = m.member_id === null ? [] : plainReplies(replyMessages(m.text)).map(text => composioText(text, composioAction(m.turn)));
+      const parts = roomMessageParts(m);
       const part = parts[Number(target.closest<HTMLElement>("[data-room-part]")?.dataset.roomPart)];
       const said = m.member_id === null ? m.text : (part === undefined ? undefined : pressedPart(target, part)) ?? parts.join("\n\n");
       const scope = target.closest(".ans-line") ?? target.closest(".chat-message");

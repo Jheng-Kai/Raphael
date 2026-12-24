@@ -1127,3 +1127,36 @@ test("a room copies literal owner text even when it looks like a receipt", async
     expect(copy).toHaveBeenCalledWith(expect.any(HTMLElement), text);
   } finally { copy.mockRestore(); view.close(); }
 });
+
+test("only touching bubbles join a speaker's messages in the room and its side thread", async () => {
+  const picture = "![View](https://example.com/scene.png)", diagram = "```mermaid\nflowchart LR\nA-->B\n```";
+  const chart = '```chart\n{"type":"bar","title":"Visitors","units":"people","labels":["Mon","Tue"],"series":[{"name":"Visits","values":[3,2]}]}\n```';
+  const file = { id: "a".repeat(32) + ".csv", name: "data.csv", mime: "text/csv", size: 20 };
+  const messages = ["First", diagram, "Next", picture, "Next", chart, "Next", "Before\n\n" + picture, "Next",
+    picture + "\n\nAfter", "Next", "Before\n\n" + diagram + "\n\nAfter", "Next", "```chart\n{}\n```", "Last",
+    "Owner", "", "Next", "With file", "Last"].map((text, i) => ({
+    id: i + 1, member_id: i < 15 ? 1 : null, text, created: i + 1, status: "done", attachments: [16, 18].includes(i) ? [file] : [],
+  }));
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
+    ? { parent: { ...messages[0], id: 30 }, messages } : { messages });
+  const view = await pane();
+  try {
+    const joined = (attr: string) => [...view.el.querySelectorAll(`[data-${attr}-message].is-continued`)].map(node => Number(node.getAttribute(`data-${attr}-message`)));
+    expect(joined("room")).toEqual([8, 11, 12, 13, 14, 15, 20]);
+    api.core.mockResolvedValueOnce({ thread_id: 4 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(view.el.querySelector('[data-side-message="20"]')).not.toBeNull());
+    expect(joined("side")).toEqual([8, 11, 12, 13, 14, 15, 20]);
+  } finally { api.roomMessages.mockReset(); view.close(); }
+});
+
+test("a room groups the edges of the displayed parts of a reply envelope", async () => {
+  const picture = "![View](https://example.com/scene.png)";
+  const messages = ["First", JSON.stringify({ messages: [picture, "After"] }), "Next", JSON.stringify({ messages: ["Before", picture] }), "Last"]
+    .map((text, i) => ({ id: i + 1, member_id: 1, text, created: i + 1, status: "done" }));
+  api.roomMessages.mockResolvedValue({ messages });
+  const view = await pane();
+  try {
+    expect([...view.el.querySelectorAll<HTMLElement>(".au-room-message.is-continued")].map(node => node.dataset.roomMessage)).toEqual(["3", "4"]);
+  } finally { view.close(); }
+});

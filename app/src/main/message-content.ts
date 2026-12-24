@@ -642,6 +642,19 @@ function formOf(block: MessageBlock): AnswerForm | null {
 
 const standsAlone = (block: MessageBlock): boolean => block.type === "diagram" || block.type === "image" || !!formOf(block);
 
+const roomBlocks = new Map<string, MessageBlock[]>();
+
+export function replyBubbleEdges(text: string): { first: boolean; last: boolean } {
+  let blocks = roomBlocks.get(text);
+  if (!blocks) {
+    blocks = parseMessageBlocks(composioText(text));
+    if (roomBlocks.size >= 100) roomBlocks.delete(roomBlocks.keys().next().value!);
+    roomBlocks.set(text, blocks);
+  }
+  const first = blocks[0], last = blocks[blocks.length - 1];
+  return { first: !!first && !standsAlone(first), last: !!last && !standsAlone(last) };
+}
+
 export function replyContentHTML(text: string, query = "", renderText?: (source: string) => string, files?: KnownFiles, partActions = "", firstActions = "", mentions: readonly MentionTarget[] = []): string {
   const draw = (): string => {
     let html = "", words = "";
@@ -650,7 +663,7 @@ export function replyContentHTML(text: string, query = "", renderText?: (source:
       if (words) html += actions ? `<div class="ans-line">${bubble}${actions}</div>` : bubble;
       words = "";
     };
-    for (const block of parseMessageBlocks(composioText(text))) {
+    for (const block of roomBlocks.get(text) ?? parseMessageBlocks(composioText(text))) {
       const drawn = block.type === "text" && renderText ? renderText(block.source) : blockHTML(block, query, new Set(), files, 0, undefined, mentions);
       if (standsAlone(block)) { flush(); html += drawn; }
       else words += drawn;

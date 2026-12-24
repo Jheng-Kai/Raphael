@@ -2449,7 +2449,7 @@ Every bubble is slim and at most 560 px wide (`--pa-bw`, R-FORM-05):
 8 px above and below, 14 px at the sides (`--pa-bpy`, `--pa-bpx` in `agent.css`), and corners of half a line plus
 that padding (`--pa-br`), so a one-line message is a 38 px pill and a longer one keeps the same corners. The
 owner's bubble, a member's reply in a conversation or a group and the conversation between members share it;
-short windows set no padding of their own. Rooms and side threads check for intervening cards without drawing them. Bubbles in a row from one speaker stand 4 px apart and read as one group:
+short windows set no padding of their own. Rooms and side threads join only where two bubbles meet. They check for intervening cards, diagrams, pictures, forms and files without drawing them. Bubbles in a row from one speaker stand 4 px apart and read as one group:
 the two corners that face each other on that speaker's side are 6 px (`--pa-bj`), every other stays round, and the next
 speaker begins 16 px below (`--pa-gap`). A reply's fill falls from `--reply-surface` to the slightly darker
 `--reply-foot` at its bottom edge (R-UI-186). A turn that failed before its member said a word draws no empty reply,

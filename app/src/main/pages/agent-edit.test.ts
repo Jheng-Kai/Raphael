@@ -709,7 +709,7 @@ describe("only the most used actions stand beside a message; the rest wait in it
       for (const [i, id] of ["8", "8", "8", "7"].entries()) {
         scrolled.mockClear();
         $(`.tn[data-id="${9 + i}"] [data-act="jump-quote"]`).click(); await flush();
-        expect((scrolled.mock.contexts.at(-1) as HTMLElement | undefined)?.dataset.id).toBe(id);
+        expect((scrolled.mock.contexts[scrolled.mock.contexts.length - 1] as HTMLElement | undefined)?.dataset.id).toBe(id);
       }
     } finally { agent.hide(); }
   });
