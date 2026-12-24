@@ -65,17 +65,32 @@ export function installContextMenus(doc: Document = document): () => void {
     if (!found) return;
     pointed = event.target instanceof Element ? event.target : null;
     try {
+      const focused = doc.activeElement;
+      const control = pointed?.closest<HTMLElement>('button, [tabindex="0"], a[href]');
+      const invoker = control && found.row.contains(control) && control !== found.button ? control
+        : focused instanceof HTMLElement && found.row.contains(focused) && focused !== found.button ? focused
+        : found.row.querySelector<HTMLElement>('button:not([data-overflow]):not(:disabled), [tabindex="0"]') ?? undefined;
       if (event.button !== 2) {
-        const box = found.row.getBoundingClientRect();
-        pressOverflow(found.button, found.button.getClientRects().length > 0 ? undefined : { x: box.left + 16, y: box.top + box.height / 2 });
+        const box = (invoker?.closest(".au-room-heading") ?? found.row).getBoundingClientRect();
+        pressOverflow(found.button, found.button.getClientRects().length > 0 ? undefined : { x: box.left + 16, y: box.top + box.height / 2 }, invoker);
       } else if (pressed === null || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= DRAG_PX) {
-        pressOverflow(found.button, { x: event.clientX, y: event.clientY });
+        pressOverflow(found.button, { x: event.clientX, y: event.clientY }, invoker);
       }
     } finally { pointed = null; }
   };
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey ||
+        !(event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))) return;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest(TEXT_ENTRY) || !overflowAt(target)) return;
+    event.preventDefault();
+    target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  };
+  doc.addEventListener("keydown", onKey);
   doc.addEventListener("pointerdown", onPress, true);
   doc.addEventListener("contextmenu", onMenu);
   return () => {
+    doc.removeEventListener("keydown", onKey);
     doc.removeEventListener("pointerdown", onPress, true);
     doc.removeEventListener("contextmenu", onMenu);
   };

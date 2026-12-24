@@ -1,4 +1,4 @@
-import { claimTip, dismissTip, releaseTip } from "./ui";
+import { claimTip, describeTip, dismissTip, releaseTip } from "./ui";
 
 let typing = false;
 let listening = false;
@@ -8,24 +8,42 @@ const words = (text: string): string => text.replace(/\s+/g, " ").trim();
 
 export const typingNow = (): boolean => typing;
 
+const cut = (part: HTMLElement): boolean =>
+  (part.clientWidth > 0 && part.scrollWidth > part.clientWidth) ||
+  (part.clientHeight > 0 && part.scrollHeight > part.clientHeight);
+
 export function echoesItsText(element: HTMLElement, tip: string): boolean {
   const said = words(tip);
   if (!said || element.closest(KEEPS_ECHOES)) return false;
   const shown = words(element.innerText ?? element.textContent ?? "");
-  return shown.length > 0 && shown.includes(said);
+  if (!shown.includes(said) || cut(element)) return false;
+  for (const part of element.querySelectorAll<HTMLElement>("*")) {
+    if (part.textContent && words(part.textContent).includes(said) && cut(part)) return false;
+  }
+  return true;
 }
 
 export function dropEchoTitles(root: Document | HTMLElement = document): void {
   root.addEventListener("pointerover", event => {
     const at = event.target as Element | null;
     const svg = at instanceof SVGElement ? at.querySelector(":scope > title") ?? at.ownerSVGElement?.querySelector(":scope > title") : null;
-    const element = svg?.parentElement ?? at?.closest?.<HTMLElement>("[title]");
+    const line = at?.closest?.<HTMLElement>(".menu .mt, .menu .mdesc");
+    const element = svg?.parentElement ?? at?.closest?.<HTMLElement>("[title]") ?? (line && cut(line) ? line : null);
     if (!element) return;
     const read = () => svg ? svg.textContent : element.getAttribute("title");
     const write = (value: string) => { if (svg) svg.textContent = value; else element.setAttribute("title", value); };
+    if (line === element && read() === null) {
+      const text = line.textContent ?? "";
+      write(text);
+      line.addEventListener("pointerleave", () => { if (read() === text) line.removeAttribute("title"); }, { once: true });
+    }
     const title = read();
     if (!title) return;
-    if (!svg && echoesItsText(element, title)) { element.removeAttribute("title"); return; }
+    if (!svg && echoesItsText(element, title)) {
+      element.removeAttribute("title");
+      element.addEventListener("pointerleave", () => { if (read() === null) write(title); }, { once: true });
+      return;
+    }
     const from = (event as PointerEvent).relatedTarget;
     if (from instanceof Node && element.contains(from)) return;
     let named = false;
@@ -36,7 +54,7 @@ export function dropEchoTitles(root: Document | HTMLElement = document): void {
       if (named) element.setAttribute("aria-label", title);
       write("");
     };
-    if (!claimTip(hide)) hide();
+    if (!claimTip(hide, element)) hide();
     element.addEventListener("pointerleave", () => {
       releaseTip(hide);
       if (read() === "") write(title);
@@ -83,7 +101,7 @@ export function messageTooltip(host: HTMLElement): () => void {
     if (!target && tip.hidden) return;
     releaseTip(hide);
     observer.disconnect();
-    target?.removeAttribute("aria-describedby");
+    if (target) describeTip(target, tip.id, false);
     target = null;
     tip.hidden = true;
   };
@@ -95,11 +113,11 @@ export function messageTooltip(host: HTMLElement): () => void {
     if (button === target) return;
     hide();
     if (!button?.dataset.tooltip || !host.contains(button) || host.querySelector('[data-cancel-armed="true"]')) return;
-    if (echoesItsText(button, button.dataset.tooltip) || !claimTip(hide)) return;
+    if (echoesItsText(button, button.dataset.tooltip) || !claimTip(hide, button)) return;
     target = button;
     tip.textContent = button.dataset.tooltip;
     tip.hidden = false;
-    button.setAttribute("aria-describedby", tip.id);
+    describeTip(button, tip.id, true);
     place();
     observer.observe(button, {attributes: true, attributeFilter: ["data-tooltip"]});
   };

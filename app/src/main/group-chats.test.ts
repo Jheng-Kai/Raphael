@@ -8,6 +8,7 @@ import type { AppContext, HandoffView, Member } from "./types";
 import * as chatComposer from "./chat-composer";
 import * as richScroll from "./message-rich";
 import * as ui from "./ui";
+import * as timeline from "./timeline";
 const api=vi.hoisted(()=>({membersList:vi.fn(),roomsCreate:vi.fn(),roomsList:vi.fn(),roomMessages:vi.fn(),roomSend:vi.fn(),roomsDelete:vi.fn(),roomsUpdate:vi.fn(),roomStop:vi.fn(),core:vi.fn(),pagesOpen:vi.fn(),pagesViewing:vi.fn(async()=>({viewing:null})),ownerQuestionBring:vi.fn(),openTeamFile:vi.fn().mockResolvedValue(undefined),agentSent:vi.fn(async()=>["typed in this room"])}));
 vi.mock("./api",()=>api);
 import { configureRooms, openNewGroupChat, openGroupChat, openRoomsMenu, createRoomsSection, createRoomPane, clearRoomSelection } from "./group-chats";
@@ -663,6 +664,25 @@ test("room thread uses owner bubbles and keeps room turns out of private navigat
  expect(document.querySelector('[data-room-act="turn"]')).toBeNull();expect(document.querySelector('.cmp-attach')).not.toBeNull();expect(document.querySelector('.cmp-voice')).not.toBeNull();expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
+test("the focused room pill opens its context menu with either key and regains focus", async () => {
+  const stop = installContextMenus(), view = await pane();
+  try {
+    const pill = view.el.querySelector<HTMLElement>(".au-room-heading")!;
+    expect(pill.tabIndex).toBe(0);
+    pill.focus();
+    for (const key of ["ContextMenu", "F10"]) {
+      const event = new KeyboardEvent("keydown", { key, shiftKey: key === "F10", bubbles: true, cancelable: true });
+      pill.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.querySelector('#app-popover [data-pick="members"]')).not.toBeNull();
+      expect(pill.getAttribute("aria-expanded")).toBe("true");
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(pill.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(pill);
+    }
+  } finally { stop(); view.close(); }
+});
+
 test("room header members menu saves selected identities",async()=>{
  await pane();document.querySelector<HTMLElement>('[data-room-menu]')!.click();document.querySelector<HTMLElement>('#app-popover [data-pick="members"]')!.click();
  await flush();
@@ -1076,4 +1096,23 @@ test("generated group names fit the field without splitting a visible character"
       document.querySelector<HTMLButtonElement>('[data-dlg="cancel"]')!.click();
     }
   }
+});
+
+test("grouping checks each adjacent pair once and never draws cards for a cached row", async () => {
+  const messages = [1, 2, 3].map(id => ({ id, member_id: 1, text: String(id), created: id, status: "done", turn: {
+    id, pairings: id === 2 ? [{ id: "pair", member_id: 1, platform: "telegram", code: "12345", who: "Alex", state: "pending" }] : [],
+  } }));
+  const render = vi.spyOn(timeline, "conversationCardsHTML");
+  api.roomMessages.mockResolvedValue({ messages });
+  const view = await pane();
+  try {
+    expect(render).toHaveBeenCalledTimes(3);
+    expect([...view.el.querySelectorAll(".au-room-message")].map(item => item.classList.contains("is-continued"))).toEqual([false, true, false]);
+    const check = vi.spyOn(timeline, "hasConversationCards");
+    render.mockClear();
+    view.el.querySelector<HTMLElement>('[data-room-act="reply"]')!.click();
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(render).not.toHaveBeenCalled();
+    check.mockRestore();
+  } finally { render.mockRestore(); view.close(); }
 });

@@ -622,7 +622,7 @@ Every row, card or item that has a ⋯ opens that button's menu when it is right
 the notes, routines, skills and commands of a member's profile, rooms (the sidebar's rows and the room's header), the sidebar board's group headers, a custom
 server's header and a subscription account's card in Settings, safety rules, computer apps, History rows, dictionary words and Raphael's answers.
 The menu is the very one the ⋯ opens, because the button is pressed and its own handler runs, so a menu that replaces the first from the same button
-(`members.moveTo`) stands at the pointer too. Shift+F10 and the Menu key open it under the ⋯ of the focused row. A right button dragged more than a few pixels opens
+(`members.moveTo`) stands at the pointer too. Shift+F10 and the Menu key open it at the focused row, including a group header pill. Escape returns focus there. A right button dragged more than a few pixels opens
 nothing, so that a drag (the sidebar board's pan, later) is not a click. Anywhere else there is no browser menu, and a text field keeps its own. A left click on a conversation row
 still opens that conversation: it is the row's own action, and a menu on it would leave no way to open one from the list.
 Telegram's bot and paired people have no overflow menu. `messaging-paired-aligned` right-clicks the bot name,
@@ -657,7 +657,7 @@ npm run look -- dictation messaging-paired-aligned telegram-disconnect-ask teleg
 
 Each context menu scene presses the real right button (the `right-click` driver step, which keeps the point it pressed) and its `context-menu` check asserts that the menu is open, starts
 at the pointer, does not cover it, and has the same items as the menu a click on the ⋯ opens. It closes the menu on the way, and the scene presses again so that the picture
-shows it. `context-menu-key` presses Shift+F10 (`key` with `shift`) on the focused member row and asserts that the menu stands under its ⋯. The connection and message
+shows it. `context-menu-key` presses Shift+F10 (`key` with `shift`) on the focused member row and asserts that the menu stands at the row when its ⋯ is hidden. The connection and message
 scenes are in [Connections and MCP](connections-mcp.md) and [Conversation](conversation.md).
 
 ## Shared content measures

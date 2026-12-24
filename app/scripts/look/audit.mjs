@@ -94,8 +94,15 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     const reach = Math.max(0, ...[...element.querySelectorAll(".page-bar, .cs-card, .cs-linked, .skl-row")].map(part => -parseFloat(win.getComputedStyle(part).marginRight) || 0));
     return reach <= (parseFloat(win.getComputedStyle(area).paddingRight) || 0) + 1 ? reach : 0;
   };
-  const beside = [...doc.querySelectorAll('[role="tooltip"], .rc-tip, #app-popover')].filter(visible);
-  for (const extra of beside.slice(1)) productRules.push({ ...describe(extra), rule: "R-UI-26", reason: "A second tip or card is open beside another tip or menu" });
+  const tips = [...doc.querySelectorAll('[role="tooltip"], .rc-tip')].filter(visible);
+  const notices = [...doc.querySelectorAll(".toast")].filter(visible);
+  for (const extra of notices.slice(1)) productRules.push({ ...describe(extra), rule: "R-TOAST-01", reason: "More than one notice is visible" });
+  if (notices.length && tips.length) productRules.push({ ...describe(tips[0]), rule: "R-TOAST-01", reason: "A tip covers a notice" });
+  const popover = doc.querySelector("#app-popover");
+  const owners = [...doc.querySelectorAll("#app-popover [aria-describedby], #app-submenu [aria-describedby]")].filter(visible);
+  const owned = tips.find(tip => tip.id && owners.some(control => control.getAttribute("aria-describedby").split(/\s+/).includes(tip.id)));
+  const extras = popover && visible(popover) ? tips.filter(tip => tip !== owned) : tips.slice(1);
+  for (const extra of extras) productRules.push({ ...describe(extra), rule: "R-UI-26", reason: "A second tip or card is open beside another tip or menu" });
   for (const element of doc.body.querySelectorAll("*")) {
     if (!visible(element)) continue;
     const box = element.getBoundingClientRect(), style = win.getComputedStyle(element);

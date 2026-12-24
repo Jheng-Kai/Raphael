@@ -185,7 +185,10 @@ export function createProactive(host: ProactiveHost): Proactive {
     if (pane) host.el.dataset.rzView = pane; else delete host.el.dataset.rzView;
     if (mode === "nav") {
       tabs.setAttribute("aria-label", raphaelName());
+      const focused = tabs.contains(document.activeElement);
       patchHTML(tabs, tabsHTML(view, overview, host.feedUnread()));
+      for (const tab of tabs.querySelectorAll<HTMLElement>('[role="tab"]')) tab.tabIndex = tab.dataset.view === view ? 0 : -1;
+      if (focused) tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
     }
     if (task) {
       patchHTML(pill, taskPillHTML(task));
@@ -351,6 +354,17 @@ export function createProactive(host: ProactiveHost): Proactive {
     else if (event.type === "MembersChanged" || (event.type === "AgentTurn" && (event.member_id ?? RAPHAEL_ID) === RAPHAEL_ID)) draw();
   }
 
+  tabs.addEventListener("keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
+        !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const items = [...tabs.querySelectorAll<HTMLElement>('[role="tab"]')], at = items.indexOf(event.target as HTMLElement);
+    if (at < 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+      : (at + (event.key === "ArrowRight" ? 1 : -1) + items.length) % items.length;
+    go(items[next].dataset.view as ProactiveView);
+  });
   for (const pane of Object.values(panes)) pane.addEventListener("keydown", event => {
     const row = (event.target as Element).closest<HTMLElement>('.rz-row[role="button"]');
     if (row && event.target === row && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); row.click(); }

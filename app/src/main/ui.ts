@@ -342,7 +342,9 @@ interface MenuState {
   onKey?: (e: KeyboardEvent) => boolean; onClose?: () => void;
   parent: MenuState | null; placement?: "beside" | "start" | "below" | "pointer" | "above" | "center" | "right" | "middle"; anchorRect?: () => DOMRect;
   at?: PointerAt;
+  invoker?: HTMLElement;
   stopHover?: () => void;
+  refreshHover?: () => void;
   completion?: (choices: Choice[], pick: (value: string) => void, anchorRect?: () => DOMRect) => void;
   completionRect?: DOMRect;
 }
@@ -355,29 +357,40 @@ export function dismissTip(): void {
   activeTip?.();
 }
 
-export function claimTip(hide: () => void): boolean {
-  if (menu?.el.isConnected) return false;
+export function claimTip(hide: () => void, owner: Element | null = null): boolean {
+  if (toaster.visible || (menu?.el.isConnected && !insideMenus(owner))) return false;
   if (activeTip !== hide) { dismissTip(); activeTip = hide; }
   return true;
+}
+
+export function describeTip(owner: Element, id: string, visible: boolean): void {
+  const names = new Set(owner.getAttribute("aria-describedby")?.match(/\S+/g));
+  if (visible) names.add(id);
+  else names.delete(id);
+  if (names.size) owner.setAttribute("aria-describedby", [...names].join(" "));
+  else owner.removeAttribute("aria-describedby");
 }
 
 export function releaseTip(hide: () => void): void {
   if (activeTip === hide) activeTip = null;
 }
 
-interface PointerAt { x: number; y: number; until: number }
+interface PointerAt { x: number; y: number; until: number; invoker?: HTMLElement }
 const pointedAt = new WeakMap<HTMLElement, PointerAt>();
 const POINTED_GRACE_MS = 1500;
 
-export function pointMenu(anchor: HTMLElement, at?: { x: number; y: number }): void {
+export function pointMenu(anchor: HTMLElement, at?: Omit<PointerAt, "until">): void {
   if (at) pointedAt.set(anchor, { ...at, until: performance.now() + POINTED_GRACE_MS });
   else pointedAt.delete(anchor);
 }
 
-export function pressOverflow(button: HTMLElement, at?: { x: number; y: number }): void {
+let overflowInvoker: HTMLElement | undefined;
+export function pressOverflow(button: HTMLElement, at?: { x: number; y: number }, invoker?: HTMLElement): void {
   if (!menu?.el.contains(button)) closeMenu();
-  pointMenu(button, at);
-  pressWithoutOpener(() => button.click());
+  pointMenu(button, at && { ...at, invoker });
+  overflowInvoker = invoker;
+  try { pressWithoutOpener(() => button.click()); }
+  finally { overflowInvoker = undefined; }
 }
 
 export function closeMenu(): void {
@@ -397,12 +410,17 @@ onLocaleChange(closeMenu);
 
 function closeMenuLevel(): void {
   if (!menu) return;
+  dismissTip();
   const closing = menu;
   menu = closing.parent;
   closing.stopOutside();
   closing.stopHover?.();
   closing.anchor.setAttribute("aria-expanded", "false");
   closing.anchor.removeAttribute("aria-controls");
+  if (closing.invoker?.getAttribute("aria-haspopup") === "menu") {
+    closing.invoker.setAttribute("aria-expanded", "false");
+    closing.invoker.removeAttribute("aria-controls");
+  }
   closing.el.remove();
   if (closing.at) closing.at.until = performance.now() + POINTED_GRACE_MS;
   closing.onClose?.();
@@ -433,6 +451,8 @@ function listenForMenuEvents(): void {
     }
     if ((e.key === "Home" || e.key === "End") && target instanceof Element &&
         target.closest('input, textarea, [contenteditable="true"]')) return;
+    if (target instanceof Element && target.tagName === "INPUT" && target.getAttribute("type") === "range" &&
+        ["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "Home", "End", "PageUp", "PageDown"].includes(e.key)) return;
     if (menu.onKey?.(e)) {
       e.preventDefault();
       return;
@@ -457,6 +477,22 @@ function listenForMenuEvents(): void {
     }
     if (e.key === "ArrowRight" && (document.activeElement as HTMLElement | null)?.getAttribute("aria-haspopup") === "menu") {
       e.preventDefault(); (document.activeElement as HTMLElement).click(); return;
+    }
+    if (!e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey && /^\p{L}$/u.test(e.key) &&
+        menu.el.getAttribute("role") === "menu" && insideMenus(target) &&
+        !menu.el.querySelector('input, textarea, [contenteditable="true"]')) {
+      const items = menuItems(menu.el), start = items.indexOf(document.activeElement as HTMLButtonElement);
+      const letter = e.key.toLocaleLowerCase();
+      for (let step = 1; step <= items.length; step++) {
+        const item = items[(start + step) % items.length];
+        if (item.getAttribute("aria-disabled") === "true") continue;
+        const name = item.querySelector(".mt")?.textContent || item.getAttribute("aria-label") || item.textContent;
+        if (name?.trimStart().toLocaleLowerCase().startsWith(letter)) {
+          e.preventDefault();
+          item.focus();
+          return;
+        }
+      }
     }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
     const items = menuItems(menu.el);
@@ -613,8 +649,12 @@ export function submenuCorridor(origin: MenuPoint, point: MenuPoint, box: Pick<D
     point.y <= origin.y + (box.bottom + 8 - origin.y) * ratio;
 }
 
+export function refreshSubmenuHover(root: HTMLElement): void {
+  if (menu?.el === root) menu.refreshHover?.();
+}
+
 function listenForSubmenus(state: MenuState): void {
-  if (!state.el.querySelector('[aria-haspopup="menu"]')) return;
+  if (state.el.getAttribute("role") !== "menu" && !state.el.querySelector('[aria-haspopup="menu"]')) return;
   let timer: ReturnType<typeof setTimeout> | undefined, pending: HTMLElement | null = null;
   let origin: MenuPoint | undefined;
   const cancel = (): void => { clearTimeout(timer); timer = undefined; pending = null; };
@@ -624,11 +664,10 @@ function listenForSubmenus(state: MenuState): void {
     return child;
   };
   const closeChild = (): void => { while (!heldMenu && menu && menu !== state && childOf()) closeMenuLevel(); };
-  const move = (event: PointerEvent): void => {
-    if (heldMenu || !(event.target instanceof Element) || !state.el.isConnected) return;
-    const child = childOf(), point = { x: event.clientX, y: event.clientY };
-    const inChild = child && child.el.contains(event.target);
-    const row = event.target.closest<HTMLElement>('button[role="menuitem"], button[role="menuitemradio"]');
+  const hover = (target: Element, point: MenuPoint): void => {
+    if (heldMenu || !state.el.isConnected) return;
+    const child = childOf(), inChild = child && child.el.contains(target);
+    const row = target.closest<HTMLElement>('button[role="menuitem"], button[role="menuitemradio"]');
     if (inChild) { cancel(); return; }
     if (row && state.el.contains(row)) {
       if (child?.anchor === row) { cancel(); origin = point; return; }
@@ -649,13 +688,33 @@ function listenForSubmenus(state: MenuState): void {
       if (switching) open(); else timer = setTimeout(open, 120);
       return;
     }
-    if (state.el.contains(event.target)) { cancel(); return; }
+    if (state.el.contains(target)) { cancel(); return; }
     if (timer && pending === null) return;
     cancel();
     if (child) timer = setTimeout(() => { closeChild(); cancel(); }, 250);
   };
-  document.addEventListener("pointermove", move);
-  state.stopHover = () => { cancel(); document.removeEventListener("pointermove", move); };
+  const clear = (): void => { state.refreshHover = undefined; cancel(); };
+  const move = (event: PointerEvent): void => {
+    const target = event.target;
+    if (!(target instanceof Element) || event.pointerType === "touch") { clear(); return; }
+    const point = { x: event.clientX, y: event.clientY };
+    state.refreshHover = state.el.contains(target) ? () => hover(target, point) : undefined;
+    hover(target, point);
+  };
+  const scroll = (event: Event): void => {
+    clear();
+    const child = childOf();
+    if (!child || !(event.target instanceof Element) || !event.target.contains(child.anchor)) return;
+    const restore = !state.el.contains(document.activeElement) && insideMenus(document.activeElement);
+    closeChild();
+    if (restore) child.anchor.focus({ preventScroll: true });
+  };
+  const lifetime = new AbortController(), { signal } = lifetime;
+  state.el.addEventListener("scroll", scroll, { capture: true, signal });
+  state.el.addEventListener("pointerleave", clear, { signal });
+  document.addEventListener("keydown", clear, { capture: true, signal });
+  document.addEventListener("pointermove", move, { signal });
+  state.stopHover = () => { clear(); lifetime.abort(); };
 }
 
 export interface PopoverOptions {
@@ -703,11 +762,16 @@ export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions
       if (focused && !pressWentThrough()) anchor.focus({ preventScroll: true });
     }
     : () => { const root = menuRootAnchor(); closeMenu(); if (!pressWentThrough()) root?.focus({ preventScroll: true }); };
-  menu = { el, anchor, rect, parent, placement: at ? "pointer" : o.placement, anchorRect: at ? () => pointRect(at) : o.anchorRect, at,
+  const invoker = at?.invoker ?? overflowInvoker;
+  menu = { el, anchor, rect, parent, invoker, placement: at ? "pointer" : o.placement, anchorRect: at ? () => pointRect(at) : o.anchorRect, at,
     stopOutside: registerDismissal(el, dismiss, undefined, parent?.el ?? anchor,
       o.navigation ?? { step: direction => direction === "forward" }), onKey: o.onKey, onClose: o.onClose };
   anchor.setAttribute("aria-expanded", "true");
   anchor.setAttribute("aria-controls", el.id);
+  if (invoker?.getAttribute("aria-haspopup") === "menu") {
+    invoker.setAttribute("aria-expanded", "true");
+    invoker.setAttribute("aria-controls", el.id);
+  }
   if (!o.deferPlacement) placeMenu();
   listenForSubmenus(menu);
   return el;
@@ -716,7 +780,13 @@ export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions
 function menuRootAnchor(): HTMLElement | undefined {
   let root = menu;
   while (root?.parent) root = root.parent;
-  return root?.anchor;
+  return root?.invoker?.isConnected ? root.invoker : root?.anchor;
+}
+
+export function closeMenuAndFocus(anchor: HTMLElement): void {
+  const target = menuRootAnchor() ?? anchor;
+  closeMenu();
+  target.focus({ preventScroll: true });
 }
 
 export interface MenuAction {
@@ -776,16 +846,15 @@ function openCompletion(anchor: HTMLElement, choices: Choice[], pick: (value: st
   const state = menu!;
   if (isSlash) el.style.minWidth = `${Math.min(360, state.rect.width, innerWidth - 16)}px`;
   if (placement.className === "team-mentions-menu") el.dataset.teamMentions = "true";
-  let fieldSize = state.rect;
+  const composer = anchor.closest?.(".composer");
   const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => {
     if (menu !== state) return;
     const box = anchor.getBoundingClientRect();
-    if (fieldSize.width === box.width && fieldSize.height === box.height) return;
-    fieldSize = box;
     if (isSlash) el.style.minWidth = `${Math.min(360, box.width, innerWidth - 16)}px`;
     placeMenu();
   });
-  resize?.observe(anchor);
+  resize?.observe(anchor, { box: "border-box" });
+  if (composer) resize?.observe(composer, { box: "border-box" });
 
   function measureRows(): void {
     offsets = []; ends = [];
@@ -1039,141 +1108,200 @@ let toastPlace = (): string => "";
 
 export function setToastPlace(read: () => string): void { toastPlace = read; }
 
+interface Notice {
+  place: string;
+  composer?: HTMLElement;
+  duration: number;
+  refresh: () => void;
+  elapsed: number;
+  since?: number;
+  timer?: number;
+}
+
+function toastLayer(): HTMLElement | undefined {
+  for (const selector of TOAST_LAYERS) {
+    const layer = document.querySelector<HTMLElement>(selector);
+    if (layer) return layer;
+  }
+}
+
+function toastComposer(): HTMLElement | undefined {
+  const focused = document.activeElement?.closest<HTMLElement>(".composer, .room-side-thread");
+  if (focused && !focused.closest("[hidden]")) return focused.matches(".composer") ? focused : focused.querySelector<HTMLElement>(".composer") ?? undefined;
+  const room = document.querySelector(".page-agent:not([hidden]) .au-room-pane:not([hidden])");
+  return [...(room ?? document).querySelectorAll<HTMLElement>(room ? ".composer" : ".page-agent:not([hidden]) .composer")]
+    .find(el => !el.closest("[hidden], .room-side-thread"));
+}
+
 class Toaster implements Notifier {
-  private host: HTMLElement | null = null;
-  private undoToast: HTMLElement | null = null;
-  private messages = new Map<HTMLElement, () => string>();
-  private places = new Map<HTMLElement, string>();
+  private host?: HTMLElement;
+  private undoToast?: HTMLElement;
+  private current?: HTMLElement;
+  private notices = new Map<HTMLElement, Notice>();
+  private observer?: MutationObserver;
+  private resize?: ResizeObserver;
   private quiet = false;
 
   constructor() {
-    onLocaleChange(() => {
-      for (const [toast, message] of this.messages) {
-        if (!toast.isConnected) { this.messages.delete(toast); continue; }
-        toast.querySelector("span")!.textContent = message();
-        const undo = toast.querySelector("button");
-        if (undo) undo.textContent = t("ui.001");
+    onLocaleChange(() => { for (const notice of this.notices.values()) notice.refresh(); });
+  }
+
+  get visible(): boolean { return !!this.current?.isConnected && !this.current.hidden; }
+
+  private container(layer?: HTMLElement): HTMLElement {
+    if (!layer && this.host?.isConnected) return this.host;
+    const host = layer?.querySelector<HTMLElement>(":scope > .toasts") ?? document.createElement("div");
+    host.className = "toasts";
+    if (!host.isConnected) (layer ?? document.body).append(host);
+    if (!layer) this.host = host;
+    return host;
+  }
+
+  private add(toast: HTMLElement, duration: number, refresh: () => void, origin?: HTMLElement): void {
+    const layer = toastLayer(), host = this.container(layer);
+    const composer = layer ? undefined : origin ?? toastComposer(), place = toastPlace();
+    const text = toast.querySelector("span")?.textContent;
+    if (toast !== this.undoToast && text) {
+      for (const [other, notice] of this.notices) {
+        if (other !== this.undoToast && other.parentElement === host && notice.place === place &&
+            notice.composer === composer && other.querySelector("span")?.textContent === text) this.remove(other);
       }
-    });
-  }
-
-  private container(): HTMLElement {
-    const layer = TOAST_LAYERS.map(selector => document.querySelector<HTMLElement>(selector)).find(Boolean);
-    if (layer) {
-      const own = layer.querySelector<HTMLElement>(":scope > .toasts");
-      if (own) return own;
-      const host = document.createElement("div");
-      host.className = "toasts";
-      return layer.appendChild(host);
     }
-    if (!this.host?.isConnected) {
-      this.host = document.createElement("div");
-      this.host.className = "toasts";
-      document.body.append(this.host);
+    toast.hidden = true;
+    host.append(toast);
+    this.notices.set(toast, { place, composer, duration, refresh, elapsed: 0 });
+    if (!this.observer) {
+      this.observer = new MutationObserver(() => this.sync());
+      this.observer.observe(document.documentElement, { childList: true, subtree: true, attributeFilter: ["hidden", "aria-selected", "aria-current", "data-desktop-expanded"] });
+      window.addEventListener("resize", this.place);
+      window.addEventListener("scroll", this.place, true);
     }
-    return this.host;
-  }
-
-  private add(toast: HTMLElement): void {
-    this.places.set(toast, toastPlace());
-    toast.dataset.shownAt = String(performance.now());
-    this.container().append(toast);
     this.sync();
-    this.follow();
   }
 
-  private frame = 0;
+  private remove(toast: HTMLElement): void {
+    clearTimeout(this.notices.get(toast)?.timer);
+    this.notices.delete(toast);
+    toast.remove();
+    if (toast === this.undoToast) this.undoToast = undefined;
+  }
 
-  private place(host: HTMLElement): void {
-    const box = [...document.querySelectorAll<HTMLElement>(".page-agent:not([hidden]) .composer")]
-      .map(composer => composer.getBoundingClientRect()).find(rect => rect.width > 0 && rect.height > 0);
-    if (!box) {
-      for (const name of ["right", "bottom", "--toast-max"]) host.style.removeProperty(name);
+  private place = (event?: Event): void => {
+    if (!this.current || !this.host || this.current.parentElement !== this.host) return;
+    const composer = this.notices.get(this.current)?.composer;
+    if (event?.type === "scroll" && event.target instanceof Node && !event.target.contains(composer ?? null)) return;
+    const box = composer && !composer.closest("[hidden]") ? composer.getBoundingClientRect() : undefined;
+    if (!box?.width || !box.height) {
+      for (const name of ["right", "bottom", "--toast-max"]) this.host.style.removeProperty(name);
       return;
     }
-    host.style.right = `${Math.max(8, Math.round(window.innerWidth - box.right))}px`;
-    host.style.bottom = `${Math.max(8, Math.round(window.innerHeight - box.top + 8))}px`;
-    host.style.setProperty("--toast-max", `${Math.round(box.width)}px`);
-  }
+    this.host.style.right = `${Math.max(8, window.innerWidth - box.right)}px`;
+    this.host.style.bottom = `${Math.max(8, window.innerHeight - box.top + 8)}px`;
+    this.host.style.setProperty("--toast-max", `${box.width}px`);
+  };
 
-  private sync(): void {
-    const here = toastPlace();
-    for (const [toast, place] of this.places) {
-      if (!toast.isConnected) { this.places.delete(toast); continue; }
-      const away = place !== here;
-      if (toast.hidden === away) continue;
-      toast.hidden = away;
-      const bar = toast.querySelector<HTMLElement>(".toast-bar");
-      if (!away && bar) bar.style.animationDelay = `${Number(toast.dataset.shownAt) - performance.now()}ms`;
+  private start(toast: HTMLElement, notice: Notice): void {
+    notice.since = performance.now();
+    if (toast !== this.undoToast) {
+      notice.timer = window.setTimeout(() => { this.remove(toast); this.sync(); }, notice.duration - notice.elapsed);
     }
-    if (this.host?.isConnected) this.place(this.host);
   }
 
-  private follow(): void {
-    if (this.frame) return;
-    const tick = (): void => {
-      this.sync();
-      this.frame = this.places.size ? requestAnimationFrame(tick) : 0;
-    };
-    this.frame = requestAnimationFrame(tick);
+  sync(): void {
+    if (!this.notices.size && !this.observer) return;
+    const here = toastPlace(), layer = toastLayer();
+    const undoPlace = this.undoToast && this.notices.get(this.undoToast)?.place;
+    let next: HTMLElement | undefined;
+    for (const [toast, notice] of this.notices) {
+      if (!toast.isConnected || (notice.composer && !notice.composer.isConnected)) { this.remove(toast); continue; }
+      if (notice.place !== here || toast.parentElement?.parentElement !== (layer ?? document.body)) {
+        if (notice.since === undefined && notice.place !== undoPlace) this.start(toast, notice);
+        continue;
+      }
+      if (!next || toast === this.undoToast) next = toast;
+    }
+    if (!this.notices.size) {
+      this.observer?.disconnect();
+      this.observer = undefined;
+      window.removeEventListener("resize", this.place);
+      window.removeEventListener("scroll", this.place, true);
+    }
+    if (this.current === next) return;
+    const now = performance.now();
+    if (this.current) {
+      this.current.hidden = true;
+      const prior = this.notices.get(this.current);
+      if (prior && prior.since !== undefined && next && next === this.undoToast && prior.place === here) {
+        clearTimeout(prior.timer);
+        prior.elapsed += now - prior.since;
+        prior.since = undefined;
+      }
+    }
+    this.resize?.disconnect();
+    this.current = next;
+    if (!next) return;
+    dismissTip();
+    const notice = this.notices.get(next)!;
+    if (notice.since === undefined) this.start(next, notice);
+    const bar = next.querySelector<HTMLElement>(".toast-bar");
+    if (bar) bar.style.animationDelay = `${Math.min(0, (notice.since ?? now) - now) - notice.elapsed}ms`;
+    next.hidden = false;
+    if (notice.composer && typeof ResizeObserver !== "undefined") {
+      this.resize ??= new ResizeObserver(() => this.place());
+      this.resize.observe(notice.composer, { box: "border-box" });
+      const stage = notice.composer.closest(".room-side-thread, .ra-stage");
+      if (stage) this.resize.observe(stage, { box: "border-box" });
+    }
+    this.place();
   }
 
   hush(): () => void {
     this.quiet = true;
-    for (const toast of this.places.keys()) toast.remove();
-    this.places.clear(); this.messages.clear(); this.undoToast = null;
+    for (const toast of this.notices.keys()) this.remove(toast);
+    this.sync();
     return () => { this.quiet = false; };
   }
 
-  show(message: string, undo?: () => void): void {
+  show(message: string, undo?: () => void, origin?: HTMLElement): void {
     if (this.quiet) return;
-    for (const shown of [...this.messages.keys()]) {
-      if (shown !== this.undoToast && shown.querySelector("span")?.textContent === message) { shown.remove(); this.messages.delete(shown); }
-    }
     const toast = document.createElement("div");
     toast.className = "toast";
     toast.setAttribute("role", "status");
     toast.setAttribute("aria-atomic", "true");
-    const text = document.createElement("span");
-    this.messages.set(toast, translatedMessage(message));
+    const text = document.createElement("span"), translate = translatedMessage(message);
     text.textContent = message;
     toast.append(text);
     const ms = undo ? UNDO_MS : infoMs(message);
     if (undo) {
-      if (this.undoToast) this.messages.delete(this.undoToast);
-      this.undoToast?.remove();
+      if (this.undoToast) this.remove(this.undoToast);
       this.undoToast = toast;
       toast.insertAdjacentHTML("beforeend", btn(t("ui.001"), "sm"));
       toast.querySelector("button")?.addEventListener("click", undo);
-    } else {
-      setTimeout(() => { toast.remove(); this.messages.delete(toast); }, ms);
     }
     const bar = document.createElement("i");
     bar.className = "toast-bar";
     bar.setAttribute("aria-hidden", "true");
     bar.style.animationDuration = `${ms}ms`;
     toast.append(bar);
-    this.add(toast);
+    this.add(toast, ms, () => {
+      text.textContent = translate();
+      if (undo) toast.querySelector("button")!.textContent = t("ui.001");
+    }, origin);
   }
 
-  info(message: string): void {
-    this.show(message);
-  }
+  info(message: string, origin?: HTMLElement): void { this.show(message, undefined, origin); }
 
   notice(render: () => string, cls = ""): void {
     if (this.quiet) return;
     const toast = document.createElement("div");
     toast.className = cls ? `toast ${cls}` : "toast";
     toast.innerHTML = render();
-    const stop = onLocaleChange(() => { toast.innerHTML = render(); });
-    this.add(toast);
-    setTimeout(() => { stop(); toast.remove(); }, 12000);
+    this.add(toast, 12000, () => { toast.innerHTML = render(); });
   }
 
   hide(): void {
-    if (this.undoToast) this.messages.delete(this.undoToast);
-    this.undoToast?.remove();
-    this.undoToast = null;
+    if (this.undoToast) this.remove(this.undoToast);
+    this.sync();
   }
 }
 

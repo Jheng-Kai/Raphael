@@ -177,3 +177,36 @@ test("a chart's native value yields to a menu without losing the point's accessi
     expect(chart.firstElementChild!.textContent).toBe("Visits");
   } finally { closeMenu(); }
 });
+
+test("cut menu names and control hints survive while outside tips stay silent", () => {
+  const host = document.body.appendChild(document.createElement("section"));
+  const trigger = host.appendChild(document.createElement("button"));
+  trigger.title = "Outside hint";
+  const menu = openPopover(trigger, '<button title="Example name"><span class="mt">Example name</span></button><button title="Use more time">Persistent</button><button data-tooltip="Read more" aria-describedby="details">Help</button>', { role: "menu", className: "menu" });
+  dropEchoTitles(menu);
+  dropEchoTitles(host);
+  messageTooltip(menu);
+  const [name, control, help] = menu.querySelectorAll("button");
+  const line = name.querySelector("span")!;
+  let width = 100;
+  Object.defineProperties(line, { clientWidth: { get: () => width }, scrollWidth: { value: 100 } });
+  const over = (target: Element) => target.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  try {
+    over(line);
+    expect(name.hasAttribute("title")).toBe(false);
+    name.dispatchEvent(new PointerEvent("pointerleave"));
+    width = 50;
+    over(line);
+    expect(name.title).toBe("Example name");
+    over(control);
+    expect(control.title).toBe("Use more time");
+    over(trigger);
+    expect(trigger.title).toBe("");
+    help.focus();
+    const tip = menu.querySelector<HTMLElement>('[role="tooltip"]')!;
+    expect(tip.hidden).toBe(false);
+    expect(help.getAttribute("aria-describedby")).toBe("details " + tip.id);
+    closeMenu();
+    expect(help.getAttribute("aria-describedby")).toBe("details");
+  } finally { closeMenu(); host.remove(); }
+});

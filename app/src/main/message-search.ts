@@ -26,7 +26,8 @@ export function createMessageSearch(host: HTMLElement, options: { face(member: n
   const hitHTML = (hit: Hit): string =>
     `<button type="button" class="nav side-search-row" data-message-result="${hit.id}">${options.face(hit.member_id)}` +
     `<span class="side-search-main"><b>${snippet(hit, query)}</b><span>${esc([options.name(hit.member_id), relativeTime(hit.created_at_ms)].filter(Boolean).join(" · "))}</span></span></button>`;
-  function render(): void {
+  let afterRows: Element | null = null;
+  function render(late = false): void {
     if (!query) {
       const plain = (rows + last).replace(/--slime-(?:delay|since):-?[\d.]+ms;?| data-slime-mounted="[\d.]+"/g, "");
       if (plain !== drawnRows) { drawnRows = plain; patchHTML(host, rows + last); }
@@ -34,7 +35,18 @@ export function createMessageSearch(host: HTMLElement, options: { face(member: n
     }
     drawnRows = "";
     const found = error ? `<p class="mb-none">${esc(error)}</p>` : hits.length ? searchLabelHTML(t("chat.messages")) + hits.map(hitHTML).join("") : "";
-    host.innerHTML = rows + found + last || (waiting ? "" : `<p class="mb-none">${esc(t("chat.findEmpty"))}</p>`);
+    const result = found || (!rows && !last && !waiting ? `<p class="mb-none">${esc(t("chat.findEmpty"))}</p>` : "");
+    if (!late) {
+      host.innerHTML = rows;
+      const count = host.childElementCount;
+      if (last) host.insertAdjacentHTML("beforeend", last);
+      afterRows = host.children.item(count);
+    }
+    if (result) {
+      if (afterRows) afterRows.insertAdjacentHTML("beforebegin", result);
+      else host.insertAdjacentHTML("beforeend", result);
+      if (late && host.contains(document.activeElement)) document.activeElement?.scrollIntoView?.({ block: "nearest" });
+    }
   }
   host.addEventListener("click", event => {
     const id = (event.target as Element).closest<HTMLElement>("[data-message-result]")?.dataset.messageResult;
@@ -50,8 +62,8 @@ export function createMessageSearch(host: HTMLElement, options: { face(member: n
       clearTimeout(timer); hits = []; error = ""; waiting = !!query;
       if (query) timer = setTimeout(() => {
         void api.core<{ turns: Hit[] }>("messages.search", { query }).then(result => {
-          if (mine === epoch) { hits = result.turns; waiting = false; render(); }
-        }).catch(reason => { if (mine === epoch) { error = describeError(reason); waiting = false; render(); } });
+          if (mine === epoch) { hits = result.turns; waiting = false; render(true); }
+        }).catch(reason => { if (mine === epoch) { error = describeError(reason); waiting = false; render(true); } });
       }, 200);
     }
     render();

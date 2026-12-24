@@ -555,6 +555,18 @@ test("another provider starts with no search", async () => {
   expect(listed()).toHaveLength(13);
 });
 
+test("the model depth keeps the native range keys and focus", async () => {
+  await opened();
+  const range = q<HTMLInputElement>(".mc-range")!;
+  range.focus();
+  for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    range.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(range);
+  }
+});
+
 test("a list that arrives while the owner drags the depth leaves the slider where it is", async () => {
   const { emit } = await opened();
   const range = q<HTMLInputElement>(".mc-range")!;

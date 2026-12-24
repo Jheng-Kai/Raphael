@@ -10,7 +10,7 @@ import { lightHTML, lightOf } from "./sidebar-light";
 import { type MemberSection, chiefFirst, faceHTML, memberMatches, memberOf, memberSections, memberRole, orderedMembers, pinReplacements, plainLine, previewOf, primaryIdOf } from "./members";
 import type { Member, MembersList } from "./types";
 import { type ConfirmWords, confirmDelete } from "./member-dialogs";
-import { closeMenu, esc, ico, iconButton, openPopover } from "./ui";
+import { closeMenu, closeMenuAndFocus, esc, ico, iconButton, openPopover } from "./ui";
 import { shortcutText } from "./keys";
 
 export interface ColumnView {
@@ -147,20 +147,18 @@ export function openActions(anchor: HTMLElement, items: readonly (ActionItem | t
   );
   el.addEventListener("click", (e) => {
     const led = lead && (e.target as Element).closest<HTMLElement>("[data-lead]");
-    if (led) { closeMenu(); anchor.focus({ preventScroll: true }); lead.onPick(led.dataset.lead ?? ""); return; }
+    if (led) { closeMenuAndFocus(anchor); lead.onPick(led.dataset.lead ?? ""); return; }
     const pick = (e.target as Element).closest<HTMLElement>("[data-pick]");
     if (!pick || pick.hasAttribute("disabled")) return;
     const id = pick.dataset.pick ?? "";
     const words = items.find((item): item is ActionItem => item !== SEP && item.id === id)?.ask;
     if (pick.hasAttribute("data-confirm") && words) {
-      closeMenu();
-      anchor.focus({ preventScroll: true });
+      closeMenuAndFocus(anchor);
       void confirmDelete("", { words }).then(yes => { if (yes) onPick(id, pick); });
       return;
     }
     if (!pick.hasAttribute("aria-haspopup")) {
-      closeMenu();
-      anchor.focus({ preventScroll: true });
+      closeMenuAndFocus(anchor);
     }
     onPick(id, pick);
   });

@@ -122,9 +122,12 @@ export function mailHandedLineHTML(draft: MailDraftHanded, face: string): string
     eventLineHTML(t("handoff.forwarded", { p0: NAME }), face, draft.holder_name) + `</div>`;
 }
 
+export const showsMailCard = (turn: AgentTurn, draft: MailDraft): draft is MailDraftCard =>
+  draft.mode === "card" && (turn.scope !== "room" || draft.kind !== "slack");
+
 export function mailCardsHTML(turn: AgentTurn, look: MailLook = {}): string {
   const connecting = !!turn.connectors?.some(card => ["pending", "authorizing", "failed"].includes(card.state));
-  return (turn.drafts ?? []).filter(draft => turn.scope !== "room" || draft.mode !== "card" || draft.kind !== "slack").map((draft: MailDraft) => (draft.mode === "card" ? mailCardHTML(draft, look, stoppedTurn(turn), connecting) : "")).join("");
+  return (turn.drafts ?? []).map(draft => showsMailCard(turn, draft) ? mailCardHTML(draft, look, stoppedTurn(turn), connecting) : "").join("");
 }
 
 export function mailHandedLinesHTML(turn: AgentTurn, look: MailLook = {}): string {
