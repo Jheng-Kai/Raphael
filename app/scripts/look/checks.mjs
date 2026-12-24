@@ -958,7 +958,7 @@ export function checkRendered(name, context = {}) {
     if (['skill-library', 'skill-library-empty'].includes(name)) {
       const action = document.querySelector('.modal-body .skl .data-heading > [data-skl="import-open"]'), card = document.querySelector('.modal-body .skl-list');
       require(visible(action) && visible(card) && action.getBoundingClientRect().bottom <= card.getBoundingClientRect().top && Math.abs(action.getBoundingClientRect().right - card.getBoundingClientRect().right) <= 1, 'import stands at the first heading, ending on its card');
-      require(action.getBoundingClientRect().width < 90 && !action.classList.contains('sm'), 'the button hugs its word at the size of the buttons on Safety');
+      require(action.getBoundingClientRect().width < 90 && action.classList.contains('sm'), 'the small button hugs its word');
       require(!document.querySelector('.modal-body .skl-import, .modal-body #skl-input'), 'no importer stands in the page');
       if (name === 'skill-library') require(/skl-pack/.test(document.querySelector('.modal-body .skl').firstElementChild.innerHTML), 'the page starts with its lists');
     }
@@ -1003,7 +1003,7 @@ export function checkRendered(name, context = {}) {
     }
     if (name === 'skill-library-empty') {
       const pane = document.querySelector('.modal-scrim .skl');
-      require(pane.firstElementChild?.matches('.slist.skl-list') && visible(pane.querySelector('.skl-empty')) && pane.querySelector('.skl-empty').textContent.trim() === '還沒有技能。', 'the empty library says so, with no importer in the page');
+      require(pane.firstElementChild?.matches('.data-heading') && pane.firstElementChild.nextElementSibling?.matches('.slist.skl-list') && visible(pane.querySelector('.skl-empty')) && pane.querySelector('.skl-empty').textContent.trim() === '還沒有技能。', 'the empty library says so, with no importer in the page');
       require(!pane.querySelector('.skl-section, .skl-entry'), 'no row or section is drawn');
     }
     if (name === 'skill-library-plugin-imported') {

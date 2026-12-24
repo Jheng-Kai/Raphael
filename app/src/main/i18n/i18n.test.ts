@@ -338,3 +338,10 @@ test("the answer model, the key of a search, the team and a bot conflict never n
   expect(catalogs["zh-TW"]["picker.roleAnswer"]).toBe("回答模型");
   expect(catalogs.en["services.sameAsAnswer"]).toBe("Same as the answer model");
 });
+
+test("the words for a missing saved secret read as one sentence", () => {
+  const said = (locale: UiLocale): string => (catalogs[locale] as Record<string, string>)["conn.err.missing_secret"]!;
+  expect(said("en")).toBe("This server is missing a saved secret. Restore the required passwords and settings in Edit server.");
+  expect(said("tr")).toContain("Bu sunucuda ");
+  expect(said("th")).toContain("เซิร์ฟเวอร์นี้");
+});

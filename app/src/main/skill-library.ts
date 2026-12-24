@@ -456,7 +456,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
   const redraw = (): void => {
     const focused = root.querySelector<HTMLElement>('[data-skl="open-skill"]:focus')?.dataset.id;
     redrawTab();
-    if (focused && document.activeElement === document.body) focusSkill(focused);
+    if (focused && document.activeElement === document.body) skillButton(focused)?.focus({ preventScroll: true });
     const el = dlg?.el;
     if (!el) return;
     const before = el.querySelector<HTMLElement>(".skl-import")?.className;
@@ -470,9 +470,9 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     }
   };
   let epoch = 0, documentRead = 0;
-  const readDocument = async (id: number): Promise<void> => {
+  const readDocument = async (id: number, reread = false): Promise<void> => {
     const request = ++documentRead;
-    state.doc = null;
+    if (!reread || state.doc?.id !== id) state.doc = null;
     state.docFailed = false;
     try {
       const answer = await core<{ text: string }>("members.skills.read", { member_id: 0, shared: true, id });
@@ -480,6 +480,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       state.doc = { id, text: typeof answer?.text === "string" ? answer.text : "" };
     } catch {
       if (request !== documentRead || state.skill !== id) return;
+      state.doc = null;
       state.docFailed = true;
     }
     redraw();
@@ -501,8 +502,9 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       redraw();
     } catch { return; }
   };
+  const skillButton = (id: number | string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-skl="open-skill"][data-id="${id}"]`);
   const focusSkill = (id: number | string): void => {
-    const button = root.querySelector<HTMLElement>(`[data-skl="open-skill"][data-id="${id}"]`);
+    const button = skillButton(id);
     button?.scrollIntoView({ block: "nearest" });
     button?.focus({ preventScroll: true });
   };
@@ -551,7 +553,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     try {
       replace({ ...(await core<{ package: LibraryPackage }>("skills.library.update", { key, refresh: true })).package, latest: true });
       fresh.add(key);
-      if (state.page === key && state.skill !== null) void readDocument(state.skill);
+      if (state.page === key && state.skill !== null) void readDocument(state.skill, true);
     }
     catch (error) { toaster.info(failureText(error)); }
     finally { state.refreshing.delete(key); redraw(); }

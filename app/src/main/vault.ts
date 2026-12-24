@@ -98,7 +98,7 @@ export function vaultHTML(v: VaultView): string {
   return `<section class="vault" aria-label="${esc(word("title"))}"><div class="vault-heading"><div class="vault-words"><h2>${esc(word("title"))}</h2><p class="dim">${esc(word("about"))}</p></div>` +
     `<div class="vault-actions">${action(v, "import")}${action(v, "new")}</div></div><input type="file" id="vault-file" accept=".csv,text/csv" hidden${disabled}>` +
     errorHTML(v) + saidHTML(v) + preview +
-    (v.loaded ? tabs(filters.map(id => ({ id, label: word(id), count: v.entries.filter(e => id === "all" || e.kind === id).length, attrs: ` data-vault="filter" data-kind="${id}" data-k="vault-filter-${id}"${disabled}` })), v.filter, { kind: "filter", label: word("title"), plain: true }) : "") +
+    (v.loaded || !v.loadFailed ? tabs(filters.map(id => ({ id, label: word(id), count: v.loaded ? v.entries.filter(e => id === "all" || e.kind === id).length : "\u2007", attrs: ` data-vault="filter" data-kind="${id}" data-k="vault-filter-${id}"${disabled}` })), v.filter, { kind: "filter", label: word("title"), plain: true }) : "") +
     (failed ? `<div class="vault-list">${failed}</div>` : "") +
     (failed && !rows ? "" : `<div class="vault-list${rows ? " slist skl" : ""}">${rows || `<p class="empty-card">${esc(v.loaded ? word("empty") : word("busy"))}</p>`}</div>`) + `</section>`;
 }
@@ -119,6 +119,11 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
       state.loaded = true;
     } catch { if (request === epoch) state.loadFailed = true; }
     if (request === epoch) redraw();
+  };
+  const retry = async (button: HTMLElement): Promise<void> => {
+    const held = button === document.activeElement;
+    await load();
+    if (held && document.activeElement === document.body) root.querySelector<HTMLElement>(`[data-vault="${state.loadFailed ? "retry" : "import"}"]`)?.focus({ preventScroll: true });
   };
   const close = (): void => {
     revealRequest++;
@@ -230,7 +235,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     const target = (event.target as Element).closest<HTMLElement>("[data-vault]");
     if (!target || state.busy) return;
     const name = target.dataset.vault;
-    if (name === "retry") void load();
+    if (name === "retry") void retry(target);
     else if (name === "pick" && state.preview) {
       const id = Number(target.dataset.vaultImport), selected = state.preview.selected;
       const on = !selected.has(id);

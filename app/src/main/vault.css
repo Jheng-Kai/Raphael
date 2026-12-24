@@ -1,5 +1,6 @@
 .vault { margin-block: var(--sp-5); }
 .vault-heading, .vault-actions { display: flex; align-items: center; gap: 8px; }
+.vault .tabs .n { min-width: 2ch; }
 .vault-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
 .vault .btn[aria-busy="true"] { position: relative; color: transparent; }
 .vault .btn[aria-busy="true"] > .spin { position: absolute; inset: 0; margin: auto; }

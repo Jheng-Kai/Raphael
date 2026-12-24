@@ -1417,7 +1417,7 @@ export const en = {
   "conn.err.auth": "Not authorised",
   "conn.err.network": "Sign-in did not finish. Check the network and service status, then sign in again.",
   "conn.err.protocol": "The server's tools are unavailable. Check the URL and reload tools; update the server if it continues.",
-  "conn.err.missing_secret": "This server is missing a saved secret. Restore its the required passwords and settings in Edit server.",
+  "conn.err.missing_secret": "This server is missing a saved secret. Restore the required passwords and settings in Edit server.",
   "conn.err.gone": "This server's tool is unavailable. Reload tools; update the server if it continues.",
   "conn.err.denied": "The sign-in was declined",
   "conn.err.toolkit_not_allowed": "Composio has not allowed this app to sign in. Try connecting again.",

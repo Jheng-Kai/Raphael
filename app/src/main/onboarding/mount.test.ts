@@ -840,6 +840,23 @@ describe("step 2: the services", () => {
     expect(root.querySelectorAll("#ob-server-token")).toHaveLength(1);
   });
 
+  test("the failure under the own server's form goes away when the token is typed again, not only the address", async () => {
+    api.integrationsAdd.mockRejectedValueOnce(new Error("refused"));
+    await toServices();
+    const find = root.querySelector<HTMLInputElement>("#ob-find")!;
+    find.value = "n8n";
+    find.dispatchEvent(new Event("input", { bubbles: true }));
+    await press('[data-ob="server-open"][data-service="n8n"]');
+    const input = (key: string) => root.querySelector<HTMLInputElement>("#ob-server-" + key)!;
+    input("url").value = "https://flows.example.test/mcp";
+    await press('[data-ob="server-add"]');
+    expect(root.querySelector('[data-item="n8n"] .ob-err')).not.toBeNull();
+    input("token").value = "new-token";
+    input("token").dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector('[data-item="n8n"] .ob-err')).toBeNull();
+    expect(input("url").getAttribute("aria-invalid")).toBeNull();
+  });
+
   test("a search finds n8n, its address and key, typed in its tile, add it as the owner's own server", async () => {
     api.integrationsAdd.mockResolvedValue({ server: { id: "srv-n8n" } });
     await toServices();
