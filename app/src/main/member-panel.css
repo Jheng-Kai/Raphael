@@ -37,6 +37,9 @@
 .mb-routine-row:hover { background: var(--fill); }
 .mb-routine-row:has(> .mb-rt:active:not(:disabled)) { background: var(--fill-press); }
 .mb-routine-row > .mb-rt { flex: 1; min-width: 0; }
+.mb-det .mb-routine-row:first-child > .mb-rt.btn { border-start-start-radius: calc(var(--r-lg) - var(--hair)); }
+.mb-det .mb-routine-row:last-child > .mb-rt.btn { border-end-start-radius: calc(var(--r-lg) - var(--hair)); }
+:root[data-keys] .mb-det .mb-rt.btn:focus-visible { outline-offset: -2px; }
 .mb-det .mb-routine-row > .mb-rt.btn:is(:hover, :active):not(:disabled) { background: transparent; }
 .mb-routine-row .mb-rt-main span { white-space: normal; overflow-wrap: anywhere; }
 

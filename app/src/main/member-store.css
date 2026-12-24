@@ -91,6 +91,9 @@
 .mb-dialog .mb-dlg-body .tpr-list { display: grid; grid-template-columns: minmax(0, 1fr); overflow: clip; border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); }
 .tpr-row.btn { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 16px; align-items: center; gap: var(--sp-3); min-height: 56px; padding: var(--sp-3) var(--card-pad); border: 0; border-radius: 0; background: transparent; text-align: left; }
 .tpr-row.btn:hover:not(:disabled) { background: var(--hover); }
+.tpr-list > .tpr-row.btn:first-child { border-start-start-radius: calc(var(--r-card) - var(--hair)); border-start-end-radius: calc(var(--r-card) - var(--hair)); }
+.tpr-list > .tpr-row.btn:last-child { border-end-start-radius: calc(var(--r-card) - var(--hair)); border-end-end-radius: calc(var(--r-card) - var(--hair)); }
+:root[data-keys] .tpr-row.btn:focus-visible { outline-offset: -2px; }
 :is(.tpr-row.btn + .tpr-row.btn, .tpr-app + .tpr-app)::before { content: ""; position: absolute; top: 0; inset-inline: var(--card-pad); border-top: var(--hair) solid var(--row-line); }
 .tpr-row .i { width: 16px; height: 16px; color: var(--text-3); }
 .tpr-row-t { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
