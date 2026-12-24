@@ -627,6 +627,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu.menu-submenu { min-width: 182px; }
 .menu .mtd { display: flex; flex: 1; flex-direction: column; min-width: 0; padding-block: 2px; }
 .menu .mtd .mt { white-space: normal; line-height: 20px; }
+.menu .mtd > .msource { font-size: var(--fs-xs); line-height: 18px; }
 .menu .mdesc { font-size: var(--fs-2xs); line-height: 16px; color: var(--text-2); text-wrap: pretty; }
 .menu-head { padding: var(--sp-1) var(--sp-2) 6px; font-size: var(--fs-2xs); line-height: 16px; color: var(--text-3); text-align: left; }
 .menu button + .menu-head { margin-top: var(--menu-head-gap); }
@@ -636,7 +637,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu button:where(:not(.lang-variant-sel, .btn, .cb-src, .cb-fast, .cb-persist, .cb-pick)):active:not(:disabled, [aria-disabled="true"]) { background: var(--pressed); }
 .completion-menu .mdesc, .completion-menu.is-virtual .mtd .mt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu .msource { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2xs); line-height: 16px; color: var(--text-3); }
-.menu .mt ~ .msource { flex: none; max-width: 60%; margin-left: var(--sp-3); font-size: var(--fs-sm); line-height: inherit; color: var(--text-2); }
+.menu button > .mt ~ .msource { flex: none; max-width: 60%; margin-left: var(--sp-3); font-size: var(--fs-sm); line-height: inherit; color: var(--text-2); }
 .menu-sep { height: 0; margin: 6px var(--sp-2); border-top: var(--hair) solid var(--float-edge); }
 .menu .menu-action { color: var(--text); }
 .menu .menu-action[aria-disabled="true"] { color: var(--text-3); cursor: default; }

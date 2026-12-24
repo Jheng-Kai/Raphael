@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeMenu, openMenu, submenuCorridor } from "./ui";
 
@@ -213,4 +214,15 @@ test("a submenu stands 2 px beside its menu, outer edge to outer edge, on either
   const flipped = innerWidth - 220;
   expect(at(flipped) + 182).toBe(flipped - 2);
   drawn.mockRestore(); width.mockRestore();
+});
+
+test("a long list counts an entry with a source under its description at the height it is drawn at", () => {
+  const input = document.body.appendChild(document.createElement("textarea"));
+  openMenu(input, Array.from({ length: 70 }, (_, at) => ({ value: `${at}`, label: `Sample ${at}`, desc: "Words", source: "Toolkit" })), "", () => {}, undefined, [], { completion: true, className: "slash-menu" });
+  const list = document.getElementById("app-popover")!;
+  const drawn = list.querySelectorAll("button").length;
+  expect((list.lastElementChild as HTMLElement).style.height).toBe(`${(70 - drawn) * (48 + 18 + 2)}px`);
+  const css = readFileSync("src/main/styles.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".menu .mtd > .msource { font-size: var(--fs-xs); line-height: 18px; }");
+  expect(css).toContain(".menu button > .mt ~ .msource { flex: none; max-width: 60%;");
 });

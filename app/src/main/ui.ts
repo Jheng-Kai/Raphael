@@ -914,7 +914,7 @@ function openCompletion(anchor: HTMLElement, choices: Choice[], pick: (value: st
       if (index) offset += heads ? headGap : gap;
       offsets.push(offset);
       if (heads) offset += 26;
-      offset += option.desc ? described + (option.source ? 16 : 0) : row;
+      offset += option.desc ? described + (option.source ? 18 : 0) : row;
       ends.push(offset);
     });
   }
