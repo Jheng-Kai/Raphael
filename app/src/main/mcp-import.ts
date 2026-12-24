@@ -9,8 +9,8 @@ import { btn, esc } from "./ui";
 export function openMcpImport(discover: boolean, changed: () => void): void {
   let preview: McpPreview | null = null, busy = false;
   const dialog = openDialog({
-    title: t(discover ? "mcp.fromApps" : "mcp.paste"),
-    body: (discover ? `<p>${esc(t("mcp.importHint"))}</p>` : `<label class="mcp-import-label">${esc(t("mcp.json"))}<textarea class="field" data-mcp-json rows="7" spellcheck="false" placeholder='{"mcpServers": {}}'></textarea></label>`) + `<div data-mcp-preview role="status"></div>`,
+    title: t(discover ? "mcp.fromApps" : "mcp.paste"), cls: "mcp-dialog",
+    body: (discover ? `<p class="dlg-sub">${esc(t("mcp.importHint"))}</p>` : `<label class="fld"><span class="flabel">${esc(t("mcp.json"))}</span><textarea class="field" data-mcp-json rows="5" spellcheck="false" placeholder='{"mcpServers": {}}'></textarea></label>`) + `<div data-mcp-preview role="status"></div>`,
     actions: { secondary: btn(t("mcp.preview"), "", ' data-dlg="preview"'), primary: { label: t("mcp.import"), attrs: ' data-dlg="import" disabled' } },
     onAct(act) { if (act === "preview") void read(); else if (act === "import") void save(); },
     canClose: () => !busy,
