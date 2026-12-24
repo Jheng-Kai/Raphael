@@ -74,11 +74,15 @@ const press = async (selector: string): Promise<void> => {
   target.click();
   await flush();
 };
+let connectionsChanged: () => void;
 const open = async (): Promise<void> => {
   const app = {
     device: () => ({ ui_language: "en", onboarded: false }),
     setDevice,
-    onEvent: () => () => {},
+    onEvent: (receive: (event: { type: "ConnectionsChanged" }) => void) => {
+      connectionsChanged = () => receive({ type: "ConnectionsChanged" });
+      return () => {};
+    },
   } as unknown as AppContext;
   mountOnboarding(root, { onDone: done as never }, app);
   await flush();
@@ -488,6 +492,51 @@ describe("step 2: the services", () => {
     await toTools();
     await press('[data-ob="next"]');
   };
+
+  test("inventory changes wait for sign-in success, failure or cancellation and follow a return to services", async () => {
+    api.integrationsCatalog.mockResolvedValueOnce({ services: [entry("notion", "Notion", { server_id: "srv-notion" })] });
+    api.integrationsConnectCancel.mockResolvedValue({ cancelled: true });
+    await toServices();
+    const tick = () => root.querySelector('[data-item="notion"] .ob-tick');
+    for (const end of ["cancel", "fail", "done"]) {
+      expect(tick()).toBeTruthy();
+      let finish!: (value: unknown) => void;
+      api.connectorsConnect.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+      await press('[data-item="gmail"][data-ob="conn-login"]');
+      api.integrationsInventory.mockClear().mockResolvedValueOnce({ state: "complete", count: 0, apps: [] });
+      connectionsChanged();
+      connectionsChanged();
+      expect(api.integrationsInventory).not.toHaveBeenCalled();
+      if (end === "cancel") await press('[data-ob="conn-cancel"]');
+      else finish({ connected: end === "done", error: "denied" });
+      await flush();
+      expect(api.integrationsInventory).toHaveBeenCalledOnce();
+      expect(tick()).toBeNull();
+      await press('[data-ob="back"]');
+      connectionsChanged();
+      expect(api.integrationsInventory).toHaveBeenCalledOnce();
+      await press('[data-ob="next"]');
+      expect(tick()).toBeTruthy();
+    }
+  });
+
+  test("a failed server save releases a deferred inventory read", async () => {
+    let fail!: (error: Error) => void;
+    api.integrationsAdd.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    await toServices();
+    const find = root.querySelector<HTMLInputElement>("#ob-find")!;
+    find.value = "n8n";
+    find.dispatchEvent(new Event("input", { bubbles: true }));
+    await press('[data-ob="server-open"]');
+    root.querySelector<HTMLInputElement>("#ob-server-url")!.value = "https://example.com";
+    await press('[data-ob="server-add"]');
+    api.integrationsInventory.mockClear();
+    connectionsChanged();
+    expect(api.integrationsInventory).not.toHaveBeenCalled();
+    fail(new Error("unavailable"));
+    await flush();
+    expect(api.integrationsInventory).toHaveBeenCalledOnce();
+  });
 
   test("offers the popular apps of the store, managed ones first among the popular", async () => {
     await toServices();

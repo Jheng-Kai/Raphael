@@ -1,5 +1,7 @@
 # Onboarding
 
+R-GUIDE-02. Change another connection during an `onboarding-services` sign-in or server write. Finish, fail, cancel or revisit the step. Its check must follow the latest inventory.
+
 R-GUIDE-02. In `onboarding-services` compare expired sign-in, missing key, failure, unchecked, duplicate and no tools with the connected list. Renew a sign-in on the same server.
 
 ## Sub-features

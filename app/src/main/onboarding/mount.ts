@@ -84,6 +84,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let inventory: InventoryView = "loading";
   let inventoryRead = 0;
   const savedServers = new Map<string, string>();
+  let inventoryChanged = false;
   let waitingService: { id: string } | null = null;
   let connectFailed: string | null = null;
   let query = "";
@@ -299,6 +300,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         break;
       case "services":
         if (services === "failed" || (!servicesLoaded && !servicesReading)) void loadServices();
+        else if (refreshInventory()) repaintBody();
         break;
       case "abilities":
         void loadAbilities();
@@ -444,7 +446,14 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     }
   }
 
+  function refreshInventory(): boolean {
+    if (!inventoryChanged || destroyed || flow.step !== "services" || waitingService || serverEntry?.busy) return false;
+    void readInventory();
+    return true;
+  }
+
   async function readInventory(): Promise<void> {
+    inventoryChanged = false;
     const mine = ++inventoryRead;
     inventory = "loading";
     let next: InventoryView;
@@ -516,6 +525,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       connectFailed = describeError(err);
     }
     waitingService = null;
+    refreshInventory();
     if (!destroyed && flow.step === "services") repaintBody();
   }
 
@@ -568,6 +578,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     } catch (err) {
       serverEntry = { ...serverEntry!, busy: false };
       serverError = () => describeError(err);
+      refreshInventory();
     }
     if (!destroyed && flow.step === "services") repaintBody();
   }
@@ -609,7 +620,10 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   function onAppEvent(event: MainEvent): void {
     if (destroyed) return;
     accounts.followEvent(event);
-    if ((event.type === "ConnectionsChanged" || event.type === "ConnectionLost") && !waitingService && !serverEntry?.busy) void readInventory();
+    if (event.type === "ConnectionsChanged" || event.type === "ConnectionLost") {
+      inventoryChanged = true;
+      refreshInventory();
+    }
   }
   const stopEvents = app.onEvent(onAppEvent);
 
@@ -662,6 +676,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         if (!waitingService) break;
         void api.integrationsConnectCancel().catch(error => toaster.info(describeError(error)));
         waitingService = null;
+        refreshInventory();
         connectFailed = null;
         repaintBody();
         break;
