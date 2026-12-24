@@ -34,7 +34,7 @@ const words = {
   username: "vault.username", password: "vault.password",
   name: "vault.name", address: "vault.address", phone: "vault.phone", email: "vault.email", number: "vault.number", expiry: "vault.expiry", cvc: "vault.cvc",
   save: "vault.save", edit: "vault.edit", remove: "vault.remove", cancel: "vault.cancel",
-  import: "vault.import", preview: "vault.preview", previewAbout: "vault.previewAbout", error: "vault.error", cardNotice: "vault.cardNotice", busy: "vault.busy",
+  import: "vault.import", preview: "vault.preview", previewAbout: "vault.previewAbout", error: "vault.error", loadFailed: "vault.loadFailed", cardNotice: "vault.cardNotice", busy: "vault.busy",
   value: "vault.key", show: "vault.showValue", hide: "vault.hideValue", back: "chooser.back",
 } as const satisfies Record<string, MessageKey>;
 const word = (key: keyof typeof words): string => t(words[key]);
@@ -94,7 +94,7 @@ export function vaultHTML(v: VaultView): string {
     `<p>${esc(t("vault.rejected", { count: v.preview.rejected }))}</p><div class="vault-preview" role="group" aria-label="${esc(word("preview"))}">` + v.preview.entries.map(row =>
       pickRow("", `<strong>${esc(row.label)}</strong><small>${esc(row.origin)}</small>`, v.preview!.selected.has(row.id), ` data-vault-import="${row.id}" data-k="vault-import-${row.id}"${disabled}`)).join("") +
     `</div><div class="vault-actions">${action(v, "cancel")}${action(v, "confirm", "pri")}</div></div>` : "";
-  const failed = v.loadFailed ? `<div class="empty-card vault-failed" role="alert"><span>${esc(word("error"))}</span>${btn(esc(t("members.profile.retry")), "sm", ' data-vault="retry" data-k="vault-retry"' + disabled)}</div>` : "";
+  const failed = v.loadFailed ? `<div class="empty-card vault-failed" role="alert"><span>${esc(word("loadFailed"))}</span>${btn(esc(t("members.profile.retry")), "sm", ' data-vault="retry" data-k="vault-retry"' + disabled)}</div>` : "";
   return `<section class="vault" aria-label="${esc(word("title"))}"><div class="vault-heading"><div class="vault-words"><h2>${esc(word("title"))}</h2><p class="dim">${esc(word("about"))}</p></div>` +
     `<div class="vault-actions">${action(v, "import")}${action(v, "new")}</div></div><input type="file" id="vault-file" accept=".csv,text/csv" hidden${disabled}>` +
     errorHTML(v) + saidHTML(v) + preview +
@@ -173,7 +173,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
       state.values = values;
     } catch {
       if (request !== revealRequest) return;
-      state.error = word("error");
+      state.error = word("loadFailed");
     }
     redraw();
     root.querySelector<HTMLElement>(entry.system ? "#vault-value-value" : "#vault-label")?.focus();
