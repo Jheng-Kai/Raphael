@@ -213,6 +213,17 @@ test("a failure of unknown cause asks nothing about a conversation, since it als
   }
 });
 
+test("an event's cast and a flight's stops are listed as the language lists them", () => {
+  setLocale("de");
+  const card = document.createElement("div");
+  const event = { name: "Tide", venue: "Hall", start: "2027-03-12T10:00:00+08:00", cast: ["Ada", "Bo"] };
+  card.innerHTML = travelHTML({ kind: "events", items: [event] } as unknown as TravelForm, "", () => "");
+  expect(card.textContent).toContain("Ada und Bo");
+  const flight = { airline: "Sky", from: "TPE", to: "NRT", depart: "2027-03-12T08:00:00+08:00", arrive: "2027-03-12T18:00:00+09:00", stops: ["HKG", "KIX"], fare: 1, currency: "USD" };
+  card.innerHTML = travelHTML({ kind: "flights", items: [flight] } as unknown as TravelForm, "", () => "");
+  expect(card.textContent).toContain("HKG und KIX");
+});
+
 test("a share that is used is written by the language and named with one word", () => {
   for (const { id } of LOCALES) {
     for (const key of ["overview.used", "usage.left", "usage.limitUsed", "local.stateDownloading", "report.allWell", "report.limitSoon"]) {

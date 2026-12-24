@@ -1,5 +1,5 @@
 import { duration, eventLine, flightLegs, flightLine, hotelLine, rentalLine, type Flight, type Hotel, type Rental, type TravelForm, type TripEvent } from "../shared/cards-travel";
-import { formatAmount, formatDay, formatNumber } from "./format";
+import { formatAmount, formatDay, formatNumber, listText } from "./format";
 import { getLocale, t } from "./i18n";
 import { esc, ico, iconButton } from "./ui";
 import "./cards-travel.css";
@@ -20,7 +20,7 @@ const more = (label: string): string => `<button class="btn sm trip-more" type="
 function flight(f: Flight, index: number, point: Point): string {
   const minutes = duration(f);
   const length = [minutes >= 60 && unit(Math.floor(minutes / 60), "hour"), minutes % 60 && unit(minutes % 60, "minute")].filter(Boolean).join(" ");
-  const stops = f.stops.length ? t("forms.stops", { p0: f.stops.length, p1: f.stops.join(", ") }) : t("forms.nonstop");
+  const stops = f.stops.length ? t("forms.stops", { p0: f.stops.length, p1: listText(f.stops) }) : t("forms.nonstop");
   const airport = (code: string, iso: string) =>
     `<span class="trip-airport"><b>${clock(iso)}</b> ${esc(code)}<span class="trip-meta">${day(iso.slice(0, 10))}</span></span>`;
   const rules = [
@@ -78,7 +78,7 @@ function event(e: TripEvent, point: Point): string {
     `<span>${day(e.start.slice(0, 10))} ${clock(e.start)} · ${esc(e.venue)}</span>` +
     (e.runtime || e.rating ? `<span class="trip-score">${e.runtime ? esc(unit(e.runtime, "minute")) : ""}${stars(e.rating)}</span>` : "") +
     (e.synopsis ? `<span>${esc(e.synopsis)}</span>` : "") +
-    (e.director ? fact(t("forms.director"), e.director) : "") + (e.cast ? fact(t("forms.cast"), e.cast.join(", ")) : "") +
+    (e.director ? fact(t("forms.director"), e.director) : "") + (e.cast ? fact(t("forms.cast"), listText(e.cast)) : "") +
     (e.showtimes ? showtimes(e.showtimes) : "") + link(e.url, t("forms.tickets")) + `</article>`;
 }
 
