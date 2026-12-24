@@ -36,7 +36,7 @@ import * as api from "../api";
 import { createContextReading } from "../context-reading";
 import { createLinkPreviews, type LinkPreview } from "../link-previews";
 import { messageSelection } from "../message-selection";
-import { messageClipboardHTML, messagePlainText, partOfReply, pressedPart } from "../message-content";
+import { disclosureQuoteTexts, messageClipboardHTML, messagePlainText, partOfReply, pressedPart } from "../message-content";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "../reply-speech";
 import { mountRichContent, preserveRichScroll, richScrollFollows, followRichScroll, releaseRichScroll, RICH_POINT, type RichPoint } from "../message-rich";
 import { mountConversationScroll, passWheelUnder } from "../conversation-scroll";
@@ -3074,8 +3074,8 @@ export function createAgent(app: AppContext, places?: {
     if (!quote) return;
     const member = memberId(), conversation = conversationId();
     const source = (items: AgentTurn[]) => quoteMatch(items.filter(turn => turn.id < quotedAt), turn =>
-      [messagePlainText(turn.question), ...[...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)), turn.text]
-        .flatMap(text => [messagePlainText(text, true, composioAction(turn)), messagePlainText(text, true, composioAction(turn), true)]),
+      [turn.question, ...disclosureQuoteTexts(turn.question), ...[...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)), turn.text]
+        .flatMap(text => [messagePlainText(text, true, composioAction(turn)), messagePlainText(text, true, composioAction(turn), true), ...disclosureQuoteTexts(text, composioAction(turn))]),
         ...(turn.messages ?? []).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })], quote.text);
     let target = source(turns), pagesPastMatch = 1;
     while (canLoadEarlier && (!target || target.rank < 3 && pagesPastMatch-- > 0)) {

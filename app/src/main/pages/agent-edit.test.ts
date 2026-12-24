@@ -699,6 +699,21 @@ describe("only the most used actions stand beside a message; the rest wait in it
     } finally { agent.hide(); }
   });
 
+  test("a quote spanning a disclosure finds rendered words in a reply or owner message", async () => {
+    const disclosure = "First\n\n<details><summary>**More**</summary>\n\nThe *answer*\n</details>\n\nLast";
+    const quotes = ["FirstMoreThe answer", "First\nMore\nThe answer\nLast", "First\nMore\nLast", "Owner\nMore\nThe answer"].map(text => ({ text, author: "Example" }));
+    const agent = mount([...quotes.map((quote, i) => turn(9 + i, { quote })).reverse(), turn(8, { text: disclosure }), turn(7, { question: disclosure.replace("First", "Owner") })]);
+    await flush(); await pickMember(3);
+    try {
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+      for (const [i, id] of ["8", "8", "8", "7"].entries()) {
+        scrolled.mockClear();
+        $(`.tn[data-id="${9 + i}"] [data-act="jump-quote"]`).click(); await flush();
+        expect((scrolled.mock.contexts.at(-1) as HTMLElement | undefined)?.dataset.id).toBe(id);
+      }
+    } finally { agent.hide(); }
+  });
+
   test("a sent quote that runs over cells of a table or over paragraphs jumps back to the reply it came from", async () => {
     const reply = "先看比較\n\n| 店 | 價錢 |\n| --- | --- |\n| 甲 | 988 |\n| 乙 | 1,288 |\n\n甲比較便宜。";
     const quotes = ["甲\t988\n乙\t1,288", "先看比較\n\n店\t價錢"].map(text => ({ text, author: "小晴" }));

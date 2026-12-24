@@ -20,7 +20,7 @@ const separated = (text: string): string => text.replace(/[,|][^\S\r\n]+|\t+/g, 
   .replace(/[^\S\r\n\t]+/g, " ").replace(/ *[\r\n]+ */g, "\n").trim();
 const spaced = (text: string): string => text.replace(/[\s|]+/g, " ");
 const looseWords = (text: string): string => text.replace(/(?<!\p{N}),|,(?!\p{N})/gu, "")
-  .replace(/[^\p{L}\p{N}\p{Sc}\p{Pd}+.,−%‰٪％＋．٫]+/gu, "");
+  .replace(/[^\p{L}\p{N}\p{Sc}\p{Pd}+.,−%‰٪％＋．٫]+/gu, " ").replace(/(?<!\p{N}) | (?!\p{N})/gu, "");
 const amountMark = /[\p{N}\p{Sc}\p{Pd}+−%‰٪％＋]/u;
 function continuesAmount(text: string, at: number, step: number): boolean {
   const next = text.charAt(at);

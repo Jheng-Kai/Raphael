@@ -716,6 +716,27 @@ export function messagePlainText(text: string, markdown = false, action?: string
   return words.map((word, i) => i && !spoken && (blocks[i - 1]!.type === "table" || blocks[i]!.type === "table") ? "\n" + word : word).join("\n");
 }
 
+export function disclosureQuoteTexts(text: string, action?: string): string[] {
+  if (!/<details\b/i.test(text)) return [];
+  const el = document.createElement("div");
+  el.innerHTML = messageHTML(composioText(text, action), "", true);
+  if (!el.querySelector(".message-details")) return [];
+  const words = new Set<string>();
+  const collect = (): void => {
+    const lines = plainElement(el.cloneNode(true) as HTMLElement, true).replace(/\n+/g, "\n");
+    words.add(lines);
+    words.add(lines.replace(/(?<!\p{N})\n|\n(?!\p{N})/gu, ""));
+  };
+  collect();
+  el.querySelectorAll("details:not([open]) > .details-body").forEach(body => body.remove());
+  collect();
+  if (el.querySelector(".details-body")) {
+    el.querySelectorAll(".details-body").forEach(body => body.remove());
+    collect();
+  }
+  return [...words];
+}
+
 function plainTextBlock(block: MessageBlock, spoken: boolean, states?: Iterator<boolean>, tabs = false): string {
   const el = document.createElement("div"); el.innerHTML = blockHTML(block, "", new Set());
   setTaskStates(el, states);

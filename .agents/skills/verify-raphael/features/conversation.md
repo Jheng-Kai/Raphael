@@ -3619,7 +3619,7 @@ conversation reveals the unread boundary rather than dropping its divider.
 Window search and quote-source matching use the rendered Composio projection with
 action context; room multi-message parts are projected individually before indexing.
 Typing selections inside editable fields never query document selection or message
-geometry; message selections retain the existing shared quote pill. Visible slime
+geometry. The shared quote pill can span a disclosure. A jump uses its rendered summary and body and keeps adjacent numeric cells separate. Visible slime
 occurrences for one member share old-pose reads, new-pose reads and style flushes
 instead of forcing layout separately for each avatar.
 

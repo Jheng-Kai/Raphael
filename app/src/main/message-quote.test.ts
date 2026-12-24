@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
-import { quotedTurn, selectionQuote } from "./message-quote";
+import { quoteMatch, quotedTurn, selectionQuote } from "./message-quote";
 
 afterEach(() => { document.getSelection()?.removeAllRanges(); document.body.innerHTML = ""; vi.restoreAllMocks(); });
 
@@ -100,4 +100,12 @@ test("a quote can cross into an open toggle in its bubble but cannot cross bubbl
   expect(m.pill().hidden).toBe(true);
   m.dispose();
   expect(m.pill()).toBeNull();
+});
+
+test("loose table quotes preserve every boundary between neighbouring numbers", () => {
+  const match = (text: string, quote = "A\t1\t23") => quoteMatch([text], item => [item], quote);
+  for (const candidate of ["A, 12, 3", "A: 123", "A | 12 | 3", "A\n12\n3", "A: 1.23", "A: 1,23"]) expect(match(candidate)).toBeUndefined();
+  expect(match("A: 1 / 23")?.turn).toBe("A: 1 / 23");
+  expect(match("A: １２ / ３", "A\t１\t２３")).toBeUndefined();
+  expect(match("A: 12 / 3 / 4", "A\t1\t23\t4")).toBeUndefined();
 });
