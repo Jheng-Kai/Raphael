@@ -20,6 +20,10 @@ export function connectReadingFollow(root: HTMLElement, follow: ReadingFollow, s
   signal.addEventListener("abort", () => following.delete(root));
 }
 
+export function edgeHolds(root: HTMLElement): boolean {
+  return !!following.get(root)?.holdReply;
+}
+
 export function holdReplyStart(root: HTMLElement, start: HTMLElement): void {
   following.get(root)?.holdReply?.(start);
 }

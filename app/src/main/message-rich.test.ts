@@ -768,3 +768,35 @@ test("an edge held at the bottom takes over the question when a tall reply arriv
     expect(view.top).toBe(1986);
   } finally { stop(); }
 });
+
+test("a side thread keeps its own reading place while the group edge is held and settling", () => {
+  const pane = document.body.appendChild(document.createElement("div"));
+  pane.innerHTML = '<div class="ra-stage"><div class="ra-scroll"><div class="ra-col"><ol class="thread"></ol></div></div></div><aside><div class="room-side-scroll"><ol class="thread"></ol></div></aside>';
+  const [main, side] = pane.querySelectorAll<HTMLElement>(".ra-scroll, .room-side-scroll");
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frames.push(frame));
+  let now = 0, growth = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now += 4);
+  for (const root of [main, side]) {
+    root.scrollTop = 200;
+    Object.defineProperties(root, { clientWidth: { value: 600 }, clientHeight: { value: 400 }, scrollHeight: { value: 6000 } });
+    root.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
+    for (let index = 0; index < 20; index++) {
+      const row = root.querySelector("ol")!.appendChild(document.createElement("li"));
+      row.className = "tn";
+      row.innerHTML = '<div class="message-text"></div>';
+      row.firstElementChild!.getBoundingClientRect = row.getBoundingClientRect = () => new DOMRect(0, 250 + index * 300 + growth - root.scrollTop, 500, 240);
+    }
+    expect(richScrollFollows(root)).toBe(false);
+  }
+  const stop = keepReadingPlace(main, ".thread > li", 4, false);
+  const release = followLines();
+  try {
+    for (const delta of [60, 90]) {
+      expect(pane.hasAttribute("data-dragging")).toBe(true);
+      preserveRichScroll(side, () => { growth += delta; }, true);
+      expect(side.scrollTop).toBe(200 + growth);
+      if (delta === 60) release();
+    }
+  } finally { stop(); }
+});

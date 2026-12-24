@@ -17,7 +17,7 @@ import { type DiagramZoom, mountDiagramZoom } from "./diagram-zoom";
 import "./message-rich.css";
 import { mountShimmers } from './shimmer';
 import { readingArea } from "./reading-area";
-import { connectReadingFollow, holdReplyStart, repaintView, SETTLE_MS } from "./reading-place";
+import { connectReadingFollow, edgeHolds, holdReplyStart, repaintView, SETTLE_MS } from "./reading-place";
 import { parseAnswerForm } from "../shared/answer-forms";
 import { IS_MAC } from "../shared/platform";
 
@@ -289,7 +289,7 @@ function queueRichCorrection(root: HTMLElement, state: ReadingAnchor, trace?: Sc
 function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace): void {
   if (!root.isConnected || root.closest("[data-rz-view]")) return;
   if (state.follows) { toLatest(root, state); return; }
-  if (root.closest("[data-dragging]")) return;
+  if (edgeHolds(root)) return;
   let anchor = state.node;
   if (anchor && !root.contains(anchor)) anchor = restoredAnchor(root, state);
   if (!anchor || state.position === undefined) return;
