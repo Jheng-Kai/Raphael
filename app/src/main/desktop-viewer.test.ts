@@ -1130,6 +1130,29 @@ test('folding a pending takeover keeps the card and its explicit Done action', a
   expect(mounted.waitingForOwner(work.turn_id)).toBe(false);
 });
 
+test.each(['take', 'skip'])("a refused %s on the sign-in card keeps its reason and Retry when the card is drawn again", async press => {
+  const waiting = {...running, works:[work]};
+  api.desktopStatus.mockResolvedValue(waiting); api.desktopRenew.mockResolvedValue(waiting);
+  const stop = vi.fn().mockRejectedValue(new Error('refused'));
+  api.desktopControl.mockRejectedValue(new Error('refused'));
+  mounted.hide(true); host.remove();
+  host = document.createElement('aside'); host.innerHTML = '<div class="mb-det-scroll"></div><ol><li data-desktop-slot="42"></li></ol>'; document.body.append(host);
+  mounted = mountDesktopViewer(host, () => member, { timeline: host.querySelector('ol')!, conversation: () => 11, name: () => 'Sample', openPanel: () => { panelOpen = true; }, panelVisible: () => panelOpen, stop });
+  mounted.show(); await flush(); message('connected');
+  host.querySelector<HTMLButtonElement>(`[data-card-desktop="${press}"]`)!.click(); await flush();
+  const reason = () => host.querySelector('.computer-card .card-failure-note')?.textContent;
+  const said = t(press === 'take' ? 'memberComputer.takeFailed' : 'memberComputer.stopFailed');
+  expect(reason()).toBe(said);
+  api.desktopRenew.mockResolvedValue({...running, works:[{...work, detail:'Another line'}]});
+  await vi.advanceTimersByTimeAsync(10_000); await flush();
+  expect(host.querySelector('.computer-card')!.textContent).toContain('Another line');
+  expect(reason()).toBe(said);
+  const tries = () => press === 'take' ? api.desktopControl.mock.calls.filter(call => call[1] === true).length : stop.mock.calls.length;
+  const before = tries();
+  host.querySelector<HTMLButtonElement>('.computer-card [data-card-retry]')!.click(); await flush();
+  expect(tries()).toBe(before + 1);
+});
+
 test.each(['host', 'docker'] as const)('the %s wallpaper stays until the current stream paints', async transport => {
   panelOpen = true;
   api.desktopStatus.mockResolvedValue({...running, transport, target:'live-target'});

@@ -195,6 +195,11 @@ export function nameCardClose(button: HTMLElement, action: "collapse" | "dismiss
 
 const clearFailures = new WeakMap<Element, () => void>();
 
+export function liftCardFailure(card: Element): void {
+  clearFailures.get(card)?.();
+  displayed.delete(card);
+}
+
 export function cardFailure(card: Element | null, retry: () => void, dismiss?: () => void, message?: string | null, control?: Element): boolean {
   if (!card) return false;
   clearFailures.get(card)?.();

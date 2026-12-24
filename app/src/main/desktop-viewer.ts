@@ -10,7 +10,7 @@ import "./desktop-viewer.css";
 import { mountHostBrowserToolbar, type HostBrowserModel } from "./host-browser-toolbar";
 import { mountDesktopTimeline, desktopWorkText, type DesktopWork } from "./desktop-timeline";
 import { mountMemberResources } from "./member-profile-resources";
-import { cardFailure } from "./card";
+import { cardAttempt } from "./card";
 import { askInChat } from "./chat-ask";
 import { mountComputerLocation } from "./computer-location";
 import { mountComputerLifecycle } from "./computer-lifecycle";
@@ -789,7 +789,8 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       if (current === generation) {
         send(!held && panel.hasAttribute('data-expanded') && state?.control === 'owner');
         reportProblem("pass control through the viewer");
-        cardFailure(options.timeline.querySelector('.desktop-takeover-card, .computer-card'), () => { if (held) void control(true); else if (answerRequest) void handback(); else void release(false); }, undefined, t(held ? 'memberComputer.takeFailed' : 'memberComputer.returnFailed'));
+        const card = options.timeline.querySelector<HTMLButtonElement>('.desktop-takeover-card, .computer-card');
+        if (card) cardAttempt(options.timeline, card, () => { if (held) void control(true); else if (answerRequest) void handback(); else void release(false); })(t(held ? 'memberComputer.takeFailed' : 'memberComputer.returnFailed'));
       }
       return false;
     } finally {
@@ -984,7 +985,9 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     else if (button.dataset.cardDesktop === 'return') void handback();
     else {
       const work = pending();
-      if (work) void options.stop?.(work.turn_id).catch(() => cardFailure(button.closest('.conversation-card'), () => button.click(), undefined, t('memberComputer.stopFailed')));
+      if (!work) return;
+      const failed = cardAttempt(options.timeline, button, card => card.querySelector<HTMLButtonElement>('[data-card-desktop="skip"]')?.click());
+      void options.stop?.(work.turn_id).catch(() => failed(t('memberComputer.stopFailed')));
     }
   });
   function startDocker(): void {
