@@ -79,7 +79,7 @@
 .mb-det { --mb-row-pad: var(--sp-3); --mb-row-h: 38px; --mb-hair: var(--row-line); --mb-mark: color-mix(in srgb, var(--text) 48%, var(--rise)); --mb-mark-col: 22px; --mb-mark-gap: var(--sp-2); --mb-mark-inset: calc(11px - var(--hair)); --mb-word-inset: calc(var(--mb-mark-inset) + var(--mb-mark-col) + var(--mb-mark-gap)); }
 .mb-det .mb-tab-body > section, .mb-det .lib-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); min-width: 0; margin: 0; }
 .mb-det .mb-card { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; overflow: hidden; border: var(--hair) solid var(--mb-hair); border-radius: var(--r-lg); background: var(--rise); }
-.mb-det .mb-tab-body :is(section, .lib-group) > .mb-dh { min-height: 18px; padding-inline: var(--mb-row-pad); line-height: 18px; color: var(--text-2); }
+.mb-det .mb-tab-body :is(section, .lib-group) > .mb-dh { min-height: 18px; padding-inline: var(--mb-mark-inset); border-inline: var(--hair) solid transparent; line-height: 18px; color: var(--text-2); }
 .mb-det .mb-card:is(.mp-empty, .mb-card-wait) { place-items: center; min-height: 57px; margin: 0; padding: calc(var(--sp-2) + 2px) var(--mb-row-pad); font-size: var(--fs-xs); line-height: 18px; color: var(--text-3); text-align: center; }
 .mb-det .mb-card-wait > .missing-note { justify-content: center; margin: 0; color: inherit; font-size: inherit; line-height: inherit; }
 .mb-tab-body:has(> .lib-filters) { gap: calc(var(--sp-3) + 2px); }

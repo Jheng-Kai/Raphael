@@ -534,7 +534,8 @@ describe("the panel's sections share one card pattern", () => {
     expect(line(".lib-row.btn")).toContain("grid-template-columns: var(--mb-mark-col) minmax(0, 1fr); align-items: center; gap: var(--mb-mark-gap);");
     expect(line(".lib-row.btn")).toContain("padding: 0 var(--sp-2) 0 calc(var(--mb-mark-inset) - var(--sp-1));");
     expect(line(".lib-icon")).toContain("justify-self: center;");
-    for (const selector of [".mb-routine-row", ".mb-det .member-msg .slist > .row", ".mb-det .mb-tab-body :is(section, .lib-group) > .mb-dh"]) {
+    expect(css.split("\n").find(row => row.startsWith(".mb-det .mb-tab-body :is(section, .lib-group) > .mb-dh {"))).toContain("padding-inline: var(--mb-mark-inset); border-inline: var(--hair) solid transparent;");
+    for (const selector of [".mb-routine-row", ".mb-det .member-msg .slist > .row"]) {
       const rule = css.split("\n").find(line => line.startsWith(selector + " {"));
       expect(rule, selector).toMatch(/--mb-row-pad/);
     }
