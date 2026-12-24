@@ -49,3 +49,9 @@ test("the list of providers has the size and the place of the large dialog in ev
 test("a wrong field is red at its edge wherever it stands, whichever way the code marks it", () => {
   expect(css("styles.css")).toContain(':is(.field, .mb-fin):is([data-invalid], [aria-invalid="true"], :has([aria-invalid="true"])) { border-color: var(--err) !important; }');
 });
+
+test("a key's name never breaks, and a shortcut with no room goes whole under its words", () => {
+  const sheet = css("styles.css").replace(/\r\n/g, "\n");
+  expect(sheet).toMatch(/^kbd \{[^}]*white-space: nowrap;/m);
+  expect(sheet).toMatch(/^\.row-shortcut \.keys, \.page-overview \.kc-keys > \.keys \{[^}]*flex-wrap: wrap;[^}]*min-height: var\(--h-ctl\); max-width: 100%;/m);
+});

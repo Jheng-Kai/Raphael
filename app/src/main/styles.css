@@ -299,7 +299,7 @@ code, pre, samp { font-family: var(--mono); }
 [data-chip-row] > .chip-step[data-chip-step="-1"] { left: 0; }
 [data-chip-row] > .chip-step[data-chip-step="1"] { right: 0; }
 [data-chip-row][data-more-before] > .chip-step[data-chip-step="-1"], [data-chip-row][data-more-after] > .chip-step[data-chip-step="1"] { display: inline-flex; align-items: center; justify-content: center; }
-kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 3px; border-radius: var(--mark-radius); background: var(--key); border: var(--hair) solid var(--key-edge); font: 400 var(--fs-2xs)/1 var(--ui); color: var(--text-2); }
+kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 3px; border-radius: var(--mark-radius); background: var(--key); border: var(--hair) solid var(--key-edge); font: 400 var(--fs-2xs)/1 var(--ui); color: var(--text-2); white-space: nowrap; }
 .rec-hint { color: var(--accent-text); font-size: var(--fs-xs); }
 .message-link { overflow-wrap: anywhere; color: var(--link); text-decoration: none; cursor: pointer; }
 .message-link:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -533,7 +533,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .slist.about { margin-top: var(--sp-4); }
 .sgroup > .foot { margin: var(--sp-2) var(--card-pad) 0; max-width: none; line-height: 18px; }
 .row-shortcut .caps { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--h-ctl); }
-.row-shortcut .keys, .page-overview .kc-keys > .keys { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-ctl); padding: 0 var(--sp-3); border-radius: var(--r-pill); background: var(--wash); }
+.row-shortcut .keys, .page-overview .kc-keys > .keys { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--sp-1); min-height: var(--h-ctl); max-width: 100%; padding: 0 var(--sp-3); border-radius: calc(var(--h-ctl) / 2); background: var(--wash); }
 .row-shortcut .keys > span, .page-overview .kc-keys > .keys > span { display: none; }
 @media (max-width: 820px) {
   .slist > .row-model { flex-direction: column; align-items: stretch; }
