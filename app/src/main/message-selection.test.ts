@@ -59,3 +59,20 @@ test("the range determines whether a formatted selection covers every word", () 
   getSelection()!.addRange(range);
   expect(messageSelection(message)).toMatchObject({ partial: false, text: "One two three" });
 });
+
+test("a drag from the first task label keeps its tick while a fragment stays plain", () => {
+  const { message, range } = mount("- [ ] First\n- [x] Second");
+  const [first, second] = [...message.querySelectorAll(".message-task span")].map(span => span.firstChild!);
+  message.querySelector<HTMLInputElement>("input")!.checked = true;
+  range.setStart(first!, 0); range.setEnd(second!, 6);
+  getSelection()!.addRange(range);
+  const all = messageSelection(message)!;
+  expect(all).toMatchObject({ text: "- [x] First\n- [x] Second", partial: false });
+  expect(normalizePastedHTML(all.html).match(/data-task="true"/g)).toHaveLength(2);
+  getSelection()!.removeAllRanges();
+  range.setEnd(first!, 5); getSelection()!.addRange(range);
+  expect(messageSelection(message)).toMatchObject({ text: "- [x] First", partial: true });
+  getSelection()!.removeAllRanges();
+  range.setStart(first!, 1); getSelection()!.addRange(range);
+  expect(messageSelection(message)).toMatchObject({ text: "irst", partial: true, structured: false });
+});

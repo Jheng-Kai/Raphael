@@ -2,14 +2,18 @@ import { clipboardHTML, plainElement } from "./message-content";
 
 const OMIT = ".message-actions, .rich-head, .rich-note, .diagram-view, .table-chart, .message-quote, .reaction-row, button, svg";
 
-function coversReply(message: HTMLElement, range: Range): boolean {
+function coversWords(message: HTMLElement, range: Range): boolean {
   const walker = document.createTreeWalker(message, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const text = walker.currentNode as Text;
     if (!text.data.trim() || text.parentElement?.closest(OMIT)) continue;
     if (!range.isPointInRange(text, 0) || !range.isPointInRange(text, text.length)) return false;
   }
-  return [...message.querySelectorAll(".message-task > input, .message-image, .message-diagram, .rich-form")]
+  return true;
+}
+
+function coversReply(message: HTMLElement, range: Range): boolean {
+  return coversWords(message, range) && [...message.querySelectorAll(".message-task > input, .message-image, .message-diagram, .rich-form")]
     .every(part => range.intersectsNode(part));
 }
 
@@ -43,6 +47,9 @@ export function messageSelection(message: HTMLElement | null) {
   const contained = message.contains(range.commonAncestorContainer);
   if (!message.contains(range.startContainer)) range.setStart(message, 0);
   if (!message.contains(range.endContainer)) range.setEnd(message, message.childNodes.length);
+  const start = range.startContainer;
+  const task = (start instanceof Element ? start : start.parentElement)?.closest<HTMLElement>(".message-task");
+  if (task && coversWords(task, range)) range.setStart(task, 0);
   const holder = selectedHTML(range, message);
   const html = clipboardHTML(holder.innerHTML);
   const structured = !!holder.querySelector("input, table");
