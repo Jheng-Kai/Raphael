@@ -834,3 +834,9 @@ test("the persistent mode takes no shape under the pointer and turns violet when
   expect([...styles.matchAll(/^\s*--persistent: (#[0-9a-f]{6});$/gm)].map(match => match[1])).toEqual(["#6a3ad6", "#a98bff"]);
   expect(said(".cb-depth-row")).toMatch(/grid-template-columns: 32px minmax\(0, 1fr\) 32px;/);
 });
+
+test("an effort slider's dot is drawn inside a box that is whole device pixels at every page zoom, so all come out alike", () => {
+  const css = readFileSync(join(__dirname, "model-picker.css"), "utf8");
+  expect(css).toContain(".mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--text-3) 0 1.6px, transparent 2.4px); }");
+  expect(css).toContain(".mc-dots { position: absolute; inset: 0 4px;");
+});
