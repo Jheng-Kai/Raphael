@@ -106,8 +106,10 @@
 .owner-question .question-answer-line[aria-expanded="true"] .question-answer-text { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
 
 .conversation-card .sc-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
-.conversation-card .sc-field { flex: 1 1 auto; min-width: 100px; }
+.conversation-card .sc-field { flex: 1 1 auto; }
+.conversation-card .sc-form:not(.sc-login) > .sc-field { flex-basis: 160px; min-width: min(160px, 100%); }
 .conversation-card .sc-form .btn { flex-shrink: 0; }
+.conversation-card .sc-form > .btn { margin-inline-start: auto; }
 .conversation-card .sc-login { flex-direction: column; align-items: stretch; gap: var(--sp-3); }
 .sc-login > label { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
 .sc-login .sc-field { width: 100%; color: var(--text); }
@@ -115,8 +117,6 @@
 .key-context { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .key-context .cc-state { white-space: normal; }
 .key-context code { color: var(--text-2); font: var(--fs-xs)/20px var(--mono); overflow-wrap: anywhere; }
-.key-card .sc-form { flex-wrap: nowrap; }
-.key-card .sc-field { min-width: 0; }
 .card-shield { display: flex; align-items: flex-start; gap: 6px; margin: calc(var(--sp-2) - var(--card-gap)) 0 0; color: var(--text-3); font-size: var(--fs-xs); line-height: 18px; }
 .card-shield svg { width: 16px; height: 16px; flex: 0 0 16px; margin-top: 1px; }
 

@@ -2485,7 +2485,7 @@ npm run look -- computer-key-card computer-key-card-work computer-key-saved comp
 ```
 
 Compare the key card with the login card and chat-secret-masked at the same theme/width: the same shell, one masked
-field, and no value in the markup, text or recorded calls. The variable key uses a horizontal field and Save row and a quiet status dot beside the title. The × withdraws its own request and restores the original message to the composer; computer-key-card-work shows the same card on work the member handed itself, whose × answers the waiting question and where no `common.cancel` stands outside the card. Core: `tests/computer/test_computer_keys.py`,
+field, and no value in the markup, text or recorded calls. The variable key uses a horizontal field and Save row (the field keeps at least 160 px, and a Save that no longer fits beside it wraps to the right end) and a quiet status dot beside the title. The × withdraws its own request and restores the original message to the composer; computer-key-card-work shows the same card on work the member handed itself, whose × answers the waiting question and where no `common.cancel` stands outside the card. Core: `tests/computer/test_computer_keys.py`,
 `tests/evaluate/test_card_tools.py`, `tests/brain/test_db.py`. App: `secret-card.test.ts`, `vault.test.ts`,
 `desktop-viewer.test.ts`, `desktop-paste-page.test.ts`; Rust: `cargo test paste::clipboard`. Not proved offline: a paste
 into a real container and a real Credential Manager write.

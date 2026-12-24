@@ -189,3 +189,11 @@ test("a long option or note without spaces breaks inside its question card", () 
   const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
   expect(css).toMatch(/^\.question-words \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere; \}/m);
 });
+
+test("the field of a key keeps 160px and its Save wraps to the right end", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".conversation-card .sc-form:not(.sc-login) > .sc-field { flex-basis: 160px; min-width: min(160px, 100%); }");
+  expect(css).toContain(".conversation-card .sc-form > .btn { margin-inline-start: auto; }");
+  expect(css).not.toMatch(/\.sc-form \{[^}]*flex-wrap: nowrap/);
+  expect(css).toMatch(/\.conversation-card \.sc-form \{[^}]*flex-wrap: wrap;/);
+});
