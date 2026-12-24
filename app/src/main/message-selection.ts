@@ -2,7 +2,7 @@ import { clipboardHTML, plainElement } from "./message-content";
 
 const OMIT = "[hidden], details:not([open]) > :not(summary), .message-actions, .rich-head, .rich-note, .diagram-view, .table-chart, .message-quote, .reaction-row, button, svg";
 
-function coversWords(message: HTMLElement, range: Range): boolean {
+function coversWords(message: Element, range: Range): boolean {
   const walker = document.createTreeWalker(message, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const text = walker.currentNode as Text;
