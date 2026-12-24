@@ -159,7 +159,10 @@ test("in a group chat a slime stands level with the last line of its last bubble
   expect(room).toContain(".au-room-thread .au-room-thinking .live-presence > .av { --av: var(--room-face) !important; position: absolute; left: calc(-1 * var(--room-gutter)); top: 0; bottom: 0; margin-block: auto; }");
   expect(room).toContain("--face-foot: calc(var(--pa-br) - var(--room-face) / 2 + var(--actions-under) + var(--chip-row, 0px));");
   expect(room).toMatch(/\.au-room-thread \.tn > \.ra > \.ra-face \{[^}]*position: absolute;[^}]*bottom: var\(--face-foot\);/);
-  expect(room).toContain(".room-side-thread .tn > .ra > .ra-face { margin: 0 0 var(--face-foot); }");
+  expect(room).toContain(".room-side-thread .tn > .ra > .ra-face { position: absolute; left: calc(-1 * (var(--pa-ra-face) + var(--sp-1))); bottom: var(--face-foot); margin: 0; }");
+  expect(agent).toContain("padding: var(--sp-4) var(--sp-5) var(--side-fade) var(--side-lead);");
+  expect(agent).toContain(".room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--sp-3) var(--side-lead); }");
+  expect(agent).toContain("mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-4), var(--text) calc(100% - var(--side-fade)), transparent);");
   for (const [scope, where] of [[".au-room-pane.has-side-thread { --actions-under: var(--actions-row); }", room], ["@container main (max-width: 819px) { .au-room-pane { --actions-under: var(--actions-row); } }", room],
     [".au-room-pane.has-side-thread .chat-message:has(> .ans-line) > .message-actions,", rich], ["@container main (max-width: 819px) {\n  .au-room-pane .chat-message:has(> .ans-line) { grid-template-columns: minmax(0, 1fr); }", rich]] as const) expect(where).toContain(scope);
 });
