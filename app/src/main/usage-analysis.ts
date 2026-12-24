@@ -281,6 +281,29 @@ export const readingHTML = (r: DayReading): string =>
   `<ul>${r.rows.map((row) => `<li${row.slot ? ` data-s="${esc(row.slot)}"` : ""}${row.paint ? ` class="ua-c"${painted({ dark: esc(row.paint.dark), light: esc(row.paint.light) })}` : ""}>` +
     `<i aria-hidden="true"></i><span>${esc(row.name)}</span><strong class="num">${esc(row.value)}</strong></li>`).join("")}</ul>`;
 
+export function bindLegendRow(root: HTMLElement): void {
+  let head: HTMLElement | null = null;
+  function fit(resized: boolean): void {
+    const keys = root.querySelector<HTMLElement>(".ua-keys");
+    if (!keys?.clientWidth) return;
+    const said = (): string => `${keys.textContent}|${keys.classList.contains("is-row")}`;
+    if (!resized && keys.dataset.fit === said()) return;
+    keys.classList.add("is-row");
+    if (keys.scrollWidth > keys.clientWidth) keys.classList.remove("is-row");
+    keys.dataset.fit = said();
+  }
+  const sized = new ResizeObserver(() => fit(true));
+  new MutationObserver(() => {
+    const now = root.querySelector<HTMLElement>(".ua-head");
+    if (now !== head) {
+      if (head) sized.unobserve(head);
+      head = now;
+      if (head) sized.observe(head);
+    }
+    fit(false);
+  }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "hidden", "data-fit"] });
+}
+
 let tips = 0;
 
 export function bindUsageReadings(root: HTMLElement): void {

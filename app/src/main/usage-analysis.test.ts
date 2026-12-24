@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { closeMenu, openPopover } from "./ui";
 import { setLocale } from "./i18n";
-import { bindUsageReadings, createUsageAnalysis, dayAt, inCents, memberPaints, moneyScale, readingAt, scaleTop, seriesLabel, usageAnalysisHTML, type Person, type UsageAnalysisView } from "./usage-analysis";
+import { bindLegendRow, bindUsageReadings, createUsageAnalysis, dayAt, inCents, memberPaints, moneyScale, readingAt, scaleTop, seriesLabel, usageAnalysisHTML, type Person, type UsageAnalysisView } from "./usage-analysis";
 import type { UsageAnalytics, UsageBreakdown } from "./usage-analytics-types";
 
 afterEach(() => { document.body.replaceChildren(); setLocale("zh-TW"); });
@@ -139,6 +139,72 @@ describe("the one card of spend", () => {
     const people = new Map<number, Person>([[0, { id: 0, name: "拉斐爾" }]]);
     expect(texts(draw({ group: "member", people }), ".ua-keys .ua-lname")).toEqual(["拉斐爾", "小森", "其他"]);
     expect(texts(draw({ group: "model" }), ".ua-keys .ua-lname")).toEqual(["GPT-6 Sol"]);
+  });
+});
+
+describe("the legend's one row", () => {
+  const width = { need: 0, room: 0 };
+  let resize: () => void = () => {};
+  const watched: Element[] = [];
+  const stubbed = (): void => {
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { resize = callback; }
+      observe(node: Element): void { watched.push(node); }
+      unobserve(node: Element): void { watched.splice(watched.indexOf(node), 1); }
+    });
+    for (const [name, key] of [["scrollWidth", "need"], ["clientWidth", "room"]] as const) {
+      Object.defineProperty(HTMLUListElement.prototype, name, { configurable: true, get: () => width[key] });
+    }
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    for (const name of ["scrollWidth", "clientWidth"]) Reflect.deleteProperty(HTMLUListElement.prototype, name);
+    watched.length = 0;
+  });
+  const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test("items stand on one row while they all fit and fall back to columns when they do not, as the card's width changes", async () => {
+    stubbed();
+    Object.assign(width, { need: 400, room: 500 });
+    const root = document.createElement("div");
+    document.body.append(root);
+    bindLegendRow(root);
+    root.innerHTML = usageAnalysisHTML(view(), names);
+    await settled();
+    const row = (): boolean => root.querySelector(".ua-keys")!.classList.contains("is-row");
+    expect(row()).toBe(true);
+    expect(watched).toEqual([root.querySelector(".ua-head")]);
+    width.room = 300;
+    resize();
+    expect(row()).toBe(false);
+    width.room = 500;
+    resize();
+    expect(row()).toBe(true);
+    expect(sheet()).toMatch(/^\.ua-keys\.is-row \{ display: flex; \}/m);
+    expect(sheet()).toMatch(/^\.ua-keys\.is-row > li \{ flex: none; \}/m);
+  });
+
+  test("a legend drawn again is measured again, and one with no width yet waits for it", async () => {
+    stubbed();
+    Object.assign(width, { need: 400, room: 0 });
+    const root = document.createElement("div");
+    document.body.append(root);
+    bindLegendRow(root);
+    root.innerHTML = usageAnalysisHTML(view(), names);
+    await settled();
+    const keys = (): HTMLElement => root.querySelector<HTMLElement>(".ua-keys")!;
+    expect(keys().classList.contains("is-row")).toBe(false);
+    width.room = 500;
+    resize();
+    expect(keys().classList.contains("is-row")).toBe(true);
+    keys().className = "ua-keys";
+    await settled();
+    expect(keys().classList.contains("is-row")).toBe(true);
+    width.need = 600;
+    root.innerHTML = usageAnalysisHTML(view({ group: "member" }), names);
+    await settled();
+    expect(keys().classList.contains("is-row")).toBe(false);
+    expect(watched).toEqual([root.querySelector(".ua-head")]);
   });
 });
 

@@ -52,7 +52,7 @@ import { createServices, syncServiceSaves } from "../services";
 import { cliDirectoryHTML, createCliBrains } from "../cli-brains";
 import { createProviders } from "../providers";
 import { mountUsageAnalytics, type UsageAnalyticsMount } from "../usage-analytics";
-import { bindUsageReadings, createUsageAnalysis } from "../usage-analysis";
+import { bindLegendRow, bindUsageReadings, createUsageAnalysis } from "../usage-analysis";
 import { createUsageCap } from "../usage-cap";
 import { MonitorSwitch } from "../monitor";
 import type { AppContext, AudioDevices, BrainSettings, DeviceSettings, LocalModel, MainEvent, ModelCatalog, ModelRole, Page, PageArgument, SettingsPane, Status } from "../types";
@@ -231,6 +231,7 @@ export function createSettings(app: AppContext): SettingsPage {
     redraw: () => { if (visible && pane === "usage" && usageTab === "analysis") render(); },
   });
   bindUsageReadings(el);
+  bindLegendRow(el);
   const cap = createUsageCap({ limit: () => limitOf(view()), save: (limit) => changeBrain("monthly_limit_usd", limit) });
   app.onEvent((event) => {
     providers.followEvent(event);
