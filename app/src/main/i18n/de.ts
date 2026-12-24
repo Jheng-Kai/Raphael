@@ -1809,7 +1809,7 @@ export const de = {
   "members.rename": "Umbenennen",
   "members.groupName": "Gruppenname",
   "members.sources": "Quellen für den Fortschritt",
-  "members.sourceHint": "GitHub-Besitzer/Repository oder Notion-Link",
+  "members.sourceHint": "GitHub-Repo oder Notion-Link",
   "members.sourceRemove": "{p0} entfernen",
   "members.sourceBad": "Das ist kein GitHub-Repository oder keine Notion-Seite",
   "members.waiting": "Wartet auf Sie: {p0}",

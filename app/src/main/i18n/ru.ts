@@ -1809,7 +1809,7 @@ export const ru = {
   "members.rename": "Переименовать",
   "members.groupName": "Название группы",
   "members.sources": "Источники прогресса",
-  "members.sourceHint": "Владелец/репозиторий GitHub или ссылка Notion",
+  "members.sourceHint": "Репозиторий GitHub или Notion",
   "members.sourceRemove": "Удалить {p0}",
   "members.sourceBad": "Это не репозиторий GitHub и не страница Notion",
   "members.waiting": "Ждёт вас: {p0}",
