@@ -1653,7 +1653,7 @@ export function createConnections(host: ConnectionsHost): Connections {
         };
       case "conn-add":
         return {
-          choices: ([["custom", "mcp.add", "plus"], ["paste", "mcp.paste", "copy"], ["import", "mcp.fromApps", "download"]] as const).map(([value, key, icon]) => ({ value, label: t(key), lead: `<span class="ck">${ico(icon)}</span>` })),
+          choices: ([["custom", "mcp.add", "plus"], ["paste", "mcp.paste", "clipboard"], ["import", "mcp.fromApps", "download"]] as const).map(([value, key, icon]) => ({ value, label: t(key), lead: `<span class="ck">${ico(icon)}</span>` })),
           current: "",
           pick: (value) => {
             if (value === "paste" || value === "import") { openMcpImport(value === "import", () => void load()); return; }
