@@ -1031,10 +1031,12 @@ test("the persistent level's words on the composer's model button are violet at 
 });
 
 test("the head of the model list draws its mark at 16 px with the same room either side", () => {
-  expect(said("composer-brain.css", ".cb-switch .mono")).toMatch(/width: 16px; height: 16px; margin: 0;/);
+  expect(said("composer-brain.css", ".menu.cb-menu .cb-switch .mono")).toMatch(/width: 16px; height: 16px; margin: 0;/);
+  expect(sheet("styles.css")).toContain("\n.menu .md { flex: none; margin-left: var(--sp-4);");
+  for (const mark of [".menu.cb-menu .cb-switch .mono", ".menu.cb-menu .cb-pick-name .mono"]) expect(weight(mark)).toBeGreaterThan(weight(".menu .md"));
   expect(said("composer-brain.css", ".menu .cb-switch")).toMatch(/gap: var\(--sp-2\);.*padding: 0 var\(--sp-2\);/);
   expect(said("composer-brain.css", ".cb-pick-name .i")).toMatch(/width: 14px; height: 14px; margin-inline-start: 2px;/);
-  expect(said("composer-brain.css", ".cb-pick-name .mono")).toContain("margin: 0 6px 0 0;");
+  expect(said("composer-brain.css", ".menu.cb-menu .cb-pick-name .mono")).toContain("margin: 0 6px 0 0;");
 });
 
 test("the way back to the default level is there only when the level differs, gives the model's own level back out of any other, and leaves the fast switch alone", async () => {
