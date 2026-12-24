@@ -3095,7 +3095,7 @@ sign, grouped thousands, a decimal point or a percent; anything with a unit is w
 2-24 rows with a whole column of numbers has a `chat.tableChart` switch among its icons that shows
 the first such column as a bar chart (two columns of different units would hide the smaller),
 labelled by the first column of words, in the table's order, and back; each table keeps its own
-chart by version, segment, message and table position. Find reveals the matching cell and folded row, leaving the chart unmarked. Clearing or closing Find restores the chart, rows, disclosures, work and whole words at the current reading position. `chat.copyTable`
+chart by version, segment, message and table position. Repeated searches reuse the displayed words of loaded turns until an edit, language, name or content change. Find reveals the matching cell and folded row, leaving the chart unmarked. Clearing or closing Find restores the chart, rows, disclosures, work and whole words at the current reading position. `chat.copyTable`
 copies rows in order. Both formats keep separate tables and each task's live tick in disclosures, quotes and table cells, including a drag from the first label. A `- [ ]` item in a reply or in a room's side thread
 can be ticked; the tick is kept in `localStorage` (`raphael.tasks`, the newest 500, keyed by turn,
 message part and item) and put back when the reply is drawn again; the owner's own lists stay

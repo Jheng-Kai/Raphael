@@ -60,7 +60,7 @@ export function fileLinkStamp(text: string, files: KnownFiles | undefined): stri
   if (!files?.size || !text.includes("attachment")) return "";
   const ids = new Set<string>();
   for (const found of text.matchAll(/[a-f0-9]{32}\.[a-z0-9]{1,12}/g)) if (files.has(found[0])) ids.add(found[0]);
-  return [...ids].sort().join(",");
+  return ids.size ? JSON.stringify([...ids].sort().map(id => [id, files.get(id)!.name])) : "";
 }
 const isAttachmentLink = (target: string): boolean => attachmentTarget(target) !== null || /^attachments?:/i.test(target.trim());
 function attachmentLinkHTML(target: string, label: string, files: KnownFiles | undefined, query: string): string {

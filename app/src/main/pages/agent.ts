@@ -13,6 +13,7 @@ import { eventRead } from '../event-read';
 import { cancelGesture } from "../../shared/cancel-gesture";
 import { openActions } from "../member-column";
 import { modelMissingHTML } from "../models-notice";
+import { FindRecords } from "../find-records";
 import { mountConversationFind } from "../conversation-find";
 import { mountStatusLight } from "../status-light";
 import { liveStates } from "../slime";
@@ -105,7 +106,7 @@ import {
   safeMediaSrc,
   signinOf,
   stepsOpen,
-  turnFindTexts, turnHTML,
+  turnHTML,
   wantsRefresh,
 } from "../timeline";
 import type { PageArgument, AgentQuestion, AgentTurn, AppContext, CliBrainId, GroupDraft, MemberDraft, MessageQuote, OwnerQuestion, Page, TurnAttachment, WireAttachment } from "../types";
@@ -1041,7 +1042,7 @@ export function createAgent(app: AppContext, places?: {
 
   const editable = (turn: AgentTurn): boolean => ownerEditable(turn, lastOwnerId() === turn.id);
 
-  const renderedTurns = new ThreadRenderCache();
+  const renderedTurns = new ThreadRenderCache(), findRecords = new FindRecords();
   let presentationVersion = 0;
   const answeredNextSteps = new Map<string, number>();
   function lines(): { key: string; html: string; turnId?: number }[] {
@@ -1171,6 +1172,7 @@ export function createAgent(app: AppContext, places?: {
   }
   function historyStamp(items: AgentTurn[]): string {
     const ids = new Set(items.map(turn => turn.id));
+    findRecords.retain(ids);
     for (const id of historyVersions.keys()) if (!ids.has(id)) historyVersions.delete(id);
     return items.map(turn => {
       let revision = historyRevisions.get(turn);
@@ -1878,8 +1880,7 @@ export function createAgent(app: AppContext, places?: {
   const finder = mountConversationFind({ bar: find, thread, scroll: scroller,
     records: () => {
       if (!turnWindow.before && !turnWindow.after) return;
-      const shape = look();
-      return startedTurns(turns).filter(visibleTurn).map(turn => ({ key: `turn:${turn.id}`, texts: turnFindTexts(shownTurn(turn), state, shape) }));
+      return findRecords.turns(startedTurns(turns).filter(visibleTurn).map(shownTurn), state, look());
     },
     reveal: key => { if (turnWindow.focus(key.replace(/^turn:/, ""))) render(); },
     changed: open => {
@@ -1926,6 +1927,7 @@ export function createAgent(app: AppContext, places?: {
   function forgetTurns(): void {
     pacing.flush();
     turns = [];
+    findRecords.clear();
     state.stopping.clear();
     state.sendingNow.clear();
     forgetReruns(state, turns);
@@ -1983,7 +1985,7 @@ export function createAgent(app: AppContext, places?: {
     predictionNotices.clear();
     predictionTurn = 0;
     stopReplySpeech(el);
-    turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); renderedThread = [];
+    turnWindow.reset(); openingWindowTarget = undefined; renderedTurns.clear(); findRecords.clear(); renderedThread = [];
     unreadFrom = unreadFromIn(members.member(), conversationId());
     unreadCaptured = true;
     openingThread = true;
