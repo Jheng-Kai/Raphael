@@ -1047,6 +1047,12 @@ test("an empty, loading or unreadable library is said in the middle of a card, a
   expect(css).toMatch(/^\.skl-skipped \{ margin: 0 var\(--card-pad\) /m);
 });
 
+test("every row of the library's lists is as tall as one with a description", () => {
+  const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
+  expect(css).toMatch(/^\.modal-body \.slist > \.row\.skl-entry \{ flex-wrap: nowrap; min-height: calc\(20px \+ 18px \+ 2 \* var\(--sp-3\)\); \}/m);
+  expect(css).not.toMatch(/\.skl-entry:has\(\.skl-description\)/);
+});
+
 test("the skills pages keep their measured sizes", () => {
   const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
   for (const sized of [
