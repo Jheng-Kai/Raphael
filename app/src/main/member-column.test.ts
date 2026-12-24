@@ -262,6 +262,21 @@ describe("the column, used", () => {
     rect.mockRestore();
   });
 
+  test("a member opened whose row the list does not show leaves the list where it stands, and its folder opens", () => {
+    localStorage.setItem("raphael.sidebar.folders", "[20]");
+    const column = mount();
+    const nav = column.el.querySelector<HTMLElement>(".mb-scroll")!;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const height = this.classList.contains("mb-scroll") ? 400 : 0;
+      return { top: height ? 100 : 0, bottom: height ? 500 : 0, height, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    nav.scrollTop = 226;
+    column.reveal(3);
+    expect(nav.scrollTop).toBe(226);
+    expect(column.el.querySelector<HTMLElement>('.mb-sec[data-group="20"]')!.dataset.open).toBe("true");
+    rect.mockRestore();
+  });
+
   test("search and plus stand side by side at the top, and search opens a card of every member and then 新增角色, each under its group's name", async () => {
     const column = mount();
     expect([...column.el.querySelectorAll(".mb-top [data-col]")].map(button => button.getAttribute("data-col"))).toEqual(["search", "add"]);
