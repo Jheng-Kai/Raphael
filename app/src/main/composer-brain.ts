@@ -12,7 +12,7 @@ import {
 import { knownCatalog, knownClis, rememberCatalog, rememberClis } from "./brain-lists";
 import { RAPHAEL_ID } from "./members";
 import type { BrainSettings, CatalogModel, ChatGptStatus, CliBrain, MainEvent, Member, ModelCatalog, ModelProvider } from "./types";
-import { CHECK, btn, closeMenu, esc, ico, backButton, openPopover, placeMenu, toaster } from "./ui";
+import { CHECK, btn, closeMenu, closeMenuAndFocus, esc, ico, backButton, openPopover, placeMenu, toaster } from "./ui";
 import { describeError } from "./format";
 import { optionalRead } from "./startup-reads";
 import { findsName } from "./find-match";
@@ -75,7 +75,14 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     fastMembers = next;
     generation++;
     paintButton(); paintMenu(); host.changed?.();
-    void api.settingsSet("fast_members", next).catch(error => { toaster.info(describeError(error), slot.closest<HTMLElement>(".composer") ?? undefined); void reload(); });
+    const opened = menu;
+    void api.settingsSet("fast_members", next).catch(error => refused(opened, error));
+  }
+
+  function refused(opened: HTMLElement | null, error: unknown): void {
+    if (opened && opened === menu) closeMenuAndFocus(slot.querySelector<HTMLElement>(".mp-trigger")!);
+    toaster.info(describeError(error), slot.closest<HTMLElement>(".composer") ?? undefined);
+    void reload();
   }
 
   const fastOff = (): string => (fastOn() && fastSource()?.fast_off) || "";
@@ -104,12 +111,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
         }
         paintButton(); paintMenu(); host.changed?.();
       } catch (error) {
-        if (opened === menu && member().id === who.id) {
-          paintedWho = paintedDepth = null;
-          paintMenu();
-        }
-        toaster.info(describeError(error), slot.closest<HTMLElement>(".composer") ?? undefined);
-        void reload();
+        refused(opened, error);
       }
     });
   }

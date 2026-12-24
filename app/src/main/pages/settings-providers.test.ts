@@ -402,6 +402,31 @@ test("an amount typed in the monthly limit is stored when the popover is closed 
   expect(api.settingsSet).toHaveBeenCalledExactlyOnceWith("monthly_limit_usd", 12.5);
 });
 
+test.each([
+  ["a monthly limit", "usage", '[data-act="usage-cap"]', () => {
+    click('#app-popover [data-cap-mode="set"]');
+    const field = document.querySelector<HTMLInputElement>("#limit-input")!;
+    field.value = "30"; field.dispatchEvent(new Event("input", { bubbles: true })); field.dispatchEvent(new Event("change", { bubbles: true }));
+  }],
+  ["a spoken language", "dictation", '[data-k="languages"]', () => click('.lang-panel [data-language="zh"]')],
+] as const)("a refused save of %s closes its popover, returns to its button and says why", async (_what, pane, trigger, choose) => {
+  api.statusGet.mockResolvedValue({ openrouter: null, spend: { month_usd: 3, today_usd: 0, limit_usd: null, forecast_usd: 6, daily: [] } });
+  api.settingsGet.mockResolvedValue({ settings: { stt_engine: "cloud", monthly_limit_usd: null, languages: ["en-US"] } });
+  api.languagesList.mockResolvedValue({ groups: [{ id: "zh", name: "Chinese", variants: [{ id: "zh-TW", name: "Taiwan" }] }, { id: "en", name: "English", variants: [{ id: "en-US", name: "English" }] }] });
+  api.settingsSet.mockRejectedValue(new Error("refused"));
+  const said = vi.spyOn(toaster, "info").mockImplementation(() => {});
+  await mount(pane); await flush();
+  click(trigger);
+  await flush();
+  choose();
+  await flush();
+  expect(api.settingsSet).toHaveBeenCalledOnce();
+  expect(document.querySelector("#app-popover")).toBeNull();
+  expect(document.activeElement).toBe(page.el.querySelector(trigger));
+  expect(said).toHaveBeenCalled();
+  said.mockRestore();
+});
+
 test("分析 reads its period from the core when it is opened, groups the one card without reading again, and reads 30 days when asked", async () => {
   api.membersList.mockResolvedValue({ members: [{ id: 0, name: "Raphael", avatar: "" }, { id: 2, name: "Mori", avatar: "" }], groups: [] });
   await mount("usage");

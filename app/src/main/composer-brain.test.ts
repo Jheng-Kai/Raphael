@@ -575,15 +575,38 @@ test("a list that arrives while the owner drags the depth leaves the slider wher
   expect(q(".mc-range")).toBe(range);
 });
 
-test("a save the core refuses leaves what the core holds, and says so", async () => {
+const refusedAndClosed = (slot: HTMLElement): void => {
+  expect(q("#app-popover")).toBeNull();
+  expect(document.activeElement).toBe(slot.querySelector(".mp-trigger"));
+  const toast = q(".toast:not([hidden])")!;
+  expect(toast.textContent).toContain(t("missing.unknown"));
+};
+
+test("a save the core refuses closes the chooser, leaves what the core holds, and says so above the message box", async () => {
   api.settingsSet.mockRejectedValueOnce(new Error("refused"));
-  const { name } = await opened();
+  const { slot, name, open } = await opened();
   toModels();
   choose("@p:mine");
   await flush();
+  refusedAndClosed(slot);
   expect(name()).toBe("Global");
+  open();
+  await flush();
+  toModels();
   expect(q('[data-model="@p:global"]')!.getAttribute("aria-checked")).toBe("true");
-  expect(document.body.textContent).toContain(t("missing.unknown"));
+});
+
+test.each([
+  ["a member's model", () => api.membersUpdate.mockRejectedValueOnce(new Error("refused")), { id: 3, name: "M", model: "" } as Member, () => { toModels(); choose("@p:mine"); }],
+  ["the fast switch", () => api.settingsSet.mockRejectedValueOnce(new Error("refused")), undefined, () => { q('[data-cb-act="fast"]')!.click(); }],
+])("a refused change of %s closes the chooser too", async (_what, refuse, member, press) => {
+  state.extra = [state.model("swift", "Swift", { fast: true })];
+  state.agent_model = "@p:swift";
+  const { slot } = await opened(member);
+  refuse();
+  press();
+  await flush();
+  refusedAndClosed(slot);
 });
 
 test("a refused depth restores the saved thumb, label and button", async () => {
@@ -591,6 +614,10 @@ test("a refused depth restores the saved thumb, label and button", async () => {
   api.settingsSet.mockRejectedValueOnce(new Error("refused"));
   slideTo("high");
   expect(rested()).toBe("high");
+  await flush();
+  refusedAndClosed(slot);
+  expect(level(slot)).toBe("低");
+  slot.querySelector<HTMLElement>(".mp-trigger")!.click();
   await flush();
   expect(rested()).toBe("low");
   expect(q(".cb-effort")!.textContent).toBe("低");
@@ -609,7 +636,7 @@ test("a second model choice waits for the first and keeps its result on refusal"
   finish(); await flush();
   expect(api.settingsSet).toHaveBeenCalledTimes(2);
   expect(name()).toBe("Mine");
-  expect(q(".cb-pick-name span")!.textContent).toBe("Mine");
+  expect(q("#app-popover")).toBeNull();
 });
 
 test("a read that began before a choice cannot put the old choice back", async () => {

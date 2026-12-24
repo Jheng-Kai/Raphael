@@ -12,7 +12,7 @@ import { raphaelName } from "./raphael";
 import { replyContentHTML } from "./message-content";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer, keepEditedField } from "./nav-layers";
-import { actionRow, backButton, btn, closeMenu, esc, fieldHTML, ico, iconBtn, openPopover, pageBar, tg, toaster } from "./ui";
+import { actionRow, backButton, btn, closeMenu, esc, fieldHTML, ico, iconBtn, menuIsOpenFor, openPopover, pageBar, tg, toaster } from "./ui";
 import "./skill-library.css";
 
 export type Access = "all" | number[];
@@ -534,15 +534,16 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     if (at >= 0) state.packages[at] = { latest: state.packages[at]!.latest, ...p }; else state.packages.push(p);
   };
   const saving = new Map<unknown, number>();
-  const change = async (params: Record<string, unknown>): Promise<void> => {
+  const change = async (params: Record<string, unknown>): Promise<boolean> => {
     const turn = (saving.get(params.key) ?? 0) + 1;
     saving.set(params.key, turn);
     try {
       const { package: saved } = await core<{ package: LibraryPackage }>("skills.library.update", params);
       if (saving.get(params.key) === turn) replace(saved);
     }
-    catch (error) { toaster.info(failureText(error)); await reload(); return; }
+    catch (error) { toaster.info(failureText(error)); await reload(); return false; }
     redraw();
+    return true;
   };
   const refresh = async (key: string): Promise<void> => {
     state.refreshing.add(key);
@@ -697,7 +698,12 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     if (byKey(key)) openAccessMenu(anchor, state.members.map(m => ({ ...faces.get(m.id), ...m })), () => byKey(key)?.access ?? "all", access => {
       const p = byKey(key);
       if (p) p.access = access;
-      void change({ key, access });
+      void change({ key, access }).then(saved => {
+        if (saved || !menuIsOpenFor(anchor)) return;
+        const trigger = root.querySelector<HTMLElement>(`[data-skl="access"][data-key="${CSS.escape(key)}"]`);
+        closeMenu();
+        (trigger ?? anchor).focus({ preventScroll: true });
+      });
     });
   };
   const removePackage = async (key: string): Promise<void> => {
