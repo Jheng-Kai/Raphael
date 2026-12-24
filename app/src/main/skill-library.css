@@ -76,4 +76,4 @@
 .skl-rename { display: block; min-width: 0; }
 .skl-rename .field { width: 100%; }
 .skl-page .skl-skipped { margin-top: var(--sp-3); }
-.modal-body .skl-page .skl-skills { --r-card: var(--r-md); border-color: var(--fill); background: transparent; }
+.modal-body .skl-page .skl-skills { --r-card: var(--r-md); border-color: var(--fill); background: var(--rise); }
