@@ -66,3 +66,18 @@ test("a repeated paragraph stays in the same divided item and at its own positio
   draw(0); preserveRichScroll(root, () => draw(15), true);
   expect(root.scrollTop).toBe(215);
 });
+
+test("splitting a turn moves the reading place with its message even when earlier paragraphs repeat", () => {
+  const { root, list } = thread();
+  const message = (seq: number) => '<div data-seq="' + seq + '">' + replyContentHTML("Same\n\nSame") + "</div>";
+  const item = (key: string, body: string) => '<li class="tn" data-id="1" data-key="' + key + '">' + body + "</li>";
+  const draw = (split: boolean) => {
+    list.innerHTML = split ? item("turn:1", message(1)) + item("turn:1:after:3", message(2)) : item("turn:1", message(1) + message(2));
+    vi.spyOn(list.firstElementChild!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -120, 600, split ? 80 : 160));
+    [...list.querySelectorAll("p")].forEach((part, i) =>
+      vi.spyOn(part, "getBoundingClientRect").mockReturnValue(new DOMRect(0, (i - 3) * 40 + (split && i >= 2 ? 60 : 0), 600, 40)));
+  };
+  root.scrollTop = 200;
+  draw(false); preserveRichScroll(root, () => draw(true), true);
+  expect(root.scrollTop).toBe(260);
+});

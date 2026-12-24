@@ -55,7 +55,7 @@ interface ReadingAnchor {
   node?: HTMLElement; scrollTop: number; frame: number; controller: AbortController; correction: boolean; follows: boolean;
   held: boolean;
   height: number;
-  position?: number; key?: string; turnId?: string; roomId?: string; content?: string | null; part?: number;
+  position?: number; key?: string; seq?: string; turnId?: string; roomId?: string; content?: string | null; part?: number;
   generation: number;
   reply?: { turn: string; old: Set<string> };
 }
@@ -71,7 +71,10 @@ function nameAnchor(state: ReadingAnchor, parts: HTMLElement[]): void {
   state.turnId = owner?.dataset.id;
   state.roomId = owner?.dataset.roomMessage;
   state.content = state.node && contentOf(state.node);
+  const sequence = state.node?.closest<HTMLElement>("[data-seq]");
+  state.seq = sequence?.dataset.seq;
   state.part = state.node && parts.indexOf(state.node);
+  if (sequence && state.part && state.part > 0) state.part -= parts.findIndex(part => sequence.contains(part));
 }
 function restoredAnchor(root: HTMLElement, state: ReadingAnchor): HTMLElement | undefined {
   const scope = state.turnId ? `.tn[data-id="${CSS.escape(state.turnId)}"]`
@@ -82,7 +85,10 @@ function restoredAnchor(root: HTMLElement, state: ReadingAnchor): HTMLElement | 
   const own = items.find(item => item.dataset.key === state.key);
   if (state.part === -1) return own;
   const at = state.part ?? 0;
-  for (const item of own ? [own, ...items.filter(item => item !== own)] : items) {
+  const ordered = own ? [own, ...items.filter(item => item !== own)] : items;
+  const seq = state.seq;
+  const messages = seq === undefined ? [] : ordered.flatMap(item => [...item.querySelectorAll<HTMLElement>(`[data-seq="${CSS.escape(seq)}"]`)]);
+  for (const item of messages.length ? messages : ordered) {
     const parts = anchorNodes(item);
     const current = parts[at], words = current && contentOf(current);
     if (current && (words === state.content || state.content && words?.startsWith(state.content))) return current;
