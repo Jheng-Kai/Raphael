@@ -863,3 +863,8 @@ test("a warning under a row wraps, and the row after it keeps its divider (R-UI-
   expect(shared).toMatch(/^:is\(\.set-content, \.svc-page, \.ms-pane\) \.slist > \.note \+ \.row::before \{ display: block; \}$/m);
   expect(shared).toMatch(/^\.slist > \.note > \.st \{ white-space: normal; \}$/m);
 });
+
+test("a search field keeps its height in a large window", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect([...shared.matchAll(/^\s*\.page \.field([^ {]*)[^{}\n]*\{[^}]*(?:height|font-size)/gm)].map((match) => match[1])).toEqual([":not(.search)", ":not(.search)"]);
+});
