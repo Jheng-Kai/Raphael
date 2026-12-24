@@ -255,6 +255,21 @@ describe("every chart answers the pointer", () => {
     expect(tip.hidden).toBe(true);
   });
 
+  test("a chart scrolled under the title bar is read below the bar, not over it", () => {
+    const host = draw();
+    host.classList.add("modal");
+    const bar = document.createElement("div");
+    bar.className = "modal-bar";
+    bar.getBoundingClientRect = () => ({ top: 34, left: 0, right: 900, bottom: 86, width: 900, height: 52 }) as DOMRect;
+    host.prepend(bar);
+    bindUsageReadings(host);
+    const plot = host.querySelector<HTMLElement>('[data-ua-card="cost"] .ua-plot')!;
+    laidOut(plot.querySelector(".ua-bars")!);
+    point(plot, 760);
+    const tip = host.querySelector<HTMLElement>(".ua-tip")!;
+    expect(parseFloat(tip.style.top)).toBeGreaterThanOrEqual(94);
+  });
+
   test("the tab drawn again takes the tip of the chart that was read with it", async () => {
     const host = draw();
     bindUsageReadings(host);

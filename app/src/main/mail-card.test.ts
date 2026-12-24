@@ -106,7 +106,7 @@ describe("an email card", () => {
 
   test("a handed draft names its author directly without a disclosure", () => {
     const host = mount(mailCardHTML(draft({ author_name: "佳佳" })));
-    expect(host.querySelector(".card-body.cc-state")?.textContent).toBe("來自 佳佳 的草稿");
+    expect(host.querySelector(".card-body.cc-state")?.textContent).toBe("來自佳佳的草稿");
     expect(host.querySelector("[data-card-disclosure]")).toBeNull();
     expect(host.querySelector("[data-mail-card]")!.getAttribute("data-digest")).toBe(draft().digest);
   });

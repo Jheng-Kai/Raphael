@@ -752,6 +752,10 @@ class MountedPicker implements ModelPicker {
     opened = this;
     this.dialog.el.querySelector(".mb-dlg-head h2")?.insertAdjacentHTML("afterend", `<span class="mc-slot">${esc(t("chooser.slot", { name: this.o.label }))}</span>`);
     this.dialog.el.addEventListener("click", (event) => this.click(event));
+    this.dialog.el.addEventListener("scroll", (event) => {
+      const box = event.target as HTMLElement;
+      box.toggleAttribute("data-under", box.scrollTop > 0);
+    }, true);
     this.dialog.el.addEventListener("input", (event) => {
       const input = event.target as HTMLInputElement;
       if (input.matches(".mc-search")) { this.query = input.value; this.paintRows(); }

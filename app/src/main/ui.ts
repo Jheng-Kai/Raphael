@@ -170,6 +170,19 @@ export function tabs(items: TabItem[], selected: string, o: { label: string; kin
   return `<div class="${cls}${o.className ? ` ${o.className}` : ""}" role="${nav ? "tablist" : "group"}" aria-label="${esc(o.label)}"${o.attrs ?? ""}>${items.map(one).join("")}</div>`;
 }
 
+export function centrePlaceholder(input: HTMLInputElement): void {
+  const style = getComputedStyle(input);
+  const probe = document.createElement("span");
+  probe.textContent = input.placeholder;
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+  probe.style.font = style.font;
+  probe.style.letterSpacing = style.letterSpacing;
+  document.body.append(probe);
+  input.style.setProperty("--ph-half", `${probe.getBoundingClientRect().width / 2}px`);
+  probe.remove();
+  input.classList.add("field-centred");
+}
+
 export const btn = (label: string, kind = "", attrs = ""): string =>
   `<button type="button" class="btn${kind ? " " + kind : ""}"${attrs}>${label}</button>`;
 

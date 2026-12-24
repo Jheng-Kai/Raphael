@@ -55,10 +55,17 @@ test("what stands on the page by itself is a step lighter than the page in both 
   expect(rule(read("members.css"), ".mb-det")).toContain("background: var(--content)");
 });
 
-test("of a plain row of tabs only the chosen one has a fill, a dialog's title is 17 px and a page's 22 px, and the sidebar's list fades out above its foot", () => {
-  expect(rule(styles, ".tabs.plain .tab")).toBe(" background: transparent; ");
-  expect(rule(styles, ".tabs.plain .tab:hover")).toBe(" background: var(--wash); ");
-  expect(rule(styles, '.tabs.plain .tab[aria-selected="true"]')).toBe(" background: color-mix(in srgb, var(--text) 8%, transparent); ");
+test("a placeholder starts one step right of the caret, in typed fields and in the composer, and a centred field starts its empty words at the caret", () => {
+  expect(styles).toContain("input::placeholder, textarea::placeholder { padding-inline-start: 2px; }");
+  expect(read("composer-rich.css")).toContain("float: inline-start; height: 0; margin-inline-start: 2px;");
+  expect(rule(styles, "input.field-centred:placeholder-shown")).toBe(" text-align: start; padding-inline-start: calc(50% - var(--ph-half, 0px)); ");
+});
+
+test("of a row of tabs only the chosen one has a fill, a dialog's title is 17 px and a page's 22 px, and the sidebar's list fades out above its foot", () => {
+  expect(rule(styles, ".tabs .tab")).toContain("background: transparent;");
+  expect(rule(styles, ".tabs .tab:hover")).toBe(" background: var(--wash); color: var(--text); ");
+  expect(rule(styles, '.tabs .tab:is([aria-selected="true"], [aria-pressed="true"])')).toBe(" background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); ");
+  expect(styles).not.toContain(".tabs.plain");
   expect(styles).toContain("--fs-lg: 17px; --fs-h1: 22px;");
   expect(rule(styles, ".mb-dlg-head > h2, .cs-dlg-head > h2")).toContain("font: 400 var(--fs-lg)/22px var(--display)");
   expect(rule(styles, ".modal-body h1")).toContain("font: 400 var(--fs-h1)/28px var(--display)");
@@ -184,4 +191,10 @@ test("a dropdown whose menu is open is lit: the neutral fill, a brighter rim and
   expect(rule(styles, `${open} > .i`)).toBe(" color: var(--text); ");
   expect(rule(styles, ".sel:hover:not(:disabled)")).toBe(" background-color: var(--wash); ");
   for (const body of [light, dark]) expect(token(body, "line-lit")).not.toBe(token(body, "chip-edge"));
+});
+
+test("the track of a switch that is off is a wash over its ground, so a hovered row cannot swallow it", () => {
+  expect(light).toContain("--tg-off: color-mix(in srgb, var(--text) 18%, transparent);");
+  expect(dark).toContain("--tg-off: color-mix(in srgb, var(--text) 8%, transparent);");
+  expect(styles).toContain('.tg[aria-checked="false"]:hover:not(:disabled) { background: light-dark(');
 });

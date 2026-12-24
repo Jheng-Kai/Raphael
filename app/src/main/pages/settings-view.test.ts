@@ -625,6 +625,7 @@ describe("Models", () => {
     expect(full).toContain('role="progressbar" aria-label="每月上限" aria-valuemin="0" aria-valuemax="100" aria-valuenow="12"><i style="width:12%">');
     expect(full).toContain("照目前速度，月底約 US$2.50\u00a0· 上限 US$10.00，已用 12%");
     expect(card({ spend: { ...spend, month_usd: 14 } })).toContain('aria-valuenow="100"');
+    expect(card({ spend: { ...spend, month_usd: 0 } })).toContain('aria-valuenow="0"></div>');
     const unknown = card({ spend: null });
     expect(unknown).toContain("暫時無法取得");
     expect(unknown).not.toContain("progressbar");

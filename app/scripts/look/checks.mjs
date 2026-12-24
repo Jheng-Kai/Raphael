@@ -5584,10 +5584,9 @@ export function checkRendered(name, context = {}) {
     }
     const chat = document.querySelector('.mb-chat');
     const inChat = (prop, value) => { const probe = document.createElement('i'); probe.style[prop] = value; chat.append(probe); const out = getComputedStyle(probe)[prop]; probe.remove(); return out; };
-    const dark = document.documentElement.dataset.theme === 'dark';
     const bubbleColour = inChat('backgroundColor', 'var(--member-bubble)'), accentColour = inChat('backgroundColor', 'var(--member-accent)');
     require(bubbleColour !== 'rgba(0, 0, 0, 0)' && accentColour !== 'rgba(0, 0, 0, 0)', "the conversation has the member's colour (the one its bubble and send button wear)");
-    const colour = dark ? accentColour : bubbleColour;
+    const colour = bubbleColour;
     const places = [...document.querySelectorAll('.mb-det, .ms-pane')].filter(visible);
     require(places.length > 0, "the member's panel or settings page is open");
     const on = places.flatMap(place => [...place.querySelectorAll('.tg[aria-checked="true"]')]).filter(visible);
@@ -7355,7 +7354,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "history-sent-to") {
     const metas = [...document.querySelectorAll(".hrow .meta")].map(meta => meta.textContent.trim());
-    require(metas.includes("傳給 拉斐爾"), `a spoken message names who it went to: ${metas.join(" | ")}`);
+    require(metas.includes("傳給拉斐爾"), `a spoken message names who it went to: ${metas.join(" | ")}`);
     require(metas.includes("notepad"), "a dictation still names its program");
     return { check: name };
   }
@@ -7680,7 +7679,7 @@ export function checkRendered(name, context = {}) {
     for (const [kind, selector] of groups) for (const element of document.querySelectorAll(selector)) {
       if (!visible(element) || element.closest('[hidden]')) continue;
       if (element.closest('.mb-det')) continue;
-      if (kind === 'reading' && element.closest('.modal-body')) continue;
+      if (kind === 'reading' && element.closest('.modal-body, .page-dictation')) continue;
       let scale = 1;
       const width = element.getBoundingClientRect().width / scale;
       measurements.push({ kind, class: element.className, width: Math.round(width * 100) / 100, max: limits[kind] });

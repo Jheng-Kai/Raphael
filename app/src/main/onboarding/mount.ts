@@ -19,7 +19,7 @@ import { cleanName, isMemberNameTaken, primaryIdOf, RAPHAEL_ID } from "../member
 import { pickSlime } from "../slime";
 import { selectSlimeTab, slimeKeys } from "../slime-tabs";
 import type { AppContext, BrainSettings, MainEvent, ModelCatalog, StoreService } from "../types";
-import { actionRow, closeMenu, esc, backButton, iconButton, openMenuOnArrow, swapHTML, toaster } from "../ui";
+import { actionRow, closeMenu, esc, backButton, centrePlaceholder, iconButton, openMenuOnArrow, swapHTML, toaster } from "../ui";
 import { SERVICES_WAIT_MS, mergeServices, within } from "./helpers";
 import { type FlowState, initialState, isLast, reduce } from "./flow";
 import {
@@ -197,6 +197,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       `</div></div>`;
     enterScreen();
     bindEditors();
+    centreFirstName();
     mountVisionPicker();
     showEmblem();
     startTyping();
@@ -257,7 +258,13 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       if (input) input.value = value;
     }
     if (focus) col.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+    centreFirstName();
     mountVisionPicker();
+  }
+
+  function centreFirstName(): void {
+    const field = root.querySelector<HTMLInputElement>("#ob-first-name");
+    if (field) centrePlaceholder(field);
   }
 
   function mountVisionPicker(): void {

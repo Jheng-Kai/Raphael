@@ -120,3 +120,23 @@ test("every subscription tool has its maker's mark wherever it stands as a sourc
   }
 });
 
+
+test("a list scrolled under its head fades at the top as at the foot, and not before it is scrolled", async () => {
+  mount(Array.from({ length: 13 }, (_, i) => model(`openai/m${i}`)));
+  const list = document.querySelector<HTMLElement>(".mc-scroll")!;
+  list.scrollTop = 40; list.dispatchEvent(new Event("scroll"));
+  expect(list.hasAttribute("data-under")).toBe(true);
+  list.scrollTop = 0; list.dispatchEvent(new Event("scroll"));
+  expect(list.hasAttribute("data-under")).toBe(false);
+  const css = (await import("node:fs")).readFileSync((await import("node:path")).join(import.meta.dirname, "model-picker.css"), "utf8");
+  expect(css).toContain(".mb-dialog.model-chooser [data-under] { --ends: linear-gradient(to bottom, transparent, var(--text) var(--fade), var(--text) calc(100% - var(--fade)), transparent); }");
+  expect(css).toContain("background: light-dark(color-mix(in srgb, var(--text) 22%, transparent), color-mix(in srgb, var(--text) 42%, transparent));");
+});
+
+test("the chosen model and a provider's description take a second line before they are shortened", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const clamp = "{ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }";
+  expect(readFileSync(join(import.meta.dirname, "model-picker.css"), "utf8")).toContain(`.mc-selection:not(:empty) ${clamp}`);
+  expect(readFileSync(join(import.meta.dirname, "providers.css"), "utf8")).toContain(`.pv-add .ds ${clamp}`);
+});

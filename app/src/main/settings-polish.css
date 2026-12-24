@@ -9,6 +9,7 @@
 .skeleton-row i:last-child { width: 28%; height: var(--h-ctl-sm); }
 .about-brand { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-5) var(--card-pad) 0; user-select: none; }
 .about-name { font: 400 var(--fs-lg)/22px var(--display); }
+.slist.about [data-act="help"] > .i { translate: calc(-1 * var(--sp-1)); }
 .lang-panel .lang-head { flex: none; }
 .lang-panel .lang-list { min-height: 0; }
 .lang-panel .lang-foot { flex: none; }

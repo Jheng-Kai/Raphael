@@ -7,17 +7,16 @@ already wears it on the owner's bubble and on send, stop and the computer (`--me
 `memberSwitch` (owner-bubble.ts) turns the same colour into the track of a switch that is on and its knob:
 `drawFaces` in pages/agent.ts sets `--member-switch` and `--member-knob` and the mark `data-member-switch`
 on the member's panel (`.mb-det`) and its settings page (`.ms-pane`'s host), and styles.css gives
-`[data-member-switch] .tg[aria-checked="true"]` those. On the white theme the track is the bubble's colour, on the black theme
-the lighter colour send wears (the bubble's darker shade would sink into the black panel), with no outline. The
-knob follows the bubble's rule for light colours: white, dark on a yellow or white-ish slime (whose bubble takes dark words;
-on the black theme dark wherever white does not stand 3:1 off the track). A switch that is off is the grey of `--tg-off`, and the Settings
+`[data-member-switch] .tg[aria-checked="true"]` those. The track is the bubble's colour, the colour the composer's round button wears too, with no outline (on the black theme a slime
+so dark that the fill stands less than 3:1 off the panel takes the lifted shade of `memberAccent`), and
+the knob is the bubble's words: white, dark on a yellow or white-ish slime (whose bubble takes dark words). A switch that is off is the grey of `--tg-off`, and the Settings
 dialog, Home, the store and Connect apps carry no mark: theirs are blue when on (`--tg-on`). A routine is only read in the panel (its view has no switch), so
 no routine editor has switches to colour.
 
 The scenes: member-switch (the panel's routine), member-switch-yellow and member-switch-white (light slimes, with the
 check `member-switch-light`), member-switch-raphael, member-switch-tools, member-switch-tools-yellow,
 member-switch-skills, member-switch-notify and member-switch-notify-off (the settings page) and settings-switch-neutral (Settings keeps the ordinary blue).
-`member-switch` asserts the track is the conversation's bubble colour (white theme) or send colour (black theme) with no
+`member-switch` asserts the track is the conversation's bubble colour with no
 outline, the knob stands 3:1 off the track and follows the white-or-dark rule, and an off switch is as before
 (`member-switch-off`).
 

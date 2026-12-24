@@ -763,10 +763,10 @@ test("navigable Settings rows share an edge-to-edge hover layer (R-UI-187)", () 
   expect(legacy.filter(part => /class="cs-(list|item)\b/.test(part))).toEqual([legacy[1], legacy[3]]);
 });
 
-test("the About card has no hairlines between rows (R-UI-187)", () => {
+test("the About card divides its rows as every other card does (R-UI-187)", () => {
   const shared = read(join(MAIN, "styles.css"));
   expect(shared).toMatch(/\.modal-body \.slist > \.row \+ \.row::before,[^{]+\{\s*display: none;\s*\}/);
-  expect(shared).toMatch(/:is\(\.set-content, \.svc-page, \.ms-pane\) \.slist:not\(\.about\) > \.row \+ \.row::before\s*\{\s*display: block;\s*\}/);
+  expect(shared).toMatch(/:is\(\.set-content, \.svc-page, \.ms-pane\) \.slist > \.row \+ \.row::before\s*\{\s*display: block;\s*\}/);
 });
 
 test("a grid that scrolls inside a capped height sizes its rows by their content (R-UI-181)", () => {

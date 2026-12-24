@@ -5,6 +5,12 @@
 .dictation-nav { display: flex; align-items: center; }
 .dictation-content { min-width: 0; width: 100%; container: dictation / inline-size; }
 .dictation-content > .problem-notice { margin-bottom: var(--sp-5); }
+.main:has(> .page-dictation:not([hidden])) { overflow-y: scroll; }
+.dictation-content :is(.group.day, .list) { max-width: none; }
+.dictation-content .group.day > h3 { margin-left: 0; }
+.dictation-content .group.day .list { padding-inline: 0; }
+.dictation-content .list > .hrow { margin-inline: calc(-1 * var(--sp-2)); }
+.dictation-content :is(.addword, .importbox) { padding-inline: 0; }
 .dictation-content > .page { max-width: none; padding: 0; margin: 0; }
 .dictation-content > .page > .page-head h1 { font: 400 var(--fs-sm)/20px var(--ui); }
 .dictation-content > [data-page="overview"] .home { margin-top: 0; }
