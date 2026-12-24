@@ -11,7 +11,7 @@ navigation history starts at that place. The app has no calendar of its own (R-C
 report is something the owner asks Raphael for, not a page. The foot of the sidebar is the owner's face and the Connections
 pill; dictation sits beside it in the account menu, and the pill has an effect on hover.
 
-- **The start.** The app opens on Raphael's conversation, its entry at the sidebar's top the open place and no slime's row selected
+- **The start.** The app opens on Raphael's conversation, its button in the sidebar's top row the open place and no slime's row selected
   (R-RAPHAEL-UI-05), at start and on a first run after the guide (`START_PAGE` in `navigation-pages.ts`). The tray's first item,
   "Open Raphael", returns to the conversation page with the conversation that was open. The
   guide itself has its own flow (onboarding.md). There is no house button and no page button in the sidebar: the only places a row stands selected are the

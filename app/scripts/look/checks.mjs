@@ -4011,8 +4011,8 @@ export function checkRendered(name, context = {}) {
     require(document.querySelectorAll(".mb-col").length === 1 && column, "one global conversation list");
     if (!compact && !document.documentElement.hasAttribute('data-sidebar-collapsed')) {
       const lead = [...nav.querySelectorAll('.mb-top .rz-entry')].find(visible)?.getBoundingClientRect(), tools = nav.querySelector('[data-col="search"]').getBoundingClientRect();
-      const corner = document.elementFromPoint(12, 12), gap = document.elementFromPoint(lead ? (lead.right + tools.left) / 2 : 40, 24);
-      require(corner?.closest('[data-window-drag]') && gap?.closest('[data-window-drag]') && !gap.closest('button') && (!lead || tools.left - lead.right >= 24), "the top-left corner moves the window");
+      const corner = document.elementFromPoint(12, 12), gap = document.elementFromPoint(40, 24);
+      require(corner?.closest('[data-window-drag]') && gap?.closest('[data-window-drag]') && !gap.closest('button') && (!lead || (lead.left >= 64 && lead.right < tools.left && tools.left - lead.right <= 16)), "the top-left corner moves the window, and Raphael's button stands just before search");
       const search = nav.querySelector('[data-col="search"]'), s = search.getBoundingClientRect();
       require(document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2)?.closest('[data-col="search"]'), "the corner's buttons still press");
     }
@@ -4529,7 +4529,7 @@ export function checkRendered(name, context = {}) {
       const entry = home.getBoundingClientRect();
       require(b.top >= entry.bottom - 1 && s.top >= entry.bottom - 1, `Raphael and its bubble stand under its entry at the sidebar's top (${Math.round(Math.min(b.top, s.top))} under ${Math.round(entry.bottom)})`);
       require(Math.abs(s.left - entry.left) <= 16, `Raphael stands at its entry's left edge (${Math.round(s.left)} vs ${Math.round(entry.left)})`);
-      require(![home, ...document.querySelectorAll('#nav .side-foot button, #nav [data-col="add"]')].some(control => visible(control) && (touches(b, control.getBoundingClientRect()) || touches(s, control.getBoundingClientRect()))), "nothing of the group covers Raphael's entry it came out of, the sidebar's plus or a button of the foot");
+      require(![home, ...document.querySelectorAll('#nav .side-foot button, #nav [data-col]')].some(control => visible(control) && (touches(b, control.getBoundingClientRect()) || touches(s, control.getBoundingClientRect()))), "nothing of the group covers Raphael's entry it came out of, the sidebar's search, its plus or a button of the foot");
       require(!composer || (!touches(b, composer) && !touches(floor, composer)), "the offer and goodbye group clears the composer");
       if (name === "tour-offer") {
         require(ids.join() === 'skip,start' && !buttons[0].classList.contains('pri') && buttons[1].classList.contains('pri'), "two buttons, the primary last: 跳過, 開始");
@@ -4744,11 +4744,11 @@ export function checkRendered(name, context = {}) {
     if (name === "proactive-entry" || name === "proactive-entry-away") {
       const entry = document.querySelector('.mb-col .mb-top .rz-entry'), away = name === "proactive-entry-away";
       require(visible(entry) && entry === entry.parentElement.firstElementChild, "Raphael's entry leads the sidebar's top row");
-      require(entry.querySelector('.slime-surface') && words(entry.querySelector('b')) === data.members[0].name, "it shows Raphael's face and name");
+      require(entry.querySelector('.slime-surface') && !words(entry) && label(entry).startsWith(data.members[0].name), "it shows Raphael's face alone, named for a screen reader");
       require(entry.getAttribute('aria-current') === String(!away), away ? "it is not the open place" : "it is the open place");
       const dot = entry.querySelector('.mb-dot');
       require(visible(dot) && dot.classList.contains('is-wait') && dot.dataset.light === "waiting", "a task that waits lights its orange dot");
-      require(words(entry) === data.members[0].name, `and it says nothing but the name (${words(entry)})`);
+      const size = entry.getBoundingClientRect(); require(Math.abs(size.width - 36) < 1 && Math.abs(size.height - 36) < 1, `a 36px button as search and the plus are (${size.width} x ${size.height})`);
       require(!document.querySelector('.mb-col [data-member="0"]'), "Raphael is still no row of the list");
       for (const animation of entry.getAnimations()) animation.finish();
       const style = getComputedStyle(entry);
@@ -4760,7 +4760,7 @@ export function checkRendered(name, context = {}) {
         const current = shown('.rz-tab[aria-selected="true"]')[0];
         for (const animation of current.getAnimations()) animation.finish();
         const tab = getComputedStyle(current);
-        require(style.backgroundColor === tab.backgroundColor && style.borderTopLeftRadius === tab.borderTopLeftRadius, `the open place is filled and rounded as the selected tab is (${style.backgroundColor}, ${style.borderTopLeftRadius})`);
+        require(style.backgroundColor === tab.backgroundColor && parseFloat(style.borderTopLeftRadius) >= 18, `the open place is filled as the selected tab is, in its circle (${style.backgroundColor}, ${style.borderTopLeftRadius})`);
       }
       return { check: name, label: label(entry) };
     }
@@ -4769,7 +4769,7 @@ export function checkRendered(name, context = {}) {
       require(document.documentElement.hasAttribute('data-sidebar-collapsed'), "the sidebar is folded to its rail");
       for (const animation of entry.getAnimations()) animation.finish();
       const box = entry.getBoundingClientRect(), style = getComputedStyle(entry), foot = account.getBoundingClientRect(), round2 = getComputedStyle(account).borderTopLeftRadius;
-      require(visible(entry) && !visible(entry.querySelector('b')), "the entry is Raphael's face alone");
+      require(visible(entry) && !words(entry), "the entry is Raphael's face alone");
       require(Math.abs(box.width - foot.width) < 1 && style.borderTopLeftRadius === round2, `it is a square of the rail, as wide and as round as the account button (${round(box.width)} vs ${round(foot.width)}, ${style.borderTopLeftRadius} vs ${round2})`);
       require(style.boxShadow === "none" && parseFloat(style.borderTopWidth) === 0 && (style.outlineStyle === "none" || parseFloat(style.outlineWidth) === 0), "no ring, frame or shadow");
       const face = entry.querySelector('.av').getBoundingClientRect();
