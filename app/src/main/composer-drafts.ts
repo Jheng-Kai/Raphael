@@ -56,7 +56,6 @@ export interface ComposerFile extends WireAttachment {
 
 export interface ComposerDraft {
   answer?: SentAnswer;
-  failed?: boolean;
   dictation?: DictationBaseline;
   pageId?: string;
   text: string;
@@ -70,6 +69,6 @@ export function mergeDrafts(first: ComposerDraft | undefined, second: ComposerDr
   const apart = first.quote && second.quote && first.quote.text !== second.quote.text ? second.quote.text.replace(/^/gm, "> ") : "";
   return {
     text: [first.text, apart, second.text].filter(Boolean).join("\n\n"), files: [...first.files, ...second.files], missing: [...first.missing, ...second.missing],
-    answer: first.answer ?? second.answer, failed: first.failed || second.failed, quote: first.quote ?? second.quote, dictation: first.dictation, pageId: first.pageId,
+    answer: first.answer ?? second.answer, quote: first.quote ?? second.quote, dictation: first.dictation, pageId: first.pageId,
   };
 }

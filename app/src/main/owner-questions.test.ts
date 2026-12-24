@@ -114,7 +114,7 @@ describe("owner question card", () => {
     const api = await import("./api");
     const thread = document.createElement("div");
     thread.innerHTML = ownerQuestionHTML({ ...question, kind: "show_page", card_id: "page1" });
-    expect(await pageAnswerFor(thread, "page1")!("Chosen date")).toBe(true);
+    expect(await pageAnswerFor(thread, "page1")!.submit("Chosen date")).toBe(true);
     expect(api.ownerQuestionAnswer).toHaveBeenCalledWith("q1", "Chosen date");
     expect(pageAnswerFor(thread, "another-page")).toBeUndefined();
   });
@@ -134,9 +134,9 @@ describe("owner question card", () => {
     const thread = document.createElement("div"); document.body.append(thread);
     thread.innerHTML = ownerQuestionHTML({...question, kind:"show_page", card_id:"page1"});
     const answer = pageAnswerFor(thread, "page1")!;
-    await expect(answer("Chosen date")).rejects.toThrow();
+    await expect(answer.submit("Chosen date")).rejects.toThrow();
     thread.innerHTML = ownerQuestionHTML({ ...question, id: "new", kind: "show_page", card_id: "page1" });
-    expect(await answer("Chosen date")).toBe(true);
+    expect(await answer.submit("Chosen date")).toBe(true);
     expect(api.ownerQuestionAnswer).toHaveBeenLastCalledWith("q1", "Chosen date");
   });
 });

@@ -8,7 +8,7 @@ import type { AgentTurn, OwnerQuestion } from "./types";
 export function pageAnswerFor(thread: HTMLElement, pageId: string) {
   const card = thread.querySelector<HTMLElement>(`[data-owner-page="${CSS.escape(pageId)}"][data-card-state="asked"]`);
   const id = card?.dataset.ownerQuestion;
-  if (id) return Object.assign(async (text: string) => (await ownerQuestionAnswer(id, text)).status === "answered", { id, pageId });
+  if (id) return { id, pageId, submit: async (text: string) => (await ownerQuestionAnswer(id, text)).status === "answered" };
 }
 
 const rowsOf = (card: Element): HTMLButtonElement[] => [...card.querySelectorAll<HTMLButtonElement>("[data-owner-option], [data-owner-skip]")];

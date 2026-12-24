@@ -15,7 +15,7 @@ interface Result {
 export interface SentAnswer {
   question: NonNullable<ReturnType<typeof pageAnswerFor>>;
   words: AnswerWords;
-  text: string;
+  failure?: { reason: string | null };
   live?: (result: Result) => void;
   kept?: (result: Result) => void;
 }
@@ -24,14 +24,13 @@ function sameWords(sent: SentAnswer, draft: AnswerWords): boolean {
   return sent.words.text === draft.text && sent.words.pageId === draft.pageId;
 }
 
-export function keepPageAnswer(draft: AnswerWords & { answer?: SentAnswer; failed?: boolean }, save: () => void): void {
+export function keepPageAnswer(draft: AnswerWords & { answer?: SentAnswer }, save: () => void): void {
   const sent = draft.answer;
-  if (!sent) return;
+  if (!sent || sent.failure) return;
   sent.kept = ({ accepted }) => {
     if (draft.answer !== sent) return;
-    delete draft.answer;
-    if (!accepted) draft.failed = true;
-    else if (sameWords(sent, draft)) {
+    if (accepted) delete draft.answer;
+    if (accepted && sameWords(sent, draft)) {
       draft.text = "";
       delete draft.pageId;
     }
@@ -41,6 +40,7 @@ export function keepPageAnswer(draft: AnswerWords & { answer?: SentAnswer; faile
 
 interface Composer {
   words(): AnswerWords;
+  answerText(): string | null;
   clear(): void;
   changed(): void;
   settled(accepted: boolean): void;
@@ -49,8 +49,9 @@ interface Composer {
 
 async function deliver(sent: SentAnswer, text: string): Promise<void> {
   let accepted = false, reason: string | null = t("backend.questionGone");
-  try { accepted = await sent.question(text); }
+  try { accepted = await sent.question.submit(text); }
   catch (error) { reason = cardFailureReason(error) ?? null; }
+  if (!accepted) sent.failure = { reason };
   const finish = sent.live ?? sent.kept;
   delete sent.live;
   delete sent.kept;
@@ -59,31 +60,41 @@ async function deliver(sent: SentAnswer, text: string): Promise<void> {
 
 export function pageAnswers(thread: HTMLElement, composer: Composer) {
   let current: SentAnswer | undefined;
+  function showFailure(sent: SentAnswer): void {
+    composer.failed(sent.failure!.reason, () => {
+      const text = composer.answerText();
+      if (text) submit(sent.question, text);
+      else restore(sent);
+    });
+  }
   function restore(sent?: SentAnswer): void {
     if (current) delete current.live;
     current = sent;
     if (!sent) return;
-    sent.live = ({ accepted, reason }) => {
-      current = undefined;
+    if (sent.failure) return showFailure(sent);
+    sent.live = ({ accepted }) => {
       if (accepted) {
+        current = undefined;
         if (sameWords(sent, composer.words())) composer.clear();
-      } else composer.failed(reason, () => submit(sent.question, sent.text));
+      } else showFailure(sent);
       composer.settled(accepted);
       composer.changed();
     };
   }
   function submit(question: SentAnswer["question"], text: string): void {
-    if (current) return;
-    const sent = { question, words: composer.words(), text };
+    if (current && !current.failure) return;
+    const sent = { question, words: composer.words() };
     restore(sent);
     composer.changed();
     void deliver(sent, text);
   }
   return {
     restore,
-    get pending() { return current; },
+    dismiss() { if (current?.failure) current = undefined; },
+    get sent() { return current; },
+    get pending() { return !!current && !current.failure; },
     send(pageId: string, text: string): boolean {
-      if (current) return true;
+      if (current && !current.failure) return true;
       const question = pageAnswerFor(thread, pageId);
       if (!question) return false;
       submit(question, text);

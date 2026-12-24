@@ -362,7 +362,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
     });
   };
   const fit=():void=>{draw();};
-  const settleFailure = (): void => el.querySelector(".composer-failure")?.remove();
+  const settleFailure = (): void => { answers?.dismiss(); el.querySelector(".composer-failure")?.remove(); };
   const showFailure = (reason: string | null = null, retry = () => el.requestSubmit()): void => {
     composerFailure(el, { retry, reason }, settleFailure);
   };
@@ -375,7 +375,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
   };
   const words = () => ({ text: input.value, pageId: pageDraft.pageId });
   const answers = options.pages && pageAnswers(options.pages.thread, {
-    words, changed: fit, failed: showFailure, settled: options.pages.settled,
+    words, answerText: () => wholeLinks(input.value).trim(), changed: fit, failed: showFailure, settled: options.pages.settled,
     clear() {
       void learnComposerCorrections(learning.take(input.value));
       input.value = "";
@@ -493,7 +493,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
     return {
       text: input.value, files: readyFiles(),
       ...(pageDraft.pageId ? { pageId: pageDraft.pageId } : {}),
-      ...(answers?.pending ? { answer: answers.pending } : {}),
+      ...(answers?.sent ? { answer: answers.sent } : {}),
       ...(el.querySelector(".composer-failure") ? { failed: true } : {}),
     };
   }
@@ -507,7 +507,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
     pageDraft.restore(pageId);
     files = draftFiles.map(identify);
     answers?.restore(answer);
-    if (failed) showFailure();
+    if (failed && !answer) showFailure();
     fit();
     input.setSelectionRange(text.length, text.length);
   }

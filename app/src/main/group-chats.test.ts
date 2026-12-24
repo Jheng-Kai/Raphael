@@ -1487,3 +1487,31 @@ test.each([
     expect(restored.form.querySelector<HTMLButtonElement>(".cmp-send")!.disabled).toBe(false);
   } finally { view.close(); }
 });
+
+test.each([
+  ["thread before refusal", true, true], ["thread after refusal", true, false],
+  ["room before refusal", false, true], ["room after refusal", false, false],
+] as const)("Retry sends edited words to the original question after leaving a %s", async (_, side, before) => {
+  const { view, open } = await questionPane(side, before ? 93 : 94);
+  let refuse!: () => void;
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, reject) => { refuse = () => reject(new Error("core is not running")); }))
+    .mockResolvedValueOnce({ status: "answered" });
+  try {
+    const first = await open();
+    first.expand();
+    first.type("First");
+    first.form.requestSubmit();
+    if (before) first.close();
+    refuse(); await flush();
+    if (!before) first.close();
+    const next = await open();
+    expect(next.form.querySelector(".composer-failure")?.textContent).toContain(t("format.010"));
+    next.type("Second");
+    next.form.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+    await flush();
+    expect(api.ownerQuestionAnswer.mock.calls).toEqual([["project", "First"], ["project", "Second"]]);
+    expect(api.roomSend).not.toHaveBeenCalled();
+    expect(next.input.value).toBe("");
+    expect(next.form.querySelector(".composer-failure")).toBeNull();
+  } finally { view.close(); }
+});
