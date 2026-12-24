@@ -1,5 +1,9 @@
 # Members and sidebar
 
+## Reads while the panel is closed
+
+Close Details, switch members and refresh connections. There are no Library, routine or chat status reads until the panel reopens. Check one Library and routine read and one status read per platform for the current member. Repeat on leaving and returning to a conversation (R-PANEL-01).
+
 ## Retrying a messaging status
 
 In member-panel-details fail one messaging read, initially and after connecting. That platform has a failure line and Retry, with no Set up or connection switch. Retry shows a spinner, then the returned state. The other platforms stay usable (R-PANEL-12).

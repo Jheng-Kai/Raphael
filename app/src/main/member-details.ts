@@ -54,6 +54,7 @@ export interface DetailsPanel {
   overview(): void;
   select(tab: DetailsTab): void;
   showMember(keepTab?: boolean): void;
+  suspend(): void;
   refreshRoutines(): void;
   refreshResources(): void;
   refreshChannels(): void;
@@ -78,16 +79,19 @@ export function createDetails(host: DetailsHost): DetailsPanel {
 
   let tab: DetailsTab = "details";
   const shownTabs = (): DetailsTab[] => detailsTabs(host.app.device().detailed_analysis === true);
-  const preset = createProactiveSettings({ redraw: () => draw(), changed: () => void loadRoutines() });
+  const visible = (): boolean => !el.hidden && (host.visible?.() ?? true);
+  const preset = createProactiveSettings({ visible: () => visible() && host.member().id === RAPHAEL_ID, redraw: () => draw(), changed: () => void loadRoutines() });
   let readingsBound = false;
   window.addEventListener("raphael:device", () => draw());
   let work: PanelWork | null = null, workFailed = false, workEpoch = 0;
   let libraryFilter: LibraryFilter = "all";
   async function loadWork(fromEvent = false): Promise<void> {
+    if (!visible()) return;
     const epoch = ++workEpoch, id = host.member().id, limit = LIBRARY_LIMIT;
     try {
-      const result = await (fromEvent ? eventRead(`members.panel:${id}:${limit}`, () => readPanelWork(id, limit), host.app) : readPanelWork(id, limit));
-      if (epoch !== workEpoch || id !== host.member().id) return;
+      const read = async () => visible() && id === host.member().id && epoch === workEpoch ? readPanelWork(id, limit) : null;
+      const result = await (fromEvent ? eventRead(`members.panel:${id}:${limit}`, read, host.app) : read());
+      if (!result || epoch !== workEpoch || id !== host.member().id) return;
       work = {files: result?.files ?? [], has_more: result?.has_more ?? false}; workFailed = false;
     } catch { if (epoch !== workEpoch || id !== host.member().id) return; workFailed = true; }
     draw();
@@ -105,7 +109,8 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     tab = page; draw();
     if (changed) el.querySelector<HTMLElement>(".mb-det-scroll")!.scrollTop = 0;
     el.dispatchEvent(new CustomEvent('member-panel-tab', {bubbles:true}));
-    if (page !== 'computer' && page !== 'analysis') void loadWork();
+    if (changed && page === "details" && !channelsRead) refreshChannels();
+    if (changed && (page === "details" || page === "library") && (work || workFailed)) void loadWork();
   }
   let routines: Routine[] | "loading" | "failed" = "loading";
   let routineLoads = 0;
@@ -136,7 +141,21 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   }
 
   const KINDS: readonly MessagingKind[] = ["telegram", "slack", "discord"];
-  const channelHost = { visible: () => el.isConnected && !el.hidden && tab === "details", redraw: () => draw() };
+  const channelHost = { visible: () => el.isConnected && visible() && tab === "details", redraw: () => draw() };
+  let channelsRead = false;
+  function refreshChannels(): void {
+    if (!channelHost.visible()) return;
+    channelsRead = true;
+    for (const channel of Object.values(channelsOf(host.member().id))) void channel.load();
+  }
+  function suspend(): void {
+    clearTimeout(workTimer);
+    workTimer = undefined;
+    workEpoch++;
+    routineLoads++;
+    channelsRead = false;
+    if (channels) for (const channel of Object.values(channels)) channel.reset();
+  }
   let channelsFor = -1;
   let channels: Record<MessagingKind, Messaging> | null = null;
   function channelsOf(memberId: number): Record<MessagingKind, Messaging> {
@@ -154,7 +173,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   onAskPending(() => { if (!el.hidden) draw(); });
 
   function draw(): void {
-    if (el.hidden) return;
+    if (!visible()) return;
     const pages = shownTabs();
     if (!pages.includes(tab)) tab = "details";
     const member = host.member();
@@ -217,7 +236,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   }
 
   async function loadRoutines(): Promise<void> {
-    if (el.hidden) return;
+    if (!visible()) return;
     const mine = ++routineLoads;
     const id = host.member().id;
     if (id === RAPHAEL_ID) void preset.load();
@@ -323,13 +342,16 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     overview() { select('details'); },
     select,
     refreshRoutines() { void loadRoutines(); },
-    refreshChannels() { if (!el.hidden && tab === "details") for (const channel of Object.values(channelsOf(host.member().id))) void channel.load(); },
+    refreshChannels,
+    suspend,
     refreshResources() { if (tab === 'details' || tab === 'library') void loadWork(true); },
-    refreshWork(cause) { if (!el.hidden && (tab === 'library' || (cause === 'task' && tab === 'details'))) scheduleWork(); },
+    refreshWork(cause) { if (visible() && (tab === 'library' || (cause === 'task' && tab === 'details'))) scheduleWork(); },
     refreshContext() { if (!el.hidden && tab === 'analysis') draw(); },
     showMember(keepTab) {
+      suspend();
       if (!keepTab) tab = "details";
-      for (const channel of Object.values(channelsOf(host.member().id))) { channel.reset(); void channel.load(); }
+      if (!visible()) return;
+      refreshChannels();
       work = null; workFailed = false; libraryFilter = "all"; void loadWork();
       routines = "loading";
       draw();

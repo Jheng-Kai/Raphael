@@ -242,12 +242,15 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
   };
   const view = (): MessagingView => ({ status, token, connecting, tokenError, busy, expanded, ...(ownTokenId ? { tokenId } : {}) });
 
-  const poll = visibilityGate(() => void load(), () => poller !== undefined && host.visible());
+  let poll: ReturnType<typeof visibilityGate> | undefined;
 
   function schedule(): void {
     clearInterval(poller);
     poller = undefined;
-    if (typeof status === "object" && status.connected && status.enabled) poller = setInterval(poll.run, POLL_MS);
+    if (typeof status === "object" && status.connected && status.enabled) {
+      poll ??= visibilityGate(() => void load(), () => poller !== undefined && host.visible());
+      poller = setInterval(poll.run, POLL_MS);
+    }
   }
 
   function take(next: TelegramStatus): void {
@@ -259,7 +262,7 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
   }
 
   async function load(): Promise<void> {
-    if (busy || connecting) return;
+    if (!host.visible() || busy || connecting) return;
     const mine = ++loads;
     try {
       const next = await ops.status();
@@ -400,6 +403,9 @@ function createChannelMessaging(host: MessagingHost, kind: MessagingKind, ops: C
   function reset(): void {
     clearInterval(poller);
     poller = undefined;
+    poll?.stop();
+    poll = undefined;
+    status = "loading";
     token = "";
     tokenError = null;
     expanded = null;

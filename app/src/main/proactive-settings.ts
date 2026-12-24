@@ -8,6 +8,7 @@ import type { ProactiveBuiltin, ProactiveOverview } from "./types";
 import { esc, tg, toaster } from "./ui";
 
 export interface ProactiveSettingsHost {
+  visible?(): boolean;
   redraw(): void;
   changed(): void;
 }
@@ -26,6 +27,7 @@ export function createProactiveSettings(host: ProactiveSettingsHost): ProactiveS
   const busy = new Map<string, boolean>();
 
   async function load(): Promise<void> {
+    if (host.visible && !host.visible()) return;
     const mine = ++loads;
     try {
       const read = await api.core<ProactiveOverview>("proactive.overview");

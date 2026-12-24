@@ -1,0 +1,90 @@
+// @vitest-environment happy-dom
+import { afterEach, expect, test, vi } from "vitest";
+import type { AppContext, Member } from "./types";
+import { createMembers } from "./members-shell";
+import { setLocale } from "./i18n";
+
+const api = vi.hoisted(() => ({
+  membersList: vi.fn(), membersViewing: vi.fn(), memberMessagingStatus: vi.fn(), telegramStatus: vi.fn(),
+  messagingCall: vi.fn(), core: vi.fn(), routinesList: vi.fn(),
+}));
+vi.mock("./api", async original => ({...await original<typeof import("./api")>(), ...api}));
+
+function mount(width: number) {
+  vi.stubGlobal("innerWidth", width);
+  const members = [0, 1, 2].map(id => ({id, name: "Member " + id, role: "", instructions: "", avatar: "", group_id: null,
+    model: "", tools: null, position: id, created: 0, unread: false, waiting: false, preview: "", last_at: null} as Member));
+  api.membersList.mockResolvedValue({members, groups: []});
+  api.memberMessagingStatus.mockResolvedValue({connected: false, pending: []});
+  api.routinesList.mockResolvedValue({routines: []});
+  api.core.mockResolvedValue({files: [], has_more: false});
+  const app = {onEvent: () => () => {}, go: vi.fn(), device: () => ({})} as unknown as AppContext;
+  let visible = true;
+  const shell = createMembers({app, onSelect: vi.fn(), visible: () => visible});
+  document.body.append(shell.details);
+  return {shell, hide() { visible = false; shell.hide(); }, show() { visible = true; shell.show(); }};
+}
+
+const library = () => api.core.mock.calls.filter(([method]) => method === "members.library").map(([, params]) => params.member_id);
+
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
+
+test("a closed panel reads nothing across member changes and refreshes and opens once for the current member", async () => {
+  vi.useFakeTimers();
+  const {shell} = mount(1120);
+  await shell.load();
+  shell.select(1);
+  shell.follow({type: "ConnectionsChanged"});
+  shell.follow({type: "CoreReady"});
+  shell.select(2);
+  shell.refreshRoutines(2);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(library()).toEqual([]);
+  expect(api.memberMessagingStatus).not.toHaveBeenCalled();
+  expect(api.telegramStatus).not.toHaveBeenCalled();
+  expect(api.messagingCall).not.toHaveBeenCalled();
+  expect(api.routinesList).not.toHaveBeenCalled();
+  shell.setDetails(true);
+  shell.setDetails(true);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(library()).toEqual([2]);
+  expect(api.routinesList).toHaveBeenCalledExactlyOnceWith(2);
+  expect(api.memberMessagingStatus.mock.calls).toEqual([[2, undefined], [2, "slack"], [2, "discord"]]);
+  expect(shell.details.querySelectorAll('[data-det="setup"]')).toHaveLength(3);
+  shell.follow({type: "ConnectionsChanged"});
+  shell.setDetails(false);
+  shell.select(1);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(library()).toEqual([2]);
+  shell.setDetails(true);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(library()).toEqual([2, 1]);
+  expect(api.memberMessagingStatus).toHaveBeenCalledTimes(6);
+});
+
+test("a wide panel reads once on first display and defers hidden refreshes until it returns", async () => {
+  const {shell, hide, show} = mount(1600);
+  hide();
+  await shell.load();
+  expect(library()).toEqual([]);
+  show();
+  await shell.load();
+  expect(library()).toEqual([0]);
+  expect(api.telegramStatus).toHaveBeenCalledOnce();
+  expect(api.messagingCall).toHaveBeenCalledTimes(2);
+  hide();
+  api.core.mockClear();
+  setLocale("en");
+  setLocale("zh-TW");
+  expect(api.core.mock.calls.some(([method]) => method === "proactive.overview")).toBe(false);
+  shell.select(2);
+  expect(library()).toEqual([]);
+  show();
+  expect(library()).toEqual([2]);
+  expect(api.memberMessagingStatus).toHaveBeenCalledTimes(3);
+});
