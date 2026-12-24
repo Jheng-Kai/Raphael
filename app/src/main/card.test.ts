@@ -291,3 +291,22 @@ test("the group's dropdown in a member's draft is drawn like the fields around i
   expect(pick).toContain("padding-inline: calc(var(--sp-2) + 2px) 3px;");
   expect(rule(".draft-more-body .sel:hover:not(:disabled)")).toContain("color-mix(in srgb, var(--text) 8%, var(--well))");
 });
+
+test("the monitor sign stands on an empty computer screen only, and the button keeps its name", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8").replace(/\r\n/g, "\n");
+  const gone = css.split("\n").find(line => line.includes(".desktop-wallpaper[src]"))!;
+  expect(gone).toContain("{ display: none; }");
+  const selector = gone.slice(0, gone.indexOf(" {"));
+  const shown = (picture: string): boolean => {
+    document.body.innerHTML = computerCardHTML({ id: "c", app: "", reason: "sign_in", state: "control" } as never);
+    document.querySelector(".card-computer-screen")!.insertAdjacentHTML("beforeend", picture);
+    expect(document.querySelector(".card-computer-screen > button")!.getAttribute("aria-label")).toBeTruthy();
+    return !document.querySelector(".card-computer-screen > button > .i")!.matches(selector);
+  };
+  for (const nothing of ["", '<img class="desktop-wallpaper" alt="">', '<img class="desktop-last" alt="" hidden>', "<iframe hidden></iframe>", '<div class="desktop-placeholder"></div>']) {
+    expect(shown(nothing)).toBe(true);
+  }
+  for (const picture of ['<img class="desktop-wallpaper" alt="" src="data:,w">', '<img class="desktop-last" alt="" src="data:,l">', "<iframe></iframe>"]) {
+    expect(shown(picture)).toBe(false);
+  }
+});
