@@ -106,6 +106,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
   function select(page: DetailsTab): void {
     const changed = tab !== page;
     if (changed) clearLayerForward();
+    if (changed && tab === "library") libraryMedia.reset();
     tab = page; draw();
     if (changed) el.querySelector<HTMLElement>(".mb-det-scroll")!.scrollTop = 0;
     el.dispatchEvent(new CustomEvent('member-panel-tab', {bubbles:true}));
@@ -149,6 +150,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     for (const channel of Object.values(channelsOf(host.member().id))) void channel.load();
   }
   function suspend(): void {
+    libraryMedia.reset();
     clearTimeout(workTimer);
     workTimer = undefined;
     workEpoch++;
@@ -352,7 +354,8 @@ export function createDetails(host: DetailsHost): DetailsPanel {
       if (!keepTab) tab = "details";
       if (!visible()) return;
       refreshChannels();
-      work = null; workFailed = false; libraryFilter = "all"; void loadWork();
+      if (!keepTab || drawnFor !== host.member().id) libraryFilter = "all";
+      work = null; workFailed = false; void loadWork();
       routines = "loading";
       draw();
       void loadRoutines();

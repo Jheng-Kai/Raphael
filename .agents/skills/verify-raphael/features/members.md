@@ -10,7 +10,7 @@ In member-panel-details fail one messaging read, initially and after connecting.
 
 ## Library picture names
 
-From member-panel-library open a picture. The viewer and image both carry its displayed file title, including punctuation (R-PANEL-02).
+From member-panel-library choose Media, leave the conversation and return. Thumbnail loading stops while away and the filter stays selected on return. Open a picture. The viewer and image both carry its displayed file title, including punctuation (R-PANEL-02).
 
 ## Choosing a picture
 

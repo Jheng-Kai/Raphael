@@ -112,3 +112,40 @@ test("a late chat switch cannot restart polling for a member the panel left", as
   await vi.advanceTimersByTimeAsync(6000);
   expect(api.memberMessagingStatus).not.toHaveBeenCalled();
 });
+
+test("leaving Library stops watching thumbnails and returning keeps the selected filter", async () => {
+  vi.useFakeTimers();
+  const watched = new Set<Element>();
+  vi.stubGlobal("IntersectionObserver", class {
+    observe(node: Element) { watched.add(node); }
+    unobserve(node: Element) { watched.delete(node); }
+    disconnect() { watched.clear(); }
+  });
+  const {shell, hide, show} = mount(1120);
+  const files = [{id: "p", title: "Sketch", kind: "image", attachment_id: "a".repeat(32) + ".png", at_ms: Date.now()}];
+  api.core.mockResolvedValue({files, has_more: false});
+  await shell.load();
+  shell.select(1);
+  shell.setDetails(true);
+  const click = (selector: string) => shell.details.querySelector<HTMLButtonElement>(selector)!.click();
+  click('[data-tab="library"]');
+  await vi.advanceTimersByTimeAsync(0);
+  click('[data-lib-filter="media"]');
+  const picture = () => shell.details.querySelector<HTMLImageElement>('[data-attachment]')!;
+  expect(watched.has(picture())).toBe(true);
+  hide();
+  expect(watched.size).toBe(0);
+  api.core.mockClear();
+  show();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(library()).toEqual([1]);
+  expect(shell.details.querySelector('[data-lib-filter="media"]')?.getAttribute("aria-pressed")).toBe("true");
+  expect(watched.has(picture())).toBe(true);
+  click('[data-tab="details"]');
+  expect(watched.size).toBe(0);
+  click('[data-tab="library"]');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(watched.has(picture())).toBe(true);
+  shell.setDetails(false);
+  expect(watched.size).toBe(0);
+});
