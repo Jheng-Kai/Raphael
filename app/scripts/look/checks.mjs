@@ -7460,11 +7460,12 @@ export function checkRendered(name, context = {}) {
       }
       edges.push({ where, left: round(box.left), right: round(box.right), composer: [round(dock.left), round(dock.right)], owner: owner.length, replies: replies.length, hung });
     };
-    for (const layer of document.querySelectorAll('#app-popover.completion-menu, #app-popover.composer-plus')) {
-      const composer = document.querySelector('[aria-controls="app-popover"]')?.closest('.composer');
+    for (const layer of document.querySelectorAll('#app-popover')) {
+      const anchor = document.querySelector('[aria-controls="app-popover"]'), strip = anchor?.closest('.pending-questions'), side = strip ? "right" : "left";
+      const composer = strip ? anchor.closest('.ra-stage')?.querySelector(':scope > .ra-dock > .composer') : layer.matches('.completion-menu, .composer-plus') && anchor?.closest('.composer');
       if (!composer || !shown(layer)) continue;
       const box = layer.getBoundingClientRect(), dock = composer.getBoundingClientRect();
-      require(Math.abs(box.left - dock.left) <= 0.5 && box.width <= dock.width + 0.5, `what is open over the message box begins on its left edge and is no wider: ${round(box.left)}-${round(box.right)} against ${round(dock.left)}-${round(dock.right)}`);
+      require(Math.abs(box[side] - dock[side]) <= 0.5 && box.width <= dock.width + 0.5, `what is open over the message box stands on its ${side} edge and is no wider: ${round(box.left)}-${round(box.right)} against ${round(dock.left)}-${round(dock.right)}`);
       edges.push({ where: "the open list", left: round(box.left), right: round(box.right), composer: [round(dock.left), round(dock.right)] });
     }
     for (const dock of document.querySelectorAll('.ra-dock, .room-thread-dock')) {

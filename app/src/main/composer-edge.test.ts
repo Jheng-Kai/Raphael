@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
 import { composerEdge } from "./composer-edge";
+import { mountPendingQuestions } from "./pending-questions";
 import { mountSlashMenu } from "./slash-menu";
 import { bindTeamMentions } from "./team-mentions";
-import type { MembersList } from "./types";
-import { closeMenu, menuPlacement } from "./ui";
+import type { MembersList, OwnerQuestion } from "./types";
+import { closeMenu, menuPlacement, openPopover } from "./ui";
 
 vi.mock("./api", () => ({
   membersCommandsList: async () => ({ commands: [{ id: 1, member_id: 0, name: "review", description: "Words", template: "Words" }] }),
@@ -48,4 +49,39 @@ test("the lists after / and @ begin at the message box's left edge after other w
     expect([named.style.left, named.style.maxWidth]).toEqual(["400px", `${wide}px`]);
     closeMenu();
   }
+});
+
+test("what a strip as wide as the box opens ends on the box's right edge, its hairline included", async () => {
+  vi.spyOn(HTMLElement.prototype, "clientLeft", "get").mockReturnValue(1);
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(302);
+  document.head.innerHTML = "<style>.menu { width: 302.4px; }</style>";
+  document.body.innerHTML = `<div class="ra-stage"><div class="thread-scroll"><ol></ol></div></div>`;
+  const scroll = document.querySelector<HTMLElement>(".thread-scroll")!;
+  mountPendingQuestions(scroll.querySelector("ol")!, scroll, async () => {}, () => ["a", "b"].map(id => ({ id, question: id, state: "asked", kind: "ask_owner" }) as OwnerQuestion));
+  await vi.waitFor(() => expect(document.querySelector(".pending-question")).not.toBeNull());
+  const strip = document.querySelector<HTMLElement>(".pending-question")!;
+  strip.getBoundingClientRect = () => new DOMRect(101, 40, 768, 32);
+  strip.click();
+  expect(parseFloat(document.getElementById("app-popover")!.style.left) + 302.4).toBeCloseTo(869, 5);
+  document.head.replaceChildren();
+});
+
+test("a menu hung on a control in the message box moves only as far as the box's edge, and keeps the window's margins when wider", () => {
+  vi.spyOn(HTMLElement.prototype, "clientLeft", "get").mockReturnValue(1);
+  let width = 302;
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => width);
+  const { form } = box(360);
+  const chip = form.appendChild(document.createElement("button"));
+  const placed = (at: number, placement: "start" | "above" | "pointer"): number => {
+    chip.getBoundingClientRect = () => new DOMRect(at, 640, 60, 28);
+    openPopover(chip, "", { className: "menu", role: "dialog", ...(placement === "pointer" ? {} : { placement }) });
+    const left = parseFloat(document.getElementById("app-popover")!.style.left);
+    closeMenu();
+    return left;
+  };
+  expect(placed(420, "start")).toBe(419);
+  expect(placed(600, "start")).toBe(760 - 302);
+  expect(placed(420, "above")).toBe(400);
+  width = 380;
+  expect(placed(600, "start")).toBe(599);
 });
