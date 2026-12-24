@@ -123,8 +123,8 @@ export function settledQuestions(turn: AgentTurn, within: (question: OwnerQuesti
 
 const letter = (index: number): string => String.fromCharCode(65 + index);
 
-const choiceRow = (index: number, words: string, note: string | undefined, attrs: string, multiple: boolean): string =>
-  btn(`<span data-choice-letter><span>${letter(index)}</span>${multiple ? ico("check") : ""}</span>` +
+const choiceRow = (index: number, words: string, note: string | undefined, attrs: string): string =>
+  btn(`<span data-choice-letter><span>${letter(index)}</span>${ico("check")}</span>` +
     `<span class="question-words"><span>${esc(words)}</span>${note ? `<span class="question-note">${esc(note)}</span>` : ""}</span>`, "question-choice", attrs);
 
 export function questionAnswerText(question: OwnerQuestion): string | null {
@@ -143,8 +143,8 @@ function answerMark(question: OwnerQuestion): string {
 
 function waitingForm(question: OwnerQuestion, id: string, multiple: boolean): string {
   const rows = question.options.map((option, index) => choiceRow(index, option, question.descriptions?.[index],
-    ` data-owner-option="${esc(option)}"${multiple ? ' role="checkbox" aria-checked="false"' : ""}`, multiple)).join("") +
-    (question.skip ? choiceRow(question.options.length, t("ownerQuestion.skip"), undefined, " data-owner-skip", false) : "");
+    ` data-owner-option="${esc(option)}"${multiple ? ' role="checkbox" aria-checked="false"' : ""}`)).join("") +
+    (question.skip ? choiceRow(question.options.length, t("ownerQuestion.skip"), undefined, " data-owner-skip") : "");
   const own = question.free_text ? `<div class="question-own question-submit"><textarea class="mb-fin" rows="1" data-owner-answer-input="${id}" aria-label="${esc(t("cards.answer"))}" maxlength="4000" placeholder="${esc(t("cards.answer"))}"></textarea>` +
     (multiple ? "" : btn(esc(t("ownerQuestion.submit")), "sm pri", ' data-owner-answer="text" hidden disabled')) + `</div>` : "";
   return `<div class="owner-question-form">` +

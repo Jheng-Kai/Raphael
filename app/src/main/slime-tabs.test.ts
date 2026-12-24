@@ -156,3 +156,15 @@ test("the swatches stand six and then five in every picker: the row is six swatc
 test("with forced colours the swatches keep their colours and the chosen one has its own border", () => {
   expect(sheet("slime.css")).toContain('\n@media (forced-colors: active) {\n  .mb-family-dot { forced-color-adjust: none; }\n  .mb-slime-tabs > .mb-slime-tablist > .mb-slime-family[aria-selected="true"] { border: 2px solid Highlight; }\n}\n');
 });
+
+test("a slime that could not be saved closes the picker and returns to the face it was opened from", async () => {
+  const picker = open("slime:color:sky");
+  const anchor = document.querySelector("button")!;
+  update.mockResolvedValue(false);
+  picker.querySelector<HTMLElement>("[data-slime-group][data-active] button")!.click();
+  expect(update).toHaveBeenCalledOnce();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(document.getElementById("app-popover")).toBeNull();
+  expect(document.activeElement).toBe(anchor);
+});

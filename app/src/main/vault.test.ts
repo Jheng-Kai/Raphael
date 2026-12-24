@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const api = vi.hoisted(() => ({ core: vi.fn(), connectorsStatus: vi.fn(), connectorsSetKey: vi.fn() }));
 vi.mock("./api", () => api);
 import { createVault, vaultHTML, type VaultEntry } from "./vault";
-import { t } from "./i18n";
+import { setLocale, t } from "./i18n";
 import { closeMenu } from "./ui";
 import { stepOpenLayer } from "./dismissals";
 
@@ -460,7 +460,8 @@ it("a failed vault read says so on one quiet card with Retry, and Retry brings t
   const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
   await controller.load();
   const card = root.querySelector('[role="alert"]')!;
-  expect(card.textContent).toContain(t("vault.error"));
+  expect(card.textContent).toContain(t("vault.loadFailed"));
+  expect(card.textContent).not.toContain(t("vault.error"));
   expect(card.className).toBe("empty-card vault-failed");
   expect(card.querySelector('[data-vault="retry"]')).not.toBeNull();
   expect(root.querySelectorAll(".empty-card")).toHaveLength(1);
@@ -547,4 +548,23 @@ it("a refused save says why on the form's column, the way a refused field does",
   expect(alert.querySelector(".st.err > .dot.err")).not.toBeNull();
   expect(alert.nextElementSibling?.matches(".vault-actions")).toBe(true);
   expect(readFileSync("src/main/vault.css", "utf8").replace(/\r\n/g, "\n")).toContain(".vault .note > .st { align-items: baseline; white-space: normal; }");
+});
+
+const LOAD_FAILED = ["en", "zh-TW", "zh-CN", "ja", "ko", "de", "fr", "es", "pt-BR", "it", "ru", "id", "vi", "th", "tr"] as const;
+
+it("an entry whose values cannot be read says so in the read's own words, in every language", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [] });
+  api.core.mockImplementation(reply);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
+  await controller.load();
+  api.core.mockRejectedValueOnce(new Error("unavailable"));
+  click(root, '[data-vault="edit"]');
+  await vi.waitFor(() => expect(root.querySelector(".vault-unread")).not.toBeNull());
+  expect(root.querySelector(".vault-unread")!.textContent).toContain(t("vault.loadFailed"));
+  const said = new Set<string>();
+  for (const locale of LOAD_FAILED) { setLocale(locale); said.add(t("vault.loadFailed")); }
+  setLocale("zh-TW");
+  expect([said.size, t("vault.loadFailed")]).toEqual([LOAD_FAILED.length, "讀不到保管箱。"]);
 });

@@ -160,6 +160,7 @@ _HELPER = "<script>" + FRAME_NAVIGATION + """
       });
     } finally { restoring = false; }
   };
+  addEventListener('dragenter', event => { if (event.isTrusted && [...(event.dataTransfer?.types ?? [])].includes('Files')) post('drag', {}); }, true);
   for (const type of ['input', 'change']) addEventListener(type, event => { if (!restoring && kept(event.target)) save(); }, true);
   let own = null;
   try { own = window.localStorage; own.length; } catch { own = null; }

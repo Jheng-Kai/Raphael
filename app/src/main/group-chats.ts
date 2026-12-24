@@ -359,7 +359,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     const message = messages.find(item => item.id === Number(control.closest<HTMLElement>("[data-room-message]")?.dataset.roomMessage));
     return message && roomId ? { reactions: message.reactions ?? [], react: (emoji, active) => api.core("rooms.react", { room_id: roomId, message_id: message.id, emoji, active }) } : null;
   }, () => { void refresh(); }, error => toaster.info(describeError(error)));
-  mountOwnerQuestions(thread, () => { void refresh(); });
+  mountOwnerQuestions(thread, () => { void refresh(); }, () => { const id = roomId!; return { origin: composer.el, giveBack: text => giveBack(id, { text, files: [] }) }; });
   const floatingQuestions = mountPendingQuestions(thread, scroll, () => refresh(), () => pendingQuestions && pendingQuestions.room === roomId ? pendingQuestions.questions : [], async turn => {
     let message = messages.find(message => message.turn_id === turn || message.turn?.id === turn);
     const current = roomId;

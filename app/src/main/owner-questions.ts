@@ -1,9 +1,13 @@
 import { ownerQuestionAnswer } from "./api";
 import { cardAttempt, cardFailureReason } from "./card";
+import { t } from "./i18n";
 import { mountMcpProposals } from "./mcp-proposal";
 import { chosenOptions, syncQuestionCard } from "./owner-question-sync";
 import { dropAnswer, keepAnswer, returnAnswers } from "./typed-answers";
 import type { AgentTurn, OwnerQuestion } from "./types";
+import { toaster } from "./ui";
+
+export type LateAnswer = () => { origin?: HTMLElement; giveBack(words: string): void };
 
 export function pageAnswerFor(thread: HTMLElement, pageId: string) {
   const card = thread.querySelector<HTMLElement>(`[data-owner-page="${CSS.escape(pageId)}"][data-card-state="asked"]`);
@@ -13,7 +17,7 @@ export function pageAnswerFor(thread: HTMLElement, pageId: string) {
 
 const rowsOf = (card: Element): HTMLButtonElement[] => [...card.querySelectorAll<HTMLButtonElement>("[data-owner-option], [data-owner-skip]")];
 
-export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): () => void {
+export function mountOwnerQuestions(thread: HTMLElement, changed: () => void, late?: LateAnswer): () => void {
   mountMcpProposals(thread, changed);
   const busy = new Set<string>();
   const observer = new MutationObserver(() => returnAnswers(thread));
@@ -73,7 +77,14 @@ export function mountOwnerQuestions(thread: HTMLElement, changed: () => void): (
     const held = [...card.querySelectorAll<HTMLButtonElement>("button")].filter(control => !control.disabled);
     held.forEach(control => { control.disabled = true; });
     if (field) field.disabled = true;
-    void ownerQuestionAnswer(id, answer).then(() => { dropAnswer(id); changed(); }).catch(error => {
+    const back = answer === null ? undefined : late?.();
+    const words = button.dataset.ownerOption === undefined && !button.hasAttribute("data-owner-skip") ? typed : "";
+    void ownerQuestionAnswer(id, answer).then(result => {
+      dropAnswer(id); changed();
+      if (result?.accepted !== false || !back) return;
+      if (words) back.giveBack(words);
+      toaster.info(t("backend.questionGone"), back.origin);
+    }).catch(error => {
       held.forEach(control => { control.disabled = false; });
       if (field) field.disabled = false;
       syncQuestionCard(card);

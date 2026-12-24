@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /// <reference types="node" />
+import { toaster } from "./ui";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { startComposition } from "./test-support/composition";
@@ -1843,4 +1844,31 @@ test("a failed read prevents an incomplete dictation from being sent after leavi
     expect(back.input.value).toBe("Typed spoken words");
     expect(back.form.querySelector(".cmp-chip")).toBeNull();
   } finally { view.close(); vi.unstubAllGlobals(); }
+});
+
+test.each([false, true])("an answer that comes too late goes back to the message box it was typed beside (side %s)", async side => {
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 12, member_id: 1, text: "Choose", created: 1, status: "done", turn: {
+    id: 12, owner_questions: [{ id: "late-" + side, member_id: 1, turn_id: 12, task_id: 3, kind: "ask_owner", card_id: "",
+      state: "asked", question: "Which day?", options: [], free_text: true, result: null }],
+  } }] });
+  api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "answered", accepted: false });
+  const said = vi.spyOn(toaster, "info");
+  const view = await pane();
+  try {
+    if (side) {
+      api.core.mockResolvedValueOnce({ thread_id: 86 });
+      view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    }
+    await flush();
+    const stage = view.el.querySelector<HTMLElement>(side ? ".room-side-thread" : ":scope > .ra-stage")!;
+    const field = stage.querySelector<HTMLTextAreaElement>("[data-owner-answer-input]")!;
+    field.value = "Next Tuesday";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    stage.querySelector<HTMLButtonElement>('[data-owner-answer="text"]')!.click();
+    await flush();
+    const composer = stage.querySelector<HTMLFormElement>(".composer")!;
+    expect(composer.querySelector<HTMLTextAreaElement>(".cmp-input")!.value).toBe("Next Tuesday");
+    expect(composer.querySelector(".composer-failure")).toBeNull();
+    expect(said).toHaveBeenCalledWith(t("backend.questionGone"), composer);
+  } finally { said.mockRestore(); view.close(); }
 });

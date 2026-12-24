@@ -514,6 +514,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 
 .attachment-drop { position: absolute; inset: 12px; z-index: 12; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); border: 2px dashed var(--accent-text); border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent-soft) 94%, transparent); color: var(--accent-text); font-size: var(--fs-md); font-weight: var(--weight-semibold); pointer-events: none; }
 .attachment-drop[hidden] { display: none; }
+.attachment-drop[data-framed] { pointer-events: auto; }
 .attachment-drop > .i { width: 28px; height: 28px; }
 .attachment-name { display: flex; flex-direction: column; min-width: 0; text-align: start; }
 .attachment-name small { color: var(--text-3); font-size: var(--fs-xs); }

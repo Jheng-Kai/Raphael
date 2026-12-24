@@ -64,6 +64,7 @@ import {
   copyButton,
   esc,
   menuIsOpenFor,
+  closeMenuAndFocus,
   openMenu,
   openMenuOnArrow,
   openPopover,
@@ -222,7 +223,7 @@ export function createSettings(app: AppContext): SettingsPage {
     askInChat(RAPHAEL_ID, "import-skill", "", { words, attachments });
     return true;
   });
-  const services = createServices({ root: el, visible: () => visible && pane === "tools", redraw: () => render(), brain: () => brain, changeSetting: (key, value) => changeBrain(key, value) });
+  const services = createServices({ root: el, visible: () => visible && pane === "tools", redraw: () => render(), brain: () => brain, changeSetting: async (key, value) => { await changeBrain(key, value); } });
   const cliBrains = createCliBrains({ visible: () => visible, redraw: () => render() });
   const providers = createProviders({ root: el, visible: () => visible && pane === "models", redraw: () => render(),
     directoryLead: role => cliDirectoryHTML(cliBrains.view(), role) });
@@ -232,7 +233,7 @@ export function createSettings(app: AppContext): SettingsPage {
   });
   bindUsageReadings(el);
   bindLegendRow(el);
-  const cap = createUsageCap({ limit: () => limitOf(view()), save: (limit) => changeBrain("monthly_limit_usd", limit) });
+  const cap = createUsageCap({ limit: () => limitOf(view()), save: async (limit) => { if (!await changeBrain("monthly_limit_usd", limit)) cap.dismiss(); } });
   app.onEvent((event) => {
     providers.followEvent(event);
     skillLibrary.follow(event);
@@ -580,6 +581,8 @@ export function createSettings(app: AppContext): SettingsPage {
       brain = (await api.settingsSet("languages", result.languages)).settings;
     } catch (err) {
       if (brain) brain = { ...brain, languages: before };
+      const button = el.querySelector<HTMLElement>('[data-k="languages"]');
+      if (button && menuIsOpenFor(button)) closeMenuAndFocus(button);
       toaster.info(describeError(err));
     }
     if (visible) paintLanguages();
@@ -594,15 +597,18 @@ export function createSettings(app: AppContext): SettingsPage {
     if (visible) paintLanguages();
   }
 
-  async function changeBrain(key: keyof BrainSettings, value: string | number | boolean | string[] | null): Promise<void> {
+  async function changeBrain(key: keyof BrainSettings, value: string | number | boolean | string[] | null): Promise<boolean> {
+    let saved = true;
     try {
       brain = (await api.settingsSet(key, value)).settings;
       if (key === "speech_enabled") setReplySpeechEnabled(brain.speech_enabled !== false);
       if (spend) spend = { ...spend, limit_usd: brain.monthly_limit_usd };
     } catch (err) {
+      saved = false;
       toaster.info(describeError(err));
     }
     render();
+    return saved;
   }
 
   async function changeStt(value: string): Promise<void> {
@@ -789,10 +795,10 @@ export function createSettings(app: AppContext): SettingsPage {
     return savingFavorites;
   }
 
-  function chooseModel(role: ModelRole | "image" | "video", id: string): Promise<void> {
-    if (role === "image" || role === "video") return changeBrain(role === "image" ? "image_model" : "video_model", id);
+  async function chooseModel(role: ModelRole | "image" | "video", id: string): Promise<void> {
+    if (role === "image" || role === "video") { await changeBrain(role === "image" ? "image_model" : "video_model", id); return; }
     if (role === "stt") return changeStt(id);
-    return changeBrain("cleanup_model", id);
+    await changeBrain("cleanup_model", id);
   }
 
   async function changeAppearance(value: string): Promise<void> {

@@ -53,6 +53,58 @@ test("a toast shows only in the place it was raised in, and again if that place 
   expect(toastSaying("Added to the dictionary").hidden).toBe(false);
 });
 
+function drawLayers(): void {
+  const rules = [["src/main/styles.css", ".modal-scrim"], ["src/main/members.css", ".mb-scrim"], ["src/main/avatar.css", ".av-crop-scrim"]]
+    .map(([file, selector]) => `${selector} { position: fixed; z-index: ${zIndex(readFileSync(file, "utf8").replace(/\r\n/g, "\n"), selector)}; }`);
+  const style = document.createElement("style");
+  style.textContent = rules.join("\n");
+  document.body.append(style);
+}
+
+function scrim(className: string, parent: Element = document.body): HTMLElement {
+  const el = document.createElement("div");
+  el.className = className;
+  parent.append(el);
+  return el;
+}
+
+const saidIn = (layer: Element): string => layer.querySelector(":scope > .toasts")?.textContent ?? "";
+
+test("a notice stands on the dialog that is drawn over the others, and the one below keeps its own", async () => {
+  drawLayers();
+  const lower = scrim("mb-scrim");
+  toaster.info("Lower");
+  const upper = scrim("mb-scrim");
+  await vi.waitFor(() => expect(toastSaying("Lower").hidden).toBe(true));
+  toaster.info("Upper");
+  expect(saidIn(upper)).toContain("Upper");
+  expect(saidIn(lower)).not.toContain("Upper");
+  expect(toastSaying("Upper").hidden).toBe(false);
+  upper.remove();
+  toaster.info("Back");
+  expect(saidIn(lower)).toContain("Back");
+});
+
+test("how a layer is drawn decides, not the kind of dialog or where it was added", () => {
+  drawLayers();
+  const crop = scrim("av-crop-scrim");
+  const dialog = scrim("mb-scrim");
+  toaster.info("Crop");
+  expect(saidIn(crop)).toContain("Crop");
+  crop.remove();
+  const settings = scrim("modal-scrim");
+  toaster.info("Over settings");
+  expect(saidIn(dialog)).toContain("Over settings");
+  expect(saidIn(settings)).toBe("");
+  dialog.remove();
+  const inside = scrim("mb-scrim", settings);
+  toaster.info("Within");
+  expect(saidIn(inside)).toContain("Within");
+  inside.hidden = true;
+  toaster.info("Settings again");
+  expect(saidIn(settings)).toContain("Settings again");
+});
+
 const visible = () => [...document.querySelectorAll(".toast:not([hidden])")].map(el => el.querySelector("span")?.textContent);
 
 test("one notice speaks at a time and a queued failure keeps its reading time after Undo", () => {

@@ -1,6 +1,6 @@
 import { parseLimit } from "./format";
 import { t } from "./i18n";
-import { type Choice, closeMenu, esc, fieldHTML, menuIsOpenFor, openPopover, patchHTML, placeMenu, tabs, toaster } from "./ui";
+import { type Choice, closeMenu, closeMenuAndFocus, esc, fieldHTML, menuIsOpenFor, openPopover, patchHTML, placeMenu, tabs, toaster } from "./ui";
 
 export type CapMode = "none" | "set";
 
@@ -23,12 +23,14 @@ export interface UsageCap {
   toggle(anchor: HTMLElement): void;
   open(): boolean;
   follow(anchor: HTMLElement | null): void;
+  dismiss(): void;
 }
 
 export function createUsageCap(o: { limit(): number | null; save(limit: number | null): Promise<void> }): UsageCap {
   let panel: HTMLElement | null = null;
   let mode: CapMode = "none", draft = "", invalid = false;
   let moving = false;
+  let shownFor: HTMLElement | undefined;
 
   const draw = (): void => {
     if (!panel) return;
@@ -46,6 +48,7 @@ export function createUsageCap(o: { limit(): number | null; save(limit: number |
   };
 
   function show(anchor: HTMLElement, focus: "choice" | "field" | null): void {
+    shownFor = anchor;
     panel = openPopover(anchor, usageCapHTML({ mode, draft, invalid }), {
       className: "menu usage-cap", role: "dialog", label: t("common.monthlyLimit"),
       anchorRect: () => {
@@ -91,6 +94,13 @@ export function createUsageCap(o: { limit(): number | null; save(limit: number |
   }
 
   return {
+    dismiss() {
+      const gear = shownFor;
+      if (!panel || !gear || !menuIsOpenFor(gear)) return;
+      moving = true;
+      try { closeMenuAndFocus(gear); } finally { moving = false; }
+      panel = null;
+    },
     toggle(anchor) {
       if (panel && menuIsOpenFor(anchor)) { closeMenu(); anchor.focus({ preventScroll: true }); return; }
       const limit = o.limit();

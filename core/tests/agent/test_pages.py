@@ -1164,3 +1164,10 @@ def test_a_page_that_paints_nothing_is_taken_to_stand_on_the_apps_own_ground():
     body = document({"title": "t", "html": "<p>x</p>", "source": "html", "network": {}}, "dark")
     grounds = [[int(THEME[theme]["bg"][at:at + 2], 16) for at in (1, 3, 5)] for theme in ("dark", "light")]
     assert f"colorScheme === 'dark' ? {grounds[0]} : {grounds[1]};" in body
+
+
+def test_the_helper_tells_the_window_only_that_a_drag_carrying_files_entered_the_page():
+    from raphael_core.agent.pages import _HELPER
+    line = next(line for line in _HELPER.splitlines() if "'dragenter'" in line)
+    assert "event.isTrusted" in line and "includes('Files')" in line and "post('drag', {})" in line
+    assert ".files" not in line and "getData" not in line

@@ -29,7 +29,7 @@ import { Cleared } from "../cleared";
 import { installLinkOpener } from "../link-opener";
 import { createAgent } from "./agent";
 import { emblemTextureArrived, setAvatar } from "../avatar";
-import { getLocale, setLocale } from "../i18n";
+import { getLocale, setLocale, t } from "../i18n";
 import { setSlimeState } from "../slime";
 import * as ui from "../ui";
 
@@ -1043,5 +1043,26 @@ test("a page opened and closed during a file read cancels Send in a conversation
   finish(); await flush();
   expect(api.agentAskText).not.toHaveBeenCalled();
   expect(form.querySelector(".cmp-chip")?.textContent).toContain("read.txt");
+  agent.hide();
+});
+
+test("an answer that comes too late goes back to the message box without a Retry", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { owner_questions: [{
+    id: "late", kind: "ask_owner", state: "asked", question: "Which day?", options: [], free_text: true,
+    task_id: 1, turn_id: 1, member_id: 0, card_id: "", result: null,
+  }] })] });
+  api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "answered", accepted: false });
+  const said = vi.spyOn(ui.toaster, "info");
+  const agent = mount(); await flush();
+  const field = agent.el.querySelector<HTMLTextAreaElement>("[data-owner-answer-input]")!;
+  field.value = "Next Tuesday";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  agent.el.querySelector<HTMLButtonElement>('[data-owner-answer="text"]')!.click();
+  await flush();
+  const form = agent.el.querySelector<HTMLFormElement>(".ra-stage > .ra-dock .composer")!;
+  expect(form.querySelector<HTMLTextAreaElement>(".cmp-input")!.value).toBe("Next Tuesday");
+  expect(form.querySelector(".composer-failure")).toBeNull();
+  expect(said).toHaveBeenCalledWith(t("backend.questionGone"), form);
+  said.mockRestore();
   agent.hide();
 });

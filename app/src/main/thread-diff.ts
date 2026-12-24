@@ -40,7 +40,7 @@ function handoffSkeleton(html: string): string {
 const LIVE_TOOLTIP = /(class="live-presence"[^>]*?) data-tooltip="[^"]*"/g;
 const LIVE_LABEL = /(<span class="live-action[^"]*">)[^<]*/g;
 
-const FILLED_IN = 'input, textarea, [data-inline-setup], [data-owner-option][aria-checked="true"], [data-card-disclosure][aria-expanded="true"]';
+const FILLED_IN = 'input, textarea, [data-inline-setup], [data-owner-option][aria-checked="true"], [aria-current="true"].question-choice, [data-card-disclosure][aria-expanded="true"]';
 
 let lastSkeleton = ["", ""];
 function liveSkeleton(html: string): string {

@@ -348,6 +348,16 @@ test("the access menu ticks characters one by one and turns into the whole team 
   expect(accessOf(root, "set:1")).toBe("整個團隊");
 });
 
+test("a refused access choice closes the access menu and returns to its button", async () => {
+  const { root } = await setup(method => method === "skills.library.update" ? Promise.reject(new Error("refused")) : {});
+  press(root, '[data-skl="access"][data-key="set:1"]');
+  press(root, '.skl-access-menu [data-member="1"]');
+  await settle();
+  expect(document.querySelector(".skl-access-menu")).toBeNull();
+  expect(document.activeElement).toBe(root.querySelector('[data-skl="access"][data-key="set:1"]'));
+  expect(accessOf(root, "set:1")).toBe("還沒給任何人");
+});
+
 test("quick changes in the access menu build on the newest choice, whatever order the saves come back in", async () => {
   const held: Array<() => void> = [];
   const { root } = await setup((method, params) => method === "skills.library.update"

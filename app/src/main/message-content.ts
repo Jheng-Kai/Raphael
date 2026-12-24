@@ -47,8 +47,10 @@ function pathHTML(path: string, query: string, teamChip = true, name?: string, l
   return `<code${candidate ? ` data-message-path="${esc(shown)}"` : ""}${name || lines ? ` title="${esc(shown)}"` : ""}>${highlightHTML((name ?? shown) + lines, query)}</code>`;
 }
 
+const JOINS_A_PATH = /[\p{L}\p{N}\p{M}\p{Sc}/\\.\-_~@%=:&+#?*<)\]}…]$/u;
+
 function barePath(text: string, at: number): string {
-  if (at && !/[\s([{"'“‘（「『]/.test(text[at - 1])) return "";
+  if (at && JOINS_A_PATH.test(text.slice(Math.max(0, at - 2), at))) return "";
   const char = text[at];
   if (char !== "/" && text[at + 1] !== ":") return "";
   const path = /^(?:\/(?!\/)(?:[A-Za-z]:[\\/])?|[A-Za-z]:[\\/])[^\s<>"'`()[\]{}，。！？；：、）】」』]+/.exec(text.slice(at))?.[0];
@@ -349,7 +351,8 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?
       const tight = first && singleParagraph(first) && blocks.slice(1).every(child => child.type === "list");
       const classes = [task && "message-task", apart && "is-apart", !tight && "has-blocks"].filter(Boolean).join(" ");
       const box = task ? `<input type="checkbox" disabled${task.done ? " checked" : ""} aria-label="${esc(task.words)}">` : "";
-      const body = blocks.map(child => tight && child === first ? textHTML(first.source, words, true) : draw(child)).join("");
+      const line = (source: string): string => task ? `<span>${textHTML(source, words, true)}</span>` : textHTML(source, words, true);
+      const body = blocks.map(child => tight && child === first ? line(first.source) : draw(child)).join("");
       return `<li${classes ? ` class="${classes}"` : ""}>${box}${body}</li>`;
     });
     return `<${tag}${block.start === null ? "" : ` start="${block.start}"`}>${items.join("")}</${tag}>`;
