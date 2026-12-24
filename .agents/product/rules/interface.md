@@ -182,7 +182,7 @@ Layout, controls, menus, floating surfaces, the sidebar, navigation, colours, wo
 
 | ID | Date | Rule | Check | Severity | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| R-UI-175 | | Pressing a language row in `transcription.title` ("Languages you speak") keeps the picker open and immediately updates the check, `aria-pressed`, the written form, the selected count and the Settings summary together. A written-form submenu closes before its anchor is redrawn. | vitest, look | hard | app/src/main/pages/settings-providers.test.ts::pressing a spoken language redraws the picker and Settings row with the variants submenu open: %s; dictation-language-untick |
+| R-UI-175 | 2026-12-24 | Pressing a language row in `transcription.title` ("Languages you speak") keeps the picker open and immediately updates the check, `aria-pressed`, the written form, the selected count and the Settings summary together. Refreshing Settings with the written-form submenu open keeps both levels, the focused variant and the checks. | vitest, look | hard | app/src/main/pages/settings-providers.test.ts::a refresh keeps the spoken language menu, focused variant, checks and summary together; app/src/main/pages/settings-providers.test.ts::pressing a spoken language redraws the picker and Settings row with the variants submenu open: %s; dictation-language-untick |
 
 ## Choosing people shows their faces, and a choice is never a box on the left
 

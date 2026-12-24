@@ -564,7 +564,10 @@ function listenForMenuEvents(): void {
   );
 }
 
-export const menuIsOpenFor = (anchor: HTMLElement): boolean => menu?.anchor === anchor;
+export function menuIsOpenFor(anchor: HTMLElement): boolean {
+  for (let level = menu; level; level = level.parent) if (level.anchor === anchor) return true;
+  return false;
+}
 
 export function openMenuOnArrow(e: KeyboardEvent): boolean {
   if (e.defaultPrevented || (e.key !== "ArrowDown" && e.key !== "ArrowUp") || !(e.target instanceof Element)) return false;

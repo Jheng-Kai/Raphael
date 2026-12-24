@@ -1,5 +1,7 @@
 # Settings and appearance
 
+R-UI-175. Open a spoken language variant menu and focus an unchecked choice. Refresh Settings, select it, then reopen. Check both levels, ticks, focus and summary.
+
 R-CHOOSER-01. Refresh the catalogue with the sort menu open, then the maker menu. Select the focused choice and check the chip, matching results and returned focus.
 
 R-FIELD-ERROR-01. Refuse both a new and an edited safety rule. Correct one and check that only its alert and red edge disappear. Repeat with a refused messaging token.
