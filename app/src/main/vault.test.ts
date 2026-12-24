@@ -380,3 +380,12 @@ it("the rows of an import stand on the line of the words above them in the two-l
   expect(css).toContain(".vault-preview .room-row-name strong { line-height: 20px; }");
   expect(readFileSync("src/main/automations.css", "utf8")).not.toMatch(/room-row\[aria-pressed="true"\] \{ background/);
 });
+
+it("a field with its label above it says nothing inside it, and is still named by the label", async () => {
+  const { root, controller } = await setup();
+  await openPage(root, "contact");
+  const fields = [...root.querySelectorAll<HTMLInputElement>("#vault-label, #vault-hint")];
+  expect(controller.view().kind).toBe("contact");
+  expect(fields.map(input => [input.placeholder, input.getAttribute("aria-label") === input.closest(".vault-secret")?.querySelector(".vault-field-label")?.textContent]))
+    .toEqual([["", true], ["", true]]);
+});

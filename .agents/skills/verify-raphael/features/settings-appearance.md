@@ -480,7 +480,8 @@ card kinds, counted list filters, a label and a one-line owner hint. The vault i
 team's (R-VAULT-08): every entry, program key and the Composio key reaches every member, with
 no member choice and no switch, on a new entry's page, an entry's page, an import or a row.
 The counted filters browse records; they are not setting-value controls.
-Use the shared fieldHTML and openMenu. Nothing in Safety is a box to tick (R-UI-174): the
+Use the shared fieldHTML and openMenu. A field with its label above it
+has no placeholder; the label names it. Nothing in Safety is a box to tick (R-UI-174): the
 rows of an imported file's preview are the group dialog's kind (`.room-row`, one button with
 `aria-pressed`), an entry's label over its site and the round check at the right edge, all
 chosen at first; the check alone says a row is chosen, no row is filled at rest and the pointer's wash is the
