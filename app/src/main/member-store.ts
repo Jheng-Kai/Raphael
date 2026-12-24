@@ -7,7 +7,7 @@ import { type Dialog, openDialog } from "./member-dialogs";
 import { openTemplateGallery, previewTemplate } from "./member-templates";
 import { slimeFaceHTML } from "./slime";
 import type { Member, NewMember } from "./types";
-import { btn, esc } from "./ui";
+import { btn, esc, ico } from "./ui";
 import { findsName } from "./find-match";
 
 export interface CatalogEntry {
@@ -29,7 +29,7 @@ export function openMemberStore(o: { groupId: number | null; create(member: NewM
 export function mountMemberStore(root: HTMLElement, create: (member: NewMember) => Promise<Member | null>, groupId: number | null, done: () => void): void {
   let entries: CatalogEntry[] = [], category = "", query = "", offline = false, closed = false;
   root.innerHTML =
-    `<div class="store-bar"><label class="mp-label">${esc(t("store.search"))}<input class="mb-fin" data-store-search type="search"></label>${btn(esc(t("template.gallery")), "", ' data-dlg="templates"')}</div>` +
+    `<div class="store-bar"><label class="field search">${ico("search")}<input data-store-search type="search" autocomplete="off" spellcheck="false" placeholder="${esc(t("store.search"))}" aria-label="${esc(t("store.search"))}"></label>${btn(esc(t("template.gallery")), "", ' data-dlg="templates"')}</div>` +
     `<div class="store-categories" role="group" aria-label="${esc(t("store.categories"))}">${["", ...categories].map(id => btn(esc(id ? t(categoryKeys[id as typeof categories[number]]) : t("store.all")), "sm", ` data-dlg="category" data-category="${id}" aria-pressed="${!id}"`)).join("")}</div>` +
     `<div class="store-results" aria-live="polite">${loadingHTML(t("store.loading"))}</div>`;
   root.addEventListener("click", event => {
@@ -47,9 +47,10 @@ export function mountMemberStore(root: HTMLElement, create: (member: NewMember) 
     if (!root.isConnected) return;
     for (const chip of root.querySelectorAll<HTMLElement>("[data-category]")) chip.setAttribute("aria-pressed", String(chip.dataset.category === category));
     const filtered = entries.filter(e => (!category || e.category === category) && (`${e.name} ${e.creator} ${e.summary}`.toLocaleLowerCase().includes(query) || findsName([e.name, e.creator], query)));
-    const card = (e: CatalogEntry): string => `<article class="store-entry">${slimeFaceHTML({id:-1,avatar:`slime:${e.avatar}`}, 54)}<div><h3>${esc(e.name)}</h3><p class="note">${esc(t("store.creator", {p0:e.creator}))}</p><p class="store-summary" title="${esc(e.summary)}">${esc(e.summary)}</p></div>${btn(esc(t("template.import")), "sm", ` data-dlg="store-preview" data-id="${esc(e.id)}"`)}</article>`;
+    const card = (e: CatalogEntry): string => `<article class="store-entry">${slimeFaceHTML({id:-1,avatar:`slime:${e.avatar}`}, 40)}<div><h3>${esc(e.name)}</h3><p class="note">${esc(t("store.creator", {p0:e.creator}))}</p><p class="store-summary" title="${esc(e.summary)}">${esc(e.summary)}</p></div>${btn(esc(t("template.import")), "sm", ` data-dlg="store-preview" data-id="${esc(e.id)}"`)}</article>`;
     const featured = !category && !query ? filtered.filter(e => e.featured) : [];
-    for (const control of root.querySelectorAll<HTMLElement>(".mp-label, .store-categories")) control.hidden = closed;    if (closed) { root.querySelector(".store-results")!.innerHTML = `<p class="note" data-store-closed>${esc(t("store.notOpen"))}</p>`; return; }
+    for (const control of root.querySelectorAll<HTMLElement>(".field, .store-categories")) control.hidden = closed;
+    if (closed) { root.querySelector(".store-results")!.innerHTML = `<p class="note" data-store-closed>${esc(t("store.notOpen"))}</p>`; return; }
     root.querySelector(".store-results")!.innerHTML = (offline ? `<p class="note">${esc(t(entries.length ? "store.cached" : "store.empty"))}</p>` : "") +
       (featured.length ? `<h3>${esc(t("store.featured"))}</h3><div class="store-featured">${featured.map(card).join("")}</div>` : "") +
       (filtered.length ? `<h3>${esc(t("store.all"))}</h3><div class="store-grid">${filtered.map(card).join("")}</div>` : offline ? "" : `<p class="note">${esc(t("store.empty"))}</p>`);
