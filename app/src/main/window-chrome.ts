@@ -50,7 +50,8 @@ export function followConversationChrome(main: HTMLElement, chrome: HTMLElement)
     chrome.toggleAttribute("data-creator-caption", scrims.length > 0 && scrims.every(scrim => scrim.classList.contains("cr-scrim")));
     chrome.toggleAttribute("data-member-dialog", dialog);
     chrome.toggleAttribute("data-caption-dimmed", !!search || dialog);
-    chrome.toggleAttribute("data-conversation-drag", header && !covered);
+    const storeAlone = scrims.length > 0 && !dialog && !search;
+    chrome.toggleAttribute("data-conversation-drag", storeAlone || (header && !covered));
   }
 }
 

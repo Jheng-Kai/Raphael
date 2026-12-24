@@ -48,7 +48,7 @@ test("what stands on the page by itself is a step lighter than the page in both 
     "proactive.css": [".rz-card"],
   };
   for (const [file, selectors] of Object.entries(standing)) for (const selector of selectors) expect(rule(read(file), selector), selector).toContain("background: var(--rise)");
-  const heads = ":is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon";
+  const heads = ":is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover, .store-dialog) .btn.icon";
   expect(rule(styles, `${heads}, .page-agent .cmp-bar .btn.cmp-attach, .page-agent .cmp-bar .btn.cmp-voice`)).toContain("border: var(--hair) solid var(--row-line); border-radius: var(--r-pill); background: var(--rise);");
   expect(rule(styles, `${heads}:is(:hover, [aria-expanded="true"]):not(:disabled)`)).toContain("background: var(--rise-wash)");
   expect(rule(styles, ['attach', 'voice'].map(name => `.page-agent .cmp-bar .btn.cmp-${name}:is(:hover, [aria-expanded="true"]):not(:disabled)`).join(", "))).toContain("background: var(--float-ctl-hover)");

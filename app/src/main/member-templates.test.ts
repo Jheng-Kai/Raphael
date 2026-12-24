@@ -107,6 +107,14 @@ test("skill delimiters accept the whitespace allowed by the skill store", () => 
   expect(document.querySelector('.tpl-row .template-text')!.textContent).toBe('Keep this body.');
 });
 
+test.each([[false, "store.empty"], [true, "store.empty"]] as const)("an empty catalogue (offline %s) is one quiet line in a card", async (offline, key) => {
+  api.core.mockImplementation(async () => ({entries:[], offline}));
+  const store = openMemberStore({groupId:null, create: vi.fn(async () => null)});
+  for (let i=0;i<6;i++) await Promise.resolve();
+  expect(store.el.querySelector(".store-results > .slist > .store-empty")!.textContent).toBe(t(key));
+  expect(store.el.querySelector(".store-results > .note")).toBeNull();
+});
+
 test("store filtering stays local and install carries catalogue identity", async () => {
   const create = vi.fn(async () => null);
   api.core.mockImplementation(async (_method, p) => p.action === "catalog" ? {entries:[
@@ -123,6 +131,7 @@ test("store filtering stays local and install carries catalogue identity", async
   expect(store.el.querySelector('.tabs, [role="tab"], #mb-new-name')).toBeNull();
   expect(store.el.closest(".mb-scrim")!.classList.contains("store-scrim")).toBe(true);
   expect(document.querySelectorAll(".store-dialog")).toHaveLength(1);
+  expect(store.el.querySelector(".mb-dlg-head")!.hasAttribute("data-window-drag")).toBe(true);
   expect(document.activeElement).toBe(input);
   input.value = ""; input.dispatchEvent(new Event("input"));
   document.querySelector<HTMLButtonElement>('[data-category="engineering"]')!.click();
