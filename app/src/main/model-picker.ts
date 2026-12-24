@@ -15,7 +15,7 @@ import { genericMark } from "./service-mark";
 import { CLIS, cliModels } from "./cli-brains";
 import { knownClis } from "./brain-lists";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, ModelCatalog, ModelRole, ModelProvider } from "./types";
-import { CHECK, btn, esc, ico, openMenu, sel } from "./ui";
+import { CHECK, btn, dotted, esc, ico, openMenu, row, sel } from "./ui";
 import { confirmDelete, openDialog, type Dialog } from "./member-dialogs";
 
 export type PickerSort = "price" | "name" | "newest";
@@ -86,7 +86,7 @@ export function priceDescription(model: CatalogModel, role: PickerRole): string 
 }
 
 export function priceHTML(text: string): string {
-  return text.split(" · ").map((part, index) => `<span class="price-part">${index ? "· " : ""}${esc(part)}</span>`).join(" ");
+  return text.split(" · ").map((part, index, parts) => `<span class="price-part">${esc(part)}${index < parts.length - 1 ? "\u00a0·" : ""}</span>`).join(" ");
 }
 
 function mediaPrice(model: CatalogModel): string {
@@ -555,6 +555,14 @@ function buttonHTML(o: ModelPickerLook): string {
 }
 
 export const modelPickerHTML = (o: ModelPickerLook): string => `<span class="mp-slot" data-model-picker="${o.role}">${buttonHTML(o)}</span>`;
+
+function sourceHTML(o: ModelPickerLook): string {
+  const { source, off } = modelPickerSelection(o);
+  return `<span class="mp-from${off ? " is-off" : ""}">${esc(dotted(source))}</span>`;
+}
+
+export const modelRowHTML = (o: ModelPickerLook, price = "", { label = o.label, cls = "row-model", attrs = "" } = {}): string =>
+  row(esc(label), `${sourceHTML(o)} ${price}`, modelPickerHTML(o), { cls, attrs });
 const mounted = new WeakMap<HTMLElement, MountedPicker>();
 let opened: MountedPicker | null = null;
 export function mountModelPicker(container: HTMLElement, options: ModelPickerOptions): ModelPicker {
@@ -653,7 +661,7 @@ export function listHTML(list: PickerList, selected = list.current, models: read
     const price = lead ? "" : chooserPrice(model, models, list.role);
     return `<div class="mc-item"><button type="button" role="radio" class="mc-row mp-opt${lead ? " mp-lead" : ""}" aria-checked="${chosen}" data-model="${esc(model.id)}" data-id="${esc(model.id)}"${chosen ? ' data-current="true"' : ""}${!usable ? ' disabled aria-disabled="true"' : ""}>` +
       `<span class="mc-radio" aria-hidden="true"></span>${lead ? "" : modelMark(model)}<span class="mc-model"><span class="mc-model-line"><strong>${esc(model.name)}</strong></span>` +
-      `<span class="mc-description">${esc(sub)}</span></span>${price ? `<span class="mc-price num">${priceHTML(price)}</span>` : ""}</button>` +
+      `<span class="mc-description">${esc(dotted(sub))}</span></span>${price ? `<span class="mc-price num">${priceHTML(price)}</span>` : ""}</button>` +
       (stars && !lead ? `<button type="button" class="mp-star" data-star="${esc(model.id)}" aria-pressed="${starred}" aria-label="${esc(t(starred ? "picker.favRemove" : "picker.favAdd", { p0: model.name }))}">${ico("star")}</button>` : "") + `</div>`;
   }).join("");
 }
@@ -714,6 +722,8 @@ class MountedPicker implements ModelPicker {
 
   private paintButton(): void {
     const face = buttonFace(this.o); this.button.innerHTML = face.inner;
+    const source = this.button.closest(".row")?.querySelector(".mp-from");
+    if (source) source.outerHTML = sourceHTML(this.o);
     this.button.setAttribute("aria-label", face.label); this.button.disabled = !!this.o.disabled;
     this.button.setAttribute("aria-expanded", String(this.isOpen));
   }
@@ -777,9 +787,9 @@ class MountedPicker implements ModelPicker {
         return `<button type="button" class="btn mc-source" data-source="${esc(source.id)}" aria-pressed="${this.source === source.id}">${sourceMark(source)}<span><strong>${esc(source.name)}</strong><small>${esc(status)}</small></span>${source.id === (this.o.local?.active ? "local-speech" : savedSource) ? '<i class="mc-current" aria-hidden="true"></i>' : ""}</button>`;
       }).join("") + note + `</section>`;
     }).join("");
-    const inherit = this.o.lead ? `<button type="button" class="btn mc-inherit" data-model="${esc(this.o.lead.id)}" aria-pressed="${this.draft === this.o.lead.id}">${esc(this.o.lead.name)}</button>` : "";
+    const inherit = this.o.lead ? `<button type="button" class="btn mc-inherit" data-model="${esc(this.o.lead.id)}" aria-pressed="${this.draft === this.o.lead.id}"><span class="mc-radio" aria-hidden="true"></span>${esc(this.o.lead.name)}</button>` : "";
     const sourcesTop = this.dialog.el.querySelector(".mc-source-list")?.scrollTop ?? 0;
-    this.dialog.el.querySelector(".mb-dlg-body")!.innerHTML = `<div class="mc-layout"><aside class="mc-rail">${inherit}<div class="mc-source-list">${rail}</div>${btn(`${ico("plus")}${esc(t("chooser.sources"))}`, "", ' data-dlg="sources"')}</aside><div class="mc-pane"></div></div>`;
+    this.dialog.el.querySelector(".mb-dlg-body")!.innerHTML = `<div class="mc-layout"><aside class="mc-rail">${inherit}<div class="mc-source-list">${rail}</div>${btn(`${ico("plus")}${esc(t("chooser.sources"))}`, "mc-add", ' data-dlg="sources"')}</aside><div class="mc-pane"></div></div>`;
     this.paintPane();
     const sourceList = this.dialog.el.querySelector(".mc-source-list");
     if (sourceList) sourceList.scrollTop = sourcesTop;
@@ -806,7 +816,7 @@ class MountedPicker implements ModelPicker {
     }
     if (source.models.length > 12) {
       const makers = providerChoices(source.models);
-      pane.innerHTML += `<div class="mc-tools"><input type="search" class="mc-search" aria-label="${esc(t("chooser.search"))}" placeholder="${esc(t("chooser.search"))}" value="${esc(this.query)}">` +
+      pane.innerHTML += `<div class="mc-tools"><label class="field search">${ico("search")}<input type="search" class="mc-search" autocomplete="off" spellcheck="false" aria-label="${esc(t("chooser.search"))}" placeholder="${esc(t("chooser.search"))}" value="${esc(this.query)}"></label>` +
         (source.group === "subscriptions" ? "" : sel(sortChoices(), this.sort, t("chooser.sort"), " data-sort")) + (makers.length > 2 ? sel(makers, this.maker, t("chooser.maker"), " data-maker") : "") + `</div>`;
     }
     pane.innerHTML += `<div class="mc-scroll"><div class="mc-list" role="radiogroup" aria-label="${esc(t("chooser.title"))}"></div></div><div class="mc-effort"></div>`;

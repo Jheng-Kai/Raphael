@@ -9,5 +9,5 @@
 .startup-update .missing-note { display: block; margin: 0; text-wrap: balance; }
 .startup-update-result { margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
 .startup-update.is-latest { gap: var(--sp-4); }
-.startup-update.is-latest .startup-update-result { color: var(--text); font-size: var(--fs-md); }
+.startup-update.is-latest .startup-update-result { color: var(--text); font-size: var(--fs-sm); }
 .startup-slime { display: inline-flex; align-items: flex-end; justify-content: center; width: 96px; height: 96px; container-type: size; }

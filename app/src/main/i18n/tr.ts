@@ -891,7 +891,7 @@ export const tr = {
   "chooser.sources": "Başka kaynak bağla",
   "chooser.use": "Bu modeli kullan",
   "chooser.downloadUse": "İndir ve kullan",
-  "chooser.selection": "Seçilen:",
+  "chooser.selection": "Seçilen: ",
   "chooser.effort": "Akıl yürütme çabası",
   "chooser.favorites": "Favoriler",
   "chooser.all": "Tüm modeller",

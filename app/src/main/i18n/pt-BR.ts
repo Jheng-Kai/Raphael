@@ -891,7 +891,7 @@ export const ptBR = {
   "chooser.sources": "Conectar outra fonte",
   "chooser.use": "Usar este modelo",
   "chooser.downloadUse": "Baixar e usar",
-  "chooser.selection": "Selecionado:",
+  "chooser.selection": "Selecionado: ",
   "chooser.effort": "Esforço de raciocínio",
   "chooser.favorites": "Favoritos",
   "chooser.all": "Todos os modelos",

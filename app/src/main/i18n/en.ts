@@ -606,7 +606,7 @@ export const en = {
   "chooser.sources": "Connect another source",
   "chooser.use": "Use this model",
   "chooser.downloadUse": "Download and use",
-  "chooser.selection": "Selected:",
+  "chooser.selection": "Selected: ",
   "chooser.effort": "Reasoning effort",
   "chooser.favorites": "Favorites",
   "chooser.all": "All models",

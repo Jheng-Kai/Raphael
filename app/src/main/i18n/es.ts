@@ -891,7 +891,7 @@ export const es = {
   "chooser.sources": "Conectar otra fuente",
   "chooser.use": "Usar este modelo",
   "chooser.downloadUse": "Descargar y usar",
-  "chooser.selection": "Seleccionado:",
+  "chooser.selection": "Seleccionado: ",
   "chooser.effort": "Esfuerzo de razonamiento",
   "chooser.favorites": "Favoritos",
   "chooser.all": "Todos los modelos",

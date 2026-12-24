@@ -241,7 +241,7 @@ test("a store that is not open says so plainly, asks nothing of any entry and sh
   await flush();
   expect(store.el.querySelector("[data-store-closed]")!.textContent).toBe(t("store.notOpen"));
   expect(store.el.querySelector<HTMLElement>(".store-categories")!.hidden).toBe(true);
-  expect(store.el.querySelector<HTMLElement>("[data-store-search]")!.closest("label")!.hidden).toBe(true);
+  expect(store.el.querySelector<HTMLElement>("[data-store-search]")!.closest<HTMLElement>(".field.search")!.hidden).toBe(true);
   expect(store.el.querySelector<HTMLElement>('[data-dlg="templates"]')!.hidden).toBe(false);
   expect(store.el.querySelectorAll(".store-entry")).toHaveLength(0);
   expect(api.core).toHaveBeenCalledTimes(1);

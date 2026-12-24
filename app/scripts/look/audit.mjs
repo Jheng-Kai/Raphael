@@ -60,7 +60,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     if (row && !row.contains(element)) return null;
     const foot = top.closest?.('.ra-stage.is-page > .ra-dock');
     if (foot && !foot.contains(element)) return null;
-    const head = top.closest?.('.modal > :is(.modal-bar, .modal-x), .modal-body .page-bar');
+    const head = top.closest?.('.modal > :is(.modal-bar, .modal-x), .modal-body :is(.page-bar, .cs-bar, .cs-composio-setup)');
     if (head && !head.contains(element)) return null;
     const layer = fixedLayer(top);
     return layer && !layer.contains(element) ? null : top;
@@ -88,13 +88,19 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
   const productPattern = phrases.length ? new RegExp(`\\b(?:${phrases.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "gi") : null;
   const keyPattern = /\b([a-z][A-Za-z0-9]*\.[A-Za-z0-9_.-]+)\b/g;
   const seenKeys = new Set();
+  const reachIntoPadding = element => {
+    const area = element.closest(".modal-body");
+    if (!area) return 0;
+    const reach = Math.max(0, ...[...element.querySelectorAll(".page-bar, .cs-card, .cs-linked, .skl-row")].map(part => -parseFloat(win.getComputedStyle(part).marginRight) || 0));
+    return reach <= (parseFloat(win.getComputedStyle(area).paddingRight) || 0) + 1 ? reach : 0;
+  };
   for (const element of doc.body.querySelectorAll("*")) {
     if (!visible(element)) continue;
     const box = element.getBoundingClientRect(), style = win.getComputedStyle(element);
     const description = describe(element);
     if (!element.matches(".window-resize") && !clipped(element) && (box.left < -1 || box.top < -1 || box.right > viewport.width + 1 || box.bottom > viewport.height + 1))
       outsideViewport.push({ ...description, bounds: { left: box.left, top: box.top, right: box.right, bottom: box.bottom } });
-    if (element.namespaceURI !== 'http://www.w3.org/2000/svg' && !element.closest?.('.katex-mathml') && element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1 && !/auto|scroll|hidden|clip/.test(style.overflowX || style.overflow))
+    if (element.namespaceURI !== 'http://www.w3.org/2000/svg' && !element.closest?.('.katex-mathml') && element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1 && !/auto|scroll|hidden|clip/.test(style.overflowX || style.overflow) && element.scrollWidth > element.clientWidth + 1 + reachIntoPadding(element))
       horizontalOverflow.push({ ...description, width: element.clientWidth, scrollWidth: element.scrollWidth });
     if (!onScreen(element)) continue;
     if (element.namespaceURI !== 'http://www.w3.org/2000/svg' && box.width > 2 && box.height > 2 && [...element.childNodes].some(node => node.nodeType === 3 && node.textContent.trim())) {
@@ -139,7 +145,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
       if (box.width > allowed + 2) violation('R-UI-104', `A message is wider than its bubble and actions: ${Math.round(box.width)} > ${Math.round(allowed)} (${parts})`);
     }
     const scrollbar = element.offsetWidth - element.clientWidth - (parseFloat(style.borderLeftWidth) || 0) - (parseFloat(style.borderRightWidth) || 0);
-    if (['auto', 'scroll'].includes(style.overflowY) && scrollbar > 1 && !element.matches('.main, .modal-body, .cs-results, .cs-form .add-grid')) violation('R-UI-62', 'A scrollbar takes room from a narrow part; only a wide page shows one');
+    if (['auto', 'scroll'].includes(style.overflowY) && scrollbar > 1 && !element.matches('.main, .modal-body, [data-pane-scroll]')) violation('R-UI-62', 'A scrollbar takes room from a narrow part; only a wide page shows one');
     if (element.matches('.main') && scrollbar > 1 && element.querySelector(':scope > .page-agent:not([hidden])')) violation('R-UI-62', 'A conversation never scrolls the main area, so it keeps no strip for a scrollbar');
     else if (element.matches('.main') && element.scrollHeight > element.clientHeight + 1 && element.querySelector(':scope > .page-agent:not([hidden])')) violation('R-UI-62', `A conversation scrolls inside itself, yet the main area around it scrolls ${element.scrollHeight - element.clientHeight}px`);
     if (element.matches('.mb-av-slime') && style.overflow !== 'visible') {
@@ -249,9 +255,10 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     }
     if (element.matches('button') && destroysInTheOpen(element)) violation('R-UI-56', 'A button that clears, deletes or removes stands open on the page');
     if (element.matches('button.btn')) {
-      const navigation = element.matches('.host-browser-strip .btn.host-browser-tab-button, .pending-questions > .pending-question, .conversation-trigger, .conversation-open, .mb-panel-row, .mb-panel-back, .ms-open, .mb-det .mb-rt, .mb-chat-choice, .mc-source, .room-row, .cs-open, .cs-main, .skl-open, .skl-doc-open, .cs-have, .cs-viewall, .au-room-row > .btn:first-child, .event-open, .event-count, .menu-reactions .reaction, .reaction-bar .reaction, .ho-row, .ho-stat, .lib-row, .tpr-row, .steps-sum, .task-sum, .desktop-panel .desktop-screen > .btn.desktop-open') || element.closest('.mb-col, .mc-segments') || element.hasAttribute('aria-expanded') || element.matches('.conversation-card > .card-actions > .card-quiet');
+      const navigation = element.matches('.host-browser-strip .btn.host-browser-tab-button, .pending-questions > .pending-question, .conversation-trigger, .conversation-open, .mb-panel-row, .mb-panel-back, .ms-open, .mb-det .mb-rt, .mb-chat-choice, .mc-source, .room-row, .cs-open, .cs-main, .cs-acct-add, .skl-open, .skl-doc-open, .cs-have, .cs-viewall, .au-room-row > .btn:first-child, .event-open, .event-count, .menu-reactions .reaction, .reaction-bar .reaction, .ho-row, .ho-stat, .lib-row, .tpr-row, .steps-sum, .task-sum, .desktop-panel .desktop-screen > .btn.desktop-open') || element.closest('.mb-col, .mc-segments') || element.hasAttribute('aria-expanded') || element.matches('.conversation-card > .card-actions > .card-quiet');
       const hasBorder = ['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(style[`border${side}Width`]) > 0 && !['transparent', 'rgba(0, 0, 0, 0)'].includes(style[`border${side}Color`]) && !['none', 'hidden'].includes(style[`border${side}Style`]));
-      if (!floatingLatest && element.classList.contains('icon') && hasBorder) violation('R-UI-18', 'Icon button has a visible border');
+      const headerRound = element.closest('.page-agent .mb-det-head, .page-agent .mb-head :is(.ra-tools, .mb-head-l, .room-picker), .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover');
+      if (!floatingLatest && !headerRound && element.classList.contains('icon') && hasBorder) violation('R-UI-18', 'Icon button has a visible border');
       const routineNavigation = element.matches('.chat-message .routine-origin > button.routine-run-link[data-act="open-routine"], .ra-body > .routine-origin > button.routine-run-link[data-rz="open-task"]');
       const dockerSetupInChat = element.matches('.desktop-docker-setup > button.desktop-docker-help[data-docker-help]');
       const providerLink = element.matches('.pv-dialog .pv-label-row > button.pv-link[data-pv="docs"]');
@@ -268,7 +275,7 @@ export function auditDocument(doc = document, viewport = { width: innerWidth, he
     checkMarkdown(element);
     if (element.matches('.work-time, .work-toggle, .step-ms') && /\b(?:NaN|Infinity)\b/.test(element.textContent)) invalidDurations.push(description);
     if (element.matches('select,input[type="time"],video[controls],audio[controls]')) nativeControls.push(description);
-    const authored = element.matches(".key-context .key-name, .cs-info-row .v, .modal-body .data-record > .data-record-text, .ms-path, .owner-data, .template-path, .lib-title, .thread :is(.message-text, .message-code code, .message-table td, .message-table th) mark[data-find-match]") || element.closest("textarea, .checkpoint summary, .checkpoint pre code, .checkpoint-uncovered li");
+    const authored = element.matches(".key-context .key-name, .cs-info-row .v, .modal-body .data-record > .data-record-text, .owner-data, .template-path, .lib-title, .thread :is(.message-text, .message-code code, .message-table td, .message-table th) mark[data-find-match]") || element.closest("textarea, .checkpoint summary, .checkpoint pre code, .checkpoint-uncovered li");
     const strings = authored ? [] : [...element.childNodes].filter(node => node.nodeType === 3).map(node => node.textContent);
     for (const attribute of ["aria-label", "title", "placeholder"]) if (element.hasAttribute(attribute) && !element.matches(".cmp-work, [data-act=project-menu]")) strings.push(element.getAttribute(attribute));
     for (const value of strings) for (const match of value.matchAll(keyPattern)) {

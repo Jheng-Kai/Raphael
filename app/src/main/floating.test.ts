@@ -131,18 +131,18 @@ describe("inner cards on a floating surface", () => {
   const rule = (file: string, selector: string): string => ruleOf(file, selector);
 
   test("a card stands on the surface with a hairline, a field and a control on the control fill", () => {
-    expect(rule("styles.css", ":is(.modal-body, .svc-page, .ms-pane) .slist")).toMatch(/border-radius:\s*var\(--r-card\);\s*border:\s*var\(--hair\) solid var\(--chip-edge\)[^}]*background:\s*var\(--panel\)/);
+    expect(rule("styles.css", ":is(.modal-body, .svc-page, .ms-pane, .mb-dlg-body) .slist")).toMatch(/border-radius:\s*var\(--r-card\);\s*border:\s*var\(--hair\) solid var\(--chip-edge\)[^}]*background:\s*var\(--panel\)/);
     expect(rule("styles.css", ".modal-nav")).toMatch(/background:\s*transparent/);
     expect(rule("styles.css", ".field")).toMatch(/background:\s*var\(--field, var\(--panel\)\)/);
     expect(rule("members.css", ".mb-fin")).toMatch(/background:\s*var\(--field, var\(--panel\)\)/);
   });
 
   test("the model chooser is one tone with a hairline between its columns, the chosen row the selected fill and no light edge", () => {
-    expect(rule("model-picker.css", ".mc-rail")).toMatch(/background:\s*transparent[^}]*border-right:\s*1px solid var\(--line\)/);
+    expect(rule("model-picker.css", ".mc-rail")).toMatch(/background:\s*transparent[^}]*border-right:\s*var\(--hair\) solid var\(--row-line\)/);
     expect(rule("model-picker.css", ".mc-pane")).toMatch(/background:\s*transparent/);
-    expect(rule("model-picker.css", '.mc-row[aria-checked="true"]')).toMatch(/background:\s*var\(--float-hover\)[^}]*border-color:\s*var\(--line\)/);
-    expect(rule("model-picker.css", '.mc-rail .btn.mc-source[aria-pressed="true"]')).toMatch(/background:\s*var\(--float-hover\)[^}]*border-color:\s*transparent/);
-    expect(rule("model-picker.css", '.lm-row:has(.lm-main[aria-checked="true"])')).toMatch(/border-color:\s*var\(--line\)/);
+    expect(rule("model-picker.css", '.mc-row[aria-checked="true"], .lm-row:has(> .lm-main[aria-checked="true"])')).toMatch(/^\s*background:\s*var\(--fill\);\s*$/);
+    expect(rule("model-picker.css", '.mc-rail .btn.mc-source[aria-pressed="true"]')).toMatch(/^\s*background:\s*var\(--fill\);\s*$/);
+    expect(rule("model-picker.css", ".mc-row, .model-chooser .lm-main")).toMatch(/border:\s*0;/);
     for (const file of ["model-picker.css", "members.css", "automations.css", "composer-brain.css", "connections.css"]) {
       const light = [...strip(read(file)).matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector, body]) => !/focus|outline/.test(selector!) && /border(?:-color)?\s*:[^;]*var\(--(?:accent-text|text)\)/.test(body!) && /aria-(?:checked|pressed|selected)/.test(selector!));
       expect(light.map(([, selector]) => `${file}: ${selector!.trim()}`), file).toEqual([]);

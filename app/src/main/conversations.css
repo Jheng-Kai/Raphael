@@ -28,7 +28,7 @@
 .mb-chat { position: relative; }
 .mb-chat > .ra-find { margin-top: calc(var(--pa-top) + var(--row-hang) + var(--sp-2)); }
 .mb-chat > .ra-find:not([hidden]) + .ra-stage { --row-lead: 40px; }
-.mb-chat .ra-scroll { --ra-lead-fade: calc(var(--row-lead) + var(--sp-2)); padding-top: var(--row-lead); scroll-padding-top: var(--row-lead); }
+.mb-chat .ra-scroll { --ra-lead-fade: calc(var(--row-lead) + var(--sp-2)); padding-top: var(--row-lead); scroll-padding-top: var(--ra-lead-fade); }
 .mb-chat .ra-wait { padding-top: calc(var(--row-lead) + var(--sp-5)); }
 .mb-chat .ra-stage > .pending-questions { --q-inset: var(--pa-dock-x); margin-top: var(--row-lead); width: 100%; max-width: calc(var(--pa-colw) + 2 * var(--q-inset)); padding-inline: var(--q-inset); }
 .au-room-pane .ra-stage > .pending-questions { --q-inset: calc(var(--room-pad) + var(--pa-dock-x)); }

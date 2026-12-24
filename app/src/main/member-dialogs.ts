@@ -230,7 +230,7 @@ export function askGroupName(title: string, current = "", label = t("members.gro
 
 function field(id: string, label: string, value: string, max: number): string {
   return (
-    `<label class="mb-frow" for="${id}"><span>${esc(label)}</span>` +
+    `<label class="mp-label" for="${id}"><span>${esc(label)}</span>` +
     `<input id="${id}" class="mb-fin" type="text" maxlength="${max}" value="${esc(value)}" autocomplete="off" spellcheck="false"></label>`
   );
 }

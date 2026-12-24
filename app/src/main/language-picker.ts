@@ -15,7 +15,7 @@ export function languageButtonHTML(languages: readonly LanguageChoice[], current
 }
 
 export function openLanguagePicker(anchor: HTMLElement, languages: readonly LanguageChoice[], current: string, onPick: (value: string) => void,
-  words = { label: t("settings.059"), search: t("lang.search"), none: t("lang.none") }): void {
+  words = { label: t("settings.059"), search: t("lang.search"), none: t("lang.none") }, query = ""): void {
   const searchable = languages.length > SEARCH_FROM;
   const rows = (query: string): string => {
     const wanted = fold(query.trim());
@@ -27,9 +27,9 @@ export function openLanguagePicker(anchor: HTMLElement, languages: readonly Lang
       : `<p class="lang-none">${esc(words.none)}</p>`;
   };
   const search = searchable
-    ? `<label class="lang-search">${ico("search")}<input type="search" data-choice-search autocomplete="off" spellcheck="false" placeholder="${esc(words.search)}" aria-label="${esc(words.search)}"></label>`
+    ? `<label class="lang-search">${ico("search")}<input type="search" data-choice-search autocomplete="off" spellcheck="false" placeholder="${esc(words.search)}" aria-label="${esc(words.search)}" value="${esc(query)}"></label>`
     : "";
-  const panel = openPopover(anchor, `${search}<div class="lang-list" role="group" aria-label="${esc(words.label)}">${rows("")}</div>`,
+  const panel = openPopover(anchor, `${search}<div class="lang-list" role="group" aria-label="${esc(words.label)}">${rows(query)}</div>`,
     { className: "menu lang-menu", role: "menu", label: words.label });
   const input = panel.querySelector<HTMLInputElement>("[data-choice-search]");
   input?.addEventListener("input", () => { panel.querySelector(".lang-list")!.innerHTML = rows(input.value); });

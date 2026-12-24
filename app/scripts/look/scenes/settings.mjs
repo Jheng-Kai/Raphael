@@ -92,7 +92,7 @@ export default [
   scene("settings-provider-editor-saved", "A saved server tests on open and shows its searchable models and a framed button to add another", [...savedProviderEditor("p-lmstudio"), check("provider-editor")], { moreProviders: true, lmstudioSaved: true }),
   scene("settings-provider-editor-settings", "The gear opens OpenRouter settings, with a configured key, Back, trash and no Save until a value changes", [...savedProviderEditor("openrouter"), click('#pv-dialog .cs-dlg-head [data-pv="settings"]'), wait('#pv-dialog[data-pv-view="settings"]'), check("provider-editor")]),
   scene("onboarding-provider-editor", "The AI tools step connects LM Studio through the same editor and shows the tested models", [...guideEditor, check("provider-editor"), click('[data-pv="connect"]'), waitCall("providers.add"), wait('#pv-dialog .pv-test-status.is-ok'), wait('#pv-dialog .pv-model-list li'), check("provider-editor")], { onboarding: true, moreProviders: true }),
-  scene("settings-local-stt", "Speech to text on this PC reads SenseVoice · 本機 with no mark of the cloud model kept for later", [...settings("models"), wait('.modal-scrim [data-model-picker="stt"] .mp-trigger'), check("settings-local-stt")], { localSpeech: true }),
+  scene("settings-local-stt", "Speech to text on this PC reads SenseVoice in its dropdown and 本機 under the row's name, with no mark of the cloud model kept for later", [...settings("models"), wait('.modal-scrim [data-model-picker="stt"] .mp-trigger'), check("settings-local-stt")], { localSpeech: true }),
   scene("model-choices-local", "Local speech choices keep subtle borders, spacing and readable metadata", [...localChooser, scroll('.lm-row:last-child'), check("model-choice-scroll"), scroll('.lm-row:first-child'), check("model-choice-layout")]),
   scene("model-choices-local-selected", "Preview a local model without downloading and keep keyboard focus visible", [...localChooser, click('.lm-main[data-name="qwen3-asr"]'), key("Tab"), { action: "focus", selector: '.lm-main[data-name="qwen3-asr"]' }, check("model-choice-selection"), check("model-choice-layout")]),
   scene("model-choices-local-menu", "A downloaded local model's red trash asks in the red dialog", [...localChooser, check("local-model-trash"), click('[data-act="local-delete"][data-name="sensevoice"]'), wait('.mb-delete'), check("local-model-asks")], { localModels: downloaded }),
@@ -226,7 +226,7 @@ export default [
     ...store, click('[data-conn="store-group"][data-id="productivity"]'), wait('[data-conn="join"][data-id="acme-ledger"]'), check("plugins-store-needs"), check("plugins-store-rows"),
   ]),
   scene("plugins-store-needs-page", "The page of an app that asks for a key asks nothing of the owner: its 連結 is live and its info says how it signs in", [
-    ...store, click('[data-conn="open-store"][data-id="acme-ledger"]'), wait('.cs-page [data-conn="join"]'), check("plugins-store-needs-page"),
+    ...store, click('[data-conn="open-store"][data-id="acme-ledger"]'), wait('.cs-app [data-conn="join"]'), check("plugins-store-needs-page"),
   ]),
   scene("plugins-setup-key", "連結 on an app that asks for a key hands it to Raphael: his conversation opens and 幫我連接 is sent with the intent connect-app", [
     ...store, click('[data-conn="join"][data-id="acme-ledger"]'), wait('.page-agent:not([hidden]) .composer'), check("store-in-chat"),

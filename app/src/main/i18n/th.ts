@@ -891,7 +891,7 @@ export const th = {
   "chooser.sources": "เชื่อมต่อแหล่งอื่น",
   "chooser.use": "ใช้โมเดลนี้",
   "chooser.downloadUse": "ดาวน์โหลดและใช้",
-  "chooser.selection": "เลือกแล้ว:",
+  "chooser.selection": "เลือกแล้ว: ",
   "chooser.effort": "ระดับการให้เหตุผล",
   "chooser.favorites": "รายการโปรด",
   "chooser.all": "โมเดลทั้งหมด",

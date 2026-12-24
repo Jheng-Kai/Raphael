@@ -3,7 +3,7 @@ import { openDialog, type Dialog } from "./member-dialogs";
 import { faceHTML, routineSentenceHTML, routineStatus } from "./members";
 import { linkedText } from "./message-content";
 import type { Member, Routine } from "./types";
-import { esc, st } from "./ui";
+import { esc, row, st } from "./ui";
 
 type Shown = Pick<Routine, "title" | "prompt" | "schedule"> & Partial<Routine>;
 
@@ -11,12 +11,11 @@ export function routineViewHTML(routine: Shown, members: readonly Member[]): str
   const member = members.find(item => item.id === routine.member_id);
   const status = routine.when || routine.last_error ? routineStatus(routine) : "";
   const failed = !!(routine.last_failed && routine.last_error);
-  const part = (label: string, html: string, cls: string): string => `<section class="rv-part ${cls}"><h3>${esc(label)}</h3>${html}</section>`;
-  return `<div class="rv">` +
-    part(t("auto.when"), `<p>${routineSentenceHTML(routine)}</p>${status ? `<p class="rv-status${failed ? " is-failed" : ""}">${failed ? st("err", status) : esc(status)}</p>` : ""}`, "rv-when") +
-    (member ? `<p class="rv-who">${faceHTML(member, 20)}<span>${esc(member.name)}</span></p>` : "") +
-    part(t("members.instructions"), `<p class="rv-prompt">${linkedText(routine.prompt)}</p>`, "rv-instructions") +
-    `</div>`;
+  return `<div class="slist">` +
+    row(esc(t("auto.when")), "", routineSentenceHTML(routine), { cls: "rv-when" }) +
+    (member ? row(esc(t("completion.kindMember")), "", `${faceHTML(member, 20)}<span>${esc(member.name)}</span>`, { cls: "rv-who" }) : "") +
+    (status ? `<div class="row rv-status${failed ? " is-failed" : ""}">${failed ? st("err", status) : `<p>${esc(status)}</p>`}</div>` : "") + `</div>` +
+    `<section class="sgroup"><h3>${esc(t("members.instructions"))}</h3><div class="slist"><p class="rv-prompt">${linkedText(routine.prompt)}</p></div></section>`;
 }
 
 export function openRoutineView(routine: Shown, members: readonly Member[]): Dialog {

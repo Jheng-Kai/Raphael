@@ -891,7 +891,7 @@ export const ko = {
   "chooser.sources": "다른 소스 연결",
   "chooser.use": "이 모델 사용",
   "chooser.downloadUse": "다운로드 및 사용",
-  "chooser.selection": "선택됨:",
+  "chooser.selection": "선택됨: ",
   "chooser.effort": "추론 강도",
   "chooser.favorites": "즐겨찾기",
   "chooser.all": "모든 모델",
