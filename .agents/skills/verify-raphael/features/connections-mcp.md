@@ -9,7 +9,7 @@ refresh, a new sign-in or an edit that keeps a server's address keeps a changed 
 added tool with its new text, held and never offered with it; the model reads only a tool that matches what was approved, and a
 held tool is a stub in the app's own words under a neutral name (the server's name and a number), so no word of it, its name
 included, reaches a model, the harness's tool list or the words of a refused call. The app's page in Connect apps lists a held
-tool apart from the switches with the card and one Allow button that approves exactly the version the card showed (the
+tool apart from the switches with the whole card (never cut) and one Allow button that approves exactly the version the card showed (the
 button sends the card's fingerprint; a version that changed since is refused), with no conversation turn. A call to a stub
 asks on the same card; after a yes it is offered with its approved text. A file saved by a release keeps every tool and asks
 nothing.

@@ -129,7 +129,8 @@
 :is(.conn-audit, .conn-tool) .t { overflow-wrap: anywhere; font-size: var(--fs-xs); line-height: 18px; }
 :is(.conn-audit, .conn-tool) .d { font-size: var(--fs-2xs); line-height: 16px; color: var(--text-3); }
 .cs-tool-list > .row { min-height: 54px; padding: var(--sp-1) var(--card-pad); }
-.cs-tool-list .row .d { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cs-tool-list .row:not(.conn-held) .d { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.conn-held .d { overflow-wrap: anywhere; }
 .code { font-family: var(--mono); font-size: var(--fs-xs); }
 
 .cs-acct { display: flex; align-items: center; gap: var(--sp-2); min-height: 38px; padding: 0 var(--card-pad); font-size: var(--fs-xs); line-height: 18px; }

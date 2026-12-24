@@ -550,7 +550,7 @@ function heldRow(g: ConnectionGroup, tool: ConnectionTool, busy: boolean): strin
     esc(tool.name),
     esc(tool.card ?? "").replace(/\n/g, "<br>"),
     btn(esc(t("cards.pairAllow")), "sm", ` data-conn="approve" data-id="${esc(g.id)}" data-tool="${esc(tool.name)}" data-fingerprint="${esc(tool.fingerprint ?? "")}"${busy ? " disabled" : ""}`),
-    { cls: "conn-tool" },
+    { cls: "conn-tool conn-held" },
   );
 }
 

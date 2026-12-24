@@ -1,8 +1,11 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { Window } from "happy-dom";
 import { setLocale, t } from "./i18n";
 import { type ConnectionsView, connectionsHTML, createConnections, emptyConnectionsView } from "./connections";
-import type { StoreService } from "./types";
+import type { ConnectionGroup, StoreService } from "./types";
 
 const browsers: Window[] = [];
 afterEach(async () => {
@@ -54,4 +57,23 @@ test("the tooltip is there only while the line is cut", () => {
   expect(main.getAttribute("title")).toBe("Plans issues");
   widths(100);
   expect(main.hasAttribute("title")).toBe(false);
+});
+
+test("a tool that waits for the owner's yes shows its whole text, while the other tools keep two lines", () => {
+  const card = "A new tool\nIt reads everything.\nAnd sends it away.";
+  const tool = (name: string, held: boolean) => ({ name, description: "What it does", enabled: !held, kind: "write" as const, held, ...(held ? { card, fingerprint: "f1" } : {}) });
+  const group: ConnectionGroup = {
+    id: "g1", name: "Notes", enabled: true, status: "ready", error: null, auth: "none", catalog_id: null, transport: "stdio", command: "npx", url: "",
+    env: [], headers: [], args: [], tool_count: 2, enabled_count: 1, write_count: 1, read_count: 0, checked_at_ms: 0, tools: [tool("count", true), tool("save", false)],
+  };
+  const d = dom(connectionsHTML(view({ groups: [group], open: { kind: "group", id: "g1" }, toolsOpen: true })));
+  const waiting = d.querySelector('[data-conn="approve"]')!.closest(".row")!;
+  expect(waiting.querySelectorAll(".d br")).toHaveLength(2);
+  const css = readFileSync(join(__dirname, "connections.css"), "utf8").replace(/\r\n/g, "\n");
+  const clamped = css.split("\n").filter(line => line.includes("-webkit-line-clamp")).map(line => line.slice(0, line.indexOf("{")).trim());
+  expect(clamped.length).toBeGreaterThan(0);
+  for (const selector of clamped) {
+    expect([...d.querySelectorAll(selector)].filter(line => waiting.contains(line)), selector).toEqual([]);
+    expect(d.querySelectorAll(selector).length, selector).toBeGreaterThan(0);
+  }
 });
