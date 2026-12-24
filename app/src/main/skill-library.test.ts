@@ -314,7 +314,7 @@ test("a package deleted from its own page leaves for the list, and a reset start
   expect(document.getElementById("app-popover")).toBeNull();
   expect(document.querySelector(".mb-delete h2")?.textContent).toBe("移除「pstack」？");
   expect(document.querySelector(".mb-delete .mb-dlg-body")?.textContent).toBe("移除後就不能再用它，也無法復原。");
-  expect(document.querySelector('.mb-delete [data-dlg="delete"]')?.textContent).toBe("刪除");
+  expect(document.querySelector('.mb-delete [data-dlg="delete"]')?.textContent).toBe("移除");
   document.querySelector<HTMLElement>('.mb-delete [data-dlg="cancel"]')!.click();
   await settle();
   expect(api.core).not.toHaveBeenCalledWith("skills.library.delete", expect.anything());
@@ -925,7 +925,7 @@ test("a refused delete of one skill says why and reloads the library", async () 
 
 test("a name that is taken says which package holds it, and an import that left skills out lists them with their holders", async () => {
   expect(failureText(new Error('[-32602] Invalid params: taken: a skill named tdd already exists in the package "pstack" (switched off)')))
-    .toBe("「pstack」裡已有同名的「tdd」（可能已停用）。請先在團隊技能中重新命名或刪除那個技能。");
+    .toBe("「pstack」裡已有同名的「tdd」（可能已停用）。請先在團隊技能中重新命名或移除那個技能。");
   expect(failureText(new Error('[-32602] Invalid params: taken: a skill named tdd already exists in the package "my "own" pack"')))
     .toContain("my \"own\" pack");
   const made = { ...packages()[1], key: "pack:9", name: "新套件", skills: [skill(9, "lint")] };
@@ -973,9 +973,9 @@ test.each([
 
 test("a clash names the skill and the package on both sides", () => {
   expect(failureText(refused("taken", "clash", { skill: "tdd", held_by: "tools.zip", off: true, incoming: "" })))
-    .toBe("「tools.zip」裡已有同名的「tdd」（可能已停用）。請先在團隊技能中重新命名或刪除那個技能。");
+    .toBe("「tools.zip」裡已有同名的「tdd」（可能已停用）。請先在團隊技能中重新命名或移除那個技能。");
   expect(failureText(refused("taken", "clash", { skill: "tdd", held_by: "tools.zip", off: false, incoming: "more.zip" })))
-    .toBe("「tools.zip」裡已有名為「tdd」的技能，「more.zip」也帶來一個同名的。請在團隊技能中重新命名或刪除其中一個。");
+    .toBe("「tools.zip」裡已有名為「tdd」的技能，「more.zip」也帶來一個同名的。請在團隊技能中重新命名或移除其中一個。");
 });
 
 const openPackSkill = (root: ParentNode, id: number): void => {
@@ -1013,7 +1013,7 @@ test("a rename that is taken says who holds the name, and Esc or leaving the fie
   root.querySelector<HTMLInputElement>("#skl-rename")!.value = "review";
   root.querySelector<HTMLInputElement>("#skl-rename")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   await settle(); await settle();
-  expect(info).toHaveBeenCalledWith("「tools.zip」裡已有同名的「review」（可能已停用）。請先在團隊技能中重新命名或刪除那個技能。");
+  expect(info).toHaveBeenCalledWith("「tools.zip」裡已有同名的「review」（可能已停用）。請先在團隊技能中重新命名或移除那個技能。");
   press(root, '[data-skl="skill-rename"][data-id="4"]');
   root.querySelector("#skl-rename")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   expect(root.querySelector("#skl-rename")).toBeNull();
