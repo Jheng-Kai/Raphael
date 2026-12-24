@@ -71,7 +71,7 @@ test("of a row of tabs only the chosen one has a fill, a dialog's title is 17 px
   expect(rule(styles, ".mb-dlg-head > h2, .cs-dlg-head > h2")).toContain("font: 400 var(--fs-lg)/22px var(--display)");
   expect(rule(styles, ".modal-body h1:not(:where(.message-text *))")).toContain("font: 400 var(--fs-h1)/28px var(--display)");
   const sidebar = read("sidebar.css");
-  expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); scroll-padding-block-start: var(--sp-5); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
+  expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); scroll-padding-block: var(--sp-5) var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
   expect(rule(sidebar, ".side")).toMatch(/--side-fade: 48px;.* gap: 0;/);
   expect(rule(sidebar, ".side .side-foot")).toContain("padding: 0 var(--sp-2) 8px");
 });
@@ -145,6 +145,11 @@ test("the list stands apart by a hairline of the words' colour at 6 percent, and
   expect(rule(sidebar, foot + ":is(:hover, :active):not(:disabled)")).toBe(" background: var(--wash-soft); color: var(--icon-ink); ");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot")).toContain("gap: var(--sp-3); padding: 0");
   expect(rule(sidebar, ":root[data-sidebar-collapsed] .side .side-foot .sidebar-account")).toContain("margin-top: calc(-1 * var(--sp-1)); width: var(--side-row); min-height: 0; height: var(--side-row)");
+});
+
+test("the keyboard's ring on a row of the list is drawn inside the row, which the list and a folder would cut outside it", () => {
+  expect(rule(styles, ":where(:root[data-keys]) .side .mb-scroll .nav.mb-row:focus-visible")).toBe(" outline-offset: -2px; ");
+  expect(styles.indexOf(".side .mb-scroll .nav.mb-row:focus-visible")).toBeGreaterThan(styles.indexOf(".side .nav:focus-visible {"));
 });
 
 test("a folder has 12 px of air above it and tells how many it holds only while it is folded", () => {
