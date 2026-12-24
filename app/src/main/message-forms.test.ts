@@ -297,6 +297,7 @@ test("a form's own name stands quietly in its card's head row: the forecast's pl
   expect(caption("chart", examples.chart)).toBe("Visitors");
   expect(caption("map", places)).toBe("Gyms");
   expect(caption("board", examples.board)).toBeNull();
+  expect(new DOMParser().parseFromString(replyContentHTML(fence("board", examples.board)), "text/html").querySelector(".board-column h4 small")!.textContent).toBe("1");
   const css = readFileSync(join(__dirname, "message-rich.css"), "utf8");
   expect(css).toContain(".rich-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: var(--h-ctl); margin: 0 0 var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }");
 });

@@ -194,7 +194,7 @@ function boardHTML(form: Extract<AnswerForm, { kind: "board" }>): string {
     `<article class="board-card" tabindex="0"${pointAttrs(item.title, boardLine(item))}>` +
     `<strong>${esc(item.title)}</strong>${item.line ? `<p>${esc(item.line)}</p>` : ""}${item.owner ? `<span>${esc(item.owner)}</span>` : ""}</article>`;
   return `<div class="board-columns" role="group" aria-label="${esc(t("forms.board"))}">${form.columns.map(c =>
-    `<section class="board-column"><h4>${esc(c.title)}</h4>${c.cards.map(card).join("")}</section>`).join("")}</div>`;
+    `<section class="board-column"><h4>${esc(c.title)}<small>${c.cards.length}</small></h4>${c.cards.map(card).join("")}</section>`).join("")}</div>`;
 }
 
 export function chartLegendHTML(form: Extract<AnswerForm, { kind: "chart" }>): string {
