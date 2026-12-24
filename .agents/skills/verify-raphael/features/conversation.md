@@ -2482,7 +2482,7 @@ Reply words, links and cells wrap long words only when necessary. Strict line br
 Japanese punctuation with the words it belongs to. A reply's paragraphs and list items fill each line, with no pretty wrapping. Inline
 code moves as one unit when it fits on a fresh line and wraps when longer (R-UI-201, `ui-rules.test.ts`).
 Words, lists, tables, code, checklists and toggles run on in one bubble with no frame of their own; a diagram, a picture still
-to load and an answer form are cards between bubbles. Drawing and placement share one form result per block (R-FORM-05). A diagram ends where
+to load and an answer form stand between bubbles and continue the count of a list. Inside a quote they stay quoted. Quotes and items hold reply blocks up to eight levels deep, with 10 px between ordinary blocks and 8 px between items. Copy keeps the levels and code loses only the item indent. A backslash before a line break stays out of the words (nested-message-blocks.test.ts). Drawing and placement share one form result per block (R-FORM-05). A diagram ends where
 the widest bubble does. Code is a quiet well in the bubble: long lines fade at the right and scroll, and its Copy lies
 over its corner, with no language named. Only a table in sight takes a bubble past that edge, up to the conversation's width less the room of
 its buttons, and the words around the table keep the shared measure. The words of a numbered and of a bulleted list begin

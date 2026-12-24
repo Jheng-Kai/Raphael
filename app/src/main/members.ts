@@ -7,6 +7,7 @@ import { formatClock, formatDate } from "./format";
 import type { MessageKey } from "./i18n/zh-TW";
 import type { Member, MemberGroup, MemberSource, MembersList, Routine } from "./types";
 import { findsName } from "./find-match";
+import { previewSource } from "./message-blocks";
 import { BLOCK_HTML } from "./markdown-text";
 import { SERVICE_ICONS } from "./service-icons";
 
@@ -114,7 +115,7 @@ export function pinReplacements(list: MembersList | null): Member[] {
 export function plainLine(text: string): string {
   const ellipsis = text.endsWith("\u2026") ? "\u2026" : "";
   const words = ellipsis ? text.slice(0, -1) : text;
-  return words
+  return previewSource(words)
     .replace(/```[\s\S]*?(?:```|$)/g, " ")
     .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
     .replace(/<((?:https?:\/\/|mailto:)[^\s<>]+)>/gi, "$1")

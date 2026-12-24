@@ -561,3 +561,18 @@ it("a service status sits at the right edge of its column or wraps to the name's
     expect(() => checkRendered("card-shell")).toThrow("right padding");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
+
+it("only quoted cards may stand inside a reply bubble", () => {
+  const browser = new Window(), doc = browser.document;
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("innerWidth", 720);
+  try {
+    doc.body.innerHTML = '<div class="page-agent"><div class="chat-message"><div class="ans"><blockquote><section class="rich-block message-image"><button data-rich-act="load-image"></button></section></blockquote></div></div></div>';
+    const card = doc.querySelector(".rich-block");
+    expect(checkRendered("rich-image").cards).toBe(1);
+    doc.querySelector(".ans").append(card);
+    expect(() => checkRendered("rich-image")).toThrow("between bubbles");
+    doc.querySelector(".chat-message").append(card);
+    expect(checkRendered("rich-image").cards).toBe(1);
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});

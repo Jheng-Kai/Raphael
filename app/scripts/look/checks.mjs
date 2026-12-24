@@ -3760,7 +3760,7 @@ export function checkRendered(name, context = {}) {
   if (name.startsWith("rich-")) {
     const scope = document.querySelector('.page-agent:not([hidden])');
     const cards = [...scope.querySelectorAll('.rich-block')];
-    require(cards.length > 0 && !scope.querySelector('.ans :is(.message-diagram, .message-image, .rich-form)') && !scope.querySelector('.chat-message > :is(.message-table, .message-code:not(.message-diagram), .message-tasks, .message-details)'), "tables, code, checklists and toggles run on in the bubble, and diagrams, pictures and forms stand between bubbles");
+    require(cards.length > 0 && cards.every(card => !card.matches('.message-diagram, .message-image, .rich-form') || !card.closest('.ans') || card.closest('blockquote')) && !scope.querySelector('.chat-message > :is(.message-table, .message-code:not(.message-diagram), .message-tasks, .message-details)'), "tables, code, checklists and toggles run on in the bubble, and unquoted diagrams, pictures and forms stand between bubbles");
     require(document.documentElement.scrollWidth <= innerWidth + 1 && scope.scrollWidth <= scope.clientWidth + 1, "rich content never overflows the page sideways");
     for (const card of cards) {
       require(card.scrollWidth <= card.clientWidth + 1, "each card contains its own overflow");
