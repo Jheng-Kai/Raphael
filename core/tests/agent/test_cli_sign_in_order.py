@@ -103,3 +103,14 @@ async def test_a_disconnect_wins_over_a_status_that_is_still_being_read(make_rig
     answered.set()
     assert await connecting == {"started": False}
     assert rig.settings.get("disconnected_clis") == ["codex"]
+
+
+def test_antigravity_terminal_sign_in_disables_updates(monkeypatch):
+    monkeypatch.setenv("AGY_CLI_DISABLE_AUTO_UPDATE", "false")
+    window = TerminalSignIn(["agy"], opener=lambda *args, **kwargs: SimpleNamespace(returncode=0))
+    try:
+        lines = (window.folder / "sign-in.command").read_text(encoding="utf-8").splitlines()
+        assert "export AGY_CLI_DISABLE_AUTO_UPDATE=true" in lines[:lines.index("agy")]
+        assert Child(["agy", "models"]).environ["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true"
+    finally:
+        window.terminate()
