@@ -4270,13 +4270,15 @@ npm run look -- message-text-colour chat card-computer-handback chat-handback de
 
 ## Fast mode (R-FAST-01 to R-FAST-03)
 
-A member's model card (`composer-brain.ts`) has a bolt at its top right when the chosen model can run fast: Claude Code's
+A member's model card (`composer-brain.ts`) has a bolt on its effort line when the chosen model can run fast: Claude Code's
 model list says `supportsFastMode`, or Codex's lists the `priority` service tier (`fast` on the model's row, `cli/models.py`).
 Pressing it adds the member to the `fast_members` setting (Raphael is member 0) and pressing again takes it out; the setting
 is the owner's alone, and the bolt shows only once the settings are read. The bolt's tooltip says how that source bills
-fast mode, before a press and after it; the card has no line for it. Neither the bolt nor the provider's mark opposite it
-takes a shape under the pointer, and neither does the button between them that opens the model list (`.cb-pick`): under
-the pointer its model name brightens, as a settings chooser's words do. Switched on, the bolt is filled in Raphael's colour
+fast mode, before a press and after it; the card has no line for it. Neither the bolt, the provider's mark nor the button
+beside the mark that opens the model list (`.cb-pick`) takes a shape of its own under the pointer; the model's row, which
+the mark and that button share, fills (`.cb-now-top`). The card reads as three lines on one pair of edges: that row,
+`chooser.effort` with the level's name at its right (`.cb-line`, which holds the fast and persistent switches), and the
+ruler; a model with no depth and neither switch shows the row alone. Switched on, the bolt is filled in Raphael's colour
 (`--raphael-icon`). The composer's model button shows the model's name and its level, never the bolt.
 
 A turn asks `CliBrains.fast_for(member, model)` when it starts its CLI, so a press during a running turn takes effect from
