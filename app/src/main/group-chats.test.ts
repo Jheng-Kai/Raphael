@@ -930,3 +930,15 @@ test("a room is made of slimes: Raphael is not offered, the chief is the require
  expect(document.querySelector('[data-dlg="member"], #room-name')).toBeNull();
  expect(api.roomsCreate).not.toHaveBeenCalled();
 });
+
+test("one speaker's messages that follow each other are marked as one run, and a quote, a thread or a card ends it", async () => {
+  const say = (id: number, member_id: number | null, more: object = {}) => ({ id, member_id, text: `words ${id}`, created: id, status: "done", ...more });
+  api.roomMessages.mockResolvedValue({ messages: [
+    say(1, 1), say(2, 1), say(3, 1, { reply_count: 2, reply_thread_id: 9 }), say(4, 1), say(5, 2), say(6, null), say(7, null),
+    say(8, null, { reply_reference: { message_id: 1, author_kind: "member", author_member_id: 1 } }),
+  ] });
+  const view = await pane();
+  expect([...view.el.querySelectorAll<HTMLElement>(".au-room-message")].map(line => `${line.dataset.roomMessage}${line.classList.contains("is-continued") ? "+" : ""}`))
+    .toEqual(["1", "2+", "3+", "4", "5", "6", "7+", "8"]);
+  view.close();
+});

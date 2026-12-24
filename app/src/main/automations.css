@@ -25,6 +25,7 @@
 .room-side-thread .tn > .ra > .ra-face { margin: 0 0 var(--face-foot); }
 .au-room-pane { --room-pad: var(--pa-chat-pad); --room-face: 24px; }
 @media (max-width: 899px) { .au-room-pane { --room-pad: var(--sp-4); --room-face: 20px; } }
+.au-room-pane .room-side-thread { --room-face: 24px; }
 .au-room-pane { --room-gutter: calc(var(--room-face) + var(--sp-1)); --actions-row: calc(var(--h-message-action, 28px) + var(--sp-1)); --actions-under: 0px; }
 .au-room-pane.has-side-thread { --actions-under: var(--actions-row); }
 @container main (max-width: 819px) { .au-room-pane { --actions-under: var(--actions-row); } }
@@ -42,6 +43,18 @@
 .au-room-thread .tn > .ra { position: relative; }
 .au-room-thread .tn > .ra > .ra-face { --pa-ra-face: var(--room-face); position: absolute; left: calc(-1 * var(--room-gutter)); bottom: var(--face-foot); margin: 0; }
 .au-room-thread .tn > .me > .owner-face { position: absolute; width: var(--room-face); height: var(--room-face); margin: 0 calc(-1 * var(--room-gutter)) calc(var(--pa-br) - var(--room-face) / 2) 0; }
+@supports (anchor-name: --line) {
+  .au-room-thread .tn > :is(.ra, .me), .room-side-thread .tn > .ra { position: relative; anchor-scope: --speaker-line; }
+  .au-room-thread .tn > .ra > .ra-body > .chat-message:last-child > .ans-line:not(:has(~ .rich-block)) > .message-actions, .room-side-thread .tn > .ra > .ra-body > .chat-message:last-child > .ans-line:not(:has(~ .rich-block)) > .message-actions, .au-room-thread .tn > .me > .owner-message:not(:has(.me-files + .bubble)) > .message-actions { anchor-name: --speaker-line; }
+  .au-room-thread .tn > .me > .owner-message .me-files + .bubble { anchor-name: --owner-bubble, --speaker-line; }
+  .room-side-thread .tn > .ra > .ra-body { grid-column: 2; }
+  .au-room-thread .tn > .ra > .ra-face, .room-side-thread .tn > .ra > .ra-face { position: absolute; margin: 0; bottom: anchor(--speaker-line center, calc(var(--face-foot) + var(--pa-ra-face) / 2)); translate: 0 50%; }
+  .room-side-thread .tn > .ra > .ra-face { left: 0; }
+  .au-room-thread .tn > .me > .owner-face { margin-block: 0; bottom: anchor(--speaker-line center, var(--pa-br)); translate: 0 50%; }
+  .au-room-thread .tn > .me:has(.me-files + .bubble) > .owner-face { bottom: calc(anchor(--speaker-line bottom, 0px) + var(--pa-br)); }
+  .au-room-thread .tn > .me:has(.me-files + .bubble > .message-text > .message-code:last-child):not(:has(.message-expand:not([hidden]))) > .owner-face { bottom: calc(anchor(--speaker-line bottom, 0px) + var(--pa-bpy) + var(--sp-3) + 12px); }
+  .au-room-thread .tn > .me:has(.me-files + .bubble > .message-text > .message-table:last-child):not(:has(.message-expand:not([hidden]))) > .owner-face { bottom: calc(anchor(--speaker-line bottom, 0px) + var(--pa-bpy) + var(--sp-3) + var(--sp-2) + 12px); }
+}
 .au-room-thread .room-turn { white-space: nowrap; }
 .au-room-row [aria-current="true"] { background: var(--accent-soft) !important; color: var(--text); }
 .au-rooms-section { border-top: 1px solid var(--line); margin-top: var(--sp-4); padding: var(--sp-2) 0; }
