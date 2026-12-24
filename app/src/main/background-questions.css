@@ -1,4 +1,4 @@
-.bgq-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-1) calc(-1 * var(--sp-3)) 0; padding: 0 var(--sp-3) var(--sp-2); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, var(--text) var(--fade-head, 0px), var(--text) calc(100% - var(--fade-foot, 0px)), transparent); }
+.bgq-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-1) calc(-1 * var(--sp-3)) 0; padding: 0 var(--sp-3) var(--sp-2); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; scroll-padding-block: var(--fade-head, 0px) var(--fade-foot, 0px); mask-image: linear-gradient(to bottom, transparent, var(--text) var(--fade-head, 0px), var(--text) calc(100% - var(--fade-foot, 0px)), transparent); }
 .bgq-list[data-above] { --fade-head: var(--sp-5); }
 .bgq-list[data-below] { --fade-foot: var(--sp-5); }
 .ra-dock:has(> .ra-bgq > .bgq-list:not([hidden])) { display: flex; flex-direction: column; max-height: calc(100% - var(--row-lead, var(--pa-top)) - var(--pa-dock-bottom) - var(--sp-2)); }

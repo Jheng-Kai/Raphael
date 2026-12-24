@@ -126,7 +126,7 @@ export function openMediaLightbox(button: HTMLElement, src: string, load?: (id: 
       retry.className = "btn lb-retry";
       retry.dataset.lb = "retry";
       img.after(retry);
-      retry.addEventListener("click", () => { if (!retry.hasAttribute("aria-busy")) showRetry(true); });
+      retry.addEventListener("click", function () { if (!this.hasAttribute("aria-busy")) showRetry(true); });
     }
     pictureFeedback(retry, name(), loading ? "loading" : "failed");
     if (!loading) return;

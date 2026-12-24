@@ -8,6 +8,10 @@ Close Details, switch members and refresh connections. There are no Library, rou
 
 In member-panel-details fail one messaging read, initially and after connecting. That platform has a connection status error and Retry. Set up appears only after a read confirms the platform is disconnected. Retry shows a spinner, then the returned state. The other platforms stay usable (R-PANEL-12).
 
+## Focus near a fading edge
+
+Scroll the member page 77 px and reach the cover button by keyboard. The whole button clears the 60 px strip. Check both ends of the panel, colleague chats, read-only routines, model chooser, background questions and template dialogs with Tab and Shift+Tab (R-FOCUS-FADE-01).
+
 ## Template focus
 
 From a Store entry, starter or file, close the preview and check that its button has focus again. Cancel the file choice or fail a read and check the same result. Move focus during the request to keep the new place.

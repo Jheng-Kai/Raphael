@@ -1,5 +1,11 @@
 # Raphael product rules: interface
 
+## Keyboard focus near a fade
+
+| ID | Date | Rule | Check | Force | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-FOCUS-FADE-01 | 2026-12-24 | A scrolling edge reserves at least the full fade as scroll padding. A control receiving keyboard focus moves clear of the fade, even when the control is already inside the scroll box. | vitest | hard | app/src/main/scroll-fades.test.ts::each scrolling mask reserves its full fade in the direction of focus travel; app/src/main/focus-keys.test.ts::keyboard focus reveals the cover button under the fade and leaves clear controls in place |
+
 ## Keeping a place in the model chooser
 
 | ID | Date | Rule | Check | Force | Evidence |

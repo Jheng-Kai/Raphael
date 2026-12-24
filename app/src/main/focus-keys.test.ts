@@ -106,3 +106,30 @@ describe("the focus rings follow the keyboard only", () => {
     expect(keyed()).toBe(false);
   });
 });
+
+test("keyboard focus reveals the cover button under the fade and leaves clear controls in place", () => {
+  stop = installFocusKeys(document);
+  document.body.innerHTML = '<div class="ms-scroll"><button class="ms-cover-btn"></button><button></button></div>';
+  const area = document.querySelector<HTMLElement>(".ms-scroll")!;
+  const [cover, other] = area.querySelectorAll("button");
+  Object.defineProperties(area, {scrollHeight: {value: 800}, clientHeight: {value: 400}});
+  const styles = vi.spyOn(window, "getComputedStyle").mockReturnValue({maskImage: "linear-gradient(transparent, black)", scrollPaddingTop: "60px", scrollPaddingBottom: "24px"} as CSSStyleDeclaration);
+  try {
+    area.getBoundingClientRect = () => new DOMRect(0, 0, 400, 400);
+    cover.getBoundingClientRect = () => new DOMRect(0, 77 - area.scrollTop, 36, 36);
+    other.getBoundingClientRect = () => new DOMRect(0, 120, 36, 36);
+    area.scrollTop = 77;
+    press(document.body, "Tab");
+    cover.focus();
+    expect(cover.getBoundingClientRect().top).toBe(60);
+    other.focus();
+    expect(area.scrollTop).toBe(17);
+    cover.getBoundingClientRect = () => new DOMRect(0, 364, 36, 36);
+    cover.focus();
+    expect(area.scrollTop).toBe(41);
+    point(other);
+    other.focus();
+    cover.focus();
+    expect(area.scrollTop).toBe(41);
+  } finally { styles.mockRestore(); }
+});
