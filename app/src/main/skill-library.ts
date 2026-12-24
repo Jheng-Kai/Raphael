@@ -467,7 +467,21 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       el.querySelector<HTMLElement>(state.busy ? '[data-skl="import-cancel"]' : state.notSkill ? '[data-skl="import-ask"]' : "#skl-input")?.focus({ preventScroll: true });
     }
   };
-  let epoch = 0;
+  let epoch = 0, documentRead = 0;
+  const readDocument = async (id: number): Promise<void> => {
+    const request = ++documentRead;
+    state.doc = null;
+    state.docFailed = false;
+    try {
+      const answer = await core<{ text: string }>("members.skills.read", { member_id: 0, shared: true, id });
+      if (request !== documentRead || state.skill !== id) return;
+      state.doc = { id, text: typeof answer?.text === "string" ? answer.text : "" };
+    } catch {
+      if (request !== documentRead || state.skill !== id) return;
+      state.docFailed = true;
+    }
+    redraw();
+  };
   let listScroll = 0, pageScroll = 0;
   let faces = new Map<number, Face>();
   let checking = 0;
@@ -531,6 +545,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     try {
       replace({ ...(await core<{ package: LibraryPackage }>("skills.library.update", { key, refresh: true })).package, latest: true });
       fresh.add(key);
+      if (state.page === key && state.skill !== null) void readDocument(state.skill);
     }
     catch (error) { toaster.info(failureText(error)); }
     finally { state.refreshing.delete(key); redraw(); }
@@ -645,19 +660,12 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     closeMenu();
     if (hasPage(p) && state.page === key) pageScroll = scroller()?.scrollTop ?? 0;
     else if (!state.page) listScroll = scroller()?.scrollTop ?? 0;
-    state.page = key; state.skill = id; state.docFailed = false;
-    if (state.doc?.id !== id) state.doc = null;
+    state.page = key; state.skill = id;
+    void readDocument(id);
     redraw();
     const box = scroller();
     if (box) box.scrollTop = 0;
     root.querySelector<HTMLElement>('[data-skl="back"]')?.focus({ preventScroll: true });
-    void core<{ text: string }>("members.skills.read", { member_id: 0, shared: true, id }).then(answer => {
-      if (state.skill !== id) return;
-      state.doc = { id, text: typeof answer?.text === "string" ? answer.text : "" }; redraw();
-    }, () => {
-      if (state.skill !== id) return;
-      state.docFailed = true; redraw();
-    });
   };
   const backFromSkill = (): void => {
     const key = state.page, id = state.skill;

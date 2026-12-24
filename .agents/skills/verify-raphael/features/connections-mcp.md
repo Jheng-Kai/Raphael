@@ -1,5 +1,7 @@
 # Connections and MCP
 
+R-SKILL-42. Update a standalone skill on its page. Check the changed text, then reopen it with a failed read and check that only the failure appears.
+
 R-CONNECT-21. Reopen the key dialog during a save. Type a second key and check its value and Save after the first write completes.
 
 R-APPS-02. In an account page start a sign-in and check Add another account while waiting and after cancellation.
