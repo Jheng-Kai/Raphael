@@ -261,19 +261,12 @@ export default [
     click('#app-popover [data-cap-mode="set"]'), wait("#app-popover #limit-input"),
     type("#app-popover #limit-input", "30"), key("Enter"), check("usage-cap-set"),
   ]),
-  scene("settings-usage-analytics", "Usage › 分析: 花費紀錄 by purpose with its stacked bars and legend, 誰花最多 with five rows and 顯示更多, 工具使用 and 訊息 lines, and 30 days", [
-    ...analysis, check("usage-analytics"), scroll('[data-ua-section="people"]'), click("[data-ua-more]"), wait('.ua-table tbody tr:nth-child(6)'), scroll('[data-ua-section="messages"]'),
-    click('[data-ua-messages="source"]'), wait('[data-ua-messages="source"][aria-pressed="true"]'), scroll('[data-ua-section="cost"]'), click('[data-ua-range="30d"]'), wait('.ua-bars[data-n="30"]'), check("usage-analytics-month"),
-    scroll('[data-ua-section="messages"]'),
+  scene("settings-usage-analytics", "Usage › 分析: the one card of spend by purpose, by teammate and by model, then over 30 days", [
+    ...analysis, check("usage-analytics"), click('[data-ua-group="member"]'), wait('[data-ua-group="member"][aria-pressed="true"]'), check("usage-analytics-member"),
+    click('[data-ua-group="model"]'), wait('[data-ua-group="model"][aria-pressed="true"]'), click('[data-ua-range="30d"]'), wait('.ua-x.is-month'), check("usage-analytics-month"),
   ]),
-  scene("settings-usage-analytics-top", "Usage › 分析 as it opens: 花費紀錄 with its 7 天 bars, legend and the start of 誰花最多", [...analysis, check("usage-analytics")]),
-  scene("settings-usage-bar-hover", "Usage › 分析: a bar of 花費紀錄 under the pointer lights, the others step back, and its tip says the day, its total and what each colour cost", [...analysis, hover('[data-ua-card="cost"] .ua-bars'), check("usage-reading-bar")]),
-  scene("settings-usage-line-hover", "Usage › 分析: a day of 工具使用 under the pointer shows a guide, a dot on each line and a tip with each line's count", [...analysis, scroll('[data-ua-section="tools"]'), hover('[data-ua-card="tools"] .ua-linebox'), check("usage-reading-line")]),
-  scene("settings-usage-people-less", "Usage › 分析: 顯示更多 shows everyone, then the same button says 顯示較少 and folds 誰花最多 back to five, keeping the focus", [
-    ...analysis, scroll('[data-ua-section="people"]'), click("[data-ua-more]"), wait('.ua-table tbody tr:nth-child(6)'), check("usage-people-all"),
-    click("[data-ua-more]"), waitGone('.ua-table tbody tr:nth-child(6)'), check("usage-people-less"),
-  ]),
-  scene("settings-usage-analytics-empty", "Usage › 分析 with nothing in the period: one quiet line a section, no chart frames", [...usage, click('[data-usage-tab="analysis"]'), wait('[data-ua-section="messages"]'), check("usage-analytics-empty")], { usageEmpty: true }),
+  scene("settings-usage-day-hover", "Usage › 分析: a day of the chart under the pointer shows a guide, a dot on each series and a tip with what each cost that day", [...analysis, hover('[data-ua-card="cost"] .ua-field'), check("usage-reading-day")]),
+  scene("settings-usage-analytics-empty", "Usage › 分析 with nothing in the period: one quiet card, the period still there", [...usage, click('[data-usage-tab="analysis"]'), wait('[data-ua-section="cost"] .ua-line'), check("usage-analytics-empty")], { usageEmpty: true }),
   scene("usage-opens-quietly", "The app reads the allowances once after it starts, and Settings again each time it opens, on any tab: no refresh button, the numbers already there, the same numbers touch nothing, a new number replaces the old in place", [
     check("usage-open-launch"), ...settings("general"), check("usage-open-general"),
     click('.modal-scrim [data-pane="usage"]'), wait(".run-subscription"), check("usage-plain"), check("usage-open-arm"),

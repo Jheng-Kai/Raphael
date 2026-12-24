@@ -7616,12 +7616,6 @@ export function checkRendered(name, context = {}) {
           && (parseFloat(getComputedStyle(child).borderLeftWidth) > 0 || getComputedStyle(child).backgroundColor !== 'rgba(0, 0, 0, 0)'));
         const cardLeft = (card ?? section).getBoundingClientRect().left;
         require(Math.abs(left - cardLeft - 14) <= 1.5, `a section's title starts where its card's words start: 「${title.textContent.trim()}」 is ${Math.round(left - cardLeft)} px in`);
-        const controls = section.querySelector(':scope > .ua-controls');
-        if (visible(controls)) {
-          require(Math.abs(controls.firstElementChild.getBoundingClientRect().left - cardLeft) <= 1, `「${title.textContent.trim()}」's controls start on the same edge`);
-          const air = controls.getBoundingClientRect().top - title.getBoundingClientRect().bottom;
-          require(air >= 6 && air <= 16, `「${title.textContent.trim()}」's controls have a little air under it (${Math.round(air)} px)`);
-        }
         const holder = title.parentElement === section ? title : title.parentElement;
         let next = holder.nextElementSibling;
         while (next && !visible(next)) next = next.nextElementSibling;
@@ -11812,12 +11806,10 @@ export function checkRendered(name, context = {}) {
     const cards = [...panel.querySelectorAll('.run-subscription')].filter(visible);
     require(cards.length > 0 && cards.every(item => item.querySelector('h4') && item.querySelector('.run-who')), "each subscription's card names it and its account or plan");
     for (const meter of panel.querySelectorAll('.run-subscription .run-window')) {
-      const parts = meter.querySelectorAll('.run-window-line > *');
-      require(meter.querySelector('.run-window-name') && parts.length >= 1 && parts.length <= 2, "each window has its name, then when it resets and what is left on one line");
-      if (parts.length === 2) {
-        const [left, right] = [...parts].map(part => part.getBoundingClientRect());
-        require(Math.abs(left.bottom - right.bottom) < 4 && right.left >= left.right, `when it resets stands left, what is left right, on the same line: ${meter.textContent}`);
-      }
+      const words = meter.querySelector('.run-window-words'), left = meter.querySelector('.run-window-left'), bar = meter.querySelector('.run-bar-track');
+      require(words?.querySelector('.run-window-name') && words.querySelector('.run-window-when'), "each window has its name over when it resets");
+      if (left) require(left.getBoundingClientRect().left >= words.getBoundingClientRect().right - 1 && Math.abs(left.getBoundingClientRect().right - (meter.getBoundingClientRect().right)) <= 1, `what is left stands right: ${meter.textContent}`);
+      if (bar) require(bar.getBoundingClientRect().width >= 80 && bar.getBoundingClientRect().left >= words.getBoundingClientRect().right && bar.getBoundingClientRect().right <= left.getBoundingClientRect().left, `the bar stands between the words and the number: ${meter.textContent}`);
     }
     return { check: name, cards: cards.length };
   }
@@ -11843,82 +11835,53 @@ export function checkRendered(name, context = {}) {
     }
     return { check: name, sets };
   }
-  if (name === "usage-analytics" || name === "usage-analytics-month" || name === "usage-analytics-empty") {
+  if (name === "usage-analytics" || name === "usage-analytics-member" || name === "usage-analytics-month" || name === "usage-analytics-empty") {
     const panel = document.querySelector('#usage-panel-analysis');
     require(visible(panel) && visible(document.querySelector('[data-usage-tab="analysis"][aria-selected="true"]')), "分析 is the open tab");
     const asked = window.__look.calls.filter(call => call.method === "usage.analytics").map(call => call.params.range);
-    require([...panel.querySelectorAll('[data-ua-section]')].map(section => section.dataset.uaSection).join() === "cost,people,tools,messages", "its four sections, in order");
-    require(!panel.textContent.includes("__other__") && !/\b(?:web_search|connection:|cleanup|agent)\b/.test(panel.textContent), "no raw key is on the tab");
+    require([...panel.querySelectorAll('[data-ua-section]')].map(section => section.dataset.uaSection).join() === "cost", "one section of spend");
+    require(!panel.textContent.includes("__other__") && !/\b(?:cleanup|agent)\b/.test(panel.textContent), "no raw key is on the tab");
     if (name === "usage-analytics-empty") {
-      require(panel.querySelectorAll('.ua-line').length === 4 && !panel.querySelector('.ua-card, svg.ua-lines, table'), "a period with nothing says so once a section, with no chart frame");
+      require(panel.querySelectorAll('.ua-line').length === 1 && !panel.querySelector('.ua-card, .ua-by, .ua-plot') && panel.querySelectorAll('[data-ua-range]').length === 2, "a period with nothing is one quiet card with its period");
       return { check: name, asked };
     }
-    const width = panel.getBoundingClientRect();
-    for (const node of panel.querySelectorAll('.ua-card, .ua-controls')) {
-      const box = node.getBoundingClientRect();
-      require(box.left >= width.left - 1 && box.right <= width.right + 1 && node.scrollWidth <= node.clientWidth + 1, `nothing is wider than the tab: ${node.className}`);
-    }
-    const days = panel.querySelectorAll('.ua-bars > .ua-day'), labels = [...panel.querySelectorAll('.ua-x > span')].filter(span => span.textContent);
-    require(panel.querySelectorAll('.ua-y > span').length === 3 && panel.querySelectorAll('.ua-legend').length >= 3, "the scale, and a legend under each chart");
-    const lines = panel.querySelectorAll('svg.ua-lines polyline');
-    require(lines.length === 6 && [...lines].every(line => getComputedStyle(line).stroke !== 'none'), "a line a day per tool and per model or source");
-    for (const label of labels) {
-      const box = label.getBoundingClientRect();
-      require(box.left >= width.left - 1 && box.right <= width.right + 1, `a date under the bars stays inside: ${label.textContent}`);
-    }
+    const width = panel.getBoundingClientRect(), card = panel.querySelector('.ua-card');
+    require(card.getBoundingClientRect().left >= width.left - 1 && card.getBoundingClientRect().right <= width.right + 1 && card.scrollWidth <= card.clientWidth + 1, "nothing is wider than the tab");
+    const names = [...card.querySelectorAll('.ua-keys .ua-lname')].map(item => item.textContent);
+    require(card.querySelectorAll('.ua-share > i').length === names.length && card.querySelectorAll('g[data-name]').length === names.length, "the bar, the legend and the chart carry the same series");
+    const rules = card.querySelectorAll('.ua-rule').length;
+    require(rules >= 2 && rules <= 6 && card.querySelectorAll('.ua-y > span').length === rules, `an amount beside each hairline: ${rules}`);
+    const plot = card.querySelector('.ua-field').getBoundingClientRect(), labels = [...card.querySelectorAll('.ua-x > span')].filter(span => span.textContent).map(span => span.getBoundingClientRect());
+    require(labels[0].left >= plot.left - 1 && labels.at(-1).right <= plot.right + 1, "no date leaves the plot");
+    require(labels.slice(1).every((box, k) => box.left > labels[k].right), "the dates never touch");
+    const days = card.querySelector('.ua-areas').viewBox.baseVal.width / 100;
     if (name === "usage-analytics") {
-      require(JSON.stringify(asked) === '["7d"]' && days.length === 7 && labels.length === 3, `a week: seven bars and three dates (${days.length}, ${labels.length})`);
-      require(panel.querySelectorAll('.ua-table tbody tr').length === 5 && visible(panel.querySelector('[data-ua-more]')), "five people, then 顯示更多");
-      const legend = [...panel.querySelectorAll('[data-ua-card="cost"] .ua-lname')].map(item => item.textContent);
-      require(legend.join() === "對話,記憶,聽寫整理,語音轉文字,畫圖,其他", `the purposes in words, __other__ as 其他: ${legend.join()}`);
+      require(JSON.stringify(asked) === '["7d"]' && days === 7 && labels.length === 7, `a week: seven days and seven dates (${days}, ${labels.length})`);
+      require(names.join() === "對話,記憶,聽寫整理,語音轉文字,畫圖,其他", `the purposes in words, __other__ as 其他: ${names.join()}`);
+    } else if (name === "usage-analytics-member") {
+      require(JSON.stringify(asked) === '["7d"]' && names[0] === "拉斐爾" && names.at(-1) === "其他", `by teammate without reading again: ${names.join()}`);
     } else {
-      require(asked.at(-1) === "30d" && days.length === 30 && labels.length === 5, `a month: thirty bars and five dates (${days.length}, ${labels.length})`);
-      require(panel.querySelectorAll('.ua-table tbody tr').length === 5 && visible(panel.querySelector('[data-ua-more]')), "a new period starts again at five people");
-      const sources = [...panel.querySelectorAll('[data-ua-card="messages"] .ua-lname')].map(item => item.textContent);
-      require(sources.join() === "打字,Telegram,例行工作", `the messages by source, in words: ${sources.join()}`);
+      require(asked.at(-1) === "30d" && days === 30 && labels.length === 6, `a month: thirty days and six dates (${days}, ${labels.length})`);
     }
     return { check: name, asked };
   }
-  if (name === "usage-reading-bar" || name === "usage-reading-line") return (async () => {
+  if (name === "usage-reading-day") return (async () => {
     await new Promise(resolve => setTimeout(resolve, 250));
-    const bar = name === "usage-reading-bar", card = document.querySelector(bar ? '[data-ua-card="cost"]' : '[data-ua-card="tools"]');
-    const chart = card.querySelector('[data-ua-read]'), tip = document.querySelector('.ua-tip');
-    require(visible(tip) && tip.matches('.message-tooltip') && chart.classList.contains('is-reading') && chart.getAttribute('aria-describedby') === tip.id, "the day under the pointer has its tip, the app's own");
-    const legend = [...card.querySelectorAll('.ua-legend > li')], rows = [...tip.querySelectorAll('li')];
-    require(rows.length === legend.length && rows.every((row, k) => row.querySelector('span').textContent === legend[k].querySelector('.ua-lname').textContent
-      && getComputedStyle(row.querySelector('i')).backgroundColor === getComputedStyle(legend[k].querySelector('i')).backgroundColor), "each line of the legend, in its own colour, in the tip");
-    require(rows.every(row => /\d/.test(row.querySelector('strong').textContent)), "every line says its value that day");
-    const box = tip.getBoundingClientRect();
-    require(box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight, "the tip is inside the window");
-    const day = tip.querySelector('.ua-tip-day span').textContent;
-    if (bar) {
-      const lit = [...chart.querySelectorAll('.ua-day')].filter(item => item.classList.contains('is-on'));
-      require(lit.length === 1 && getComputedStyle(lit[0]).opacity === '1', "one bar is lit");
-      require([...chart.querySelectorAll('.ua-day:not(.is-on)')].every(item => Number(getComputedStyle(item).opacity) < 0.6), "the other days step back");
-      require(day === lit[0].dataset.day && tip.querySelector('.ua-tip-day strong')?.textContent === lit[0].dataset.total, `the tip names the lit day and its total: ${day}`);
-      const column = lit[0].getBoundingClientRect();
-      require(box.left >= column.right - 1 || box.right <= column.left + 1, "the tip stands beside the bar, never over it");
-      return { check: name, day };
-    }
+    const card = document.querySelector('[data-ua-card="cost"]'), chart = card.querySelector('[data-ua-read]'), tip = document.querySelector('.ua-tip');
+    require(visible(tip) && tip.matches('.message-tooltip') && chart.getAttribute('aria-describedby') === tip.id, "the day under the pointer has its tip, the app's own");
+    const names = [...card.querySelectorAll('.ua-keys .ua-lname')].map(item => item.textContent), rows = [...tip.querySelectorAll('li')];
+    require(rows.length > 0 && rows.every(row => names.includes(row.querySelector('span').textContent) && /\d/.test(row.querySelector('strong').textContent)), "each series that spent that day, with its amount");
     const guide = chart.querySelector('.ua-guide'), dots = [...chart.querySelectorAll('.ua-dot')];
-    require(visible(guide) && dots.length === chart.querySelectorAll('polyline').length && dots.every(visible), "a guide across the lines and a dot on each");
-    const line = guide.getBoundingClientRect(), area = chart.getBoundingClientRect();
+    require(visible(guide) && dots.length === rows.length && dots.every(visible), "a guide and a dot on each series");
+    const box = tip.getBoundingClientRect(), line = guide.getBoundingClientRect();
+    require(box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight, "the tip is inside the window");
     require(box.left >= line.right - 1 || box.right <= line.left + 1, "the tip stands beside the guide, never over it");
-    const days = JSON.parse(chart.dataset.days), at = Math.round((line.left - area.left) / area.width * (days.length - 1));
-    require(day === days[at], `the tip names the day under the guide: ${day} (${days[at]})`);
-    return { check: name, day };
+    return { check: name, rows: rows.length };
   })();
-  if (name === "usage-people-all" || name === "usage-people-less") {
-    const all = name === "usage-people-all", button = document.querySelector('[data-ua-more]'), rows = document.querySelectorAll('.ua-table tbody tr').length;
-    require(visible(button) && button.textContent.trim() === (all ? "顯示較少" : "顯示更多") && button.getAttribute('aria-expanded') === String(all), `the button says what it will do: ${button?.textContent}`);
-    require(rows === (all ? 6 : 5), `${all ? "everyone" : "five people"} in the table (${rows})`);
-    require(document.activeElement === button, "the focus stays on the button");
-    return { check: name, rows };
-  }
   if (name === "usage-plain") {
     const panel = document.querySelector('#usage-panel-overview');
     require(visible(panel), "the usage tab is open at 概覽");
-    require(!panel.querySelector('svg.ua-lines, .ua-card, .ua-plot, .run-tiles, .run-tile, .run-bill, .run-groups, table, [data-ua-range], [data-run-act="export"], [data-run-act="period"], .foot'), "no periods, charts, breakdowns, tiles, exports or footnotes on 概覽");
+    require(!panel.querySelector('.ua-card, .ua-plot, .run-tiles, .run-tile, .run-bill, .run-groups, table, [data-ua-range], [data-run-act="export"], [data-run-act="period"], .foot'), "no periods, charts, breakdowns, tiles, exports or footnotes on 概覽");
     const rows = ["raphael-spend"].map(row => panel.querySelector(`[data-row="${row}"]`));
     require(rows.every(visible) && !panel.querySelector('[data-row="openrouter-usage"], [data-row="openrouter-key"], #key-input'), "this month's spending of the app shows; no OpenRouter key row asks for or shows a key here");
     const spend = rows[0], bar = spend.querySelector('.spend-bar i'), limit = window.__look.data.settings.monthly_limit_usd ?? window.__look.data.status.spend.limit_usd;

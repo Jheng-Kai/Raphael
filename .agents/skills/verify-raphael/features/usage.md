@@ -14,15 +14,15 @@ and `usage.analysis` ("Analysis") (R-USE-04).
 
 **`usage.overview`** (R-UI-109) is plain. It leads with a card and nothing above it: `usage.spent` ("Spent this month") with `usage.spentAside` ("Excludes subscriptions") in small type beside it
 (`usage.spentAside`), the amount, one quiet line with where the month ends
-at this pace and the limit (`usage.noLimit` ("No limit"), or `usage.limitUsed` ("Limit US$ X, N% used") with a bar in Raphael's blue), and a gear (`common.monthlyLimit`, "Monthly limit") at its top
+at this pace and the limit (`usage.noLimit` ("No limit"), or `usage.limitUsed` ("Limit US$ X, N% used") with a bar in the text's tone), and a gear (`common.monthlyLimit`, "Monthly limit") at its top
 right. The gear opens the monthly limit (R-USE-02, `usage-cap.ts`): a small popover of the app's own, `usage.noCap` or `usage.setCap` ("No limit" or "Set a limit") as
-a dropdown and, when set, a US$ field; a change is stored at once (`usage.noCap` stores null; an amount when it is typed, with
+two tabs and, when set, a US$ field; a change is stored at once (`usage.noCap` stores null; an amount when it is typed, with
 Enter, leaving the field or closing the popover; what is not a number is said under the field). `monthly_limit_usd` is
 null by default (no hidden cap for a new install), and null never stops anything.
 
 `runs.allowance` ("Plan usage") follows (`usage-analytics.ts`): each signed-in subscription brain (Claude, Codex, Antigravity) has one card, its
-name with the maker's mark and, at its right, `brains.subscription` ("Subscription"); every window it reports (`usage.fiveHour`, `usage.weekly`: "5-hour limit", "Weekly limit") has its name, how long until
-it resets and what is left on one line, and a bar of what is left; a number from the last run says when it was updated, and
+name with the maker's mark and, at its right, `brains.subscription` ("Subscription"); every window it reports (`usage.fiveHour`, `usage.weekly`: "5-hour limit", "Weekly limit") is a row: its name over how long until
+it resets (and what there is to add, such as when a number from the last run was updated), a bar of what is left, and what is left at the card's right edge, every bar of a card starting on one line;
 an honest line says when the percentage is unknown or the allowance ran out. A window whose reported reset has passed says
 `account.reset` ("Reset"), with no number or bar. ChatGPT has its card, named by its account, with `brains.manageUsage` ("Manage usage"), which opens its own usage page, and
 OpenRouter has its card with its key's limit as OpenRouter itself reports it (this month's use, the limit, what is left and
@@ -30,39 +30,25 @@ its bar). With nothing signed in or keyed the cards stand aside. The account men
 one block each (its tightest window and its number, with no reset time; `account.reset`; OpenRouter's spend; or `account.unreadable` ("Can't be read") for one that
 cannot be read), from the same readings, decided once in `usage-blocks.ts`.
 
-**`usage.analysis`** (R-USE-03, `usage-analysis.ts`) reads the core's `usage.analytics` (read-only; the shell allows it, and the
-`usage.context` and `usage.by_tool` reads of R-SPEND-06, and still refuses `usage.runs`, `usage.export` and `usage.clear`:
-commands.rs `usage_is_a_named_read_of_the_main_window_only`) for 7 or 30
-days, and `usage.by_tool` for the same period. Five sections: `usage.costTitle` ("Spending") (the period's total, a stacked bar a day with its scale and two lines, the dates of a few days,
-and a legend with each line's share; by purpose, model or provider in a dropdown;
-a subscription program's use stands under the program's own name among the providers, never under OpenRouter (R-SPEND-08);
-no by-member grouping, since no member is kept a day; under the total a quiet line `data-ua-split` with `usage.splitNote` ("API paid …, subscription equivalent …") when a
-subscription used any, and one `data-ua-unpriced` counting the requests whose model has no price, R-SPEND-07),
-`usage.whoTitle` ("Who spent most") (each one's face, API, `usage.colPlan` ("Subscription") and most used model, the widest column, ordered by the two together, five rows then `usage.more` ("Show more"), one button that then says `usage.less` ("Show less") and
-folds the table back to five, the focus staying on it, `aria-expanded` true or false), `usage.toolsTitle` ("Tool use") (a line a day per kind of tool,
-with counts), `usage.messagesTitle` ("Messages") (a line a day per model or source, a segmented choice) and `analysis.partsTitle` ("Where the spend went") (`usage.by_tool`, a ring: each part of
-the prompts in words (`analysis.system` "System prompt", `analysis.toolsBuiltin` "Built-in tool definitions", `analysis.toolsConnected` "Connected tool definitions", `analysis.skills` "Skills", `usage.memory` "Memory", `analysis.messages` "Conversation", `analysis.toolResult` "Tool result: <tool>", `analysis.harness` "Sent by the CLI itself"), then `analysis.output` ("Output") and
-`analysis.unknown` ("Not broken down"), a slice each by its tokens, the largest first from the top clockwise, seven slices in `--chart-1` to `--chart-7`
-and then `usage.other` ("Other") in `--text-3`, the period's tokens in the middle and the names alone beside it; the tokens, cost and share
-are in the tip). `analysis.partsTitle` counts only from the first request recorded part by part (`since_ms`; older rows are whole
-turns with no make-up and would only fill `analysis.unknown`), and a period that began earlier says from when in one quiet line over
-the ring. A section with nothing in the period says so in
-one line; `__other__` reads `usage.other`, a model as the app names models (model-picker.ts `modelDisplayName`: a subscription
-program's own list first, so `cli:claude:claude-opus-5-5` and its alias `cli:claude:opus` read Claude Opus 5.5, then the
-catalogue; an id with no name keeps its version's dot, and a dashed name such as ChatGPT's GPT-6-Luna reads GPT-6 Luna as
-OpenRouter's does), purposes, tools and sources in words.
+**`usage.analysis`** (R-USE-03, `usage-analysis.ts`) reads the core's `usage.analytics` (read-only; the shell allows it and the
+`usage.context` read of R-SPEND-06, and still refuses `usage.runs`, `usage.export` and `usage.clear`:
+commands.rs `usage_is_a_named_read_of_the_main_window_only`) for 7 or 30 days. One section, `usage.costTitle` ("Spending"),
+with the period at the end of its name's line, and one card: the total over its dates; the views `usage.byPurpose`,
+`usage.byMember` and `usage.byModel` ("By purpose", "By teammate", "By model"); a bar split by series; a legend of amounts
+that add up to the total (`inCents`); stacked areas on round steps (`moneyScale`), 7 days with every date and 30 with every
+fifth; and, when they apply, the lines `data-ua-split` (`usage.splitNote`) and `data-ua-unpriced` (R-SPEND-07). By teammate the
+core's `cost_by.member` is keyed by member id (`0` is Raphael) and everything of no living member is `__other__`;
+`memberPaints` gives each their slime's colour, or a free chart colour when that one is taken or too faint on the card. A range
+with money on one day alone has a dot and its amount there (`.ua-point`, `.ua-lone`). `__other__` reads `usage.other`, a model as
+the app names models (model-picker.ts `modelDisplayName`), purposes in words. A range with nothing is one quiet card with the
+period.
 
-Each section's name stands on its card's left edge, as every Settings section's does (styles.css `.modal-body .sgroup >
-h2`, no inset), and its controls (`usage.days7` / `usage.days30` ("7 days" / "30 days"), `usage.groupBy` ("Group by"), `usage.byModel` / `usage.bySource` ("By model" / "By source")) start on that edge 8 px under the name. Every chart
-answers the pointer (`bindUsageReadings`): over `usage.costTitle` the day's column lights (the other bars step back to 40%) and a tip of
-the app's own (`.message-tooltip.ua-tip`) beside the bar says the date, the day's total and each colour's cost that day in
-the legend's order; over `usage.toolsTitle` or `usage.messagesTitle` a guide and a dot on each line mark the nearest day and the tip says each line's count;
-over `analysis.partsTitle` the slice under the pointer (found by its angle from the ring's centre, `sliceAt`, so the gaps between slices
-count too) or under its name grows and lights, the others step back to 35%, and the tip beside it says the name and
-share, then its tokens and cost; the hole in the middle says nothing. A chart reached with Tab reads its last day (the
-ring its largest slice) and the arrows, Home and End move it (the tip is said aloud then); leaving the chart, a scroll or a
-redraw puts the tip away. Nothing animates but the marks' opacity and the slice's width (0.16 s). Each bound root has its
-own tip (`ua-reading-<n>`), so Settings and the member panel never share one id.
+The chart answers the pointer and the keys (`bindUsageReadings`): a guide, a dot on each series and a tip of the app's own
+(`.message-tooltip.ua-tip`) with the day, its total and each series that spent that day, the biggest first. A chart reached
+with Tab reads its last day, the arrows, Home and End move it (the tip is said aloud then) and Escape closes the reading
+alone, so the next one reaches Settings; leaving the chart, a scroll or a redraw puts the tip away. The member panel's line
+chart shares the reading. Each bound root has its own tip (`ua-reading-<n>`), so Settings and the member panel never share
+one id.
 
 **`analysis.detailed`** ("Detailed analysis", R-USE-04). `usage.analysis` is in every build and starts with the `analysis.detailed` switch, the device setting `detailed_analysis`
 (off by default; `device_settings.rs`). Turned on, the member panel adds `analysis.tab` ("Analysis") at once (`main.ts` sends `raphael:device` on
@@ -149,26 +135,23 @@ subscription's window reaches nine-tenths used.
 A spent window with credits to draw (R-QUOTA-02): `usage-credits` is Codex's card with its five-hour window at 0% saying `usage.onCredits` ("Using credits") and `usage.creditsLeft` ("20,636 credits left") under its windows, never `runs.exhausted` ("Allowance exhausted"); `foot-usage-credits` is the account menu's block for it, the window with `usage.onCredits` and the balance under it. The core keeps the credits in every reading (`test_quota.py`) and records no exhaustion, so Codex runs on them.
 
 ```powershell
-npm run look -- settings-usage-overview settings-usage-cap settings-usage-analytics settings-usage-analytics-top settings-usage-bar-hover settings-usage-line-hover settings-usage-people-less settings-usage-analytics-empty usage usage-owner usage-credits usage-allowances-chatgpt usage-empty usage-opens-quietly --theme both --width 1120,720,1920x1080
+npm run look -- settings-usage-overview settings-usage-cap settings-usage-analytics settings-usage-day-hover settings-usage-analytics-empty usage usage-owner usage-credits usage-allowances-chatgpt usage-empty usage-opens-quietly --theme both --width 1120,720,1920x1080
 ```
 
 `settings-usage-overview` checks `usage-overview`: nothing stands above the card and `usage.spent` has its small `usage.spentAside`, the gear stands at the card's top right with
-no words under it, every window has its name over when it resets (left) and what is left (right), and no card is wider than
+no words under it, every window has its name over when it resets (left), its bar and what is left (right), and no card is wider than
 the tab. `settings-usage-cap` opens the gear (`usage-cap-open`: the fixture's limit of US$20 opens as `usage.setCap` with 20),
 chooses `usage.noCap` (`usage-cap-none`: `settings.set` with null, the card says `usage.noLimit` with no bar) and then `usage.setCap` with 30 and
 Enter (`usage-cap-set`: stored at once, the card's line and bar follow, the popover stays open). `settings-usage-analytics`
-checks the week (`usage-analytics`: `usage.analytics` asked for 7d, seven bars and three dates, the purposes in words with
-`usage.other`, five people then `usage.more`, six lines) and, after `usage.more`, `usage.bySource` and `usage.days30`, the month (`usage-analytics-month`: thirty
-bars and five dates, six people, the sources in words). `settings-usage-analytics-empty` is a period with nothing in it:
-one line a section and no chart frame. The mock's `usage.analytics` (mock-ipc.js) makes its numbers from fixed waves;
-its `usage.by_tool` gives eleven fixed parts and its `usage.context` one request at 31% of a 200K window with a 90% cache
-hit and an estimated makeup that adds up to the prompt (none of either with `usageEmpty`).
-`settings-usage-bar-hover` points at the middle of the bars (`usage-reading-bar`: one bar lit, the others under 0.6, the tip
-names that day and its total, each legend line in its own colour with a number, beside the bar and inside the window);
-`settings-usage-line-hover` points at `usage.toolsTitle` (`usage-reading-line`: the guide, a dot per line, the tip names the day under
-the guide); `settings-usage-people-less` presses `usage.more` (`usage-people-all`: six rows, `usage.less`, `aria-expanded` true, the
-focus on it) and again (`usage-people-less`: five rows, `usage.more`). The standing `content-width` check of every Settings scene
-also requires each section's title on its card's left edge and a section's controls on that edge with 6 to 16 px of air.
+checks the week by purpose (`usage-analytics`: `usage.analytics` asked for 7d, bar, legend and areas with the same series, seven
+dates inside the plot), by teammate without reading again (`usage-analytics-member`) and, by model over 30 days,
+`usage-analytics-month` (thirty days, six dates that never touch or leave the plot). `settings-usage-analytics-empty` is a period
+with nothing in it: one quiet card and the period. The mock's `usage.analytics` (mock-ipc.js) makes its numbers from fixed waves,
+five groupings that add up per day, and its `usage.context` one request with a 90%
+cache hit and an estimated makeup that adds up to the prompt (none with `usageEmpty`).
+`settings-usage-day-hover` points at the chart (`usage-reading-day`: the guide, a dot per series, the tip with each series of that
+day, beside the guide and inside the window). The standing `content-width` check of every Settings scene also requires each
+section's title on its card's left edge.
 
 `usage-owner` is the owner's own mix (Codex live, Claude whose window has reset, the ChatGPT sign-in, OpenRouter) and checks `usage-owner-cards`: four cards in that order, Claude with no number or bar.
 `usage-plain` asserts this month's card leads `usage.overview` and the allowance cards follow it, the bars keep their height, no chart
@@ -260,7 +243,7 @@ Paid and used are kept apart when read (R-SPEND-07, `brain/usage.py`): a row's `
 above 0 (Claude Code's), else its tokens at `windows.price_of(model)`, the current catalog price of the same model found
 by id or by its own name (`catalog.named_entry`), weighted as `PRICE_WEIGHTS` (cache reads 0.1, writes 1.25, one-hour writes
 2, output at the output price); a subscription row with tokens and no price counts in `spend.unpriced`. Nothing is
-written back, so a price change moves the equivalent of past rows too. `cost_by` groups by `billing` as well, each member
+written back, so a price change moves the equivalent of past rows too. `cost_by` groups by `billing` and `member` as well, each member
 carries `plan_usd` beside `cost_usd` (its share and order use both), and `usage.by_tool` adds the equivalent to a
 subscription row's part.
 Not covered: a helper call (safety check, tool picker, tool planning, web search, fold, reflection, image reading, skill
