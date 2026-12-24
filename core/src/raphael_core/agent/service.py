@@ -911,7 +911,7 @@ class AgentService:
         return copy.deepcopy(await asyncio.shield(task))
 
     async def _read_allowances_live(self) -> dict:
-        from .cli.allowances import cached_allowances, read_allowances
+        from .cli.allowances import cached_allowances, include_credits, read_allowances
         try:
             result = await read_allowances(self._cli_brains)
         except Exception:
@@ -926,6 +926,7 @@ class AgentService:
             else:
                 brain["windows"] = self.quotas.allowances(brain["id"])
                 brain["source"] = "reported" if brain["windows"] else "unavailable"
+            include_credits(brain, self.quotas)
         return {**result, "quotas": self.quotas.list()}
 
     async def _list_clis(self, params: dict) -> dict:
