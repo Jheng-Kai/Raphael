@@ -350,6 +350,27 @@ const ANALYTICS = {
   spend: { api_usd: 2, plan_usd: 0, unpriced: 0 },
 };
 
+test("a star in the model chooser stays in the same dialog when the changed settings draw the page again", async () => {
+  let favorites: string[] = [];
+  const settings = () => ({ agent_model: "cli:codex", model_favorites: { answer: favorites } });
+  api.settingsGet.mockImplementation(async () => ({ settings: settings() }));
+  api.settingsSet.mockImplementation(async (_key: string, value: { answer: string[] }) => { favorites = value.answer; return { settings: settings() }; });
+  api.brainsCli.mockResolvedValue({ clis: [{ id: "codex", name: "Codex", available: true, installed: true, logged_in: true,
+    models: [{ id: "cli:codex:fast", name: "Fast", is_default: true }, { id: "cli:codex:deep", name: "Deep" }] }] });
+  await mount();
+  const button = () => page.el.querySelector<HTMLElement>('[data-k="quick-model"]')!;
+  button().click();
+  const dialog = document.querySelector(".model-chooser")!, before = button();
+  click('.model-chooser [data-star="cli:codex:deep"]');
+  send({ type: "SettingsChanged" } as MainEvent); await flush();
+  expect(button()).not.toBe(before);
+  expect(document.querySelectorAll(".model-chooser")).toHaveLength(1);
+  expect(document.querySelector(".model-chooser")).toBe(dialog);
+  expect(dialog.querySelector('[data-star="cli:codex:deep"]')!.getAttribute("aria-pressed")).toBe("true");
+  click('.model-chooser [data-dlg="close"]');
+  expect(document.activeElement).toBe(button());
+});
+
 test("the gear of this month's card opens the monthly limit: no limit, or a limit in US$, each stored at once", async () => {
   api.statusGet.mockResolvedValue({ openrouter: null, spend: { month_usd: 3, today_usd: 0, limit_usd: null, forecast_usd: 6, daily: [] } });
   api.settingsGet.mockResolvedValue({ settings: { stt_engine: "cloud", monthly_limit_usd: null } });
