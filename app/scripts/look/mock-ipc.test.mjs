@@ -506,3 +506,26 @@ describe("the window's commands", () => {
     expect(commands.filter(command => !mock.includes(`"${command}"`) && !mock.includes(`'${command}'`))).toEqual([]);
   });
 });
+
+it("a repeated owner answer is accepted only for the same stored result", async () => {
+  const target = {}, { data } = installMock(fixture, { fixture: {} }, target);
+  data.turns.push({ id: 12345, member_id: 0, owner_questions: [{ id: "date", state: "asked" }] });
+  const answer = text => target.__TAURI_INTERNALS__.invoke("core_call", { method: "owner_questions.answer", params: { id: "date", answer: text } });
+  expect(await answer("Monday")).toEqual({ status: "answered", accepted: true });
+  expect(await answer("Tuesday")).toEqual({ status: "answered", accepted: false });
+  expect(await answer(" Monday ")).toEqual({ status: "answered", accepted: true });
+});
+
+it("a member recording returns speech to its draft without adding a turn", async () => {
+  const target = {}, { data } = installMock(fixture, { fixture: { ownerVoice: "answer" } }, target);
+  const { invoke } = target.__TAURI_INTERNALS__;
+  const { id: conversationId, member_id: memberId } = data.conversations[0];
+  const count = data.turns.length, heard = vi.fn();
+  const draft = {};
+  Object.defineProperty(draft, "onmessage", { value: heard, enumerable: false });
+  await invoke("window_hotkey", { kind: "agent_down", memberId, conversationId });
+  await invoke("agent_voice_composed", { memberId, conversationId, text: "", draft });
+  await invoke("window_hotkey", { kind: "agent_up", memberId, conversationId });
+  expect(heard).toHaveBeenCalledExactlyOnceWith(data.conversationSamples.voiceReply.question);
+  expect(data.turns).toHaveLength(count);
+});

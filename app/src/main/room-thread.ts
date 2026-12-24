@@ -1,4 +1,7 @@
+import { handOverSpeech, withSpeech } from "./spoken-draft";
+import { keepFileReads } from "./composer-files";
 import * as api from "./api";
+import { keepPageAnswer, type SentAnswer } from "./page-answers";
 import { createChatComposer } from "./chat-composer";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
@@ -30,13 +33,21 @@ import { roomOrder } from "./room-order";
 import { sendToRoom } from "./room-outbox";
 import { copyButton, copyRich, esc, headerCloseButton, toaster } from "./ui";
 
-interface SideDraft { pageId?: string; text: string; files: WireAttachment[]; failed?: boolean }
-const waiting = new Map<number, SideDraft>(), openThreads = new Map<number, (back: SideDraft) => void>();
+interface SideDraft { answer?: SentAnswer; pageId?: string; text: string; files: WireAttachment[]; failed?: boolean }
+const waiting = new Map<number, SideDraft>(), openThreads = new Map<number, ReturnType<typeof createChatComposer>>();
 
 function giveBack(thread: number, back: SideDraft): void {
   const here = openThreads.get(thread), held = waiting.get(thread);
-  if (here) here(back);
-  else if (back.text || back.files.length) waiting.set(thread, { pageId: held?.pageId ?? back.pageId, text: [held?.text, back.text].filter(Boolean).join("\n\n"), files: [...held?.files ?? [], ...back.files], failed: back.failed || held?.failed });
+  if (here) here.giveBack(back.text, back.files, back.pageId, !!back.failed);
+  else if (back.text || back.files.length || back.answer) {
+    const draft = { ...held, ...back, pageId: held?.pageId ?? back.pageId, text: [held?.text, back.text].filter(Boolean).join("\n\n"), files: [...held?.files ?? [], ...back.files], failed: back.failed || held?.failed };
+    waiting.set(thread, draft);
+    const dropEmpty = () => {
+      if (!draft.text && !draft.files.length && !draft.answer && waiting.get(thread) === draft) waiting.delete(thread);
+    };
+    keepPageAnswer(draft, dropEmpty);
+    keepFileReads(draft, dropEmpty);
+  }
 }
 
 export async function openRoomThread(host: HTMLElement, app: AppContext, roomId: number, messageId: number, people: MembersList, changed: () => void, reopen?: () => void, signal?: AbortSignal): Promise<() => void> {
@@ -88,6 +99,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   };
   const dock = pane.querySelector<HTMLElement>(".room-thread-dock")!;
   const pageLayout = (open: boolean): void => {
+    composer.pageChanged();
     pane.classList.toggle("ra-stage", open);
     scroll.classList.toggle("ra-scroll", open);
     dock.classList.toggle("ra-dock", open);
@@ -98,25 +110,26 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   const composer = createChatComposer({
     pages: {
       thread: pane, opened: () => pagesHost.shown()?.id,
-      settled: text => accepted => {
-        if (alive) {
-          if (accepted) void refresh().catch(error => toaster.info(describeError(error), composer.el));
-        } else {
-          const draft = waiting.get(side);
-          if (draft?.text !== text) return;
-          if (accepted) waiting.delete(side); else draft.failed = true;
-        }
+      settled(refreshThread) {
+        if (refreshThread) void refresh().catch(error => toaster.info(describeError(error), composer.el));
       },
     },
     history: () => api.agentSent({ room_id: roomId }),
     placeholder: () => t("rooms.threadReply"),
     handOver: () => {
       const typed = composer.snapshot();
-      composer.setDraft("");
-      return speech => {
-        const words = { ...typed, text: [typed.text, speech].filter(Boolean).join(" ") };
-        if (speech) void deliver(words).then(changed, () => {}); else giveBack(side, words);
+      if (typed.pageId) return speech => {
+        if (!speech) return;
+        const here = openThreads.get(side);
+        if (here) here.say(speech);
+        else {
+          const held = waiting.get(side);
+          if (held) held.text = withSpeech(held, speech).text;
+          else giveBack(side, { text: speech, files: [] });
+        }
       };
+      composer.setDraft("");
+      return handOverSpeech(typed, words => { void deliver(words).then(changed, () => {}); }, words => giveBack(side, words));
     },
     send: async (text, files) => {
       if (!text.trim() && !files.length) return;
@@ -138,8 +151,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   }
   const held = waiting.get(side);
   waiting.delete(side);
-  if (held) composer.setDraft(held.text, held.files, held.pageId, held.failed);
-  openThreads.set(side, back => composer.giveBack(back.text, back.files, back.pageId, !!back.failed));
+  if (held) composer.setDraft(held.text, held.files, held.pageId, held.failed, held.answer);
+  openThreads.set(side, composer);
   dock.append(composer.el);
   const drop = mountStageDrop(pane, () => composer.el, files => { if (alive) composer.addFiles(files); });
   const questions = createBackgroundQuestions({

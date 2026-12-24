@@ -141,3 +141,14 @@ test("typing while the history is being read cancels the walk", async () => {
   finish(["recalled"]); await flush();
   expect(input.value).toBe("one two");
 });
+
+test("an earlier conversation cannot recall over identical words in a restored draft", async () => {
+  let finish!: (texts: string[]) => void;
+  bindComposerHistory(input, () => new Promise(resolve => { finish = resolve; }));
+  input.value = "Same";
+  press("ArrowUp");
+  input.value = "Same";
+  finish(["Another conversation"]);
+  await flush();
+  expect(input.value).toBe("Same");
+});

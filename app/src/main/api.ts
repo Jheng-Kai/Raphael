@@ -125,7 +125,7 @@ export function core<T>(method: string, params: object = {}): Promise<T> {
   return answer;
 }
 
-export const ownerQuestionAnswer = (id: string, answer: string | string[] | null | { skip: true }): Promise<{ status: string }> =>
+export const ownerQuestionAnswer = (id: string, answer: string | string[] | null | { skip: true }): Promise<{ status: string; accepted: boolean }> =>
   core("owner_questions.answer", answer !== null && typeof answer === "object" && !Array.isArray(answer) ? { id, skip: true } : { id, answer });
 export const ownerQuestionBring = (id: string): Promise<{ turn_id: number }> =>
   core("owner_questions.bring", { id });
@@ -208,6 +208,8 @@ export const agentAskText = (text: string, attachments: WireAttachment[] = [], m
     ...(memberId ? { memberId } : {}),
     ...options,
   });
+export const agentVoiceDraft = (memberId: number, conversationId: number, receive: (speech: string) => void): Promise<boolean> =>
+  invoke("agent_voice_composed", { text: "", memberId, conversationId, draft: new Channel<string>(receive) });
 export const agentVoiceComposed = (text: string, attachments: WireAttachment[], memberId: number, conversationId: number, quote?: import("./types").MessageQuote): Promise<boolean> =>
   invoke("agent_voice_composed", {
     text,

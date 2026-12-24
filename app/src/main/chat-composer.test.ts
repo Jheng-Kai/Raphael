@@ -5,7 +5,7 @@ vi.mock("./api",()=>api);
 import { createChatComposer, drawTaskSlot, permissionWordFits, wavBytes } from "./chat-composer";
 import { richFieldOf } from "./composer-rich-field";
 import { watchChipRows } from "./chip-scroll";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 import { ico } from "./ui";
 import { readFileSync } from "node:fs";
 
@@ -60,11 +60,11 @@ test("each page append undoes and redoes with its page and leaves adjacent typin
   view.dispose();
 });
 
-function pageComposer() {
+function pageComposer(opened = () => "p1") {
   const thread = document.createElement("ol");
   thread.innerHTML = '<li data-owner-page="p1" data-card-state="asked" data-owner-question="original"></li>';
   const send = vi.fn().mockResolvedValue(undefined), settled = vi.fn();
-  const view = compose({ placeholder: () => "Message", send, pages: { thread, opened: () => "p1", settled: () => settled } });
+  const view = compose({ placeholder: () => "Message", send, pages: { thread, opened, settled } });
   document.body.append(view.el);
   return { thread, send, view, settled };
 }
@@ -72,7 +72,7 @@ function pageComposer() {
 test("a page's pending question is answered only after the owner submits the composer", async () => {
   const { thread, send, view, settled } = pageComposer();
   let reject!: (error: Error) => void;
-  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValue({status: "answered"});
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValue({ status: "answered", accepted: true });
   view.placePageText("p1", "Chosen date");
   expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
   view.el.requestSubmit();
@@ -97,7 +97,7 @@ test("a page's pending question is answered only after the owner submits the com
 
 test("an unaccepted answer stays in the page composer and a late success keeps newer words", async () => {
   const { view } = pageComposer();
-  api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "cancelled" }).mockResolvedValueOnce({ status: "answered" });
+  api.ownerQuestionAnswer.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ status: "answered", accepted: true });
   view.setDraft("Answer");
   view.el.requestSubmit();
   await flush();
@@ -217,7 +217,7 @@ test("a room offers Send while its file is busy and waits for its bytes",async()
  const button = view.el.querySelector<HTMLButtonElement>(".cmp-send")!;
  view.setTaskState("running");
  expect(button.disabled).toBe(false);
- expect(view.snapshot().files).toEqual([]);
+ expect(view.snapshot().files).toMatchObject([{ name: "notes.txt", pending: true }]);
  button.click(); view.el.requestSubmit(); await flush();
  expect(button.disabled).toBe(false);
  expect(button.getAttribute("aria-busy")).toBe("true");
@@ -596,4 +596,94 @@ test("a waiting file is one line: a 16 px mark, the name and its remove button r
  expect(css).toContain(".cmp-thumb { display: block; flex: none; width: var(--sp-4); height: var(--sp-4);");
  expect(css).toContain(".cmp-chip-t { min-width: 0; max-width: 240px; }");
  expect(css).toContain('.cmp-chip[aria-busy="true"] .cmp-tile, .cmp-chip[aria-busy="true"] .cmp-thumb { visibility: hidden; }');
+});
+
+test("an answer cannot clear identical words in a replacement draft", async () => {
+  const { view } = pageComposer();
+  let accept!: () => void;
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered", accepted: true }); }));
+  view.setDraft("Same words");
+  view.el.requestSubmit();
+  view.setDraft("Same words");
+  accept();
+  await flush();
+  expect(view.input.value).toBe("Same words");
+});
+
+test.each(["placed", "restored"])("undo and redo of an empty box restore and remove a %s page with its words", async how => {
+  const { view, send } = pageComposer(() => "another");
+  if (how === "placed") view.placePageText("p1", "Monday");
+  else view.setDraft("Monday", [], "p1");
+  const { editor } = richFieldOf(view.input)!;
+  const note = view.el.querySelector<HTMLElement>(".cmp-page-note")!;
+  editor.commands.selectAll();
+  editor.commands.deleteSelection();
+  expect(view.input.value).toBe("");
+  expect(view.snapshot().pageId).toBeUndefined();
+  expect(note.hidden).toBe(true);
+  for (let cycle = 0; cycle < 2; cycle++) {
+    expect(editor.commands.undo()).toBe(true);
+    expect(view.input.value).toBe("Monday");
+    expect(view.snapshot().pageId).toBe("p1");
+    expect(note.hidden).toBe(false);
+    if (cycle === 0) {
+      expect(editor.commands.redo()).toBe(true);
+      expect(view.input.value).toBe("");
+      expect(view.snapshot().pageId).toBeUndefined();
+      expect(note.hidden).toBe(true);
+    }
+  }
+  api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "answered", accepted: true });
+  view.el.requestSubmit(); await flush();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith("original", "Monday");
+  expect(send).not.toHaveBeenCalled();
+});
+
+test("a replacement history keeps the page on remaining words through unrelated edits", () => {
+  const { view } = mount();
+  view.placePageText("plan", "Check /re");
+  view.input.value = "Check /review ";
+  view.input.dispatchEvent(new Event("input"));
+  const { editor } = richFieldOf(view.input)!;
+  editor.view.dispatch(editor.state.tr.insertText("first"));
+  expect(editor.commands.undo()).toBe(true);
+  expect(view.input.value).toBe("Check /review ");
+  expect(view.snapshot().pageId).toBe("plan");
+  expect(editor.commands.redo()).toBe(true);
+  expect(view.snapshot().pageId).toBe("plan");
+  view.input.value = "";
+  expect(view.el.querySelector<HTMLElement>(".cmp-page-note")!.hidden).toBe(true);
+  editor.view.dispatch(editor.state.tr.insertText("Fresh"));
+  editor.commands.undo();
+  editor.commands.redo();
+  expect(view.snapshot().pageId).toBeUndefined();
+});
+
+test("arrow history leaves the page with its draft and brings them back together", async () => {
+  const view = compose({ placeholder: () => "Message", send: vi.fn(), history: async () => ["Earlier"] });
+  document.body.append(view.el);
+  view.placePageText("plan", "Today");
+  const press = (key: string) => view.input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  press("ArrowUp"); await flush();
+  expect(view.snapshot()).toEqual({ text: "Earlier", files: [] });
+  press("ArrowDown");
+  expect(view.snapshot()).toEqual({ text: "Today", pageId: "plan", files: [] });
+});
+
+test.each(["cancelled", "answered"])("a question already %s leaves the words for a separate press with no Retry", async status => {
+  const { view, settled, send } = pageComposer();
+  api.ownerQuestionAnswer.mockResolvedValueOnce({ status, accepted: false });
+  view.placePageText("p1", "Monday");
+  view.el.requestSubmit();
+  await flush();
+  expect(settled).toHaveBeenCalledExactlyOnceWith(true);
+  expect(view.snapshot()).toMatchObject({ text: "Monday", pageId: "p1" });
+  expect(view.el.querySelector(".composer-failure [role=alert]")?.textContent).toBe(t("backend.questionGone"));
+  expect(view.el.querySelector("[data-card-retry]")).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+  view.el.requestSubmit();
+  await flush();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledExactlyOnceWith("Monday", []);
+  expect(view.el.querySelector(".composer-failure")).toBeNull();
 });

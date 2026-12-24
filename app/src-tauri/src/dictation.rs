@@ -158,6 +158,7 @@ pub struct VoiceExtra {
     pub text: String,
     pub attachments: Vec<Value>,
     pub quote: Option<Value>,
+    pub draft: Option<tauri::ipc::Channel<String>>,
 }
 
 struct AgentQuestion<'a> {
@@ -1856,12 +1857,16 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
             return;
         }
         let transcript_ms = released.elapsed().as_secs_f64() * 1000.0;
-        let VoiceExtra {
-            text: typed,
-            attachments,
-            quote,
-        } = lock(&self.state).voice_extra.take().unwrap_or_default();
-        let question = match (typed.trim(), question) {
+        let extra = lock(&self.state).voice_extra.take().unwrap_or_default();
+        if let Some(draft) = extra.draft {
+            self.finish(&id, |this| {
+                this.overlay.hide();
+                let _ = draft.send(question.to_owned());
+                this.tell(DictationPhase::Pasted, true);
+            });
+            return;
+        }
+        let question = match (extra.text.trim(), question) {
             ("", spoken) => spoken.to_owned(),
             (typed, spoken) => format!("{typed} {spoken}"),
         };
@@ -1875,11 +1880,11 @@ impl<C: CoreApi, O: OverlayApi, P: Paster, S: CancelSwitch> DictationController<
                     text: &question,
                     target_app,
                     source: None,
-                    attachments,
+                    attachments: extra.attachments,
                     member: session.member,
                     replace_turn_id: None,
                     resume_turn_id: None,
-                    quote,
+                    quote: extra.quote,
                     conversation_id: session.conversation_id,
                     quick: session.quick,
                     transcript_ms: Some(transcript_ms),
@@ -3191,6 +3196,7 @@ mod app {
 #[cfg(test)]
 mod tests {
     mod microphone;
+    mod voice_draft;
 
     use super::*;
     use crate::device_settings::DeviceSettings;
@@ -3207,6 +3213,7 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
     use tokio::sync::Notify;
+    use voice_draft::composed;
 
     #[derive(Default)]
     struct FakeCore {
@@ -7123,14 +7130,6 @@ mod tests {
         let params = c.core().call_params("agent.ask");
         assert_eq!(params["conversation_id"], 4);
         assert_eq!(params["destination"], QUICK_DESTINATION);
-    }
-
-    fn composed(text: &str) -> VoiceExtra {
-        VoiceExtra {
-            text: text.to_owned(),
-            attachments: vec![json!({"name": "photo.png", "mime": "image/png", "data": "AQID"})],
-            quote: Some(json!({"text": "Selected passage", "author": "You"})),
-        }
     }
 
     #[tokio::test]

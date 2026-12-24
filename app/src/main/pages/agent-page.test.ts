@@ -272,7 +272,7 @@ test("a page answer stays in the open composer through failure and clears only a
     task_id: 1, turn_id: 1, member_id: 0, card_id: "plan", result: null,
   }] })] });
   let reject!: (error: Error) => void;
-  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValue({ status: "answered" });
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValue({ status: "answered", accepted: true });
   const agent = mount(); await flush();
   agent.el.querySelector(".pg-frame")!.dispatchEvent(new Event("load"));
   agent.el.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
@@ -991,4 +991,57 @@ test("pictures arriving after the first draw leave the drawn lines in place when
   await vi.advanceTimersByTimeAsync(300);
   expect(document.querySelectorAll(".tn[data-id]")).toHaveLength(3);
   for (const line of drawn) expect(line.isConnected, `line ${line.dataset.id} was replaced`).toBe(true);
+});
+
+test("Retry after closing a page answers its original question with the current words", async () => {
+  const page = { id: "plan", title: "Plan", rev: 1, height: 320, fallback: "", server: "", source: "html" } as const;
+  api.pagesOpen.mockResolvedValue({ ...page, url: "http://127.0.0.1:9/plan" });
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { pages: [page], owner_questions: [{
+    id: "choose", kind: "show_page", state: "asked", question: "Which plan?", options: [], free_text: true,
+    task_id: 1, turn_id: 1, member_id: 0, card_id: "plan", result: null,
+  }] })] });
+  api.ownerQuestionAnswer.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ status: "answered", accepted: true });
+  const agent = mount(); await flush();
+  agent.el.querySelector(".pg-frame")!.dispatchEvent(new Event("load"));
+  agent.el.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+  const form = agent.el.querySelector<HTMLFormElement>(".ra-stage.is-page .composer")!;
+  const input = form.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+  input.value = "First";
+  input.dispatchEvent(new Event("input"));
+  form.requestSubmit(); await flush();
+  agent.el.querySelector<HTMLButtonElement>("[data-page-back]")!.click();
+  input.value = "Revised";
+  input.dispatchEvent(new Event("input"));
+  form.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  await flush();
+  expect(api.ownerQuestionAnswer.mock.calls).toEqual([["choose", "First"], ["choose", "Revised"]]);
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  expect(input.value).toBe("");
+  agent.hide();
+});
+
+test("a page opened and closed during a file read cancels Send in a conversation", async () => {
+  const page = { id: "page", title: "Report", rev: 1, height: 320, fallback: "", server: "", source: "html" } as const;
+  api.pagesOpen.mockResolvedValue({ ...page, url: "http://127.0.0.1:9/page" });
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { pages: [page] })] });
+  const agent = mount(); await flush();
+  const form = agent.el.querySelector<HTMLFormElement>(".composer")!;
+  const picker = form.querySelector<HTMLInputElement>(".cmp-picker")!;
+  let finish!: () => void;
+  const file = new File(["notes"], "read.txt");
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>(resolve => {
+    finish = () => resolve(new TextEncoder().encode("notes").buffer);
+  }) });
+  Object.defineProperty(picker, "files", { value: [file] });
+  picker.dispatchEvent(new Event("change")); await flush();
+  form.requestSubmit();
+  expect(form.querySelector(".cmp-send[aria-busy]")).not.toBeNull();
+  agent.el.querySelector(".pg-frame")!.dispatchEvent(new Event("load"));
+  agent.el.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+  agent.el.querySelector<HTMLButtonElement>("[data-page-back]")!.click();
+  expect(form.querySelector(".cmp-send[aria-busy]")).toBeNull();
+  finish(); await flush();
+  expect(api.agentAskText).not.toHaveBeenCalled();
+  expect(form.querySelector(".cmp-chip")?.textContent).toContain("read.txt");
+  agent.hide();
 });

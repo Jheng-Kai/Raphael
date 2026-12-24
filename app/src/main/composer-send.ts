@@ -7,7 +7,8 @@ interface Draft {
   visit: number;
   destination?: string;
   quote?: unknown;
-  page?: string;
+  draftPage?: string;
+  openPage?: string;
 }
 
 export function pendingSend(button: HTMLButtonElement, draft: () => Draft) {
@@ -23,7 +24,7 @@ export function pendingSend(button: HTMLButtonElement, draft: () => Draft) {
     if (!waiting) return;
     const now = draft();
     if (button.disabled || now.visit !== waiting.visit || now.destination !== waiting.destination ||
-        now.text !== waiting.text || now.quote !== waiting.quote || now.page !== waiting.page ||
+        now.text !== waiting.text || now.quote !== waiting.quote || now.draftPage !== waiting.draftPage || now.openPage !== waiting.openPage ||
         now.files.length !== waiting.files.length || now.files.some((file, i) => file.id !== waiting!.files[i].id)) cancel();
   };
   return {

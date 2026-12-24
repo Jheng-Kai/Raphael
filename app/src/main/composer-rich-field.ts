@@ -150,6 +150,7 @@ export function mountRichField(host: HTMLElement): HTMLTextAreaElement {
     view.updateState(EditorState.create({ schema, doc, plugins: previous.plugins, selection: Selection.atEnd(doc) }));
     host.toggleAttribute("data-empty", doc.childCount === 1 && isBlankLine(doc.firstChild!));
     toolbar.reset();
+    host.dispatchEvent(new Event("composer-history-reset"));
   };
 
   const replace = (markdown: string, caret: [number, number]): void => {
