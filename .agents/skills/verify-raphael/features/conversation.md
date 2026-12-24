@@ -4443,3 +4443,7 @@ so the round × stays still and no scrollbar flashes. Every web view shares `WEB
 Offline coverage: mention-text.test.ts, exchange-line.test.ts, ui-rules.test.ts (selection and arrival) and
 `webview_args_tests` in lib.rs. The look of the colours, the selection and the text smoothing is checked by
 the maintainer on a test build.
+
+A drag of files that enters a page's own frame (opened or its card) is relayed by the page's helper, and the window raises the
+drop surface over it (R-ATTACH-03). `page-card.test.ts` covers the relay and the surface; a native drag from another program onto a
+page is checked by hand in the app.

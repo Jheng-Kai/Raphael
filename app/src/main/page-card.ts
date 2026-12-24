@@ -1,4 +1,5 @@
 import "./page-card.css";
+import { FRAME_DRAG } from "./attachments";
 import { cardFailure, cardFailureReason, cardHTML, cardStatusHTML, failedClose } from "./card";
 import * as api from "./api";
 import { pageIcon } from "./attachments";
@@ -476,6 +477,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
       if (settling(live)) settleSoon(live); else showTone(tone);
     }
     else if (data.type === "height") { heard(live, data.height); applyHeight(live); }
+    else if (data.type === "drag") live.frame.dispatchEvent(new CustomEvent(FRAME_DRAG, { bubbles: true }));
     else if (data.type === "send" && placeText(live, data.text)) post(live, { raphaelPage: 1, type: "result", status: "placed" });
     else if (data.type === "open") openLink(live, data.url);
     else if (data.type === "state" && data.state && typeof data.state === "object" && JSON.stringify(data.state).length <= 64 * 1024) {
