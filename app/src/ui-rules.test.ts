@@ -837,3 +837,10 @@ test("the opened text of a history row starts on the line of the row's own words
   expect(styles).toMatch(/^\.hdetail \{ padding: 0 var\(--sp-2\) var\(--sp-3\) calc\(46px \+ var\(--sp-3\)\);/m);
   expect(read(join(MAIN, "dictation-page.css")).replace(/\r\n/g, "\n")).toContain(".hdetail { padding-left: calc(46px + var(--sp-2)); }");
 });
+
+test("a control focused in a Settings page is never scrolled under its bar (R-UI-182)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  const padded = [...shared.matchAll(/^([^{}\n]*)\{([^{}]*)\}/gm)].filter(([, selectors]) => selectors!.split(",").some((one) => one.trim() === ".modal-body"))
+    .flatMap(([, , body]) => body!.match(/scroll-padding(?:-block|-top)?\s*:[^;]*/g) ?? []);
+  expect(padded).toEqual(["scroll-padding-top: calc(var(--bar-h) + var(--sp-4))"]);
+});
