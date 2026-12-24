@@ -524,7 +524,7 @@ heatmaps contain several data columns inside their capped containers.
 
 A conversation's column starts and ends where its composer does (measured before the fix: the
 messages at 20 px and the composer at 32 at 720, and 29 against 43 at 1120). The column is a box: the thread's
-(`.ra-col` in `.ra-scroll`), the search field over it (`.ra-find`) and the members' conversation laid over it
+(`.ra-col` in `.ra-scroll`) and the members' conversation laid over it
 (`.peer-thread` in `.peer-scroll`) each take the composer's sides, `--pa-dock-x`. The members' conversation keeps the
 conversation's own sides (`.mb-chat`'s, 16 px under 900 px), and a group's side thread holds its composer at the sides
 of its messages and header (24 px). Inside the column the owner's messages end at its right edge and a reply begins at its left edge.

@@ -135,7 +135,8 @@ test("the composer field sizes itself to its text, so a keystroke never lays out
 });
 
 test("the composer field grows a line at a time with its words up to five lines and scrolls past them on the app's own bar", () => {
-  expect(agent).toMatch(/\.cmp-input \{[^}]*max-height: calc\(5 \* var\(--pa-cmp-lh\) \+ 2 \* var\(--pa-cmp-py\)\);/);
+  expect(agent).toMatch(/\.cmp-input \{[^}]*max-height: calc\(5 \* var\(--pa-cmp-lh\)\); margin-block: var\(--pa-cmp-py\);/);
+  expect(agent).toMatch(/\.cmp-input \{[^}]*padding: 0 4px;/);
   expect([value("pa-cmp-lh"), value("pa-cmp-py")]).toEqual(["20px", "4px"]);
   expect(agent).toContain(".cmp-input, .cmp-input:hover { scrollbar-width: auto; scrollbar-color: auto; }");
   expect(agent).not.toMatch(/\.cmp-input[^{]*\{[^}]*scrollbar-width: (thin|none)/);
@@ -155,9 +156,13 @@ test("in a group chat a slime stands level with the last line of its last bubble
   const room = strip(read("automations.css")), rich = strip(read("message-rich.css"));
   expect(agent).toMatch(/\.ra-body \{\s*container-type: inline-size;/);
   expect(room).toContain(".au-room-thread .au-room-thinking > .ra-body { flex: 1; }");
+  expect(room).toContain(".au-room-thread .au-room-thinking .live-presence > .av { --av: var(--room-face) !important; position: absolute; left: calc(-1 * var(--room-gutter)); top: 0; bottom: 0; margin-block: auto; }");
   expect(room).toContain("--face-foot: calc(var(--pa-br) - var(--room-face) / 2 + var(--actions-under) + var(--chip-row, 0px));");
   expect(room).toMatch(/\.au-room-thread \.tn > \.ra > \.ra-face \{[^}]*position: absolute;[^}]*bottom: var\(--face-foot\);/);
-  expect(room).toContain(".room-side-thread .tn > .ra > .ra-face { margin: 0 0 var(--face-foot); }");
+  expect(room).toContain(".room-side-thread .tn > .ra > .ra-face { position: absolute; left: calc(-1 * (var(--pa-ra-face) + var(--sp-1))); bottom: var(--face-foot); margin: 0; }");
+  expect(agent).toContain("padding: var(--sp-4) var(--sp-5) var(--side-fade) var(--side-lead);");
+  expect(agent).toContain(".room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--sp-3) var(--side-lead); }");
+  expect(agent).toContain("mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-4), var(--text) calc(100% - var(--side-fade)), transparent);");
   for (const [scope, where] of [[".au-room-pane.has-side-thread { --actions-under: var(--actions-row); }", room], [":where(.main.is-snug) .au-room-pane { --actions-under: var(--actions-row); }", room],
     [".au-room-pane.has-side-thread .chat-message:has(> .ans-line) > .message-actions,", rich], [":where(.main.is-snug) .au-room-pane .chat-message:has(> .ans-line) { grid-template-columns: minmax(0, 1fr); }", rich]] as const) expect(where).toContain(scope);
 });
@@ -198,6 +203,13 @@ test("in a conversation between members a small face stands level with the last 
 test("a member's conversation wears its colour on selected words in the owner's bubble, send, stop and its computer", () => {
   const css = read("agent.css");
   expect(css).toContain(".mb-chat[data-member-bubble] .owner-message :is(.bubble, .bubble *)::selection { background: var(--on-bubble); color: var(--member-bubble); }");
-  expect(css).toContain('.mb-chat[data-member-bubble] .composer .cmp-pair { --accent-icon: var(--member-accent); --accent-text: var(--member-accent); }');
+  expect(css).toContain('.mb-chat[data-member-bubble] .composer .cmp-pair { --round-fill: var(--member-bubble); --round-ink: var(--mic-ink); }');
   expect(read("pages/agent.ts")).toContain('memberChat.style.setProperty("--member-accent", memberAccent(color));');
+});
+
+test("with a side thread open or in a narrow room the hidden action row takes no room, and lies over the bubble's edge when it shows", () => {
+  const rich = read("message-rich.css"), room = read("automations.css");
+  expect(rich).toContain("margin-block: calc(-1 * var(--sp-3)) calc(var(--sp-3) - var(--h-message-action, 28px));");
+  expect(rich).toContain(".au-room-pane.has-side-thread .chat-message:has(> .ans-line):not(:has(> .rich-block)):is(:hover, :focus-within) > .message-actions { pointer-events: auto; }");
+  expect(room).toContain("@media (hover: none) {\n.au-room-pane.has-side-thread { --actions-under: var(--actions-row); }");
 });

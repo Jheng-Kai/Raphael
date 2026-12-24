@@ -121,9 +121,16 @@ test("the pill of a waiting card stands under the row of a waiting question, in 
   const css = readFileSync(join(__dirname, "conversations.css"), "utf8").replace(/\r\n/g, "\n");
   const cardCss = readFileSync(join(__dirname, "card.css"), "utf8");
   expect(cardCss).toMatch(/\.card-float \{[^}]*top: calc\(var\(--pa-top\) \+ var\(--sp-2\)\)/);
-  expect(css).toMatch(/\.mb-chat \.ra-stage > \.pending-questions:not\(\[hidden\]\) ~ \.card-float \{ top: calc\(var\(--row-lead\) \+ var\(--pq-row\) \+ var\(--sp-2\)\); \}/);
-  expect(css).toMatch(/\.ra-find:not\(\[hidden\]\) \+ \.ra-stage > \.pending-questions:not\(\[hidden\]\) ~ \.card-float \{ top: calc\(var\(--pq-row\) \+ var\(--sp-2\)\); \}/);
-  expect(css).toMatch(/--pq-row: calc\(var\(--h-ctl-sm\) \+ 2 \* var\(--sp-2\)\)/);
+  expect(css).toMatch(/\.mb-chat \.ra-stage > \.pending-questions:not\(\[hidden\]\) ~ \.card-float \{ top: calc\(var\(--row-lead\) \+ var\(--find-room, 0px\) \+ var\(--pq-row\) \+ var\(--sp-2\)\); \}/);
+  expect(css).toMatch(/--pq-row: calc\(var\(--h-tab\) \+ var\(--sp-2\)\)/);
   expect(css).toMatch(/\.pending-questions \{[^}]*padding: var\(--sp-2\)/);
   expect(readFileSync(join(__dirname, "card-float.ts"), "utf8")).toMatch(/o\.stage\.append\(pill\)/);
+});
+
+test("the strip stands right under the header as a 28px control, and the messages run up to it and fade under it", () => {
+  const css = readFileSync(join(__dirname, "conversations.css"), "utf8");
+  expect(css).toContain("margin-top: calc(var(--row-lead) + var(--find-room, 0px) + 2px - var(--sp-2)); padding-bottom: 0;");
+  expect(css).toContain(".pending-questions .btn.pending-question { height: var(--h-tab); min-height: var(--h-tab); }");
+  expect(css).toContain(".mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .pending-questions { margin-top: 0; }");
+  expect(css).toContain(".mb-chat .ra-stage > .pending-questions:not([hidden]) ~ .ra-scroll { --row-lead: var(--sp-3); --find-room: 0px; --ra-lead-fade: var(--sp-3); }");
 });

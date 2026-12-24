@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import { mountConversationFind } from "./conversation-find";
 import { mountRichContent } from "./message-rich";
 import { replyContentHTML } from "./message-content";
+import { readFileSync } from "node:fs";
 
 test("find navigates unmounted records without mounting the entire history", async () => {
   document.body.innerHTML = '<button></button><aside></aside><main></main>';
@@ -171,4 +172,26 @@ test("disposing Find releases the opener and stops the previous bar from handlin
   input.value = "word"; input.dispatchEvent(new Event("input"));
   await new Promise(resolve => setTimeout(resolve, 240));
   expect(load).not.toHaveBeenCalled();
+});
+
+test("find floats over the conversation as one box and makes room above the oldest message", () => {
+  const css = (name: string): string => readFileSync(`src/main/${name}`, "utf8").replace(/\r\n/g, "\n");
+  const agent = css("agent.css");
+  expect(agent).toMatch(/\.ra-find \{ position: absolute; z-index: 3; top: var\(--pa-top\); right: var\(--sp-3\);[^}]*width: min\(315px, calc\(100% - 2 \* var\(--sp-3\)\)\); height: var\(--h-ctl-lg\);/);
+  expect(agent).toContain(".thread mark[data-find-match] { padding: 0; border-radius: 0; background: var(--find-other); color: var(--find-other-ink); }");
+  expect(agent).toContain(".thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); }");
+  expect(css("conversations.css")).toContain(".mb-chat > .ra-find:not([hidden]) + .ra-stage { --find-room: calc(var(--h-ctl-lg) + var(--sp-2)); }");
+  document.body.innerHTML = '<aside></aside><main></main>';
+  mountConversationFind({ bar: document.querySelector("aside")!, thread: document.querySelector("main")!, scroll: document.querySelector("main")!, load: async () => {} });
+  expect([...document.querySelector(".ra-find")!.children].map(child => child.getAttribute("class")!.split(" ")[0])).toEqual(["ra-find-ic", "ra-find-input", "ra-find-count", "ra-find-sep", "btn", "btn", "btn"]);
+});
+
+test("opening find leaves the message being read where it was", () => {
+  document.body.innerHTML = '<aside></aside><div class="scroll"><ol><li class="chat-message"><p class="message-text">words</p></li></ol></div>';
+  const bar = document.querySelector<HTMLElement>("aside")!, scroll = document.querySelector<HTMLElement>(".scroll")!, message = document.querySelector<HTMLElement>(".chat-message")!;
+  scroll.scrollTop = 200;
+  scroll.getBoundingClientRect = () => ({ top: 0, bottom: 600 }) as DOMRect;
+  message.getBoundingClientRect = () => ({ top: bar.hidden ? 100 : 144, bottom: bar.hidden ? 140 : 184 }) as DOMRect;
+  mountConversationFind({ bar, thread: document.querySelector("ol")!, scroll, load: async () => {} }).open();
+  expect(scroll.scrollTop).toBe(244);
 });

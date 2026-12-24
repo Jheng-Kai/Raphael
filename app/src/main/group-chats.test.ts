@@ -478,6 +478,7 @@ test("a room update during opening never draws an incomplete room before the new
  expect(view.el.querySelector('.au-room-heading')?.textContent).toBe('');
  next({rooms:[room]});await refreshing;await flush();
  expect(view.el.querySelector('.au-room-heading b')?.textContent).toBe('Launch');
+  expect([...view.el.querySelector('.au-room-heading')!.children].map(child => child.tagName.toLowerCase() + '.' + child.className)).toEqual(['div.au-room-faces', 'b.']);
  view.close();
 });
 
@@ -491,6 +492,7 @@ test("a message sent while room details load keeps the requested room identity",
  expect(api.roomSend.mock.calls[0]?.slice(0,2)).toEqual([1,"Sent while loading"]);
  release({rooms:[room]});await opening;await flush();
  expect(view.el.querySelector('.au-room-heading b')?.textContent).toBe('Launch');
+  expect([...view.el.querySelector('.au-room-heading')!.children].map(child => child.tagName.toLowerCase() + '.' + child.className)).toEqual(['div.au-room-faces', 'b.']);
  view.close();
 });
 
@@ -601,6 +603,14 @@ test("a reply quotes its source just above its bubble: who said it and its first
  expect(document.querySelector('.au-room-meta, .au-room-reply')).toBeNull();
 });
 
+test("a quote of a message not loaded says it is an earlier one, and the name before it is never cut while there is room",async()=>{
+ api.roomMessages.mockResolvedValue({messages:[{id:4,member_id:1,text:'Answer',created:1,status:'done',reply_reference:{message_id:3,author_kind:'owner',author_member_id:null}}]});await pane();
+ const quote=document.querySelector<HTMLElement>('[data-room-message="4"] .room-quote')!;
+ expect([quote.querySelector('.quote-author')!.textContent,quote.querySelector('.quote-text')!.textContent]).toEqual(['You','Earlier message']);
+ const css=(await import("node:fs")).readFileSync((await import("node:path")).join(import.meta.dirname,"agent.css"),"utf8");
+ expect(css).toContain(".chat-message > .message-quote > .quote-author { flex: 0 0 auto; max-width: 100%; color: inherit;");
+});
+
 test("the room voice target seeds correction learning while preserving reply delivery",async()=>{
  const create=vi.spyOn(chatComposer,"createChatComposer");
  try {
@@ -660,7 +670,10 @@ test("room rows expose rename, membership and confirmed deletion through more",a
  expect(section.querySelector('[data-room-delete]')).toBeNull();
  const more=section.querySelector<HTMLButtonElement>('[data-room-more="1"]')!;
  expect(more.getAttribute('aria-haspopup')).toBe('menu');more.click();
- expect([...document.querySelectorAll('#app-popover [data-pick]')].map(el=>(el as HTMLElement).dataset.pick)).toEqual(['pin','hide','rename','members','roles','delete']);
+ expect([...document.querySelectorAll('#app-popover [data-pick]')].map(el=>(el as HTMLElement).dataset.pick)).toEqual(['pin','rename','members','roles','hide','delete']);
+  expect([...document.querySelectorAll('#app-popover [role="menu"] > *, #app-popover > *')].filter(el => el.matches('[data-pick], .menu-sep')).map(el => (el as HTMLElement).dataset.pick ?? '-')).toEqual(['pin','-','rename','members','roles','-','hide','delete']);
+  const marks = [...document.querySelectorAll('#app-popover [data-pick="members"] svg, #app-popover [data-pick="roles"] svg')].map(svg => svg.innerHTML);
+  expect(marks[0]).not.toBe(marks[1]);
  expect(document.querySelector('#app-popover .danger')?.getAttribute('data-pick')).toBe('delete');
  document.querySelector<HTMLElement>('[data-pick="delete"]')!.click();await flush();
  expect(document.querySelector('.mb-delete')).not.toBeNull();

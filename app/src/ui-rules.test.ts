@@ -196,7 +196,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
   ];
   const redMarkup = [
     "computer-lifecycle.ts: action === 'reset' ? 'sm danger' : 'sm'",
-    "connections.ts: `<button type=\"button\" role=\"menuitem\" class=\"danger\" data-conn=\"account-remove\"${attrs}>${esc(t(\"account.remove\"))}</button>`",
+    "connections.ts: `<button type=\"button\" role=\"menuitem\" class=\"danger\" data-conn=\"account-remove\"${attrs}>${menuWords(\"trash\", t(\"account.remove\"))}</button>`",
     "connections.ts: danger ? ' class=\"danger\"' : \"\"",
     "desktop-viewer.ts: btn(\"\", \"sm danger\", ' data-desktop=\"discard-teach\" hidden')",
     "member-column.ts: item.danger ? ' class=\"danger\"' : \"\"",
@@ -222,7 +222,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
   const quiet: string[] = [];
   const DESTRUCTIVE_KEY = /^[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)+$/;
   const DESTRUCTIVE_TAIL = /\.(?:delete|remove|disconnect|reset|unlink|removeNamed|removeUser|removePlugin|removeSkill|deleteLabel|sideDelete|sourceRemove)$/;
-  const TRANSPARENT = new Set(["ico", "esc", "t", "word"]);
+  const TRANSPARENT = new Set(["ico", "esc", "t", "word", "menuWords"]);
   for (const file of sources) {
     const path = rel(file);
     const text = read(file);
@@ -397,7 +397,7 @@ describe("buttons", () => {
     expect(styles).toMatch(/\.btn\.icon:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--focus\)/);
     const classes = new Set(["icon", "cmp-attach", "cmp-send", "cmp-voice", "mp-star", "chip-x", "window-button", "window-close"]);
     const composer = strip(read(join(MAIN, "agent.css")));
-    expect(composer).toMatch(/\.composer \.cmp-pair \.btn\.cmp-send[^{}]*\{[^}]*background: transparent; color: var\(--accent-icon\)/);
+    expect(composer).toMatch(/\.composer \.cmp-bar \.cmp-pair \.btn \{[^}]*background: var\(--round-fill, var\(--accent\)\);[^}]*color: var\(--round-ink, var\(--on-accent\)\);/);
     for (const file of sources) {
       const source = read(file);
       for (const call of source.matchAll(/\bicon(?:Button|Btn)\(/g)) {
@@ -425,9 +425,9 @@ describe("buttons", () => {
       ...[':is(:hover, [aria-expanded="true"]):not(:disabled)', ":active:not(:disabled)"].flatMap(state => [
         `styles.css: :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon${state}`,
         `styles.css: .page-agent .cmp-bar .btn.cmp-attach${state}`,
-        `styles.css: .page-agent .cmp-bar .btn.cmp-voice${state}`,
       ]),
-      'agent.css: .mb-chat[data-member-bubble] .cmp-bar .btn.cmp-voice:not(.task-action):is(:hover, :active, [aria-expanded="true"]):not(:disabled)',
+      'agent.css: .composer .cmp-bar .cmp-pair .btn:is(:hover, :active, [aria-expanded="true"]):not(:disabled)',
+      'agent.css: .composer .cmp-bar .cmp-pair .btn:active:not(:disabled)',
       'desktop-viewer.css: .window-chrome > .btn.icon[data-desktop="collapse"]:is(:hover, :active):not(:disabled)',
       'desktop-viewer.css: .window-chrome > .btn.icon[data-desktop="collapse"]:active:not(:disabled)',
       "styles.css: .window-button:hover", "styles.css: .window-button:active",
@@ -587,7 +587,7 @@ describe("icons", () => {
     );
 
   test("an icon is shown at 16 to 20 px, in a menu at 15 and its search mark at 13, never smaller but for the marks named here", () => {
-    const GLASS = new Map([[".field.search > .i", "14px"]]);
+    const GLASS = new Map([[".field.search > .i", "14px"], [".ra-find-ic .i", "14px"]]);
     const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"]]);
     const bad = iconRules().flatMap(({ file, selector, body }) =>
       [...body.matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/g)]

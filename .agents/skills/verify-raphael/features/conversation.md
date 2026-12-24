@@ -143,7 +143,7 @@ harness renders in Chromium, so it runs the repaint without proving the WebKit o
 The composer floats over the thread (R-UI-193): `.ra-dock` lies `--pa-dock-bottom` above the foot of `.ra-stage`, transparent and passing
 presses through everywhere but its children, and `.ra-scroll` ends at the same line, the composer's foot. The scroll area's mask fades the
 thread out over the last `--ra-fade` (46 px, 40 px in a window under 700 px tall) above the composer and is empty from the composer's top edge
-down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. Under Raphael's tabs it is empty down to their lower edge and fades in over the same length below (R-UI-193). The composer itself, its attach and send
+down, so no message is cut by the composer or shows beside it, and fades it in from the window's top to 8 px under the header's line. Under Raphael's tabs it is empty down to their lower edge and fades in over 20 px below (R-UI-193). The composer itself, its attach and send
 rounds and its mode, folder and model pills each stand on a hairline at rest (R-UI-118, R-UI-16). `mountConversationScroll` writes the dock's height to `--ra-dock` on the stage, and the scroll area pads its end
 with it plus `--ra-foot`, so a thread at its end rests its last line above the composer, clear of the fade, and Jump to latest (32 px) stands 5 px above it.
 
@@ -2419,7 +2419,7 @@ a restart or a real database; the core tests do.
 
 ## The composer's one button: send while speaking, Stop once sent
 
-The composer's right-hand slot is one real button (`.cmp-voice`, 32px, the same in every state, so a press never moves it): the
+The composer's right-hand slot is one real button (`.cmp-voice`, a 28 px round, the same in every state, so a press never moves it): the
 voice emblem at rest; while the owner speaks into the composer (`data-task-state="recording"`) the send glyph, labelled with the send
 label, because pressing it ends the recording and sends what was said (the question key goes down and up; nothing is cancelled,
 and Escape still cancels at once); the Stop square only once something has been sent (`ack`, `running`, `waiting`, including the
@@ -4223,8 +4223,8 @@ Core-only change; no UI/native/live/provider acceptance follows from offline tes
 A conversation, a member's and a group's, has one row above its thread, and it is the window's own top row (measured at
 1120, 720 and 1920): the header (`.mb-head`) is 60 px (`--pa-top`), the pill's centre 30 px from the window's top and the round buttons
 level with it, nothing above it. The header takes no room (its height is its negative bottom margin), so the stage, and the thread in it,
-reach the window's top; the thread keeps `--pa-lead` (the row, plus 20 px while a quick question's caption hangs under the pill; 40 px
-while the search bar stands under the row) as its top padding, and its mask fades what scrolls up as it reaches the row. A report's
+reach the window's top; the thread keeps `--pa-lead` (the row, plus 20 px while a quick question's caption hangs under the pill; 44 px
+more while the find box floats under the row's right end) as its top padding, and its mask fades what scrolls up as it reaches the row. A report's
 `.rp-scroll` does the same; an HTML page (`.pgv-page`) and the conversation between members (`.peer-chat`) stand under the row.
 
 At the right the tools end 14 px short of the window's three buttons (`--pa-top-end`) where the pane reaches the window's edge. With the

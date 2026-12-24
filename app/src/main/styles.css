@@ -61,6 +61,7 @@
   --pop: 0 20px 64px rgba(0, 0, 0, 0.14), 0 3px 10px rgba(0, 0, 0, 0.07);
   --tab-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   --composer-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+  --shadow-soft: 0 4px 24px rgba(0, 0, 0, 0.08); --find-hit: #c8780d; --find-hit-ink: #161616; --find-other: #f6dfb6; --find-other-ink: #1c1c1c;
   --close: #c9301f; --on-close: #ffffff;
   --caption-ink-on-light: #0a0a0a; --caption-ink-on-dark: #f5f5f5;
   --heat-0: #efefef; --hatch: #d4d4d4;
@@ -76,7 +77,7 @@
 :root[data-theme="dark"] {
   --side: #0e0e0e; --content: #121212; --panel: #161616; --surface-2: #1f1f1f; --rise: #1f1f1f;
   --edge: #262626; --line: #262626;
-  --line-lit: #474747; --line-focus: #676767; --composer-edge: #353535;
+  --line-lit: #4a4a4a; --line-focus: #676767; --composer-edge: #393939;
   --hover: #262626; --pressed: #303030; --hover-edge: #3d3d3d; --edge-rim: #2b2b2b;
   --danger-hover: #322023; --danger-pressed: #3c2429; --danger-soft: #402424;
   --text: #f5f5f5; --text-2: #aeaeae; --text-3: #999999;
@@ -103,6 +104,7 @@
   --pop: 0 20px 64px rgba(0, 0, 0, 0.5), 0 3px 10px rgba(0, 0, 0, 0.3);
   --tab-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
   --composer-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+  --shadow-soft: 0 4px 24px rgba(0, 0, 0, 0.28); --find-other: #523b20; --find-other-ink: #f5f5f5;
   --heat-0: #202020; --hatch: #555555;
   --scroll-thumb: #555555; --scroll-hover: #929292;
   --rg-ink: #eeeeee; --rg-btn: #f5f5f5;
@@ -136,7 +138,7 @@ button:disabled { cursor: default; }
 *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner, *::-webkit-resizer { background: transparent; }
 *::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border: 2px solid transparent; background-clip: padding-box; border-radius: var(--r-lg); }
 *::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-hover); }
-:is(.main, .modal-body, [data-pane-scroll], .mc-scroll):not([data-scrolling])::-webkit-scrollbar-thumb:not(:hover, :active) { background-color: transparent; }
+:is(.main, .modal-body, [data-pane-scroll], .mc-scroll, .cmp-input):not([data-scrolling])::-webkit-scrollbar-thumb:not(:hover, :active) { background-color: transparent; }
 ::selection { background: var(--selection); color: var(--on-selection); }
 input::placeholder { color: var(--text-3); opacity: 1; }
 input::placeholder, textarea::placeholder { padding-inline-start: 2px; }
@@ -833,12 +835,12 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 :is(.btn.icon, .cmp-attach, .cmp-voice, .mp-star, .chip-x):is([aria-pressed="true"], [aria-expanded="true"], [aria-selected="true"]):not(:disabled) { background: transparent; color: var(--accent-icon); }
 :is(.btn.icon, .cmp-attach, .cmp-voice, .mp-star, .chip-x):active:not(:disabled) { background: transparent; color: color-mix(in srgb, var(--text) 85%, transparent); }
 :is([data-member-more], [data-group-more], [data-conversation-more], [data-room-more], [data-room-menu], [data-panel-task-menu], [data-det="routine-menu"], [data-dlg="routine-menu"], [data-res="skill-menu"], [data-res="command-menu"], [data-act="key-menu"], [data-vault="menu"], [data-act="word-menu"], [data-act="history-menu"], [data-act="computer-menu"], [data-msg="user-menu"], [data-act="more-message"])[data-overflow]:not(.modal-scrim [data-overflow]) { display: none; }
-:is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon, .page-agent .cmp-bar .btn.cmp-attach, .page-agent .cmp-bar .btn.cmp-voice { flex: none; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; border: var(--hair) solid var(--row-line); border-radius: var(--r-pill); background: var(--rise); color: var(--icon-ink); }
-.page-agent .cmp-bar .btn.cmp-attach, .page-agent .cmp-bar .btn.cmp-voice { width: 32px; min-width: 32px; height: 32px; min-height: 32px; border: 1px solid transparent; background: var(--float-ctl); box-shadow: inset 0 0 0 1px var(--key-edge); }
+:is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon, .page-agent .cmp-bar .btn.cmp-attach { flex: none; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; border: var(--hair) solid var(--row-line); border-radius: var(--r-pill); background: var(--rise); color: var(--icon-ink); }
+.page-agent .cmp-bar .btn.cmp-attach { width: var(--pa-cmp-btn); min-width: var(--pa-cmp-btn); height: var(--pa-cmp-btn); min-height: var(--pa-cmp-btn); border: var(--hair) solid var(--float-edge); background: var(--float-ctl); box-shadow: none; }
 :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon:is(:hover, [aria-expanded="true"]):not(:disabled) { background: var(--rise-wash); color: var(--icon-ink); }
-.page-agent .cmp-bar .btn.cmp-attach:is(:hover, [aria-expanded="true"]):not(:disabled), .page-agent .cmp-bar .btn.cmp-voice:is(:hover, [aria-expanded="true"]):not(:disabled) { border-color: transparent; background: var(--float-ctl-hover); color: var(--icon-ink); }
-:is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon:active:not(:disabled), .page-agent .cmp-bar .btn.cmp-attach:active:not(:disabled), .page-agent .cmp-bar .btn.cmp-voice:active:not(:disabled) { background: var(--pressed); color: var(--text); }
-:is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon .i, .page-agent .cmp-bar .btn.cmp-attach .i, .page-agent .cmp-bar .btn.cmp-voice .i { width: 18px; height: 18px; }
+.page-agent .cmp-bar .btn.cmp-attach:is(:hover, [aria-expanded="true"]):not(:disabled) { background: var(--float-ctl-hover); color: var(--icon-ink); }
+:is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon:active:not(:disabled), .page-agent .cmp-bar .btn.cmp-attach:active:not(:disabled) { background: var(--pressed); color: var(--text); }
+:is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover) .btn.icon .i, .page-agent .cmp-bar .btn.cmp-attach .i { width: 18px; height: 18px; }
 :where(:root[data-keys]) .btn.icon:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 :where(:root[data-keys]) .cmp-attach:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 :where(:root[data-keys]) .cmp-voice:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

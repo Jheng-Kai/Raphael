@@ -18,7 +18,7 @@ import { ownerFaceHTML } from "./owner-avatar";
 import { describeError } from "./format";
 import { getLocale, onLocaleChange, t } from "./i18n";
 import { askGroupName, confirmDelete, openDialog } from "./member-dialogs";
-import { openActions } from "./member-column";
+import { openActions, SEP } from "./member-column";
 import { lightHTML, lightOf } from "./sidebar-light";
 import { createChatComposer } from "./chat-composer";
 import { sendToRoom } from "./room-outbox";
@@ -222,10 +222,10 @@ async function editRoomRoles(room: Room, saved: () => void): Promise<void> {
 function roomActions(anchor: HTMLElement, room: Room, saved: () => void = () => {}, deleted: () => void = () => {}): void {
   openActions(anchor, [
     { id: "pin", label: t(room.pinned ? "members.sideUnpin" : "members.sidePin"), icon: room.pinned ? "pinOff" : "pin" },
-    { id: "hide", label: room.hidden ? t("sidebar.show") : t("members.sideHide"), icon: "eyeOff" },
-    { id: "rename", label: t("members.rename"), icon: "pencil" },
+    SEP, { id: "rename", label: t("members.rename"), icon: "pencil" },
     ...(!room.is_team ? [{ id: "members", label: t("rooms.members"), icon: "grid" as const }] : []),
-    { id: "roles", label: t("rooms.roles"), icon: "grid" },
+    { id: "roles", label: t("rooms.roles"), icon: "person" },
+    SEP, { id: "hide", label: room.hidden ? t("sidebar.show") : t("members.sideHide"), icon: "eyeOff" },
     { id: "delete", label: t("members.delete"), icon: "trash", danger: true },
   ], action => {
     if (action === "pin" || action === "hide") { void api.roomsUpdate(room.id, action === "pin" ? { pinned: !room.pinned } : { hidden: !room.hidden }).then(() => { changed(); saved(); }).catch(error => toaster.info(describeError(error))); }
@@ -425,7 +425,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     if(!room)return;
     const follows =!drewOnce || (!roomWindow.after && richScrollFollows(scroll));
     snapshot = roomStamp();
-    patchHTML(el.querySelector('.au-room-heading')!,`<b>${esc(room.is_team ? t("rooms.team") : room.name)}</b><div class="au-room-faces">${chiefFirst(room.member_ids.map(id => ({ id })), primaryIdOf(list)).map(({ id })=>{const m=person(id);return m?`<span class="au-room-participant" data-tooltip="${esc(memberRole(m)?`${m.name} · ${memberRole(m)}`:m.name)}">${faceHTML(m,24)}${id===primaryIdOf(list)?`<span class="au-room-crown" role="img" aria-label="${esc(t("rooms.chief"))}"></span>`:""}</span>`:"";}).join("")}</div>`);
+    patchHTML(el.querySelector('.au-room-heading')!,`<div class="au-room-faces">${chiefFirst(room.member_ids.map(id => ({ id })), primaryIdOf(list)).map(({ id })=>{const m=person(id);return m?`<span class="au-room-participant" data-tooltip="${esc(memberRole(m)?`${m.name} · ${memberRole(m)}`:m.name)}">${faceHTML(m,24)}${id===primaryIdOf(list)?`<span class="au-room-crown" role="img" aria-label="${esc(t("rooms.chief"))}"></span>`:""}</span>`:"";}).join("")}</div><b>${esc(room.is_team ? t("rooms.team") : room.name)}</b>`);
     const active=exchange&&["queued","running"].includes(exchange.state);
     composer.setTaskState(active || handoffs.some(task=>["queued","running","waiting"].includes(task.state)) ? "running" : sendingRooms.has(room.id) ? "ack" : "idle");
     let statusHTML=room.membership_state==="needs_adjustment"?btn(esc(t("rooms.adjustMembers")),"sm",' data-room-act="members"'):"";
@@ -462,7 +462,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       if (source.unavailable) return `<span class="message-quote room-quote is-missing"><span class="quote-text">${esc(t("rooms.sourceMissing"))}</span></span>`;
       const author = source.author_kind === "owner" ? t("rooms.owner") : person(source.author_member_id ?? null)?.name ?? t("rooms.sourceMissing");
       const original = messages.find(item => item.id === source.message_id);
-      const words = original ? quoteWords(original) : "";
+      const words = original ? quoteWords(original) : t("rooms.sourceEarlier");
       return `<button type="button" class="message-quote room-quote" data-room-act="jump-reply" data-message="${source.message_id}" aria-label="${esc(t("rooms.replyTo", { p0: author }) + (words ? `: ${words}` : ""))}">` +
         `<span class="quote-author">${esc(author)}</span>${words ? `<span class="quote-text">${esc(words)}</span>` : ""}</button>`;
     };

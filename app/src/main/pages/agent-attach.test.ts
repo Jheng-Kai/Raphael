@@ -298,7 +298,8 @@ describe("the composer with images and PDFs", () => {
       expect(x.getAttribute("aria-label")).toBe("移除檔案");
     }
     expect(agent.el.querySelector<HTMLElement>(".cmp-file")!.hidden).toBe(false);
-    expect(image.textContent!.trim()).toBe("");
+    expect(image.textContent!.trim()).toBe("photo.png");
+    expect(file.querySelector(".cmp-tile")!.getAttribute("title")).toMatch(/^report\.pdf · /);
     expect(file.querySelector(".cmp-chip-t")!.textContent).toBe("report.pdf");
   });
 
