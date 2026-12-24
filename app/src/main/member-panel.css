@@ -41,6 +41,7 @@
 .rv-dialog .routine-sentence { justify-content: flex-end; }
 .rv-status { font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
 .rv-dialog p { margin: 0; }
+.rv-dialog .row.rv-status.is-failed { flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
 .rv-status > .st { align-items: flex-start; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .rv-status > .st > .dot { margin-top: calc((1lh - 8px) / 2); }
 .rv-prompt { padding-block: var(--card-pad); font-size: var(--fs-sm); line-height: 20px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }

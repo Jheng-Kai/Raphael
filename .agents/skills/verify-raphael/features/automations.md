@@ -88,7 +88,7 @@ it, and the core contracts they cite stay.
 
 A run is done only when it did its work (R-ROUTINE-05): a refused step or a missing page makes it failed, with its reason on
 the routine (`last_error`, `last_failed`) and in the member's conversation. The read-only routine view says so as a status with
-a dot (`routine-view-failed`), and a routine that is running shows the member's working line in its conversation, with no owner
+a dot (`routine-view-failed`), the dot and red on the reason alone, with an event routine's two times as a quiet paragraph above it, and a routine that is running shows the member's working line in its conversation, with no owner
 bubble for its instructions (`routine-running`, R-ROUTINE-08). Existing consumers: `routine-sentence` (a failed run's line and
 the same view), `details-routine-view` (a routine that works has no status line).
 A later good run, also a run started again, clears the reason, and a run that broke in our own code keeps its exception type and
