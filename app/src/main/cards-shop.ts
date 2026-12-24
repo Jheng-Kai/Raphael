@@ -22,13 +22,13 @@ function options(label: string, choices?: string[]): string {
 function product(p: Product, point: Point): string {
   const money = (value: number) => esc(value.toLocaleString(getLocale(), { style: "currency", currency: p.currency, currencyDisplay: "code", maximumFractionDigits: 6 }));
   const price = p.sold_out ? `<s>${money(p.price)}</s><b>${esc(t("forms.soldOut"))}</b>` : `<b>${money(p.price)}</b>`;
-  const deal = p.old_price ? `<s>${money(p.old_price)}</s><span class="shop-off">▼ ${discount(p.price, p.old_price)}%</span>` : "";
+  const deal = p.old_price ? `<span class="shop-deal"><s>${money(p.old_price)}</s> <span class="shop-off">▼ ${discount(p.price, p.old_price)}%</span></span>` : "";
   return `<article class="shop-item" tabindex="0"${point(p.title, productLine(p))}>${photo(p.photo)}` +
     `<div class="shop-info"><strong class="shop-title" title="${esc(p.title)}">${esc(p.title)}</strong>` +
-    `<div class="shop-price">${price}${deal}</div>${rating(p.rating)}` +
+    `<div class="shop-price">${price}${deal}</div>${rating(p.rating)}<div class="shop-rest">` +
     `${options(t("forms.size"), p.sizes)}${options(t("forms.colour"), p.colours)}` +
     (p.about ? `<div class="shop-about"><b>${esc(t("forms.about"))}</b> ${esc(p.about)}</div>` : "") +
-    `<div class="shop-links">${link(p.url, p.store, "btn sm shop-store")}</div></div></article>`;
+    `<div class="shop-links">${link(p.url, p.store, "btn sm shop-store")}</div></div></div></article>`;
 }
 
 function row<T>(items: T[], render: (item: T, index: number) => string, group?: string): string {
