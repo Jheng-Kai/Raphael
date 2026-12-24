@@ -8,7 +8,7 @@ import { computerCardHTML } from "./computer-card";
 import { ownerQuestionHTML, permissionCardHTML } from "./permission-card";
 import { backgroundQuestionHTML } from "./background-questions";
 import { mountOwnerQuestions } from "./owner-questions";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 import type { OwnerQuestion } from "./types";
 import { cardHTML, cardDisclosureHTML, cardFailure } from "./card";
 
@@ -266,4 +266,15 @@ test("the line under a lock shares its column of marks and its column of words",
   expect(css).toContain(".card-shield + .card-disclosure > .card-disclosure-toggle.btn { gap: 6px; }\n.card-shield + .card-disclosure > .card-disclosure-toggle > svg { margin-inline-start: 0; }");
   document.body.innerHTML = secretCardHTML({ id: "secret", name: "Notes", secret: "NOTES_KEY", state: "pending", error: null, expires_at_ms: 0, resumed: false });
   expect(document.querySelector(".card-shield + .card-disclosure > .card-disclosure-toggle > svg")).not.toBeNull();
+});
+
+test("beside a status that says it failed, the general line only says what is kept and to try again", () => {
+  for (const [hideStatus, key] of [[false, "cards.tryAgain"], [true, "cards.retained"]] as const) {
+    document.body.innerHTML = cardHTML({ title: "Send", status: "waiting", hideStatus });
+    const card = document.querySelector(".conversation-card")!;
+    cardFailure(card, () => {});
+    cardFailure(card, () => {});
+    expect([...card.querySelectorAll("[role=alert]")].map(node => node.textContent)).toEqual([t(key)]);
+    expect([...card.querySelectorAll(".card-status")].map(node => node.textContent)).toEqual(hideStatus ? [] : [t("cards.failed")]);
+  }
 });

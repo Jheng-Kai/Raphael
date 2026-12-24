@@ -219,7 +219,7 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
     note = document.createElement("p");
     note.className = "card-body cc-state card-failure-note";
     note.setAttribute("role", "alert");
-    note.textContent = message ?? previous?.textContent ?? t("cards.retained");
+    note.textContent = message ?? previous?.textContent ?? t(status ? "cards.tryAgain" : "cards.retained");
     if (previous) previous.replaceWith(note);
     else if (head) head.after(note);
     else card.prepend(note);
