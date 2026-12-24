@@ -338,26 +338,29 @@ describe("rendered look checks", () => {
       expect(() => checkRendered("chief-crown")).toThrow("1 faces wear a crown that are not the chief's");
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
-  it("requires a round 40 px latest button with a down arrow and its own opaque surface, centred just above the composer (R-UI-98, R-UI-105)", () => {
+  it("requires a round 32 px latest button with a down arrow and its own opaque surface, centred just above the composer (R-UI-98, R-UI-105)", () => {
     const browser = new Window();
     browser.document.body.innerHTML = '<div><div class="ra-scroll" style="scrollbar-width:none"></div><button class="conversation-latest" style="border:1px solid gray;border-radius:50%;background:white"><svg><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg></button></div><form class="composer"></form>';
     const scroll = browser.document.querySelector(".ra-scroll"), latest = browser.document.querySelector("button"), composer = browser.document.querySelector(".composer");
-    let size = 40, left = 80;
+    let size = 32, left = 84;
     for (const element of [scroll, latest]) {
       element.checkVisibility = () => true;
       element.getBoundingClientRect = () => ({ width: size, height: size, left, top: 552 - size, bottom: 552 });
     }
     composer.checkVisibility = () => true;
-    composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 564, bottom: 644 });
+    composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 557, bottom: 637 });
     vi.stubGlobal("document", browser.document);
     vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
     try {
       expect(() => checkRendered("conversation-up")).not.toThrow();
       latest.style.borderRadius = "8px";
-      expect(() => checkRendered("conversation-up")).toThrow("round button of 40 px");
-      latest.style.borderRadius = "50%"; size = 32; left = 84;
-      expect(() => checkRendered("conversation-up")).toThrow("round button of 40 px");
-      size = 40; left = 80; latest.querySelector("path").remove();
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 32 px");
+      latest.style.borderRadius = "50%"; size = 40; left = 80;
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 32 px");
+      size = 32; left = 84;
+      composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 564, bottom: 644 });
+      expect(() => checkRendered("conversation-up")).toThrow("latest sits centred just above the composer");
+      composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 557, bottom: 637 }); latest.querySelector("path").remove();
       expect(() => checkRendered("conversation-up")).toThrow("down arrow");
       latest.querySelector("svg").insertAdjacentHTML("afterbegin", '<path d="M12 5v14"></path>'); latest.style.backgroundColor = "rgba(0, 0, 0, 0)";
       expect(() => checkRendered("conversation-up")).toThrow("latest has its own opaque surface");

@@ -6287,11 +6287,11 @@ export function checkRendered(name, context = {}) {
     require(visible(latest) === (name === "conversation-up"), "latest is visible only away from the bottom");
     if (visible(latest)) {
       const box = latest.getBoundingClientRect(), style = getComputedStyle(latest);
-      require(Math.abs(box.width - box.height) <= 1 && box.width >= 39 && (style.borderRadius === '50%' || parseFloat(style.borderRadius) >= box.width / 2 - 1), "latest is a round button of 40 px (R-UI-98's one round icon button)");
+      require(Math.abs(box.width - box.height) <= 1 && Math.abs(box.width - 32) <= 1 && (style.borderRadius === '50%' || parseFloat(style.borderRadius) >= box.width / 2 - 1), "latest is a round button of 32 px (R-UI-98's one round icon button)");
       require(latest.querySelector('svg path[d="M12 5v14"]'), "latest shows a down arrow, not a chevron");
       require(style.backgroundColor !== 'rgba(0, 0, 0, 0)' && parseFloat(style.borderWidth) >= 1, "latest has its own opaque surface above message content");
       const composer = [...scroll.parentElement.parentElement.querySelectorAll('.composer')].find(visible)?.getBoundingClientRect();
-      require(composer && Math.abs(box.left + box.width / 2 - (composer.left + composer.width / 2)) <= 2 && box.bottom <= composer.top && composer.top - box.bottom <= 24, "latest sits centred just above the composer");
+      require(composer && Math.abs(box.left + box.width / 2 - (composer.left + composer.width / 2)) <= 2 && Math.abs(composer.top - box.bottom - 5) <= 1, "latest sits centred just above the composer");
     }
     return { check: name, top: scroll.scrollTop, height: scroll.scrollHeight };
   }
@@ -12465,7 +12465,7 @@ export function checkRendered(name, context = {}) {
           const at = node.getBoundingClientRect(), scroll = tables.includes(node) && node.querySelector(":scope > .rich-scroll");
           require(at.left >= box.left - 1 && at.right <= box.right + 1, `${node.className || node.localName} stays inside its bubble (${at.left}-${at.right} in ${box.left}-${box.right})`);
           if (scroll) require(scroll.scrollWidth <= scroll.clientWidth + 1 || box.right >= wide - 1 || whole.right >= end - 1, "a table uses the available width before scrolling");
-          else require(at.right <= edge - parseFloat(getComputedStyle(words).paddingRight) + 1, `the words beside a table keep the shared measure (${at.right} against ${edge})`);
+          else if (node.matches(".message-code")) require(Math.abs(at.right - box.right + parseFloat(getComputedStyle(words).paddingRight)) <= 1, `code beside a wide table ends where the table does (${at.right} in ${box.right})`); else require(at.right <= edge - parseFloat(getComputedStyle(words).paddingRight) + 1, `the words beside a table keep the shared measure (${at.right} against ${edge})`);
         }
       }
       for (const rich of [...part.querySelectorAll(":scope > .rich-block")].filter(visible)) {
