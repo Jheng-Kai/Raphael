@@ -140,8 +140,8 @@ describe("a sent message's words in its bubble (R-COMPOSER-RICH-06; look: compos
       "border-start-end-radius: var(--pa-bj);", "border-start-start-radius: var(--pa-bj);", "border-start-start-radius: var(--pa-bj);",
     ]);
     document.body.innerHTML = '<ol class="thread">' +
-      '<li class="tn is-owner-only"><div class="me"><div class="owner-message"><div class="bubble" id="o1"></div></div></div></li>' +
-      '<li class="tn"><div class="me"><div class="owner-message"><div class="bubble" id="o2"></div></div></div><div class="ra"><div class="ra-body">' +
+      '<li class="tn is-owner-only bubble-first bubble-last"><div class="me"><div class="owner-message"><div class="bubble" id="o1"></div></div></div></li>' +
+      '<li class="tn bubble-first"><div class="me"><div class="owner-message"><div class="bubble" id="o2"></div></div></div><div class="ra"><div class="ra-body">' +
       '<div data-seq="1"><div class="chat-message"><div class="ans-line"><div class="ans" id="r1"></div></div></div></div>' +
       '<div data-seq="2"><div class="chat-message"><div class="ans-line"><div class="ans" id="r2"></div></div><div class="rich-block"></div><div class="ans-line"><div class="ans" id="r3"></div></div></div></div>' +
       '</div></div></li></ol>';

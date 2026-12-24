@@ -47,6 +47,7 @@ export function mountDesktopTimeline(host: HTMLElement): { update(state: Desktop
       }) : "";
       if (rendered.get(slot) === html) continue;
       patchHTML(slot, html); rendered.set(slot, html);
+      slot.closest(".tn")?.classList.toggle("has-slot-card", !!work);
     }
   }
   return { update(next) { state = next; sync(); }, sync, clear() { state = undefined; sync(); } };
