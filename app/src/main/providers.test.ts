@@ -668,3 +668,25 @@ test("a provider moved to another server asks for a key again and shows the save
   await flush();
   expect(api.providersUpdate).toHaveBeenCalledWith({ id: "p4", name: "Mine", base_url: "https://b.example/v1", key: "sk-new" });
 });
+
+test("provider refresh preserves a backward selection in model search and replacement fields", async () => {
+  const panel = mount();
+  await panel.load();
+  click('[data-pv="open"]');
+  await flush();
+  const refresh = async (selector: string) => {
+    const field = root.querySelector<HTMLInputElement>(selector)!;
+    field.value = "example";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.focus();
+    field.setSelectionRange(1, 5, "backward");
+    await panel.load();
+    const next = root.querySelector<HTMLInputElement>(selector)!;
+    expect(document.activeElement).toBe(next);
+    expect([next.value, next.selectionStart, next.selectionEnd, next.selectionDirection]).toEqual(["example", 1, 5, "backward"]);
+  };
+  await refresh("#pv-model-search");
+  click('[data-pv="settings"]');
+  click('[data-pv="replace"]');
+  await refresh('.pv-field input[type="password"]');
+});

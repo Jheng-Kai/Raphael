@@ -1,5 +1,7 @@
 # Settings and appearance
 
+R-INPUT-METHOD-01. Select backwards in a replacement field and model search. Refresh and extend with Shift and an arrow. The active end stays the same.
+
 R-CHOOSER-01. Compare twelve and thirteen models and one, two and three makers. Search and refresh. A query never adds a maker control. A selected maker remains clearable.
 
 R-VAULT-07. Delay and fail Save, Delete, preview and Import in `vault-edit-values` and `vault-import-preview`. Check every unavailable control, retained selection and returned keyboard focus.
