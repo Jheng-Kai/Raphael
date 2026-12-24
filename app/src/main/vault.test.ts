@@ -452,15 +452,19 @@ it("locks the entry while saving and restores the draft on failure", async () =>
   expect(controller.dirty()).toBe(true);
 });
 
-it("a failed vault read ends processing and Retry replaces the notice with the list", async () => {
+it("a failed vault read says so on one quiet card with Retry, and Retry brings the filters and the list", async () => {
   api.connectorsStatus.mockResolvedValue({ connectors: [] });
   api.core.mockRejectedValueOnce(new Error("unavailable")).mockImplementation(reply);
   const root = document.createElement("div");
   document.body.append(root);
   const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
   await controller.load();
-  expect(root.querySelector('[role="alert"]')?.textContent).toContain(t("vault.error"));
-  expect(root.querySelector(".empty-card")).toBeNull();
+  const card = root.querySelector('[role="alert"]')!;
+  expect(card.textContent).toContain(t("vault.error"));
+  expect(card.className).toBe("empty-card vault-failed");
+  expect(card.querySelector('[data-vault="retry"]')).not.toBeNull();
+  expect(root.querySelectorAll(".empty-card")).toHaveLength(1);
+  expect(root.querySelector('[data-vault="filter"]')).toBeNull();
   expect(root.textContent).not.toContain(t("vault.busy"));
   click(root, '[data-vault="retry"]');
   expect(root.textContent).toContain(t("vault.busy"));
@@ -529,4 +533,18 @@ it("the pressed button shows the work in its own place and no line is put above 
   expect(css).toContain('.vault .btn[aria-busy="true"] { position: relative; color: transparent; }\n.vault .btn[aria-busy="true"] > .spin { position: absolute; inset: 0; margin: auto; }');
   done();
   await vi.waitFor(() => expect(root.querySelector(".vault-page")).toBeNull());
+});
+
+it("a refused save says why on the form's column, the way a refused field does", async () => {
+  const { root } = await setup();
+  await openPage(root, "login");
+  api.core.mockImplementation(method => method === "vault.update" ? Promise.reject(new Error("no")) : reply(method));
+  root.querySelector<HTMLInputElement>("#vault-label")!.value = "Renamed";
+  click(root, '[data-vault="save"]');
+  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull());
+  const alert = root.querySelector('[role="alert"]')!;
+  expect([alert.className, alert.parentElement!.className]).toEqual(["note", "vault-form"]);
+  expect(alert.querySelector(".st.err > .dot.err")).not.toBeNull();
+  expect(alert.nextElementSibling?.matches(".vault-actions")).toBe(true);
+  expect(readFileSync("src/main/vault.css", "utf8").replace(/\r\n/g, "\n")).toContain(".vault .note > .st { align-items: baseline; white-space: normal; }");
 });

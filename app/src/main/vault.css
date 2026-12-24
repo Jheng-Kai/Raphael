@@ -12,6 +12,10 @@
 .vault > .dim { margin: var(--sp-1) var(--card-pad) var(--sp-3); }
 .vault-words > .dim { margin: var(--sp-1) 0 0 var(--card-pad); }
 .vault-list { margin-top: var(--sp-5); }
+.vault-failed { flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
+.vault > .note { margin: 0 var(--card-pad) var(--sp-3); }
+.vault-unread { margin-top: var(--sp-5); }
+.vault .note > .st { align-items: baseline; white-space: normal; }
 .vault-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-4) var(--card-pad); margin-block: var(--sp-4); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); }
 .vault-editor h3, .vault-editor p { margin: 0; }
 .vault-editor h3 { font: 400 var(--fs-sm)/20px var(--ui); }
