@@ -352,12 +352,13 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     refreshContext() { if (!el.hidden && tab === 'analysis') draw(); },
     showMember(keepTab) {
       suspend();
-      if (!keepTab || drawnFor !== host.member().id || !shownTabs().includes(tab)) tab = "details";
+      const returning = keepTab && drawnFor === host.member().id;
+      if (!returning || !shownTabs().includes(tab)) tab = "details";
       if (!visible()) return;
       refreshChannels();
-      if (!keepTab || drawnFor !== host.member().id) libraryFilter = "all";
-      work = null; workFailed = false; void loadWork();
-      routines = "loading";
+      if (returning) drawn = "";
+      else { libraryFilter = "all"; work = null; workFailed = false; routines = "loading"; }
+      void loadWork();
       draw();
       void loadRoutines();
     },

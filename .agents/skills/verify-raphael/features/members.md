@@ -194,6 +194,8 @@ Unit coverage checks the delivery gates. Native delivery and WebView2 recovery n
 
 ## Member panel tabs
 
+Open member settings over Details with a connected channel or over filtered Library pictures. No panel reads or thumbnails run while covered. Close settings to restore the same tab and filter with one refresh.
+
 Leave Analysis open, turn off detailed analysis in Settings and return. Details opens and all three messaging rows finish loading.
 
 Open a group from Library or Computer. Return to the same member to keep the tab. Choose another member to see Details, including on Back and Forward.

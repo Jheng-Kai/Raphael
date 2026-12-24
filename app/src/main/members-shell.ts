@@ -217,7 +217,7 @@ export function createMembers(host: MembersHost): MembersShell {
   }
 
   function panelVisible(): boolean {
-    return open && host.visible() && !details.el.parentElement?.classList.contains("is-room");
+    return open && host.visible() && !settings.isOpen() && !details.el.parentElement?.classList.contains("is-room");
   }
 
   function syncPanel(keepTab = false): boolean {
@@ -346,6 +346,7 @@ export function createMembers(host: MembersHost): MembersShell {
     settings.close();
     if (id === current && !host.visible()) host.app.go("agent");
     if (id === current) {
+      if (list) syncPanel(true);
       if (currentRoomId() !== null) { host.onSelect(id, true); drawAll(); }
       column.reveal(id);
       host.onOpenThread?.();
@@ -593,9 +594,12 @@ export function createMembers(host: MembersHost): MembersShell {
     update,
     openSettings() {
       settings.open();
+      syncPanel();
     },
     closeSettings() {
+      if (!settings.isOpen()) return;
       settings.close();
+      syncPanel(true);
     },
     foldForPage() {
       panelBeforePage ??= { member: current, open, owned: panelOwned, tab: (details.el.dataset.detailsTab as DetailsTab | undefined) ?? 'details' };
