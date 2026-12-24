@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { LearnHints, editorName } from "./learn-hint";
@@ -55,4 +56,8 @@ describe("LearnHints", () => {
     expect(editorName("vscode")).toBe("VS Code");
     expect(editorName("unknown-editor")).toBe("unknown-editor");
   });
+});
+
+it("the dot of a hint that wraps stands level with its first line", () => {
+  expect(readFileSync("src/main/styles.css", "utf8").replace(/\r\n/g, "\n")).toContain(".alert .st { white-space: normal; flex: 1; min-width: 0; align-items: baseline; }");
 });
