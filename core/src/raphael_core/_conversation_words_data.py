@@ -1,6 +1,19 @@
 _ORDER = ("zh-CN", "ko", "es", "fr", "de", "pt-BR", "it", "ru", "vi", "th", "id", "tr")
 
 _ROWS = {
+    "“{name}” is already taken.": (
+        "“{name}”已经有人用了。",
+        "‘{name}’은 이미 사용 중이에요.",
+        "«{name}» ya está en uso.",
+        "« {name} » est déjà utilisé.",
+        "„{name}“ ist schon vergeben.",
+        "“{name}” já está em uso.",
+        "«{name}» è già in uso.",
+        "Имя «{name}» уже занято.",
+        "Tên “{name}” đã được dùng.",
+        "มีผู้ใช้ชื่อ “{name}” แล้ว",
+        "Nama “{name}” sudah digunakan.",
+        "“{name}” zaten kullanılıyor."),
     'Telegram could not accept "{name}". Open the attachment in the original conversation in Raphael.': (
         "Telegram 无法接收“{name}”，请在 Raphael 的原对话中打开附件。",
         "Telegram에서 ‘{name}’ 파일을 받을 수 없습니다. Raphael의 원래 대화에서 첨부 파일을 여세요.",

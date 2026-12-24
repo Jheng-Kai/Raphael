@@ -255,17 +255,20 @@ async def test_admin_turn_enforces_ten_creates_and_leaves_faces_to_the_app(setup
     assert len(greeting_calls) == 10
 
 
-async def test_member_create_reports_invalid_fields_without_failing_the_turn(setup, client):
+async def test_a_taken_name_keeps_the_member_card_open_for_correction(setup, client):
     rig, team = setup
     member(team, name="COO")
     rig.settings.set("action_mode", "ask")
     client.chats = [chat("Creating COO.", use("member_create", {"name": "COO", "role": "Operations"})), live_said("COO already exists.")]
     result = await typed(rig, "Create company members COO", 0, language="en")
     assert result["status"] == "confirm"
-    done = await rig.confirm(result["confirm"]["id"])
-    assert done["status"] == "done"
+    assert "“COO” is already taken" in result["confirm"]["text"]
+    again = await rig.confirm(result["confirm"]["id"])
+    assert again["status"] == "confirm" and again["confirm"]["drafts"] == result["confirm"]["drafts"]
     assert len((await rig.call("members.list", {}))["members"]) == 2
-    assert (await rig.turns())[0]["status"] == "error"
+    [turn] = await rig.turns()
+    assert turn["status"] == "confirm"
+    assert sum("“COO” is already taken" in m["text"] for m in turn["messages"]) == 1
 
 
 async def test_in_automatic_mode_an_invalid_create_is_told_to_the_model_which_goes_on(setup, client):
@@ -574,22 +577,22 @@ async def test_removing_all_drafts_creates_nothing_and_finishes_cleanly(setup, c
 
 
 @pytest.mark.parametrize(
-    "bad_drafts",
+    "bad_drafts, status",
     [
-        [{"name": "Same", "role": "COO"}, {"name": "Same", "role": "PM"}],
-        [{"name": "Existing", "role": "COO"}],
-        [{"name": "", "role": "COO"}],
-        [{"name": "拉斐爾", "role": "COO"}],
-        [{"name": "Valid", "role": "X" * 25}],
-        [{"name": "Valid", "role": "COO", "blurb": "X" * 281}],
-        [{"name": "Valid", "role": "COO", "personality": "X" * 2001}],
-        [{"name": "Valid", "role": "COO", "instructions": 2001}],
-        [{"name": "Valid", "role": "COO", "group": "X" * 25}],
-        [{"name": "Valid", "role": "COO", "avatar_preset": "preset:missing"}],
-        [{"name": f"M{i}", "role": "RD"} for i in range(11)],
+        ([{"name": "Same", "role": "COO"}, {"name": "Same", "role": "PM"}], "confirm"),
+        ([{"name": "Existing", "role": "COO"}], "confirm"),
+        ([{"name": "", "role": "COO"}], "error"),
+        ([{"name": "拉斐爾", "role": "COO"}], "confirm"),
+        ([{"name": "Valid", "role": "X" * 25}], "error"),
+        ([{"name": "Valid", "role": "COO", "blurb": "X" * 281}], "error"),
+        ([{"name": "Valid", "role": "COO", "personality": "X" * 2001}], "error"),
+        ([{"name": "Valid", "role": "COO", "instructions": 2001}], "error"),
+        ([{"name": "Valid", "role": "COO", "group": "X" * 25}], "error"),
+        ([{"name": "Valid", "role": "COO", "avatar_preset": "preset:missing"}], "error"),
+        ([{"name": f"M{i}", "role": "RD"} for i in range(11)], "error"),
     ],
 )
-async def test_invalid_edited_drafts_validate_like_create_and_roll_back_atomically(setup, client, bad_drafts):
+async def test_invalid_edited_drafts_validate_like_create_and_roll_back_atomically(setup, client, bad_drafts, status):
     rig, team = setup
     member(team, name="Existing", role="Ops")
     notes = []
@@ -611,7 +614,7 @@ async def test_invalid_edited_drafts_validate_like_create_and_roll_back_atomical
     after = await rig.call("members.list", {})
     assert after["members"][1:] == before["members"][1:] and after["groups"] == []
     assert not notes
-    assert (await rig.turns())[0]["status"] == "error"
+    assert (await rig.turns())[0]["status"] == status
 
 
 @pytest.mark.parametrize("source", ["owner", "outside", "assistant"])

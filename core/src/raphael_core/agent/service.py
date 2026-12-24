@@ -69,6 +69,7 @@ from .attribution import labelled_lines, owner_lines, owner_words, relayed_answe
 from .narration import NarratedLoop
 from .progress_updates import ProgressUpdates
 from ..members.activity import Activity, member_turn, step as activity_step, tool_step
+from ..members.draft_names import NameTaken
 from ..members.store import MemberError
 from .actions import action_call, end_waiting_step, observed_action, said_before
 from .answered import answered_through, left_unanswered
@@ -87,8 +88,8 @@ from .device import DeviceActions
 from .failure import AgentFailure, failure_kind, provider_of, skill_failure, skill_instruction, turn_failure
 from ..failures import Failure, Missing, classify
 from .gate import BUILTIN_SERVER, WEB_ACTIONS, ToolGate
-from . import interruption, prediction, rewind
-from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn, silent_sql
+from . import interruption, prediction, rewind, team_cards
+from .history import COMPACT_ROUTE, VOICE, AgentHistory, Turn, card_views, silent_sql
 from .receipts import channel_key
 from .conversations import QUICK, Conversations
 from .quota import Quotas
@@ -1916,6 +1917,9 @@ class AgentService:
         ledger.job, ledger.member_id = "chat", ask.speaker.id
         ledger.conversation_id, ledger.turn_id = ask.conversation_id, ask.turn_id
         ask.ledger = ledger
+        if ask.resume_turn_id and self._management_chat(ask) and self._team is not None:
+            if operations := team_cards.interrupted_operations(self._conn, ask):
+                return await self._propose_admin(ask, ledger, [], operations=operations)
         if not ask.text.strip():
             return self._finish(ask, "unclear", "negative", phrase(ask.language, "unclear"), ledger)
         off = self._files_off(ask)
@@ -3333,9 +3337,7 @@ class AgentService:
             text = said if ask.source == "greeting" else authored_chinese(said, chinese_variant(self._settings.get("languages")))
             return self._finish(ask, "greeting" if ask.source == "greeting" else "answer", "", text, ledger)
         if ask.admin_pending:
-            asked = await self._propose_admin(ask, ledger, loop.seen)
-            self._followups[asked["confirm"]["id"]].carry = loop
-            return asked
+            return await self._propose_admin(ask, ledger, loop.seen, carry=loop)
         if ask.management_pending:
             asked = self._propose_management(ask, ledger, loop.seen)
             self._followups[asked["confirm"]["id"]].carry = loop
@@ -3583,19 +3585,19 @@ class AgentService:
         ask.management_screenings.clear()
         return self._outcome(pending, "understood" if done else "negative", text, "done" if done else "error", cost_usd=ledger.total)
 
-    async def _propose_admin(self, ask: _Ask, ledger: Ledger, seen: list[ToolResult]) -> dict:
-        from .team_admin import proposal_operations
-
-        operations = proposal_operations([{"name": call.tool.key, "arguments": call.arguments} for call in ask.admin_pending])
-        text = "\n\n".join(self._team.admin_confirmation(op["name"], op["arguments"], ask.language, question=False) for op in operations)
-        text = asked_batch(ask.language, ask.admin_screenings, text)
-        text += with_ui_words({"en": "\n\nAllow all these changes?", "zh-TW": "\n\n允許以上所有變更嗎？", "ja": "\n\nすべての変更を許可しますか？"})[ask.language]
-        drafts, groups = await self._team.admin_drafts(operations, ask.language)
-        edits = {"drafts": drafts, "groups": groups}
-        action = Action("team_admin_batch", {"operations": operations, **edits})
+    async def _propose_admin(self, ask: _Ask, ledger: Ledger, seen: list[ToolResult], *,
+                             operations=None, conflict=None, carry=None) -> dict:
+        action, text, warning = await team_cards.proposal(self._team, ask, operations, conflict)
+        if warning and team_cards.new_warning(self._history, ask.turn_id, warning):
+            self._message(ask, "reply", warning)
         result = self._open_question(ask, action, "answer", text, ledger)
-        result["confirm"].update(edits)
-        self._followups[result["confirm"]["id"]] = _Followup(ask, ask.admin_pending[0], seen, admin_batch=True)
+        card = result["confirm"]
+        card.update(drafts=action.args["drafts"], groups=action.args["groups"])
+        self._write(lambda: team_cards.remember(self._conn, card["id"], action))
+        first = action.args["operations"][0]
+        tool = team_tool(first["name"]) if first["name"] in TEAM_TOOLS else harness_tool(first["name"])
+        call = PlannedCall(tool, first["arguments"])
+        self._followups[card["id"]] = _Followup(ask, call, seen, admin_batch=True, carry=carry)
         return result
 
     async def _cli_permission(self, ask: _Ask, args: dict, ledger: Ledger, loop: CliLoop) -> ToolOutcome:
@@ -5520,7 +5522,9 @@ class AgentService:
         ask.steps.append(step)
         ask.recorded_steps = len(ask.steps)
         ask.member_creates += sum(item["did"] == "member_create" for item in made)
-        ask.resumption = Resumption(ask.turn_id, (), frozenset(ask.made), changes=tuple(made), management=management)
+        resume = ask.resume_turn_id if followup.carry is None else None
+        ask.resumption = Resumption(resume or ask.turn_id, (), frozenset(ask.made), changes=tuple(made),
+                                    management=management, interrupted=resume is not None)
         self._message(ask, "event", text)
         self._record(ask, "answer", "", "", "running", None, ledger)
         loop = followup.carry
@@ -5554,19 +5558,7 @@ class AgentService:
             operations = pending.action.args["operations"]
             began = time.perf_counter()
             try:
-                if "drafts" not in pending.action.args and (drafts is not None or groups is not None):
-                    raise NotApproved("team_admin_batch")
-                if drafts:
-                    proposed = {item["id"]: item for item in pending.action.args["drafts"]}
-                    edited = []
-                    for item in drafts:
-                        key = item.get("id")
-                        shown = proposed.get(key, {}) if isinstance(key, str) else {}
-                        if item.get("model_changes") != shown.get("model_changes"):
-                            raise NotApproved("team_admin_batch")
-                        edited.append({k: v for k, v in item.items()
-                                       if k in ("id", "member_id") or k not in shown or v != shown[k]})
-                    drafts = edited
+                drafts = team_cards.edited_drafts(pending.action, drafts, groups)
                 planned = self._team.plan_admin_batch(operations, drafts=drafts, groups=groups)
                 for operation in planned:
                     tool = team_tool(operation["name"]) if operation["name"] in TEAM_TOOLS else harness_tool(operation["name"])
@@ -5579,6 +5571,9 @@ class AgentService:
                         followup.ask.speaker.id, operations, drafts=drafts, groups=groups,
                         interactive=self._management_chat(followup.ask),
                     )
+            except NameTaken as conflict:
+                return await self._propose_admin(followup.ask, ledger, followup.results, operations=planned,
+                                                 conflict=conflict.name, carry=followup.carry)
             except (RpcError, ValueError, NotApproved, UnknownTool):
                 self._gate.record_unrun("team_admin_batch", outcome="error")
                 step = self._step("tool", "team_admin_batch", BUILTIN_SERVER, "error", began, "bad_arguments")
@@ -5636,7 +5631,7 @@ class AgentService:
             else:
                 text = with_ui_words({"en": "Applied: ", "zh-TW": "已套用：", "ja": "適用済み："}).get(language, "Applied: ") + ", ".join(names)
             detail = "\n".join(detail_lines) if detail_lines else None
-            if followup.carry is not None:
+            if followup.carry is not None or followup.ask.resume_turn_id:
                 return await self._go_on_after_admin(followup, step, made, text, detail, ledger)
             return self._outcome(pending, "understood", text, "done", detail=detail, cost_usd=ledger.total)
 
@@ -6890,16 +6885,16 @@ class AgentService:
         tasks = self._background.tasks_for_turns(ids)
         asked = self._history.asked_from(ids)
         resumed = [turn.source_turn_id for turn in turns if turn.source == RESUMED and turn.source_turn_id]
-        cards = self._cards.views([*ids, *resumed]) if self._cards is not None else {}
-        keys = self._secret_cards.views([*ids, *resumed]) if self._secret_cards is not None else {}
+        cards = card_views(self._cards, [*ids, *resumed])
+        keys = card_views(self._secret_cards, [*ids, *resumed])
         proposals = self._connection_proposals.views(ids) if self._connection_proposals else {}
-        hands = self._handbacks.views([*ids, *resumed]) if self._handbacks is not None else {}
-        permitted = self._permissions.views(ids) if self._permissions is not None else {}
+        hands = card_views(self._handbacks, [*ids, *resumed])
+        permitted = card_views(self._permissions, ids)
         drafted = self._drafts.views(ids) if self._drafts is not None else {}
         template_cards = getattr(self._team, "template_cards", None)
         templates = template_cards.views(ids) if template_cards else {}
         messaging = getattr(self._secret_cards, "messaging", None)
-        pairings = messaging.cards.views(ids) if messaging and messaging.cards else {}
+        pairings = card_views(messaging.cards, ids) if messaging else {}
         pages = self.pages.store.shown_in(ids)
         reactions = private_reactions_for_turns(self._conn, ids)
         questions = self._background.owner_questions.for_turns(ids) if hasattr(self._background, "owner_questions") else {}

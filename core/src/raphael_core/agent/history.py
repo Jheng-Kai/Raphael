@@ -175,6 +175,19 @@ def _anything(step: Step) -> bool:
     return True
 
 
+def card_views(cards, turn_ids):
+    if cards is None:
+        return {}
+    try:
+        return cards.views(turn_ids)
+    except sqlite3.OperationalError as error:
+        code = getattr(error, "sqlite_errorcode", 0) & 255
+        if code not in (sqlite3.SQLITE_READONLY, sqlite3.SQLITE_FULL, sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            raise
+        logger.warning("Could not refresh conversation cards: %s", error.sqlite_errorname)
+        return {}
+
+
 def silent_sql(table: str) -> str:
     return (
         f"({table}.status IN ('running', 'withdrawn') AND EXISTS (SELECT 1 FROM worker_tasks quiet"

@@ -2257,6 +2257,7 @@ class MembersService:
         interactive: bool = False,
     ) -> list[dict]:
         from ..agent.team_admin import BATCH_TOOLS
+        from .draft_names import apply_batch
 
         if not interactive or not self.store.exists(member_id) or not operations or any(op["name"] not in BATCH_TOOLS for op in operations):
             raise invalid_params("invalid team administration batch")
@@ -2276,9 +2277,7 @@ class MembersService:
         self._remove_picture = pictures.append
         self.greeting = (lambda identifier, language: greetings.append((identifier, language))) if greeting is not None else None
         try:
-            with self.store.transaction():
-                results = [await self.admin_tool(member_id, "member_create" if op["name"] == "create_member" else op["name"], op["arguments"], interactive=True)
-                           for op in planned]
+            results = await apply_batch(self, member_id, planned)
         finally:
             self._notify, self._remove_picture, self.greeting = notify, remove_picture, greeting
         for picture in pictures:

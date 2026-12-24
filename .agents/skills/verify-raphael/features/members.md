@@ -547,8 +547,10 @@ same turn-end proposal. Pending tool responses have no created IDs and explicitl
 claiming success. Owner confirmation rechecks edited arguments against current safety rules and
 applies the transaction once; the turn then goes on in the same turn (the API brain's own
 conversation, a CLI brain's native thread) told what now exists with the real IDs, so a chief
-asked to create a team and start it can hand the new members their work after the yes. Cancel,
-expiry and a superseding turn discard it. Repeated
+asked to create a team and start it can hand the new members their work after the yes. A taken
+name is shown when the card opens and checked again on approval. A conflict changes
+nothing and keeps the submitted edits on the card. After a restart, Try again opens
+the saved proposal for fresh approval. Cancel and a superseding turn discard it. Repeated
 updates to one target merge their fields into one card. Nested member work cannot
 administer the roster; deletion retains its separate held T3 confirmation.
 
