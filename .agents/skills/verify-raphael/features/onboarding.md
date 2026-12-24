@@ -83,6 +83,8 @@ Settings has no tour entry;
    has `conn.join`, which opens its address and access token across its tile with `common.cancel` and `providers.connect`, and Enter
    adds it through `integrations.add` with the store's header.
    A tile that only signs in is one whole button with `onboarding.connLogin` ("Sign in") on its right; a connected one has the check.
+   Cancel on either a managed or a built-in tile calls `integrations.connect_cancel`. Start the same sign-in
+   again and let the earlier one answer. Only the new attempt can change the waiting tile.
    A waiting tile keeps its words inside it in every language and its `common.cancel` stops the wait at once, even
    when the login never answers; lists the core does not answer within 15 s turn into `onboarding.retry` ("Try again") (a cancelled
    sign-in never leaves the step spinning).
@@ -109,6 +111,8 @@ and the title, the floating slimes, the column and the foot stay the same
 elements. Scene `onboarding-abilities-still` (motion on) opens `services.vision` ("Images"), closes it with × and again with Esc, and checks that every
 part is the same element at the same place, the page is not scrolled, and no row, title or slime is coming in (checks
 `onboarding-abilities-still-before`, `-open` and `-closed`; it fails if the step is drawn again whole).
+
+While the first member is saved, the name field is disabled. A failure leaves the same name editable for another try.
 
 Every choice can be gone past without choosing; the first slime asks only for its name. The last step's primary button finishes; a first
 run then saves the device setting `onboarded`, a rerun from Settings does not.

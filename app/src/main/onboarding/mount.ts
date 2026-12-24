@@ -78,7 +78,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let servicesLoaded = false;
   let servicesReading = false;
   let servicesRead = 0;
-  let waitingService: string | null = null;
+  let waitingService: { id: string } | null = null;
   let connectFailed: string | null = null;
   let query = "";
   let composio: ComposioView = emptyComposioView();
@@ -86,7 +86,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   let serverEntry: { id: string; busy: boolean } | null = null;
   let serverError: (() => string) | null = null;
   const servicesView = () => ({
-    services, waiting: waitingService, failed: connectFailed, query,
+    services, waiting: waitingService?.id ?? null, failed: connectFailed, query,
     composio: { ...composio, error: composioError?.() ?? null },
     server: serverEntry ? { ...serverEntry, error: serverError?.() ?? null } : null,
   });
@@ -343,6 +343,8 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
     if (firstKept && firstKept.name === name && (firstKept.avatar || START_LOOK) === firstSlime) return true;
     if (isMemberNameTaken(name, [])) { toaster.info(t("members.nameTaken", { p0: name })); return false; }
     firstSaving = true;
+    const field = root.querySelector<HTMLInputElement>("#ob-first-name");
+    if (field) field.disabled = true;
     paintFoot();
     try {
       if (firstId === null) firstId = (await api.membersCreate({ name, avatar: firstSlime })).member.id;
@@ -461,12 +463,13 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
   async function connectService(id: string): Promise<void> {
     const entry = Array.isArray(services) ? services.find((s) => s.id === id) : undefined;
     if (!entry || waitingService) return;
-    waitingService = id;
+    const attempt = { id };
+    waitingService = attempt;
     connectFailed = null;
     repaintBody();
     try {
       const result = entry.source ? await api.connectorsConnect(id) : await api.integrationsConnect({ catalog_id: id });
-      if (waitingService !== id) return;
+      if (waitingService !== attempt) return;
       if (result.connected) {
         const serverId = "server" in result ? result.server.id : (result.connector?.id ?? `composio:${id}`);
         if (Array.isArray(services)) services = services.map((s) => (s.id === id ? { ...s, server_id: serverId } : s));
@@ -474,7 +477,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         connectFailed = t("onboarding.connFailed");
       }
     } catch (err) {
-      if (waitingService !== id) return;
+      if (waitingService !== attempt) return;
       connectFailed = describeError(err);
     }
     waitingService = null;
@@ -615,7 +618,8 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
         void connectService(button.dataset.service ?? "");
         break;
       case "conn-cancel":
-        if (!(Array.isArray(services) && services.find((s) => s.id === waitingService)?.source)) void api.integrationsConnectCancel().catch(() => {});
+        if (!waitingService) break;
+        void api.integrationsConnectCancel().catch(error => toaster.info(describeError(error)));
         waitingService = null;
         connectFailed = null;
         repaintBody();

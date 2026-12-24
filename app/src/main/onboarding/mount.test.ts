@@ -442,6 +442,27 @@ describe("step 1: the AI tools", () => {
   });
 });
 
+test("the first name stays locked until the save ends and is editable again on failure", async () => {
+  let fail!: (reason: Error) => void;
+  api.membersCreate.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+  await open();
+  await press('[data-ob="next"]');
+  nameFirst("Mochi");
+  const field = root.querySelector<HTMLInputElement>("#ob-first-name")!;
+  await press('[data-ob="next"]');
+  expect(field.disabled).toBe(true);
+  expect(root.querySelector("#ob-first-name")).toBe(field);
+  fail(new Error("unavailable"));
+  await flush();
+  expect(root.dataset.step).toBe("slime");
+  expect(field.disabled).toBe(false);
+  expect(field.value).toBe("Mochi");
+  nameFirst("Bean");
+  await press('[data-ob="next"]');
+  expect(api.membersCreate).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Bean" }));
+  expect(root.dataset.step).toBe("tools");
+});
+
 describe("step 2: the services", () => {
   const toServices = async (): Promise<void> => {
     await open();
@@ -587,6 +608,29 @@ describe("step 2: the services", () => {
     expect(api.integrationsConnectCancel).toHaveBeenCalled();
     expect(root.querySelector('[data-ob="conn-cancel"]')).toBeNull();
     expect(root.querySelector('button.ob-tile[data-item="github"]')!.hasAttribute("disabled")).toBe(false);
+  });
+
+  test("cancelling either sign-in stops it at the core and an old answer cannot finish a retry", async () => {
+    api.integrationsConnectCancel.mockResolvedValue({ cancelled: true });
+    await toServices();
+    for (const [id, connect] of [["gmail", api.connectorsConnect], ["notion", api.integrationsConnect]] as const) {
+      let answer!: (value: unknown) => void, reject!: (error: Error) => void;
+      connect.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }))
+        .mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+      const login = `[data-item="${id}"][data-ob="conn-login"]`;
+      await press(login);
+      await press('[data-ob="conn-cancel"]');
+      expect(api.integrationsConnectCancel).toHaveBeenCalledOnce();
+      api.integrationsConnectCancel.mockClear();
+      await press(login);
+      answer({ connected: true, server: { id: "earlier" } });
+      await flush();
+      expect(root.querySelector(`[data-item="${id}"] [data-ob="conn-cancel"]`)).not.toBeNull();
+      reject(new Error("unavailable"));
+      await flush();
+      expect(root.querySelector(login)).not.toBeNull();
+      expect(root.querySelector('[role="alert"]')).not.toBeNull();
+    }
   });
 
   test("without Composio its card comes first, then the built-in apps that need none", async () => {
