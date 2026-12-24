@@ -71,3 +71,21 @@ test("a picture under a short line is measured too, so a tall picture still offe
   expect(root.firstElementChild!.classList.contains("is-clipped")).toBe(true);
   expect(root.querySelector("button")!.hidden).toBe(false);
 });
+
+test("while an edge is held only the bubbles in view are measured, so a turn out of view is not laid out for it", () => {
+  document.body.innerHTML = '<div data-dragging><div class="ra-scroll"><ol class="thread"></ol></div></div>';
+  const page = document.body.firstElementChild as HTMLElement, root = page.querySelector<HTMLElement>(".thread")!;
+  root.innerHTML = Array.from({ length: 100 }, () => `<li><div data-expandable><div class="message-text">${"A long question about the report ".repeat(8)}</div><button data-act="expand-message" hidden></button></div></li>`).join("");
+  root.closest<HTMLElement>(".ra-scroll")!.getBoundingClientRect = () => ({ top: 0, bottom: 600 }) as DOMRect;
+  let reads = 0;
+  [...root.children].forEach((turn, at) => {
+    turn.getBoundingClientRect = () => ({ top: (at - 50) * 300, bottom: (at - 49) * 300 }) as DOMRect;
+    Object.defineProperties(turn.querySelector(".message-text")!, { clientHeight: { get: () => { reads++; return 100; } }, scrollHeight: { value: 400 } });
+  });
+  measureMessagePreviews(root, { all: true });
+  expect(reads).toBe(8);
+  expect(root.querySelectorAll(".is-clipped")).toHaveLength(4);
+  delete page.dataset.dragging;
+  measureMessagePreviews(root, { all: true });
+  expect(root.querySelectorAll(".is-clipped")).toHaveLength(100);
+});

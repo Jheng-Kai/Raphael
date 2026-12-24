@@ -1,3 +1,4 @@
+import { unseenWhileHeld } from "./held-view";
 import { t } from "./i18n";
 import { btn, esc } from "./ui";
 
@@ -10,6 +11,7 @@ const measured = new WeakSet<HTMLElement>();
 const SHORT_MESSAGE = 100;
 
 export function measureMessagePreviews(root: HTMLElement, { all = false } = {}): void {
+  const unseen = unseenWhileHeld(root);
   for (const message of root.querySelectorAll<HTMLElement>("[data-expandable]")) {
     if (!all && measured.has(message)) continue;
     const text = message.querySelector<HTMLElement>(".message-text");
@@ -21,7 +23,7 @@ export function measureMessagePreviews(root: HTMLElement, { all = false } = {}):
       if (!toggle.hidden) toggle.hidden = true;
       continue;
     }
-    if (text.clientHeight <= 0) continue;
+    if (unseen(message) || text.clientHeight <= 0) continue;
     measured.add(message);
     const expanded = message.classList.contains("is-expanded");
     const clipped = !expanded && text.scrollHeight > text.clientHeight + 1;
