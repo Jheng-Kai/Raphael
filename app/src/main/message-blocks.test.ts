@@ -242,3 +242,9 @@ test("a hit of Find along a long line of code stops clear of the faded right edg
   const fade = /calc\(100% - (var\(--sp-\d\))\)/.exec(pre)![1]!;
   expect(pre).toContain(`scroll-padding-inline-end: ${fade};`);
 });
+
+test("a reply's headings have the words' size and are only bolder, except the first two levels", () => {
+  const rich = readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n");
+  const sizes = [...rich.matchAll(/\n([^\n{]*\.message-text[^\n{]*\bh[1-6]\b[^\n{]*) \{[^}]*font-size: ([^;]+);/g)].map(([, selector, size]) => [/h1, \.message-text h2/.test(selector!) ? "every level" : selector!.split(" ").pop(), size]);
+  expect(sizes).toEqual([["every level", "inherit"], ["h1", "var(--fs-h1)"], ["h2", "var(--fs-lg)"]]);
+});
