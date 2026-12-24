@@ -1349,9 +1349,10 @@ cover the absent computer's bare screen and the SSH editor opened from the setti
 
 ## Three-tab member panel and local engine recovery
 
-A clear Details / Library / Computer hierarchy that explains the actual unavailable-computer reason. This section is the authority on the landing panel and the first-build caption of this panel.
-
-R-PANEL-01 through R-PANEL-04 govern the header, shared tabs, live controls and all offline states. Enter from the conversation title for Details; use the monitor for Computer. Gear retains identity, memory, skills, commands and voice. The panel reads the existing private worker-task lane (including delegated private work), newest first. Tasks open their existing results and stop/rerun through the row menu. Library uses the shared team-file chip; file handles are scoped to the selected member's local workspace/team folder, with recorded artifacts/pages retained even without a running computer. Remote volumes are never scanned as local paths. The current scan is capped at 500 entries, depth 3, 100 visible files and 100 task/page/artifact records; ordinary Show more advances by 12.
+R-PANEL-01 through R-PANEL-04 govern the header, shared tabs, live controls and offline states.
+Open Details from the conversation title for routines and messaging. Library filters up to 100 delivered items
+by kind and groups them by recency. It keeps pages and recorded files available without a running computer.
+Computer is the third tab. The gear opens member settings, including computer location and maintenance.
 
 The preview keeps a quiet wallpaper while the computer is offline. Computer settings show the lifecycle state and the location control. Owner engine recovery starts the installed local app and reports readiness without creating a computer. A member's own tool call can also start Docker Desktop and wait up to 120 s (R-PANEL-04). Status reads never start the engine.
 
@@ -1361,7 +1362,8 @@ notice, waiting spinner) inside its card, the rows with one side inset and one l
 starts. `member-panel-*` checks measure the cards' width, frame, fill, padding, label start and row heights at every size; Details
 still carries no computer (R-PANEL-06), the computer is the third tab and its preview is not a Details row.
 
-Consistency comparisons use the existing ui.tabs plain variant, shared fileChipHTML, btn and openMenu. The three member tabs fill the panel to keep equal navigation targets; Connections retains its compact counted tabs within Settings. Work menus have only the applicable action, while maintenance retains its wider descriptive rows and takeover retains its icons. These contextual differences reuse the existing components and tokens. Engine readiness uses the existing viewer notice with role=status and neutral text; failures retain role=alert. Offline recovery buttons retain the screen's existing dark contrast treatment over the wallpaper, while Enlarge and Take control use ordinary panel buttons below it.
+Use the shared tabs to check the selected state and arrow keys. Check the neutral status under the preview
+and the setup action there when Docker is missing. The wallpaper stays clear of recovery controls.
 
 ```powershell
 npm run look -- member-panel-details member-panel-details-empty member-panel-library member-panel-library-empty member-panel-computer-live member-panel-computer-asleep member-panel-computer-starting member-panel-computer-waking member-panel-computer-updating member-panel-computer-repairing member-panel-computer-docker-stopped member-panel-computer-docker-missing member-panel-computer-remote member-panel-computer-image-missing member-panel-docker-start member-panel-remote-location member-panel-location-hover computer-state-sleeping desktop-absent desktop-watch desktop-watch-collapse computer-maintenance-menu takeover-menu connections team-file-reply --theme both --width 1120,720,1920x1080
@@ -1786,23 +1788,17 @@ Selected matrix, both themes at 1120,720,1920x1080:
 npm run look -- desktop-starting desktop-building desktop-preparing desktop-wallpaper-day desktop-wallpaper-night desktop-boot-inline desktop-boot-card desktop-boot-connect desktop-boot-raphael desktop-own-wallpaper desktop-own-wallpaper-card desktop-stopped desktop-unavailable desktop-absent desktop-panel desktop-viewer --theme both --width 1120,720,1920x1080
 ```
 
-Compare the full-size preparation and day and night images and the preview/emblem
-with the shared member-header face. Offline look evidence does not prove the
-XFCE loader or guest timezone.
+Compare the preview and enlarged wallpaper by day and night. Offline evidence cannot verify
+the XFCE loader or guest time zone.
 
 ## Three computer levels
 
-The monitor is always an icon entry and turns purple only for a running computer.
-Details opens on the screen/caption, direct routine rows and conversations. The
-gear leads to existing identity, fields and resources; Back returns through that
-hierarchy. Skills and slash-command templates retain their distinct editors.
-Routine pausing is saved inside the ordinary editor, never on the landing row.
-An unprovisioned computer is omitted; unavailable/install/preparation
-states retain their existing localized words and repair/start actions.
+Details opens on routines and messaging. Open the gear for the profile, skills and commands.
+The switch beside a routine changes whether it runs. Open the row to read it.
+Use the Computer tab for the preview and enlarge the screen to take control.
 
 Screen and conversation-card takeover carry the existing iframe into a full-window
-view. Its thin bar uses the member face/name, explicit handback and shared action
-menu for files and teaching. Existing restore confirmation/review token and
+view. The control row offers handback and a menu for file transfer and teaching. The
 teaching privacy/draft/save/discard/try flows remain authoritative. Handback closes
 the owned stream, releases its current nonce once and retains the conversation
 position. Refreshes with unchanged data preserve nodes, animation, focus, menus
@@ -2259,7 +2255,7 @@ The UI side is R-PANEL-06 (the computer is the third tab only; Details has no co
 
 ## The computer is the third tab only, and the quiet thread
 
-R-PANEL-06. The computer is already a tab above, so it lives in the third tab (`members.panelTab.computer`, "Computer") only. Details holds the routines, for Raphael its conversations, and the chat platforms (`settings.paneMessaging`, "Messaging"), for every
+R-PANEL-06. The computer is already a tab above, so it lives in the third tab (`members.panelTab.computer`, "Computer") only. Details holds routines, including presets for Raphael, and the chat platforms (`settings.paneMessaging`, "Messaging"), for every
 member and in every state of the computer; no row, heading, state word, small screen or press for the computer. Nothing of such a row exists:
 no `computer-row.ts` (the model the viewer published and the row drew), no `rowShown` (the stream the viewer opened unseen while
 Details was open), no `member-computer-open` event or download / start words of a row, no `woken`

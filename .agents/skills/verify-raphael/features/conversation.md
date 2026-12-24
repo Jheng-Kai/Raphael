@@ -950,7 +950,7 @@ persistence/playback, live Slack/provider behavior and design judge remain separ
 
 ## Member panel destinations
 
-R-PANEL-01/02/03/04 set out the member panel. The conversation title opens Details first; its Computer tab shows the computer (the header has no computer button and draws no dot; the name's label says it is working), and new active computer work selects Computer. One member identity line precedes the shared Details / Library / Computer tabs, with arrow-key navigation. Work results and pages navigate through the existing conversation result path; identity/resources remain behind the gear. Routines and conversation creation/search remain in Details. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the selected matrix, state-layout assertions, external references and deferred native acceptance.
+R-PANEL-01/02/03/04 set out the member panel. The conversation title opens Details first; its Computer tab shows the computer (the header has no computer button and draws no dot; the name's label says it is working), and new active computer work selects Computer. One member identity line precedes the shared Details / Library / Computer tabs, with arrow-key navigation. Details shows routines and messaging channels. Library opens delivered pictures in the viewer and pages beside the sidebar. The gear opens member settings. See [Member computer](member-computer.md#three-tab-member-panel-and-local-engine-recovery) for the selected matrix, state-layout assertions, external references and deferred native acceptance.
 
 ## Calm conversations
 
