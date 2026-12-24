@@ -971,3 +971,31 @@ it("checks the fixed computer foot with and without overflowing notes", () => {
     expect(check).toThrow("reserves two lines");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
+
+it("checks that the importer's button of Team skills is a small one ending on its card", () => {
+  const browser = new Window();
+  const { document } = browser;
+  document.body.innerHTML = `<div class="modal-scrim"><div class="modal"><button class="modal-x"></button><div class="modal-body"><div class="set-content">
+    <header class="set-head"><h1 id="set-title">團隊技能</h1></header><section class="skl" aria-label="團隊技能"><div class="data-heading"><h2>Plugins</h2>
+    <button class="btn sm skl-add" data-skl="import-open">Import</button></div><div class="slist skl-list"><p class="skl-empty">還沒有技能。</p></div></section></div></div></div></div>`;
+  const place = (node, left, top, width) => {
+    node.checkVisibility = () => true;
+    node.getBoundingClientRect = () => ({ left, right: left + width, top, bottom: top + 24, width, height: 24 });
+  };
+  const action = document.querySelector('[data-skl="import-open"]');
+  place(action, 540, 0, 60);
+  place(document.querySelector(".skl-list"), 0, 32, 600);
+  place(document.querySelector(".modal-x"), 560, -60, 24);
+  place(document.querySelector("section.skl"), 0, 0, 600);
+  place(document.querySelector(".skl-empty"), 0, 40, 600);
+  vi.stubGlobal("document", document);
+  try {
+    const check = () => checkRendered("skill-library-empty");
+    expect(check).not.toThrow();
+    action.classList.remove("sm");
+    expect(check).toThrow("small button");
+  } finally {
+    vi.unstubAllGlobals();
+    browser.happyDOM.abort();
+  }
+});
