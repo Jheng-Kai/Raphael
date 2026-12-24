@@ -226,7 +226,7 @@ export default [
     ...store, click('[data-conn="store-group"][data-id="productivity"]'), wait('[data-conn="join"][data-id="acme-ledger"]'), check("plugins-store-needs"), check("plugins-store-rows"),
   ]),
   scene("plugins-store-needs-page", "The page of an app that asks for a key asks nothing of the owner: its 連結 is live and its info says how it signs in", [
-    ...store, click('[data-conn="open-store"][data-id="acme-ledger"]'), wait('.cs-page [data-conn="join"]'), check("plugins-store-needs-page"),
+    ...store, click('[data-conn="open-store"][data-id="acme-ledger"]'), wait('.cs-app [data-conn="join"]'), check("plugins-store-needs-page"),
   ]),
   scene("plugins-setup-key", "連結 on an app that asks for a key hands it to Raphael: his conversation opens and 幫我連接 is sent with the intent connect-app", [
     ...store, click('[data-conn="join"][data-id="acme-ledger"]'), wait('.page-agent:not([hidden]) .composer'), check("store-in-chat"),

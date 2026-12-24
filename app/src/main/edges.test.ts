@@ -62,11 +62,17 @@ test("of a plain row of tabs only the chosen one has a fill, a dialog's title is
   expect(styles).toContain("--fs-lg: 17px; --fs-h1: 22px;");
   expect(rule(styles, ".mb-dlg-head > h2, .cs-dlg-head > h2")).toContain("font: 400 var(--fs-lg)/22px var(--display)");
   expect(rule(styles, ".modal-body h1")).toContain("font: 400 var(--fs-h1)/28px var(--display)");
-  expect(rule(read("connections.css"), ".cs-results, .cs-connected > .cs-body")).toBe(" margin-inline-start: calc(-1 * var(--sp-2)); ");
   const sidebar = read("sidebar.css");
   expect(rule(sidebar, ".side .mb-scroll")).toBe(" padding: 4px 0 var(--side-fade); mask-image: linear-gradient(to top, transparent, var(--text) var(--side-fade)); ");
   expect(rule(sidebar, ".side")).toMatch(/--side-fade: 48px;.* gap: 0;/);
   expect(rule(sidebar, ".side .side-foot")).toContain("padding: 0 4px 8px 8px");
+});
+
+test("the marks of Connect apps start at the edge of its title, its search and its chips, and only a row's hover reaches past it, by the same 12 px on both sides", () => {
+  const apps = read("connections.css");
+  for (const selector of [".cs-top", ".cs-chips", ".cs-results", ".cs-sec-head"]) expect(rule(apps, selector), selector).not.toMatch(/margin-inline|margin-left|padding/);
+  expect(rule(apps, ".cs-grid")).toBe(" display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--sp-6); ");
+  expect(rule(apps, ".cs-card, .cs-linked")).toContain("margin-inline: calc(-1 * var(--sp-3)); padding-inline: var(--sp-3);");
 });
 
 test("the header's name and its round buttons are centred in the first row's height, so a second row beneath it never moves them", () => {

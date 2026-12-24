@@ -1483,10 +1483,10 @@ it("rejects divergent store add classes, row markup and card styling", () => {
 
 it("rejects a Composio row that the dialog's edge cuts, or that sinks under its list (composio-foot)", () => {
   const browser = new Window();
-  browser.document.body.innerHTML = '<div class="modal" style="overflow:hidden"><div class="cs-results" data-cs-scroll style="overflow-y:auto"><div data-cs-body>' +
-    '<div class="cs-card"></div><div class="cs-composio-setup"><span class="mono md logo-art"></span><span>Add a key for more apps</span><button data-conn="configure-composio">Add</button></div></div></div></div>';
+  browser.document.body.innerHTML = '<div class="modal" style="overflow:hidden"><div class="modal-body" style="overflow-y:auto"><div class="cs-results" data-cs-scroll><div data-cs-body>' +
+    '<div class="cs-card"></div><div class="cs-composio-setup"><span class="mono md logo-art"></span><span>Add a key for more apps</span><button data-conn="configure-composio">Add</button></div></div></div></div></div>';
   const doc = browser.document, box = (top, bottom) => ({ left: 0, right: 600, top, bottom, width: 600, height: bottom - top });
-  const scroller = doc.querySelector('[data-cs-scroll]'), modal = doc.querySelector('.modal'), row = doc.querySelector('.cs-composio-setup'), card = doc.querySelector('.cs-card');
+  const scroller = doc.querySelector('.modal-body'), modal = doc.querySelector('.modal'), row = doc.querySelector('.cs-composio-setup'), card = doc.querySelector('.cs-card');
   const sentence = row.children[1], button = row.querySelector('button');
   let rowBox = box(430, 480), lineBox = box(440, 456), cardBox = box(300, 360);
   modal.getBoundingClientRect = () => box(50, 500); scroller.getBoundingClientRect = () => box(100, 500);

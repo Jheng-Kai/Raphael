@@ -140,8 +140,8 @@ describe("what is read can be selected and what is pressed cannot", () => {
     read(".mb-dlg-body p");
     for (const selector of [".mb-dlg-head h2", ".mb-frow > span", '[data-dlg="yes"]']) pressed(selector);
     document.body.innerHTML = connectionsHTML({ ...emptyConnectionsView(), configured: false, groups: [], catalog: [], composioCatalog: [], keyOpen: true, keyError: "auth" });
-    for (const selector of [".cs-key-form > .note", "#conn-key-error"]) read(selector);
-    for (const selector of ["#cs-dlg-title", ".cs-key-form > label", '[data-conn="save-key"]']) pressed(selector);
+    for (const selector of [".cs-key-form > .dlg-sub", "#conn-key-error"]) read(selector);
+    for (const selector of ["#cs-dlg-title", ".cs-key-form .flabel", '[data-conn="save-key"]']) pressed(selector);
   });
 
   test("the window's own words stay closed: the sidebar, lists, menus and Settings rows", () => {

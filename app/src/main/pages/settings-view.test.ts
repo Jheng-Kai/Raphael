@@ -339,7 +339,7 @@ describe("the tabs", () => {
         const title = PANES.find((p) => p.id === id)!.title();
         const head = `<h1 id="set-title" tabindex="-1">${title.replace("&", "&amp;")}</h1>`;
         expect(html).not.toContain("set-purpose");
-        if (id === "connections") expect(html).toMatch(/<div class="cs-bar">.*?<\/div><button type="button" class="sel cs-add"[^>]*data-k="conn-add"/s);
+        if (id === "connections") expect(html).toMatch(/<div class="cs-bar" data-stick>.*?<\/div><button type="button" class="sel cs-add"[^>]*data-k="conn-add"/s);
         const headerStart = id === "connections" ? '<div class="cs cs-apps"><header class="cs-top">' : '<header class="set-head">';
         expect(html.startsWith(headerStart + head)).toBe(true);
         expect(html).not.toContain("close-button");

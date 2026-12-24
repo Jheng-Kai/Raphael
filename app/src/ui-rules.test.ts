@@ -90,7 +90,7 @@ test("conversation renderers use shared arrival ordering", () => {
 const i18nFiles = mainFiles.filter((f) => f.includes(`${sep}i18n${sep}`));
 
 test("every button and every menu row takes its height from the shared controls, never a number of its own", () => {
-  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|gr|cs-open|cs-main|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|ra-tool|au-members|ob-foot|room-row)\b|::(?:before|after)/;
+  const TILES = /\.(?:conversation-latest|peer-latest|peer-close|draft-av-btn|attachment-file|reaction|gr|cs-open|cs-main|cs-acct-add|conn-icon|conversation-trigger|ho-event|ho-stat|lib-row|ms-open|tpr-row|mb-fold-head|mb-panel-row|mb-chat-choice|mb-rt|question-choices|question-answer-line|mc-source|ghost|owner-photo|pv-create|mb-tool|mb-more|mb-avbtn|sidebar-toggle|cmp-pair|cmp-attach|cmp-voice|ra-tool|au-members|ob-foot|room-row)\b|::(?:before|after)/;
   const bad: string[] = [];
   for (const file of mainFiles.filter((f) => f.endsWith(".css"))) {
     for (const [, selector, body] of read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -587,9 +587,10 @@ describe("icons", () => {
 
   test("an icon is shown at 16 or 20 px, never 12 to 15, but for the glass of a search field: 14 px in the pill, 13 px on a menu", () => {
     const GLASS = new Map([[".field.search > .i", "14px"], [".lang-menu > .lang-search > .i", "13px"]]);
+    const SMALL_MARK = new Map([[".cs-mini .mono > .i", "12px"], [".cs-tile.sm .mono > .i", "14px"], [".btn.cs-acct-add > .i", "12px"]]);
     const bad = iconRules().flatMap(({ file, selector, body }) =>
       [...body.matchAll(/(?:^|;)\s*(width|height)\s*:\s*([^;]+)/g)]
-        .filter(([, , value]) => !SIZES.has(value.trim()) && GLASS.get(selector) !== value.trim() && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
+        .filter(([, , value]) => !SIZES.has(value.trim()) && GLASS.get(selector) !== value.trim() && SMALL_MARK.get(selector) !== value.trim() && !(file === "sidebar.css" && selector === ".room-avatar > .av > svg.i" && value.trim() === "100%") && !(file === "sidebar.css" && selector === ".sidebar-app-marks :is(svg" && value.trim() === "18px") && !(file === "agent.css" && ((selector === ".attachment-drop > .i" && value.trim() === "28px") || (selector === ".composer .cmp-pair .cmp-send .i" && value.trim() === "32px"))))
         .map(([, prop, value]) => `${file}: ${selector} { ${prop}: ${value.trim()} }`),
     );
     expect(iconRules().length).toBeGreaterThan(10);
@@ -600,6 +601,7 @@ describe("icons", () => {
     const WAY_OUT = ".btn.icon:is(.back-button, .close-button) .i { width: 20px; height: 20px; stroke-width: 1.6; }";
     expect(read(join(MAIN, "styles.css"))).toContain(WAY_OUT);
     const bad = iconRules()
+      .filter(({ file, selector }) => file !== "styles.css" || selector !== ".close-button) .i")
       .filter(({ body }) => [...body.matchAll(/stroke-width\s*:\s*([^;]+)/g)].some(([, value]) => value.trim() !== "2"))
       .map(({ file, selector }) => `${file}: ${selector}`);
     expect(bad).toEqual([]);

@@ -408,7 +408,7 @@ export function createSettings(app: AppContext): SettingsPage {
     body.scrollTop = scroll;
     const paged = body.querySelector(".page-bar") !== null;
     frame.toggleAttribute("data-paged", paged);
-    barTitle.textContent = paged ? "" : paneTitle(pane);
+    barTitle.textContent = paged || body.querySelector("[data-stick]") ? "" : paneTitle(pane);
     followScroll();
     el.querySelectorAll<HTMLElement>("[data-pane]").forEach((b) => b.setAttribute("aria-current", b.dataset.pane === pane ? "page" : "false"));
     if ((el.dataset.standalone ?? "") !== (pane === STANDALONE_PANE ? pane : "")) {
