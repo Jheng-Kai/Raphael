@@ -1332,5 +1332,5 @@ test("a queued file stands directly above its actions without an empty bubble", 
 
 test("the mark of a receipt has one size and tone in a group's head line and in its rows", () => {
   const css = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n");
-  expect(css).toContain(".sys.event-line > .i, .sys.event-line .event-person > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }");
+  expect(css).toContain(".sys.event-line > .i, .sys.event-line .event-lead > .i { width: var(--fs-xs); height: var(--fs-xs); color: var(--text-3); }");
 });

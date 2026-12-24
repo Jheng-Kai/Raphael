@@ -1,0 +1,24 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { eventPeopleHTML } from "./event-line";
+
+test.each([
+  ["小晴", "小晴", ""],
+  ["Alex Rivera", "Alex", " Rivera"],
+  ["Rindfleischetikettierungsgesetz", "Rind", "fleischetikettierungsgesetz"],
+])("the face stays with the first word of %s", (name, head, rest) => {
+  const root = document.createElement("div");
+  root.innerHTML = eventPeopleHTML("\u00000\u0000 done", [{ name, face: "<i></i>" }]);
+  const person = root.querySelector(".event-person")!;
+  expect(person.querySelector("b")!.textContent).toBe(name);
+  expect(person.querySelector(".event-rest.is-cut") !== null).toBe(head === "Rind");
+  expect(person.querySelector("b > .event-lead")!.textContent).toBe(head);
+  expect(person.querySelector("b > .event-lead")!.firstElementChild!.tagName).toBe("I");
+  expect(person.querySelector(".event-rest")?.textContent ?? "").toBe(rest);
+  const css = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".event-person { display: inline; white-space: nowrap; overflow-wrap: anywhere; }");
+  expect(css).toContain(".event-rest { white-space: normal; }");
+  expect(css).toContain(".event-rest.is-cut { word-break: break-all; }");
+  expect(css).toContain(".event-lead { display: inline-block; white-space: nowrap; }");
+});
