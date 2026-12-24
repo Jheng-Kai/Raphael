@@ -470,6 +470,21 @@ describe("rendered look checks", () => {
       expect(() => checkRendered('login-private')).toThrow('without clipping the account');
     } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); browser.happyDOM.abort(); }
   });
+  it("the computer menu lets the owner teach on an available computer", () => {
+    const browser = new Window();
+    browser.__look = { calls: [] };
+    browser.document.body.innerHTML = '<div id="app-popover"><button role="menuitem" data-pick="teach">教他做一次</button><button role="menuitem" data-pick="send-file">傳送檔案到電腦</button></div>';
+    const menu = browser.document.querySelector('#app-popover');
+    menu.checkVisibility = () => true;
+    menu.getBoundingClientRect = () => ({ width: 180, height: 90 });
+    vi.stubGlobal('window', browser);
+    vi.stubGlobal('document', browser.document);
+    try {
+      expect(() => checkRendered('computer-menu-teach-only')).not.toThrow();
+      menu.querySelector('button').disabled = true;
+      expect(() => checkRendered('computer-menu-teach-only')).toThrow('offers teaching');
+    } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+  });
   it("the computer menu scene binds its own viewer without another selected desktop scene", () => {
     const menus = scenes.filter(scene => scene.name === 'computer-menu-teach-only');
     expect(menus).toHaveLength(1);

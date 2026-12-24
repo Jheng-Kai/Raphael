@@ -2824,7 +2824,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === 'computer-menu-teach-only') {
     const menu = document.querySelector('#app-popover');
-    require(menu && visible(menu), 'the ⋯ menu is open');
+    require(visible(menu) && menu.querySelector('[data-pick="teach"]')?.disabled === false, 'the menu offers teaching on an available computer');
     const items = [...menu.querySelectorAll('[role="menuitem"]')].map(item => item.textContent.trim());
     require(items.join('|') === '教他做一次|傳送檔案到電腦', `the menu lists exactly 教他做一次 and 傳送檔案到電腦: ${items}`);
     require(!menu.querySelector('[data-pick="files"]') && !/檔案變更/.test(document.body.innerText), 'no file-changes entry is offered');

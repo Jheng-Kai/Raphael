@@ -1900,7 +1900,7 @@ Every nested exec/file call retains the member grant, target and owner-control c
 
 ## Teach by demonstration
 
-The member computer has one Teach a task / Stop recording button. Starting uses
+The member computer has one Teach a task / Stop recording button. More follows that button, including when disabled or hidden. Back lets the owner resume the unsaved draft (R-PANEL-08). Starting uses
 the existing input lease and shows a persistent privacy line and one-press discard.
 The member's own available computer can record in either mode. Shared recordings use only the current seat's window list and clipped RFB picture, never canvas-wide accessibility or desktop calls. Docker absent,
 stopped computers and previews retain their existing prerequisite controls.

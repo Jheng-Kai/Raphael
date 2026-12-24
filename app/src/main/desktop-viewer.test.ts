@@ -20,6 +20,10 @@ const frame = (): HTMLIFrameElement => host.querySelector('iframe')!;
 const computerChoice = (): HTMLButtonElement => mounted.computerSettings.querySelector("[data-computer-choice]")!;
 const take = (): HTMLButtonElement => host.querySelector('[data-desktop="take"]')!;
 const enlarge = (): HTMLButtonElement => host.querySelector('[data-desktop="enlarge"]')!;
+function teachingItem() {
+  panel().querySelector<HTMLButtonElement>('[data-desktop="menu"]')!.click();
+  return document.querySelector<HTMLButtonElement>('#app-popover [data-pick="teach"]');
+}
 const takeOver = async (): Promise<void> => { enlarge().click(); await flush(); take().click(); await flush(); };
 const handback = (): HTMLButtonElement => host.querySelector('[data-desktop="return"]')!;
 const shownText = (node: Node): string => node.nodeType === 3 ? node.textContent! : node instanceof HTMLElement && (node.hidden || node.classList.contains('desktop-open-pill')) ? '' : [...node.childNodes].map(shownText).join('');
@@ -585,6 +589,7 @@ test("the larger view keeps the review and one foot inside the screen's shell, a
   host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click();await flush();
   expect(shownText(panel()).split('正在整理技能草稿').length - 1).toBe(1);
   expect(host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.hidden).toBe(true);
+  expect(teachingItem()).toBeNull();
   expect(host.querySelector<HTMLButtonElement>('[data-desktop="discard-teach"]')!.hidden).toBe(false);
 });
 
@@ -610,6 +615,33 @@ test('a failed draft can be retried without recording again',async()=>{
   host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click();await flush();
   expect(api.desktopTeach).toHaveBeenLastCalledWith({action:'draft',member_id:1,id:'demo'});
   expect(host.querySelector<HTMLTextAreaElement>('#mp-skill-text')!.value).toBe('Retry draft');
+});
+
+test("More disables teaching during an owner request and when teaching is unavailable", async () => {
+  for (const status of [{teach_available: false}, {works: [work]}]) {
+    panelOpen = true;
+    api.desktopStatus.mockResolvedValue({...running, ...status});
+    mounted.show(); await flush(); message('connected');
+    api.desktopControl.mockResolvedValue({...running, control: 'owner', ...status});
+    await takeOver();
+    const item = teachingItem();
+    expect(item?.disabled).toBe(true);
+    expect(item?.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement?.getAttribute('data-pick')).toBe('send-file');
+    item?.click();
+    expect(api.desktopTeach).not.toHaveBeenCalled();
+    mounted.hide(true); await flush();
+  }
+});
+
+test("a teaching action that becomes unavailable dismisses the old menu", async () => {
+  await holdControl();
+  expect(teachingItem()?.disabled).toBe(false);
+  api.desktopRenew.mockResolvedValue({...running, control: "owner", teach_available: false});
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(document.querySelector('#app-popover [data-pick="teach"]')).toBeNull();
+  expect(document.activeElement?.getAttribute('data-desktop')).toBe('menu');
+  expect(teachingItem()?.disabled).toBe(true);
 });
 
 test('shared computers show why teaching is unavailable and offer the existing repair',async()=>{
@@ -1230,10 +1262,13 @@ test('Back hides an unsaved teaching draft and the menu resumes the same editor'
  api.desktopTeach.mockResolvedValueOnce({id:'demo',state:'draft',text:'Draft instructions'});
  host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click(); await flush();
  const editor=host.querySelector<HTMLTextAreaElement>('#mp-skill-text')!; editor.value='My unsaved draft';
+ expect(teachingItem()).toBeNull();
  host.querySelector<HTMLButtonElement>('[data-desktop="back"]')!.click();
  expect(host.querySelector('.desktop-review')!.hasAttribute('hidden')).toBe(true);
  expect(host.querySelector('#mp-skill-text')).toBe(editor);
- host.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!.click(); await flush();
+ const resume = teachingItem()!;
+ expect(resume.disabled).toBe(false);
+ resume.click(); await flush();
  expect(host.querySelector('.desktop-review')!.hasAttribute('hidden')).toBe(false);
  expect(editor.value).toBe('My unsaved draft'); expect(api.desktopTeach).toHaveBeenCalledTimes(2);
 });

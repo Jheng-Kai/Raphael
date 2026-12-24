@@ -191,6 +191,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       observed_transport: observed.transport ?? 'docker', observed_target: observed.target,
     }).catch(() => {});
   }
+  const more = panel.querySelector<HTMLButtonElement>('[data-desktop="menu"]')!;
   const teach = panel.querySelector<HTMLButtonElement>('[data-desktop="teach"]')!;
   const discardTeach = panel.querySelector<HTMLButtonElement>('[data-desktop="discard-teach"]')!;
   const review = panel.querySelector<HTMLElement>('.desktop-review')!;
@@ -340,9 +341,18 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     attr(enlarge, 'title', t(asleep ? "desktop.wake" : "desktop.openLarger"));
     const recording = demonstration && ["recording", "full"].includes(demonstration.state);
     panel.toggleAttribute('data-teaching', !!recording || drafting || !!demonstration);
-    paint(teach, "textContent", t(drafting ? "teach.drafting" : recording ? "teach.stop" : demonstration ? "teach.review" : "teach.start"));
-    paint(teach, "disabled", teachingBusy || changing || !demonstration && (!running || !connected || !!pending() || state?.teach_available === false));
-    paint(teach, "hidden", !!skillEditor || drafting);
+    const teachLabel = t(drafting ? "teach.drafting" : recording ? "teach.stop" : demonstration ? "teach.review" : "teach.start");
+    const teachDisabled = teachingBusy || changing || !demonstration && (!running || !connected || !!pending() || state?.teach_available === false);
+    const teachHidden = drafting || !!skillEditor && !review.hidden;
+    const hideMenu = !expanded || watching || state?.transport === 'host';
+    if (menuIsOpenFor(more) && (hideMenu || teach.disabled !== teachDisabled || teach.hidden !== teachHidden || teach.textContent !== teachLabel)) {
+      closeMenu();
+      if (!hideMenu) more.focus({ preventScroll: true });
+    }
+    paint(more, "hidden", hideMenu);
+    paint(teach, "textContent", teachLabel);
+    paint(teach, "disabled", teachDisabled);
+    paint(teach, "hidden", teachHidden);
     const missing = panel.querySelector<HTMLElement>('.desktop-teach-missing')!;
     paint(missing, "hidden", state?.teach_available !== false);
     patchHTML(missing, state?.teach_available === false ? noticeHTML('member_computer', 'computer', 'computer') : '');
@@ -365,7 +375,7 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
     paint(frame.style, "pointerEvents", screenInput ? "auto" : "none");
     paint(frame, "tabIndex", screenInput ? 0 : -1);
     paint(action, "textContent", t(pending() ? "desktop.done" : "desktop.release")); paint(action, "hidden", !expanded || watching || !!recording || !owner && !(expanded && pending()));
-    paint(panel.querySelector<HTMLElement>('[data-desktop="menu"]')!, "hidden", !expanded || watching || state?.transport === 'host'); paint(action, "disabled", changing);
+    paint(action, "disabled", changing);
     paint(retry, "textContent", t(state?.error === 'docker_stopped' ? 'desktop.startDocker' : state?.state === 'missing' && state.image === false ? 'desktop.prepareImage' : "desktop.retry"));
     paint(retry, "hidden", true); paint(retry, "disabled", opening);
     paint(enlarge, 'hidden', expanded || !!preparing || (state?.transport === 'host' || state?.transport === 'idle') && !running);
@@ -1000,8 +1010,8 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       .catch(() => { if (id === member() && current === generation) { if (state) state = {...state, lifecycle:undefined}; reportProblem("show the screen"); } })
       .finally(() => { if (current === generation) { opening = false; draw(); } });
   });
-  panel.querySelector('[data-desktop="menu"]')!.addEventListener('click', event => openActions(event.currentTarget as HTMLElement, [
-    { id: 'teach', label: teach.textContent ?? t('teach.start'), icon: 'steps' },
+  more.addEventListener('click', () => openActions(more, [
+    ...teach.hidden ? [] : [{ id: 'teach', label: teach.textContent ?? t('teach.start'), icon: 'steps' as const, disabled: teach.disabled }],
     { id: 'send-file', label: t('desktop.sendFile'), icon: 'attach' },
   ], id => { if (id === 'send-file') picker.click(); else teach.click(); }));
   bindNavLayer(review, () => backButton.click(), {
