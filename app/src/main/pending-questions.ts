@@ -1,6 +1,7 @@
 import { ownerQuestionBring } from "./api";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
+import { readingArea } from "./reading-area";
 import { releaseRichScroll } from "./message-rich";
 import type { OwnerQuestion } from "./types";
 import { btn, esc, ico, openMenu } from "./ui";
@@ -25,10 +26,10 @@ export function mountPendingQuestions(thread: HTMLElement, scroller: HTMLElement
     }
     const mounted = [...thread.querySelectorAll<HTMLElement>('[data-owner-kind="ask_owner"]')];
     const asked = mounted.filter(card => card.dataset.cardState === "asked");
-    const viewport = asked.length ? scroller.getBoundingClientRect() : undefined;
+    const viewport = asked.length ? readingArea(scroller) : undefined;
     cards = asked.filter(card => {
       const bounds = card.getBoundingClientRect();
-      return bounds.bottom <= viewport!.top + 40 || bounds.top >= viewport!.bottom;
+      return !viewport!.height || bounds.bottom <= viewport!.top || bounds.top >= viewport!.bottom;
     }).map(card => ({ id: card.dataset.ownerQuestion!, title: card.querySelector(".card-title")?.textContent ?? "", card }));
     for (const question of questions()) if (question.state === "asked" && question.kind === "ask_owner" && !mounted.some(card => card.dataset.ownerQuestion === question.id)) cards.push({ id: question.id, title: question.question });
     row.hidden = !cards.length || !!scroller.closest("[hidden]");
@@ -73,6 +74,8 @@ export function mountPendingQuestions(thread: HTMLElement, scroller: HTMLElement
   if (typeof ResizeObserver === "function") {
     const resize = new ResizeObserver(schedule);
     resize.observe(scroller); resize.observe(thread);
+    const dock = scroller.parentElement?.querySelector(":scope > .ra-dock");
+    if (dock) resize.observe(dock);
   }
   onLocaleChange(schedule);
   schedule();

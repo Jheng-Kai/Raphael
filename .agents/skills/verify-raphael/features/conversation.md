@@ -865,6 +865,7 @@ without cancelling (R-CARD-CLOSE-02), as do a second press and Escape. `cardFloa
 The look fixture `keyCardLater` adds twelve turns so the waiting card can be read out of sight in a member's conversation
 or in Raphael's. Both conversations have pill and open scenes. The member's collapse scene checks the waiting state, the
 restored `common.cancel` label and the absence of a cancel request. The room tests cover the card speaker's tint and the asking member's fallback tint.
+Check both fades while scrolling and growing the composer. A card or question covered by the header, tabs, Find or dock is out of sight. The same area bounds the reading anchor when a picture loads and while a pane changes width.
 A waiting question read out of sight has its own row at the top instead (R-OWNER-03) and leaves no pill; while that row
 is shown, the pill of another waiting card stands under it (R-CARD-FLOAT-02). The `owner-question-pending*` scenes
 (member, room, room row) fail when a question shows both.

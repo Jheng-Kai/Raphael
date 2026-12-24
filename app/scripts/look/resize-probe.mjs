@@ -93,15 +93,16 @@ async function measureResize(page, { edge, dx, moves = 60, toggle, watch = [], e
       let line = null;
       if (scroller) {
         const view = scroller.getBoundingClientRect(), bottom = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 4;
+        const style = getComputedStyle(scroller), top = view.top + parseFloat(style.scrollPaddingTop), end = view.bottom - parseFloat(style.scrollPaddingBottom);
         seen.anchorMode = bottom ? "bottom" : "top";
         const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
         let best = null;
         for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-          if (!text.textContent.trim() || text.parentElement.closest("[hidden], [aria-hidden='true'], svg, textarea")) continue;
+          if (!text.textContent.trim() || text.parentElement.closest("[hidden], [aria-hidden='true'], svg, textarea, button")) continue;
           const range = document.createRange();
           range.selectNodeContents(text);
           for (const rect of range.getClientRects()) {
-            if (rect.width < 4 || rect.height < 6 || rect.top < view.top + 2 || rect.bottom > view.bottom - 2) continue;
+            if (rect.width <= 2 || rect.height <= 4 || rect.top < top - 0.5 || rect.bottom > end) continue;
             if (!best || (bottom ? rect.bottom > best.rect.bottom : rect.top < best.rect.top)) best = { text, rect };
           }
         }

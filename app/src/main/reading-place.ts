@@ -1,4 +1,5 @@
 import { IS_MAC } from "../shared/platform";
+import { readingArea } from "./reading-area";
 import { pixelScale } from "./pixel-grid";
 
 export const SETTLE_MS = 150;
@@ -20,10 +21,11 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     if (!scroller.clientWidth || !scroller.clientHeight) return;
     seen = scroller.scrollTop;
     bottom = scroller.scrollHeight - scroller.clientHeight - seen <= slack;
-    const top = scroller.getBoundingClientRect().top;
+    const { top, bottom: end } = readingArea(scroller);
     anchor = null;
     for (const item of scroller.querySelectorAll<HTMLElement>(items)) {
       const box = item.getBoundingClientRect();
+      if (box.top >= end) break;
       if (box.bottom > top) { anchor = item; offset = box.top - top; break; }
     }
   };
@@ -45,7 +47,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       const place = (): void => {
         if (atBottom) scroller.scrollTop = scroller.scrollHeight;
         else if (keep?.isConnected) {
-          scroller.scrollTop += keep.getBoundingClientRect().top - scroller.getBoundingClientRect().top - want;
+          scroller.scrollTop += keep.getBoundingClientRect().top - readingArea(scroller).top - want;
           scroller.dispatchEvent(new CustomEvent("conversation-hold"));
         }
         seen = scroller.scrollTop;
@@ -83,7 +85,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     let held: HTMLElement[] = [];
     if (pane) {
       held = [...column.querySelectorAll<HTMLElement>(".thread > li")];
-      const view = scroller.getBoundingClientRect(), boxes = held.map(turn => turn.getBoundingClientRect());
+      const view = readingArea(scroller), boxes = held.map(turn => turn.getBoundingClientRect());
       held.forEach((turn, at) => {
         turn.removeAttribute("data-settled");
         if (boxes[at].height > 0) turn.style.setProperty("contain-intrinsic-size", `auto ${boxes[at].height}px`);
@@ -94,7 +96,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     if (line) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
     const keep = (): void => {
       if (drag !== own || !scroller.clientHeight) return;
-      if (!own.settling && held.length) markFar(held, scroller.getBoundingClientRect(), held.map(turn => turn.getBoundingClientRect()));
+      if (!own.settling && held.length) markFar(held, readingArea(scroller), held.map(turn => turn.getBoundingClientRect()));
       const lines = column.getBoundingClientRect().width;
       if (lines !== own.lines) { own.lines = lines; scroller.dispatchEvent(new CustomEvent("conversation-measure")); }
       if (!own.line) { scroller.scrollTop = scroller.scrollHeight; return; }
@@ -180,7 +182,7 @@ const PIXEL_TRIES = 4;
 const SETTLE_BATCH = 2;
 const SETTLE_BUDGET_MS = 6;
 
-function markFar(turns: HTMLElement[], view: DOMRect, boxes: DOMRect[]): void {
+function markFar(turns: HTMLElement[], view: ReturnType<typeof readingArea>, boxes: DOMRect[]): void {
   turns.forEach((turn, at) => {
     const box = boxes[at];
     const far = box.height > 0 && (box.bottom < view.top - view.height || box.top > view.bottom + view.height) && !turn.contains(document.activeElement);
@@ -226,7 +228,7 @@ export function lineTop(line: Line): number | null {
 }
 
 export function readLine(scroller: HTMLElement, items: string): Line | null {
-  const view = scroller.getBoundingClientRect();
+  const view = readingArea(scroller);
   const range = document.createRange();
   const charTop = (text: Text, at: number): number | null => {
     range.setStart(text, at); range.setEnd(text, at + 1);

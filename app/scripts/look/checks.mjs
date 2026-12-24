@@ -11671,7 +11671,7 @@ export function checkRendered(name, context = {}) {
   if (["card-float-pill", "card-float-open", "card-float-back", "card-float-collapse", "card-float-raphael-pill", "card-float-raphael-open"].includes(name)) {
     const scroller = document.querySelector(".mb-chat .ra-scroll").getBoundingClientRect(), head = document.querySelector(".mb-chat .mb-head").getBoundingClientRect();
     const pill = document.querySelector(".mb-chat .card-float"), card = document.querySelector('[data-secret-card="card-key"]');
-    const inSight = box => box.bottom > scroller.top + head.height && box.top < scroller.bottom;
+    const pad = getComputedStyle(document.querySelector(".mb-chat .ra-scroll")), inSight = box => box.bottom > scroller.top + parseFloat(pad.scrollPaddingTop) && box.top < scroller.bottom - parseFloat(pad.scrollPaddingBottom);
     const close = card.querySelector(".card-head .card-close");
     if (name !== "card-float-back") {
       const style = getComputedStyle(pill);

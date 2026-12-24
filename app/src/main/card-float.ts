@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { readingArea } from "./reading-area";
 import { releaseRichScroll } from "./message-rich";
 import { bindNavLayer } from "./nav-layers";
 import { memberColor, ownerBubble } from "./owner-bubble";
@@ -47,12 +48,30 @@ export function mountCardFloat(o: {
   const poppedKeys = new Set<string>();
   const poppedCards = new WeakSet<HTMLElement>();
   let pop: Animation | undefined;
-  const watch = typeof IntersectionObserver === "function"
-    ? new IntersectionObserver(entries => {
-        const entry = entries.find(item => item.target === (place ?? card));
-        if (entry) { away = !entry.isIntersecting; draw(); }
-      }, { root: o.scroller })
-    : null;
+  let watch: IntersectionObserver | undefined, margin = "";
+  function watchArea(): void {
+    const target = place ?? card;
+    if (!target) return;
+    const view = readingArea(o.scroller);
+    if (typeof IntersectionObserver !== "function") {
+      const box = target.getBoundingClientRect();
+      away = !view.height || box.bottom <= view.top || box.top >= view.bottom;
+      draw();
+      return;
+    }
+    const rootMargin = `${-view.insetTop}px 0px ${-view.insetBottom}px 0px`;
+    if (watch && margin === rootMargin) return;
+    margin = rootMargin;
+    watch?.disconnect();
+    const current = new IntersectionObserver(entries => {
+      const entry = entries.find(item => item.target === (place ?? card));
+      if (watch !== current || !entry) return;
+      away = !entry.isIntersecting || entry.intersectionRect?.height === 0;
+      draw();
+    }, { root: o.scroller, rootMargin, threshold: [0, Number.EPSILON] });
+    watch = current;
+    watch.observe(target);
+  }
 
   function words(): void {
     const back = t("cardFloat.back");
@@ -159,12 +178,15 @@ export function mountCardFloat(o: {
   function sync(): void {
     const cards = [...o.thread.querySelectorAll<HTMLElement>(".conversation-card")].filter(waitingCard);
     const next = cards[cards.length - 1] ?? null;
-    if (next === card && card?.isConnected) { draw(); return; }
+    if (next === card && card?.isConnected) { watchArea(); draw(); return; }
     land();
     if (card) watch?.unobserve(card);
     card = next;
     away = false;
-    if (card) watch?.observe(card);
+    if (card) {
+      if (watch) watch.observe(card);
+      watchArea();
+    }
     draw();
   }
 
@@ -189,6 +211,14 @@ export function mountCardFloat(o: {
   });
   bindNavLayer(pill, () => { land(); openButton.focus({ preventScroll: true }); }, { active: () => !!place, restore: () => () => openButton.click() });
   window.addEventListener("resize", land);
+  if (typeof IntersectionObserver !== "function") o.scroller.addEventListener("scroll", watchArea, { passive: true });
+  if (typeof ResizeObserver === "function") {
+    const resize = new ResizeObserver(watchArea);
+    resize.observe(o.scroller);
+    const dock = o.stage.querySelector(":scope > .ra-dock"), find = o.stage.previousElementSibling;
+    if (dock) resize.observe(dock);
+    if (find?.matches(".ra-find")) resize.observe(find);
+  }
 
   let queued = false;
   const later = (): void => {

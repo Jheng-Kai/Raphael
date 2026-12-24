@@ -3,7 +3,7 @@ import { setPixelGrid } from "./pixel-grid";
 import { afterEach, expect, test, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { followLines, keepReadingPlace, SETTLE_MS } from "./reading-place";
+import { followLines, keepReadingPlace, readLine, SETTLE_MS } from "./reading-place";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -209,6 +209,18 @@ test("a dragged edge keeps the line read where it stands on the screen while the
   }
   letGo();
   expect(at.topOf(line)).toBeCloseTo(stood, 0);
+  scroller.remove();
+});
+
+test("a held edge reads the first complete line between the header fade and the composer", () => {
+  const scroller = document.createElement("div");
+  const at = textIn(scroller);
+  at.model.top = 160;
+  scroller.style.scrollPaddingTop = "104px";
+  scroller.style.scrollPaddingBottom = "120px";
+  expect(readLine(scroller, ".item")?.offset).toBe(180);
+  scroller.style.scrollPaddingBottom = "470px";
+  expect(readLine(scroller, ".item")).toBeNull();
   scroller.remove();
 });
 

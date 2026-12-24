@@ -51,6 +51,18 @@ test("only pending off-screen questions float; visible and answered cards do not
   await vi.waitFor(() => expect(row.hidden).toBe(true));
 });
 
+test("questions under the header fade or behind the dock keep their reminder", async () => {
+  const { scroll, position } = setup();
+  scroll.style.scrollPaddingTop = "104px";
+  scroll.style.scrollPaddingBottom = "118px";
+  const row = document.querySelector<HTMLElement>(".pending-questions")!;
+  for (const [top, visible] of [[-40, false], [4, false], [5, true], [281, true], [282, false], [330, false]] as const) {
+    position(top);
+    await new Promise(requestAnimationFrame);
+    expect(row.hidden, String(top)).toBe(visible);
+  }
+});
+
 test("one press brings once, refreshes history and scrolls to the moved card", async () => {
   const view = setup(); view.position(-200);
   const card = view.thread.querySelector<HTMLElement>("[data-owner-question]")!;
