@@ -477,6 +477,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .mb-dlg-head, .cs-dlg-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: calc(var(--sp-5) - 3px) 56px 0 var(--sp-5); }
 .cs-dlg-head > .mono { margin: -1px 0 -1px -3px; }
 .mb-dlg-head > h2, .cs-dlg-head > h2 { min-width: 0; margin: 0; font: 400 var(--fs-lg)/22px var(--display); overflow-wrap: anywhere; }
+.mb-dlg-head > h2 { max-height: round(down, 50vh - var(--window-controls-height) - var(--sp-5), 1lh); overflow-y: auto; }
 .mb-dlg-head > .close-button, .cs-dlg-head > .close-button { position: absolute; z-index: 5; top: 14px; right: 14px; }
 .mb-dlg-body, .cs-dlg-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-height: 0; padding: var(--sp-4) var(--sp-5) 0; overflow-x: hidden; overflow-y: auto; scroll-padding-block: var(--sp-4); }
 .mb-dlg-body:last-child, .cs-dlg-body:last-child { padding-bottom: var(--sp-5); }
