@@ -60,11 +60,11 @@ test("each page append undoes and redoes with its page and leaves adjacent typin
   view.dispose();
 });
 
-function pageComposer() {
+function pageComposer(opened = () => "p1") {
   const thread = document.createElement("ol");
   thread.innerHTML = '<li data-owner-page="p1" data-card-state="asked" data-owner-question="original"></li>';
   const send = vi.fn().mockResolvedValue(undefined), settled = vi.fn();
-  const view = compose({ placeholder: () => "Message", send, pages: { thread, opened: () => "p1", settled } });
+  const view = compose({ placeholder: () => "Message", send, pages: { thread, opened, settled } });
   document.body.append(view.el);
   return { thread, send, view, settled };
 }
@@ -550,4 +550,33 @@ test("an answer cannot clear identical words in a replacement draft", async () =
   accept();
   await flush();
   expect(view.input.value).toBe("Same words");
+});
+
+test.each(["placed", "restored"])("undo and redo of an empty box restore and remove a %s page with its words", async how => {
+  const { view, send } = pageComposer(() => "another");
+  if (how === "placed") view.placePageText("p1", "Monday");
+  else view.setDraft("Monday", [], "p1");
+  const { editor } = richFieldOf(view.input)!;
+  const note = view.el.querySelector<HTMLElement>(".cmp-page-note")!;
+  editor.commands.selectAll();
+  editor.commands.deleteSelection();
+  expect(view.input.value).toBe("");
+  expect(view.snapshot().pageId).toBeUndefined();
+  expect(note.hidden).toBe(true);
+  for (let cycle = 0; cycle < 2; cycle++) {
+    expect(editor.commands.undo()).toBe(true);
+    expect(view.input.value).toBe("Monday");
+    expect(view.snapshot().pageId).toBe("p1");
+    expect(note.hidden).toBe(false);
+    if (cycle === 0) {
+      expect(editor.commands.redo()).toBe(true);
+      expect(view.input.value).toBe("");
+      expect(view.snapshot().pageId).toBeUndefined();
+      expect(note.hidden).toBe(true);
+    }
+  }
+  api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "answered" });
+  view.el.requestSubmit(); await flush();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith("original", "Monday");
+  expect(send).not.toHaveBeenCalled();
 });

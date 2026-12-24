@@ -58,7 +58,7 @@ export function bindPageComposer(input: HTMLTextAreaElement) {
   const note = composer.querySelector<HTMLElement>(".cmp-page-note")!;
   const { editor, view } = richFieldOf(input)!;
   let pageId: string | undefined;
-  const pageChanges = new Map<number, { before?: string; after: string }>();
+  const pageChanges = new Map<number, { before?: string; after?: string }>();
   editor.on("beforeTransaction", ({ transaction, nextState }) => {
     if (!pageChanges.size || !transaction.docChanged) return;
     const before = undoDepth(editor.state), after = undoDepth(nextState);
@@ -77,7 +77,11 @@ export function bindPageComposer(input: HTMLTextAreaElement) {
     }
   });
   const draw = (): void => {
-    if (!input.value.trim()) pageId = undefined;
+    if (pageId && !input.value.trim()) {
+      const depth = undoDepth(view.state);
+      if (depth) pageChanges.set(depth, { before: pageId });
+      pageId = undefined;
+    }
     if (note.hidden === !!pageId) note.hidden = !pageId;
   };
   const translate = (): void => {
