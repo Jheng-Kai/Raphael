@@ -140,11 +140,6 @@
 .mb-rt-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pa-rt-t); font-weight: var(--weight-semibold); }
 .mb-rt-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pa-rt-s); color: var(--text-3); }
 .mb-rt.is-event .mb-rt-main span { white-space: pre-line; overflow-wrap: anywhere; }
-.mb-rt-ctl { display: flex; align-items: center; gap: 0; }
-.mb-rt-ctl .btn.icon { display: none; }
-.page-agent .mb-rt-ctl .btn.icon.row { width: 28px; min-height: 28px; border-radius: var(--r-sm); }
-.mb-rt:hover .mb-rt-ctl .btn.icon, .mb-rt:focus-within .mb-rt-ctl .btn.icon { display: inline-flex; }
-.mb-rt-ctl .tg { margin-left: var(--sp-1); }
 .mb-rform { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px; border: 1px solid var(--edge); border-radius: var(--r-lg); background: var(--content); }
 .mb-rsched { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .mb-rsched > * { flex: 1 1 96px; min-width: 0; }

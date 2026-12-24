@@ -32,15 +32,7 @@
 .template-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0; }
 .mb-dialog.template-preview { width: min(563px, 100%); max-height: min(704px, 100%); }
 .template-preview .mb-dlg-body { align-content: start; }
-.template-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
 .template-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
-.template-section h3, .template-section h4, .template-section p { margin: 0; }
-.template-section h4 { font-size: var(--fs-sm); font-weight: 500; }
-.template-section .list { margin: 0; }
-.template-skill .card-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
-.template-skill .card-detail[hidden] { display: none; }
-.template-warnings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
-.template-warnings p { margin: 0; }
 @media (max-width: 760px) { .store-grid, .store-featured { grid-template-columns: minmax(0, 1fr); } }
 .tpl-hero { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 2px; text-align: center; }
 .tpl-face { display: flex; justify-content: center; margin-bottom: var(--sp-2); }
