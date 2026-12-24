@@ -1885,6 +1885,7 @@ export const fr = {
   "rooms.memberCount": "Saisissez un nom et choisissez au moins 2 participants",
   "rooms.chief": "Chef de cabinet",
   "rooms.sourceMissing": "Source indisponible",
+  "rooms.sourceEarlier": "Message précédent",
   "rooms.adjustMembers": "Modifier les participants",
   "rooms.stopping": "Arrêt…",
   "rooms.message": "Écrire au groupe",

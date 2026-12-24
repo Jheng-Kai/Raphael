@@ -1685,6 +1685,7 @@ export const zhTW = {
   "rooms.chief": "幕僚長",
   "rooms.owner": "你",
   "rooms.sourceMissing": "來源訊息已無法取得",
+  "rooms.sourceEarlier": "較早的訊息",
   "rooms.adjustMembers": "調整參與者",
   "rooms.reply": "回覆",
   "rooms.stop": "停止",

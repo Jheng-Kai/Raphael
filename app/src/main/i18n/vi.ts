@@ -1885,6 +1885,7 @@ export const vi = {
   "rooms.memberCount": "Nhập tên và chọn ít nhất 2 người tham gia",
   "rooms.chief": "Chánh văn phòng",
   "rooms.sourceMissing": "Nguồn không khả dụng",
+  "rooms.sourceEarlier": "Tin nhắn trước đó",
   "rooms.adjustMembers": "Đổi người tham gia",
   "rooms.stopping": "Đang dừng…",
   "rooms.message": "Nhắn tin cho nhóm",

@@ -1687,6 +1687,7 @@ export const ja = {
   "rooms.chief": "参謀長",
   "rooms.owner": "あなた",
   "rooms.sourceMissing": "返信元を表示できません",
+  "rooms.sourceEarlier": "以前のメッセージ",
   "rooms.adjustMembers": "参加者を変更",
   "rooms.reply": "返信",
   "rooms.stop": "停止",

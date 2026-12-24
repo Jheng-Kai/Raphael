@@ -462,7 +462,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
       if (source.unavailable) return `<span class="message-quote room-quote is-missing"><span class="quote-text">${esc(t("rooms.sourceMissing"))}</span></span>`;
       const author = source.author_kind === "owner" ? t("rooms.owner") : person(source.author_member_id ?? null)?.name ?? t("rooms.sourceMissing");
       const original = messages.find(item => item.id === source.message_id);
-      const words = original ? quoteWords(original) : "";
+      const words = original ? quoteWords(original) : t("rooms.sourceEarlier");
       return `<button type="button" class="message-quote room-quote" data-room-act="jump-reply" data-message="${source.message_id}" aria-label="${esc(t("rooms.replyTo", { p0: author }) + (words ? `: ${words}` : ""))}">` +
         `<span class="quote-author">${esc(author)}</span>${words ? `<span class="quote-text">${esc(words)}</span>` : ""}</button>`;
     };

@@ -1687,6 +1687,7 @@ export const en = {
   "rooms.chief": "Chief of staff",
   "rooms.owner": "You",
   "rooms.sourceMissing": "Source unavailable",
+  "rooms.sourceEarlier": "Earlier message",
   "rooms.adjustMembers": "Change participants",
   "rooms.reply": "Reply",
   "rooms.stop": "Stop",

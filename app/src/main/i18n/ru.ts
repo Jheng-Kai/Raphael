@@ -1885,6 +1885,7 @@ export const ru = {
   "rooms.memberCount": "Введите название и выберите не менее 2 участников",
   "rooms.chief": "Руководитель аппарата",
   "rooms.sourceMissing": "Источник недоступен",
+  "rooms.sourceEarlier": "Более раннее сообщение",
   "rooms.adjustMembers": "Изменить участников",
   "rooms.stopping": "Остановка…",
   "rooms.message": "Написать группе",

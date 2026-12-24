@@ -1885,6 +1885,7 @@ export const tr = {
   "rooms.memberCount": "Bir ad girin ve en az 2 katılımcı seçin",
   "rooms.chief": "Özel kalem müdürü",
   "rooms.sourceMissing": "Kaynak kullanılamıyor",
+  "rooms.sourceEarlier": "Önceki mesaj",
   "rooms.adjustMembers": "Katılımcıları değiştir",
   "rooms.stopping": "Durduruluyor…",
   "rooms.message": "Gruba mesaj gönder",

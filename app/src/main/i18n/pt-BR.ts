@@ -1885,6 +1885,7 @@ export const ptBR = {
   "rooms.memberCount": "Digite um nome e escolha pelo menos 2 participantes",
   "rooms.chief": "Chefe de gabinete",
   "rooms.sourceMissing": "Fonte indisponível",
+  "rooms.sourceEarlier": "Mensagem anterior",
   "rooms.adjustMembers": "Alterar participantes",
   "rooms.stopping": "Parando…",
   "rooms.message": "Enviar mensagem ao grupo",

@@ -240,8 +240,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 :is(.chat-message > .message-quote:has(+ :not(.owner-content) .message-reactions), .chat-message:has(> .message-reactions) > .message-quote) { margin-block-end: var(--sp-5); }
 .chat-message > button.message-quote:is(:hover, :focus-visible) { background: var(--hover); }
 .chat-message > .message-quote > :is(.quote-author, .quote-text) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-message > .message-quote > .quote-author { flex: 0 1 auto; max-width: 50%; color: inherit; font-weight: var(--weight-medium); }
-.chat-message > .message-quote > .quote-text { flex: 1; }
+.chat-message > .message-quote > .quote-author { flex: 0 0 auto; max-width: 100%; color: inherit; font-weight: var(--weight-medium); }
+.chat-message > .message-quote > .quote-text { flex: 1 1 auto; }
 .chat-message > .message-quote > .quote-thumb { width: 20px; height: 20px; margin-inline-start: calc(-1 * var(--sp-1)); }
 .cmp-quote { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) 0; }
 .cmp-quote > .message-quote { flex: 1; margin: 0; }

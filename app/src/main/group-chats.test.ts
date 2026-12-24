@@ -582,6 +582,14 @@ test("a reply quotes its source just above its bubble: who said it and its first
  expect(document.querySelector('.au-room-meta, .au-room-reply')).toBeNull();
 });
 
+test("a quote of a message not loaded says it is an earlier one, and the name before it is never cut while there is room",async()=>{
+ api.roomMessages.mockResolvedValue({messages:[{id:4,member_id:1,text:'Answer',created:1,status:'done',reply_reference:{message_id:3,author_kind:'owner',author_member_id:null}}]});await pane();
+ const quote=document.querySelector<HTMLElement>('[data-room-message="4"] .room-quote')!;
+ expect([quote.querySelector('.quote-author')!.textContent,quote.querySelector('.quote-text')!.textContent]).toEqual(['You','Earlier message']);
+ const css=(await import("node:fs")).readFileSync((await import("node:path")).join(import.meta.dirname,"agent.css"),"utf8");
+ expect(css).toContain(".chat-message > .message-quote > .quote-author { flex: 0 0 auto; max-width: 100%; color: inherit;");
+});
+
 test("the room voice target seeds correction learning while preserving reply delivery",async()=>{
  const create=vi.spyOn(chatComposer,"createChatComposer");
  try {

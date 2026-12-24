@@ -1885,6 +1885,7 @@ export const id = {
   "rooms.memberCount": "Masukkan nama dan pilih setidaknya 2 peserta",
   "rooms.chief": "Kepala staf",
   "rooms.sourceMissing": "Sumber tidak tersedia",
+  "rooms.sourceEarlier": "Pesan sebelumnya",
   "rooms.adjustMembers": "Ubah peserta",
   "rooms.stopping": "Menghentikan…",
   "rooms.message": "Kirim pesan ke grup",
