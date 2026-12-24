@@ -1,5 +1,23 @@
 # Connections and MCP
 
+R-SKILL-17. Follow a link to a packaged skill. Check the package page, the focused skill button and Enter to open its document.
+
+R-SKILL-42. Update a standalone skill on its page. Check the changed text, then reopen it with a failed read and check that only the failure appears.
+
+R-CONNECT-21. Reopen the key dialog during a save. Type a second key and check its value and Save after the first write completes.
+
+R-APPS-02. In an account page start a sign-in and check Add another account while waiting and after cancellation.
+
+R-APPS-01. Remove the last app from `connect-apps-connected`, page through search results, then open an app and return in one step.
+
+R-APPS-01. In `connect-apps` hover a clipped description while a notice, menu or other tip is visible. Only a fresh hover after it clears may show the description.
+
+R-CONNECT-19. In the server import dialog edit during preview and try another preview immediately. Fail a long import and check that the error is visible, the choices remain and a change clears the error.
+
+R-APPS-02. On `connect-app-connected` fail an account refresh. The page notice with Retry replaces every account status, including a prior failure.
+
+R-APPS-01. In `connect-apps` scroll before the first visit to an app, then return and try a second app. Repeat from `connect-apps-connected`. Each new page starts at the top and each Back restores its list.
+
 ## Approval for a new or changed MCP tool
 
 R-CONNECT-08. The model reads only descriptor text that was approved or that the app ships; a call never runs on a changed

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
-import { closeMenu, openPopover } from "./ui";
+import { claimTip, closeMenu, dismissTip, openPopover, releaseTip, toaster } from "./ui";
 import { dropEchoTitles, messageTooltip } from "./message-tooltip";
 
 test("a tip that only repeats the words on screen never shows, outside the dictation pages", () => {
@@ -209,4 +209,44 @@ test("cut menu names and control hints survive while outside tips stay silent", 
     closeMenu();
     expect(help.getAttribute("aria-describedby")).toBe("details");
   } finally { closeMenu(); host.remove(); }
+});
+
+test("a cut app description yields on first hover and stays silent until the pointer leaves", () => {
+  document.body.innerHTML = '<section><button data-cut-tip><i></i><span class="ds">A long description</span></button></section>';
+  const host = document.querySelector("section")!, row = host.querySelector("button")!, line = row.querySelector("span")!;
+  Object.defineProperties(line, { clientWidth: { value: 50 }, scrollWidth: { value: 100 } });
+  dropEchoTitles(host);
+  const over = () => line.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  const leave = () => row.dispatchEvent(new PointerEvent("pointerleave"));
+  dismissTip();
+  const notice = vi.spyOn(toaster, "visible", "get").mockReturnValue(true);
+  line.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, relatedTarget: row.querySelector("i") }));
+  expect(row.title).toBe("");
+  leave();
+  over();
+  expect(row.title).toBe("");
+  notice.mockRestore();
+  over();
+  expect(row.title).toBe("");
+  leave();
+  const other = vi.fn();
+  claimTip(other);
+  over();
+  expect(row.title).toBe("");
+  expect(other).not.toHaveBeenCalled();
+  releaseTip(other);
+  leave();
+  try {
+    openPopover(row, "", { className: "menu", role: "dialog" });
+    over();
+    expect(row.title).toBe("");
+  } finally { closeMenu(); }
+  leave();
+  expect(row.hasAttribute("title")).toBe(false);
+  over();
+  expect(row.title).toBe("A long description");
+  dismissTip();
+  over();
+  expect(row.title).toBe("");
+  leave();
 });

@@ -1,3 +1,4 @@
+import { keepView } from "./repaint";
 import { deferRepaint } from "./composition";
 import { rememberLayerBack } from "./nav-history";
 import { keepEditedField } from "./nav-layers";
@@ -273,10 +274,9 @@ export function createProviders(host: ProvidersHost) {
     if (!host.visible() || carryForm && deferRepaint(redraw, host.root)) return;
     const inputs = [...host.root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.pv-field input:not([type="file"]), .pv-field textarea')];
     const drafts = new Map((carryForm ? inputs : []).map((input) => [input.id, input.value]));
-    const active = document.activeElement as HTMLElement | null;
-    const scroll = carryForm ? host.root.querySelector(".pv-body")?.scrollTop : undefined;
-    const modelScroll = carryForm ? host.root.querySelector(".pv-model-scroll")?.scrollTop : undefined;
-    const selection = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? [active.selectionStart, active.selectionEnd] : null;
+    const dialog = host.root.querySelector<HTMLElement>("#pv-dialog");
+    const restore = carryForm && dialog ? keepView(dialog, ["id", "data-k"], [".pv-body", ".pv-model-scroll"]) : null;
+    const focused = dialog?.contains(document.activeElement);
     host.redraw();
     if ((state.open || state.adding) && !stopOutside) {
       stopOutside = registerDismissal(() => host.root.querySelector<HTMLElement>("#pv-dialog"), close, () => !state.busy, undefined,
@@ -294,15 +294,12 @@ export function createProviders(host: ProvidersHost) {
     } else if (!state.open && !state.adding) { stopOutside?.(); stopOutside = null; }
     for (const input of host.root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.pv-field input:not([type="file"]), .pv-field textarea')) {
       if (drafts.has(input.id)) input.value = drafts.get(input.id)!;
-      if (active?.id === input.id) { input.focus(); if (selection) input.setSelectionRange(selection[0], selection[1]); }
     }
     syncForm();
-    if (scroll !== undefined) { const body = host.root.querySelector(".pv-body"); if (body) body.scrollTop = scroll; }
-    if (modelScroll !== undefined) { const list = host.root.querySelector(".pv-model-scroll"); if (list) list.scrollTop = modelScroll; }
-    if (active && host.root.querySelector("#pv-dialog")) {
-      const fresh = [...host.root.querySelectorAll<HTMLElement>("[id], [data-k]")].find((el) => active.id ? el.id === active.id : active.dataset.k && el.dataset.k === active.dataset.k);
-      (fresh && !(fresh instanceof HTMLButtonElement && fresh.disabled) ? fresh : host.root.querySelector<HTMLElement>("#pv-dialog"))?.focus();
-      if (fresh?.id === "pv-model-search" && fresh instanceof HTMLInputElement && selection) fresh.setSelectionRange(selection[0], selection[1]);
+    const next = host.root.querySelector<HTMLElement>("#pv-dialog");
+    if (next && restore) {
+      const control = restore(next);
+      if (focused && (!control || control.matches(":disabled"))) next.focus({ preventScroll: true });
     }
   };
   async function load() {

@@ -206,7 +206,26 @@ describe("step 2: the services", () => {
     const missing = tile({ state: "complete", count: 0, apps: [] });
     expect(missing.querySelector('.ds[role="status"]')?.textContent).toBe("Cannot be read");
     expect(missing.querySelector('.ob-ctl [data-ob="retry-inventory"]')?.textContent).toBe("Try again");
-    expect(tile("failed", true).querySelector('.ds[role="status"]')?.textContent).toBe("Saved · Cannot be read");
+    expect(tile("failed", true).querySelector('.ds[role="status"]')?.textContent).toBe("Cannot be read");
+  });
+
+  test("service faults use the connection status and offer sign-in, key entry or Retry", () => {
+    for (const [state, text, tone, action] of [
+      ["needs_sign_in", "Sign-in needed", "warn", "conn-login"],
+      ["needs_secret", "Could not connect", "err", "conn-setup"],
+      ["error", "Could not connect", "err", "conn-login"],
+      ["unchecked", "Tools not read yet", "", "retry-inventory"],
+      ["no_tools", "Every tool is off", "idle", "retry-inventory"],
+      ["duplicate", "Same app as another connection", "idle", "retry-inventory"],
+      ["unknown", "Cannot be read", "warn", "retry-inventory"],
+    ] as const) {
+      const services = [service("notion", "Notion", { server_id: "n1", needs: state === "needs_secret" ? "key" : "sign_in" })];
+      const inventory = { state: "complete" as const, count: 0, apps: [{ ...notion, state, connected: false }] };
+      const host = dom(serviceTilesHTML(view({ services, inventory, query: "Notion" })));
+      expect(host.querySelector(".ds")?.textContent).toContain(text);
+      if (tone) expect(host.querySelector(`.ds .dot.${tone}`)).toBeTruthy();
+      expect(host.querySelector(`[data-ob="${action}"][data-service="notion"]`)).toBeTruthy();
+    }
   });
 
   test("without Composio its card comes first, with its key typed in it; with it, or before the core has said, there is none", () => {

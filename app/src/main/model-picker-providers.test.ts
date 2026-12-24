@@ -17,13 +17,15 @@ function mount(models: CatalogModel[], providers?: ModelProvider[]) {
   picker = mountModelPicker(slot, { role: "answer", current: models[0]?.id ?? "", catalog: catalog(models), providers, label: "Answer", onChoose: vi.fn(), onFavorite: vi.fn() });
   picker.open(); return picker;
 }
-test("only sources above twelve models show search and sort; maker dropdown requires multiple makers", () => {
+test("only sources above twelve models show search and sort; maker dropdown requires more than two makers", () => {
   mount(Array.from({ length: 12 }, (_, i) => model(`openai/m${i}`)));
   expect(document.querySelector(".mc-tools")).toBeNull();
   picker.update({ catalog: catalog(Array.from({ length: 13 }, (_, i) => model(`openai/m${i}`))) });
   expect(document.querySelector(".mc-search")).not.toBeNull(); expect(document.querySelector("[data-sort]")).not.toBeNull();
   expect(document.querySelector("[data-maker]")).toBeNull();
   picker.update({ catalog: catalog([...Array.from({ length: 12 }, (_, i) => model(`openai/m${i}`)), model("anthropic/sonnet", "openrouter", "Anthropic")]) });
+  expect(document.querySelector("[data-maker]")).toBeNull();
+  picker.update({ catalog: catalog([...Array.from({ length: 11 }, (_, i) => model(`openai/m${i}`)), model("anthropic/sonnet", "openrouter", "Anthropic"), model("other/third", "openrouter", "Third")]) });
   expect(document.querySelector("[data-maker]")).not.toBeNull();
   const search = document.querySelector<HTMLInputElement>(".mc-search")!;
   search.value = "sonnet"; search.dispatchEvent(new Event("input", { bubbles: true }));
@@ -170,6 +172,7 @@ test("model search commits composition once and remains editable when a refresh 
   end(); await Promise.resolve();
   const kept = document.querySelector<HTMLInputElement>(".mc-search")!;
   expect(document.activeElement).toBe(kept);
+  expect(document.querySelector(".mc-tools")).toBeNull();
   expect([kept.value, kept.selectionStart, kept.selectionEnd]).toEqual(["日本", 1, 2]);
   expect(document.querySelectorAll(".mc-row")).toHaveLength(0);
   kept.value = ""; kept.dispatchEvent(new Event("input", { bubbles: true }));
@@ -178,7 +181,7 @@ test("model search commits composition once and remains editable when a refresh 
 
 test("a selected maker stays visible and can be cleared when its last model disappears", () => {
   const models = Array.from({ length: 12 }, (_, i) => model(`a${i}`));
-  mount([...models, model("b", "openrouter", "Other")]);
+  mount([...models, model("b", "openrouter", "Other"), model("c", "openrouter", "Third")]);
   const click = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!.click();
   click("[data-maker]"); click('[data-value="Other"]');
   expect(document.querySelectorAll(".mc-row")).toHaveLength(1);
@@ -198,4 +201,37 @@ test("a very long provider name wraps in its row and stays inside a heading of b
   expect(css("styles.css")).toContain("\n.slist > :is(.row-model, .svc-row:has(.mp-slot)) > .lbl { overflow-wrap: anywhere; }\n");
   expect(css("styles.css")).toContain("\n  .slist > :is(.row-model, .svc-row:has(.mp-slot)) { flex-direction: column; align-items: stretch; }\n");
   expect(css("services.css")).toContain("\n.svc-card > .row:not(:has(.mp-slot)) > .lbl { flex: 0 0 auto; min-width: 0; }\n");
+});
+
+test("refresh preserves the open sort and maker choice and returns focus to the current chip", () => {
+  const models = Array.from({ length: 15 }, (_, i) => model("model-" + i, "openrouter", ["One", "Two", "Three"][i % 3]));
+  mount(models);
+  for (const [filter, value] of [["sort", "price"], ["maker", "Two"]]) {
+    const chip = () => document.querySelector<HTMLButtonElement>(`[data-${filter}]`)!;
+    const choice = () => document.querySelector<HTMLButtonElement>(`#app-popover [data-value="${value}"]`)!;
+    chip().click();
+    choice().focus();
+    picker.update({ catalog: catalog([...models].reverse()) });
+    expect(chip().getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(choice());
+    const label = choice().querySelector(".mt")!.textContent;
+    choice().click();
+    expect(chip().querySelector("span")!.textContent).toBe(label);
+    expect(document.activeElement).toBe(chip());
+    expect(chip().getAttribute("aria-expanded")).toBe("false");
+  }
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(5);
+});
+
+test("search text never adds a maker filter on refresh", () => {
+  const models = Array.from({ length: 13 }, (_, i) => model("model-" + i));
+  mount(models);
+  const search = document.querySelector<HTMLInputElement>(".mc-search")!;
+  search.value = "model-1";
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(document.querySelector("[data-maker]")).toBeNull();
+  picker.update({ catalog: catalog(models) });
+  expect(document.querySelector(".mc-tools")).toBeTruthy();
+  expect(document.querySelector("[data-maker]")).toBeNull();
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(4);
 });

@@ -1111,3 +1111,39 @@ test("a package's page and a skill's page have the head an app's page has, and t
   const css = readFileSync(join(__dirname, "skill-library.css"), "utf8").replace(/\r\n/g, "\n");
   for (const rule of css.match(/^[^{\n]*\.skl-(about|line|source|head)[^{\n]*\{[^}]*\}/gm)!) expect(rule).not.toMatch(/border-left|border-inline/);
 });
+
+test("updating an open skill rereads its document and a later failed read hides stale text", async () => {
+  const single = { ...packages()[2]!, updatable: true };
+  let reads = 0;
+  const { root, library, state } = await setup(method => {
+    if (method === "skills.library.update") return { package: single };
+    if (method === "members.skills.read") {
+      if (++reads > 2) throw new Error("unavailable");
+      return { text: "Document " + reads };
+    }
+  });
+  state.packages = [single];
+  await library.load();
+  const open = () => press(root, '[data-skl="open-skill"][data-id="6"]');
+  open();
+  await settle();
+  expect(root.querySelector(".skl-doc")?.textContent).toContain("Document 1");
+  press(root, '[data-skl="refresh"]');
+  await settle();
+  expect(root.querySelector(".skl-doc")?.textContent).toContain("Document 2");
+  press(root, '[data-skl="back"]');
+  open();
+  expect(root.textContent).not.toContain("Document 2");
+  await settle();
+  expect(root.querySelector('.skl-doc [role="alert"]')?.textContent).toBe(t("skillLib.failed"));
+  expect(root.textContent).not.toContain("Document 2");
+});
+
+test("a packaged skill link opens its package and keeps focus on the skill button after checking updates", async () => {
+  const { root, library } = await setup();
+  press(root, '[data-skl="open-skill"][data-id="6"]');
+  await library.load(5);
+  await settle();
+  expect(root.querySelector('[data-skl-page="pack:2"]:not(.skl-doc-page)')).toBeTruthy();
+  expect(document.activeElement).toBe(root.querySelector('button[data-skl="open-skill"][data-id="5"]'));
+});

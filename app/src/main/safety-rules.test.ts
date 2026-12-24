@@ -116,7 +116,7 @@ describe("the controller", () => {
     const b = { dataset: { rule, id } } as unknown as HTMLElement;
     return c.click({ closest: () => b } as unknown as Element);
   };
-  const field = (id: string, value: string) => ({ id, value, closest: () => null }) as unknown as HTMLInputElement;
+  const field = (id: string, value: string) => ({ id, value, closest: () => null, removeAttribute: vi.fn() }) as unknown as HTMLInputElement;
   const keyOn = (id: string, key: string) =>
     ({ key, target: { id }, isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() }) as unknown as KeyboardEvent;
 

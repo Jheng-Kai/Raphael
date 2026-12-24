@@ -27,15 +27,22 @@ export function dropEchoTitles(root: Document | HTMLElement = document): void {
   root.addEventListener("pointerover", event => {
     const at = event.target as Element | null;
     const svg = at instanceof SVGElement ? at.querySelector(":scope > title") ?? at.ownerSVGElement?.querySelector(":scope > title") : null;
+    const row = at?.closest?.<HTMLElement>("[data-cut-tip]");
+    const description = row?.querySelector<HTMLElement>(".ds");
+    if (row && description && !cut(description)) {
+      row.removeAttribute("title");
+      return;
+    }
     const line = at?.closest?.<HTMLElement>(".menu .mt, .menu .mdesc");
-    const element = svg?.parentElement ?? at?.closest?.<HTMLElement>("[title]") ?? (line && cut(line) ? line : null);
+    const element = svg?.parentElement ?? at?.closest?.<HTMLElement>("[title]") ?? (description ? row : line && cut(line) ? line : null);
     if (!element) return;
     const read = () => svg ? svg.textContent : element.getAttribute("title");
     const write = (value: string) => { if (svg) svg.textContent = value; else element.setAttribute("title", value); };
-    if (line === element && read() === null) {
-      const text = line.textContent ?? "";
-      write(text);
-      line.addEventListener("pointerleave", () => { if (read() === text) line.removeAttribute("title"); }, { once: true });
+    const temporary = element === row ? description : line === element ? line : null;
+    if (element === row && read() !== null) return;
+    if (temporary && read() === null) {
+      if ((event as PointerEvent).pointerType === "touch") return;
+      write(temporary.textContent ?? "");
     }
     const title = read();
     if (!title) return;
@@ -45,7 +52,7 @@ export function dropEchoTitles(root: Document | HTMLElement = document): void {
       return;
     }
     const from = (event as PointerEvent).relatedTarget;
-    if (from instanceof Node && element.contains(from)) return;
+    if (element !== row && from instanceof Node && element.contains(from)) return;
     let named = false;
     const hide = (): void => {
       releaseTip(hide);
@@ -54,10 +61,11 @@ export function dropEchoTitles(root: Document | HTMLElement = document): void {
       if (named) element.setAttribute("aria-label", title);
       write("");
     };
-    if (!claimTip(hide, element)) hide();
+    if (!claimTip(hide, element, element !== row)) hide();
     element.addEventListener("pointerleave", () => {
       releaseTip(hide);
-      if (read() === "") write(title);
+      if (temporary && (read() === "" || read() === title)) element.removeAttribute("title");
+      else if (read() === "") write(title);
       if (named && element.getAttribute("aria-label") === title) element.removeAttribute("aria-label");
     }, { once: true });
   }, true);

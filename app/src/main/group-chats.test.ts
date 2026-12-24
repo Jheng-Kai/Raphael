@@ -1251,7 +1251,7 @@ test("paged room Find counts owner and member cells without table punctuation or
     const field = view.el.querySelector<HTMLInputElement>(".ra-find-input")!;
     const search = async (words: string) => {
       field.value = words; field.dispatchEvent(new Event("input"));
-      await vi.waitFor(() => expect(view.el.querySelector(".ra-find-count")!.textContent).not.toBe(t("settings.loading")));
+      await vi.waitFor(() => expect(view.el.querySelector(".ra-find-count")!.textContent).not.toBe(t("common.loading")));
     };
     await search("---");
     expect(view.el.querySelector(".ra-find-count")!.textContent).toBe(t("chat.findEmpty"));

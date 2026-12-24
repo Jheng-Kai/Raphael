@@ -140,3 +140,23 @@ test("a refreshed chart keeps its focused date and uses the same reading for poi
   refreshed.blur();
   expect(tip.hidden).toBe(true);
 });
+
+test("pointer readings never choose the keyboard day on entry, movement or redraw", async () => {
+  const el = await opened();
+  const chart = () => el.querySelector<SVGSVGElement>(".heat")!;
+  const hover = (day: number) => chart().querySelector(`[data-date="2026-10-${day}"]`)!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  const picked = () => chart().querySelector<SVGRectElement>(".is-picked")?.dataset.date;
+  hover(20);
+  chart().querySelector(".is-picked")!.dispatchEvent(new PointerEvent("pointerout", { bubbles: true }));
+  chart().focus();
+  expect(picked()).toBe("2026-10-21");
+  chart().dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+  hover(21);
+  expect(picked()).toBe("2026-10-21");
+  setLocale("en");
+  expect(document.activeElement).toBe(chart());
+  expect(picked()).toBe("2026-10-20");
+  chart().blur();
+  chart().focus();
+  expect(picked()).toBe("2026-10-21");
+});

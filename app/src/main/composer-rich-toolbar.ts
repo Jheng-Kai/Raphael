@@ -6,7 +6,7 @@ import { shortcutText } from "./keys";
 import { t } from "./i18n";
 import { messageUrl } from "./markdown-text";
 import type { MessageKey } from "./i18n/zh-TW";
-import { type Choice, closeMenu, ico, type IconName, iconButton, menuIsOpenFor, openMenu } from "./ui";
+import { clearFieldError, type Choice, closeMenu, ico, type IconName, iconButton, menuIsOpenFor, openMenu } from "./ui";
 
 const word = t as (key: MessageKey) => string;
 type Keys = readonly string[];
@@ -244,7 +244,7 @@ export function composerToolbar(host: HTMLElement): ComposerToolbar {
     showRow("link");
     const href = String(editor.getAttributes("link")["href"] ?? "");
     address().value = href;
-    address().removeAttribute("aria-invalid");
+    clearFieldError(address());
     linkRow().querySelector<HTMLElement>('[data-bar="unlink"]')!.hidden = !href;
     place();
     address().focus();

@@ -9,7 +9,7 @@ import { stepOpenLayer } from "../dismissals";
 import { installNavInput } from "../nav-input";
 import { navInputs, pressLayer, sendNavInput } from "../test-support/nav-layer-input";
 import { Cleared } from "../cleared";
-import { toaster } from "../ui";
+import { menuIsOpenFor, toaster } from "../ui";
 import * as analytics from "../usage-analytics";
 
 const api = vi.hoisted(() => ({
@@ -1340,4 +1340,32 @@ test("speech download progress updates only its row and leaves Cancel focused", 
   }
   finish({ ok: false }); await flush();
   expect(document.querySelector(".lm-bar")).toBeNull();
+});
+
+test("a refresh keeps the spoken language menu, focused variant, checks and summary together", async () => {
+  setLocale("en");
+  api.settingsGet.mockResolvedValue({ settings: { languages: ["en-US"] } });
+  api.settingsSet.mockImplementation(async (_key, languages) => ({ settings: { languages } }));
+  api.languagesList.mockResolvedValue({ groups: [
+    { id: "en", name: "English", variants: [{ id: "en-US", name: "English (United States)" }, { id: "en-GB", name: "English (United Kingdom)" }] },
+  ] });
+  await mount("dictation");
+  const trigger = '[data-k="languages"]', chip = '[data-variant-menu="en"]', choice = '[data-variant="en-GB"]';
+  click(trigger);
+  await flush();
+  click(chip);
+  document.querySelector<HTMLElement>(choice)!.focus();
+  send({ type: "SettingsChanged" });
+  await flush();
+  for (const selector of [trigger, chip]) expect(menuIsOpenFor(document.querySelector<HTMLElement>(selector)!)).toBe(true);
+  expect(document.activeElement).toBe(document.querySelector(choice));
+  expect(document.querySelector('[data-variant="en-US"][aria-checked="true"] .ck svg')).toBeTruthy();
+  click(choice);
+  await flush();
+  expect(document.activeElement).toBe(document.querySelector(chip));
+  expect(document.querySelector(trigger)?.textContent).toBe(document.querySelector(chip)?.textContent);
+  expect(document.querySelector(chip)?.textContent).toContain("United Kingdom");
+  click(chip);
+  expect(document.querySelector(choice + '[aria-checked="true"] .ck svg')).toBeTruthy();
+  expect(document.querySelector('[data-variant="en-US"] .ck svg')).toBeNull();
 });

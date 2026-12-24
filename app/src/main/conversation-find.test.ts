@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vitest";
+import { getLocale, setLocale, t } from "./i18n";
 import { mountConversationFind } from "./conversation-find";
 import { mountRichContent } from "./message-rich";
 import { replyContentHTML } from "./message-content";
@@ -202,7 +203,7 @@ test("opening find leaves the message being read where it was", () => {
   const bar = document.querySelector<HTMLElement>("aside")!, scroll = document.querySelector<HTMLElement>(".scroll")!, message = document.querySelector<HTMLElement>(".chat-message")!;
   scroll.scrollTop = 200;
   scroll.getBoundingClientRect = () => ({ top: 0, bottom: 600 }) as DOMRect;
-  message.getBoundingClientRect = () => ({ top: bar.hidden ? 100 : 144, bottom: bar.hidden ? 140 : 184 }) as DOMRect;
+  message.getBoundingClientRect = () => new DOMRect(0, (bar.hidden ? 300 : 344) - scroll.scrollTop, 100, 40);
   mountConversationFind({ bar, thread: document.querySelector("ol")!, scroll, load: async () => {} }).open();
   expect(scroll.scrollTop).toBe(244);
 });
@@ -230,7 +231,7 @@ test("closing Find restores folds, work and whole words while holding the messag
   scroll.scrollTop = 250;
   scroll.getBoundingClientRect = () => new DOMRect(0, 0, 500, 300);
   first.getBoundingClientRect = () => new DOMRect(0, -250, 500, 100);
-  last.getBoundingClientRect = () => new DOMRect(0, fold.open ? 10 : -28, 500, 90);
+  last.getBoundingClientRect = () => new DOMRect(0, (fold.open ? 260 : 222) - scroll.scrollTop, 500, 90);
   find.close();
   expect(first.classList.contains("is-search-expanded")).toBe(false);
   expect(last.classList.contains("is-expanded")).toBe(true);
@@ -308,8 +309,10 @@ test("Find reveals matching diagram source only for the duration of the search",
 
 test("Find moves only the surfaces it would cover and undoes that move on an untouched close", () => {
   for (const [kind, left, top, shift] of [
-    ["ans", 50, 71, 0], ["bubble", 300, 78.5, 17.5], ["me-file", 300, 20, 44],
-    ["conversation-card", 300, 97, 0], ["media-card", 320, 67, 29], ["attachment-file", 300, 10, 0],
+    ["ans", 50, 71, 0], ["bubble", 300, 78.5, 25.5], ["me-file", 300, 20, 44],
+    ["conversation-card", 300, 97, 7], ["media-card", 320, 67, 37], ["attachment-file", 300, 10, 0],
+    ["attachment-file", 300, 103.5, 0.5], ["team-file", 300, 104, 0], ["bubble", 300, 128, 0],
+    ["rich-block", 300, 60, 44], ["message-quote", 300, 96, 8], ["pg-card", 300, 85, 19],
   ] as const) {
     document.body.innerHTML = `<aside></aside><main><ol><li class="chat-message"><div class="${kind}"></div></li></ol></main>`;
     const bar = document.querySelector("aside")!, scroll = document.querySelector("main")!;
@@ -334,5 +337,75 @@ test("Find moves only the surfaces it would cover and undoes that move on an unt
     find.close();
     expect(y(), kind).toBe(place);
     find.dispose();
+  }
+});
+
+test("Find holds the reading pixel at fractional zoom even at the scroll limit", () => {
+  for (const zoom of [1, 1.25, 1.4, 2]) for (const place of ["middle", "end", "short"]) {
+    document.body.innerHTML = '<aside></aside><main><ol><li class="chat-message"><div class="ans">Words</div></li></ol></main>';
+    const bar = document.querySelector("aside")!, scroll = document.querySelector("main")!, thread = document.querySelector("ol")!;
+    const message = document.querySelector("li")!, words = thread.querySelector("div")!;
+    const start = place === "short" ? 0 : 180;
+    let position = start;
+    const room = () => bar.hidden ? 0 : Math.round(44 * zoom) / zoom;
+    const limit = () => place === "middle" ? 500 : place === "short" ? 0 : start + Math.floor(44 * zoom) / zoom * Number(!bar.hidden);
+    Object.defineProperty(scroll, "scrollTop", {
+      get: () => position,
+      set: (y: number) => { position = Math.trunc(Math.max(0, Math.min(limit(), y))); },
+    });
+    scroll.getBoundingClientRect = () => new DOMRect(0, 0, 600, 500);
+    bar.getBoundingClientRect = () => new DOMRect(273, 60, 315, 36);
+    const top = () => 90 + start + room() - position + (parseFloat(thread.style.marginTop) || 0);
+    message.getBoundingClientRect = () => new DOMRect(0, top(), 600, 32);
+    words.getBoundingClientRect = () => new DOMRect(20, top(), 120, 32);
+    const find = mountConversationFind({ bar, thread, scroll, load: async () => {} });
+    const before = top();
+    for (let pass = 0; pass < 2; pass++) {
+      find.open();
+      scroll.dispatchEvent(new Event("scroll"));
+      expect(Math.abs(top() - before), `${zoom} ${place}`).toBeLessThan(0.5);
+      find.close();
+      expect(top()).toBe(before);
+      expect(scroll.scrollTop).toBe(start);
+    }
+    find.open();
+    if (place !== "short") {
+      scroll.scrollTop -= 20;
+      scroll.dispatchEvent(new Event("scroll"));
+      expect(thread.style.marginTop).toBe("");
+    }
+    find.dispose();
+    expect(thread.style.marginTop).toBe("");
+    expect(thread.style.marginBottom).toBe("");
+  }
+});
+
+test("Find announces loading in the current language during typing and history reads", async () => {
+  vi.useFakeTimers();
+  const original = getLocale();
+  document.body.innerHTML = '<aside></aside><main><div class="message-text">needle</div></main>';
+  const bar = document.querySelector("aside")!, thread = document.querySelector("main")!;
+  let done!: () => void;
+  const load = vi.fn(() => new Promise<void>(resolve => { done = resolve; }));
+  const find = mountConversationFind({ bar, thread, scroll: thread, load });
+  try {
+    setLocale("en");
+    find.open();
+    const input = bar.querySelector("input")!, count = bar.querySelector('[role="status"]')!;
+    input.value = "needle"; input.dispatchEvent(new Event("input"));
+    expect(load).not.toHaveBeenCalled();
+    expect(count.textContent).toBe(t("common.loading"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(load).toHaveBeenCalledOnce();
+    expect(count.textContent).toBe(t("common.loading"));
+    setLocale("ja");
+    expect(count.textContent).toBe(t("common.loading"));
+    done(); await Promise.resolve();
+    expect(count.textContent).toBe("1/1");
+    input.value = "waiting"; input.dispatchEvent(new Event("input"));
+    find.close(); find.open();
+    expect(count.textContent).toBe("");
+  } finally {
+    find.dispose(); setLocale(original); vi.useRealTimers();
   }
 });

@@ -382,6 +382,9 @@ export function createSettings(app: AppContext): SettingsPage {
     const capOpen = cap.open();
     const serviceDrafts = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.svc-card input, .pv-field input:not([type="file"]), .pv-field textarea')).filter(input => !input.disabled && input.value !== input.defaultValue).map((input) => [input.id, input.value] as const);
     const openK = openAnchorKey();
+    const variants = openK === "languages" ? popup?.querySelector<HTMLElement>('[data-variant-menu][aria-expanded="true"]')?.dataset.variantMenu : undefined;
+    const sub = variants && document.querySelector<HTMLElement>(".lang-variant-menu");
+    const restoreVariant = sub && keepView(sub, ["data-variant"]);
     const query = popup?.querySelector<HTMLInputElement>("[data-choice-search]")?.value;
     const restorePopup = openK && popup ? keepView(popup, ["data-choice-search", "data-choice", "data-language", "data-variant-menu", "data-value"], [".lang-list"]) : null;
     const scroll = body.scrollTop;
@@ -427,6 +430,8 @@ export function createSettings(app: AppContext): SettingsPage {
       else if (anchor && menu) showMenu(anchor, menu);
       const reopened = document.getElementById("app-popover");
       if (reopened) restorePopup?.(reopened);
+      const chip = variants && reopened?.querySelector<HTMLElement>(`[data-variant-menu="${CSS.escape(variants)}"]`);
+      if (chip && restoreVariant) restoreVariant(openVariants(chip));
     }
     if (capOpen) cap.follow(body.querySelector<HTMLElement>('[data-act="usage-cap"]'));
     if (pane === "connections") connections.painted();
@@ -516,7 +521,7 @@ export function createSettings(app: AppContext): SettingsPage {
     if (languageGroups === null) void loadLanguages();
   }
 
-  function openVariants(chip: HTMLElement): void {
+  function openVariants(chip: HTMLElement): HTMLElement {
     const groupId = chip.dataset.variantMenu!;
     const group = languageGroups?.find((g) => g.id === groupId);
     const sub = openPopover(chip, variantMenuHTML(languageGroups ?? [], languagesOf(view()), groupId), {
@@ -533,6 +538,7 @@ export function createSettings(app: AppContext): SettingsPage {
       languagePanel?.querySelector<HTMLElement>(`[data-variant-menu="${CSS.escape(groupId)}"]`)?.focus({ preventScroll: true });
     });
     (sub.querySelector<HTMLElement>('[aria-checked="true"]') ?? sub.querySelector<HTMLElement>("[data-variant]"))?.focus();
+    return sub;
   }
 
   function languageKey(e: KeyboardEvent): boolean {
@@ -550,6 +556,9 @@ export function createSettings(app: AppContext): SettingsPage {
     setSelection(button, [], summary, t("transcription.label", { p0: summary }));
     if (!languagePanel || !menuIsOpenFor(button)) return;
     patchHTML(languagePanel, languagePanelHTML(languageGroups, chosen));
+    const group = languagePanel.querySelector<HTMLElement>('[data-variant-menu][aria-expanded="true"]')?.dataset.variantMenu;
+    const sub = group && document.querySelector<HTMLElement>(".lang-variant-menu");
+    if (group && sub) patchHTML(sub, variantMenuHTML(languageGroups ?? [], chosen, group));
     const list = languagePanel.querySelector(".lang-list");
     list?.toggleAttribute("data-under", list.scrollTop > 0);
     placeMenu();

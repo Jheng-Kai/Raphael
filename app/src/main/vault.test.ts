@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 const api = vi.hoisted(() => ({ core: vi.fn(), connectorsStatus: vi.fn(), connectorsSetKey: vi.fn() }));
 vi.mock("./api", () => api);
 import { createVault, vaultHTML, type VaultEntry } from "./vault";
+import { t } from "./i18n";
 import { closeMenu } from "./ui";
 import { stepOpenLayer } from "./dismissals";
 
@@ -431,7 +432,7 @@ it("locks the entry while saving and restores the draft on failure", async () =>
   let fail!: () => void;
   api.core.mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error("unavailable")); }));
   click(root, '[data-vault="save"]');
-  const controls = () => [...root.querySelectorAll<HTMLInputElement | HTMLButtonElement>(".vault-form input, .vault-form button")];
+  const controls = () => [...root.querySelectorAll<HTMLInputElement | HTMLButtonElement>(".vault-page input, .vault-page button")];
   expect(controls().length).toBeGreaterThan(4);
   expect(controls().every(control => control.disabled)).toBe(true);
   controller.leave();
@@ -449,4 +450,61 @@ it("locks the entry while saving and restores the draft on failure", async () =>
   expect(document.activeElement).toBe(again);
   expect([again.selectionStart, again.selectionEnd, again.selectionDirection]).toEqual([1, 3, "backward"]);
   expect(controller.dirty()).toBe(true);
+});
+
+it("a failed vault read ends processing and Retry replaces the notice with the list", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [] });
+  api.core.mockRejectedValueOnce(new Error("unavailable")).mockImplementation(reply);
+  const root = document.createElement("div");
+  document.body.append(root);
+  const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
+  await controller.load();
+  expect(root.querySelector('[role="alert"]')?.textContent).toContain(t("vault.error"));
+  expect(root.querySelector(".empty-card")).toBeNull();
+  expect(root.textContent).not.toContain(t("vault.busy"));
+  click(root, '[data-vault="retry"]');
+  expect(root.textContent).toContain(t("vault.busy"));
+  await vi.waitFor(() => expect(root.querySelectorAll(".vault-row")).toHaveLength(3));
+  expect(root.querySelector('[role="alert"], [data-vault="retry"]')).toBeNull();
+});
+
+it("preview and import lock every vault control immediately and return focus after failure", async () => {
+  const { root } = await setup();
+  const button = (name: string) => root.querySelector<HTMLButtonElement>(`[data-vault="${name}"]`)!;
+  const locked = () => expect(root.querySelector(".vault button:not(:disabled), .vault input:not(:disabled)")).toBeNull();
+  api.core.mockResolvedValueOnce({ token: "preview", entries: [{ id: 0, label: "Example", origin: "" }], rejected: 0 });
+  const file = root.querySelector<HTMLInputElement>("#vault-file")!;
+  button("import").focus();
+  Object.defineProperty(file, "files", { value: [new File(["csv"], "import.csv")] });
+  file.dispatchEvent(new Event("change", { bubbles: true }));
+  locked();
+  await vi.waitFor(() => expect(button("confirm")).toBeTruthy());
+  expect(document.activeElement).toBe(button("import"));
+  button("confirm").focus();
+  api.core.mockRejectedValueOnce(new Error("unavailable"));
+  button("confirm").click();
+  locked();
+  expect(button("pick").getAttribute("aria-pressed")).toBe("true");
+  await vi.waitFor(() => expect(button("confirm").disabled).toBe(false));
+  expect(document.activeElement).toBe(button("confirm"));
+  expect(button("pick").disabled).toBe(false);
+  expect(button("cancel").disabled).toBe(false);
+});
+
+it("a removal disables Back and Delete and returns to the failed action with the draft", async () => {
+  const { root } = await setup();
+  await openPage(root, "contact");
+  root.querySelector<HTMLInputElement>("#vault-label")!.value = "Draft";
+  const remove = () => root.querySelector<HTMLButtonElement>('[data-vault="remove"]')!;
+  remove().focus();
+  remove().click();
+  let fail!: () => void;
+  api.core.mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error("unavailable")); }));
+  click(document, '.mb-delete [data-dlg="delete"]');
+  await vi.waitFor(() => expect(remove().disabled).toBe(true));
+  expect(root.querySelector(".vault button:not(:disabled), .vault input:not(:disabled)")).toBeNull();
+  fail();
+  await vi.waitFor(() => expect(remove().disabled).toBe(false));
+  expect(document.activeElement).toBe(remove());
+  expect(root.querySelector<HTMLInputElement>("#vault-label")!.value).toBe("Draft");
 });

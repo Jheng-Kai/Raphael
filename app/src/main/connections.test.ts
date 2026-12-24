@@ -1415,7 +1415,7 @@ describe("what the dialog does", () => {
     c.click(button("connected"));
     expect(dom(connectionsHTML(c.view())).querySelector(".cs-connected")).toBeNull();
     await c.load();
-    expect(c.view().screen).toBe("connected");
+    expect(c.view().screen).toBe("apps");
   });
 
   test("names each view for the way back and comes back from the name: the connected list, an app's page over it, and none for a gone app", async () => {

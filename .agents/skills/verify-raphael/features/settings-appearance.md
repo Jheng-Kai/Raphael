@@ -1,8 +1,28 @@
 # Settings and appearance
 
+R-PASSWORD-01. While a password is saving, check that the eye button is disabled and skipped by Tab. After a failed save the same button can show and hide the draft.
+
+R-SERVICE-KEY-01. Replace a service key and delay the save. Cancel is disabled until the write returns. A refusal retains the replacement.
+
+R-UI-61. Open and refresh the time zone menu twice in one hour. Check the automatic offset against the detected zone, then check a daylight transition at the next hour.
+
+R-INPUT-METHOD-01. Select backwards in a replacement field and model search. Refresh and extend with Shift and an arrow. The active end stays the same.
+
+R-CHOOSER-01. Compare twelve and thirteen models and one, two and three makers. Search and refresh. A query never adds a maker control. A selected maker remains clearable.
+
+R-VAULT-07. Delay and fail Save, Delete, preview and Import in `vault-edit-values` and `vault-import-preview`. Check every unavailable control, retained selection and returned keyboard focus.
+
+R-VAULT-07. Fail the first `vault-list` read. Check the notice and Retry without a processing card. Retry and check that the notice clears.
+
+R-UI-175. Open a spoken language variant menu and focus an unchecked choice. Refresh Settings, select it, then reopen. Check both levels, ticks, focus and summary.
+
+R-CHOOSER-01. Refresh the catalogue with the sort menu open, then the maker menu. Select the focused choice and check the chip, matching results and returned focus.
+
+R-FIELD-ERROR-01. Refuse both a new and an edited safety rule. Correct one and check that only its alert and red edge disappear. Repeat with a refused messaging token.
+
 ## Keeping a place in the model chooser (R-CHOOSER-01)
 
-Open a model choice. Activate a source, model or star with Space or Enter and check that the same control retains focus. Search a catalog with thirteen models and narrow it to one maker. When the catalog shrinks, both controls still let the owner clear the filters. In Speech to text, focus Cancel during a download. Only that row changes as progress arrives, even when the short window scrolls the whole pane.
+Open a model choice. Activate a source, model or star with Space or Enter and check that the same control retains focus. Search a catalog with thirteen models and narrow it to one maker. When the catalog shrinks, an active filter can still be cleared. In Speech to text, focus Cancel during a download. Only that row changes as progress arrives, even when the short window scrolls the whole pane.
 
 ## Search and text composition (R-INPUT-METHOD-01)
 

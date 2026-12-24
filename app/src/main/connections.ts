@@ -18,8 +18,8 @@ import type { MessageKey } from "./i18n/zh-TW";
 import { serviceIconOf } from "./service-icons";
 import { entryIcon, iconHTML, markLogo } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
-import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, StoreService, Words } from "./types";
-import { type Choice, type IconName, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, pageBar, revealButton, row, sel, st, tg, toaster } from "./ui";
+import type { AppState, AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, StoreService, Words } from "./types";
+import { clearFieldError, type Choice, type IconName, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, pageBar, revealButton, row, sel, st, tg, toaster } from "./ui";
 import { pickFramedPicture } from "./avatar-settings";
 
 const LOGIN_STOP_MS = 600_000;
@@ -224,15 +224,24 @@ function where(g: ConnectionGroup): string {
   return g.transport === "http" ? g.url : [g.command, ...g.args].join(" ");
 }
 
+export function connectionStatusHTML(state: AppState, error?: string | null): string {
+  if (state === "needs_sign_in") return st("warn", t("conn.status.relogin"));
+  if (state === "error" || state === "needs_secret") {
+    return st("err", t("conn.status.error", { p0: failureText(state === "needs_secret" ? "missing_secret" : error ?? null) }));
+  }
+  if (state === "unchecked") return esc(t("conn.status.unchecked"));
+  const why = whyNot(state);
+  return why ? st(state === "unknown" ? "warn" : "idle", tr(why)) : "";
+}
+
 function lineOf(g: ConnectionGroup, v: ConnectionsView): string {
   const section = v.placed?.get(g.id);
   if (section && section !== "apps" && !v.detailsFailed && isConnected(v.inventory, g.id)) return esc(t("conn.tab.installed"));
-  if (needsLogin(g)) return st("warn", t("conn.status.relogin"));
-  if (g.status === "error") return st("err", t("conn.status.error", { p0: failureText(g.error) }));
-  if (g.status === "unchecked") return esc(t("conn.status.unchecked"));
-  const state = v.detailsFailed ? "unknown" : appOf(v.inventory, g.id)?.state ?? (countUnknown(v.inventory) ? "unknown" : undefined);
-  const why = state ? whyNot(state) : null;
-  if (why) return st(why === "conn.state.unknown" ? "warn" : "idle", tr(why));
+  const state = v.detailsFailed ? "unknown" : needsLogin(g) ? "needs_sign_in"
+    : g.status === "error" || g.status === "unchecked" ? g.status
+    : appOf(v.inventory, g.id)?.state ?? (countUnknown(v.inventory) ? "unknown" : undefined);
+  const status = state && connectionStatusHTML(state, g.error);
+  if (status) return status;
   const entry = entryOf(g, v);
   return esc(g.description || (entry ? words(entry.summary) : where(g)));
 }
@@ -324,21 +333,11 @@ function appRowHTML(s: StoreService, v: ConnectionsView): string {
     btn(
       `${tileHTML(storeMark(s))}<span class="tx"><span class="nm">${esc(s.name)}</span>${line}</span>${state}`,
       "cs-main",
-      ` data-conn="open-store" data-id="${esc(s.id)}" data-k="cs-store:${esc(s.id)}"`,
+      ` data-conn="open-store" data-cut-tip data-id="${esc(s.id)}" data-k="cs-store:${esc(s.id)}"`,
     ) +
     `${state ? "" : joinControl(s, v)}</div>`
   );
 }
-
-function tipCutLine(event: Event): void {
-  const main = (event.target as Element).closest?.<HTMLElement>(".cs-card > .cs-main");
-  const line = main?.querySelector<HTMLElement>(".ds");
-  if (!main || !line) return;
-  if (line.scrollWidth > line.clientWidth) main.title = line.textContent ?? "";
-  else main.removeAttribute("title");
-}
-
-const tipped = new WeakSet<HTMLElement>();
 
 function appRowsHTML(apps: StoreService[], v: ConnectionsView): string {
   return apps.map(s => {
@@ -402,7 +401,7 @@ function keyDialogHTML(v: ConnectionsView): string {
   return `<div class="cs-scrim" data-conn="scrim" data-dialog="composio-key"><div class="cs-dialog" id="cs-dialog" role="dialog" aria-modal="true" aria-labelledby="cs-dlg-title" tabindex="-1" data-trap>` +
     `<div class="cs-dlg-head">${composioMark()}<h2 id="cs-dlg-title">Composio</h2><span class="sp"></span>${closeButton()}</div>` +
     `<div class="cs-dlg-body cs-key-form"><p class="dlg-sub">${esc(t("missing.composioGuide"))}</p><div class="fld"><label class="flabel" for="conn-key">${esc(t("plugins.keyPrompt"))}</label>` +
-    `<span class="field"><input type="password" id="conn-key" autocomplete="new-password" spellcheck="false"${v.keyBusy ? " disabled" : ""}${v.keyError ? ' aria-invalid="true" aria-describedby="conn-key-error"' : ""}>${revealButton()}</span>` +
+    `<span class="field"><input type="password" id="conn-key" autocomplete="new-password" spellcheck="false"${v.keyBusy ? " disabled" : ""}${v.keyError ? ' aria-invalid="true" aria-describedby="conn-key-error"' : ""}>${revealButton(v.keyBusy)}</span>` +
     (v.keyError ? `<p id="conn-key-error" role="alert">${esc(keyErrorMessage(v.keyError))}</p>` : "") + `</div>` + dialogNoticeHTML(v) + `</div>` +
     actionRow({ cls: "cs-dlg-act", primary: { label: esc(t("plugins.saveKey")), attrs: ' data-conn="save-key" disabled' } }) + `</div></div>`;
 }
@@ -627,7 +626,7 @@ function accountName(account: NonNullable<ConnectionGroup["accounts"]>[number], 
 
 const badgeHTML = (kind: "ok" | "warn" | "err" | "idle", text: string): string => `<span class="cs-badge ${kind}">${esc(text)}</span>`;
 
-function accountsHTML(g: ConnectionGroup): string {
+function accountsHTML(g: ConnectionGroup, v: ConnectionsView, loggingIn: boolean): string {
   const rows: { label: string; kind: "ok" | "warn" | "err" | "idle"; text: string }[] =
     g.source === "composio" ? (g.accounts ?? []).map((account, n) => ({
       label: account.display_name ? `${g.name} · ${accountName(account, n)}` : accountName(account, n, (g.accounts?.length ?? 0) > 1),
@@ -637,7 +636,7 @@ function accountsHTML(g: ConnectionGroup): string {
     : g.auth !== "none" ? [{ label: g.name, ...(needsLogin(g) ? { kind: "warn" as const, text: t("conn.status.relogin") } : { kind: "ok" as const, text: t("conn.signedIn") }) }]
     : [];
   if (!rows.length) return "";
-  return `<section class="cs-sec"><h3>${esc(t("conn.account"))}</h3><div class="cs-accts cs-box">${rows.map((r, n) => `<div class="cs-acct"><span class="nm">${esc(r.label)}</span>${badgeHTML(r.kind, r.text)}${g.accounts?.[n]?.id ? iconBtn("more", `${t("mcp.actions")} · ${r.label}`, ` data-conn="account-menu" data-id="${esc(g.id)}" data-account="${esc(g.accounts[n].id!)}" aria-haspopup="menu"`) : ""}</div>`).join("")}${g.source === "composio" ? btn(`${ico("plus")}${esc(t("account.add"))}`, "cs-acct-add", ` data-conn="add-account" data-id="${esc(g.id)}"`) : ""}</div></section>`;
+  return `<section class="cs-sec"><h3>${esc(t("conn.account"))}</h3><div class="cs-accts cs-box">${rows.map((r, n) => `<div class="cs-acct"><span class="nm">${esc(r.label)}</span>${v.detailsFailed ? "" : badgeHTML(r.kind, r.text)}${g.accounts?.[n]?.id ? iconBtn("more", `${t("mcp.actions")} · ${r.label}`, ` data-conn="account-menu" data-id="${esc(g.id)}" data-account="${esc(g.accounts[n].id!)}" aria-haspopup="menu"`) : ""}</div>`).join("")}${g.source === "composio" ? btn(loggingIn ? esc(t("conn.loggingIn")) : `${ico("plus")}${esc(t("account.add"))}`, "cs-acct-add", ` data-conn="add-account" data-id="${esc(g.id)}"${loggingIn ? " disabled" : ""}`) : ""}</div></section>`;
 }
 
 function signInWords(s: StoreService | undefined, g: ConnectionGroup | undefined): string | null {
@@ -705,7 +704,7 @@ function appPageHTML(s: StoreService | undefined, g: AppGroup | undefined, v: Co
   const about = `<p class="cs-desc">${linkedText(g?.description || (s ? words(s.about) : t("conn.customServer")))}</p>`;
   const secrets = g ? [...g.env, ...g.headers] : [];
   const unread = (s?.server_id && !g) || g?.connected === null;
-  const alert = g && needsLogin(g)
+  const alert = v.detailsFailed ? "" : g && needsLogin(g)
     ? `<div class="ca-alert">${ico("info")}<span class="msg">${esc(t("conn.status.relogin"))}</span>` +
       btn(esc(v.login?.target === g.id ? t("conn.loggingIn") : t("conn.relogin")), "sm", ` data-conn="relogin"${id} data-k="cs-relogin-top"${busy || v.login?.target === g.id ? " disabled" : ""}`) +
       `</div>`
@@ -739,7 +738,7 @@ function appPageHTML(s: StoreService | undefined, g: AppGroup | undefined, v: Co
   if (g && g.tools_state !== "failed" && g.tools.length) facts.push(infoRow(t("conn.toolsHeading"), String(g.tools.length)));
   return (
     head + title + about + (unread ? retryConnectionsHTML() : "") + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
-    (g ? accountsHTML(g) : "") +
+    (g ? accountsHTML(g, v, loggingIn) : "") +
     (tryItems ? `<section class="cs-sec"><h3>${esc(t("conn.try"))}</h3><ul class="cs-box cs-say">${tryItems}</ul></section>` : "") +
     (g ? toolsHTML(g, v, refreshing, loggingIn) : "") +
     (facts.length ? `<section class="cs-sec"><h3>${esc(t("conn.info"))}</h3><div class="cs-box cs-info">${facts.join("")}</div></section>` : "") +
@@ -908,6 +907,7 @@ export function createConnections(host: ConnectionsHost): Connections {
   const places = new Map<string, number>();
 
   function snapshot(): string {
+    if (Array.isArray(groups) && !groups.length) screen = "apps";
     if (screen === "apps") placed.clear();
     else if (typeof inventory === "object" && inventory.state === "complete" && !detailsFailed) {
       for (const app of inventory.apps) {
@@ -936,7 +936,12 @@ export function createConnections(host: ConnectionsHost): Connections {
       if (area) places.set(from!, area.scrollTop);
       seen = key;
       const formScroll = form ? found(".cs-form-body")?.scrollTop : undefined;
+      const keyDraft = keyOpen ? (found("#conn-key") as HTMLInputElement | null)?.value : undefined;
       host.redraw();
+      if (keyDraft !== undefined) {
+        const field = found("#conn-key") as HTMLInputElement | null;
+        if (field) { field.value = keyDraft; syncKeySave(field); }
+      }
       if (formScroll !== undefined) {
         const body = found(".cs-form-body");
         if (body) body.scrollTop = formScroll;
@@ -1086,7 +1091,11 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (statusReads === reads) managed = managed.filter(c => c.kind !== "composio");
     if (Array.isArray(groups)) {
       const left = groups.filter(g => g.source !== "composio" || managed.some(c => c.id === g.id));
-      if (left.length !== groups.length) { groups = left; refresh(); }
+      if (left.length !== groups.length) {
+        groups = left;
+        if (open?.kind === "group" && !groupById(open.id)) open = null;
+        refresh();
+      }
     }
   }
 
@@ -1110,11 +1119,13 @@ export function createConnections(host: ConnectionsHost): Connections {
       const write = keyWrite.catch(() => undefined).then(() => api.connectorsSetKey(value));
       keyWrite = write;
       await write;
-      const field = (host.root ?? document).querySelector<HTMLInputElement>("#conn-key");
-      if (field) field.value = "";
-      input.value = "";
       configured = true;
-      if (mine === keySaves) keyOpen = false;
+      if (mine === keySaves) {
+        const field = found("#conn-key") as HTMLInputElement | null;
+        if (field) field.value = "";
+        input.value = "";
+        keyOpen = false;
+      }
       if (replacing) await keyReplaced();
       else await loadCatalog();
     } catch (error) {
@@ -1660,7 +1671,12 @@ export function createConnections(host: ConnectionsHost): Connections {
       repaintBody(true, searching !== (search.trim() !== ""));
       return true;
     }
-    if (el.id === "conn-key") { syncKeySave(el); return true; }
+    if (el.id === "conn-key") {
+      keyError = "";
+      clearFieldError(el, found("#conn-key-error"));
+      syncKeySave(el);
+      return true;
+    }
     if (!form || !el.id.startsWith("conn-")) return false;
     switch (el.id) {
       case "conn-pairs": form.pairLines = el.value; break;
@@ -1709,17 +1725,13 @@ export function createConnections(host: ConnectionsHost): Connections {
 
   function painted(): void {
     const panel = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>(".cs") : null;
-    if (panel && drawn === null) drawn = snapshot();
+    if (panel && drawn === null) { drawn = snapshot(); seen = navView(); }
     if (panel) bindNavLayer(panel, () => { if (form) backFromForm(); else back(); }, {
       active: () => !!form || !!open || screen === "connected",
       step: () => !!form?.busy,
     });
     const row = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>("[data-cs-chips]") : null;
     if (row) fitChips(row);
-    if (panel && !tipped.has(panel)) {
-      tipped.add(panel);
-      panel.addEventListener("pointerover", tipCutLine);
-    }
   }
 
   function scrolled(target: Element): void {

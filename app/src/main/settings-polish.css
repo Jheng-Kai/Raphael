@@ -21,8 +21,6 @@
 .data-heading > .btn.sm { margin-block: calc((18px - var(--h-ctl-sm)) / 2); }
 .modal-body .sgroup > .data-heading { margin-bottom: var(--sp-2); }
 .modal-body > h1 + .sgroup, .modal-body > h1 + div > .sgroup:first-child { margin-top: var(--sp-5); }
-.set-messaging > .sgroup { margin-top: var(--sp-2); }
-.set-messaging > h2 + .sgroup { margin-top: 0; }
 .set-account > h2 + .sgroup { margin-top: 0; }
 
 .lang-row > .sel { flex: none; max-width: calc(52% + var(--sp-6)); margin-inline-end: var(--sp-1); }

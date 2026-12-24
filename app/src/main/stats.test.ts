@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setLocale } from "./i18n";
 import { durationParts, formatCount, longDate, periodSpeed } from "./stats";
 
 
@@ -25,6 +26,16 @@ describe("durationParts", () => {
 });
 
 describe("formatCount", () => {
+  it("dictation counts follow the active language and still round to whole words", () => {
+    try {
+      setLocale("de");
+      expect(formatCount(12345.6)).toBe("12.346");
+      setLocale("fr");
+      expect(formatCount(12345.6)).toBe("12\u202f346");
+      setLocale("en");
+      expect(formatCount(12345.6)).toBe("12,346");
+    } finally { setLocale("zh-TW"); }
+  });
   it("groups thousands", () => {
     expect(formatCount(12340)).toBe("12,340");
     expect(formatCount(7)).toBe("7");

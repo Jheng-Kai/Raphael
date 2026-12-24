@@ -286,7 +286,7 @@ export const headingHTML = (v: SettingsView): string =>
   `<h1 id="set-title" tabindex="-1">${esc(paneTitle(v.pane))}</h1>`;
 
 export const settingsCloseHTML = (): string => headerCloseButton(t("common.close"), ' data-act="close" data-k="settings-close" data-nav-back', "modal-x");
-const settingsHeaderHTML = (v: SettingsView, action = ""): string => `<header class="set-head">${headingHTML(v)}${action}</header>`;
+const settingsHeaderHTML = (v: SettingsView): string => `<header class="set-head">${headingHTML(v)}</header>`;
 
 const coreNote = (v: SettingsView): string => (v.brain === null ? `<div class="alert core-note">${st("err", t("settings.052"))}</div>` : "");
 
