@@ -73,11 +73,11 @@ describe("the dictation overview", () => {
 
   test("the first number names what the core counts: a CJK character or a Latin word is one", () => {
     const first = (): string => usageHTML(stats).match(/<div class="icard">.*?<\/div><\/div>/)![0];
-    expect(first()).toBe('<div class="icard"><div class="v">1,200<small>字</small></div><div class="k">聽寫字數</div></div>');
+    expect(first()).toBe('<div class="icard"><div class="k">聽寫字數</div><div class="v">1,200<small>字</small></div></div>');
     setLocale("en");
-    expect(first()).toBe('<div class="icard"><div class="v">1,200<small>words</small></div><div class="k">Words dictated</div></div>');
+    expect(first()).toBe('<div class="icard"><div class="k">Words dictated</div><div class="v">1,200<small>words</small></div></div>');
     setLocale("ja");
-    expect(first()).toBe('<div class="icard"><div class="v">1,200<small>語</small></div><div class="k">音声入力した語数</div></div>');
+    expect(first()).toBe('<div class="icard"><div class="k">音声入力した語数</div><div class="v">1,200<small>語</small></div></div>');
   });
 
   test("the numbers are four cards and the activity has its grid and its paging", () => {
