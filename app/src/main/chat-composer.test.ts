@@ -94,6 +94,23 @@ test("a file waiting in the composer is copied, saved or removed from its right-
  expect([...view.el.querySelectorAll(".cmp-file .cmp-chip")].map(chip=>chip.querySelector(".cmp-chip-t")!.textContent)).toEqual(["notes.txt","old.png"]);
  expect(view.input.value).toBe("keep");vi.unstubAllGlobals();
 });
+test("Remove still targets the same file when the read finishes under its menu", async () => {
+  let finish!: (data: ArrayBuffer) => void;
+  const file = new File(["first"], "report.pdf");
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>(resolve => { finish = resolve; }) });
+  const { view, send } = mount();
+  const el = view.el;
+  view.addFiles([file, new File(["second"], "report.pdf")]); await flush();
+  el.querySelector(".cmp-chip")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  finish(new Uint8Array([1]).buffer); await flush();
+  expect(el.querySelectorAll(".cmp-chip[aria-busy]")).toHaveLength(0);
+  document.querySelector<HTMLElement>('.mb-menu [data-pick="remove"]')!.click();
+  expect(el.querySelectorAll(".cmp-chip")).toHaveLength(1);
+  el.querySelector<HTMLButtonElement>(".cmp-send")!.click(); await flush();
+  expect(send.mock.lastCall![1]).toMatchObject([{ data: btoa("second") }]);
+  view.dispose();
+});
+
 test("attachment-only delivery uses the shared composer and keeps the file on failure",async()=>{
  const {view,send}=mount(vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined));const picker=view.el.querySelector<HTMLInputElement>(".cmp-picker")!;
  Object.defineProperty(picker,"files",{value:[{name:"notes.txt",type:"text/plain",size:5,arrayBuffer:async()=>new TextEncoder().encode("notes").buffer}]});picker.dispatchEvent(new Event("change"));await flush();
@@ -351,6 +368,12 @@ test("the files wait in one row that the mouse wheel scrolls sideways, and every
   Object.defineProperty(strip,"scrollWidth",{configurable:true,value:12*64});Object.defineProperty(strip,"clientWidth",{configurable:true,value:400});
   const wheel=new WheelEvent("wheel",{deltaY:120,bubbles:true,cancelable:true});strip.dispatchEvent(wheel);
   expect(wheel.defaultPrevented).toBe(true);expect(strip.scrollLeft).toBe(120);
+  const scroll = vi.spyOn(strip, "scrollBy").mockImplementation(() => {});
+  for (const dir of [1, -1]) {
+    row.querySelector<HTMLButtonElement>(`[data-chip-step="${dir}"]`)!.click();
+    expect(scroll).toHaveBeenLastCalledWith(expect.objectContaining({ left: dir * 280 }));
+  }
+  expect(scroll).toHaveBeenCalledTimes(2);
   const buttons=[...strip.querySelectorAll<HTMLButtonElement>("button")];
   expect(buttons.map(button=>button.classList.contains("cmp-pic")?"picture":button.classList.contains("chip-x")?"remove":"other")).toEqual(Array.from({length:12},()=>["picture","remove"]).flat());
   expect(buttons.every(button=>button.tabIndex===0)).toBe(true);

@@ -103,6 +103,23 @@ function drag(target: Element, type: string, files: File[] = [], relatedTarget: 
   return event;
 }
 
+test("Remove still targets the same file when the read finishes under its menu", async () => {
+  let finish!: (data: ArrayBuffer) => void;
+  const file = new File(["first"], "report.pdf");
+  Object.defineProperty(file, "arrayBuffer", { value: () => new Promise<ArrayBuffer>(resolve => { finish = resolve; }) });
+  const { agent, pick } = mount(); await flush();
+  const el = agent.el;
+  await pick(file, pdf());
+  el.querySelector(".cmp-chip")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  finish(new Uint8Array([1]).buffer); await flush();
+  expect(el.querySelectorAll(".cmp-chip[aria-busy]")).toHaveLength(0);
+  document.querySelector<HTMLElement>('.mb-menu [data-pick="remove"]')!.click();
+  expect(el.querySelectorAll(".cmp-chip")).toHaveLength(1);
+  el.querySelector<HTMLButtonElement>(".cmp-send")!.click(); await flush();
+  expect(api.agentAskText.mock.lastCall![1]).toMatchObject([{ data: base64Of(PDF) }]);
+  agent.hide();
+});
+
 describe("files dropped onto the thread", () => {
   test("send is not offered while a file is read, Enter sends nothing, and the pending image opens in the lightbox", async () => {
     let finishRead!: (buffer: ArrayBuffer) => void;

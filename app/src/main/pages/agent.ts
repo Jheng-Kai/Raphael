@@ -593,7 +593,7 @@ export function createAgent(app: AppContext, places?: {
     const chip = (event.target as Element).closest<HTMLElement>(".cmp-chip[data-file]"), file = files.find(item => String(item.id) === chip?.dataset.file);
     if (!chip || !file) return;
     event.preventDefault();
-    openWaitingFileMenu(chip, { x: event.clientX, y: event.clientY }, file, () => { files = files.filter(item => item !== file); drawFile(); });
+    openWaitingFileMenu(chip, { x: event.clientX, y: event.clientY }, file, () => { files = files.filter(item => item.id !== file.id); drawFile(); });
   });
   mountComposerPlus(attachButton, {
     input, member: () => members.member(), update: (id, patch) => members.update(id, patch),

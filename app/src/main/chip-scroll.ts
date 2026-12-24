@@ -80,12 +80,12 @@ export function watchChipRows(root: ParentNode & Node = document.body): () => vo
     const chip = (event.target as Element | null)?.closest?.(`${SCROLLER} > *`);
     if (chip && document.documentElement.hasAttribute(KEYS_ATTRIBUTE)) revealChip(chip);
   };
-  root.addEventListener("click", step as EventListener);
+  root.addEventListener("click", step as EventListener, true);
   root.addEventListener("focusin", focused as EventListener);
   return () => {
     lines.disconnect();
     sizes.disconnect();
-    root.removeEventListener("click", step as EventListener);
+    root.removeEventListener("click", step as EventListener, true);
     root.removeEventListener("focusin", focused as EventListener);
   };
 }
