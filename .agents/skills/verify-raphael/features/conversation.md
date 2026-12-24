@@ -17,7 +17,7 @@ the timeline. The conversation page tests cover the position, replacement, histo
 - A T3 question is armed 600 ms after it reaches the page (`armsAt` in `pages/agent.ts`). A yes before then is dropped, as the
   shell's dictation controller drops one before its own `T3_ARMS_AFTER_MS`, and the buttons stay ready. A no always answers.
 - A failed answer lands on the open question's own card: its permission card, else the draft panel only when the question
-  carries drafts, else the ask card. A background permission's failure lands on its inner `.conversation-card`.
+  carries drafts, else the ask card. A background permission's failure lands on its inner `.conversation-card`. A page answer waits in the composer until accepted. Failure and Retry stand above that same composer in a conversation, room or side thread. Retry addresses the original question and newer words survive a late success.
 - Stop and Send now answer the question the turn left open in the shell with a no (`declineLeftQuestion`), after the core
   stopped the turn. The Stop of a recording does not.
 - Send now returns at once while the running turn's tool waits on the owner: ending its CLI never leaves the tool server

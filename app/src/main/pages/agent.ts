@@ -67,7 +67,8 @@ import { mountPages } from "../page-card";
 import { menuReactionsHTML, mountMessageMetadata, ownReaction } from "../message-metadata";
 import { MORE_EMOJI, openEmojiPicker } from "../emoji-picker";
 import { mountMailActions } from "../mail-actions";
-import { answerOwnerPage, mountOwnerQuestions, questionWaits } from "../owner-questions";
+import { pageAnswers } from "../page-answers";
+import { mountOwnerQuestions, questionWaits } from "../owner-questions";
 import { mountPendingQuestions } from "../pending-questions";
 import { approvalCopy, permissionFor } from "../permission-card";
 import { memberAccent, memberColor, memberSwitch, ownerBubble } from "../owner-bubble";
@@ -112,7 +113,7 @@ import { closeAndPress } from "../dismissals";
 import { btn, closeMenu, copyButton, copyRich, esc, ico, iconButton, infoMs, openMenu, patchHTML, toaster } from "../ui";
 import { askInChat } from "../chat-ask";
 import { createRoomPane, currentRoomId, openGroupChat, roomExists } from "../group-chats";
-import { bindActionMode, bindComposerPrediction, bindComposerRow, bindPageComposer, composerHTML, drawTaskSlot, openWaitingFileMenu } from "../chat-composer";
+import { bindActionMode, bindComposerPrediction, bindComposerRow, bindPageComposer, composerFailure, composerHTML, drawTaskSlot, openWaitingFileMenu } from "../chat-composer";
 import { mountRichField, richFieldOf } from "../composer-rich-field";
 import { mountComposerBrain } from "../composer-brain";
 import { mountComposerFolder } from "../composer-folder";
@@ -742,23 +743,12 @@ export function createAgent(app: AppContext, places?: {
     }
     drawNotSent();
   }
-  function discardComposerDraft(key: string): void {
-    restored.delete(key); writeDraftWords(`member:${key}`);
-    setNotSent(key);
-  }
+  function discardComposerDraft(key: string): void { keepDraft(key, undefined); setNotSent(key); }
   function setNotSent(key: string, failure?: { reason: string | null; retry: () => void }): void {
     if (failure) notSent.set(key, failure); else notSent.delete(key);
     if (key === composerKey) drawNotSent();
   }
-  function drawNotSent(): void {
-    composer.querySelector(".composer-failure")?.remove();
-    const key = composerKey, failure = notSent.get(key);
-    if (!failure) return;
-    const failed = document.createElement("div"); failed.className = "composer-failure"; failed.setAttribute("role", "alert");
-    failed.innerHTML = cardHTML({ title: t("cards.yourMessage"), status: "failed", statusText: t("cards.sendFailed") });
-    composer.prepend(failed);
-    cardFailure(failed.firstElementChild, () => { setNotSent(key); failure.retry(); }, () => setNotSent(key), failure.reason);
-  }
+  const drawNotSent = (key = composerKey): void => composerFailure(composer, notSent.get(key), () => setNotSent(key));
   window.addEventListener("pagehide", saveComposerDraft);
   const retracting = new Set<string>();
   let bubbleEdit: { key: string; draft: ComposerDraft } | null = null, rewinding = false, rewinds = 0;
@@ -892,7 +882,8 @@ export function createAgent(app: AppContext, places?: {
   }
 
   const fileSend = pendingSend(sendButton, () => ({ files, text: input.value, visit: attachmentEpoch, destination: draftKey(), quote: composerQuote, page: pageDraft.pageId }));
-  const sendable = (): boolean => missingFiles.length === 0 && typedQuestion(input.value, files.length > 0) !== null;
+  const answers = pageAnswers(thread), answerPage = () => pageDraft.pageId ?? pagesHost.shown()?.id;
+  const sendable = (): boolean => !answers.busy(answerPage()) && missingFiles.length === 0 && typedQuestion(input.value, files.length > 0) !== null;
 
   function drawFile(): void {
     fit();
@@ -1629,14 +1620,22 @@ export function createAgent(app: AppContext, places?: {
     prediction.clear();
     reportSlot.replaceChildren();
     proactive.leavePane();
-    if (nextStep === undefined && !command && pageDraft.pageId && !files.length && !composerQuote && answerOwnerPage(thread, pageDraft.pageId, text, () => { void load(false); })) {
-      clearTimeout(draftTimer); discardComposerDraft(composerKey);
-      input.value = "";
-      input.dispatchEvent(new Event("composer-draft-restored"));
-      fit();
-      return;
+    const page = answerPage(), key = composerKey, words = input.value;
+    if (answers.busy(page)) return;
+    setNotSent(key);
+    if (nextStep === undefined && !command && page && !files.length && !composerQuote) {
+      const same = () => key === composerKey && input.value === words && !files.length && !composerQuote;
+      if (answers.send(page, text, {
+        changed: fit,
+        accepted() {
+          if (same()) { clearTimeout(draftTimer); discardComposerDraft(key); input.value = ""; input.dispatchEvent(new Event("composer-draft-restored")); }
+          const saved = key !== composerKey ? savedDraft(key) : undefined;
+          if (saved?.text === words && !saved.files.length && !saved.quote && !saved.missing.length) discardComposerDraft(key);
+          void load(false);
+        },
+        failed: (reason, retry) => setNotSent(key, { reason, retry: () => same() ? retry() : void send() }),
+      })) return;
     }
-    setNotSent(composerKey);
     const pageTold = pagesHost.sent();
     if (libraryReturn && pagesHost.shown()) {
       libraryReturn.spoke = true;
@@ -1677,8 +1676,7 @@ export function createAgent(app: AppContext, places?: {
       if (!outgoing.includes(mine)) return;
       outgoing = outgoing.filter((item) => item !== mine);
       if (nextStep === undefined) giveBack(draft, member, sentConversation);
-      const reason = describeError(err);
-      setNotSent(draftKey(member, sentConversation), { reason: reason === t("missing.unknown") ? null : reason, retry: () => void send(nextStep) });
+      setNotSent(draftKey(member, sentConversation), { reason: cardFailureReason(err) ?? null, retry: () => void send(nextStep) });
       render();
       return;
     }

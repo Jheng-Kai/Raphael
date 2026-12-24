@@ -5,15 +5,10 @@ import { chosenOptions, syncQuestionCard } from "./owner-question-sync";
 import { dropAnswer, keepAnswer, returnAnswers } from "./typed-answers";
 import type { AgentTurn, OwnerQuestion } from "./types";
 
-export function answerOwnerPage(thread: HTMLElement, pageId: string, text: string, changed: () => void): boolean {
+export function pageAnswerFor(thread: HTMLElement, pageId: string): ((text: string) => Promise<boolean>) | undefined {
   const card = thread.querySelector<HTMLElement>(`[data-owner-page="${CSS.escape(pageId)}"][data-card-state="asked"]`);
-  if (!card?.dataset.ownerQuestion) return false;
-  const id = card.dataset.ownerQuestion;
-  const answer = (): void => { void ownerQuestionAnswer(id, text).then(changed).catch(error => {
-    cardFailure(card, answer, undefined, cardFailureReason(error));
-  }); };
-  answer();
-  return true;
+  const id = card?.dataset.ownerQuestion;
+  if (id) return async text => (await ownerQuestionAnswer(id, text)).status === "answered";
 }
 
 const rowsOf = (card: Element): HTMLButtonElement[] => [...card.querySelectorAll<HTMLButtonElement>("[data-owner-option], [data-owner-skip]")];

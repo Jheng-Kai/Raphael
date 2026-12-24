@@ -35,7 +35,7 @@ export function mailErrorText(draft: MailDraftCard): string {
     if (draft.error === "forbidden") return t("slack.errForbidden");
     if (draft.error === "empty") return t("slack.errEmpty");
   }
-  if (draft.error && Object.hasOwn(ERRORS, draft.error)) return plain(ERRORS[draft.error]);
+  if (draft.error && Object.prototype.hasOwnProperty.call(ERRORS, draft.error)) return plain(ERRORS[draft.error]);
   if (draft.state === "failed") return draft.kind === "slack" ? t("slack.errFailed") : plain("mail.errFailed");
   if (!draft.error) return "";
   return plain("mail.errOther");
