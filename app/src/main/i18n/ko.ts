@@ -1,6 +1,6 @@
 import { proactiveKo } from "./proactive-catalogs";
 import { updateKo } from "./update-catalogs";
-import { rewindKo } from "./rewind-catalogs";
+import { rewindKo } from "./rewind-catalogs"; import { skillEditsKo } from "./skill-edit-catalogs";
 import { accountKo } from "./account-catalogs";
 import { permissionKo } from "./permission-catalogs";
 import { tourKo } from "./tour-catalogs";
@@ -2311,5 +2311,5 @@ export const ko = {
   "report.allWellNoLimit": "《알림. 모두 정상입니다.》",
   "usage.weeklyOpus": "주간 한도 · Opus",
   "usage.weeklySonnet": "주간 한도 · Sonnet",
-  ...tourKo, ...analysisKo, ...proactiveKo, ...rewindKo, ...accountKo, ...updateKo, ...permissionKo,
+  ...tourKo, ...analysisKo, ...proactiveKo, ...rewindKo, ...skillEditsKo, ...accountKo, ...updateKo, ...permissionKo,
 } satisfies Messages;

@@ -5,10 +5,11 @@ import shutil
 import tempfile
 import uuid
 from contextlib import ExitStack
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from ..bots.homes import atomic, redact_secrets
+from ..bots.homes import atomic, digest, redact_secrets
 from .capabilities import MAX_SKILL_BYTES, parse_skill, skill_metadata
 from .skill_errors import not_utf8, oversized_file
 from .skill_names import family, normalize_skill_name, unique_skill_name, with_name
@@ -66,6 +67,25 @@ def local_skill_folders(source, documents):
 def deleted_skills(row):
     entries = json.loads(row["deleted_skills"])
     return {entry["name"].casefold() for entry in entries}, {folded_path(entry["path"]) for entry in entries if entry["path"]}
+
+
+def installed_text(path):
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(MAX_SKILL_BYTES + 1)
+    except FileNotFoundError:
+        return None
+    if len(data) > MAX_SKILL_BYTES:
+        raise oversized_file("SKILL.md", len(data), MAX_SKILL_BYTES)
+    return data
+
+
+@dataclass
+class InstalledSkill:
+    path: Path
+    info: dict
+    revision: str | None
+    edits: bytes | None
 
 
 def restore_file(backup, path):
@@ -148,7 +168,10 @@ class SkillPackages:
         if plugin is None:
             home = self.cap.homes.home(SHARED)
             for skill in skills:
-                info = self.cap._package_info_at(home / "skills" / str(skill["id"]) / "SKILL.md")
+                path = home / "skills" / str(skill["id"]) / "SKILL.md"
+                info = self.cap._package_info_at(path)
+                if info.get("pending_text"):
+                    skill.update(update_waiting=True, revision=digest(installed_text(self.cap.homes.safe(path))))
                 if info.get("plugin_manifest") is True:
                     plugin_manifest |= len(skills) != 1 or not selects_skill(source, skill["_source"])
                 if info.get("skipped_links"):
@@ -253,13 +276,22 @@ class SkillPackages:
                 info["upstream_name"] = row["name"].rsplit(":", 1)[-1]
         return info
 
-    def _source_names(self, rows):
+    def _installed_skills(self, rows):
+        installed = {}
         aliases = {}
         for row in rows:
             info = self._source_info(row)
+            path = self.cap.homes.safe(self.cap.library_folder() / str(row["id"]) / "SKILL.md")
+            data = installed_text(path)
+            revision = digest(data)
+            edits = data if revision != info.get("installed_hash") else None
+            installed[row["id"]] = InstalledSkill(path, info, revision, edits)
             plugin, _, slug = row["name"].rpartition(":")
             aliases.setdefault((plugin.casefold(), info["upstream_name"]), []).append((slug, info.get("renamed", True)))
-        return aliases
+        return installed, aliases
+
+    def _documents_changed(self, installed):
+        return any(digest(installed_text(self.cap.homes.safe(item.path))) != item.revision for item in installed.values())
 
     async def _install(self, member, documents, source, origin, label, *, access=None, name=None, key=None,
                        required_skill=None, local=None, enabled=None, skill=None, skill_switches=None, skipped=None,
@@ -268,6 +300,7 @@ class SkillPackages:
         if access is not None:
             self.validate_access(access)
         old = {}
+        installed = {}
         aliases = {}
         deleted_names, deleted_paths = set(), set()
         incoming = name or (label if len(documents) > 1 else "")
@@ -277,7 +310,10 @@ class SkillPackages:
             deleted_names, deleted_paths = deleted_skills(package)
             old = {r["name"].casefold(): r for r in self.conn.execute(
                 "SELECT id,name FROM member_skills WHERE package_key=? ORDER BY id", (key,))}
-            aliases = self._source_names(old.values())
+            before = self.state(key)
+            installed, aliases = await asyncio.to_thread(self._installed_skills, old.values())
+            if self.state(key) != before:
+                raise MemberError("not_found", "the skill library changed during refresh")
         elif local and local.get("previous"):
             previous = local["previous"]
             old[previous["name"].casefold()] = previous
@@ -339,7 +375,16 @@ class SkillPackages:
             taken.add(stored.casefold())
             metadata = {"source": source, "origin": origin, "files": [p for p in files if p != "SKILL.md"]}
             if member == SHARED:
-                metadata.update(upstream_name=upstream, renamed=renamed, source_folder=folder)
+                metadata.update(upstream_name=upstream, renamed=renamed, source_folder=folder, installed_hash=digest(text.encode()))
+                existing = old.get(stored.casefold())
+                current = installed.get(existing["id"]) if existing else None
+                if current and current.edits is not None and current.revision != metadata["installed_hash"]:
+                    baseline = current.info.get("installed_hash")
+                    if metadata["installed_hash"] != baseline:
+                        metadata["pending_text"] = text
+                    metadata["installed_hash"] = baseline
+                    text = current.edits.decode("utf-8")
+                    fields = parse_skill(text)
             if plugin_manifest:
                 metadata["plugin_manifest"] = True
             if local:
@@ -367,6 +412,12 @@ class SkillPackages:
         root = self.cap.homes.home(member) / "skills"
         temp = await stage_files(self._write, root, prepared, local, discard=shutil.rmtree)
         try:
+            while installed:
+                revision = self.cap.skill_revision()
+                if await asyncio.to_thread(self._documents_changed, installed):
+                    raise MemberError("not_found", "the skill document changed during refresh")
+                if revision == self.cap.skill_revision():
+                    break
             self.cap.check(member)
             if guard() != before:
                 raise MemberError("not_found", "the skill library changed during import")
@@ -374,7 +425,7 @@ class SkillPackages:
                 self.validate_access(access)
             key, ids = self._publish(member, source, origin, label, access, name, join[0] if join else key, old, prepared, root,
                                      temp, local, enabled, skill, skill_switches, len(documents) == 1,
-                                     regroup=join[1] if join else None)
+                                     regroup=join[1] if join else None, installed=installed)
         finally:
             await asyncio.to_thread(shutil.rmtree, temp)
         stamp = datetime.now().isoformat()
@@ -416,7 +467,7 @@ class SkillPackages:
             raise
 
     def _publish(self, member, source, origin, label, access, name, key, old, prepared, root, temp, local,
-                 enabled, skill, skill_switches, single=None, regroup=None):
+                 enabled, skill, skill_switches, single=None, regroup=None, installed=None):
         single = len(prepared) == 1 if single is None else single
         ids = []
         with ExitStack() as rollback:
@@ -446,6 +497,18 @@ class SkillPackages:
                     staged.rename(target)
                     rollback.callback(target.rename, staged)
                 for row in old.values():
+                    current = installed.get(row["id"]) if installed else None
+                    if current and current.edits is not None:
+                        info = current.info
+                        info.pop("pending_text", None)
+                        info["revision"] = prepared[0][-1].get("revision")
+                        path = self.cap.homes.safe(current.path.with_name(".raphael-source.json"))
+                        if path.exists():
+                            rollback.callback(atomic, path, path.read_bytes())
+                        else:
+                            rollback.callback(path.unlink, missing_ok=True)
+                        atomic(path, json.dumps(info).encode())
+                        continue
                     self._backup(self.cap.homes.safe(root / str(row["id"])), temp, rollback)
                     self.conn.execute("DELETE FROM member_skills WHERE id=?", (row["id"],))
                 if regroup:
@@ -564,12 +627,7 @@ class SkillPackages:
         if held:
             raise taken_by(self.conn, SHARED, slug, row["name"], own_key=key)[0]
         _, text = self.cap.document(SHARED, skill_id)
-        path = self.cap.homes.home(SHARED) / "skills" / str(skill_id) / "SKILL.md"
-        info = self.cap._package_info_at(path)
-        self.cap.rewrite_skill(SHARED, skill_id, with_name(text, slug))
-        if info:
-            atomic(self.cap.homes.safe(path.parent / ".raphael-source.json"),
-                   json.dumps({**info, "upstream_name": info.get("upstream_name") or skill_metadata(text)[0], "renamed": True}).encode())
+        self.cap.rewrite_skill(SHARED, skill_id, with_name(text, slug), rename=True)
         return self.view(key)
 
     def _remember_deletion(self, key, skill_id):

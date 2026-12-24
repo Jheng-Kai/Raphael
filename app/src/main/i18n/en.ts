@@ -1,6 +1,6 @@
 import { proactiveEn } from "./proactive-catalogs";
 import { updateEn } from "./update-catalogs";
-import { rewindEn } from "./rewind-catalogs";
+import { rewindEn } from "./rewind-catalogs"; import { skillEditsEn } from "./skill-edit-catalogs";
 import { accountEn } from "./account-catalogs";
 import { permissionEn } from "./permission-catalogs";
 import { tourEn } from "./tour-catalogs";
@@ -2120,5 +2120,5 @@ export const en = {
   "report.allWellNoLimit": "《Notice. All is well.》",
   "usage.weeklyOpus": "Weekly limit · Opus",
   "usage.weeklySonnet": "Weekly limit · Sonnet",
-  ...tourEn, ...analysisEn, ...proactiveEn, ...rewindEn, ...accountEn, ...updateEn, ...permissionEn,
+  ...tourEn, ...analysisEn, ...proactiveEn, ...rewindEn, ...skillEditsEn, ...accountEn, ...updateEn, ...permissionEn,
 } satisfies Messages;

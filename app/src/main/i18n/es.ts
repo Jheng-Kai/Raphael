@@ -1,6 +1,6 @@
 import { proactiveEs } from "./proactive-catalogs";
 import { updateEs } from "./update-catalogs";
-import { rewindEs } from "./rewind-catalogs";
+import { rewindEs } from "./rewind-catalogs"; import { skillEditsEs } from "./skill-edit-catalogs";
 import { accountEs } from "./account-catalogs";
 import { permissionEs } from "./permission-catalogs";
 import { tourEs } from "./tour-catalogs";
@@ -2311,5 +2311,5 @@ export const es = {
   "report.allWellNoLimit": "《Aviso. Todo va bien.》",
   "usage.weeklyOpus": "Límite semanal · Opus",
   "usage.weeklySonnet": "Límite semanal · Sonnet",
-  ...tourEs, ...analysisEs, ...proactiveEs, ...rewindEs, ...accountEs, ...updateEs, ...permissionEs,
+  ...tourEs, ...analysisEs, ...proactiveEs, ...rewindEs, ...skillEditsEs, ...accountEs, ...updateEs, ...permissionEs,
 } satisfies Messages;

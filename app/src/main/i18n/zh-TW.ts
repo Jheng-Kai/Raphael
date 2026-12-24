@@ -1,6 +1,6 @@
 import { proactiveZh } from "./proactive-catalogs";
 import { updateZh } from "./update-catalogs";
-import { rewindZh } from "./rewind-catalogs";
+import { rewindZh } from "./rewind-catalogs"; import { skillEditsZh } from "./skill-edit-catalogs";
 import { accountZh } from "./account-catalogs";
 import { permissionZh } from "./permission-catalogs";
 import { tourZh } from "./tour-catalogs";
@@ -2118,7 +2118,7 @@ export const zhTW = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每週額度 · Opus",
   "usage.weeklySonnet": "每週額度 · Sonnet",
-  ...tourZh, ...analysisZh, ...proactiveZh, ...rewindZh, ...accountZh, ...updateZh, ...permissionZh,
+  ...tourZh, ...analysisZh, ...proactiveZh, ...rewindZh, ...skillEditsZh, ...accountZh, ...updateZh, ...permissionZh,
 } as const;
 export type MessageKey = keyof typeof zhTW;
 export type Messages = Record<MessageKey, string>;

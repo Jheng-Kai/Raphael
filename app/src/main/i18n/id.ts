@@ -1,6 +1,6 @@
 import { proactiveId } from "./proactive-catalogs";
 import { updateId } from "./update-catalogs";
-import { rewindId } from "./rewind-catalogs";
+import { rewindId } from "./rewind-catalogs"; import { skillEditsId } from "./skill-edit-catalogs";
 import { accountId } from "./account-catalogs";
 import { permissionId } from "./permission-catalogs";
 import { tourId } from "./tour-catalogs";
@@ -2311,5 +2311,5 @@ export const id = {
   "report.allWellNoLimit": "《Pemberitahuan. Semua baik.》",
   "usage.weeklyOpus": "Batas mingguan · Opus",
   "usage.weeklySonnet": "Batas mingguan · Sonnet",
-  ...tourId, ...analysisId, ...proactiveId, ...rewindId, ...accountId, ...updateId, ...permissionId,
+  ...tourId, ...analysisId, ...proactiveId, ...rewindId, ...skillEditsId, ...accountId, ...updateId, ...permissionId,
 } satisfies Messages;

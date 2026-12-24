@@ -1,6 +1,6 @@
 import { proactiveFr } from "./proactive-catalogs";
 import { updateFr } from "./update-catalogs";
-import { rewindFr } from "./rewind-catalogs";
+import { rewindFr } from "./rewind-catalogs"; import { skillEditsFr } from "./skill-edit-catalogs";
 import { accountFr } from "./account-catalogs";
 import { permissionFr } from "./permission-catalogs";
 import { tourFr } from "./tour-catalogs";
@@ -2311,5 +2311,5 @@ export const fr = {
   "report.allWellNoLimit": "《Avis. Tout va bien.》",
   "usage.weeklyOpus": "Limite hebdomadaire · Opus",
   "usage.weeklySonnet": "Limite hebdomadaire · Sonnet",
-  ...tourFr, ...analysisFr, ...proactiveFr, ...rewindFr, ...accountFr, ...updateFr, ...permissionFr,
+  ...tourFr, ...analysisFr, ...proactiveFr, ...rewindFr, ...skillEditsFr, ...accountFr, ...updateFr, ...permissionFr,
 } satisfies Messages;

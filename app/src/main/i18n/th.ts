@@ -1,6 +1,6 @@
 import { proactiveTh } from "./proactive-catalogs";
 import { updateTh } from "./update-catalogs";
-import { rewindTh } from "./rewind-catalogs";
+import { rewindTh } from "./rewind-catalogs"; import { skillEditsTh } from "./skill-edit-catalogs";
 import { accountTh } from "./account-catalogs";
 import { permissionTh } from "./permission-catalogs";
 import { tourTh } from "./tour-catalogs";
@@ -2311,5 +2311,5 @@ export const th = {
   "report.allWellNoLimit": "《แจ้งให้ทราบ. ทุกอย่างปกติ》",
   "usage.weeklyOpus": "วงเงินรายสัปดาห์ · Opus",
   "usage.weeklySonnet": "วงเงินรายสัปดาห์ · Sonnet",
-  ...tourTh, ...analysisTh, ...proactiveTh, ...rewindTh, ...accountTh, ...updateTh, ...permissionTh,
+  ...tourTh, ...analysisTh, ...proactiveTh, ...rewindTh, ...skillEditsTh, ...accountTh, ...updateTh, ...permissionTh,
 } satisfies Messages;

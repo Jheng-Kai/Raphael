@@ -1,6 +1,6 @@
 import { proactiveZhCN } from "./proactive-catalogs";
 import { updateZhCN } from "./update-catalogs";
-import { rewindZhCN } from "./rewind-catalogs";
+import { rewindZhCN } from "./rewind-catalogs"; import { skillEditsZhCN } from "./skill-edit-catalogs";
 import { accountZhCN } from "./account-catalogs";
 import { permissionZhCN } from "./permission-catalogs";
 import { tourZhCN } from "./tour-catalogs";
@@ -2311,5 +2311,5 @@ export const zhCN = {
   "report.allWellNoLimit": "《告。一切正常。》",
   "usage.weeklyOpus": "每周额度 · Opus",
   "usage.weeklySonnet": "每周额度 · Sonnet",
-  ...tourZhCN, ...analysisZhCN, ...proactiveZhCN, ...rewindZhCN, ...accountZhCN, ...updateZhCN, ...permissionZhCN,
+  ...tourZhCN, ...analysisZhCN, ...proactiveZhCN, ...rewindZhCN, ...skillEditsZhCN, ...accountZhCN, ...updateZhCN, ...permissionZhCN,
 } satisfies Messages;

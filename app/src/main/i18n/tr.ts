@@ -1,6 +1,6 @@
 import { proactiveTr } from "./proactive-catalogs";
 import { updateTr } from "./update-catalogs";
-import { rewindTr } from "./rewind-catalogs";
+import { rewindTr } from "./rewind-catalogs"; import { skillEditsTr } from "./skill-edit-catalogs";
 import { accountTr } from "./account-catalogs";
 import { permissionTr } from "./permission-catalogs";
 import { tourTr } from "./tour-catalogs";
@@ -2311,5 +2311,5 @@ export const tr = {
   "report.allWellNoLimit": "《Bildirim. Her şey yolunda.》",
   "usage.weeklyOpus": "Haftalık limit · Opus",
   "usage.weeklySonnet": "Haftalık limit · Sonnet",
-  ...tourTr, ...analysisTr, ...proactiveTr, ...rewindTr, ...accountTr, ...updateTr, ...permissionTr,
+  ...tourTr, ...analysisTr, ...proactiveTr, ...rewindTr, ...skillEditsTr, ...accountTr, ...updateTr, ...permissionTr,
 } satisfies Messages;

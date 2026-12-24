@@ -1,6 +1,6 @@
 import { proactiveJa } from "./proactive-catalogs";
 import { updateJa } from "./update-catalogs";
-import { rewindJa } from "./rewind-catalogs";
+import { rewindJa } from "./rewind-catalogs"; import { skillEditsJa } from "./skill-edit-catalogs";
 import { accountJa } from "./account-catalogs";
 import { permissionJa } from "./permission-catalogs";
 import { tourJa } from "./tour-catalogs";
@@ -2120,5 +2120,5 @@ export const ja = {
   "report.allWellNoLimit": "《告。全システム正常。》",
   "usage.weeklyOpus": "週間枠 · Opus",
   "usage.weeklySonnet": "週間枠 · Sonnet",
-  ...tourJa, ...analysisJa, ...proactiveJa, ...rewindJa, ...accountJa, ...updateJa, ...permissionJa,
+  ...tourJa, ...analysisJa, ...proactiveJa, ...rewindJa, ...skillEditsJa, ...accountJa, ...updateJa, ...permissionJa,
 } satisfies Messages;

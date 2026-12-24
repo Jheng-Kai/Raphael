@@ -1,6 +1,6 @@
 import { proactiveRu } from "./proactive-catalogs";
 import { updateRu } from "./update-catalogs";
-import { rewindRu } from "./rewind-catalogs";
+import { rewindRu } from "./rewind-catalogs"; import { skillEditsRu } from "./skill-edit-catalogs";
 import { accountRu } from "./account-catalogs";
 import { permissionRu } from "./permission-catalogs";
 import { tourRu } from "./tour-catalogs";
@@ -2311,5 +2311,5 @@ export const ru = {
   "report.allWellNoLimit": "《Уведомление. Всё в порядке.》",
   "usage.weeklyOpus": "Недельный лимит · Opus",
   "usage.weeklySonnet": "Недельный лимит · Sonnet",
-  ...tourRu, ...analysisRu, ...proactiveRu, ...rewindRu, ...accountRu, ...updateRu, ...permissionRu,
+  ...tourRu, ...analysisRu, ...proactiveRu, ...rewindRu, ...skillEditsRu, ...accountRu, ...updateRu, ...permissionRu,
 } satisfies Messages;

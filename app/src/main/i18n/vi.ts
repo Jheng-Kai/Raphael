@@ -1,6 +1,6 @@
 import { proactiveVi } from "./proactive-catalogs";
 import { updateVi } from "./update-catalogs";
-import { rewindVi } from "./rewind-catalogs";
+import { rewindVi } from "./rewind-catalogs"; import { skillEditsVi } from "./skill-edit-catalogs";
 import { accountVi } from "./account-catalogs";
 import { permissionVi } from "./permission-catalogs";
 import { tourVi } from "./tour-catalogs";
@@ -2311,5 +2311,5 @@ export const vi = {
   "report.allWellNoLimit": "《Thông báo. Mọi thứ ổn.》",
   "usage.weeklyOpus": "Hạn mức hằng tuần · Opus",
   "usage.weeklySonnet": "Hạn mức hằng tuần · Sonnet",
-  ...tourVi, ...analysisVi, ...proactiveVi, ...rewindVi, ...accountVi, ...updateVi, ...permissionVi,
+  ...tourVi, ...analysisVi, ...proactiveVi, ...rewindVi, ...skillEditsVi, ...accountVi, ...updateVi, ...permissionVi,
 } satisfies Messages;
