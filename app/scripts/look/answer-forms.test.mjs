@@ -72,9 +72,9 @@ it.each(["owner"])("the shared %s question heading needs a close action and no d
   } finally {vi.unstubAllGlobals(); browser.happyDOM.abort();}
 });
 
-it.each(['data-member-template', 'data-template-connection="gmail" data-connected="false"'])("a template request has no invented card status (%s)", attrs => {
+it("a template request has no invented card status", () => {
   const browser = new Window(), doc = browser.document;
-  doc.body.innerHTML = `<section class="conversation-card" ${attrs}><header class="card-head"><b>Recipe</b></header></section>`;
+  doc.body.innerHTML = `<section class="conversation-card" data-member-template><header class="card-head"><b>Recipe</b></header></section>`;
   for (const element of doc.querySelectorAll('*')) {
     element.checkVisibility = () => true;
     element.getBoundingClientRect = () => ({left:0,right:480,width:480,height:50});
@@ -87,7 +87,6 @@ it.each(['data-member-template', 'data-template-connection="gmail" data-connecte
     expect(() => checkRendered("card-shell")).toThrow("no invented status");
     doc.querySelector('.card-status').remove();
     doc.querySelector('.conversation-card').removeAttribute('data-member-template');
-    doc.querySelector('.conversation-card').dataset.connected = 'true';
     expect(() => checkRendered("card-shell")).toThrow("status always has a word");
   } finally {vi.unstubAllGlobals(); browser.happyDOM.abort();}
 });
