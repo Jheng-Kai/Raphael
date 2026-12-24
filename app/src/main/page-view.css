@@ -1,5 +1,9 @@
 .ra-stage.is-page { --pgv-join: calc(var(--sp-1) + var(--hair)); --pgv-strip: 42px; --pgv-under: calc(var(--pgv-dock, 0px) + var(--sp-1) + var(--pgv-say, 0px) + var(--sp-2)); display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
 .ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock) { display: none; }
+.au-room-pane > .room-side-thread.ra-stage.is-page { position: absolute; margin-right: 0; }
+.room-side-thread.ra-stage.is-page > header[data-window-drag] { position: absolute; inset: 0 0 auto; z-index: 2; display: flex; gap: var(--sp-2); pointer-events: none; }
+.room-side-thread.ra-stage.is-page > header > button { pointer-events: auto; }
+.room-side-thread.ra-stage.is-page > header > b { min-width: 0; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-pill); background: var(--rise); }
 .ra-stage.is-page > .ra-scroll { grid-area: 1 / 1; visibility: hidden; }
 .ra-stage.is-page > .ra-scroll .live-presence { display: none; }
 .ra-stage.is-page > .pgv { grid-area: 1 / 1 / 3 / 2; }

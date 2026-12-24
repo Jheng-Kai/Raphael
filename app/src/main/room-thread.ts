@@ -83,7 +83,14 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     composer.setTaskState(history.messages.some(message => message.status === "running") || ["queued", "running"].includes(history.exchange?.state ?? "") ? "running" : "idle");
     await questions.load();
   };
-  const pagesHost = mountPages(pane.querySelector<HTMLElement>(".room-side-scroll")!, { place: (id, text) => composer.placePageText(id, text),
+  const scroll = pane.querySelector<HTMLElement>(".room-side-scroll")!, dock = pane.querySelector<HTMLElement>(".room-thread-dock")!;
+  const pageLayout = (open: boolean): void => {
+    pane.classList.toggle("ra-stage", open);
+    scroll.classList.toggle("ra-scroll", open);
+    dock.classList.toggle("ra-dock", open);
+  };
+  const pagesHost = mountPages(scroll, { place: (id, text) => composer.placePageText(id, text),
+    shell: { fold: () => pageLayout(true), unfold: () => pageLayout(false) },
     people: () => ({ nameOf: id => people.members.find(person => person.id === id)?.name ?? "", colorOf: id => memberColor(people.members.find(person => person.id === id) ?? { id }) }) });
   const composer = createChatComposer({
     pages: {
@@ -130,10 +137,10 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   waiting.delete(side);
   if (held) composer.setDraft(held.text, held.files, held.pageId, held.failed);
   openThreads.set(side, back => composer.giveBack(back.text, back.files, back.pageId, !!back.failed));
-  pane.querySelector(".room-thread-dock")!.append(composer.el);
+  dock.append(composer.el);
   const drop = mountStageDrop(pane, () => composer.el, files => { if (alive) composer.addFiles(files); });
   const questions = createBackgroundQuestions({ memberId: () => 0, roomId: () => roomId, threadId: () => side, changed });
-  pane.querySelector(".room-thread-dock")!.prepend(questions.element);
+  dock.prepend(questions.element);
   mountConversationCardActions(pane, () => app.go("settings", "connections"));
   const stopOwner = mountOwnerQuestions(pane, () => { void refresh().catch(error => toaster.info(describeError(error), composer.el)); });
   const stopRich = mountRichContent(pane);

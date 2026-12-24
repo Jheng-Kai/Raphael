@@ -396,8 +396,8 @@ test("the way back is the round arrow at the header's top left, named 返回, wh
   expect(document.querySelector(".pgv-title")).toBeNull();
   expect(document.querySelector(".pgv")!.getAttribute("aria-label")).toBe("藍色背包 <b>");
   arrow.click();
-  expect(arrow.hidden).toBe(true);
-  expect(pill.hidden).toBe(true);
+  expect(arrow.isConnected).toBe(false);
+  expect(pill.isConnected).toBe(false);
 });
 
 test("an open page takes the whole area: the details panel is folded while it stands and is given back when it is put away", async () => {
@@ -1048,4 +1048,25 @@ test("what the owner left on the page goes to the core for that page, and nothin
   window.dispatchEvent(elsewhere);
   expect(keep).toHaveBeenCalledTimes(1);
   keep.mockRestore();
+});
+
+test("closing a page restores the original header and releases its controls on every visit", async () => {
+  const { thread, frame, pages } = mount();
+  await flush();
+  const head = document.querySelector(".mb-head")!, before = head.innerHTML;
+  const save = vi.spyOn(api, "pageSave").mockResolvedValue({ place: "downloads", folder: "Downloads" });
+  let oldBack: HTMLButtonElement | undefined, oldShare: HTMLButtonElement | undefined;
+  for (let visit = 0; visit < 10; visit++) {
+    openPage(thread, frame);
+    oldBack?.click();
+    oldShare?.click();
+    expect(pages.shown()?.id).toBe("p1");
+    expect(save).not.toHaveBeenCalled();
+    expect(head.querySelectorAll("[data-page-back]")).toHaveLength(1);
+    oldBack = back();
+    oldShare = head.querySelector<HTMLButtonElement>(".pgv-act")!;
+    if (visit === 9) pages.dispose(); else pages.close();
+    expect(head.innerHTML).toBe(before);
+  }
+  expect(document.querySelector(".pgv")).toBeNull();
 });

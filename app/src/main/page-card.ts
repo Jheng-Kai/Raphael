@@ -581,7 +581,7 @@ export function mountPages(thread: HTMLElement, o: { place(pageId: string, text:
     if (signal.aborted) return;
     controller.abort(); stopInput();
     changes.disconnect(); themes.disconnect();
-    reports?.close(); pageView?.close();
+    reports?.close(); pageView?.dispose();
     for (const live of frames.values()) {
       clearTimeout(live.drawTimer); clearTimeout(live.settle);
       live.roomWatch?.disconnect();

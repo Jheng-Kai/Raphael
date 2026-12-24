@@ -21,6 +21,7 @@ export interface PageView {
   readonly body: HTMLElement;
   open(page: PageViewOpen): void;
   close(): void;
+  dispose(): void;
   shown(): { id: string; kind: "page" | "report"; title: string } | null;
   watchClose(done: () => void): void;
   sent(): Promise<void> | null;
@@ -59,7 +60,8 @@ function replyOpening(thread: HTMLElement | null) {
 export interface PageShell { fold(): void; unfold(): void; face?(size: number): string }
 
 export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
-  const pane = stage.parentElement;
+  const side = stage.matches(".room-side-thread");
+  const pane = side ? stage : stage.parentElement;
   const thread = stage.querySelector<HTMLElement>(".room-side-scroll > .thread, .ra-scroll > .thread") ?? stage.querySelector<HTMLElement>(".thread");
   let view: HTMLElement | null = null;
   let body: HTMLElement;
@@ -73,7 +75,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   let awaiting: { key?: string; words: string } | null = null;
   let observer: MutationObserver | null = null;
   let frame = 0;
-  const dock = stage.querySelector<HTMLElement>(":scope > .ra-dock");
+  const dock = stage.querySelector<HTMLElement>(":scope > .ra-dock, :scope > .room-thread-dock");
   let foot: ResizeObserver | null = null;
   const gesture = cancelGesture();
 
@@ -136,20 +138,33 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     view.innerHTML = `<div class="pgv-body"></div><div class="pgv-status" role="status" hidden></div>`;
     body = view.querySelector<HTMLElement>(".pgv-body")!;
     status = view.querySelector<HTMLElement>(".pgv-status")!;
-    stage.insertBefore(view, stage.querySelector(":scope > .ra-dock"));
-    const slot = pane?.querySelector<HTMLElement>(":scope > .mb-head .mb-head-l, :scope > .mb-head .room-picker");
+    stage.insertBefore(view, dock);
+    return view;
+  }
+
+  function attachHeader(): void {
+    const slot = pane?.querySelector<HTMLElement>(side ? ":scope > header" : ":scope > .mb-head .mb-head-l, :scope > .mb-head .room-picker");
     if (slot) {
       slot.insertAdjacentHTML("afterbegin", backButton(t("chooser.back"), ' data-page-back hidden', "ra-tool pgv-back"));
-      back = slot.querySelector<HTMLButtonElement>("[data-page-back]");
-      back!.addEventListener("click", goBack);
+      back = slot.firstElementChild as HTMLButtonElement;
+      back.addEventListener("click", goBack);
     }
-    tools = pane?.querySelector<HTMLElement>(":scope > .mb-head .ra-tools") ?? null;
+    tools = pane?.querySelector<HTMLElement>(side ? ":scope > header" : ":scope > .mb-head .ra-tools") ?? null;
     const centre = pane?.querySelector<HTMLElement>(":scope > .mb-head .mb-head-c");
     if (centre) {
       centre.insertAdjacentHTML("beforeend", '<span class="pgv-pill" hidden></span>');
-      pill = centre.querySelector<HTMLElement>(":scope > .pgv-pill");
+      pill = centre.lastElementChild as HTMLElement;
     }
-    return view;
+  }
+
+  function detachHeader(): void {
+    back?.removeEventListener("click", goBack);
+    back?.remove();
+    back = null;
+    pill?.remove();
+    pill = null;
+    drawAction();
+    tools = null;
   }
 
   function drawPill(): void {
@@ -158,19 +173,24 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     pill.innerHTML = current ? `${ico("report")}<span class="pgv-pill-t">${esc(current.title)}</span>` : "";
   }
 
+  function runAction(): void { current?.action?.run(); }
+
   function drawAction(): void {
+    act?.removeEventListener("click", runAction);
     act?.remove();
     act = null;
     const action = current?.action;
     if (!action || !tools) return;
-    tools.insertAdjacentHTML("afterbegin", iconButton(action.icon, action.label, " data-page-act", "ra-tool pgv-act"));
-    act = tools.querySelector<HTMLButtonElement>(":scope > [data-page-act]");
-    act!.addEventListener("click", () => current?.action?.run());
+    const close = tools.querySelector(":scope > [data-thread-close]");
+    (close ?? tools).insertAdjacentHTML(close ? "beforebegin" : "afterbegin", iconButton(action.icon, action.label, " data-page-act", "ra-tool pgv-act"));
+    act = (close ? close.previousElementSibling : tools.firstElementChild) as HTMLButtonElement;
+    act.addEventListener("click", runAction);
   }
 
   function open(page: PageViewOpen): void {
     const host = element();
     const same = current?.id === page.id && !host.hidden;
+    if (!current) attachHeader();
     current = page;
     window.addEventListener("keydown", escape);
     host.setAttribute("aria-label", page.title);
@@ -213,9 +233,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     pane?.removeAttribute("data-conversation-page");
     delete stage.dataset.pageKind;
     unwatchFoot();
-    if (back) back.hidden = true;
-    drawPill();
-    drawAction();
+    detachHeader();
     page.leave();
     shell?.unfold();
     if (page.opener?.isConnected) page.opener.focus({ preventScroll: true });
@@ -235,6 +253,7 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
     get body() { element(); return body; },
     open,
     close,
+    dispose() { close(); view?.remove(); },
     shown: () => (current ? { id: current.id, kind: current.kind, title: current.title } : null),
     watchClose: done => { closing.push(done); },
     sent() {

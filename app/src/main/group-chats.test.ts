@@ -376,7 +376,23 @@ test("a page in a room's side thread opens instead of staying in its loading sta
   await flush();
   try {
     expect(api.pagesOpen).toHaveBeenCalledWith("side-page", expect.anything());
-    expect(view.el.querySelector(".room-side-thread .pg-card .pg-frame")).not.toBeNull();
+    const pane = view.el.querySelector<HTMLElement>(".room-side-thread")!;
+    const header = view.el.querySelector(":scope > .mb-head")!, before = header.innerHTML;
+    const frame = pane.querySelector<HTMLIFrameElement>(".pg-card .pg-frame")!;
+    frame.dispatchEvent(new Event("load"));
+    pane.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+    expect(pane.matches(".ra-stage.is-page")).toBe(true);
+    expect(pane.querySelector(":scope > .pgv .pgv-frame-box > iframe")).toBe(frame);
+    expect(pane.querySelector(":scope > .ra-dock > .composer")).not.toBeNull();
+    expect(pane.querySelector(":scope > .ra-scroll")).not.toBeNull();
+    expect(header.innerHTML).toBe(before);
+    pane.querySelector<HTMLButtonElement>("header [data-page-back]")!.click();
+    expect(pane.querySelector(".pg-card .pg-frame")).toBe(frame);
+    expect(pane.matches(".ra-stage")).toBe(false);
+    pane.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
+    pane.querySelector<HTMLButtonElement>("[data-thread-close]")!.click();
+    expect(pane.isConnected).toBe(false);
+    expect(header.innerHTML).toBe(before);
   } finally { api.roomMessages.mockReset(); view.close(); }
 });
 
