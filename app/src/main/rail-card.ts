@@ -63,7 +63,7 @@ export function railCard(nav: HTMLElement): () => void {
     if (!row?.isConnected || row.closest('[hidden], [inert], .mb-sec[data-open="false"]')) { hide(); return; }
     const own = row.querySelector<HTMLElement>(".mb-row-p");
     const waits = row.querySelector(':scope > [data-light="waiting"]');
-    const title = row.querySelector("b")?.textContent ?? row.getAttribute("aria-label") ?? "";
+    const title = row.querySelector("b")?.textContent ?? row.dataset.name ?? row.getAttribute("aria-label") ?? "";
     const state = waits ? "" : row.querySelector<HTMLElement>(":scope > [data-presence-member]")?.dataset.tooltip ?? "";
     const words = own?.textContent ?? row.dataset.line ?? "";
     const repeated = !!own || row.matches(".rz-entry") && waits?.getAttribute("aria-label") === words;
@@ -102,7 +102,7 @@ export function railCard(nav: HTMLElement): () => void {
     draw();
     if (!row || card.hidden) return;
     observer.observe(row, { subtree: true, childList: true, characterData: true, attributeOldValue: true,
-      attributeFilter: ["aria-describedby", "aria-label", "data-line", "data-light", "data-tooltip", "hidden"] });
+      attributeFilter: ["aria-describedby", "aria-label", "data-line", "data-light", "data-name", "data-tooltip", "hidden"] });
     for (let parent = row.parentElement; parent && parent !== nav; parent = parent.parentElement) {
       observer.observe(parent, { childList: true, attributeOldValue: true, attributeFilter: ["hidden", "inert", "data-open"] });
     }

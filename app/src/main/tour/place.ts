@@ -61,7 +61,7 @@ function candidate(side: Side, input: PlaceInput): Placement & { all: Box } {
     return { ...group(input, spot.left - SPOT_GAP - width, vertical, input.slimeFirst ? "after" : "before"), side };
   }
   if (side === "above" || side === "below") {
-    const top = side === "above" ? spot.top - SPOT_GAP - bubble.height : spot.top + spot.height + SPOT_GAP;
+    const top = side === "above" ? spot.top - SPOT_GAP - bubble.height : spot.top + spot.height + Math.max(SPOT_GAP, slime - bubble.height);
     const slimeLeft = align === "start" ? spot.left : spot.left + spot.width / 2 - slime / 2;
     const after = input.slimeFirst || slimeLeft + slime + GROUP_GAP + bubble.width <= view.width - EDGE;
     const placed = group(input, slimeLeft, top, after ? "after" : "before");
