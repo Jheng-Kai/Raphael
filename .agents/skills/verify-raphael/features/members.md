@@ -513,7 +513,7 @@ A slime moves in two places only: a member's row or tile in the left list while 
 | done | two happy arcs |
 | error | two sad arcs |
 
-Each change is a blink of 220 ms (`changeEyes`); with reduced motion the shapes change at once.
+Each change is a blink of 220 ms (`changeEyes`); with reduced motion the shapes change at once. Open eyes also blink on their own (`slime-blink.ts`): one face at a time, each about every five seconds, never with reduced motion or in a hidden window.
 
 Thinking (`slime-dots.ts`, `slime.css`): a slime that moves stays as it is for 400 ms, then its body shrinks into a dot that parts into three (360 ms), and the three light one after another, one round in 1.3 s. When the thought ends, at whatever moment, the dots go back into the body (320 ms). The dots are three HTML elements over the resting vector, so thinking has no strips; a redraw or a return to sight carries on from the same moment. A very dark body in the dark theme and a very pale one in the light theme have their dots mixed with the text's colour (`data-shade`). With reduced motion the dots stand still. A press does not squash a thinking slime. To see it: send a message and watch the member's row and the line under the message; a reply that comes within 400 ms shows no dots.
 

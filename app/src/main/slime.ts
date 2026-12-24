@@ -1,5 +1,6 @@
 import "./slime.css";
 import { t } from "./i18n";
+import { startBlinking } from "./slime-blink";
 import { motionStrips } from "./slime-cels";
 import { DOTS, dotsHTML, leaveDots, startDots, type Shade } from "./slime-dots";
 import { calm, changeEyes, eyesHTML, followPointer, lookAgain } from "./slime-eyes";
@@ -511,6 +512,7 @@ function listen(): void {
   if (hearing || typeof document === "undefined") return;
   hearing = true;
   followPointer();
+  startBlinking();
   document.addEventListener("animationend", event => {
     if (event.animationName === 'slime-idle-hide') {
       const svg=(event.target as Element).closest<SVGElement>('svg.slime');
