@@ -64,6 +64,7 @@ import { sizeFieldsByScript } from "../shared/field-sizing";
 import { installWindowZoom } from "./window-zoom";
 import { setPageZoom } from "./frame-zoom";
 import { followDisplay, setPixelGrid } from "./pixel-grid";
+import { followPaneWidth } from "./pane-width";
 import { stopOffscreenSlimes } from "./slime-offscreen";
 import { watchChipRows } from "./chip-scroll";
 import type { PageArgument, AppContext, DeviceSettings, MainEvent, MainPageId, Page, PageId } from "./types";
@@ -126,6 +127,7 @@ function mountWindowChrome(): void {
   markPlatform();
   const chrome = document.getElementById("window-chrome")!;
   followConversationChrome(document.getElementById("main")!, chrome);
+  followPaneWidth(document.getElementById("main")!);
   const translate = (): void =>
     labelWindowControls(chrome, {
       controls: t("window.controls"),

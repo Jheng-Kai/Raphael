@@ -1,0 +1,34 @@
+// @vitest-environment happy-dom
+import { readdirSync, readFileSync } from "node:fs";
+import { expect, test, vi } from "vitest";
+import { followPaneWidth } from "./pane-width";
+
+test("the pane is marked narrow or slim only when its width crosses a limit, so a drag writes nothing between them", async () => {
+  let tell: (width: number) => void = () => {};
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: (entries: { contentRect: { width: number } }[]) => void) { tell = width => callback([{ contentRect: { width } }]); }
+    observe(): void {}
+    disconnect(): void {}
+  });
+  const pane = document.createElement("main");
+  followPaneWidth(pane);
+  const writes: string[] = [];
+  const watch = new MutationObserver(records => { for (const _ of records) writes.push(pane.className); });
+  watch.observe(pane, { attributes: true });
+  for (const width of [1100, 900, 761, 760, 700, 601, 600, 500, 0, 640, 800]) tell(width);
+  await Promise.resolve();
+  expect(writes).toHaveLength(4);
+  expect(pane.className).toBe("");
+  watch.disconnect();
+  vi.unstubAllGlobals();
+});
+
+test("the main pane is not a query container, which would style the whole conversation again at every width it takes", () => {
+  const sheets = readdirSync("src/main", { recursive: true, encoding: "utf8" }).filter(file => file.endsWith(".css"));
+  for (const file of sheets) {
+    const css = readFileSync(`src/main/${file}`, "utf8");
+    expect(css, file).not.toMatch(/container(-name)?:\s*main\b/);
+    expect(css, file).not.toMatch(/@container main\b/);
+  }
+  expect(readFileSync("src/main/main.ts", "utf8")).toContain("followPaneWidth(");
+});

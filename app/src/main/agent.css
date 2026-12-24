@@ -666,13 +666,11 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
   .page-agent .btn.ra-tool .i { width: 20px; height: 20px; }
 }
 
-@container main (max-width: 760px) {
-  .bubble { max-width: 86%; }
-  .owner-message { max-width: 86%; }
-  .ra { max-width: 100%; }
-  .ask-card { grid-template-columns: var(--pa-ask-face) minmax(0, 1fr); }
-  .ask-row { grid-column: 1 / -1; justify-content: flex-end; }
-}
+:where(.main.is-narrow) .bubble { max-width: 86%; }
+:where(.main.is-narrow) .owner-message { max-width: 86%; }
+:where(.main.is-narrow) .ra { max-width: 100%; }
+:where(.main.is-narrow) .ask-card { grid-template-columns: var(--pa-ask-face) minmax(0, 1fr); }
+:where(.main.is-narrow) .ask-row { grid-column: 1 / -1; justify-content: flex-end; }
 
 @media (max-height: 860px) {
   .page-agent { --pa-gap: var(--sp-5); --pa-gap-in: var(--sp-3); }
