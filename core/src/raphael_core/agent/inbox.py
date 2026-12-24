@@ -1,6 +1,8 @@
 # Adapted from NousResearch/hermes-agent (MIT).
 
 import json
+import logging
+import sqlite3
 import uuid
 from contextlib import contextmanager
 
@@ -8,12 +10,62 @@ from .interruption import CLOSED, CONTINUATION
 from .persona import PREFIXES, fixed_language, phrase
 from .receipts import ChannelReceipts
 
+logger = logging.getLogger(__name__)
+
 
 class AgentInbox:
     def __init__(self, conn, history, now_ms):
         self.conn, self.history, self.now_ms = conn, history, now_ms
         self.boot_id = uuid.uuid4().hex
         self.receipts = ChannelReceipts(conn, now_ms)
+        self.failed_saves = {}
+        self._pending_settlements = {}
+
+    def record_result(self, turn_id, session_id, *, status, **fields):
+        if status in ("running", "confirm"):
+            self.history.resolve(turn_id, status=status, **fields)
+            return status
+        for attempt in range(2):
+            try:
+                self.history.resolve(turn_id, status=status, **fields)
+                return status
+            except sqlite3.Error as error:
+                logger.warning("Could not save the turn ending on attempt %d: %s", attempt + 1, type(error).__name__)
+        self.fail_save(turn_id, session_id)
+        return "error"
+
+    def fail_save(self, turn_id, session_id):
+        self.failed_saves[turn_id] = session_id
+        self._close_failed_turn(turn_id, session_id)
+
+    def _close_failed_turn(self, turn_id, session):
+        try:
+            with self.conn:
+                changed = self.conn.execute(
+                    "UPDATE agent_turns SET status='error' WHERE id=? AND session_id=?"
+                    " AND status IN ('queued','running','confirm') RETURNING member_id,conversation_id",
+                    (turn_id, session),
+                ).fetchone()
+                if changed:
+                    self.conn.execute(
+                        "UPDATE agent_inbox SET state='terminal',outcome='failed',settled_at_ms=?"
+                        " WHERE turn_id=? AND state='started' AND boot_id=?",
+                        (self.now_ms(), turn_id, self.boot_id),
+                    )
+        except sqlite3.Error:
+            return None
+        del self.failed_saves[turn_id]
+        return tuple(changed) if changed else None
+
+    def retry_failed_saves(self):
+        recovered = set()
+        for turn_id, session in list(self.failed_saves.items()):
+            if scope := self._close_failed_turn(turn_id, session):
+                recovered.add(scope)
+        for turn_id, (outcome, claim) in list(self._pending_settlements.items()):
+            if self.settle(turn_id, outcome, claim=claim):
+                recovered.add((claim["member_id"], claim["conversation_id"]))
+        return recovered
 
     def find(self, member, conversation, request):
         return self.conn.execute(
@@ -114,16 +166,29 @@ class AgentInbox:
             return True
 
     def settle(self, turn_id, outcome, *, claim=None):
+        if turn_id in self.failed_saves:
+            return False
         condition = "state!='terminal'"
         params = (outcome, self.now_ms(), turn_id)
         if claim is not None:
             condition = "state='started' AND request_id=? AND boot_id=?"
             params += (claim["request_id"], claim["boot_id"])
-        with self.conn:
-            return bool(self.conn.execute(
-                "UPDATE agent_inbox SET state='terminal',outcome=?,settled_at_ms=? "
-                f"WHERE turn_id=? AND {condition}", params,
-            ).rowcount)
+        try:
+            with self.conn:
+                settled = self.conn.execute(
+                    "UPDATE agent_inbox SET state='terminal',outcome=?,settled_at_ms=? "
+                    f"WHERE turn_id=? AND {condition}", params,
+                ).rowcount
+        except sqlite3.Error as error:
+            if claim is None:
+                raise
+            logger.warning("Could not settle a finished request: %s", type(error).__name__)
+            self._pending_settlements[turn_id] = outcome, {
+                key: claim[key] for key in ("member_id", "conversation_id", "request_id", "boot_id")
+            }
+            return False
+        self._pending_settlements.pop(turn_id, None)
+        return bool(settled)
 
     def stopping(self, session_id, *, turn_id=None):
         with self.conn:

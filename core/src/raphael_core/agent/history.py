@@ -547,6 +547,7 @@ class AgentHistory:
         model: str | None = None,
         route: str | None = None,
         failure: dict | None = None,
+        steps: Sequence[Step] = (),
     ) -> bool:
         with self._conn:
             cursor = self._conn.execute(
@@ -560,6 +561,7 @@ class AgentHistory:
                     "SELECT question FROM agent_turns WHERE id = ?", (turn_id,)
                 ).fetchone()
                 self._index(turn_id, row[0], text, detail)
+                self._insert_steps(turn_id, steps)
         return cursor.rowcount > 0
 
     def changes(self, after_id: int, turn_ids: list[int], limit: int, *, member_id: int,

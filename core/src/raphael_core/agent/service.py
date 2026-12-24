@@ -1389,6 +1389,8 @@ class AgentService:
         )
 
     async def _queue_ask(self, ask):
+        for recovered in self._inbox.retry_failed_saves():
+            self._start_drain(recovered)
         scope = (ask.speaker.id, ask.conversation_id)
         lock = self._admissions.setdefault(scope, asyncio.Lock())
         self._admitting.append(ask)
@@ -2435,14 +2437,8 @@ class AgentService:
         if not turn_id:
             return
         cost, run.recorded_cost = run.ledger.total - run.recorded_cost, run.ledger.total
-        if steps:
-            self._write(lambda: self._history.add_steps(turn_id, steps))
-        self._write(
-            lambda: self._history.resolve(
-                turn_id, prefix=prefix, text=text, status=status, detail=detail,
-                cost_usd=cost, model=run.ledger.model,
-            )
-        )  # fmt: skip
+        self._inbox.record_result(turn_id, run.context.session_id, prefix=prefix, text=text, status=status,
+                                  detail=detail, cost_usd=cost, model=run.ledger.model, steps=steps)
         self._turn_changed(turn_id)
 
     def _settle_unheard(self, run: ComputerRun) -> None:
@@ -6183,17 +6179,8 @@ class AgentService:
                      if message['kind'] == 'reply']
             if saved:
                 text = '\n\n'.join(filter(None, [*saved, text]))
-        self._write(
-            lambda: self._history.resolve(
-                pending.turn_id,
-                prefix=prefix,
-                text=text,
-                status=status,
-                detail=detail,
-                cost_usd=cost_usd,
-                model=model,
-            )
-        )
+        self._inbox.record_result(pending.turn_id, pending.session_id, prefix=prefix, text=text, status=status,
+                                  detail=detail, cost_usd=cost_usd, model=model)
         if turn is not None and (turn.source != VOICE or turn.member_id != 0) and text:
             self._write(lambda: self._history.add_message(
                 pending.turn_id, "reply", compose(prefix, reply_text, None)
@@ -6831,6 +6818,8 @@ class AgentService:
         return {"text": text if text and self.turn(turn_id) == turn and self._prediction_current(turn) else ""}
 
     async def _history_list(self, params: dict) -> dict:
+        for recovered in self._inbox.retry_failed_saves():
+            self._start_drain(recovered)
         member_id = self._member_param(params)
         limit = _opt_int(params, "limit")
         before_id = _opt_int(params, "before_id")
@@ -6924,6 +6913,8 @@ class AgentService:
         works = self._history.get_many(work_ids)
         views = []
         for turn in turns:
+            if self._inbox.failed_saves.get(turn.id) == turn.session_id:
+                turn = replace(turn, status="error")
             task, task_steps = tasks.get(turn.id or 0, (None, []))
             turn_steps = task_steps if turn.route == "routine" and task else (
                 [_step_view(step) for step in steps.get(turn.id or 0, [])] + task_steps)
@@ -7362,12 +7353,11 @@ class AgentService:
                     ask.conversation_id = self.conversations.main(member_id)
             if ask.turn_id:
                 turn_id = ask.turn_id
-                self._history.resolve(
-                    turn_id, prefix=prefix, text=text, detail=detail, status=status,
+                status = self._inbox.record_result(
+                    turn_id, ask.session_id, prefix=prefix, text=text, detail=detail, status=status,
                     cost_usd=max(cost - ask.recorded_cost, 0.0), model=ledger.model,
-                    route="exchange" if ask.nested else route, failure=failure,
+                    route="exchange" if ask.nested else route, failure=failure, steps=ask.steps[ask.recorded_steps:],
                 )
-                self._history.add_steps(turn_id, ask.steps[ask.recorded_steps:])
             else:
                 with self._inbox.message_transaction(ask):
                     turn_id = self._history.add(
@@ -7388,6 +7378,18 @@ class AgentService:
                     if claim_inputs:
                         self._claim_inputs(ask, turn_id)
                 ask.turn_id = turn_id
+        except sqlite3.Error as exc:
+            if route == "owner_input" and not ask.turn_id:
+                raise
+            logger.warning("Could not write the turn to the history: %s", type(exc).__name__)
+            if not ask.turn_id or status in ("running", "confirm"):
+                return 0
+            self._inbox.fail_save(ask.turn_id, ask.session_id)
+            self._turn_changed(ask.turn_id, member_id)
+            return ask.turn_id
+        ask.recorded_cost = cost
+        ask.recorded_steps = len(ask.steps)
+        try:
             ledger.turn_id, ledger.conversation_id = turn_id, ask.conversation_id
             if ledger.member_id is None:
                 ledger.member_id = member_id
@@ -7399,16 +7401,12 @@ class AgentService:
                 from ..memory.tool_events import record as record_tool_event
                 if loaded := slash_skill(ask.text):
                     record_tool_event(self._conn, turn_id, "slash", SKILL_READ, {"name": loaded[0]}, {"text": loaded[1]}, ok=True)
-            ask.recorded_cost = cost
             from ..brain.runs import save_metrics
-            save_metrics(self._metrics_conn, "turn", turn_id, ask.started_at_ms,
-                         None if status in ("running", "confirm") else self._now_ms(), ledger.calls[ask.call_base:])
-            ask.recorded_steps = len(ask.steps)
+            with self._metrics_conn:
+                save_metrics(self._metrics_conn, "turn", turn_id, ask.started_at_ms,
+                             None if status in ("running", "confirm") else self._now_ms(), ledger.calls[ask.call_base:])
         except sqlite3.Error as exc:
-            if route == "owner_input" and not ask.turn_id:
-                raise
-            logger.warning("Could not write the turn to the history: %s", type(exc).__name__)
-            return 0
+            logger.warning("Could not save the turn's extra records: %s", type(exc).__name__)
         self._turn_changed(turn_id, member_id)
         if turn_id in self._consulting and status not in ("running", "confirm"):
             self._consulting.discard(turn_id)
