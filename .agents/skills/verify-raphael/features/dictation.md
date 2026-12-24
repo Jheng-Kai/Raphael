@@ -687,10 +687,8 @@ differences are intentional; the shared button height, palette and type remain.
 
 ## Overview layout and microphone locale
 
-Overview totals always use a 2 by 2 grid. At the 700px dictation-container threshold,
-shortcuts occupy the right column beside the totals and end with them; activity runs under both.
-Narrow order is totals, activity, shortcuts. History
-and dictionary CSS keep their rules. Locale sweep excludes known OS microphone device
+Overview totals stand four in one row from a 676px dictation container (a tile of about 160px), and two by two below
+it. The order is totals, activity, shortcuts, all on the page's left and right edges. Locale sweep excludes known OS microphone device
 names (full or the displayed prefix before a parenthesized driver) only within
 [data-k=mic], [data-ob=mic] or .mic-ctl controls. Automatic and surrounding app copy
 remain checked. Names outside those controls remain checked.

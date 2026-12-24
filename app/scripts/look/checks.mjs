@@ -7395,7 +7395,7 @@ export function checkRendered(name, context = {}) {
   }
   if(name === "dictation-layout") {
     const cards=[...document.querySelectorAll('.page-overview .icard')].map(el=>el.getBoundingClientRect()), keys=document.querySelector('.keys-card').getBoundingClientRect(), activity=document.querySelector('.activity').getBoundingClientRect();
-    const columns=document.querySelector('.dictation-content').clientWidth>=700?4:2;
+    const columns=document.querySelector('.dictation-content').clientWidth>=676?4:2;
     require(cards.length===4 && Math.abs(cards[0].top-cards[1].top)<1 && (columns===4 ? Math.abs(cards[0].top-cards[3].top)<1 : cards[2].top>cards[0].bottom),"dictation stats form one row, or two rows when narrow");
     require(activity.top>=cards[3].bottom && keys.top>=activity.bottom,"the order is stats, activity, shortcuts");
     for (const box of [keys,activity]) require(Math.abs(box.left-cards[0].left)<1 && Math.abs(box.right-Math.max(cards[1].right,cards[3].right))<1,"the cards share the tiles' edges");
