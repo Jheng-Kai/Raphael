@@ -3,8 +3,10 @@ import { messagePreviewMeasure } from "./message-preview";
 import { patchThread } from "./thread-diff";
 import { setPixelGrid } from "./pixel-grid";
 import { afterEach, expect, test, vi } from "vitest";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import ts from "typescript-6";
 import { followLines, keepReadingPlace, readLine, SETTLE_MS } from "./reading-place";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -660,9 +662,35 @@ test("a reader who scrolls while the turns settle stays where they scrolled, and
 });
 
 test("a turn marked far takes no container unit: every conversation rule that uses one has a plain rule for it", () => {
-  const css = ["agent.css", "message-rich.css"].map(file => readFileSync(join(__dirname, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")).join("\n");
-  const using = [...css.matchAll(/^\s*([^{}\n]+?) \{[^{}]*\dcq[iw][^{}]*\}/gm)].map(rule => rule[1]);
-  expect(using).toEqual([".ra-body", ".ra-body", ".au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)) > .ans-line > .ans", ".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden]))"]);
+  const seen = new Set<string>(), sheets: string[] = [];
+  const visit = (path: string): void => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    const text = readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+    const stylesheet = path.endsWith(".css");
+    if (stylesheet) sheets.push(text.replace(/\/\*[\s\S]*?\*\//g, ""));
+    const imports = stylesheet ? [...text.matchAll(/@import\s+(?:url\()?["']([^"']+)["']/g)].map(match => match[1])
+      : ts.preProcessFile(text, true, true).importedFiles.map(item => item.fileName);
+    for (const source of imports) {
+      if (!source.startsWith(".")) {
+        if (source.endsWith(".css")) visit(createRequire(path).resolve(source));
+        continue;
+      }
+      const file = join(dirname(path), source);
+      const next = [file + ".ts", join(file, "index.ts"), file].find(candidate => /\.(ts|css)$/.test(candidate) && existsSync(candidate));
+      if (next) visit(next);
+    }
+  };
+  visit(join(__dirname, "main.ts"));
+  const css = sheets.join("\n");
+  const using = [...css.matchAll(/([^{}]+)\{[^{}]*\dcq(?:[iwhb]|min|max)\b[^{}]*\}/gi)].map(rule => rule[1].trim());
+  const independent = /^(?:\.desktop-panel\[data-expanded\]|\.desktop-bar$|\.host-browser-tab$|(?:\.mb-preset-slime )?\.slime-surface$)/;
+  expect(css).toMatch(/\.av\.mb-av\.mb-av-slime \{[^}]*width: round\(var\(--av\), 1px\); height: round\(var\(--av\), 1px\);[^}]*container-type: size;/);
+  expect(using.filter(selector => !independent.test(selector)).sort()).toEqual([
+    ".ra-body", ".ra-body", ".au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)) > .ans-line > .ans",
+    ".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden]))", ".trip-list .trip-gallery .trip-picture, .message-events .trip-list .trip-picture",
+  ].sort());
+  expect(css).toContain(".thread > li[data-far] .trip-list .trip-gallery .trip-picture, .thread > li[data-far] .message-events .trip-list .trip-picture { height: 10rem; }");
   expect(css).toContain(".au-room-pane .thread > li[data-far] .ra-body > .chat-message > .ans-line > .ans { max-width: var(--pa-bw); }");
   expect(css).toContain(".thread > li[data-far] .ra-body { --reply-width: var(--pa-bw); }");
   expect(css).toContain(".thread > li[data-far] .ans:has(> .message-text > .message-table > .rich-scroll) { max-width: var(--pa-bw); }");
