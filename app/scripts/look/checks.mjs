@@ -3520,8 +3520,8 @@ export function checkRendered(name, context = {}) {
         const css = getComputedStyle(node);
         require(!(['auto','scroll'].includes(css.overflowY) && node.scrollHeight > node.clientHeight + 2), `no inner scrollbar: ${node.className}`);
       }
-      const primary = [...card.querySelectorAll('.card-actions,.sc-form,.question-submit')].filter(visible);
-      for (const row of primary) {
+      for (const row of [...card.querySelectorAll('.card-actions,.sc-form,.question-submit')].filter(visible)) {
+        if (row.matches("footer")) require([...row.children].some(visible), "a footer without a visible action takes no space");
         const buttons = [...row.querySelectorAll('button')].filter(visible), pri = buttons.find(button => button.classList.contains('pri'));
         if (pri) {
           require(buttons[0] === pri, 'primary button is first');

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { connectorCardHTML } from "./connector-card";
 import { mountInlineConnectionSetup } from "./connection-setup";
 import { setLocale, t } from "./i18n";
@@ -184,4 +185,28 @@ test("a failed guide opens a local retry without submitting the typed secret", a
   expect(field.value).toBe("synthetic-unsent-key"); expect(connect).not.toHaveBeenCalled();
   expect(JSON.stringify(api.openExternalUrl.mock.calls)).not.toContain("synthetic-unsent-key");
   controller.disconnect();
+});
+
+test("the footer takes no space after setup loads or moves and returns for a visible action", async () => {
+  const css = readFileSync(`${import.meta.dirname}/card.css`, "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain(".conversation-card > footer.card-actions:not(:has(> :not([hidden]))) { display: none; }");
+  api.connectorsToolkit.mockResolvedValue({ slug: "sample", name: "Sample", needs: "key", fields: [{ name: "key", label: "Key", secret: true, required: true }] });
+  const thread = document.body.appendChild(document.createElement("div"));
+  const before = thread.appendChild(document.createElement("div"));
+  before.innerHTML = sampleCard();
+  const { carryInlineSetup } = await import("./connection-setup");
+  const actions = () => thread.querySelectorAll(".conversation-card > footer.card-actions > :not([hidden])");
+  expect(actions()).toHaveLength(1);
+  const controller = mountInlineConnectionSetup(thread, vi.fn());
+  try {
+    await vi.waitFor(() => expect(before.querySelector("input")).not.toBeNull());
+    expect(actions()).toHaveLength(0);
+    const after = document.createElement("div");
+    after.innerHTML = sampleCard();
+    const restore = carryInlineSetup(before, after);
+    before.before(after); restore(); before.remove();
+    expect(actions()).toHaveLength(0);
+    after.querySelector("footer")!.append(document.createElement("button"));
+    expect(actions()).toHaveLength(1);
+  } finally { controller.disconnect(); }
 });

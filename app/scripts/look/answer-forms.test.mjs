@@ -91,7 +91,7 @@ it("a × in a card's head is always shown and ends the head at the right padding
 
 it("a card's buttons stand at the card's right padding, not only at the end of their own row", () => {
   const browser = new Window(), doc = browser.document;
-  doc.body.innerHTML = '<section class="conversation-card"><header class="card-head"><b>Page</b><span class="card-status">Failed</span></header><div class="card-actions"><button class="btn pri">Retry</button></div></section>';
+  doc.body.innerHTML = '<section class="conversation-card"><header class="card-head"><b>Page</b><span class="card-status">Failed</span></header><footer class="card-actions"><button class="btn pri">Retry</button></footer></section>';
   const places = { "card-status": { left: 400, right: 480 }, "card-actions": { left: 0, right: 80 }, "btn pri": { left: 0, right: 80 } };
   for (const element of doc.querySelectorAll('*')) {
     element.checkVisibility = () => true;
@@ -103,6 +103,10 @@ it("a card's buttons stand at the card's right padding, not only at the end of t
     expect(() => checkRendered("card-shell")).toThrow("the card's buttons stand at its right");
     places["card-actions"] = { left: 0, right: 480 };
     places["btn pri"] = { left: 400, right: 480 };
+    expect(() => checkRendered("card-shell")).not.toThrow();
+    doc.querySelector("button").checkVisibility = () => false;
+    expect(() => checkRendered("card-shell")).toThrow("a footer without a visible action");
+    doc.querySelector("footer").checkVisibility = () => false;
     expect(() => checkRendered("card-shell")).not.toThrow();
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
