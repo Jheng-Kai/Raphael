@@ -163,3 +163,11 @@ test("a menu's row steps back while pressed, the completion lists and the langua
   expect(token(dark, "float-pressed")).not.toBe(token(dark, "float-hover"));
   expect(token(light, "float-pressed")).not.toBe(token(light, "float-hover"));
 });
+
+test("under forced colours the row the keyboard stands on has a system-colour outline in every menu", () => {
+  const rule = styles.split("\n").find(line => line.startsWith("@media (forced-colors: active)") && line.includes(".completion-menu"));
+  expect(rule).toBeDefined();
+  for (const row of [".menu button:focus-visible", ".menu .emoji-cell:focus-visible", ".menu .lang-row:has(> .lang-item:focus-visible)", ".completion-menu button.is-active"]) expect(rule).toContain(row);
+  expect(rule).toContain("outline: 2px solid Highlight; outline-offset: -2px;");
+  expect(styles.indexOf(rule!)).toBeGreaterThan(styles.indexOf(".menu button:where(:not(.lang-variant-sel)):focus-visible { outline: none; }"));
+});

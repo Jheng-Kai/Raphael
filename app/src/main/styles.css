@@ -628,6 +628,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu .lang-row > .lang-item:hover, .menu .lang-row > .lang-item:focus-visible { background: transparent; }
 .menu .lang-row:hover:not(:has(> .lang-item[aria-disabled="true"])), :where(:root:not([data-pointing])) .menu .lang-row:has(> .lang-item:focus-visible) { background: var(--hover); }
 .menu .lang-row:has(> .lang-item:active:not([aria-disabled="true"])) { background: var(--pressed); }
+@media (forced-colors: active) { :where(:root[data-keys]) .menu button:focus-visible, :where(:root[data-keys]) .menu .emoji-cell:focus-visible, :where(:root[data-keys]) .menu .lang-row:has(> .lang-item:focus-visible), .completion-menu button.is-active { outline: 2px solid Highlight; outline-offset: -2px; } }
 .menu.lang-variant-menu { width: 260px; max-width: calc(100vw - 24px); }
 .lang-row > .sel.lang-variant-sel { height: var(--h-ctl-sm); border-color: transparent; color: var(--text-2); }
 .lang-row > .sel.lang-variant-sel:is(:hover, [aria-expanded="true"]) { background: transparent; color: var(--text); }
