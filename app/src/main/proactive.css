@@ -45,9 +45,9 @@
 .rz-pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; padding: 18px 0 28px; }
 .pending-questions:not([hidden]) + .ra-scroll .rz-pane { padding-top: 0; }
 .rz-h { margin: var(--sp-3) var(--card-pad) 0; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
-.btn.rz-fold { justify-self: start; gap: 6px; min-height: var(--h-ctl-sm); margin: 4px 0 0; padding: 0 4px; border: 0; background: none; box-shadow: none; font-size: var(--fs-2xs); color: var(--text-2); }
+.btn.rz-fold { justify-self: start; gap: 6px; min-height: var(--h-ctl-sm); margin: var(--sp-1) var(--card-pad) 0; padding: 0; border: 0; background: none; box-shadow: none; font-size: var(--fs-xs); font-weight: var(--weight-regular); color: var(--text-2); }
 .btn.rz-fold:hover:not(:disabled) { background: none; color: var(--text); }
-.rz-fold small { font-size: var(--fs-2xs); color: var(--text-3); }
+.rz-fold small { font-size: inherit; color: var(--text-3); }
 .rz-fold .i { width: 16px; height: 16px; transition: transform 0.18s ease; }
 .rz-fold[aria-expanded="false"] .i { transform: rotate(-90deg); }
 .rz-card { display: grid; grid-template-columns: minmax(0, 1fr); padding: 4px; border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--rise); }
