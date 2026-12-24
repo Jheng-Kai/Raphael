@@ -81,6 +81,12 @@ test("the composer over a page is a small floating pill centred over it, never t
   expect(view).toMatch(/\.cmp-attach \{ order: -1; \}/);
 });
 
+test("the files, a quote and the page's notice stand above the pill as separate surfaces, 8 px apart and none over another", () => {
+  expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock > \.composer \{ row-gap: var\(--sp-2\);/);
+  expect(view).toMatch(/\.composer > :is\(\.cmp-files, \.cmp-quote, \.cmp-page-note, \.quota-chips\) \{ margin: 0; [^}]*border-radius: var\(--r-md\);/);
+  expect(read("styles.css")).toMatch(/--sp-2: 8px;/);
+});
+
 test("words that wrap grow the pill over a page upward a line at a time, the + and the send button staying on its last line, and scroll only past five lines", () => {
   const body = (selector: string): string => view.split(`${selector} {`)[1]?.split("}")[0] ?? "";
   const row = body(".ra-stage.is-page > .ra-dock .composer .cmp-row"), field = body(".ra-stage.is-page > .ra-dock .composer :is(.cmp-input, .cmp-mirror)");
