@@ -627,7 +627,7 @@ function accountName(account: NonNullable<ConnectionGroup["accounts"]>[number], 
 
 const badgeHTML = (kind: "ok" | "warn" | "err" | "idle", text: string): string => `<span class="cs-badge ${kind}">${esc(text)}</span>`;
 
-function accountsHTML(g: ConnectionGroup): string {
+function accountsHTML(g: ConnectionGroup, v: ConnectionsView): string {
   const rows: { label: string; kind: "ok" | "warn" | "err" | "idle"; text: string }[] =
     g.source === "composio" ? (g.accounts ?? []).map((account, n) => ({
       label: account.display_name ? `${g.name} · ${accountName(account, n)}` : accountName(account, n, (g.accounts?.length ?? 0) > 1),
@@ -637,7 +637,7 @@ function accountsHTML(g: ConnectionGroup): string {
     : g.auth !== "none" ? [{ label: g.name, ...(needsLogin(g) ? { kind: "warn" as const, text: t("conn.status.relogin") } : { kind: "ok" as const, text: t("conn.signedIn") }) }]
     : [];
   if (!rows.length) return "";
-  return `<section class="cs-sec"><h3>${esc(t("conn.account"))}</h3><div class="cs-accts cs-box">${rows.map((r, n) => `<div class="cs-acct"><span class="nm">${esc(r.label)}</span>${badgeHTML(r.kind, r.text)}${g.accounts?.[n]?.id ? iconBtn("more", `${t("mcp.actions")} · ${r.label}`, ` data-conn="account-menu" data-id="${esc(g.id)}" data-account="${esc(g.accounts[n].id!)}" aria-haspopup="menu"`) : ""}</div>`).join("")}${g.source === "composio" ? btn(`${ico("plus")}${esc(t("account.add"))}`, "cs-acct-add", ` data-conn="add-account" data-id="${esc(g.id)}"`) : ""}</div></section>`;
+  return `<section class="cs-sec"><h3>${esc(t("conn.account"))}</h3><div class="cs-accts cs-box">${rows.map((r, n) => `<div class="cs-acct"><span class="nm">${esc(r.label)}</span>${v.detailsFailed ? "" : badgeHTML(r.kind, r.text)}${g.accounts?.[n]?.id ? iconBtn("more", `${t("mcp.actions")} · ${r.label}`, ` data-conn="account-menu" data-id="${esc(g.id)}" data-account="${esc(g.accounts[n].id!)}" aria-haspopup="menu"`) : ""}</div>`).join("")}${g.source === "composio" ? btn(`${ico("plus")}${esc(t("account.add"))}`, "cs-acct-add", ` data-conn="add-account" data-id="${esc(g.id)}"`) : ""}</div></section>`;
 }
 
 function signInWords(s: StoreService | undefined, g: ConnectionGroup | undefined): string | null {
@@ -705,7 +705,7 @@ function appPageHTML(s: StoreService | undefined, g: AppGroup | undefined, v: Co
   const about = `<p class="cs-desc">${linkedText(g?.description || (s ? words(s.about) : t("conn.customServer")))}</p>`;
   const secrets = g ? [...g.env, ...g.headers] : [];
   const unread = (s?.server_id && !g) || g?.connected === null;
-  const alert = g && needsLogin(g)
+  const alert = v.detailsFailed ? "" : g && needsLogin(g)
     ? `<div class="ca-alert">${ico("info")}<span class="msg">${esc(t("conn.status.relogin"))}</span>` +
       btn(esc(v.login?.target === g.id ? t("conn.loggingIn") : t("conn.relogin")), "sm", ` data-conn="relogin"${id} data-k="cs-relogin-top"${busy || v.login?.target === g.id ? " disabled" : ""}`) +
       `</div>`
@@ -739,7 +739,7 @@ function appPageHTML(s: StoreService | undefined, g: AppGroup | undefined, v: Co
   if (g && g.tools_state !== "failed" && g.tools.length) facts.push(infoRow(t("conn.toolsHeading"), String(g.tools.length)));
   return (
     head + title + about + (unread ? retryConnectionsHTML() : "") + alert + loginErrorHTML(v, key) + dialogNoticeHTML(v) +
-    (g ? accountsHTML(g) : "") +
+    (g ? accountsHTML(g, v) : "") +
     (tryItems ? `<section class="cs-sec"><h3>${esc(t("conn.try"))}</h3><ul class="cs-box cs-say">${tryItems}</ul></section>` : "") +
     (g ? toolsHTML(g, v, refreshing, loggingIn) : "") +
     (facts.length ? `<section class="cs-sec"><h3>${esc(t("conn.info"))}</h3><div class="cs-box cs-info">${facts.join("")}</div></section>` : "") +
