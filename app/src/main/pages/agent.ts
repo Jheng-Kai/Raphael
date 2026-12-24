@@ -69,7 +69,7 @@ import { mountPages } from "../page-card";
 import { menuReactionsHTML, mountMessageMetadata, ownReaction } from "../message-metadata";
 import { MORE_EMOJI, openEmojiPicker } from "../emoji-picker";
 import { mountMailActions } from "../mail-actions";
-import { pageAnswers } from "../page-answers";
+import { keepPageAnswer, pageAnswers } from "../page-answers";
 import { mountOwnerQuestions, questionWaits } from "../owner-questions";
 import { mountPendingQuestions } from "../pending-questions";
 import { approvalCopy, permissionFor } from "../permission-card";
@@ -723,11 +723,12 @@ export function createAgent(app: AppContext, places?: {
   function saveComposerDraft(): void {
     clearTimeout(draftTimer);
     if (composerKey === "deleted") return;
-    keepDraft(composerKey, { text: input.value, files: files.filter(file => !file.pending), missing: [...missingFiles], quote: composerQuote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId });
+    keepDraft(composerKey, { answer: answers.pending, text: input.value, files: files.filter(file => !file.pending), missing: [...missingFiles], quote: composerQuote, dictation: correctionLearning.snapshot(), pageId: pageDraft.pageId });
   }
   function keepDraft(key: string, draft: ComposerDraft | undefined): void {
-    if (draft && (draft.text || draft.files.length || draft.missing.length || draft.quote)) restored.set(key, draft);
+    if (draft && (draft.text || draft.files.length || draft.missing.length || draft.quote || draft.answer)) restored.set(key, draft);
     else restored.delete(key);
+    if (draft) keepPageAnswer(draft, () => { if (restored.get(key) === draft) keepDraft(key, draft); });
     writeDraftWords(`member:${key}`, draft ? { text: wholeLinks(draft.text), quote: draft.quote, pageId: draft.pageId } : undefined);
   }
   function savedDraft(key: string): ComposerDraft | undefined {
@@ -738,6 +739,8 @@ export function createAgent(app: AppContext, places?: {
     composerKey = draftKey();
     input.dispatchEvent(new Event("composer-draft-restored"));
     const saved = savedDraft(composerKey);
+    answers.restore(saved?.answer);
+    if (saved?.failed) setNotSent(composerKey, { reason: null, retry: () => void send() });
     if (saved) {
       restoreDraft(saved, false);
       input.setSelectionRange(input.value.length, input.value.length);
@@ -885,8 +888,14 @@ export function createAgent(app: AppContext, places?: {
   }
 
   const fileSend = pendingSend(sendButton, () => ({ files, text: input.value, visit: attachmentEpoch, destination: draftKey(), quote: composerQuote, page: pageDraft.pageId }));
-  const answers = pageAnswers(thread), answerPage = () => pageDraft.pageId ?? pagesHost.shown()?.id;
-  const sendable = (): boolean => !answers.busy(answerPage()) && missingFiles.length === 0 && typedQuestion(input.value, files.length > 0) !== null;
+  const answerPage = () => pageDraft.pageId ?? pagesHost.shown()?.id;
+  const answers = pageAnswers(thread, {
+    words: () => ({ text: input.value, pageId: pageDraft.pageId }), changed: fit,
+    clear() { input.value = ""; input.dispatchEvent(new Event("composer-draft-restored")); },
+    failed: (reason, retry) => setNotSent(composerKey, { reason, retry }),
+    settled(accepted) { saveComposerDraft(); if (accepted) void load(false); },
+  });
+  const sendable = (): boolean => !answers.pending && missingFiles.length === 0 && typedQuestion(input.value, files.length > 0) !== null;
 
   function drawFile(): void {
     fit();
@@ -1620,22 +1629,10 @@ export function createAgent(app: AppContext, places?: {
     prediction.clear();
     reportSlot.replaceChildren();
     proactive.leavePane();
-    const page = answerPage(), key = composerKey, words = input.value;
-    if (answers.busy(page)) return;
-    setNotSent(key);
-    if (nextStep === undefined && !command && page && !files.length && !composerQuote) {
-      const same = () => key === composerKey && input.value === words && !files.length && !composerQuote;
-      if (answers.send(page, text, {
-        changed: fit,
-        accepted() {
-          if (same()) { clearTimeout(draftTimer); discardComposerDraft(key); input.value = ""; input.dispatchEvent(new Event("composer-draft-restored")); }
-          const saved = key !== composerKey ? savedDraft(key) : undefined;
-          if (saved?.text === words && !saved.files.length && !saved.quote && !saved.missing.length) discardComposerDraft(key);
-          void load(false);
-        },
-        failed: (reason, retry) => setNotSent(key, { reason, retry: () => same() ? retry() : void send() }),
-      })) return;
-    }
+    const page = answerPage();
+    if (answers.pending) return;
+    setNotSent(composerKey);
+    if (nextStep === undefined && !command && page && !files.length && !composerQuote && answers.send(page, text)) return;
     const pageTold = pagesHost.sent();
     if (libraryReturn && pagesHost.shown()) {
       libraryReturn.spoke = true;

@@ -1457,3 +1457,30 @@ test("the recording ended without being sent: the button is the voice emblem, no
   expect($(".composer").dataset.taskState).toBe("idle");
   expect(isMic($(".cmp-voice"))).toBe(true);
 });
+
+test.each(["away", "back"])("an accepted page answer leaves a later picture when the owner is %s", async where => {
+  turns = [live({ status: "done", owner_questions: [{
+    id: "date", kind: "show_page", state: "asked", question: "Which day?", options: [], free_text: true,
+    task_id: 1, turn_id: 11, member_id: 0, card_id: "calendar", result: null,
+  }] })];
+  writeDraftWords("member:0:1", { text: "Monday", pageId: "calendar" });
+  let accept!: () => void;
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered" }); }));
+  mount(); await flush();
+  const input = $<HTMLTextAreaElement>(".cmp-input");
+  $<HTMLFormElement>(".composer").requestSubmit();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith("date", "Monday");
+  await compose("Monday");
+  await choose(3);
+  input.value = "Monday";
+  input.dispatchEvent(new Event("input"));
+  if (where === "back") await choose(0);
+  accept(); await flush();
+  if (where === "away") {
+    expect(input.value).toBe("Monday");
+    await choose(0);
+  }
+  expect(input.value).toBe("");
+  expect(document.querySelector(".cmp-file .cmp-chip")).not.toBeNull();
+  expect($(".cmp-page-note").hidden).toBe(true);
+});

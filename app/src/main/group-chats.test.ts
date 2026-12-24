@@ -1423,3 +1423,67 @@ test("updating a dropdown matches a fresh selection with a short name and a full
   copy.innerHTML = ui.sel(choices, "two", "Choice");
   expect(button.outerHTML).toBe(copy.firstElementChild!.outerHTML);
 });
+
+async function questionPane(side: boolean, threadId: number) {
+  const page = { id: "pick", title: "Choose", rev: 1, height: 320, source: "html", server: null };
+  api.pagesOpen.mockResolvedValue({ ...page, url: "http://127.0.0.1:9/pick" });
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 12, member_id: 1, text: "Choose", created: 1, status: "done", turn: {
+    id: 12, pages: [page], owner_questions: [{ id: "project", member_id: 1, turn_id: 12, kind: "show_page",
+      card_id: page.id, state: "asked", question: "Which project?", options: [], free_text: true }],
+  } }] });
+  const view = await pane();
+  async function open() {
+    if (!view.active) await view.open(1);
+    if (side) {
+      api.core.mockResolvedValueOnce({ thread_id: threadId });
+      view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    }
+    await flush();
+    const stage = view.el.querySelector<HTMLElement>(side ? ".room-side-thread" : ":scope > .ra-stage")!;
+    const form = stage.querySelector<HTMLFormElement>(".composer")!;
+    const input = form.querySelector<HTMLTextAreaElement>(".cmp-input")!;
+    const type = (text: string) => { input.value = text; input.dispatchEvent(new Event("input", { bubbles: true })); };
+    const expand = () => {
+      stage.querySelector(".pg-frame")!.dispatchEvent(new Event("load"));
+      stage.querySelector<HTMLButtonElement>('[data-page-act="expand"]')!.click();
+    };
+    const close = () => {
+      const host = side ? stage : view.el;
+      host.querySelector<HTMLButtonElement>("[data-page-back]")?.click();
+      if (side) stage.querySelector<HTMLButtonElement>("[data-thread-close]")!.click();
+      else view.close();
+    };
+    return { form, input, type, expand, close };
+  }
+  return { view, open };
+}
+
+test.each([
+  ["closed thread", true, false], ["reopened thread", true, true],
+  ["closed room", false, false], ["reopened room", false, true],
+] as const)("acceptance clears just the submitted words and keeps a later file in a %s", async (_, side, reopen) => {
+  const { view, open } = await questionPane(side, reopen ? 91 : 92);
+  let accept!: () => void;
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered" }); }));
+  try {
+    const first = await open();
+    first.expand();
+    first.type("Project A");
+    first.form.requestSubmit();
+    expect(api.ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith("project", "Project A");
+    const picker = first.form.querySelector<HTMLInputElement>(".cmp-picker")!;
+    Object.defineProperty(picker, "files", { value: [new File(["notes"], "later.txt")] });
+    picker.dispatchEvent(new Event("change"));
+    await flush();
+    first.close();
+    const next = reopen ? await open() : undefined;
+    next?.form.requestSubmit();
+    expect(api.roomSend).not.toHaveBeenCalled();
+    accept();
+    await flush();
+    const restored = next ?? await open();
+    expect(restored.input.value).toBe("");
+    expect(restored.form.querySelector(".cmp-chip")?.textContent).toContain("later.txt");
+    expect(restored.form.querySelector<HTMLButtonElement>(".cmp-send")!.disabled).toBe(false);
+  } finally { view.close(); }
+});

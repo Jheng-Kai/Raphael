@@ -1,7 +1,7 @@
 import { closeHistory, isHistoryTransaction, redoDepth, undoDepth } from "@tiptap/pm/history";
 import { cardFailure, cardHTML } from "./card";
 import * as api from "./api";
-import { pageAnswers } from "./page-answers";
+import { pageAnswers, type SentAnswer } from "./page-answers";
 import { cancelGesture } from "../shared/cancel-gesture";
 import "../shared/cancel-gesture.css";
 import "../shared/task-action.css";
@@ -281,7 +281,7 @@ export function composerFailure(el: HTMLElement, failure: { reason: string | nul
 interface ComposerPages {
   thread: HTMLElement;
   opened(): string | undefined;
-  settled(text: string, pageId: string): (accepted: boolean) => void;
+  settled(accepted: boolean): void;
 }
 
 export function createChatComposer(options: { placeholder(): string; history?(): Promise<readonly string[]>; handOver?(): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; pages?: ComposerPages; quoteId?(): number | undefined; stopTask?(): Promise<void> }) {
@@ -289,8 +289,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
   const input=mountRichField(el.querySelector<HTMLElement>(".cmp-input")!),send=el.querySelector<HTMLButtonElement>(".cmp-send")!,voice=el.querySelector<HTMLButtonElement>(".cmp-voice")!,picker=el.querySelector<HTMLInputElement>(".cmp-picker")!;
   const learning=bindComposerLearning(input);bindComposerHistory(input,()=>options.history?.()??Promise.resolve([]));
   const pageDraft = bindPageComposer(input);
-  const answers = options.pages && pageAnswers(options.pages.thread);
-  const source = () => pageDraft.pageId ?? options.pages?.opened();
+  const answerPage = () => pageDraft.pageId ?? options.pages?.opened();
   let disposed = false;
   let taskRun=0, discardVoice=false, transcribing=false;
   let speaking: { handed?(speech: string): void } = {};
@@ -303,7 +302,7 @@ export function createChatComposer(options: { placeholder(): string; history?():
   let files:DraftFile[]=[],drawnFiles:DraftFile[]|null=null,attachQueue:Promise<void>=Promise.resolve(),busy=false,recording=false,starting=false,stream:MediaStream|undefined,recorder:MediaRecorder|undefined;
   const pending = pendingSend(send, () => ({ files, text: input.value, visit: revision, quote: options.quoteId?.(), page: pageDraft.pageId }));
   const syncSend = (): void => {
-    const disabled = busy || answers?.busy(source()) || recording || starting || (!input.value.trim() && !files.length);
+    const disabled = busy || !!answers?.pending || recording || starting || (!input.value.trim() && !files.length);
     if (send.disabled !== disabled) send.disabled = disabled;
     pending.sync();
   };
@@ -374,31 +373,22 @@ export function createChatComposer(options: { placeholder(): string; history?():
     if (failed) showFailure();
     fit();
   };
+  const words = () => ({ text: input.value, pageId: pageDraft.pageId });
+  const answers = options.pages && pageAnswers(options.pages.thread, {
+    words, changed: fit, failed: showFailure, settled: options.pages.settled,
+    clear() {
+      void learnComposerCorrections(learning.take(input.value));
+      input.value = "";
+      input.dispatchEvent(new Event("composer-draft-restored"));
+    },
+  });
   el.addEventListener("submit", e => {
     e.preventDefault();
     if (disposed || send.disabled || pending.defer(attachQueue, () => el.requestSubmit())) return;
     settleFailure();
     const text = input.value, snapshot = readyFiles(), submitted = revision;
-    const sourcePage = pageDraft.pageId, page = source();
-    if (page && answers && !snapshot.length && !options.quoteId?.()) {
-      const settled = options.pages!.settled(text, page);
-      const sameDraft = () => submitted === revision && input.value === text && !files.length && !options.quoteId?.();
-      if (answers.send(page, wholeLinks(text).trim(), {
-        changed: fit,
-        accepted() {
-          if (sameDraft()) {
-            void learnComposerCorrections(learning.take(text));
-            input.value = "";
-            input.dispatchEvent(new Event("composer-draft-restored"));
-          }
-          settled(true);
-        },
-        failed(reason, retry) {
-          if (submitted === revision) showFailure(reason, () => sameDraft() ? retry() : el.requestSubmit());
-          settled(false);
-        },
-      })) return;
-    }
+    const sourcePage = pageDraft.pageId, page = answerPage();
+    if (page && !snapshot.length && !options.quoteId?.() && answers?.send(page, wholeLinks(text).trim())) return;
     const dictation = learning.snapshot(), corrections = learning.take(text);
     input.value = ""; files = [];
     input.dispatchEvent(new Event("composer-draft-restored"));
@@ -495,9 +485,41 @@ export function createChatComposer(options: { placeholder(): string; history?():
     if (disposed) return;
     disposed = true;
     pending.cancel();
-    leaveVoice(); revision++;
+    leaveVoice(); answers?.restore(); revision++;
     stopCancel(); stopLocale(); stopRow(); stopMode(); pageDraft.dispose();
     richFieldOf(input)?.destroy();
   };
-  return {el,input,draw,dispose,addFiles,giveBack,placePageText:pageDraft.place,get visit(){return revision;},snapshot:()=>({text:input.value,files:readyFiles(),...(pageDraft.pageId ? {pageId:pageDraft.pageId} : {}),...(el.querySelector(".composer-failure") ? {failed:true} : {})}),setTaskState(state:ComposerTaskState){if(taskState==="idle"&&state!=="idle")cancelVoice();taskState=state;draw();},stopVoice:leaveVoice,say,setDraft(text:string,draftFiles:WireAttachment[]=[],pageId?:string,failed=false){leaveVoice();learning.clear();revision++;settleFailure();input.dispatchEvent(new Event("composer-draft-restored"));input.value=text;pageDraft.restore(pageId);files=draftFiles.map(identify);if(failed)showFailure();fit();input.setSelectionRange(text.length,text.length);}};
+  function snapshot() {
+    return {
+      text: input.value, files: readyFiles(),
+      ...(pageDraft.pageId ? { pageId: pageDraft.pageId } : {}),
+      ...(answers?.pending ? { answer: answers.pending } : {}),
+      ...(el.querySelector(".composer-failure") ? { failed: true } : {}),
+    };
+  }
+  function setDraft(text: string, draftFiles: WireAttachment[] = [], pageId?: string, failed = false, answer?: SentAnswer): void {
+    leaveVoice();
+    learning.clear();
+    revision++;
+    settleFailure();
+    input.dispatchEvent(new Event("composer-draft-restored"));
+    input.value = text;
+    pageDraft.restore(pageId);
+    files = draftFiles.map(identify);
+    answers?.restore(answer);
+    if (failed) showFailure();
+    fit();
+    input.setSelectionRange(text.length, text.length);
+  }
+  return {
+    el, input, draw, dispose, addFiles, giveBack, placePageText: pageDraft.place, snapshot, setDraft, say,
+    get visit() { return revision; },
+    setTaskState(state: ComposerTaskState) {
+      if (taskState === "idle" && state !== "idle") cancelVoice();
+      taskState = state;
+      draw();
+    },
+    stopVoice: leaveVoice,
+    leave() { leaveVoice(); answers?.restore(); pending.cancel(); },
+  };
 }

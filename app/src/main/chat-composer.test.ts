@@ -64,7 +64,7 @@ function pageComposer() {
   const thread = document.createElement("ol");
   thread.innerHTML = '<li data-owner-page="p1" data-card-state="asked" data-owner-question="original"></li>';
   const send = vi.fn().mockResolvedValue(undefined), settled = vi.fn();
-  const view = compose({ placeholder: () => "Message", send, pages: { thread, opened: () => "p1", settled: () => settled } });
+  const view = compose({ placeholder: () => "Message", send, pages: { thread, opened: () => "p1", settled } });
   document.body.append(view.el);
   return { thread, send, view, settled };
 }
@@ -538,4 +538,16 @@ test("a waiting file is one line: a 16 px mark, the name and its remove button r
  expect(css).toContain(".cmp-thumb { display: block; flex: none; width: var(--sp-4); height: var(--sp-4);");
  expect(css).toContain(".cmp-chip-t { min-width: 0; max-width: 240px; }");
  expect(css).toContain('.cmp-chip[aria-busy="true"] .cmp-tile, .cmp-chip[aria-busy="true"] .cmp-thumb { visibility: hidden; }');
+});
+
+test("an answer cannot clear identical words in a replacement draft", async () => {
+  const { view } = pageComposer();
+  let accept!: () => void;
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered" }); }));
+  view.setDraft("Same words");
+  view.el.requestSubmit();
+  view.setDraft("Same words");
+  accept();
+  await flush();
+  expect(view.input.value).toBe("Same words");
 });

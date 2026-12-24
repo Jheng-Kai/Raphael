@@ -1,4 +1,5 @@
 import * as api from "./api";
+import { keepPageAnswer, type SentAnswer } from "./page-answers";
 import { createChatComposer } from "./chat-composer";
 import { rememberLayerBack } from "./nav-history";
 import { bindNavLayer } from "./nav-layers";
@@ -30,13 +31,19 @@ import { roomOrder } from "./room-order";
 import { sendToRoom } from "./room-outbox";
 import { copyButton, copyRich, esc, headerCloseButton, toaster } from "./ui";
 
-interface SideDraft { pageId?: string; text: string; files: WireAttachment[]; failed?: boolean }
+interface SideDraft { answer?: SentAnswer; pageId?: string; text: string; files: WireAttachment[]; failed?: boolean }
 const waiting = new Map<number, SideDraft>(), openThreads = new Map<number, (back: SideDraft) => void>();
 
 function giveBack(thread: number, back: SideDraft): void {
   const here = openThreads.get(thread), held = waiting.get(thread);
   if (here) here(back);
-  else if (back.text || back.files.length) waiting.set(thread, { pageId: held?.pageId ?? back.pageId, text: [held?.text, back.text].filter(Boolean).join("\n\n"), files: [...held?.files ?? [], ...back.files], failed: back.failed || held?.failed });
+  else if (back.text || back.files.length || back.answer) {
+    const draft = { ...held, ...back, pageId: held?.pageId ?? back.pageId, text: [held?.text, back.text].filter(Boolean).join("\n\n"), files: [...held?.files ?? [], ...back.files], failed: back.failed || held?.failed };
+    waiting.set(thread, draft);
+    keepPageAnswer(draft, () => {
+      if (!draft.text && !draft.files.length && waiting.get(thread) === draft) waiting.delete(thread);
+    });
+  }
 }
 
 export async function openRoomThread(host: HTMLElement, app: AppContext, roomId: number, messageId: number, people: MembersList, changed: () => void, reopen?: () => void, signal?: AbortSignal): Promise<() => void> {
@@ -98,14 +105,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   const composer = createChatComposer({
     pages: {
       thread: pane, opened: () => pagesHost.shown()?.id,
-      settled: text => accepted => {
-        if (alive) {
-          if (accepted) void refresh().catch(error => toaster.info(describeError(error), composer.el));
-        } else {
-          const draft = waiting.get(side);
-          if (draft?.text !== text) return;
-          if (accepted) waiting.delete(side); else draft.failed = true;
-        }
+      settled(accepted) {
+        if (accepted) void refresh().catch(error => toaster.info(describeError(error), composer.el));
       },
     },
     history: () => api.agentSent({ room_id: roomId }),
@@ -138,7 +139,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   }
   const held = waiting.get(side);
   waiting.delete(side);
-  if (held) composer.setDraft(held.text, held.files, held.pageId, held.failed);
+  if (held) composer.setDraft(held.text, held.files, held.pageId, held.failed, held.answer);
   openThreads.set(side, back => composer.giveBack(back.text, back.files, back.pageId, !!back.failed));
   dock.append(composer.el);
   const drop = mountStageDrop(pane, () => composer.el, files => { if (alive) composer.addFiles(files); });
