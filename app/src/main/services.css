@@ -19,6 +19,7 @@
 .svc-srv :is(.ic, .chev) { display: inline-flex; flex: none; color: var(--text-3); }
 .svc-srv > .ctl { flex: none; flex-wrap: nowrap; }
 :where(:root[data-keys]) .btn.svc-srv:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
+@media (forced-colors: active) { :where(:root[data-keys]) .btn.svc-srv:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; } }
 .svc-chk { display: inline-flex; justify-content: center; width: 16px; color: var(--accent-text); }
 
 .svc-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
@@ -39,7 +40,7 @@
 @media (prefers-reduced-motion: reduce) { .svc-tested.ok .i { animation: none; } }
 
 .svc-card > .row { flex-wrap: nowrap; gap: var(--sp-3); }
-.svc-card > .row > .lbl { flex: 0 0 auto; min-width: 0; }
+.svc-card > .row:not(:has(.mp-slot)) > .lbl { flex: 0 0 auto; min-width: 0; }
 .svc-card > .row > .ctl { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; flex-wrap: nowrap; justify-content: flex-end; }
 .svc-card .ctl .field { flex: 0 1 232px; width: 232px; min-width: 96px; }
 .svc-card .ctl .field input { min-width: 0; width: 100%; }

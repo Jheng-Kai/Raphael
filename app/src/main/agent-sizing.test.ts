@@ -160,11 +160,20 @@ test("in a group chat a slime stands level with the last line of its last bubble
   expect(room).toContain("--face-foot: calc(var(--pa-br) - var(--room-face) / 2 + var(--actions-under) + var(--chip-row, 0px));");
   expect(room).toMatch(/\.au-room-thread \.tn > \.ra > \.ra-face \{[^}]*position: absolute;[^}]*bottom: var\(--face-foot\);/);
   expect(room).toContain(".room-side-thread .tn > .ra > .ra-face { position: absolute; left: calc(-1 * (var(--pa-ra-face) + var(--sp-1))); bottom: var(--face-foot); margin: 0; }");
-  expect(agent).toContain("padding: var(--sp-4) var(--sp-5) var(--side-fade) var(--side-lead);");
-  expect(agent).toContain(".room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--sp-3) var(--side-lead); }");
-  expect(agent).toContain("mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-4), var(--text) calc(100% - var(--side-fade)), transparent);");
+  expect(agent).toContain("padding: var(--sp-5) var(--sp-5) var(--side-fade) var(--side-lead);");
+  expect(agent).toContain(".room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--pa-dock-bottom) var(--side-lead); }");
+  expect(agent).toContain("mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-2), var(--text) calc(100% - var(--side-fade)), transparent);");
   for (const [scope, where] of [[".au-room-pane.has-side-thread { --actions-under: var(--actions-row); }", room], [":where(.main.is-snug) .au-room-pane { --actions-under: var(--actions-row); }", room],
     ["@media (hover: none) {\n  .au-room-pane.has-side-thread .chat-message:has(> .ans-line) { grid-template-columns: minmax(0, 1fr); }", rich], [":where(.main.is-snug) .au-room-pane .chat-message:has(> .ans-line) > .message-actions { grid-column: 1; grid-row: auto;", rich]] as const) expect(where).toContain(scope);
+});
+
+test("a side thread beside a room ends its composer and starts its first message where the room does", () => {
+  expect(agent).toContain(".room-thread-dock { padding: var(--sp-3) var(--sp-5) var(--pa-dock-bottom) var(--side-lead); }");
+  expect(agent).toContain(".ra-stage, .room-side-thread { --pa-dock-bottom: var(--sp-3); }");
+  expect(agent).toContain("padding: var(--sp-5) var(--sp-5) var(--side-fade) var(--side-lead);");
+  expect(agent).toContain("mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-2), var(--text) calc(100% - var(--side-fade)), transparent);");
+  expect(agent).toContain("margin-top: calc(-1 * (var(--sp-4) + var(--sp-1))); padding: var(--sp-5)");
+  expect(agent).toContain(".room-side-thread > header > .btn { position: relative; z-index: 1; }");
 });
 
 test("a reply's words keep their spacing on a page that sets no conversation sizes, such as a skill's", () => {

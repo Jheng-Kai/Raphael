@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { startComposition } from "./test-support/composition";
 import { afterEach, expect, test, vi } from "vitest";
 import { chooserPrice, chooserSources, mountModelPicker, priceText, type ModelPicker } from "./model-picker";
@@ -187,4 +188,14 @@ test("a selected maker stays visible and can be cleared when its last model disa
   expect(document.querySelectorAll(".mc-row")).toHaveLength(0);
   click("[data-maker]"); click('[data-value=""]');
   expect(document.querySelectorAll(".mc-row")).toHaveLength(12);
+});
+
+test("a very long provider name wraps in its row and stays inside a heading of bounded height", () => {
+  const css = (file: string) => readFileSync(`src/main/${file}`, "utf8").replace(/\r\n/g, "\n");
+  const bounded = "max-height: round(down, 50vh - var(--window-controls-height) - var(--sp-5), 1lh);";
+  expect(css("providers.css")).toContain(`\n.pv-editor > .cs-dlg-head > h2 { ${bounded} overflow-y: auto; }\n`);
+  expect(css("model-picker.css")).toContain(`\n.mc-pane-head h3 { ${bounded} margin: 0; overflow-x: hidden; overflow-y: auto; overflow-wrap: anywhere;`);
+  expect(css("styles.css")).toContain("\n.slist > :is(.row-model, .svc-row:has(.mp-slot)) > .lbl { overflow-wrap: anywhere; }\n");
+  expect(css("styles.css")).toContain("\n  .slist > :is(.row-model, .svc-row:has(.mp-slot)) { flex-direction: column; align-items: stretch; }\n");
+  expect(css("services.css")).toContain("\n.svc-card > .row:not(:has(.mp-slot)) > .lbl { flex: 0 0 auto; min-width: 0; }\n");
 });

@@ -700,7 +700,7 @@ test("the thread fades out above the composer in every conversation and is gone 
   expect(css).toContain("\n.ra-dock > * { pointer-events: auto; }");
   const short = css.match(/@media \(max-height: 700px\) \{([\s\S]*?)\n\}/)![1];
   expect(short).toContain(".ra-scroll { --ra-foot: 44px; --ra-fade: 40px; }");
-  expect(short).toContain(".ra-stage { --pa-dock-bottom: var(--sp-3); }");
+  expect(short).toContain(".ra-stage, .room-side-thread { --pa-dock-bottom: var(--sp-3); }");
   expect(sheets.find(sheet => sheet.name === "page-view.css")!.css).toMatch(/\.ra-stage\.is-page > \.ra-dock \{ grid-area: 2 \/ 1; position: relative; bottom: auto;/);
   for (const { name, css: sheet } of sheets) {
     for (const [, selector, body] of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

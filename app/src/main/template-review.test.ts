@@ -103,3 +103,7 @@ test("Back and Forward retrace each template page and focus the row that opened 
     dialog.close();
   }
 });
+
+test("a file's name of any length breaks inside the dialog", () => {
+  expect(readFileSync("src/main/member-store.css", "utf8")).toMatch(/^\.tpr-field h4 \{ min-width: 0; [^}]*overflow-wrap: anywhere;/m);
+});

@@ -67,6 +67,11 @@ it("gives the heading and its sentence one column beside the two buttons, so the
   expect(css).toMatch(/^\.vault-words \{ flex: 1 1 14em; min-width: 0; \}$/m);
 });
 
+it("lets a row's words fill it up to the chevron, with no room kept for controls it lacks", () => {
+  const css = readFileSync("src/main/vault.css", "utf8");
+  expect(css).toMatch(/^\.vault-row \.skl-open > \.skl-label \{ flex: 1 1 0; max-width: none; margin-right: calc\(var\(--sp-3\) - var\(--sp-1\)\); \}/m);
+});
+
 it("says it holds nothing on one quiet card", async () => {
   api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false });
   api.core.mockResolvedValue({ entries: [] });

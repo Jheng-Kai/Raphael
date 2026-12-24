@@ -515,7 +515,7 @@ test("the page starts with its lists, 匯入 stands at the right of the first on
   expect(root.querySelector(".skl-import, #skl-input, .skl-zone")).toBeNull();
   expect([...root.querySelector(".data-heading")!.children].map(el => el.tagName === "H2" ? "heading" : (el as HTMLElement).dataset.skl)).toEqual(["heading", "import-open"]);
   expect(root.querySelectorAll('[data-skl="import-open"]')).toHaveLength(1);
-  expect(root.querySelector('[data-skl="import-open"]')?.classList.contains("sm")).toBe(false);
+  expect(root.querySelector('[data-skl="import-open"]')?.classList.contains("sm")).toBe(true);
   expect(root.querySelector('[data-skl="import-open"]')?.textContent).toBe("匯入");
   expect(root.querySelector(".set-head")!.nextElementSibling?.className).toContain("skl");
   expect(root.querySelector(".skl")!.firstElementChild?.querySelector("h2")?.textContent).toBe("外掛");
@@ -1007,7 +1007,7 @@ test("a skill of a pack is renamed from its page, and a plugin's skill is not", 
   expect(root.querySelector("h1.skl-page-name")?.textContent).toBe("my-source-check");
 });
 
-test("a rename that is taken says who holds the name, and Esc or leaving the field drops the edit", async () => {
+test("a rename that is taken says who holds the name, Esc drops the edit and leaving an unchanged field closes it", async () => {
   const { root } = await setup(method => {
     if (method === "skills.library.update") throw refused("taken", "clash", { skill: "review", held_by: "tools.zip", off: false, incoming: "" });
     return {};
@@ -1045,6 +1045,29 @@ test("an empty, loading or unreadable library is said in the middle of a card, a
   const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
   expect(css).toMatch(/^\.skl-list > \.skl-empty \{ display: flex; align-items: center; justify-content: center; [^}]*text-align: center;/m);
   expect(css).toMatch(/^\.skl-skipped \{ margin: 0 var\(--card-pad\) /m);
+});
+
+test("every row of the library's lists is as tall as one with a description", () => {
+  const css = readFileSync(join(__dirname, "skill-library.css"), "utf8");
+  expect(css).toMatch(/^\.modal-body \.slist > \.row\.skl-entry \{ flex-wrap: nowrap; min-height: calc\(20px \+ 18px \+ 2 \* var\(--sp-3\)\); \}/m);
+  expect(css).not.toMatch(/\.skl-entry:has\(\.skl-description\)/);
+});
+
+test("a description with no space in it breaks inside the page", () => {
+  const css = readFileSync(join(__dirname, "connections.css"), "utf8");
+  expect(css).toMatch(/^:is\(\.cs-page, \.skl-page\) \.cs-desc \{[^}]*overflow-wrap: anywhere; \}/m);
+});
+
+test("the first heading stands as close to its card as every other, its button the small one", async () => {
+  const { root } = await setup();
+  expect(root.querySelector('.data-heading > [data-skl="import-open"]')?.matches(".btn.sm")).toBe(true);
+  expect(readFileSync(join(__dirname, "skill-library.css"), "utf8")).not.toMatch(/data-heading[^{}]*\{[^}]*margin-bottom/);
+});
+
+test("the list on a package's page is the outline card an app's page has", () => {
+  const sheet = (file: string) => readFileSync(join(__dirname, file), "utf8");
+  expect(sheet("skill-library.css")).toMatch(/^\.modal-body \.skl-page \.skl-skills \{ --r-card: var\(--r-md\); border-color: var\(--fill\); background: transparent; \}/m);
+  expect(sheet("connections.css")).toMatch(/^\.cs-box \{[^}]*border: var\(--hair\) solid var\(--fill\); border-radius: var\(--r-md\); \}/m);
 });
 
 test("the skills pages keep their measured sizes", () => {
