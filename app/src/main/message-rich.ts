@@ -53,7 +53,7 @@ interface ReadingAnchor {
   node?: HTMLElement; scrollTop: number; queued: boolean; correction: boolean; follows: boolean;
   held: boolean;
   height: number;
-  position?: number; turnId?: string; roomId?: string; content?: string | null; repeat?: number;
+  position?: number; key?: string; turnId?: string; roomId?: string; content?: string | null; part?: number;
   generation: number;
   reply?: { turn: string; old: Set<string> };
 }
@@ -61,14 +61,36 @@ const anchors = new WeakMap<HTMLElement, ReadingAnchor>();
 const ANCHOR_CONTENT = ".rich-block, .message-text, .message-actions";
 export const anchorNodes = (scope: Element): HTMLElement[] => [...scope.querySelectorAll<HTMLElement>(ANCHOR_CONTENT)]
   .filter(node => !node.parentElement!.closest(".rich-block, .message-text"))
-  .flatMap(node => node.querySelector(":scope > .rich-block") ? [...node.children] as HTMLElement[] : [node]);
+  .flatMap(node => node.classList.contains("message-text") && node.childElementCount ? [...node.children] as HTMLElement[] : [node]);
 const contentOf = (node: HTMLElement): string | null => node.dataset.source ?? node.textContent;
-const alike = (scope: Element, content?: string | null): HTMLElement[] => anchorNodes(scope).filter(node => contentOf(node) === content);
-function nameAnchor(state: ReadingAnchor): void {
+function nameAnchor(state: ReadingAnchor, parts: HTMLElement[]): void {
   const owner = state.node?.closest<HTMLElement>(".tn");
-  state.turnId = owner?.dataset.id; state.roomId = owner?.dataset.roomMessage;
+  state.key = owner?.dataset.key;
+  state.turnId = owner?.dataset.id;
+  state.roomId = owner?.dataset.roomMessage;
   state.content = state.node && contentOf(state.node);
-  state.repeat = owner && state.node ? Math.max(0, alike(owner, state.content).indexOf(state.node)) : 0;
+  state.part = state.node && parts.indexOf(state.node);
+}
+function restoredAnchor(root: HTMLElement, state: ReadingAnchor): HTMLElement | undefined {
+  const scope = state.turnId ? `.tn[data-id="${CSS.escape(state.turnId)}"]`
+    : state.roomId ? `.tn[data-room-message="${CSS.escape(state.roomId)}"]`
+    : state.key ? `.tn[data-key="${CSS.escape(state.key)}"]` : undefined;
+  if (!scope) return;
+  const items = [...root.querySelectorAll<HTMLElement>(scope)];
+  const own = items.find(item => item.dataset.key === state.key);
+  if (state.part === -1) return own;
+  const at = state.part ?? 0;
+  for (const item of own ? [own, ...items.filter(item => item !== own)] : items) {
+    const parts = anchorNodes(item);
+    const current = parts[at], words = current && contentOf(current);
+    if (current && (words === state.content || state.content && words?.startsWith(state.content))) return current;
+    let nearest: number | undefined;
+    for (const [index, part] of parts.entries()) {
+      if (index === at || contentOf(part) !== state.content) continue;
+      if (nearest === undefined || Math.abs(index - at) < Math.abs(nearest - at)) nearest = index;
+    }
+    if (nearest !== undefined) return parts[nearest];
+  }
 }
 const REPLY = '[data-reply="true"], .au-room-message > .ra';
 function replyKey(node: HTMLElement): string | undefined {
@@ -82,9 +104,10 @@ function replyKeys(root: HTMLElement): string[] {
 function holdAt(root: HTMLElement, state: ReadingAnchor, node: HTMLElement): void {
   state.reply = undefined; state.follows = false; state.held = true;
   state.scrollTop = root.scrollTop; state.height = root.scrollHeight;
-  state.node = anchorNodes(node)[0] ?? node;
+  const parts = anchorNodes(node.closest(".tn") ?? node);
+  state.node = parts.find(part => node.contains(part)) ?? node;
   state.position = state.node.getBoundingClientRect().top;
-  nameAnchor(state);
+  nameAnchor(state, parts);
 }
 function askedAbove(reply: HTMLElement, reach: number): HTMLElement | undefined {
   const top = reply.getBoundingClientRect().top;
@@ -192,10 +215,10 @@ function selectAnchor(root: HTMLElement, state: ReadingAnchor): void {
   const top = root.getBoundingClientRect().top + 2;
   const thread = root.querySelector<HTMLElement>(".thread") ?? root;
   const turn = firstBelow([...thread.children] as HTMLElement[], top);
-  state.node = turn && (firstBelow(anchorNodes(turn), top) ?? turn);
-  state.node ??= root.querySelector<HTMLElement>(ANCHOR_CONTENT) ?? undefined;
+  const parts = anchorNodes(turn ?? thread);
+  state.node = firstBelow(parts, top) ?? turn ?? parts[0];
   state.position = state.node?.getBoundingClientRect().top;
-  nameAnchor(state);
+  nameAnchor(state, parts);
 }
 export function richScrollFollows(root: HTMLElement): boolean { return readingAnchor(root).follows; }
 export function followRichScroll(root: HTMLElement): void {
@@ -244,12 +267,7 @@ function keepPlace(root: HTMLElement, state: ReadingAnchor, trace?: ScrollTrace)
   if (!root.isConnected || root.closest("[data-rz-view]")) return;
   if (state.follows) { toLatest(root, state); return; }
   let anchor = state.node;
-  if (anchor && !anchor.isConnected) {
-    const turns = state.turnId ? root.querySelectorAll<HTMLElement>(`.tn[data-id="${CSS.escape(state.turnId)}"]`)
-      : state.roomId ? root.querySelectorAll<HTMLElement>(`.tn[data-room-message="${CSS.escape(state.roomId)}"]`) : [];
-    const same = [...turns].map(turn => alike(turn, state.content)), repeat = state.repeat ?? 0;
-    anchor = same.find(nodes => nodes.length > repeat)?.[repeat] ?? same.flat().pop();
-  }
+  if (anchor && !root.contains(anchor)) anchor = restoredAnchor(root, state);
   if (!anchor || state.position === undefined) return;
   trace?.elements.push(`${state.turnId ?? state.roomId ?? 'content'}:${anchor.tagName.toLowerCase()}.${anchor.className}`);
   const after = anchor.getBoundingClientRect().top, delta = after - state.position;

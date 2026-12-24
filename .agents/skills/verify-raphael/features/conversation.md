@@ -112,7 +112,7 @@ drawn diagram or its source shown; a picture's bytes or its failure) keeps the p
 true)`: the place read is taken just before the change when no correction is pending, and kept just after it), not in the next frame:
 Chromium's ResizeObserver does not report the column growing when a code block is colored (about 12 px for eleven lines), so a long
 conversation would open 12 px above its newest message and stay there, and Bombadil reads the page between frames, where a correction
-still waiting for its frame showed as a moved place. Changes drawn in a render pass keep the one correction per frame.
+still waiting for its frame showed as a moved place. One correction per frame keeps the visible paragraph or block by item key, position and words from the first draw, even across repeats and split turns.
 
 A new reply is read from its start. A reply that grows past the view does not leave the owner at its last line, scrolling up to find where it
 began: `preserveRichScroll` arms the first reply that a draw adds after every reply already there (`[data-reply="true"]`, a room's
