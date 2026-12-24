@@ -69,6 +69,12 @@ export function openPrimaryPicker(o: PrimaryPickerOptions): Promise<number | nul
       if (set) set.disabled = chosen === null;
       if (focused !== undefined) choices.querySelector<HTMLElement>(`[data-id="${focused}"]`)?.focus({ preventScroll: true });
     }
+    choices.addEventListener("pointerover", (event) => {
+      const row = (event.target as Element).closest<HTMLElement>(".mb-chat-choice");
+      if (!row || row.title) return;
+      const cut = [...row.querySelectorAll<HTMLElement>(".mb-chat-text > *")].filter((line) => line.scrollWidth > line.clientWidth);
+      if (cut.length) row.title = cut.map((line) => line.textContent).join("\n");
+    });
     searchOnCommit(input, draw);
     draw();
   });

@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 
 vi.mock("./api", () => ({ core: vi.fn() }));
@@ -141,4 +144,15 @@ test("Up goes from a swatch into the open colour, Up and Down step over its slim
   expect(document.activeElement).toBe(grid[0]);
   key(grid[0]!, "ArrowUp");
   expect(document.activeElement).toBe(tab);
+});
+
+const sheet = (name: string): string => readFileSync(join(__dirname, name), "utf8").replace(/\r\n/g, "\n");
+
+test("the swatches stand six and then five in every picker: the row is six swatches wide", () => {
+  expect(sheet("slime.css")).toContain("width: calc(6 * 36px + 5 * var(--sp-2)); max-width: 100%; margin-inline: auto; }");
+  expect(sheet("avatar.css")).toContain("\n.menu.mb-avpop .mb-slime-tabs > .mb-slime-tablist { width: calc(6 * 32px + 5 * var(--sp-2)); }\n");
+});
+
+test("with forced colours the swatches keep their colours and the chosen one has its own border", () => {
+  expect(sheet("slime.css")).toContain('\n@media (forced-colors: active) {\n  .mb-family-dot { forced-color-adjust: none; }\n  .mb-slime-tabs > .mb-slime-tablist > .mb-slime-family[aria-selected="true"] { border: 2px solid Highlight; }\n}\n');
 });

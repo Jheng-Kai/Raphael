@@ -495,6 +495,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .mb-dlg-head, .cs-dlg-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: calc(var(--sp-5) - 3px) 56px 0 var(--sp-5); }
 .cs-dlg-head > .mono { margin: -1px 0 -1px -3px; }
 .mb-dlg-head > h2, .cs-dlg-head > h2 { min-width: 0; margin: 0; font: 400 var(--fs-lg)/22px var(--display); overflow-wrap: anywhere; }
+.mb-dlg-head > h2 { max-height: round(down, 50vh - var(--window-controls-height) - var(--sp-5), 1lh); overflow-y: auto; }
 .mb-dlg-head > .close-button, .cs-dlg-head > .close-button { position: absolute; z-index: 5; top: 14px; right: 14px; }
 .mb-dlg-body, .cs-dlg-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-height: 0; padding: var(--sp-4) var(--sp-5) 0; overflow-x: hidden; overflow-y: auto; scroll-padding-block: var(--sp-4); }
 .mb-dlg-body:last-child, .cs-dlg-body:last-child { padding-bottom: var(--sp-5); }
@@ -867,7 +868,7 @@ button.ob-tile:hover:not(:disabled) .ob-get { background: var(--pressed); }
 :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover, .store-dialog) .btn.icon:is(:hover, [aria-expanded="true"]):not(:disabled) { background: var(--rise-wash); color: var(--icon-ink); }
 .page-agent .cmp-bar .btn.cmp-attach:is(:hover, [aria-expanded="true"]):not(:disabled) { background: var(--float-ctl-hover); color: var(--icon-ink); }
 :is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover, .store-dialog) .btn.icon:active:not(:disabled), .page-agent .cmp-bar .btn.cmp-attach:active:not(:disabled) { background: var(--pressed); color: var(--text); }
-:is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover, .store-dialog) .btn.icon .i, .page-agent .cmp-bar .btn.cmp-attach .i { width: 18px; height: 18px; }
+:is(.page-agent .mb-det-head, .page-agent .mb-head .ra-tools, .page-agent .mb-head .mb-head-l, .page-agent .mb-head .room-picker, .lb-head, .room-side-thread > header, .desktop-panel[data-expanded] .desktop-dock, .ms-bar, .ms-cover, .store-dialog) .btn.icon:not(.back-button, .close-button) .i, .page-agent .cmp-bar .btn.cmp-attach .i { width: 18px; height: 18px; }
 :where(:root[data-keys]) .btn.icon:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 :where(:root[data-keys]) .cmp-attach:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 :where(:root[data-keys]) .cmp-voice:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

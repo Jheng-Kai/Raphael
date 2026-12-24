@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { startComposition } from "./test-support/composition";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, HandoffView, Member } from "./types";
@@ -991,7 +993,7 @@ test.each([[2, 2, undefined], [4, 4, undefined], [9, 4, "+5"], [24, 4, "+20"]])(
   expect(heading.querySelector(".au-room-rest")?.textContent).toBe(more);
   expect(heading.querySelector(".au-room-rest")?.getAttribute("data-tooltip")?.split(" · ").length).toBe(more ? size - 4 : undefined);
   expect(heading.querySelector("b")?.textContent).toBe("Launch");
-  const css = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n");
+  const css = readFileSync(join(__dirname, "automations.css"), "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain(".au-room-rest { align-self: center; margin-left: var(--sp-1); font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }");
   view.close();
   api.membersList.mockResolvedValue(plain);
@@ -1008,4 +1010,9 @@ test("composing a room name leaves the room open until the next Enter", async ()
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   await flush();
   expect(api.roomsCreate).toHaveBeenCalledWith(expect.objectContaining({ name: "會議" }));
+});
+
+test("a chosen row is filled with the selected fill, at rest and under the pointer", () => {
+  const css = readFileSync(join(__dirname, "automations.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain('\n.btn.room-row[aria-pressed="true"], .btn.room-row[aria-pressed="true"]:hover:not(:disabled) { background: var(--fill); }\n');
 });

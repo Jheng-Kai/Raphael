@@ -134,6 +134,13 @@ export function mountDesktopViewer(host: HTMLElement, member: () => number,
       if (computerSettings.contains(note)) options.showConversation?.();
     });
   }
+  const shell = panel.querySelector<HTMLElement>('.desktop-shell')!;
+  const beneath = [...shell.querySelectorAll<HTMLElement>('.desktop-docker-setup, .desktop-caption, .desktop-foot')];
+  const room = new ResizeObserver(() => {
+    const gap = parseFloat(getComputedStyle(shell).rowGap) || 0;
+    shell.style.setProperty("--desktop-foot", `${beneath.reduce((sum, item) => sum + (item.offsetHeight ? item.offsetHeight + gap : 0), 0)}px`);
+  });
+  for (const item of beneath) room.observe(item);
   const frameTemplate = panel.querySelector<HTMLIFrameElement>('iframe')!;
   frameTemplate.remove();
   function newFrame(): HTMLIFrameElement {

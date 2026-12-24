@@ -100,7 +100,6 @@
 @keyframes mb-det-in { from { opacity: 0; transform: translateX(16px); } }
 @keyframes mb-det-out { to { opacity: 0; transform: translateX(16px); } }
 .mb-det-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); box-sizing: border-box; width: 100%; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 var(--sp-3); }
-.page-agent .mb-det-head .btn.icon.close-button .i { width: 20px; height: 20px; }
 .mb-det-fill { flex: 1; }
 .mb-det-scroll { flex: 1; min-height: 0; width: 100%; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: var(--pa-dgap); padding: calc(var(--sp-2) + 1px) var(--pa-dpad) var(--sp-5); }
 .mb-det[data-scrolled] > .mb-det-scroll { mask-image: linear-gradient(to bottom, transparent, var(--text) var(--sp-5)); }
@@ -112,9 +111,8 @@
 .page-agent .btn.mb-avbtn:hover:not(:disabled), .page-agent .btn.mb-avbtn:active:not(:disabled) { border-color: transparent; background: transparent; opacity: 0.85; }
 .page-agent .btn.mb-avbtn:active:not(:disabled) { color: var(--text); opacity: 0.7; }
 .mb-who-name { max-width: 100%; font-size: var(--pa-dname); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
-.mb-edit { width: 100%; min-width: 0; padding: var(--sp-1) var(--sp-1); border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; text-align: center; color: var(--text); outline: 0; }
+.mb-edit { width: 100%; min-width: 0; padding: var(--sp-1) var(--sp-1); border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; text-align: center; color: var(--text); }
 .mb-edit:hover { background-color: var(--hover); }
-.mb-edit:focus-visible { outline: 0; }
 .mb-who-role { font-size: var(--pa-drole); color: var(--text-3); }
 .mb-brain { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); max-width: 100%; color: var(--text-2); font-size: var(--fs-sm); }
 .mb-brain .mono.md { width: 16px; height: 16px; flex: none; }
@@ -142,11 +140,6 @@
 .mb-rt-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pa-rt-t); font-weight: var(--weight-semibold); }
 .mb-rt-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pa-rt-s); color: var(--text-3); }
 .mb-rt.is-event .mb-rt-main span { white-space: pre-line; overflow-wrap: anywhere; }
-.mb-rt-ctl { display: flex; align-items: center; gap: 0; }
-.mb-rt-ctl .btn.icon { display: none; }
-.page-agent .mb-rt-ctl .btn.icon.row { width: 28px; min-height: 28px; border-radius: var(--r-sm); }
-.mb-rt:hover .mb-rt-ctl .btn.icon, .mb-rt:focus-within .mb-rt-ctl .btn.icon { display: inline-flex; }
-.mb-rt-ctl .tg { margin-left: var(--sp-1); }
 .mb-rform { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px; border: 1px solid var(--edge); border-radius: var(--r-lg); background: var(--content); }
 .mb-rsched { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .mb-rsched > * { flex: 1 1 96px; min-width: 0; }

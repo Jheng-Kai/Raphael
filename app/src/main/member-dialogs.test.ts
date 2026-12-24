@@ -47,6 +47,11 @@ test("the delete question has the small dialogs' form: no ×, Cancel holds the f
   expect(readFileSync(join(__dirname, "member-creator.ts"), "utf8")).not.toContain("mb-delete");
 });
 
+test("a very long name scrolls inside the title, so the question and its buttons stay in the dialog", () => {
+  const shared = readFileSync(join(__dirname, "styles.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(shared).toContain("\n.mb-dlg-head > h2 { max-height: round(down, 50vh - var(--window-controls-height) - var(--sp-5), 1lh); overflow-y: auto; }\n");
+});
+
 test("a language change dismisses a translated confirmation before it can show stale actions", async () => {
   const result = confirmDelete("Project");
   expect(document.querySelector(".mb-confirm")).not.toBeNull();

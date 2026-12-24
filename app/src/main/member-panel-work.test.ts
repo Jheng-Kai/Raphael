@@ -72,7 +72,8 @@ test("the four chips are always there, and a kind with nothing in it is one quie
   expect(parse(panelLibraryHTML({ files: [mixed[0]!], has_more: false }, false, NOW, "files")).querySelector(".mp-empty")!.textContent).toBe("還沒有檔案");
   for (const files of [[], [mixed[4]!]]) expect(parse(panelLibraryHTML({ files, has_more: false }, false, NOW)).querySelector(".mp-empty")!.textContent).toBe("還沒有檔案或頁面");
   expect(parse(panelLibraryHTML(null, true, NOW)).querySelector(".mp-empty")!.textContent).toBe("無法讀取，請再試一次");
-  expect(parse(panelLibraryHTML(null, false, NOW)).querySelector('.lib-filters + .page-loading[role="status"]')).not.toBeNull();
+  expect(parse(panelLibraryHTML(null, false, NOW)).querySelector('.lib-filters + .mb-card.mb-card-wait > .spin[role="status"]')).not.toBeNull();
+  expect(parse(panelLibraryHTML(null, false, NOW)).querySelector('.page-loading')).toBeNull();
   expect(parse(panelLibraryHTML(filesOnly, false, NOW, "nothing" as never)).querySelectorAll("[data-panel-file]").length).toBe(2);
 });
 

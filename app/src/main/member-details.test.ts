@@ -503,7 +503,7 @@ describe("the panel's sections share one card pattern", () => {
     for (const group of groups) expect([...group.children].map(node => node.matches(".mb-dh") ? "label" : node.matches(".mb-card.lib-card") ? "card" : "other")).toEqual(["label", "card"]);
   });
 
-  test("the stylesheet gives every card one hairline frame, one side inset for its rows and its label, and one row height, and keeps no second list style", () => {
+  test("the stylesheet gives every card one hairline frame, one side inset for its rows and its label, and each kind of row its height, and keeps no second list style", () => {
     const css = readFileSync(join(__dirname, "member-panel.css"), "utf8");
     const card = css.split("\n").find(line => line.startsWith(".mb-det .mb-card {"))!;
     expect(card).toMatch(/overflow: hidden; border: var\(--hair\) solid var\(--mb-hair\); border-radius: var\(--r-lg\); background: var\(--rise\); \}$/);
@@ -515,6 +515,10 @@ describe("the panel's sections share one card pattern", () => {
       const rule = css.split("\n").find(line => line.startsWith(selector + " {"));
       expect(rule, selector).toMatch(/--mb-row-pad/);
     }
+    for (const [selector, height] of [[".mb-det .mb-card:is(.mp-empty, .mb-card-wait)", "57px"], [".mb-det .member-msg .slist > .row", "40px"], [".lib-row.btn", "36px"]] as const) {
+      expect(css.split("\n").find(line => line.startsWith(selector + " {")), selector).toContain(`min-height: ${height};`);
+    }
+    expect(css.split("\n").find(line => line.startsWith(".mb-det .mb-rt.btn {"))).toMatch(/padding: calc\(var\(--sp-2\) \+ 2px\) [^;]*;[^}]*line-height: 18px;/);
     expect(css).not.toMatch(/\.mb-rts \{[^}]*color-mix/);
     expect(css).not.toMatch(/\.mp-empty \{[^}]*color-mix/);
     expect(css).not.toMatch(/\.lib-card \{/);

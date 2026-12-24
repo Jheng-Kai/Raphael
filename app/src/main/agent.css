@@ -340,7 +340,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .media-lightbox .lb-edge:is(:hover, :focus-visible) > img { opacity: 0.48; }
 .media-lightbox .lb-foot { position: fixed; left: 50%; bottom: var(--sp-2); translate: -50% 0; z-index: 1; display: flex; align-items: center; gap: var(--sp-1); height: 36px; color: var(--photo-edge); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .media-lightbox .lb-foot > span { min-width: 6ch; text-align: center; white-space: nowrap; }
-.media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *) { width: 36px; height: 36px; border: 0; background: transparent; box-shadow: none; color: var(--photo-edge); }
+.media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *) { width: 36px; height: 36px; border: 0; border-radius: var(--r-pill); background: transparent; box-shadow: none; color: var(--photo-edge); }
 .media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *):hover:not(:disabled) { background: transparent; color: var(--photo-mark); }
 .media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *) > .i { width: 20px; height: 20px; }
 .media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy) { position: fixed; top: calc(var(--window-controls-height) + var(--sp-3)); right: var(--sp-3); z-index: 1; }

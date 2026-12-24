@@ -14,6 +14,9 @@
 .au-group-dialog .room-list { flex: none; overflow: clip; padding: 0; border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); }
 .au-group-dialog :is(.btn.room-row, .room-row) { position: relative; min-height: var(--h-row); padding-inline: var(--card-pad); border-radius: 0; }
 .au-group-dialog .room-row + .room-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--card-pad); border-top: var(--hair) solid var(--row-line); }
+.au-group-dialog .room-row:first-child { border-start-start-radius: calc(var(--r-card) - var(--hair)); border-start-end-radius: calc(var(--r-card) - var(--hair)); }
+.au-group-dialog .room-row:last-child { border-end-start-radius: calc(var(--r-card) - var(--hair)); border-end-end-radius: calc(var(--r-card) - var(--hair)); }
+:root[data-keys] .au-group-dialog .btn.room-row:focus-visible { outline-offset: -2px; }
 .au-room-pane.mb-chat { grid-template-rows: auto auto minmax(0, 1fr); }
 .au-room-pane.mb-chat > .ra-stage { grid-row: 3; }
 .au-room-pane .mb-head { gap: var(--sp-3); }
@@ -117,6 +120,7 @@ div.handoff-event > .event-line { min-width: 0; max-width: 100%; }
 .btn.room-row, .room-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--sp-2) 0 var(--sp-3); border: 0; border-radius: var(--r-md); background: transparent; color: var(--text); font-size: var(--fs-sm); font-weight: var(--weight-regular); text-align: left; }
 .btn.room-row:hover:not(:disabled) { background: var(--hover); }
 .btn.room-row:disabled { opacity: 1; cursor: default; }
+.btn.room-row[aria-pressed="true"], .btn.room-row[aria-pressed="true"]:hover:not(:disabled) { background: var(--fill); }
 .room-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-row-mark { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 30%, transparent); }
 .room-row-mark .i { width: 16px; height: 16px; }

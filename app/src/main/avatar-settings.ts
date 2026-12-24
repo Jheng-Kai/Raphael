@@ -83,6 +83,8 @@ export function cropDialog(url: string, title: () => string = () => t("settings.
     const frame = stage.querySelector<HTMLElement>(".av-crop-frame")!;
     const ring = stage.querySelector<HTMLElement>(".av-crop-ring")!;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const card = scrim.querySelector<HTMLElement>(".av-crop")!;
+    let side = STAGE_PX;
     let stopOutside = (): void => {};
     let stopLocale = (): void => {};
     const size = (): [number, number] => [img.naturalWidth, img.naturalHeight];
@@ -96,13 +98,23 @@ export function cropDialog(url: string, title: () => string = () => t("settings.
     const start = (): void => {
       const [w, h] = size();
       if (w <= 0 || h <= 0) return;
-      view = startView(w, h);
+      view = startView(w, h, side);
+      draw();
+    };
+    const fit = (): void => {
+      stage.style.removeProperty("--stage");
+      const next = Math.max(FRAME_MIN + 2 * STAGE_PAD, STAGE_PX - Math.max(0, card.scrollHeight - card.clientHeight));
+      stage.style.setProperty("--stage", `${next}px`);
+      const k = next / side;
+      if (view) view = { s: view.s * k, ox: view.ox * k, oy: view.oy * k, f: view.f * k, fx: view.fx * k, fy: view.fy * k };
+      side = next;
       draw();
     };
     const chosen = (): AvatarCrop => (view ? frameCrop(view, ...size()) : cleanCrop(null));
     const close = (result: AvatarCrop | null): void => {
       stopOutside();
       stopLocale();
+      window.removeEventListener("resize", fit);
       scrim.remove();
       document.removeEventListener("keydown", onKey, true);
       opener?.focus();
@@ -145,7 +157,7 @@ export function cropDialog(url: string, title: () => string = () => t("settings.
     stage.addEventListener("pointermove", (e) => {
       if (!held || !view) return;
       const [w, h] = size();
-      if (held.corner) view = resizeCrop(view, held.corner, ...local(e), w, h);
+      if (held.corner) view = resizeCrop(view, held.corner, ...local(e), w, h, side);
       else view = moveCrop(view, e.clientX - held.x, e.clientY - held.y, w, h);
       held = { ...held, x: e.clientX, y: e.clientY };
       draw();
@@ -187,6 +199,8 @@ export function cropDialog(url: string, title: () => string = () => t("settings.
     });
     document.addEventListener("keydown", onKey, true);
     document.body.append(scrim);
+    window.addEventListener("resize", fit);
+    fit();
     if (img.complete) start();
     stopLocale = onLocaleChange(() => {
       scrim.querySelector("h2")!.textContent = title();

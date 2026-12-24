@@ -56,7 +56,7 @@ describe("the review's pages", () => {
   });
 });
 
-test("an opened part's back, name and × stand on one line", () => {
-  expect(readFileSync(join(__dirname, "member-store.css"), "utf8")).toContain('.mb-dialog.tpr:not([data-page="main"]) .mb-dlg-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding-top: 14px; }');
+test("an opened part's back, name and × stand on one line, with equal sides", () => {
+  expect(readFileSync(join(__dirname, "member-store.css"), "utf8")).toContain('.mb-dialog.tpr:not([data-page="main"]) .mb-dlg-head { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; padding: 14px 14px 0; }');
   expect(readFileSync(join(__dirname, "styles.css"), "utf8")).toContain(".mb-dlg-head > .close-button, .cs-dlg-head > .close-button { position: absolute; z-index: 5; top: 14px; right: 14px; }");
 });

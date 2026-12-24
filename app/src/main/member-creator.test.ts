@@ -20,7 +20,11 @@ function open(over: Partial<Parameters<typeof openMemberCreator>[0]> = {}) {
 beforeEach(() => { document.body.innerHTML = ""; vi.clearAllMocks(); });
 
 test("it is one small dialog: the head, the slime, the name, the shared picker, then 取消 and 建立, and nothing else", () => {
+  const measure = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    return new DOMRect(0, 0, this.textContent === t("members.name") ? 80 : 0, 0);
+  });
   const { $, dialog } = open();
+  measure.mockRestore();
   const order = [".mb-dlg-head", ".cr-face", "#mb-new-name", ".cr-picker .mb-slime-panels", ".cr-picker .mb-slime-tabs", ".mb-dlg-act"].map(selector => $(selector));
   order.slice(1).forEach((element, at) => expect(order[at]!.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
   expect($(".mb-dlg-head h2").textContent).toBe(t("members.newMember"));
@@ -29,7 +33,7 @@ test("it is one small dialog: the head, the slime, the name, the shared picker, 
   expect([...dialog.el.querySelectorAll<HTMLElement>('.cr-picker [role="tab"]')].map(tab => tab.dataset.slimeTab)).toEqual([...SLIME_GROUPS]);
   expect($(".cr-name")).toBe($("#mb-new-name"));
   expect($("#mb-new-name").classList.contains("field-centred")).toBe(true);
-  expect($("#mb-new-name").style.getPropertyValue("--ph-half")).toBe("0px");
+  expect($("#mb-new-name").style.getPropertyValue("--ph-half")).toBe("40px");
   expect([...dialog.el.querySelectorAll(".mb-dlg-act .btn")].map(button => button.textContent)).toEqual([t("common.cancel"), t("members.create")]);
   expect(document.activeElement?.id).toBe("mb-new-name");
   expect(dialog.el.querySelector('input[type="file"], img, textarea, [data-dlg="templates"], [data-tab]')).toBeNull();

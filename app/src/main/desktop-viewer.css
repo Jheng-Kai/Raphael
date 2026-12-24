@@ -160,7 +160,6 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-panel[data-expanded] .desktop-shell { --desktop-foot: 44px; flex: 1; min-height: 0; container-type: size; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: safe center; justify-items: center; row-gap: var(--sp-2); padding: var(--sp-2) var(--sp-6); }
 .desktop-panel[data-expanded] .desktop-shell { padding-top: var(--pa-top); }
 :root[data-platform="macos"] .desktop-panel[data-expanded] .desktop-shell { padding-top: calc(var(--pa-top) - var(--window-controls-height)); }
-.desktop-panel[data-expanded]:has(.desktop-notes > :not([hidden])) .desktop-shell { --desktop-foot: 88px; }
 .desktop-panel[data-expanded] :is(.desktop-screen, .desktop-review, .desktop-foot) { width: min(100cqw, (100cqh - var(--desktop-foot)) * 1280 / 900); min-width: 0; }
 .desktop-panel[data-expanded] :is(.desktop-screen, .desktop-review) { grid-area: 1 / 1; height: auto; min-height: 0; aspect-ratio: 1280 / 900; }
 .desktop-panel[data-expanded] .desktop-screen[data-host-browser] {
@@ -174,7 +173,7 @@ iframe[data-desktop-stream][hidden] { display: block !important; position: absol
 .desktop-panel[data-expanded] .desktop-foot { grid-area: 2 / 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-2); }
 .desktop-notes { display: grid; justify-items: center; gap: var(--sp-1); width: 100%; min-width: 0; text-align: center; }
 .desktop-notes:not(:has(> :not([hidden]))) { display: none; }
-.desktop-panel[data-expanded] .desktop-notes > p { max-width: 100%; font-size: var(--fs-sm); line-height: 1.45; }
+.desktop-panel[data-expanded] .desktop-notes > p { max-width: min(100%, 520px); font-size: var(--fs-sm); line-height: 1.45; }
 .desktop-panel[data-expanded] .desktop-notes > .desktop-try { width: min(100%, 480px); }
 .desktop-panel[data-expanded] .desktop-notes > .desktop-teach-missing { max-width: min(100%, 520px); text-align: left; }
 .desktop-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: var(--sp-2); width: 100%; min-width: 0; }
