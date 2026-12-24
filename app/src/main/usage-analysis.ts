@@ -133,11 +133,13 @@ function linesHTML(breakdown: UsageBreakdown, days: string[], label: string, key
   const x = (i: number): string => (days.length > 1 ? (i / (days.length - 1)) * 600 : 300).toFixed(1);
   const y = (n: number): string => (156 - (n / top) * 148).toFixed(1);
   const lines = breakdown.series.map((s, k) => `<polyline data-s="${slot(s, k)}" data-v="${json(s.values.map(value))}" points="${s.values.map((n, i) => `${x(i)},${y(n)}`).join(" ")}"></polyline>`).join("");
+  const lone = days.length === 1;
+  const points = lone ? breakdown.series.map((s, k) => `<i class="ua-point" data-s="${slot(s, k)}" aria-hidden="true" style="left:50%;top:${((Number(y(s.values[0] ?? 0)) / 160) * 100).toFixed(2)}%"></i>`).join("") : "";
   return `<div class="ua-linebox" role="img" aria-label="${esc(label)}" tabindex="0" data-ua-read="lines" data-k="ua-read-${key}" data-days="${json(days.map(shortDay))}">` +
     `<svg class="ua-lines" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">` +
     `<line class="ua-grid" x1="0" y1="8" x2="600" y2="8"></line><line class="ua-grid" x1="0" y1="82" x2="600" y2="82"></line>` +
-    `<line class="ua-base" x1="0" y1="156" x2="600" y2="156"></line>${lines}</svg></div>` +
-    `<div class="ua-ends" aria-hidden="true"><span>${esc(shortDay(days[0]))}</span><span>${esc(shortDay(days[days.length - 1]))}</span></div>`;
+    `<line class="ua-base" x1="0" y1="156" x2="600" y2="156"></line>${lines}</svg>${points}</div>` +
+    `<div class="ua-ends${lone ? " is-lone" : ""}" aria-hidden="true"><span>${esc(shortDay(days[0]))}</span>${lone ? "" : `<span>${esc(shortDay(days[days.length - 1]))}</span>`}</div>`;
 }
 
 function toolsHTML(data: UsageAnalytics, names: UsageAnalysisNames): string {

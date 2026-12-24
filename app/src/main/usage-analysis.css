@@ -44,7 +44,7 @@
 .ua-linebox { position: relative; border-radius: var(--r-sm); }
 .ua-lines { display: block; width: 100%; height: 160px; overflow: visible; }
 .ua-guide { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: var(--edge); pointer-events: none; }
-.ua-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: var(--r-pill); background: var(--c); box-shadow: 0 0 0 2px var(--panel); pointer-events: none; }
+.ua-dot, .ua-point { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: var(--r-pill); background: var(--c); box-shadow: 0 0 0 2px var(--panel); pointer-events: none; }
 .message-tooltip.ua-tip:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); }
 .message-tooltip.ua-tip { gap: var(--sp-1); min-width: 152px; max-width: min(var(--layout-card-min), calc(100vw - var(--sp-4))); padding: var(--sp-2) var(--sp-3); white-space: normal; font-size: var(--fs-xs); }
 .ua-tip-day { display: flex; justify-content: space-between; gap: var(--sp-4); font-weight: var(--weight-semibold); }
@@ -59,6 +59,7 @@
 .ua-lines .ua-grid, .ua-lines .ua-base { stroke: var(--row-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .ua-lines polyline { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .ua-ends { display: flex; justify-content: space-between; margin-top: calc(-1 * var(--sp-2)); font-size: var(--fs-2xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.ua-ends.is-lone { justify-content: center; }
 
 .ua-table-card { padding-block: 0; }
 .ua-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--fs-sm); }

@@ -170,6 +170,14 @@ describe("工具使用 and 訊息", () => {
     expect(texts(card, ".ua-legend strong")).toEqual(["10 次", "4 次", "2 次"]);
   });
 
+  test("a period of one day draws one point a line and one date, in the middle", () => {
+    const one = { ...WEEK, days: ["2026-11-15"], tools: breakdown(line("web_search", [3], 0.75), line("__other__", [1], 0.25)) };
+    const card = draw({ data: one }).querySelector('[data-ua-card="tools"]')!;
+    expect(texts(card, ".ua-ends > span")).toEqual(["11/15"]);
+    expect(card.querySelector(".ua-ends")!.classList.contains("is-lone")).toBe(true);
+    expect([...card.querySelectorAll<HTMLElement>(".ua-point")].map((dot) => [dot.dataset.s, dot.style.left, parseFloat(dot.style.top)])).toEqual([["1", "50%", 5], ["other", "50%", 66.69]]);
+  });
+
   test("messages by model or by source, chosen with a segmented choice, a source read as words and an unknown one as 其他", () => {
     const byModel = draw();
     const choice = byModel.querySelector('[data-ua-section="messages"] .tabs.seg')!;
