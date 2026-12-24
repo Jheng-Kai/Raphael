@@ -572,10 +572,12 @@ test("the three dots light one after another, a third of a round apart, and noth
   expect(rule(".slime-dots")).toContain("animation: slime-loop-show 1ms steps(1, end) calc(var(--slime-since, 0ms) + 400ms) both;");
   expect(rule(".slime-dots > :first-child")).toContain("--turn: 2;");
   expect(rule(".slime-dots > :last-child")).toContain("--turn: 1;");
-  expect(rule(".slime-dots > :not(:nth-child(2))")).toContain("slime-pulse 1.3s ease-in-out calc(var(--slime-since, 0ms) + 630ms + var(--turn) * 1.3s / 3) infinite both");
-  expect(rule(".slime-dots > :nth-child(2)")).toContain("slime-pulse 1.3s ease-in-out calc(var(--slime-since, 0ms) + 630ms) infinite both");
+  expect(rule(".slime-dots > :not(:nth-child(2))")).toContain("slime-pulse 1.3s ease-in-out calc(var(--slime-since, 0ms) + 240ms + var(--turn) * 1.3s / 3) infinite both");
+  expect(rule(".slime-dots > :nth-child(2)")).toContain("slime-pulse 1.3s ease-in-out calc(var(--slime-since, 0ms) + 240ms) infinite both");
   expect(rule('.slime-dots + .slime[data-state="thinking"]')).toContain("animation: slime-shrink 360ms linear calc(var(--slime-since, 0ms) + 400ms) both;");
-  expect(DOTS).toMatchObject({ wait: 400, shrink: 360, round: 1300, grow: 320 });
+  expect(DOTS).toMatchObject({ wait: 400, shrink: 360, lit: 240, round: 1300, grow: 320 });
+  expect(DOTS.lit + DOTS.round * 0.4).toBe(DOTS.wait + DOTS.shrink);
+  expect(keyframes.find(frame => frame.name === "slime-pulse")!.body).toMatch(/0%, 80%, 100% \{ translate: 0 0;[\s\S]*40% \{ translate: 0 calc\(var\(--rise\) \* -1\); scale: 1; opacity: 1; \}/);
   for (const name of ["slime-shrink", "slime-eyes-away"]) expect(keyframes.find(frame => frame.name === name)!.body, name).toMatch(/0% \{ translate: 0 0; scale: 1 1; opacity: 1; \}/);
 });
 
@@ -630,6 +632,60 @@ test.each([401, 420, 450, 500, 560, 600, 700, 759, 760, 900, 1400, 2500])("leavi
   for (const part of skin) expect(last(part).opacity).toBe(1);
   for (const one of played) one.animation.onfinish?.();
   expect(face.querySelector(".slime-dots")).toBeNull();
+});
+
+const HELD_ID = 66;
+const dotted = (): { state: () => string | undefined; dots: () => number; pass: (ms: number) => void } => {
+  let time = 1000;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.spyOn(performance, "now").mockImplementation(() => time);
+  playing();
+  document.body.innerHTML = slimeFaceHTML({ id: HELD_ID }, 40, "", true);
+  setSlimeState(HELD_ID, "thinking");
+  time += 2000;
+  return {
+    state: () => document.querySelector<SVGElement>("svg.slime")!.dataset.state,
+    dots: () => document.querySelectorAll(".slime-dots").length,
+    pass: ms => { time += ms; vi.advanceTimersByTime(ms); },
+  };
+};
+
+test.each(["working", "searching", "computer", "waiting"] as const)("a short %s step leaves the dots as they are, and a longer one takes them over after 700 ms", step => {
+  const face = dotted();
+  setSlimeState(HELD_ID, step);
+  face.pass(400);
+  setSlimeState(HELD_ID, step);
+  expect([face.state(), face.dots()]).toEqual(["thinking", 1]);
+  document.body.innerHTML = slimeFaceHTML({ id: HELD_ID }, 40, "", true);
+  expect([face.state(), face.dots()]).toEqual(["thinking", 1]);
+  setSlimeState(HELD_ID, "thinking");
+  face.pass(1000);
+  expect([face.state(), face.dots()]).toEqual(["thinking", 1]);
+  setSlimeState(HELD_ID, step);
+  face.pass(699);
+  expect(face.state()).toBe("thinking");
+  face.pass(1);
+  expect(face.state()).toBe(step);
+  setSlimeState(HELD_ID, "idle");
+});
+
+test.each(["blocked", "error", "done", "idle"] as const)("a held step is ended at once by %s", end => {
+  const face = dotted();
+  setSlimeState(HELD_ID, "working");
+  setSlimeState(HELD_ID, end);
+  expect(face.state()).toBe(end);
+  face.pass(1000);
+  expect(face.state()).toBe(end);
+  setSlimeState(HELD_ID, "idle");
+  face.pass(5000);
+});
+
+test("a thought whose dots have not shown yet hands over at once", () => {
+  document.body.innerHTML = slimeFaceHTML({ id: 67 }, 40, "", true);
+  setSlimeState(67, "thinking");
+  setSlimeState(67, "working");
+  expect(document.querySelector<SVGElement>("svg.slime")!.dataset.state).toBe("working");
+  setSlimeState(67, "idle");
 });
 
 test("a redraw or a return to sight in the middle of a thought carries on from where it was", () => {

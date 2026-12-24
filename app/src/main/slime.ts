@@ -847,8 +847,30 @@ function turnPicture(face: HTMLElement, state: SlimeState): void {
   changeEyes(svg.querySelector('.slime-gaze')!, state, inSight(face));
 }
 
+const HOLD_MS = 700;
+const HELD_STEPS: readonly SlimeState[] = ["working", "searching", "computer", "waiting"];
+const held = new Map<number, { state: SlimeState; timer: ReturnType<typeof setTimeout> }>();
+const movingFaces = (id: number): SVGElement[] => [...document.querySelectorAll<SVGElement>(`svg.slime[data-slime-member="${id}"]`)];
+const dotsShow = (svg: SVGElement): boolean => {
+  const clock = clockOf(svg);
+  return clock.state === 'thinking' && inSight(svg) && performance.now() - clock.mounted - clock.since >= DOTS.wait;
+};
+
+function handOverMember(id: number, state: SlimeState): void {
+  if (held.get(id)?.state === state) return;
+  clearTimeout(held.get(id)?.timer);
+  held.delete(id);
+  const faces = movingFaces(id);
+  if (!HELD_STEPS.includes(state) || !faces.some(dotsShow)) { handOverTogether(faces, state); return; }
+  held.set(id, { state, timer: setTimeout(() => {
+    held.delete(id);
+    handOverTogether(movingFaces(id), state);
+    lookAgain();
+  }, HOLD_MS) });
+}
+
 const paint = (id: number, state: SlimeState): void => {
-  handOverTogether([...document.querySelectorAll<SVGElement>(`svg.slime[data-slime-member="${id}"]`)], state);
+  handOverMember(id, state);
   for (const face of document.querySelectorAll<HTMLElement>(`[data-slime-eyes="${id}"]`)) turnPicture(face, state);
   lookAgain();
 };
@@ -908,7 +930,9 @@ export function slimeFaceHTML(member: SlimeFacts & { avatar?: string | null }, s
   resting.set(member.id, rest);
   const frame = `<span class="av mb-av mb-av-slime${cls ? ` ${cls}` : ""}" ${presenceAttributes(member.id)} style="--av:${Math.round(size)}px" aria-hidden="true">`;
   if (!moving) return frame + slimeSVG(slime, { state: rest, member: member.id, crown: member.crowned ?? member.id === crownedId() }) + `</span>`;
-  const state = member.waiting ? "blocked" : activity.get(member.id) ?? rest, now = performance.now(), start = began.get(member.id);
+  const holding = moving === true && held.has(member.id), now = performance.now();
+  const state = holding ? "thinking" : member.waiting ? "blocked" : activity.get(member.id) ?? rest;
+  const start = holding ? now - DOTS.wait - DOTS.shrink : began.get(member.id);
   return frame +
     slimeSVG(slime, { state, member: member.id, crown: member.crowned ?? member.id === crownedId(), delay: delayOf(member.id, now), tempo: tempoOf(member.id), since: start === undefined ? undefined : -Math.round(now - start), moving }) + `</span>`;
 }

@@ -1,7 +1,7 @@
 import { calm } from "./slime-eyes";
 import { sample } from "./slime-motion";
 
-export const DOTS = { wait: 400, shrink: 360, eyes: 90, marks: 150, lit: 630, round: 1300, grow: 320 } as const;
+export const DOTS = { wait: 400, shrink: 360, eyes: 90, marks: 150, lit: 240, round: 1300, grow: 320 } as const;
 const GROWTH = [[0, 0.16], [65, 0.55], [130, 0.72], [165, 0.85], [260, 1], [290, 1.02], [DOTS.grow, 1]] as const;
 const SOLID_MS = 65;
 const BACK_MS = 130;
@@ -9,7 +9,7 @@ const COVERED_MS = 165;
 const EYES_BACK_MS = 270;
 const LIT_WIDTH = 0.19;
 const WIDEST_DOT = 2.2;
-const RISE = 2.7;
+const RISE = 5.5;
 const TURNS = [2, 0, 1] as const;
 const STEPS = 16;
 const RESTING = sample("slime-pulse", 0);

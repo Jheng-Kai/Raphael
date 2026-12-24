@@ -98,20 +98,20 @@ html[data-window-hidden] *, html[data-window-hidden] *::before, html[data-window
   75.2%, 100% { scale: 1 1; }
 }
 
-.slime-dots { --dot: round(17.4cqw, 1px); --gap: round(23.9cqw, 1px); --rise: round(up, 2.4cqw, 1px); position: absolute; inset: 0; z-index: -1; animation: slime-loop-show 1ms steps(1, end) calc(var(--slime-since, 0ms) + 400ms) both; }
+.slime-dots { --dot: round(17.4cqw, 1px); --gap: round(23.9cqw, 1px); --rise: round(up, 5.5cqw, 1px); position: absolute; inset: 0; z-index: -1; animation: slime-loop-show 1ms steps(1, end) calc(var(--slime-since, 0ms) + 400ms) both; }
 .slime-dots > i { position: absolute; left: calc(50% - var(--dot) / 2 + var(--place, 0) * var(--gap)); top: calc(50% - var(--dot) / 2); width: var(--dot); height: var(--dot); border-radius: var(--r-pill); background: var(--slime-color); opacity: 0.57; scale: 0.84; }
 .slime-dots > :first-child { --place: -1; --turn: 2; }
 .slime-dots > :last-child { --place: 1; --turn: 1; }
-.slime-dots > :not(:nth-child(2)) { animation: slime-pulse 1.3s ease-in-out calc(var(--slime-since, 0ms) + 630ms + var(--turn) * 1.3s / 3) infinite both, slime-dots-part 220ms linear calc(var(--slime-since, 0ms) + 400ms) backwards; }
-.slime-dots > :nth-child(2) { opacity: 1; scale: 1; translate: 0 calc(var(--rise) * -1); animation: slime-pulse 1.3s ease-in-out calc(var(--slime-since, 0ms) + 630ms) infinite both, slime-dots-middle 360ms linear calc(var(--slime-since, 0ms) + 400ms) backwards; }
+.slime-dots > :not(:nth-child(2)) { animation: slime-pulse 1.3s ease-in-out calc(var(--slime-since, 0ms) + 240ms + var(--turn) * 1.3s / 3) infinite both, slime-dots-part 220ms linear calc(var(--slime-since, 0ms) + 400ms) backwards; }
+.slime-dots > :nth-child(2) { opacity: 1; scale: 1; translate: 0 calc(var(--rise) * -1); animation: slime-pulse 1.3s ease-in-out calc(var(--slime-since, 0ms) + 240ms) infinite both, slime-dots-middle 360ms linear calc(var(--slime-since, 0ms) + 400ms) backwards; }
 :root[data-theme="dark"] .slime-dots[data-shade="dark"] > i { background: color-mix(in srgb, var(--slime-color) 50%, var(--text-2)); }
 :root:not([data-theme="dark"]) .slime-dots[data-shade="pale"] > i { background: color-mix(in srgb, var(--slime-color) 70%, var(--text-2)); }
 .slime-dots + .slime[data-state="thinking"] { opacity: 0; animation: slime-shrink 360ms linear calc(var(--slime-since, 0ms) + 400ms) both; }
 .slime-dots + .slime[data-state="thinking"] .slime-shape { animation: slime-eyes-away 90ms linear calc(var(--slime-since, 0ms) + 400ms) both; }
 .slime-dots + .slime[data-state="thinking"] :is(.slime-back, .slime-marks) { animation: slime-marks-away 150ms linear calc(var(--slime-since, 0ms) + 400ms) both; }
 @keyframes slime-pulse {
-  0%, 43.33%, 100% { translate: 0 0; scale: 0.84; opacity: 0.57; }
-  10%, 33.33% { translate: 0 calc(var(--rise) * -1); scale: 1; opacity: 1; }
+  0%, 80%, 100% { translate: 0 0; scale: 0.84; opacity: 0.57; }
+  40% { translate: 0 calc(var(--rise) * -1); scale: 1; opacity: 1; }
 }
 @keyframes slime-dots-part {
   0% { translate: calc(var(--place) * var(--gap) * -0.84) 0; }
@@ -130,7 +130,7 @@ html[data-window-hidden] *, html[data-window-hidden] *::before, html[data-window
   63.9% { translate: 0 0; scale: 0.3 0.4; }
   77.8% { opacity: 0; }
   83.3% { scale: 0.21 0.3; }
-  100% { translate: 0 -2.7%; scale: 0.19 0.275; opacity: 0; }
+  100% { translate: 0 -5.5%; scale: 0.19 0.275; opacity: 0; }
 }
 @keyframes slime-eyes-away {
   0% { translate: 0 0; scale: 1 1; opacity: 1; }
