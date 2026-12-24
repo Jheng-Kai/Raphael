@@ -836,6 +836,23 @@ describe("step 3: the abilities", () => {
     for (let i = 0; i < 2; i++) await press('[data-ob="next"]');
   };
 
+  test("speech model and voice menus open and save from the abilities step", async () => {
+    api.servicesStatus.mockResolvedValue({ ...serviceStatus(), speech: { enabled: true, service: "openai", options: [
+      { ...option, id: "openai", name: "OpenAI", has_key: true, voices: [{ id: "nova", name: "Nova" }], models: ["tts-1", "tts-2"] },
+    ] } });
+    await toAbilities();
+    await press('[data-svc="open"][data-id="speech"]');
+    await press('[data-svc="service"][data-service="openai"]');
+    for (const [kind, label] of [["model", "tts-2"], ["voice", "Nova"]]) {
+      await press(`[data-svc="speech-${kind}"]`);
+      const choice = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find(item => item.textContent === label);
+      expect(choice).toBeTruthy();
+      choice!.click();
+      await flush();
+      expect(api.settingsSet).toHaveBeenCalledWith("speech_openai_" + kind, label.toLowerCase());
+    }
+  });
+
   test("each ability is Settings › Tools' own row: what it uses now and its switch, which changes the same setting", async () => {
     await toAbilities();
     expect(root.querySelector('.svc-item[data-id="read"] .svc-now')).not.toBeNull();

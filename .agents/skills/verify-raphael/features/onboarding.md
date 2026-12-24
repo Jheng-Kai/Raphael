@@ -1,5 +1,7 @@
 # Onboarding
 
+R-UI-35. In `onboarding-abilities` choose a speech service and change both model and voice. Check both choices in Settings.
+
 R-GUIDE-02. After completing `onboarding-abilities`, edits on the reused guide root no longer change service buttons.
 
 R-GUIDE-02. Change another connection during an `onboarding-services` sign-in or server write. Finish, fail, cancel or revisit the step. Its check must follow the latest inventory.

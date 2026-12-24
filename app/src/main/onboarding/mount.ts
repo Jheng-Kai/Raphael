@@ -640,6 +640,7 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       });
       return;
     }
+    if (flow.step === "abilities" && abilities.click(target)) return;
     if (target.closest(".sel")) return;
 
     if (flow.step === "tools" && target.closest("button[data-chatgpt], button[data-cli], button[data-chatgpt-disconnect], button[data-cli-disconnect]")) {
@@ -647,7 +648,6 @@ export function mountOnboarding(root: HTMLElement, options: GuideOptions, app: A
       return;
     }
     if (flow.step === "tools" && providers.click(target)) return;
-    if (flow.step === "abilities" && abilities.click(target)) return;
     const picker = flow.step === "slime" ? target.closest<HTMLElement>(".ob-first-picker") : null;
     if (picker) {
       const press = target.closest<HTMLElement>("button");
