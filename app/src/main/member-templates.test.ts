@@ -332,6 +332,7 @@ test("the preview and the review are the wider dialog, their cards keep the hair
 test("a long word without spaces breaks inside the preview and the review", () => {
   const css = readFileSync(join(__dirname, "member-store.css"), "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain("\n.tpl-hero, .tpr-hero, .tpl-apps, .tpr-app { overflow-wrap: anywhere; }\n.tpl-app > span, .tpr-app > b { min-width: 0; }\n");
+  expect(css).toContain("\n.tpl-row-t > span[data-open] { display: block; -webkit-line-clamp: unset; overflow-wrap: anywhere; }\n");
 });
 
 test("each clipped instruction, personality, skill and schedule can be read at every width", async () => {
@@ -360,6 +361,7 @@ test("each clipped instruction, personality, skill and schedule can be read at e
       if (button.hidden) continue;
       button.click();
       expect(fields[index].hasAttribute("data-open")).toBe(true);
+      expect(fields[index].getAttribute("style")).toBeNull();
       expect(button.getAttribute("aria-expanded")).toBe("true");
       expect(button.textContent).toBe(t("chat.showLess"));
       if (index !== 0) button.click();

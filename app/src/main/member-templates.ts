@@ -168,10 +168,6 @@ function observeTemplateText(root: HTMLElement) {
     button.setAttribute("aria-expanded", String(open));
     button.textContent = t(open ? "chat.showLess" : "chat.showAll");
     text.toggleAttribute("data-open", open);
-    if (text.matches("span")) {
-      text.style.display = open ? "block" : "";
-      text.style.overflowWrap = open ? "anywhere" : "";
-    }
     if (!open) measure();
   });
   measure();
