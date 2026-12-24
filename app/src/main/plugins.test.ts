@@ -590,3 +590,32 @@ test("retry reads missing app details in place and a later failed read removes t
   expect(api.connectorsConnect).not.toHaveBeenCalled();
   c.reset();
 });
+
+test("removing the last managed connection restores catalogue paging and a single Back step", async () => {
+  connectors = connectors.slice(0, 1);
+  api.toolsetsList.mockResolvedValue({ groups: [] });
+  api.connectorsCatalog.mockResolvedValue({ items: Array.from({ length: 50 }, (_, i) => ({
+    ...toolkit, slug: "notes" + i, name: "Notes " + i,
+  })), categories: [] });
+  api.connectorsDisconnect.mockImplementation(async () => { connectors = []; });
+  const { c, click, root } = setup();
+  await c.load();
+  const search = root.querySelector<HTMLInputElement>("#conn-search")!;
+  search.value = "notes";
+  c.input(search);
+  click("connected");
+  click("open", "composio:notion");
+  await settle();
+  click("disconnect", "composio:notion");
+  await settle();
+  document.querySelector<HTMLElement>('.mb-delete [data-dlg="delete"]')!.click();
+  await settle();
+  expect(c.navView()).toBe("");
+  expect(root.querySelectorAll(".cs-card")).toHaveLength(24);
+  c.scrolled(root.querySelector("[data-cs-scroll]")!);
+  expect(root.querySelectorAll(".cs-card")).toHaveLength(48);
+  click("open-store", "notes0");
+  click("back");
+  expect(c.key(new KeyboardEvent("keydown", { key: "Escape" }))).toBe(false);
+  c.reset();
+});

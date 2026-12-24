@@ -1,5 +1,7 @@
 # Connections and MCP
 
+R-APPS-01. Remove the last app from `connect-apps-connected`, page through search results, then open an app and return in one step.
+
 R-APPS-01. In `connect-apps` hover a clipped description while a notice, menu or other tip is visible. Only a fresh hover after it clears may show the description.
 
 R-CONNECT-19. In the server import dialog edit during preview and try another preview immediately. Fail a long import and check that the error is visible, the choices remain and a change clears the error.

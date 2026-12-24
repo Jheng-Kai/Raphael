@@ -907,6 +907,7 @@ export function createConnections(host: ConnectionsHost): Connections {
   const places = new Map<string, number>();
 
   function snapshot(): string {
+    if (Array.isArray(groups) && !groups.length) screen = "apps";
     if (screen === "apps") placed.clear();
     else if (typeof inventory === "object" && inventory.state === "complete" && !detailsFailed) {
       for (const app of inventory.apps) {
@@ -1085,7 +1086,11 @@ export function createConnections(host: ConnectionsHost): Connections {
     if (statusReads === reads) managed = managed.filter(c => c.kind !== "composio");
     if (Array.isArray(groups)) {
       const left = groups.filter(g => g.source !== "composio" || managed.some(c => c.id === g.id));
-      if (left.length !== groups.length) { groups = left; refresh(); }
+      if (left.length !== groups.length) {
+        groups = left;
+        if (open?.kind === "group" && !groupById(open.id)) open = null;
+        refresh();
+      }
     }
   }
 
