@@ -193,7 +193,7 @@ export function createDictationOverview(app: AppContext): Page {
   el.addEventListener("pointerover", (e) => { const day = dayOf(e.target); if (day) showDay(day); });
   el.addEventListener("pointerout", (e) => { if (picked && !dayOf(e.relatedTarget)) hideDay(); });
   document.addEventListener("keydown", () => { if (picked) hideDay(); });
-  el.addEventListener("scroll", hideDay, true);
+  document.addEventListener("scroll", () => { if (picked) hideDay(); }, { capture: true, passive: true });
 
   el.addEventListener("click", (e) => {
     const target = e.target as Element;
