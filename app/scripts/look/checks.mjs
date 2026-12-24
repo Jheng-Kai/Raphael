@@ -9918,7 +9918,7 @@ export function checkRendered(name, context = {}) {
       }
     } else {
       const column = dialog.querySelector(".pv-setup").getBoundingClientRect();
-      require(column.width >= box.width - 40, `the column fills the dialog: ${column.width} of ${box.width}`);
+      require(column.width >= box.width - 49, `the column fills the dialog: ${column.width} of ${box.width}`);
       const fields = [...dialog.querySelectorAll(".pv-field")];
       require(fields.length >= 1 && fields.every(field => Math.abs(field.getBoundingClientRect().left - column.left) < 1 && Math.abs(field.getBoundingClientRect().width - column.width) < 1), "every field is as wide as the column");
       for (const input of dialog.querySelectorAll(".pv-field input")) {

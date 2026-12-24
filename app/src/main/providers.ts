@@ -155,7 +155,7 @@ function dialogHTML(v: ProvidersView, lead = ""): string {
     `<div class="cs-dlg-head">${back}<span class="ic">${providerMark(kind.kind)}</span><h2 id="pv-title">${esc(name)}</h2><span class="sp"></span>${action}${headerCloseButton(t("providers.close"), ` data-pv="close" data-k="pv-close"${open.view === "settings" ? "" : " data-nav-back"}${disabled}`)}</div>` +
     (open.view === "models" ? modelsHTML(v, kind) :
       `<div class="pv-body"><div class="pv-setup">${fieldsHTML(v, kind)}<div class="pv-feedback">${feedbackHTML(v, kind)}</div></div></div>` +
-      `<div class="pv-footer">${formActionHTML(v)}</div>`) + "</div></div>";
+      `<div class="pv-footer cs-dlg-act">${formActionHTML(v)}</div>`) + "</div></div>";
 }
 
 function feedbackHTML(v: ProvidersView, kind: ProviderKind): string {
