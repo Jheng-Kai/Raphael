@@ -1006,7 +1006,8 @@ describe("the page of a connected app", () => {
     expect(texts(d, ".cs-acct .nm")).toEqual(["帳號 1", "帳號 2"]);
     expect(texts(d, ".cs-acct .cs-badge")).toEqual(["已連結", "已過期"]);
     expect(texts(d, ".cs-acct .cs-badge.ok")).toEqual(["已連結"]);
-    expect(texts(d, ".cs-acct .cs-badge.err")).toEqual(["已過期"]);
+    expect(texts(d, ".cs-acct .cs-badge.warn")).toEqual(["已過期"]);
+    expect(d.querySelector(".cs-acct .cs-badge.err")).toBeNull();
     expect(d.querySelector('.cs-accts [data-conn="add-account"]')).not.toBeNull();
     const google: ConnectionGroup = { ...notes, id: "google", source: "google", accounts: [{ status: "ACTIVE" }] };
     expect(groupPage("google", { groups: [google] })).toContain("你的 Google 帳號");
@@ -1015,6 +1016,17 @@ describe("the page of a connected app", () => {
     expect(dom(groupPage("ab12", { groups: [notes] })).querySelector(".cs-acct")!.textContent).toBe("Notion已登入");
     expect(groupPage("cu1")).not.toContain('class="cs-acct"');
     expect(groupPage("ab12", { groups: [{ ...managed, status: "error", error: "auth" }] })).toContain("需要重新登入");
+  });
+
+  test("a sign-in that is needed is amber wherever it is said, and only a failed account is red", () => {
+    const stale: ConnectionGroup = { ...notes, status: "error", error: "auth" };
+    const d = dom(groupPage("ab12", { groups: [stale] }));
+    expect(d.querySelector(".ca-alert")!.textContent).toContain("需要重新登入");
+    expect(d.querySelector(".cs-acct .cs-badge")!.className).toBe("cs-badge warn");
+    const line = dom(connectedList({ groups: [stale] })).querySelector(".cs-linked .st")!;
+    expect([line.textContent, line.classList.contains("warn"), line.querySelector(".dot.warn") !== null]).toEqual(["需要重新登入", true, true]);
+    const managed: ConnectionGroup = { ...notes, source: "composio", accounts: [{ status: "REVOKED" }, { status: "FAILED" }] };
+    expect([...dom(groupPage("ab12", { groups: [managed] })).querySelectorAll(".cs-acct .cs-badge")].map(badge => badge.className)).toEqual(["cs-badge warn", "cs-badge err"]);
   });
 
   test("「已連結」 stands beside the switch only while the app is switched on and its connection works", () => {

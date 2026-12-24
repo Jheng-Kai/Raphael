@@ -244,7 +244,7 @@ function where(g: ConnectionGroup): string {
 }
 
 function lineOf(g: ConnectionGroup, v: ConnectionsView): string {
-  if (needsLogin(g)) return st("err", t("conn.status.relogin"));
+  if (needsLogin(g)) return st("warn", t("conn.status.relogin"));
   if (g.status === "error") return st("err", t("conn.status.error", { p0: failureText(g.error) }));
   if (g.status === "unchecked") return esc(t("conn.status.unchecked"));
   const state = appOf(v.inventory, g.id)?.state;
@@ -591,8 +591,8 @@ const ACCOUNT_STATUS: Record<string, { kind: "ok" | "warn" | "err" | "idle"; key
   ACTIVE: { kind: "ok", key: "conn.acct.active" },
   INITIALIZING: { kind: "warn", key: "conn.acct.waiting" },
   INITIATED: { kind: "warn", key: "conn.acct.waiting" },
-  EXPIRED: { kind: "err", key: "conn.acct.expired" },
-  REVOKED: { kind: "err", key: "conn.acct.revoked" },
+  EXPIRED: { kind: "warn", key: "conn.acct.expired" },
+  REVOKED: { kind: "warn", key: "conn.acct.revoked" },
   FAILED: { kind: "err", key: "conn.acct.failed" },
   INACTIVE: { kind: "idle", key: "conn.acct.inactive" },
 };
@@ -618,7 +618,7 @@ function accountsHTML(g: ConnectionGroup): string {
       ...accountStatus(account.status),
     }))
     : g.source === "google" ? [{ label: g.accounts?.[0]?.label || t("conn.googleAccount"), ...accountStatus(g.accounts?.[0]?.status ?? (g.status === "ready" ? "ACTIVE" : "INACTIVE")) }]
-    : g.auth !== "none" ? [{ label: g.name, ...(needsLogin(g) ? { kind: "err" as const, text: t("conn.status.relogin") } : { kind: "ok" as const, text: t("conn.signedIn") }) }]
+    : g.auth !== "none" ? [{ label: g.name, ...(needsLogin(g) ? { kind: "warn" as const, text: t("conn.status.relogin") } : { kind: "ok" as const, text: t("conn.signedIn") }) }]
     : [];
   if (!rows.length) return "";
   return `<section class="cs-sec"><h3>${esc(t("conn.account"))}</h3><div class="cs-accts cs-box">${rows.map((r, n) => `<div class="cs-acct"><span class="nm">${esc(r.label)}</span>${badgeHTML(r.kind, r.text)}${g.accounts?.[n]?.id ? iconBtn("more", t("mcp.actions"), ` data-conn="account-menu" data-id="${esc(g.id)}" data-account="${esc(g.accounts[n].id!)}" aria-haspopup="menu"`) : ""}</div>`).join("")}${g.source === "composio" ? btn(`${ico("plus")}${esc(t("account.add"))}`, "cs-acct-add", ` data-conn="add-account" data-id="${esc(g.id)}"`) : ""}</div></section>`;
