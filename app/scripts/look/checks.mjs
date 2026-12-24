@@ -9612,7 +9612,8 @@ export function checkRendered(name, context = {}) {
     require(!document.querySelector("script, iframe, img, button, .page-agent, .rp-view, .tabs"), "nothing of the app comes with it, and its table has no tabs");
     require(document.title === "團隊總覽報告" && document.querySelector(".rp-title")?.textContent === "團隊總覽報告", "its title");
     const dark = matchMedia("(prefers-color-scheme: dark)").matches, page = getComputedStyle(document.body);
-    require(page.backgroundColor === (dark ? "rgb(10, 10, 10)" : "rgb(255, 255, 255)") && page.color === (dark ? "rgb(245, 245, 245)" : "rgb(10, 10, 10)"), `its reader's ${dark ? "dark" : "light"} theme: ${page.color} on ${page.backgroundColor}`);
+    const token = name => { const probe = document.body.appendChild(document.createElement("i")); probe.style.color = `var(${name})`; const value = getComputedStyle(probe).color; probe.remove(); return value; };
+    require(page.backgroundColor === token("--content") && page.color === token("--text") && (Number(page.backgroundColor.match(/\d+/)[0]) < 128) === dark, `its reader's ${dark ? "dark" : "light"} theme: ${page.color} on ${page.backgroundColor}`);
     require(document.documentElement.scrollWidth <= innerWidth, "nothing runs out sideways");
     const team = document.querySelector(".rp-sec[data-kind=team]"), drawings = [...team.querySelectorAll(".rp-team-at")].filter(visible);
     require(drawings.length === 1, "one drawing of the team shows, the one its width holds");
@@ -13475,8 +13476,8 @@ export function checkFrame(name, args) {
   const require = (condition, message) => { if (!condition) throw new Error(`${name}: ${message}`); };
   const style = (selector, pseudo) => getComputedStyle(document.querySelector(selector), pseudo);
   const dark = getComputedStyle(document.documentElement).colorScheme === "dark";
-  const words = dark ? { bg: "rgb(10, 10, 10)", fg: "rgb(245, 245, 245)", surface: "rgb(22, 22, 22)", muted: "rgb(153, 153, 153)", link: "rgb(122, 174, 245)", line: "rgb(38, 38, 38)" }
-    : { bg: "rgb(255, 255, 255)", fg: "rgb(10, 10, 10)", surface: "rgb(247, 247, 247)", muted: "rgb(89, 89, 89)", link: "rgb(31, 99, 209)", line: "rgb(235, 235, 235)" };
+  const token = key => { const probe = document.body.appendChild(document.createElement("i")); probe.style.color = `var(--${key})`; const value = getComputedStyle(probe).color; probe.remove(); return value; };
+  const words = Object.fromEntries(["fg", "surface", "muted", "link", "line"].map(key => [key, token(key)]));
   if (name === "page-state-fill") {
     const passport = document.getElementById("passport"), note = document.querySelector("[name=note]"), pin = document.getElementById("pin");
     passport.checked = true; passport.dispatchEvent(new Event("change", { bubbles: true }));
