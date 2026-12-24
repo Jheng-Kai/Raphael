@@ -75,14 +75,16 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
     const pane = column !== scroller ? scroller.closest(".ra-stage")?.parentElement ?? null : null;
     let held: HTMLElement[] = [];
     if (pane) {
-      const turns = [...column.querySelectorAll<HTMLElement>(".thread > li")], heights = turns.map(turn => turn.getBoundingClientRect().height);
-      turns.forEach((turn, at) => { if (heights[at] > 0) turn.style.setProperty("contain-intrinsic-size", `auto ${Math.round(heights[at])}px`); });
-      held = turns;
+      held = [...column.querySelectorAll<HTMLElement>(".thread > li")];
+      const view = scroller.getBoundingClientRect(), boxes = held.map(turn => turn.getBoundingClientRect());
+      held.forEach((turn, at) => { if (boxes[at].height > 0) turn.style.setProperty("contain-intrinsic-size", `auto ${Math.round(boxes[at].height)}px`); });
+      markFar(held, view, boxes);
       pane.dataset.dragging = "";
     }
     if (line) scroller.dispatchEvent(new CustomEvent("conversation-hold"));
     const keep = (): void => {
       if (drag !== own || !scroller.clientHeight) return;
+      if (held.length) markFar(held, scroller.getBoundingClientRect(), held.map(turn => turn.getBoundingClientRect()));
       const lines = column.getBoundingClientRect().width;
       if (lines !== own.lines) { own.lines = lines; scroller.dispatchEvent(new CustomEvent("conversation-measure")); }
       if (!own.line) { scroller.scrollTop = scroller.scrollHeight; return; }
@@ -101,7 +103,7 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
       own.observer?.disconnect();
       if (pane) {
         delete pane.dataset.dragging;
-        for (const turn of held) turn.style.removeProperty("contain-intrinsic-size");
+        for (const turn of held) { turn.style.removeProperty("contain-intrinsic-size"); turn.removeAttribute("data-far"); }
       }
       own.lines = -1;
       keep();
@@ -119,6 +121,14 @@ export function keepReadingPlace(scroller: HTMLElement, items: string, slack = 4
 interface Keeper { press(): (() => void) | null }
 const keepers = new Set<Keeper>();
 const LINE_SLACK_PX = 0.5;
+
+function markFar(turns: HTMLElement[], view: DOMRect, boxes: DOMRect[]): void {
+  turns.forEach((turn, at) => {
+    const box = boxes[at];
+    const far = box.height > 0 && (box.bottom < view.top - view.height || box.top > view.bottom + view.height) && !turn.contains(document.activeElement);
+    if (turn.hasAttribute("data-far") !== far) turn.toggleAttribute("data-far", far);
+  });
+}
 
 export interface Line { text: Text; offset: number }
 

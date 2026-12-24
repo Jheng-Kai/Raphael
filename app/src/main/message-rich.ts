@@ -1,5 +1,4 @@
 import { travelAction } from "./cards-travel";
-import { unseenWhileHeld } from "./held-view";
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { openDialog } from "./member-dialogs";
@@ -399,11 +398,9 @@ export function mountRichContent(root: HTMLElement): void {
   const refresh = (checkBlocks = true): void => {
     if (!root.isConnected) return;
     for (const card of root.querySelectorAll<HTMLElement>(".message-map:not([data-map-shown])")) attachMap(card);
-    const waiting = checkBlocks ? blocks.filter(block => block.classList.contains("message-diagram")
+    const pending = checkBlocks ? blocks.filter(block => !block.closest("li[data-far]") && (block.classList.contains("message-diagram")
       ? block.dataset.complete === "true" && themes.get(block) !== themeVersion
-      : !!block.dataset.language && !block.dataset.query && !states.has(block)) : [];
-    const unseen = waiting.length ? unseenWhileHeld(root) : null;
-    const pending = unseen ? waiting.filter(block => !unseen(block)) : waiting;
+      : !!block.dataset.language && !block.dataset.query && !states.has(block))) : [];
     if (pending.length) {
       const viewport = root.getBoundingClientRect();
       if (!viewport.width) return;

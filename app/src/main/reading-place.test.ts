@@ -353,16 +353,54 @@ test("a dragged edge gives each turn the height it has, so turns out of view are
   pane.remove();
 });
 
+function longThread(count: number): { scroller: HTMLElement; turns: HTMLElement[]; pane: HTMLElement; move(first: number): void } {
+  const scroller = document.createElement("div");
+  scroller.className = "ra-scroll";
+  const at = textIn(scroller);
+  const pane = paneOf(scroller);
+  const thread = document.createElement("ol");
+  thread.className = "thread";
+  let top = -5000;
+  const turns = Array.from({ length: count }, (_, n) => {
+    const turn = document.createElement("li");
+    turn.getBoundingClientRect = () => ({ top: top + n * 300, bottom: top + n * 300 + 300, height: 300 } as DOMRect);
+    thread.append(turn);
+    return turn;
+  });
+  scroller.getBoundingClientRect = () => ({ top: 0, bottom: 600, height: 600, width: 600 } as DOMRect);
+  at.column.append(thread);
+  at.model.top = 160;
+  return { scroller, turns, pane, move: first => { top = first; at.model.col -= 1; at.fire(); } };
+}
+
+const far = (turns: HTMLElement[]): number[] => turns.flatMap((turn, n) => turn.hasAttribute("data-far") ? [n] : []);
+
+test("a held edge marks the turns more than a view away, and unmarks one before it comes into view", () => {
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  const at = longThread(40);
+  keepReadingPlace(at.scroller, ".item", 4, false);
+  const letGo = followLines();
+  expect(far(at.turns)).toEqual([...Array(14).keys(), ...Array.from({ length: 19 }, (_, n) => n + 21)]);
+  at.move(-4100);
+  expect(far(at.turns)).toEqual([...Array(11).keys(), ...Array.from({ length: 22 }, (_, n) => n + 18)]);
+  letGo();
+  at.pane.remove();
+});
+
 test("the stylesheet skips the layout of turns out of view only while an edge is held", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   expect(css).toMatch(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col \.thread > li \{ content-visibility: auto; contain-intrinsic-size: auto 120px; \}/);
-  expect(css.match(/[^{}]*\.thread > li[^{}]*\{[^}]*content-visibility[^}]*\}/g)?.length).toBe(1);
+  expect(css.match(/[^{}]*\.thread > li[^{}]*\{[^}]*content-visibility[^}]*\}/g)?.map(rule => rule.trim())).toEqual([
+    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
+  ]);
 });
 
 test("the stylesheet gives the column, the composer and the draft no place of their own while an edge is dragged: they keep their centring rule and ease nowhere", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const held = css.match(/[^{}]*\[data-dragging\][^{}]*\{[^}]*\}/g) ?? [];
-  expect(held.map(rule => rule.trim())).toEqual(["[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }"]);
+  expect(held.map(rule => rule.trim())).toEqual([
+    "[data-dragging] > .ra-stage > .ra-scroll > .ra-col .thread > li { content-visibility: auto; contain-intrinsic-size: auto 120px; }",
+  ]);
   expect(css).not.toMatch(/--drag-lead|--drag-w|\[data-settling\] > \.ra-stage|data-stepping|--step-r/);
   expect(css).toMatch(/\.page-agent \.ra-col, \.page-agent \.ra-dock > \.composer, [^{]*\{ margin-inline: var\(--col-lead\) 0; \}/);
 });

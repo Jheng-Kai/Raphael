@@ -61,17 +61,16 @@ test("ordinary reply mutations do not remeasure pending offscreen code", async (
   expect(root.querySelector('[data-highlighted="true"]')).toBeNull();
 });
 
-test("while an edge is held a code block of a turn out of view is not read, and is colored after the release", async () => {
-  document.body.innerHTML = '<div data-dragging><div class="ra-scroll"><ol class="thread"><li></li></ol></div></div>';
-  const page = document.body.firstElementChild as HTMLElement, root = page.querySelector<HTMLElement>(".ra-scroll")!, turn = root.querySelector("li")!;
+test("a code block of a turn marked far by a held edge is not read, and is colored once the mark is gone", async () => {
+  const root = document.createElement("div"); document.body.append(root);
+  root.innerHTML = '<ol class="thread"><li data-far></li></ol>';
+  const turn = root.querySelector("li")!;
   turn.innerHTML = replyContentHTML('```python\nprint(1)\n```');
   vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 600, 400));
-  const far = vi.spyOn(turn, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -2000, 600, 100));
   const block = vi.spyOn(root.querySelector(".message-code")!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 10, 600, 40));
   mountRichContent(root);
-  expect(far).toHaveBeenCalled();
   expect(block).not.toHaveBeenCalled();
-  delete page.dataset.dragging;
+  turn.removeAttribute("data-far");
   root.dispatchEvent(new CustomEvent("conversation-near-bottom", { detail: false }));
   await vi.waitFor(() => expect(root.querySelector('[data-highlighted="true"]')).not.toBeNull());
 });
