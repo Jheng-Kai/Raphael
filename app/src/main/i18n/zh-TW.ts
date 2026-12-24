@@ -260,7 +260,7 @@ export const zhTW = {
   "work.command": "執行了指令",
   "work.job": "查看了指令的進度",
   "work.computer": "使用了電腦",
-  "work.routine": "處理了例行工作",
+  "work.routine": "處理了例行任務",
   "work.calendar": "處理了行事曆活動",
   "work.colleague": "詢問了同事",
   "work.search": "搜尋了資料",

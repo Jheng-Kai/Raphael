@@ -856,7 +856,7 @@ export const id = {
   "template.review.context": "Konteks",
   "template.review.skill": "Keterampilan",
   "template.review.routinesMore": "{p0} dan {p1} lainnya",
-  "template.review.integrations": "Integrasi",
+  "template.review.integrations": "Aplikasi",
   "template.review.description": "Deskripsi",
   "template.review.content": "Isi",
   "template.review.firesOn": "Terpicu saat",

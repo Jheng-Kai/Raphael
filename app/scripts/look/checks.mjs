@@ -4751,7 +4751,7 @@ export function checkRendered(name, context = {}) {
       const wash = getComputedStyle(probe).backgroundColor; probe.remove();
       require(entry.matches(':hover') && style.backgroundColor === wash, `under the pointer it brightens with the wash of the sidebar's rows (${style.backgroundColor} vs ${wash})`);
       const dot = entry.querySelector('.mb-dot');
-      require(visible(dot) && dot.getBoundingClientRect().right <= box.right && dot.getBoundingClientRect().top >= box.top, "its orange dot stays inside the square");
+      require(visible(dot) && dot.getBoundingClientRect().right <= box.right && dot.getBoundingClientRect().top >= box.top && [...document.querySelectorAll('#nav .mb-row .mb-dot')].every(other => !visible(other) || Math.abs(other.getBoundingClientRect().right - dot.getBoundingClientRect().right) < 0.5), "its orange dot stays inside the square, in the column of the other dots");
       return { check: name, width: round(box.width), radius: style.borderTopLeftRadius };
     }
     if (name === "proactive-ideas" || name === "proactive-idea-dismissed" || name === "proactive-idea-skipped") {
