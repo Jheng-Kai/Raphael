@@ -138,10 +138,18 @@ export function holdCard(host: Element, button: HTMLElement): () => void {
   if (!key || !control.length) return () => {};
   const waiting = holds.get(root) ?? new Map<string, Hold>();
   holds.set(root, waiting);
-  const hold: Hold = { control, disabled: new Set() };
+  const hold: Hold = { control, disabled: waiting.get(key)?.disabled ?? new Set() };
+  const taken = new Set([...hold.disabled].map(nameOf));
   waiting.set(key, hold);
-  return () => { if (waiting.get(key) === hold) release(waiting, key); };
+  return () => {
+    if (waiting.get(key) !== hold) return;
+    const pressed = new Map([...card.querySelectorAll<HTMLButtonElement | HTMLTextAreaElement>(HELD)].map(each => [nameOf(each), each.disabled]));
+    hold.disabled.forEach(each => { each.disabled = !taken.has(nameOf(each)) && (pressed.get(nameOf(each)) ?? false); });
+    waiting.delete(key);
+  };
 }
+
+const nameOf = (control: HTMLElement): string => JSON.stringify([control.tagName, controlOf(control)]);
 
 function release(waiting: Map<string, Hold> | undefined, key: string): void {
   waiting?.get(key)?.disabled.forEach(each => { each.disabled = false; });

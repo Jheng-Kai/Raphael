@@ -72,7 +72,7 @@ export function mountMailActions(thread: HTMLElement, fail: (error: unknown) => 
     } catch (error) {
       if (!failed(cardFailureReason(error))) fail(error);
     } finally {
-      for (const each of buttons) if (each.isConnected) each.disabled = false;
+      for (const each of buttons) each.disabled = false;
       answered();
     }
   }

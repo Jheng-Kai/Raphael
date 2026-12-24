@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
 import { chatCardsHTML } from "./chat-cards";
+import { holdCard } from "./card";
 import { mountConversationCardActions } from "./conversation-card-actions";
 import { connectorCardHTML } from "./connector-card";
 import { mailCardHTML } from "./mail-card";
@@ -13,7 +14,7 @@ import { carryMoved } from "./typed-carry";
 
 const api = vi.hoisted(() => ({
   ownerQuestionAnswer: vi.fn(), permissionAnswer: vi.fn(), connectionProposal: vi.fn(),
-  cardConnect: vi.fn(), cardSave: vi.fn(), cardResume: vi.fn(), mailDiscard: vi.fn(), core: vi.fn(),
+  cardConnect: vi.fn(), cardSave: vi.fn(), cardResume: vi.fn(), mailDiscard: vi.fn(), mailSend: vi.fn(), mailSave: vi.fn(), cardCancel: vi.fn(), core: vi.fn(),
 }));
 vi.mock("./api", () => api);
 afterEach(() => { document.body.replaceChildren(); vi.resetAllMocks(); });
@@ -76,6 +77,8 @@ test.each(cases)("a failed $name action follows its current control through thre
 
 const turn = (extra: object) => ({ turn_id: 1, ...extra }) as unknown as Parameters<typeof chatCardsHTML>[0];
 const inFlight = [...cases,
+  { name: "mail sending", send: api.mailSend, action: '[data-act="mail-send"]',
+    html: mailCardHTML({ id: "same", mode: "card", state: "draft", version: 1, digest: "digest", from: { key: "mail", name: "Mail" }, senders: [{ key: "mail", name: "Mail" }], to: "reader@example.com", cc: "", subject: "Note", body: "Read", offer: null, error: null, holder_id: 1, author_name: "" }) },
   { name: "pairing", send: api.core, action: '[data-act="pairing-allow"]', html: chatCardsHTML(turn({ pairings: [{ id: "same", platform: "telegram", code: "AB12", who: "Sam", state: "pending" }] })) },
   { name: "template", send: api.core, action: '[data-act="template-share"]', html: chatCardsHTML(turn({ templates: [{ id: "same", name: "Helper", description: "", avatar: "", state: "ready", shareable: true, share_url: "", skills: 0, connections: [], routines: [], left_out: [], findings: [] }] })) },
 ];
@@ -109,6 +112,56 @@ test.each(inFlight)("a $name card drawn again while its request runs keeps its b
   reject(new Error("offline"));
   let round = 0;
   await vi.waitFor(() => { draw(`Refused ${round++}`); expect(buttons().map(button => button.disabled)).toEqual(before); });
+  stop();
+});
+
+const held = (thread: HTMLElement) => [...thread.querySelectorAll<HTMLButtonElement>(".conversation-card button, .conversation-card textarea")]
+  .filter(control => !control.matches(".card-close, [data-card-disclosure]")).map(control => control.disabled);
+
+const mountDrawn = (html: string) => {
+  const thread = document.createElement("ol"), drawn = new WeakMap<Element, string>();
+  thread.className = "thread";
+  document.body.append(thread);
+  const stop = mountOwnerQuestions(thread, vi.fn());
+  mountConversationCardActions(thread, vi.fn());
+  const draw = (line: string): void => {
+    patchThread(thread, [{ key: "turn", html: `<li>${line}${html}</li>` }], drawn, { moved: carryMoved, carry(old, fresh) {
+      const restore = carryTyped(old, fresh);
+      return () => { old.replaceWith(fresh); restore(); };
+    } });
+  };
+  draw("Initial");
+  return { thread, draw, stop };
+};
+
+test.each(inFlight)("an accepted answer leaves a redrawn $name card as it leaves one never drawn again", async ({ send, action, html }) => {
+  const after = async (redrawn: boolean) => {
+    let accept!: (value: unknown) => void;
+    send.mockImplementation(() => new Promise(done => { accept = done; }));
+    const { thread, draw, stop } = mountDrawn(html);
+    thread.querySelector<HTMLButtonElement>(action)!.click();
+    await vi.waitFor(() => expect(accept).toBeDefined());
+    if (redrawn) draw("Busy");
+    accept({ started: true, accepted: true, answered: true, card: { state: "running" }, proposal: { revision: 2 }, share_url: "https://example.com/t" });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const states = held(thread);
+    stop();
+    thread.remove();
+    return states;
+  };
+  expect(await after(true)).toEqual(await after(false));
+});
+
+test("a second hold on a redrawn card takes over what the first one held", () => {
+  const { thread, draw, stop } = mountDrawn(cases[0]!.html);
+  const before = held(thread);
+  const once = () => thread.querySelector<HTMLButtonElement>('[data-act="perm-once"]')!;
+  const first = holdCard(thread, once());
+  draw("Busy");
+  const second = holdCard(thread, once());
+  second();
+  first();
+  expect(held(thread)).toEqual(before);
   stop();
 });
 
