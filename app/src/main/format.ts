@@ -63,6 +63,13 @@ export function formatDate(value: string | number): string {
     : `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`;
 }
 
+export function formatDay(day: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+  const at = new Date(`${day}T00:00:00Z`);
+  if (!Number.isFinite(at.getTime()) || at.toISOString().slice(0, 10) !== day) return day;
+  return new Intl.DateTimeFormat(getLocale(), { calendar: "gregory", dateStyle: "medium", timeZone: "UTC" }).format(at);
+}
+
 export function dayNumber(ms: number): number {
   const d = new Date(ms);
   return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);

@@ -1,5 +1,5 @@
 import { deliverySteps, directions, discount, placeLine, placeNumber, productLine, shipmentLine, type Place, type Product, type Shipment, type ShopForm } from "../shared/cards-shop";
-import { formatAmount, formatPercent } from "./format";
+import { formatAmount, formatDay, formatPercent } from "./format";
 import { getLocale, t } from "./i18n";
 import { esc, ico, iconButton } from "./ui";
 import "./cards-shop.css";
@@ -48,7 +48,7 @@ function shipment(s: Shipment, point: Point): string {
   const active = steps.indexOf(s.status);
   const timeline = steps.map((step, index) =>
     `<li data-status="${step}"${index === active ? ' aria-current="step"' : index < active ? ' class="shop-done"' : ""}>${esc(t(statusLabel[step]))}</li>`).join("");
-  const arrival = s.arrival && new Date(`${s.arrival}T12:00:00`).toLocaleDateString(getLocale(), { dateStyle: "medium" });
+  const arrival = s.arrival && formatDay(s.arrival);
   return `<article class="shop-order" tabindex="0"${point(s.order, shipmentLine(s))}>` +
     `<div class="shop-order-head"><strong>${esc(s.store)}</strong><span>#${esc(s.order)}</span>` +
     iconButton("copy", t("forms.copyOrder"), ` data-rich-act="copy-order" data-order="${esc(s.order)}"`) + "</div>" +

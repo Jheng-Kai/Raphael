@@ -1,4 +1,4 @@
-import { formatPercent } from "./format";
+import { formatDay, formatPercent } from "./format";
 import { balanceLine, gameLine, positionLine, priceChange, quoteLine, ranges, spendingLine, transactionLine,
   type DataCard, type Finance, type Game, type Quote, type Team } from "../shared/cards-data";
 import { getLocale, t } from "./i18n";
@@ -94,7 +94,7 @@ function finance(card: Finance): string {
     rows = card.rows.map((r, i) => {
       const hidden = i >= 10 ? " hidden" : "";
       const day = card.rows[i - 1]?.date === r.date ? "" :
-        `<h4 class="transaction-day"${hidden}>${esc(new Date(r.date + "T12:00:00").toLocaleDateString(getLocale(), { dateStyle: "medium" }))}</h4>`;
+        `<h4 class="transaction-day"${hidden}>${esc(formatDay(r.date))}</h4>`;
       return day + `<div class="data-row transaction-row"${point(r.merchant, transactionLine(r))}${hidden}>${label(r.merchant, r.category)}` +
         `<span class="data-amount">${fmt(r.amount, true)}${r.amount > 0 ? `<small>${esc(t("forms.income"))}</small>` : ""}</span></div>`;
     }).join("");

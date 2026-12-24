@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import { fileSize } from "./attachments";
 import { shopHTML } from "./cards-shop";
 import { travelHTML } from "./cards-travel";
-import { formatAmount, formatBytes, formatPercent, formatUsd } from "./format";
+import { formatAmount, formatBytes, formatDay, formatPercent, formatUsd } from "./format";
 import { catalogs, LOCALES, setLocale, t } from "./i18n";
 import { formatSize } from "./local-models";
 import type { ShopForm } from "../shared/cards-shop";
@@ -53,6 +53,35 @@ test.each([
   expect(formatBytes(256 * 1024 * 1024)).toBe(even);
   expect(fileSize(256 * 1024 * 1024)).toBe(even);
   expect(plain(formatPercent(6))).toBe(percent);
+});
+
+test.each([
+  ["de", "12.03.2027"],
+  ["en", "Mar 12, 2027"],
+  ["zh-TW", "2027年3月12日"],
+  ["ja", "2027/03/12"],
+] as const)("a day on a card is written by %s, the same in every time zone", (locale, day) => {
+  setLocale(locale);
+  const zone = process.env.TZ;
+  try {
+    for (const at of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+      process.env.TZ = at;
+      expect(formatDay("2027-03-12")).toBe(day);
+    }
+  } finally { process.env.TZ = zone; }
+  expect(formatDay("next Friday")).toBe("next Friday");
+  expect(formatDay("2027-02-29")).toBe("2027-02-29");
+});
+
+test("a hotel's nights, a flight's days and an event's day are dates of the language, each kept together", () => {
+  setLocale("de");
+  const trip = document.createElement("div");
+  const stay = { name: "Bay", nightly: 1, total: 2, currency: "TWD", check_in: "2027-03-12", check_out: "2027-03-14" };
+  trip.innerHTML = travelHTML({ kind: "hotels", items: [stay] } as unknown as TravelForm, "", () => "");
+  expect([...trip.querySelectorAll(".trip-date")].map(date => date.textContent)).toEqual(["12.03.2027", "14.03.2027"]);
+  const flight = { airline: "Sky", from: "SFO", to: "TPE", depart: "2027-02-07T22:00:00-08:00", arrive: "2027-02-09T05:00:00+08:00", stops: [], fare: 1, currency: "USD" };
+  trip.innerHTML = travelHTML({ kind: "flights", items: [flight] } as unknown as TravelForm, "", () => "");
+  expect([...trip.querySelectorAll(".trip-date")].map(date => date.textContent)).toEqual(["07.02.2027", "09.02.2027"]);
 });
 
 test("a share that is used is written by the language and named with one word", () => {
