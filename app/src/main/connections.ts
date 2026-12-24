@@ -17,7 +17,7 @@ import { serviceIconOf } from "./service-icons";
 import { entryIcon, iconHTML, markLogo } from "./service-mark";
 export { entryIcon, iconHTML } from "./service-mark";
 import type { AuditEntry, ConnectionGroup, ConnectionTool, MainEvent, NewConnection, StoreService, Words } from "./types";
-import { type Choice, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, pageBar, revealButton, row, sel, st, tg, toaster } from "./ui";
+import { type Choice, type IconName, actionRow, btn, closeMenu, esc, fieldHTML, ico, iconBtn, backButton, headerCloseButton, iconButton, openPopover, pageBar, revealButton, row, sel, st, tg, toaster } from "./ui";
 import { pickFramedPicture } from "./avatar-settings";
 
 const LOGIN_STOP_MS = 600_000;
@@ -1337,8 +1337,10 @@ export function createConnections(host: ConnectionsHost): Connections {
     f.busy = false; redraw();
   }
 
-  function actionMenu(button: HTMLElement, id: string, items: { act: string; label: string; danger?: boolean }[], label: string, placement?: "below"): void {
-    const panel = openPopover(button, items.map(({ act, label, danger }) => `<button type="button" role="menuitem"${danger ? ' class="danger"' : ""} data-conn="${act}" data-id="${esc(id)}">${esc(label)}</button>`).join(""), { className: "menu", role: "menu", label, placement });
+  const menuWords = (icon: IconName, label: string): string => `<span class="ck">${ico(icon)}</span><span class="mt">${esc(label)}</span>`;
+
+  function actionMenu(button: HTMLElement, id: string, items: { act: string; label: string; icon: IconName; danger?: boolean }[], label: string, placement?: "below"): void {
+    const panel = openPopover(button, items.map(({ act, label, icon, danger }) => `<button type="button" role="menuitem"${danger ? ' class="danger"' : ""} data-conn="${act}" data-id="${esc(id)}">${menuWords(icon, label)}</button>`).join(""), { className: "menu", role: "menu", label, placement });
     panel.addEventListener("click", event => {
       const action = (event.target as Element).closest("[data-conn]");
       if (action) {
@@ -1363,9 +1365,9 @@ export function createConnections(host: ConnectionsHost): Connections {
       case "server-menu": {
         const group = groupById(id);
         if (!group) return true;
-        const items: { act: string; label: string; danger?: boolean }[] = [
-          ...(!group.source ? [{ act: "test-server", label: t("mcp.test") }, { act: "edit-server", label: t("mcp.edit") }] : []),
-          { act: "disconnect", label: t(group.source ? "conn.disconnect" : "mcp.delete"), danger: true },
+        const items: { act: string; label: string; icon: IconName; danger?: boolean }[] = [
+          ...(!group.source ? [{ act: "test-server", label: t("mcp.test"), icon: "zap" as const }, { act: "edit-server", label: t("mcp.edit"), icon: "pencil" as const }] : []),
+          { act: "disconnect", label: t(group.source ? "conn.disconnect" : "mcp.delete"), icon: group.source ? "unplug" : "trash", danger: true },
         ];
         actionMenu(button, id, items, t("mcp.actions"));
         break;
@@ -1374,9 +1376,9 @@ export function createConnections(host: ConnectionsHost): Connections {
         const group = groupById(id);
         if (!group || form?.busy) return true;
         actionMenu(button, id, [
-          { act: "icon-upload", label: t("mcp.iconUpload") },
-          { act: "icon-ask", label: t("mcp.iconAsk") },
-          ...(group.icon_image ? [{ act: "icon-clear", label: t("mcp.iconReset") }] : []),
+          { act: "icon-upload", label: t("mcp.iconUpload"), icon: "upload" },
+          { act: "icon-ask", label: t("mcp.iconAsk"), icon: "sparkle" },
+          ...(group.icon_image ? [{ act: "icon-clear", label: t("mcp.iconReset"), icon: "refresh" as const }] : []),
         ], t("mcp.icon"), "below");
         break;
       }
@@ -1518,9 +1520,9 @@ export function createConnections(host: ConnectionsHost): Connections {
         const attrs = ` data-id="${esc(id)}" data-account="${esc(accountId)}"`;
         const dead = deadAccounts(group).includes(accountId);
         const panel = openPopover(button,
-          (dead ? `<button type="button" role="menuitem" data-conn="account-relogin"${attrs}>${esc(t("conn.relogin"))}</button>` : "") +
-          `<button type="button" role="menuitem" data-conn="account-label"${attrs}>${esc(t("members.rename"))}</button>` +
-          `<button type="button" role="menuitem" class="danger" data-conn="account-remove"${attrs}>${esc(t("account.remove"))}</button>`,
+          (dead ? `<button type="button" role="menuitem" data-conn="account-relogin"${attrs}>${menuWords("refresh", t("conn.relogin"))}</button>` : "") +
+          `<button type="button" role="menuitem" data-conn="account-label"${attrs}>${menuWords("pencil", t("members.rename"))}</button>` +
+          `<button type="button" role="menuitem" class="danger" data-conn="account-remove"${attrs}>${menuWords("trash", t("account.remove"))}</button>`,
           { className: "menu", role: "menu", label: t("mcp.actions") });
         panel.addEventListener("click", (event) => {
           const action = (event.target as Element).closest("[data-conn]");
@@ -1651,7 +1653,7 @@ export function createConnections(host: ConnectionsHost): Connections {
         };
       case "conn-add":
         return {
-          choices: [{ value: "custom", label: t("mcp.add") }, { value: "paste", label: t("mcp.paste") }, { value: "import", label: t("mcp.fromApps") }],
+          choices: ([["custom", "mcp.add", "plus"], ["paste", "mcp.paste", "copy"], ["import", "mcp.fromApps", "download"]] as const).map(([value, key, icon]) => ({ value, label: t(key), lead: `<span class="ck">${ico(icon)}</span>` })),
           current: "",
           pick: (value) => {
             if (value === "paste" || value === "import") { openMcpImport(value === "import", () => void load()); return; }

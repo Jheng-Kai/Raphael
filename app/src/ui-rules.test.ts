@@ -196,7 +196,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
   ];
   const redMarkup = [
     "computer-lifecycle.ts: action === 'reset' ? 'sm danger' : 'sm'",
-    "connections.ts: `<button type=\"button\" role=\"menuitem\" class=\"danger\" data-conn=\"account-remove\"${attrs}>${esc(t(\"account.remove\"))}</button>`",
+    "connections.ts: `<button type=\"button\" role=\"menuitem\" class=\"danger\" data-conn=\"account-remove\"${attrs}>${menuWords(\"trash\", t(\"account.remove\"))}</button>`",
     "connections.ts: danger ? ' class=\"danger\"' : \"\"",
     "desktop-viewer.ts: btn(\"\", \"sm danger\", ' data-desktop=\"discard-teach\" hidden')",
     "member-column.ts: item.danger ? ' class=\"danger\"' : \"\"",
@@ -222,7 +222,7 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
   const quiet: string[] = [];
   const DESTRUCTIVE_KEY = /^[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)+$/;
   const DESTRUCTIVE_TAIL = /\.(?:delete|remove|disconnect|reset|unlink|removeNamed|removeUser|removePlugin|removeSkill|deleteLabel|sideDelete|sourceRemove)$/;
-  const TRANSPARENT = new Set(["ico", "esc", "t", "word"]);
+  const TRANSPARENT = new Set(["ico", "esc", "t", "word", "menuWords"]);
   for (const file of sources) {
     const path = rel(file);
     const text = read(file);
