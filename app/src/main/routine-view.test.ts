@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, expect, test } from "vitest";
 import { setLocale } from "./i18n";
 import { routineViewHTML } from "./routine-view";
@@ -42,4 +45,11 @@ test("a brief another member handed over is not the owner's message", () => {
   expect(ownerTurn(turn({}))).toBe(true);
   expect(ownerTurn(turn({ route: "worker", peer_id: 0 }))).toBe(false);
   expect(ownerTurn(turn({ route: "routine", source: "routine" }))).toBe(false);
+});
+
+test("a long error wraps inside the dialog and keeps its line breaks", () => {
+  const status = view({ last_error: "first line\nsecond line", last_failed: true }).querySelector(".rv-status > .st.err > .dot");
+  expect(status).not.toBeNull();
+  const css = readFileSync(join(__dirname, "member-panel.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain("\n.rv-status > .st { align-items: flex-start; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }\n");
 });
