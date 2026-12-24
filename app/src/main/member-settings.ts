@@ -27,7 +27,7 @@ export interface MemberSettingsHost {
   app: AppContext;
   member(): Member;
   list(): MembersList | null;
-  update(id: number, patch: MemberPatch): Promise<boolean>;
+  update(id: number, patch: MemberPatch, origin?: HTMLElement, failure?: string): Promise<boolean>;
   refreshList(): void;
   back(): void;
   reopen?(): void;
@@ -279,7 +279,9 @@ export function createMemberSettings(host: MemberSettingsHost): MemberSettings {
           await api.membersSetCover(id, moved.picture);
           moved.uploaded = true;
         }
-        done = await host.update(id, { cover_position: Math.round(moved.at * 10) / 10 });
+        const place = { cover_position: Math.round(moved.at * 10) / 10 };
+        if (moved.uploaded) await host.update(id, place, undefined, t("memberSettings.positionNotSaved"));
+        else done = await host.update(id, place);
       } catch (error) {
         toaster.info(describeError(error));
         done = false;

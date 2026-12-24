@@ -442,11 +442,11 @@ export function createMembers(host: MembersHost): MembersShell {
     ]);
   });
 
-  async function update(id: number, patch: MemberPatch, origin?: HTMLElement): Promise<boolean> {
+  async function update(id: number, patch: MemberPatch, origin?: HTMLElement, failure?: string): Promise<boolean> {
     try {
       await api.membersUpdate(id, patch);
     } catch (err) {
-      toaster.info(describeError(err), origin);
+      toaster.info(failure ?? describeError(err), origin);
       await load();
       return false;
     }
