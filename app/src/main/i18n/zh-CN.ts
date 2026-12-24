@@ -847,7 +847,6 @@ export const zhCN = {
   "runs.chatgptAllowance": "额度的数字在 ChatGPT 网站上。",
   "runs.fiveHour": "5 小时",
   "runs.weekly": "每周",
-  "runs.remaining": "剩余",
   "runs.resets": "重设时间",
   "template.review.routines": "例行工作",
   "chat.messages": "消息",

@@ -847,7 +847,6 @@ export const th = {
   "runs.chatgptAllowance": "การใช้งานแพ็กเกจแสดงบนเว็บไซต์ ChatGPT",
   "runs.fiveHour": "5 ชั่วโมง",
   "runs.weekly": "รายสัปดาห์",
-  "runs.remaining": "คงเหลือ",
   "runs.resets": "รีเซ็ต",
   "template.review.routines": "กิจวัตร",
   "chat.messages": "ข้อความ",

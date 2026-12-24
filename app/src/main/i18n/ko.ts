@@ -847,7 +847,6 @@ export const ko = {
   "runs.chatgptAllowance": "요금제 사용량은 ChatGPT 사이트에 표시됩니다.",
   "runs.fiveHour": "5시간",
   "runs.weekly": "주간",
-  "runs.remaining": "남음",
   "runs.resets": "초기화",
   "template.review.routines": "루틴",
   "chat.messages": "메시지",

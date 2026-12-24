@@ -83,7 +83,7 @@ export function openRouterBlock(status: Status | null | undefined): UsageBlock |
   if (typeof monthly === "number" && Number.isFinite(monthly) && !(key.state === "error" && key.error === "auth")) {
     const left = key.usage?.limit_remaining;
     return { id: "openrouter", name: t("account.thisMonth", { p0: "OpenRouter" }), state: "spend", value: formatUsd(monthly), resetsAt: null,
-      ...(typeof left === "number" && Number.isFinite(left) ? { detail: `${formatUsd(left)} ${t("runs.remaining")}` } : {}) };
+      ...(typeof left === "number" && Number.isFinite(left) ? { detail: t("usage.left", { p0: formatUsd(left) }) } : {}) };
   }
   if (key.state === "unknown") return null;
   return { id: "openrouter", name: "OpenRouter", state: "unreadable", value: t("account.unreadable"), resetsAt: null };

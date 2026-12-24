@@ -847,7 +847,6 @@ export const vi = {
   "runs.chatgptAllowance": "Mức dùng gói hiển thị trên trang ChatGPT.",
   "runs.fiveHour": "5 giờ",
   "runs.weekly": "Hằng tuần",
-  "runs.remaining": "còn lại",
   "runs.resets": "Đặt lại",
   "template.review.routines": "Quy trình",
   "chat.messages": "Tin nhắn",

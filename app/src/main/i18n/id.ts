@@ -847,7 +847,6 @@ export const id = {
   "runs.chatgptAllowance": "Penggunaan paket ditampilkan di situs ChatGPT.",
   "runs.fiveHour": "5 jam",
   "runs.weekly": "Mingguan",
-  "runs.remaining": "tersisa",
   "runs.resets": "Reset",
   "template.review.routines": "Rutinitas",
   "chat.messages": "Pesan",

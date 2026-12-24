@@ -847,7 +847,6 @@ export const es = {
   "runs.chatgptAllowance": "El uso de tu plan aparece en el sitio de ChatGPT.",
   "runs.fiveHour": "5 horas",
   "runs.weekly": "Semanal",
-  "runs.remaining": "restante",
   "runs.resets": "Se restablece",
   "template.review.routines": "Rutinas",
   "chat.messages": "Mensajes",

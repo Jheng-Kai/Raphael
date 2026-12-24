@@ -847,7 +847,6 @@ export const it = {
   "runs.chatgptAllowance": "L’utilizzo del piano è mostrato sul sito ChatGPT.",
   "runs.fiveHour": "5 ore",
   "runs.weekly": "Settimanale",
-  "runs.remaining": "rimanente",
   "runs.resets": "Ripristino",
   "template.review.routines": "Routine",
   "chat.messages": "Messaggi",

@@ -847,7 +847,6 @@ export const fr = {
   "runs.chatgptAllowance": "L’utilisation de votre forfait est affichée sur le site ChatGPT.",
   "runs.fiveHour": "5 heures",
   "runs.weekly": "Hebdomadaire",
-  "runs.remaining": "restant",
   "runs.resets": "Réinitialisation",
   "template.review.routines": "Routines",
   "chat.messages": "Messages",

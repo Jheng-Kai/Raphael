@@ -847,7 +847,6 @@ export const tr = {
   "runs.chatgptAllowance": "Plan kullanımınız ChatGPT sitesinde gösterilir.",
   "runs.fiveHour": "5 saat",
   "runs.weekly": "Haftalık",
-  "runs.remaining": "kalan",
   "runs.resets": "Sıfırlama",
   "template.review.routines": "Rutinler",
   "chat.messages": "İletiler",

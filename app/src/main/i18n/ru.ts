@@ -847,7 +847,6 @@ export const ru = {
   "runs.chatgptAllowance": "Использование плана показано на сайте ChatGPT.",
   "runs.fiveHour": "5 часов",
   "runs.weekly": "За неделю",
-  "runs.remaining": "осталось",
   "runs.resets": "Сброс",
   "template.review.routines": "Процедуры",
   "chat.messages": "Сообщения",
