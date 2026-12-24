@@ -830,3 +830,10 @@ test("a switch and the red button of a question step once more while pressed", (
   expect(styles).toMatch(/^\.btn\.pri\.danger:active:not\(:disabled\) \{[^}]*filter: brightness\(0\.8\); \}$/m);
   expect(sheet("members")).toMatch(/^\.mb-confirm\.mb-delete:not\(\.mb-ask\) \.mb-dlg-act \.btn\.pri:active:not\(:disabled\) \{[^}]*filter: brightness\(0\.8\); \}$/m);
 });
+
+test("the opened text of a history row starts on the line of the row's own words", () => {
+  const styles = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect(styles).toMatch(/^\.hrow \.time \{ flex: none; width: 46px;/m);
+  expect(styles).toMatch(/^\.hdetail \{ padding: 0 var\(--sp-2\) var\(--sp-3\) calc\(46px \+ var\(--sp-3\)\);/m);
+  expect(read(join(MAIN, "dictation-page.css")).replace(/\r\n/g, "\n")).toContain(".hdetail { padding-left: calc(46px + var(--sp-2)); }");
+});

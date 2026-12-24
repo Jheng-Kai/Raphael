@@ -395,7 +395,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .hrow .meta { font-size: var(--fs-xs); color: var(--text-3); margin-top: var(--sp-1); }
 .hrow .acts { display: flex; gap: var(--sp-1); padding: var(--sp-1); margin-top: -3px; visibility: hidden; }
 .hrow:hover .acts, .hrow:focus-within .acts, .hrow[aria-expanded="true"] .acts { visibility: visible; }
-.hdetail { padding: 0 var(--sp-2) var(--sp-3) 68px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+.hdetail { padding: 0 var(--sp-2) var(--sp-3) calc(46px + var(--sp-3)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .hdetail h4 { margin: var(--sp-1) 0 0; font-size: var(--fs-xs); font-weight: var(--weight-semibold); color: var(--text-3); }
 .hdetail .raw { font-size: var(--fs-sm); line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; user-select: text; }
 .empty-card { display: flex; align-items: center; justify-content: center; min-height: calc(20px + 2 * var(--sp-4) + var(--sp-1)); margin: 0; padding: var(--sp-3) var(--card-pad); border: var(--hair) solid var(--chip-edge); border-radius: var(--r-card); background: var(--panel); font-size: var(--fs-sm); line-height: 20px; color: var(--text-3); text-align: center; text-wrap: pretty; }
