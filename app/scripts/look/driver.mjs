@@ -255,7 +255,7 @@ export async function perform(page, step, evidenceDirectory) {
       break;
     }
     case "menu-edge": {
-      const row = await page.$eval('.mb-col [data-member-item="1"]', el => { const box = el.getBoundingClientRect(); return { x: box.right - 6, y: box.top + box.height / 2 }; });
+      const row = await page.$eval('.mb-col [data-member-item="2"]', el => { const box = el.getBoundingClientRect(); return { x: box.right - 6, y: box.top + box.height / 2 }; });
       await page.mouse.click(row.x, row.y, { button: "right" });
       await page.waitForSelector('#app-popover [data-pick="move"]', { visible: true });
       break;
