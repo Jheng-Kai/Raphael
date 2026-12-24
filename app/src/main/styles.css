@@ -246,7 +246,8 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .tg[aria-checked="true"] { background: var(--tg-on); }
 .tg[aria-checked="true"]::after { transform: translateX(calc(var(--tg-w) - var(--tg-h))); }
 .tg:hover:not(:disabled) { filter: brightness(1.12); }
-:root:not([data-theme="dark"]) .tg:hover:not(:disabled) { filter: brightness(0.95); }
+:where(:root:not([data-theme="dark"])) .tg:hover:not(:disabled) { filter: brightness(0.95); }
+.tg:active:not(:disabled) { filter: brightness(0.9); }
 .tg[aria-checked="false"]:hover:not(:disabled) { background: light-dark(color-mix(in srgb, var(--text) 23%, transparent), color-mix(in srgb, var(--text) 11%, transparent)); }
 .tg:disabled { opacity: 0.55; cursor: default; }
 .tg[aria-checked="mixed"] { background: color-mix(in srgb, var(--tg-on) 55%, var(--tg-off)); }
@@ -283,7 +284,8 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 .btn.icon.row { width: var(--h-ctl-sm); min-height: var(--h-ctl-sm); padding: 0; }
 .danger { --hover: var(--danger-hover); --pressed: var(--danger-pressed); --hover-edge: var(--err); --btn: var(--danger-soft); --btn-hover: color-mix(in srgb, var(--err) 4%, var(--danger-soft)); --btn-pressed: color-mix(in srgb, var(--err) 8%, var(--danger-soft)); --text: var(--err); --text-2: var(--err); --text-3: var(--err); --accent-text: var(--err); color: var(--err); }
 .btn.pri.danger { border-color: var(--close); background: var(--close); color: var(--on-close); }
-.btn.pri.danger:hover:not(:disabled), .btn.pri.danger:active:not(:disabled) { border-color: var(--close); background: var(--close); filter: brightness(0.9); }
+.btn.pri.danger:hover:not(:disabled) { border-color: var(--close); background: var(--close); filter: brightness(0.9); }
+.btn.pri.danger:active:not(:disabled) { border-color: var(--close); background: var(--close); filter: brightness(0.8); }
 .action-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); min-width: 0; }
 .action-destructive { display: flex; margin-inline-end: auto; }
 .action-row.is-sticky { position: sticky; bottom: 0; z-index: 2; padding-block: var(--sp-3); border-top: 1px solid var(--line); background: var(--panel); }

@@ -302,10 +302,12 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
       .map(([, selector]) => `${rel(file)}: ${selector!.trim()}`));
   expect(redFillSelectors.sort()).toEqual([
     "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri",
-    "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:hover:not(:disabled), .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:active:not(:disabled)",
+    "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:active:not(:disabled)",
+    "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:hover:not(:disabled)",
     "page-view.css: :root[data-page-tone] .window-chrome .window-close:is(:hover, :active)",
     "styles.css: .btn.pri.danger",
-    "styles.css: .btn.pri.danger:hover:not(:disabled), .btn.pri.danger:active:not(:disabled)",
+    "styles.css: .btn.pri.danger:active:not(:disabled)",
+    "styles.css: .btn.pri.danger:hover:not(:disabled)",
     "styles.css: .window-close:active",
     "styles.css: .window-close:hover",
   ]);
@@ -819,4 +821,12 @@ test("every empty list is one card with a quiet centred line (R-UI-172)", () => 
   const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
   expect(sheet("styles")).toMatch(/^\.empty-card \{[^}]*justify-content: center;[^}]*border-radius: var\(--r-card\);[^}]*color: var\(--text-3\); text-align: center;/m);
   expect(sheet("safety-rules")).toMatch(/^\.rules-none \{[^}]*text-align: center;/m);
+});
+
+test("a switch and the red button of a question step once more while pressed", () => {
+  const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
+  const styles = sheet("styles");
+  expect(styles).toMatch(/^:where\(:root:not\(\[data-theme="dark"\]\)\) \.tg:hover:not\(:disabled\) \{ filter: brightness\(0\.95\); \}\n\.tg:active:not\(:disabled\) \{ filter: brightness\(0\.9\); \}$/m);
+  expect(styles).toMatch(/^\.btn\.pri\.danger:active:not\(:disabled\) \{[^}]*filter: brightness\(0\.8\); \}$/m);
+  expect(sheet("members")).toMatch(/^\.mb-confirm\.mb-delete:not\(\.mb-ask\) \.mb-dlg-act \.btn\.pri:active:not\(:disabled\) \{[^}]*filter: brightness\(0\.8\); \}$/m);
 });
