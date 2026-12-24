@@ -78,7 +78,7 @@ describe("what a conversation's context holds", () => {
     const view = draw(REQUEST);
     const trend = view.querySelector("[data-k=cx-trend]")!;
     expect(trend.querySelector(".mb-dh")!.textContent).toBe("上下文走勢");
-    expect(trend.querySelector(".cx-sum")!.textContent).toBe("最近 3 次請求，最高 6.2萬 tokens");
+    expect(trend.querySelector(".cx-sum")!.textContent).toBe("6.2萬最近 3 次請求");
     expect([...trend.querySelectorAll("polyline")].map((line) => line.getAttribute("data-s"))).toEqual(["limit", "3", "1"]);
     expect(cells(trend, ".ua-legend > li")).toEqual([["上下文", "6.2萬"], ["快取讀取", "5.4萬"], ["上限", "14.4萬"]]);
     const chart = trend.querySelector<HTMLElement>("[data-ua-read=lines]")!;
@@ -87,6 +87,17 @@ describe("what a conversation's context holds", () => {
       ["1", "上下文", "41,000 · 29%"], ["3", "快取讀取", "19,000 · 46%"], ["limit", "上限", "143,856"],
     ]);
     expect(readingAt(chart, 3)).toBeNull();
+  });
+
+  test("the trend scales to its own data and draws the limit only once the data reaches half of it", () => {
+    const points = (view: HTMLElement, key: string): string => view.querySelector(`[data-k=cx-trend] polyline[data-s="${key}"]`)!.getAttribute("points")!;
+    const far = draw(REQUEST);
+    expect(points(far, "limit")).toBe("");
+    expect(points(far, "1").split(" ")[2]).toBe("600.0,41.3");
+    expect(far.querySelectorAll("[data-k=cx-trend] line.ua-base")).toHaveLength(3);
+    expect(far.querySelector("[data-k=cx-trend] polygon.cx-area")!.getAttribute("points")).toMatch(/^0\.0,156 .* 600\.0,156$/);
+    document.body.replaceChildren();
+    expect(points(draw({ ...REQUEST, limit: 100000 }), "limit").split(" ")).toHaveLength(3);
   });
 
   test("every brain reads the one limit rule, and the trend marks each summary between the requests around it", () => {
@@ -118,7 +129,7 @@ describe("what a conversation's context holds", () => {
     expect(context.querySelector(".cx-sum, .cx-bar, .cx-rows")).toBeNull();
     expect([context.querySelector(".num"), context.textContent!.includes("已用")]).toEqual([null, false]);
     expect(context.querySelectorAll(".cx-why > li").length).toBeGreaterThan(0);
-    expect(view.querySelector("[data-k=cx-request] .cx-sum")!.textContent).toBe("快取命中 90%");
+    expect(view.querySelector("[data-k=cx-request] .cx-sum")!.textContent).toBe("90%快取命中");
     expect(draw({ ...REQUEST, after: null }).querySelector("[data-cx-after]")).toBeNull();
   });
 
@@ -126,7 +137,8 @@ describe("what a conversation's context holds", () => {
     const view = draw(REQUEST);
     const request = view.querySelector("[data-k=cx-request]")!;
     expect(request.querySelector(".mb-dh")!.textContent).toBe("這次請求");
-    expect(request.querySelector(".cx-sum")!.textContent).toBe("快取命中 90%");
+    expect(request.querySelector(".cx-sum > strong")!.textContent).toBe("90%");
+    expect(request.querySelector(".cx-sum > span")!.textContent).toBe("快取命中");
     expect([...request.querySelectorAll<HTMLElement>(".cx-bar > i")].map((part) => [part.dataset.c, part.style.width])).toEqual([
       ["read", "90.00%"], ["write", "1.67%"], ["input", "8.33%"],
     ]);
@@ -138,7 +150,7 @@ describe("what a conversation's context holds", () => {
   test("the cache hit reads to a tenth like its row, so a prompt not wholly read from the cache does not read 100%", () => {
     const request = draw({ ...REQUEST, prompt: 328419, used: 329545, input: 2, cache_read: 328056, cache_write: 0, cache_write_long: 361,
       output: 1126, reasoning: 0 }).querySelector("[data-k=cx-request]")!;
-    expect(request.querySelector(".cx-sum")!.textContent).toBe("快取命中 99.9%");
+    expect(request.querySelector(".cx-sum")!.textContent).toBe("99.9%快取命中");
     expect(cells(request, ".cx-rows > li")).toEqual([
       ["快取讀取", "328,056", "99.9%"], ["快取寫入（1 小時）", "361", "0.1%"], ["未快取輸入", "2", "0%"], ["輸出", "1,126", ""],
     ]);
