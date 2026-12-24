@@ -708,7 +708,7 @@ export function messagePlainText(text: string, markdown = false, action?: string
   if (!markdown) return text;
   const states = taskStates(scope), blocks = parseMessageBlocks(composioText(text, action));
   const words = blocks.map(block => {
-    if (block.type === "text" || block.type === "html" || block.type === "tasks") return plainTextBlock(block, spoken, states);
+    if (block.type === "text" || block.type === "html" || block.type === "tasks" || block.type === "details" || block.type === "table" && block.htmlRows) return plainTextBlock(block, spoken, states);
     if (spoken && block.type === "table") return [block.headers, ...block.rows].map(row => row.map(source => plainTextBlock({ type: "text", source }, true)).join(", ")).join("\n");
     const form = formOf(block);
     return form ? answerFormText(form) : block.source;
@@ -716,14 +716,14 @@ export function messagePlainText(text: string, markdown = false, action?: string
   return words.map((word, i) => i && !spoken && (blocks[i - 1]!.type === "table" || blocks[i]!.type === "table") ? "\n" + word : word).join("\n");
 }
 
-function plainTextBlock(block: MessageBlock, spoken: boolean, states?: Iterator<boolean>): string {
+function plainTextBlock(block: MessageBlock, spoken: boolean, states?: Iterator<boolean>, tabs = false): string {
   const el = document.createElement("div"); el.innerHTML = blockHTML(block, "", new Set());
   setTaskStates(el, states);
-  return plainElement(el, spoken);
+  return plainElement(el, spoken, tabs);
 }
 
-export function plainElement(el: HTMLElement, spoken = false): string {
-  el.querySelectorAll("button").forEach(button => button.remove());
+export function plainElement(el: HTMLElement, spoken = false, tabs = false): string {
+  el.querySelectorAll(".rich-head, .diagram-view, .rich-note, .table-chart, button").forEach(button => button.remove());
   for (const math of el.querySelectorAll<HTMLElement>("[data-math]")) math.replaceWith(document.createTextNode(spoken ? math.dataset.math ?? "" : math.classList.contains("math-display") ? `$$\n${math.dataset.math}\n$$\n` : `$${math.dataset.math}$`));
   for (const link of el.querySelectorAll<HTMLAnchorElement>("a")) {
     if (spoken) continue;
@@ -734,11 +734,11 @@ export function plainElement(el: HTMLElement, spoken = false): string {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
     if (!(node instanceof Element)) return "";
     if (node instanceof HTMLTableElement) {
-      const rows = [...node.rows].map(row => [...row.cells].map(cell => (cell.textContent ?? "").trim()));
+      const rows = [...node.rows].map(row => [...row.cells].map(cell => read(cell).trim().replace(/[\t\r\n]+/g, " ")));
       if (!rows.length) return "";
       const previous = (node.closest(".message-table") ?? node).previousElementSibling;
       const gap = previous && !previous.matches(".message-table, table") ? "\n" : "";
-      if (!node.tHead?.querySelector("tr")) return gap + rows.map(cells => cells.join("\t")).join("\n") + "\n\n";
+      if (tabs || !node.tHead?.querySelector("tr")) return gap + rows.map(cells => cells.join("\t")).join("\n") + "\n\n";
       rows.splice(1, 0, rows[0]!.map(() => "---"));
       return gap + rows.map(cells => "| " + cells.map(cell => cell.replace(/\|/g, "\\|")).join(" | ") + " |").join("\n") + "\n\n";
     }
@@ -752,9 +752,9 @@ export function plainElement(el: HTMLElement, spoken = false): string {
       return `${number === null ? "-" : `${number}.`} ${content}\n`;
     }
     if (/^(UL|OL)$/.test(node.tagName) && node.parentElement?.tagName === "LI") return "\n" + content;
-    return /^(P|LI|PRE|H[1-6]|BLOCKQUOTE)$/.test(node.tagName) ? content + "\n" : content;
+    return /^(P|LI|PRE|H[1-6]|SUMMARY|BLOCKQUOTE)$/.test(node.tagName) ? content + "\n" : content;
   };
-  return read(el).trimEnd();
+  return read(el).replace(/\n+$/, "");
 }
 
 const CLIPBOARD_ATTRIBUTES = new Set(["href", "colspan", "rowspan", "start"]);
@@ -787,13 +787,12 @@ export function clipboardHTML(html: string, scope?: Element | null): string {
 
 const tableOf = (source: string): Extract<MessageBlock, { type: "table" }> | undefined => parseMessageBlocks(source).find(block => block.type === "table");
 
-export function tableClipboardHTML(source: string): string {
+export function tableClipboardHTML(source: string, scope?: Element | null): string {
   const block = tableOf(source);
-  return block ? clipboardHTML(blockHTML(block, "", new Set())) : messageClipboardHTML(source);
+  return block ? clipboardHTML(blockHTML(block, "", new Set()), scope) : messageClipboardHTML(source, scope);
 }
 
-export function tablePlainText(source: string): string {
+export function tablePlainText(source: string, scope?: Element | null): string {
   const block = tableOf(source);
-  if (!block) return source;
-  return [block.headers, ...block.rows].map(row => row.map(cell => messagePlainText(cell, true).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+  return block ? plainTextBlock(block, false, taskStates(scope), true) : source;
 }

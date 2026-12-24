@@ -508,7 +508,7 @@ export function mountRichContent(root: HTMLElement): () => void {
         break;
       }
       case "copy-source": void copyButton(target, source).catch(error => toaster.info(describeError(error))); break;
-      case "copy-table": void copyButton(target, () => copyRich(tablePlainText(source), tableClipboardHTML(source))).catch(error => toaster.info(describeError(error))); break;
+      case "copy-table": void copyButton(target, () => copyRich(tablePlainText(source, block), tableClipboardHTML(source, block))).catch(error => toaster.info(describeError(error))); break;
       case "view-source": {
         const show = target.getAttribute("aria-expanded") !== "true";
         if (sourceViews.size >= 64) sourceViews.delete(sourceViews.keys().next().value!);

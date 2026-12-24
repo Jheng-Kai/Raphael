@@ -2540,7 +2540,7 @@ export function checkRendered(name, context = {}) {
       }
       if (name === "form-tasks") {
         const boxes = [...scope.querySelectorAll('.message-task > input')];
-        require(boxes.every(box => box.closest('.ans .rich-block.message-tasks')), 'the checklist stands in the bubble as a block of its own');
+        require(boxes.every(box => box.closest('.ans .rich-block.message-tasks') && [box.parentElement, box.nextElementSibling].every(node => node && getComputedStyle(node).userSelect !== 'none')), 'the task words in the bubble can be selected');
         require(boxes.length === 3 && boxes.every(box => !box.disabled), 'every item can be ticked');
         require(JSON.stringify(boxes.map(box => box.checked)) === JSON.stringify([true, true, false]), 'the first item is ticked and the written tick stays');
         require(Object.values(JSON.parse(localStorage.getItem('raphael.tasks') ?? '{}')).includes(true), 'the tick is remembered');
