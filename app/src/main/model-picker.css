@@ -7,6 +7,7 @@
 .mp-from.is-off { color: var(--warn); }
 .mp-from:not(:empty):has(+ * > .price-part:not(:empty))::after { content: "\a0·"; }
 .mb-dialog.model-chooser { --rail: 217px; --in: calc(var(--sp-5) - var(--card-pad)); --fade: var(--sp-5); --ends: linear-gradient(to bottom, transparent, var(--text) var(--sp-2), var(--text) calc(100% - var(--fade)), transparent); display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; width: min(780px, 100%); height: min(704px, 100%); }
+.mb-dialog.model-chooser [data-under] { --ends: linear-gradient(to bottom, transparent, var(--text) var(--fade), var(--text) calc(100% - var(--fade)), transparent); }
 .model-chooser > .mb-dlg-head { grid-area: 1 / 2; flex-wrap: wrap; row-gap: var(--sp-1); }
 .model-chooser > .mb-dlg-body, .mc-layout { display: contents; }
 .model-chooser > .mb-dlg-act { grid-area: 3 / 2; flex-wrap: nowrap; }
@@ -122,7 +123,7 @@
 .mc-depth { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-2); }
 .mc-depth-title { display: none; }
 .mc-track { --thumb-room: 28px; position: relative; display: block; border-radius: var(--r-pill); background: var(--hover); }
-.mc-track::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc((100% - var(--thumb-room)) * var(--p, 0) + var(--thumb-room)); border-radius: var(--r-pill); background: color-mix(in srgb, var(--text) 42%, transparent); pointer-events: none; }
+.mc-track::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc((100% - var(--thumb-room)) * var(--p, 0) + var(--thumb-room)); border-radius: var(--r-pill); background: light-dark(color-mix(in srgb, var(--text) 22%, transparent), color-mix(in srgb, var(--text) 42%, transparent)); pointer-events: none; }
 .mc-range { position: relative; display: block; height: 28px; padding-inline: 2px; }
 .mc-range::-webkit-slider-runnable-track { height: 28px; border-radius: var(--r-pill); background: transparent; }
 .mc-range::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: 2px; background: var(--text); box-shadow: var(--tab-shadow); }
