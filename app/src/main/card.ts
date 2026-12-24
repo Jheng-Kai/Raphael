@@ -147,6 +147,23 @@ export function cardAttempt(host: Element, button: HTMLElement, retry?: Failure[
   };
 }
 
+const closeNames = new WeakMap<Element, { label: string | null; title: string | null; collapse: boolean; dismiss: boolean }>();
+
+export function nameCardClose(button: HTMLElement, action: "collapse" | "dismiss"): () => void {
+  const names = closeNames.get(button) ?? { label: button.getAttribute("aria-label"), title: button.getAttribute("title"), collapse: false, dismiss: false };
+  closeNames.set(button, names);
+  const set = (on: boolean): void => {
+    names[action] = on;
+    const label = names.dismiss ? t("common.close") : names.collapse ? t("cardFloat.collapse") : null;
+    for (const [key, value] of [["aria-label", label ?? names.label], ["title", label ?? names.title]] as const) {
+      if (value === null) button.removeAttribute(key); else button.setAttribute(key, value);
+    }
+    if (!names.dismiss && !names.collapse) closeNames.delete(button);
+  };
+  set(true);
+  return () => set(false);
+}
+
 const clearFailures = new WeakMap<Element, () => void>();
 
 export function cardFailure(card: Element | null, retry: () => void, dismiss?: () => void, message?: string | null): boolean {
@@ -158,9 +175,11 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
   original.forEach(footer => { footer.hidden = true; });
   const status = card.querySelector(".card-status");
   const prior = status?.outerHTML;
+  failure.toggleAttribute("data-waiting", !!status?.classList.contains("is-waiting"));
   const head = card.querySelector<HTMLElement>(":scope > .card-head");
   let dismissButton = head?.querySelector<HTMLElement>(".card-close") ?? null;
   const added = !dismissButton;
+  const restoreName = dismissButton && nameCardClose(dismissButton, "dismiss");
   const previous = card.querySelector(":scope > .card-failure-note");
   let note: HTMLElement | null = null;
   if (message !== null) {
@@ -179,6 +198,7 @@ export function cardFailure(card: Element | null, retry: () => void, dismiss?: (
     dismissButton?.removeEventListener("click", onDismiss);
     if (previous) note?.replaceWith(previous); else note?.remove();
     failure.remove();
+    restoreName?.();
     if (added) dismissButton?.remove();
     if (moved) head!.append(card.querySelector(".card-status")!);
     original.forEach(footer => { footer.hidden = false; });

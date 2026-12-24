@@ -860,7 +860,7 @@ npm run look -- status-light-idle status-light-idle-open status-light-list statu
 A card that waits for the owner stays where it was born (card-float.ts, R-CARD-FLOAT-01). When the newest one is read
 out of sight, a pill shows its title, chevron and `cardFloat.back` ("Back to the card") arrow in the fill and words of that member's own
 bubbles. It stands one gap below the top row, Raphael's tabs or the search box, whichever hangs over the thread. The pill squishes on the first appearance per card when motion is allowed. A press stands the card itself over the thread,
-fixed and centred 8 px under the pill, with its original width and no margins. The spacer keeps its exact dimensions and margins, including after a reply. No following turn moves. The floating × is `cardFloat.collapse` ("Collapse") and puts it back
+fixed and centred 8 px under the pill, with its original width and no margins. The spacer keeps its exact dimensions and margins, including after a reply. No following turn moves. A refused answer keeps its Retry on the lifted card. Resize the pane, expand a question row and grow the composer. The card stays 8 px below the pill, scrollable above the dock fade, with focus and scroll intact. A computer handover fills the conversation in the thread and keeps its measured width within the pane when lifted. The floating × is `cardFloat.collapse` ("Collapse") and puts it back
 without cancelling (R-CARD-CLOSE-02), as do a second press and Escape. `cardFloat.back` brings the card back into view.
 The look fixture `keyCardLater` adds twelve turns so the waiting card can be read out of sight in a member's conversation
 or in Raphael's. Both conversations have pill and open scenes. The member's collapse scene checks the waiting state, the

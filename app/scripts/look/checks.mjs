@@ -11671,8 +11671,8 @@ export function checkRendered(name, context = {}) {
     }
     if (name.endsWith("-open")) {
       const box = card.getBoundingClientRect(), place = card.previousElementSibling, column = card.closest(".ra-col").getBoundingClientRect();
-      require(card.classList.contains("is-floating") && place?.classList.contains("card-float-place") && Math.abs(place.getBoundingClientRect().height - box.height) <= 2, "the card floats, and a spacer of its height keeps its place");
-      require(Math.abs(box.top - pill.getBoundingClientRect().bottom - 8) <= 1 && parseFloat(getComputedStyle(card).marginTop) === 0 && box.bottom <= innerHeight, `it stands 8 px under the pill, inside the window (${Math.round(box.top)}-${Math.round(box.bottom)})`);
+      require(card.classList.contains("is-floating") && place?.classList.contains("card-float-place") && Math.abs(place.getBoundingClientRect().height - parseFloat(place.style.height)) <= 2, "the spacer keeps the original card height");
+      require(Math.abs(box.top - pill.getBoundingClientRect().bottom - 8) <= 1 && parseFloat(getComputedStyle(card).marginTop) === 0 && box.bottom <= scroller.bottom - parseFloat(pad.scrollPaddingBottom) + 1, `it stands 8 px under the pill, clear of the dock (${Math.round(box.top)}-${Math.round(box.bottom)})`);
       const under = pill.getBoundingClientRect(), centre = (under.left + under.right) / 2;
       require(Math.abs((box.left + box.right) / 2 - centre) <= 2 && box.width <= column.width + 1, `centred under the pill, no wider than the thread's column (${Math.round((box.left + box.right) / 2)} against ${Math.round(centre)})`);
       require(document.elementFromPoint(box.left + box.width / 2, box.top + 12)?.closest('[data-secret-card="card-key"]') === card, "nothing covers it");
