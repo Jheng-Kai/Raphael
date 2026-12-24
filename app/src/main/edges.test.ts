@@ -218,3 +218,7 @@ test("a group's row is a member's row, chosen or not, and groups stand 58 px apa
   expect(rule(sidebar, ".mb-hidden-rooms")).not.toContain("gap");
   expect(rule(sidebar, ".side .mb-hidden-rooms > .au-room-row:first-child")).toBe(" margin-top: 0; ");
 });
+
+test("no rule styles an element that a sidebar row or tile does not draw", () => {
+  for (const name of ["sidebar.css", "members.css"]) expect(read(name), name).not.toMatch(/\.mb-row-t i\b|\.mb-tile small\b/);
+});

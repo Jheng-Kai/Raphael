@@ -58,7 +58,6 @@
 .mb-row-t { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .mb-row-t b { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); font-size: var(--pa-row-name); line-height: 1.35; }
 .mb-row-t b:not(:only-child) { max-width: 70%; }
-.mb-row-t i { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 5px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--text) 7%, transparent); font-style: normal; font-size: var(--pa-row-role); line-height: 1.5; color: var(--text-3); }
 .mb-row-p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pa-row-pv); line-height: 1.45; color: var(--text-3); }
 .mb-row-p.is-wait { color: var(--rg-ink); }
 .mb-dot { display: block; flex: none; width: var(--pa-dot); height: var(--pa-dot); border-radius: var(--r-pill); }

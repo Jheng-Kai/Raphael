@@ -17,7 +17,6 @@
 .side .mb-ghead { min-height: 30px; margin-bottom: var(--sp-1); padding-top: 2px; font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
 .side .mb-sec:is([data-open="false"], :has(.mb-gclip:empty)) > .mb-ghead { margin-bottom: 0; }
 .side :is(.mb-list, .mb-gclip) { gap: var(--sp-1); }
-.side .mb-row-t i { display: inline; max-width: 50%; }
 .side .mb-row-t b:not(:only-child) { max-width: none; }
 .side .nav.mb-row { grid-template-columns: var(--side-face) minmax(0, 1fr) auto; gap: 10px; min-height: var(--side-row); padding-block: 0; border-radius: var(--r-md); }
 .side .nav.mb-row:hover { background: var(--wash); }
@@ -30,7 +29,6 @@
 .side .mb-pinned { display: grid; grid-template-columns: repeat(auto-fit, 95px); justify-content: center; gap: 12px 4px; padding: 6px 0 8px; }
 .side .mb-item .nav.mb-tile.mb-row { position: relative; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 6px; min-height: 0; padding: 6px 8px 4px; border-radius: var(--r-lg); text-align: center; }
 .side .nav.mb-tile.mb-row > .av { --av: 60px !important; }
-.side .nav.mb-tile small { display: block; max-width: 100%; overflow: hidden; color: var(--text-3); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
 .side .nav.mb-tile b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2xs); font-weight: var(--weight-regular); line-height: 16px; }
 .side .nav.mb-tile > .mb-dot { position: absolute; top: 10px; right: 12px; }
 :root[data-sidebar-collapsed] { --sidebar-width: 88px; }
