@@ -476,6 +476,12 @@ export function replyContentHTML(text: string, query = "", renderText?: (source:
   };
   return renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
 }
+export function withSharedActions(html: string, partActions: string, shared: string): string {
+  const at = partActions ? html.lastIndexOf(partActions) : -1;
+  if (at < 0) return html + shared;
+  const row = partActions.replace('class="message-actions part-actions"', 'class="message-actions part-actions shared-actions"').replace(/<\/div>$/, "") + shared.replace(/^<div class="message-actions">/, "").replace(/(class="btn )icon"/g, '$1icon row"');
+  return html.slice(0, at) + row + html.slice(at + partActions.length);
+}
 export function replyTextParts(text: string): string[] {
   const parts: string[] = [];
   let words: string[] = [], drawn = "";

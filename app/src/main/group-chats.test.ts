@@ -287,6 +287,24 @@ test("a member's message in a room and in its side thread has a Copy beside each
   } finally { rich.mockRestore(); api.roomMessages.mockReset(); view.close(); }
 });
 
+test.each([["words", "Words"], ["a code block", "Words\n\n```js\nconst a = 1;\n```"], ["a table", "Words\n\n| a |\n| --- |\n| 1 |"], ["a picture", "Words\n\n![Picture](https://images.example/a.png)"]])
+("a reply that ends with %s has all its buttons in one row beside its last bubble, in a room and its side thread", async (_, said) => {
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
+    ? { parent: { id: 12, member_id: 1, text: said, created: 1, status: "done" }, messages: [] }
+    : { messages: [{ id: 12, member_id: 1, text: said, created: 1, status: "done" }] });
+  const view = await pane(); await flush();
+  const rows = (message: Element) => [...message.querySelectorAll(".message-actions")].map(row => [...row.querySelectorAll<HTMLElement>(":scope > button")].map(button => button.dataset.roomAct ?? button.dataset.act));
+  try {
+    const message = view.el.querySelector('[data-room-message="12"] .chat-message')!;
+    expect(rows(message)).toEqual([["copy-message", "read-aloud", "react-message", "thread", "reply"]]);
+    expect(message.querySelector(":scope > .ans-line > .shared-actions")).not.toBeNull();
+    api.core.mockResolvedValueOnce({ thread_id: 4 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(view.el.querySelector('.room-side-thread [data-side-message="12"]')).not.toBeNull());
+    expect(rows(view.el.querySelector('.room-side-thread [data-side-message="12"] .chat-message')!)).toEqual([["copy-message", "read-aloud", "react-message"]]);
+  } finally { api.roomMessages.mockReset(); view.close(); }
+});
+
 test("a right click on a message in a room or its side thread opens the menu of the buttons beside it", async () => {
   api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
     ? { parent: { id: 12, member_id: 1, text: "Words", created: 1, status: "done" }, messages: [] }

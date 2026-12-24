@@ -38,7 +38,7 @@ test("reply bubbles, block cards and the table minimum share one width (R-FORM-0
   const agent = read(join(MAIN, "agent.css")), rich = read(join(MAIN, "message-rich.css"));
   expect(agent).toMatch(/\.ra-body \{[^}]*container-type: inline-size;/);
   expect(agent).toContain("--reply-width: min(var(--pa-bw), 88cqi, 100cqi - 82px);");
-  expect(rich).toMatch(/\.au-room-pane\.has-side-thread \.chat-message:has\(> \.ans-line\) > \.message-actions[^{]*\{[^}]*grid-column: 1; grid-row: auto;/);
+  expect(rich).toMatch(/\.au-room-pane\.has-side-thread \.ans-line:has\(> \.shared-actions\)[^{]*\{[^}]*flex-direction: column;/);
   expect(rich).toMatch(/\.ans-line > \.ans \{[^}]*max-width: var\(--reply-width/);
   expect(rich).toMatch(/> \.rich-block \{ width: var\(--reply-width[^}]*max-width: 100%;/);
   expect(rich).toMatch(/\.ans > \.message-text > \* \{ max-width: calc\(var\(--reply-width, 100%\) - 2 \* var\(--pa-bpx, 0px\)\);/);

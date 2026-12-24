@@ -64,6 +64,9 @@
   .au-room-thread .tn > .me:has(.me-files + .bubble > .message-text > .message-code:last-child):not(:has(.message-expand:not([hidden]))) > .owner-face { bottom: calc(anchor(--speaker-line bottom, 0px) + var(--pa-bpy) + var(--sp-3) + 12px); }
   .au-room-thread .tn > .me:has(.me-files + .bubble > .message-text > .message-table:last-child):not(:has(.message-expand:not([hidden]))) > .owner-face { bottom: calc(anchor(--speaker-line bottom, 0px) + var(--pa-bpy) + var(--sp-3) + var(--sp-2) + 12px); }
 }
+@media (hover: none) {
+  .au-room-pane.has-side-thread .tn > .ra > .ra-body > .chat-message > .ans-line > .message-actions.part-actions.shared-actions, :where(.main.is-snug) .au-room-pane .tn > .ra > .ra-body > .chat-message > .ans-line.ans-line > .message-actions.part-actions.shared-actions { anchor-name: none; }
+}
 .au-room-thread .room-turn { white-space: nowrap; }
 .au-rooms-section { border-top: 1px solid var(--line); margin-top: var(--sp-4); padding: var(--sp-2) 0; }
 .au-room-row { position: relative; display: flex; align-items: center; margin: var(--sp-1) 0; }

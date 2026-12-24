@@ -53,14 +53,18 @@ export function mountRowMenu(host: HTMLElement): void {
     if (!message || event.defaultPrevented || overflowAt(target) || target.closest(TEXT_ENTRY)) return;
     const keyboard = event.button !== 2;
     const parts = message.hasAttribute("data-room-part") ? message.parentElement! : message;
-    const shared = message.querySelector(":scope > .message-actions") ??
-      parts.querySelector(":scope > [data-room-part] > .message-actions");
+    const shared = message.querySelector(":scope > .message-actions, :scope > .ans-line > .shared-actions") ??
+      parts.querySelector(":scope > [data-room-part] > .message-actions, :scope > [data-room-part] > .ans-line > .shared-actions");
     const focused = document.activeElement;
     const origin = keyboard && focused && parts.contains(focused) ? focused : target;
     const line = origin.closest(".ans-line") ?? (keyboard ? [...parts.querySelectorAll(".ans-line")].pop() : null);
-    const rows = [line?.querySelector(":scope > .message-actions"), shared];
+    const own = line?.querySelector(":scope > .message-actions");
+    const rows = [own, shared];
     const selected = messageSelection(message);
-    const actions = rows.flatMap(row => [...(row?.querySelectorAll<HTMLButtonElement>("button:not([hidden])") ?? [])]).flatMap(button => {
+    const elsewhere = own !== shared && shared?.classList.contains("shared-actions") ? shared : null;
+    const buttons = [...new Set(rows)].flatMap(row => [...(row?.querySelectorAll<HTMLButtonElement>("button:not([hidden])") ?? [])]
+      .filter(button => row !== elsewhere || !["copy-message", "read-aloud"].includes(button.dataset.act ?? "")));
+    const actions = buttons.flatMap(button => {
       const icon = ROW_ICONS[(button.dataset.act ?? button.dataset.roomAct) as keyof typeof ROW_ICONS];
       return icon ? [{ label: button.getAttribute("aria-label")!, icon, run() {
         closeMenu();

@@ -2,23 +2,21 @@
 .chat-message:has(> .rich-block) > .rich-block { width: var(--reply-width, 100%); max-width: 100%; }
 .chat-message:has(> .rich-block) > .message-actions { grid-column: 1; grid-row: auto; margin-block: var(--sp-1) 0; }
 @media (hover: none) {
-  .au-room-pane.has-side-thread .chat-message:has(> .ans-line) { grid-template-columns: minmax(0, 1fr); }
-  .au-room-pane.has-side-thread .chat-message:has(> .ans-line) > .message-actions { grid-column: 1; grid-row: auto; margin-block: var(--sp-1) 0; }
-  :where(.main.is-snug) .au-room-pane .chat-message:has(> .ans-line) { grid-template-columns: minmax(0, 1fr); }
-  :where(.main.is-snug) .au-room-pane .chat-message:has(> .ans-line) > .message-actions { grid-column: 1; grid-row: auto; margin-block: var(--sp-1) 0; }
+  .au-room-pane.has-side-thread .ans-line:has(> .shared-actions), :where(.main.is-snug) .au-room-pane .ans-line:has(> .shared-actions) { flex-direction: column; align-items: flex-start; }
+  .au-room-pane.has-side-thread .ans-line:has(> .shared-actions) > .shared-actions, :where(.main.is-snug) .au-room-pane .ans-line:has(> .shared-actions) > .message-actions.shared-actions { margin-inline-start: 0; }
 }
 @media (hover: hover) {
-  .au-room-pane .ra-body > .chat-message { --row-need: calc(2 * var(--h-ctl-sm) + 3 * var(--sp-1) + 3 * var(--h-message-action)); }
-  .au-room-pane .room-side-thread .ra-body > .chat-message { --row-need: calc(2 * var(--h-ctl-sm) + 3 * var(--sp-1) + var(--h-message-action)); }
+  .au-room-pane .ra-body > .chat-message { --row-need: calc(5 * var(--h-ctl-sm) + 5 * var(--sp-1)); }
+  .au-room-pane .room-side-thread .ra-body > .chat-message { --row-need: calc(3 * var(--h-ctl-sm) + 3 * var(--sp-1)); }
   .au-room-pane .ra-body > .chat-message:has(> .ans-line > .ans > .message-reactions) { --reaction-clear: calc(15px - var(--sp-1)); }
   .au-room-pane .ra-body > .chat-message:has(> .message-quote) { --quote-gap: var(--sp-1); }
-  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)):has(> .ans-line) { grid-template-columns: max-content minmax(0, max-content); }
-  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)):has(> .message-quote) { grid-template-columns: max-content minmax(0, max-content) minmax(0, 1fr); }
+  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)):has(> .ans-line) { grid-template-columns: minmax(0, max-content); }
+  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)):has(> .message-quote) { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
   .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)) > .ans-line > .ans { flex: none; max-width: max(calc(10 * var(--sp-5)), min(var(--reply-width, 100%), 100cqi - var(--row-need) - var(--reaction-clear, 0px) - var(--quote-gap, 0px))); }
-  .au-room-pane .ra-body > .chat-message > .ans-line ~ .message-actions { flex-wrap: wrap; row-gap: var(--sp-1); min-width: 0; clip-path: inset(calc(var(--hair) - var(--sp-1))); }
-  .au-room-pane .ra-body > .chat-message > .ans-line ~ .message-actions::after { margin-inline-start: 0; }
-  .au-room-pane .ra-body > .chat-message > .ans-line ~ .message-actions:has(:focus-visible) { z-index: 1; clip-path: none; }
-  .au-room-pane .ra-body > .chat-message > .ans-line ~ .message-actions:has(:focus-visible) > .btn:not(:hover, :active) { background: var(--rise); }
+  .au-room-pane .ra-body > .chat-message:not(:has(> .rich-block, .message-table)) > .ans-line > .shared-actions { flex: 0 1 auto; flex-wrap: wrap; row-gap: var(--sp-1); min-width: 0; clip-path: inset(calc(var(--hair) - var(--sp-1))); }
+  .au-room-pane .ra-body > .chat-message > .ans-line > .shared-actions::after { margin-inline-start: 0; }
+  .au-room-pane .ra-body > .chat-message > .ans-line > .shared-actions:has(:focus-visible) { z-index: 1; clip-path: none; }
+  .au-room-pane .ra-body > .chat-message > .ans-line > .shared-actions:has(:focus-visible) > .btn:not(:hover, :active) { background: var(--rise); }
 }
 .chat-message > :is(.ans, .ans-line, .rich-block) + .rich-block, .chat-message > .rich-block + :is(.ans, .ans-line) { margin-top: var(--sp-3); }
 .chat-message > .ans, .ans-line > .ans { max-width: var(--reply-width, 100%); }
