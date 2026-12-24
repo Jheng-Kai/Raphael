@@ -111,6 +111,10 @@ journey is `start-newer-data` under [Member computer](member-computer.md#where-t
 R-UI-177 uses the visible result as feedback for local changes. `member-delete`, `room-delete`
 and `skill-library-imported` exercise deletion and import.
 The window's toast allowlist covers unseen results, failures and recovery actions, including Undo.
+Open a menu, its submenu or a slash or mention list before and during a notice. No notice covers a choice.
+Closing the last menu restores the remaining reading time and announces a new notice once. Undo keeps its
+ten second deadline. Refuse a switch in `composer-plus-apps` or `composer-plus-skills`. Its saved value
+returns, both levels close and one failure stands 8 px above that composer (R-TOAST-01).
 
 ## Settings by purpose
 

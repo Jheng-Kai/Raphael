@@ -819,6 +819,7 @@ export function openPopover(anchor: HTMLElement, html: string, o: PopoverOptions
     invoker.setAttribute("aria-expanded", "true");
     invoker.setAttribute("aria-controls", el.id);
   }
+  toaster.sync();
   if (!o.deferPlacement) placeMenu();
   listenForSubmenus(menu);
   return el;
@@ -1161,6 +1162,7 @@ interface Notice {
   duration: number;
   refresh: () => void;
   elapsed: number;
+  announced?: boolean;
   since?: number;
   timer?: number;
 }
@@ -1184,6 +1186,7 @@ class Toaster implements Notifier {
   private host?: HTMLElement;
   private undoToast?: HTMLElement;
   private current?: HTMLElement;
+  private status?: HTMLElement;
   private notices = new Map<HTMLElement, Notice>();
   private observer?: MutationObserver;
   private resize?: ResizeObserver;
@@ -1199,7 +1202,10 @@ class Toaster implements Notifier {
     if (!layer && this.host?.isConnected) return this.host;
     const host = layer?.querySelector<HTMLElement>(":scope > .toasts") ?? document.createElement("div");
     host.className = "toasts";
-    if (!host.isConnected) (layer ?? document.body).append(host);
+    if (!host.isConnected) {
+      host.innerHTML = '<div class="toast-status" role="status" aria-atomic="true"></div>';
+      (layer ?? document.body).append(host);
+    }
     if (!layer) this.host = host;
     return host;
   }
@@ -1216,7 +1222,7 @@ class Toaster implements Notifier {
     }
     toast.hidden = true;
     host.append(toast);
-    this.notices.set(toast, { place, composer, duration, refresh, elapsed: 0 });
+    this.notices.set(toast, { place, composer, duration, refresh, elapsed: 0, since: toast === this.undoToast ? performance.now() : undefined });
     if (!this.observer) {
       this.observer = new MutationObserver(() => this.sync());
       this.observer.observe(document.documentElement, { childList: true, subtree: true, attributeFilter: ["hidden", "aria-selected", "aria-current", "data-desktop-expanded"] });
@@ -1257,6 +1263,7 @@ class Toaster implements Notifier {
   sync(): void {
     if (!this.notices.size && !this.observer) return;
     const here = toastPlace(), layer = toastLayer();
+    const covered = menu?.el.isConnected && menu.el.matches('.menu, [role="menu"], [role="listbox"]');
     const undoPlace = this.undoToast && this.notices.get(this.undoToast)?.place;
     let next: HTMLElement | undefined;
     for (const [toast, notice] of this.notices) {
@@ -1265,7 +1272,7 @@ class Toaster implements Notifier {
         if (notice.since === undefined && notice.place !== undoPlace) this.start(toast, notice);
         continue;
       }
-      if (!next || toast === this.undoToast) next = toast;
+      if (!covered && (!next || toast === this.undoToast)) next = toast;
     }
     if (!this.notices.size) {
       this.observer?.disconnect();
@@ -1275,10 +1282,12 @@ class Toaster implements Notifier {
     }
     if (this.current === next) return;
     const now = performance.now();
+    if (this.status) { this.status.textContent = ""; this.status = undefined; }
     if (this.current) {
       this.current.hidden = true;
       const prior = this.notices.get(this.current);
-      if (prior && prior.since !== undefined && next && next === this.undoToast && prior.place === here) {
+      if (prior && prior.since !== undefined && this.current !== this.undoToast && prior.place === here &&
+          (covered || (next && next === this.undoToast))) {
         clearTimeout(prior.timer);
         prior.elapsed += now - prior.since;
         prior.since = undefined;
@@ -1293,6 +1302,12 @@ class Toaster implements Notifier {
     const bar = next.querySelector<HTMLElement>(".toast-bar");
     if (bar) bar.style.animationDelay = `${Math.min(0, (notice.since ?? now) - now) - notice.elapsed}ms`;
     next.hidden = false;
+    if (!notice.announced) window.setTimeout(() => {
+      if (next !== this.current || !this.visible || notice.announced) return;
+      this.status = next.parentElement!.querySelector<HTMLElement>(".toast-status")!;
+      this.status.textContent = next.textContent;
+      notice.announced = true;
+    }, 0);
     if (notice.composer && typeof ResizeObserver !== "undefined") {
       this.resize ??= new ResizeObserver(() => this.place());
       this.resize.observe(notice.composer, { box: "border-box" });
@@ -1313,8 +1328,6 @@ class Toaster implements Notifier {
     if (this.quiet) return;
     const toast = document.createElement("div");
     toast.className = "toast";
-    toast.setAttribute("role", "status");
-    toast.setAttribute("aria-atomic", "true");
     const text = document.createElement("span"), translate = translatedMessage(message);
     text.textContent = message;
     toast.append(text);
@@ -1342,8 +1355,12 @@ class Toaster implements Notifier {
     if (this.quiet) return;
     const toast = document.createElement("div");
     toast.className = cls ? `toast ${cls}` : "toast";
-    toast.innerHTML = render();
-    this.add(toast, 12000, () => { toast.innerHTML = render(); });
+    const refresh = () => {
+      toast.innerHTML = render();
+      toast.querySelectorAll('[role="status"]').forEach(el => el.removeAttribute("role"));
+    };
+    refresh();
+    this.add(toast, 12000, refresh);
   }
 
   hide(): void {

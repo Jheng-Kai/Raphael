@@ -7,14 +7,14 @@ import { connectedApps, createToolSwitches, toolOn, type ToolChoices } from "./m
 import { memberAccent, memberColor, memberSwitch } from "./owner-bubble";
 import { entryIcon } from "./service-mark";
 import type { Member, MemberPatch, MemberSkill, MainEvent } from "./types";
-import { type IconName, closeMenu, esc, ico, openPopover, placeMenu, toaster } from "./ui";
+import { type IconName, closeMenu, closeMenuAndFocus, esc, ico, openPopover, placeMenu, toaster } from "./ui";
 import { primaryKey } from "../shared/platform";
 import "./composer-plus.css";
 
 export interface ComposerPlusHost {
   input: HTMLTextAreaElement;
   member(): Member;
-  update(id: number, patch: MemberPatch): Promise<boolean>;
+  update(id: number, patch: MemberPatch, origin?: HTMLElement): Promise<boolean>;
   pickFiles(): void;
   browseApps(): void;
   manage(tab: "tools" | "skills"): void;
@@ -54,7 +54,8 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
   let menu: HTMLElement | null = null, sub: HTMLElement | null = null, subKind: Sub | null = null;
   let choices: ToolChoices | null = null, skills: MemberSkill[] | null = null, skillsOf = -1;
   let asked = 0;
-  const switches = createToolSwitches((id, patch) => host.update(id, patch));
+  const composer = button.closest("form") ?? undefined;
+  const switches = createToolSwitches((id, patch) => host.update(id, patch, composer));
   const toolsNow = (): Member["tools"] => switches.now(host.member());
   const mySkills = (): MemberSkill[] | null => (skillsOf === host.member().id ? skills?.filter(skill => !skill.shared) ?? null : null);
 
@@ -115,10 +116,11 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
 
   async function toggleApp(id: string): Promise<void> {
     if (!choices) return;
-    const done = switches.toggle(host.member(), choices, id);
+    const opened = menu, done = switches.toggle(host.member(), choices, id);
     paintApps();
-    await done;
+    const saved = await done.catch(error => { toaster.info(describeError(error), composer); return false; });
     paintApps();
+    if (!saved && opened?.isConnected) closeMenuAndFocus(button);
   }
 
   function paintApps(): void {
@@ -130,11 +132,15 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
   async function toggleSkill(id: number): Promise<void> {
     const skill = mySkills()?.find(item => item.id === id);
     if (!skill) return;
-    const member = host.member().id, enabled = !skill.enabled;
+    const opened = menu, member = host.member().id, enabled = !skill.enabled;
     skill.enabled = enabled; paintSkills();
     try { await api.membersSkillsUpdate(member, id, enabled); host.skillsChanged?.(); }
-    catch (error) { skill.enabled = !enabled; toaster.info(describeError(error)); }
-    paintSkills();
+    catch (error) {
+      skill.enabled = !enabled;
+      paintSkills();
+      if (opened?.isConnected) closeMenuAndFocus(button);
+      toaster.info(describeError(error), composer);
+    }
     void read();
   }
 
@@ -145,7 +151,7 @@ export function mountComposerPlus(button: HTMLElement, host: ComposerPlusHost): 
   }
 
   const leave = (go: () => void): void => { closeMenu(); go(); };
-  const form = button.closest("form") ?? host.input;
+  const form = composer ?? host.input;
 
   function openSub(anchor: HTMLElement, kind: Sub): void {
     subKind = kind;

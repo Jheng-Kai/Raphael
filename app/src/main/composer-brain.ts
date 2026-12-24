@@ -75,7 +75,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
     fastMembers = next;
     generation++;
     paintButton(); paintMenu(); host.changed?.();
-    void api.settingsSet("fast_members", next).catch(error => { toaster.info(describeError(error)); void reload(); });
+    void api.settingsSet("fast_members", next).catch(error => { toaster.info(describeError(error), slot.closest<HTMLElement>(".composer") ?? undefined); void reload(); });
   }
 
   const fastOff = (): string => (fastOn() && fastSource()?.fast_off) || "";
@@ -93,7 +93,7 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
 
   function save(model: string, then?: () => void): void {
     generation++;
-    void write(model).then(() => { then?.(); paintButton(); paintMenu(); host.changed?.(); }).catch(error => { toaster.info(describeError(error)); void reload(); });
+    void write(model).then(() => { then?.(); paintButton(); paintMenu(); host.changed?.(); }).catch(error => { toaster.info(describeError(error), slot.closest<HTMLElement>(".composer") ?? undefined); void reload(); });
   }
 
   function starred(): CatalogModel[] {

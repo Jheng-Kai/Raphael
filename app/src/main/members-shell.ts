@@ -77,7 +77,7 @@ export interface MembersShell {
   select(id: number, keepDetailsTab?: boolean): void;
   readCurrent(): void;
   load(): Promise<void>;
-  update(id: number, patch: MemberPatch): Promise<boolean>;
+  update(id: number, patch: MemberPatch, origin?: HTMLElement): Promise<boolean>;
   loaded(): boolean;
   ready(): Promise<void>;
   show(): void;
@@ -434,11 +434,11 @@ export function createMembers(host: MembersHost): MembersShell {
     ]);
   });
 
-  async function update(id: number, patch: MemberPatch): Promise<boolean> {
+  async function update(id: number, patch: MemberPatch, origin?: HTMLElement): Promise<boolean> {
     try {
       await api.membersUpdate(id, patch);
     } catch (err) {
-      toaster.info(describeError(err));
+      toaster.info(describeError(err), origin);
       await load();
       return false;
     }

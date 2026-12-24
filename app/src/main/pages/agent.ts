@@ -602,7 +602,7 @@ export function createAgent(app: AppContext, places?: {
     openWaitingFileMenu(chip, { x: event.clientX, y: event.clientY }, file, () => { files = files.filter(item => item.id !== file.id); drawFile(); });
   });
   mountComposerPlus(attachButton, {
-    input, member: () => members.member(), update: (id, patch) => members.update(id, patch),
+    input, member: () => members.member(), update: members.update,
     pickFiles: () => { picker.value = ""; picker.click(); },
     browseApps: () => app.go("settings", "connections"),
     manage: tab => { app.go("agent", `member-settings:${memberId()}`); members.settings.showNavView(tab); },

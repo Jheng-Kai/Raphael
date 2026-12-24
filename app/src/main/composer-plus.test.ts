@@ -178,11 +178,15 @@ test("a member that may use only some apps shows those on, and a refused change 
   member.tools = ["github"];
   const panel = await openSub("apps");
   expect([...panel.querySelectorAll("[data-app]")].map(item => item.getAttribute("aria-checked"))).toEqual(["false", "true"]);
-  host.update = async () => false;
+  const refused = vi.fn(async () => false);
+  host.update = refused;
   press(panel.querySelector('[data-app="notion"]')!);
   expect(panel.querySelector('[data-app="notion"]')!.getAttribute("aria-checked")).toBe("true");
   await flush();
   expect(panel.querySelector('[data-app="notion"]')!.getAttribute("aria-checked")).toBe("false");
+  expect(refused).toHaveBeenCalledWith(3, { tools: null }, form);
+  expect(root()).toBeNull();
+  expect(document.activeElement).toBe(button);
 });
 
 test("瀏覽應用程式 and 管理應用程式 leave the menu for Connect Apps and for this member's 工具 tab", async () => {
@@ -212,10 +216,16 @@ test("a skill's switch saves what the 技能 tab saves, tells the / menu and sta
   expect(api.membersSkillsUpdate).toHaveBeenLastCalledWith(3, 12, true);
   expect(skillsChanged).toHaveBeenCalledOnce();
   expect(sub()).not.toBeNull();
+  vi.spyOn(form, "getBoundingClientRect").mockReturnValue(new DOMRect(410, 500, 310, 90));
   api.membersSkillsUpdate.mockRejectedValueOnce(new Error("no"));
   press(panel.querySelector('[data-skill="11"]')!);
   await flush();
   expect(panel.querySelector('[data-skill="11"]')!.getAttribute("aria-checked")).toBe("true");
+  expect(root()).toBeNull();
+  expect(sub()).toBeNull();
+  expect(document.activeElement).toBe(button);
+  expect(document.querySelector(".toast:not([hidden])")).not.toBeNull();
+  expect(document.querySelector<HTMLElement>(".toasts")!.style.bottom).toBe(innerHeight - 500 + 8 + "px");
   expect(skillsChanged).toHaveBeenCalledOnce();
 });
 
