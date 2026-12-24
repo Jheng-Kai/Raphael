@@ -36,7 +36,7 @@ function pinnedTileHTML(member: Member, v: ColumnView, top: boolean): string {
   const role = memberRole(member), words = rowWords(member, v.previews.get(member.id));
   return (
     `<div class="mb-item" data-member-item="${member.id}" draggable="true">` +
-    `<button type="button" class="nav mb-row mb-tile${top ? " mb-chief" : ""}" data-member="${member.id}" aria-current="${v.active !== false && member.id === v.current}" data-k="member:${member.id}" data-line="${esc(words.text)}" data-line-kind="${words.kind}" aria-label="${esc(role ? `${member.name} · ${role}` : member.name)}">` +
+    `<button type="button" class="nav mb-row mb-tile${top ? " mb-chief" : ""}" data-member="${member.id}" aria-current="${v.active !== false && member.id === v.current}" data-k="member:${member.id}" data-line="${esc(words.text)}" aria-label="${esc(role ? `${member.name} · ${role}` : member.name)}">` +
     faceHTML(member, 64, { moving: true }) + `<b>${esc(member.name)}</b>${memberDot(member, v)}</button>` +
     iconButton("more", t("members.more", { p0: member.name }), ` data-member-more="${member.id}" aria-haspopup="menu" aria-expanded="false" data-k="member-more:${member.id}"`, "mb-more") +
     `</div>`
