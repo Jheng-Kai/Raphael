@@ -270,9 +270,13 @@ npm run look -- chat member-brain-saved member-avatar sidebar-group-avatar --the
 
 One parser in `message-content.ts` returns ordered text, table, code, diagram and
 image blocks for chief, member and group replies, stored/streamed content, search
-and copy. Text keeps its authored bubbles; rich cards are siblings outside
-bubbles. Owner content stays plain with its existing collapse. Tables start at the bubble limit, grow as needed up to the conversation width,
-wrap and scroll inside the card when needed, copy as TSV and preserve Markdown in whole-reply copy. Code scrolls locally, never
+and copy. Each authored message is one bubble that holds its words, lists, tables, code,
+checklists and toggles; diagrams, images and answer forms are cards between bubbles. Owner
+content draws the same blocks, with its existing collapse. A table's
+chart and Copy stand as a pill on the bubble's side (R-UI-205), the buttons and a room's faces stand level with a
+bubble's last line (R-UI-206), and one speaker's run in a room reads as one group (R-UI-207). A table in sight takes its bubble past its
+limit as needed, up to the conversation width, wraps and scrolls inside the bubble when
+needed, copies as TSV and preserves Markdown in whole-reply copy. Code scrolls locally, never
 executes, and loads only eight small highlighting grammars when needed. Mermaid
 loads on demand with strict security, SVG labels, no directives, HTML, clicks or
 external resources. Invalid/unclosed diagrams retain escaped source with a quiet
@@ -296,9 +300,9 @@ copy the completed binary immediately and select it with RAPHAEL_NATIVE_BINARY.
 
 Inspect every contact sheet and full-size table, code, diagram, source, image and
 expanded dialog. Compare rich controls with link/media cards and shared dialogs at
-the same theme/width. The rendered rich-* checks reject page overflow, rich cards
-inside bubbles, active SVG content and image requests before consent; the runner
-records consented image referrer headers. Parser tests cover alignment, code pipes,
+the same theme/width. The rendered rich-* checks reject page overflow, diagrams, images or
+forms inside bubbles, tables, code, checklists or toggles outside them, active SVG content and
+image requests before consent; the runner records consented image referrer headers. Parser tests cover alignment, code pipes,
 unclosed fences, cut tables and escaped cells. Diagram tests enforce strict settings
 and fail-quietly behavior. The shared doctrine advertises blocks to every brain;
 offline core verification does not establish live provider acceptance. One heavy
@@ -502,7 +506,7 @@ R-UI-45: no page becomes a stripe at any window size.
 | `--layout-word-min/max` | 7 / 10 spaces = 224 / 320px | Dictionary auto-fill grid; a sparse grid keeps empty tracks |
 | `--layout-card-min/max` | 9 / 12 spaces = 288 / 384px | Short cards, totals and store cards |
 | `--layout-reading-max` | 20 spaces = 640px | History, shared lists, aligned settings panes, connected apps and routines |
-| `--layout-thread-max` | 28 spaces = 896px | Raphael/member/room threads and composers; outer sidebar group column |
+| `--layout-thread-max` | 24 spaces = 768px | Raphael/member/room threads and composers; outer sidebar group column |
 | `--layout-page-max` | 3 card maxima + 2 grid gaps + 2 page gutters = 1264px | Ordinary pages |
 
 The word minimum rounds the previous 220px track to seven existing spaces. Its
@@ -512,8 +516,8 @@ characters at the existing 15px body type size. Three capped cards plus
 existing gutters set the ordinary page measure.
 
 Available width may shrink any measure.
-The 896px thread measure is 28 existing 32px spaces, adding room for conversation
-content while prose keeps 20 spaces. The fixed 280px sidebar holds chief, folders
+The 768px thread measure is 24 existing 32px spaces, adding room for conversation
+content while a reply's bubble keeps to 560px (R-FORM-05). The fixed sidebar (R-UI-01) holds chief, folders
 and group chats; below 768px the same list is an 88px rail of faces. Settings retains its 1000px modal and uses one
 640px content measure for every pane header, toolbar, row and grid. Charts and
 heatmaps contain several data columns inside their capped containers.
@@ -523,17 +527,17 @@ messages at 20 px and the composer at 32 at 720, and 29 against 43 at 1120). The
 (`.ra-col` in `.ra-scroll`), the search field over it (`.ra-find`) and the members' conversation laid over it
 (`.peer-thread` in `.peer-scroll`) each take the composer's sides, `--pa-dock-x`. The members' conversation keeps the
 conversation's own sides (`.mb-chat`'s, 16 px under 900 px), and a group's side thread holds its composer at the sides
-of its messages and header (24 px). Inside the column the owner's messages end at its right edge and a reply begins at its
-left edge. In a group's side thread the faces stand inside that column, the owner's at its right and the member's at its
+of its messages and header (24 px). Inside the column the owner's messages end at its right edge and a reply begins at its left edge.
+In a group's side thread the faces stand inside that column, the owner's at its right and the member's at its
 left with its words beside it; in the group itself they hang in the gutter outside it, so its words and
 cards begin where the composer does and the owner's bubble ends at its far edge (the judge read the face's 32 px slot as
 the messages starting inside the composer, page-room-draft and owner-card-room-page). The group's scroll holds the pane's
 own side padding for this (`--room-pad`), and its faces are 24 px, 20 px under 900 px, so they fit the gutter. A reply's
-words and block cards share the limit in R-FORM-05, with actions beside the words. A date spans the column. `checkRendered("thread-edges")` runs on every main-entry scene
+bubbles and the cards between them share the limit in R-FORM-05, with actions beside the words. A date spans the column. `checkRendered("thread-edges")` runs on every main-entry scene
 beside `content-width` and measures exactly this within 1 px: each column box, the owner's last mark and the leftmost
 reply against their composer, in the thread the right edge of each reply that wraps and each date; in a group also its words and cards (`.ra-body`), and that each hung face stands beside the
-column, inside the scroll (it measured the reply's box, which held the face's slot, and passed while the judge failed it). A chat wide enough holds both in the same centred 960 px column; 1280x800 is the
-designed window, where the `max-height: 860px` block holds the thread's sides too. The selected scenes are under
+column, inside the scroll (it measured the reply's box, which held the face's slot, and passed while the judge failed it). A chat wide enough holds both in the same centred 768 px column; 1280x800 is the
+designed window. The selected scenes are under
 [Conversation](conversation.md#one-column-with-the-composer).
 
 The look runner invokes `checkRendered("content-width")` on **every main-entry scene**

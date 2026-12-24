@@ -131,11 +131,32 @@ describe("a sent message's words in its bubble (R-COMPOSER-RICH-06; look: compos
     expect(agent).toContain(".message-text li > :is(ul, ol) { margin-block: 0; }");
     expect(agent).toContain(".message-text :is(ul, ol) ul { list-style-type: circle; }");
   });
-  test("every bubble is evenly round, the owner's and each part of a reply alike", () => {
-    const radius = (selector: string): string | undefined => [...agent.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-      .filter(([, selectors]) => selectors.split(",").map(item => item.trim()).includes(selector))
-      .map(([, , body]) => body.match(/border-radius: ([^;]+);/)?.[1]).filter(Boolean).pop();
+  test("every bubble is round at half a line's height, and only the corners between two bubbles of one speaker are small", () => {
+    const rules = [...agent.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({ selectors: selectors!.trim(), body: body! }));
+    const radius = (selector: string): string | undefined => rules
+      .filter(rule => rule.selectors.split(",").map(item => item.trim()).includes(selector))
+      .map(rule => rule.body.match(/border-radius: ([^;]+);/)?.[1]).filter(Boolean).pop();
     for (const bubble of [".bubble", ".chat-message > .ans", ".ans-line > .ans", ".ra-body > .ans"]) expect(radius(bubble), bubble).toBe("var(--pa-br)");
+    expect(agent).toContain("--pa-br: calc(var(--pa-lh-b) / 2 + var(--pa-bpy));");
+    expect(agent).toContain("--pa-bj: 6px;");
+    const joined = rules.filter(rule => rule.body.includes("var(--pa-bj)"));
+    expect(joined.map(rule => rule.body.trim()).sort()).toEqual([
+      "border-end-end-radius: var(--pa-bj);", "border-end-start-radius: var(--pa-bj);", "border-end-start-radius: var(--pa-bj);",
+      "border-start-end-radius: var(--pa-bj);", "border-start-start-radius: var(--pa-bj);", "border-start-start-radius: var(--pa-bj);",
+    ]);
+    document.body.innerHTML = '<ol class="thread">' +
+      '<li class="tn is-owner-only"><div class="me"><div class="owner-message"><div class="bubble" id="o1"></div></div></div></li>' +
+      '<li class="tn"><div class="me"><div class="owner-message"><div class="bubble" id="o2"></div></div></div><div class="ra"><div class="ra-body">' +
+      '<div data-seq="1"><div class="chat-message"><div class="ans-line"><div class="ans" id="r1"></div></div></div></div>' +
+      '<div data-seq="2"><div class="chat-message"><div class="ans-line"><div class="ans" id="r2"></div></div><div class="rich-block"></div><div class="ans-line"><div class="ans" id="r3"></div></div></div></div>' +
+      '</div></div></li></ol>';
+    const corners = (id: string): string[] => joined.filter(rule => !rule.selectors.includes("> .ra > .ra-body >") && document.getElementById(id)!.matches(rule.selectors)).map(rule => rule.body.trim().split("-radius")[0]!.replace("border-", "")).sort();
+    expect(corners("o1")).toEqual(["end-end"]);
+    expect(corners("o2")).toEqual(["start-end"]);
+    expect(corners("r1")).toEqual(["end-start"]);
+    expect(corners("r2")).toEqual(["start-start"]);
+    expect(corners("r3")).toEqual([]);
+    document.body.replaceChildren();
   });
   test("a task's box is drawn in the bubble's colours, and the divider takes them too", () => {
     expect(rich).toMatch(/\.message-task input \{ appearance: none;/);

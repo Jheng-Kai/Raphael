@@ -1,4 +1,4 @@
-const WIDTHS = [["is-narrow", 760], ["is-slim", 600]] as const;
+const WIDTHS = [["is-snug", 819], ["is-narrow", 760], ["is-slim", 600]] as const;
 
 export function followPaneWidth(pane: HTMLElement): () => void {
   if (typeof ResizeObserver !== "function") return () => {};

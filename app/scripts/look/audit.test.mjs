@@ -338,31 +338,51 @@ describe("rendered look checks", () => {
       expect(() => checkRendered("chief-crown")).toThrow("1 faces wear a crown that are not the chief's");
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
-  it("requires a round 40 px latest button with a down arrow and its own opaque surface, centred just above the composer (R-UI-98, R-UI-105)", () => {
+  it("requires a round 32 px latest button with a down arrow and its own opaque surface, centred just above the composer (R-UI-98, R-UI-105)", () => {
     const browser = new Window();
     browser.document.body.innerHTML = '<div><div class="ra-scroll" style="scrollbar-width:none"></div><button class="conversation-latest" style="border:1px solid gray;border-radius:50%;background:white"><svg><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg></button></div><form class="composer"></form>';
     const scroll = browser.document.querySelector(".ra-scroll"), latest = browser.document.querySelector("button"), composer = browser.document.querySelector(".composer");
-    let size = 40, left = 80;
+    let size = 32, left = 84;
     for (const element of [scroll, latest]) {
       element.checkVisibility = () => true;
       element.getBoundingClientRect = () => ({ width: size, height: size, left, top: 552 - size, bottom: 552 });
     }
     composer.checkVisibility = () => true;
-    composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 564, bottom: 644 });
+    composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 557, bottom: 637 });
     vi.stubGlobal("document", browser.document);
     vi.stubGlobal("getComputedStyle", element => browser.getComputedStyle(element));
     try {
       expect(() => checkRendered("conversation-up")).not.toThrow();
       latest.style.borderRadius = "8px";
-      expect(() => checkRendered("conversation-up")).toThrow("round button of 40 px");
-      latest.style.borderRadius = "50%"; size = 32; left = 84;
-      expect(() => checkRendered("conversation-up")).toThrow("round button of 40 px");
-      size = 40; left = 80; latest.querySelector("path").remove();
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 32 px");
+      latest.style.borderRadius = "50%"; size = 40; left = 80;
+      expect(() => checkRendered("conversation-up")).toThrow("round button of 32 px");
+      size = 32; left = 84;
+      composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 564, bottom: 644 });
+      expect(() => checkRendered("conversation-up")).toThrow("latest sits centred just above the composer");
+      composer.getBoundingClientRect = () => ({ width: 200, height: 80, left: 0, top: 557, bottom: 637 }); latest.querySelector("path").remove();
       expect(() => checkRendered("conversation-up")).toThrow("down arrow");
       latest.querySelector("svg").insertAdjacentHTML("afterbegin", '<path d="M12 5v14"></path>'); latest.style.backgroundColor = "rgba(0, 0, 0, 0)";
       expect(() => checkRendered("conversation-up")).toThrow("latest has its own opaque surface");
       latest.style.backgroundColor = "white"; left = 150;
       expect(() => checkRendered("conversation-up")).toThrow("latest sits centred just above the composer");
+    } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+  });
+  it("requires the thread to be clear under Raphael's tabs, with a soft ramp and its first message below it (R-UI-193)", () => {
+    const browser = new Window();
+    browser.document.body.innerHTML = '<div class="mb-chat"><div class="ra-scroll"></div></div><div class="rz-tabs"></div>';
+    const scroller = browser.document.querySelector(".ra-scroll"), tabs = browser.document.querySelector(".rz-tabs");
+    tabs.checkVisibility = () => true;
+    scroller.getBoundingClientRect = () => ({ top: 0 }); tabs.getBoundingClientRect = () => ({ bottom: 84, width: 200, height: 28 });
+    let at = { clear: 84, whole: 152, padding: 152 };
+    vi.stubGlobal("document", browser.document); vi.stubGlobal("innerHeight", 771);
+    vi.stubGlobal("getComputedStyle", () => ({ maskImage: `linear-gradient(rgba(0, 0, 0, 0) ${at.clear}px, rgb(245, 245, 245) ${at.whole}px)`, paddingTop: `${at.padding}px` }));
+    try {
+      expect(() => checkRendered("conversation-scroll-edge")).not.toThrow();
+      for (const changes of [{ clear: 60 }, { whole: 104, padding: 104 }, { padding: 104 }]) {
+        at = { clear: 84, whole: 152, padding: 152, ...changes };
+        expect(() => checkRendered("conversation-scroll-edge"), JSON.stringify(changes)).toThrow("the ramp under it is soft");
+      }
     } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
   });
   it("requires an event check button to match the scope control height and baseline", () => {
@@ -805,6 +825,15 @@ describe("rendered look checks", () => {
     window.document.querySelector('.dim').style.color = 'rgb(245,245,245)';
     window.document.querySelector('style').textContent = '.vanish:hover{background-color:rgba(245,245,245,.14)}';
     expect(audit().productRules.filter(item => item.rule === 'R-UI-52')).toEqual([]);
+  });
+  it("measures words on a graded bubble against both of its ends, and leaves a mask or a picture alone (R-UI-52)", () => {
+    const { window, audit } = productAudit('<div class="ans"><p class="said">Words</p><button class="lit">Press</button></div><style>.lit:hover{background-color:rgba(0,0,0,.06)}</style>');
+    const [bubble, said, lit] = [".ans", ".said", ".lit"].map(selector => window.document.querySelector(selector));
+    const found = (image, ink) => { bubble.style.backgroundImage = image; said.style.color = lit.style.color = ink; return audit().productRules.filter(item => item.rule === 'R-UI-52').map(item => item.class); };
+    expect(found("linear-gradient(rgb(244, 244, 244), rgb(237, 237, 237))", "rgb(17,17,17)")).toEqual([]);
+    expect(found("linear-gradient(rgb(244, 244, 244), rgb(237, 237, 237))", "rgb(200,200,200)")).toEqual(["said", "lit", "lit"]);
+    expect(found("linear-gradient(rgb(255, 255, 255), rgb(120, 120, 120))", "rgb(110,110,110)")).toEqual(["said", "lit", "lit"]);
+    expect(found("linear-gradient(to right, rgb(244, 244, 244), rgba(0, 0, 0, 0))", "rgb(240,240,240)")).toEqual([]);
   });
   it("reads a hover inside :is() as a hover, so a later clear fill overrides a general one (R-UI-52)", () => {
     const { audit } = productAudit('<div style="background-color:rgb(255,255,255)"><button class="btn stop" style="color:rgb(120,90,250)">Stop</button></div><style>.btn:hover:not(:disabled){background-color:rgb(120,90,250)}.btn.stop:is(:hover, :active):not(:disabled){background-color:transparent}</style>');

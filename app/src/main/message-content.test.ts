@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
-import { messageHTML, messagePlainText, messageUrls, ownerMessageHTML, ownerTextHTML, replyContentHTML, shortUrl } from "./message-content";
+import { messageClipboardHTML, messageHTML, messagePlainText, messageUrls, ownerMessageHTML, ownerTextHTML, partOfReply, pressedPart, replyContentHTML, replyTextParts, shortUrl } from "./message-content";
 import { peerChatHTML } from "./peer-chat";
 import type { HandoffView } from "./types";
 import { mountMessagePaths } from "./message-paths";
@@ -414,7 +414,7 @@ test("inline HTML in a reply: nesting stays balanced and no source tag text is c
 
 test("inline HTML in a reply: code, inline or fenced, keeps a tag as its text", () => {
   const el = drawn("Use `<br>` and `<b>x</b>` here.\n\n```html\n<b>x</b><br>\n```\n\n| a |\n| --- |\n| `<br>` |");
-  expect([...el.querySelectorAll(".message-text code, td code")].map(code => code.textContent)).toEqual(["<br>", "<b>x</b>", "<br>"]);
+  expect([...el.querySelectorAll(".message-text code")].filter(code => !code.closest("pre")).map(code => code.textContent)).toEqual(["<br>", "<b>x</b>", "<br>"]);
   expect(el.querySelector("pre code")?.textContent).toBe("<b>x</b><br>");
   expect(el.querySelectorAll("br, strong")).toHaveLength(0);
 });
@@ -431,7 +431,7 @@ test("inline HTML in the owner's own bubble is drawn as a reply draws it", () =>
 
 test("a reply shows an HTML entity as its character, in words, cells and labels, but not in code", () => {
   const el = drawn("A&nbsp;B &amp; C &lt;tag&gt; it&#39;s &mdash; &#x2014; &copy; &bogus; &#1;\n\n| &amp; |\n| --- |\n| [R&amp;D](https://example.com/) |\n\n`&amp;`");
-  expect(el.querySelector(".message-text")?.textContent).toBe("A B & C <tag> it's — — © &bogus; &#1;");
+  expect(el.querySelector(".message-text > :first-child")?.textContent).toBe("A B & C <tag> it's — — © &bogus; &#1;");
   expect(el.querySelector("th")?.textContent).toBe("&");
   expect(el.querySelector("td")?.textContent).toBe("R&D");
   expect(el.querySelector("code")?.textContent).toBe("&amp;");
@@ -464,8 +464,9 @@ test("a list goes on over a blank line, its items equally far apart, and a numbe
   expect(lists("1. a\n2. b\n\n1. c")).toEqual([["item", "item"], ["item"]]);
   expect(lists("1. a\n\n- b\n\nwords\n\n- c")).toEqual([["item"], ["item"], ["item"]]);
   const agent = readFileSync("src/main/agent.css", "utf8"), rich = readFileSync("src/main/message-rich.css", "utf8");
-  expect(agent).toContain(".message-text :is(ul, ol):has(> .is-apart) > li + li { margin-block-start: 0.5em; }");
-  expect(rich).toContain(":is(.ans, .message-details) .message-text :is(ul, ol):has(> .is-apart) > li + li { margin-block-start: var(--sp-3); }");
+  expect(agent).toContain(".message-text :is(ul, ol):has(> .is-apart) > li + li:not(:is(.ans, .message-details) li) { margin-block-start: 0.5em; }");
+  expect(rich).toContain(":is(.ans, .message-details) .message-text li + li { margin-block-start: var(--sp-2); }");
+  expect(rich).not.toMatch(/\.is-apart/);
 });
 
 test("a date, a version and a case number are one word each, in a reply and in the owner's bubble", () => {
@@ -474,6 +475,51 @@ test("a date, a version and a case number are one word each, in a reply and in t
   owner.innerHTML = ownerMessageHTML(words, "", []);
   for (const el of [drawn(words), owner])
     expect([...el.querySelectorAll(".whole-word")].map(word => word.textContent)).toEqual(["v1.12.0-0", "2026-12-18", "AB-133"]);
+});
+
+test("words, a table and code are one bubble and one copy, a picture parts them, and only a piece that shares its reply offers the whole", () => {
+  const table = "| Gym | Fee |\n| --- | --- |\n| A | 988 |", code = "```sh\nls\n```", picture = "![map](https://images.example/map.png)", row = '<div class="message-actions"></div>';
+  const reply = (text: string): HTMLElement => { const message = document.createElement("div"); message.className = "chat-message"; message.innerHTML = replyContentHTML(text, "", false, undefined, undefined, row, row); return message; };
+  const mixed = reply(`Fees:\n\n${table}\n\n${code}\n\n${picture}\n\nDone`);
+  const bubbles = [...mixed.querySelectorAll(":scope > .ans-line > .ans")];
+  expect(bubbles.map(bubble => [...bubble.querySelectorAll(".rich-block")].map(block => block.className.split(" ")[1]))).toEqual([["message-table", "message-code"], []]);
+  const parts = replyTextParts(`Fees:\n\n${table}\n\n${code}\n\n${picture}\n\nDone`);
+  expect(parts).toHaveLength(bubbles.length);
+  expect(parts[0]).toContain(table);
+  expect(parts[0]).toContain(code);
+  expect(parts[1]!.trim()).toBe("Done");
+  const offers = (text: string, selector: string): boolean => { const message = reply(text); return partOfReply(message.querySelector(selector), message); };
+  expect(offers(`Fees:\n\n${table}`, "td")).toBe(true);
+  expect(offers(`Fees:\n\n${table}`, "p")).toBe(false);
+  expect(offers(table, "td")).toBe(false);
+  expect(offers(code, "pre")).toBe(false);
+  expect(offers(`Fees:\n\n${picture}`, "p")).toBe(true);
+  expect(partOfReply(null, mixed)).toBe(false);
+  const owner = document.createElement("div");
+  owner.className = "chat-message owner-message";
+  owner.innerHTML = `<div class="bubble"><div class="message-text">${ownerMessageHTML(`${code}\n\nand\n\n${code}`, "", [])}</div></div>`;
+  expect(partOfReply(owner.querySelector("pre"), owner)).toBe(true);
+  owner.querySelector(".message-text")!.replaceChildren(owner.querySelector(".message-code")!);
+  expect(partOfReply(owner.querySelector("pre"), owner)).toBe(false);
+});
+
+test("the copy of one bubble keeps its blocks apart: tables, the words after one and lists never run into each other", () => {
+  const table = "| Gym | Fee |\n| --- | --- |\n| A | 988 |", picture = "![map](https://images.example/map.png)";
+  const copied = (text: string): Element => { const page = document.createElement("div"); page.innerHTML = messageClipboardHTML(replyTextParts(`${text}\n\n${picture}\n\nDone`)[0]!); return page; };
+  expect([...copied(`${table}\n\n${table}`).querySelectorAll("table")].map(item => item.rows.length)).toEqual([2, 2]);
+  const words = copied(`${table}\n\nUse a | b here`);
+  expect(words.querySelector("table")!.rows).toHaveLength(2);
+  expect(words.querySelector("p")!.textContent).toBe("Use a | b here");
+  expect([...copied("- one\n- two\n\n- [ ] do\n- [x] done").querySelectorAll("ul")].map(list => list.querySelectorAll("li").length)).toEqual([2, 2]);
+});
+
+test("a bubble copied while a chart after it is still being written holds only its own words", () => {
+  const row = '<div class="message-actions"><button></button></div>', text = 'Before\n\n```chart\n{"type":"bar","tit';
+  const message = document.createElement("div");
+  message.className = "chat-message";
+  message.innerHTML = replyContentHTML(text, "", true, undefined, undefined, row, row);
+  expect(message.querySelector(".answer-form-pending")).not.toBeNull();
+  expect(pressedPart(message.querySelector("button")!, text)).toBe("Before");
 });
 
 test("copying a reply turns a line break tag into a new line and keeps the words", () => {

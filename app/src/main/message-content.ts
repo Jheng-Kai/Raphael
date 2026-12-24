@@ -576,19 +576,17 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
     const drawn = new Map<string, string>(), drawnWords = (source: string): string => drawn.get(source) ?? drawn.set(source, words(source)).get(source)!;
     const text = (source: string): string => shownWords(drawnWords(source));
     const short = block.align.map((_, i) => [block.headers, ...block.rows].every(row => [...text(row[i] ?? "")].length <= SHORT_CELL));
-    const sortable = !block.htmlRows && block.rows.length > 1;
     const shown = block.rows.map(row => block.align.map((_, i) => text(row[i] ?? "")));
     const cell = (source: string, tag: "th" | "td", i: number): string => {
       const content = block.htmlRows && depth < 24
         ? parseMessageBlocks(source, streaming).map(inner => inner.type === "text" ? words(inner.source) : draw(inner)).join("")
         : drawnWords(source);
-      const sorting = sortable && tag === "th" ? ` data-col="${i}" tabindex="0"` : "";
-      return `<${tag} class="align-${block.align[i]}${short[i] ? " short" : ""}"${sorting}>${content}</${tag}>`;
+      return `<${tag} class="align-${block.align[i]}${short[i] ? " short" : ""}">${content}</${tag}>`;
     };
     const htmlRows = (rows: TableCell[][]): string => rows.map(row => `<tr>${row.map(({ source, tag }, i) => cell(source, tag, i)).join("")}</tr>`).join("");
     const head = block.htmlRows ? htmlRows(block.htmlRows.head) : `<tr>${block.headers.map((source, i) => cell(source, "th", i)).join("")}</tr>`;
-    const body = block.htmlRows ? htmlRows(block.htmlRows.body) : block.rows.map((row, r) => `<tr data-row="${r}">${row.map((source, i) => cell(source, "td", i)).join("")}</tr>`).join("");
-    const chart = sortable ? tableChart(block.headers.map(text), shown) : null;
+    const body = block.htmlRows ? htmlRows(block.htmlRows.body) : block.rows.map(row => `<tr>${row.map((source, i) => cell(source, "td", i)).join("")}</tr>`).join("");
+    const chart = block.htmlRows ? null : tableChart(block.headers.map(text), shown);
     const toggle = chart ? iconBtn("barChart", t("chat.tableChart"), ' data-rich-act="table-chart" aria-pressed="false"') : "";
     return `<section class="rich-block message-table" data-source="${esc(block.source)}"><header class="rich-head"><div>${toggle}${iconBtn("copy", t("chat.copyTable"), ' data-rich-act="copy-table"')}</div></header>` +
       `<div class="rich-scroll" tabindex="0" role="region" aria-label="${esc(t("chat.table"))}"><table>${head ? `<thead>${head}</thead>` : ""}<tbody>${body}</tbody></table></div>` +
@@ -606,10 +604,8 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, stream
   if (block.type === "image") return `<section class="rich-block message-image" data-image-url="${esc(block.url)}"><header class="rich-head"><span>${esc(block.alt || t("chat.image"))}</span><span>${esc(new URL(block.url).host)}</span></header><div class="rich-image-body"><button type="button" class="btn sm" data-rich-act="load-image">${esc(t("chat.loadImage"))}</button></div></section>`;
   const diagram = block.type === "diagram";
   if (!diagram && !block.complete && streaming && isAnswerFormKind(block.info)) return `<section class="rich-block answer-form-pending" role="status"><header class="rich-head"><span>${esc(t("chat.formPending"))}</span></header></section>`;
-  if (!diagram && block.complete) {
-    const form = block.form ?? parseAnswerForm(block.info, block.source);
-    if (form) return answerFormHTML(form, block.source);
-  }
+  const form = formOf(block);
+  if (form) return answerFormHTML(form, block.source);
   const showSource = diagram && !!query && block.source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
   return `<section class="rich-block message-code${diagram ? " message-diagram" : ""}" data-source="${esc(block.source)}" data-language="${esc(block.language)}" data-complete="${block.complete}" data-query="${esc(query)}"><header class="rich-head"><span class="rich-language">${esc(diagram ? t("chat.diagram") : block.language || t("chat.code"))}</span><div>${iconBtn("copy", t(diagram ? "chat.copySource" : "chat.copyCode"), ' data-rich-act="copy-source" data-act="copy-code"')}${diagram ? iconBtn("steps", t("chat.viewSource"), ` data-rich-act="view-source" aria-expanded="${showSource}"`) + iconBtn("external", t("chat.expandBlock"), ' data-rich-act="expand" hidden') : ""}</div></header><div class="diagram-view"${diagram ? "" : " hidden"}></div><pre><code>${highlightHTML(block.source, query)}</code></pre>${diagram ? `<p class="rich-note">${esc(t(block.complete ? "chat.diagramFallback" : "chat.diagramStreaming"))}</p>` : ""}</section>`;
 }
@@ -641,6 +637,11 @@ const rosterId = (roster: readonly MentionTarget[]): number => {
   return rosterIds.get(roster)!;
 };
 
+const formOf = (block: MessageBlock): AnswerForm | null => block.type === "code" && block.complete ? block.form ?? parseAnswerForm(block.info, block.source) : null;
+
+const standsAlone = (block: MessageBlock, streaming = false): boolean => block.type === "diagram" || block.type === "image" || block.type === "code"
+  && (block.complete ? !!formOf(block) : streaming && isAnswerFormKind(block.info));
+
 export function replyContentHTML(text: string, query = "", streaming = false, renderText?: (source: string) => string, files?: KnownFiles, partActions = "", firstActions = "", mentions: readonly MentionTarget[] = []): string {
   const draw = (): string => {
     let html = "", words = "";
@@ -650,30 +651,37 @@ export function replyContentHTML(text: string, query = "", streaming = false, re
       words = "";
     };
     for (const block of parseMessageBlocks(composioText(text), streaming)) {
-      if (block.type === "text" || block.type === "html") {
-        words += block.type === "text" && renderText ? renderText(block.source) : blockHTML(block, query, new Set(), streaming, files, 0, undefined, mentions);
-      } else {
-        flush();
-        html += blockHTML(block, query, new Set(), streaming, files, 0, undefined, mentions);
-      }
+      const drawn = block.type === "text" && renderText ? renderText(block.source) : blockHTML(block, query, new Set(), streaming, files, 0, undefined, mentions);
+      if (standsAlone(block, streaming)) { flush(); html += drawn; }
+      else words += drawn;
     }
     flush(); return html;
   };
   return streaming || renderText ? draw() : remembered(`reply\0${new Date().toDateString()}\0${getLocale()}\0${rosterId(mentions)}\0${query}\0${fileLinkStamp(text, files)}\0${partActions}\0${firstActions}\0${text}`, draw);
 }
-export function replyTextParts(text: string): string[] {
+function fenced(block: { source: string; info: string }): string {
+  const longest = Math.max(2, ...[...block.source.matchAll(/`+/g)].map(([run]) => run.length)), fence = "`".repeat(longest + 1);
+  return `${fence}${block.info}\n${block.source}\n${fence}`;
+}
+export function replyTextParts(text: string, streaming = false): string[] {
   const parts: string[] = [];
   let words: string[] = [], drawn = "";
-  const flush = (): void => { if (drawn) parts.push(words.join("\n")); words = []; drawn = ""; };
-  for (const block of parseMessageBlocks(composioText(text))) {
-    if (block.type === "text" || block.type === "html") { words.push(block.source); drawn += blockHTML(block, "", new Set()); }
-    else flush();
+  const flush = (): void => { if (drawn) parts.push(words.join("\n\n")); words = []; drawn = ""; };
+  for (const block of parseMessageBlocks(composioText(text), streaming)) {
+    if (standsAlone(block, streaming)) { flush(); continue; }
+    words.push(block.type === "code" ? fenced(block) : block.source);
+    drawn += blockHTML(block, "", new Set(), streaming);
   }
   flush(); return parts;
 }
 export function pressedPart(control: Element, text: string): string | undefined {
   const bubble = control.closest(".ans-line")?.querySelector(":scope > .ans"), box = bubble?.closest(".chat-message");
-  return bubble && box ? replyTextParts(text)[[...box.querySelectorAll(".ans")].indexOf(bubble)] : undefined;
+  return bubble && box ? replyTextParts(text, !!box.querySelector(".answer-form-pending"))[[...box.querySelectorAll(".ans")].indexOf(bubble)] : undefined;
+}
+export function partOfReply(piece: Element | null, message: Element | null): boolean {
+  const box = piece?.closest(".rich-block, .ans-line"), words = box?.closest(".ans, .bubble")?.querySelector(":scope > .message-text");
+  if (!box || !message) return false;
+  return message.querySelectorAll(":scope > :is(.ans-line, .rich-block)").length > 1 || !!words && !(box.parentElement === words && words.childElementCount === 1);
 }
 export function messageUrls(text: string): string[] {
   const urls = new Set<string>(); parseMessageBlocks(text).forEach(block => { if (block.type === "text" || block.type === "html" || block.type === "table" || block.type === "tasks") blockHTML(block, "", urls); }); return [...urls];
@@ -689,11 +697,8 @@ export function messagePlainText(text: string, markdown = false, action?: string
   return parseMessageBlocks(composioText(text, action)).map(block => {
     if (block.type === "text" || block.type === "html" || block.type === "tasks") return plainTextBlock(block, spoken);
     if (spoken && block.type === "table") return [block.headers, ...block.rows].map(row => row.map(source => plainTextBlock({ type: "text", source }, true)).join(", ")).join("\n");
-    if (block.type === "code" && block.complete) {
-      const form = block.form ?? parseAnswerForm(block.info, block.source);
-      if (form) return answerFormText(form);
-    }
-    return block.source;
+    const form = formOf(block);
+    return form ? answerFormText(form) : block.source;
   }).join("\n");
 }
 
@@ -729,7 +734,7 @@ const CLIPBOARD_ATTRIBUTES = new Set(["href", "colspan", "rowspan", "start"]);
 export function messageClipboardHTML(text: string): string {
   return clipboardHTML(parseMessageBlocks(composioText(publicEventText(text))).map(block => {
     if (block.type === "image") return `<p><a href="${esc(block.url)}">${esc(block.alt || block.url)}</a></p>`;
-    const form = block.type === "code" && block.complete ? block.form ?? parseAnswerForm(block.info, block.source) : null;
+    const form = formOf(block);
     if (form) return `<p>${esc(answerFormText(form)).replace(/\n/g, "<br>")}</p>`;
     return blockHTML(block, "", new Set());
   }).join(""));
@@ -745,19 +750,15 @@ function clipboardHTML(html: string): string {
   return el.innerHTML;
 }
 
-function shownTable(source: string, order?: readonly number[]): Extract<MessageBlock, { type: "table" }> | undefined {
-  const block = parseMessageBlocks(source).find(block => block.type === "table");
-  if (!block || block.type !== "table") return undefined;
-  return !block.htmlRows && order?.length === block.rows.length && order.every(i => block.rows[i]) ? { ...block, rows: order.map(i => block.rows[i]!) } : block;
-}
+const tableOf = (source: string): Extract<MessageBlock, { type: "table" }> | undefined => parseMessageBlocks(source).find(block => block.type === "table");
 
-export function tableClipboardHTML(source: string, order?: readonly number[]): string {
-  const block = shownTable(source, order);
+export function tableClipboardHTML(source: string): string {
+  const block = tableOf(source);
   return block ? clipboardHTML(blockHTML(block, "", new Set())) : messageClipboardHTML(source);
 }
 
-export function tablePlainText(source: string, order?: readonly number[]): string {
-  const block = shownTable(source, order);
+export function tablePlainText(source: string): string {
+  const block = tableOf(source);
   if (!block) return source;
   return [block.headers, ...block.rows].map(row => row.map(cell => messagePlainText(cell, true).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
 }

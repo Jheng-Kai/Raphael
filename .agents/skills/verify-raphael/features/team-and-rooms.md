@@ -149,13 +149,15 @@ events and durable handoffs. The same AgentService owns member work.
 A room message carries no speaker name:
 the face beside it says who spoke, its name in the face's tooltip and for a screen reader (the author
 stays in the markup, visually hidden); a message with nothing else in its meta line has no meta line.
-The face stands beside the message, never above it, small (24 px) at its lower left, by its last
-bubble. Whom a message answers is quoted at the top of its bubble
-(a bare `rooms.reply` ("Reply") label with a name above it would not show who answered whom): the shared conversation quote, the
-source's name over its first words (two lines at most, Markdown marks dropped), a press jumps to it; a source that
+The face stands beside the message, never above it, small (24 px) at its lower left, level with the last
+line of its last bubble or card wherever the message's actions stand (R-ROOM-17); of the owner's messages in a row only the
+last shows the owner's face. Whom a message answers is quoted above its bubble
+(a bare `rooms.reply` ("Reply") label with a name above it would not show who answered whom): the shared conversation quote, one
+outlined pill with the source's name and its first words on one line (Markdown marks dropped), a press jumps to it; a source that
 is gone says so without a name. The side thread lays its replies out the same way.
-Each finished text bubble in either view has Read aloud immediately after Copy when speech is on
-(R-UI-189). The message's other controls stay in their own row. The room and side thread tests in
+Each finished bubble in either view has Read aloud immediately after Copy when speech is on
+(R-UI-189). The message's other controls follow them beside the bubble in a wide window and stand in a row under it with the
+side thread open, in a main area of 819 px or less and under a message with a card. The room and side thread tests in
 `group-chats.test.ts` cover split bubbles and switching speech off. Checks: `room-discussion`,
 `room-replies`, `room-reply-owner`, `room-reply-peer`, `room-reply-source-missing`.
 That hidden name is placed absolutely, so the thread (`.ra-scroll`) is its box: were it not the box, it would take the

@@ -543,7 +543,7 @@ test("messages copy plain text, a reply copies as formatted text too, code copie
   };
   await copyFrom('.owner-message'); expect(copy).toHaveBeenLastCalledWith(expect.any(HTMLElement), "問題 2");
   const rich = vi.spyOn(ui, "copyRich").mockResolvedValue(undefined);
-  await copyFrom('.ra', 'copy-whole'); await (copy.mock.lastCall?.[1] as () => Promise<void>)();
+  await copyFrom('.ra'); await (copy.mock.lastCall?.[1] as () => Promise<void>)();
   const [plain, html] = rich.mock.lastCall!;
   expect(plain).toContain("bold\na < b\n");
   expect(plain).not.toContain("**");
@@ -555,7 +555,7 @@ test("messages copy plain text, a reply copies as formatted text too, code copie
   await flush(); expect(copy).toHaveBeenLastCalledWith(expect.any(HTMLElement), "a < b");
   expect(latest.querySelector('.ra [data-act="expand-message"]')).toBeNull();
   expect([...latest.querySelectorAll('.ra .message-text')].map(node => node.textContent).join("\n")).toContain("line 34");
-  expect(latest.querySelector('.ans .message-code')).toBeNull();
+  expect(latest.querySelectorAll('.ans > .message-text > .message-code')).toHaveLength(1);
   latest.querySelector<HTMLButtonElement>('.ra [data-act="more-message"]')!.click();
   await flush(); document.querySelector<HTMLButtonElement>('[data-pick="regenerate"]')!.click();
   await flush(); expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith("問題 2", [], 0, expect.objectContaining({ requestId: expect.any(String), replaceTurnId: 2 }));

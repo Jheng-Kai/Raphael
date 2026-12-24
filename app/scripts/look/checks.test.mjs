@@ -382,7 +382,7 @@ it("measures a task's waiting card against the reply above it and rejects any ot
     </div><div class="ra-body">
       <section class="conversation-card rz-ask" id="card"></section>
     </div></div></div>`;
-  const place = (selector, left, width = 480) => {
+  const place = (selector, left, width = 520) => {
     const element = document.querySelector(selector);
     element.checkVisibility = () => true;
     element.getBoundingClientRect = () => ({ left, right: left + width, width, top: 0, bottom: 40, height: 40 });
@@ -403,7 +403,7 @@ it("measures a task's waiting card against the reply above it and rejects any ot
     expect(check).toThrow("(0.6 px)");
     lay(300); place("#reply > p", 288, 420);
     expect(check).toThrow("the card's frame starts on the left edge of the reply above it: 300 against 288 (12 px)");
-    lay(300, 520);
+    lay(300, 522);
     expect(check).toThrow("at the shared card width");
     lay(300);
     document.querySelector("#card").innerHTML = `<div class="card-well"><div class="card-field" id="field"><span id="word">Name</span><span id="value">Sample</span></div></div>`;

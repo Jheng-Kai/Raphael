@@ -1,18 +1,20 @@
-:is(.au-room-thread, .room-side-thread) .chat-message:has(> .ans-line),
+.au-room-pane.has-side-thread .chat-message:has(> .ans-line),
 .chat-message:has(> .rich-block) { grid-template-columns: minmax(0, 1fr); }
 .chat-message:has(> .rich-block) > .rich-block { width: var(--reply-width, 100%); max-width: 100%; }
-:is(.au-room-thread, .room-side-thread) .chat-message:has(> .ans-line) > .message-actions,
-.chat-message:has(> .rich-block) > .message-actions { grid-column: 1; grid-row: auto; margin-top: var(--sp-1); }
-.chat-message > :is(.ans, .ans-line, .rich-block) + :is(.ans, .ans-line, .rich-block) { margin-top: var(--sp-1); }
+.au-room-pane.has-side-thread .chat-message:has(> .ans-line) > .message-actions,
+.chat-message:has(> .rich-block) > .message-actions { grid-column: 1; grid-row: auto; margin-block: var(--sp-1) 0; }
+:where(.main.is-snug) .au-room-pane .chat-message:has(> .ans-line) { grid-template-columns: minmax(0, 1fr); }
+:where(.main.is-snug) .au-room-pane .chat-message:has(> .ans-line) > .message-actions { grid-column: 1; grid-row: auto; margin-block: var(--sp-1) 0; }
+.chat-message > :is(.ans, .ans-line, .rich-block) + .rich-block, .chat-message > .rich-block + :is(.ans, .ans-line) { margin-top: var(--sp-3); }
 .chat-message > .ans, .ans-line > .ans { max-width: var(--reply-width, 100%); }
-.rich-block { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: var(--sp-3) var(--sp-4); overflow: hidden; border: 1px solid var(--edge); border-radius: var(--sp-4); background: var(--panel); color: var(--text); font: var(--fs-sm)/1.6 var(--ui); white-space: normal; overflow-wrap: break-word; line-break: strict; }
+.rich-block { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: var(--sp-3) var(--sp-4); overflow: hidden; border: 1px solid var(--edge); border-radius: var(--pa-br, var(--sp-4)); background: var(--panel); color: var(--text); font: var(--fs-sm)/1.6 var(--ui); white-space: normal; overflow-wrap: break-word; line-break: strict; }
 .page-agent :is(.ans, .chat-message > .rich-block, .media-card, .conversation-card) {
   --panel: var(--reply-surface); --surface-2: color-mix(in srgb, var(--text) 4%, var(--reply-surface)); --hover: color-mix(in srgb, var(--text) 6%, var(--reply-surface));
   --pressed: color-mix(in srgb, var(--text) 9%, var(--reply-surface)); --line: color-mix(in srgb, var(--text) 8%, var(--reply-surface)); --edge: var(--line); border-color: var(--ans-edge);
 }
+.page-agent :is(.chat-message > .rich-block, .media-card, .conversation-card) { background: linear-gradient(var(--reply-surface), var(--reply-foot)); border-width: var(--hair); }
 :root[data-theme="dark"] .page-agent :is(.ans, .chat-message > .rich-block, .media-card, .conversation-card) { --btn: color-mix(in srgb, var(--text) 3%, var(--reply-surface)); --btn-edge: var(--pressed); }
 .rich-block .message-link { overflow-wrap: break-word; }
-.chat-message > .rich-block.message-table:has(> .rich-scroll:not([hidden])) { width: fit-content; min-width: var(--reply-width, 0px); }
 .rich-block.rich-form { overflow: visible; }
 .rich-block .btn:not(.icon) { border-radius: var(--r-pill); }
 .rich-block [data-point] { cursor: pointer; user-select: none; }
@@ -25,11 +27,11 @@
 .rich-head > div:only-child { margin-inline-start: auto; }
 .rich-scroll { overflow-x: auto; max-width: 100%; }
 .rich-scroll, .rich-scroll:hover, .cmp-input table { scrollbar-width: auto; scrollbar-color: auto; }
-.message-table .rich-head > div:has([data-rich-act="table-chart"]) { flex: 1; justify-content: space-between; }
 .message-table { position: relative; }
-.message-table > .rich-head:not(:has([data-rich-act="table-chart"])) { position: absolute; z-index: 1; inset: var(--sp-1) var(--sp-1) auto auto; min-height: 0; margin: 0; border-radius: var(--r-sm); background: var(--panel); opacity: 0; }
-.message-table:is(:hover, :focus-within) > .rich-head { opacity: 1; }
-@media (hover: none) { .message-table > .rich-head:not(:has([data-rich-act="table-chart"])) { opacity: 1; } }
+:where(.message-table > .rich-head:not(:has([aria-pressed="true"])), .ans .message-text .message-code:not(.message-diagram) > .rich-head).rich-head { position: absolute; z-index: 1; inset: var(--sp-1) var(--sp-1) auto auto; min-height: 0; margin: 0; border-radius: var(--r-sm); background: var(--panel); opacity: 0; }
+.message-table > .rich-head:not(:has([aria-pressed="true"])) { right: 0; min-height: var(--h-menu); }
+:is(.message-table, .message-code):is(:hover, :has(:focus-visible)) > .rich-head { opacity: 1; }
+@media (hover: none) { :is(.message-table, .message-code) > .rich-head { position: static; opacity: 1; } }
 .message-table table { width: 100%; border-collapse: collapse; table-layout: auto; }
 .message-table th, .message-table td { padding: var(--sp-2) var(--sp-3); vertical-align: top; overflow-wrap: break-word; border-bottom: 1px solid var(--line); }
 .message-table :is(th, td):first-child { padding-inline-start: 0; }
@@ -37,15 +39,13 @@
 .message-table :is(th, td):not(.short) { min-width: 12em; }
 .message-table .short { word-break: keep-all; }
 .message-table .short :is(a, code) { white-space: nowrap; }
-.message-table th { color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--weight-regular); }
-.message-table tr:last-child td { border-bottom: 0; }
+.message-table th { color: var(--text); font-weight: var(--weight-medium); }
+.message-table td { color: var(--text-2); }
+.message-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
 .message-table .align-left { text-align: left; }
 .message-table .align-center { text-align: center; }
 .message-table .align-right { text-align: right; }
 .message-table code { font-size: var(--fs-xs); background: var(--surface-2); border-radius: var(--r-sm); }
-.message-table th[data-col] { cursor: pointer; user-select: none; }
-.message-table th[aria-sort="ascending"]::after { content: " ↑"; color: var(--text-2); }
-.message-table th[aria-sort="descending"]::after { content: " ↓"; color: var(--text-2); }
 .message-table > [hidden] { display: none; }
 .table-chart { padding: var(--sp-2) 0 0; }
 .rich-block.message-code { margin: 0; }
@@ -72,21 +72,44 @@
 .diagram-hint { margin: 0; color: var(--text-3); font-size: var(--fs-xs); text-align: center; }
 .rich-view-dialog img { display: block; max-width: 100%; max-height: 70vh; margin: auto; object-fit: contain; }
 .mermaid-staging { position: fixed; inset: 0 auto auto 0; width: 1000px; visibility: hidden; pointer-events: none; }
-.message-text h1, .message-text h2, .message-text h3, .message-text h4, .message-text h5, .message-text h6 { margin: .6em 0 .3em; font-size: var(--fs-md); line-height: 1.5; font-weight: var(--weight-semibold); }
+.message-text h1, .message-text h2, .message-text h3, .message-text h4, .message-text h5, .message-text h6 { margin: .6em 0 .3em; font-size: var(--fs-md); line-height: 1.5; }
+.message-text :is(h1, h2, h3, h4, h5, h6, b, strong) { font-weight: var(--weight-bold); }
+.message-text :is(h1, h2, h3, h4, h5, h6, b, strong) .link-chip { font-weight: inherit; }
 .message-text h1 { font-size: var(--fs-h1); }
 .message-text h2 { font-size: var(--fs-lg); }
 .message-text :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
-:is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6) { margin-block: var(--sp-4) var(--sp-2); line-height: 1.3; }
+:is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6) { line-height: 1.3; }
 :is(.ans, .message-details) .message-text :is(h5, h6) { font-size: var(--fs-sm); }
-:is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):first-child { margin-block-start: 0; }
-:is(.ans, .message-details) .message-text p { margin-block: 0 var(--sp-3); }
-:is(.ans, .message-details) .message-text p:last-child { margin-block-end: 0; }
-:is(.ans, .message-details) .message-text :is(ul, ol) { margin-block: var(--sp-3); padding-inline-start: 1.6em; }
-:is(.ans, .message-details) .message-text li + li { margin-block-start: var(--sp-1); }
-:is(.ans, .message-details) .message-text :is(ul, ol):has(> .is-apart) > li + li { margin-block-start: var(--sp-3); }
-:is(.ans, .message-details) .message-text li > :is(ul, ol) { margin-block: var(--sp-1) 0; }
-:is(.ans, .message-details) .message-text :is(div, section):not(.rich-block, .math-display) + :is(div, section, p) { margin-block-start: var(--sp-3); }
-.ans .message-text .rich-block { margin-block: var(--sp-3); }
+:is(.ans, .message-details) { --part-gap: 10px; --list-indent: 20px; }
+:is(.ans, .message-details) .message-text :where(p:not(.rich-note), ul, ol, blockquote, hr, pre, div:not([class]), section:not([class]), h1, h2, h3, h4, h5, h6, .math-display, .rich-block) { margin-block: 0; }
+:is(.ans, .message-details) .message-text > * + :is(*, .rich-block), :is(.ans, .message-details) .message-text :is(blockquote, li:not(.message-task), div:not([class], .rich-head > div), section:not([class])) > * + :is(*, .rich-block) { margin-block-start: var(--part-gap); }
+:is(.ans, .message-details) .message-text * + :is(h1, h2, h3, h4, h5, h6, hr):not(.rich-block) { margin-block-start: var(--sp-4); }
+:is(.ans, .message-details) .message-text hr:not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-4); }
+:is(.ans, .message-details) .message-text :is(h1, h2, h3, h4, h5, h6):not(.rich-block) + :is(*, .rich-block) { margin-block-start: var(--sp-2); }
+:is(.ans, .message-details) .message-text :is(ul, ol) { padding-inline-start: var(--list-indent); }
+:is(.ans, .message-details) .message-text ol { padding-inline-start: 18px; }
+:is(.ans, .message-details) .message-text li { padding-inline-start: 0; }
+:is(.ans, .message-details) .message-text ol > li { padding-inline-start: 2px; }
+:is(.ans, .message-details) .message-text li::marker { color: var(--text-2); font-variant-numeric: tabular-nums; }
+:is(.ans, .message-details) .message-text li + li { margin-block-start: var(--sp-2); }
+:is(.ans, .message-details) .message-text li > :is(ul, ol, .rich-block):nth-child(n) { margin-block: var(--sp-2) 0; }
+:is(.ans, .message-details) .message-text .message-task:not(.message-tasks *) input { margin-inline: calc(-1 * var(--list-indent)) calc(var(--list-indent) - 1em); }
+.ans:has(> .message-text > .message-table > .rich-scroll:not([hidden])) { max-width: calc(100cqi - 82px); }
+.ans > .message-text > * { max-width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }
+.ans > .message-text > :is(.message-table, .message-code) { max-width: 100%; }
+.ans > .message-text > .message-table:has(> .table-chart:not([hidden])) { width: calc(var(--reply-width, 100%) - 2 * var(--pa-bpx, 0px)); }
+.ans .message-text .rich-block:is(.message-table, .message-tasks, .message-details, .message-code:not(.message-diagram)) { padding: 0; border: 0; border-radius: 0; background: transparent; overflow: visible; }
+.ans .message-text .rich-block.message-code:not(.message-diagram) { position: relative; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-2); }
+.ans .message-text .message-code:not(.message-diagram) > .rich-head > .rich-language { display: none; }
+.ans .message-text .message-code:not(.message-diagram) > .rich-head > div { margin-inline-start: auto; }
+.ans .message-text .message-code:not(.message-diagram) > pre { line-height: 20px; mask-image: linear-gradient(to right, var(--text) calc(100% - var(--sp-5)), transparent); }
+.ans .message-text .message-code:not(.message-diagram) > pre > code { display: inline-block; padding-inline-end: var(--sp-5); }
+.ans .message-text .message-tasks > ul { margin: 0; padding: 0; }
+.ans .message-text .message-details { font: inherit; }
+.ans .message-text .message-details > summary { padding: 0; }
+.ans .message-text .message-details > .details-body { padding: var(--sp-2) 0 0; }
+.ans .message-text .message-details .details-body .message-text { font: inherit; }
+:is(.ans, .message-details) .message-text .details-body > * + :is(*, .rich-block) { margin-block-start: var(--part-gap); }
 .message-text blockquote { margin: .6em 0; padding-inline-start: var(--sp-3); border-inline-start: 3px solid var(--edge); color: var(--text-2); }
 .message-text hr { border: 0; border-top: 1px solid var(--edge); margin: var(--sp-3) 0; }
 .message-task { list-style: none; }

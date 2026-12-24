@@ -73,7 +73,7 @@ test("a quote the owner picked jumps to what it quotes, and an idea Raphael quot
   const quote = { author: "Sample idea", text: "Why it helps" };
   for (const [source, tag, again] of [["app", "BUTTON", "true"], ["proactive", "SPAN", "false"]] as const) {
     document.body.innerHTML = turnHTML(turn(93, { source, question: "Start", quote }), emptyTimelineState(), false, { ...LOOK, regenerateTurnId: 93 });
-    expect([document.querySelector(".bubble .message-quote")?.tagName, document.querySelector<HTMLElement>(".ra [data-regenerate]")?.dataset.regenerate]).toEqual([tag, again]);
+    expect([document.querySelector(".owner-message > .message-quote")?.tagName, document.querySelector<HTMLElement>(".ra [data-regenerate]")?.dataset.regenerate]).toEqual([tag, again]);
   }
 });
 
@@ -110,8 +110,8 @@ test("a pending permission card replaces duplicate running and waiting task cont
   }
 });
 
-test("Read aloud follows Copy on finished text bubbles only, including earlier versions and words after a card", () => {
-  const table = "| Name |\n| --- |\n| Field |", text = `Before\n\n${table}\n\nAfter`;
+test("Read aloud follows Copy on finished bubbles only, including earlier versions, words after a card and a bubble that holds a table alone", () => {
+  const table = "| Name |\n| --- |\n| Field |", picture = "![Sample](https://images.example/a.png)", text = `Before\n\n${picture}\n\nAfter`;
   const draw = (changes: Partial<AgentTurn>) => {
     document.body.innerHTML = turnHTML(turn(74, { text, ...changes }), emptyTimelineState(), false, LOOK);
     return [...document.querySelectorAll('[data-act="read-aloud"]')].map(button =>
@@ -120,7 +120,9 @@ test("Read aloud follows Copy on finished text bubbles only, including earlier v
   try {
     expect(draw({})).toEqual(["Before", "After"]);
     expect(draw({ version: 1, versions: 2 })).toEqual(["Before", "After"]);
-    expect(draw({ text: table })).toEqual([]);
+    expect(draw({ text: `Before\n\n${table}\n\nAfter` })).toEqual(["BeforeNameFieldAfter"]);
+    expect(draw({ text: table })).toEqual(["NameField"]);
+    expect(draw({ text: picture })).toEqual([]);
     expect(draw({ text: " " })).toEqual([]);
     expect(draw({ status: "running", messages: [{ seq: 1, kind: "reply", at_ms: 1, text }] })).toEqual([]);
     expect(document.querySelector(".ans-line")).not.toBeNull();

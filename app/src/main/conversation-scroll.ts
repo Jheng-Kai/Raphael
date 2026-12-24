@@ -29,7 +29,7 @@ export function mountConversationScroll(scroller: HTMLElement): void {
   const position = (): void => {
     const under = dock?.offsetHeight ?? 0;
     stage.style.setProperty("--ra-dock", `${under}px`);
-    button.style.bottom = `${Math.max(12, stage.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + under + 12)}px`;
+    button.style.bottom = `${Math.max(12, stage.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + under + 5)}px`;
   };
   if (observed) {
     const end = document.createElement('span');

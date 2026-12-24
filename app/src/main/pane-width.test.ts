@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import { followPaneWidth } from "./pane-width";
 
-test("the pane is marked narrow or slim only when its width crosses a limit, so a drag writes nothing between them", async () => {
+test("the pane is marked snug, narrow or slim only when its width crosses a limit, so a drag writes nothing between them", async () => {
   let tell: (width: number) => void = () => {};
   vi.stubGlobal("ResizeObserver", class {
     constructor(callback: (entries: { contentRect: { width: number } }[]) => void) { tell = width => callback([{ contentRect: { width } }]); }
@@ -15,9 +15,9 @@ test("the pane is marked narrow or slim only when its width crosses a limit, so 
   const writes: string[] = [];
   const watch = new MutationObserver(records => { for (const _ of records) writes.push(pane.className); });
   watch.observe(pane, { attributes: true });
-  for (const width of [1100, 900, 761, 760, 700, 601, 600, 500, 0, 640, 800]) tell(width);
+  for (const width of [1100, 900, 820, 819, 761, 760, 700, 601, 600, 500, 0, 640, 800, 830]) tell(width);
   await Promise.resolve();
-  expect(writes).toHaveLength(4);
+  expect(writes).toHaveLength(6);
   expect(pane.className).toBe("");
   watch.disconnect();
   vi.unstubAllGlobals();

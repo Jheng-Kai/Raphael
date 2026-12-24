@@ -1,5 +1,14 @@
+@font-face { font-family: "Han TC"; src: local("PingFangTC-Medium"); font-weight: 400 500; unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-323AF; }
+@font-face { font-family: "Han TC"; src: local("PingFangTC-Semibold"); font-weight: 600 900; unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-323AF; }
+@font-face { font-family: "Han SC"; src: local("PingFangSC-Medium"); font-weight: 400 500; unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-323AF; }
+@font-face { font-family: "Han SC"; src: local("PingFangSC-Semibold"); font-weight: 600 900; unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-323AF; }
+:root[lang="zh-TW"] {
+  --ui: "Han TC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "Han TC", "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", monospace;
+}
 :root[lang="zh-CN"] {
-  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --ui: "Han SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "Han SC", "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", monospace;
 }
 :root[lang="ko"] {
   --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;

@@ -50,21 +50,22 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     return () => { before.before(after); restorePages(); before.remove(); restoreTyped(); restoreMail(); };
   };
   const media = createAttachmentMedia(pane, id => api.core("attachments.get", { id }));
-  const render = (message: RoomMessage): string => {
+  const render = (message: RoomMessage, before?: RoomMessage): string => {
+    const continued = !!before && before.member_id === message.member_id && !(before.turn && conversationCardsHTML(before.turn));
     const member = people.members.find(person => person.id === message.member_id);
     const actions = messageActionsHTML(message.created, false, undefined, false, reactionControlHTML());
     const drawn = message.member_id !== null && !!message.text.trim(), bubbleActions = drawn ? partActionsHTML(message.status !== "running") : "", rowActions = drawn ? actions.replace(copyActionHTML(), "") : actions;
     const body = message.member_id === null
       ? `<div class="me"><div class="chat-message owner-message">${withReactions(withFilesHTML(message.attachments, message.text.trim() ? `<div class="bubble"><div class="message-text">${ownerMessageHTML(message.text, "", mentionTargets(people))}</div></div>` : ""), message.reactions)}${actions}</div></div>`
       : `<div class="ra"><span class="ra-face"${member ? ` data-tooltip="${esc(member.name)}"` : ""}>${member ? faceHTML(member, 28) : ""}</span><div class="ra-body"><b class="au-room-author">${esc(member?.name ?? t("rooms.owner"))}</b><div class="chat-message"${message.status === "running" ? "" : ` data-path-member="${message.member_id}"`}>${withReactions(`${filesHTML(message.attachments)}${replyContentHTML(message.text, "", message.status === "running", undefined, undefined, bubbleActions, bubbleActions, mentionTargets(people))}`, message.reactions)}${rowActions}</div>${message.turn ? conversationCardsHTML(message.turn, member?.name, pictureActionsHTML(actions)) : ""}</div></div>`;
-    return `<li class="tn" data-side-message="${message.id}">${body}</li>`;
+    return `<li class="tn${message.member_id === null ? " is-owner-only" : ""}${continued ? " is-continued" : ""}" data-side-message="${message.id}">${body}</li>`;
   };
   let parent: RoomMessage | undefined;
   let replies: RoomMessage[] = [];
   const drawMessages = (): void => {
     if (!origin.firstElementChild) origin.innerHTML = '<ol class="thread"></ol>';
-    const line = (message: RoomMessage) => ({ key: String(message.id), html: render(message) });
-    patchThread(origin.firstElementChild as HTMLElement, parent ? [line(parent)] : [], drawn, { carry: carryTranscript, moved: carryMoved });
+    const line = (message: RoomMessage, index: number, all: readonly RoomMessage[]) => ({ key: String(message.id), html: render(message, all[index - 1]) });
+    patchThread(origin.firstElementChild as HTMLElement, parent ? [line(parent, 0, [parent])] : [], drawn, { carry: carryTranscript, moved: carryMoved });
     patchThread(thread, replies.map(line), drawn, { carry: carryTranscript, moved: carryMoved });
     media.sync();
     pagesHost.sync();

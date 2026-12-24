@@ -57,8 +57,8 @@ export function mountPageView(stage: HTMLElement, shell?: PageShell): PageView {
   const gesture = cancelGesture();
 
   const lastReply = (): string => {
-    const words = [...(thread?.querySelectorAll<HTMLElement>(".message-text") ?? [])].filter(item => !item.closest(".owner-message, .me"));
-    return clip(words[words.length - 1]?.textContent ?? "");
+    const replies = thread?.querySelectorAll(".ans > .message-text") ?? [];
+    return clip([...replies[replies.length - 1]?.children ?? []].filter(part => !part.matches(".rich-block")).map(part => part.textContent).join(" "));
   };
 
   function drawStatus(): void {

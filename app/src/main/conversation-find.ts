@@ -71,7 +71,7 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
       const node = walker.currentNode as Text, parent = node.parentElement;
       const hidden = parent?.closest('[hidden]');
       const event = parent?.closest('.event-line');
-      if (parent?.closest('.message-text, .message-code code, .message-table td, .message-table th, .event-line') && (!parent.closest('button, .work-section') || event) && (!hidden || !o.thread.contains(hidden) || event && hidden.classList.contains('work-body'))) nodes.push(node);
+      if (parent?.closest('.message-text, .message-code code, .message-table td, .message-table th, .event-line') && (!parent.closest('button, .work-section, .rich-head, svg') || event) && (!hidden || !o.thread.contains(hidden) || event && hidden.classList.contains('work-body'))) nodes.push(node);
     }
     for (const node of nodes) {
       const text = node.data, lower = text.toLocaleLowerCase(), fragment = document.createDocumentFragment();
