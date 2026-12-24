@@ -1,5 +1,7 @@
 # Settings and appearance
 
+R-VAULT-07. Delay and fail Save, Delete, preview and Import in `vault-edit-values` and `vault-import-preview`. Check every unavailable control, retained selection and returned keyboard focus.
+
 R-VAULT-07. Fail the first `vault-list` read. Check the notice and Retry without a processing card. Retry and check that the notice clears.
 
 R-UI-175. Open a spoken language variant menu and focus an unchecked choice. Refresh Settings, select it, then reopen. Check both levels, ticks, focus and summary.

@@ -38,7 +38,7 @@ const words = {
   value: "vault.key", show: "vault.showValue", hide: "vault.hideValue", back: "chooser.back",
 } as const satisfies Record<string, MessageKey>;
 const word = (key: keyof typeof words): string => t(words[key]);
-const action = (name: keyof typeof words | "confirm", label: keyof typeof words = name === "confirm" ? "import" : name, kind = ""): string => btn(word(label), kind, ` data-vault="${name}" data-k="vault-${name}"`);
+const action = (disabled: string, name: keyof typeof words | "confirm", label: keyof typeof words = name === "confirm" ? "import" : name, kind = ""): string => btn(word(label), kind, ` data-vault="${name}" data-k="vault-${name}"${disabled}`);
 const pickRow = (lead: string, text: string, on: boolean, attrs: string): string =>
   btn(`${lead}<span class="room-row-name">${text}</span><span class="room-row-mark" data-check aria-hidden="true">${on ? ico("check") : ""}</span>`,
     "room-row", ` data-vault="pick" aria-pressed="${on}"${attrs}`);
@@ -53,10 +53,10 @@ function pageHTML(v: VaultView): string {
   const editing = v.editing, kind = v.kind!, composio = editing?.system === "composio";
   const draft = v.draft ?? null, values = { ...(v.values ?? {}), ...(draft ?? {}) }, shown = new Set(v.revealed ?? []);
   const title = composio ? "Composio" : editing ? editing.label : `${word("new")} · ${word(kind)}`;
-  const remove = editing ? iconButton("trash", word("remove"), ' data-vault="remove" data-k="vault-remove"', "", { danger: true }) : "";
-  const head = pageBar(backButton(word("back"), ' data-vault="cancel" data-k="vault-back"'),
-    `<h1 class="vault-page-name" id="set-title" tabindex="-1">${esc(title)}</h1>`, remove);
   const disabled = v.busy ? " disabled" : "";
+  const remove = editing ? iconButton("trash", word("remove"), ' data-vault="remove" data-k="vault-remove"' + disabled, "", { danger: true }) : "";
+  const head = pageBar(backButton(word("back"), ' data-vault="cancel" data-k="vault-back"' + disabled),
+    `<h1 class="vault-page-name" id="set-title" tabindex="-1">${esc(title)}</h1>`, remove);
   const save = actionRow({ cls: "vault-actions cs-dlg-act", primary: { label: esc(word("save")), attrs: ' data-vault="save" data-k="vault-save"' + disabled } });
   const status = (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "");
   if (editing && v.values === null) return `<section class="vault vault-page" data-trap aria-labelledby="set-title">${head}${status}${v.error ? "" : `<p class="dim">${esc(word("busy"))}</p>`}</section>`;
@@ -72,23 +72,24 @@ function pageHTML(v: VaultView): string {
   return `<section class="vault vault-page" data-trap aria-labelledby="set-title"${composio ? ' data-vault-system="composio"' : ""}>${head}${status}<div class="vault-form">${body}${save}</div></section>`;
 }
 
-const rowHTML = (e: VaultEntry): string =>
+const rowHTML = (e: VaultEntry, disabled: string): string =>
   `<div class="row row-open skl-entry skl-pack vault-row" data-vault-row="${esc(e.id)}">` +
-  `<button type="button" class="btn skl-open" data-vault="edit" data-id="${esc(e.id)}"><span class="vault-tile" aria-hidden="true">${ico(KIND_ICONS[e.kind])}</span>${libraryLabelHTML(e.label, dotted([e.origin, e.hint].filter(Boolean).join(" · ")))}<span class="chev" aria-hidden="true">${ico("right")}</span></button></div>`;
+  `<button type="button" class="btn skl-open" data-vault="edit" data-id="${esc(e.id)}"${disabled}><span class="vault-tile" aria-hidden="true">${ico(KIND_ICONS[e.kind])}</span>${libraryLabelHTML(e.label, dotted([e.origin, e.hint].filter(Boolean).join(" · ")))}<span class="chev" aria-hidden="true">${ico("right")}</span></button></div>`;
 
 export function vaultHTML(v: VaultView): string {
   if (v.kind) return pageHTML(v);
-  const rows = v.entries.filter(e => v.filter === "all" || e.kind === v.filter).map(rowHTML).join("");
+  const disabled = v.busy ? " disabled" : "";
+  const rows = v.entries.filter(e => v.filter === "all" || e.kind === v.filter).map(entry => rowHTML(entry, disabled)).join("");
   const filters: ("all" | EntryKind)[] = ["all", ...kinds, ...(v.entries.some(e => e.kind === "key") ? ["key" as const] : [])];
   const preview = v.preview ? `<div class="vault-editor" data-trap><h3>${esc(word("preview"))}</h3><p class="dim">${esc(word("previewAbout"))}</p>` +
     `<p>${esc(t("vault.rejected", { count: v.preview.rejected }))}</p><div class="vault-preview" role="group" aria-label="${esc(word("preview"))}">` + v.preview.entries.map(row =>
-      pickRow("", `<strong>${esc(row.label)}</strong><small>${esc(row.origin)}</small>`, v.preview!.selected.has(row.id), ` data-vault-import="${row.id}" data-k="vault-import-${row.id}"`)).join("") +
-    `</div><div class="vault-actions">${action("cancel")}${action("confirm", "import", "pri")}</div></div>` : "";
+      pickRow("", `<strong>${esc(row.label)}</strong><small>${esc(row.origin)}</small>`, v.preview!.selected.has(row.id), ` data-vault-import="${row.id}" data-k="vault-import-${row.id}"${disabled}`)).join("") +
+    `</div><div class="vault-actions">${action(disabled, "cancel")}${action(disabled, "confirm", "import", "pri")}</div></div>` : "";
   return `<section class="vault" aria-label="${esc(word("title"))}"><div class="vault-heading"><div class="vault-words"><h2>${esc(word("title"))}</h2><p class="dim">${esc(word("about"))}</p></div>` +
-    `<div class="vault-actions">${action("import")}${action("new")}</div></div><input type="file" id="vault-file" accept=".csv,text/csv" hidden>` +
-    (v.loadFailed ? `<div class="notice" role="alert">${esc(word("error"))}${btn(esc(t("members.profile.retry")), "sm", ' data-vault="retry" data-k="vault-retry"')}</div>` : "") +
+    `<div class="vault-actions">${action(disabled, "import")}${action(disabled, "new")}</div></div><input type="file" id="vault-file" accept=".csv,text/csv" hidden${disabled}>` +
+    (v.loadFailed ? `<div class="notice" role="alert">${esc(word("error"))}${btn(esc(t("members.profile.retry")), "sm", ' data-vault="retry" data-k="vault-retry"' + disabled)}</div>` : "") +
     (v.error ? `<p role="alert" class="notice">${esc(v.error)}</p>` : "") + (v.busy ? `<p role="status">${esc(word("busy"))}</p>` : "") + preview +
-    tabs(filters.map(id => ({ id, label: word(id), count: v.entries.filter(e => id === "all" || e.kind === id).length, attrs: ` data-vault="filter" data-kind="${id}" data-k="vault-filter-${id}"` })), v.filter, { kind: "filter", label: word("title"), plain: true }) +
+    tabs(filters.map(id => ({ id, label: word(id), count: v.entries.filter(e => id === "all" || e.kind === id).length, attrs: ` data-vault="filter" data-kind="${id}" data-k="vault-filter-${id}"${disabled}` })), v.filter, { kind: "filter", label: word("title"), plain: true }) +
     `<div class="vault-list${rows ? " slist skl" : ""}">${rows || (v.loadFailed ? "" : `<p class="empty-card">${esc(v.loaded ? word("empty") : word("busy"))}</p>`)}</div></section>`;
 }
 
@@ -131,14 +132,20 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
     return typed("label") !== (entry?.label ?? "") || typed("hint") !== (entry?.hint ?? "") || (!entry && typed("origin") !== "");
   };
   const run = async (operation: () => Promise<unknown>, problem = (_error: unknown) => word("error")): Promise<boolean> => {
-    const restore = state.kind ? keepView(root, ["data-k", "id"]) : null;
+    const active = document.activeElement;
+    const restore = active?.closest(".vault") && root.contains(active) ? keepView(root, ["data-k", "id"], [".vault-preview"]) : null;
+    const entry = state.editing?.id;
+    const fallback = state.kind ? '[data-vault="new"]' : '[data-vault="import"]';
     state.busy = true; state.error = "";
-    if (state.kind) redraw();
+    redraw();
     let done = false;
     try { await operation(); done = true; }
     catch (error) { state.error = problem(error); }
     finally { state.busy = false; redraw(); }
-    if (!done && document.activeElement === document.body) restore?.();
+    if (restore && document.activeElement === document.body && !restore()) {
+      const row = entry && root.querySelector<HTMLElement>(`[data-vault="edit"][data-id="${CSS.escape(entry)}"]`);
+      (row || root.querySelector<HTMLElement>(fallback))?.focus({ preventScroll: true });
+    }
     return done;
   };
   const open = async (id: string): Promise<void> => {
@@ -245,7 +252,7 @@ export function createVault(root: HTMLElement, redraw: () => void, onComposioCha
   });
   root.addEventListener("change", event => {
     const input = event.target as HTMLInputElement;
-    if (input.id !== "vault-file" || !input.files?.[0]) return;
+    if (state.busy || input.id !== "vault-file" || !input.files?.[0]) return;
     const file = input.files[0];
     const request = epoch;
     input.value = "";
