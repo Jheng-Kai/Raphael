@@ -563,6 +563,24 @@ describe("only the most used actions stand beside a message; the rest wait in it
     } finally { agent.hide(); stop(); }
   });
 
+  test("a partial selection in one ordinary reply offers the whole reply and a full selection does not", async () => {
+    const stop = installContextMenus(document);
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const agent = mount([turn(8, { text: "One two three" })]); await flush(); await pickMember(3);
+    try {
+      const paragraph = $('.tn[data-id="8"] .chat-message[data-reply] .message-text p');
+      const range = document.createRange();
+      range.setStart(paragraph.firstChild!, 4); range.setEnd(paragraph.firstChild!, 7);
+      getSelection()!.removeAllRanges(); getSelection()!.addRange(range);
+      const items = await rightClick(paragraph);
+      items.find(item => item.dataset.pick === "copy-whole")!.click(); await flush();
+      expect(writeText).toHaveBeenLastCalledWith("One two three");
+      getSelection()!.removeAllRanges(); range.selectNodeContents(paragraph); getSelection()!.addRange(range);
+      expect((await rightClick(paragraph)).map(item => item.dataset.pick)).toEqual(["reply", "copy", "regenerate"]);
+    } finally { getSelection()!.removeAllRanges(); agent.hide(); stop(); }
+  });
+
   test("in a reply of one bubble the menu copies the whole of it from the words, and offers both the table and the whole reply from the table", async () => {
     const stop = installContextMenus(document);
     const writeText = vi.fn(async () => {});

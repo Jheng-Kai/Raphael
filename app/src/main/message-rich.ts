@@ -1,3 +1,4 @@
+import { copyMessageSelection } from "./message-selection";
 import { NEAR_BOTTOM_PX } from "./conversation-scroll";
 import { travelAction } from "./cards-travel";
 import { describeError } from "./format";
@@ -299,6 +300,7 @@ function colorsOf(block: HTMLElement): Record<string, string> {
 
 export function mountRichContent(root: HTMLElement): void {
   readingAnchor(root);
+  root.addEventListener("copy", copyMessageSelection);
   root.addEventListener("error", event => {
     const image = event.target;
     if (image instanceof HTMLImageElement && image.matches(".message-scores .score-logo")) image.remove();

@@ -733,6 +733,14 @@ export function plainElement(el: HTMLElement, spoken = false): string {
   const read = (node: Node): string => {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
     if (!(node instanceof Element)) return "";
+    if (node instanceof HTMLTableElement) {
+      const rows = [...node.rows].map(row => [...row.cells].map(cell => (cell.textContent ?? "").replace(/\|/g, "\\|").trim()));
+      if (!rows.length) return "";
+      rows.splice(1, 0, rows[0]!.map(() => "---"));
+      const previous = (node.closest(".message-table") ?? node).previousElementSibling;
+      const gap = previous && !previous.matches(".message-table, table") ? "\n" : "";
+      return gap + rows.map(cells => "| " + cells.join(" | ") + " |").join("\n") + "\n\n";
+    }
     if (node.tagName === "BR" || node.tagName === "HR") return "\n";
     if (node.tagName === "INPUT") return spoken ? "" : node.hasAttribute("checked") ? "[x] " : "[ ] ";
     const content = [...node.childNodes].map(read).join("");
