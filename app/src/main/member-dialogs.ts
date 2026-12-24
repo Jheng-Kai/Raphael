@@ -22,6 +22,7 @@ export interface Dialog {
 }
 
 export interface DialogOptions {
+  opener?: HTMLElement;
   title: string;
   body: string;
   describedByBody?: boolean;
@@ -44,7 +45,7 @@ export interface DialogOptions {
 
 export function openDialog(o: DialogOptions): Dialog {
   closeMenu();
-  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const opener = o.opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const scrim = document.createElement("div");
   scrim.className = "mb-scrim";
   const id = `mb-dlg-${Math.random().toString(36).slice(2, 8)}`;

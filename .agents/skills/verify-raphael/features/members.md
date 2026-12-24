@@ -8,6 +8,10 @@ Close Details, switch members and refresh connections. There are no Library, rou
 
 In member-panel-details fail one messaging read, initially and after connecting. That platform has a connection status error and Retry. Set up appears only after a read confirms the platform is disconnected. Retry shows a spinner, then the returned state. The other platforms stay usable (R-PANEL-12).
 
+## Template focus
+
+From a Store entry, starter or file, close the preview and check that its button has focus again. Cancel the file choice or fail a read and check the same result. Move focus during the request to keep the new place.
+
 ## Library picture names
 
 From member-panel-library choose Media, leave the conversation and return. Thumbnail loading stops while away and the filter stays selected on return. Open a picture. The viewer and image both carry its displayed file title, including punctuation (R-PANEL-02). With a failed thumbnail the picture mark opens the same viewer. Retry there restores both the picture and its thumbnail.
