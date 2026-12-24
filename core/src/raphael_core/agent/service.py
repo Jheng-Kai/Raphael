@@ -5422,15 +5422,9 @@ class AgentService:
         except (RpcError, OSError, ValueError):
             return ToolResult(name, False, None, "bad_arguments")
         ok, said, note = await self.answer_for(
-            target,
-            request.strip()[:REQUEST_MAX_CHARS],
-            language,
-            asker=speaker,
-            ledger=ledger,
-            session_id=session_id,
-            asker_conversation_id=conversation_id,
-            routine_id=routine_id,
-            source_turn_id=source_turn_id,
+            target, request.strip()[:REQUEST_MAX_CHARS], language,
+            asker=speaker, ledger=ledger, session_id=session_id,
+            asker_conversation_id=conversation_id, routine_id=routine_id, source_turn_id=source_turn_id,
             **({"files": files} if files else {}),
         )
         member = target.name or RAPHAEL_NAMES[language]
@@ -5484,6 +5478,12 @@ class AgentService:
                     if not self._record(ask, "exchange", "", "", "running", None, ledger, shared_files=files):
                         return False, relayed_answer(respondent, phrase(ask.language, "error"), sources), ""
                     result = await self._narrated(ask, settings, ledger)
+                except asyncio.CancelledError:
+                    if (turn := self._history.get(ask.turn_id)) and turn.status == "running":
+                        self._finish(ask, "exchange", "understood", "", ledger, status="cancelled")
+                        if origin:
+                            self._turn_changed(origin.id, origin.member_id)
+                    raise
                 except AgentFailure as error:
                     failure = error
                 except Exception as exc:
@@ -7016,7 +7016,7 @@ class AgentService:
         for exchange in asked:
             if exchange.id in tasked:
                 continue
-            state = {"done": "done", "running": "running", "confirm": "waiting"}.get(exchange.status, "failed")
+            state = {"done": "done", "running": "running", "confirm": "waiting", "cancelled": "cancelled"}.get(exchange.status, "failed")
             speaker = self._speaker(exchange.member_id)
             views.append({
                 "task_id": None, "source_turn_id": turn.id, "work_turn_id": exchange.id,
