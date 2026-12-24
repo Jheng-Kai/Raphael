@@ -8,7 +8,7 @@ import { tableChart, tableChartHTML } from "./message-table";
 import { answerFormText } from "../shared/answer-forms";
 import { composioText } from "./composio-result";
 import { bareUrl, decodeEntities, entityAt, htmlAttribute, htmlElementAt, htmlTagAt, inlineHtmlName, linkDestination, mathEnd, messageLinkUrl, messageUrl } from "./markdown-text";
-import { fenced, formOf, hardBreakText, htmlChildren, imageAt, parseMessageBlocks, standsAlone, type MessageBlock, type TableCell } from "./message-blocks";
+import { fenced, formOf, hardBreakText, htmlChildren, imageAt, parseMessageBlocks, singleParagraph, standsAlone, type MessageBlock, type TableCell } from "./message-blocks";
 import { mathHTML } from "./math-html";
 import { SERVICE_ICONS, brandStyle, hasLogo, serviceIconOf, serviceIconSVG, serviceLogoHTML } from "./service-icons";
 
@@ -346,7 +346,7 @@ function blockHTML(block: MessageBlock, query: string, urls: Set<string>, files?
     const tag = block.start === null ? "ul" : "ol";
     const items = block.items.map(({ task, apart, blocks }) => {
       const first = blocks[0];
-      const tight = first?.type === "text" && !/\n\s*\n|^\s*(?:#{1,6}\s|(?:-{3,}|\*{3,}|_{3,})\s*$)/m.test(first.source) && blocks.slice(1).every(child => child.type === "list");
+      const tight = first && singleParagraph(first) && blocks.slice(1).every(child => child.type === "list");
       const classes = [task && "message-task", apart && "is-apart", !tight && "has-blocks"].filter(Boolean).join(" ");
       const box = task ? `<input type="checkbox" disabled${task.done ? " checked" : ""} aria-label="${esc(task.words)}">` : "";
       const body = blocks.map(child => tight && child === first ? textHTML(first.source, words, true) : draw(child)).join("");

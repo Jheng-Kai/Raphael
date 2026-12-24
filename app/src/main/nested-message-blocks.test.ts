@@ -126,3 +126,17 @@ test("nested tasks keep their levels and live checks while a flat run stays a ch
   expect(dom(replyContentHTML("- [ ] First\n- [x] Next")).querySelectorAll(".message-tasks > ul > li")).toHaveLength(2);
   expect(dom(replyContentHTML("- [ ] First\n- [x] Next\n\n  More")).querySelector("li:last-child > p + p")?.textContent).toBe("More");
 });
+
+test("a block in a single-line task uses the item parser even beside another task", () => {
+  const text = "- [ ] > Check this\n- [x] ## Approved\n- [ ] $$x^2$$";
+  for (const html of [replyContentHTML(text), ownerMessageHTML(text, "", []), messageClipboardHTML(text)]) {
+    const list = dom(html);
+    expect(list.querySelector("li > blockquote")?.textContent).toBe("Check this");
+    expect(list.querySelector("li > h2")?.textContent).toBe("Approved");
+    expect(list.querySelectorAll("li > input")).toHaveLength(3);
+  }
+  expect(messagePlainText(text, true)).toBe("- [ ] Check this\n- [x] Approved\n- [ ] $$\nx^2\n$$");
+  const proof = "- [ ] Evidence " + picture + "\n- [x] Done";
+  expect(replyTextParts(proof).map(part => messagePlainText(part, true))).toEqual(["- [ ] Evidence", "- [x] Done"]);
+  expect(dom(replyContentHTML(prefix(proof, "> "))).querySelector("blockquote > .message-image")).toBeTruthy();
+});

@@ -75,7 +75,11 @@ function htmlBlock(source: string, element: HtmlElement): MessageBlock {
 
 const TASK_LINE = /^\s{0,3}[-+*]\s+\[([ xX])\]\s+(\S.*)$/;
 const LIST_LINE = /^\s*(?:[-+*]|[0-9]+[.)])\s+\S/;
-function taskRun(lines: readonly string[], start: number): { block: MessageBlock; end: number } | null {
+export function singleParagraph(block: MessageBlock): block is Extract<MessageBlock, { type: "text" }> {
+  return block.type === "text" && !/\n\s*\n|^\s*(?:#{1,6}\s|(?:-{3,}|\*{3,}|_{3,})\s*$)/m.test(block.source);
+}
+
+function taskRun(lines: readonly string[], start: number): { block: Extract<MessageBlock, { type: "tasks" }>; end: number } | null {
   if (!TASK_LINE.test(lines[start]) || (start > 0 && LIST_LINE.test(lines[start - 1]))) return null;
   const indent = lines[start].search(/\S/);
   let end = start;
@@ -188,7 +192,12 @@ export function parseMessageBlocks(text: string, depth = 0, inItem = false): Mes
       blocks.push({ type: language === "mermaid" ? "diagram" : "code", source: source.join("\n"), language, info: fence[2].trimEnd() }); continue;
     }
     const tasks = !inItem && taskRun(lines, i);
-    if (tasks) { flush(); blocks.push(tasks.block); i = tasks.end; continue; }
+    if (tasks && tasks.block.items.every(item => {
+      const body = parseMessageBlocks(item.words, depth + 1, true);
+      return body.length === 1 && singleParagraph(body[0]);
+    })) {
+      flush(); blocks.push(tasks.block); i = tasks.end; continue;
+    }
     if (depth < 8 && QUOTE.test(lines[i])) {
       flush();
       const start = i, body = [lines[i].replace(QUOTE, "")];
