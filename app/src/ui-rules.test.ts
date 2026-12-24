@@ -709,7 +709,7 @@ describe("selection and arrival", () => {
   });
 
   test("a page, a member's page and a Settings pane appear at once, with no motion that could push a scrollbar into view", () => {
-    const page = /(?:\.main\s*>\s*\[data-page\]|\.page-agent\s*>\s*\S+|\.ms-pane|\.modal-body)(?:[.:[][^\s>+~]*)?$/;
+    const page = /(?:\.main\s*>\s*\[data-page\]|\.page-agent\s*>\s*\S+|\.ms-pane|\.modal-body|\.svc-page|\.svc-view)(?:[.:[][^\s>+~]*)?$/;
     const frames = new Map(sheets.flatMap((file) =>
       [...read(file).matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].map(([, name, steps]) => [name!, steps!] as const)));
     const fadeOnly = (body: string): boolean => {

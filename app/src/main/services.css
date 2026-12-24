@@ -23,10 +23,6 @@
 
 .svc-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
 .svc-view > .sgroup { margin: 0; }
-.svc-view.slide-in { animation: svc-in 0.18s ease-out; }
-.svc-view.slide-out { animation: svc-out 0.18s ease-out; }
-@keyframes svc-in { from { opacity: 0; transform: translateX(14px); } }
-@keyframes svc-out { from { opacity: 0; transform: translateX(-14px); } }
 
 .svc-line { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .svc-line .field { flex: 1; min-width: 0; width: auto; }
