@@ -302,10 +302,12 @@ test("every destructive action is red, and nothing else is (R-UI-184)", () => {
       .map(([, selector]) => `${rel(file)}: ${selector!.trim()}`));
   expect(redFillSelectors.sort()).toEqual([
     "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri",
-    "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:hover:not(:disabled), .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:active:not(:disabled)",
+    "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:active:not(:disabled)",
+    "members.css: .mb-confirm.mb-delete:not(.mb-ask) .mb-dlg-act .btn.pri:hover:not(:disabled)",
     "page-view.css: :root[data-page-tone] .window-chrome .window-close:is(:hover, :active)",
     "styles.css: .btn.pri.danger",
-    "styles.css: .btn.pri.danger:hover:not(:disabled), .btn.pri.danger:active:not(:disabled)",
+    "styles.css: .btn.pri.danger:active:not(:disabled)",
+    "styles.css: .btn.pri.danger:hover:not(:disabled)",
     "styles.css: .window-close:active",
     "styles.css: .window-close:hover",
   ]);
@@ -707,7 +709,7 @@ describe("selection and arrival", () => {
   });
 
   test("a page, a member's page and a Settings pane appear at once, with no motion that could push a scrollbar into view", () => {
-    const page = /(?:\.main\s*>\s*\[data-page\]|\.page-agent\s*>\s*\S+|\.ms-pane|\.modal-body)(?:[.:[][^\s>+~]*)?$/;
+    const page = /(?:\.main\s*>\s*\[data-page\]|\.page-agent\s*>\s*\S+|\.ms-pane|\.modal-body|\.svc-page|\.svc-view)(?:[.:[][^\s>+~]*)?$/;
     const frames = new Map(sheets.flatMap((file) =>
       [...read(file).matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)].map(([, name, steps]) => [name!, steps!] as const)));
     const fadeOnly = (body: string): boolean => {
@@ -783,4 +785,96 @@ test("a grid that scrolls inside a capped height sizes its rows by their content
     }
   }
   expect(squashable).toEqual([]);
+});
+
+test("a scrolled page's bar takes the pointer, so nothing under it is pressed, and the wheel over it scrolls the page (R-UI-182)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect(shared).toMatch(/^\.modal\[data-scrolled\] \.modal-body:not\(:has\(\.page-bar\)\)::before \{ content: ""; display: block; position: sticky; z-index: 3; top: calc\(-1 \* var\(--body-top, var\(--body-pad\)\)\); height: var\(--bar-h\); margin: calc\(-1 \* var\(--body-top, var\(--body-pad\)\)\) 0 calc\(var\(--body-top, var\(--body-pad\)\) - var\(--bar-h\)\); \}$/m);
+  expect(shared).toMatch(/^\.modal\[data-scrolled\] \.modal-body \.page-bar \{ pointer-events: auto; \}$/m);
+});
+
+test("every Settings page keeps one rhythm: 24 px between groups, an 18 px name line and 8 px to its card (R-UI-172)", () => {
+  const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
+  expect(sheet("providers")).toMatch(/^\.models-page \{[^}]*gap: var\(--sp-5\);/m);
+  expect(sheet("usage-analysis")).toMatch(/^\.usage-content:not\(\[hidden\]\) \{[^}]*gap: var\(--sp-5\);/m);
+  expect(sheet("usage-analysis")).toMatch(/^\.ua-note \{ margin: var\(--sp-1\) 0 var\(--sp-2\);/m);
+  expect(sheet("usage-analytics")).toMatch(/^\.run-allowance > header \{[^}]*margin-bottom: calc\(var\(--sp-2\) - var\(--sp-3\)\); \}$/m);
+  expect(sheet("settings-polish")).toMatch(/^\.data-heading > \.btn \{ margin-block: calc\(\(18px - var\(--h-ctl-sm\)\) \/ 2\); \}$/m);
+  expect(sheet("vault")).toMatch(/^\.vault-heading > \.vault-actions \{ margin-block: calc\(\(18px - var\(--h-ctl\)\) \/ 2\); \}$/m);
+});
+
+test("a heading and a footnote carry their card's hairline, and the pages' column keeps its whole width (R-UI-172)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  const edged = /^:is\(\.modal-body, \.svc-page, \.ms-pane, \.mb-dlg-body\) :is\(([^{}]*)\) \{ border-inline: var\(--hair\) solid transparent; \}$/m.exec(shared)?.[1]?.split(", ") ?? [];
+  for (const one of ["h1", ".sgroup > h2", ".sgroup > .data-heading", ".sgroup > .foot", ".vault-heading h2", ".vault > .dim", ".run-allowance > header h2", ".sgroup > .ua-note"]) expect(edged, one).toContain(one);
+  expect(shared).toMatch(/^\.modal-nav \{[^}]*padding: var\(--nav-pad\) 0 var\(--nav-pad\) var\(--nav-pad\);/m);
+  expect(shared).toMatch(/^\.modal-nav > \* \{ width: calc\(var\(--set-nav\) - 2 \* var\(--nav-pad\)\); \}$/m);
+});
+
+test("a service's choice says what it is as every Settings row does, on up to two lines (R-UI-187)", () => {
+  const services = read(join(MAIN, "services.css")).replace(/\r\n/g, "\n");
+  expect(services).toMatch(/^\.svc-srv \.lbl > \.d \{[^}]*-webkit-line-clamp: 2;[^}]*white-space: normal; \}$/m);
+  expect(services).not.toMatch(/\.svc-srv[^{}]*\.d[^{}]*\{[^}]*(?:font-size|line-height)/);
+});
+
+test("every empty list is one card with a quiet centred line (R-UI-172)", () => {
+  const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
+  expect(sheet("styles")).toMatch(/^\.empty-card \{[^}]*justify-content: center;[^}]*border-radius: var\(--r-card\);[^}]*color: var\(--text-3\); text-align: center;/m);
+  expect(sheet("safety-rules")).toMatch(/^\.rules-none \{[^}]*text-align: center;/m);
+});
+
+test("a switch and the red button of a question step once more while pressed", () => {
+  const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
+  const styles = sheet("styles");
+  expect(styles).toMatch(/^:where\(:root:not\(\[data-theme="dark"\]\)\) \.tg:hover:not\(:disabled\) \{ filter: brightness\(0\.95\); \}\n\.tg:active:not\(:disabled\) \{ filter: brightness\(0\.9\); \}$/m);
+  expect(styles).toMatch(/^\.btn\.pri\.danger:active:not\(:disabled\) \{[^}]*filter: brightness\(0\.8\); \}$/m);
+  expect(sheet("members")).toMatch(/^\.mb-confirm\.mb-delete:not\(\.mb-ask\) \.mb-dlg-act \.btn\.pri:active:not\(:disabled\) \{[^}]*filter: brightness\(0\.8\); \}$/m);
+});
+
+test("the opened text of a history row starts on the line of the row's own words", () => {
+  const styles = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect(styles).toMatch(/^\.hrow \.time \{ flex: none; width: 46px;/m);
+  expect(styles).toMatch(/^\.hdetail \{ padding: 0 var\(--sp-2\) var\(--sp-3\) calc\(46px \+ var\(--sp-3\)\);/m);
+  expect(read(join(MAIN, "dictation-page.css")).replace(/\r\n/g, "\n")).toContain(".hdetail { padding-left: calc(46px + var(--sp-2)); }");
+});
+
+test("a control focused in a Settings page is never scrolled under its bar (R-UI-182)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  const padded = [...shared.matchAll(/^([^{}\n]*)\{([^{}]*)\}/gm)].filter(([, selectors]) => selectors!.split(",").some((one) => one.trim() === ".modal-body"))
+    .flatMap(([, , body]) => body!.match(/scroll-padding(?:-block|-top)?\s*:[^;]*/g) ?? []);
+  expect(padded).toEqual(["scroll-padding-top: calc(var(--bar-h) + var(--sp-4))"]);
+});
+
+test("a page's head keeps its three columns wherever it stands, and only a dialog makes it stay (R-UI-182)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect(shared).toMatch(/^\.page-bar \{ display: grid; grid-template-columns: minmax\(max-content, 1fr\) minmax\(0, auto\) minmax\(max-content, 1fr\); column-gap: var\(--sp-2\); align-items: center;/m);
+  expect(shared).toMatch(/^\.page-bar::before, \.page-bar::after \{ content: ""; grid-area: 1 \/ 1; width: var\(--bar-h, var\(--h-ctl-lg\)\); \}$/m);
+  expect(shared).toMatch(/^\.modal-body \.page-bar \{ position: sticky;/m);
+  expect(shared).not.toMatch(/^\.page-bar \{[^}]*sticky/m);
+});
+
+test("in a short window the chooser's list keeps the same room at both sides", () => {
+  const picker = read(join(MAIN, "model-picker.css")).replace(/\r\n/g, "\n");
+  expect(picker).toMatch(/^  \.mc-scroll \{ flex: none; padding-right: var\(--in\); padding-bottom: 0; overflow: visible; mask-image: none; \}$/m);
+});
+
+test("a warning under a row wraps, and the row after it keeps its divider (R-UI-187)", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect(shared).toMatch(/^:is\(\.set-content, \.svc-page, \.ms-pane\) \.slist > \.note \+ \.row::before \{ display: block; \}$/m);
+  expect(shared).toMatch(/^\.slist > \.note > \.st \{ white-space: normal; \}$/m);
+});
+
+test("a search field keeps its height in a large window", () => {
+  const shared = read(join(MAIN, "styles.css")).replace(/\r\n/g, "\n");
+  expect([...shared.matchAll(/^\s*\.page \.field([^ {]*)[^{}\n]*\{[^}]*(?:height|font-size)/gm)].map((match) => match[1])).toEqual([":not(.search)", ":not(.search)"]);
+});
+
+test("with forced colours a switch, the chosen tab and the chosen model's dot keep colours of their own (R-UI-178)", () => {
+  const forced = (file: string): string => /^@media \(forced-colors: active\) \{\n([\s\S]*?)\n\}$/m.exec(read(join(MAIN, file)).replace(/\r\n/g, "\n"))?.[1] ?? "";
+  const shared = forced("styles.css"), picker = forced("model-picker.css");
+  expect(shared).toContain(".tg { forced-color-adjust: none; background: GrayText; }");
+  expect(shared).toContain(".tg::after { background: Canvas; }");
+  expect(shared).toContain('.tg[aria-checked="true"]::after { background: HighlightText; }');
+  expect(shared).toContain('.tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) { forced-color-adjust: none; background: Highlight; color: HighlightText; }');
+  expect(picker).toContain(':is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio { border-color: Highlight; background: Highlight; }');
 });

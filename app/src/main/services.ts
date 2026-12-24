@@ -87,14 +87,13 @@ export interface ServicesView {
   status: ServicesStatus | "loading" | "failed";
   busy: string | null;
   open: { kind: Capability; service: string | null } | null;
-  slide: "in" | "out" | null;
   replaceKey?: string | null;
   speechVoices?: { voices?: SpeechVoice[]; error?: string } | null;
   speechModels?: SpeechVoice[] | null;
   speechTest?: { ok?: boolean; error?: string } | null;
 }
 
-export const emptyServicesView = (): ServicesView => ({ status: "loading", busy: null, open: null, slide: null });
+export const emptyServicesView = (): ServicesView => ({ status: "loading", busy: null, open: null });
 
 export const keyInputId = (service: string): string => `svc-key-${service}`;
 export const URL_INPUT_ID = "svc-url";
@@ -321,11 +320,10 @@ function pageHTML(v: ServicesView, visionRow: string, brain: BrainSettings | nul
   const entry = open ? capability(open.kind) : undefined;
   if (!open || !entry) return "";
   const inner = open.service === null ? listViewHTML(entry, v, brain, names) : subViewHTML(entry, open.service, v, visionRow, brain, names);
-  const slide = v.slide === "in" ? " slide-in" : v.slide === "out" ? " slide-out" : "";
   const shown = open.service === null ? open.kind : `${open.kind}:${open.service}`;
   return (
     `<section class="svc-page" id="svc-dialog" data-svc-page="${entry.kind}" data-page-forward="${esc(shown)}" data-tab-page aria-labelledby="svc-dlg-title" tabindex="-1">` +
-    `<div class="svc-view${slide}">${inner}</div></section>`
+    `<div class="svc-view">${inner}</div></section>`
   );
 }
 
@@ -420,7 +418,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
   let status: ServicesView["status"] = "loading";
   let busy: string | null = null;
   let open: ServicesView["open"] = null;
-  let slide: ServicesView["slide"] = null;
   let loads = 0;
   let voiceLoads = 0;
   let replaceKey: ServicesView["replaceKey"] = null;
@@ -431,14 +428,8 @@ export function createServices(host: ServicesHost): ServicesPanel {
   const redraw = (): void => {
     if (host.visible()) host.redraw();
   };
-  const view = (): ServicesView => ({ status, busy, open, slide, replaceKey, speechVoices, speechModels, speechTest });
+  const view = (): ServicesView => ({ status, busy, open, replaceKey, speechVoices, speechModels, speechTest });
   const current = (): ServicesStatus | null => (typeof status === "object" ? status : null);
-
-  function move(direction: "in" | "out"): void {
-    slide = direction;
-    redraw();
-    slide = null;
-  }
 
   async function load(): Promise<void> {
     const mine = ++loads;
@@ -517,7 +508,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
   function openDialog(kind: Capability, service: string | null = null): void {
     clearDetails();
     open = { kind, service };
-    move("in");
+    redraw();
     focusOn("#svc-dialog");
     void loadDetails();
   }
@@ -535,7 +526,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     if (!open) return;
     clearDetails();
     open = { kind: open.kind, service };
-    move("in");
+    redraw();
     focusOn("#svc-dialog");
     void loadDetails();
   }
@@ -545,7 +536,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
     const from = open.service;
     clearDetails();
     open = { kind: open.kind, service: null };
-    move("out");
+    redraw();
     if (from) focusOn(`[data-k="svc-svc:${typeof CSS !== "undefined" ? CSS.escape(from) : from}"]`);
   }
 
@@ -767,7 +758,6 @@ export function createServices(host: ServicesHost): ServicesPanel {
     clearDetails();
     busy = null;
     open = null;
-    slide = null;
   }
 
   const navView = (): string => (open ? `${open.kind}${open.service ? `:${open.service}` : ""}` : "");

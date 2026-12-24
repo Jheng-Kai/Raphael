@@ -1,6 +1,7 @@
 .vault { margin-block: var(--sp-5); }
 .vault-heading, .vault-actions { display: flex; align-items: center; gap: 8px; }
 .vault-heading { justify-content: space-between; flex-wrap: wrap; }
+.vault-heading > .vault-actions { margin-block: calc((18px - var(--h-ctl)) / 2); }
 .vault-heading h2 { margin: 0 0 0 var(--card-pad); font: 400 var(--fs-xs)/18px var(--ui); color: var(--text-2); }
 .vault > .dim { margin: var(--sp-1) var(--card-pad) var(--sp-3); color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
 .vault-list { margin-top: var(--sp-5); }

@@ -239,14 +239,15 @@ mandatory reasoning. Calls read the cached catalog: off, omitted or minimal/low/
 effort respectively (low if unlisted). Explicit answer efforts stay. The picker uses core
 role usability; structured output and max_tokens remain required.
 
-Model choosers for answers, cleanup, speech and vision share separated selection rows.
-Local speech models show languages, size, notes and download state; choosing a row only
-previews it until the fixed footer's action is used. Rows keep an 8 px gap, subtle
-theme borders and visible keyboard focus, with metadata wrapping inside narrow panes.
+Model choosers for answers, cleanup, speech and vision share one list of rows with no
+borders, 1 px apart; the chosen row is filled. Local speech models show languages, size,
+notes and download state; choosing a row only previews it until the fixed footer's action
+is used. Keyboard focus is visible, and metadata wraps inside narrow panes.
 
 ## How to get to it (user POV)
 
-Open the sidebar account footer, then a settings pane. Appearance has one theme dropdown and one language dropdown in a narrow card; General has owner name/about and the shared avatar picker. Use presets or
+Open the sidebar account footer, then a settings pane. `settings.paneGeneral` has the owner's name and about me with the
+shared avatar picker, and under `skin.title` one theme dropdown and the interface language. Use presets or
 upload and crop an image; the resulting face appears on the footer and outgoing messages.
 
 ## Driving it with look
@@ -298,7 +299,6 @@ destructive native steps within task authorization and disposable test data.
 
 ## UI audit regression coverage
 
-Appearance choices form exactly two card columns at every matrix width (R-UI-30).
 Settings headings omit repeated purpose subtitles (R-UI-02). Model chooser source
 actions retain an 8px gap below the list, including a scrolled full list. The selected
 source scrolls fully into view when opening or switching sources (R-UI-01).
@@ -330,9 +330,9 @@ Follow the [content-width contract](README.md#content-width), including its toke
 
 ## Pane alignment
 
-Every settings pane caps its direct content, header, toolbar, lists and grids at
-the same 640px measure. Settings list padding is removed at the pane boundary,
-so each pane retains aligned controls. Appearance alone uses its narrow row card. The rendered alignment
+Every settings pane fills the dialog up to its body margin (R-UI-45): its header, toolbar,
+lists and grids share one left and one right edge. Settings list padding is removed at the
+pane boundary, so each pane retains aligned controls. The rendered alignment
 check also covers connected-app headers, search tools and rows.
 
 Header actions themselves share that right edge, with no 32px inset.
@@ -389,9 +389,9 @@ The research behind the values is local (the owner's references), never in the r
 
 ## Theme and clarity
 
-Appearance uses the shared sel/openMenu component, with system/light/dark and
-language as two rows inside a <=640px card. Language moved from General to this pane;
-search and locale journeys follow that entry. There is no preview gallery or skin grid.
+The theme dropdown in `settings.paneGeneral` uses the shared sel/openMenu component, with
+system/light/dark; the interface language is the row under it in the same card. There is no
+preview gallery or skin grid.
 Black uses neutral near-black surfaces, white accent/primary controls, neutral selection,
 focus and chart tokens; only semantic status and external service art retain colour.
 Default keeps its blue surfaces/accent, with neutral readable secondary text. The actual

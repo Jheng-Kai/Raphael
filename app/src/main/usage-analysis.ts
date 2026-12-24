@@ -41,6 +41,7 @@ const SOURCES: Record<string, MessageKey> = {
 };
 const BRANDS: Record<string, string> = { telegram: "Telegram", slack: "Slack", discord: "Discord" };
 const MOST_PEOPLE = 5;
+const BARS_HIGH = 160;
 
 export function seriesLabel(kind: CostGroup | MessageGroup | "tool", series: Pick<UsageSeries, "key" | "label">, names: UsageAnalysisNames): string {
   const { key } = series;
@@ -73,7 +74,7 @@ const slot = (series: UsageSeries, i: number): string => (series.key === "__othe
 
 const heading = (title: string, controls = ""): string =>
   `<h2>${esc(title)}</h2>` + (controls ? `<div class="ua-controls">${controls}</div>` : "");
-const emptyLine = (text: string): string => `<p class="ua-line">${esc(text)}</p>`;
+const emptyLine = (text: string): string => `<p class="ua-line empty-card">${esc(text)}</p>`;
 
 const json = (values: string[]): string => esc(JSON.stringify(values));
 
@@ -88,9 +89,11 @@ function costHTML(v: UsageAnalysisView, data: UsageAnalytics, names: UsageAnalys
   const label = (s: UsageSeries): string => seriesLabel(v.group, s, names);
   const bars = days.map((day, i) => {
     const height = totals[i] > 0 ? Math.max(1, (totals[i] / top) * 100) : 0;
-    const parts = totals[i] > 0 ? breakdown.series.map((s, k) => (s.values[i] ?? 0) > 0 ? `<i data-s="${slot(s, k)}" style="height:${((s.values[i] / totals[i]) * 100).toFixed(2)}%"></i>` : "").join("") : "";
-    return `<span class="ua-day" style="height:${height.toFixed(2)}%" data-day="${esc(shortDay(day))}" data-total="${esc(formatUsd(totals[i]))}"` +
-      ` data-v="${json(breakdown.series.map((s) => formatUsd(s.values[i] ?? 0)))}">${parts}</span>`;
+    const parts = totals[i] > 0 ? breakdown.series.map((s, k) => (s.values[i] ?? 0) > 0 ? `<i data-s="${slot(s, k)}" style="flex-grow:${((s.values[i] / totals[i]) * 100).toFixed(2)}"></i>` : "") : [];
+    const drawn = parts.filter(Boolean).length;
+    const tight = (height / 100) * BARS_HIGH < 2 * drawn - 1;
+    return `<span class="ua-day${tight ? " is-tight" : ""}" style="height:${height.toFixed(2)}%" data-day="${esc(shortDay(day))}" data-total="${esc(formatUsd(totals[i]))}"` +
+      ` data-v="${json(breakdown.series.map((s) => formatUsd(s.values[i] ?? 0)))}">${parts.join("")}</span>`;
   }).join("");
   const ticks = days.map((day, i) => `<span>${labelled(days.length, i) ? esc(shortDay(day)) : ""}</span>`).join("");
   const { api_usd, plan_usd, unpriced } = data.spend;
@@ -130,11 +133,13 @@ function linesHTML(breakdown: UsageBreakdown, days: string[], label: string, key
   const x = (i: number): string => (days.length > 1 ? (i / (days.length - 1)) * 600 : 300).toFixed(1);
   const y = (n: number): string => (156 - (n / top) * 148).toFixed(1);
   const lines = breakdown.series.map((s, k) => `<polyline data-s="${slot(s, k)}" data-v="${json(s.values.map(value))}" points="${s.values.map((n, i) => `${x(i)},${y(n)}`).join(" ")}"></polyline>`).join("");
+  const lone = days.length === 1;
+  const points = lone ? breakdown.series.map((s, k) => `<i class="ua-point" data-s="${slot(s, k)}" aria-hidden="true" style="left:50%;top:${((Number(y(s.values[0] ?? 0)) / 160) * 100).toFixed(2)}%"></i>`).join("") : "";
   return `<div class="ua-linebox" role="img" aria-label="${esc(label)}" tabindex="0" data-ua-read="lines" data-k="ua-read-${key}" data-days="${json(days.map(shortDay))}">` +
     `<svg class="ua-lines" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">` +
     `<line class="ua-grid" x1="0" y1="8" x2="600" y2="8"></line><line class="ua-grid" x1="0" y1="82" x2="600" y2="82"></line>` +
-    `<line class="ua-base" x1="0" y1="156" x2="600" y2="156"></line>${lines}</svg></div>` +
-    `<div class="ua-ends" aria-hidden="true"><span>${esc(shortDay(days[0]))}</span><span>${esc(shortDay(days[days.length - 1]))}</span></div>`;
+    `<line class="ua-base" x1="0" y1="156" x2="600" y2="156"></line>${lines}</svg>${points}</div>` +
+    `<div class="ua-ends${lone ? " is-lone" : ""}" aria-hidden="true"><span>${esc(shortDay(days[0]))}</span>${lone ? "" : `<span>${esc(shortDay(days[days.length - 1]))}</span>`}</div>`;
 }
 
 function toolsHTML(data: UsageAnalytics, names: UsageAnalysisNames): string {

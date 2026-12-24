@@ -60,6 +60,17 @@ describe("a day of the activity grid", () => {
     } finally { closeMenu(); }
   });
 
+  test("the words go when what holds the page is scrolled", async () => {
+    const el = await opened(), day = el.querySelector(".heat rect[data-tip]")!;
+    const scroller = document.createElement("main");
+    document.body.append(scroller);
+    scroller.append(el);
+    day.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(el.querySelector<HTMLElement>(".heat-tip")!.hidden).toBe(true);
+    expect(day.classList.contains("is-picked")).toBe(false);
+  });
+
   test("a press adds nothing: no history opens and the words stay what the pointer showed", async () => {
     const el = await opened();
     const day = el.querySelector<SVGRectElement>('.heat rect[data-date="2026-10-20"]')!;

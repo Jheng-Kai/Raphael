@@ -1475,7 +1475,6 @@ test("every frame of a computer's screen keeps the light scheme of its page and 
     expect(rule).toContain("height: calc(100% * var(--frame-zoom, 1))");
     expect(rule).toContain("color-scheme: normal");
   }
-  expect(css("card.css")).toContain(".card-computer-screen > iframe { height: calc(100% * var(--frame-zoom, 1)); }");
   expect(css("desktop-viewer.css")).toMatch(/\.desktop-screen \{[^}]*overflow: clip/);
   expect(css("card.css")).toMatch(/\.card-computer-screen \{[^}]*overflow: clip/);
   expect(readFileSync(resolve(__dirname, "main.ts"), "utf8")).toContain("if (gridZoom) { setPageZoom(factor); gridZoom(factor); }");

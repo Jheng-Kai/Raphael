@@ -57,6 +57,16 @@ it("the list stands as far below its filter pills as Settings' usage cards stand
   expect(gap("src/main/vault.css", /\.vault-list \{ margin-top: (var\(--sp-\d\)); \}/)).toBe(gap("src/main/usage-analysis.css", /\.usage-page \{[^}]*gap: (var\(--sp-\d\));/));
 });
 
+it("says it holds nothing on one quiet card", async () => {
+  api.connectorsStatus.mockResolvedValue({ connectors: [], composio_configured: false, google_configured: false });
+  api.core.mockResolvedValue({ entries: [] });
+  const root = document.createElement("div"); document.body.append(root);
+  const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
+  await controller.load();
+  const empty = root.querySelector(".vault-list > p")!;
+  expect([empty.className, empty.textContent]).toEqual(["empty-card", "尚未保存資料。"]);
+});
+
 it("escapes labels and hints while preserving filter counts", async () => {
   const { root } = await setup();
   expect(root.innerHTML).toContain("&lt;Travel&gt;");

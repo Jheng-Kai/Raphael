@@ -21,7 +21,7 @@
   .hrow { flex-wrap: wrap; gap: var(--sp-2); }
   .hrow .lbl { flex-basis: calc(100% - 64px); }
   .hrow .acts { margin-left: auto; }
-  .hdetail { padding-left: var(--sp-2); }
+  .hdetail { padding-left: calc(46px + var(--sp-2)); }
   .wgrid { grid-template-columns: minmax(0, 1fr); }
   .tools { flex-wrap: wrap; }
   .dsearch { min-width: 0; flex-basis: 100%; }

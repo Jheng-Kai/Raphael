@@ -15,7 +15,7 @@ import { genericMark } from "./service-mark";
 import { CLIS, cliModels } from "./cli-brains";
 import { knownClis } from "./brain-lists";
 import type { CatalogModel, ChatGptStatus, CliBrain, CliBrainId, ModelCatalog, ModelRole, ModelProvider } from "./types";
-import { CHECK, btn, dotted, esc, ico, openMenu, row, sel } from "./ui";
+import { btn, dotted, esc, ico, openMenu, row, sel } from "./ui";
 import { confirmDelete, openDialog, type Dialog } from "./member-dialogs";
 
 export type PickerSort = "price" | "name" | "newest";
@@ -834,7 +834,6 @@ class MountedPicker implements ModelPicker {
       listEl.querySelectorAll<HTMLElement>('[data-act="use"]').forEach((row) => {
         const selected = row.dataset.name === this.localDraft;
         row.setAttribute("aria-current", String(selected)); row.setAttribute("aria-checked", String(selected));
-        const check = row.querySelector(".ck"); if (check) check.innerHTML = selected ? CHECK : "";
       });
     } else {
       const list = new PickerList(this.o.role, source.models, this.draft, { query: this.query, sort: this.sort, provider: this.maker }, this.o.favorites ?? []);
@@ -846,7 +845,8 @@ class MountedPicker implements ModelPicker {
         listEl.innerHTML = `<h4>${esc(t("chooser.favorites"))}</h4>${first}<h4>${esc(t("chooser.all"))}</h4>${listHTML(list, this.draft, pickerModels(this.o), !!this.o.onFavorite)}`;
       } else listEl.innerHTML = listHTML(list, this.draft, pickerModels(this.o), !!this.o.onFavorite);
       const missing = (source.cli?.available || source.account?.signed_in) && !source.models.length;
-      if (!list.rows.length) listEl.innerHTML = `<p class="mc-empty">${!missing && this.o.loading ? spinnerHTML() : esc(t(missing ? "missing.models" : "chooser.empty"))}</p>`;
+      const loading = !missing && this.o.loading;
+      if (!list.rows.length) listEl.innerHTML = `<p class="${loading ? "mc-empty" : "empty-card"}">${loading ? spinnerHTML() : esc(t(missing ? "missing.models" : source.models.length ? "conn.noMatch" : "chooser.empty"))}</p>`;
     }
     if (source.group === "subscriptions" && !source.models.length && (source.cli?.available || source.account?.signed_in)) {
       listEl.innerHTML += btn(esc(t("page.retry")), "sm", ' data-dlg="reload"') + noticeHTML("noModels", "models");

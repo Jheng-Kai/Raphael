@@ -17,6 +17,7 @@
 
 .data-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
 .data-heading h2 { margin: 0; }
+.data-heading > .btn { margin-block: calc((18px - var(--h-ctl-sm)) / 2); }
 .modal-body .sgroup > .data-heading { margin-bottom: var(--sp-2); }
 .modal-body > h1 + .sgroup, .modal-body > h1 + div > .sgroup:first-child { margin-top: var(--sp-5); }
 .set-messaging > .sgroup { margin-top: var(--sp-2); }

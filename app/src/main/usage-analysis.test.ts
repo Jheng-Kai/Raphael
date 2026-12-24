@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { closeMenu, openPopover } from "./ui";
 import { setLocale } from "./i18n";
@@ -65,6 +67,24 @@ describe("花費紀錄", () => {
     expect(texts(card, ".ua-legend strong")).toEqual(["50%", "10%", "6%", "1%", "10%", "23%"]);
     expect([...card.querySelectorAll<HTMLElement>(".ua-legend > li")].map((li) => li.dataset.s)).toEqual(["1", "2", "3", "4", "5", "other"]);
     expect(host.innerHTML).not.toContain("__other__");
+  });
+
+  test("a section with nothing says so on one quiet card", () => {
+    const host = draw({ data: EMPTY });
+    expect([...host.querySelectorAll(".ua-line")].every((line) => line.classList.contains("empty-card"))).toBe(true);
+    expect(host.querySelectorAll(".ua-line").length).toBeGreaterThan(0);
+  });
+
+  test("the parts of a bar share its height with the gaps already taken out, and a bar too short for gaps has none", () => {
+    const host = draw({ data: { ...WEEK, cost_by: { ...WEEK.cost_by, purpose: breakdown(line("agent", [1, 0.001, 0, 0, 0, 0, 1], 0.5), line("cleanup", [1, 0.001, 0, 0, 0, 0, 0.001], 0.5)) } } });
+    const days = [...host.querySelectorAll<HTMLElement>(".ua-day")];
+    const parts = [...days[6].querySelectorAll<HTMLElement>("i")];
+    expect(parts.map((part) => [part.style.height, Number(part.style.flexGrow)])).toEqual([["", 99.9], ["", 0.1]]);
+    expect([days[6].classList.contains("is-tight"), days[1].classList.contains("is-tight")]).toEqual([false, true]);
+    const sheet = readFileSync(join(__dirname, "usage-analysis.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(sheet).toMatch(/^\.ua-day > i \{[^}]*flex: 1 1 0; min-height: 1px;/m);
+    expect(sheet).toMatch(/^\.ua-day\.is-tight \{ gap: 0; \}$/m);
+    expect(sheet).toMatch(new RegExp(`^\\.ua-bars \\{[^}]*height: 160px;`, "m"));
   });
 
   test("the period, a choice of 7 or 30 days, and the grouping, a dropdown by purpose, model or provider: there is no 依成員", () => {
@@ -148,6 +168,14 @@ describe("工具使用 and 訊息", () => {
     expect(texts(card, ".ua-ends > span")).toEqual(["11/15", "11/21"]);
     expect(texts(card, ".ua-lname")).toEqual(["搜尋網路", "Gmail", "其他"]);
     expect(texts(card, ".ua-legend strong")).toEqual(["10 次", "4 次", "2 次"]);
+  });
+
+  test("a period of one day draws one point a line and one date, in the middle", () => {
+    const one = { ...WEEK, days: ["2026-11-15"], tools: breakdown(line("web_search", [3], 0.75), line("__other__", [1], 0.25)) };
+    const card = draw({ data: one }).querySelector('[data-ua-card="tools"]')!;
+    expect(texts(card, ".ua-ends > span")).toEqual(["11/15"]);
+    expect(card.querySelector(".ua-ends")!.classList.contains("is-lone")).toBe(true);
+    expect([...card.querySelectorAll<HTMLElement>(".ua-point")].map((dot) => [dot.dataset.s, dot.style.left, parseFloat(dot.style.top)])).toEqual([["1", "50%", 5], ["other", "50%", 66.69]]);
   });
 
   test("messages by model or by source, chosen with a segmented choice, a source read as words and an unknown one as 其他", () => {
@@ -264,10 +292,18 @@ describe("every chart answers the pointer", () => {
     host.prepend(bar);
     bindUsageReadings(host);
     const plot = host.querySelector<HTMLElement>('[data-ua-card="cost"] .ua-plot')!;
-    laidOut(plot.querySelector(".ua-bars")!);
+    laidOut(plot.querySelector(".ua-bars")!, 40);
     point(plot, 760);
     const tip = host.querySelector<HTMLElement>(".ua-tip")!;
-    expect(parseFloat(tip.style.top)).toBeGreaterThanOrEqual(94);
+    expect(tip.style.top).toBe("94px");
+  });
+
+  test("a long name wraps in the reading, on two lines at most, with its value on the first line's right", () => {
+    const sheet = readFileSync(join(__dirname, "usage-analysis.css"), "utf8").replace(/\r\n/g, "\n");
+    expect(sheet).toMatch(/^\.ua-tip li > span \{[^}]*-webkit-line-clamp: 2;[^}]*overflow-wrap: anywhere;/m);
+    expect(sheet).not.toMatch(/^\.ua-tip li > span \{[^}]*nowrap/m);
+    expect(sheet).toMatch(/^\.ua-tip li \{[^}]*align-items: start;/m);
+    expect(sheet).toMatch(/^\.message-tooltip\.ua-tip \{[^}]*max-width: min\(var\(--layout-card-min\), calc\(100vw - var\(--sp-4\)\)\);/m);
   });
 
   test("the tab drawn again takes the tip of the chart that was read with it", async () => {

@@ -591,10 +591,15 @@ export function placeMenu(reuseCompletionAnchor = false): void {
   const first = menu.placement === "beside" ? el.querySelector<HTMLElement>("button, [data-menu-row]") : null;
   const inset = first ? first.getBoundingClientRect().top - el.getBoundingClientRect().top - edge : 0;
   const placement = menu.placement === "beside" ? submenuPlacement({ left: r.left + edge, right: r.right - edge, top: r.top - inset }, size, viewport) : menuPlacement(r, size, viewport, menu.placement === "start" || menu.placement === "below" || menu.placement === "pointer" || menu.placement === "above" || menu.placement === "center" || menu.placement === "right" || menu.placement === "middle" ? menu.placement : "end");
-  if (cap < room) placement.maxHeight = Math.min(placement.maxHeight, cap);
+  if (cap < room) placement.maxHeight = Math.min(placement.maxHeight, cap - edge * 2);
   el.style.maxHeight = `${placement.maxHeight + edge * 2}px`;
   el.style.left = `${placement.left - edge}px`;
   el.style.top = `${placement.top - edge}px`;
+  if (el.querySelector(".lang-variant-sel")) {
+    const width = Math.min(parseFloat(getComputedStyle(el).getPropertyValue("--variants-w")) || 0, viewport.width - 24);
+    const opened = submenuPlacement({ left: placement.left, right: placement.left + size.width, top: placement.top }, { width, height: 0 }, viewport);
+    el.dataset.opens = opened.left >= placement.left + size.width ? "right" : "left";
+  }
 }
 
 interface MenuPoint { x: number; y: number }
