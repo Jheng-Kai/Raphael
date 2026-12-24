@@ -100,7 +100,7 @@ for (const [theme, palette] of Object.entries({ light, dark })) {
   if (new Set(charts).size !== 8 || (theme === "dark" && Object.values(contrast.charts).some(value => value < 3))) process.exitCode = 1;
   report[theme] = { tokens: palette, contrast };
 }
-if (!/\.ask-card\s*\{[^}]*background:\s*var\(--panel\)/.test(overlayCss)) throw new Error("Overlay confirmation must use the shared opaque panel");
+if (!/\.ask-card\s*\{[^}]*background:\s*var\(--float\)/.test(overlayCss)) throw new Error("Overlay confirmation must use the shared opaque panel");
 report.overlay = { surface:"panel", buttons:"btn / pri", contrast:Object.fromEntries(Object.entries(report).filter(([name])=>name!=="overlay").map(([name,value])=>[name,{title:+ratio(value.tokens.text,value.tokens.panel).toFixed(2),details:+ratio(value.tokens["text-2"],value.tokens.panel).toFixed(2),primary:+ratio(value.tokens["on-accent"],value.tokens.accent).toFixed(2)}])) };
 if (Object.values(report.overlay.contrast).some(values=>Object.values(values).some(value=>value<4.5))) process.exitCode=1;
 console.log(JSON.stringify(report, null, 2));

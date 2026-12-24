@@ -46,7 +46,7 @@ const secretHTML = (field: string, label: string, value: string, shown: boolean)
   `<input id="vault-value-${field}" type="${shown ? "text" : "password"}" value="${esc(value)}" aria-label="${esc(label)}" autocomplete="off" spellcheck="false">` +
   iconButton(shown ? "eyeOff" : "eye", word(shown ? "hide" : "show"), ` data-vault="reveal" data-field="${field}" aria-pressed="${shown}"`, "vault-eye") + `</span></div>`;
 const labelledHTML = (label: string, value: string, id: string): string =>
-  `<div class="vault-secret"><span class="vault-field-label">${esc(label)}</span>${fieldHTML(label, value, { id })}</div>`;
+  `<div class="vault-secret"><span class="vault-field-label">${esc(label)}</span>${fieldHTML("", value, { id, label })}</div>`;
 
 function pageHTML(v: VaultView): string {
   const editing = v.editing, kind = v.kind!, composio = editing?.system === "composio";

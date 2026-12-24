@@ -409,6 +409,8 @@ test("the level on the composer's model button is in the dimmer secondary colour
   expect(said(".cmp-model .mp-ttext")).toMatch(/min-width: 0;.*overflow: hidden;/);
   expect(said(".cmp-model .mp-tname")).toMatch(/overflow: hidden;.*text-overflow: ellipsis;/);
   expect(said(".cmp-model .sel.mp-trigger")).toMatch(/color: var\(--text-2\);/);
+  expect(said('.cmp-model .sel.mp-trigger[aria-expanded="true"]:not(:disabled)')).toBe(" { color: var(--text); }");
+  expect(said('.cmp-model .sel.mp-trigger:is(:hover, [aria-expanded="true"]):not(:disabled) .mp-tlevel')).toBe(" { color: var(--text); }");
 });
 
 test("choosing a model keeps the depth when the new model offers it", async () => {
@@ -831,4 +833,10 @@ test("the persistent mode takes no shape under the pointer and turns violet when
   const styles = readFileSync(join(__dirname, "styles.css"), "utf8");
   expect([...styles.matchAll(/^\s*--persistent: (#[0-9a-f]{6});$/gm)].map(match => match[1])).toEqual(["#6a3ad6", "#a98bff"]);
   expect(said(".cb-depth-row")).toMatch(/grid-template-columns: 32px minmax\(0, 1fr\) 32px;/);
+});
+
+test("an effort slider's dot is drawn inside a box that is whole device pixels at every page zoom, so all come out alike", () => {
+  const css = readFileSync(join(__dirname, "model-picker.css"), "utf8");
+  expect(css).toContain(".mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--text-3) 0 1.6px, transparent 2.4px); }");
+  expect(css).toContain(".mc-dots { position: absolute; inset: 0 4px;");
 });

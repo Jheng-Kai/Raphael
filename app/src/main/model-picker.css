@@ -130,8 +130,8 @@
 .mc-range::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: 2px; background: var(--text); box-shadow: var(--tab-shadow); }
 .mc-track[data-empty]::before { display: none; }
 .mc-track[data-empty] .mc-range::-webkit-slider-thumb { visibility: hidden; }
-.mc-dots { position: absolute; inset: 0 12px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
-.mc-dot { display: block; width: 4px; height: 4px; border-radius: var(--r-pill); background: var(--text-3); }
+.mc-dots { position: absolute; inset: 0 4px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.mc-dot { display: block; width: 20px; height: 20px; background: radial-gradient(circle, var(--text-3) 0 1.6px, transparent 2.4px); }
 .mc-dot[data-dot=""] { opacity: 0.35; }
 .mc-dot[data-on="true"] { visibility: hidden; }
 .mc-stops { display: flex; grid-column: 1; justify-content: center; min-height: 1lh; }

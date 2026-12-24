@@ -1,5 +1,6 @@
-import { scene, click, hover, type, wait, waitCall, waitGone, key, room, newRoom, check, member } from "./steps.mjs";
+import { scene, click, hover, type, wait, waitCall, waitGone, key, room, newRoom, check, member, rightClick } from "./steps.mjs";
 
+const roomMenu = rightClick(".au-room-pane > .page-head");
 const eventRoutine = { id: 90, member_id: 1, title: "客戶來信草稿", prompt: "整理來信，準備草稿交給我。", schedule: null, enabled: true, last_run: 1792803600000, next_run: 1792807380000, last_checked: 1792807200000,
   when: { app: "Gmail", event: { tool: "mcp:Gmail/messages", arguments: { limit: 50 }, items: "messages", id: "id" }, filter: { field: "sender", equals: "client@example.com" } } };
 const failedRoutine = { id: 2, member_id: 1, title: "每日新聞", prompt: "每天早上整理日本語的新聞，做成一個網頁。", schedule: { kind: "daily", time: "08:00" }, enabled: true,
@@ -39,7 +40,7 @@ export default [
   scene("room-routing-fallback", "A saved routing fallback adds no line to the room", [room(1), check("p02-fallback")], { p02Fallback: true }),
   scene("meeting-open-room", "A centered chief event opens the meeting", [wait("[data-meeting-room]"), check("p02-meeting-event"), click("[data-meeting-room]"), wait(".au-room-heading b"), check("p02-meeting-open")], { p02Meeting: true }),
   scene("meeting-chief-event", "The chief private chat has one centered meeting link", [wait("[data-meeting-room]"), check("p02-meeting-event")], { p02Meeting: true }),
-  scene("room-role-assignment", "Room roles use shared dropdowns and save", [room(1), click("[data-room-menu]"), click('[data-pick="roles"]'), wait(".mb-dialog"), click('[data-dlg="role"][data-member="1"]'), click('[data-value="moderator"]'), click('[data-dlg="save"]'), wait(".au-room-heading b"), check("p02-roles"), click("[data-room-menu]"), click('[data-pick="roles"]'), wait(".mb-dialog")]),
+  scene("room-role-assignment", "Room roles use shared dropdowns and save", [room(1), roomMenu, click('[data-pick="roles"]'), wait(".mb-dialog"), click('[data-dlg="role"][data-member="1"]'), click('[data-value="moderator"]'), click('[data-dlg="save"]'), wait(".au-room-heading b"), check("p02-roles"), roomMenu, click('[data-pick="roles"]'), wait(".mb-dialog")]),
   scene("room-round-typing", "The current round speaker is named", [room(1), wait(".au-room-thinking"), check("room-thinking")], { roomThinking: true, p02Roles: true }),
   scene("room-mention-after-hop-limit", "Completed explicit mentions survive four handoffs", [room(1), check("p02-long-exchange")], { p02LongExchange: true, roomDiscussion: true }),
   scene("room-mention-after-turn-limit", "Replies survive the seventh turn", [room(1), check("p02-long-exchange")], { p02LongExchange: true, roomDiscussion: true }),
@@ -47,12 +48,12 @@ export default [
   scene("room-reply-status", "A stalled reply and a named member that passed are status lines saying why, never bubbles", [room(1), check("p02-reply-status")], { roomReplyStatus: true }),
   scene("room-wrapup-after-replies", "Chief conclusion follows completed reply intents", [room(1), check("room-wrapup"), check("p02-long-exchange")], { p02LongExchange: true, roomWrapup: true }),
   scene("primary-room-picker", "Room choices require the current chief, list the slimes only and never offer Raphael", [newRoom(), check("primary-room-picker"), click('[data-dlg="member"][data-member="2"]'), check("primary-room-picker"), click('[data-dlg="responder"]'), check("room-responder")], { primaryMember: 1 }),
-  scene("primary-room-members", "Room membership editor keeps the current chief required", [room(1), click('[data-room-menu]'), click('[data-pick="members"]'), check("primary-room-picker")], { primaryMember: 1 }),
+  scene("primary-room-members", "Room membership editor keeps the current chief required", [room(1), roomMenu, click('[data-pick="members"]'), check("primary-room-picker")], { primaryMember: 1 }),
   scene("compact-rooms", "Rooms in the compact picker", [{ action: "rooms-menu" }]),
   scene("new-room", "New room dialog", [newRoom()]),
   scene("room-group-menu", "New room group menu", [newRoom(), click('[data-dlg="group"]')]),
   scene("room-draft", "Room composer with a mention", [room(1), type("#room-message", "@小晴 請整理今天的上線進度。")]),
-  scene("room-menu", "Room actions", [room(1), click("[data-room-menu]")]),
+  scene("room-menu", "Room actions", [room(1), roomMenu]),
   scene("room-replies", "Named room replies and recipient chips", [room(1), check("room-replies")]),
   scene("room-discussion", "Colleagues disagree and hand off with named reply chips", [room(1), check("room-discussion")], { roomDiscussion: true }),
   scene("room-wrapup", "Raphael's wrap-up with owner decision and named next steps", [room(1), wait(".au-room-wrapup"), check("room-wrapup")], { roomWrapup: true }),
@@ -69,6 +70,6 @@ export default [
   scene("room-stop-after-reply", "Two Escapes after a member replied only stop the room: the messages stay, no wrap-up and no line for the member that had not spoken", [room(1), wait('.au-room-pane .composer[data-task-state="running"] .cmp-voice'), check("room-stop-before"), key("Escape"), key("Escape"), waitCall("rooms.stop"), wait('.au-room-pane .composer:not([data-task-state="running"])'), check("room-stop-quiet")], { roomThinking: true }),
   scene("room-stop", "Two Escapes stop the room through the shared composer slot", [room(1), wait('.au-room-pane .composer[data-task-state="running"] .cmp-voice'), key("Escape"),check("cancel-armed"),key("Escape"), check("room-stop")], { roomThinking: true }),
   scene("room-row-menu", "Room row actions, with header actions on compact screens", [{ action: "room-row-menu", id: 1 }, check("room-row-menu")]),
-  ...["rename", "members", "delete"].map(action => scene(`room-${action}`, `Room ${action} dialog`, [room(1), click("[data-room-menu]"), click(`[data-pick="${action}"]`), ...(action === "delete" ? [check("delete-confirmation"),click('.mb-confirm [data-dlg="delete"]'),waitGone(".mb-confirm"), waitGone(".au-room-pane:not([hidden])"), check("deleted-view")] : [])])),
+  ...["rename", "members", "delete"].map(action => scene(`room-${action}`, `Room ${action} dialog`, [room(1), roomMenu, click(`[data-pick="${action}"]`), ...(action === "delete" ? [check("delete-confirmation"),click('.mb-confirm [data-dlg="delete"]'),waitGone(".mb-confirm"), waitGone(".au-room-pane:not([hidden])"), check("deleted-view")] : [])])),
   scene("room-hover", "Room answer toolbar", [room(1), hover(".au-room-thread .ra .chat-message")]),
 ];

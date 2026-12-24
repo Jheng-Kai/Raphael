@@ -13,8 +13,9 @@
 .vault-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .vault-preview { max-height: 260px; overflow-x: hidden; overflow-y: auto; }
 .vault-preview { margin-inline: calc(-1 * var(--sp-2)); }
-.vault-preview .room-row { padding: var(--sp-1) var(--sp-2); }
-.vault-preview .room-row-name { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.vault-preview .room-row { padding: var(--sp-3) var(--sp-2); }
+.vault-preview .room-row-name { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); line-height: 18px; }
+.vault-preview .room-row-name strong { line-height: 20px; }
 .vault-preview .room-row-name > * { overflow: hidden; text-overflow: ellipsis; }
 .vault-preview .room-row-name small { font-size: var(--fs-xs); color: var(--text-3); }
 .vault.vault-page { margin-block: 0; }

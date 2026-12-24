@@ -373,8 +373,19 @@ it("draws a page again with what was typed when Settings is drawn again for anot
   expect(controller.view().draft).toBeNull();
 });
 
-it("the rows of an import stand on the line of the words above them, their fill reaching past it", () => {
+it("the rows of an import stand on the line of the words above them in the two-line form of a list, their wash reaching past it", () => {
   const css = readFileSync("src/main/vault.css", "utf8");
   expect(css).toContain(".vault-preview { margin-inline: calc(-1 * var(--sp-2)); }");
-  expect(css).toContain(".vault-preview .room-row { padding: var(--sp-1) var(--sp-2); }");
+  expect(css).toContain(".vault-preview .room-row { padding: var(--sp-3) var(--sp-2); }");
+  expect(css).toContain(".vault-preview .room-row-name strong { line-height: 20px; }");
+  expect(readFileSync("src/main/automations.css", "utf8")).not.toMatch(/room-row\[aria-pressed="true"\] \{ background/);
+});
+
+it("a field with its label above it says nothing inside it, and is still named by the label", async () => {
+  const { root, controller } = await setup();
+  await openPage(root, "contact");
+  const fields = [...root.querySelectorAll<HTMLInputElement>("#vault-label, #vault-hint")];
+  expect(controller.view().kind).toBe("contact");
+  expect(fields.map(input => [input.placeholder, input.getAttribute("aria-label") === input.closest(".vault-secret")?.querySelector(".vault-field-label")?.textContent]))
+    .toEqual([["", true], ["", true]]);
 });

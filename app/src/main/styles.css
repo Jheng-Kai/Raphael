@@ -377,6 +377,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .tabs .tab:is([aria-selected="true"], [aria-pressed="true"]) .n { color: var(--text-2); }
 .tabs.fill { display: flex; }
 .tabs.fill .tab { flex: 1; text-align: center; }
+.modal-body .tabs .tab { padding-inline: var(--card-pad); }
 .day-row { margin-top: var(--sp-3); }
 .chip.day-chip { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
 .chip.day-chip .chip-label { padding: 0 var(--sp-1) 0 var(--sp-2); font-weight: var(--weight-semibold); }
@@ -649,7 +650,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 :root[data-window-fixed] .ob-card { width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
 :root[data-window-fixed] :is([data-window-action="maximize"], [data-window-resize]) { display: none; }
 .ob-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); width: min(1080px, 100%); height: min(720px, 100%); min-height: 0; overflow: hidden; border: 1px solid var(--edge-rim); border-radius: var(--r-lg); background: var(--content); box-shadow: var(--pop); }
-.ob .cs-scrim { position: fixed; }
+.ob .cs-scrim, .modal .cs-scrim { position: fixed; }
 .ob-pane { display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
 .ob-body { overflow-x: hidden; overflow-y: auto; padding: calc(var(--sp-6) + var(--sp-2)) var(--sp-6) var(--sp-5); }
 .ob-col { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; width: min(100%, 640px); min-width: 0; margin-inline: auto; }

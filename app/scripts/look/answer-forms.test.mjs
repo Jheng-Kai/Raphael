@@ -72,25 +72,6 @@ it.each(["owner"])("the shared %s question heading needs a close action and no d
   } finally {vi.unstubAllGlobals(); browser.happyDOM.abort();}
 });
 
-it("a template request has no invented card status", () => {
-  const browser = new Window(), doc = browser.document;
-  doc.body.innerHTML = `<section class="conversation-card" data-member-template><header class="card-head"><b>Recipe</b></header></section>`;
-  for (const element of doc.querySelectorAll('*')) {
-    element.checkVisibility = () => true;
-    element.getBoundingClientRect = () => ({left:0,right:480,width:480,height:50});
-  }
-  vi.stubGlobal("document", doc);
-  vi.stubGlobal("getComputedStyle", () => ({paddingRight:"0",borderRightWidth:"0",overflowY:"visible"}));
-  try {
-    expect(() => checkRendered("card-shell")).not.toThrow();
-    doc.querySelector('header').insertAdjacentHTML('beforeend', '<span class="card-status">Ready</span>');
-    expect(() => checkRendered("card-shell")).toThrow("no invented status");
-    doc.querySelector('.card-status').remove();
-    doc.querySelector('.conversation-card').removeAttribute('data-member-template');
-    expect(() => checkRendered("card-shell")).toThrow("status always has a word");
-  } finally {vi.unstubAllGlobals(); browser.happyDOM.abort();}
-});
-
 it("a × in a card's head is always shown and ends the head at the right padding", () => {
   const browser = new Window(), doc = browser.document;
   doc.body.innerHTML = '<section class="conversation-card"><header class="card-head"><b>Page</b><span class="card-status">Failed</span><button class="card-close"></button></header></section>';

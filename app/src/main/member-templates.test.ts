@@ -40,6 +40,7 @@ test("preview shows skills, paused routines and a disabled row per requested con
   expect(document.querySelector<HTMLButtonElement>('[data-dlg="connect"]')!.disabled).toBe(true);
   const dialog = document.querySelector(".template-preview")!;
   expect(dialog.textContent!.split(t("template.noGrants"))).toHaveLength(2);
+  expect(dialog.querySelectorAll(".tpl-hero > .tpl-face svg.slime")).toHaveLength(1);
   expect(dialog.querySelector(".mb-dlg-act")!.firstElementChild!.matches("[data-template-notice]")).toBe(true);
   expect(dialog.querySelectorAll(".card-status, .card-well")).toHaveLength(0);
   const rows = dialog.querySelectorAll(".tpl-row:not([data-template-connection])");

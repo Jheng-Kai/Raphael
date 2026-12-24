@@ -144,3 +144,12 @@ test("a failed card says why under its title and keeps its retry at the foot, on
   card.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
   expect(card.querySelector(".card-failure-note")).toBeNull();
 });
+
+test("a status that does not fit beside a card's title takes a line of its own under it, and never squeezes the title", () => {
+  const css = readFileSync(resolve(import.meta.dirname, "card.css"), "utf8");
+  const head = ".conversation-card:not(.service-card, .composer-failure > .conversation-card) > .card-head:has(> .card-status)";
+  expect(css).toContain(`${head} { position: relative; flex-wrap: wrap; gap: var(--sp-1) 0; }`);
+  expect(css).toContain(`${head} > .card-heading { flex: 1 1 auto; }`);
+  expect(css).toContain(`${head}:has(> .card-heading > .mono) > .card-status { margin-left: calc(20px + var(--sp-2)); }`);
+  expect(css).toContain(`${head} > .card-close { position: absolute; top: 0; right: 0; }`);
+});

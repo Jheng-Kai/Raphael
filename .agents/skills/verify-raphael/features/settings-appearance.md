@@ -480,11 +480,13 @@ card kinds, counted list filters, a label and a one-line owner hint. The vault i
 team's (R-VAULT-08): every entry, program key and the Composio key reaches every member, with
 no member choice and no switch, on a new entry's page, an entry's page, an import or a row.
 The counted filters browse records; they are not setting-value controls.
-Use the shared fieldHTML and openMenu. Nothing in Safety is a box to tick (R-UI-174): the
+Use the shared fieldHTML and openMenu. A field with its label above it
+has no placeholder; the label names it. Nothing in Safety is a box to tick (R-UI-174): the
 rows of an imported file's preview are the group dialog's kind (`.room-row`, one button with
 `aria-pressed`), an entry's label over its site and the round check at the right edge, all
-chosen at first; a chosen row is filled the whole way with `--selected`. `vault-import-preview`
-leaves one entry out with the pointer moved away, so the picture shows a chosen row as it stays.
+chosen at first; the check alone says a row is chosen, no row is filled at rest and the pointer's wash is the
+only ground, and the two lines are a list's (20 and 18 px). `vault-import-preview`
+leaves one entry out with the pointer moved away, so the picture shows both states as they stay.
 Each entry is a row of Team skills' kind: its name over its site and hint, with nothing at its
 right. No row has a ⋯, and Settings has no right
 click (`settings-no-right-click`). Pressing the row opens the entry's own page in Safety's place

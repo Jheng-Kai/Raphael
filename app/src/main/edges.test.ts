@@ -64,6 +64,7 @@ test("a placeholder starts one step right of the caret, in typed fields and in t
 test("of a row of tabs only the chosen one has a fill, a dialog's title is 17 px and a page's 22 px, and the sidebar's list fades out above its foot", () => {
   expect(rule(styles, ".tabs .tab")).toContain("background: transparent;");
   expect(rule(styles, ".tabs .tab:hover")).toBe(" background: var(--wash); color: var(--text); ");
+  expect(rule(styles, ".modal-body .tabs .tab")).toBe(" padding-inline: var(--card-pad); ");
   expect(rule(styles, '.tabs .tab:is([aria-selected="true"], [aria-pressed="true"])')).toBe(" background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); ");
   expect(styles).not.toContain(".tabs.plain");
   expect(styles).toContain("--fs-lg: 17px; --fs-h1: 22px;");
