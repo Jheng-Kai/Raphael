@@ -1684,7 +1684,7 @@ export const tr = {
   "conn.err.auth": "Yetki verilmedi",
   "conn.err.network": "Oturum açma tamamlanmadı. Ağı ve hizmet durumunu kontrol edip yeniden oturum açın.",
   "conn.err.protocol": "Sunucu araçları kullanılamıyor. URL'sini kontrol edip araçları yeniden yükleyin; sorun sürerse sunucuyu güncelleyin.",
-  "conn.err.missing_secret": "Bu sunucusunda kayıtlı bir gizli bilgi eksik. Sunucuyu düzenle bölümünde gerekli parolaları ve ayarları geri yükleyin.",
+  "conn.err.missing_secret": "Bu sunucuda kayıtlı bir gizli bilgi eksik. Sunucuyu düzenle bölümünde gerekli parolaları ve ayarları geri yükleyin.",
   "conn.err.gone": "Bu sunucu aracı kullanılamıyor. Araçları yeniden yükleyin; sorun sürerse sunucuyu güncelleyin.",
   "conn.err.denied": "Oturum açma reddedildi",
   "conn.err.toolkit_not_allowed": "Composio bu uygulamanın oturum açmasına izin vermedi. Yeniden bağlanmayı deneyin.",
