@@ -45,17 +45,21 @@ test("a program key of any length saves, the value alone (R-LIMIT-01)", async ()
   await vi.waitFor(() => expect(field.value).toBe(""));
 });
 
-test("Retry on a key that could not be saved in a room puts the owner back in its field, the key still in it", async () => {
+test("a key that could not be saved in a room stays in its field, and the same Save sends it again", async () => {
   api.cardSave.mockRejectedValueOnce(new Error("Synthetic save failure"));
   const thread = room(secretCardHTML(key));
   const field = thread.querySelector<HTMLInputElement>("input[data-secret-input]")!;
+  const save = thread.querySelector<HTMLButtonElement>('[data-act="card-save"]')!;
   typed(field, "abc");
-  thread.querySelector<HTMLButtonElement>('[data-act="card-save"]')!.click();
-  await vi.waitFor(() => expect(thread.querySelector("[data-card-retry]")).not.toBeNull());
-  thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
-  expect(document.activeElement).toBe(field);
-  expect(field.value).toBe("abc");
+  save.click();
+  expect(save.disabled).toBe(true);
+  await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
+  expect(thread.querySelector("[data-card-retry]")).toBeNull();
+  await vi.waitFor(() => expect([field.value, field.readOnly, save.disabled]).toEqual(["abc", false, false]));
+  save.click();
   expect(api.cardSave).toHaveBeenCalledTimes(2);
+  expect(api.cardSave).toHaveBeenLastCalledWith("k1", "abc");
+  expect(thread.querySelector(".card-failure-note")).toBeNull();
   await vi.waitFor(() => expect(field.value).toBe(""));
 });
 

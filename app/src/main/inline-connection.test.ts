@@ -118,6 +118,23 @@ test("conversation key setup stays inline and sends secrets only to its own conn
   controller.disconnect();
 });
 
+test("Enter in a setup field sends again what the card's own Save sends", async () => {
+  api.connectorsToolkit.mockResolvedValue({ slug: "sample", name: "Sample", needs: "key", fields: [{ name: "key", label: "Key", secret: true, required: true }] });
+  const thread = document.createElement("div"); document.body.append(thread);
+  thread.innerHTML = connectorCardHTML({ id: "enter", app: "sample", name: "Sample", state: "pending", needs: "key", error: null, reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false });
+  const connect = vi.fn(async () => ({ connected: false, error: "key_rejected" }));
+  const controller = mountInlineConnectionSetup(thread, connect);
+  await vi.waitFor(() => expect(thread.querySelector("[data-setup-field]")).not.toBeNull());
+  const field = thread.querySelector<HTMLInputElement>("[data-setup-field]")!; field.value = "synthetic-entered-key";
+  const enter = () => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  enter();
+  await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
+  expect(thread.querySelector("[data-card-retry]")).toBeNull();
+  enter();
+  await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+  controller.disconnect();
+});
+
 test("an own server's card asks for its address and token from the card itself and sends them only to its connection", async () => {
   const thread = document.createElement("div"); document.body.append(thread);
   thread.innerHTML = connectorCardHTML({ id: "n8n-card", app: "n8n", name: "n8n", state: "pending", needs: "own_server", error: null, reconnect: false, tool_count: null, expires_at_ms: 0, resumed: false,
@@ -168,7 +185,7 @@ test("a secret card folds its catalog guide link and never reads the typed key f
  expect(api.connectorsToolkit).toHaveBeenCalledWith('sample'); controller.disconnect();
 });
 
-test("a failed guide opens a local retry without submitting the typed secret", async () => {
+test("a failed guide is retried by its own button without submitting the typed secret", async () => {
   const { secretCardHTML, carryTyped } = await import("./secret-card");
   const { patchThread } = await import("./thread-diff");
   api.connectorsToolkit.mockResolvedValue({slug:"sample", name:"Sample", needs:"key", fields:[], guide_url:"https://example.invalid/keys"});
@@ -189,11 +206,12 @@ test("a failed guide opens a local retry without submitting the typed secret", a
   thread.querySelector<HTMLButtonElement>("[data-card-disclosure]")!.click();
   thread.querySelector<HTMLButtonElement>("[data-secret-guide-open]")!.click();
   redraw(2);
-  await vi.waitFor(() => expect(thread.querySelector("[data-card-retry]")).not.toBeNull());
+  await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
+  expect(thread.querySelector("[data-card-retry]")).toBeNull();
   redraw(3);
   expect(thread.querySelector(".card-detail")?.hasAttribute("hidden")).toBe(false);
   expect(thread.querySelector<HTMLInputElement>("[data-secret-input]")?.value).toBe(field.value);
-  thread.querySelector<HTMLButtonElement>("[data-card-retry]")!.click();
+  thread.querySelector<HTMLButtonElement>("[data-secret-guide-open]")!.click();
   await vi.waitFor(() => expect(api.openExternalUrl).toHaveBeenCalledTimes(2));
   expect(field.value).toBe("synthetic-unsent-key"); expect(connect).not.toHaveBeenCalled();
   expect(JSON.stringify(api.openExternalUrl.mock.calls)).not.toContain("synthetic-unsent-key");

@@ -39,11 +39,12 @@ describe("owner question card", () => {
     thread.innerHTML = ownerQuestionHTML(question);
     const dispose = mountOwnerQuestions(thread, vi.fn());
     thread.querySelector<HTMLButtonElement>("[data-owner-option]")!.click();
-    await vi.waitFor(() => expect(thread.querySelector("[data-card-retry]")).not.toBeNull());
+    await vi.waitFor(() => expect(thread.querySelector(".card-failure-note")).not.toBeNull());
+    expect(thread.querySelector("[data-card-retry]")).toBeNull();
     vi.mocked(ownerQuestionAnswer).mockClear();
     const close = thread.querySelector<HTMLButtonElement>('[data-owner-answer="cancel"]')!;
     close.click();
-    expect(thread.querySelector("[data-card-retry]")).toBeNull();
+    expect(thread.querySelector(".card-failure-note")).toBeNull();
     expect(ownerQuestionAnswer).not.toHaveBeenCalled();
     close.click();
     expect(ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith(question.id, null);

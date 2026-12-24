@@ -452,15 +452,19 @@ it("locks the entry while saving and restores the draft on failure", async () =>
   expect(controller.dirty()).toBe(true);
 });
 
-it("a failed vault read ends processing and Retry replaces the notice with the list", async () => {
+it("a failed vault read says so on one quiet card with Retry, and Retry brings the filters and the list", async () => {
   api.connectorsStatus.mockResolvedValue({ connectors: [] });
   api.core.mockRejectedValueOnce(new Error("unavailable")).mockImplementation(reply);
   const root = document.createElement("div");
   document.body.append(root);
   const controller = createVault(root, () => { root.innerHTML = vaultHTML(controller.view()); });
   await controller.load();
-  expect(root.querySelector('[role="alert"]')?.textContent).toContain(t("vault.error"));
-  expect(root.querySelector(".empty-card")).toBeNull();
+  const card = root.querySelector('[role="alert"]')!;
+  expect(card.textContent).toContain(t("vault.error"));
+  expect(card.className).toBe("empty-card vault-failed");
+  expect(card.querySelector('[data-vault="retry"]')).not.toBeNull();
+  expect(root.querySelectorAll(".empty-card")).toHaveLength(1);
+  expect(root.querySelector('[data-vault="filter"]')).toBeNull();
   expect(root.textContent).not.toContain(t("vault.busy"));
   click(root, '[data-vault="retry"]');
   expect(root.textContent).toContain(t("vault.busy"));
@@ -507,4 +511,40 @@ it("a removal disables Back and Delete and returns to the failed action with the
   await vi.waitFor(() => expect(remove().disabled).toBe(false));
   expect(document.activeElement).toBe(remove());
   expect(root.querySelector<HTMLInputElement>("#vault-label")!.value).toBe("Draft");
+});
+
+it("the pressed button shows the work in its own place and no line is put above the page", async () => {
+  const { root } = await setup();
+  await openPage(root, "login");
+  let done!: () => void;
+  api.core.mockImplementation(method => method === "vault.update" ? new Promise(resolve => { done = () => resolve({}); }) : reply(method));
+  root.querySelector<HTMLInputElement>("#vault-label")!.value = "Renamed";
+  const before = [...root.querySelector(".vault-page")!.children].map(node => node.className);
+  click(root, '[data-vault="save"]');
+  const save = root.querySelector<HTMLButtonElement>('[data-vault="save"]')!;
+  expect([save.getAttribute("aria-busy"), save.disabled, save.textContent]).toEqual(["true", true, t("vault.save")]);
+  expect(save.querySelector(":scope > .spin[aria-hidden]")).not.toBeNull();
+  expect(root.querySelector('[data-vault="remove"]')!.hasAttribute("aria-busy")).toBe(false);
+  const said = root.querySelector('[role="status"]')!;
+  expect([said.className, said.textContent]).toEqual(["vault-said", t("vault.busy")]);
+  expect([...root.querySelector(".vault-page")!.children].filter(node => node !== said).map(node => node.className)).toEqual(before);
+  const css = readFileSync("src/main/vault.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.vault-said \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\);/m);
+  expect(css).toContain('.vault .btn[aria-busy="true"] { position: relative; color: transparent; }\n.vault .btn[aria-busy="true"] > .spin { position: absolute; inset: 0; margin: auto; }');
+  done();
+  await vi.waitFor(() => expect(root.querySelector(".vault-page")).toBeNull());
+});
+
+it("a refused save says why on the form's column, the way a refused field does", async () => {
+  const { root } = await setup();
+  await openPage(root, "login");
+  api.core.mockImplementation(method => method === "vault.update" ? Promise.reject(new Error("no")) : reply(method));
+  root.querySelector<HTMLInputElement>("#vault-label")!.value = "Renamed";
+  click(root, '[data-vault="save"]');
+  await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull());
+  const alert = root.querySelector('[role="alert"]')!;
+  expect([alert.className, alert.parentElement!.className]).toEqual(["note", "vault-form"]);
+  expect(alert.querySelector(".st.err > .dot.err")).not.toBeNull();
+  expect(alert.nextElementSibling?.matches(".vault-actions")).toBe(true);
+  expect(readFileSync("src/main/vault.css", "utf8").replace(/\r\n/g, "\n")).toContain(".vault .note > .st { align-items: baseline; white-space: normal; }");
 });

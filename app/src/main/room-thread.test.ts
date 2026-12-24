@@ -187,6 +187,7 @@ test("a side thread names both askers and keeps approvals scrollable above its c
   const applied = (node: Element) => [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)].filter(match =>
     !match[1]!.includes("@") && node.matches(match[1]!.trim())).map(match => match[2]).join(" ");
   expect(applied(dock)).toContain("max-height: calc(100% - var(--row-lead");
+  expect(applied(dock)).toContain("min-height: 0");
   expect(applied(slot)).toContain("flex: 0 1 auto");
   expect(applied(list)).toContain("overflow-y: auto");
   pane.classList.add("ra-stage", "is-page");

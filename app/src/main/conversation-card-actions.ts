@@ -33,6 +33,13 @@ export function mountConversationCardActions(thread: HTMLElement, manageConnecti
     if (input) syncSecretSave(input);
   };
   thread.addEventListener("input", fieldsChanged);
+  thread.addEventListener("keydown", event => {
+    const field = (event.target as Element).closest<HTMLInputElement>("input[data-secret-input]");
+    if (!field || event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    const save = field.closest(".secret-card")?.querySelector<HTMLButtonElement>('[data-act="card-save"]');
+    if (save && !save.disabled) save.click();
+  });
   thread.addEventListener("click", event => {
     const target = event.target as Element;
     const shared = target.closest<HTMLElement>('[data-act^="pairing-"], [data-act^="template-"], [data-act="bot-link"]');

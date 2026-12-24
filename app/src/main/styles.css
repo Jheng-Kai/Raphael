@@ -775,6 +775,9 @@ button.ob-tile:disabled { opacity: 0.55; cursor: default; }
 .ob-tx .ds:has(> .st) { white-space: normal; }
 .ob-tx .ds .st { display: flex; align-items: flex-start; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .ob-tx .ds .st > .dot { flex: none; margin-top: 0.45em; }
+.ob-tx .ds.is-state:has(> .st) { white-space: nowrap; }
+.ob-tx .ds.is-state .st { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-tx .ds.is-state .st > .dot { display: inline-block; margin: 0 var(--sp-1) 0 0; vertical-align: 1px; }
 .ob-tile.wide .ds { white-space: normal; overflow-wrap: anywhere; }
 .ob-ctl { display: inline-flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); min-width: 0; }
 .ob-ctl:empty { display: none; }
