@@ -508,3 +508,25 @@ it("a removal disables Back and Delete and returns to the failed action with the
   expect(document.activeElement).toBe(remove());
   expect(root.querySelector<HTMLInputElement>("#vault-label")!.value).toBe("Draft");
 });
+
+it("the pressed button shows the work in its own place and no line is put above the page", async () => {
+  const { root } = await setup();
+  await openPage(root, "login");
+  let done!: () => void;
+  api.core.mockImplementation(method => method === "vault.update" ? new Promise(resolve => { done = () => resolve({}); }) : reply(method));
+  root.querySelector<HTMLInputElement>("#vault-label")!.value = "Renamed";
+  const before = [...root.querySelector(".vault-page")!.children].map(node => node.className);
+  click(root, '[data-vault="save"]');
+  const save = root.querySelector<HTMLButtonElement>('[data-vault="save"]')!;
+  expect([save.getAttribute("aria-busy"), save.disabled, save.textContent]).toEqual(["true", true, t("vault.save")]);
+  expect(save.querySelector(":scope > .spin[aria-hidden]")).not.toBeNull();
+  expect(root.querySelector('[data-vault="remove"]')!.hasAttribute("aria-busy")).toBe(false);
+  const said = root.querySelector('[role="status"]')!;
+  expect([said.className, said.textContent]).toEqual(["vault-said", t("vault.busy")]);
+  expect([...root.querySelector(".vault-page")!.children].filter(node => node !== said).map(node => node.className)).toEqual(before);
+  const css = readFileSync("src/main/vault.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.vault-said \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\);/m);
+  expect(css).toContain('.vault .btn[aria-busy="true"] { position: relative; color: transparent; }\n.vault .btn[aria-busy="true"] > .spin { position: absolute; inset: 0; margin: auto; }');
+  done();
+  await vi.waitFor(() => expect(root.querySelector(".vault-page")).toBeNull());
+});
