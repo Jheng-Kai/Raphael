@@ -715,8 +715,11 @@ input.field-centred:placeholder-shown { text-align: start; padding-inline-start:
 .menu.lang-menu:has(> .lang-search) { height: 528px; }
 .lang-menu > .lang-list { flex: 1; min-height: 0; max-height: none; padding: var(--menu-pad); }
 .lang-menu .menu-choice, .lang-panel .lang-item { gap: 6px; }
+.lang-list > * + * { margin-top: var(--menu-gap); }
+.menu .mzone { flex: none; font-size: var(--fs-sm); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .lang-menu .msource { flex: none; margin-left: auto; padding-left: var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
 .lang-search { display: flex; flex: none; align-items: center; gap: var(--sp-2); height: 44px; padding: 0 var(--card-pad); border-bottom: var(--hair) solid var(--dialog-edge); color: var(--text-3); }
+:where(:root[data-keys]) .lang-search:focus-within { border-bottom-color: var(--focus); }
 .lang-search > .i { width: var(--menu-mark); height: var(--menu-mark); margin-inline: calc((16px - var(--menu-mark)) / 2); }
 .lang-search input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: var(--fs-sm); color: var(--text); }
 .lang-search input::-webkit-search-cancel-button { display: none; }

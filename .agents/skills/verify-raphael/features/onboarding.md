@@ -15,7 +15,7 @@ the window's creation and again whenever its theme changes, so no light strip sh
 `after-onboarding` those at its end: one size and one place request in all, none after the guide.
 The welcome's language is a quiet button at the card's top left (globe, the language's own name, chevron; its
 name is its aria-label) that opens the language picker (language-picker.ts: each language in its own script, a
-search field once there are more than eight).
+search field once there are more than eight, the check at the right end of the chosen row).
 
 A welcome, the first slime (its look and its name), then three steps that are each a choice, then entry into the usable
 app with first-run state saved. There are no practice lessons, no microphone step and no completion screen. Everything sits in one card of a designed size (at most 1080 x 720) in the middle of
