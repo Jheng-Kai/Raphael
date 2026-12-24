@@ -34,7 +34,7 @@ test("subscription cards show readiness and only their applicable action; login 
   await controller.load();
   const cards = root.querySelectorAll(".cli-card:not([data-chatgpt-card])");
   expect(cards).toHaveLength(5);
-  expect(cards[0].textContent).toContain("已登入\u00a0· v2.1.69");
+  expect(cards[0].textContent).toContain("已登入 ·\u00a0v2.1.69");
   const unplug = cards[0].querySelector<HTMLElement>('[data-cli-disconnect="claude"]')!;
   expect(unplug.getAttribute("aria-label")).toBe("中斷連線 Claude Code");
   expect(unplug.querySelector("svg path")?.getAttribute("d")).toBe("m19 5 3-3");
@@ -140,7 +140,7 @@ test("a sign-in brings the window forward, tells the owner once what it means, a
   expect(api.mainWindowForward).toHaveBeenCalledTimes(2);
   expect(api.chatgptModels).toHaveBeenCalledOnce();
   expect(root.querySelector('[role="alert"]')).toBeNull();
-  expect(root.querySelector("[data-chatgpt-card] .ds")!.textContent).toBe("使用 ChatGPT 方案\u00a0· owner@example.test");
+  expect(root.querySelector("[data-chatgpt-card] .ds")!.textContent).toBe("使用 ChatGPT 方案 ·\u00a0owner@example.test");
   expect(document.querySelector(".mb-confirm")!.textContent).toContain("你正在使用 ChatGPT 方案");
   api.openExternalUrl.mockResolvedValueOnce(undefined);
   document.querySelector<HTMLButtonElement>('.mb-confirm [data-dlg="usage"]')!.click();
@@ -156,7 +156,7 @@ test("a signed-in ChatGPT row says it is using the plan, with the account when t
     return root.querySelector("[data-chatgpt-card] .ds")!.textContent!;
   };
   expect(status({ signed_in: true, plan_scope_granted: true })).toBe("使用 ChatGPT 方案");
-  expect(status({ signed_in: true, email: "owner@example.test", plan_scope_granted: true })).toBe("使用 ChatGPT 方案\u00a0· owner@example.test");
+  expect(status({ signed_in: true, email: "owner@example.test", plan_scope_granted: true })).toBe("使用 ChatGPT 方案 ·\u00a0owner@example.test");
   expect(status({ signed_in: false })).toBe("未登入");
 });
 

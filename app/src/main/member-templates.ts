@@ -141,7 +141,7 @@ export function templateContents(template: MemberTemplate, warnings: ScanFinding
         cardDisclosureHTML(`template-skill-${index}`, full(body) + Object.entries(skill.files || {}).map(([path, content]) => `<div class="template-field"><h4>${esc(path)}</h4>${full(content)}</div>`).join("")) + `</div></div>`;
     }).join("") + `</div><p class="tpl-foot">${esc(t("store.arriveOff"))}</p></section>` : "";
   const routines = template.routines.length ? `<section class="tpl-sec">${count(t("template.routines"), template.routines.length)}<div class="tpl-card">` +
-    template.routines.map((r, index) => `<div class="tpl-row" data-tpl-routine>${ico("repeat")}<div class="tpl-row-t"><b>${esc(r.title)}</b>${summary(`${routineSentenceHTML(r)} · ${esc(t("computer.routinePaused"))}`)}` +
+    template.routines.map((r, index) => `<div class="tpl-row" data-tpl-routine>${ico("repeat")}<div class="tpl-row-t"><b>${esc(r.title)}</b>${summary(`${routineSentenceHTML(r)} ·\u00a0${esc(t("computer.routinePaused"))}`)}` +
       (r.prompt.trim() && r.prompt.trim() !== template.instructions.trim() ? cardDisclosureHTML(`template-routine-${index}`, full(r.prompt)) : "") + `</div></div>`).join("") + `</div></section>` : "";
   const apps = template.connections.length ? `<section class="tpl-sec"><h4>${esc(t("template.connections"))}</h4><div class="tpl-apps">` +
     template.connections.map(app => `<span class="tpl-app">${appMarkHTML(app)}<span>${esc(connectionName(app))}</span></span>`).join("") + `</div></section>` : "";

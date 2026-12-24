@@ -11490,11 +11490,11 @@ export function checkRendered(name, context = {}) {
       const holder = owner ?? block(price);
       const room = holder.clientWidth - parseFloat(frame.paddingLeft) - parseFloat(frame.paddingRight);
       let cursor = 0;
-      const pieces = text.split(/[ \u00a0]· /u);
+      const pieces = text.split(/[ \u00a0]·[ \u00a0]/u);
       for (const [index, part] of pieces.entries()) {
-        const first = at(cursor, false), last = at(cursor + part.length + (index < pieces.length - 1 ? 2 : 0), true);
+        const first = at(index ? cursor - 2 : cursor, false), last = at(cursor + part.length, true);
         cursor += part.length + 3;
-        if (!part.trim() || !first || !last) continue;
+        if (!part.trim() || !first || !last || first.node.parentElement.closest('.price-words')) continue;
         const range = document.createRange();
         range.setStart(first.node, first.offset); range.setEnd(last.node, last.offset);
         parts++;
@@ -12915,7 +12915,7 @@ export function checkRendered(name, context = {}) {
     const mark = card.querySelector('.mono'), markStyle = mark && getComputedStyle(mark);
     require(visible(mark) && mark.querySelector('svg.logo path'), "R-UI-34: the service's own drawn mark");
     if (mark) require(markStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(markStyle.borderTopWidth) === 0, "R-UI-34: the mark is bare, on no tile");
-    const buttons = [...card.querySelectorAll('.card-actions > button')].filter(visible);
+    const buttons = [...card.querySelectorAll('.card-actions button')].filter(visible);
     require(buttons.map(button => button.textContent.trim()).join('|') === (waiting ? '允許一次|一律允許|拒絕' : '允許一次|拒絕'), 'permission actions keep once/always semantics with primary first and the no last');
     require(buttons.at(-1).dataset.act === 'perm-deny' && !card.querySelector('.card-close'), 'declining is a button beside the yes, with no ×');
     require(buttons[0].classList.contains('pri') && buttons.every(button => !button.disabled), 'answers are available');

@@ -133,19 +133,20 @@ describe("Raphael's entry at the top of the sidebar", () => {
 
   test("keeps the line a member's row would show, for the rail's card: the words not yet sent as they are typed, a question that waits, or the last line (R-SIDE-10)", () => {
     const { proactive, state } = mount();
-    const line = (): unknown[] => [$(".rz-entry").dataset.line, $(".rz-entry").dataset.lineKind];
+    const line = (): string | undefined => $(".rz-entry").dataset.line;
     proactive.draw();
-    expect(line()).toEqual(["", ""]);
+    expect(line()).toBe("");
     state.member = { ...state.member, preview: "今天有\n三件事" }; proactive.draw();
-    expect(line()).toEqual(["今天有 三件事", ""]);
+    expect(line()).toBe("今天有 三件事");
     writeDraftWords("member:0:main", { text: "好" });
     $("#side").dispatchEvent(new Event("sidebar-draw"));
-    expect(line()).toEqual([t("members.draft", { p0: "好" }), "is-draft"]);
+    expect(line()).toBe(t("members.draft", { p0: "好" }));
     writeDraftWords("member:0:main");
     $("#side").dispatchEvent(new Event("sidebar-draw"));
-    expect(line()).toEqual(["今天有 三件事", ""]);
+    expect(line()).toBe("今天有 三件事");
     state.member = { ...state.member, waiting: true }; proactive.draw();
-    expect(line()).toEqual([t("members.waiting", { p0: "今天有 三件事" }), "is-wait"]);
+    expect(line()).toBe(t("members.waiting", { p0: "今天有 三件事" }));
+    expect($(".rz-entry").hasAttribute("data-line-kind")).toBe(false);
   });
 });
 

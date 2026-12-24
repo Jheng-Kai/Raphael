@@ -2,6 +2,7 @@
 .side-edge { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: 6px; cursor: col-resize; touch-action: none; outline: none; }
 .side-edge::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 0; border-right: 0.5px solid var(--wash); transition: border-color 0.16s ease; }
 .side-edge:hover::after, :root[data-keys] .side-edge:focus-visible::after, .side-edge.is-dragging::after { border-right-color: var(--line-lit); }
+:root[data-keys] .side-edge:focus-visible { outline-offset: -2px; }
 .edge-shield { position: fixed; inset: 0; z-index: 400; cursor: col-resize; user-select: none; }
 .side .btn.icon:hover:not(:disabled) { background: var(--hover); }
 .side .btn.icon:active:not(:disabled) { background: var(--pressed); }

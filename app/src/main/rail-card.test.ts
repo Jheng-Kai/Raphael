@@ -27,7 +27,7 @@ const LIST: MembersList = {
   groups: [],
 };
 const view = (list = LIST): ColumnView => ({ list, current: 0, previews: new Map(list.members.map(m => [m.id, m.preview ?? ""])), folded: new Set(), fresh: new Set() });
-const ENTRY = '<button type="button" class="rz-entry" aria-label="Raphael · New message" data-name="Raphael" data-line="Three things for today" data-line-kind=""><span class="av" data-presence-member="0" aria-hidden="true"></span></button>';
+const ENTRY = '<button type="button" class="rz-entry" aria-label="Raphael · New message" data-name="Raphael" data-line="Three things for today"><span class="av" data-presence-member="0" aria-hidden="true"></span></button>';
 
 const nav = (): HTMLElement => document.getElementById("nav")!;
 const card = (): HTMLElement => document.getElementById("rail-card")!;

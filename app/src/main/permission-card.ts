@@ -58,13 +58,16 @@ function standingPermission(card: PermissionCard): string {
   return t("perm.always");
 }
 
+const commandHTML = (command: string): string =>
+  command.split(/(\s+)/).map(piece => piece.includes("-") ? `<span>${esc(piece)}</span>` : esc(piece)).join("");
+
 function actionHTML(card: PermissionCard, answerable: boolean): string {
   if (!waitsForYes(card)) return "";
   const on = (act: string): string => ` data-act="${act}" data-card="${esc(card.id)}" data-source="${esc(card.source)}"${answerable ? "" : " disabled"}`;
   return btn(esc(t(card.kind === "local_command" ? "local.allow" : "perm.once")), "sm pri", on("perm-once")) +
     (card.always ? btn(esc(standingPermission(card)), "sm", on("perm-always")) : "") +
-    btn(esc(t(card.kind === "local_access" ? "local.deny" : "perm.deny")), "sm", on("perm-deny")) +
-    (card.kind === "local_access" ? btn(esc(t("local.never")), "sm card-quiet", on("perm-never")) : "");
+    `<span class="card-refusals">` + btn(esc(t(card.kind === "local_access" ? "local.deny" : "perm.deny")), "sm", on("perm-deny")) +
+    (card.kind === "local_access" ? btn(esc(t("local.never")), "sm card-quiet", on("perm-never")) : "") + `</span>`;
 }
 
 export function permissionCardHTML(card: PermissionCard, answerable = true, memberName?: string, stopped = false): string {
@@ -89,7 +92,7 @@ export function permissionCardHTML(card: PermissionCard, answerable = true, memb
   }).join("") + `<p class="card-body">${linkedText(card.message.body)}</p>` : "";
   const quiet = stopped && card.state === "cancelled";
   const outcome = !waiting && !quiet ? `<p class="card-body">${esc(permissionStateText(card))}</p>` : "";
-  const details = `<div class="card-well">${outcome}${card.message ? message : localCard(card) ? `<pre class="local-command">${esc(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
+  const details = `<div class="card-well">${outcome}${card.message ? message : localCard(card) ? `<pre class="local-command">${commandHTML(card.summary)}</pre>${card.reason ? `<p class="card-body">${esc(card.reason)}</p>` : ""}` : `<div class="card-field"><span>${esc(nameOf(card))}</span><span>${linkedText(card.summary)}</span></div>`}</div>`;
   return cardHTML({
     title, markdownTitle: !!own, mark: markOf(card),
     status: waiting ? "waiting" : card.state === "allowed" || card.state === "always" ? "done" : "ready",

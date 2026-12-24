@@ -2,7 +2,7 @@ import { zoneLabel } from "./timezones";
 import { presenceAttributes, slimeFaceHTML } from "./slime";
 import { RAPHAEL_SLIME, raphaelName } from "./raphael";
 import { catalogs, t } from "./i18n";
-import { esc, ico } from "./ui";
+import { dotted, esc, ico } from "./ui";
 import { formatClock, formatDate } from "./format";
 import type { MessageKey } from "./i18n/zh-TW";
 import type { Member, MemberGroup, MemberSource, MembersList, Routine } from "./types";
@@ -192,7 +192,7 @@ export function routineSentence(routine: RoutineTrigger, showWindow = true): Ret
 
 export function routineSentenceHTML(routine: RoutineTrigger): string {
   const sentence = routineSentence(routine);
-  return `<span class="routine-sentence">${ico(sentence.icon)}<strong>${esc(sentence.verb)}</strong> <span class="routine-object">${esc(sentence.object)}</span></span>`;
+  return `<span class="routine-sentence">${ico(sentence.icon)}<strong>${esc(sentence.verb)}</strong> <span class="routine-object">${esc(dotted(sentence.object))}</span></span>`;
 }
 
 export function routineText(routine: RoutineTrigger): string {

@@ -14,7 +14,7 @@ export function installFocusKeys(doc: Document = document): () => void {
   };
   const onMove = (event: PointerEvent): void => {
     if (!event.movementX && !event.movementY) return;
-    if (event.target instanceof Element && event.target.closest("button")) root.setAttribute(POINTER_ATTRIBUTE, "");
+    if (!root.hasAttribute(POINTER_ATTRIBUTE) && event.target instanceof Element && event.target.closest("button")) root.setAttribute(POINTER_ATTRIBUTE, "");
   };
   doc.addEventListener("keydown", onKey, true);
   doc.addEventListener("pointerdown", onPointer, true);

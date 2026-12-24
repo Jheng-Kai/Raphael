@@ -397,7 +397,7 @@ test("the viewer is dark in both themes, with bare close and copy at the window'
   const rule = (selector: string): string => { const at = css.indexOf(`\n${selector} {`); expect(at, selector).toBeGreaterThan(-1); return css.slice(at).split("}")[0]!; };
   const scrim = rule(".mb-scrim.media-lightbox");
   for (const part of ["--lb-rail: calc(36px + 2 * var(--sp-2));", "--focus: var(--photo-mark);", "padding: calc(var(--window-controls-height) + var(--lb-rail)) var(--lb-side) var(--lb-rail);",
-    "background: color-mix(in srgb, var(--photo-ground) 96%, transparent);"]) expect(scrim).toContain(part);
+    "background: var(--photo-ground);"]) expect(scrim).toContain(part);
   expect(rule(".media-lightbox .lb-img")).toContain("max-width: min(1400px, calc(100vw - 2 * var(--lb-side))); max-height: calc(100vh - var(--window-controls-height) - 2 * var(--lb-rail));");
   expect(rule(".media-lightbox .lb-card > .btn.icon:is(.lb-close, .lb-copy)")).toContain("position: fixed; top: calc(var(--window-controls-height) + var(--sp-3)); right: var(--sp-3);");
   expect(rule(".media-lightbox .lb-card .btn.icon:is(.lb-close, .lb-copy, .lb-foot *)")).toContain("border-radius: var(--r-pill); background: transparent; box-shadow: none; color: var(--photo-edge);");

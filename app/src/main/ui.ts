@@ -115,7 +115,7 @@ export type IconName = keyof typeof ICON;
 export const ico = (name: IconName): string =>
   `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
 
-export const dotted = (text: string): string => text.replace(/ · /g, "\u00a0· ");
+export const dotted = (text: string): string => text.replace(/ · /g, " ·\u00a0");
 
 export function row(t: string, d = "", ctl = "", o: { cls?: string; attrs?: string } = {}): string {
   return (

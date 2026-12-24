@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { KEYS_ATTRIBUTE, POINTER_ATTRIBUTE, installFocusKeys } from "./focus-keys";
 
 const keyed = (): boolean => document.documentElement.hasAttribute(KEYS_ATTRIBUTE);
@@ -84,6 +84,10 @@ describe("the focus rings follow the keyboard only", () => {
     expect(pointing()).toBe(false);
     move(row, 4);
     expect(pointing()).toBe(true);
+    const write = vi.spyOn(document.documentElement, "setAttribute");
+    move(row, 4);
+    expect(write).not.toHaveBeenCalled();
+    write.mockRestore();
     press(document.body, "ArrowDown");
     expect(pointing()).toBe(false);
     stop();

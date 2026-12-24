@@ -323,7 +323,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .btn.team-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mb-scrim.media-lightbox.again { animation: none; }
-.mb-scrim.media-lightbox { --lb-rail: calc(36px + 2 * var(--sp-2)); --lb-side: var(--sp-4); --focus: var(--photo-mark); padding: calc(var(--window-controls-height) + var(--lb-rail)) var(--lb-side) var(--lb-rail); background: color-mix(in srgb, var(--photo-ground) 96%, transparent); }
+.mb-scrim.media-lightbox { --lb-rail: calc(36px + 2 * var(--sp-2)); --lb-side: var(--sp-4); --focus: var(--photo-mark); padding: calc(var(--window-controls-height) + var(--lb-rail)) var(--lb-side) var(--lb-rail); background: var(--photo-ground); }
 .mb-scrim.media-lightbox:has(.lb-foot) { --lb-side: clamp(72px, 10vw, 160px); }
 .media-lightbox .lb-card { position: relative; max-width: 100%; max-height: 100%; overflow: hidden; border-radius: var(--r-lg); background: var(--surface-2); }
 .media-lightbox .btn.lb-retry { max-width: 100%; background: var(--surface-2); }

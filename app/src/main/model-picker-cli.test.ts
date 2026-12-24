@@ -306,3 +306,10 @@ test("a member in the persistent mode stays in it through the chooser, which sho
   expect(document.querySelector<HTMLInputElement>(".mc-range")!.dataset.levels).toBe("low,,high,,");
   click('[data-dlg="use"]'); expect(choose).toHaveBeenCalledExactlyOnceWith("cli:codex:luna?effort=high");
 });
+
+test("the foot names the model on one line and where it comes from on the next, so no dot hangs at a line's end", () => {
+  mount(); click('[data-model="cli:claude:opus"]');
+  const [first, second] = document.querySelector(".mc-selection")!.textContent!.split("\n");
+  expect(first).toBe(`${t("chooser.selection")}Claude Opus 5.5`);
+  expect(second).toMatch(/^Claude Code.* ·\u00a0/);
+});
