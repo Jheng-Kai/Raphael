@@ -7732,7 +7732,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "reaction-bar") {
     const bar = document.querySelector('#app-popover.reaction-bar');
-    require(visible(bar), "the quick bar is open");
+    require(visible(bar) && bar.getAttribute("role") === "group" && bar.getAttribute("aria-label"), "the quick bar is a named group");
     const slots = [...bar.querySelectorAll('[data-quick]')];
     require(slots.map(slot => slot.dataset.quick).join(" ") === "👍 😂 👎 ❤️ 🎉 +", "five quick reactions in the fixed order, then every emoji");
     const tops = slots.map(slot => Math.round(slot.getBoundingClientRect().top));

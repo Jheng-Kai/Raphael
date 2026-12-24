@@ -85,11 +85,16 @@ test("the page's preview shows under the pointer after a moment, only bounded pi
   expect(card.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,cG5n");
   a!.dispatchEvent(new PointerEvent("pointerout", { bubbles: true }));
   expect(document.querySelector(".link-hover")).toBeNull();
-  b!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  b!.setAttribute("aria-describedby", "context");
+  b!.focus();
   await vi.advanceTimersByTimeAsync(400);
+  const preview = document.querySelector<HTMLElement>(".link-hover")!;
+  expect(preview.id).toBeTruthy();
+  expect(b!.getAttribute("aria-describedby")).toBe("context " + preview.id);
   expect(document.querySelector(".link-hover img")).toBeNull();
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
   expect(document.querySelector(".link-hover")).toBeNull();
+  expect(b!.getAttribute("aria-describedby")).toBe("context");
   previews.pause();
 });
 

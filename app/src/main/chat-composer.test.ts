@@ -192,7 +192,9 @@ test("plus only attaches, and the permission mode is its own named control on th
  const picker=view.el.querySelector<HTMLInputElement>(".cmp-picker")!,pick=vi.spyOn(picker,"click");
  view.el.querySelector<HTMLButtonElement>(".cmp-attach")!.click();
  expect(pick).toHaveBeenCalledTimes(1);expect(document.querySelector("#app-popover")).toBeNull();
+ expect(view.el.querySelector(".cmp-mode")!.getAttribute("aria-haspopup")).toBe("dialog");
  view.el.querySelector<HTMLButtonElement>(".cmp-mode")!.click();await flush();
+ expect(document.getElementById("app-popover")!.getAttribute("role")).toBe("dialog");
  expect(document.querySelector("#app-popover.menu.cb-menu > .cb-modes")).not.toBeNull();
  const rows=[...document.querySelectorAll<HTMLElement>("#app-popover [data-mode]")];
  expect(rows.map(row=>row.dataset.mode)).toEqual(["ask","plan","direct","bypass"]);

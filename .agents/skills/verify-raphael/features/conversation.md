@@ -405,7 +405,7 @@ npm run verify -- --contract                                                    
 
 ## An address in words read whole is a link (R-LINK-01)
 
-Outside a message an address would be dead text, as in a permission card's words or a routine's instructions. `linkedText` (`message-content.ts`, sharing `bareUrl` with the message renderer) draws plain
+Focus a link and check that its preview describes it until Escape. Outside a message an address would be dead text, as in a permission card's words or a routine's instructions. `linkedText` (`message-content.ts`, sharing `bareUrl` with the message renderer) draws plain
 words with each `http(s)` address as a link whose words are the address itself, and `installLinkOpener` (`link-opener.ts`, started in
 `main.ts`) is the window's one listener for every `[data-act="open-url"]`: a click, Ctrl or Shift click and middle click open it
 through `open_external_url`, taken before the row, card or panel around it hears the press (the conversation page has no
@@ -1426,7 +1426,7 @@ small section labels in Unicode's order (names from emojibase-data in the app's 
 tones left out, emoji newer than 15.1 left out because a Windows font may draw them as boxes), and
 a footer naming the emoji under the pointer. Search filters in place with no labels; the arrows walk
 the grid; a click chooses and closes; one Esc leaves. The data loads the first time the card opens.
-A message shows the one emoji it has as a chip (one per message, R-REACT-01); the core accepts any
+The quick bar is a named group. Left and Right wrap across its six buttons. A message shows the one emoji it has as a chip (one per message, R-REACT-01); the core accepts any
 single emoji and takes back ✓ and ? from earlier data.
 
 ```powershell

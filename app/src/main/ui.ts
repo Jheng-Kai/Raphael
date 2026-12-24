@@ -356,10 +356,18 @@ export function dismissTip(): void {
   activeTip?.();
 }
 
-export function claimTip(hide: () => void): boolean {
-  if (menu?.el.isConnected) return false;
+export function claimTip(hide: () => void, owner: Element | null = null): boolean {
+  if (menu?.el.isConnected && !insideMenus(owner)) return false;
   if (activeTip !== hide) { dismissTip(); activeTip = hide; }
   return true;
+}
+
+export function describeTip(owner: Element, id: string, visible: boolean): void {
+  const names = new Set(owner.getAttribute("aria-describedby")?.match(/\S+/g));
+  if (visible) names.add(id);
+  else names.delete(id);
+  if (names.size) owner.setAttribute("aria-describedby", [...names].join(" "));
+  else owner.removeAttribute("aria-describedby");
 }
 
 export function releaseTip(hide: () => void): void {
@@ -401,6 +409,7 @@ onLocaleChange(closeMenu);
 
 function closeMenuLevel(): void {
   if (!menu) return;
+  dismissTip();
   const closing = menu;
   menu = closing.parent;
   closing.stopOutside();

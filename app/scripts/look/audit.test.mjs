@@ -1113,6 +1113,13 @@ describe("rendered look checks", () => {
     chart.hidden = true;
     expect(extras()).toBe(0);
   });
+  it("allows one tooltip described by a control in the open menu", () => {
+    const { window, audit } = productAudit('<div role="tooltip" id="hint"></div><div id="app-popover"><button aria-describedby="details hint">Item</button></div>');
+    const extras = () => audit().productRules.filter(item => item.rule === "R-UI-26").length;
+    expect(extras()).toBe(0);
+    window.document.querySelector("button").removeAttribute("aria-describedby");
+    expect(extras()).toBe(1);
+  });
   it("rejects visible row destruction but permits overflow menus", () => {
     const { audit } = productAudit('<div class="mp-resource"><button class="danger">Delete</button></div><div role="menu"><div class="mp-resource"><button class="danger">Delete</button></div></div><div class="mp-resource" hidden><button class="danger">Delete</button></div>');
     expect(audit().productRules.filter(item => item.rule === 'R-UI-11')).toHaveLength(1);
