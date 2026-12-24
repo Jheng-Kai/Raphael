@@ -659,7 +659,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .menu .lang-item .md { margin-left: var(--sp-3); }
 .menu .lang-item[aria-disabled="true"] { color: var(--text-3); cursor: not-allowed; }
 .lang-row { display: flex; align-items: center; border-radius: var(--r-item); }
-.lang-row > .lang-item { flex: 1; min-width: 0; }
+.lang-row > .lang-item { flex: 1 0 auto; width: auto; }
 .menu .lang-row > .lang-item:hover, .menu .lang-row > .lang-item:focus-visible { background: transparent; }
 .menu .lang-row:hover:not(:has(> .lang-item[aria-disabled="true"])), :where(:root:not([data-pointing])) .menu .lang-row:has(> .lang-item:focus-visible) { background: var(--hover); }
 .menu .lang-row:has(> .lang-item:active:not([aria-disabled="true"])) { background: var(--pressed); }
