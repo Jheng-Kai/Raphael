@@ -98,6 +98,7 @@
 :root[data-desktop-expanded] .det-edge, :root[data-desktop-watch] .det-edge { display: none; }
 .mb-det.is-in { animation: mb-det-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .mb-det.leaving { animation: mb-det-out 0.16s ease-in forwards; pointer-events: none; }
+.page.page-agent > .mb-det.leaving { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; }
 @keyframes mb-det-in { from { opacity: 0; transform: translateX(16px); } }
 @keyframes mb-det-out { to { opacity: 0; transform: translateX(16px); } }
 .mb-det-head { flex: none; display: flex; align-items: center; gap: var(--sp-2); box-sizing: border-box; width: 100%; height: var(--pa-top); padding: 0 var(--pa-top-end) 0 var(--sp-3); }
@@ -201,7 +202,8 @@
   .menu.mb-avpop :is(.ck, .ck svg, svg.i) { width: 20px; height: 20px; }
 }
 
-.page-agent[data-det-overlay][data-det="open"]:not(.is-room) > .mb-det-scrim { display: block; position: absolute; inset: 0; z-index: 19; background: var(--scrim); }
+:is(.page-agent[data-det-overlay][data-det="open"], .page-agent[data-det-overlay]:has(> .mb-det.leaving)):not(.is-room) > .mb-det-scrim { display: block; position: absolute; inset: 0; z-index: 19; background: var(--scrim); }
+.page-agent[data-det-overlay]:has(> .mb-det.leaving) > .mb-det-scrim { pointer-events: none; }
 .page.page-agent[data-det-overlay][data-det="open"]:not(.is-room) { grid-template-columns: minmax(0, 1fr); }
 .page-agent[data-det-overlay] > .mb-det { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; width: var(--panel-live, var(--pa-det)); box-shadow: var(--pop); }
 @media (max-width: 899px) { .mb-chat { --row-edge: var(--sp-4); padding-inline: var(--sp-4); } }

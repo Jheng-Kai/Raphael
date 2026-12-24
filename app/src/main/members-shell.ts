@@ -175,7 +175,7 @@ export function createMembers(host: MembersHost): MembersShell {
   const panelEdge = document.createElement("div");
   panelEdge.className = "det-edge";
   details.el.prepend(panelEdge);
-  panes.bindPanel(panelEdge, () => !details.el.hidden && host.visible() && !details.el.parentElement?.classList.contains("is-room"));
+  panes.bindPanel(panelEdge, () => !details.el.hidden && !details.el.classList.contains("leaving") && host.visible() && !details.el.parentElement?.classList.contains("is-room"));
   mountEdge(panelEdge, {
     label: t("nav.panelWidth"),
     grow: -1,
@@ -395,14 +395,22 @@ export function createMembers(host: MembersHost): MembersShell {
     } else {
       syncPanel();
       details.el.classList.remove("is-in");
+      const width = panes.shown("panel");
+      page?.removeAttribute("data-det");
+      const release = (): void => { details.el.style.width = ""; };
       const fold = (): void => {
         details.el.hidden = true;
-        page?.removeAttribute("data-det");
+        release();
         panes.place();
         stopLeaving = null;
       };
       if (instant) fold();
-      else stopLeaving = leave(details.el, 160, fold);
+      else {
+        details.el.style.width = `${width}px`;
+        const stop = leave(details.el, 160, fold);
+        stopLeaving = () => { stop(); release(); };
+        panes.place();
+      }
       if (host.focusHeader) host.focusHeader();
       else picker.focus({ preventScroll: true });
     }

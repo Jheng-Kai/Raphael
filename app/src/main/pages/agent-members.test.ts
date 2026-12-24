@@ -2046,7 +2046,7 @@ describe("a new member", () => {
 });
 
 describe("the details panel", () => {
-  test("its × closes it, and the pill brings it back", async () => {
+  test("its × gives the conversation its room at once while the panel leaves, and the pill brings it back", async () => {
     vi.useFakeTimers();
     mount();
     await vi.runOnlyPendingTimersAsync();
@@ -2055,9 +2055,9 @@ describe("the details panel", () => {
     if (!open) $(".conversation-trigger").click();
     expect($(".mb-det").hidden).toBe(false);
     expect($(".page-agent").dataset.det).toBe("open");
-    $('[data-det="close"]').click();
+    $('[data-det="close"]').click(); expect([$(".page-agent").dataset.det, $(".mb-det").hidden, $(".mb-det").classList.contains("leaving"), $(".mb-det").style.width !== ""]).toEqual([undefined, false, true, true]);
     await vi.advanceTimersByTimeAsync(200);
-    expect($(".mb-det").hidden).toBe(true);
+    expect([$(".mb-det").hidden, $(".mb-det").style.width]).toEqual([true, ""]);
     expect($(".page-agent").dataset.det).toBeUndefined();
     await pick(0);
     expect($(".mb-det").hidden).toBe(true);
