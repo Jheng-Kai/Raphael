@@ -275,7 +275,8 @@ npm run look -- quick-model-menu quick-effort-menu quick-model-selection --theme
 
 Owner profile/preferences, themes, models/providers, dictation, assistant,
 messaging, data management and About. Usage and MCP have separate maps.
-A connected subscription account's card has one action, the unplugged plug (no ⋯, never a trash): it asks in the quiet
+A connected subscription account's card has one action, the unplugged plug (no ⋯, never a trash), quiet until the pointer
+or the keys are on it and red then: it asks in the quiet
 dialog (`confirm.disconnectTitle` ("Disconnect Codex?"), that signing in again is needed, `common.cancel` and a red primary `brains.disconnect` ("Disconnect")), and confirmation disconnects a CLI only
 inside Raphael, removes its models, and leaves a framed Connect action. Reconnect reuses
 an existing CLI login. Caption controls fill their cells with the ordinary hover and pressed colours (R-UI-16). Look checks glyph contrast and keyboard focus.
@@ -291,6 +292,9 @@ read keeps the list's fill, and the row for the answering model is a row like th
 line head the models. Local speech models show languages, size,
 notes and download state; choosing a row only previews it until the fixed footer's action
 is used. Keyboard focus is visible, and metadata wraps inside narrow panes.
+
+`providers.add` ("Add a provider") is a directory: its rows have no card and no outline, a soft fill only under the pointer,
+and a connected one says so with a quiet grey word.
 
 ## How to get to it (user POV)
 
