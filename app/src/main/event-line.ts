@@ -23,7 +23,7 @@ export function eventPeopleHTML(words: string, people: readonly EventPerson[], s
 export function eventLineHTML(words: string, lead: string, name: string, state = ""): string {
   const [before = "", after = ""] = words.split(NAME);
   return `<span class="sys event-line">` +
-    (before.trim() ? `<span>${esc(before)}</span>` : "") + lead + `<b>${esc(name)}</b>` +
+    (before.trim() ? `<span${before.trimEnd().endsWith("：") ? ' class="is-colon"' : ""}>${esc(before)}</span>` : "") + lead + `<b>${esc(name)}</b>` +
     (after.trim() ? `<span>${esc(after)}</span>` : "") +
     (state ? `<span class="event-state">${esc(state)}</span>` : "") + `</span>`;
 }

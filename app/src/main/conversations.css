@@ -100,9 +100,8 @@
 .work-section:not(.is-open) { display: none; }
 .message-work { color: var(--text-3); font-size: var(--fs-2xs); }
 .event-group .timeline-event { margin-block: var(--sp-2); }
-.page-agent .ra-body > :is(.timeline-event, .event-group) { margin-block: calc(var(--sp-6) - var(--sp-1)); }
-.page-agent .ra-body > :is(.timeline-event, .event-group) + :is(.timeline-event, .event-group) { margin-top: 0; }
-.page-agent .tn > .me + .ra > .ra-body > :is(.timeline-event, .event-group):first-child { margin-top: calc(var(--sp-6) - var(--pa-gap)); }
+.page-agent .ra-body > :is(.timeline-event, .event-group) { margin-block: calc(var(--pa-gap) - var(--sp-1)); }
+.page-agent .ra-body > :is(.timeline-event, .event-group) + :is(.timeline-event, .event-group), .page-agent .ra-body > :is(.timeline-event, .event-group):first-child { margin-top: 0; }
 .work-body .chat-message { margin-bottom: var(--sp-2); }
 .work-body .message-actions { display: none; }
 .work-progress { color: var(--text-3); font-size: var(--fs-2xs); }
