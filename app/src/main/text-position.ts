@@ -1,10 +1,16 @@
 import { richFieldOf } from "./composer-rich-handle";
 const anchors = new WeakMap<HTMLInputElement | HTMLTextAreaElement, { prefix: string; rect: () => DOMRect }>();
 
+const BOX_GAP = 4;
+
 export function completionAnchor(input: HTMLInputElement | HTMLTextAreaElement, position: number): () => DOMRect {
   const prefix = input.value.slice(0, position + 1), last = anchors.get(input);
   if (last?.prefix === prefix) return last.rect;
-  const rect = () => textPositionRect(input, position, input.closest(".cmp-field") ?? document.body);
+  const rect = () => {
+    const caret = textPositionRect(input, position, input.closest(".cmp-field") ?? document.body);
+    const box = input.closest(".composer")?.getBoundingClientRect();
+    return box ? new DOMRect(caret.left, box.top - BOX_GAP, caret.width, box.height + BOX_GAP) : caret;
+  };
   anchors.set(input, { prefix, rect });
   return rect;
 }
