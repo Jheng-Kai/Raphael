@@ -193,3 +193,35 @@ test("news that comes while the owner reads further up marks latest until the th
   expect(latest.hidden).toBe(true);
   expect(latest.dataset.news).toBeUndefined();
 });
+
+test("latest starts beyond eighty pixels of the padded end with the observer and with scroll measurements", async () => {
+  for (const observed of [true, false]) {
+    document.body.innerHTML = '<div><div class="ra-scroll"><ol></ol></div></div>';
+    const scroller = document.querySelector<HTMLElement>(".ra-scroll")!;
+    Object.defineProperties(scroller, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+    let notify!: IntersectionObserverCallback, margin = 0;
+    vi.stubGlobal("IntersectionObserver", observed ? class {
+      constructor(callback: IntersectionObserverCallback, options: IntersectionObserverInit) {
+        notify = callback; margin = parseFloat(options.rootMargin!.split(" ")[2]!);
+      }
+      observe = vi.fn();
+      disconnect = vi.fn();
+    } : undefined);
+    const stop = mountConversationScroll(scroller);
+    const button = document.querySelector<HTMLButtonElement>(".conversation-latest")!;
+    if (observed) {
+      const end = scroller.querySelector<HTMLElement>(".conversation-end")!;
+      expect(parseFloat(end.style.height)).toBe(0);
+      expect(end.style.top).toBe("calc(var(--ra-dock, 0px) + var(--ra-foot, 0px))");
+    }
+    for (const gap of [80, 80.5, 142, 79.5]) {
+      scroller.scrollTop = 600 - gap;
+      if (observed) notify([{ isIntersecting: gap <= margin } as IntersectionObserverEntry], {} as IntersectionObserver);
+      else { scroller.dispatchEvent(new Event("scroll")); await new Promise(requestAnimationFrame); }
+      expect(button.hidden).toBe(gap <= 80);
+    }
+    stop();
+    expect(scroller.querySelector(".conversation-end")).toBeNull();
+    expect(button.isConnected).toBe(false);
+  }
+});

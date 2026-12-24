@@ -104,7 +104,7 @@ its wheel to the thread; PageUp, ArrowUp, Home or Shift+Space outside a field; a
 anything; from then on nothing moves the line they read, however near the bottom, until a scroll of theirs ends at the very bottom (2 px, not
 while still going up) or they press the latest button. A thread that cannot scroll up is not let go. Explicit navigation (search, quote,
 unread line, the settings page's way back) keeps its own place as before (`releaseRichScroll`). No timer and no smooth scrolling.
-The end marker's band (`conversation-scroll.ts`) is announced by its observer; a change of window announces only a window that leaves
+The observer measures 80 px from the end of the dock and foot padding, as the scroll fallback does. In `conversation-scroll.ts` a change of window announces only a window that leaves
 later turns out (not at the latest end). An opening returns to the latest window in the same task as it places the view, so repeating the
 observer's last report there (not near its end, from when the owner read higher up or the conversation was hidden) would stop the following
 for a few ms right after the opening had put the view at the bottom. Content that lands in a step of its own (code colored by `message-highlight`, loaded on demand; a

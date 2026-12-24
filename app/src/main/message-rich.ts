@@ -1,3 +1,4 @@
+import { NEAR_BOTTOM_PX } from "./conversation-scroll";
 import { travelAction } from "./cards-travel";
 import { describeError } from "./format";
 import { t } from "./i18n";
@@ -132,7 +133,6 @@ function toLatest(root: HTMLElement, state: ReadingAnchor): void {
   root.scrollTop = line;
   holdAt(root, state, node);
 }
-const NEAR_BOTTOM_PX = 80;
 const ASIDE = "[hidden], [data-rz-view]";
 const AT_BOTTOM_PX = 2;
 const SCROLL_UP_KEYS = new Set(["PageUp", "ArrowUp", "Home"]);
@@ -210,7 +210,7 @@ function selectAnchor(root: HTMLElement, state: ReadingAnchor): void {
   const gap = state.height - state.scrollTop - root.clientHeight, later = Number(root.dataset.windowLater) > 0;
   const up = was - state.scrollTop;
   if (state.held) state.held = later || gap > AT_BOTTOM_PX || (up > 0.5 && before - state.height < up - 0.5);
-  state.follows = !state.held && !later && gap < NEAR_BOTTOM_PX;
+  state.follows = !state.held && !later && gap <= NEAR_BOTTOM_PX;
   if (state.follows) { state.node = undefined; state.position = undefined; return; }
   const top = root.getBoundingClientRect().top + 2;
   const thread = root.querySelector<HTMLElement>(".thread") ?? root;
