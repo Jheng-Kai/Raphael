@@ -61,7 +61,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 const light = (): string | undefined => $("#side > .rz-entry").querySelector<HTMLElement>(".mb-dot")?.dataset.light;
 
 describe("Raphael's entry at the top of the sidebar", () => {
-  test("stays hidden until the roster is read, then holds Raphael's moving face, name and light, never a count, and opens Raphael", async () => {
+  test("stays hidden until the roster is read, then holds Raphael's moving face and light under Raphael's name, no words or count, and opens Raphael", async () => {
     answers["proactive.overview"] = () => overview({ active: [task(1, "needs"), task(2, "review"), task(3, "running")], counts: { proposals: 2, active: 3, waiting: 1 } });
     const { proactive, host, state } = mount({ raphael: false, ready: false });
     proactive.draw();
@@ -71,8 +71,9 @@ describe("Raphael's entry at the top of the sidebar", () => {
     state.ready = true;
     await proactive.load();
     expect(entry.hidden).toBe(false);
-    expect(entry.textContent).toBe(raphaelName());
-    expect([entry.getAttribute("aria-label"), entry.title]).toEqual([`${raphaelName()} · ${t("members.waitingShort")}`, ""]);
+    expect([entry.textContent, entry.querySelector("b")]).toEqual(["", null]);
+    expect([entry.getAttribute("aria-label"), entry.title]).toEqual([`${raphaelName()} · ${t("members.waitingShort")}`, raphaelName()]);
+    expect(entry.querySelector<HTMLElement>(".av")!.style.getPropertyValue("--av")).toBe("28px");
     expect(light()).toBe("waiting");
     expect(entry.querySelector<HTMLElement>('[data-presence-member="0"] .slime-surface[data-slime-reuse]')).not.toBeNull();
     expect($(".rz-tabs").hidden).toBe(true);
@@ -82,6 +83,21 @@ describe("Raphael's entry at the top of the sidebar", () => {
     state.raphael = true;
     proactive.draw();
     expect(entry.getAttribute("aria-current")).toBe("true");
+  });
+});
+
+describe("Raphael's tip", () => {
+  test("its name shows as a tip while the list is open, and not on the folded rail", async () => {
+    const { proactive } = mount({ raphael: false });
+    await proactive.load();
+    const entry = $<HTMLButtonElement>("#side > .rz-entry");
+    expect(entry.title).toBe(raphaelName());
+    document.documentElement.setAttribute("data-sidebar-collapsed", "");
+    await Promise.resolve();
+    expect(entry.title).toBe("");
+    document.documentElement.removeAttribute("data-sidebar-collapsed");
+    await Promise.resolve();
+    expect(entry.title).toBe(raphaelName());
   });
 });
 

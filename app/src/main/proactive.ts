@@ -11,7 +11,7 @@ import { raphaelName } from "./raphael";
 import { confirmDelete } from "./member-dialogs";
 import { lightHTML, lightName } from "./sidebar-light";
 import type { AgentTurn, MainEvent, Member, ProactiveOverview, ProactiveProposal, ProactiveTask, ProactiveTaskState } from "./types";
-import { backButton as backHTML, closeMenu, esc, openMenu, openPopover, patchHTML, placeMenu, reducedMotion, toaster } from "./ui";
+import { backButton as backHTML, closeMenu, openMenu, openPopover, patchHTML, placeMenu, reducedMotion, toaster } from "./ui";
 
 export type { ProactiveView } from "./proactive-panes";
 const CHEER_MS = 1900;
@@ -96,6 +96,8 @@ export function createProactive(host: ProactiveHost): Proactive {
   const entry = document.createElement("button");
   entry.type = "button"; entry.className = "rz-entry"; entry.hidden = true;
   host.sidebarTop?.prepend(entry);
+  const nameTip = (): void => { entry.title = document.documentElement.hasAttribute("data-sidebar-collapsed") ? "" : raphaelName(); };
+  new MutationObserver(nameTip).observe(document.documentElement, { attributeFilter: ["data-sidebar-collapsed"] });
 
   const allTasks = (): ProactiveTask[] => [...(overview?.active ?? []), ...(overview?.ended ?? []), ...extra.values(), ...plans.values()];
   const taskOf = (conversation: number | undefined): ProactiveTask | undefined =>
@@ -164,7 +166,8 @@ export function createProactive(host: ProactiveHost): Proactive {
       try { localStorage.setItem(SEEN_KEY, String(newestIdea(overview))); } catch { }
     }
     const light = entryLight(overview, raphael, open, host.feedUnread(), ideasSeen());
-    patchHTML(entry, `${raphael ? faceHTML(raphael, 24, { moving: true }) : ""}<b>${esc(raphaelName())}</b>${lightHTML(light)}`);
+    patchHTML(entry, `${raphael ? faceHTML(raphael, 28, { moving: true }) : ""}${lightHTML(light)}`);
+    nameTip();
     entry.setAttribute("aria-label", light ? `${raphaelName()} · ${lightName(light)}` : raphaelName());
     entry.hidden = !host.ready();
     entry.setAttribute("aria-current", String(open));

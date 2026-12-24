@@ -268,6 +268,83 @@ test("the list has the stylesheet's own width until it is dragged, and a dragged
   document.documentElement.removeAttribute("data-sidebar-collapsed");
 });
 
+test("on a Mac in a window the list is never so narrow that its top row meets the window's own buttons, and a saved width is kept", async () => {
+  localStorage.clear();
+  localStorage.setItem("raphael.sidebar.width", "240");
+  const root = document.documentElement;
+  root.removeAttribute("data-sidebar-collapsed");
+  document.body.style.removeProperty("--side-live");
+  document.body.innerHTML = '<div class="window-chrome"></div><nav id="nav"></nav><main id="main"></main>';
+  const nav = document.getElementById("nav")!, column = document.createElement("aside");
+  column.innerHTML = '<div class="mb-top"><button data-col="search"></button><button data-col="add"></button></div>';
+  createSidebar(nav, column);
+  const edge = nav.querySelector<HTMLElement>(".side-edge")!;
+  edge.setPointerCapture = vi.fn(); edge.hasPointerCapture = () => true; edge.releasePointerCapture = vi.fn();
+  const press = (key: string) => edge.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  const set = async (zoom: number, full = false): Promise<void> => {
+    root.style.setProperty("--page-zoom", String(zoom));
+    root.toggleAttribute("data-window-fullscreen", full);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  const saved = (): string | null => localStorage.getItem("raphael.sidebar.width");
+  root.dataset.platform = "macos";
+  await set(1);
+  expect(live()).toBe("240px");
+  await set(0.5);
+  expect(live()).toBe("320px");
+  expect(edge.getAttribute("aria-valuenow")).toBe("320");
+  press("ArrowLeft");
+  expect([live(), saved()]).toEqual(["320px", "240"]);
+  edge.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 320, bubbles: true }));
+  edge.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 200, bubbles: true }));
+  edge.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+  expect([live(), saved()]).toEqual(["320px", "240"]);
+  await set(0.5, true);
+  expect(live()).toBe("240px");
+  await set(0.8);
+  expect(live()).toBe("254px");
+  await set(1.4);
+  expect(live()).toBe("240px");
+  press("ArrowRight");
+  expect([live(), saved()]).toEqual(["256px", "256"]);
+  await set(0.5);
+  press("ArrowRight");
+  expect([live(), saved()]).toEqual(["336px", "336"]);
+  root.dataset.platform = "windows";
+  await set(0.5);
+  press("ArrowLeft");
+  press("ArrowLeft");
+  press("ArrowLeft");
+  press("ArrowLeft");
+  press("ArrowLeft");
+  press("ArrowLeft");
+  expect([live(), saved()]).toEqual(["240px", "240"]);
+  localStorage.clear();
+  delete root.dataset.platform;
+  root.style.removeProperty("--page-zoom");
+  document.body.style.removeProperty("--side-live");
+});
+
+test("a list never dragged takes the least width at a small zoom in a Mac window and its own again at 100 percent", async () => {
+  localStorage.clear();
+  const root = document.documentElement;
+  root.removeAttribute("data-sidebar-collapsed");
+  document.body.style.removeProperty("--side-live");
+  document.body.innerHTML = '<div class="window-chrome"></div><nav id="nav"></nav><main id="main"></main>';
+  const nav = document.getElementById("nav")!, column = document.createElement("aside");
+  column.innerHTML = '<div class="mb-top"><button data-col="search"></button><button data-col="add"></button></div>';
+  root.dataset.platform = "macos";
+  root.style.setProperty("--page-zoom", "0.5");
+  createSidebar(nav, column);
+  expect(live()).toBe("320px");
+  root.style.setProperty("--page-zoom", "1");
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(live()).toBe("");
+  expect(localStorage.getItem("raphael.sidebar.width")).toBeNull();
+  delete root.dataset.platform;
+  root.style.removeProperty("--page-zoom");
+});
+
 test("the shell has one permanent conversation sidebar and no Team route or apps entry", () => {
   const main = readFileSync("src/main/main.ts", "utf8");
   expect(main).not.toContain("createTeamPage");

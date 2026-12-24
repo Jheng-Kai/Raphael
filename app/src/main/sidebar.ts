@@ -17,7 +17,14 @@ const CONVERSATION_MIN = 424;
 const RAIL_WIDTH = 88, TO_RAIL = 150, FROM_RAIL = 170;
 const WIDTH_KEY = "raphael.sidebar.width";
 const STARTER_APPS = [{ name: "Gmail", icon: "gmail" }, { name: "Notion", icon: "notion" }, { name: "Google Calendar", icon: "googlecalendar" }] as const;
-const clampWidth = (width: number): number => evenWidth(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)));
+const DEFAULT_WIDTH = 280;
+const ROW_BUTTONS = 3 * 36 + 2 * 10 + 16, WINDOW_BUTTONS = 80 + 8;
+export function leastListWidth(root: HTMLElement = document.documentElement): number {
+  if (root.dataset.platform !== "macos" || root.hasAttribute("data-window-fullscreen")) return MIN_WIDTH;
+  const zoom = Number(root.style.getPropertyValue("--page-zoom")) || 1;
+  return Math.max(MIN_WIDTH, 2 * Math.ceil((ROW_BUTTONS + WINDOW_BUTTONS / zoom) / 2));
+}
+const clampWidth = (width: number): number => evenWidth(Math.min(MAX_WIDTH, Math.max(leastListWidth(), width)));
 
 export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<AppContext, "onEvent" | "go"> & Partial<Pick<AppContext, "device">>): void {
   nav.classList.add("sidebar");
@@ -78,13 +85,15 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   useLive("--side-live", document.getElementById("window-chrome"));
   const rail = (): boolean => collapsed || compactWindow.matches;
   const placeWidth = (): void => {
-    const own = !rail() && width !== null;
-    const shown = own ? Math.min(width!, fitWidth()) : null;
+    const wanted = width ?? DEFAULT_WIDTH;
+    const shown = rail() || (width === null && clampWidth(wanted) === wanted) ? null : Math.min(clampWidth(wanted), fitWidth());
     setLive("--side-live", shown === null ? null : `${shown}px`);
     edge.setAttribute("aria-valuenow", String(shown ?? (Math.round(nav.getBoundingClientRect().width) || (rail() ? RAIL_WIDTH : width ?? 0))));
     edge.setAttribute("aria-valuemin", String(RAIL_WIDTH));
     edge.setAttribute("aria-valuemax", String(MAX_WIDTH));
   };
+  const dragged = (next: number): number | null =>
+    next <= leastListWidth() && (width ?? DEFAULT_WIDTH) <= leastListWidth() ? width : clampWidth(next);
   const placeRail = (): void => {
     const folded = rail();
     document.documentElement.toggleAttribute("data-sidebar-collapsed", folded);
@@ -106,13 +115,13 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
     label: t("nav.sidebarWidth"),
     grow: 1,
     widthAt: x => x - nav.getBoundingClientRect().left,
-    width: () => (rail() ? FROM_RAIL : width ?? Math.round(nav.getBoundingClientRect().width)),
+    width: () => (rail() ? FROM_RAIL : Math.max(leastListWidth(), width ?? Math.round(nav.getBoundingClientRect().width))),
     resize: next => {
       if (rail()) {
         if (next <= FROM_RAIL) return;
-        collapsed = false; width = clampWidth(next); placeRail();
+        collapsed = false; width = dragged(next); placeRail();
       } else if (next < TO_RAIL) { collapsed = true; placeRail(); }
-      else { width = clampWidth(next); placeWidth(); }
+      else { width = dragged(next); placeWidth(); }
     },
     done: keep,
     toggle: toggleRail,
@@ -145,5 +154,6 @@ export function createSidebar(nav: HTMLElement, column: HTMLElement, app?: Pick<
   });
   compactWindow.addEventListener("change", placeRail);
   window.addEventListener("resize", () => placeWidth());
+  new MutationObserver(() => placeWidth()).observe(document.documentElement, { attributeFilter: ["style", "data-window-fullscreen", "data-platform"] });
   onLocaleChange(draw); onOwnerProfile(draw); placeRail(); draw();
 }
