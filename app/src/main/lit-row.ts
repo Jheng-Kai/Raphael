@@ -1,4 +1,5 @@
 import { pointerMoved } from "./focus-keys";
+import { lookAgain } from "./slime-eyes";
 
 const keyOf = (row: HTMLElement): string =>
   row.getAttributeNames().filter(name => name.startsWith("data-") && name !== "data-lit").map(name => `${name}=${row.getAttribute(name)}`).join();
@@ -9,6 +10,7 @@ export function litRows(rows: HTMLElement): { drawn(words: string): void; key(ev
   const light = (row: HTMLElement | undefined): void => {
     for (const other of all()) other.toggleAttribute("data-lit", other === row);
     chosen = row ? keyOf(row) : "";
+    lookAgain();
   };
   const onRow = (event: Event): void => {
     const row = (event.target as Element).closest("button");

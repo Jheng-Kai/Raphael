@@ -75,9 +75,9 @@ export function gazeToward(dx: number, dy: number, size: number, { side, up, dow
 }
 
 const ROWS = ".mb-item, .au-room-row, .au-room-heading, .room-row, .room-board-member, .rv-who";
-const CHOICES = ".mb-item, .au-room-row, .rz-entry, .mb-preset-slime, .template-starter";
+const CHOICES = ".mb-item, .au-room-row, .rz-entry, .mb-preset-slime, .template-starter, .side-search-row";
 const AREAS = [[".mb-panel-identity", ".mb-det"], [".ms-id", ".ms-pane"]] as const;
-const CURRENT = '[aria-current="true"]';
+const CURRENT = '[aria-current="true"], .side-search-row[data-lit]';
 const HOLDERS = "button, a, li, tr, article, .conversation-card, [role='dialog'], .ob";
 const SURFACE = ".slime-surface";
 const areaOf = (face: Element): Element | null => AREAS.reduce<Element | null>((found, [subject, area]) => found ?? (face.closest(subject) && face.closest(area)), null);

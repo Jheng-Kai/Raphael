@@ -6,6 +6,7 @@ import { faceHTML } from "./members";
 import { GAZE_ROWS, PROP_ROWS, celCount, gazeRows, loopState } from "./slime-motion";
 import { DOTS } from "./slime-dots";
 import { EYES, changeEyes, eyesHTML, gazeToward, lookAgain } from "./slime-eyes";
+import { litRows } from "./lit-row";
 import { crownedId, crownPrimary } from "./crown";
 import { catalogs, getLocale, setLocale } from "./i18n";
 import { defaultSlimeAvatar, followSlimeRoster, isDark, handOver, isSlimeAvatar, newMemberSlime, parseSlime, pickSlime, seasonalHat, setSlimeState, showSlime, SLIME_GROUPS, slimeCharactersHTML, slimeFaceHTML, slimeGroupName, slimeGroupOf, slimeGroupSwatch, slimePickerHTML, slimeSVG, type SlimeState } from "./slime";
@@ -1251,7 +1252,7 @@ test("of several faces only those of the thing under the pointer look: one choic
   });
 });
 
-const CHOICES = ":is(.mb-item, .au-room-row, .rz-entry, .mb-preset-slime, .template-starter)";
+const CHOICES = ":is(.mb-item, .au-room-row, .rz-entry, .mb-preset-slime, .template-starter, .side-search-row)";
 const gazeOf = (face: HTMLElement): string[] => [face.style.getPropertyValue("--slime-gaze-x"), face.style.getPropertyValue("--slime-gaze-y")];
 const eyesOf = (face: Element): string | undefined => face.querySelector<SVGElement>(".slime-shape:last-child")!.dataset.eyes;
 const moving = slimeSVG({ character: "horns-red" }, { now: plain.now, moving: true, state: "working" });
@@ -1262,6 +1263,7 @@ test.each([
   ["the first member's button", `<button class="rz-entry">${picture}<span id="on">紅</span></button>`],
   ["a choice of the picker", `<button class="mb-preset mb-preset-slime" aria-pressed="true"><span id="on">紅</span>${picture}</button>`],
   ["a starter", `<button class="template-starter">${picture}<span id="on">紅</span></button>`],
+  ["a search card's row", `<button class="nav side-search-row">${picture}<span id="on">紅</span></button>`],
 ])("a face of %s looks aside at rest and straight ahead while the pointer is anywhere on it", (_, html) => {
   watching(html, ([face]) => {
     expect(face!.hasAttribute("data-slime-gazing")).toBe(false);
@@ -1289,7 +1291,21 @@ test("the one whose conversation is open looks straight ahead and stays awake un
     lookAgain();
     expect([eyesOf(first!), eyesOf(second!)]).toEqual(["sleeping", "idle"]);
   });
-  expect(css).toContain(':is(.mb-item, .au-room-row) [aria-current="true"] .slime[data-state] .slime-follow, .rz-entry[aria-current="true"] .slime[data-state] .slime-follow { translate: 0px 0px; }');
+  expect(css).toContain(':is(.mb-item, .au-room-row) [aria-current="true"] .slime[data-state] .slime-follow, .rz-entry[aria-current="true"] .slime[data-state] .slime-follow, .side-search-row[data-lit] .slime[data-state] .slime-follow { translate: 0px 0px; }');
+});
+
+test("the lit row of a search card looks straight ahead and stays awake until the light moves on", () => {
+  const asleep = slimeSVG({ character: "horns-red" }, { now: plain.now, state: "sleeping" });
+  watching(`<div><button class="nav side-search-row">${asleep}</button><button class="nav side-search-row">${asleep}</button></div>`, ([first, second]) => {
+    const rows = document.querySelector<HTMLButtonElement>(".side-search-row")!.parentElement!;
+    const lit = litRows(rows);
+    lit.drawn("");
+    expect([eyesOf(first!), eyesOf(second!)]).toEqual(["idle", "sleeping"]);
+    rows.querySelectorAll("button")[1]!.dispatchEvent(new Event("focusin", { bubbles: true }));
+    expect([eyesOf(first!), eyesOf(second!)]).toEqual(["sleeping", "idle"]);
+  });
+  expect(css).toContain(".side-search-row[data-lit] .slime-surface > .slime-loop-eyes { translate: 0px 0px; }");
+  expect(css).toContain(".side-search-row[data-lit] .slime[data-state] .slime-own-eyes { translate: 0px 0px; }");
 });
 
 test.each([
