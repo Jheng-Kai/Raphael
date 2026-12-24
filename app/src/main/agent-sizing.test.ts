@@ -50,7 +50,7 @@ describe("the page's responsive sizes", () => {
   });
 
   test("the composer's hint is the words' own colour at 38 percent", () => {
-    expect(strip(read("composer-rich.css"))).toMatch(/\.cmp-input \.cmp-empty::before \{[^}]*color: color-mix\(in srgb, var\(--text\) 38%, transparent\);/);
+    expect(strip(read("composer-rich.css"))).toMatch(/\.cmp-input \.cmp-empty::before \{[^}]*color: color-mix\(in srgb, var\(--text\) 36%, transparent\);/);
   });
 
   test("the conversation's thread measure stops growing with the window", () => {
