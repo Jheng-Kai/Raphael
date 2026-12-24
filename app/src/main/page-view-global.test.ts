@@ -72,7 +72,7 @@ test("words that wrap grow the pill over a page upward a line at a time, the + a
   expect(row).not.toMatch(/(^|[ ;])height:/);
   expect(row).toMatch(/align-items: end;/);
   expect(row).toMatch(/padding-block: calc\(\(var\(--pgv-pill-h\) - 2px - 32px\) \/ 2\);/);
-  expect(field).toMatch(/min-height: 32px; max-height: calc\(5 \* 24px \+ 2 \* var\(--sp-1\)\); padding-block: var\(--sp-1\); line-height: 24px;/);
+  expect(field).toMatch(/min-height: 24px; max-height: calc\(5 \* 24px\); margin-block: var\(--sp-1\); line-height: 24px;/);
   expect(field).not.toMatch(/(^|[ ;])height:/);
   expect(strip(read("agent.css"))).toMatch(/\.cmp-input \{[^}]*overflow-y: auto;/);
 });

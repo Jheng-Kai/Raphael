@@ -457,13 +457,13 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .page-agent .btn.cmp-attach:is(:active, [aria-expanded="true"]):not(:disabled) { color: var(--accent-icon); }
 .page-agent .btn.cmp-attach:active:not(:disabled) { color: color-mix(in srgb, var(--text) 85%, transparent); }
 .btn.cmp-attach .i { width: 20px; height: 20px; }
-.cmp-input { flex: 1; min-width: 0; min-height: var(--pa-cmp-btn); max-height: calc(5 * var(--pa-cmp-lh) + 2 * var(--pa-cmp-py)); field-sizing: content; resize: none; border: 0; outline: 0; background: transparent; color: var(--text); font: var(--pa-cmp-fs)/var(--pa-cmp-lh) var(--voice); padding: var(--pa-cmp-py) 4px; overflow-y: auto; }
+.cmp-input { flex: 1; min-width: 0; min-height: var(--pa-cmp-lh); max-height: calc(5 * var(--pa-cmp-lh)); margin-block: var(--pa-cmp-py); field-sizing: content; resize: none; border: 0; outline: 0; background: transparent; color: var(--text); font: var(--pa-cmp-fs)/var(--pa-cmp-lh) var(--voice); padding: 0 4px; overflow-y: auto; }
 .cmp-input, .cmp-input:hover { scrollbar-width: auto; scrollbar-color: auto; }
 .cmp-input::placeholder { color: var(--text-3); }
 .cmp-input:focus-visible { outline: 0; }
 .cmp-field { position: relative; min-width: 0; }
 .cmp-field > .cmp-input { display: block; width: 100%; }
-.cmp-mirror { display: none; position: absolute; inset: 0; overflow: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; color: var(--text); font: var(--pa-cmp-fs)/var(--pa-cmp-lh) var(--voice); padding: var(--pa-cmp-py) calc(4px + var(--cmp-bar, 0px)) var(--pa-cmp-py) 4px; }
+.cmp-mirror { display: none; position: absolute; inset: var(--pa-cmp-py) 0; overflow: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; color: var(--text); font: var(--pa-cmp-fs)/var(--pa-cmp-lh) var(--voice); padding: 0 calc(4px + var(--cmp-bar, 0px)) 0 4px; }
 .cmp-field.has-mentions > .cmp-mirror { display: block; }
 .cmp-field.has-mentions > .cmp-input { color: transparent; caret-color: var(--text); }
 .cmp-field.has-mentions > .cmp-input::selection { color: transparent; }

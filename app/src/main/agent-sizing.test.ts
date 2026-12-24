@@ -135,7 +135,8 @@ test("the composer field sizes itself to its text, so a keystroke never lays out
 });
 
 test("the composer field grows a line at a time with its words up to five lines and scrolls past them on the app's own bar", () => {
-  expect(agent).toMatch(/\.cmp-input \{[^}]*max-height: calc\(5 \* var\(--pa-cmp-lh\) \+ 2 \* var\(--pa-cmp-py\)\);/);
+  expect(agent).toMatch(/\.cmp-input \{[^}]*max-height: calc\(5 \* var\(--pa-cmp-lh\)\); margin-block: var\(--pa-cmp-py\);/);
+  expect(agent).toMatch(/\.cmp-input \{[^}]*padding: 0 4px;/);
   expect([value("pa-cmp-lh"), value("pa-cmp-py")]).toEqual(["20px", "4px"]);
   expect(agent).toContain(".cmp-input, .cmp-input:hover { scrollbar-width: auto; scrollbar-color: auto; }");
   expect(agent).not.toMatch(/\.cmp-input[^{]*\{[^}]*scrollbar-width: (thin|none)/);

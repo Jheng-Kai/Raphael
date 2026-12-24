@@ -14,7 +14,7 @@
 .ra-stage.is-page > .ra-dock .composer > :is(.cmp-files, .cmp-quote, .cmp-page-note, .quota-chips) { padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); background: var(--panel); }
 .ra-stage.is-page > .ra-dock .composer > .cmp-page-note { order: -1; }
 .ra-stage.is-page > .ra-dock .composer .cmp-attach, .ra-stage.is-page > .ra-dock .composer .cmp-pair .btn { box-sizing: border-box; width: var(--pa-cmp-btn); height: var(--pa-cmp-btn); min-height: var(--pa-cmp-btn); border-radius: var(--r-pill); }
-.ra-stage.is-page > .ra-dock .composer :is(.cmp-input, .cmp-mirror) { min-height: 32px; max-height: calc(5 * 24px + 2 * var(--sp-1)); padding-block: var(--sp-1); line-height: 24px; }
+.ra-stage.is-page > .ra-dock .composer :is(.cmp-input, .cmp-mirror) { min-height: 24px; max-height: calc(5 * 24px); margin-block: var(--sp-1); line-height: 24px; }
 .ra-stage.is-page > .ra-dock .composer :is(.cmp-mode, .cmp-work, .cmp-model) { display: none; }
 .ra-stage.is-page > .ra-dock .composer .cmp-row { grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; column-gap: var(--sp-1); min-height: var(--pgv-pill-h); padding-block: calc((var(--pgv-pill-h) - 2px - 32px) / 2); padding-inline: var(--sp-2); border: 1px solid; border-color: inherit; border-radius: calc(var(--pgv-pill-h) / 2); background: var(--rise); box-shadow: var(--composer-shadow); }
 .ra-stage.is-page > .ra-dock .composer .cmp-bar { display: contents; }
