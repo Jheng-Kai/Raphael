@@ -457,6 +457,7 @@ test("a room update during opening never draws an incomplete room before the new
  expect(view.el.querySelector('.au-room-heading')?.textContent).toBe('');
  next({rooms:[room]});await refreshing;await flush();
  expect(view.el.querySelector('.au-room-heading b')?.textContent).toBe('Launch');
+  expect([...view.el.querySelector('.au-room-heading')!.children].map(child => child.tagName.toLowerCase() + '.' + child.className)).toEqual(['div.au-room-faces', 'b.']);
  view.close();
 });
 
@@ -470,6 +471,7 @@ test("a message sent while room details load keeps the requested room identity",
  expect(api.roomSend.mock.calls[0]?.slice(0,2)).toEqual([1,"Sent while loading"]);
  release({rooms:[room]});await opening;await flush();
  expect(view.el.querySelector('.au-room-heading b')?.textContent).toBe('Launch');
+  expect([...view.el.querySelector('.au-room-heading')!.children].map(child => child.tagName.toLowerCase() + '.' + child.className)).toEqual(['div.au-room-faces', 'b.']);
  view.close();
 });
 
