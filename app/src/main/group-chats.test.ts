@@ -1018,3 +1018,12 @@ test.each([[2, 2, undefined], [4, 4, undefined], [9, 4, "+5"], [24, 4, "+20"]])(
   api.membersList.mockResolvedValue(plain);
   api.roomsList.mockResolvedValue({ rooms: [room] });
 });
+
+test("a face in a room and its thread is tied to the last bubble of words even when cards follow it", () => {
+  const css = readFileSync("src/main/automations.css", "utf8").replace(/\r\n/g, "\n");
+  const tied = /\n {2}([^\n{]+) \{ anchor-name: --speaker-line; \}/.exec(css)![1]!;
+  const lastWords = ".ra-body > .chat-message:not(:has(~ .chat-message > :is(.ans, .ans-line, .rich-block))) > .ans-line:not(:has(~ .rich-block)) > .message-actions";
+  expect(tied).toContain(`.au-room-thread .tn > .ra > ${lastWords}`);
+  expect(tied).toContain(`.room-side-thread .tn > .ra > ${lastWords}`);
+  expect(tied).not.toContain(".chat-message:last-child");
+});

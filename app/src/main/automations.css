@@ -51,7 +51,7 @@
 .au-room-thread .tn > .me > .owner-face { position: absolute; width: var(--room-face); height: var(--room-face); margin: 0 calc(-1 * var(--room-gutter)) calc(var(--pa-br) - var(--room-face) / 2) 0; }
 @supports (anchor-name: --line) {
   .au-room-thread .tn > :is(.ra, .me), .room-side-thread .tn > .ra { position: relative; anchor-scope: --speaker-line; }
-  .au-room-thread .tn > .ra > .ra-body > .chat-message:last-child > .ans-line:not(:has(~ .rich-block)) > .message-actions, .room-side-thread .tn > .ra > .ra-body > .chat-message:last-child > .ans-line:not(:has(~ .rich-block)) > .message-actions, .au-room-thread .tn > .me > .owner-message:not(:has(.me-files + .bubble)) > .message-actions { anchor-name: --speaker-line; }
+  .au-room-thread .tn > .ra > .ra-body > .chat-message:not(:has(~ .chat-message > :is(.ans, .ans-line, .rich-block))) > .ans-line:not(:has(~ .rich-block)) > .message-actions, .room-side-thread .tn > .ra > .ra-body > .chat-message:not(:has(~ .chat-message > :is(.ans, .ans-line, .rich-block))) > .ans-line:not(:has(~ .rich-block)) > .message-actions, .au-room-thread .tn > .me > .owner-message:not(:has(.me-files + .bubble)) > .message-actions { anchor-name: --speaker-line; }
   .au-room-thread .tn > .me > .owner-message .me-files + .bubble { anchor-name: --owner-bubble, --speaker-line; }
   .au-room-thread .tn > .ra > .ra-face, .room-side-thread .tn > .ra > .ra-face { position: absolute; margin: 0; bottom: anchor(--speaker-line center, calc(var(--face-foot) + var(--pa-ra-face) / 2)); translate: 0 50%; }
   .au-room-thread .tn > .me > .owner-face { margin-block: 0; bottom: anchor(--speaker-line center, var(--pa-br)); translate: 0 50%; }

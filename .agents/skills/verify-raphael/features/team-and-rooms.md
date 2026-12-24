@@ -152,7 +152,7 @@ A room message carries no speaker name:
 the face beside it says who spoke, its name in the face's tooltip and for a screen reader (the author
 stays in the markup, visually hidden); a message with nothing else in its meta line has no meta line.
 The face stands beside the message, never above it, small (24 px) at its lower left, level with the last
-line of its last bubble or card wherever the message's actions stand (R-ROOM-17); of the owner's messages in a row only the
+line of its last bubble of words, also with cards under it, or at the foot of its last card when there are no words (R-ROOM-17); of the owner's messages in a row only the
 last shows the owner's face. Whom a message answers is quoted above its bubble
 (a bare `rooms.reply` ("Reply") label with a name above it would not show who answered whom): the shared conversation quote, one
 outlined pill with the source's name and its first words on one line (Markdown marks dropped), a press jumps to it; a source that
