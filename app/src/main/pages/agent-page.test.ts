@@ -24,6 +24,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../api", () => api);
 
+import { writeDraftWords } from "../composer-drafts";
 import { Cleared } from "../cleared";
 import { installLinkOpener } from "../link-opener";
 import { createAgent } from "./agent";
@@ -92,6 +93,25 @@ beforeEach(() => {
   api.core.mockResolvedValue(null);
   api.agentQuestionOpen.mockResolvedValue(null);
   api.agentVoice.mockResolvedValue(undefined);
+});
+
+test("a draft change redraws Raphael's entry once through the member column", async () => {
+  api.agentHistoryList.mockResolvedValue({ turns: [] });
+  const agent = mount();
+  await flush();
+  const entry = agent.el.querySelector<HTMLElement>(".mb-col .rz-entry")!;
+  const updates = vi.spyOn(entry, "setAttribute");
+  const changes = () => updates.mock.calls.filter(([key]) => key === "aria-current");
+  try {
+    writeDraftWords("member:0:main", { text: "Unsent plan" });
+    expect(changes()).toHaveLength(1);
+    updates.mockClear();
+    writeDraftWords("member:0:main");
+    expect(changes()).toHaveLength(1);
+  } finally {
+    updates.mockRestore();
+    writeDraftWords("member:0:main");
+  }
 });
 
 function nextStep(seq: number, question: string, ...options: string[]) {

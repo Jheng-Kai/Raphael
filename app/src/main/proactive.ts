@@ -4,7 +4,6 @@ import { cardFailure, cardFailureReason } from "./card";
 import { feedCardsHTML, livePlan, stepsHTML, type ProposalAway, type ProposalStands } from "./proactive-cards";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
-import { DRAFT_EVENT } from "./composer-drafts";
 import { rowWords } from "./member-column";
 import { RAPHAEL_ID, faceHTML } from "./members";
 import { PANES, entryLight, newestIdea, paneHTML, tabsHTML, taskPillHTML, type ProactivePane, type ProactiveView } from "./proactive-panes";
@@ -371,7 +370,6 @@ export function createProactive(host: ProactiveHost): Proactive {
   });
   entry.addEventListener("click", () => host.openRaphael());
   onLocaleChange(draw);
-  window.addEventListener(DRAFT_EVENT, event => { if (String((event as CustomEvent).detail).startsWith(`member:${RAPHAEL_ID}:`)) drawEntry(); });
 
   return {
     view: () => view, go, draw, drawEntry, load, follow, overview: () => overview, taskOf, taskState: id => taskById(id)?.state, proposalOf, click,

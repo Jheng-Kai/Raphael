@@ -283,7 +283,7 @@ On the rail, rest the pointer on a face for 150 ms, or reach it with Tab: a card
 face and at least 8 px inside the window. It fits within 264 px including its edge and padding, with the name and under it the latest line of that conversation, in the words the open list shows (words not yet sent and a
 question that waits for the owner come before the last line, in that order). The next face shows its own at once. A working member's public
 action appears even on a newly drawn photograph. A waiting light suppresses the action, including while a draft is shown.
-Raphael's waiting label is announced once. When there are no words or action, only the name appears. It closes on leaving, a press, a non-modifier key, a
+Raphael's waiting label is announced once. Typing or clearing a draft updates the entry once per change. When there are no words or action, only the name appears. It closes on leaving, a press, a non-modifier key, a
 scroll or a drag. The open list keeps the ordinary activity tooltip. Touch and held buttons open no card. Moving the pointer
 anywhere in the window releases the keyboard card without changing focus. A stationary pointer leaves it alone.
 After a scroll the focused face can show its card again after 150 ms if the face is in view.
