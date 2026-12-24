@@ -308,8 +308,10 @@ test("Find reveals matching diagram source only for the duration of the search",
 
 test("Find moves only the surfaces it would cover and undoes that move on an untouched close", () => {
   for (const [kind, left, top, shift] of [
-    ["ans", 50, 71, 0], ["bubble", 300, 78.5, 17.5], ["me-file", 300, 20, 44],
-    ["conversation-card", 300, 97, 0], ["media-card", 320, 67, 29], ["attachment-file", 300, 10, 0],
+    ["ans", 50, 71, 0], ["bubble", 300, 78.5, 25.5], ["me-file", 300, 20, 44],
+    ["conversation-card", 300, 97, 7], ["media-card", 320, 67, 37], ["attachment-file", 300, 10, 0],
+    ["attachment-file", 300, 103.5, 0.5], ["team-file", 300, 104, 0], ["bubble", 300, 128, 0],
+    ["rich-block", 300, 60, 44], ["message-quote", 300, 96, 8], ["pg-card", 300, 85, 19],
   ] as const) {
     document.body.innerHTML = `<aside></aside><main><ol><li class="chat-message"><div class="${kind}"></div></li></ol></main>`;
     const bar = document.querySelector("aside")!, scroll = document.querySelector("main")!;

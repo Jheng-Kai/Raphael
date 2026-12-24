@@ -173,12 +173,14 @@ export function mountConversationFind(o: { button?: HTMLElement; bar: HTMLElemen
         const find = o.bar.getBoundingClientRect();
         let move = 0;
         if (added > 0 && find.width && find.height) {
+          const gap = parseFloat(getComputedStyle(o.bar).getPropertyValue("--sp-2")) || 8;
+          const edge = find.bottom + gap, room = Math.min(added, find.height + gap);
           for (const node of o.thread.querySelectorAll<HTMLElement>(surfaces)) {
             const box = node.getBoundingClientRect();
             if (box.width && box.height && box.left < find.right && box.right > find.left &&
-                box.bottom - added > find.top && box.top - added < find.bottom) {
-              move = Math.max(move, Math.min(added, find.bottom - (box.top - added)));
-              if (move === added) break;
+                box.bottom - added > find.top && box.top - added < edge) {
+              move = Math.max(move, Math.min(room, edge - (box.top - added)));
+              if (move === room) break;
             }
           }
         }
