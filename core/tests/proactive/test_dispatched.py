@@ -135,6 +135,15 @@ async def test_what_was_said_in_the_tasks_chat_goes_into_the_next_steps_brief_an
     assert [("by no title" in text) for text in heard] == [True, True, True, False]
 
 
+async def test_the_next_step_and_the_result_are_told_who_did_each_step(app):
+    app.background._client = ScriptedModel(report("Three lists collected."), report("The copy is written."), report("Both are finished."))
+    assert (await settled(app, await started(app, steps=STEPS)))["state"] == "review"
+    heard = ["\n".join(str(message["content"]) for message in made["messages"]) for made in app.background._client.chat_calls]
+    done = [f"- {name}: {step['goal']}\n{result}" for name, step, result in zip(
+        ("Sample Researcher", "Sample Writer"), STEPS, ("Three lists collected.", "The copy is written."), strict=True)]
+    assert [[line in text for line in done] for text in heard] == [[False, False], [True, False], [True, True]]
+
+
 async def test_stop_in_the_tasks_chat_ends_the_step_and_in_the_members_own_chat_leaves_it_running(app):
     working, task = await at_work(app)
     researcher = person(app, "Sample Researcher")

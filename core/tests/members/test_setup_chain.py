@@ -599,6 +599,38 @@ async def test_a_restart_keeps_the_card_and_the_chain_goes_on_from_the_answer(ch
         await background.close()
 
 
+async def test_an_answer_given_while_the_member_is_out_in_a_task_is_carried_on_once_it_is_back(chain, client):
+    rig = chain
+    new, turn = await greet(rig, client)
+    [question] = turn["owner_questions"]
+    service, reached, go = rig.background.service, asyncio.Event(), asyncio.Event()
+
+    async def at_work(**_kwargs):
+        reached.set()
+        await go.wait()
+        return report("Three lists collected.")
+
+    rig.background.client.replies = [at_work]
+    step = service.submit(
+        session_id="proactive:1:1:1:0", text="Collect the sample lists", language="en", model="fake/model", member_id=new["id"],
+        prepare_routine_turn=lambda: rig.history.add(
+            session_id="proactive:1:1:1:0", question="Collect the sample lists", route="routine", prefix="", text="",
+            status="running", source="routine", member_id=0, peer_id=new["id"],
+            conversation_id=rig.service.conversations.main(0), in_transaction=True))
+    await asyncio.wait_for(reached.wait(), 30)
+    client.chats += [chat("", ("set_my_job", {"role": "Inbox colleague", "instructions": "Answer my mail daily"})),
+                     chat("On it.", ("ask_owner", TASK_CARD))]
+    await answer(rig, question, ANSWER)
+    await asyncio.sleep(0.1)
+    assert service.out(new["id"]) and len(await rig.turns(member_id=new["id"])) == 1 and len(client.chat_calls) == 1
+    assert rig.background.task(question["task_id"]).state == "waiting"
+    go.set()
+    setup = await setup_turn(rig, new["id"])
+    await until(lambda: rig.history.get(setup["id"]).status == "done")
+    assert rig.background.task(step).state == "done" and rig.background.task(question["task_id"]).state == "done"
+    assert rig.team.members.store.member(new["id"]).role == "Inbox colleague"
+
+
 async def test_an_answer_given_before_the_agent_took_over_is_carried_on_when_it_does(chain, client):
     rig = chain
     new, turn = await greet(rig, client)

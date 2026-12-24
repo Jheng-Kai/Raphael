@@ -74,7 +74,8 @@ class Running:
         self.dispatch(job, step, member_id)
 
     def reports(self, name: str, steps: list[Step]) -> str:
-        return wrap_untrusted(name, "\n\n".join(f"- {step.goal}: {step.result or '(no report)'}" for step in steps), ok=True)
+        return wrap_untrusted(name, "\n\n".join(
+            f"- {self._name(step.member_id)}: {step.goal}\n{step.result or '(no report)'}" for step in steps), ok=True)
 
     def said(self, job: Job) -> list[str]:
         words = self._history.sent(SAID_MAX, member_id=0, conversation_id=job.conversation_id)

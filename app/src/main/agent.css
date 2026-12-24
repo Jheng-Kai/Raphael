@@ -112,7 +112,7 @@
 .thread-new::before, .thread-new::after { content: ""; height: 1px; flex: 1; background: currentColor; }
 
 .tn { display: flex; flex-direction: column; gap: var(--pa-gap-in); }
-.thread > .tn.is-owner-only + .tn.is-owner-only { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
+.thread > .tn.is-owner-only:has(> .me) + .tn.is-owner-only:has(> .me) { margin-top: calc(var(--sp-1) - var(--pa-gap)); }
 .thread > .tn.is-owner-only + .tn[data-after] { margin-top: calc(var(--pa-gap-in) - var(--pa-gap)); }
 .tn.is-owner-only > .ra:not(:has(.live-presence, .routine-origin, .conversation-card, .chat-message, .work-section, .turn-question)) { display: none; }
 .tn.is-new { animation: ra-turn-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) both; }

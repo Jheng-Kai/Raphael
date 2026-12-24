@@ -1501,6 +1501,23 @@ test("a question of its own that still waits does not keep the composer of a mem
   agent.hide();
 });
 
+test("own work that waits for a member that is out leaves its composer at rest", async () => {
+  sentOut();
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(33, { member_id: 3, session_id: "own", text: "Which one first?", task: { id: 9, state: "queued", started_at_ms: 1, finished_at_ms: null } })] });
+  const agent = mount(); await flush(); await pick(3);
+  expect(outLine()).not.toBeNull();
+  expect($(".composer").inert).toBe(true);
+  agent.hide();
+});
+
+test("a reply under way is never said to wait for an answer because its member waits for one elsewhere", async () => {
+  api.membersList.mockResolvedValue({ ...LIST, members: LIST.members.map(m => m.id === 3 ? { ...m, waiting: true, activity: "blocked", activity_label: "等你回答" } : m) });
+  api.agentHistoryList.mockResolvedValue({ turns: [turn(33, { member_id: 3, session_id: "own", status: "running", text: "" })] });
+  const agent = mount(); await flush(); await pick(3);
+  expect($(".live-action").textContent).toBe("正在思考");
+  agent.hide();
+});
+
 test("a new member that is out greets once it is back", async () => {
   const task = sentOut();
   api.agentHistoryList.mockResolvedValue({ turns: [] });

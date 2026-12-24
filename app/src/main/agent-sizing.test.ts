@@ -149,6 +149,10 @@ test("the field of a message being edited spans its whole bubble, so a press any
   expect(rule).toContain("field-sizing: content;");
 });
 
+test("only the owner's messages in a row stand close together, never one beside a step's line", () => {
+  expect(agent).toContain(".thread > .tn.is-owner-only:has(> .me) + .tn.is-owner-only:has(> .me) { margin-top: calc(var(--sp-1) - var(--pa-gap)); }");
+});
+
 test("in a group chat a slime stands beside its last bubble, and what it is doing is written beside it", () => {
   const room = strip(read("automations.css"));
   expect(agent).toMatch(/\.ra-body \{\s*container-type: inline-size;/);

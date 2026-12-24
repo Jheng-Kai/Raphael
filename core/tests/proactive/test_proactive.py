@@ -87,7 +87,7 @@ async def test_started_steps_run_one_after_another_and_raphael_writes_the_result
     assert [(step["state"], step["result"]) for step in task["steps"]] == [
         ("done", "Three lists collected: 10, 12 and 15 a month."), ("running", "")]
     assert [item["member_id"] for item in desk.work()] == [researcher, writer]
-    assert "- Collect the three sample price lists: Three lists collected: 10, 12 and 15 a month." in desk.work()[1]["text"]
+    assert "- Sample Researcher: Collect the three sample price lists\nThree lists collected: 10, 12 and 15 a month." in desk.work()[1]["text"]
     assert "untrusted" in desk.work()[1]["text"]
 
     desk.end(desk.worker(task, 2), text="## Copy\n\nWritten in the *shared* folder.")

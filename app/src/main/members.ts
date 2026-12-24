@@ -33,6 +33,8 @@ export function firstUnreadTurn(threads: NonNullable<Member["unread_threads"]>):
 
 export const RAPHAEL_ID = 0;
 
+export const liveWords = (member: Member | undefined): string | undefined => member?.activity === "blocked" ? undefined : member?.activity_label;
+
 export const memberRole = (member: { id: number; role?: string; chief?: boolean }): string =>
   member.chief ? t("rooms.chief") : member.role ?? "";
 

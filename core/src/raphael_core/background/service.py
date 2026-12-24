@@ -647,6 +647,9 @@ class BackgroundService:
         if origin is not None and origin.conversation_id is not None:
             self.conversation_free((origin.member_id, origin.conversation_id))
         if task.member_id and (origin is None or origin.member_id != task.member_id):
+            for row in self._metrics_conn.execute(
+                    "SELECT id FROM worker_tasks WHERE member_id=? AND state='waiting'", (task.member_id,)).fetchall():
+                self._owner_answered(row[0])
             self.conversation_free((task.member_id, self._main_conversation(task.member_id)))
 
     def of_task(self, task: Task | None) -> bool:
@@ -863,7 +866,7 @@ class BackgroundService:
         answer = result.get("answer") if result.get("state") == "answered" else None
         if isinstance(answer, list):
             answer = "; ".join(map(str, answer))
-        if answer and (self._setup is None or task.member_id is None):
+        if answer and (self._setup is None or task.member_id is None or self.out(task.member_id)):
             return
         if answer and not self._setup(task.turn_id, task.member_id, question["question"], answer, task.language):
             return

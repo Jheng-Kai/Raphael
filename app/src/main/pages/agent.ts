@@ -47,7 +47,7 @@ import { ReplyPacing } from "../reply-pacing";
 import { onAvatarChange } from "../avatar";
 import "../background-questions.css";
 import type { BackgroundQuestions } from "../background-questions";
-import { RAPHAEL_ID, faceHTML, memberPlaceholder, unreadFromIn } from "../members";
+import { RAPHAEL_ID, faceHTML, liveWords, memberPlaceholder, unreadFromIn } from "../members";
 import { createMembers } from "../members-shell";
 import { createProactive } from "../proactive";
 import { cardTurns, livePlan, outHTML, planHTML } from "../proactive-cards";
@@ -817,7 +817,7 @@ export function createAgent(app: AppContext, places?: {
       skills: new Map(slashMenu.skills().filter(skill => skill.enabled).map(skill => [(skill.slash_name ?? skill.name).toLowerCase(), skill.id])),
       answerable: (cardId: string) => question?.id === cardId && !answering, taskState: proactive.taskState, proposalOf: proactive.proposalOf };
     const member = members.member();
-    return { ...shared, face: moving => faceHTML(member, 26, { moving }), liveFace: doer => faceHTML(person(doer), 28, { moving: true }), activityLabel: member.activity_label };
+    return { ...shared, face: moving => faceHTML(member, 26, { moving }), liveFace: doer => faceHTML(person(doer), 28, { moving: true }), activityLabel: liveWords(member) };
   };
   const person = (id: number | undefined): Member => members.roster().find(one => one.id === id) ?? members.member();
   function setQuestion(next: AgentQuestion | null): void {
@@ -2498,7 +2498,7 @@ export function createAgent(app: AppContext, places?: {
   function composerTask() {
     const member = memberId();
     if(listening&&voiceMember===member)return {key:`listening:${listeningRun}`,state:"recording" as const,stop:()=>api.cancelSession()};
-    const turn = newestMatch(own(), turn => turn.status === "running" || turn.status === "confirm" || isLive(turn.task) || turn.task?.state === "waiting" && !proactive.outIn(member));
+    const turn = newestMatch(own(), turn => turn.status === "running" || turn.status === "confirm" || turn.task?.state === "running" || (isLive(turn.task) || turn.task?.state === "waiting") && !proactive.outIn(member));
     const task = turn?.task;
     if (task && (isLive(task) || task.state === "waiting")) return { key: `task:${task.id}`, state: "running" as const, stop: async () => {
       try { return turn?.session_id ? await api.agentStop(turn.session_id, member, turn.id) : undefined; }

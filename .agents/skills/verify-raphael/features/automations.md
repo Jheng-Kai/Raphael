@@ -21,7 +21,7 @@ it ticks as the steps run in the background, one member each. Each member comes 
 line has its face, name and goal, its words, files, pages, cards and moving face stand there, words typed there reach it and Stop there
 ends the step, and the Computer tab shows that member's own screen. Until the step ends the member is out: its own conversation shows one
 notice above a composer that takes nothing, with a button that opens the task, the work-status list names the task beside its face, and what
-waits there goes out once it is back (R-PROACTIVE-13). What a task waits for is one card right beneath the
+waits there, or was answered there meanwhile, is taken up once it is back (R-PROACTIVE-13). What a task waits for is one card right beneath the
 checklist: a new slime to create, a stuck step to hand on or a member's own permission question; a question, an app to connect or a secret
 has its card on the step's own line. When every step is done Raphael writes the result as a message in that conversation, and the task waits for the owner to
 look: only their Done finishes it. In the tasks tab a row is its slimes in one picture, its title and where the task is in words (who does
