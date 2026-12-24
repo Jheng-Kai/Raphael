@@ -7,7 +7,7 @@
 .side .mb-top .rz-entry .mb-dot { position: absolute; top: 1px; right: 1px; }
 .rz-row .btn.rz-more { position: absolute; right: var(--sp-3); top: calc(50% - var(--h-ctl) / 2); opacity: 0; }
 .rz-row:is(:hover, :focus-within) .btn.rz-more, .rz-row .btn.rz-more[aria-expanded="true"] { opacity: 1; }
-@media (hover: hover) { .rz-row[data-rz="idea"]:is(:hover, :focus-within, :has(> .rz-more[aria-expanded="true"]))  .rz-row-who { visibility: hidden; } }
+@media (hover: hover) { .rz-row[data-rz="idea"]:is(:hover, :focus-within, :has(> .rz-more[aria-expanded="true"])) .rz-row-who { visibility: hidden; } }
 @media (hover: none) {
   .rz-row[data-rz="idea"] { padding-right: calc(var(--h-ctl) + 2 * var(--sp-3)); }
   .rz-row .btn.rz-more { opacity: 1; }

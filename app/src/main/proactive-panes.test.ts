@@ -182,7 +182,7 @@ describe("Raphael's entry in the sidebar", () => {
 test("an idea's more button lies over the row's end: nothing moves under the pointer or the keyboard, and no words run under it", () => {
   const css = readFileSync("src/main/proactive.css", "utf8").replace(/\r\n/g, "\n");
   expect(css).toContain("\n.rz-row .btn.rz-more { position: absolute; right: var(--sp-3); top: calc(50% - var(--h-ctl) / 2); opacity: 0; }\n");
-  expect(css).toContain('\n@media (hover: hover) { .rz-row[data-rz="idea"]:is(:hover, :focus-within, :has(> .rz-more[aria-expanded="true"]))  .rz-row-who { visibility: hidden; } }\n');
+  expect(css).toContain('\n@media (hover: hover) { .rz-row[data-rz="idea"]:is(:hover, :focus-within, :has(> .rz-more[aria-expanded="true"])) .rz-row-who { visibility: hidden; } }\n');
   expect(css).toContain("\n.rz-row-who { flex: none; display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: var(--h-ctl); }\n");
   expect(css).toContain('\n@media (hover: none) {\n  .rz-row[data-rz="idea"] { padding-right: calc(var(--h-ctl) + 2 * var(--sp-3)); }\n  .rz-row .btn.rz-more { opacity: 1; }\n}\n');
   const moving = css.split("\n").filter((line) => /:(?:hover|focus-within)[^{]*(?:rz-more|rz-row-who|rz-row-by)/.test(line));
