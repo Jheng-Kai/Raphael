@@ -676,7 +676,8 @@ export function placeMenu(reuseCompletionAnchor = false): void {
   el.style.maxHeight = "";
   const cap = el.classList?.contains("menu-scroll") ? Math.min(room, parseFloat(getComputedStyle(el).maxHeight) || room) : room;
   el.style.maxHeight = `${cap}px`;
-  const size = { width: el.offsetWidth - edge * 2, height: el.offsetHeight - edge * 2 }, viewport = { width: innerWidth, height: innerHeight, headerBottom };
+  const drawn = typeof getComputedStyle === "function" ? parseFloat(getComputedStyle(el).width) : 0;
+  const size = { width: (drawn || el.offsetWidth) - edge * 2, height: el.offsetHeight - edge * 2 }, viewport = { width: innerWidth, height: innerHeight, headerBottom };
   const first = menu.placement === "beside" ? el.querySelector<HTMLElement>("button, [data-menu-row]") : null;
   const inset = first ? first.getBoundingClientRect().top - el.getBoundingClientRect().top - edge : 0;
   const placement = menu.placement === "beside" ? submenuPlacement({ left: r.left + edge, right: r.right - edge, top: r.top - inset }, size, viewport) : menuPlacement(r, size, viewport, menu.placement === "start" || menu.placement === "below" || menu.placement === "pointer" || menu.placement === "above" || menu.placement === "center" || menu.placement === "right" || menu.placement === "middle" ? menu.placement : "end");
