@@ -55,3 +55,11 @@ test("a key's name never breaks, and a shortcut with no room goes whole under it
   expect(sheet).toMatch(/^kbd \{[^}]*white-space: nowrap;/m);
   expect(sheet).toMatch(/^\.row-shortcut \.keys, \.page-overview \.kc-keys > \.keys \{[^}]*flex-wrap: wrap;[^}]*min-height: var\(--h-ctl\); max-width: 100%;/m);
 });
+
+test("a day without words is filled as an empty switch is, and a day before the first record also carries lines", () => {
+  const sheet = css("dictation-overview.css").replace(/\r\n/g, "\n");
+  expect(sheet).toContain(".heat .h0 { fill: var(--tg-off); }");
+  expect(sheet).toContain(".heat .hatch-bg { fill: var(--tg-off); }");
+  expect(sheet).toContain(".heat .hatch-line { stroke: color-mix(in srgb, var(--text) 12%, transparent); stroke-width: 1; }");
+  expect(css("styles.css")).toContain("background: var(--tg-off);");
+});
