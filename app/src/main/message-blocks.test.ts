@@ -226,5 +226,5 @@ test("one speaker's run of messages stands close, with small corners between and
   expect(agent).toContain(".thread > .tn.is-continued { margin-top: calc(var(--sp-1) - var(--pa-gap)); }");
   expect(agent).toContain(".thread > .tn:has(+ .tn.is-continued) :is(.ra > .ra-face, .me > .owner-face) { visibility: hidden; }");
   expect(agent).toContain(".chat-message > :not(.message-quote, .message-reactions, .message-actions) + :is(.ans, .ans-line):has(.message-reactions) { margin-top: var(--sp-5); }");
-  expect(agent).toContain(".ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + :is(.chat-message, [data-seq] > .chat-message:first-child)");
+  expect(agent).toContain(".ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + .chat-message, .ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + [data-seq] > .chat-message:first-child");
 });

@@ -674,7 +674,7 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .chat-message.is-search-expanded .message-text { max-height: none; -webkit-line-clamp: unset; mask-image: none; }
 :is(.ans, .bubble) { position: relative; }
 .message-reactions { display: flex; gap: 2px; position: absolute; z-index: 1; top: -21px; inset-inline-end: -15px; user-select: none; }
-:is(.tn.is-continued > * > * > .chat-message, .tn.is-continued > .me > .chat-message, .ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + :is(.chat-message, [data-seq] > .chat-message:first-child)):not(:has(> .message-quote, > .owner-content > .me-files + .bubble)):has(.message-reactions) { margin-top: calc(var(--sp-5) - var(--sp-1)); }
+:is(.tn.is-continued > * > * > .chat-message, .tn.is-continued > .me > .chat-message, .ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + .chat-message, .ra-body > :not(.au-room-author, .chat-message, [data-desktop-slot]) + [data-seq] > .chat-message:first-child):not(:has(> .message-quote, > .owner-content > .me-files + .bubble)):has(.message-reactions) { margin-top: calc(var(--sp-5) - var(--sp-1)); }
 .chat-message > :not(.message-quote, .message-reactions, .message-actions) + :is(.ans, .ans-line):has(.message-reactions) { margin-top: var(--sp-5); }
 .owner-message .message-reactions { inset-inline: -15px auto; }
 .ans-line:has(> .ans > .message-reactions) > .message-actions { margin-inline-start: calc(15px - var(--sp-1)); }

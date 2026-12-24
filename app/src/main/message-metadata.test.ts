@@ -120,3 +120,14 @@ test("the reaction of a message that is one picture without words stands on the 
   expect(corner([file("a.png", "image/png"), file("b.png", "image/png")]).map(node => node.className)).toEqual(["me-file attachment-image"]);
   expect(corner([file("a.mp4", "video/mp4"), file("b.mp4", "video/mp4")]).map(node => node.className)).toEqual(["attachment-grid is-multiple"]);
 });
+
+test("a reaction on a reply wrapped by its message number keeps the same clear distance after a card as after a bubble", () => {
+  const css = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  const clear = [...css.matchAll(/\n([^\n{]+):not\(:has\(> \.message-quote, > \.owner-content > \.me-files \+ \.bubble\)\):has\(\.message-reactions\) \{ margin-top: calc\(var\(--sp-5\) - var\(--sp-1\)\); \}/g)].map(match => match[1]!);
+  const bubble = `<div class="chat-message">${withReactions('<div class="ans"></div>', ["👍"])}</div>`;
+  for (const before of ['<section class="conversation-card"></section>', `<div data-seq="1">${bubble}</div>`]) {
+    document.body.innerHTML = `<div class="ra-body">${before}<div data-seq="2">${bubble}</div></div>`;
+    const after = document.querySelector('[data-seq="2"] > .chat-message')!;
+    expect(clear.some(selector => after.matches(selector)), before).toBe(true);
+  }
+});
