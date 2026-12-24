@@ -60,7 +60,7 @@
 .mb-row-t b:not(:only-child) { max-width: 70%; }
 .mb-row-p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pa-row-pv); line-height: 1.45; color: var(--text-3); }
 .mb-row-p.is-wait { color: var(--rg-ink); }
-.mb-dot { display: block; flex: none; width: var(--pa-dot); height: var(--pa-dot); border-radius: var(--r-pill); }
+.mb-dot { display: block; flex: none; width: var(--dot-7); height: var(--dot-7); border-radius: var(--r-pill); }
 .mb-dot.is-wait { background: var(--wait); }
 .mb-dot.is-failed { background: var(--err); }
 .mb-dot.is-done { background: var(--ok); }
@@ -146,7 +146,7 @@
 .mb-chip { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; min-width: 0; padding: 2px 8px; border-radius: var(--r-pill); background: var(--surface-2); font-size: var(--fs-2xs); color: var(--text-2); overflow-wrap: anywhere; }
 .mb-chip .chip-x { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: -4px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); }
 .mb-chip .chip-x:hover { background: transparent; color: var(--text); }
-.mb-det .tg { --tg-w: 32px; --tg-h: 20px; }
+.mb-det .tg { --tg-w: 32px; --tg-h: 20px; --tg-dot: var(--dot-16); }
 .mb-det .sgroup { margin-top: 0; }
 .mb-det .slist { --slist-pad: 10px; }
 .mb-det .slist > .row { min-height: 44px; padding: var(--sp-2) 0; }

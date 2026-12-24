@@ -36,7 +36,7 @@
 .mc-source > span:not(.mono) { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-width: 0; }
 .mc-source strong { font-weight: 400; overflow-wrap: anywhere; }
 .mc-source small { color: var(--text-2); font-size: var(--fs-xs); line-height: 18px; }
-.mc-current { flex: none; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent-text); }
+.mc-current { flex: none; width: var(--dot-6); height: var(--dot-6); border-radius: var(--r-pill); background: var(--accent-text); }
 
 .mc-pane { grid-area: 2 / 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: transparent; }
 .mc-pane-head { flex: none; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-5) var(--sp-5) var(--sp-1); }
@@ -61,9 +61,9 @@
 .mc-row[aria-checked="true"], .lm-row:has(> .lm-main[aria-checked="true"]) { background: var(--fill); }
 .mc-row:disabled, .model-chooser .lm-main:disabled { color: var(--text-3); cursor: default; }
 .model-chooser .lm-main:disabled:has(.lm-bar) { color: var(--text); }
-.mc-radio { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; width: 16px; height: 16px; border: 1px solid var(--text-3); border-radius: var(--r-pill); }
+.mc-radio { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; width: var(--dot-16); height: var(--dot-16); border: 1px solid var(--text-3); border-radius: var(--r-pill); }
 :is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio { border-color: var(--text); background: var(--text); }
-:is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio::after { content: ""; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--float); }
+:is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio::after { content: ""; width: var(--dot-6); height: var(--dot-6); border-radius: var(--r-pill); background: var(--float); }
 @media (forced-colors: active) {
   .mc-radio { forced-color-adjust: none; border-color: CanvasText; }
   :is([aria-checked="true"], [aria-pressed="true"]) > .mc-radio { border-color: Highlight; background: Highlight; }

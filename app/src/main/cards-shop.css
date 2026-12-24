@@ -35,7 +35,7 @@
 .shop-steps { display: flex; list-style: none; margin: var(--sp-3) 0; padding: 0; color: var(--text-3); font-size: var(--fs-xs); }
 .shop-steps > li { position: relative; flex: 1; min-width: 0; padding: var(--sp-4) var(--sp-1) 0; line-height: 1.4; text-align: center; }
 .shop-steps > li::before, .shop-steps > li + li::after { position: absolute; content: ""; background: var(--edge); }
-.shop-steps > li::before { width: var(--sp-2); height: var(--sp-2); top: 0; left: calc(50% - var(--sp-1)); border-radius: var(--r-pill); }
+.shop-steps > li::before { width: var(--dot-8); height: var(--dot-8); top: 0; left: calc(50% - var(--sp-1)); border-radius: var(--r-pill); }
 .shop-steps > li + li::after { height: 1px; top: var(--sp-1); right: calc(50% + var(--sp-1)); width: calc(100% - var(--sp-2)); }
 .shop-steps > :is(.shop-done, [aria-current])::before, .shop-steps > :is(.shop-done, [aria-current])::after { background: var(--chart-1); }
 .shop-steps > [aria-current] { color: var(--text); }
