@@ -1070,3 +1070,72 @@ test("closing a page restores the original header and releases its controls on e
   }
   expect(document.querySelector(".pgv")).toBeNull();
 });
+
+test("only the newest refresh can replace a page through both the request and frame load", async () => {
+  const { thread, frame, pages, stage } = mount();
+  await flush();
+  openPage(thread, frame);
+  const refresh = (rev: number) => {
+    thread.querySelector<HTMLElement>(".pg-card")!.dataset.pageRev = String(rev);
+    pages.sync();
+  };
+  const frames = () => [...stage.querySelectorAll<HTMLIFrameElement>(".pgv iframe")];
+  let finish!: () => void;
+  vi.mocked(api.pagesOpen).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ...opened, rev: 1 }); }))
+    .mockResolvedValueOnce({ ...opened, rev: 2, title: "Second" }).mockResolvedValueOnce({ ...opened, rev: 3, title: "Third" });
+  refresh(1); refresh(2); refresh(2);
+  await flush();
+  const second = frames()[1]!;
+  expect(second.title).toBe("Second");
+  finish(); await flush();
+  expect(frames()).toEqual([frame, second]);
+  loaded(second);
+  refresh(3);
+  await flush();
+  const third = frames()[1]!;
+  expect(third.title).toBe("Third");
+  expect(second.isConnected).toBe(false);
+  loaded(third);
+  await new Promise(done => requestAnimationFrame(done));
+  expect(frames()).toEqual([third]);
+  refresh(3);
+  expect(api.pagesOpen).toHaveBeenCalledTimes(4);
+  pages.dispose();
+});
+
+test("a failed refresh keeps the current page and retries the same revision on the next change", async () => {
+  const { thread, frame, pages, stage } = mount();
+  await flush();
+  openPage(thread, frame);
+  vi.mocked(api.pagesOpen).mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValue({ ...opened, rev: 1 });
+  thread.querySelector<HTMLElement>(".pg-card")!.dataset.pageRev = "1";
+  pages.sync(); await flush();
+  expect([...stage.querySelectorAll(".pgv iframe")]).toEqual([frame]);
+  pages.sync(); await flush();
+  expect(api.pagesOpen).toHaveBeenCalledTimes(3);
+  loaded(stage.querySelectorAll<HTMLIFrameElement>(".pgv iframe")[1]!);
+  await new Promise(done => requestAnimationFrame(done));
+  pages.sync();
+  expect(api.pagesOpen).toHaveBeenCalledTimes(3);
+  expect(frame.isConnected).toBe(false);
+  pages.dispose();
+});
+
+test("an undrawn replacement times out without taking the visible page or its retry away", async () => {
+  const { thread, frame, pages, stage } = mount();
+  await flush();
+  openPage(thread, frame);
+  vi.useFakeTimers();
+  try {
+    thread.querySelector<HTMLElement>(".pg-card")!.dataset.pageRev = "1";
+    pages.sync();
+    await vi.advanceTimersByTimeAsync(0);
+    const stalled = stage.querySelectorAll<HTMLIFrameElement>(".pgv iframe")[1]!;
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(stalled.isConnected).toBe(false);
+    loaded(stalled);
+    expect([...stage.querySelectorAll(".pgv iframe")]).toEqual([frame]);
+    pages.sync();
+    expect(api.pagesOpen).toHaveBeenCalledTimes(3);
+  } finally { pages.dispose(); vi.useRealTimers(); }
+});
