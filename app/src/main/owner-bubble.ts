@@ -24,13 +24,6 @@ export function ownerBubble(color: string): { fill: string; words: "light" | "da
 export const memberColor = (member: { id: number; avatar?: string | null }): string =>
   slimeColorOf(member.id === 0 ? { id: 0, avatar: RAPHAEL_SLIME } : member);
 
-export function cardFloatInk(fill: string): { ink: string; maxMix: number } {
-  const light = luminance(channels(fill));
-  const darkInk = (light + 0.05) / 0.05 >= 1.05 / (light + 0.05);
-  const limit = darkInk ? (light - (4.5 * 0.05 - 0.05)) / light : (1.05 / 4.5 - 0.05 - light) / (1 - light);
-  return { ink: hexOf(darkInk ? [0, 0, 0] : WHITE), maxMix: limit * 0.9 };
-}
-
 export function memberAccent(color: string): string {
   const { light, dark } = accentPair(color);
   return `light-dark(${hexOf(light)}, ${hexOf(dark)})`;

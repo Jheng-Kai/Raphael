@@ -12,7 +12,7 @@ import { setAvatar } from './avatar';
 import { installContextMenus } from "./context-menu";
 import { stepOpenLayer } from "./dismissals";
 import { installNavInput } from "./nav-input";
-import { memberColor } from "./owner-bubble";
+import { memberColor, ownerBubble } from "./owner-bubble";
 import { roomOrder } from "./room-order";
 import { setReplySpeechEnabled } from "./reply-speech";
 
@@ -64,7 +64,7 @@ test.each([
     await vi.waitFor(() => expect(callbacks.has(card)).toBe(true));
     callbacks.get(card)!([{ target: card, isIntersecting: false }]);
     const { members } = await api.membersList();
-    expect(pill.style.getPropertyValue("--card-float-fill")).toBe(memberColor(members.find((m: Member) => m.id === memberId)));
+    expect(pill.style.getPropertyValue("--card-float-fill")).toBe(ownerBubble(memberColor(members.find((m: Member) => m.id === memberId)!)).fill);
   } finally {
     view?.close();
     vi.unstubAllGlobals();

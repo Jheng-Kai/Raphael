@@ -11679,15 +11679,13 @@ export function checkRendered(name, context = {}) {
     const close = card.querySelector(".card-head .card-close");
     if (name !== "card-float-back") {
       const style = getComputedStyle(pill);
-      const fill = name.startsWith("card-float-raphael-") ? style.getPropertyValue("--raphael-color").trim() : "#905afb";
+      const fill = getComputedStyle(document.querySelector(".mb-chat")).getPropertyValue("--member-bubble").trim();
       const rgb = [1, 3, 5].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16));
-      require(style.backgroundColor === `rgb(${rgb.join(", ")})` && style.borderTopWidth === "0px", "the pill wears the slime's colour without an edge");
+      require(style.backgroundColor === `rgb(${rgb.join(", ")})` && style.borderTopWidth === "0px", "the pill wears the fill of the member's own bubbles without an edge");
       const [title, chevron, back] = [".card-float-title", ".card-float-chev .i", ".card-float-back .i"].map(selector => getComputedStyle(pill.querySelector(selector)).color);
       require(title === chevron && title === back && !pill.querySelector(".card-float-dot"), "the title and arrows share one ink and there is no dot");
-      const light = channels => channels.map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
-        .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
-      const a = light(rgb), b = light(title.match(/\d+/g).map(Number));
-      require((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, "the pill ink has at least 4.5:1 contrast");
+      const words = document.querySelector(".mb-chat .owner-message .bubble");
+      require(!words || title === getComputedStyle(words).color, "the pill's words are the colour of the member's own bubbles");
     }
     if (name.endsWith("-pill")) {
       require(visible(pill) && pill.querySelector(".card-float-title").textContent.trim() === card.querySelector(".card-title").textContent.trim(), "the pill names the waiting card by its own title");

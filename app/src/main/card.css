@@ -219,11 +219,13 @@
 @keyframes card-spin { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .card-status.is-waiting i { animation: none; } }
 
-.card-float { position: absolute; top: calc(var(--pa-top) + var(--sp-2)); left: 50%; z-index: 4; display: flex; align-items: center; gap: 2px; max-width: min(420px, calc(100% - 2 * var(--sp-4))); padding: 4px; border-radius: var(--r-pill); background: var(--card-float-fill); box-shadow: var(--pop); transform: translateX(-50%); }
+.card-float { position: absolute; top: calc(var(--row-lead, var(--pa-top)) + var(--sp-2)); left: 50%; z-index: 4; display: flex; align-items: center; gap: 2px; max-width: min(420px, calc(100% - 2 * var(--sp-4))); padding: 4px; border-radius: var(--r-pill); background: var(--card-float-fill); box-shadow: var(--pop); transform: translateX(-50%); --card-float-ink: var(--on-tint-light); --card-float-shade: var(--on-tint-dark); }
+.card-float[data-words="dark"] { --card-float-ink: var(--on-tint-dark); --card-float-shade: var(--on-tint-light); }
 .card-float[hidden] { display: none; }
+.ra-find:not([hidden]) + .ra-stage > .card-float { top: var(--sp-2); }
 .card-float .btn { height: var(--h-menu); min-height: var(--h-menu); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--card-float-ink); font-size: var(--fs-sm); }
-.card-float .btn:hover:not(:disabled) { background: color-mix(in srgb-linear, var(--card-float-fill), var(--card-float-ink) min(5%, calc(var(--card-float-mix) / 2))); }
-.card-float .btn:active:not(:disabled) { background: color-mix(in srgb-linear, var(--card-float-fill), var(--card-float-ink) min(10%, var(--card-float-mix))); }
+.card-float .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--card-float-shade) 16%, transparent); }
+.card-float .btn:active:not(:disabled) { background: color-mix(in srgb, var(--card-float-shade) 24%, transparent); }
 .card-float-open { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 0 var(--sp-4) 0 calc(var(--sp-3) + var(--sp-2)); }
 .card-float-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-float-chev { display: inline-flex; align-items: center; }

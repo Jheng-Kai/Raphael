@@ -858,8 +858,8 @@ npm run look -- status-light-idle status-light-idle-open status-light-list statu
 ## A waiting card read out of sight
 
 A card that waits for the owner stays where it was born (card-float.ts, R-CARD-FLOAT-01). When the newest one is read
-out of sight, a pill at the top shows its title, chevron and `cardFloat.back` ("Back to the card") arrow in one contrasting ink over the slime's colour.
-The pill squishes on the first appearance per card when motion is allowed. A press stands the card itself over the thread,
+out of sight, a pill shows its title, chevron and `cardFloat.back` ("Back to the card") arrow in the fill and words of that member's own
+bubbles. It stands one gap below the top row, Raphael's tabs or the search box, whichever hangs over the thread. The pill squishes on the first appearance per card when motion is allowed. A press stands the card itself over the thread,
 fixed and centred under the pill, with its original width and a spacer in its place. The floating × is `cardFloat.collapse` ("Collapse") and puts it back
 without cancelling (R-CARD-CLOSE-02), as do a second press and Escape. `cardFloat.back` brings the card back into view.
 The look fixture `keyCardLater` adds twelve turns so the waiting card can be read out of sight in a member's conversation
