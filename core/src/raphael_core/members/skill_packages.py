@@ -345,7 +345,7 @@ class SkillPackages:
             if len(raw) > MAX_SKILL_BYTES:
                 raise oversized_file(shown, len(raw), MAX_SKILL_BYTES)
             try:
-                text = redact_secrets(raw.decode("utf-8-sig"))
+                text = redact_secrets(raw.decode("utf-8-sig").replace("\r\n", "\n"))
             except UnicodeError:
                 raise not_utf8(shown) from None
             if "\x00" in text:

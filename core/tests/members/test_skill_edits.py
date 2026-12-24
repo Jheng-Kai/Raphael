@@ -289,3 +289,27 @@ async def test_if_the_update_record_cannot_be_saved_the_owners_version_stays(rig
         await edit(rig, skill, incoming, expected_hash=pending["revision"])
     saved = await read(rig, skill)
     assert saved["text"] == mine and saved["skill"]["update_text"] == incoming
+
+
+async def test_a_source_with_windows_line_ends_updates_like_any_other(rig, tmp_path):
+    def write(text):
+        (folder / "SKILL.md").write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+
+    folder = skill_folder(tmp_path, "weather")
+    write(document("weather"))
+    package = await imported(rig, folder)
+    skill, = package["skills"]
+    await edit(rig, skill, document("weather") + "\nCelsius only.")
+    source = document("weather") + "\nInclude tomorrow."
+    write(source)
+    pending, = (await updated(rig, package))["skills"]
+    assert pending["update_waiting"]
+    waiting = (await read(rig, skill))["skill"]["update_text"]
+    assert waiting == source
+    await edit(rig, skill, waiting, expected_hash=pending["revision"])
+    answer = await read(rig, skill)
+    assert answer["text"] == source and not answer["skill"].get("update_text")
+    await edit(rig, skill, source + "\nKelvin too.")
+    kept, = (await updated(rig, package))["skills"]
+    assert not kept.get("update_waiting")
+    assert (await read(rig, skill))["text"].endswith("Kelvin too.")
