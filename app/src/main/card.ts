@@ -88,14 +88,19 @@ export function cardFailureReason(error: unknown): string | undefined {
   return message === t("missing.unknown") ? undefined : message;
 }
 
-const CARD_KEYS = ["permissionCard", "ownerQuestion", "connector", "secretCard", "mailCard", "mailOffer", "mcpProposal", "computerCard", "pairingCard", "templateCardId"] as const;
+export const CARD_CLOSE = ":scope > .card-head .card-close";
+const CARD_KEYS = ["permissionCard", "ownerQuestion", "connector", "secretCard", "mailCard", "mailOffer", "mcpProposal", "computerCard", "desktopWork", "pairingCard", "templateCardId"] as const;
 const CONTROL_KEYS = ["act", "ownerOption", "ownerSkip", "ownerAnswer", "mcpOperation", "mcpChoice", "rz", "member", "bgq", "inlineSubmit", "dlg", "secretGuideOpen"] as const;
 
-function identity(card: HTMLElement): string | undefined {
+export function cardKey(card: HTMLElement): string | undefined {
   const step = card.closest<HTMLElement>("[data-rz-key]")?.dataset.rzKey;
   const question = card.closest<HTMLElement>("[data-bgq-card]")?.dataset.bgqCard;
   const kind = CARD_KEYS.find(key => card.dataset[key] !== undefined);
   if (kind || step || question) return JSON.stringify([step, question, kind, kind && card.dataset[kind]]);
+  const close = card.querySelector<HTMLElement>(CARD_CLOSE)?.dataset.cardClose;
+  if (close) return JSON.stringify(["close", close]);
+  const line = card.closest<HTMLElement>("[data-key]");
+  if (line) return JSON.stringify(["line", line.dataset.key, [...line.querySelectorAll(".conversation-card")].indexOf(card)]);
 }
 
 interface Failure {
@@ -116,7 +121,7 @@ function currentControl(card: HTMLElement, failure: Failure): HTMLElement | unde
 export function carryCardFailures(root: Element): void {
   const pending = failures.get(root);
   if (!pending?.size) return;
-  const cards = new Map([...root.querySelectorAll<HTMLElement>(".conversation-card, [data-owner-question]")].map(card => [identity(card), card]));
+  const cards = new Map([...root.querySelectorAll<HTMLElement>(".conversation-card, [data-owner-question]")].map(card => [cardKey(card), card]));
   for (const [key, failure] of pending) {
     const card = cards.get(key);
     if (!card || card.matches(".mail-done") || !currentControl(card, failure)) {
@@ -140,7 +145,7 @@ export function carryCardFailures(root: Element): void {
 export function cardAttempt(host: Element, button: HTMLElement, retry?: Failure["retry"]): (message?: string) => boolean {
   const root = button.closest(".thread, .bgq-list, .rz-pane") ?? host;
   const card = button.closest<HTMLElement>(".conversation-card, [data-owner-question]");
-  const key = card && identity(card);
+  const key = card && cardKey(card);
   const control: Failure["control"] = CONTROL_KEYS.flatMap(name => button.dataset[name] === undefined ? [] : [[name, button.dataset[name]]]);
   if (card && key && failures.get(root)?.delete(key)) clearFailures.get(card)?.();
   return message => {

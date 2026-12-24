@@ -1,4 +1,4 @@
-import { nameCardClose } from "./card";
+import { CARD_CLOSE, cardKey, nameCardClose } from "./card";
 import { t } from "./i18n";
 import { readingArea } from "./reading-area";
 import { releaseRichScroll } from "./message-rich";
@@ -11,20 +11,6 @@ export const waitingCard = (card: HTMLElement): boolean =>
   (card.dataset.cardState === "asked" || !!card.querySelector(":scope > .card-failure[data-waiting]") || card.querySelector(".card-head .card-status.is-waiting")?.closest(".conversation-card") === card);
 
 const FLASH_MS = 1200;
-const CLOSE = ":scope > .card-head .card-close";
-const CARD_IDS = ["ownerQuestion", "connector", "secretCard", "permissionCard", "computerCard", "desktopWork", "mailCard", "mailOffer", "mcpProposal", "pairingCard"] as const;
-
-function cardKey(card: HTMLElement): string | undefined {
-  const step = card.closest<HTMLElement>("[data-rz-key]")?.dataset.rzKey;
-  if (step) return `step:${step}`;
-  const kind = CARD_IDS.find(key => card.dataset[key]);
-  if (kind) return `${kind}:${card.dataset[kind]}`;
-  const closeId = card.querySelector<HTMLElement>(CLOSE)?.dataset.cardClose;
-  if (closeId) return `close:${closeId}`;
-  const line = card.closest<HTMLElement>("[data-key]");
-  if (line) return `line:${line.dataset.key}:${Array.from(line.querySelectorAll(".conversation-card")).indexOf(card)}`;
-}
-
 export function mountCardFloat(o: {
   stage: HTMLElement;
   scroller: HTMLElement;
@@ -43,7 +29,7 @@ export function mountCardFloat(o: {
   const backButton = pill.querySelector<HTMLButtonElement>(".card-float-back")!;
   const title = pill.querySelector<HTMLElement>(".card-float-title")!;
 
-  let card: HTMLElement | null = null;
+  let card: HTMLElement | null = null, key: string | undefined;
   let place: HTMLElement | null = null;
   let away = false;
   let restoreMargins: (() => void) | undefined;
@@ -90,7 +76,6 @@ export function mountCardFloat(o: {
   }
 
   function popOnce(current: HTMLElement): void {
-    const key = cardKey(current);
     if (key ? poppedKeys.has(key) : poppedCards.has(current)) return;
     if (key) poppedKeys.add(key);
     else poppedCards.add(current);
@@ -163,7 +148,7 @@ export function mountCardFloat(o: {
     watch?.observe(place);
     position();
     card.classList.add("is-floating");
-    const close = card.querySelector<HTMLElement>(CLOSE);
+    const close = card.querySelector<HTMLElement>(CARD_CLOSE);
     if (close && !close.hasAttribute("data-card-dismiss")) restoreClose = nameCardClose(close, "collapse");
     openButton.setAttribute("aria-expanded", "true");
   }
@@ -182,8 +167,10 @@ export function mountCardFloat(o: {
   function sync(): void {
     const cards = [...o.thread.querySelectorAll<HTMLElement>(".conversation-card")].filter(waitingCard);
     const next = cards[cards.length - 1] ?? null;
+    const nextKey = next ? cardKey(next) : undefined;
+    const keep = place && key && key === nextKey;
+    key = nextKey;
     if (next === card && card?.isConnected) { watchArea(); draw(); return; }
-    const keep = place && card && next && cardKey(card) && cardKey(card) === cardKey(next);
     const scroll = card?.scrollTop ?? 0;
     land();
     if (card) watch?.unobserve(card);
@@ -200,7 +187,7 @@ export function mountCardFloat(o: {
   o.thread.addEventListener("click", event => {
     if (!place || !(event.target instanceof Element)) return;
     const close = event.target.closest(".card-close");
-    if (!close || close !== card?.querySelector(CLOSE) || card.querySelector(":scope > .card-failure")) return;
+    if (!close || close !== card?.querySelector(CARD_CLOSE) || card.querySelector(":scope > .card-failure")) return;
     event.preventDefault();
     event.stopPropagation();
     land();
