@@ -1808,7 +1808,7 @@ export const it = {
   "confirm.disconnectTitle": "Disconnettere {p0}?",
   "members.rename": "Rinomina",
   "members.groupName": "Nome del gruppo",
-  "members.sources": "Fonti",
+  "members.sources": "Fonti sui progressi",
   "members.sourceHint": "Proprietario/repository GitHub o link Notion",
   "members.sourceRemove": "Rimuovi {p0}",
   "members.sourceBad": "Non è un repository GitHub né una pagina Notion",

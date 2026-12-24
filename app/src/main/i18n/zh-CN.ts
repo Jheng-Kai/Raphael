@@ -1808,7 +1808,7 @@ export const zhCN = {
   "confirm.disconnectTitle": "中断连接 {p0}？",
   "members.rename": "重命名",
   "members.groupName": "分组名称",
-  "members.sources": "看的地方",
+  "members.sources": "进度来源",
   "members.sourceHint": "GitHub 保存库或 Notion 网址",
   "members.sourceRemove": "移除「{p0}」",
   "members.sourceBad": "这不是 GitHub 保存库或 Notion 页面",

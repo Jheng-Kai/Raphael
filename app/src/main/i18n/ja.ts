@@ -1583,7 +1583,7 @@ export const ja = {
   "confirm.disconnectTitle": "{p0} の接続を解除しますか？",
   "members.rename": "名前を変更",
   "members.groupName": "グループ名",
-  "members.sources": "見る場所",
+  "members.sources": "進捗の情報源",
   "members.sourceHint": "GitHub の owner/repo か Notion のリンク",
   "members.sourceAdd": "追加",
   "members.sourceRemove": "「{p0}」を外す",

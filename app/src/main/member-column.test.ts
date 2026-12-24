@@ -429,10 +429,10 @@ describe("the column, used", () => {
     });
   });
 
-  test("a group's menu gives 重新命名, 看的地方 and 刪除", () => {
+  test("a group's menu gives 重新命名, 進度來源 and 刪除", () => {
     const column = mount();
     column.el.querySelector<HTMLElement>('[data-group-more="10"]')!.click();
-    expect([...document.querySelectorAll("#app-popover [data-pick]")].map((b) => b.textContent)).toEqual(["重新命名", "看的地方", "刪除"]);
+    expect([...document.querySelectorAll("#app-popover [data-pick]")].map((b) => b.textContent)).toEqual(["重新命名", "進度來源", "刪除"]);
     document.querySelector<HTMLElement>('#app-popover [data-pick="rename"]')!.click();
     expect(host.renameGroup).toHaveBeenCalledWith(10);
   });

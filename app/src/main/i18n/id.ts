@@ -1808,7 +1808,7 @@ export const id = {
   "confirm.disconnectTitle": "Putuskan koneksi {p0}?",
   "members.rename": "Ubah nama",
   "members.groupName": "Nama grup",
-  "members.sources": "Sumber",
+  "members.sources": "Sumber progres",
   "members.sourceHint": "Pemilik/repo GitHub atau tautan Notion",
   "members.sourceRemove": "Hapus {p0}",
   "members.sourceBad": "Itu bukan repo GitHub atau halaman Notion",

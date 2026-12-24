@@ -1808,7 +1808,7 @@ export const ptBR = {
   "confirm.disconnectTitle": "Desconectar {p0}?",
   "members.rename": "Renomear",
   "members.groupName": "Nome do grupo",
-  "members.sources": "Fontes",
+  "members.sources": "Fontes de progresso",
   "members.sourceHint": "Proprietário/repositório do GitHub ou link do Notion",
   "members.sourceRemove": "Remover {p0}",
   "members.sourceBad": "Isso não é um repositório do GitHub nem uma página do Notion",

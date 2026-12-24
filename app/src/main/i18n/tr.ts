@@ -1808,7 +1808,7 @@ export const tr = {
   "confirm.disconnectTitle": "{p0} bağlantısı kesilsin mi?",
   "members.rename": "Yeniden adlandır",
   "members.groupName": "Grup adı",
-  "members.sources": "Kaynaklar",
+  "members.sources": "İlerleme kaynakları",
   "members.sourceHint": "GitHub sahibi/deposu veya Notion bağlantısı",
   "members.sourceRemove": "{p0} kaldır",
   "members.sourceBad": "Bu bir GitHub deposu veya Notion sayfası değil",

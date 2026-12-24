@@ -1808,7 +1808,7 @@ export const th = {
   "confirm.disconnectTitle": "ตัดการเชื่อมต่อ {p0} ไหม",
   "members.rename": "เปลี่ยนชื่อ",
   "members.groupName": "ชื่อกลุ่ม",
-  "members.sources": "แหล่งข้อมูล",
+  "members.sources": "แหล่งข้อมูลความคืบหน้า",
   "members.sourceHint": "เจ้าของ/คลัง GitHub หรือลิงก์ Notion",
   "members.sourceRemove": "ลบ {p0}",
   "members.sourceBad": "นี่ไม่ใช่คลัง GitHub หรือหน้า Notion",

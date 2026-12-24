@@ -1808,7 +1808,7 @@ export const ko = {
   "confirm.disconnectTitle": "{p0} 연결을 해제할까요?",
   "members.rename": "이름 변경",
   "members.groupName": "그룹 이름",
-  "members.sources": "소스",
+  "members.sources": "진행 상황 소스",
   "members.sourceHint": "GitHub 소유자/저장소 또는 Notion 링크",
   "members.sourceRemove": "{p0} 제거",
   "members.sourceBad": "GitHub 저장소나 Notion 페이지가 아닙니다",

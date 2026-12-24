@@ -1583,7 +1583,7 @@ export const en = {
   "confirm.disconnectTitle": "Disconnect {p0}?",
   "members.rename": "Rename",
   "members.groupName": "Group name",
-  "members.sources": "Sources",
+  "members.sources": "Progress sources",
   "members.sourceHint": "GitHub owner/repo or a Notion link",
   "members.sourceAdd": "Add",
   "members.sourceRemove": "Remove {p0}",

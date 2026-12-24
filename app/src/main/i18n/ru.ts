@@ -1808,7 +1808,7 @@ export const ru = {
   "confirm.disconnectTitle": "Отключить {p0}?",
   "members.rename": "Переименовать",
   "members.groupName": "Название группы",
-  "members.sources": "Источники",
+  "members.sources": "Источники прогресса",
   "members.sourceHint": "Владелец/репозиторий GitHub или ссылка Notion",
   "members.sourceRemove": "Удалить {p0}",
   "members.sourceBad": "Это не репозиторий GitHub и не страница Notion",

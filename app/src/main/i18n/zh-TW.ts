@@ -1581,7 +1581,7 @@ export const zhTW = {
   "confirm.disconnectTitle": "中斷連線 {p0}？",
   "members.rename": "重新命名",
   "members.groupName": "分組名稱",
-  "members.sources": "看的地方",
+  "members.sources": "進度來源",
   "members.sourceHint": "GitHub 儲存庫或 Notion 網址",
   "members.sourceAdd": "加入",
   "members.sourceRemove": "移除「{p0}」",
