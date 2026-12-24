@@ -824,7 +824,9 @@ class MountedPicker implements ModelPicker {
       }).join("") + note + `</section>`;
     }).join("");
     const inherit = this.o.lead ? `<button type="button" class="btn mc-inherit" data-model="${esc(this.o.lead.id)}" aria-pressed="${this.draft === this.o.lead.id}"><span class="mc-radio" aria-hidden="true"></span>${esc(this.o.lead.name)}</button>` : "";
-    this.dialog.el.querySelector(".mb-dlg-body")!.innerHTML = `<div class="mc-layout"><aside class="mc-rail">${inherit}<div class="mc-source-list">${rail}</div>${btn(`${ico("plus")}${esc(t("chooser.sources"))}`, "mc-add", ' data-dlg="sources"')}</aside><div class="mc-pane"></div></div>`;
+    const body = this.dialog.el.querySelector(".mb-dlg-body")!;
+    if (!body.querySelector(".mc-layout")) body.innerHTML = '<div class="mc-layout"><aside class="mc-rail"></aside><div class="mc-pane"></div></div>';
+    body.querySelector(".mc-rail")!.innerHTML = `${inherit}<div class="mc-source-list">${rail}</div>${btn(`${ico("plus")}${esc(t("chooser.sources"))}`, "mc-add", ' data-dlg="sources"')}`;
     this.paintPane();
     restore();
     if (filter) {
@@ -841,37 +843,42 @@ class MountedPicker implements ModelPicker {
     if (this.maker && !makers.some(item => item.value === this.maker)) makers.push({ value: this.maker, label: this.maker, detail: "0" });
     return makers;
   }
+  private showTools(source: ChooserSource): boolean {
+    return source.models.length > 12 || !!this.query || !!this.maker;
+  }
   private paintPane(): void {
     const source = this.selectedSource(), pane = this.dialog?.el.querySelector(".mc-pane");
     if (!pane) return;
     if (!source) { pane.innerHTML = `<p class="mc-empty">${esc(t("chooser.empty"))}</p>`; this.paintFooter(); return; }
     const media = this.o.role === "image" || this.o.role === "video";
     const note = source.group === "subscriptions" ? "chooser.subscriptionNote" : source.group === "local" ? "chooser.localNote" : media ? "chooser.apiMediaNote" : "chooser.apiNote";
-    pane.innerHTML = `<header class="mc-pane-head">${sourceMark(source)}<span><h3>${esc(source.name)}</h3><p>${esc(t(note))}</p></span></header>`;
+    const head = `<header class="mc-pane-head">${sourceMark(source)}<span><h3>${esc(source.name)}</h3><p>${esc(t(note))}</p></span></header>`;
     if (source.id === "chatgpt" && source.account !== undefined && (!source.account?.signed_in || source.account.plan_scope_granted === false || source.account.signing_in)) {
       const account = source.account;
-      pane.innerHTML += account?.signing_in
+      pane.innerHTML = head + (account?.signing_in
         ? `<div class="mc-empty" role="status"><p>${esc(t("brains.chatgptSigning"))}</p>${btn(esc(t("common.cancel")), "", ' data-dlg="chatgpt-cancel"')}</div>`
         : `<div class="mc-empty mc-signin"><p>${esc(t(account?.signed_in ? "brains.chatgptNoPlan" : "brains.chatgptNote"))}</p><p>${esc(t("brains.chatgptPrivate"))}</p>` +
-          `${this.o.chatgptError ? `<p role="alert">${esc(this.o.chatgptError)}</p>` : ""}${btn(`${providerMark("openai")}${esc(t("brains.chatgptSignIn"))}`, "", ' data-dlg="chatgpt"')}</div>`;
+          `${this.o.chatgptError ? `<p role="alert">${esc(this.o.chatgptError)}</p>` : ""}${btn(`${providerMark("openai")}${esc(t("brains.chatgptSignIn"))}`, "", ' data-dlg="chatgpt"')}</div>`);
       this.paintFooter(); return;
     }
     if (source.id.startsWith("cli:") && !source.cli?.available) {
-      pane.innerHTML += `<div class="mc-empty"><p>${esc(t(source.cli?.disconnected ? "brains.disconnected" : source.cli?.installed ? "chooser.loginNote" : "chooser.installNote"))}</p>${this.o.clis ? btn(esc(t(source.cli?.installed ? "brains.connect" : "brains.install")), "", ' data-dlg="login"') : esc(t("common.loading"))}</div>`;
+      pane.innerHTML = head + `<div class="mc-empty"><p>${esc(t(source.cli?.disconnected ? "brains.disconnected" : source.cli?.installed ? "chooser.loginNote" : "chooser.installNote"))}</p>${this.o.clis ? btn(esc(t(source.cli?.installed ? "brains.connect" : "brains.install")), "", ' data-dlg="login"') : esc(t("common.loading"))}</div>`;
       this.paintFooter(); return;
     }
-    const toolbar = source.models.length > 12 || !!this.maker;
+    const previous = pane.querySelector(".mc-search");
+    let tools = "";
     const field = `<label class="field search">${ico("search")}<input type="search" class="mc-search" data-k="model-search" autocomplete="off" spellcheck="false" aria-label="${esc(t("chooser.search"))}" placeholder="${esc(t("chooser.search"))}" value="${esc(this.query)}"></label>`;
-    if (toolbar) {
+    if (this.showTools(source)) {
       const makers = this.makers(source);
       const showMaker = makers.filter(choice => choice.value).length > 2 || this.maker;
-      pane.innerHTML += `<div class="mc-tools">${field}` +
+      tools = `<div class="mc-tools" data-k="model-tools">${field}` +
         (source.group === "subscriptions" ? "" : sel(sortChoices(), this.sort, t("chooser.sort"), " data-sort")) +
         (showMaker ? sel(makers, this.maker, t("chooser.maker"), " data-maker") : "") + `</div>`;
     }
-    pane.innerHTML += `<div class="mc-scroll">${!toolbar && this.query ? field : ""}<div class="mc-list" role="radiogroup" aria-label="${esc(t("chooser.title"))}"></div></div><div class="mc-effort"></div>`;
+    patchHTML(pane, head + tools + `<div class="mc-scroll"><div class="mc-list" role="radiogroup" aria-label="${esc(t("chooser.title"))}"></div></div><div class="mc-effort"></div>`);
     const search = pane.querySelector<HTMLInputElement>(".mc-search");
-    if (search) searchOnCommit(search, () => { this.query = search.value; this.paintRows(); });
+    if (search && search.value !== this.query) search.value = this.query;
+    if (search && search !== previous) searchOnCommit(search, () => { this.query = search.value; this.paintRows(); });
     this.paintRows();
   }
   private paintRows(): void {
@@ -911,6 +918,14 @@ class MountedPicker implements ModelPicker {
     efforts.querySelector("input")?.setAttribute("data-k", "model-effort");
     this.paintFooter();
     restore();
+    const tools = this.dialog!.el.querySelector(".mc-tools");
+    if (tools && !this.showTools(source)) {
+      const focused = tools.contains(document.activeElement);
+      tools.remove();
+      if (focused) (listEl.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ??
+        listEl.querySelector<HTMLElement>("button:not(:disabled)") ??
+        this.dialog!.el.querySelector<HTMLElement>('.mc-source[aria-pressed="true"]'))?.focus();
+    }
   }
   private async reload(): Promise<void> {
     if (this.o.loading) return;

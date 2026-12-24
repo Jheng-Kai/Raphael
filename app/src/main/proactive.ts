@@ -169,9 +169,11 @@ export function createProactive(host: ProactiveHost): Proactive {
       try { localStorage.setItem(SEEN_KEY, String(newestIdea(overview))); } catch { }
     }
     const light = entryLight(overview, raphael, open, host.feedUnread(), ideasSeen());
-    patchHTML(entry, `${raphael ? faceHTML(raphael, 28, { moving: true }) : ""}${lightHTML(light)}`);
+    patchHTML(entry, `${raphael ? faceHTML(raphael, 28, { moving: true }) : ""}${lightHTML(light, true)}`);
     const words = raphael && rowWords(raphael, raphael.preview);
     entry.dataset.line = words?.text ?? "";
+    if (words?.question === undefined) delete entry.dataset.question;
+    else entry.dataset.question = words.question;
     entry.dataset.name = raphaelName();
     nameTip();
     entry.setAttribute("aria-label", light ? `${raphaelName()} · ${lightName(light)}` : raphaelName());

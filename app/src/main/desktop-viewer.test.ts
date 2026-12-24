@@ -80,7 +80,7 @@ test("a refused sleep change reports the error and keeps the confirmed time avai
   sleep().click();
   expect(document.querySelector('.menu [data-value="5"]')).toBeNull();
   await flush();
-  expect(document.querySelector('.toast[role="status"]')?.textContent).toBe(t('format.010'));
+  expect(document.querySelector('.toast')?.textContent).toBe(t('format.010'));
   expect(sleep().title).toBe(before);
   expect(sleep().disabled).toBe(false);
   api.settingsSet.mockResolvedValue({settings: {computer_vm_idle_minutes: 5}});

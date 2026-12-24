@@ -17,7 +17,7 @@ function mount(models: CatalogModel[], providers?: ModelProvider[]) {
   picker = mountModelPicker(slot, { role: "answer", current: models[0]?.id ?? "", catalog: catalog(models), providers, label: "Answer", onChoose: vi.fn(), onFavorite: vi.fn() });
   picker.open(); return picker;
 }
-test("only sources above twelve models show search and sort; maker dropdown requires more than two makers", () => {
+test("without active filters the toolbar starts at thirteen models and a maker dropdown needs three makers", () => {
   mount(Array.from({ length: 12 }, (_, i) => model(`openai/m${i}`)));
   expect(document.querySelector(".mc-tools")).toBeNull();
   picker.update({ catalog: catalog(Array.from({ length: 13 }, (_, i) => model(`openai/m${i}`))) });
@@ -172,11 +172,15 @@ test("model search commits composition once and remains editable when a refresh 
   end(); await Promise.resolve();
   const kept = document.querySelector<HTMLInputElement>(".mc-search")!;
   expect(document.activeElement).toBe(kept);
-  expect(document.querySelector(".mc-tools")).toBeNull();
+  expect(kept).toBe(field);
+  expect(document.querySelector(".mc-tools .mc-search")).toBe(field);
+  expect(document.querySelector(".mc-scroll .mc-search")).toBeNull();
   expect([kept.value, kept.selectionStart, kept.selectionEnd]).toEqual(["日本", 1, 2]);
   expect(document.querySelectorAll(".mc-row")).toHaveLength(0);
   kept.value = ""; kept.dispatchEvent(new Event("input", { bubbles: true }));
   expect(document.querySelectorAll(".mc-row")).toHaveLength(12);
+  expect(document.querySelector(".mc-tools")).toBeNull();
+  expect(document.activeElement).toBe(document.querySelector('.mc-row[aria-checked="true"]'));
 });
 
 test("a selected maker stays visible and can be cleared when its last model disappears", () => {
@@ -234,4 +238,27 @@ test("search text never adds a maker filter on refresh", () => {
   expect(document.querySelector(".mc-tools")).toBeTruthy();
   expect(document.querySelector("[data-maker]")).toBeNull();
   expect(document.querySelectorAll(".mc-row")).toHaveLength(4);
+});
+
+test("a short catalog keeps one search field above the list through maker changes", () => {
+  const models = Array.from({ length: 12 }, (_, i) => model("model-" + i, "openrouter", ["One", "Two", "Three"][i % 3]));
+  mount(models);
+  picker.close();
+  picker.open("model");
+  const search = document.querySelector<HTMLInputElement>(".mc-tools .mc-search")!;
+  expect(search).not.toBeNull();
+  const click = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!.click();
+  click("[data-maker]"); click('[data-value="Two"]');
+  search.focus(); search.setSelectionRange(1, 3);
+  picker.update({ catalog: catalog(models) });
+  expect(document.querySelectorAll(".mc-search")).toHaveLength(1);
+  expect(document.querySelector(".mc-tools .mc-search")).toBe(search);
+  expect(document.activeElement).toBe(search);
+  expect([search.selectionStart, search.selectionEnd]).toEqual([1, 3]);
+  search.value = ""; search.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(document.querySelector(".mc-tools .mc-search")).toBe(search);
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(4);
+  click("[data-maker]"); click('[data-value=""]');
+  expect(document.querySelector(".mc-tools")).toBeNull();
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(12);
 });

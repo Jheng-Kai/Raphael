@@ -12,10 +12,10 @@ export function createToolSwitches(update: (id: number, patch: { tools: Member["
   return {
     now,
     busy: () => pending !== null,
-    async toggle(member: Member, choices: ToolChoices, app: string): Promise<void> {
+    async toggle(member: Member, choices: ToolChoices, app: string): Promise<boolean> {
       const mine = pending = { id: member.id, tools: toolsAfterToggle(now(member), choices, app) };
-      await update(member.id, { tools: mine.tools });
-      if (pending === mine) pending = null;
+      try { return await update(member.id, { tools: mine.tools }) !== false; }
+      finally { if (pending === mine) pending = null; }
     },
   };
 }

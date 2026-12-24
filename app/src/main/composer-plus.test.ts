@@ -178,11 +178,15 @@ test("a member that may use only some apps shows those on, and a refused change 
   member.tools = ["github"];
   const panel = await openSub("apps");
   expect([...panel.querySelectorAll("[data-app]")].map(item => item.getAttribute("aria-checked"))).toEqual(["false", "true"]);
-  host.update = async () => false;
+  const refused = vi.fn(async () => false);
+  host.update = refused;
   press(panel.querySelector('[data-app="notion"]')!);
   expect(panel.querySelector('[data-app="notion"]')!.getAttribute("aria-checked")).toBe("true");
   await flush();
   expect(panel.querySelector('[data-app="notion"]')!.getAttribute("aria-checked")).toBe("false");
+  expect(refused).toHaveBeenCalledWith(3, { tools: null }, form);
+  expect(root()).toBeNull();
+  expect(document.activeElement).toBe(button);
 });
 
 test("瀏覽應用程式 and 管理應用程式 leave the menu for Connect Apps and for this member's 工具 tab", async () => {
@@ -212,10 +216,16 @@ test("a skill's switch saves what the 技能 tab saves, tells the / menu and sta
   expect(api.membersSkillsUpdate).toHaveBeenLastCalledWith(3, 12, true);
   expect(skillsChanged).toHaveBeenCalledOnce();
   expect(sub()).not.toBeNull();
+  vi.spyOn(form, "getBoundingClientRect").mockReturnValue(new DOMRect(410, 500, 310, 90));
   api.membersSkillsUpdate.mockRejectedValueOnce(new Error("no"));
   press(panel.querySelector('[data-skill="11"]')!);
   await flush();
   expect(panel.querySelector('[data-skill="11"]')!.getAttribute("aria-checked")).toBe("true");
+  expect(root()).toBeNull();
+  expect(sub()).toBeNull();
+  expect(document.activeElement).toBe(button);
+  expect(document.querySelector(".toast:not([hidden])")).not.toBeNull();
+  expect(document.querySelector<HTMLElement>(".toasts")!.style.bottom).toBe(innerHeight - 500 + 8 + "px");
   expect(skillsChanged).toHaveBeenCalledOnce();
 });
 
@@ -235,6 +245,42 @@ test("the lists are read as the menu opens and again when the apps or the member
   const drawn = panel.innerHTML;
   handlers.forEach(handler => handler({ type: "MembersChanged" })); await flush();
   expect(panel.innerHTML).toBe(drawn);
+});
+
+test("the skills submenu keeps Manage and each skill under the keyboard as rows arrive", async () => {
+  const skills = state.skills;
+  state.skills = [];
+  const panel = await openSub("skills");
+  const refresh = async () => { handlers.forEach(handler => handler({ type: "MembersChanged" })); await flush(); };
+  state.skills = skills;
+  await refresh();
+  expect(document.activeElement).toBe(panel.querySelector('[data-plus="manage-skills"]'));
+  panel.querySelector<HTMLElement>('[data-skill="12"]')!.focus();
+  state.skills.reverse();
+  await refresh();
+  expect(document.activeElement).toBe(panel.querySelector('[data-skill="12"]'));
+  (document.activeElement as HTMLButtonElement).click();
+  await flush();
+  expect(api.membersSkillsUpdate).toHaveBeenCalledWith(3, 12, true);
+  state.skills.shift();
+  await refresh();
+  expect(document.activeElement).toBe(panel.querySelector('[data-skill="11"]'));
+});
+
+test("an app keeps focus by identity and gives it to its neighbour when removed", async () => {
+  const panel = await openSub("apps");
+  const refresh = async () => { handlers.forEach(handler => handler({ type: "ConnectionsChanged" })); await flush(); };
+  panel.querySelector<HTMLElement>('[data-app="notion"]')!.focus();
+  state.choices.connections.reverse();
+  await refresh();
+  expect(document.activeElement).toBe(panel.querySelector('[data-app="notion"]'));
+  state.choices.connections.pop();
+  await refresh();
+  expect(document.activeElement).toBe(panel.querySelector('[data-app="github"]'));
+  input.focus();
+  state.choices.connections = [];
+  await refresh();
+  expect(document.activeElement).toBe(input);
 });
 
 test("the right arrow opens a submenu from its row, Escape closes one level and Left too, and the focus goes back to the row", async () => {

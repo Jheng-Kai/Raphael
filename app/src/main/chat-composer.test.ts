@@ -165,6 +165,25 @@ test("a file waiting in the composer is copied, saved or removed from its right-
  expect([...view.el.querySelectorAll(".cmp-file .cmp-chip")].map(chip=>chip.querySelector(".cmp-chip-t")!.textContent)).toEqual(["notes.txt","old.png"]);
  expect(view.input.value).toBe("keep");vi.unstubAllGlobals();
 });
+test("a waiting file menu returns to its button, a neighbour or the message field", async () => {
+  const { view } = mount();
+  view.setDraft("Keep", ["a.txt", "b.txt", "c.png"].map(name => ({ name, mime: name.endsWith(".png") ? "image/png" : "text/plain", data: "YQ==" })));
+  const buttons = () => [...view.el.querySelectorAll<HTMLElement>(".cmp-chip")].map(chip => chip.querySelector("button")!);
+  const open = (at: number) => buttons()[at].parentElement!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
+  const remove = (at: number) => { open(at); document.querySelector<HTMLElement>('.mb-menu [data-pick="remove"]')!.click(); };
+  open(1);
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  expect(document.activeElement).toBe(buttons()[1]);
+  remove(1);
+  expect(document.activeElement).toBe(buttons()[1]);
+  expect(document.activeElement?.classList.contains("cmp-pic")).toBe(true);
+  remove(1);
+  expect(document.activeElement).toBe(buttons()[0]);
+  remove(0);
+  expect(document.activeElement).toBe(view.input);
+  expect(view.input.value).toBe("Keep");
+});
+
 test("Remove still targets the same file when the read finishes under its menu", async () => {
   let finish!: (data: ArrayBuffer) => void;
   const file = new File(["first"], "report.pdf");
@@ -176,6 +195,7 @@ test("Remove still targets the same file when the read finishes under its menu",
   finish(new Uint8Array([1]).buffer); await flush();
   expect(el.querySelectorAll(".cmp-chip[aria-busy]")).toHaveLength(0);
   document.querySelector<HTMLElement>('.mb-menu [data-pick="remove"]')!.click();
+  expect(document.activeElement).toBe(el.querySelector(".cmp-chip button"));
   expect(el.querySelectorAll(".cmp-chip")).toHaveLength(1);
   el.querySelector<HTMLButtonElement>(".cmp-send")!.click(); await flush();
   expect(send.mock.lastCall![1]).toMatchObject([{ data: btoa("second") }]);
@@ -243,13 +263,51 @@ test("plus only attaches, and the permission mode is its own named control on th
  const rows=[...document.querySelectorAll<HTMLElement>("#app-popover [data-mode]")];
  expect(rows.map(row=>row.dataset.mode)).toEqual(["ask","plan","direct","bypass"]);
  expect(rows.every(row=>row.getAttribute("role")==="radio"&&row.querySelector(":scope > svg.i")&&row.querySelector(".cb-name small")?.textContent)).toBe(true);
- expect(rows.filter(row=>row.getAttribute("aria-checked")==="true").map(row=>row.dataset.mode)).toEqual(["direct"]);
+ expect(rows.filter(row=>row.getAttribute("aria-checked")==="true").map(row=>row.dataset.mode)).toEqual(["ask"]);
  api.core.mockImplementation(async method => method === "settings.get" ? { settings: { action_mode: "plan" } } : {});
  document.querySelector<HTMLButtonElement>('#app-popover [data-mode="plan"]')!.click();await flush();
  expect(api.core).toHaveBeenCalledWith("settings.set",{key:"action_mode",value:"plan"});
  expect(view.el.querySelector(".cmp-mode span")!.textContent).toBe("Plan");
  expect(view.el.querySelector<HTMLElement>(".cmp-mode")!.dataset.mode).toBe("plan");
 });
+test("a refused permission stays off in every composer and the reopened menu", async () => {
+  const buttons = [mount(), mount()].map(({ view }) => view.el.querySelector<HTMLButtonElement>(".cmp-mode")!);
+  await flush();
+  api.core.mockRejectedValueOnce(new Error("refused"));
+  buttons[0].click();
+  document.querySelector<HTMLElement>('#app-popover [data-mode="plan"]')!.click();
+  buttons[1].click();
+  await flush();
+  expect(buttons.map(button => button.dataset.mode)).toEqual(["ask", "ask"]);
+  expect(document.querySelector('#app-popover [aria-checked="true"]')?.getAttribute("data-mode")).toBe("ask");
+  buttons[0].click();
+  expect(document.querySelector('#app-popover [data-mode="ask"] .cb-check')).not.toBeNull();
+  expect(document.querySelectorAll("#app-popover .cb-check")).toHaveLength(1);
+});
+
+test("two permission choices keep the last saved mode despite a late read and a refusal", async () => {
+  let release!: () => void, finishRead!: () => void;
+  api.core.mockImplementationOnce(() => new Promise(resolve => { finishRead = () => resolve({ settings: { action_mode: "ask" } }); }));
+  const buttons = [mount(), mount()].map(({ view }) => view.el.querySelector<HTMLButtonElement>(".cmp-mode")!);
+  await flush();
+  api.core.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve({ settings: { action_mode: "plan" } }); }))
+    .mockRejectedValueOnce(new Error("refused"));
+  buttons[0].click();
+  document.querySelector<HTMLElement>('#app-popover [data-mode="plan"]')!.click();
+  buttons[1].click();
+  document.querySelector<HTMLElement>('#app-popover [data-mode="direct"]')!.click();
+  buttons[1].click();
+  await flush();
+  expect(api.core.mock.calls.filter(([method]) => method === "settings.set")).toHaveLength(1);
+  release(); await flush();
+  finishRead(); await flush();
+  expect(api.core.mock.calls.filter(([method]) => method === "settings.set")).toHaveLength(2);
+  expect(buttons.map(button => button.dataset.mode)).toEqual(["plan", "plan"]);
+  expect(document.querySelector('#app-popover [aria-checked="true"]')?.getAttribute("data-mode")).toBe("plan");
+  expect(document.querySelectorAll("#app-popover .cb-check")).toHaveLength(1);
+  expect(document.querySelector('#app-popover [data-mode="plan"] .cb-check')).not.toBeNull();
+});
+
 test("全部允許 is entered only through the red delete dialog, and Cancel keeps the mode that was chosen", async () => {
  const {view}=mount();
  const choose=async()=>{view.el.querySelector<HTMLButtonElement>(".cmp-mode")!.click();await flush();document.querySelector<HTMLButtonElement>('#app-popover [data-mode="bypass"]')!.click();await flush();};

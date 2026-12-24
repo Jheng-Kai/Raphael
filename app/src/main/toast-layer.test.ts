@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { claimTip, infoMs, releaseTip, setToastPlace, toaster } from "./ui";
+import { claimTip, closeMenu, closeSubmenus, infoMs, openMenu, openPopover, releaseTip, setToastPlace, toaster } from "./ui";
 import { Undoable, UNDO_MS } from "./undo";
 
 const zIndex = (css: string, selector: string): number =>
@@ -11,6 +11,7 @@ const toastSaying = (words: string): HTMLElement =>
   [...document.querySelectorAll<HTMLElement>(".toast")].find(toast => toast.textContent?.includes(words))!;
 
 afterEach(() => {
+  closeMenu();
   toaster.hush()();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -160,4 +161,64 @@ test("a hidden place does not measure a composer and a focused side reply owns i
   document.querySelector("section")!.hidden = false;
   await vi.waitFor(() => expect(visible()).toEqual(["Failed"]));
   expect(second).toHaveBeenCalledTimes(2);
+});
+
+function showMenu() {
+  const anchor = document.createElement("button");
+  document.body.append(anchor);
+  return openPopover(anchor, "<button>More</button>", { className: "menu", role: "menu" });
+}
+
+test("menus pause reading time until the last level closes and a waiting notice speaks once", async () => {
+  vi.useFakeTimers();
+  const panel = showMenu();
+  openPopover(panel.querySelector("button")!, "", { className: "menu menu-submenu", role: "menu", placement: "beside" });
+  toaster.info("Delayed");
+  const status = document.querySelector('.toasts [role="status"]')!;
+  await vi.advanceTimersByTimeAsync(12000);
+  expect(visible()).toEqual([]);
+  expect(status.textContent).toBe("");
+  closeSubmenus();
+  await vi.advanceTimersByTimeAsync(12000);
+  expect(visible()).toEqual([]);
+  closeMenu();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(visible()).toEqual(["Delayed"]);
+  expect(status.textContent).toBe("Delayed");
+  showMenu();
+  expect(visible()).toEqual([]);
+  expect(status.textContent).toBe("");
+  await vi.advanceTimersByTimeAsync(12000);
+  closeMenu();
+  await vi.advanceTimersByTimeAsync(infoMs("Delayed") - 1001);
+  expect(visible()).toEqual(["Delayed"]);
+  expect(status.textContent).toBe("");
+  expect(toastSaying("Delayed").querySelector<HTMLElement>(".toast-bar")!.style.animationDelay).toBe("-1000ms");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(visible()).toEqual([]);
+});
+
+test("completions defer notices while Undo keeps its original deadline", async () => {
+  vi.useFakeTimers();
+  const input = document.createElement("textarea"), undo = new Undoable(toaster), commit = vi.fn();
+  document.body.append(input);
+  const complete = (name: string) => openMenu(input, [{ label: name, value: name }], "", vi.fn(), undefined, [], { completion: true, className: name });
+  complete("slash-menu");
+  undo.begin({ message: "Removed", commit, restore: vi.fn() });
+  toaster.info("Next");
+  await vi.advanceTimersByTimeAsync(3500);
+  expect(visible()).toEqual([]);
+  closeMenu();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(visible()).toEqual(["Removed"]);
+  expect(toastSaying("Removed").querySelector<HTMLElement>(".toast-bar")!.style.animationDelay).toBe("-3500ms");
+  complete("mention-menu");
+  await vi.advanceTimersByTimeAsync(UNDO_MS - 3501);
+  expect(commit).toHaveBeenCalledOnce();
+  expect(visible()).toEqual([]);
+  closeMenu();
+  await vi.advanceTimersByTimeAsync(infoMs("Next") - 1);
+  expect(visible()).toEqual(["Next"]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(visible()).toEqual([]);
 });

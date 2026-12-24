@@ -667,6 +667,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .lang-foot { margin: 0; padding: 10px var(--card-pad) var(--sp-3); border-top: var(--hair) solid var(--dialog-edge); font-size: var(--fs-2xs); line-height: 16px; color: var(--text-3); }
 .lang-empty { margin: 0; padding: var(--sp-1) var(--card-pad) var(--card-pad); font-size: var(--fs-sm); color: var(--text-2); }
 .toasts { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: var(--sp-2); pointer-events: none; }
+.toasts > .toast-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .window-chrome[data-conversation-caption] ~ .toasts { bottom: max(152px, var(--toast-lift, 0px)); }
 .window-chrome[data-conversation-details] ~ .toasts { right: calc(var(--pa-det) + 20px); }
 .window-chrome[data-conversation-details] ~ .toasts .toast { max-width: min(480px, calc(100vw - var(--pa-det) - 40px)); }
