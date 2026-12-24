@@ -139,7 +139,7 @@
 .message-task input:not(:disabled) { cursor: pointer; }
 .message-task input:checked::after { content: ""; width: 0.28em; height: 0.52em; margin-top: -0.08em; border: solid var(--on-accent); border-width: 0 2px 2px 0; rotate: 45deg; }
 .message-tasks ul { margin: 0; padding: 0; list-style: none; }
-.message-tasks .message-task:has(> input:not(:disabled)) { user-select: none; }
+.message-task > input { user-select: none; }
 .message-tasks .message-task { display: flex; align-items: center; gap: var(--sp-3); min-height: 36px; margin: 0; padding: var(--sp-1) 0; }
 .message-tasks .message-task + .message-task { box-shadow: inset 0 1px var(--line); }
 .message-tasks .message-task > input { flex: none; width: 18px; height: 18px; margin: 0; border-radius: var(--r-pill); }

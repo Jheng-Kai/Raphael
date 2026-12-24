@@ -5,11 +5,11 @@ import { bindNavLayer } from "./nav-layers";
 import { describeError } from "./format";
 import { t } from "./i18n";
 import { messageClipboardHTML, messagePlainText, ownerMessageHTML, pressedPart, replyContentHTML } from "./message-content";
-import { mountRichContent } from "./message-rich";
+import { mountRichContent, preserveRichScroll } from "./message-rich";
 import { mountStageDrop } from "./attachments";
 import { createAttachmentMedia } from "./attachment-media";
 import { patchThread } from "./thread-diff";
-import { hasConversationCards, conversationCardsHTML, copyActionHTML, messageActionsHTML, filesHTML, partActionsHTML, pictureActionsHTML, withFilesHTML } from "./timeline";
+import { conversationCardsHTML, copyActionHTML, messageActionsHTML, filesHTML, partActionsHTML, pictureActionsHTML, withFilesHTML } from "./timeline";
 import { onReplySpeechChanged, playReplySpeech, stopReplySpeech } from "./reply-speech";
 import { copyPicture, pictureIdAt } from "./picture-message";
 import { mountConversationCardActions } from "./conversation-card-actions";
@@ -24,6 +24,7 @@ import { memberColor } from "./owner-bubble";
 import { mountPages } from "./page-card";
 import { mountMessageMetadata, reactionControlHTML, withReactions } from "./message-metadata";
 import type { AppContext, MembersList, RoomMessage, WireAttachment } from "./types";
+import { continuesRoomMessage } from "./room-message";
 import { roomOrder } from "./room-order";
 import { sendToRoom } from "./room-outbox";
 import { copyButton, copyRich, esc, headerCloseButton, toaster } from "./ui";
@@ -44,7 +45,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   pane.innerHTML = `<header data-window-drag><b role="heading" aria-level="2">${esc(t("rooms.thread"))}</b>${headerCloseButton(t("common.close"), ' data-thread-close')}</header><div class="room-side-scroll"><div class="room-thread-origin"></div><ol class="thread"></ol></div><div class="room-thread-dock"></div>`;
   host.append(pane); host.classList.add("has-side-thread");
   let alive = true, generation = 0, messages: RoomMessage[] = [], onTheWay = 0;
-  const thread = pane.querySelector<HTMLElement>("ol")!, origin = pane.querySelector<HTMLElement>(".room-thread-origin")!;
+  const scroll = pane.querySelector<HTMLElement>(".room-side-scroll")!;
+  const thread = scroll.querySelector<HTMLElement>("ol")!, origin = scroll.querySelector<HTMLElement>(".room-thread-origin")!;
   const drawn = new WeakMap<Element, string>();
   const carryTranscript = (before: Element, after: HTMLElement): (() => void) => {
     const restorePages = pagesHost.carry(before, after), restoreTyped = carryTyped(before, after), restoreMail = carryMail(before, after);
@@ -52,8 +54,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   };
   const media = createAttachmentMedia(pane, id => api.core("attachments.get", { id }));
   const render = (message: RoomMessage, before?: RoomMessage): string => {
-    const continued = !!before && before.member_id === message.member_id && before.kind === message.kind &&
-      !before.report && !message.report && !message.reply_reference && !before.reply_count && !(before.turn && hasConversationCards(before.turn));
+    const continued = continuesRoomMessage(before, message, true);
     const member = people.members.find(person => person.id === message.member_id);
     const actions = messageActionsHTML(message.created, false, undefined, false, reactionControlHTML());
     const drawn = message.member_id !== null && !!message.text.trim(), bubbleActions = drawn ? partActionsHTML(message.status !== "running") : "", rowActions = drawn ? actions.replace(copyActionHTML(), "") : actions;
@@ -64,14 +65,14 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   };
   let parent: RoomMessage | undefined;
   let replies: RoomMessage[] = [];
-  const drawMessages = (): void => {
+  const drawMessages = (): void => preserveRichScroll(scroll, () => {
     if (!origin.firstElementChild) origin.innerHTML = '<ol class="thread"></ol>';
     const line = (message: RoomMessage, index: number, all: readonly RoomMessage[]) => ({ key: String(message.id), html: render(message, all[index - 1]) });
     patchThread(origin.firstElementChild as HTMLElement, parent ? [line(parent, 0, [parent])] : [], drawn, { carry: carryTranscript, moved: carryMoved });
     patchThread(thread, replies.map(line), drawn, { carry: carryTranscript, moved: carryMoved });
     media.sync();
     pagesHost.sync();
-  };
+  }, true);
   const refresh = async (): Promise<void> => {
     const mine = ++generation;
     const history = await api.roomMessages(roomId, undefined, side);
@@ -117,13 +118,13 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   openThreads.set(side, back => composer.giveBack(back.text, back.files, undefined, !!back.failed));
   pane.querySelector(".room-thread-dock")!.append(composer.el);
   const drop = mountStageDrop(pane, () => composer.el, files => { if (alive) composer.addFiles(files); });
-  const pagesHost = mountPages(pane.querySelector<HTMLElement>(".room-side-scroll")!, { place: (id, text) => composer.placePageText(id, text),
+  const pagesHost = mountPages(scroll, { place: (id, text) => composer.placePageText(id, text),
     people: () => ({ nameOf: id => people.members.find(person => person.id === id)?.name ?? "", colorOf: id => memberColor(people.members.find(person => person.id === id) ?? { id }) }) });
   const questions = createBackgroundQuestions({ memberId: () => 0, roomId: () => roomId, threadId: () => side, changed });
   pane.querySelector(".room-thread-dock")!.prepend(questions.element);
   mountConversationCardActions(pane, () => app.go("settings", "connections"));
   const stopOwner = mountOwnerQuestions(pane, () => { void refresh().catch(error => toaster.info(describeError(error), composer.el)); });
-  const stopRich = mountRichContent(pane);
+  const stopRich = mountRichContent(scroll);
   const unmount = mountMessageMetadata(pane, button => {
     const message = messages.find(item => item.id === Number(button.closest<HTMLElement>("[data-side-message]")?.dataset.sideMessage));
     return message ? { reactions: message.reactions ?? [], react: (emoji, active) => api.core("rooms.react", { room_id: roomId, message_id: message.id, emoji, active }) } : null;

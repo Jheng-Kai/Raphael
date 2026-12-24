@@ -1178,3 +1178,71 @@ test("a room's thread starts and ends at a private conversation's distances from
   expect(room).toContain(".au-room-thread { padding: var(--sp-1) 0 0; }");
   expect(agent).toContain(".ra-older:empty { display: none; }");
 });
+
+test("a room copies literal owner text even when it looks like a receipt", async () => {
+  const text = '{"type":"action","text":"Example"}';
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 12, member_id: null, text, created: 1, status: "done" }] });
+  const copy = vi.spyOn(ui, "copyButton").mockResolvedValue(true);
+  const view = await pane();
+  try {
+    view.el.querySelector<HTMLButtonElement>('.owner-message [data-act="copy-message"]')!.click();
+    expect(copy).toHaveBeenCalledWith(expect.any(HTMLElement), text);
+  } finally { copy.mockRestore(); view.close(); }
+});
+
+test("only touching bubbles join a speaker's messages in the room and its side thread", async () => {
+  const picture = "![View](https://example.com/scene.png)", diagram = "```mermaid\nflowchart LR\nA-->B\n```";
+  const chart = '```chart\n{"type":"bar","title":"Visitors","units":"people","labels":["Mon","Tue"],"series":[{"name":"Visits","values":[3,2]}]}\n```';
+  const file = { id: "a".repeat(32) + ".csv", name: "data.csv", mime: "text/csv", size: 20 };
+  const messages = ["First", diagram, "Next", picture, "Next", chart, "Next", "Before\n\n" + picture, "Next",
+    picture + "\n\nAfter", "Next", "Before\n\n" + diagram + "\n\nAfter", "Next", "```chart\n{}\n```", "Last",
+    "Owner", "", "Next", "With file", "Last"].map((text, i) => ({
+    id: i + 1, member_id: i < 15 ? 1 : null, text, created: i + 1, status: "done", attachments: [16, 18].includes(i) ? [file] : [],
+  }));
+  api.roomMessages.mockImplementation(async (_room: number, _before?: number, thread?: number) => thread === 4
+    ? { parent: { ...messages[0], id: 30 }, messages } : { messages });
+  const view = await pane();
+  try {
+    const joined = (attr: string) => [...view.el.querySelectorAll(`[data-${attr}-message].is-continued`)].map(node => Number(node.getAttribute(`data-${attr}-message`)));
+    expect(joined("room")).toEqual([8, 11, 12, 13, 14, 15, 20]);
+    api.core.mockResolvedValueOnce({ thread_id: 4 });
+    view.el.querySelector<HTMLButtonElement>('[data-room-act="thread"]')!.click();
+    await vi.waitFor(() => expect(view.el.querySelector('[data-side-message="20"]')).not.toBeNull());
+    expect(joined("side")).toEqual([8, 11, 12, 13, 14, 15, 20]);
+  } finally { api.roomMessages.mockReset(); view.close(); }
+});
+
+test("a room groups the edges of the displayed parts of a reply envelope", async () => {
+  const picture = "![View](https://example.com/scene.png)";
+  const messages = ["First", JSON.stringify({ messages: [picture, "After"] }), "Next", JSON.stringify({ messages: ["Before", picture] }), "Last"]
+    .map((text, i) => ({ id: i + 1, member_id: 1, text, created: i + 1, status: "done" }));
+  api.roomMessages.mockResolvedValue({ messages });
+  const view = await pane();
+  try {
+    expect([...view.el.querySelectorAll<HTMLElement>(".au-room-message.is-continued")].map(node => node.dataset.roomMessage)).toEqual(["3", "4"]);
+  } finally { view.close(); }
+});
+
+test("paged room Find counts owner and member cells without table punctuation or chart duplicates", async () => {
+  const table = "| Part | Cost |\n| --- | --- |\n| Frame | 120 |\n| Wheel | 80 |";
+  const messages = Array.from({ length: 40 }, (_, at) => ({
+    id: at + 1, created: at + 1, member_id: at === 0 ? null : 1, status: "done", text: at === 0 || at === 39 ? table : "Other",
+  }));
+  api.roomMessages.mockResolvedValue({ messages });
+  const view = await pane();
+  try {
+    view.find();
+    const field = view.el.querySelector<HTMLInputElement>(".ra-find-input")!;
+    const search = async (words: string) => {
+      field.value = words; field.dispatchEvent(new Event("input"));
+      await vi.waitFor(() => expect(view.el.querySelector(".ra-find-count")!.textContent).not.toBe(t("settings.loading")));
+    };
+    await search("---");
+    expect(view.el.querySelector(".ra-find-count")!.textContent).toBe(t("chat.findEmpty"));
+    await search("Frame");
+    expect(view.el.querySelector(".ra-find-count")!.textContent).toBe("2/2");
+    expect(view.el.querySelector('[data-room-message="40"] td mark.is-current')?.textContent).toBe("Frame");
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(view.el.querySelector('[data-room-message="1"] td mark.is-current')?.textContent).toBe("Frame");
+  } finally { view.close(); }
+});

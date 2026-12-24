@@ -1,3 +1,4 @@
+import { findToggled, setCodeColors } from "./conversation-find-text";
 import { copyMessageSelection } from "./message-selection";
 import { NEAR_BOTTOM_PX } from "./conversation-scroll";
 import { travelAction } from "./cards-travel";
@@ -229,7 +230,8 @@ function selectAnchor(root: HTMLElement, state: ReadingAnchor): void {
   if (state.follows) { state.node = undefined; state.position = undefined; return; }
   const view = readingArea(root), top = view.top;
   const thread = root.querySelector<HTMLElement>(".thread") ?? root;
-  const turn = firstBelow([...thread.children] as HTMLElement[], top);
+  const turns = root.matches(".room-side-scroll") ? root.querySelectorAll(".thread > .tn") : thread.children;
+  const turn = firstBelow([...turns] as HTMLElement[], top);
   const parts = anchorNodes(turn ?? thread);
   state.node = firstBelow(parts, top) ?? turn;
   state.position = state.node?.getBoundingClientRect().top;
@@ -322,7 +324,7 @@ export function mountRichContent(root: HTMLElement): () => void {
   }, { capture: true, signal });
   root.addEventListener("toggle", event => {
     const toggle = event.target;
-    if (!(toggle instanceof HTMLDetailsElement) || !toggle.matches(".message-details") || !toggle.dataset.source) return;
+    if (!(toggle instanceof HTMLDetailsElement) || !toggle.matches(".message-details") || !toggle.dataset.source || findToggled(toggle)) return;
     if (toggleStates.size >= 200) toggleStates.delete(toggleStates.keys().next().value!);
     toggleStates.set(toggle.dataset.source, toggle.open);
   }, { capture: true, signal });
@@ -361,7 +363,7 @@ export function mountRichContent(root: HTMLElement): () => void {
   const applyTables = (scope: HTMLElement): void => {
     for (const block of [scope, ...scope.querySelectorAll<HTMLElement>(".message-table")]) {
       const key = block.matches(".message-table") ? tableKey(block) : undefined;
-      if (key && tableCharts.has(key) && block.querySelector(".table-chart")) showChart(block, true);
+      if (key && tableCharts.has(key) && block.querySelector(".table-chart") && !block.querySelector("mark.is-current")) showChart(block, true);
     }
   };
   root.addEventListener("click", event => {
@@ -418,7 +420,7 @@ export function mountRichContent(root: HTMLElement): () => void {
         if (!rect.width || rect.bottom < viewport.top - 300) continue;
         const source = block.dataset.source ?? "", language = block.dataset.language ?? "";
         if (block.classList.contains("message-diagram")) {
-          if (sourceViews.has(source) && !block.dataset.query) block.querySelector('[data-rich-act="view-source"]')?.setAttribute("aria-expanded", String(sourceViews.get(source)));
+          if (sourceViews.has(source) && !block.dataset.query && !block.querySelector("mark.is-current")) block.querySelector('[data-rich-act="view-source"]')?.setAttribute("aria-expanded", String(sourceViews.get(source)));
           const colors = colorsOf(block), key = JSON.stringify([source, colors]);
           themes.set(block, themeVersion);
           if (states.get(block) === key) continue;
@@ -451,7 +453,8 @@ export function mountRichContent(root: HTMLElement): () => void {
           states.set(block, source);
           void import("./message-highlight").then(({ highlight }) => {
             const html = highlight(source, language);
-            if (block.isConnected && html) redrawn(() => { block.querySelector("code")!.innerHTML = html; }, true);
+            if (signal.aborted || !block.isConnected) return;
+            if (html) redrawn(() => setCodeColors(block.querySelector("code")!, html), true);
             block.dataset.highlighted = "true";
           }).catch(() => { });
         }
@@ -510,7 +513,7 @@ export function mountRichContent(root: HTMLElement): () => void {
         break;
       }
       case "copy-source": void copyButton(target, source).catch(error => toaster.info(describeError(error))); break;
-      case "copy-table": void copyButton(target, () => copyRich(tablePlainText(source), tableClipboardHTML(source))).catch(error => toaster.info(describeError(error))); break;
+      case "copy-table": void copyButton(target, () => copyRich(tablePlainText(source, block), tableClipboardHTML(source, block))).catch(error => toaster.info(describeError(error))); break;
       case "view-source": {
         const show = target.getAttribute("aria-expanded") !== "true";
         if (sourceViews.size >= 64) sourceViews.delete(sourceViews.keys().next().value!);
@@ -581,7 +584,7 @@ export function mountRichContent(root: HTMLElement): () => void {
     schedule();
   });
   observer.observe(root, { childList: true, subtree: true });
-  root.addEventListener("scroll", () => schedule(!richScrollFollows(root)), { passive: true, signal });
+  root.addEventListener("scroll", () => schedule(root.matches(".room-side-scroll") || !richScrollFollows(root)), { passive: true, signal });
   root.addEventListener("conversation-near-bottom", event => { if (!(event as CustomEvent<boolean>).detail) schedule(true); }, { signal });
   root.addEventListener("toggle", event => { if (event.target instanceof HTMLElement) newContent.add(event.target); schedule(true); }, { capture: true, signal });
   const theme = new MutationObserver(() => { themeVersion++; schedule(true); });

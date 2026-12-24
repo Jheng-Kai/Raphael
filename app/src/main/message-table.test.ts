@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
-import { messagePlainText, ownerMessageHTML, replyContentHTML } from "./message-content";
+import { messageClipboardHTML, messagePlainText, ownerMessageHTML, replyContentHTML, tableClipboardHTML, tablePlainText } from "./message-content";
 import { mountRichContent, richScrollFollows, RICH_POINT, TASKS_KEY } from "./message-rich";
 import { cellNumber, tableChart, tableCharts } from "./message-table";
 
@@ -234,4 +234,41 @@ test("a chart belongs to its version, segment and message when the same table re
     draw(version, seq); await frame();
     expect([...root.querySelectorAll<HTMLElement>(".table-chart")].map(chart => !chart.hidden)).toEqual([false, visible]);
   }
+});
+
+test("ticks follow the rendered tasks through a disclosure, a quote and a table cell", () => {
+  const table = "<table><tr><td>Items</td><td><details><summary>More</summary>\n\n- [ ] Blue\n- [x] Red\n</details></td></tr></table>";
+  const source = ["<details><summary>Start</summary>\n\n- [ ] First\n</details>", "> - [x] Second", table, "- [ ] Last"].join("\n\n");
+  const root = mounted(source);
+  const boxes = root.querySelectorAll("input");
+  expect(boxes).toHaveLength(5);
+  for (const box of [...boxes].slice(0, 4)) box.click();
+  const plain = messagePlainText(source, true, undefined, false, root);
+  expect(plain.match(/\[[ x]\] \w+/g)).toEqual(["[x] First", "[ ] Second", "[x] Blue", "[ ] Red", "[ ] Last"]);
+  expect(plain).not.toMatch(/<details|<table/);
+  const copy = document.createElement("div");
+  copy.innerHTML = messageClipboardHTML(source, root);
+  expect([...copy.querySelectorAll("input")].map(box => box.checked)).toEqual([true, false, true, false, false]);
+  const block = root.querySelector(".message-table")!;
+  expect(tablePlainText("| A | B |\n| --- | --- |\n| Row | |")).toBe("A\tB\nRow\t");
+  expect(tablePlainText(table, block)).toBe("Items\tMore - [x] Blue - [ ] Red");
+  copy.innerHTML = tableClipboardHTML(table, block);
+  expect([...copy.querySelectorAll("input")].map(box => box.checked)).toEqual([true, false]);
+});
+
+test("only the box of an enabled checklist suppresses text selection", () => {
+  const root = mounted("- [ ] First\n- [x] Second");
+  const label = root.querySelector<HTMLElement>(".message-task > span")!;
+  const box = root.querySelector("input")!;
+  expect(box.disabled).toBe(false);
+  const sheet = document.createElement("style");
+  sheet.textContent = readFileSync("src/main/message-rich.css", "utf8").replace(/\r\n/g, "\n");
+  root.append(sheet);
+  expect(getComputedStyle(label.parentElement!).userSelect).not.toBe("none");
+  expect(getComputedStyle(label).userSelect).not.toBe("none");
+  expect(getComputedStyle(box).userSelect).toBe("none");
+  label.click();
+  expect(box.checked).toBe(false);
+  box.click();
+  expect(box.checked).toBe(true);
 });

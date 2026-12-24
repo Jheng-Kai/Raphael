@@ -1,3 +1,4 @@
+import { findTexts } from "./conversation-find-text";
 import { cardHTML } from "./card";
 import { replySpeechEnabled } from "./reply-speech";
 import { missingHTML, missingRepairHTML, missingText, type Missing } from "./missing";
@@ -596,8 +597,8 @@ export function waitsAtCard(turn: AgentTurn): boolean {
 }
 
 function bubbleHTML(words: string, files: readonly TurnAttachment[] | undefined, quote?: MessageQuote | null, expand = "", actions = "", jump = true): string {
-  const bubble = words || actions ? `<div class="bubble">${words ? `<div class="message-text">${words}</div>` : ""}${expand}</div>${actions}` : "";
-  return (quote ? quoteHTML(quote, jump) : "") + withFilesHTML(files, bubble);
+  const bubble = words ? `<div class="bubble"><div class="message-text">${words}</div>${expand}</div>` : "";
+  return (quote ? quoteHTML(quote, jump) : "") + withFilesHTML(files, bubble + actions);
 }
 
 export function messageActionsHTML(_time: number, regenerate = false, owner?: "own" | "cancel", actionable = true, extra = "", edit = false): string {
@@ -921,11 +922,16 @@ function cardAsks(turn: AgentTurn, text: string): boolean {
     (question.kind === "ask_owner" || question.kind === "show_page") && !settledByMessage(question) && plainLine(question.question).trim() === line);
 }
 
-function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, revealing: boolean, fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart, mentions: readonly MentionTarget[] = [], held = false): string {
+function turnReplies(turn: AgentTurn) {
   const ordered = turnMessageOrder(turn).filter(message => message.kind !== "reply" || !cardAsks(turn, message.text));
   const replies = ordered.filter(m => m.kind === "reply");
   const said = new Map(plainReplies(replies.map(m => m.text)).map((text, index) => [replies[index].seq, text.trim()]));
   const lastReply = newestMatch(replies, m => !!said.get(m.seq))?.seq;
+  return { ordered, replies, said, lastReply };
+}
+
+function turnMessagesHTML(turn: AgentTurn, state: TimelineState, query: string, regenerate: boolean, revealing: boolean, fallback = "", waitingForOwner = false, latestFailure = false, part?: TurnPart, mentions: readonly MentionTarget[] = [], held = false): string {
+  const { ordered, replies, said, lastReply } = turnReplies(turn);
   const until = part?.until, ends = until === undefined;
   const work = ends ? workSectionHTML(turn, state, query, revealing, waitingForOwner) : "";
   const settledDraft = isSettledDraftTurn(turn);
@@ -1064,15 +1070,42 @@ export function standingPresence(turns: readonly AgentTurn[], look: Pick<TurnLoo
   return bare;
 }
 
+function hasOwnerWords(turn: AgentTurn): boolean {
+  return !!turn.question.trim() && sourceOf(turn) !== "routine" && sourceOf(turn) !== "connector" && !exchangeTurn(turn) && !delegatedTurn(turn) && !turn.setup;
+}
+
+function hasTextAnswer(turn: AgentTurn): boolean {
+  return !turn.unfinished_cause && turn.status !== "confirm" && !isSettledDraftTurn(turn) && turn.route !== "draft" && !!turn.text.trim() && !cardAsks(turn, turn.text);
+}
+
+export function turnFindTexts(turn: AgentTurn, state: TimelineState, look: TurnLook): string[] {
+  if (exchangeTurn(turn) || turn.handoffs?.length || turn.delegates?.length || turn.messages?.some(m => m.kind === "event")) {
+    return findTexts(turnHTML(turn, { ...state, cardsShown: new Set() }, false, look));
+  }
+  const html: string[] = [];
+  if (sourceOf(turn) !== "continuation" && hasOwnerWords(turn) && state.bubbleEditing?.turnId !== turn.id) {
+    html.push(`<div class="message-text">${ownerMessageHTML(turn.question.trim(), "", look.mentions ?? [], look.skills)}</div>`);
+  }
+  if (turn.route !== "owner_input" && turn.status !== "queued") {
+    const { replies, said, lastReply } = turnReplies(turn);
+    const reply = (text: string) => replyContentHTML(composioText(plainReplies([text])[0], composioAction(turn)), "", undefined, state.files, "", "", look.mentions);
+    if (!replies.length && hasTextAnswer(turn)) html.push(reply(turn.text));
+    for (const [seq, text] of said) {
+      if (!text || text === turn.text.trim() && (isSettledDraftTurn(turn) || turn.unfinished_cause && turn.status === "error" && seq === lastReply)) continue;
+      html.push(reply(text));
+    }
+  }
+  return findTexts(html.join(""));
+}
+
 export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: boolean, look: TurnLook): string {
   const id = esc(turn.id);
   const query = look.query ?? "";
   const hasMsgs = (turn.messages?.length ?? 0) > 0;
   const settledDraft = isSettledDraftTurn(turn);
-  const routine = sourceOf(turn) === "routine";
   const resumed = sourceOf(turn) === "connector";
   const handed = exchangeTurn(turn);
-  const said = turn.question.trim() !== "" && !routine && !resumed && !handed && !delegatedTurn(turn) && !turn.setup;
+  const said = hasOwnerWords(turn);
   const asked = sourceOf(turn) !== "continuation" && (said || (turn.attachments?.length ?? 0) > 0);
   const waitingForOwner = look.waitingForOwner?.(turn.id) ?? false;
   const live = !waitingForOwner && !waitsAtCard(turn) && turn.task?.state !== "waiting" && (turn.status === "running" || isLive(turn.task));
@@ -1093,7 +1126,7 @@ export function turnHTML(turn: AgentTurn, state: TimelineState, detailOpen: bool
   const unfinished = turn.unfinished_cause && turn.id === look.unfinishedTurnId && !earlierVersion(turn)
     ? cardHTML({ title: t(UNFINISHED_CAUSES[turn.unfinished_cause]), status: "failed", hideStatus: true, close: "", body: look.unfinishedError,
         actions: btn(esc(t("cards.retry")), "sm pri", ' data-act="continue-turn"') }) : "";
-  const textAnswer = turn.unfinished_cause || turn.status === "confirm" || settledDraft || turn.route === "draft" || !turn.text.trim() || cardAsks(turn, turn.text)
+  const textAnswer = !hasTextAnswer(turn)
     ? "" : messageBlockHTML(turn, "reply", turn.text, turn.created_at_ms, query, state, true, regenerate, true, true, turn.id === look.signinTurnId, look.mentions);
   const name = turn.member_id ? look.memberName?.(turn.member_id) : raphaelName();
   const part = look.part, first = part?.from === undefined && part?.owner !== "answer", ends = part?.until === undefined;

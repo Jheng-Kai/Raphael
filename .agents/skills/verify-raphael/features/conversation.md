@@ -259,8 +259,8 @@ button put the plain words and the same content as formatted HTML on the clipboa
 card headers, buttons and diagram views removed, wrappers unwrapped, every attribute but `href`, `colspan`, `rowspan` and `start` dropped,
 math as its source, a code block as `<pre><code>`, a web image as a link. Pasted into a notes app or a document, a table arrives as a
 table and a list as a list; a plain editor gets the words as before (a table as tab-separated rows). The owner's message and a code
-block copy their exact text only. Tests: `copy-button.test.ts`, `message-rich.test.ts` (table), `agent-page.test.ts` (reply). Not
-covered offline: what another program makes of the pasted HTML.
+block copy their exact text only. The menu keeps the original owner text available beside a selection or even one code block. Owner selections use plain text alone, including skill names. Tests include `copy-button.test.ts`, `message-rich.test.ts` (table) and `agent-page.test.ts` (reply). Native paste remains a manual check.
+In `message-selection.test.ts`, selected rows without a header paste as TSV or a headerless table. Both copies keep even one list number, separate formula blocks, open disclosure lines and closed summaries, omitting folded bodies, hidden table rows and hidden diagram source.
 
 ## Words meant for the model stay out of what the owner reads
 
@@ -2449,7 +2449,7 @@ Every bubble is slim and at most 560 px wide (`--pa-bw`, R-FORM-05):
 8 px above and below, 14 px at the sides (`--pa-bpy`, `--pa-bpx` in `agent.css`), and corners of half a line plus
 that padding (`--pa-br`), so a one-line message is a 38 px pill and a longer one keeps the same corners. The
 owner's bubble, a member's reply in a conversation or a group and the conversation between members share it;
-short windows set no padding of their own. Rooms and side threads check for intervening cards without drawing them. Bubbles in a row from one speaker stand 4 px apart and read as one group:
+short windows set no padding of their own. A side thread loads rich content from its inner scroll area and holds the reply in view as its origin changes. Rooms and side threads join only where two bubbles meet. They check for intervening cards, diagrams, pictures, forms and files without drawing them. Bubbles in a row from one speaker stand 4 px apart and read as one group:
 the two corners that face each other on that speaker's side are 6 px (`--pa-bj`), every other stays round, and the next
 speaker begins 16 px below (`--pa-gap`). A reply's fill falls from `--reply-surface` to the slightly darker
 `--reply-foot` at its bottom edge (R-UI-186). A turn that failed before its member said a word draws no empty reply,
@@ -3084,7 +3084,7 @@ words, points at 健身房 B and reads the tag, the kept words and that no ask w
 
 Text selection in cards (R-FORM-06, R-UI-195). In `form-map`, press, double-press and drag
 from a map row. Its label stays unselected. In `form-table`, drag across a column name and a cell to
-select and copy them. Check the same distinction on a chart point, a board card, a checklist label
+select and copy them. Drag from the words beside an enabled checkbox to select them. Check the same distinction on a chart point, a board card
 and the controls of a conversation card. Plain descriptions and read-only labels stay selectable. Tab
 to the controls to check their focus rings. The selection test in `ui-rules.test.ts` reads the CSS.
 
@@ -3095,12 +3095,12 @@ sign, grouped thousands, a decimal point or a percent; anything with a unit is w
 2-24 rows with a whole column of numbers has a `chat.tableChart` switch among its icons that shows
 the first such column as a bar chart (two columns of different units would hide the smaller),
 labelled by the first column of words, in the table's order, and back; each table keeps its own
-chart by version, segment, message and table position. Find reveals the matching cell and folded row, leaving the chart unmarked. `chat.copyTable`
-copies rows in order. Reply copies keep separate tables and ticks in both formats, including a drag from the first task label. A `- [ ]` item in a reply or in a room's side thread
+chart by version, segment, message and table position. Find reveals the matching cell and folded row, leaving the chart unmarked. Clearing or closing Find restores the chart, rows, disclosures, work and whole words at the current reading position. `chat.copyTable`
+copies rows in order. Both formats keep separate tables and each task's live tick in disclosures, quotes and table cells, including a drag from the first label. A `- [ ]` item in a reply or in a room's side thread
 can be ticked; the tick is kept in `localStorage` (`raphael.tasks`, the newest 500, keyed by turn,
 message part and item) and put back when the reply is drawn again; the owner's own lists stay
 read-only. `form-table` reads the rows in the written order and that no column name can be pressed;
-`form-table-chart` and `form-tasks` press the switch and a task in the same reply.
+`form-table-chart` and `form-tasks` press the switch and a task in the same reply. Task words stay selectable and only the checkbox toggles.
 
 The DOCTRINE asks for a block over prose when an answer holds numbers, times, places or
 choices (R-FORM-08), 62 characters more, within the default prompt budget.
@@ -3490,7 +3490,7 @@ interrupted at dispatch and assert one actionable correction. `test_native_steer
 a native tool open and verifies the delivery order.
 
 A message queued behind running work is either taken by the model at its next step or sent now. Both are built: the model takes a new message at its next step, and `chat.sendNow` on a
-queued bubble (a quiet text button beside `common.cancel`, in a right-aligned row beneath the bubble; both controls are frameless at rest) interrupts the work now and adds the message as context. R-QUEUE-05:
+queued message interrupts the work now and adds the message as context. The two quiet buttons sit below the bubble or directly below files sent alone, without an empty bubble (R-QUEUE-05).
 `agent.history.send_now {session_id, member_id, turn_id}` puts that inbox row first and ends the
 running work without the cancel memory (Codex `turn/interrupt`; a Claude Code or
 Antigravity child is ended and the next turn resumes its stored native session; an API loop's
@@ -3612,14 +3612,14 @@ across history prepends, capped windows and bottom arrivals. Existing history
 before/around paging remains unchanged. A turn contains owner words, reply, work
 and cards, so its cold window is smaller than a message-only transcript.
 
-Search indexes loaded wire records and mounts the selected result's surrounding
+Search indexes the rendered words of loaded records, including source it can reveal, and mounts the selected result's surrounding
 window before highlighting. Explicit quote jumps, member links and pending-question
 bring reveal an unmounted target first; latest restores the tail. Opening an unread
 conversation reveals the unread boundary rather than dropping its divider.
 Window search and quote-source matching use the rendered Composio projection with
 action context; room multi-message parts are projected individually before indexing.
 Typing selections inside editable fields never query document selection or message
-geometry; message selections retain the existing shared quote pill. Visible slime
+geometry. The shared quote pill can span a disclosure. A jump uses its rendered summary and body and keeps adjacent numeric cells separate. Visible slime
 occurrences for one member share old-pose reads, new-pose reads and style flushes
 instead of forcing layout separately for each avatar.
 

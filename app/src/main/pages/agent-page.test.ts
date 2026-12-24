@@ -710,6 +710,32 @@ describe("coming back to the page", () => {
 });
 
 describe("the search", () => {
+  test("paged Find counts only displayed table cells, owner words and literal code", async () => {
+    vi.useFakeTimers();
+    const table = "| Part | Cost |\n| --- | --- |\n| Frame | 120 |\n| Wheel | 80 |";
+    api.agentHistoryList.mockResolvedValue({ turns: [
+      turn(52, { question: "**Frame**", text: table }), ...page(51, 49),
+      turn(2, { question: "Frame", source: "routine", text: "Result" }),
+      turn(1, { text: "```text\n---\n```" }),
+    ] });
+    mount(); await flush();
+    window.dispatchEvent(new CustomEvent("raphael:conversation-shortcut", { detail: "find" }));
+    const field = document.querySelector<HTMLInputElement>(".ra-find-input")!;
+    const search = async (words: string) => {
+      field.value = words; field.dispatchEvent(new Event("input"));
+      await vi.advanceTimersByTimeAsync(250);
+      return document.querySelector(".ra-find-count")!.textContent;
+    };
+    expect(await search("---")).toBe("1/1");
+    expect(document.querySelector('.tn[data-id="1"] code mark.is-current')?.textContent).toBe("---");
+    expect(await search("**")).not.toContain("/");
+    expect(document.querySelector('button[data-find="next"]')!.hasAttribute("disabled")).toBe(true);
+    expect(await search("Frame")).toBe("2/2");
+    expect(document.querySelector("td mark.is-current")?.textContent).toBe("Frame");
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(document.querySelector(".owner-message strong mark.is-current")?.textContent).toBe("Frame");
+    expect(shownIds()).toHaveLength(25);
+  });
   test("the owner can navigate occurrences with a position and total", async () => {
     vi.useFakeTimers();
     api.agentHistoryList.mockResolvedValue({ turns: [turn(1, { question: "needle and needle", text: "needle" })] });

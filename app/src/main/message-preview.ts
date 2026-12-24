@@ -34,7 +34,7 @@ export function measureMessagePreviews(root: HTMLElement, { all = false, scope }
   const messages = scope ? scopedPreviews(scope) : root.querySelectorAll<HTMLElement>("[data-expandable]");
   const updates: (() => void)[] = [];
   for (const message of messages) {
-    if ((!all && measured.has(message)) || message.closest("li[data-far]")) continue;
+    if (message.classList.contains("is-search-expanded") || (!all && measured.has(message)) || message.closest("li[data-far]")) continue;
     const text = message.querySelector<HTMLElement>(".message-text");
     const toggle = message.querySelector<HTMLButtonElement>('[data-act="expand-message"]');
     if (!text || !toggle) continue;
@@ -76,7 +76,7 @@ export function messagePreviewMeasure(root: HTMLElement, scroller?: HTMLElement)
   root.addEventListener("load", event => { if (event.target instanceof HTMLImageElement && event.target.closest("[data-expandable]")) measure(); }, true);
   root.addEventListener("toggle", event => {
     const details = event.target, message = details instanceof HTMLDetailsElement ? details.closest<HTMLElement>("[data-expandable]") : null;
-    if (!message) return;
+    if (!message || message.classList.contains("is-search-expanded")) return;
     measureMessagePreviews(root, { all: true });
     if (details instanceof HTMLDetailsElement && details.open && message.classList.contains("is-clipped"))
       message.querySelector<HTMLElement>('[data-act="expand-message"]')?.click();

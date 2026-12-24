@@ -461,3 +461,18 @@ it("shop form checks allow only lazy private pictures in their own boxes", () =>
     expect(() => checkRendered("form-places")).toThrow(/form data/);
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
+
+it("the checklist check rejects a row that blocks selecting the task words", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = `<div class="page-agent"><section class="mb-chat"><div class="ans"><div class="message-text">
+    <section class="message-table"><table><thead><tr><th>Item</th></tr></thead></table></section>
+    <section class="rich-block message-tasks"><ul>${[true, true, false].map(tick => `<li class="message-task"><input type="checkbox"${tick ? " checked" : ""}><span>Task</span></li>`).join("")}</ul></section></div></div></section></div>`;
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("localStorage", { getItem: () => '{"first":true}' });
+  vi.stubGlobal("getComputedStyle", node => ({ borderTopWidth: "0px", borderRightWidth: "0px", backgroundColor: "rgba(0, 0, 0, 0)", userSelect: node.style.userSelect || "text" }));
+  try {
+    expect(() => checkRendered("form-tasks")).not.toThrow();
+    doc.querySelector("li").style.userSelect = "none";
+    expect(() => checkRendered("form-tasks")).toThrow("task words");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});
