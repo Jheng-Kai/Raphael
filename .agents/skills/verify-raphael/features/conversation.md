@@ -4224,7 +4224,7 @@ A conversation, a member's and a group's, has one row above its thread, and it i
 1120, 720 and 1920): the header (`.mb-head`) is 60 px (`--pa-top`), the pill's centre 30 px from the window's top and the round buttons
 level with it, nothing above it. The header takes no room (its height is its negative bottom margin), so the stage, and the thread in it,
 reach the window's top; the thread keeps `--pa-lead` (the row, plus 20 px while a quick question's caption hangs under the pill; 44 px
-more while the find box floats under the row's right end) as its top padding, and its mask fades what scrolls up as it reaches the row. A report's
+more while the find box floats below the header and tabs) as its top padding. The mask hides words behind the tabs even while Find is open. A report's
 `.rp-scroll` does the same; an HTML page (`.pgv-page`) and the conversation between members (`.peer-chat`) stand under the row.
 
 At the right the tools end 14 px short of the window's three buttons (`--pa-top-end`) where the pane reaches the window's edge. With the

@@ -21,7 +21,7 @@
 .conversation-head[data-rz-mode] { flex-direction: column; align-items: center; }
 .page-agent[data-rz-mode="task"] .mb-head [data-act="status"] { display: none; }
 .page-agent[data-rz-mode] .mb-chat:not(.au-room-pane) { --row-hang: 44px; }
-.page-agent[data-rz-mode] .mb-chat:not(.au-room-pane) > .ra-find[hidden] + .ra-stage > .ra-scroll:not(.pending-questions:not([hidden]) ~ .ra-scroll) { --ra-lead-from: calc(var(--row-lead) - var(--sp-5) + var(--sp-1)); --ra-lead-fade: calc(var(--ra-lead-from) + var(--sp-5) - var(--sp-1)); padding-top: var(--ra-lead-fade); scroll-padding-top: var(--ra-lead-fade); }
+.page-agent[data-rz-mode] .mb-chat:not(.au-room-pane) > .ra-stage:not(:has(> .pending-questions:not([hidden]))) > .ra-scroll { --ra-lead-from: calc(var(--row-lead) - var(--sp-5) + var(--sp-1)); --ra-lead-fade: var(--row-lead); }
 .rz-tabs[hidden], .rz-task-pill[hidden], .rz-back[hidden], .rz-pane[hidden], .mb-chat[data-conversation-page] .mb-head .rz-back { display: none; }
 .rz-tabs { display: flex; justify-content: center; justify-content: safe center; align-items: center; gap: 2px; max-width: 100%; height: 28px; overflow-x: auto; scrollbar-width: none; -webkit-app-region: no-drag; }
 .rz-tab { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: none; color: var(--text-2); font: inherit; font-size: var(--fs-xs); font-weight: var(--weight-regular); white-space: nowrap; cursor: pointer; transition: background-color 120ms, color 120ms; }
