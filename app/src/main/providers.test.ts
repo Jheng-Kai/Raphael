@@ -690,3 +690,9 @@ test("provider refresh preserves a backward selection in model search and replac
   click('[data-pv="replace"]');
   await refresh('.pv-field input[type="password"]');
 });
+
+test("the directory's cards are as high as their own words, the last group's like the others", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync("src/main/providers.css", "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.pv-grid \{[^}]*grid-auto-rows: max-content;/m);
+});
