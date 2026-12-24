@@ -454,7 +454,9 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
   let dlg: Dialog | null = null;
   const field = (): HTMLInputElement | null => dlg?.el.querySelector<HTMLInputElement>("#skl-input") ?? null;
   const redraw = (): void => {
+    const focused = root.querySelector<HTMLElement>('[data-skl="open-skill"]:focus')?.dataset.id;
     redrawTab();
+    if (focused && document.activeElement === document.body) focusSkill(focused);
     const el = dlg?.el;
     if (!el) return;
     const before = el.querySelector<HTMLElement>(".skl-import")?.className;
@@ -499,6 +501,11 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
       redraw();
     } catch { return; }
   };
+  const focusSkill = (id: number | string): void => {
+    const button = root.querySelector<HTMLElement>(`[data-skl="open-skill"][data-id="${id}"]`);
+    button?.scrollIntoView({ block: "nearest" });
+    button?.focus({ preventScroll: true });
+  };
   const reload = async (skillId: number | null = null): Promise<void> => {
     const request = ++epoch;
     const roster = Promise.resolve().then(() => membersList()).then(list => list.members, () => null);
@@ -515,9 +522,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     if (skillId === null) return;
     const selected = state.packages.find(pkg => pkg.skills.some(skill => skill.id === skillId));
     if (hasPage(selected)) open(selected.key);
-    const row = root.querySelector<HTMLElement>(`[data-library-skill="${skillId}"]`);
-    row?.scrollIntoView({ block: "nearest" });
-    row?.focus({ preventScroll: true });
+    focusSkill(skillId);
   };
   const load = async (skillId: number | null = null): Promise<void> => {
     await reload(skillId);
@@ -638,7 +643,7 @@ export function createSkillLibrary(root: HTMLElement, redrawTab: () => void, scr
     closeMenu();
     if (state.skipped && state.skipped.key !== key) state.skipped = null;
     listScroll = scroller()?.scrollTop ?? 0;
-    state.page = key;
+    state.page = key; state.skill = null;
     redraw();
     const box = scroller();
     if (box) box.scrollTop = 0;

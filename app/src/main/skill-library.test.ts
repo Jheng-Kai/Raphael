@@ -1115,3 +1115,12 @@ test("updating an open skill rereads its document and a later failed read hides 
   expect(root.querySelector('.skl-doc [role="alert"]')?.textContent).toBe(t("skillLib.failed"));
   expect(root.textContent).not.toContain("Document 2");
 });
+
+test("a packaged skill link opens its package and keeps focus on the skill button after checking updates", async () => {
+  const { root, library } = await setup();
+  press(root, '[data-skl="open-skill"][data-id="6"]');
+  await library.load(5);
+  await settle();
+  expect(root.querySelector('[data-skl-page="pack:2"]:not(.skl-doc-page)')).toBeTruthy();
+  expect(document.activeElement).toBe(root.querySelector('button[data-skl="open-skill"][data-id="5"]'));
+});
