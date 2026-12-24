@@ -484,3 +484,22 @@ it("failed mail shows one explanation above the fields", () => {
     expect(() => checkRendered("card-mail-failed")).toThrow("one reason");
   } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
 });
+
+it("connected drafts stay readable without opening a disclosure", () => {
+  const browser = new Window(), doc = browser.document;
+  doc.body.innerHTML = '<section data-permission-card><div class="card-well"><div class="card-field"></div><div class="card-field">#規劃</div><div class="card-field">123.456</div><p class="card-body" style="white-space:pre-wrap;overflow-wrap:anywhere">請確認範例排程，並回覆方便討論的時間。</p></div></section>';
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", { __look: { calls: [] } });
+  vi.stubGlobal("getComputedStyle", node => browser.getComputedStyle(node));
+  try {
+    const body = doc.querySelector("p");
+    body.checkVisibility = () => true;
+    body.getBoundingClientRect = () => ({width: 160, height: 40});
+    expect(() => checkRendered("card-message")).not.toThrow();
+    body.style.whiteSpace = "normal";
+    expect(() => checkRendered("card-message")).toThrow("line breaks");
+    body.style.whiteSpace = "pre-wrap";
+    body.style.overflowWrap = "normal";
+    expect(() => checkRendered("card-message")).toThrow("wraps");
+  } finally { vi.unstubAllGlobals(); browser.happyDOM.abort(); }
+});

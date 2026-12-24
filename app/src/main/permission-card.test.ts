@@ -47,6 +47,23 @@ test("payment approval shows merchant, amount and card label without expanding d
   expect(html).not.toContain('class="card-detail"');
 });
 
+test("permission drafts preserve blank lines and wrap unbroken text before and after approval", () => {
+  const browser = new Window(), doc = browser.document;
+  const style = doc.createElement("style");
+  style.textContent = readFileSync("src/main/card.css", "utf8").replace(/\r\n/g, "\n");
+  doc.head.append(style);
+  const body = "Updates\n\n  " + "x".repeat(300) + "\nhttps://example.test/";
+  for (const state of ["pending", "allowed"] as const) {
+    doc.body.innerHTML = permissionCardHTML(card({ state, message: { to: "#planning", body } }));
+    const draft = doc.querySelector(".card-well > .card-body:last-child")!;
+    expect(draft.textContent).toBe(body);
+    expect(draft.querySelector("a")?.textContent).toBe("https://example.test/");
+    expect(browser.getComputedStyle(draft).whiteSpace).toBe("pre-wrap");
+    expect(browser.getComputedStyle(draft).overflowWrap).toBe("anywhere");
+  }
+  void browser.happyDOM.abort();
+});
+
 test("real app permissions name their member and action in all window languages", () => {
   const words = {
     "zh-TW": ["Alex想要傳送 Slack 訊息", "Alex想要寄信", "Alex想要使用 Slack"],

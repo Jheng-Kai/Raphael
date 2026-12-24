@@ -3444,8 +3444,8 @@ export function checkRendered(name, context = {}) {
       require(calls.length >= 1 && calls.length <= 2 && calls.every(call => call.id === calls[0].id), 'only the original approval is answered, and once answered its card leaves the conversation');
       return {check:name};
     }
-    require(visible(card.querySelector('.card-detail')) && card.querySelectorAll('.card-field').length === 3, 'workspace, recipient and thread use real field rows');
-    require(card.textContent.includes('#規劃') && card.textContent.includes('123.456') && card.textContent.includes('請確認範例排程，並回覆方便討論的時間。'), 'the exact connected message remains available');
+    const body = card.querySelector('.card-well > .card-body:last-child'); require(visible(body) && getComputedStyle(body).whiteSpace === 'pre-wrap' && getComputedStyle(body).overflowWrap === 'anywhere' && card.querySelectorAll('.card-field').length === 3, 'the draft keeps line breaks and wraps under its three delivery fields');
+    require(card.textContent.includes('#規劃') && card.textContent.includes('123.456') && body.textContent.includes('請確認範例排程，並回覆方便討論的時間。'), 'the exact connected message remains available');
     require(!card.querySelector('pre') && !card.textContent.includes('"body":'), 'draft fields never become raw JSON');
     if (card.querySelector('[data-card-retry]')) require(calls.length === 1 && card.dataset.cardState === 'pending' && visible(card.querySelector('.card-status.is-failed')), 'failed approval retains the unanswered original draft');
     else require(calls.length === 0, 'reviewing a draft never approves it');

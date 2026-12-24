@@ -41,6 +41,7 @@
 .owner-question > .question-text { max-height: 40vh; overflow-x: hidden; overflow-y: auto; }
 .permission-card:not(.owner-question) > .card-well { max-height: 40vh; overflow-x: hidden; overflow-y: auto; }
 .card-well { min-width: 0; border: var(--hair) solid var(--wash-soft); border-radius: var(--r-md); background: var(--wash); overflow: clip; }
+.permission-card .card-well > .card-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .card-well > :not(:last-child) { border-bottom: var(--hair) solid var(--fill); }
 .card-well.card-body, .card-well > :is(.card-body, .card-field, .local-command) { margin: 0; padding: var(--sp-2) var(--sp-3); }
 .local-command { margin: 0; color: var(--ok); font: var(--fs-xs)/18px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
