@@ -40,7 +40,7 @@ import { mountConversationScroll, passWheelUnder } from "../conversation-scroll"
 import { openUnread, unreadInTail, unreadLine } from "../unread-divider";
 import { measureMessagePreviews, messagePreviewMeasure } from "../message-preview";
 import { messageTooltip } from "../message-tooltip";
-import { quotedTurn, quoteHTML, selectionQuote } from "../message-quote";
+import { quoteMatch, quoteHTML, selectionQuote } from "../message-quote";
 import { copyStoredPicture, mediaAttachment, mediaPicture, mediaVideo, pictureQuote } from "../picture-message";
 import { contextMenuTarget } from "../context-menu";
 import { ReplyPacing } from "../reply-pacing";
@@ -604,7 +604,7 @@ export function createAgent(app: AppContext, places?: {
   });
   const hideTooltip = messageTooltip(el);
   const quoteCard = composer.querySelector<HTMLElement>(".cmp-quote")!;
-  const hideSelection = selectionQuote({ host: el, thread, active: () => visible,
+  const { hide: hideSelection } = selectionQuote({ host: el, thread, active: () => visible,
     author: message => message.matches(".bubble") ? t("chat.you") : members.nameOf(memberId()),
     onQuote: quote => { composerQuote = quote; drawQuote(); focusComposer(); },
   });
@@ -3092,18 +3092,18 @@ export function createAgent(app: AppContext, places?: {
     const quotedAt = Number(control.closest<HTMLElement>(".tn[data-id]")?.dataset.id), quote = turns.find(turn => turn.id === quotedAt)?.quote;
     if (!quote) return;
     const member = memberId(), conversation = conversationId();
-    const source = (): AgentTurn | undefined => quotedTurn(turns.filter(turn => turn.id < quotedAt), turn =>
+    const source = (items: AgentTurn[]) => quoteMatch(items.filter(turn => turn.id < quotedAt), turn =>
       [messagePlainText(turn.question), ...[...plainReplies((turn.messages ?? []).filter(message => message.kind === "reply").map(message => message.text)), turn.text]
         .flatMap(text => [messagePlainText(text, true, composioAction(turn)), messagePlainText(text, true, composioAction(turn), true)]),
         ...(turn.messages ?? []).flatMap(message => { const file = message.kind === "media" ? mediaPicture(message.text) ?? mediaVideo(message.text) : null; return file ? [pictureQuote(file)] : []; })], quote.text);
-    let target = source();
-    while (!target && canLoadEarlier) {
+    let target = source(turns);
+    while (target?.rank !== 4 && canLoadEarlier) {
       const before = oldestId(turns), page = await api.agentHistoryList({member_id:member,conversation_id:conversation,before_id:before,limit:PAGE_SIZE});
       if (member !== memberId() || conversation !== conversationId()) return;
       turns = mergeTurns(turns, page.turns); canLoadEarlier = page.turns.length === PAGE_SIZE && oldestId(turns) !== before;
-      target = source();
+      const older = source(threadOrder(page.turns)); if (older && older.rank > (target?.rank ?? 0)) target = older;
     }
-    if (target) { await revealTurn(target.id); thread.querySelector<HTMLElement>(`.tn[data-id="${target.id}"]`)?.scrollIntoView({block:"center"}); }
+    if (target) { await revealTurn(target.turn.id); thread.querySelector<HTMLElement>(`.tn[data-id="${target.turn.id}"]`)?.scrollIntoView({block:"center"}); }
   }
 
   onReplySpeechChanged(() => { presentationVersion++; render(); });

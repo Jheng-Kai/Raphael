@@ -2459,7 +2459,7 @@ What a message quotes stands above its bubble, never in it, in a private convers
 (`.message-quote`), 28 px high and at most 320 px wide, the author's name (half of it at most) and the first words on one
 line, a quoted picture as a 20 px thumbnail. A message with files reads quote, files, bubble, and so does its editor. The pill may be
 wider than a short bubble; the buttons stay beside the bubble. A press on the pill jumps to the source, also when the
-quoted passage ran over several cells or blocks (`quotedTurn` in `message-quote.ts`).
+passage crosses cells, paragraphs or an open toggle in one bubble. Exact words win, then matching separators and spacing, then loose words with amounts intact (`quoteMatch`).
 
 ```powershell
 npm run look -- owner-bubble-member owner-bubble-other-member owner-bubble-light-character owner-bubble-long owner-bubble-chief owner-bubble-room link-chips --theme both --width 1120,720,1920x1080
