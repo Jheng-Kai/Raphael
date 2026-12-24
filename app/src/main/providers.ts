@@ -97,7 +97,7 @@ function directoryResults(v: ProvidersView): string {
         btn(esc(action), "", ` data-pv="add" data-id="${esc(k.kind)}" data-k="pv-add:${esc(k.kind)}" aria-label="${esc(action + " " + k.name)}"${(k.available || connected) && !v.busy ? "" : " disabled"}`) + `</div>`;
     }).join("") + `</div></section>` : "";
   }).join("");
-  return groups || `<p class="note" role="status">${esc(t("providers.noMatches"))}</p>`;
+  return groups || `<p class="empty-card" role="status">${esc(t("providers.noMatches"))}</p>`;
 }
 
 function directoryHTML(v: ProvidersView, lead = ""): string {
@@ -186,7 +186,7 @@ function modelsHTML(v: ProvidersView, kind: ProviderKind): string {
     `<div class="pv-model-scroll"><div class="pv-model-list">${modelListHTML(v)}</div>${another}</div></div>`;
 }
 function modelListHTML(v: ProvidersView): string {
-  if (!v.models.length) return "";
+  if (!v.models.length) return v.result?.ok && !v.testing && !v.error ? `<p class="empty-card" role="status">${esc(t("chooser.empty"))}</p>` : "";
   const query = v.query.toLowerCase();
   const found = v.models.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(query) || findsName([m.name, m.id], query));
   if (!found.length) return `<p class="empty-card" role="status">${esc(t("conn.noMatch"))}</p>`;

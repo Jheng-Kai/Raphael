@@ -6,6 +6,8 @@ import { describe, expect, test } from "vitest";
 import { en } from "./main/i18n/en";
 import { ja } from "./main/i18n/ja";
 import { zhTW } from "./main/i18n/zh-TW";
+import { localListHTML } from "./main/local-models";
+import { emptyProvidersView, providersAddHTML } from "./main/providers";
 import { actionRow, btn } from "./main/ui";
 
 const SRC = __dirname;
@@ -828,6 +830,18 @@ test("every empty list is one card with a quiet centred line (R-UI-172)", () => 
   const sheet = (name: string): string => read(join(MAIN, name + ".css")).replace(/\r\n/g, "\n");
   expect(sheet("styles")).toMatch(/^\.empty-card \{[^}]*justify-content: center;[^}]*border-radius: var\(--r-card\);[^}]*color: var\(--text-3\); text-align: center;/m);
   expect(sheet("safety-rules")).toMatch(/^\.rules-none \{[^}]*text-align: center;/m);
+  const card = '<p class="empty-card" role="status">';
+  const kind = { kind: "openai", name: "OpenAI", group: "official" as const, fields: ["key" as const], default_base_url: "", available: true };
+  const view = { ...emptyProvidersView(), kinds: [kind], state: "ready" as const };
+  expect(providersAddHTML({ ...view, adding: true, kindQuery: "nothing" })).toContain(card);
+  const models = { ...view, open: { kind: "openai", id: "p1", view: "models" as const, replacing: false }, result: { ok: true as const, models: 0 } };
+  expect(providersAddHTML(models)).toContain(card);
+  for (const unfinished of [{ testing: true }, { result: { ok: false as const, kind: "auth" as const, models: 0 } }, { error: "error" as const }]) {
+    expect(providersAddHTML({ ...models, ...unfinished })).not.toContain(card);
+  }
+  const local = (list: "loading" | "failed" | []) => localListHTML({ models: list } as unknown as Parameters<typeof localListHTML>[0]);
+  expect(local([])).toContain(card);
+  expect(local("loading") + local("failed")).not.toContain("empty-card");
 });
 
 test("a switch and the red button of a question step once more while pressed", () => {

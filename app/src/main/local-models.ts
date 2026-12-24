@@ -121,6 +121,7 @@ function rowHTML(model: LocalModel, view: LocalView, selectionOnly: boolean): st
 
 export function localListHTML(view: LocalView, selectionOnly = false): string {
   if (view.models === "loading") return `<p class="mp-empty">${spinnerHTML()}</p>`;
-  if (view.models === "failed" || Array.isArray(view.models) && !view.models.length) return `<p class="mp-empty" role="status">${esc(t("local.unavailable"))}</p>`;
+  if (view.models === "failed") return `<p class="mp-empty" role="status">${esc(t("local.unavailable"))}</p>`;
+  if (!view.models.length) return `<p class="empty-card" role="status">${esc(t("local.unavailable"))}</p>`;
   return view.models.map((model) => rowHTML(model, view, selectionOnly)).join("");
 }
