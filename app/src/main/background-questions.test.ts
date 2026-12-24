@@ -190,3 +190,9 @@ describe("the cards of a thread", () => {
     }
   });
 });
+
+test("a background question stands one gap above the composer, as every card there does", async () => {
+  const { readFileSync } = await import("node:fs"), { resolve } = await import("node:path");
+  const css = readFileSync(resolve(import.meta.dirname, "background-questions.css"), "utf8");
+  expect(css).toMatch(/\.bgq-list \{[^}]*margin: var\(--sp-1\) 0 var\(--sp-2\); \}/);
+});
