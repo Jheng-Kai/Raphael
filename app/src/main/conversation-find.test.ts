@@ -179,7 +179,7 @@ test("find floats over the conversation as one box and makes room above the olde
   const agent = css("agent.css");
   expect(agent).toMatch(/\.ra-find \{ position: absolute; z-index: 3; top: var\(--pa-top\); right: var\(--sp-3\);[^}]*width: min\(315px, calc\(100% - 2 \* var\(--sp-3\)\)\); height: var\(--h-ctl-lg\);/);
   expect(agent).toContain(".thread mark[data-find-match] { padding: 0; border-radius: 0; background: var(--find-other); color: var(--find-other-ink); }");
-  expect(agent).toContain(".thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); }");
+  expect(agent).toContain(".thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); box-shadow: 0 0 0 2px var(--find-hit); }");
   expect(css("conversations.css")).toContain(".mb-chat > .ra-find:not([hidden]) + .ra-stage { --find-room: max(0px, calc(var(--pa-top) + var(--h-ctl-lg) + var(--sp-2) - var(--row-lead))); }");
   document.body.innerHTML = '<aside></aside><main></main>';
   mountConversationFind({ bar: document.querySelector("aside")!, thread: document.querySelector("main")!, scroll: document.querySelector("main")!, load: async () => {} });

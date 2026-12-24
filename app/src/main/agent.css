@@ -671,7 +671,8 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
 .composer[data-task-state]:not([data-task-state="idle"]) .cmp-pair .cmp-voice:disabled { opacity: .6; }
 .composer[data-task-state]:not([data-task-state="idle"]) .cmp-voice .i { fill: currentColor; stroke: none; }
 .thread mark[data-find-match] { padding: 0; border-radius: 0; background: var(--find-other); color: var(--find-other-ink); }
-.thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); }
+.thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); box-shadow: 0 0 0 2px var(--find-hit); }
+@media (forced-colors: active) { .thread mark[data-find-match] { outline: 1px solid CanvasText; } .thread mark.is-current { forced-color-adjust: none; background: Highlight; color: HighlightText; outline-color: Highlight; } }
 .chat-message.is-search-expanded .message-text { max-height: none; -webkit-line-clamp: unset; mask-image: none; }
 :is(.ans, .bubble) { position: relative; }
 .message-reactions { display: flex; gap: 2px; position: absolute; z-index: 1; top: -21px; inset-inline-end: -15px; user-select: none; }

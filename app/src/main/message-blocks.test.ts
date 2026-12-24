@@ -248,3 +248,9 @@ test("a reply's headings have the words' size and are only bolder, except the fi
   const sizes = [...rich.matchAll(/\n([^\n{]*\.message-text[^\n{]*\bh[1-6]\b[^\n{]*) \{[^}]*font-size: ([^;]+);/g)].map(([, selector, size]) => [/h1, \.message-text h2/.test(selector!) ? "every level" : selector!.split(" ").pop(), size]);
   expect(sizes).toEqual([["every level", "inherit"], ["h1", "var(--fs-h1)"], ["h2", "var(--fs-lg)"]]);
 });
+
+test("the current hit of Find is the strongest mark in both themes and takes the system's highlight pair with forced colours", () => {
+  const agent = readFileSync("src/main/agent.css", "utf8").replace(/\r\n/g, "\n");
+  expect(agent).toContain(".thread mark.is-current { background: var(--find-hit); color: var(--find-hit-ink); box-shadow: 0 0 0 2px var(--find-hit); }");
+  expect(agent).toContain("@media (forced-colors: active) { .thread mark[data-find-match] { outline: 1px solid CanvasText; } .thread mark.is-current { forced-color-adjust: none; background: Highlight; color: HighlightText; outline-color: Highlight; } }");
+});
