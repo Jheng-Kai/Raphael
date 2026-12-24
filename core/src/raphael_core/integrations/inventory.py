@@ -70,13 +70,14 @@ def legacy_state(app: Mapping) -> str:
             else status)
 
 
-def public_app(app: Mapping) -> dict:
+def public_app(app: Mapping, *, reasons: bool = False) -> dict:
     state = app["state"] if "state" in app else legacy_state(app)
     icon = app.get("icon_image")
     has_icon = (isinstance(icon, str) and len(icon) - icon.find(",") - 1 <= MAX_ENCODED_ICON
                 and ICON_IMAGE.fullmatch(icon))
     return {"id": app["id"], "name": app["name"], "enabled": bool(app["enabled"]), "state": state,
             "tools": app["tools"] if type(app.get("tools")) is int else 0, "connected": state == READY,
+            **({"error": app["error"]} if reasons and state == ERROR and isinstance(app.get("error"), str) else {}),
             **({"last_used_at": app["last_used_at"]} if type(app.get("last_used_at")) is int else {}),
             **({"plugin": app["plugin"][:100]} if isinstance(app.get("plugin"), str) else {}),
             **({"logo": app["logo"][:500]} if isinstance(app.get("logo"), str) and app["logo"].startswith("https://") else {}),
@@ -94,9 +95,9 @@ class Inventory:
         return {"state": self.state, "count": self.count, "apps": self.apps}
 
 
-def read_inventory(read: Callable[[], list[dict]]) -> Inventory:
+def read_inventory(read: Callable[[], list[dict]], *, reasons: bool = False) -> Inventory:
     try:
-        apps = [public_app(entry) for entry in read()]
+        apps = [public_app(entry, reasons=reasons) for entry in read()]
     except Exception as exc:
         logger.warning("Could not list the connections: %s", type(exc).__name__)
         return Inventory("unknown", None, [])
