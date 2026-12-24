@@ -45,3 +45,7 @@ test("the list of providers has the size and the place of the large dialog in ev
   expect(places.length).toBe(3);
   for (const line of places) expect(line).toContain(".modal-scrim, .cs-scrim:has(> .pv-catalog) {");
 });
+
+test("a wrong field is red at its edge wherever it stands, whichever way the code marks it", () => {
+  expect(css("styles.css")).toContain(':is(.field, .mb-fin):is([data-invalid], [aria-invalid="true"], :has([aria-invalid="true"])) { border-color: var(--err) !important; }');
+});

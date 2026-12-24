@@ -311,7 +311,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .st.warn { color: var(--warn); } .st.err { color: var(--err); }
 .field { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--h-field); padding: 0 calc(var(--sp-2) + 2px); border-radius: var(--r-sm); border: var(--hair) solid var(--field-edge); background: var(--field, var(--panel)); font-size: var(--fs-sm); transition: border-color 0.12s; }
 .field:focus-within { border-color: var(--line-focus); }
-.field[data-invalid] { border-color: var(--err); }
+:is(.field, .mb-fin):is([data-invalid], [aria-invalid="true"], :has([aria-invalid="true"])) { border-color: var(--err) !important; }
 .field input { border: 0; outline: 0; background: transparent; width: 100%; min-width: 0; font-size: var(--fs-sm); }
 .field input::-ms-reveal { display: none; }
 .field.search { padding-inline: var(--sp-3); border-color: var(--row-line); border-radius: var(--r-pill); background: var(--rise); }

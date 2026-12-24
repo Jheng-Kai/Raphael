@@ -127,7 +127,6 @@
 .mb-fin { width: 100%; min-width: 0; min-height: var(--h-field); padding: 4px calc(var(--sp-2) + 2px); border: var(--hair) solid var(--field-edge); border-radius: var(--r-sm); background: var(--field, var(--panel)); font-size: var(--pa-dfs); color: var(--text); outline: 0; transition: border-color 0.12s; }
 .mb-fin:focus-visible { outline: 0; }
 .mb-fin:focus { border-color: var(--line-focus); }
-.mb-fin[aria-invalid="true"] { border-color: var(--err); }
 .field-error { margin: 0; color: var(--err); }
 .mb-ta { min-height: 72px; resize: vertical; line-height: 1.55; }
 .mb-field .sel, .mb-rsched .sel { width: 100%; max-width: 100%; justify-content: space-between; }
