@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { AppContext, HandoffView, Member } from "./types";
 import * as chatComposer from "./chat-composer";
@@ -976,4 +979,9 @@ test("one speaker's messages that follow each other are marked as one run, and a
   expect([...view.el.querySelectorAll<HTMLElement>(".au-room-message")].map(line => `${line.dataset.roomMessage}${line.classList.contains("is-continued") ? "+" : ""}`))
     .toEqual(["1", "2+", "3+", "4", "5", "6", "7+", "8"]);
   view.close();
+});
+
+test("a chosen row is filled with the selected fill, at rest and under the pointer", () => {
+  const css = readFileSync(join(__dirname, "automations.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toContain('\n.btn.room-row[aria-pressed="true"], .btn.room-row[aria-pressed="true"]:hover:not(:disabled) { background: var(--fill); }\n');
 });

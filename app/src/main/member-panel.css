@@ -15,7 +15,7 @@
 .mb-chat-choice > span:last-child, .mb-chat-choice > .mb-chat-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); min-width: 0; }
 .mb-chat-choice b { font-weight: var(--weight-regular); font-size: var(--fs-sm); line-height: 20px; }
 .mb-chat-choice small { font-size: var(--fs-xs); line-height: 18px; color: var(--text-2); }
-.mb-primary-picker .mb-chat-choice[aria-checked="true"] { background: var(--selected); }
+.mb-primary-picker .mb-chat-choice[aria-checked="true"] { background: var(--fill); }
 .mb-primary-picker .mb-chat-choice > .i { flex: none; margin-left: auto; color: var(--accent-text); }
 
 .mb-det .mb-rsched { display: grid; grid-template-columns: minmax(0, 1fr); }
