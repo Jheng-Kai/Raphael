@@ -27,6 +27,8 @@ vi.mock("./api", () => api);
 
 import { createMemberSettings, type MemberSettings } from "./member-settings";
 import { setLocale, t } from "./i18n";
+import { describeError } from "./format";
+import { stepOpenLayer } from "./dismissals";
 import { resetAsks } from "./chat-ask";
 
 const member = (id: number, more: Partial<Member> = {}): Member => ({
@@ -255,7 +257,16 @@ describe("the page of a member", () => {
     expect($(".ms-cover").dataset.pattern).toBe("dots");
     expect(host.back).not.toHaveBeenCalled();
     await choose();
+    const refusal = new Error("Picture refused");
+    api.membersSetCover.mockRejectedValueOnce(refusal);
     await press('[data-ms="cover-save"]');
+    expect(document.body.textContent).toContain(describeError(refusal));
+    expect(host.update).not.toHaveBeenCalled();
+    host.update.mockResolvedValueOnce(false);
+    await press('[data-ms="cover-save"]');
+    expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(true);
+    await press('[data-ms="cover-save"]');
+    expect(api.membersSetCover).toHaveBeenCalledTimes(2);
     expect(api.membersSetCover).toHaveBeenCalledWith(3, { name: "sea.png", mime: "image/png", data: "iVBORw==" });
     expect(host.update).toHaveBeenCalledWith(3, { cover_position: 50 });
     expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(false);
@@ -824,4 +835,40 @@ test("a cover follows only its captured pointer and stops on capture loss", asyn
   move("pointerup", 3, 70);
   expect(image.style.objectPosition).toBe("50% 30%");
   await press('[data-ms="cover-cancel"]');
+});
+
+test("a cover waits for its position to save and keeps the moved picture on failure", async () => {
+  list = {...LIST, members: LIST.members.map(m => m.id === 3 ? {...m, cover: {kind: "image" as const, url: "data:image/png;base64,AAAA", position: 30}} : m)};
+  await open();
+  await press('[data-ms="cover"]');
+  document.querySelector<HTMLElement>('#app-popover [data-cover-act="reposition"]')!.click();
+  await flush();
+  const image = $<HTMLImageElement>(".ms-cover-img");
+  Object.defineProperties(image, {naturalWidth: {value: 200}, naturalHeight: {value: 200}});
+  $(".ms-cover").getBoundingClientRect = () => ({width: 200, height: 100}) as DOMRect;
+  const move = (type: string, pointerId: number, clientY: number) =>
+    image.dispatchEvent(new PointerEvent(type, {pointerId, clientY, button: 0, bubbles: true}));
+  move("pointerdown", 1, 60);
+  move("pointermove", 1, 50);
+  move("pointerup", 1, 50);
+  let finish!: (saved: boolean) => void;
+  host.update.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await press('[data-ms="cover-save"]');
+  for (const action of ["cover-save", "cover-cancel", "back", "close"]) {
+    expect($<HTMLButtonElement>(`[data-ms="${action}"]`).disabled).toBe(true);
+  }
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  expect(stepOpenLayer("back")).toBe(true);
+  expect(host.back).not.toHaveBeenCalled();
+  expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(true);
+  expect(host.update).toHaveBeenCalledExactlyOnceWith(3, { cover_position: 40 });
+  finish(false);
+  await flush();
+  expect($(".ms-cover-img").style.objectPosition).toBe("50% 40%");
+  expect($<HTMLButtonElement>('[data-ms="cover-cancel"]').disabled).toBe(false);
+  await press('[data-ms="cover-save"]');
+  expect(host.update).toHaveBeenCalledTimes(2);
+  expect(host.update).toHaveBeenLastCalledWith(3, { cover_position: 40 });
+  expect($(".ms-cover").hasAttribute("data-repositioning")).toBe(false);
+  expect($<HTMLButtonElement>('[data-ms="back"]').disabled).toBe(false);
 });
