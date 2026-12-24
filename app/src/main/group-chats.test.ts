@@ -733,6 +733,24 @@ test("room header members menu saves selected identities",async()=>{
  document.querySelector<HTMLElement>('[data-dlg="member"][data-member="1"]')!.click();document.querySelector<HTMLElement>('[data-dlg="save"]')!.click();await flush();expect(api.roomsUpdate).toHaveBeenCalledWith(1,{member_ids:[1,2],default_responder:"auto"});
 });
 
+test("Escape returns a room menu to the visible button after its row moves", async () => {
+  const section = createRoomsSection(), stop = installContextMenus();
+  document.body.append(section);
+  await flush();
+  try {
+    const row = section.querySelector<HTMLElement>('[data-room="1"]')!;
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
+    ui.patchHTML(section, `<div>${section.innerHTML}</div>`);
+    const moved = section.querySelector<HTMLElement>('[data-room="1"]')!;
+    expect(moved).not.toBe(row);
+    expect(moved.matches("[aria-expanded], [aria-controls]")).toBe(false);
+    expect(section.querySelector("[data-room-more]")?.getAttribute("aria-controls")).toBe("app-popover");
+    expect(document.querySelector("#app-popover")).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.activeElement).toBe(moved);
+  } finally { stop(); ui.closeMenu(); }
+});
+
 test("a room menu stays marked on the same room when another row arrives above it", async () => {
   const section = createRoomsSection();
   document.body.append(section);

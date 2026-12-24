@@ -19,7 +19,7 @@ export function patchHTML(root: Element, html: string): void {
   const triggers = new Map<Element, MenuState>();
   for (let level = menu; level; level = level.parent) {
     if (root.contains(level.anchor)) triggers.set(level.anchor, level);
-    if (level.invoker?.getAttribute("aria-haspopup") === "menu" && root.contains(level.invoker)) triggers.set(level.invoker, level);
+    if (level.invoker?.matches('[data-k], [aria-haspopup="menu"]') && root.contains(level.invoker)) triggers.set(level.invoker, level);
   }
   const faces = new Map<string, Element[]>(), retained: Element[] = [];
   for (const surface of root.querySelectorAll('.slime-surface[data-slime-reuse]')) {
@@ -84,7 +84,7 @@ export function patchHTML(root: Element, html: string): void {
             if (node.getAttribute("style") === "" && !fresh.hasAttribute("style")) fresh.setAttribute("style", "");
           }
           const level = triggers.get(node);
-          if (level) {
+          if (level && node.getAttribute("aria-controls") === level.el.id) {
             fresh.setAttribute("aria-expanded", "true");
             fresh.setAttribute("aria-controls", level.el.id);
           }
@@ -105,8 +105,11 @@ export function patchHTML(root: Element, html: string): void {
     if (!next) { closeMenu(); break; }
     if (level.anchor === trigger) level.anchor = next;
     if (level.invoker === trigger) level.invoker = next;
-    next.setAttribute("aria-expanded", "true");
-    next.setAttribute("aria-controls", level.el.id);
+    if (level.at?.invoker === trigger) level.at.invoker = next;
+    if (trigger.getAttribute("aria-controls") === level.el.id) {
+      next.setAttribute("aria-expanded", "true");
+      next.setAttribute("aria-controls", level.el.id);
+    }
   }
 }
 

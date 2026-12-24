@@ -343,7 +343,8 @@ describe("the column, used", () => {
 
   test("a redrawn member keeps the menu and its submenu linked until close", () => {
     const column = mount(), trigger = column.el.querySelector<HTMLElement>('[data-member-more="1"]')!;
-    trigger.click();
+    const visible = column.el.querySelector<HTMLElement>('[data-member="1"]')!;
+    visible.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
     const move = document.querySelector<HTMLElement>('#app-popover [data-pick="move"]')!;
     openMenu(move, [{ value: "other", label: "Other" }], "", vi.fn(), undefined, [], { placement: "beside" });
     writeDraftWords("member:1:main", { text: "New preview" });
@@ -358,9 +359,28 @@ describe("the column, used", () => {
     const moved = column.el.querySelector<HTMLElement>('[data-group="20"] [data-member-more="1"]')!;
     expect(moved.getAttribute("aria-expanded")).toBe("true");
     expect(moved.getAttribute("aria-controls")).toBe("app-popover");
-    closeMenu();
+    const row = column.el.querySelector<HTMLElement>('[data-group="20"] [data-member="1"]')!;
+    expect(row).not.toBe(visible);
+    expect(row.matches("[aria-expanded], [aria-controls]")).toBe(false);
+    const escape = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    escape();
+    expect(document.activeElement).toBe(move);
+    escape();
+    expect(document.activeElement).toBe(row);
     expect(moved.getAttribute("aria-expanded")).toBe("false");
     expect(moved.hasAttribute("aria-controls")).toBe(false);
+  });
+
+  test("a folder keeps its own fold state while its context menu is open", () => {
+    localStorage.setItem("raphael.sidebar.folders", "[10]");
+    const column = mount();
+    const fold = column.el.querySelector<HTMLElement>('[data-group-fold="10"]')!;
+    fold.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
+    column.draw();
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(fold.hasAttribute("aria-controls")).toBe(false);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.activeElement).toBe(fold);
   });
 
   test("arrows keep the focused member as messages arrive and then reach the message", async () => {
