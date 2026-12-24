@@ -1007,7 +1007,7 @@ test("a skill of a pack is renamed from its page, and a plugin's skill is not", 
   expect(root.querySelector("h1.skl-page-name")?.textContent).toBe("my-source-check");
 });
 
-test("a rename that is taken says who holds the name, and Esc or leaving the field drops the edit", async () => {
+test("a rename that is taken says who holds the name, Esc drops the edit and leaving an unchanged field closes it", async () => {
   const { root } = await setup(method => {
     if (method === "skills.library.update") throw refused("taken", "clash", { skill: "review", held_by: "tools.zip", off: false, incoming: "" });
     return {};
