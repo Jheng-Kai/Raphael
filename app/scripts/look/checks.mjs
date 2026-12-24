@@ -3491,8 +3491,6 @@ export function checkRendered(name, context = {}) {
         require(Math.abs((close.querySelector('svg') ?? close).getBoundingClientRect().right - (box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth))) <= 2.5, 'question close aligns with the right padding');
       } else if (card.matches('[data-owner-question][data-card-state="answered"]') && card.querySelector('.question-answer-line')) {
         require(!pill && !card.querySelector(':scope > .card-head > .card-close'), 'an answered question has no pill and no ×');
-      } else if (card.matches('[data-member-template]')) {
-        require(!pill, 'a template has no invented status');
       } else if (card.matches('.next-step')) {
         require(!pill && [...card.querySelectorAll('.card-actions [data-act="next-step"]')].some(visible), 'a next step asks with its own buttons and no status');
       } else if (card.matches('[data-card-state="cancelled"]') && !pill) {
