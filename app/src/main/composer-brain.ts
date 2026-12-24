@@ -38,9 +38,10 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   let modelTries = 0, modelTimer: ReturnType<typeof setTimeout> | undefined;
   let paintedWho: string | null = null, paintedDepth: string | null = null, paintedBody: string | null = null;
   let favorites: readonly string[] = [], fastMembers: readonly number[] = [];
+  const wanted = new Map<number, { model: string }>(), refusals = new Map<number, number>();
 
   const look = (): ModelPickerLook => {
-    const who = member(), own = (who.id !== RAPHAEL_ID && who.model) || answerModel;
+    const who = member(), own = wanted.get(who.id)?.model ?? ((who.id !== RAPHAEL_ID && who.model) || answerModel);
     return { role: "answer", current: own, catalog, clis, providers, chatgpt, label: t("members.brain"), key: "composer-brain" };
   };
   const chosen = (): { model: CatalogModel | undefined; effort: string } => {
@@ -99,11 +100,16 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
   }
 
   function save(model: string, then?: () => void): void {
-    const who = member(), opened = menu;
+    const who = member(), opened = menu, choice = { model }, refusedBefore = refusals.get(who.id) ?? 0;
+    wanted.set(who.id, choice);
     generation++;
+    paintButton(); paintMenu();
     modelWrites = modelWrites.then(async () => {
+      if ((refusals.get(who.id) ?? 0) !== refusedBefore) return;
       try {
         await write(who, model);
+        if (who.id !== RAPHAEL_ID) who.model = model;
+        if (wanted.get(who.id) === choice) wanted.delete(who.id);
         if (member().id === who.id) {
           generation++;
           if (who.id !== RAPHAEL_ID) member().model = model;
@@ -111,6 +117,8 @@ export function mountComposerBrain(slot: HTMLElement, member: () => Member, host
         }
         paintButton(); paintMenu(); host.changed?.();
       } catch (error) {
+        refusals.set(who.id, refusedBefore + 1);
+        wanted.delete(who.id);
         refused(opened, error);
       }
     });

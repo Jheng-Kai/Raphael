@@ -639,6 +639,47 @@ test("a second model choice waits for the first and keeps its result on refusal"
   expect(q("#app-popover")).toBeNull();
 });
 
+test("a choice made before the one before it is saved builds on it", async () => {
+  state.clis = [CODEX([RUNNABLE])];
+  const { slot } = await opened();
+  let finish!: () => void;
+  api.settingsSet.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => { state.agent_model = "@p:global?effort=high"; resolve({ settings: state } as never); };
+  }));
+  slideTo("high");
+  expect(level(slot)).toBe("高");
+  toModels("cli:codex"); choose("cli:codex:gpt-6.1"); await flush();
+  finish(); await flush();
+  expect(api.settingsSet.mock.calls.map(call => call[1])).toEqual(["@p:global?effort=high", "cli:codex:gpt-6.1?effort=high"]);
+});
+
+test("a refused choice takes back what was built on it and the menu shows what is stored", async () => {
+  state.clis = [CODEX([RUNNABLE])];
+  const { slot, name, open } = await opened();
+  let refuse!: () => void;
+  api.settingsSet.mockImplementationOnce(() => new Promise((_resolve, reject) => { refuse = () => reject(new Error("refused")); }));
+  slideTo("high");
+  toModels("cli:codex"); choose("cli:codex:gpt-6.1"); await flush();
+  refuse(); await flush();
+  expect(api.settingsSet).toHaveBeenCalledOnce();
+  expect([name(), level(slot)]).toEqual(["Global", "低"]);
+  open(); await flush();
+  slideTo("high"); await flush();
+  expect(api.settingsSet).toHaveBeenLastCalledWith("agent_model", "@p:global?effort=high");
+});
+
+test("the persistent switch pressed twice before the first answer switches off again", async () => {
+  state.clis = [CODEX([{ ...RUNNABLE, persistent: true }])];
+  state.agent_model = "cli:codex:gpt-6.1";
+  await opened();
+  api.settingsSet.mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve({ settings: state } as never), 5)));
+  q(".cb-persist")!.click();
+  expect(q(".cb-persist")!.getAttribute("aria-pressed")).toBe("true");
+  q(".cb-persist")!.click();
+  await new Promise(resolve => setTimeout(resolve, 10)); await flush();
+  expect(api.settingsSet.mock.calls.map(call => call[1])).toEqual(["cli:codex:gpt-6.1?effort=persistent", "cli:codex:gpt-6.1?effort=low"]);
+});
+
 test("a read that began before a choice cannot put the old choice back", async () => {
   const { open, name } = mount();
   await flush();
