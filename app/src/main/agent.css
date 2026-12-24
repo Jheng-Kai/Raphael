@@ -854,3 +854,4 @@ button.message-quote { width: 100%; text-align: start; background: none; cursor:
   .bubble, .owner-message { max-width: round(down, min(var(--pa-bw), 88%, 100% - 82px) + var(--px-slack), var(--px)); }
 }
 .thread > li[data-far] .ra-body { --reply-width: var(--pa-bw); }
+.thread > li[data-far] .ans:has(> .message-text > .message-table > .rich-scroll) { max-width: var(--pa-bw); }

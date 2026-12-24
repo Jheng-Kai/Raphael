@@ -406,6 +406,14 @@ test("letting go lays the turns out of view out over several frames, and holds t
   at.pane.remove();
 });
 
+test("a turn marked far takes no container unit: every conversation rule that uses one has a plain rule for it", () => {
+  const css = ["agent.css", "message-rich.css"].map(file => readFileSync(join(__dirname, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")).join("\n");
+  const using = [...css.matchAll(/^\s*([^{}\n]+?) \{[^{}]*\dcq[iw][^{}]*\}/gm)].map(rule => rule[1]);
+  expect(using).toEqual([".ra-body", ".ra-body", ".ans:has(> .message-text > .message-table > .rich-scroll:not([hidden]))"]);
+  expect(css).toContain(".thread > li[data-far] .ra-body { --reply-width: var(--pa-bw); }");
+  expect(css).toContain(".thread > li[data-far] .ans:has(> .message-text > .message-table > .rich-scroll) { max-width: var(--pa-bw); }");
+});
+
 test("the stylesheet skips the layout of turns out of view only while an edge is held", () => {
   const css = readFileSync(join(__dirname, "agent.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   expect(css).toMatch(/\[data-dragging\] > \.ra-stage > \.ra-scroll > \.ra-col \.thread > li \{ content-visibility: auto; contain-intrinsic-size: auto 120px; \}/);
