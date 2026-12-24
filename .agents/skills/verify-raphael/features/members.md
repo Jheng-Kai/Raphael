@@ -391,7 +391,7 @@ including a long unbroken code, and checks that each row offers a copy action fo
 
 Telegram shows the bot name, status dot and switch, followed by its pairing codes and paired people in the same list.
 Each person has a monogram and name. A pairing request is a row with the platform's logo, who asks and the minutes
-left, under it the code on one line with its copy button and the `cards.pairAllow` and `cards.pairDeny` pills. The last
+left, under it the code on one line with its copy button and the `cards.pairDeny` and `cards.pairAllow` pills. The last
 row of the card disconnects (`msg.tg.disconnectTitle`, `msg.tg.disconnectAbout` under it, its word red). It disconnects the whole bot after the shared confirmation (R-UI-56, R-UI-184) and returns the
 platform to its setup row.
 

@@ -105,9 +105,9 @@ describe("when connected", () => {
     expect(html).toMatch(/class="row msg-head".*data-msg="enable".*data-msg="disconnect"/);
   });
 
-  test("a waiting code has a row of its own: who and when, the code with its copy, then allow and refuse", () => {
+  test("a waiting code has a row of its own: who and when, the code with its copy, then refuse and allow", () => {
     const html = messagingHTML(view({ status: status({ allowed: [{ user_id: "1", name: "Bo" }], pending: [{ code: "AB3DEF", name: "Ann", expires_in_s: 540 }] }) }));
-    expect(html).toMatch(/<div class="row msg-sub msg-pending">.*msg-who">Ann.*msg-mins.*msg-code-line.*AB3DEF.*data-msg="copy-code" data-code="AB3DEF".*msg-answers/);
+    expect(html).toMatch(/<div class="row msg-sub msg-pending">.*msg-who">Ann.*msg-mins.*msg-code-line.*AB3DEF.*data-msg="copy-code" data-code="AB3DEF".*msg-answers.*data-msg="reject".*data-msg="approve"/);
     expect(html).toContain('data-msg="approve" data-code="AB3DEF" aria-label="核准 AB3DEF"');
     expect(html).toContain('data-msg="reject" data-code="AB3DEF" aria-label="拒絕 AB3DEF"');
     expect(html).toContain(`>${t("cards.pairAllow")}</button>`);
