@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { setLocale } from "./i18n";
 import { mountUsageAnalytics, untilText, type UsageAnalyticsApi } from "./usage-analytics";
@@ -168,4 +170,9 @@ it("OpenRouter has its card, from the key's own reading, and says so when that c
   await view.refresh();
   expect(host.querySelector('[data-allowance="openrouter"]')).toBeNull();
   view.destroy();
+});
+
+it("what is left of a window stays on one line", () => {
+  const css = readFileSync(join(__dirname, "usage-analytics.css"), "utf8").replace(/\r\n/g, "\n");
+  expect(css).toMatch(/^\.run-window-left \{[^}]*white-space: nowrap;/m);
 });
