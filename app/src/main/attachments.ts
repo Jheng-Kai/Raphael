@@ -111,7 +111,7 @@ export function sentFileHTML(file: TurnAttachment, options: { open?: boolean } =
   return `<button type="button" class="btn me-file attachment-file"${id ? ` data-act="attachment-open" data-id="${esc(id)}"${original}` : " disabled"} aria-label="${esc(t("agent.openFile"))}: ${esc(file.name)}">${pageIcon(fileMark(file))}<span class="attachment-name">${fileNameHTML(file.name)}<small>${esc(details)}${id ? "" : ` · ${esc(t("missing.attachment"))}`}</small></span></button>`;
 }
 
-export function mountFileDrop(target: HTMLElement, overlay: HTMLElement, add: (files: File[]) => void): () => void {
+export function mountFileDrop(target: HTMLElement, overlay: HTMLElement, add: (files: File[]) => void) {
   let depth = 0;
   const reset = (): void => { depth = 0; overlay.hidden = true; };
   const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes("Files");
@@ -144,10 +144,22 @@ export function mountFileDrop(target: HTMLElement, overlay: HTMLElement, add: (f
   window.addEventListener("dragend", reset);
   window.addEventListener("drop", reset);
   window.addEventListener("blur", reset);
-  return reset;
+  return {
+    reset,
+    dispose() {
+      reset();
+      target.removeEventListener("dragenter", enter);
+      target.removeEventListener("dragover", over);
+      target.removeEventListener("dragleave", leave);
+      target.removeEventListener("drop", drop);
+      window.removeEventListener("dragend", reset);
+      window.removeEventListener("drop", reset);
+      window.removeEventListener("blur", reset);
+    },
+  };
 }
 
-export function mountStageDrop(stage: HTMLElement, control: () => HTMLElement, add: (files: File[]) => void): { measure(): void; reset(): void } {
+export function mountStageDrop(stage: HTMLElement, control: () => HTMLElement, add: (files: File[]) => void) {
   const overlay = document.createElement("div");
   overlay.className = "attachment-drop";
   overlay.hidden = true;
@@ -161,7 +173,16 @@ export function mountStageDrop(stage: HTMLElement, control: () => HTMLElement, a
   };
   stage.addEventListener("dragenter", measure, true);
   stage.addEventListener("dragover", measure, true);
-  return { measure, reset: mountFileDrop(stage, overlay, add) };
+  const drop = mountFileDrop(stage, overlay, add);
+  return {
+    measure, reset: drop.reset,
+    dispose() {
+      stage.removeEventListener("dragenter", measure, true);
+      stage.removeEventListener("dragover", measure, true);
+      drop.dispose();
+      overlay.remove();
+    },
+  };
 }
 
 export function bindFilePaste(input: HTMLTextAreaElement, add: (files: File[]) => void, fit: () => void, names: () => readonly string[] = () => []): void {

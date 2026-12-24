@@ -100,8 +100,9 @@ test("dropping files on a side thread adds them only there and closing releases 
   const reset = added.mock.calls.find(([type]) => type === "dragend")![1];
   close();
   for (const event of ["dragend", "blur", "drop"]) expect(removed).toHaveBeenCalledWith(event, reset);
-  drag("drop", file);
-  expect(pane.querySelectorAll(".cmp-chip").length).toBeLessThanOrEqual(1);
+  expect(pane.querySelector(".attachment-drop")).toBeNull();
+  expect(drag("dragenter", file)).toBe(false);
+  expect(drag("drop", file)).toBe(false);
 });
 
 test("scrolling a side thread draws distant code and keeps the reply being read when the origin grows", async () => {

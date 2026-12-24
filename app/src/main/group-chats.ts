@@ -456,7 +456,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const mentions = bindComposerMentions(composer.input, () => ({ list, allowed: room?.member_ids, connect: () => _app.go("settings", "connections") }));
   composer.input.addEventListener("input", () => { clearTimeout(draftTimer); draftTimer=setTimeout(saveRoomDraft,300); });
   composer.input.id="room-message";el.querySelector('.ra-dock')!.append(composer.el);
-  const drop = mountStageDrop(el.querySelector<HTMLElement>('.ra-stage')!, () => composer.el, list => composer.addFiles(list));
+  let drop: ReturnType<typeof mountStageDrop> | undefined;
   const attachmentMedia = createAttachmentMedia(el, id => api.core("attachments.get", { id }));
   composer.el.querySelector('.cmp-quote')!.addEventListener('click',e=>{if((e.target as Element).closest('[data-room-act="cancel-reply"]')){replyTo=undefined;draw();composer.input.focus();}});
   const status=document.createElement('div');status.className="au-room-controls";el.querySelector('.ra-dock')!.prepend(status);
@@ -625,7 +625,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     } catch (error) { toaster.info(describeError(error)); }
     finally { loadingOlder = false; if (opened) draw(); }
   }
-  function close():void{if(!opened)return;reading.cancel();findRecords.clear();stopReplySpeech(el);side?.abort();if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.stopVoice();drop.reset();attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
+  function close():void{if(!opened)return;reading.cancel();findRecords.clear();stopReplySpeech(el);side?.abort();if(meetingPanel?.isConnected)closeMenu();finder.close(false);saveRoomDraft();composer.stopVoice();drop?.dispose();drop=undefined;attachmentMedia.reset();questions.reset();opened=false;roomId=undefined;generation++;clearTimeout(refreshTimer);refreshTimer=undefined;el.hidden=true;composer.setTaskState("idle");clearRoomSelection();onClose();}
   const heading = el.querySelector<HTMLElement>(".au-room-heading")!;
   heading.tabIndex = 0;
   heading.setAttribute("role", "group");
@@ -722,6 +722,8 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
     find:()=>finder.open(),
     async open(id:number){
     reading.cancel();
+    drop?.dispose();
+    drop = mountStageDrop(el.querySelector<HTMLElement>(".ra-stage")!, () => composer.el, list => composer.addFiles(list));
     side?.abort();
     if (meetingPanel?.isConnected) closeMenu();
     meetingRow.hidden = true;

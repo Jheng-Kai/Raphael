@@ -1353,3 +1353,22 @@ test("a side thread still opening cannot take focus back from room Find", async 
     expect(document.activeElement).toBe(view.el.querySelector(".ra-find input"));
   } finally { view.close(); }
 });
+
+test("closing and reopening a room leaves only its current file drop target", async () => {
+  const view = await pane();
+  const stage = view.el.querySelector<HTMLElement>(".ra-stage")!;
+  const enter = () => {
+    const event = new Event("dragenter", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"] } });
+    stage.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(enter()).toBe(true);
+  view.close();
+  expect(stage.querySelector(".attachment-drop")).toBeNull();
+  expect(enter()).toBe(false);
+  await view.open(1);
+  expect(stage.querySelectorAll(".attachment-drop")).toHaveLength(1);
+  expect(enter()).toBe(true);
+  view.close();
+});

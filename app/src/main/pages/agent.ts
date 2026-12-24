@@ -536,7 +536,7 @@ export function createAgent(app: AppContext, places?: {
   const roomPane = createRoomPane(app, () => {
     el.classList.remove("is-room"); memberChat.hidden = false;
     el.querySelector(".mb-head-l")!.append(members.picker);
-    if (visible) { members.show(); desktop.show(); proactive.draw(); }
+    if (visible) { showDrop(); members.show(); desktop.show(); proactive.draw(); }
   }, () => { if (visible) attachmentMedia.sync(); });
   el.append(roomPane.el);
   window.addEventListener("raphael:open-room", event => {
@@ -548,7 +548,7 @@ export function createAgent(app: AppContext, places?: {
     reading.cancel();
     if (!roomPane.active) input.value = input.value;
     desktop.hide(true);
-    el.classList.add("is-room"); memberChat.hidden = true;
+    hideDrop(); el.classList.add("is-room"); memberChat.hidden = true;
     roomPane.el.querySelector(".room-picker")!.append(members.picker);
     members.show();
     void members.load();
@@ -760,8 +760,10 @@ export function createAgent(app: AppContext, places?: {
   let attachmentEpoch = 0;
   let attaching = 0;
   let attachQueue: Promise<void> = Promise.resolve();
-  const { measure: measureDrop, reset: resetDrop } = mountStageDrop(stage, () => composer.hidden ? (draftPanel.el.hidden ? askCard : draftPanel.el) : composer, list => { void attachAll(list); });
-  const dropResize = typeof ResizeObserver === "function" ? new ResizeObserver(measureDrop) : null;
+  let drop: ReturnType<typeof mountStageDrop> | undefined;
+  const showDrop = () => drop ??= mountStageDrop(stage, () => composer.hidden ? (draftPanel.el.hidden ? askCard : draftPanel.el) : composer, list => { void attachAll(list); });
+  const hideDrop = () => { drop?.dispose(); drop = undefined; };
+  const dropResize = typeof ResizeObserver === "function" ? new ResizeObserver(() => drop?.measure()) : null;
   const fileChips = new Map<number, HTMLElement>();
   let question: AgentQuestion | null = null;
   const questions = new Map<string, { prompt: AgentQuestion; owner: number }>();
@@ -2003,7 +2005,7 @@ export function createAgent(app: AppContext, places?: {
     loads++;
     attachmentEpoch++;
     attachmentMedia.reset();
-    resetDrop();
+    drop?.reset();
     const known = targetTurn === undefined ? remembered.get(threadKey()) : undefined;
     shownThread = known ? threadKey() : "";
     turns = known?.turns ?? [];
@@ -3275,10 +3277,8 @@ export function createAgent(app: AppContext, places?: {
       if (!roomPane.active) desktop.show();
       else void roomPane.refresh();
       messageResize?.observe(scroller);
-      dropResize?.observe(stage);
-      dropResize?.observe(composer);
-      dropResize?.observe(askCard);
-      dropResize?.observe(draftPanel.el);
+      if (!roomPane.active) showDrop();
+      for (const target of [stage, composer, askCard, draftPanel.el]) dropResize?.observe(target);
       if (!wasVisible) void members.load();
       if (!wasVisible) void proactive.load();
       if (settingsFor === null && (!wasVisible || leavingSettings)) {
@@ -3318,7 +3318,7 @@ export function createAgent(app: AppContext, places?: {
       fileSend.cancel();
       cancelGesture().sync();
       closeMediaLightbox();
-      resetDrop();
+      hideDrop();
       attachmentMedia.reset();
       previews.pause();
       messageResize?.disconnect();

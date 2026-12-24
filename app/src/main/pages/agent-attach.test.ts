@@ -233,6 +233,13 @@ describe("files dropped onto the thread", () => {
     expect(overlay.textContent).toBe("ドロップしてファイルを追加");
     agent.hide();
     expect(overlay.hidden).toBe(true);
+    expect(stage.querySelector(".attachment-drop")).toBeNull();
+    expect(drag(stage, "dragenter").defaultPrevented).toBe(false);
+    agent.show();
+    await flush();
+    expect(stage.querySelectorAll(".attachment-drop")).toHaveLength(1);
+    expect(drag(stage, "dragenter").defaultPrevented).toBe(true);
+    agent.hide();
   });
 
   test("pasted documents join the tray and pasted words stay in the field", async () => {

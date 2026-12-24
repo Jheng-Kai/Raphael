@@ -177,8 +177,7 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
     if (!alive) return;
     alive = false; generation++;
     signal?.removeEventListener("abort", close);
-    drop.reset();
-    for (const event of ["dragend", "drop", "blur"]) window.removeEventListener(event, drop.reset);
+    drop.dispose();
     unsubscribe(); stopSpeechChanges(); unmount(); stopOwner(); stopRich();
     questions.dispose(); pagesHost.dispose();
     composer.stopVoice(); openThreads.delete(side); giveBack(side, composer.snapshot());
