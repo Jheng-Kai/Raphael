@@ -13,7 +13,7 @@
   .rz-row .btn.rz-more { opacity: 1; }
 }
 :root[data-sidebar-collapsed] .side .mb-top .rz-entry { width: var(--side-row); height: 44px; min-height: 44px; border-radius: var(--r-md); }
-:root[data-sidebar-collapsed] .side .mb-top .rz-entry .mb-dot { top: 5px; right: 9px; }
+:root[data-sidebar-collapsed] .side .mb-top .rz-entry .mb-dot { top: 5px; right: 6px; }
 :root[data-platform="macos"]:not([data-window-fullscreen]):not([data-sidebar-collapsed]) .side .mb-top { padding-bottom: max(12px, calc((var(--window-controls-height) + var(--sp-2)) / var(--page-zoom, 1) - 48px)); }
 :root[data-platform="macos"]:not([data-window-fullscreen])[data-sidebar-collapsed] .side .mb-top { --entry-drop: calc(var(--window-controls-height) / var(--page-zoom, 1)); padding-bottom: calc(12px + var(--entry-drop)); }
 :root[data-platform="macos"]:not([data-window-fullscreen])[data-sidebar-collapsed] .side .mb-top .rz-entry { translate: 0 var(--entry-drop); }
