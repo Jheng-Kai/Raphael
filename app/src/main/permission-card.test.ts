@@ -70,7 +70,7 @@ test("real app permissions name their member and action in all window languages"
 });
 
 test("Raphael permission headings use the window language even if the roster name is English", () => {
-  for (const [locale, title] of [["zh-TW", "拉斐爾想要傳送 Slack 訊息"], ["en", "Raphael wants to send a Slack message"], ["ja", "ラファエル が Slack のメッセージを送信しようとしています"]] as const) {
+  for (const [locale, title] of [["zh-TW", "拉斐爾想要傳送 Slack 訊息"], ["en", "Raphael wants to send a Slack message"], ["ja", "ラファエルが Slack のメッセージを送信しようとしています"]] as const) {
     setLocale(locale);
     const html = turnHTML(turn({ member_id: 0, permissions: [card({ service: "Slack", tool: "SLACK_SEND_MESSAGE", message: { to: "#planning", body: "Exact message" } })] }), emptyTimelineState(), false, { ...LOOK, memberName: () => "Raphael" });
     expect(html).toContain(`<b class="card-title cc-name">${title}</b>`);
@@ -90,7 +90,7 @@ test("a router approval uses the real app mark even with a custom connector name
   expect(html).toContain('<b class="card-title cc-name">Alex想要傳送 Team chat 訊息</b>');
   expect(html.match(/<header[\s\S]+?<\/header>/)?.[0]).not.toContain("Composio");
   const batch = permissionCardHTML(card({ service: "", tool: "COMPOSIO_MULTI_EXECUTE_TOOL", summary }), true, "Alex");
-  expect(batch).toContain('<b class="card-title cc-name">Alex想要使用 已連結的 app</b>');
+  expect(batch).toContain('<b class="card-title cc-name">Alex想要使用已連結的 app</b>');
   expect(batch).not.toContain('class="card-body"');
   expect(batch).toContain("COMPOSIO_MULTI_EXECUTE_TOOL?");
 });
@@ -248,7 +248,7 @@ describe("a permission card", () => {
 
   test("names the computer for a step on it, with the computer's icon", () => {
     const html = permissionCardHTML(card({ kind: "step", service: "", tool: "", summary: "要送出這封信嗎？" }));
-    expect(visible(html)).toContain("拉斐爾想要使用 電腦 需要你允許");
+    expect(visible(html)).toContain("拉斐爾想要使用電腦 需要你允許");
     expect(html).toContain("要送出這封信嗎？");
     expect(html).toContain("<svg");
   });
@@ -273,7 +273,7 @@ describe("a permission card", () => {
     setLocale("en");
     expect(visible(permissionCardHTML(card({ summary: "Allow Gmail to run send_email?" })))).toBe("Raphael wants to use Gmail Approval needed Gmail Allow Gmail to run send_email? Allow once Always allow Deny");
     setLocale("ja");
-    expect(visible(permissionCardHTML(card({ summary: "Gmail に send_email を実行させますか？" })))).toBe("ラファエル が Gmail を使用しようとしています 承認が必要 Gmail Gmail に send_email を実行させますか？ 今回だけ許可 常に許可 拒否");
+    expect(visible(permissionCardHTML(card({ summary: "Gmail に send_email を実行させますか？" })))).toBe("ラファエルが Gmail を使用しようとしています 承認が必要 Gmail Gmail に send_email を実行させますか？ 今回だけ許可 常に許可 拒否");
     expect(visible(permissionCardHTML(card({ state: "denied" })))).toContain("拒否しました。実行していません");
   });
 

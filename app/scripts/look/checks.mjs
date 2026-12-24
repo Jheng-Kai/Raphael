@@ -7349,7 +7349,7 @@ export function checkRendered(name, context = {}) {
   }
   if (name === "history-sent-to") {
     const metas = [...document.querySelectorAll(".hrow .meta")].map(meta => meta.textContent.trim());
-    require(metas.includes("傳給 拉斐爾"), `a spoken message names who it went to: ${metas.join(" | ")}`);
+    require(metas.includes("傳給拉斐爾"), `a spoken message names who it went to: ${metas.join(" | ")}`);
     require(metas.includes("notepad"), "a dictation still names its program");
     return { check: name };
   }

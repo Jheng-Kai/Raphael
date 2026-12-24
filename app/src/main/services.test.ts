@@ -195,7 +195,7 @@ describe("the list", () => {
 
   test("says which service is in use for each; for images, the model that really reads them, never a raw brain id", () => {
     const now = [...html.matchAll(/<div class="d">(.*?)<\/div>/g)].map((m) => m[1]);
-    expect(now).toEqual(["正在用 Brave", "正在用 Jina", "正在用 gpt-6-luna", "正在用 內建", "正在用 Edge TTS"]);
+    expect(now).toEqual(["正在用 Brave", "正在用 Jina", "正在用 gpt-6-luna", "正在用內建", "正在用 Edge TTS"]);
     expect(draw({ status: status({ model: "anthropic/claude-haiku-5.5" }) })).toContain(`<div class="d">${t("services.nowUsing", { p0: "claude-haiku-5.5" })}</div>`);
     expect(draw({}, { ...BRAIN, agent_model: "cli:claude:opus" })).not.toContain("cli:");
   });
@@ -244,7 +244,7 @@ describe("the list", () => {
     expect(draw()).toContain('aria-label="Turn on Web search"');
     setLocale("ja");
     expect(draw()).toContain("<h2>サービス</h2>");
-    expect(draw()).toContain('aria-label="ウェブ検索 をオンにする"');
+    expect(draw()).toContain('aria-label="ウェブ検索をオンにする"');
   });
 
   test("never shows a key: whatever the status holds besides, no key is drawn", () => {
@@ -320,7 +320,7 @@ describe("the page of a capability", () => {
     expect(d).toMatch(/<div class="svc-view"><header class="page-bar"><button type="button" class="btn icon back-button" aria-label="返回" title="返回"[^>]*data-svc="close"[^>]*data-k="svc-close"[^>]*data-page-back>/);
     expect(d).toMatch(/data-page-back>[\s\S]*?<\/button><div class="page-bar-t"><h2 id="svc-dlg-title">搜尋網路<\/h2><\/div><div class="page-bar-act">/);
     expect(d).not.toContain("svc-ic");
-    expect(d).toMatch(/role="switch" aria-checked="true" aria-label="開啟 搜尋網路" data-svc="toggle" data-id="search" data-k="svc-dlg-toggle"/);
+    expect(d).toMatch(/role="switch" aria-checked="true" aria-label="開啟搜尋網路" data-svc="toggle" data-id="search" data-k="svc-dlg-toggle"/);
     const at = (needle: string): number => d.indexOf(needle);
     expect(at('data-k="svc-close"')).toBeLessThan(at(`id="svc-dlg-title"`));
     expect(at(`id="svc-dlg-title"`)).toBeLessThan(at('data-k="svc-dlg-toggle"'));
@@ -511,7 +511,7 @@ describe("the page of one service", () => {
 
   test("the image pages explain the shared answer model and put the dedicated model picker in a row", () => {
     const same = pageOf("vision", "same", { status: status({ model: "anthropic/claude-haiku-5.5" }) });
-    expect(same).toMatch(/data-svc="use" data-service="same"[^>]*>使用 與回答模型相同</);
+    expect(same).toMatch(/data-svc="use" data-service="same"[^>]*>使用與回答模型相同</);
     expect(same).toContain('<p class="cs-desc svc-why">');
     expect(visible(pageOf("vision", "same"))).toContain("使用中");
     expect(pageOf("vision", "same")).not.toContain('data-svc="use"');

@@ -49,7 +49,7 @@ test("Latin names before a Chinese join have a CSS gap without changing localize
   const el = dom(draw([task(1), task(2), task(3), task(4)]));
   const last = el.querySelectorAll("[data-handoff-group] .event-person")[2]!;
   expect(last.classList.contains("is-word-gap")).toBe(true);
-  expect(last.nextSibling?.textContent).toBe("和其他 1 位 的 ");
+  expect(last.nextSibling?.textContent).toBe("和其他 1 位的 ");
   expect(last.nextSibling?.nextSibling?.textContent).toBe("4 則訊息");
 });
 

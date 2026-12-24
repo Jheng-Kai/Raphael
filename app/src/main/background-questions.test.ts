@@ -77,10 +77,10 @@ describe("the card of a question of the background", () => {
   test("in a member's thread it is that member's: their face and name, plain words, no 《》 and no emblem", () => {
     const face = '<span class="av mb-av mb-av-letter bgq-face" aria-hidden="true">小</span>';
     const html = backgroundQuestionHTML({ ...QUESTION, member_id: 3, prefix: "問" }, false, { face, name: "小幫手" });
-    expect(visible(html)).toBe("小幫手 想要執行動作 需要你允許 是否讓「Notes」執行「note」（買牛奶）？ 允許一次 拒絕");
+    expect(visible(html)).toBe("小幫手想要執行動作 需要你允許 是否讓「Notes」執行「note」（買牛奶）？ 允許一次 拒絕");
     expect(html).not.toContain("《");
     expect(html).not.toContain("/brand/");
-    expect(html).toContain("小幫手 想要執行動作");
+    expect(html).toContain("小幫手想要執行動作");
     expect(html).not.toContain("bgq-face");
     expect(html).toContain('data-bgq="yes" data-task="7" data-id="q-1"');
   });

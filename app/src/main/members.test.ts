@@ -189,7 +189,7 @@ describe("the faces", () => {
 
 describe("the composer of a member's thread", () => {
   test("speaks the window's language, as the rest of the page does", () => {
-    const said = { "zh-TW": "傳訊息給 進度官", en: "Message 進度官", ja: "進度官 にメッセージ" } as const;
+    const said = { "zh-TW": "傳訊息給進度官", en: "Message 進度官", ja: "進度官にメッセージ" } as const;
     for (const locale of ["zh-TW", "en", "ja"] as const) {
       setLocale(locale);
       expect(memberPlaceholder("進度官")).toBe(said[locale]);

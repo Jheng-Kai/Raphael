@@ -1586,7 +1586,7 @@ describe("Raphael's thread", () => {
     expect(api.agentHistoryList).toHaveBeenCalledWith({ limit: 50 });
     expect($(".thread").textContent).toContain("回答 2");
     expect($(".thread").textContent).not.toContain("《");
-    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給 拉斐爾");
+    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給拉斐爾");
     expect($(".cmp-voice").hidden).toBe(false);
     expect($(".mb-pill-t").textContent).toBe("拉斐爾");
     $<HTMLTextAreaElement>(".cmp-input").value = "你好";
@@ -1639,7 +1639,7 @@ describe("a member's thread", () => {
     mount();
     await flush();
     await pick(3);
-    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給 日文老師");
+    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給日文老師");
     expect($(".cmp-voice").hidden).toBe(false);
     expect($(".mb-pill-t").textContent).toContain("日文老師");
     expect(document.querySelector('[data-act="clear"]')).toBeNull();
@@ -1778,7 +1778,7 @@ describe("a member's thread", () => {
     expect(api.agentHistoryList).toHaveBeenLastCalledWith({ limit: 50 });
     expect($(".thread").textContent).toContain("回答 2");
     expect($(".thread").textContent).not.toContain("今天的單字");
-    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給 拉斐爾");
+    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給拉斐爾");
   });
 
   test("an unread thread opened is told to the core, and its dot goes", async () => {
@@ -2081,7 +2081,7 @@ describe("the details panel", () => {
     name.value = "嚴格老師";
     name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     await flush();
-    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給 嚴格老師");
+    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給嚴格老師");
     expect($(".mb-pill-face svg.slime")).not.toBeNull();
     expect($(".thread .ra-face")).toBeNull();
   });
@@ -2583,7 +2583,7 @@ describe("Raphael apart from the slimes", () => {
     arrive(roster(3)); await flush();
     expect(api.agentAskText).toHaveBeenCalledTimes(1);
     expect(api.agentAskText).toHaveBeenCalledWith("早安", [], 0, expect.objectContaining({ requestId: expect.any(String) }));
-    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給 拉斐爾");
+    expect($<HTMLTextAreaElement>(".cmp-input").placeholder).toBe("傳訊息給拉斐爾");
     expect(document.querySelector<HTMLElement>(".conversation-head")!.hidden).toBe(false);
     expect(pillName()).toBe("拉斐爾");
     expect(api.agentHistoryList).toHaveBeenCalled();

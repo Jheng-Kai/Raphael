@@ -165,8 +165,8 @@ test("a virtual machine without Docker shows the missing-Docker line and asks th
   api.desktopStatus.mockResolvedValue(missing);
   mounted.show(); await flush();
   const help = panel().querySelector<HTMLButtonElement>("[data-docker-help]")!;
-  expect(help.textContent).toBe("請 小晴 安裝");
-  expect(help.parentElement!.textContent).toBe("尚未安裝 Docker 請 小晴 安裝");
+  expect(help.textContent).toBe("請小晴安裝");
+  expect(help.parentElement!.textContent).toBe("尚未安裝 Docker 請小晴安裝");
   expect(panel().querySelector('[data-act="docker-download"]')).toBeNull();
   help.click(); help.click(); await flush();
   expect(api.agentAskText).toHaveBeenCalledExactlyOnceWith(t("memberComputer.setup"), [], 1, {intent:"setup-docker"});
