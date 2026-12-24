@@ -1,5 +1,7 @@
 # Connections and MCP
 
+R-APPS-02. In an account page start a sign-in and check Add another account while waiting and after cancellation.
+
 R-APPS-01. Remove the last app from `connect-apps-connected`, page through search results, then open an app and return in one step.
 
 R-APPS-01. In `connect-apps` hover a clipped description while a notice, menu or other tip is visible. Only a fresh hover after it clears may show the description.

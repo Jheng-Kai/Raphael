@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ManagedConnector, Toolkit } from "./plugins-data";
 import { managedGroup, pluginLogoURL, storePlugin } from "./plugins-data";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 
 const api = vi.hoisted(() => ({
   integrationsCatalog: vi.fn(), integrationsConnect: vi.fn(), integrationsConnectCancel: vi.fn(),
@@ -617,5 +617,24 @@ test("removing the last managed connection restores catalogue paging and a singl
   click("open-store", "notes0");
   click("back");
   expect(c.key(new KeyboardEvent("keydown", { key: "Escape" }))).toBe(false);
+  c.reset();
+});
+
+test("Add another account waits visibly for the same browser sign-in", async () => {
+  connectors[0]!.accounts = [{ id: "work", status: "ACTIVE" }];
+  let finish!: (value: unknown) => void;
+  api.connectorsConnect.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const { c, click, root } = setup();
+  await c.load();
+  click("open", "composio:notion");
+  await settle();
+  const add = () => root.querySelector<HTMLButtonElement>('[data-conn="add-account"]')!;
+  c.click(add());
+  expect(add().disabled).toBe(true);
+  expect(add().textContent).toBe(t("conn.loggingIn"));
+  finish({ connected: false, error: "cancelled" });
+  await settle();
+  expect(add().disabled).toBe(false);
+  expect(add().textContent).toContain(t("account.add"));
   c.reset();
 });
