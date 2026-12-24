@@ -239,6 +239,6 @@ test("the message box's buttons stand the same 8 px from its outer edge whatever
   expect(css).toContain("@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { .composer { --cmp-edge: var(--hair); } }");
 });
 
-test("a narrow pane sets no second bubble width beside the one every pane uses", () => {
-  expect(agent).not.toMatch(/\.main\.is-narrow\) \.(bubble|owner-message|ra) \{/);
+test("the pane's layout classes leave the shared bubble width alone", () => {
+  expect(agent).not.toMatch(/\.main\.(?:is-snug|is-slim|can-split-thread)\) \.(bubble|owner-message|ra) \{[^}]*\bwidth:/);
 });
