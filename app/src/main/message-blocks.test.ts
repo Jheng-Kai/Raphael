@@ -450,3 +450,12 @@ test("two dollar signs open a formula only when a closing pair follows", () => {
   expect(open[0]).toMatchObject({ latex: "a + b\n= c", source: "$$ a + b\n= c\n$$" });
   expect(parseMessageBlocks("$$\n\ny\n$$")[0]).toMatchObject({ type: "math", latex: "y" });
 });
+
+test("items all written with the first number count on across blank lines, and a new count starts a new list", () => {
+  const starts = (source: string) => parseMessageBlocks(source).map(block => block.type === "list" ? [block.start, block.items.length] : block.type);
+  expect(starts("1. a\n\n1. b\n\n1. c")).toEqual([[1, 3]]);
+  expect(starts("5. a\n\n5. b")).toEqual([[5, 2]]);
+  expect(starts("1. a\n2. b\n\n1. c\n2. d")).toEqual([[1, 2], [1, 2]]);
+  expect(starts("1. a\n2. b\n\n1. c")).toEqual([[1, 2], [1, 1]]);
+  expect(starts("1. a\n\n3. b")).toEqual([[1, 1], [3, 1]]);
+});

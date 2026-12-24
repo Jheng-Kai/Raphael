@@ -110,7 +110,7 @@ interface ListItem {
 function listRun(lines: string[], start: number, first: RegExpExecArray, depth: number): { blocks: MessageBlock[]; end: number } {
   const indent = first[1].length, ordered = !!first[3], blocks: MessageBlock[] = [];
   let items: ListItem[] = [], i = start, number = Number(first[3] ?? 1), apart = false;
-  let from = number;
+  let from = number, oneNumber = true;
   const add = (item: ListItem): void => {
     if (!item.blocks.length) return;
     if (!items.length) from = number;
@@ -129,7 +129,9 @@ function listRun(lines: string[], start: number, first: RegExpExecArray, depth: 
   };
   for (let match: RegExpExecArray | null = first; match; match = LIST_ITEM.exec(lines[i] ?? "")) {
     if (match[1].length !== indent || !!match[3] !== ordered) break;
-    if (apart && ((ordered && Number(match[3]) !== number + 1) || taskRun(lines, i))) break;
+    const repeated: boolean = oneNumber && Number(match[3]) === Number(first[3]);
+    if (apart && ((ordered && !repeated && Number(match[3]) !== number + 1) || taskRun(lines, i))) break;
+    oneNumber = repeated;
     if (i > start) number++;
     const width = lines[i].length - match[4].length;
     const task = /^\[([ xX])\]\s+(.*)$/.exec(match[4]);
