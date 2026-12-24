@@ -353,7 +353,6 @@ class VmTools:
         self.names = lambda member_id: None
         self.lease_since, self.lease_used, self.stale = {}, {}, set()
         self.commands = {}
-        self.detached_commands = {}
         self.audit = AuditLog(conn) if conn is not None else None
         self.conn = conn
         self.host_computer = None
@@ -374,13 +373,13 @@ class VmTools:
         self.vm.native_busy = lambda target: bool(self.native_actions.get(target.state_key) and self.native_actions[target.state_key].locked())
         self.vm.input_busy = lambda target: self.vm.active.get(target.key, 0) > self.commands.get(target.key, 0)
         self.logins = None
-        self.private_pages = {}
         self.page_windows = {}
         self.tab_names = {}
         self.page_tabs = {}
         self.page_refs = {}
         self.payment_holds = vault_fill.PaymentHolds(conn)
         self.checkpointed, self.checkpoint_locks, self.changing, self.run_parts, self.worked = {}, {}, {}, {}, {}
+        self.last_checkpoint = {}
         self.with_jobs, self.unrecorded_beside, self.saved_loaded = {}, {}, set()
         self.file_reads = FileReads()
         self.refreshes = {}
@@ -711,19 +710,9 @@ class VmTools:
     def _mount_busy(self, target):
         start = self.mount_start.get()
         own_start = start is not None and start[0] == target.key
-        return self.vm.unit_active(target) > int(own_start) or any(
-            self.detached_busy(peer) or start != (peer.key, True) and self.vm.busy(peer.key)
+        return self.vm.unit_active(target) > int(own_start) or self.vm.jobs.busy(target) or any(
+            start != (peer.key, True) and self.vm.busy(peer.key)
             for peer in self.vm.unit_targets(target))
-
-    def detached_busy(self, target):
-        now = time.monotonic()
-        jobs = [(deadline, receipt) for deadline, receipt in self.detached_commands.get(target.key, ())
-                if deadline > now and (receipt is None or not receipt.is_file())]
-        if jobs:
-            self.detached_commands[target.key] = jobs
-        else:
-            self.detached_commands.pop(target.key, None)
-        return bool(jobs)
 
     def offered(self):
         return self.offered_for(0)
@@ -1067,7 +1056,7 @@ class VmTools:
         if member not in self.saved_loaded:
             self._load_saved(picture_target, member)
         private_before = picture_target.key in self.payment_holds or any(
-            page[0] == picture_target.key for page in self.private_pages)
+            page[0] == picture_target.key for page in self.vm.private_pages.on(picture_target))
         if key in self.tools and picture_target.key not in self.vm.held:
             private_before = await self._shared_private_picture(picture_target) or private_before
         began = time.monotonic()
@@ -1179,11 +1168,11 @@ class VmTools:
         if command is not None and plain_read(command):
             return None
         task = owner and owner[0] == "task"
-        ticket = (target.key, member, owner[:2] if task else turn or owner)
+        ticket = (target.state_key, member, owner[:2] if task else turn or owner)
         async with self.checkpoint_locks.setdefault(target.state_key, asyncio.Lock()):
             run, changing = self._run_name(target, turn, owner), self.changing.get(target.state_key, {})
             if ticket in self.checkpointed:
-                if run in changing and keep is None:
+                if run in changing and self.last_checkpoint.get(target.state_key) == run and keep is None:
                     return run
                 if run not in changing or self.checkpointed[ticket]:
                     run = self._next_part(target, turn, owner)
@@ -1203,13 +1192,13 @@ class VmTools:
                 logger.warning("File checkpoint skipped: %s after %.1f s (%s)", failed, time.monotonic() - began,
                                "a command" if command is not None else "a file tool")
                 self.unrecorded_beside.setdefault(target.state_key, set()).update(working)
+            self.last_checkpoint[target.state_key] = run
             self.changing[target.state_key] = {**working, run: owner}
             if failed and keep is not None:
                 raise VmError("checkpoint_unavailable")
             return run
 
     def _observe_page(self, target, page, *, remember=True):
-        from urllib.parse import urlsplit
         identifier = page.get("target_id")
         url = (page.get("page") or {}).get("url") or page.get("url") or next((tab.get("url") for tab in page.get("tabs", []) if tab.get("active") is True), None)
         key = (target.key, identifier)
@@ -1220,36 +1209,12 @@ class VmTools:
             elif "tabs" in page:
                 self.page_tabs.pop(key, None)
             self._remember_page_refs(target, page)
-        key = (*key, tab_id)
-        protected = self.private_pages.get(key)
-        if protected and url:
-            try:
-                parsed = urlsplit(url)
-                if parsed.scheme not in ("https", "http") or not parsed.hostname:
-                    return
-                current = (parsed.scheme.lower(), parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
-            except (ValueError, TypeError):
-                return
-            nodes = page.get("refs", page.get("nodes"))
-            snapshot = page.get("snapshot")
-            if isinstance(snapshot, dict):
-                complete = snapshot.get("complete") is True and snapshot.get("continuation") is None
-            else:
-                complete = page.get("truncated") is False and not page.get("has_more")
-            if (isinstance(nodes, list) and complete and current not in protected["origins"]
-                    and not self._has_private_refs(nodes, protected["refs"])):
-                self.private_pages.pop(key, None)
+        self.vm.private_pages.observe(target, (*key, tab_id), url, page)
 
     def _remember_page_refs(self, target, page):
         tab_id = page.get("tab_id") or next((tab.get("tab_id") for tab in page.get("tabs", []) if tab.get("active") is True), None)
         if page.get("target_id") and tab_id and ("refs" in page or "snapshot" in page):
             self.page_refs[target.key, page["target_id"], tab_id] = vault_fill.meanings(page.get("refs", []))
-
-    @staticmethod
-    def _has_private_refs(value, refs):
-        if isinstance(value, dict):
-            return value.get("ref") in refs or any(VmTools._has_private_refs(item, refs) for item in value.values())
-        return isinstance(value, list) and any(VmTools._has_private_refs(item, refs) for item in value)
 
     @staticmethod
     def _without_values(value):
@@ -1262,22 +1227,14 @@ class VmTools:
         return value
 
     def _protect_page(self, target, identifier, url, refs, *, tab_id=None, fields=()):
-        from urllib.parse import urlsplit
-        parsed = urlsplit(url)
-        tab_id = tab_id or self.page_tabs.get((target.key, identifier))
-        protected = self.private_pages.setdefault((target.key, identifier, tab_id), {"origins": set(), "refs": set(), "fields": set()})
-        protected["origins"].add((parsed.scheme.lower(), parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)))
-        protected["refs"].update(refs)
-        protected["fields"].update(fields)
-        protected["computer"] = target.physical
-        binding = self.page_windows.get((target.key, identifier))
-        if binding:
-            protected["window"] = binding[1]
+        key = (target.key, identifier)
+        tab_id = tab_id or self.page_tabs.get(key)
+        self.vm.private_pages.protect(target, (*key, tab_id), url, refs, fields, self.page_windows.get(key))
 
     async def _shared_private_picture(self, target):
         if not target.container or not target.screen:
             return False
-        marks = [mark for key, mark in self.private_pages.items()
+        marks = [mark for key, mark in self.vm.private_pages.on(target).items()
                  if key[0] != target.key and mark.get("computer") == target.physical and mark.get("window")]
         if not marks:
             return False
@@ -1290,7 +1247,8 @@ class VmTools:
             return True
 
     async def _private_picture(self, target, arguments):
-        keys = [key for key in self.private_pages if key[0] == target.key]
+        pages = self.vm.private_pages.on(target)
+        keys = [key for key in pages if key[0] == target.key]
         self.private_tree = getattr(self, "private_tree", {})
         self.private_tree.pop(target.key, None)
         for key in keys:
@@ -1302,12 +1260,12 @@ class VmTools:
                     "target_id": key[1], "tab_id": key[2], "session": session, "include_screenshot": False, "snapshot_format": "semantic_v2"}, remember=False)
                 page = state.get("structuredContent") or {}
                 if closed_private_tab(state, key[2]):
-                    self.private_pages.pop(key, None)
+                    self.vm.private_pages.discard(target, key)
                 if not state.get("isError") and page.get("status") != "refused":
                     self.private_tree[target.key] = page
             except Exception:
                 pass
-        return (target.key in self.payment_holds or any(key in self.private_pages for key in keys)
+        return (target.key in self.payment_holds or any(key in pages for key in keys)
                 or await self._shared_private_picture(target))
 
     async def _call(self, key, arguments, *, approver, task_id=None, pool=None):
@@ -1461,13 +1419,13 @@ class VmTools:
                     if work_folder:
                         carried["work_folder"] = work_folder
                     if background:
+                        from .local_tools import _CONTEXT
+                        task = owner[1] if owner[0] == "task" else task_id
+                        carried["job_owner"] = (_CONTEXT.get()[3], turn[0], task)
                         if changing:
                             self.with_jobs.setdefault(target.state_key, set()).add(changing)
                             carried["run"] = changing
                         data = await self.vm.execute(target, arguments["command"], wait, background=True, **carried)
-                        folder = self.vm.member_workspace(target) if member_workspace else target.workspace
-                        receipt = None if target.remote else folder / ".raphael-jobs" / f"{data['job']}.exit"
-                        self.detached_commands.setdefault(target.key, []).append((time.monotonic() + wait + 5, receipt))
                     else:
                         data = await self.vm.execute(target, arguments["command"], wait, **carried)
                     result = PluginResult(True, None, json.dumps(data), data.get("truncated", False))
@@ -2069,7 +2027,7 @@ class VmTools:
             return member is not None and self.vm.target(member) == target
 
         def private(canvas):
-            for key, mark in self.private_pages.items():
+            for key, mark in self.vm.private_pages.on(target).items():
                 if key[0] == target.key:
                     return True
                 if mark.get("computer") == target.physical and mark.get("window"):
@@ -2452,7 +2410,14 @@ class VmTools:
         if self.host_computer is not None:
             self.host_computer.finish_work(turn_id=turn_id)
 
+    def stop_session(self, session, *, turn_id=None):
+        self.vm.jobs.stop_matching(lambda job: job.task is None and job.session == session and (turn_id is None or job.turn == turn_id))
+
+    async def stop_task(self, task_id):
+        await asyncio.gather(*self.vm.jobs.stop_matching(lambda job: job.task == task_id))
+
     async def aclose(self):
+        await self.vm.jobs.drain()
         if self.host_computer is not None:
             await self.host_computer.aclose()
         for task in list(self.refreshes.values()):

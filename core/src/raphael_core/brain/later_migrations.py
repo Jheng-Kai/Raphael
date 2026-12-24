@@ -1,0 +1,10 @@
+from .conversation_cleanup import keep_handed_work, migrate_kept_results
+from .private_pages import migrate_private_pages
+from .room_marks import migrate_room_marks
+
+LATER_MIGRATIONS = {
+    127: migrate_kept_results,
+    128: keep_handed_work,
+    133: migrate_private_pages,
+    134: migrate_room_marks,
+}

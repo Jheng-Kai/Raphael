@@ -112,7 +112,7 @@ async def desktop(tmp_path, conn, monkeypatch):
     settings = SettingsStore(conn)
     settings.set("computer_vm_mode", "shared")
     runtime = Runtime()
-    vm = LocalVm(tmp_path, settings=settings, runner=runtime, clock=lambda: 0)
+    vm = LocalVm(tmp_path, settings=settings, runner=runtime, conn=conn, clock=lambda: 0)
     target = await vm.seat()
     runtime.raw = container(vm, target, runtime)
     runtime.calls.clear()
