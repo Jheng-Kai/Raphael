@@ -63,3 +63,11 @@ test("a day without words is filled as an empty switch is, and a day before the 
   expect(sheet).toContain(".heat .hatch-line { stroke: color-mix(in srgb, var(--text) 12%, transparent); stroke-width: 1; }");
   expect(css("styles.css")).toContain("background: var(--tg-off);");
 });
+
+test("a chosen tile of the first run is filled as a chosen row is, in both themes, and wears no ring", () => {
+  const styles = css("styles.css");
+  expect(styles.match(/[^\n]*\.ob-tile\.on[^{\n]*\{[^}]*\}/g)).toEqual([
+    ".ob-tile.on { border-color: transparent; background: var(--fill); }",
+    "button.ob-tile.on:hover:not(:disabled) { background: var(--fill-hover); }",
+  ]);
+});
