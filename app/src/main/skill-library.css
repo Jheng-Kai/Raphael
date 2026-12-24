@@ -47,7 +47,7 @@
 .skl-source { display: contents; }
 .cs-tile.skl-tile { background: var(--rise); box-shadow: inset 0 0 0 var(--hair) var(--row-line); color: var(--text); }
 .cs-tile.skl-tile > .i { width: 20px; height: 20px; }
-.cs-tile.sm.skl-tile > .i { width: 14px; height: 14px; }
+.cs-tile.sm.skl-tile > .i { width: 16px; height: 16px; }
 .skl-page .cs-desc + :is(.skl-skills, .skl-doc) { margin-top: calc(var(--sp-6) - 1px); }
 .skl-head + :is(.skl-skills, .skl-doc) { margin-top: var(--sp-5); }
 .skl-latest { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--ok); font-size: var(--fs-xs); }
