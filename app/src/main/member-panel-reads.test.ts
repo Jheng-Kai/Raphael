@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./api", async original => ({...await original<typeof import("./api")>(), ...api}));
 
-function mount(width: number) {
+function mount(width: number, onSelect = vi.fn()) {
   vi.stubGlobal("innerWidth", width);
   const members = [0, 1, 2].map(id => ({id, name: "Member " + id, role: "", instructions: "", avatar: "", group_id: null,
     model: "", tools: null, position: id, created: 0, unread: false, waiting: false, preview: "", last_at: null} as Member));
@@ -20,7 +20,7 @@ function mount(width: number) {
   api.core.mockResolvedValue({files: [], has_more: false});
   const app = {onEvent: () => () => {}, go: vi.fn(), device: () => ({})} as unknown as AppContext;
   let visible = true;
-  const shell = createMembers({app, onSelect: vi.fn(), visible: () => visible});
+  const shell = createMembers({app, onSelect, visible: () => visible});
   document.body.append(shell.details);
   return {shell, hide() { visible = false; shell.hide(); }, show() { visible = true; shell.show(); }};
 }
@@ -148,4 +148,28 @@ test("leaving Library stops watching thumbnails and returning keeps the selected
   expect(watched.has(picture())).toBe(true);
   shell.setDetails(false);
   expect(watched.size).toBe(0);
+});
+
+test("a group closing during selection restores the tab only for the same member", async () => {
+  const onSelect = vi.fn();
+  const {shell, hide, show} = mount(1600, onSelect);
+  await shell.load();
+  shell.select(1);
+  for (const tab of ["library", "computer"]) {
+    shell.details.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)!.click();
+    hide(); show();
+    expect(shell.details.dataset.detailsTab).toBe(tab);
+    hide();
+    onSelect.mockImplementationOnce(show);
+    shell.select(shell.current() === 1 ? 2 : 1);
+    expect(shell.details.dataset.detailsTab).toBe("details");
+  }
+  shell.computer();
+  shell.select(2, true);
+  expect(shell.details.dataset.detailsTab).toBe("details");
+  shell.computer();
+  shell.foldForPage();
+  shell.select(1);
+  shell.unfoldAfterPage();
+  expect(shell.details.dataset.detailsTab).toBe("details");
 });

@@ -352,7 +352,7 @@ export function createDetails(host: DetailsHost): DetailsPanel {
     refreshContext() { if (!el.hidden && tab === 'analysis') draw(); },
     showMember(keepTab) {
       suspend();
-      if (!keepTab) tab = "details";
+      if (!keepTab || drawnFor !== host.member().id) tab = "details";
       if (!visible()) return;
       refreshChannels();
       if (!keepTab || drawnFor !== host.member().id) libraryFilter = "all";

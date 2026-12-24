@@ -106,7 +106,7 @@ export function createMembers(host: MembersHost): MembersShell {
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let panelOwned = false;
   let open = typeof innerWidth === "number" ? innerWidth >= DETAILS_COLUMN_MIN_PX : true;
-  let panelBeforePage: { open: boolean; owned: boolean; tab: DetailsTab } | null = null;
+  let panelBeforePage: { member: number; open: boolean; owned: boolean; tab: DetailsTab } | null = null;
   let stopLeaving: (() => void) | null = null;
   let panelFor: number | null = null;
   let saving = 0;
@@ -366,8 +366,8 @@ export function createMembers(host: MembersHost): MembersShell {
     bindNavLayer(details.el, () => setDetails(false), {
       active: () => open && panelOwned && currentRoomId() === null && !settings.isOpen(),
       restore: () => {
-        const tab = details.el.dataset.detailsTab as DetailsTab;
-        return () => { setDetails(true); details.select(tab); };
+        const tab = details.el.dataset.detailsTab as DetailsTab, owner = current;
+        return () => { setDetails(true); if (owner === current) details.select(tab); };
       },
     });
   }
@@ -598,13 +598,13 @@ export function createMembers(host: MembersHost): MembersShell {
       settings.close();
     },
     foldForPage() {
-      panelBeforePage ??= { open, owned: panelOwned, tab: (details.el.dataset.detailsTab as DetailsTab | undefined) ?? 'details' };
+      panelBeforePage ??= { member: current, open, owned: panelOwned, tab: (details.el.dataset.detailsTab as DetailsTab | undefined) ?? 'details' };
       setDetails(false, false, true, true);
     },
     unfoldAfterPage() {
       const was = panelBeforePage;
       panelBeforePage = null;
-      if (was?.open && !open) { setDetails(true, false, was.owned); details.select(was.tab); }
+      if (was?.open && !open) { setDetails(true, false, was.owned); if (was.member === current) details.select(was.tab); }
     },
     computer() { setDetails(true); details.select('computer'); },
     picker,
