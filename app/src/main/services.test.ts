@@ -636,6 +636,7 @@ describe("what the section does", () => {
     const host = document.createElement("div");
     document.body.append(host);
     const panel = createServices({
+      root: host,
       visible: () => true,
       redraw: () => {
         drawn.push(servicesHTML(panel.view(), PICKER, BRAIN));

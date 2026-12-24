@@ -398,7 +398,7 @@ export function onboardingAbilitiesHTML(v: ServicesView, visionRow: string, brai
 export const servicesPageOpen = (v: ServicesView | null | undefined): boolean => !!v?.open && !!capability(v.open.kind);
 
 export interface ServicesHost {
-  root?: HTMLElement;
+  root: HTMLElement;
   visible(): boolean;
   redraw(): void;
   brain(): BrainSettings | null;
@@ -435,9 +435,9 @@ export function createServices(host: ServicesHost): ServicesPanel {
   const redraw = (): void => {
     if (!host.visible()) return;
     host.redraw();
-    if (host.root) syncServiceSaves(host.root);
+    syncServiceSaves(host.root);
   };
-  host.root?.addEventListener("input", () => syncServiceSaves(host.root!));
+  host.root.addEventListener("input", () => syncServiceSaves(host.root));
   const view = (): ServicesView => ({ status, busy, open, replaceKey, speechVoices, speechModels, speechTest });
   const current = (): ServicesStatus | null => (typeof status === "object" ? status : null);
 
@@ -509,7 +509,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
 
   async function saveVoiceId(): Promise<void> {
     const option = speechOption();
-    const field = (host.root ?? document).querySelector<HTMLInputElement>("#svc-speech-voice-id");
+    const field = host.root.querySelector<HTMLInputElement>("#svc-speech-voice-id");
     if (option?.id !== "fish_audio" || !field) return;
     await saveSpeechSetting("speech_fish_audio_voice", field.value.trim());
     if (speechOption()?.has_key) await testSpeech();
@@ -733,7 +733,7 @@ export function createServices(host: ServicesHost): ServicesPanel {
   }
 
   function key(e: KeyboardEvent): boolean {
-    const panel = typeof document !== "undefined" ? (host.root ?? document).querySelector<HTMLElement>("#svc-dialog") : null;
+    const panel = host.root.querySelector<HTMLElement>("#svc-dialog");
     const dialog = panel?.closest<HTMLElement>(".modal");
     if (e.key === "Escape" && dialog && !isTopLayer(dialog)) return false;
     if (e.key === "Escape" && open && !e.defaultPrevented) {
