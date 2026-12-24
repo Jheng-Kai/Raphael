@@ -94,6 +94,7 @@
 .det-edge { position: absolute; top: 0; left: 0; bottom: 0; z-index: 5; width: 6px; cursor: col-resize; touch-action: none; outline: none; }
 .det-edge::after { content: ""; position: absolute; top: 0; left: 0; bottom: 0; width: 0; border-left: var(--hair) solid var(--fill); transition: border-color 0.16s ease; }
 .det-edge:hover::after, :root[data-keys] .det-edge:focus-visible::after, .det-edge.is-dragging::after { border-left-color: var(--line-lit); }
+:root[data-keys] .det-edge:focus-visible { outline-offset: -2px; }
 :root[data-desktop-expanded] .det-edge, :root[data-desktop-watch] .det-edge { display: none; }
 .mb-det.is-in { animation: mb-det-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .mb-det.leaving { animation: mb-det-out 0.16s ease-in forwards; pointer-events: none; }

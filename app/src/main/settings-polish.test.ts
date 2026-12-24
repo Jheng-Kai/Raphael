@@ -71,3 +71,7 @@ test("a chosen tile of the first run is filled as a chosen row is, in both theme
     "button.ob-tile.on:hover:not(:disabled) { background: var(--fill-hover); }",
   ]);
 });
+
+test("the keyboard ring of the details panel's edge handle stays inside the window", () => {
+  expect(css("members.css")).toContain(":root[data-keys] .det-edge:focus-visible { outline-offset: -2px; }");
+});
