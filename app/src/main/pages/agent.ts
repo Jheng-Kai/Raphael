@@ -339,8 +339,9 @@ export function createAgent(app: AppContext, places?: {
     },
   });
   const raphaelMember = () => members.roster().find(member => member.id === RAPHAEL_ID);
+  const memberChat = el.querySelector<HTMLElement>(".mb-chat")!;
   const proactive = createProactive({
-    el, head, trigger: conversationButton, headLeft: el.querySelector<HTMLElement>(".mb-head-l")!, headRight: el.querySelector<HTMLElement>(".ra-tools")!, column: el.querySelector<HTMLElement>(".ra-col")!, scroller,
+    el: memberChat, head, trigger: conversationButton, headLeft: el.querySelector<HTMLElement>(".mb-head-l")!, headRight: el.querySelector<HTMLElement>(".ra-tools")!, column: el.querySelector<HTMLElement>(".ra-col")!, scroller,
     sidebarTop: members.column.querySelector<HTMLElement>(".mb-top"),
     ready: () => named,
     raphael: raphaelMember,
@@ -532,7 +533,6 @@ export function createAgent(app: AppContext, places?: {
   const inRaphael = (): boolean => memberId() === RAPHAEL_ID;
   drawConversation();
 
-  const memberChat = el.querySelector<HTMLElement>(".mb-chat")!;
   let peer: PeerChatView | null = null;
   const roomPane = createRoomPane(app, () => {
     el.classList.remove("is-room"); memberChat.hidden = false;
@@ -1299,7 +1299,7 @@ export function createAgent(app: AppContext, places?: {
     if (!openingThread || !unreadCaptured || pending || needsUnreadHistory() || !visible || scroller.hidden || targetTurn !== undefined || members.settings.isOpen()) return;
     openingThread = false;
     releaseRichScroll(scroller);
-    if (!openUnread(scroller)) followRichScroll(scroller);
+    if (!memberChat.dataset.rzView && !openUnread(scroller)) followRichScroll(scroller);
     holdOpening();
   }
   const OPEN_HOLD_MS = 1500;
@@ -3269,7 +3269,7 @@ export function createAgent(app: AppContext, places?: {
       void load(false).then(() => {
         if (visible && !scroller.hidden && (!wasVisible || draft !== null)) {
           if (openingThread) finishOpening();
-          else if (unreadFrom === null) scroller.scrollTop = scroller.scrollHeight;
+          else if (unreadFrom === null && !memberChat.dataset.rzView) scroller.scrollTop = scroller.scrollHeight;
         }
         if (visible && listening && voiceMember === memberId() && !question) drawComposerTask();
         refocus();

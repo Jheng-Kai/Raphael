@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../api", () => api);
 
+import { openGroupChat } from "../group-chats";
 import { cardFailure } from "../card";
 import { Cleared } from "../cleared";
 import { createAgent } from "./agent";
@@ -133,6 +134,43 @@ async function finish(ending: Ending, target: number, extra: { words: string }):
     pressIn(field()!, "Escape"); await flush();
   }
 }
+
+test("a group opened from Tasks has its own thread, waiting pill and way down, then returns to the same place", async () => {
+  vi.stubGlobal("IntersectionObserver", undefined);
+  api.roomsList.mockResolvedValue({ rooms: [{ id: 1, name: "Launch", member_ids: [3, 4], created: 1 }] });
+  api.roomMessages.mockResolvedValue({ messages: [{ id: 22, member_id: 3, text: "Room line", created: 1, status: "done",
+    turn: turn(22, { secrets: [{ id: "room-key", name: "Notes", secret: "NOTES_KEY", state: "pending", error: null, expires_at_ms: 0, resumed: false }] }) }] });
+  const agent = mount([]);
+  await flush();
+  agent.show("raphael"); await flush();
+  $('.rz-tab[data-view="tasks"]').click();
+  const list = $(".mb-chat .ra-scroll");
+  list.scrollTop = 125;
+  await openGroupChat(1); await flush();
+  const group = $(".au-room-pane");
+  expect(group.querySelector(".thread")?.textContent).toContain("Room line");
+  expect(group.closest("[data-rz-view], [data-rz-mode], [hidden]")).toBeNull();
+  const scroll = group.querySelector<HTMLElement>(".ra-scroll")!;
+  Object.defineProperty(scroll, "scrollHeight", { value: 900 });
+  await vi.waitFor(() => expect(group.querySelector(".card-float:not([hidden])")).not.toBeNull());
+  scroll.scrollTop = 0;
+  scroll.dispatchEvent(new Event("scroll"));
+  const latest = group.querySelector<HTMLButtonElement>(".conversation-latest")!;
+  const pill = group.querySelector<HTMLElement>(".card-float")!;
+  await vi.waitFor(() => expect([pill.hidden, latest.hidden]).toEqual([false, false]));
+  const open = pill.querySelector<HTMLButtonElement>(".card-float-open")!;
+  open.click();
+  expect(open.getAttribute("aria-expanded")).toBe("true");
+  open.click();
+  const jump = vi.fn();
+  scroll.addEventListener("conversation-latest", jump);
+  latest.click();
+  expect(jump).toHaveBeenCalledOnce();
+  agent.show("raphael"); await flush();
+  expect($('.rz-tab[aria-selected="true"]').dataset.view).toBe("tasks");
+  expect(list.scrollTop).toBe(125);
+  agent.hide();
+});
 
 test("the key card's × retracts its own turn and restores the draft", async () => {
   const agent = mount([turn(8, { status: "confirm", question: "Run the script", secrets: [{

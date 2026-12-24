@@ -3948,7 +3948,7 @@ export function checkRendered(name, context = {}) {
     const rows = [...document.querySelectorAll('#nav :is(.nav, .rz-entry)[aria-current="true"]')], page = document.querySelector('.page-agent'), group = page.classList.contains('is-room');
     require(rows.length === (page.hidden ? 0 : 1), `only the open conversation is selected (none away from it), found ${rows.length}`);
     if (page.hidden) return null;
-    require(rows[0].matches(group ? '[data-room]' : page.dataset.rzMode ? '.rz-entry' : '[data-member]'), "the selection follows the open group, Raphael or member");
+    require(rows[0].matches(group ? '[data-room]' : page.querySelector('.mb-chat[data-rz-mode]') ? '.rz-entry' : '[data-member]'), "the selection follows the open group, Raphael or member");
     return rows[0].dataset.member ?? rows[0].dataset.room ?? "raphael";
   };
   if (name === "sidebar-metrics") {
