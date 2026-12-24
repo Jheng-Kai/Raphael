@@ -61,7 +61,7 @@ test("the composer over a page is a small floating pill centred over it, never t
   expect(view).toMatch(/:is\(\.cmp-attach, \.cmp-pair\) :is\(\.i, \.cmp-plane\) \{ width: 20px; height: 20px; \}/);
   expect(view).toMatch(/\.ra-stage\.is-page > \.ra-dock \{[^}]*background: none; pointer-events: none;/);
   expect(view).not.toMatch(/pgv-ground/);
-  expect(view).toMatch(/\.pgv-status > :is\(\.live-presence, \.pgv-reply\) \{[^}]*max-width: var\(--pgv-pill-max\);/);
+  expect(view).toMatch(/\.pgv-join \{[^}]*min\(100%, var\(--pgv-pill-max\)\)/);
   expect(view).toMatch(/\.cmp-bar \{ display: contents; \}/);
   expect(view).toMatch(/\.cmp-attach \{ order: -1; \}/);
 });

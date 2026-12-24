@@ -9334,12 +9334,12 @@ export function checkRendered(name, context = {}) {
     const view = stage.querySelector(":scope > .pgv"), status = view.querySelector(".pgv-status"), dock = stage.querySelector(":scope > .ra-dock"), box = view.querySelector(".pgv-page") ?? view.querySelector(".pgv-frame-box");
     require(stage.classList.contains("is-page") && !view.hidden, "the page stays open while the member answers");
     require(visible(status) && !status.hidden, "something shows under the page");
-    const line = status.firstElementChild.getBoundingClientRect(), column = dock.querySelector(".composer .cmp-row").getBoundingClientRect();
+    const line = status.querySelector(".pgv-strip").getBoundingClientRect(), column = dock.querySelector(".composer .cmp-row").getBoundingClientRect(), join = status.firstElementChild.getBoundingClientRect();
     const { areaBox } = pageUnderComposer(stage, box);
-    require(line.bottom <= column.top - 2 && column.top - line.bottom <= 24 && line.top >= areaBox.top && line.bottom <= areaBox.bottom, `it stands just over the composer, over the page: ${Math.round(line.bottom)} against ${Math.round(column.top)}`);
+    require(line.bottom <= column.top + 1 && column.top - line.bottom <= 24 && line.top >= areaBox.top && line.bottom <= areaBox.bottom, `it stands just over the composer, over the page: ${Math.round(line.bottom)} against ${Math.round(column.top)}`);
     const card = getComputedStyle(status.firstElementChild);
-    require(/^rgb\(/.test(card.backgroundColor) && parseFloat(card.borderTopWidth) >= 1 && getComputedStyle(status).pointerEvents === "none", `on its own surface, taking no pointer from the page: ${card.backgroundColor}`);
-    require(line.left >= column.left - 1 && line.right <= column.right + 1 && line.height <= 40, `one line in the column: ${Math.round(line.height)} px`);
+    require(/^rgb\(/.test(card.backgroundColor) && parseFloat(card.borderTopWidth) > 0 && getComputedStyle(status).pointerEvents === "none", `on its own surface, taking no pointer from the page: ${card.backgroundColor}`);
+    require(join.left <= column.left - 4 && join.right >= column.right + 4 && join.bottom >= column.bottom + 4 && line.height <= 43, `one line joined around the composer: ${Math.round(line.height)} px`);
     require(!view.querySelector("button, .btn"), "no button for it, no sentence that explains it");
     if (name === "page-inplace-working") {
       const live = status.querySelector(".live-presence .live-action");

@@ -338,14 +338,15 @@ test("an open page runs under the composer: the view says how tall the composer'
   expect(stage.style.getPropertyValue("--pgv-dock")).toBe("132px");
   expect(stage.style.getPropertyValue("--pgv-say")).toBe("0px");
   const status = stage.querySelector<HTMLElement>(".pgv-status")!;
-  Object.defineProperty(status, "offsetHeight", { value: 36, configurable: true });
+  const heights = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("pgv-strip") ? 42 : 0; });
   await pages.sent();
   const line = document.createElement("li");
   line.innerHTML = `<div class="ra"><div class="live-presence"><span class="live-action">改頁面中</span></div></div>`;
   thread.append(line);
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   expect(status.hidden).toBe(false);
-  expect(stage.style.getPropertyValue("--pgv-say")).toBe("36px");
+  expect(stage.style.getPropertyValue("--pgv-say")).toBe("42px");
+  heights.mockRestore();
   back().click();
   expect(stage.style.getPropertyValue("--pgv-dock")).toBe("");
   expect(stage.style.getPropertyValue("--pgv-say")).toBe("");
@@ -371,8 +372,8 @@ test("the page runs to the window's foot under a floating composer: the dock is 
   expect(css).toMatch(/\[data-page-tone="mixed"\] \.window-chrome\[data-conversation-caption\] \.window-controls \{[^}]*background: var\(--rise\);/);
   expect(css).not.toMatch(/has\(\.mb-chat\[data-conversation-page\]\) \.window-chrome/);
   expect(css).toMatch(/\.ra-stage\.is-page \.rp-scroll \{[^}]*padding-bottom: var\(--pgv-under\);/);
-  expect(css).toMatch(/\.pgv-status \{[^}]*position: absolute;[^}]*bottom: calc\(var\(--pgv-dock, 0px\) \+ var\(--sp-1\)\);[^}]*pointer-events: none;/);
-  expect(css).toMatch(/\.pgv-status > :is\(\.live-presence, \.pgv-reply\) \{[^}]*border: 1px solid var\(--edge\);[^}]*background: var\(--panel\);[^}]*box-shadow: var\(--composer-shadow\);/);
+  expect(css).toMatch(/\.pgv-status \{[^}]*position: absolute;[^}]*bottom: calc\(var\(--pgv-pill-gap\) - var\(--pgv-join\)\);[^}]*pointer-events: none;/);
+  expect(css).toMatch(/\.pgv-join \{[^}]*width: calc\(min\(100%, var\(--pgv-pill-max\)\) \+ 2 \* var\(--pgv-join\)\);[^}]*border: var\(--hair\) solid var\(--edge\);[^}]*background: var\(--panel\);[^}]*box-shadow: var\(--composer-shadow\);/);
 });
 
 test("the way back is the round arrow at the header's top left, named 返回, where the status light stood", async () => {
@@ -839,6 +840,7 @@ test("sending with a page open tells the core which page it is, keeps the page, 
   await frames();
   expect(status.querySelector(".live-action")).toBeNull();
   expect(status.querySelector(".pgv-reply")!.textContent).toBe("好了，價格改成 NT$ 990。 標題沒有動。");
+  expect(status.querySelector(":scope > .pgv-join > .pgv-strip > .pgv-reply")).not.toBeNull();
   back().click();
   expect(status.hidden).toBe(true);
   await pages.sent();

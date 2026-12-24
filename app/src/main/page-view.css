@@ -1,4 +1,4 @@
-.ra-stage.is-page { --pgv-under: calc(var(--pgv-dock, 0px) + var(--sp-1) + var(--pgv-say, 0px) + var(--sp-2)); display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
+.ra-stage.is-page { --pgv-join: calc(var(--sp-1) + var(--hair)); --pgv-strip: 42px; --pgv-under: calc(var(--pgv-dock, 0px) + var(--sp-1) + var(--pgv-say, 0px) + var(--sp-2)); display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
 .ra-stage.is-page > :not(.ra-scroll, .pgv, .ra-dock) { display: none; }
 .ra-stage.is-page > .ra-scroll { grid-area: 1 / 1; visibility: hidden; }
 .ra-stage.is-page > .ra-scroll .live-presence { display: none; }
@@ -58,6 +58,9 @@
 
 .au-room-pane :is(.pgv-status, .rp-scroll) { padding-inline: calc(var(--room-pad) + var(--pa-dock-x)); }
 
-.pgv-status { position: absolute; inset-inline: 0; bottom: calc(var(--pgv-dock, 0px) + var(--sp-1)); z-index: 1; padding: 0 var(--pa-dock-x); pointer-events: none; }
-.pgv-status > :is(.live-presence, .pgv-reply) { box-sizing: border-box; max-width: var(--pgv-pill-max); height: 36px; margin: 0 auto; padding: 0 var(--sp-4); border: 1px solid var(--edge); border-radius: var(--pa-cmp-r); background: var(--panel); box-shadow: var(--composer-shadow); }
-.pgv-reply { overflow: hidden; color: var(--text-3); font-size: var(--fs-sm); line-height: 34px; text-overflow: ellipsis; white-space: nowrap; }
+.pgv-status { position: absolute; inset-inline: 0; bottom: calc(var(--pgv-pill-gap) - var(--pgv-join)); z-index: 1; padding: 0 var(--pa-dock-x); pointer-events: none; }
+.pgv-join { box-sizing: border-box; position: relative; left: 50%; width: calc(min(100%, var(--pgv-pill-max)) + 2 * var(--pgv-join)); transform: translateX(-50%); padding-bottom: calc(var(--pgv-dock, 0px) - var(--pgv-pill-gap) + var(--pgv-join)); border: var(--hair) solid var(--edge); border-radius: calc(var(--r-dialog) + var(--pgv-join)); background: var(--panel); box-shadow: var(--composer-shadow); }
+.pgv-status .pgv-strip { display: flex; align-items: center; gap: var(--sp-3); max-width: none; height: var(--pgv-strip); margin: 0; padding: 0 var(--sp-4); color: var(--text-3); font-size: var(--fs-sm); }
+.pgv-strip > .av { flex: none; }
+.pgv-reply { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ra-stage.is-page:has(> .pgv > .pgv-status:not([hidden])) > .ra-dock .composer .cmp-row { border-radius: var(--r-dialog); }
