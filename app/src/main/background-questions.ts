@@ -1,7 +1,5 @@
 import { cardHTML, cardFailure, cardFailureReason } from "./card";
 import { core } from "./api";
-import { onAvatarChange } from "./avatar";
-import { faceHTML, RAPHAEL_ID } from "./members";
 import { describeError } from "./format";
 import { onLocaleChange, t } from "./i18n";
 import type { MainEvent, PermissionCard } from "./types";
@@ -23,23 +21,11 @@ export interface BackgroundQuestion {
 
 export type AnswerStatus = "approved" | "denied" | "expired" | "cancelled" | "unknown" | string;
 
-export interface Asker {
-  face: string;
-  name: string | null;
-}
-
-const RAPHAEL: Asker = {
-  get face() {
-    return faceHTML({ id: RAPHAEL_ID, name: "" }, 22, { cls: "bgq-face" });
-  },
-  name: null,
-};
-
-export function backgroundQuestionHTML(q: BackgroundQuestion, busy = false, asker: Asker = RAPHAEL): string {
-  if (q.permission) return `<div data-bgq-card="${esc(q.id)}" data-task="${q.task_id}">${permissionCardHTML(q.permission, !busy, asker.name || raphaelName())}</div>`;
+export function backgroundQuestionHTML(q: BackgroundQuestion, busy = false, name?: string | null): string {
+  if (q.permission) return `<div data-bgq-card="${esc(q.id)}" data-task="${q.task_id}">${permissionCardHTML(q.permission, !busy, name || raphaelName())}</div>`;
   const off = busy ? " disabled" : "";
   const ids = ` data-task="${q.task_id}" data-id="${esc(q.id)}"`;
-  return cardHTML({ title: asker.name ? t("cards.permission", { p0: asker.name }) : t("perm.title"), status: "waiting", body: q.text,
+  return cardHTML({ title: name ? t("cards.permission", { p0: name }) : t("perm.title"), status: "waiting", body: q.text,
     actions: `<button type="button" class="btn sm pri bgq-yes" data-bgq="yes"${ids}${off}>${esc(t("perm.once"))}</button>` +
       `<button type="button" class="btn sm" data-bgq="no"${ids}${off}>${esc(t("perm.deny"))}</button>`,
     cls: "bgq-card", attrs: ` data-bgq-card="${esc(q.id)}"`,
@@ -50,7 +36,7 @@ export interface BackgroundQuestionsHost {
   memberId(): number;
   roomId?(): number | undefined;
   threadId?(): number | undefined;
-  asker?(question?: BackgroundQuestion): Asker;
+  asker?(question: BackgroundQuestion): string | null;
   changed?(): void;
 }
 
@@ -167,10 +153,10 @@ export function createBackgroundQuestions(host: BackgroundQuestionsHost): Backgr
     }, REFRESH_DELAY_MS);
   }
 
-  const stopLocale = onLocaleChange(draw), stopAvatar = onAvatarChange(draw);
+  const stopLocale = onLocaleChange(draw);
   function dispose(): void {
     disposed = true;
-    stopLocale(); stopAvatar(); reset();
+    stopLocale(); reset();
   }
 
   return { element, load, reset, dispose, redraw: draw, follow, questions: () => shown };

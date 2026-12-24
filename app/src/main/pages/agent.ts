@@ -1973,10 +1973,7 @@ export function createAgent(app: AppContext, places?: {
   function drawBackgroundQuestions(): void {
     waiting = mountBackgroundQuestions(backgroundSlot, {
       memberId: memberId(),
-      asker: () => {
-        const member = members.member();
-        return { face: faceHTML(member, 22, { cls: "bgq-face" }), name: inRaphael() ? null : member.name };
-      },
+      asker: () => inRaphael() ? null : members.member().name,
       changed: () => members.changed(),
     });
   }

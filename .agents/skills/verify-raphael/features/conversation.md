@@ -3239,7 +3239,7 @@ Rules R-CARD-01 through R-CARD-04 map to `app/src/main/card.ts` and `card.css`.
 Consumers: mail/offer, durable owner question, main/background approval,
 permission, connector and inline credential setup, MCP proposal, team draft and
 settled decision, page, computer takeover and composer
-failure. Rooms reuse the same renderers and services. When inline setup replaces the last visible button its footer takes no space, including after a redraw. After repeated failures, Retry and dismissal restore the original badge, actions and × once (R-CARD-24).
+failure. Rooms reuse the same renderers and services. Background questions show the member’s name without a portrait. When inline setup replaces the last visible button its footer takes no space, including after a redraw. After repeated failures, Retry and dismissal restore the original badge, actions and × once (R-CARD-24).
 
 Run the `card-*` scenes listed by `npm run look -- --list`, plus existing
 `email-draft-*`, `owner-question-*`, `admin-approval*`, `local-permission-card`,

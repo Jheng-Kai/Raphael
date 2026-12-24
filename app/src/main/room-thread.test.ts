@@ -20,9 +20,9 @@ test("closing a side thread releases its theme, composer, questions and page lis
     const stop = subscribe(fn);
     return () => { release(fn); stop(); };
   };
-  const subscribeLocale = track(locale.onLocaleChange), subscribeAvatar = track(avatar.onAvatarChange);
+  const subscribeLocale = track(locale.onLocaleChange);
   const watchLocale = vi.spyOn(locale, "onLocaleChange").mockImplementation(subscribeLocale);
-  const watchAvatar = vi.spyOn(avatar, "onAvatarChange").mockImplementation(subscribeAvatar);
+  const watchAvatar = vi.spyOn(avatar, "onAvatarChange");
   const cancel = cancelGesture(), register = cancel.register.bind(cancel);
   const unregister = vi.fn();
   vi.spyOn(cancel, "register").mockImplementation(target => {
@@ -50,8 +50,8 @@ test("closing a side thread releases its theme, composer, questions and page lis
   expect(themes.length).toBeGreaterThanOrEqual(4);
   for (const theme of themes) expect(disconnect.mock.contexts).toContain(theme);
   expect(watchLocale).toHaveBeenCalled();
-  expect(watchAvatar).toHaveBeenCalled();
-  for (const [callback] of [...watchLocale.mock.calls, ...watchAvatar.mock.calls]) expect(release).toHaveBeenCalledWith(callback);
+  expect(watchAvatar).not.toHaveBeenCalled();
+  for (const [callback] of watchLocale.mock.calls) expect(release).toHaveBeenCalledWith(callback);
   api.core.mockClear();
   window.dispatchEvent(new Event("raphael:action-mode"));
   expect(api.core).not.toHaveBeenCalled();

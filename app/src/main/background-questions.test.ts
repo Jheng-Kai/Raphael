@@ -76,9 +76,8 @@ describe("the card of a question of the background", () => {
     expect(html).not.toContain("/brand/app-emblem-light-64.webp");
   });
 
-  test("in a member's thread it is that member's: their face and name, plain words, no 《》 and no emblem", () => {
-    const face = '<span class="av mb-av mb-av-letter bgq-face" aria-hidden="true">小</span>';
-    const html = backgroundQuestionHTML({ ...QUESTION, member_id: 3, prefix: "問" }, false, { face, name: "小幫手" });
+  test("a background question names its member without drawing a face or an emblem", () => {
+    const html = backgroundQuestionHTML({ ...QUESTION, member_id: 3, prefix: "問" }, false, "小幫手");
     expect(visible(html)).toBe("小幫手想要執行動作 需要你允許 是否讓「Notes」執行「note」（買牛奶）？ 允許一次 拒絕");
     expect(html).not.toContain("《");
     expect(html).not.toContain("/brand/");

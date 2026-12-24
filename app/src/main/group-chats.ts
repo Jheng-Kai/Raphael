@@ -455,7 +455,7 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const status=document.createElement('div');status.className="au-room-controls";el.querySelector('.ra-dock')!.prepend(status);
   const questions = createBackgroundQuestions({
     memberId: () => 0, roomId: () => roomId,
-    asker: q => { const who = person(q?.member_id ?? null); return who ? { face: faceHTML(who, 22), name: who.name } : { face: "", name: "" }; },
+    asker: q => person(q.member_id)?.name ?? null,
     changed,
   });
   const questionSlot = document.createElement("div"); questionSlot.className = "ra-bgq"; questionSlot.append(questions.element); status.after(questionSlot);
