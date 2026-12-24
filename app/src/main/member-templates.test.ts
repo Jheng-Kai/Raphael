@@ -30,7 +30,7 @@ test("the store's template button opens eight local slime recipes without instal
   expect(catalogOnly()).toBe(true); expect(create).not.toHaveBeenCalled();
 });
 
-test("preview shows skills, paused routines and a disabled card per requested connection until import", async () => {
+test("preview shows skills, paused routines and a disabled row per requested connection until import", async () => {
   const create = vi.fn(async () => ({id: 9, name: "Developer", tools: []}) as unknown as Member);
   await previewTemplate(starterTemplate(3), "slime:streaks-charcoal", create, null, vi.fn());
   expect(api.core).toHaveBeenCalledWith("members.template", expect.objectContaining({action: "preview"}));
@@ -39,7 +39,7 @@ test("preview shows skills, paused routines and a disabled card per requested co
   expect(dialog.textContent!.split(t("template.noGrants"))).toHaveLength(2);
   expect(dialog.querySelector(".mb-dlg-act")!.firstElementChild!.matches("[data-template-notice]")).toBe(true);
   expect(dialog.querySelectorAll(".card-status, .card-well")).toHaveLength(0);
-  const rows = dialog.querySelectorAll(".tpl-row");
+  const rows = dialog.querySelectorAll(".tpl-row:not([data-template-connection])");
   expect(rows).toHaveLength(2);
   expect(rows[0].querySelector(".tpl-row-t > span")!.textContent).toBe(t("template.developerGoal"));
   expect(rows[1].textContent).toContain(t("computer.routinePaused"));
@@ -54,15 +54,17 @@ test("preview shows skills, paused routines and a disabled card per requested co
   document.querySelector<HTMLButtonElement>('[data-dlg="connect"]')!.click();
   for (let i=0;i<12;i++) await Promise.resolve();
   expect(api.membersUpdate).toHaveBeenCalledWith(9,{tools:["composio:github"]});
-  expect(dialog.querySelectorAll(".card-status")).toHaveLength(1);
-  expect(dialog.querySelector(".card-status")!.textContent).toBe(t("conn.signedIn"));
+  expect(dialog.querySelectorAll('[data-template-connection][data-connected="true"]')).toHaveLength(1);
+  expect(dialog.querySelector('[data-connected="true"] [data-dlg="connect"]')!.textContent).toBe(t("conn.signedIn"));
   expect(api.connectorsConnect).not.toHaveBeenCalled();
 });
 
 test("preview uses catalogue brand names and preserves unknown custom connection ids", async () => {
   const template = {...starterTemplate(0), connections:["gmail", "github", "composio:googlecalendar", "my-private-server", "constructor"]};
   await previewTemplate(template, "slime:blue-plain", vi.fn(), null, vi.fn());
-  expect([...document.querySelectorAll('[data-template-connection] .card-title')].map(el => el.textContent)).toEqual(["Gmail", "GitHub", "Google Calendar", "my-private-server", "constructor"]);
+  expect([...document.querySelectorAll('[data-template-connection] .tpl-row-t > b')].map(el => el.textContent)).toEqual(["Gmail", "GitHub", "Google Calendar", "my-private-server", "constructor"]);
+  expect(document.querySelectorAll('.conversation-card')).toHaveLength(0);
+  expect(document.querySelectorAll('.tpl-card > [data-template-connection] > [data-dlg="connect"]')).toHaveLength(template.connections.length);
   expect([...document.querySelectorAll('[data-dlg="connect"]')].map(el => (el as HTMLElement).dataset.app)).toEqual(template.connections);
 });
 

@@ -71,6 +71,8 @@
 .tpl-apps { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .tpl-app { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 0 var(--sp-3) 0 var(--sp-2); border-radius: var(--r-pill); background: var(--surface-2); font-size: var(--fs-sm); color: var(--text); }
 .tpl-import { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
+.tpl-row[data-template-connection] { align-items: center; }
+.tpl-row[data-template-connection] > .btn { flex: none; }
 .tpl-row-t > span .i { display: none; }
 .mb-dialog.tpr[data-page="main"] .mb-dlg-head h2 { visibility: hidden; }
 .mb-dialog.tpr:not([data-page="main"]) .mb-dlg-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }

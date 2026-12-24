@@ -279,7 +279,7 @@ export function checkRendered(name, context = {}) {
     const brands = {gmail:'Gmail',github:'GitHub',googlecalendar:'Google Calendar'};
     for (const card of dialog.querySelectorAll('[data-template-connection]')) {
       const id = card.dataset.templateConnection;
-      require(card.querySelector('.card-title').textContent === (brands[id] || id), "connection cards use catalogue display names");
+      require(card.querySelector('.tpl-row-t > b').textContent === (brands[id] || id), "connection rows use catalogue display names");
     }
     return {check:name};
   }
@@ -3488,8 +3488,8 @@ export function checkRendered(name, context = {}) {
         require(Math.abs((close.querySelector('svg') ?? close).getBoundingClientRect().right - (box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth))) <= 2.5, 'question close aligns with the right padding');
       } else if (card.matches('[data-owner-question][data-card-state="answered"]') && card.querySelector('.question-answer-line')) {
         require(!pill && !card.querySelector(':scope > .card-head > .card-close'), 'an answered question has no pill and no ×');
-      } else if (card.matches('[data-member-template],[data-template-connection][data-connected="false"]')) {
-        require(!pill, 'a template and its unconnected requests have no invented status');
+      } else if (card.matches('[data-member-template]')) {
+        require(!pill, 'a template has no invented status');
       } else if (card.matches('.next-step')) {
         require(!pill && [...card.querySelectorAll('.card-actions [data-act="next-step"]')].some(visible), 'a next step asks with its own buttons and no status');
       } else if (card.matches('[data-card-state="cancelled"]') && !pill) {

@@ -1199,7 +1199,7 @@ second package format. The sidebar's + › `store.title` opens the store, a page
 stands (R-STORE-08; it is no tab of `members.newMember`), and browses a signed
 catalogue; `template.gallery` ("Start from a template"), the eight starter templates and the open-template-file button, is one button beside its search. Featured rows, eight categories and local search reuse existing slime
 characters and shared buttons. Preview shows full instructions, personality, skill
-documents/dependencies, routine schedules and individual disabled app connect cards.
+documents/dependencies, routine schedules and one card with a row and a disabled connect button for each app.
 Adding installs skills and routines off and grants no apps; only subsequent per-app
 Connect can request login. The template card offers View contents and Save file, plus Copy link when the share service is configured.
 A secret finding disables saving and sharing.
