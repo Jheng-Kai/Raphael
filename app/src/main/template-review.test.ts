@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import type { MemberTemplate } from "./member-templates";
 import { reviewPageHTML } from "./template-review";
@@ -51,4 +54,9 @@ describe("the review's pages", () => {
     const routine = parse(reviewPageHTML(old, { kind: "routine", index: 0 }).body);
     expect([...routine.querySelectorAll(".tpr-field > h4")].map(h => h.textContent)).toEqual(["內容", "觸發方式"]);
   });
+});
+
+test("an opened part's back, name and × stand on one line", () => {
+  expect(readFileSync(join(__dirname, "member-store.css"), "utf8")).toContain('.mb-dialog.tpr:not([data-page="main"]) .mb-dlg-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding-top: 14px; }');
+  expect(readFileSync(join(__dirname, "styles.css"), "utf8")).toContain(".mb-dlg-head > .close-button, .cs-dlg-head > .close-button { position: absolute; z-index: 5; top: 14px; right: 14px; }");
 });
