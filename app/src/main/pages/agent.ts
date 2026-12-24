@@ -715,7 +715,7 @@ export function createAgent(app: AppContext, places?: {
   let composerQuote: MessageQuote | undefined;
   const drafts = new Map<string, ComposerDraft>();
   const restored = new Map<string, ComposerDraft>();
-  const notSent = new Map<string, { reason: string | null; retry: () => void }>();
+  const notSent = new Map<string, { reason: string | null; retry?: () => void }>();
   const draftKey = (member = memberId(), conversation = conversationId()): string => `${member}:${conversation ?? "main"}`;
   let composerKey = draftKey();
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
@@ -746,7 +746,7 @@ export function createAgent(app: AppContext, places?: {
     drawNotSent();
   }
   function discardComposerDraft(key: string): void { keepDraft(key, undefined); setNotSent(key); }
-  function setNotSent(key: string, failure?: { reason: string | null; retry: () => void }): void {
+  function setNotSent(key: string, failure?: { reason: string | null; retry?: () => void }): void {
     if (failure) notSent.set(key, failure); else notSent.delete(key);
     if (key === composerKey) drawNotSent();
   }
@@ -892,7 +892,7 @@ export function createAgent(app: AppContext, places?: {
     answerText: () => typedQuestion(wholeLinks(input.value)),
     clear() { input.value = ""; input.dispatchEvent(new Event("composer-draft-restored")); },
     failed: (reason, retry) => setNotSent(composerKey, { reason, retry }),
-    settled(accepted) { saveComposerDraft(); if (accepted) void load(false); },
+    settled(refreshThread) { saveComposerDraft(); if (refreshThread) void load(false); },
   });
   const sendable = (): boolean => !answers.pending && missingFiles.length === 0 && typedQuestion(input.value, files.length > 0) !== null;
 

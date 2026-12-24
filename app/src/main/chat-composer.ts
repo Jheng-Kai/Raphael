@@ -272,21 +272,23 @@ export function wavBytes(channels: readonly Float32Array[], rate: number): Uint8
   return bytes;
 }
 
-export function composerFailure(el: HTMLElement, failure: { reason: string | null; retry(): void } | undefined, dismiss: () => void): void {
+export function composerFailure(el: HTMLElement, failure: { reason: string | null; retry?(): void } | undefined, dismiss: () => void): void {
   el.querySelector(".composer-failure")?.remove();
   if (!failure) return;
   const failed = document.createElement("div");
   failed.className = "composer-failure";
   if (!failure.reason) failed.setAttribute("role", "alert");
-  failed.innerHTML = cardHTML({ title: t("cards.yourMessage"), status: "failed", statusText: t("cards.sendFailed") });
+  const { retry, reason } = failure;
+  failed.innerHTML = cardHTML({ title: t("cards.yourMessage"), status: "failed", statusText: t("cards.sendFailed"), failure: !retry && reason || undefined });
   el.prepend(failed);
-  cardFailure(failed.firstElementChild, () => { dismiss(); failure.retry(); }, dismiss, failure.reason);
+  if (retry) cardFailure(failed.firstElementChild, () => { dismiss(); retry(); }, dismiss, reason);
+  else failed.querySelector(".card-close")!.addEventListener("click", dismiss);
 }
 
 interface ComposerPages {
   thread: HTMLElement;
   opened(): string | undefined;
-  settled(accepted: boolean): void;
+  settled(refresh: boolean): void;
 }
 
 export function createChatComposer(options: { placeholder(): string; history?(): Promise<readonly string[]>; handOver?(): (speech: string) => void; send(text: string, files: WireAttachment[]): Promise<void>; pages?: ComposerPages; quoteId?(): number | undefined; stopTask?(): Promise<void> }) {
@@ -380,7 +382,8 @@ export function createChatComposer(options: { placeholder(): string; history?():
   };
   const words = () => ({ text: input.value, pageId: pageDraft.pageId });
   const answers = options.pages && pageAnswers(options.pages.thread, {
-    words, answerText: () => wholeLinks(input.value).trim(), changed: fit, failed: showFailure, settled: options.pages.settled,
+    words, answerText: () => wholeLinks(input.value).trim(), changed: fit, settled: options.pages.settled,
+    failed: (reason, retry) => composerFailure(el, { reason, retry }, settleFailure),
     clear() {
       void learnComposerCorrections(learning.take(input.value));
       input.value = "";

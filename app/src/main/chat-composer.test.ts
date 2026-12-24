@@ -5,7 +5,7 @@ vi.mock("./api",()=>api);
 import { createChatComposer, drawTaskSlot, permissionWordFits, wavBytes } from "./chat-composer";
 import { richFieldOf } from "./composer-rich-field";
 import { watchChipRows } from "./chip-scroll";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 import { ico } from "./ui";
 import { readFileSync } from "node:fs";
 
@@ -72,7 +72,7 @@ function pageComposer(opened = () => "p1") {
 test("a page's pending question is answered only after the owner submits the composer", async () => {
   const { thread, send, view, settled } = pageComposer();
   let reject!: (error: Error) => void;
-  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValue({status: "answered"});
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValue({ status: "answered", accepted: true });
   view.placePageText("p1", "Chosen date");
   expect(api.ownerQuestionAnswer).not.toHaveBeenCalled();
   view.el.requestSubmit();
@@ -97,7 +97,7 @@ test("a page's pending question is answered only after the owner submits the com
 
 test("an unaccepted answer stays in the page composer and a late success keeps newer words", async () => {
   const { view } = pageComposer();
-  api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "cancelled" }).mockResolvedValueOnce({ status: "answered" });
+  api.ownerQuestionAnswer.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ status: "answered", accepted: true });
   view.setDraft("Answer");
   view.el.requestSubmit();
   await flush();
@@ -543,7 +543,7 @@ test("a waiting file is one line: a 16 px mark, the name and its remove button r
 test("an answer cannot clear identical words in a replacement draft", async () => {
   const { view } = pageComposer();
   let accept!: () => void;
-  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered" }); }));
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered", accepted: true }); }));
   view.setDraft("Same words");
   view.el.requestSubmit();
   view.setDraft("Same words");
@@ -575,7 +575,7 @@ test.each(["placed", "restored"])("undo and redo of an empty box restore and rem
       expect(note.hidden).toBe(true);
     }
   }
-  api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "answered" });
+  api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "answered", accepted: true });
   view.el.requestSubmit(); await flush();
   expect(api.ownerQuestionAnswer).toHaveBeenCalledExactlyOnceWith("original", "Monday");
   expect(send).not.toHaveBeenCalled();
@@ -610,4 +610,22 @@ test("arrow history leaves the page with its draft and brings them back together
   expect(view.snapshot()).toEqual({ text: "Earlier", files: [] });
   press("ArrowDown");
   expect(view.snapshot()).toEqual({ text: "Today", pageId: "plan", files: [] });
+});
+
+test.each(["cancelled", "answered"])("a question already %s leaves the words for a separate press with no Retry", async status => {
+  const { view, settled, send } = pageComposer();
+  api.ownerQuestionAnswer.mockResolvedValueOnce({ status, accepted: false });
+  view.placePageText("p1", "Monday");
+  view.el.requestSubmit();
+  await flush();
+  expect(settled).toHaveBeenCalledExactlyOnceWith(true);
+  expect(view.snapshot()).toMatchObject({ text: "Monday", pageId: "p1" });
+  expect(view.el.querySelector(".composer-failure [role=alert]")?.textContent).toBe(t("backend.questionGone"));
+  expect(view.el.querySelector("[data-card-retry]")).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+  view.el.requestSubmit();
+  await flush();
+  expect(api.ownerQuestionAnswer).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledExactlyOnceWith("Monday", []);
+  expect(view.el.querySelector(".composer-failure")).toBeNull();
 });

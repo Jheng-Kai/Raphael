@@ -272,7 +272,7 @@ test("a page answer stays in the open composer through failure and clears only a
     task_id: 1, turn_id: 1, member_id: 0, card_id: "plan", result: null,
   }] })] });
   let reject!: (error: Error) => void;
-  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValue({ status: "answered" });
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; })).mockResolvedValue({ status: "answered", accepted: true });
   const agent = mount(); await flush();
   agent.el.querySelector(".pg-frame")!.dispatchEvent(new Event("load"));
   agent.el.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();
@@ -1000,7 +1000,7 @@ test("Retry after closing a page answers its original question with the current 
     id: "choose", kind: "show_page", state: "asked", question: "Which plan?", options: [], free_text: true,
     task_id: 1, turn_id: 1, member_id: 0, card_id: "plan", result: null,
   }] })] });
-  api.ownerQuestionAnswer.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ status: "answered" });
+  api.ownerQuestionAnswer.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ status: "answered", accepted: true });
   const agent = mount(); await flush();
   agent.el.querySelector(".pg-frame")!.dispatchEvent(new Event("load"));
   agent.el.querySelector<HTMLElement>('[data-page-act="expand"]')!.click();

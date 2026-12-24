@@ -506,3 +506,12 @@ describe("the window's commands", () => {
     expect(commands.filter(command => !mock.includes(`"${command}"`) && !mock.includes(`'${command}'`))).toEqual([]);
   });
 });
+
+it("a repeated owner answer is accepted only for the same stored result", async () => {
+  const target = {}, { data } = installMock(fixture, { fixture: {} }, target);
+  data.turns.push({ id: 12345, member_id: 0, owner_questions: [{ id: "date", state: "asked" }] });
+  const answer = text => target.__TAURI_INTERNALS__.invoke("core_call", { method: "owner_questions.answer", params: { id: "date", answer: text } });
+  expect(await answer("Monday")).toEqual({ status: "answered", accepted: true });
+  expect(await answer("Tuesday")).toEqual({ status: "answered", accepted: false });
+  expect(await answer(" Monday ")).toEqual({ status: "answered", accepted: true });
+});

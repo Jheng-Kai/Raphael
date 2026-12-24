@@ -1210,7 +1210,7 @@ test("/compact typed over the words a page put in the composer is the command, n
  turns = [live({ status: "done", text: "Pick one", owner_questions: [{ id: "q1", turn_id: 11, kind: "show_page", state: "asked", question: "Pick one",
   options: [], card_id: "p1", created_at_ms: 1 }] as unknown as AgentTurn["owner_questions"] })];
  writeDraftWords("member:0:1", { text: "The second plan", pageId: "p1" });
- api.agentAskText.mockResolvedValue(undefined); api.ownerQuestionAnswer.mockResolvedValue({ status: "answered" });
+ api.agentAskText.mockResolvedValue(undefined); api.ownerQuestionAnswer.mockResolvedValue({ status: "answered", accepted: true });
  mount(); await flush();
  expect(document.querySelector('[data-owner-page="p1"][data-card-state="asked"]')).not.toBeNull();
  await sendWords("/compact");
@@ -1465,7 +1465,7 @@ test.each(["away", "back"])("an accepted page answer leaves a later picture when
   }] })];
   writeDraftWords("member:0:1", { text: "Monday", pageId: "calendar" });
   let accept!: () => void;
-  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered" }); }));
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered", accepted: true }); }));
   mount(); await flush();
   const input = $<HTMLTextAreaElement>(".cmp-input");
   $<HTMLFormElement>(".composer").requestSubmit();

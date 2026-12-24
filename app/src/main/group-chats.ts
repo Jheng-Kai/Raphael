@@ -412,9 +412,9 @@ export function createRoomPane(_app: AppContext, onClose: () => void, onRender: 
   const sendingRooms=new Set<number>(),pendingStops=new Set<number>();
   const composer=createChatComposer({quoteId:()=>replyTo?.id,history:()=>roomId===undefined?Promise.resolve([]):api.agentSent({room_id:roomId}),stopTask:stopRoom,placeholder:()=>questionWaits([], pendingQuestions && pendingQuestions.room===roomId ? pendingQuestions.questions : []) ? t("ownerQuestion.type") : t("rooms.message"),pages: {
     thread, opened: () => pagesHost.shown()?.id,
-    settled(accepted) {
+    settled(refreshThread) {
       saveRoomDraft();
-      if (accepted) void refresh();
+      if (refreshThread) void refresh();
     },
   }, handOver(){
     const id = roomId!, typed = drafts.get(id);

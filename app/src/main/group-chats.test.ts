@@ -1288,7 +1288,7 @@ test("a room and a side thread retry their own page answers above the visible co
       const words = side ? "Second project" : "First project";
       input.value = words;
       input.dispatchEvent(new Event("input", { bubbles: true }));
-      api.ownerQuestionAnswer.mockRejectedValueOnce(new Error("core is not running")).mockResolvedValueOnce({ status: "answered" });
+      api.ownerQuestionAnswer.mockRejectedValueOnce(new Error("core is not running")).mockResolvedValueOnce({ status: "answered", accepted: true });
       form.requestSubmit();
       await flush();
       expect(api.ownerQuestionAnswer).toHaveBeenLastCalledWith(id, words);
@@ -1464,7 +1464,7 @@ test.each([
 ] as const)("acceptance clears just the submitted words and keeps a later file in a %s", async (_, side, reopen) => {
   const { view, open } = await questionPane(side, reopen ? 91 : 92);
   let accept!: () => void;
-  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered" }); }));
+  api.ownerQuestionAnswer.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ status: "answered", accepted: true }); }));
   try {
     const first = await open();
     first.expand();
@@ -1495,7 +1495,7 @@ test.each([
   const { view, open } = await questionPane(side, before ? 93 : 94);
   let refuse!: () => void;
   api.ownerQuestionAnswer.mockReturnValueOnce(new Promise((_, reject) => { refuse = () => reject(new Error("core is not running")); }))
-    .mockResolvedValueOnce({ status: "answered" });
+    .mockResolvedValueOnce({ status: "answered", accepted: true });
   try {
     const first = await open();
     first.expand();
@@ -1548,5 +1548,26 @@ test.each([true, false])("opening and closing a page cancels a waiting send at o
     expect(api.roomSend).not.toHaveBeenCalled();
     expect(input.value).toBe("Unsent");
     expect(form.querySelector(".cmp-chip")?.textContent).toContain("notes.txt");
+  } finally { view.close(); }
+});
+
+test("a closed page question refreshes the thread and keeps its draft without Retry", async () => {
+  const { view, open } = await questionPane(true, 96);
+  try {
+    const { type, expand, input, form } = await open();
+    expand();
+    type("Keep this");
+    api.roomMessages.mockClear();
+    api.ownerQuestionAnswer.mockResolvedValueOnce({ status: "answered", accepted: false });
+    form.requestSubmit(); await flush();
+    expect(api.roomMessages).toHaveBeenCalledWith(1, undefined, 96);
+    expect(form.closest(".is-page")).not.toBeNull();
+    expect(input.value).toBe("Keep this");
+    expect(form.querySelector(".composer-failure")?.textContent).toContain(t("backend.questionGone"));
+    expect(form.querySelector("[data-card-retry]")).toBeNull();
+    form.querySelector<HTMLButtonElement>(".composer-failure .card-close")!.click();
+    expect(form.querySelector(".composer-failure")).toBeNull();
+    expect(input.value).toBe("Keep this");
+    expect(api.roomSend).not.toHaveBeenCalled();
   } finally { view.close(); }
 });

@@ -2,6 +2,12 @@
 
 Attachments, files a member reads and writes, and pages. Part of [the product rules](../RULES.md); a rule's ID is unique across every file.
 
+## An answer to a closed page question
+
+| ID | Date | Rule | Check | Severity | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| R-PAGE-23 | 2026-12-24 | `owner_questions.answer` returns the stored state as `status` and sets `accepted` only when the stored result matches this submission, including a repeat of the same answer. A different answer or a cancellation leaves the draft intact. The composer says the question is closed without Retry, refreshes the thread and waits for another press to send the words as a message. | pytest, vitest | critical | core/tests/background/test_owner_cards.py::test_page_answer_reports_whether_the_stored_result_matches; app/src/main/chat-composer.test.ts::a question already %s leaves the words for a separate press with no Retry; app/src/main/group-chats.test.ts::a closed page question refreshes the thread and keeps its draft without Retry; app/scripts/look/mock-ipc.test.mjs::a repeated owner answer is accepted only for the same stored result |
+
 ## A copied file keeps the copy before it, told by order
 
 A file copied for the clipboard kept the copy before it and removed older ones by the folders' file times. Windows sets a file time in steps of about 15.6 ms, so two copies made in one step had the same time, and the copy before could be removed in place of an older one.

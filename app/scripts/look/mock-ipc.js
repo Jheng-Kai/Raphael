@@ -2094,9 +2094,9 @@ export function installMock(fixture, config = {}, target = window) {
         const turn = data.turns.find(turn => turn.owner_questions?.some(question => question.id === p.id));
         const question = turn?.owner_questions.find(question => question.id === p.id);
         if (!question) throw new Error("Unknown owner question");
-        if (question.state !== "asked") return { status: question.state };
-        question.state = p.answer === null ? "cancelled" : "answered";
-        question.result = p.skip ? { state: "answered", skipped: true } : p.answer === null ? { state: "cancelled" } : { state: "answered", answer: p.answer };
+        const result = p.skip ? { state: "answered", skipped: true } : p.answer === null ? { state: "cancelled" } : { state: "answered", answer: Array.isArray(p.answer) ? p.answer.map(item => item.trim()) : p.answer.trim() };
+        if (question.state !== "asked") return { status: question.state, accepted: JSON.stringify(question.result) === JSON.stringify(result) };
+        question.state = result.state; question.result = result;
         turn.task = { ...turn.task, state: "done", waiting_owner: 0, finished_at_ms: data.now };
         if (variant.setupChain === "flow" && question.id === "setup-first" && question.state === "answered") {
           data.turns = data.turns.filter(item => item.member_id !== 1).concat(setupStage("job"));
@@ -2111,7 +2111,7 @@ export function installMock(fixture, config = {}, target = window) {
           notify("AgentTurn", { turn_id: step.id, member_id: 0 });
         }
         notify("AgentTurn", { turn_id: turn.id, member_id: turn.member_id });
-        return { status: question.state };
+        return { status: question.state, accepted: true };
       }
       case "background.answer": {
         const mine = proactive.answer(p);

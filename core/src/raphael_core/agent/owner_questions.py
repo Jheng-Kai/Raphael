@@ -239,14 +239,21 @@ class OwnerQuestions:
         answer = params.get("answer")
         if member and (skipped or answer is None):
             raise RpcError(INVALID_PARAMS, "Only the owner may skip or dismiss a question", {"kind": "owner_only"})
+
+        def store(result):
+            stored = self.settle(question["id"], result, answerer=answerer)
+            response = {"status": stored["state"]}
+            if not member:
+                response["accepted"] = stored["result"] == result
+            return response
+
         by = {"by_member": answerer.member_id} if member else {}
         if question["kind"] not in (ASK_OWNER, "show_page") and (answer is not None or skipped):
             raise invalid_params("finish the original card")
         if skipped:
             if answer is not None or question["kind"] != ASK_OWNER or not question.get("skip"):
                 raise invalid_params("this question cannot be skipped")
-            self.settle(question["id"], {"state": "answered", "skipped": True}, answerer=answerer)
-            return {"status": self.get(question["id"])["state"]}
+            return store({"state": "answered", "skipped": True})
         options = question.get("options", [])
         if isinstance(answer, list):
             chosen = [item.strip() for item in answer if isinstance(item, str)]
@@ -257,8 +264,7 @@ class OwnerQuestions:
                 raise invalid_params("choose some of the offered options")
             if before is not None:
                 before(question)
-            self.settle(question["id"], {"state": "answered", "answer": chosen, **by}, answerer=answerer)
-            return {"status": self.get(question["id"])["state"]}
+            return store({"state": "answered", "answer": chosen, **by})
         if answer is not None and (not isinstance(answer, str) or not answer.strip() or len(answer) > 4000):
             raise invalid_params("answer must be nonempty text or null")
         if answer is not None and not question.get("free_text", True) and answer not in options:
@@ -267,6 +273,4 @@ class OwnerQuestions:
             await self.on_cancel(question)
         if answer is not None and before is not None:
             before(question)
-        self.settle(question["id"], {"state": "cancelled"} if answer is None else {"state": "answered", "answer": answer.strip(), **by},
-                    answerer=answerer)
-        return {"status": self.get(question["id"])["state"]}
+        return store({"state": "cancelled"} if answer is None else {"state": "answered", "answer": answer.strip(), **by})

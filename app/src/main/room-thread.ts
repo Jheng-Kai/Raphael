@@ -106,8 +106,8 @@ export async function openRoomThread(host: HTMLElement, app: AppContext, roomId:
   const composer = createChatComposer({
     pages: {
       thread: pane, opened: () => pagesHost.shown()?.id,
-      settled(accepted) {
-        if (accepted) void refresh().catch(error => toaster.info(describeError(error), composer.el));
+      settled(refreshThread) {
+        if (refreshThread) void refresh().catch(error => toaster.info(describeError(error), composer.el));
       },
     },
     history: () => api.agentSent({ room_id: roomId }),

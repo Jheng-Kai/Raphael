@@ -5,7 +5,7 @@ import { pageAnswerFor, mountOwnerQuestions } from "./owner-questions";
 import { dropAnswer } from "./typed-answers";
 import type { OwnerQuestion } from "./types";
 
-vi.mock("./api", () => ({ ownerQuestionAnswer: vi.fn(async () => ({ status: "answered" })) }));
+vi.mock("./api", () => ({ ownerQuestionAnswer: vi.fn(async () => ({ status: "answered", accepted: true })) }));
 
 const question: OwnerQuestion = { id: "q1", task_id: 7, turn_id: 2, member_id: 1, kind: "ask_owner",
   card_id: "", question: "哪一天出發？", options: ["週一", "週二", "週三", "週四"], free_text: true, state: "asked", result: null };
@@ -53,7 +53,7 @@ describe("owner question card", () => {
   it("submits only once while busy", async () => {
     const api = await import("./api");
     let release!: () => void;
-    vi.mocked(api.ownerQuestionAnswer).mockImplementationOnce(() => new Promise(resolve => { release = () => resolve({ status: "answered" }); }));
+    vi.mocked(api.ownerQuestionAnswer).mockImplementationOnce(() => new Promise(resolve => { release = () => resolve({ status: "answered", accepted: true }); }));
     const thread = document.createElement("div");
     thread.innerHTML = ownerQuestionHTML(question);
     const changed = vi.fn();

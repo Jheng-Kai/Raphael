@@ -7,17 +7,12 @@ interface AnswerWords {
   pageId?: string;
 }
 
-interface Result {
-  accepted: boolean;
-  reason: string | null;
-}
-
 export interface SentAnswer {
   question: NonNullable<ReturnType<typeof pageAnswerFor>>;
   words: AnswerWords;
-  failure?: { reason: string | null };
-  live?: (result: Result) => void;
-  kept?: (result: Result) => void;
+  failure?: { reason: string | null; closed?: boolean };
+  live?: () => void;
+  kept?: () => void;
 }
 
 function sameWords(sent: SentAnswer, draft: AnswerWords): boolean {
@@ -27,10 +22,10 @@ function sameWords(sent: SentAnswer, draft: AnswerWords): boolean {
 export function keepPageAnswer(draft: AnswerWords & { answer?: SentAnswer }, save: () => void): void {
   const sent = draft.answer;
   if (!sent || sent.failure) return;
-  sent.kept = ({ accepted }) => {
+  sent.kept = () => {
     if (draft.answer !== sent) return;
-    if (accepted) delete draft.answer;
-    if (accepted && sameWords(sent, draft)) {
+    if (!sent.failure) delete draft.answer;
+    if (!sent.failure && sameWords(sent, draft)) {
       draft.text = "";
       delete draft.pageId;
     }
@@ -43,24 +38,28 @@ interface Composer {
   answerText(): string | null;
   clear(): void;
   changed(): void;
-  settled(accepted: boolean): void;
-  failed(reason: string | null, retry: () => void): void;
+  settled(refresh: boolean): void;
+  failed(reason: string | null, retry?: () => void): void;
 }
 
 async function deliver(sent: SentAnswer, text: string): Promise<void> {
-  let accepted = false, reason: string | null = t("backend.questionGone");
-  try { accepted = await sent.question.submit(text); }
-  catch (error) { reason = cardFailureReason(error) ?? null; }
-  if (!accepted) sent.failure = { reason };
+  try {
+    if (!await sent.question.submit(text)) sent.failure = { reason: null, closed: true };
+  } catch (error) { sent.failure = { reason: cardFailureReason(error) ?? null }; }
   const finish = sent.live ?? sent.kept;
   delete sent.live;
   delete sent.kept;
-  finish?.({ accepted, reason });
+  finish?.();
 }
 
 export function pageAnswers(thread: HTMLElement, composer: Composer) {
-  let current: SentAnswer | undefined;
+  let current: SentAnswer | undefined, closedQuestion: string | undefined;
   function showFailure(sent: SentAnswer): void {
+    if (sent.failure?.closed) {
+      closedQuestion = sent.question.id;
+      composer.failed(t("backend.questionGone"));
+      return;
+    }
     composer.failed(sent.failure!.reason, () => {
       const text = composer.answerText();
       if (text) submit(sent.question, text);
@@ -72,12 +71,13 @@ export function pageAnswers(thread: HTMLElement, composer: Composer) {
     current = sent;
     if (!sent) return;
     if (sent.failure) return showFailure(sent);
-    sent.live = ({ accepted }) => {
-      if (accepted) {
+    sent.live = () => {
+      if (!sent.failure) {
+        closedQuestion = sent.question.id;
         current = undefined;
         if (sameWords(sent, composer.words())) composer.clear();
       } else showFailure(sent);
-      composer.settled(accepted);
+      composer.settled(!sent.failure || !!sent.failure.closed);
       composer.changed();
     };
   }
@@ -96,7 +96,7 @@ export function pageAnswers(thread: HTMLElement, composer: Composer) {
     send(pageId: string, text: string): boolean {
       if (current && !current.failure) return true;
       const question = pageAnswerFor(thread, pageId);
-      if (!question) return false;
+      if (!question || question.id === closedQuestion) return false;
       submit(question, text);
       return true;
     },
