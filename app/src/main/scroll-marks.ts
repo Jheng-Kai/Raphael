@@ -2,7 +2,7 @@ const SHOWN_MS = 900;
 const BAR_AFTER = 24;
 const NEAR_BAR = 36;
 
-export function markScrolling(root: EventTarget, bars = ".main, .modal-body, [data-pane-scroll], .mc-scroll"): () => void {
+export function markScrolling(root: EventTarget, bars = ".main, .modal-body, [data-pane-scroll], .mc-scroll, .cmp-input"): () => void {
   const timers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
   const scrolled = (event: Event): void => {
     const area = event.target;
